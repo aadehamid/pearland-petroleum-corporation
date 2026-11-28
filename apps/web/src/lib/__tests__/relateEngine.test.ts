@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -156,6 +157,74 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
       expect(() => hydrateRelateDb(db, smuggledPkg)).toThrow(/POTENTIAL_EXPOSURE/i);
       const after = executeReadOnlyQuery(db, "MATCH (n) RETURN count(n) AS cnt");
       expect(Number(after.rows[0]?.cnt ?? -1)).toBe(0);
+    } finally {
+      db.free();
+    }
+  });
+
+  it("matches live Python build_filtered_graph_package output for Planner and VP roles", () => {
+    const repoRoot = path.resolve(process.cwd(), "../..");
+    const pyScript = `
+import importlib.util, json
+from pathlib import Path
+
+root = Path(${JSON.stringify(repoRoot)})
+spec = importlib.util.spec_from_file_location("gp", root / "apps/relate-wasm/graph_package.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+pub = "2026-06-15T08:15:30Z"
+nodes = [
+    {"id": "4B", "label": "ProcessUnit", "name": "HCU 4B", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"id": "TK-301", "label": "Tank", "name": "ULSD Tank", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"id": "TERM-01", "label": "Terminal", "name": "Houston Rack", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"id": "CONTRACT-K", "label": "Contract", "name": "Contract K", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"id": "CONTRACT-EXEC-CONFIDENTIAL", "label": "Contract", "name": "SECRET_VP_999", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("VP Supply and Operations",)},
+    {"id": "ASSAY-S2-P2", "label": "Assay", "name": "FUTURE_1300Z", "branch_id": "scn-a-baseline", "published_at_utc": "2026-06-15T13:00:00Z", "allowed_roles": ("Planner", "VP Supply and Operations")},
+]
+edges = [
+    {"source": "4B", "target": "TK-301", "type": "FEEDS", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"source": "TK-301", "target": "TERM-01", "type": "SUPPLIES", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"source": "TERM-01", "target": "CONTRACT-K", "type": "FULFILLS", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("Planner", "VP Supply and Operations")},
+    {"source": "TERM-01", "target": "CONTRACT-EXEC-CONFIDENTIAL", "type": "FULFILLS", "branch_id": "scn-a-baseline", "published_at_utc": pub, "allowed_roles": ("VP Supply and Operations",)},
+]
+out = {}
+for role in ("Planner", "VP Supply and Operations"):
+    pkg = mod.build_filtered_graph_package(
+        branch_id="scn-a-baseline", reader_role=role, reader_cutoff_utc="2026-06-15T10:30:00Z",
+        nodes=nodes, edges=edges,
+    )
+    stmts = []
+    for n in pkg["nodes"]:
+        stmts.append(f'CREATE (:{n["label"]} {{id: {json.dumps(n["id"])}, name: {json.dumps(n["name"])}, badge: {json.dumps(n["badge"])}, provenance_class: {json.dumps(n["provenance_class"])}}})')
+    for e in pkg["edges"]:
+        stmts.append(f'MATCH (a {{id: {json.dumps(e["source"])}}}), (b {{id: {json.dumps(e["target"])}}}) CREATE (a)-[:{e["type"]} {{badge: {json.dumps(e["badge"])}}}]->(b)')
+    pkg["cypher_seed_statements"] = stmts
+    pkg["reachable_from_4b"] = mod.reachable_exposure_ids(pkg, "4B")
+    out[role] = pkg
+print(json.dumps(out))
+`;
+    const raw = execFileSync("python3", ["-c", pyScript], { encoding: "utf-8" });
+    const pkgs = JSON.parse(raw) as Record<string, GraphPackage>;
+
+    const db = new RelateDb();
+    try {
+      // Planner: matches Python reachable_exposure_ids and contains zero VP secrets or future nodes
+      hydrateRelateDb(db, pkgs["Planner"]);
+      const plannerRes = executeReadOnlyQuery(db, PRESET_CYPHER_QUERIES[0].cypher);
+      expect(plannerRes.error).toBeNull();
+      expect(plannerRes.rows.map((r) => String(r.id))).toEqual(pkgs["Planner"].reachable_from_4b);
+      expect(JSON.stringify(plannerRes.rows)).not.toContain("CONTRACT-EXEC-CONFIDENTIAL");
+      expect(JSON.stringify(plannerRes.rows)).not.toContain("ASSAY-S2-P2");
+
+      // VP: matches Python reachable_exposure_ids including CONTRACT-EXEC-CONFIDENTIAL, still no future node
+      hydrateRelateDb(db, pkgs["VP Supply and Operations"]);
+      const vpRes = executeReadOnlyQuery(db, PRESET_CYPHER_QUERIES[0].cypher);
+      expect(vpRes.error).toBeNull();
+      expect(vpRes.rows.map((r) => String(r.id))).toEqual(
+        pkgs["VP Supply and Operations"].reachable_from_4b,
+      );
+      expect(vpRes.rows.map((r) => String(r.id))).toContain("CONTRACT-EXEC-CONFIDENTIAL");
     } finally {
       db.free();
     }

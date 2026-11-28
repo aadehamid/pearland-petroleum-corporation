@@ -8,6 +8,7 @@ interface InvestigationsPanelProps {
   cutoffUtc: string;
   investigations: SavedInvestigation[];
   onRefresh: () => Promise<void>;
+  onUnauthorized: () => void;
 }
 
 const NEXT_STATUSES: Record<SavedInvestigation["lifecycle_status"], string[]> = {
@@ -24,9 +25,18 @@ export function InvestigationsPanel({
   cutoffUtc,
   investigations,
   onRefresh,
+  onUnauthorized,
 }: InvestigationsPanelProps) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const handleErr = (err: unknown) => {
+    if (err instanceof ApiError && err.status === 401) {
+      onUnauthorized();
+      return;
+    }
+    setMsg({ kind: "err", text: err instanceof ApiError ? err.message : String(err) });
+  };
 
   const handlePinCurrent = async () => {
     setBusy(true);
@@ -45,7 +55,7 @@ export function InvestigationsPanel({
       });
       await onRefresh();
     } catch (err) {
-      setMsg({ kind: "err", text: err instanceof ApiError ? err.message : String(err) });
+      handleErr(err);
     } finally {
       setBusy(false);
     }
@@ -59,7 +69,7 @@ export function InvestigationsPanel({
       setMsg({ kind: "ok", text: `Transitioned ${id} to ${target}.` });
       await onRefresh();
     } catch (err) {
-      setMsg({ kind: "err", text: err instanceof ApiError ? err.message : String(err) });
+      handleErr(err);
     } finally {
       setBusy(false);
     }

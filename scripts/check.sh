@@ -99,6 +99,10 @@ if [ -f apps/web/package.json ] && [ -d apps/web/node_modules ] && command -v np
   echo "== WP-3B/WP-5B apps/web frontend (TypeScript, @relate/relate-wasm Vitest, Vite build) =="
   (cd apps/web && npm run typecheck && npm test && npm run build)
 elif [ -f apps/web/package.json ]; then
+  if [ "${CI:-}" = "true" ]; then
+    echo "FAIL: apps/web/node_modules missing in CI; run 'npm ci --prefix apps/web' before scripts/check.sh" >&2
+    exit 1
+  fi
   echo "  skip  apps/web/node_modules not installed; run 'npm ci --prefix apps/web' to enable frontend checks"
 fi
 

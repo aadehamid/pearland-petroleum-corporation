@@ -612,6 +612,7 @@ export function App() {
             cutoffUtc={cutoffUtc}
             investigations={investigations}
             onRefresh={refreshWorkspace}
+            onUnauthorized={handleLogout}
           />
         )}
       </main>
