@@ -555,7 +555,8 @@ def build_r5_slice1_run_evidence(
     pins = _adapter_pins_for_bundle(adapters)
 
     # Run WP-1 PO-12a restated ADR-0062 benchmark live to capture current deterministic digest
-    po12a = run_eng_v07_mode_benchmark(DESIGN_BASIS_PATH)
+    design_basis_doc = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
+    po12a = run_eng_v07_mode_benchmark(design_basis_doc)
 
     # Verify committed live WP-4B and WP-8A evidence integrity
     wp4b, wp4b_sha = _verify_committed_evidence_sha256(WP4B_EVIDENCE_PATH)
@@ -597,9 +598,11 @@ def build_r5_slice1_run_evidence(
         "wp1_po12a_benchmark": {
             "provenance_class": "SYNTHETIC",
             "unit_and_conservation_gates_pass": po12a["unit_and_conservation_gates_pass"],
+            "po12a_fcc_yields_gate_pass": po12a["po12a_fcc_yields_gate_pass"],
             "po12a_plant_c3_gain_band_pass": po12a["po12a_plant_c3_gain_band_pass"],
-            "po12a_adr0062_restated_gates_pass": po12a["po12a_adr0062_restated_gates_pass"],
+            "all_holdout_gates_pass": po12a["all_holdout_gates_pass"],
             "max_absolute_residual_t_per_day": po12a["max_absolute_residual_t_per_day"],
+            "max_relative_residual": po12a["max_relative_residual"],
             "owner_signoff_adr": "ADR-0062",
         },
         "wp5_scenario_a": {
@@ -749,7 +752,7 @@ def build_r5_slice1_run_evidence(
     ]
 
     all_internal_r5_passed = (
-        bool(po12a["po12a_adr0062_restated_gates_pass"])
+        bool(po12a["all_holdout_gates_pass"])
         and bool(scenario_a_evidence["world_kernel"]["replay_bit_identical"])
         and scenario_a_evidence["lakehouse_and_reader"]["reader_0815_status"] == "UNRESOLVED"
         and scenario_a_evidence["lakehouse_and_reader"]["reader_0816_status"] == "RESOLVED"
@@ -788,7 +791,7 @@ def build_r5_slice1_run_evidence(
         "logs": {
             "scenario_a_slice": "PASSED",
             "scenario_b_slice": "PASSED",
-            "wp1_po12a_adr0062_benchmark": "PASSED" if po12a["po12a_adr0062_restated_gates_pass"] else "FAILED",
+            "wp1_po12a_adr0062_benchmark": "PASSED" if po12a["all_holdout_gates_pass"] else "FAILED",
             "wp5b_live_neo4j_vs_relate_wasm_parity": wp4b["neo4j_rebuild_and_sem_ot_08_parity"][
                 "relate_wasm_node_parity_status"
             ],
