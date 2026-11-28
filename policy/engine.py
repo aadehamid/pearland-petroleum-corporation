@@ -69,7 +69,7 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
                 raise ValueError(f"Non-numeric payload metric {field}={p_val!r}")
             try:
                 pf = float(p_val)
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise ValueError(f"Non-numeric payload metric {field}={p_val!r}") from exc
             if not math.isfinite(pf):
                 raise ValueError(f"Non-finite payload metric {field}={p_val!r}")
@@ -78,7 +78,7 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
                 raise ValueError(f"Non-numeric metric {field}={m_val!r}")
             try:
                 mf = float(m_val)
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 raise ValueError(f"Non-numeric metric {field}={m_val!r}") from exc
             if not math.isfinite(mf):
                 raise ValueError(f"Non-finite metric {field}={m_val!r}")
@@ -97,7 +97,7 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
                     raise ValueError(f"Non-numeric {container_name} field {aux_field}={aux_val!r}")
                 try:
                     af = float(aux_val)
-                except (TypeError, ValueError) as exc:
+                except (TypeError, ValueError, OverflowError) as exc:
                     raise ValueError(f"Non-numeric {container_name} field {aux_field}={aux_val!r}") from exc
                 if not math.isfinite(af):
                     raise ValueError(f"Non-finite {container_name} field {aux_field}={aux_val!r}")

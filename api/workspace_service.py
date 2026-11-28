@@ -70,6 +70,9 @@ SCN_A_H2CONT_MAX_FEED_TPD = 3750.0
 SCN_A_H2CONT_MAX_FEED_BPD = 25945.1
 
 _SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# Process-wide lock around Pyomo/HiGHS solves to prevent pyomo.common.tee multi-thread deadlocks
+# even if multiple WorkspaceService instances are constructed concurrently in the same process.
+_GLOBAL_LP_LOCK = threading.Lock()
 
 
 def _load_graph_pkg_module() -> Any:
@@ -88,10 +91,13 @@ def _load_graph_pkg_module() -> Any:
 def _parse_utc(ts: str) -> datetime:
     if not isinstance(ts, str) or not ts.strip():
         raise ValueError("cutoff_utc must be a non-empty ISO-8601 UTC timestamp")
-    dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise ValueError(f"Timestamp must be timezone-aware UTC: {ts!r}")
-    return dt.astimezone(timezone.utc)
+    try:
+        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            raise ValueError(f"Timestamp must be timezone-aware UTC: {ts!r}")
+        return dt.astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError(f"Timestamp out of UTC range: {ts!r}") from exc
 
 
 def _format_utc(dt: datetime) -> str:
@@ -636,14 +642,16 @@ class WorkspaceService:
         self.graph_pkg_mod = _load_graph_pkg_module()
         self.offline_agent = RecordedResponseAgentAdapter(AGENT_FIXTURE_PATH)
         self.live_agent = OpenRouterAgentAdapter() if enable_live_llm else None
-        self.snapshot = _compute_scenario_a_snapshot()
+        with _GLOBAL_LP_LOCK:
+            self.snapshot = _compute_scenario_a_snapshot()
         self.graph_fixtures = _build_scenario_graph_fixtures(self.snapshot)
 
         if seed_demo_proposal and not self.gate.list_proposals():
             self._seed_initial_proposal()
 
     def _init_investigations_schema(self) -> None:
-        # Composite PK (reader_role, investigation_id) prevents cross-role ID existence disclosure via 409
+        # Composite PK (reader_role, investigation_id) prevents cross-role ID existence disclosure via 409.
+        # If an older state DB had a single-column PK on investigation_id, migrate it cleanly.
         self.inv_conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS saved_investigations (
@@ -666,6 +674,45 @@ class WorkspaceService:
             );
             """
         )
+        cols = self.inv_conn.execute("PRAGMA table_info(saved_investigations)").fetchall()
+        pk_cols = {str(c["name"]) for c in cols if int(c["pk"]) > 0}
+        if pk_cols != {"reader_role", "investigation_id"}:
+            self.inv_conn.executescript(
+                """
+                ALTER TABLE saved_investigations RENAME TO saved_investigations_legacy;
+                CREATE TABLE saved_investigations (
+                    reader_role TEXT NOT NULL,
+                    investigation_id TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    lifecycle_status TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    reader_user_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    subject_scope TEXT NOT NULL,
+                    cutoff_utc TEXT NOT NULL,
+                    pinned_release_ids_json TEXT NOT NULL,
+                    snapshot_json TEXT NOT NULL,
+                    snapshot_sha256 TEXT NOT NULL,
+                    created_at_utc TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (reader_role, investigation_id)
+                );
+                INSERT INTO saved_investigations (
+                    reader_role, investigation_id, request_id, lifecycle_status, branch_id,
+                    reader_user_id, channel, purpose, subject_scope, cutoff_utc,
+                    pinned_release_ids_json, snapshot_json, snapshot_sha256,
+                    created_at_utc, updated_at_utc
+                )
+                SELECT
+                    reader_role, investigation_id, request_id, lifecycle_status, branch_id,
+                    reader_user_id, channel, purpose, subject_scope, cutoff_utc,
+                    pinned_release_ids_json, snapshot_json, snapshot_sha256,
+                    created_at_utc, updated_at_utc
+                FROM saved_investigations_legacy;
+                DROP TABLE saved_investigations_legacy;
+                """
+            )
         self.inv_conn.commit()
 
     def _seed_initial_proposal(self) -> None:
@@ -823,9 +870,14 @@ class WorkspaceService:
             branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm
         )
 
-        # Strictly clip historian trajectories to points <= cutoff_dt so pre-cutoff reads never see future data
+        resolved = reader_view.get("status") == "RESOLVED"
+        # Before OT-DELAY-01 publication (08:15:30Z), derated historian samples starting at 08:10:00Z
+        # are not yet published to readers (OT-DELAY-01), so clip unpublished derate points at 08:09:00Z.
+        pre_derate_visible_dt = datetime(2026, 6, 15, 8, 9, tzinfo=timezone.utc)
+        series_limit_dt = cutoff_dt if resolved else min(cutoff_dt, pre_derate_visible_dt)
+
         def _clip_series(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
-            return [pt for pt in series if _parse_utc(pt["timestamp_utc"]) <= cutoff_dt]
+            return [pt for pt in series if _parse_utc(pt["timestamp_utc"]) <= series_limit_dt]
 
         base_clipped = _clip_series(self.snapshot["trajectories"]["scn-a-baseline"])
         sel_clipped = _clip_series(self.snapshot["trajectories"][branch_id])
@@ -839,7 +891,6 @@ class WorkspaceService:
             "delta_bbl": round(float(base_cum - child_cum), 4),
         }
 
-        resolved = reader_view.get("status") == "RESOLVED"
         if not resolved:
             # Before publication cutoff (e.g. 08:00Z / 08:15Z): nondisclosing UNRESOLVED presentation;
             # emit ZERO post-cutoff derate bounds, LP derate runs, or agent derate recommendations.
@@ -928,8 +979,8 @@ class WorkspaceService:
         headroom = float(bounds["h2_headroom_t_per_day"])
         cap_bpd = float(bounds["max_feed_bbl_per_day"])
 
-        # Serialize Pyomo/HiGHS solve to avoid pyomo.common.tee multi-thread deadlock
-        with self._lp_lock:
+        # Serialize Pyomo/HiGHS solve process-wide to avoid pyomo.common.tee multi-thread deadlock
+        with _GLOBAL_LP_LOCK:
             lp_res = solve_planning_lp(
                 PlanningLPInputs(
                     case_id=f"PROBE-{scenario_mode}",
@@ -980,20 +1031,21 @@ class WorkspaceService:
         pkg["reachable_from_4b"] = self.graph_pkg_mod.reachable_exposure_ids(pkg, "4B")
         return pkg
 
-    def list_policy_state(self, *, ctx: Mapping[str, Any], branch_id: str | None = None) -> dict[str, Any]:
-        """Return only proposals, authorizations, and receipts visible to the authenticated session."""
+    def _proposal_visible_to_session(self, prop: Mapping[str, Any], ctx: Mapping[str, Any]) -> bool:
         uid = str(ctx["user_id"])
         roles = set(str(r) for r in ctx.get("roles", []))
         is_exec_oversight = "VP Supply and Operations" in roles or "IDENTITY_STEWARD" in roles
+        return bool(
+            is_exec_oversight
+            or prop["proposer_id"] == uid
+            or (prop["required_approver_role"] in roles)
+        )
+
+    def list_policy_state(self, *, ctx: Mapping[str, Any], branch_id: str | None = None) -> dict[str, Any]:
+        """Return only proposals, authorizations, and receipts visible to the authenticated session."""
         with self._lock:
             all_props = self.gate.list_proposals(branch_id=branch_id)
-            visible_props = [
-                p
-                for p in all_props
-                if is_exec_oversight
-                or p["proposer_id"] == uid
-                or (p["required_approver_role"] in roles)
-            ]
+            visible_props = [p for p in all_props if self._proposal_visible_to_session(p, ctx)]
             visible_prop_ids = {p["proposal_id"] for p in visible_props}
             visible_auths = [
                 a for a in self.gate.list_authorizations() if a["proposal_id"] in visible_prop_ids
@@ -1037,6 +1089,7 @@ class WorkspaceService:
     def authorize_proposal(
         self,
         *,
+        ctx: Mapping[str, Any],
         token: str,
         headers: Mapping[str, str],
         auth_id: str,
@@ -1046,6 +1099,9 @@ class WorkspaceService:
     ) -> dict[str, Any]:
         ts = self._clock()
         with self._lock:
+            prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
+            if not prop_rows or not self._proposal_visible_to_session(prop_rows[0], ctx):
+                return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
             return self.gate.authorize_proposal_with_session(
                 auth_store=self.auth,
                 token=token,
@@ -1073,11 +1129,9 @@ class WorkspaceService:
         caller_is_agent = bool(ctx.get("is_agent"))
         with self._lock:
             prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
-            if not prop_rows:
+            if not prop_rows or not self._proposal_visible_to_session(prop_rows[0], ctx):
                 return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
             prop = prop_rows[0]
-            # Caller authorization check: agents may only execute AUTO_EXECUTE proposals they proposed;
-            # human-authorized proposals require an authorized human approver role to trigger execution.
             if prop["authority_class"] == "AUTO_EXECUTE":
                 if prop["proposer_id"] != str(ctx["user_id"]) and "VP Supply and Operations" not in caller_roles:
                     return {"status": "DENIED", "reason": "CALLER_NOT_AUTHORIZED_TO_EXECUTE"}
@@ -1086,7 +1140,7 @@ class WorkspaceService:
                     return {"status": "DENIED", "reason": "AGENT_CANNOT_EXECUTE_HUMAN_AUTHORIZED_PROPOSAL"}
                 req_role = prop["required_approver_role"]
                 if req_role and req_role not in caller_roles:
-                    return {"status": "DENIED", "reason": f"EXECUTOR_ROLE_MISMATCH (required {req_role})"}
+                    return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
 
             return self.gate.execute_authorized_action(
                 idempotency_key=idempotency_key,
@@ -1122,22 +1176,38 @@ class WorkspaceService:
             channel=channel,
             purpose=purpose,
         )
-        graph_pkg = self.get_filtered_graph_package(
-            ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_norm, requested_role=reader_role
-        )
-        pinned_releases = ["SCN-A-REL-1", f"LP-{self.snapshot['lp_runs'][branch_id]['input_digest'][:12]}"]
-        snapshot_doc = {
-            "branch_id": branch_id,
-            "reader_role": reader_role,
-            "channel": channel,
-            "purpose": purpose,
-            "cutoff_utc": cutoff_norm,
-            "pinned_release_ids": pinned_releases,
-            "reader_as_of": reader_view,
-            "graph_package_sha256": graph_pkg["package_sha256"],
-            "potential_exposure_node_ids": [n["id"] for n in graph_pkg["nodes"]],
-            "model_quantified_cards": graph_pkg["model_quantified_cards"],
-        }
+        if reader_view.get("status") == "RESOLVED":
+            graph_pkg = self.get_filtered_graph_package(
+                ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_norm, requested_role=reader_role
+            )
+            pinned_releases = ["SCN-A-REL-1", f"LP-{self.snapshot['lp_runs'][branch_id]['input_digest'][:12]}"]
+            snapshot_doc = {
+                "branch_id": branch_id,
+                "reader_role": reader_role,
+                "channel": channel,
+                "purpose": purpose,
+                "cutoff_utc": cutoff_norm,
+                "pinned_release_ids": pinned_releases,
+                "reader_as_of": reader_view,
+                "graph_package_sha256": graph_pkg["package_sha256"],
+                "potential_exposure_node_ids": [n["id"] for n in graph_pkg["nodes"]],
+                "model_quantified_cards": graph_pkg["model_quantified_cards"],
+            }
+        else:
+            # Nondisclosing UNRESOLVED snapshot: emit ZERO release IDs, graph nodes, or KPI cards
+            pinned_releases = []
+            snapshot_doc = {
+                "branch_id": branch_id,
+                "reader_role": reader_role,
+                "channel": channel,
+                "purpose": purpose,
+                "cutoff_utc": cutoff_norm,
+                "pinned_release_ids": [],
+                "reader_as_of": reader_view,
+                "graph_package_sha256": None,
+                "potential_exposure_node_ids": [],
+                "model_quantified_cards": [],
+            }
         snapshot_json = json.dumps(snapshot_doc, sort_keys=True, separators=(",", ":"))
         snapshot_sha256 = hashlib.sha256(snapshot_json.encode("utf-8")).hexdigest()
         now_str = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -132,6 +132,17 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
                     )
                     self.assertEqual(c2.get("/api/v1/users/me", headers={"Authorization": f"Bearer {tok1}"}).status_code, 401)
 
+            # With PPC_FIXTURE_PASSWORD unset, in-repo 'ppc-fixture-dev-only' MUST be rejected (401)
+            with mock.patch.dict(os.environ, {"PPC_WORKSPACE_STATE_DIR": tmpdir}, clear=False):
+                os.environ.pop("PPC_FIXTURE_PASSWORD", None)
+                os.environ.pop("PPC_SIGNING_SECRET", None)
+                app3 = create_default_app()
+                with TestClient(app3) as c3:
+                    self.assertEqual(
+                        c3.post("/api/v1/login/access-token", data={"username": "vp_supply_ops", "password": "ppc-fixture-dev-only"}).status_code,
+                        401,
+                    )
+
     def test_workspace_overview_cutoff_redaction_oracle_match_and_concurrent_probes(self) -> None:
         oracle = json.loads(ORACLE_PATH.read_text(encoding="utf-8"))
         t125_oracle = oracle["scenarios"]["SCN-A-T125"]
@@ -152,6 +163,24 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertIsNone(pre_data["physics_bounds"])
         self.assertIsNone(pre_data["selected_lp_run"])
         self.assertIsNone(pre_data["agent_investigation"])
+
+        # Cutoff at 08:12:00Z (after 08:10 derate but before 08:15:30Z publication) MUST NOT leak derated 30,000 rate
+        mid = self.client.get(
+            "/api/v1/workspace/overview",
+            params={"branch_id": "scn-a-baseline", "cutoff_utc": "2026-06-15T08:12:00Z"},
+            headers=headers,
+        )
+        self.assertEqual(mid.status_code, 200)
+        self.assertEqual(mid.json()["reader_as_of"]["status"], "UNRESOLVED")
+        self.assertTrue(all(pt["hcu_feed_bbl_per_day"] == 36000.0 for pt in mid.json()["trajectories"]["baseline"]))
+
+        # Overflow UTC timestamp returns 422 (never 500)
+        overflow_ts = self.client.get(
+            "/api/v1/workspace/overview",
+            params={"branch_id": "scn-a-baseline", "cutoff_utc": "0001-01-01T00:00:00+05:00"},
+            headers=headers,
+        )
+        self.assertEqual(overflow_ts.status_code, 422)
 
         # Cutoff at 10:30:00Z returns RESOLVED + full 71-point trajectory matching independent external oracle
         ov = self.client.get(
@@ -262,19 +291,20 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         )
         self.assertEqual(clock_spoof.status_code, 422)
 
-        # Non-numeric dict metric returns 422 (never 500)
-        dict_metric = self.client.post(
-            "/api/v1/proposals",
-            json={
-                "proposal_id": "PROP-BAD-METRIC",
-                "branch_id": "scn-a-baseline",
-                "action_type": "feed_rate_change_inside_envelope",
-                "payload": {"unit": "4B"},
-                "metrics": {"margin_effect_usd": {"nested": 1}},
-            },
-            headers={"Authorization": f"Bearer {agent_tok}"},
-        )
-        self.assertEqual(dict_metric.status_code, 422)
+        # Non-numeric dict metric and 400-digit integer overflow metric both return 422 (never 500)
+        for bad_val in ({"nested": 1}, 10**400):
+            bad_metric = self.client.post(
+                "/api/v1/proposals",
+                json={
+                    "proposal_id": "PROP-BAD-METRIC",
+                    "branch_id": "scn-a-baseline",
+                    "action_type": "feed_rate_change_inside_envelope",
+                    "payload": {"unit": "4B"},
+                    "metrics": {"margin_effect_usd": bad_val},
+                },
+                headers={"Authorization": f"Bearer {agent_tok}"},
+            )
+            self.assertEqual(bad_metric.status_code, 422)
 
         # Tier 1 proposal submitted by agent
         payload = {
@@ -299,10 +329,30 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(p1.status_code, 201, p1.text)
         digest = p1.json()["payload_digest"]
 
-        # Unrelated Planner cannot see Shift Supervisor's pending proposal in GET /api/v1/proposals
+        # Unrelated Planner cannot see, authorize, or execute Shift Supervisor's proposal (nondisclosing UNKNOWN_PROPOSAL)
         planner_list = self.client.get("/api/v1/proposals", headers={"Authorization": f"Bearer {planner_tok}"})
         self.assertEqual(planner_list.status_code, 200)
         self.assertEqual(planner_list.json()["proposals"], [])
+        planner_auth = self.client.post(
+            "/api/v1/proposals/PROP-HTTP-T1/authorize",
+            json={"auth_id": "AUTH-P-DENY", "branch_id": "wrong-branch", "payload_digest": "0" * 64},
+            headers={"Authorization": f"Bearer {planner_tok}"},
+        )
+        self.assertEqual(planner_auth.status_code, 403)
+        self.assertEqual(planner_auth.json()["detail"]["reason"], "UNKNOWN_PROPOSAL")
+        planner_exec = self.client.post(
+            "/api/v1/proposals/PROP-HTTP-T1/execute",
+            json={
+                "idempotency_key": "EXEC-P-DENY",
+                "auth_id": "AUTH-P-DENY",
+                "branch_id": "scn-a-baseline",
+                "payload": payload,
+                "current_source_revision": "rev-1",
+            },
+            headers={"Authorization": f"Bearer {planner_tok}"},
+        )
+        self.assertEqual(planner_exec.status_code, 403)
+        self.assertEqual(planner_exec.json()["detail"]["reason"], "UNKNOWN_PROPOSAL")
 
         # Shift Supervisor authorizes on server clock
         ok_auth = self.client.post(
@@ -412,8 +462,13 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
             headers={"Authorization": f"Bearer {sup_tok}"},
         )
         self.assertEqual(sup_created.status_code, 201, sup_created.text)
-        # Non-granted channel ("external_api") must resolve to UNRESOLVED!
-        self.assertEqual(sup_created.json()["snapshot"]["reader_as_of"]["status"], "UNRESOLVED")
+        # Non-granted channel ("external_api") must resolve to UNRESOLVED with zero leaked release IDs, nodes, or KPI cards!
+        sup_inv = sup_created.json()
+        self.assertEqual(sup_inv["snapshot"]["reader_as_of"]["status"], "UNRESOLVED")
+        self.assertEqual(sup_inv["pinned_release_ids"], [])
+        self.assertIsNone(sup_inv["snapshot"]["graph_package_sha256"])
+        self.assertEqual(sup_inv["snapshot"]["potential_exposure_node_ids"], [])
+        self.assertEqual(sup_inv["snapshot"]["model_quantified_cards"], [])
 
         # Duplicate ID within the SAME role cleanly returns 409 without poisoning the SQLite connection
         dup = self.client.post(

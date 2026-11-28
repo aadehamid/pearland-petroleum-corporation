@@ -209,7 +209,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     @app.post("/api/v1/workspace/probe-feed")
     def workspace_probe_feed(
@@ -224,7 +224,7 @@ def create_app(
                 scenario_mode=body.scenario_mode,
             )
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     @app.get("/api/v1/graph/package")
     def graph_package(
@@ -241,7 +241,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     @app.get("/api/v1/proposals")
     def list_proposals(
@@ -270,7 +270,7 @@ def create_app(
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Proposal ID already exists") from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     @app.post("/api/v1/proposals/{proposal_id}/authorize")
     def authorize_proposal(
@@ -279,9 +279,10 @@ def create_app(
         request: Request,
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
-        token, _ = session
+        token, ctx = session
         try:
             res = service.authorize_proposal(
+                ctx=ctx,
                 token=token,
                 headers=dict(request.headers),
                 auth_id=body.auth_id,
@@ -351,7 +352,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     @app.get("/api/v1/investigations/{investigation_id}")
     def get_investigation(
@@ -396,7 +397,7 @@ def create_app(
         except PolicyBoundaryError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
         except (MissingCredentialError, ModelTransportError, MalformedModelResponseError) as exc:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
@@ -420,8 +421,14 @@ def create_default_app() -> FastAPI:
         # Never fall back to a hardcoded in-repo secret: generate an ephemeral per-process secret
         signing_secret = secrets.token_hex(32)
 
-    fixture_password = os.environ.get("PPC_FIXTURE_PASSWORD", "").strip() or "ppc-fixture-dev-only"
-    update_passwords = bool(os.environ.get("PPC_FIXTURE_PASSWORD", "").strip())
+    env_password = os.environ.get("PPC_FIXTURE_PASSWORD", "").strip()
+    if env_password:
+        fixture_password = env_password
+        update_passwords = True
+    else:
+        # Never fall back to an in-repo password: generate an ephemeral per-process password
+        fixture_password = secrets.token_urlsafe(24)
+        update_passwords = True
     enable_live_llm = os.environ.get("PPC_ENABLE_LIVE_LLM", "0").strip() == "1"
     expose_roster = os.environ.get("PPC_EXPOSE_FIXTURE_ROSTER", "0").strip() == "1"
     dist_dir = REPO_ROOT / "apps" / "web" / "dist"
