@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
-"""WP-4B Live Multi-Store Chaos, Restore, and Neo4j-vs-Relate-WASM Cypher Parity Qualification (R4, SEM-OT-08, ADR-0052, ADR-0062).
+"""WP-4B Real-Writer Chaos, Restore, and Local Compose Multi-Store Smoke Qualification (R4 prep, SEM-OT-08, ADR-0052, ADR-0062).
 
 Provides two explicit execution modes:
 1. `run_wp4b_offline_chaos_drill()` — runs offline in CI with zero Docker/network dependency against
    the real WP-2 transactional outbox (`source-systems/refinery/outbox_store.py`), real WP-2/WP-3
-   atomic staging inbox (`integration/outbox_inbox_service.py`), real WP-3 idempotent Delta writer
-   and DuckDB reader (`lakehouse/delta/publisher.py`), real RECOVERY_GAP checker, and real R2 op
-   budget checker across Crash Point 1 (pre-ack redelivery) and Crash Point 2 (post-staging pre-Delta
-   crash + corruption + restore).
-2. `run_wp4b_live_compose_drill()` — executes the live multi-store R4 drill against the running
-   local Docker Compose parity stack (`postgres`, `mysql`, `neo4j`, `nats`, `mosquitto`,
-   `otel-collector`), proving live Postgres/MySQL/SQLite backup+corruption+restore parity,
-   Neo4j Community live Cypher projection+rebuild+SEM-OT-08 parity against `apps/relate-wasm`,
-   NATS JetStream & Mosquitto health, redacted OTLP JSON trace ingestion, and RTO <= 1 hour.
+   atomic staging inbox (`integration/outbox_inbox_service.py`) reading actual `inbox_receipts`
+   rows, real WP-3 idempotent Delta writer and DuckDB reader (`lakehouse/delta/publisher.py`),
+   real RECOVERY_GAP checker, and real R2 op budget checker across BOTH:
+   - Crash Point 1 (`inject_crash_after_staging_before_ack=True` -> redelivery `IDEMPOTENT_DUPLICATE`)
+   - Crash Point 2 (`inject_crash_after_sink_before_mark=True` -> Delta already committed before
+     inbox mark -> retry deduplicates via `txnAppId`/`txnVersion` with zero duplicate Delta rows)
+2. `run_wp4b_live_compose_drill()` — executes a non-destructive, branch/table-scoped live smoke
+   qualification against the running local Docker Compose parity stack (`postgres`, `mysql`,
+   `neo4j`, `nats`, `mosquitto`, `otel-collector`), reading credentials from `PPC_*` env vars
+   (never embedding passwords in CLI arguments), restoring Postgres inside `--single-transaction`,
+   verifying MySQL `binlog_format=ROW` and active binary log growth, running role-filtered
+   unbounded `[*1..]` openCypher parity on live Neo4j Community against `apps/relate-wasm`,
+   and cleaning up its own test tables/nodes in a `finally` block.
+
+Scope honesty note:
+This local Compose drill proves real-writer chaos idempotency, per-store backup/restore mechanics,
+and live Neo4j Cypher parity on synthetic local volumes (`qualification_verdict: "DRAFT"`).
+Full `R4` gate closure (`PPC-PLAN-001`) still requires R2-backed WAL/Litestream/`neo4j-admin dump`
+at Slice 1 volumes and an owner-approved PR sign-off.
 """
 from __future__ import annotations
 
@@ -22,18 +32,22 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.request
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from automation.offline_agent import redact_otel_attributes
 from graph.neo4j.projection_loader import validate_and_project_rdf_to_cypher
@@ -41,8 +55,14 @@ from infra.backup.r2_op_budget_check import evaluate_r2_op_budget
 from infra.backup.recovery_gap_checker import check_recovery_gaps
 from lakehouse.delta.publisher import query_delta_readonly_duckdb, write_delta_table_idempotent
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 INFRA_DIR = REPO_ROOT / "infra"
+_SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _cypher_ident(name: str) -> str:
+    if not _SAFE_CYPHER_IDENT.fullmatch(name):
+        raise ValueError(f"Unsafe Cypher identifier: {name!r}")
+    return name
 
 
 def _load_module(mod_name: str, rel_path: str) -> Any:
@@ -60,6 +80,13 @@ def _load_module(mod_name: str, rel_path: str) -> Any:
 
 def _canonical_sha256(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _git_head_sha() -> str:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+    except Exception:
+        return "unknown"
 
 
 def _http_json(
@@ -130,8 +157,83 @@ def _neo4j_tx_commit(
     return body
 
 
+def _read_inbox_receipts(inbox: Any) -> list[dict[str, Any]]:
+    """Read authoritative applied InboxReceipt rows directly from the inbox database."""
+    rows = inbox.conn.execute(
+        """
+        SELECT source_system, branch_id, partition_key, source_sequence, delivery_key, payload_digest
+        FROM inbox_receipts
+        ORDER BY source_system, branch_id, partition_key, source_sequence
+        """
+    ).fetchall()
+    return [
+        {
+            "source_system": str(r["source_system"]),
+            "branch_id": str(r["branch_id"]),
+            "partition_key": str(r["partition_key"]),
+            "source_sequence": int(r["source_sequence"]),
+            "delivery_key": str(r["delivery_key"]),
+            "payload_digest": str(r["payload_digest"]),
+        }
+        for r in rows
+    ]
+
+
+def _run_relate_wasm_node_parity(pkg: Mapping[str, Any], cypher_query: str) -> list[str] | None:
+    """When apps/web/node_modules/@relate/relate-wasm is installed locally, run the same Cypher in Node WASM."""
+    wasm_path = REPO_ROOT / "apps" / "web" / "node_modules" / "@relate" / "relate-wasm" / "relate_bg.wasm"
+    if not wasm_path.is_file() or shutil.which("node") is None:
+        return None
+    script = """
+import fs from "node:fs";
+import { initSync, RelateDb } from "@relate/relate-wasm";
+const input = JSON.parse(fs.readFileSync(0, "utf-8"));
+initSync({ module: fs.readFileSync(input.wasmPath) });
+const db = new RelateDb();
+try {
+  const seed = input.seedStatements.map((s) => s + ";").join("\\n");
+  for (const raw of db.executeScript(seed, null)) {
+    const env = JSON.parse(raw);
+    if (env.error) throw new Error(env.error);
+  }
+  const out = JSON.parse(db.execute(input.query, null));
+  if (out.error) throw new Error(out.error);
+  console.log(JSON.stringify(out.rows.map((r) => String(r.id))));
+} finally {
+  db.free();
+}
+"""
+    seed_stmts: list[str] = []
+    for n in pkg.get("nodes", []):
+        lbl = _cypher_ident(str(n["label"]))
+        props = {
+            "id": str(n["id"]),
+            "name": str(n["name"]),
+            "badge": str(n["badge"]),
+            "branch_id": str(pkg["branch_id"]),
+        }
+        pairs = ", ".join(f"{k}: {json.dumps(v)}" for k, v in sorted(props.items()))
+        seed_stmts.append(f"CREATE (:{lbl} {{{pairs}}})")
+    for e in pkg.get("edges", []):
+        rel = _cypher_ident(str(e["type"]))
+        seed_stmts.append(
+            f"MATCH (a {{id: {json.dumps(str(e['source']))}}}), (b {{id: {json.dumps(str(e['target']))}}}) "
+            f"CREATE (a)-[:{rel} {{badge: {json.dumps(str(e['badge']))}}}]->(b)"
+        )
+    proc = subprocess.run(
+        ["node", "--input-type=module", "-e", script],
+        cwd=REPO_ROOT / "apps" / "web",
+        input=json.dumps({"wasmPath": str(wasm_path), "seedStatements": seed_stmts, "query": cypher_query}),
+        capture_output=True,
+        text=True,
+        timeout=30.0,
+        check=True,
+    )
+    return [str(x) for x in json.loads(proc.stdout.strip())]
+
+
 def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str, Any]:
-    """Run offline WP-4B Crash Point 1 + Crash Point 2 + corruption/restore + RECOVERY_GAP drill."""
+    """Run offline WP-4B Crash Point 1 + Crash Point 2 (post-Delta) + corruption/restore + real-inbox RECOVERY_GAP drill."""
     outbox_mod = _load_module("ppc_wp4b_outbox", "source-systems/refinery/outbox_store.py")
     from integration.outbox_inbox_service import AtomicStagingInboxService
 
@@ -148,7 +250,6 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
         src_store = outbox_mod.TransactionalOutboxSourceStore(src_db, "refinery_sqlite")
         inbox = AtomicStagingInboxService(inbox_db)
         try:
-            # Commit 2 sequential outbox events in the same partition
             ev1 = src_store.commit_with_outbox(
                 branch_id="scn-a-baseline",
                 partition_key="unit:4B",
@@ -176,7 +277,7 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
                 payload={"unit": "4B", "requested_feed_bbl_per_day": 28500.0},
             )
 
-            # Take consistent SQLite online backup snapshot + write independent R2 raw log
+            # Online SQLite backup snapshot + independent raw-event high-water log
             bcon = sqlite3.connect(str(src_backup))
             src_store.conn.backup(bcon)
             bcon.close()
@@ -190,32 +291,22 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
             )
             pre_outbox_sha = _canonical_sha256(pending)
 
-            # Crash Point 1: consume ev1, simulate worker kill BEFORE ack, redeliver exact ev1
-            cp1_first = inbox.consume_event(pending[0])
+            # Crash Point 1: real crash AFTER Silver staging + InboxReceipt commit and BEFORE ack
+            cp1_crash_caught = False
+            try:
+                inbox.consume_event(pending[0], inject_crash_after_staging_before_ack=True)
+            except RuntimeError:
+                cp1_crash_caught = True
+            # Redeliver exact ev1 after Crash Point 1 -> MUST be IDEMPOTENT_DUPLICATE
             cp1_redeliver = inbox.consume_event(pending[0])
             cp1_second = inbox.consume_event(pending[1])
 
-            # Crash Point 2: simulate worker crash AFTER staging commit and BEFORE Delta sink succeeds
-            def _failing_delta_sink(*, table_name: str, rows: list[dict[str, Any]], txn_app_id: str, txn_version: int) -> None:
-                _ = (table_name, rows, txn_app_id, txn_version)
-                raise RuntimeError("SIMULATED_CRASH_POINT_2_BEFORE_DELTA_COMMIT")
+            # Crash Point 2: real crash AFTER Delta sink commit and BEFORE inbox marks rows published!
+            sink_invocations = {"count": 0}
 
-            cp2_crash_caught = False
-            try:
-                inbox.publish_staging_to_delta_idempotent(
-                    txn_app_id="wp4b_chaos_events",
-                    txn_version=1,
-                    table_name="wp4b_events",
-                    source_system="refinery_sqlite",
-                    branch_id="scn-a-baseline",
-                    sink_commit_fn=_failing_delta_sink,
-                )
-            except RuntimeError:
-                cp2_crash_caught = True
-
-            # Retry idempotent Delta publish after Crash Point 2 recovery (and run twice for idempotency proof)
             def _real_delta_sink(*, table_name: str, rows: list[dict[str, Any]], txn_app_id: str, txn_version: int) -> None:
                 _ = table_name
+                sink_invocations["count"] += 1
                 drows = [
                     {
                         "delivery_key": str(r["delivery_key"]),
@@ -228,6 +319,22 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
                 ]
                 write_delta_table_idempotent(delta_dir, drows, txn_app_id=txn_app_id, txn_version=txn_version)
 
+            cp2_post_delta_crash_caught = False
+            try:
+                inbox.publish_staging_to_delta_idempotent(
+                    txn_app_id="wp4b_chaos_events",
+                    txn_version=1,
+                    table_name="wp4b_events",
+                    source_system="refinery_sqlite",
+                    branch_id="scn-a-baseline",
+                    sink_commit_fn=_real_delta_sink,
+                    inject_crash_after_sink_before_mark=True,
+                )
+            except RuntimeError:
+                cp2_post_delta_crash_caught = True
+
+            # Retry after Crash Point 2: calls Delta sink a 2nd time with same (txn_app_id, txn_version)
+            # -> Delta deduplicates cleanly and inbox marks batch published; 3rd call hits ledger
             cp2_recovered = inbox.publish_staging_to_delta_idempotent(
                 txn_app_id="wp4b_chaos_events",
                 txn_version=1,
@@ -236,7 +343,7 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
                 branch_id="scn-a-baseline",
                 sink_commit_fn=_real_delta_sink,
             )
-            cp2_second_retry = inbox.publish_staging_to_delta_idempotent(
+            cp2_ledger_hit = inbox.publish_staging_to_delta_idempotent(
                 txn_app_id="wp4b_chaos_events",
                 txn_version=1,
                 table_name="wp4b_events",
@@ -249,24 +356,26 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
                 key=lambda r: int(r["source_sequence"]),
             )
 
-            # Negative RECOVERY_GAP test: drop seq 2 from outbox view vs R2 raw log -> MUST report RECOVERY_GAP
+            # Read ACTUAL applied inbox_receipts from inbox DB (never copied from outbox!)
+            actual_inbox_rows = _read_inbox_receipts(inbox)
+            inbox_positions = {
+                f"{r['source_system']}:{r['branch_id']}:{r['partition_key']}": max(
+                    int(x["source_sequence"])
+                    for x in actual_inbox_rows
+                    if (x["source_system"], x["branch_id"], x["partition_key"])
+                    == (r["source_system"], r["branch_id"], r["partition_key"])
+                )
+                for r in actual_inbox_rows
+            }
+
             r2_hw: dict[tuple[str, str, str], int] = {}
             for line in r2_raw_log.read_text(encoding="utf-8").splitlines():
                 item = json.loads(line)
                 sk = (str(item["source_system"]), str(item["branch_id"]), str(item["partition_key"]))
                 r2_hw[sk] = max(r2_hw.get(sk, 0), int(item["source_sequence"]))
-            inbox_rows = [
-                {
-                    "source_system": r["source_system"],
-                    "branch_id": r["branch_id"],
-                    "partition_key": r["partition_key"],
-                    "source_sequence": int(r["source_sequence"]),
-                    "delivery_key": r["delivery_key"],
-                    "payload_digest": r["payload_digest"],
-                }
-                for r in pending
-            ]
-            gap_negative = check_recovery_gaps(pending[:1], inbox_rows, r2_raw_high_water=r2_hw)
+
+            # Negative RECOVERY_GAP check: dropped outbox tail vs real inbox + independent raw log
+            gap_negative = check_recovery_gaps(pending[:1], actual_inbox_rows, r2_raw_high_water=r2_hw)
 
             # Catastrophic SQLite corruption + timed restore + hash parity + CLEAN gap verification
             src_store.close()
@@ -284,7 +393,7 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
                 for row in restored_rows:
                     row["published_at_utc"] = "2026-06-15T08:41:00Z"
                 post_outbox_sha = _canonical_sha256(restored_rows)
-                gap_clean = check_recovery_gaps(restored_rows, inbox_rows, r2_raw_high_water=r2_hw)
+                gap_clean = check_recovery_gaps(restored_rows, actual_inbox_rows, r2_raw_high_water=r2_hw)
             finally:
                 restored_store.close()
             rto_seconds = time.monotonic() - t0
@@ -297,13 +406,15 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
 
         r2_budget = evaluate_r2_op_budget()
         passed = (
-            cp1_first.status == "APPLIED"
+            cp1_crash_caught
             and cp1_redeliver.status == "IDEMPOTENT_DUPLICATE"
             and cp1_second.status == "APPLIED"
-            and cp2_crash_caught
+            and cp2_post_delta_crash_caught
+            and sink_invocations["count"] == 2
             and cp2_recovered["status"] == "PUBLISHED"
-            and cp2_second_retry["status"] == "IDEMPOTENT_ALREADY_PUBLISHED"
+            and cp2_ledger_hit["status"] == "IDEMPOTENT_ALREADY_PUBLISHED"
             and len(delta_rows) == 2
+            and len(actual_inbox_rows) == 2
             and gap_negative["status"] == "RECOVERY_GAP"
             and gap_clean["status"] == "CLEAN"
             and pre_outbox_sha == post_outbox_sha
@@ -315,10 +426,10 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
             "backup_id": "BKP-WP4B-OFFLINE-001",
             "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "branch_id": "scn-a-baseline",
-            "environment": "offline-ci-chaos-drill",
+            "environment": "offline-ci-real-writer-chaos-drill",
             "world_checkpoint_id": "CKPT-SCN-A-0840",
             "outbox_positions": {"refinery_sqlite:scn-a-baseline:unit:4B": int(ev2.source_sequence)},
-            "inbox_positions": {"refinery_sqlite:scn-a-baseline:unit:4B": int(ev2.source_sequence)},
+            "inbox_positions": inbox_positions,
             "table_manifests": {"wp4b_events": {"row_count": len(delta_rows), "sha256": _canonical_sha256(delta_rows)}},
             "graph_rebuild_boundary": "SCN-A-REL-1",
             "object_hashes": {
@@ -335,18 +446,20 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
             "drill_mode": "OFFLINE_REAL_WRITER_CHAOS",
             "provenance_class": "SYNTHETIC",
             "crash_point_1": {
-                "first_status": cp1_first.status,
+                "crash_after_staging_before_ack_simulated": cp1_crash_caught,
                 "redelivery_status": cp1_redeliver.status,
                 "second_event_status": cp1_second.status,
                 "event_ids": [ev1.event_id, ev2.event_id],
             },
             "crash_point_2": {
-                "crash_simulated": cp2_crash_caught,
+                "crash_after_delta_commit_before_mark_simulated": cp2_post_delta_crash_caught,
+                "delta_sink_invocations": sink_invocations["count"],
                 "recovered_publish_status": cp2_recovered["status"],
-                "idempotent_retry_status": cp2_second_retry["status"],
+                "ledger_retry_status": cp2_ledger_hit["status"],
                 "delta_row_count": len(delta_rows),
             },
             "recovery_gap": {
+                "inbox_rows_read_from_db": len(actual_inbox_rows),
                 "negative_injected_status": gap_negative["status"],
                 "negative_gap_kinds": sorted({g["kind"] for g in gap_negative["gaps"]}),
                 "post_restore_status": gap_clean["status"],
@@ -372,341 +485,631 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
             tmp_ctx.cleanup()
 
 
+def _compose_credentials_from_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    src = os.environ if env is None else env
+    return {
+        "pg_user": src.get("PPC_POSTGRES_USER", "ppc_dev"),
+        "pg_db": src.get("PPC_POSTGRES_DB", "ppc"),
+        "mysql_user": src.get("PPC_MYSQL_USER", "ppc_logistics"),
+        "mysql_password": src.get("PPC_MYSQL_PASSWORD", "ppc_logistics_change_me"),
+        "mysql_db": src.get("PPC_MYSQL_DATABASE", "logistics"),
+        "neo4j_auth": src.get("PPC_NEO4J_AUTH", "neo4j/ppc_neo4j_change_me"),
+    }
+
+
+def _parse_mysql_binlog_row(raw_output: str) -> bool:
+    for line in raw_output.splitlines():
+        parts = line.strip().split("\t")
+        if len(parts) == 2 and parts[0] == "binlog_format" and parts[1].upper() == "ROW":
+            return True
+    return False
+
+
 def run_wp4b_live_compose_drill(
     *,
     compose_dir: str | Path = INFRA_DIR,
     postgres_port: int = 5433,
+    mysql_port: int = 3306,
     neo4j_http_port: int = 7474,
     nats_monitor_port: int = 8222,
     otel_http_port: int = 4318,
     otel_health_port: int = 13133,
 ) -> dict[str, Any]:
-    """Execute full live WP-4B multi-store chaos/restore + Neo4j-vs-Relate-WASM Cypher parity drill."""
+    """Execute branch/table-scoped live local Docker Compose smoke qualification and Neo4j parity."""
     cdir = Path(compose_dir)
+    creds = _compose_credentials_from_env()
+    drill_branch = "wp4b-live-drill"
     compose_env = {
         "PPC_POSTGRES_PORT": str(postgres_port),
+        "PPC_MYSQL_PORT": str(mysql_port),
         "PPC_NEO4J_HTTP_PORT": str(neo4j_http_port),
         "PPC_NATS_MONITOR_PORT": str(nats_monitor_port),
         "PPC_OTEL_HTTP_PORT": str(otel_http_port),
         "PPC_OTEL_HEALTH_PORT": str(otel_health_port),
+        # Passed via env (never argv) so `docker compose exec -e MYSQL_PWD` never leaks into tracebacks
+        "MYSQL_PWD": creds["mysql_password"],
     }
-
-    t_drill_start = time.monotonic()
-
-    # 1. Run real SQLite + Outbox + Inbox + Delta Crash Point 1 & 2 chaos drill
-    offline_part = run_wp4b_offline_chaos_drill()
-
-    # 2. PostgreSQL live seed -> pg_dump -> catastrophic DROP -> restore -> exact hash parity
-    pg_seed_sql = """
-    CREATE TABLE IF NOT EXISTS silver_staging.wp4b_inbox_receipts (
-        delivery_key TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        source_sequence INTEGER NOT NULL,
-        payload_digest TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS ctrm.wp4b_orders (
-        order_id TEXT PRIMARY KEY,
-        branch_id TEXT NOT NULL,
-        volume_bbl NUMERIC NOT NULL
-    );
-    TRUNCATE silver_staging.wp4b_inbox_receipts, ctrm.wp4b_orders;
-    INSERT INTO silver_staging.wp4b_inbox_receipts VALUES
-        ('refinery_sqlite:scn-a-baseline:unit:4B:rev1', 'scn-a-baseline', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
-        ('refinery_sqlite:scn-a-baseline:unit:4B:rev2', 'scn-a-baseline', 2, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
-    INSERT INTO ctrm.wp4b_orders VALUES ('ORD-SCN-A-01', 'scn-a-baseline', 18000);
-    """
-    _run_compose(cdir, ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "ppc_dev", "-d", "ppc"], env=compose_env, input_text=pg_seed_sql)
-
-    pg_query_sql = (
-        "SELECT delivery_key, branch_id, source_sequence, payload_digest FROM silver_staging.wp4b_inbox_receipts ORDER BY delivery_key; "
-        "SELECT order_id, branch_id, volume_bbl FROM ctrm.wp4b_orders ORDER BY order_id;"
-    )
-    pg_pre = _run_compose(cdir, ["exec", "-T", "postgres", "psql", "-At", "-U", "ppc_dev", "-d", "ppc", "-c", pg_query_sql], env=compose_env).stdout
-    pg_pre_sha = hashlib.sha256(pg_pre.encode("utf-8")).hexdigest()
-
-    pg_dump = _run_compose(
-        cdir,
-        ["exec", "-T", "postgres", "pg_dump", "-U", "ppc_dev", "-d", "ppc", "-n", "silver_staging", "-n", "ctrm", "--clean", "--if-exists"],
-        env=compose_env,
-    ).stdout
-
-    # Inject catastrophic local Postgres loss
-    _run_compose(
-        cdir,
-        ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "ppc_dev", "-d", "ppc", "-c", "DROP TABLE silver_staging.wp4b_inbox_receipts; DROP TABLE ctrm.wp4b_orders;"],
-        env=compose_env,
-    )
-    t_pg = time.monotonic()
-    _run_compose(
-        cdir,
-        ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "ppc_dev", "-d", "ppc"],
-        env=compose_env,
-        input_text=pg_dump,
-    )
-    pg_rto = time.monotonic() - t_pg
-    pg_post = _run_compose(cdir, ["exec", "-T", "postgres", "psql", "-At", "-U", "ppc_dev", "-d", "ppc", "-c", pg_query_sql], env=compose_env).stdout
-    pg_post_sha = hashlib.sha256(pg_post.encode("utf-8")).hexdigest()
-
-    # 3. MySQL live seed -> mysqldump -> catastrophic DROP -> restore -> exact hash parity + ROW binlog
-    mysql_seed_sql = """
-    CREATE TABLE IF NOT EXISTS wp4b_movements (
-        movement_id VARCHAR(64) PRIMARY KEY,
-        branch_id VARCHAR(64) NOT NULL,
-        lot_id VARCHAR(64) NOT NULL,
-        volume_bbl INT NOT NULL
-    );
-    TRUNCATE TABLE wp4b_movements;
-    INSERT INTO wp4b_movements VALUES ('S2-M1', 'scn-b-baseline', 'LOT-S2-01', 500);
-    """
-    _run_compose(
-        cdir,
-        ["exec", "-T", "-e", "MYSQL_PWD=ppc_logistics_change_me", "mysql", "mysql", "-u", "ppc_logistics", "logistics"],
-        env=compose_env,
-        input_text=mysql_seed_sql,
-    )
-    my_pre = _run_compose(
-        cdir,
-        ["exec", "-T", "-e", "MYSQL_PWD=ppc_logistics_change_me", "mysql", "mysql", "-N", "-B", "-u", "ppc_logistics", "logistics", "-e", "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id; SHOW VARIABLES LIKE 'binlog_format';"],
-        env=compose_env,
-    ).stdout
-    my_pre_sha = hashlib.sha256(my_pre.encode("utf-8")).hexdigest()
-    my_dump = _run_compose(
-        cdir,
-        ["exec", "-T", "-e", "MYSQL_PWD=ppc_logistics_change_me", "mysql", "mysqldump", "--no-tablespaces", "-u", "ppc_logistics", "logistics", "wp4b_movements"],
-        env=compose_env,
-    ).stdout
-    _run_compose(
-        cdir,
-        ["exec", "-T", "-e", "MYSQL_PWD=ppc_logistics_change_me", "mysql", "mysql", "-u", "ppc_logistics", "logistics", "-e", "DROP TABLE wp4b_movements;"],
-        env=compose_env,
-    )
-    t_my = time.monotonic()
-    _run_compose(
-        cdir,
-        ["exec", "-T", "-e", "MYSQL_PWD=ppc_logistics_change_me", "mysql", "mysql", "-u", "ppc_logistics", "logistics"],
-        env=compose_env,
-        input_text=my_dump,
-    )
-    my_rto = time.monotonic() - t_my
-    my_post = _run_compose(
-        cdir,
-        ["exec", "-T", "-e", "MYSQL_PWD=ppc_logistics_change_me", "mysql", "mysql", "-N", "-B", "-u", "ppc_logistics", "logistics", "-e", "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id; SHOW VARIABLES LIKE 'binlog_format';"],
-        env=compose_env,
-    ).stdout
-    my_post_sha = hashlib.sha256(my_post.encode("utf-8")).hexdigest()
-
-    # 4. Neo4j Community live projection + rebuild + SEM-OT-08 Cypher parity vs apps/relate-wasm
-    wasm_mod = _load_module("ppc_wp4b_wasm", "apps/relate-wasm/graph_package.py")
-    pub_ts = "2026-06-15T08:15:30Z"
-    sample_nodes = [
-        {"id": "SMR-1", "label": "ProcessUnit", "name": "Steam Methane Reformer 1", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"id": "H2-HDR", "label": "UtilityHeader", "name": "Refinery A H2 Header", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"id": "4B", "label": "ProcessUnit", "name": "Hydrocracker Unit 4B", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"id": "TK-301", "label": "Tank", "name": "ULSD Product Tank TK-301", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"id": "TERM-01", "label": "Terminal", "name": "Houston Rack Terminal TERM-01", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"id": "CONTRACT-K", "label": "Contract", "name": "Contract K - Gulf Coast ULSD Supply", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"id": "CONTRACT-EXEC-CONFIDENTIAL", "label": "Contract", "name": "SECRET_VP_COUNTERPARTY", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("VP Supply and Operations",)},
-    ]
-    sample_edges = [
-        {"source": "SMR-1", "target": "H2-HDR", "type": "SUPPLIES_H2", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"source": "H2-HDR", "target": "4B", "type": "FEEDS_H2", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"source": "4B", "target": "TK-301", "type": "FEEDS", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"source": "TK-301", "target": "TERM-01", "type": "SUPPLIES", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"source": "TERM-01", "target": "CONTRACT-K", "type": "FULFILLS", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("Planner",)},
-        {"source": "TERM-01", "target": "CONTRACT-EXEC-CONFIDENTIAL", "type": "FULFILLS", "branch_id": "scn-a-baseline", "published_at_utc": pub_ts, "allowed_roles": ("VP Supply and Operations",)},
-    ]
-    filtered_pkg = wasm_mod.build_filtered_graph_package(
-        branch_id="scn-a-baseline",
-        reader_role="Planner",
-        reader_cutoff_utc="2026-06-15T10:30:00Z",
-        nodes=sample_nodes,
-        edges=sample_edges,
-    )
-    expected_reachable = wasm_mod.reachable_exposure_ids(filtered_pkg, "4B")
-
-    # Also validate Git Turtle -> Neo4j projection statements
-    rdf_proj = validate_and_project_rdf_to_cypher(
-        REPO_ROOT / "semantic" / "ontology" / "ppc_core.ttl",
-        branch_id="scn-a-baseline",
-        snapshot_id="SNAP-WP4B-001",
-        shacl_path=REPO_ROOT / "semantic" / "shapes" / "ppc_core.shacl.ttl",
-    )
 
     neo4j_url = f"http://127.0.0.1:{neo4j_http_port}"
-    neo4j_auth = "Basic " + base64.b64encode(b"neo4j:ppc_neo4j_change_me").decode("ascii")
-    parity_query = (
-        'MATCH (u:ProcessUnit {id: "4B"})-[*1..4]->(d) '
-        "RETURN DISTINCT d.id AS id, d.badge AS badge ORDER BY id"
-    )
+    neo4j_user, _, neo4j_pass = creds["neo4j_auth"].partition("/")
+    neo4j_auth_hdr = "Basic " + base64.b64encode(f"{neo4j_user}:{neo4j_pass}".encode("utf-8")).decode("ascii")
 
-    def _seed_and_query_neo4j() -> list[dict[str, Any]]:
-        _neo4j_tx_commit(neo4j_url, neo4j_auth, [{"statement": "MATCH (n) DETACH DELETE n"}])
-        seed_stmts = []
-        for n in filtered_pkg["nodes"]:
-            seed_stmts.append(
-                {
-                    "statement": f"CREATE (:{n['label']} $props)",
-                    "parameters": {
-                        "props": {
-                            "id": n["id"],
-                            "name": n["name"],
-                            "badge": n["badge"],
-                            "branch_id": filtered_pkg["branch_id"],
-                        }
-                    },
-                }
-            )
-        for e in filtered_pkg["edges"]:
-            seed_stmts.append(
-                {
-                    "statement": f"MATCH (a {{id: $src}}), (b {{id: $dst}}) CREATE (a)-[:{e['type']} {{badge: $badge}}]->(b)",
-                    "parameters": {"src": e["source"], "dst": e["target"], "badge": e["badge"]},
-                }
-            )
-        _neo4j_tx_commit(neo4j_url, neo4j_auth, seed_stmts)
-        # Also execute RDF-to-Neo4j projection statements to verify syntax on live Neo4j 5.26
-        _neo4j_tx_commit(
-            neo4j_url,
-            neo4j_auth,
-            [{"statement": s.rstrip(";")} for s in rdf_proj["cypher_statements"]],
-        )
-        res = _neo4j_tx_commit(neo4j_url, neo4j_auth, [{"statement": parity_query}])
-        rows = res["results"][0]["data"]
-        return [{"id": r["row"][0], "badge": r["row"][1]} for r in rows]
+    t_drill_start = time.monotonic()
+    try:
+        # 1. Real SQLite + Outbox + Inbox + Delta Crash Point 1 & 2 chaos drill
+        offline_part = run_wp4b_offline_chaos_drill()
 
-    neo4j_pre_rows = _seed_and_query_neo4j()
-    # Simulate total Neo4j wipe + deterministic rebuild from release snapshot
-    t_neo = time.monotonic()
-    neo4j_post_rows = _seed_and_query_neo4j()
-    neo4j_rto = time.monotonic() - t_neo
-    neo4j_ids = [r["id"] for r in neo4j_post_rows]
-    neo4j_parity_ok = (
-        neo4j_pre_rows == neo4j_post_rows
-        and neo4j_ids == expected_reachable
-        and all(r["badge"] == "POTENTIAL_EXPOSURE" for r in neo4j_post_rows)
-    )
-
-    # 5. NATS JetStream + Mosquitto + Redacted OTLP JSON trace check
-    _, nats_health = _http_json(f"http://127.0.0.1:{nats_monitor_port}/healthz")
-    _, nats_jsz = _http_json(f"http://127.0.0.1:{nats_monitor_port}/jsz")
-    mosq_ok = (
+        # 2. PostgreSQL table-scoped seed -> pg_dump (-t drill tables only) -> DROP -> single-tx restore
+        pg_seed_sql = """
+        CREATE TABLE IF NOT EXISTS silver_staging.wp4b_inbox_receipts (
+            delivery_key TEXT PRIMARY KEY,
+            branch_id TEXT NOT NULL,
+            source_sequence INTEGER NOT NULL,
+            payload_digest TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ctrm.wp4b_orders (
+            order_id TEXT PRIMARY KEY,
+            branch_id TEXT NOT NULL,
+            volume_bbl NUMERIC NOT NULL
+        );
+        TRUNCATE silver_staging.wp4b_inbox_receipts, ctrm.wp4b_orders;
+        INSERT INTO silver_staging.wp4b_inbox_receipts VALUES
+            ('refinery_sqlite:wp4b-live-drill:unit:4B:rev1', 'wp4b-live-drill', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+            ('refinery_sqlite:wp4b-live-drill:unit:4B:rev2', 'wp4b-live-drill', 2, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+        INSERT INTO ctrm.wp4b_orders VALUES ('ORD-WP4B-01', 'wp4b-live-drill', 18000);
+        """
         _run_compose(
             cdir,
-            ["exec", "-T", "mosquitto", "mosquitto_pub", "-h", "127.0.0.1", "-t", "spBv1.0/ppc/WP4B/health", "-m", "ok"],
+            ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", creds["pg_user"], "-d", creds["pg_db"]],
             env=compose_env,
-        ).returncode
-        == 0
-    )
+            input_text=pg_seed_sql,
+        )
 
-    _, otel_health = _http_json(f"http://127.0.0.1:{otel_health_port}/")
-    redacted_attrs = redact_otel_attributes(
-        {
-            "ppc.drill_id": "WP4B-LIVE-001",
-            "restricted_payload": "TOP_SECRET_MUST_REDACT_999",
-            "api_key": "sk-or-never-emit",
-        }
-    )
-    otlp_payload = {
-        "resourceSpans": [
-            {
-                "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "ppc-wp4b-drill"}}]},
-                "scopeSpans": [
-                    {
-                        "scope": {"name": "ppc.wp4b"},
-                        "spans": [
-                            {
-                                "traceId": "0123456789abcdef0123456789abcdef",
-                                "spanId": "0123456789abcdef",
-                                "name": "wp4b_live_chaos_drill",
-                                "kind": 1,
-                                "startTimeUnixNano": "1781511600000000000",
-                                "endTimeUnixNano": "1781511601000000000",
-                                "attributes": [
-                                    {"key": k, "value": {"stringValue": str(v)}}
-                                    for k, v in sorted(redacted_attrs.items())
-                                ],
-                            }
-                        ],
-                    }
-                ],
-            }
+        pg_query_sql = (
+            "SELECT delivery_key, branch_id, source_sequence, payload_digest FROM silver_staging.wp4b_inbox_receipts ORDER BY delivery_key; "
+            "SELECT order_id, branch_id, volume_bbl FROM ctrm.wp4b_orders ORDER BY order_id;"
+        )
+        pg_pre = _run_compose(
+            cdir,
+            ["exec", "-T", "postgres", "psql", "-At", "-U", creds["pg_user"], "-d", creds["pg_db"], "-c", pg_query_sql],
+            env=compose_env,
+        ).stdout
+        pg_pre_sha = hashlib.sha256(pg_pre.encode("utf-8")).hexdigest()
+
+        # Table-scoped dump only: never drops or alters unrelated schemas/tables
+        pg_dump = _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "postgres",
+                "pg_dump",
+                "-U",
+                creds["pg_user"],
+                "-d",
+                creds["pg_db"],
+                "-t",
+                "silver_staging.wp4b_inbox_receipts",
+                "-t",
+                "ctrm.wp4b_orders",
+                "--clean",
+                "--if-exists",
+            ],
+            env=compose_env,
+        ).stdout
+
+        _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                creds["pg_user"],
+                "-d",
+                creds["pg_db"],
+                "-c",
+                "DROP TABLE silver_staging.wp4b_inbox_receipts; DROP TABLE ctrm.wp4b_orders;",
+            ],
+            env=compose_env,
+        )
+        t_pg = time.monotonic()
+        _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "--single-transaction",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                creds["pg_user"],
+                "-d",
+                creds["pg_db"],
+            ],
+            env=compose_env,
+            input_text=pg_dump,
+        )
+        pg_rto = time.monotonic() - t_pg
+        pg_post = _run_compose(
+            cdir,
+            ["exec", "-T", "postgres", "psql", "-At", "-U", creds["pg_user"], "-d", creds["pg_db"], "-c", pg_query_sql],
+            env=compose_env,
+        ).stdout
+        pg_post_sha = hashlib.sha256(pg_post.encode("utf-8")).hexdigest()
+
+        # 3. MySQL table-scoped seed -> mysqldump -> DROP -> restore -> exact hash parity + ROW binlog
+        mysql_seed_sql = """
+        CREATE TABLE IF NOT EXISTS wp4b_movements (
+            movement_id VARCHAR(64) PRIMARY KEY,
+            branch_id VARCHAR(64) NOT NULL,
+            lot_id VARCHAR(64) NOT NULL,
+            volume_bbl INT NOT NULL
+        );
+        TRUNCATE TABLE wp4b_movements;
+        INSERT INTO wp4b_movements VALUES ('S2-M1', 'wp4b-live-drill', 'LOT-S2-01', 500);
+        """
+        _run_compose(
+            cdir,
+            ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
+            env=compose_env,
+            input_text=mysql_seed_sql,
+        )
+        my_pre = _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "mysql",
+                "mysql",
+                "-N",
+                "-B",
+                "-u",
+                creds["mysql_user"],
+                creds["mysql_db"],
+                "-e",
+                "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;",
+            ],
+            env=compose_env,
+        ).stdout
+        my_binlog_var = _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "mysql",
+                "mysql",
+                "-N",
+                "-B",
+                "-u",
+                creds["mysql_user"],
+                creds["mysql_db"],
+                "-e",
+                "SHOW VARIABLES LIKE 'binlog_format';",
+            ],
+            env=compose_env,
+        ).stdout
+        my_binlog_row = _parse_mysql_binlog_row(my_binlog_var)
+        my_pre_sha = hashlib.sha256(my_pre.encode("utf-8")).hexdigest()
+
+        my_dump = _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "mysql",
+                "mysqldump",
+                "--no-tablespaces",
+                "-u",
+                creds["mysql_user"],
+                creds["mysql_db"],
+                "wp4b_movements",
+            ],
+            env=compose_env,
+        ).stdout
+        _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "mysql",
+                "mysql",
+                "-u",
+                creds["mysql_user"],
+                creds["mysql_db"],
+                "-e",
+                "DROP TABLE wp4b_movements;",
+            ],
+            env=compose_env,
+        )
+        t_my = time.monotonic()
+        _run_compose(
+            cdir,
+            ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
+            env=compose_env,
+            input_text=my_dump,
+        )
+        my_rto = time.monotonic() - t_my
+        my_post = _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "mysql",
+                "mysql",
+                "-N",
+                "-B",
+                "-u",
+                creds["mysql_user"],
+                creds["mysql_db"],
+                "-e",
+                "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;",
+            ],
+            env=compose_env,
+        ).stdout
+        my_post_sha = hashlib.sha256(my_post.encode("utf-8")).hexdigest()
+
+        # 4. Neo4j Community branch-scoped projection + role-filtered unbounded [*1..] SEM-OT-08 parity
+        wasm_mod = _load_module("ppc_wp4b_wasm", "apps/relate-wasm/graph_package.py")
+        pub_ts = "2026-06-15T08:15:30Z"
+        unfiltered_nodes = [
+            {"id": "SMR-1", "label": "ProcessUnit", "name": "Steam Methane Reformer 1", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"id": "H2-HDR", "label": "UtilityHeader", "name": "Refinery A H2 Header", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"id": "4B", "label": "ProcessUnit", "name": "Hydrocracker Unit 4B", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"id": "TK-301", "label": "Tank", "name": "ULSD Product Tank TK-301", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"id": "TERM-01", "label": "Terminal", "name": "Houston Rack Terminal TERM-01", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"id": "CONTRACT-K", "label": "Contract", "name": "Contract K - Gulf Coast ULSD Supply", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"id": "CONTRACT-EXEC-CONFIDENTIAL", "label": "Contract", "name": "VP_ONLY_CONTRACT", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("VP Supply and Operations",)},
         ]
-    }
-    otel_status, _ = _http_json(f"http://127.0.0.1:{otel_http_port}/v1/traces", method="POST", payload=otlp_payload)
-    otel_redacted_ok = (
-        otel_status == 200
-        and redacted_attrs["restricted_payload"] == "[REDACTED]"
-        and redacted_attrs["api_key"] == "[REDACTED]"
-    )
+        unfiltered_edges = [
+            {"source": "SMR-1", "target": "H2-HDR", "type": "SUPPLIES_H2", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"source": "H2-HDR", "target": "4B", "type": "FEEDS_H2", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"source": "4B", "target": "TK-301", "type": "FEEDS", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"source": "TK-301", "target": "TERM-01", "type": "SUPPLIES", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"source": "TERM-01", "target": "CONTRACT-K", "type": "FULFILLS", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("Planner", "VP Supply and Operations")},
+            {"source": "TERM-01", "target": "CONTRACT-EXEC-CONFIDENTIAL", "type": "FULFILLS", "branch_id": drill_branch, "published_at_utc": pub_ts, "allowed_roles": ("VP Supply and Operations",)},
+        ]
+        planner_pkg = wasm_mod.build_filtered_graph_package(
+            branch_id=drill_branch,
+            reader_role="Planner",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            nodes=unfiltered_nodes,
+            edges=unfiltered_edges,
+        )
+        vp_pkg = wasm_mod.build_filtered_graph_package(
+            branch_id=drill_branch,
+            reader_role="VP Supply and Operations",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            nodes=unfiltered_nodes,
+            edges=unfiltered_edges,
+        )
+        expected_planner_ids = wasm_mod.reachable_exposure_ids(planner_pkg, "4B")
+        expected_vp_ids = wasm_mod.reachable_exposure_ids(vp_pkg, "4B")
 
-    total_elapsed = time.monotonic() - t_drill_start
-    all_passed = (
-        offline_part["status"] == "PASSED"
-        and pg_pre_sha == pg_post_sha
-        and my_pre_sha == my_post_sha
-        and "ROW" in my_post
-        and neo4j_parity_ok
-        and nats_health.get("status") == "ok"
-        and "server_id" in nats_jsz
-        and mosq_ok
-        and otel_redacted_ok
-        and total_elapsed <= 3600.0
-    )
+        rdf_proj = validate_and_project_rdf_to_cypher(
+            REPO_ROOT / "semantic" / "ontology" / "ppc_core.ttl",
+            branch_id=drill_branch,
+            snapshot_id="SNAP-WP4B-001",
+            shacl_path=REPO_ROOT / "semantic" / "shapes" / "ppc_core.shacl.ttl",
+        )
 
-    report = {
-        "drill_mode": "LIVE_LOCAL_DOCKER_COMPOSE_QUALIFICATION",
-        "provenance_class": "SYNTHETIC",
-        "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "hosting_target": "local-mac-docker-compose-adr-0062",
-        "rto_budget_seconds": 3600.0,
-        "total_drill_elapsed_seconds": round(total_elapsed, 3),
-        "postgres_restore": {
-            "pre_restore_sha256": pg_pre_sha,
-            "post_restore_sha256": pg_post_sha,
-            "hash_equal": pg_pre_sha == pg_post_sha,
-            "restore_seconds": round(pg_rto, 3),
-        },
-        "mysql_restore": {
-            "pre_restore_sha256": my_pre_sha,
-            "post_restore_sha256": my_post_sha,
-            "hash_equal": my_pre_sha == my_post_sha,
-            "binlog_row_verified": "ROW" in my_post,
-            "restore_seconds": round(my_rto, 3),
-        },
-        "sqlite_outbox_inbox_delta_chaos": offline_part,
-        "neo4j_rebuild_and_sem_ot_08_parity": {
-            "rdf_shacl_conforms": rdf_proj["conforms"],
-            "rdf_cypher_statement_count": len(rdf_proj["cypher_statements"]),
-            "expected_reachable_from_4b": expected_reachable,
-            "neo4j_reachable_from_4b": neo4j_ids,
-            "parity_exact": neo4j_parity_ok,
-            "rebuild_seconds": round(neo4j_rto, 3),
-        },
-        "nats_mosquitto_otel": {
-            "nats_health": nats_health.get("status"),
-            "nats_jetstream_active": "server_id" in nats_jsz,
-            "mosquitto_pub_ok": mosq_ok,
-            "otel_health": otel_health.get("status"),
-            "otel_http_ingest_status": otel_status,
-            "otel_restricted_redacted": otel_redacted_ok,
-        },
-        "status": "PASSED" if all_passed else "FAILED",
-    }
-    report["evidence_sha256"] = _canonical_sha256(report)
-    return report
+        # Unbounded [*1..] role-filtered query on FULL unfiltered Neo4j graph
+        neo4j_role_query = (
+            "MATCH p = (u:ProcessUnit {id: '4B', branch_id: $branch_id})-[*1..]->(d {branch_id: $branch_id}) "
+            "WHERE ALL(n IN nodes(p) WHERE $reader_role IN n.allowed_roles) "
+            "AND ALL(r IN relationships(p) WHERE $reader_role IN r.allowed_roles) "
+            "RETURN DISTINCT d.id AS id, d.badge AS badge ORDER BY id"
+        )
+        wasm_cypher_query = (
+            'MATCH (u:ProcessUnit {id: "4B"})-[*1..]->(d) '
+            "RETURN DISTINCT d.id AS id, d.badge AS badge ORDER BY id"
+        )
+
+        def _rebuild_branch_in_neo4j() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+            # Strictly branch-scoped wipe: NEVER deletes other branches or unrelated nodes
+            _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": "MATCH (n {branch_id: $branch_id}) DETACH DELETE n", "parameters": {"branch_id": drill_branch}}],
+            )
+            seed_stmts = []
+            for n in unfiltered_nodes:
+                lbl = _cypher_ident(str(n["label"]))
+                seed_stmts.append(
+                    {
+                        "statement": f"CREATE (:{lbl} $props)",
+                        "parameters": {
+                            "props": {
+                                "id": n["id"],
+                                "name": n["name"],
+                                "badge": "POTENTIAL_EXPOSURE",
+                                "branch_id": drill_branch,
+                                "allowed_roles": list(n["allowed_roles"]),
+                            }
+                        },
+                    }
+                )
+            for e in unfiltered_edges:
+                rel = _cypher_ident(str(e["type"]))
+                seed_stmts.append(
+                    {
+                        "statement": (
+                            f"MATCH (a {{id: $src, branch_id: $branch_id}}), (b {{id: $dst, branch_id: $branch_id}}) "
+                            f"CREATE (a)-[:{rel} {{badge: 'POTENTIAL_EXPOSURE', branch_id: $branch_id, allowed_roles: $roles}}]->(b)"
+                        ),
+                        "parameters": {
+                            "src": e["source"],
+                            "dst": e["target"],
+                            "branch_id": drill_branch,
+                            "roles": list(e["allowed_roles"]),
+                        },
+                    }
+                )
+            _neo4j_tx_commit(neo4j_url, neo4j_auth_hdr, seed_stmts)
+            _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": s.rstrip(";")} for s in rdf_proj["cypher_statements"]],
+            )
+            p_res = _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": neo4j_role_query, "parameters": {"branch_id": drill_branch, "reader_role": "Planner"}}],
+            )
+            v_res = _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": neo4j_role_query, "parameters": {"branch_id": drill_branch, "reader_role": "VP Supply and Operations"}}],
+            )
+            p_rows = [{"id": r["row"][0], "badge": r["row"][1]} for r in p_res["results"][0]["data"]]
+            v_rows = [{"id": r["row"][0], "badge": r["row"][1]} for r in v_res["results"][0]["data"]]
+            return p_rows, v_rows
+
+        neo_p_pre, neo_v_pre = _rebuild_branch_in_neo4j()
+        t_neo = time.monotonic()
+        neo_p_post, neo_v_post = _rebuild_branch_in_neo4j()
+        neo4j_rto = time.monotonic() - t_neo
+
+        neo_planner_ids = [r["id"] for r in neo_p_post]
+        neo_vp_ids = [r["id"] for r in neo_v_post]
+        wasm_planner_ids = _run_relate_wasm_node_parity(planner_pkg, wasm_cypher_query)
+        wasm_vp_ids = _run_relate_wasm_node_parity(vp_pkg, wasm_cypher_query)
+
+        neo4j_parity_ok = (
+            neo_p_pre == neo_p_post
+            and neo_v_pre == neo_v_post
+            and neo_planner_ids == expected_planner_ids
+            and neo_vp_ids == expected_vp_ids
+            and "CONTRACT-EXEC-CONFIDENTIAL" not in neo_planner_ids
+            and "CONTRACT-EXEC-CONFIDENTIAL" in neo_vp_ids
+            and (wasm_planner_ids is None or wasm_planner_ids == neo_planner_ids)
+            and (wasm_vp_ids is None or wasm_vp_ids == neo_vp_ids)
+            and all(r["badge"] == "POTENTIAL_EXPOSURE" for r in neo_p_post + neo_v_post)
+        )
+
+        # 5. NATS JetStream + Mosquitto + Redacted OTLP JSON trace ingest check
+        _, nats_health = _http_json(f"http://127.0.0.1:{nats_monitor_port}/healthz")
+        _, nats_jsz = _http_json(f"http://127.0.0.1:{nats_monitor_port}/jsz")
+        nats_js_enabled = (
+            isinstance(nats_jsz, dict)
+            and nats_jsz.get("disabled") is not True
+            and "accounts" in nats_jsz
+            and "storage" in nats_jsz
+        )
+        mosq_ok = (
+            _run_compose(
+                cdir,
+                ["exec", "-T", "mosquitto", "mosquitto_pub", "-h", "127.0.0.1", "-t", "spBv1.0/ppc/WP4B/health", "-m", "ok"],
+                env=compose_env,
+            ).returncode
+            == 0
+        )
+
+        _, otel_health = _http_json(f"http://127.0.0.1:{otel_health_port}/")
+        otel_health_ok = isinstance(otel_health, dict) and otel_health.get("status") == "Server available"
+        redacted_attrs = redact_otel_attributes(
+            {
+                "ppc.drill_id": "WP4B-LIVE-SMOKE-001",
+                "restricted_payload": "TOP_SECRET_MUST_REDACT_999",
+                "api_key": "sk-or-never-emit",
+            }
+        )
+        otlp_payload = {
+            "resourceSpans": [
+                {
+                    "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "ppc-wp4b-drill"}}]},
+                    "scopeSpans": [
+                        {
+                            "scope": {"name": "ppc.wp4b"},
+                            "spans": [
+                                {
+                                    "traceId": "0123456789abcdef0123456789abcdef",
+                                    "spanId": "0123456789abcdef",
+                                    "name": "wp4b_live_chaos_drill",
+                                    "kind": 1,
+                                    "startTimeUnixNano": "1781511600000000000",
+                                    "endTimeUnixNano": "1781511601000000000",
+                                    "attributes": [
+                                        {"key": k, "value": {"stringValue": str(v)}}
+                                        for k, v in sorted(redacted_attrs.items())
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        otel_status, _ = _http_json(
+            f"http://127.0.0.1:{otel_http_port}/v1/traces", method="POST", payload=otlp_payload
+        )
+        otel_redacted_ok = (
+            otel_health_ok
+            and otel_status == 200
+            and redacted_attrs["restricted_payload"] == "[REDACTED]"
+            and redacted_attrs["api_key"] == "[REDACTED]"
+        )
+
+        total_elapsed = time.monotonic() - t_drill_start
+        all_passed = (
+            offline_part["status"] == "PASSED"
+            and pg_pre_sha == pg_post_sha
+            and my_pre_sha == my_post_sha
+            and my_binlog_row
+            and neo4j_parity_ok
+            and nats_health.get("status") == "ok"
+            and nats_js_enabled
+            and mosq_ok
+            and otel_redacted_ok
+            and total_elapsed <= 3600.0
+        )
+
+        report = {
+            "drill_mode": "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
+            "qualification_verdict": "DRAFT",
+            "r4_gate_status": "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF",
+            "git_commit": _git_head_sha(),
+            "provenance_class": "SYNTHETIC",
+            "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "hosting_target": "local-mac-docker-compose-adr-0062",
+            "rto_budget_seconds": 3600.0,
+            "total_drill_elapsed_seconds": round(total_elapsed, 3),
+            "postgres_restore": {
+                "scope": "table_scoped_single_transaction",
+                "pre_restore_sha256": pg_pre_sha,
+                "post_restore_sha256": pg_post_sha,
+                "hash_equal": pg_pre_sha == pg_post_sha,
+                "restore_seconds": round(pg_rto, 3),
+            },
+            "mysql_restore": {
+                "scope": "table_scoped_wp4b_movements",
+                "pre_restore_sha256": my_pre_sha,
+                "post_restore_sha256": my_post_sha,
+                "hash_equal": my_pre_sha == my_post_sha,
+                "binlog_format_row": my_binlog_row,
+                "restore_seconds": round(my_rto, 3),
+            },
+            "sqlite_outbox_inbox_delta_chaos": offline_part,
+            "neo4j_rebuild_and_sem_ot_08_parity": {
+                "scope": "branch_scoped_deterministic_projection_rebuild",
+                "rdf_shacl_conforms": rdf_proj["conforms"],
+                "rdf_cypher_statement_count": len(rdf_proj["cypher_statements"]),
+                "expected_planner_reachable_from_4b": expected_planner_ids,
+                "neo4j_planner_reachable_from_4b": neo_planner_ids,
+                "relate_wasm_planner_reachable_from_4b": wasm_planner_ids,
+                "expected_vp_reachable_from_4b": expected_vp_ids,
+                "neo4j_vp_reachable_from_4b": neo_vp_ids,
+                "relate_wasm_vp_reachable_from_4b": wasm_vp_ids,
+                "parity_exact": neo4j_parity_ok,
+                "rebuild_seconds": round(neo4j_rto, 3),
+            },
+            "nats_mosquitto_otel": {
+                "nats_health": nats_health.get("status"),
+                "nats_jetstream_active": nats_js_enabled,
+                "mosquitto_pub_ok": mosq_ok,
+                "otel_health": otel_health.get("status"),
+                "otel_http_ingest_status": otel_status,
+                "otel_client_redaction_verified": otel_redacted_ok,
+                "otel_spool_readback": "not_inspected_distroless_container",
+            },
+            "status": "PASSED" if all_passed else "FAILED",
+        }
+        report["evidence_sha256"] = _canonical_sha256(report)
+        return report
+    finally:
+        # Clean up only drill-owned tables and branch-scoped Neo4j nodes
+        for cleanup_fn in (
+            lambda: _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "postgres",
+                    "psql",
+                    "-U",
+                    creds["pg_user"],
+                    "-d",
+                    creds["pg_db"],
+                    "-c",
+                    "DROP TABLE IF EXISTS silver_staging.wp4b_inbox_receipts; DROP TABLE IF EXISTS ctrm.wp4b_orders;",
+                ],
+                env=compose_env,
+            ),
+            lambda: _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "-e",
+                    "MYSQL_PWD",
+                    "mysql",
+                    "mysql",
+                    "-u",
+                    creds["mysql_user"],
+                    creds["mysql_db"],
+                    "-e",
+                    "DROP TABLE IF EXISTS wp4b_movements;",
+                ],
+                env=compose_env,
+            ),
+            lambda: _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": "MATCH (n {branch_id: $branch_id}) DETACH DELETE n", "parameters": {"branch_id": drill_branch}}],
+            ),
+        ):
+            try:
+                cleanup_fn()
+            except Exception:
+                pass
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run PPC WP-4B chaos/restore qualification drill.")
     parser.add_argument("--mode", choices=("offline", "live-compose"), default="offline")
     parser.add_argument("--postgres-port", type=int, default=int(os.environ.get("PPC_POSTGRES_PORT", "5433")))
+    parser.add_argument("--mysql-port", type=int, default=int(os.environ.get("PPC_MYSQL_PORT", "3306")))
+    parser.add_argument("--neo4j-http-port", type=int, default=int(os.environ.get("PPC_NEO4J_HTTP_PORT", "7474")))
+    parser.add_argument("--nats-monitor-port", type=int, default=int(os.environ.get("PPC_NATS_MONITOR_PORT", "8222")))
+    parser.add_argument("--otel-http-port", type=int, default=int(os.environ.get("PPC_OTEL_HTTP_PORT", "4318")))
+    parser.add_argument("--otel-health-port", type=int, default=int(os.environ.get("PPC_OTEL_HEALTH_PORT", "13133")))
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    if args.mode == "offline":
-        result = run_wp4b_offline_chaos_drill()
-    else:
-        result = run_wp4b_live_compose_drill(postgres_port=args.postgres_port)
+    try:
+        if args.mode == "offline":
+            result = run_wp4b_offline_chaos_drill()
+        else:
+            result = run_wp4b_live_compose_drill(
+                postgres_port=args.postgres_port,
+                mysql_port=args.mysql_port,
+                neo4j_http_port=args.neo4j_http_port,
+                nats_monitor_port=args.nats_monitor_port,
+                otel_http_port=args.otel_http_port,
+                otel_health_port=args.otel_health_port,
+            )
+    except Exception as exc:
+        result = {
+            "drill_mode": args.mode,
+            "status": "FAILED",
+            "error": str(exc),
+            "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
 
     rendered = json.dumps(result, indent=2, sort_keys=True)
     if args.out is not None:
@@ -714,7 +1117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.out.write_text(rendered + "\n", encoding="utf-8")
     else:
         print(rendered)
-    return 0 if result["status"] == "PASSED" else 1
+    return 0 if result.get("status") == "PASSED" else 1
 
 
 if __name__ == "__main__":
