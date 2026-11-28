@@ -77,7 +77,7 @@ export interface WorkspaceOverview {
       binding_constraint: string;
       h2_headroom_t_per_day: number;
     };
-  };
+  } | null;
   selected_lp_run: {
     case_id: string;
     branch_id: string;
@@ -88,14 +88,14 @@ export interface WorkspaceOverview {
     input_digest: string;
     badge: "MODEL_QUANTIFIED";
     provenance_class: string;
-  };
+  } | null;
   infeasible_probe_30001: {
     requested_feed_bpd: number;
     feasibility_status: string;
     frozen_cap_bpd: number;
     binding_constraint: string;
     provenance_class: string;
-  };
+  } | null;
   backcast: {
     provenance_class: string;
     pi_orig_plan_usd_per_day: number;
@@ -108,7 +108,7 @@ export interface WorkspaceOverview {
     execution_and_exogenous_residual_usd_per_day: number;
     identity_residual_usd_per_day: number;
     po12b_nonzero_calibration_proven: boolean;
-  };
+  } | null;
   kpi_decomposition: KpiDecomposition[];
   agent_investigation: {
     adapter_mode: string;
@@ -117,19 +117,21 @@ export interface WorkspaceOverview {
     model_quantified_cards: Array<Record<string, unknown>>;
     recommended_action: Record<string, unknown>;
     otel_span: Record<string, unknown>;
-  };
+  } | null;
 }
 
 export interface FeedProbeResult {
+  status: "RESOLVED" | "UNRESOLVED";
   branch_id: string;
+  cutoff_utc: string;
   scenario_mode: string;
   requested_feed_bbl_per_day: number;
-  feasible: boolean;
-  bound_feasible: boolean;
-  lp_feasibility_status: string;
-  max_feed_bbl_per_day: number;
-  binding_constraint: string;
-  h2_headroom_t_per_day: number;
+  feasible: boolean | null;
+  bound_feasible: boolean | null;
+  lp_feasibility_status: string | null;
+  max_feed_bbl_per_day: number | null;
+  binding_constraint: string | null;
+  h2_headroom_t_per_day: number | null;
   badge: "MODEL_QUANTIFIED";
   provenance_class: string;
 }

@@ -138,7 +138,7 @@ export function App() {
     if (!Number.isFinite(val) || val < 0) return;
     const gen = requestGenRef.current;
     try {
-      const res = await probeFeed(token, branchId, val, probeMode);
+      const res = await probeFeed(token, branchId, val, probeMode, cutoffUtc);
       if (gen !== requestGenRef.current) return;
       setProbeResult(res);
     } catch (err) {
@@ -197,7 +197,7 @@ export function App() {
   );
 
   const backcastChartData = useMemo(() => {
-    if (!overview) return [];
+    if (!overview || !overview.backcast) return [];
     const b = overview.backcast;
     return [
       {
@@ -384,14 +384,23 @@ export function App() {
                   <span className="metric-title">Selected LP Margin</span>
                   <span className="badge badge-model">MODEL_QUANTIFIED</span>
                 </div>
-                <div className="metric-value">
-                  ${overview.selected_lp_run.margin_usd_per_day.toLocaleString()}{" "}
-                  <span className="metric-unit">/ day</span>
-                </div>
-                <div className="muted small-meta">
-                  HCU {overview.selected_lp_run.hcu_feed_bpd.toLocaleString()} bbl/day ·{" "}
-                  {overview.selected_lp_run.provenance_class}
-                </div>
+                {overview.selected_lp_run ? (
+                  <>
+                    <div className="metric-value">
+                      ${overview.selected_lp_run.margin_usd_per_day.toLocaleString()}{" "}
+                      <span className="metric-unit">/ day</span>
+                    </div>
+                    <div className="muted small-meta">
+                      HCU {overview.selected_lp_run.hcu_feed_bpd.toLocaleString()} bbl/day ·{" "}
+                      {overview.selected_lp_run.provenance_class}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="metric-value">UNRESOLVED</div>
+                    <div className="muted small-meta">No published LP run at this cutoff</div>
+                  </>
+                )}
               </div>
 
               <div className="metric-card">
@@ -412,18 +421,33 @@ export function App() {
               <div className="metric-card">
                 <div className="metric-top">
                   <span className="metric-title">30,001 bbl/day Probe</span>
-                  <span className="badge badge-danger">
-                    {overview.infeasible_probe_30001.feasibility_status}
+                  <span
+                    className={
+                      overview.infeasible_probe_30001
+                        ? "badge badge-danger"
+                        : "badge badge-status-warn"
+                    }
+                  >
+                    {overview.infeasible_probe_30001?.feasibility_status ?? "UNRESOLVED"}
                   </span>
                 </div>
-                <div className="metric-value">
-                  Cap {overview.infeasible_probe_30001.frozen_cap_bpd.toLocaleString()}{" "}
-                  <span className="metric-unit">bbl/day</span>
-                </div>
-                <div className="muted small-meta">
-                  {overview.infeasible_probe_30001.binding_constraint} ·{" "}
-                  {overview.infeasible_probe_30001.provenance_class}
-                </div>
+                {overview.infeasible_probe_30001 ? (
+                  <>
+                    <div className="metric-value">
+                      Cap {overview.infeasible_probe_30001.frozen_cap_bpd.toLocaleString()}{" "}
+                      <span className="metric-unit">bbl/day</span>
+                    </div>
+                    <div className="muted small-meta">
+                      {overview.infeasible_probe_30001.binding_constraint} ·{" "}
+                      {overview.infeasible_probe_30001.provenance_class}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="metric-value">UNRESOLVED</div>
+                    <div className="muted small-meta">No published constraint at this cutoff</div>
+                  </>
+                )}
               </div>
             </section>
 
@@ -439,17 +463,24 @@ export function App() {
 
               <div className="panel">
                 <h2>UC-3 Three-Way Backcasting Attribution (EQ-09, PO-12b)</h2>
-                <PlotlyChart
-                  ariaLabel="EQ-09 three-way backcasting variance attribution"
-                  data={backcastChartData}
-                  layout={backcastChartLayout}
-                />
+                {overview.backcast ? (
+                  <PlotlyChart
+                    ariaLabel="EQ-09 three-way backcasting variance attribution"
+                    data={backcastChartData}
+                    layout={backcastChartLayout}
+                  />
+                ) : (
+                  <p className="muted">Backcasting attribution is UNRESOLVED at this cutoff.</p>
+                )}
               </div>
             </section>
 
             <section className="chart-grid">
               <div className="panel">
                 <h2>T100 KPI Decomposition</h2>
+                {overview.kpi_decomposition.length === 0 && (
+                  <p className="muted">No published KPI decomposition at this cutoff.</p>
+                )}
                 {overview.kpi_decomposition.map((kpi) => (
                   <div key={kpi.kpi_name}>
                     <div className="metric-top">
@@ -489,14 +520,21 @@ export function App() {
 
               <div className="panel">
                 <h2>Live Pyomo + HiGHS Feed Feasibility Probe</h2>
-                <p className="muted">
-                  Verify that commands exceeding the active compressor bound (
-                  {overview.physics_bounds.scn_a_t125.max_feed_bbl_per_day.toLocaleString()} bbl/day)
-                  or shared H2 bound (
-                  {overview.physics_bounds.scn_a_h2cont.max_feed_bbl_per_day.toLocaleString()}{" "}
-                  bbl/day) return INFEASIBLE rather than fabricating a schedule (
-                  {overview.selected_lp_run.provenance_class}).
-                </p>
+                {overview.physics_bounds && overview.selected_lp_run ? (
+                  <p className="muted">
+                    Verify that commands exceeding the active compressor bound (
+                    {overview.physics_bounds.scn_a_t125.max_feed_bbl_per_day.toLocaleString()}{" "}
+                    bbl/day) or shared H2 bound (
+                    {overview.physics_bounds.scn_a_h2cont.max_feed_bbl_per_day.toLocaleString()}{" "}
+                    bbl/day) return INFEASIBLE rather than fabricating a schedule (
+                    {overview.selected_lp_run.provenance_class}).
+                  </p>
+                ) : (
+                  <p className="muted">
+                    Derate bounds are UNRESOLVED at cutoff {overview.cutoff_utc}. Probes at this
+                    cutoff return nondisclosing UNRESOLVED.
+                  </p>
+                )}
                 <form onSubmit={(e) => void handleProbe(e)} className="probe-form">
                   <label className="control-group">
                     <span>Scenario Mode</span>
@@ -505,10 +543,16 @@ export function App() {
                       onChange={(e) => setProbeMode(e.target.value as "SCN-A-T125" | "SCN-A-H2CONT")}
                     >
                       <option value="SCN-A-T125">
-                        SCN-A-T125 ({overview.physics_bounds.scn_a_t125.h2_headroom_t_per_day} t/d H2)
+                        SCN-A-T125
+                        {overview.physics_bounds
+                          ? ` (${overview.physics_bounds.scn_a_t125.h2_headroom_t_per_day} t/d H2)`
+                          : ""}
                       </option>
                       <option value="SCN-A-H2CONT">
-                        SCN-A-H2CONT ({overview.physics_bounds.scn_a_h2cont.h2_headroom_t_per_day} t/d H2)
+                        SCN-A-H2CONT
+                        {overview.physics_bounds
+                          ? ` (${overview.physics_bounds.scn_a_h2cont.h2_headroom_t_per_day} t/d H2)`
+                          : ""}
                       </option>
                     </select>
                   </label>
@@ -527,15 +571,22 @@ export function App() {
                   </button>
                 </form>
 
-                {probeResult && (
-                  <div className={probeResult.feasible ? "alert-ok" : "alert-error"}>
-                    <strong>{probeResult.feasible ? "FEASIBLE" : "INFEASIBLE"}</strong> — Requested{" "}
-                    {probeResult.requested_feed_bbl_per_day.toLocaleString()} bbl/day vs max{" "}
-                    {probeResult.max_feed_bbl_per_day.toLocaleString()} bbl/day (
-                    <code>{probeResult.binding_constraint}</code>, LP status{" "}
-                    <code>{probeResult.lp_feasibility_status}</code>, {probeResult.provenance_class}).
-                  </div>
-                )}
+                {probeResult &&
+                  (probeResult.status === "UNRESOLVED" ? (
+                    <div className="alert-error">
+                      <strong>UNRESOLVED</strong> — No published derate bounds available at cutoff{" "}
+                      <code>{probeResult.cutoff_utc}</code>.
+                    </div>
+                  ) : (
+                    <div className={probeResult.feasible ? "alert-ok" : "alert-error"}>
+                      <strong>{probeResult.feasible ? "FEASIBLE" : "INFEASIBLE"}</strong> —
+                      Requested {probeResult.requested_feed_bbl_per_day.toLocaleString()} bbl/day vs
+                      max {probeResult.max_feed_bbl_per_day?.toLocaleString()} bbl/day (
+                      <code>{probeResult.binding_constraint}</code>, LP status{" "}
+                      <code>{probeResult.lp_feasibility_status}</code>,{" "}
+                      {probeResult.provenance_class}).
+                    </div>
+                  ))}
               </div>
             </section>
           </div>

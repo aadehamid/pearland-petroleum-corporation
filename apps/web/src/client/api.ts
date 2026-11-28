@@ -101,6 +101,7 @@ export function probeFeed(
   branchId: string,
   requestedFeedBpd: number,
   scenarioMode: "SCN-A-T125" | "SCN-A-H2CONT",
+  cutoffUtc: string,
 ): Promise<FeedProbeResult> {
   return requestJson<FeedProbeResult>(
     "/api/v1/workspace/probe-feed",
@@ -111,6 +112,7 @@ export function probeFeed(
         branch_id: branchId,
         requested_feed_bbl_per_day: requestedFeedBpd,
         scenario_mode: scenarioMode,
+        cutoff_utc: cutoffUtc,
       }),
     },
     token,
