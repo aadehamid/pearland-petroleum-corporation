@@ -16,7 +16,6 @@ import hashlib
 import importlib.util
 import json
 import math
-import re
 import sqlite3
 import sys
 import threading
@@ -69,7 +68,6 @@ SCN_A_H2CONT_HEADROOM_TPD = 75.0
 SCN_A_H2CONT_MAX_FEED_TPD = 3750.0
 SCN_A_H2CONT_MAX_FEED_BPD = 25945.1
 
-_SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Process-wide lock around Pyomo/HiGHS solves to prevent pyomo.common.tee multi-thread deadlocks
 # even if multiple WorkspaceService instances are constructed concurrently in the same process.
 _GLOBAL_LP_LOCK = threading.Lock()
@@ -104,66 +102,9 @@ def _format_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _cypher_ident(name: str) -> str:
-    if not _SAFE_CYPHER_IDENT.fullmatch(name):
-        raise ValueError(f"Unsafe Cypher identifier: {name!r}")
-    return name
-
-
-def _cypher_literal(val: Any) -> str:
-    if val is None:
-        return "null"
-    if isinstance(val, bool):
-        return "true" if val else "false"
-    if isinstance(val, (int, float)):
-        if not math.isfinite(float(val)):
-            raise ValueError(f"Non-finite Cypher property value: {val!r}")
-        return json.dumps(val)
-    if isinstance(val, str):
-        return json.dumps(val)
-    if isinstance(val, (list, tuple)):
-        return "[" + ", ".join(_cypher_literal(v) for v in val) + "]"
-    return json.dumps(str(val))
-
-
 def build_cypher_seed_statements(filtered_pkg: Mapping[str, Any]) -> list[str]:
-    """Build deterministic openCypher CREATE statements STRICTLY from an already-filtered package.
-
-    Runs strictly AFTER `build_filtered_graph_package` so zero unauthorized nodes, edges,
-    display names, properties, or future/retracted records can ever enter browser Cypher.
-    """
-    stmts: list[str] = []
-    for node in filtered_pkg.get("nodes", []):
-        label = _cypher_ident(str(node["label"]))
-        props: dict[str, Any] = {
-            "id": str(node["id"]),
-            "name": str(node["name"]),
-            "badge": str(node["badge"]),
-            "provenance_class": str(node["provenance_class"]),
-            "branch_id": str(filtered_pkg["branch_id"]),
-        }
-        for k, v in sorted(dict(node.get("properties", {})).items()):
-            safe_k = _cypher_ident(str(k))
-            if safe_k not in props:
-                props[safe_k] = v
-        prop_pairs = ", ".join(f"{k}: {_cypher_literal(v)}" for k, v in sorted(props.items()))
-        stmts.append(f"CREATE (:{label} {{{prop_pairs}}})")
-
-    for edge in filtered_pkg.get("edges", []):
-        rel_type = _cypher_ident(str(edge["type"]))
-        src = _cypher_literal(str(edge["source"]))
-        dst = _cypher_literal(str(edge["target"]))
-        edge_props = {
-            "badge": str(edge["badge"]),
-            "provenance_class": str(edge["provenance_class"]),
-            "branch_id": str(filtered_pkg["branch_id"]),
-        }
-        prop_pairs = ", ".join(f"{k}: {_cypher_literal(v)}" for k, v in sorted(edge_props.items()))
-        stmts.append(
-            f"MATCH (a {{id: {src}}}), (b {{id: {dst}}}) "
-            f"CREATE (a)-[:{rel_type} {{{prop_pairs}}}]->(b)"
-        )
-    return stmts
+    """Delegate deterministic openCypher CREATE seed generation to apps/relate-wasm/graph_package.py."""
+    return list(_load_graph_pkg_module().build_cypher_seed_statements(filtered_pkg))
 
 
 def _compute_scenario_a_snapshot() -> dict[str, Any]:

@@ -605,6 +605,37 @@ class PhysicalModelChecks(Fixture):
               BUILT_DESIGN_BASIS.replace('  - {id: "CUST-12", provenance_class: "SYNTHETIC"}\n', ''))
         self.assertTrue(any("Customer" in f and "12" in f for f in self.findings()))
 
+    def test_apps_web_prunes_node_modules_and_dist_while_scanning_ts_and_other_dist_dirs(self):
+        # Ignored third-party/build dirs and lockfile under apps/web must not pollute Pipeline nodes
+        write(self.root, "apps/web/node_modules/pkg/package.json", '{"name": "pearland-petroleum-hidden"}')
+        write(self.root, "apps/web/dist/bundle.json", '{"note": "pearland-petroleum-hidden"}')
+        write(self.root, "apps/web/package-lock.json", '{"name": "pearland-petroleum-hidden"}')
+        write(self.root, "apps/web/src/clean.tsx", 'export const x = "POTENTIAL_EXPOSURE";\n')
+        write(self.root, physical_graph.DESIGN_BASIS, BUILT_DESIGN_BASIS)
+        g = physical_graph.build(self.root)
+        self.assertEqual(physical_graph.check(g), [])
+        self.assertIn("apps/web/src/clean.tsx", g.nodes)
+        self.assertNotIn("apps/web/node_modules/pkg/package.json", g.nodes)
+        self.assertNotIn("apps/web/dist/bundle.json", g.nodes)
+        self.assertNotIn("apps/web/package-lock.json", g.nodes)
+
+        # A hidden-bucket reference inside apps/web/src/*.ts or *.js MUST be caught
+        write(self.root, "apps/web/src/leak.ts", 'export const bucket = "pearland-petroleum-hidden";\n')
+        self.assertTrue(any("apps/web/src/leak.ts" in f for f in self.findings()))
+        os.remove(os.path.join(self.root, "apps/web/src/leak.ts"))
+
+        write(self.root, "apps/web/src/leak.js", 'export const bucket = "pearland-petroleum-hidden";\n')
+        self.assertTrue(any("apps/web/src/leak.js" in f for f in self.findings()))
+        os.remove(os.path.join(self.root, "apps/web/src/leak.js"))
+
+        # A package-lock.json or dist/ directory outside apps/web MUST still be scanned
+        write(self.root, "integration/package-lock.json", '{"bucket": "pearland-petroleum-hidden"}\n')
+        self.assertTrue(any("integration/package-lock.json" in f for f in self.findings()))
+        os.remove(os.path.join(self.root, "integration/package-lock.json"))
+
+        write(self.root, "integration/dist/sneaky.py", 'BUCKET = "pearland-petroleum-hidden"\n')
+        self.assertTrue(any("integration/dist/sneaky.py" in f for f in self.findings()))
+
 
 @unittest.skipUnless(shutil.which("relate"), "relate is not installed")
 class Queries(Fixture):

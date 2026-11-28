@@ -94,6 +94,18 @@ echo
 echo "== WP-5B Relate WASM server-filtered graph package =="
 python3 -m unittest tests/test_wp5b_relate_wasm.py
 
+if [ -f apps/web/package.json ] && [ -d apps/web/node_modules ] && command -v npm >/dev/null 2>&1; then
+  echo
+  echo "== WP-3B/WP-5B apps/web frontend (TypeScript, @relate/relate-wasm Vitest, Vite build) =="
+  (cd apps/web && npm run typecheck && npm test && npm run build)
+elif [ -f apps/web/package.json ]; then
+  if [ "${CI:-}" = "true" ]; then
+    echo "FAIL: apps/web/node_modules missing in CI; run 'npm ci --prefix apps/web' before scripts/check.sh" >&2
+    exit 1
+  fi
+  echo "  skip  apps/web/node_modules not installed; run 'npm ci --prefix apps/web' to enable frontend checks"
+fi
+
 echo
 echo "== WP-3A reduced Pyomo+HiGHS Planning LP, UC-3 backcasting (PO-12b), and closed-loop WP-1 checks =="
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml \
