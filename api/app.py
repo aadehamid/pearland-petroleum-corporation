@@ -18,7 +18,9 @@ from pathlib import Path
 from typing import Any, Callable, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -146,6 +148,15 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.workspace_service = service
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Strip raw `input` so non-finite floats (NaN/Infinity) return 422 cleanly instead of 500 JSON encoding errors
+        sanitized = [
+            {k: v for k, v in err.items() if k != "input"}
+            for err in exc.errors()
+        ]
+        return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": sanitized})
 
     app.add_middleware(
         CORSMiddleware,

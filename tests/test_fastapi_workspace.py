@@ -220,9 +220,20 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         pre_p = pre_probe.json()
         self.assertEqual(pre_p["status"], "UNRESOLVED")
         self.assertIsNone(pre_p["feasible"])
+        self.assertIsNone(pre_p["bound_feasible"])
+        self.assertIsNone(pre_p["lp_feasibility_status"])
         self.assertIsNone(pre_p["max_feed_bbl_per_day"])
         self.assertIsNone(pre_p["binding_constraint"])
         self.assertIsNone(pre_p["h2_headroom_t_per_day"])
+
+        # Non-finite JSON values (NaN, Infinity, -Infinity, 1e999) MUST return 422 (never 500)
+        for bad_raw in ("NaN", "Infinity", "-Infinity", "1e999"):
+            bad_nf = self.client.post(
+                "/api/v1/workspace/probe-feed",
+                content=f'{{"branch_id":"scn-a-baseline","requested_feed_bbl_per_day":{bad_raw}}}',
+                headers={**headers, "Content-Type": "application/json"},
+            )
+            self.assertEqual(bad_nf.status_code, 422, f"Expected 422 for {bad_raw}, got {bad_nf.status_code}")
 
         # Unassigned role on feed probe fails closed with 403
         bad_role_probe = self.client.post(
