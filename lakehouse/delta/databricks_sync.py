@@ -554,29 +554,31 @@ def run_wp8a_live_databricks_parity(
                             ) USING DELTA
                             """
                         )
+                        row_placeholders = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                         insert_sql = (
                             f"INSERT INTO {safe_cat}.{safe_schema}.slice1_kpi_inputs VALUES "
-                            "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                            + ", ".join(row_placeholders for _ in exported_records)
                         )
-                        param_rows = [
-                            (
-                                r["release_id"],
-                                r["branch_id"],
-                                r["kpi_name"],
-                                r["measure_class"],
-                                r["effective_at_utc"],
-                                r["unit"],
-                                r["calc_mode"],
-                                r["numerator_val"],
-                                r["denominator_val"],
-                                r["threshold_direction"],
-                                r["green_limit"],
-                                r["amber_limit"],
-                                r["provenance_class"],
+                        flat_params: list[Any] = []
+                        for r in exported_records:
+                            flat_params.extend(
+                                (
+                                    r["release_id"],
+                                    r["branch_id"],
+                                    r["kpi_name"],
+                                    r["measure_class"],
+                                    r["effective_at_utc"],
+                                    r["unit"],
+                                    r["calc_mode"],
+                                    r["numerator_val"],
+                                    r["denominator_val"],
+                                    r["threshold_direction"],
+                                    r["green_limit"],
+                                    r["amber_limit"],
+                                    r["provenance_class"],
+                                )
                             )
-                            for r in exported_records
-                        ]
-                        cur.executemany(insert_sql, param_rows)
+                        cur.execute(insert_sql, flat_params)
 
                     cur.execute(
                         f"CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_recomputed USING DELTA "
