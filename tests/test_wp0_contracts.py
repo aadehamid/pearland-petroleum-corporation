@@ -7,7 +7,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -688,8 +690,72 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
             m = re.fullmatch(r"(\d+)m", mem)
             self.assertIsNotNone(m, f"Expected MB mem_limit, got {mem}")
             total_mb += int(m.group(1))
-        # Stores + OTel collector must leave comfortable RAM for Dagster/FastAPI/Dash + OS in 12 GB VM
+        # Stores + OTel collector must leave comfortable RAM for Dagster/FastAPI/React + OS in 12 GB VM
         self.assertLessEqual(total_mb, 8192)
+
+        # Every exposed host port must stay on loopback 127.0.0.1 and allow optional PPC_*_PORT override
+        expected_port_vars: dict[str, str] = {}
+        for svc_name, svc in services.items():
+            for mapping in svc.get("ports", []):
+                self.assertIsInstance(mapping, str, f"Expected string port mapping on {svc_name}")
+                m = re.fullmatch(r"127\.0\.0\.1:\$\{(PPC_[A-Z0-9_]+_PORT):-(\d+)\}:(\d+)", mapping)
+                self.assertIsNotNone(m, f"Expected loopback overrideable port mapping on {svc_name}, got {mapping}")
+                var_name, default_host_port, container_port = m.groups()
+                self.assertEqual(default_host_port, container_port)
+                self.assertNotIn(var_name, expected_port_vars, f"Duplicate port env var {var_name}")
+                expected_port_vars[var_name] = default_host_port
+
+        self.assertEqual(len(expected_port_vars), 10)
+        env_example = (INFRA_DIR / ".env.example").read_text(encoding="utf-8")
+        for var_name, default_port in expected_port_vars.items():
+            self.assertIn(f"# {var_name}={default_port}", env_example)
+
+        if shutil.which("docker"):
+            probe = subprocess.run(
+                ["docker", "compose", "version"],
+                cwd=INFRA_DIR,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if probe.returncode == 0:
+                base_env = {k: v for k, v in os.environ.items() if k not in expected_port_vars}
+                default_rendered = subprocess.run(
+                    ["docker", "compose", "-f", "docker-compose.yml", "--env-file", os.devnull, "--profile", "all", "config"],
+                    cwd=INFRA_DIR,
+                    env=base_env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                default_cfg = yaml.safe_load(default_rendered.stdout)
+                rendered_port_count = 0
+                for svc_name, svc_cfg in default_cfg["services"].items():
+                    for port_entry in svc_cfg.get("ports", []):
+                        rendered_port_count += 1
+                        self.assertEqual(port_entry["host_ip"], "127.0.0.1", f"Non-loopback binding on {svc_name}")
+                        self.assertEqual(int(port_entry["published"]), int(port_entry["target"]))
+                self.assertEqual(rendered_port_count, 10)
+                default_pg = default_cfg["services"]["postgres"]["ports"]
+                self.assertEqual(len(default_pg), 1)
+                self.assertEqual(str(default_pg[0]["published"]), "5432")
+
+                override_env = dict(base_env)
+                override_env["PPC_POSTGRES_PORT"] = "5433"
+                rendered = subprocess.run(
+                    ["docker", "compose", "-f", "docker-compose.yml", "--env-file", os.devnull, "--profile", "all", "config"],
+                    cwd=INFRA_DIR,
+                    env=override_env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                cfg = yaml.safe_load(rendered.stdout)
+                pg_ports = cfg["services"]["postgres"]["ports"]
+                self.assertEqual(len(pg_ports), 1)
+                self.assertEqual(pg_ports[0]["host_ip"], "127.0.0.1")
+                self.assertEqual(str(pg_ports[0]["published"]), "5433")
+                self.assertEqual(int(pg_ports[0]["target"]), 5432)
 
         dagster_cfg = yaml.safe_load((INFRA_DIR / "dagster" / "dagster.yaml").read_text(encoding="utf-8"))
         limits = dagster_cfg["run_coordinator"]["config"]["tag_concurrency_limits"]
