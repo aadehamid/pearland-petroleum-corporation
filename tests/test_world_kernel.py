@@ -20,6 +20,7 @@ from generators.world_kernel import (
     TankState,
     WorldEvent,
     WorldState,
+    _fcc_yields_gate_check,
     evaluate_refinery_plant_snapshot,
     local_business_day_elapsed_hours,
     paired_rng,
@@ -524,14 +525,75 @@ class TestWorldKernelReplayBranchesAndDST(unittest.TestCase):
         self.assertFalse(hcu_fix_hi_s["sulfur_balance"]["acid_gas_covers_stoichiometric_h2s"])
         self.assertLess(hcu_fix_hi_s["sulfur_balance"]["sulfur_residual_t_per_day"], -1.0)
 
-        # ENG-V07 benchmark transparently reports unit+conservation vs plant C5+ band
+        # ENG-V07 benchmark enforces PPC-REVIEW-005 §6 follow-ups and ADR-0062 restated PO-12a gates across all 5 modes
         bench = run_eng_v07_mode_benchmark(design_basis)
         self.assertTrue(bench["unit_and_conservation_gates_pass"])
-        self.assertLessEqual(bench["max_absolute_residual_t_per_day"], 1e-6)
+        self.assertTrue(bench["residuals_within_1e9_tol_pass"])
+        self.assertTrue(bench["po12a_fcc_yields_gate_pass"])
+        self.assertTrue(bench["po12a_plant_c3_gain_band_pass"])
+        self.assertFalse(bench["po12a_plant_c5_gain_band_pass"])  # diagnostic historical C5+ basis stays transparent
+        self.assertTrue(bench["all_holdout_gates_pass"])
+        self.assertLessEqual(bench["max_absolute_residual_t_per_day"], 1e-9)
+        self.assertLessEqual(bench["max_relative_residual"], 1e-9)
+
+        # Follow-up 1: H2 header balance genuinely allocates HCU H2 draw in every mode (no longer 0.0)
+        for mname, mres in (*bench["training_modes"].items(), *bench["holdout_modes"].items()):
+            self.assertGreater(mres["h2_hcu_allocated_t_per_day"], 50.0, mname)
+            self.assertTrue(mres["h2_hcu_draw_covered"], mname)
+            self.assertTrue(mres["h2_no_double_alloc"], mname)
+            self.assertTrue(mres["residuals_within_1e9_tol"], mname)
+            self.assertLessEqual(mres["plant_mass_residual_t"], 1e-9, mname)
+            self.assertLessEqual(mres["plant_sulfur_residual_t"], 1e-9, mname)
+            self.assertTrue(mres["fcc_feasible"], mname)
+            self.assertTrue(mres["po12a_fcc_yields_gate_pass"], mname)
+            self.assertTrue(mres["po12a_plant_c3_gain_in_2_5_to_4_5"], mname)
+
+        # Follow-up 2: FCC yields strictly inside ADR-0056 for nominal 525 C modes; 532 C holdout transparently marks
+        # nominal gas band False (22.09 wt% > 22.0) while passing ADR-0062 Decision 2 Option 1 gate
+        self.assertTrue(bench["training_modes"]["train_nominal_design_blend"]["fcc_yields_in_adr0056_nominal_band"])
+        self.assertTrue(bench["holdout_modes"]["holdout_uc4_heavy_sour_swing"]["fcc_yields_in_adr0056_nominal_band"])
+        hi_sev = bench["holdout_modes"]["holdout_light_sweet_high_severity_fcc"]
+        self.assertFalse(hi_sev["fcc_yields_in_adr0056_nominal_band"])
+        self.assertTrue(hi_sev["po12a_fcc_yields_gate_pass"])
+        self.assertAlmostEqual(hi_sev["fcc_gas_total_wt_pct"], 22.0911, places=3)
+
+        # Follow-up 3: hcu_cap_active distinguishes active feed capping from smallest theoretical cap
+        self.assertFalse(bench["training_modes"]["train_nominal_design_blend"]["hcu_cap_active"])
+        self.assertIsNone(bench["training_modes"]["train_nominal_design_blend"]["hcu_active_limiting_constraint"])
+        self.assertTrue(bench["training_modes"]["train_uc1_compressor_derate_75pct"]["hcu_cap_active"])
         self.assertEqual(
-            bench["all_holdout_gates_pass"],
-            bench["unit_and_conservation_gates_pass"] and bench["po12a_plant_c5_gain_band_pass"],
+            bench["training_modes"]["train_uc1_compressor_derate_75pct"]["hcu_active_limiting_constraint"],
+            "compressor_circulation_cap",
         )
+        self.assertFalse(bench["holdout_modes"]["holdout_uc4_heavy_sour_swing"]["hcu_cap_active"])
+        self.assertFalse(bench["holdout_modes"]["holdout_light_sweet_high_severity_fcc"]["hcu_cap_active"])
+        self.assertTrue(bench["holdout_modes"]["holdout_uc2_smr_h2_constrained"]["hcu_cap_active"])
+        self.assertEqual(
+            bench["holdout_modes"]["holdout_uc2_smr_h2_constrained"]["hcu_active_limiting_constraint"],
+            "shared_h2_cap",
+        )
+
+        # Non-tautological plant-wide sulfur balance check: fixture mode on sour crude fails plant sulfur closure
+        snap_fix = evaluate_refinery_plant_snapshot(design_basis, hcu_fixture_mode=True)
+        self.assertGreater(abs(snap_fix["plant_balance"]["sulfur_residual_t_per_day"]), 5.0)
+        self.assertGreater(snap_fix["plant_balance"]["sulfur_relative_residual"], 1e-3)
+
+        # Negative FCC yield gate checks: drifted gas yield fails both nominal and high-severity gates
+        hi_sev_snap = evaluate_refinery_plant_snapshot(
+            design_basis,
+            crude_feeds_bbl_per_day={"ASSAY-LIGHT-SWEET": 90000.0, "ASSAY-MEDIUM-SOUR": 72000.0, "ASSAY-HEAVY-SOUR": 18000.0},
+            fcc_t_rxr_c=532.0,
+            fcc_cat_to_oil=7.0,
+        )
+        # High-severity 22.09 wt% gas fails if evaluated under nominal gate, passes under ADR-0062 high-severity gate
+        self.assertFalse(_fcc_yields_gate_check(hi_sev_snap["fcc"], high_severity_accepted=False)["po12a_fcc_yields_gate_pass"])
+        self.assertTrue(_fcc_yields_gate_check(hi_sev_snap["fcc"], high_severity_accepted=True)["po12a_fcc_yields_gate_pass"])
+        # Drifted high-severity gas yield (22.30 wt%) MUST fail even with high_severity_accepted=True
+        drifted_fcc = {
+            **hi_sev_snap["fcc"],
+            "yields_wt_pct": {**hi_sev_snap["fcc"]["yields_wt_pct"], "gas_total": 22.30},
+        }
+        self.assertFalse(_fcc_yields_gate_check(drifted_fcc, high_severity_accepted=True)["po12a_fcc_yields_gate_pass"])
 
 
 if __name__ == "__main__":

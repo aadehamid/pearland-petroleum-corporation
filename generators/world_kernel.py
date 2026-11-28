@@ -461,15 +461,17 @@ def evaluate_refinery_plant_snapshot(
     lco_to_dht_t = min(fcc["streams_t_per_day"]["lco"], 0.20 * ago_t / 0.80)
     dht = eq.dht_interface_step(ago_t, lco_to_dht_t)
 
-    # Shared H2 header (EQ-07)
-    h2 = eq.h2_header_balance(
-        smr_h2_t_per_day=smr_h2_t_per_day,
-        reformer_h2_t_per_day=reformer["h2_byproduct_t_per_day"],
-        nht_draw_t_per_day=nht_h2_t,
-        fcc_hds_draw_t_per_day=fcc_hds_h2_t,
-        header_loss_t_per_day=5.0,
-        dht_committed_t_per_day=dht["h2_uptake_t_per_day"],
-    )
+    # Shared H2 header (EQ-07): first compute HCU headroom, then re-evaluate with actual HCU H2 draw
+    # so h2["hcu_allocated_t_per_day"] and h2["no_double_allocation"] cover the HCU draw (PPC-REVIEW-005 §6).
+    h2_common = {
+        "smr_h2_t_per_day": smr_h2_t_per_day,
+        "reformer_h2_t_per_day": reformer["h2_byproduct_t_per_day"],
+        "nht_draw_t_per_day": nht_h2_t,
+        "fcc_hds_draw_t_per_day": fcc_hds_h2_t,
+        "header_loss_t_per_day": 5.0,
+        "dht_committed_t_per_day": dht["h2_uptake_t_per_day"],
+    }
+    h2_probe = eq.h2_header_balance(**h2_common)
 
     hcu_req_bbl = max(0.0, vgo_bbl - fcc_feed_bbl)
     hcu = eq.hcu_evaluate(
@@ -477,9 +479,10 @@ def evaluate_refinery_plant_snapshot(
         feed_sg_60_60=vgo_sg,
         feed_sulfur_wt_frac=vgo_s_frac,
         compressor_circ_fraction=hcu_compressor_circ_fraction,
-        h2_allocable_t_per_day=h2["hcu_headroom_t_per_day"],
+        h2_allocable_t_per_day=h2_probe["hcu_headroom_t_per_day"],
         fixture_mode=hcu_fixture_mode,
     )
+    h2 = eq.h2_header_balance(**h2_common, hcu_requested_t_per_day=float(hcu["h2_net_t_per_day"]))
 
     # Hydraulic checks on every EQ-03 transfer line in design basis (applying ANSI/HI 9.6.7 viscous derate C_H)
     primary_pumps = {
@@ -569,6 +572,61 @@ def evaluate_refinery_plant_snapshot(
         else 0.0
     )
 
+    # Plant-wide mass and sulfur closure across the coupled Refinery A boundary (PPC-REVIEW-005 §6, PO-02).
+    # Internal transfers (heavy naphtha, reformer H2, AGO, VGO, LCO-to-DHT, HCU chemical H2) cancel identically.
+    unprocessed_vgo_to_tk201_t = max(
+        0.0, cuts["VGO"]["mass_t_per_day"] - fcc_feed_t - float(hcu["actual_feed_t_per_day"])
+    )
+    hcu_purge_h2_t = float(hcu["h2_net_t_per_day"]) - float(hcu["h2_chem_t_per_day"])
+    h2_header_loss_effective_t = min(5.0, max(0.0, float(h2["net_plant_h2_supply_t_per_day"])))
+    h2_header_surplus_to_fuel_gas_t = max(
+        0.0, float(h2["hcu_headroom_t_per_day"]) - float(h2["hcu_allocated_t_per_day"])
+    )
+    plant_mass_in_t = float(cdu["feed_t_per_day"]) + float(h2["smr_effective_t_per_day"])
+    plant_mass_out_t = (
+        cuts["LPG"]["mass_t_per_day"]
+        + cuts["LSR"]["mass_t_per_day"]
+        + cuts["KEROSENE"]["mass_t_per_day"]
+        + cuts["VACUUM_RESIDUE"]["mass_t_per_day"]
+        + float(cdu["loss_t_per_day"])
+        + float(reformer["reformate_t_per_day"])
+        + float(reformer["lpg_t_per_day"])
+        + float(reformer["dry_gas_t_per_day"])
+        + ago_t
+        + lco_to_dht_t
+        + float(h2["dht_allocated_t_per_day"])
+        + nht_h2_t
+        + fcc_hds_h2_t
+        + float(fcc["streams_t_per_day"]["fcc_naphtha"])
+        + max(0.0, float(fcc["streams_t_per_day"]["lco"]) - lco_to_dht_t)
+        + float(fcc["streams_t_per_day"]["slurry"])
+        + float(fcc["streams_t_per_day"]["dry_gas"])
+        + float(fcc["streams_t_per_day"]["lpg"])
+        + float(fcc["streams_t_per_day"]["coke_burned"])
+        + float(hcu["total_output_mass_t_per_day"])
+        + hcu_purge_h2_t
+        + unprocessed_vgo_to_tk201_t
+        + h2_header_loss_effective_t
+        + h2_header_surplus_to_fuel_gas_t
+    )
+    plant_mass_residual_t = plant_mass_out_t - plant_mass_in_t
+
+    plant_sulfur_in_t = float(cdu["feed_sulfur_t_per_day"])
+    non_vgo_cdu_sulfur_t = (
+        sum(
+            cuts[c]["mass_t_per_day"] * cuts[c]["sulfur_wt_pct"] / 100.0
+            for c in ("LPG", "LSR", "HEAVY_NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE")
+        )
+        + float(cdu["loss_sulfur_t_per_day"])
+    )
+    fcc_sulfur_out_t = sum(float(v) for v in fcc["sulfur_t_per_day"].values())
+    hcu_sulfur_out_t = (
+        float(hcu["sulfur_balance"]["s_carried_in_acid_gas_t_per_day"])
+        + float(hcu["sulfur_balance"]["liquid_product_sulfur_t_per_day"])
+    )
+    plant_sulfur_out_t = non_vgo_cdu_sulfur_t + fcc_sulfur_out_t + hcu_sulfur_out_t + (unprocessed_vgo_to_tk201_t * vgo_s_frac)
+    plant_sulfur_residual_t = plant_sulfur_out_t - plant_sulfur_in_t
+
     return {
         "provenance_class": "SYNTHETIC",
         "total_crude_bbl_per_day": total_crude_bbl,
@@ -579,9 +637,20 @@ def evaluate_refinery_plant_snapshot(
         "h2_header": h2,
         "hcu": hcu,
         "unprocessed_vgo_to_tk201_bbl_per_day": unprocessed_vgo_to_tk201_bbl,
+        "unprocessed_vgo_to_tk201_t_per_day": unprocessed_vgo_to_tk201_t,
         "hydraulics_all_feasible": hydraulics_ok,
         "ulsd_gate": ulsd_gate,
         "bob_gate": bob_gate,
+        "plant_balance": {
+            "mass_in_t_per_day": plant_mass_in_t,
+            "mass_out_t_per_day": plant_mass_out_t,
+            "mass_residual_t_per_day": plant_mass_residual_t,
+            "mass_relative_residual": abs(plant_mass_residual_t) / max(1e-3, plant_mass_in_t),
+            "sulfur_in_t_per_day": plant_sulfur_in_t,
+            "sulfur_out_t_per_day": plant_sulfur_out_t,
+            "sulfur_residual_t_per_day": plant_sulfur_residual_t,
+            "sulfur_relative_residual": abs(plant_sulfur_residual_t) / max(1e-3, plant_sulfur_in_t),
+        },
         "volume_gain_summary": {
             "hcu_c5_plus_gain_pct": hcu["liquid_vol_gain_c5_pct"],
             "hcu_h2_uptake_scf_per_bbl": hcu_h2_scf_per_bbl,
@@ -591,8 +660,39 @@ def evaluate_refinery_plant_snapshot(
     }
 
 
+def _fcc_yields_gate_check(fcc: Mapping[str, Any], high_severity_accepted: bool) -> dict[str, bool]:
+    """Evaluate FCC yields against ADR-0056 G3-c bounds (with ADR-0062 Decision 2 Option 1 for 532 C / 7.0 CTO)."""
+    conv = float(fcc["conversion_wt_pct"])
+    y = fcc["yields_wt_pct"]
+    naphtha = float(y["naphtha"])
+    gas_total = float(y["gas_total"])
+    coke = float(y["coke"])
+    lco = float(y["lco"])
+    slurry = float(y["slurry"])
+
+    non_gas_ok = (
+        70.0 <= conv <= 78.0
+        and 44.0 <= naphtha <= 52.0
+        and 4.5 <= coke <= 6.5
+        and 14.0 <= lco <= 20.0
+        and 5.0 <= slurry <= 9.0
+    )
+    nominal_gas_ok = 16.0 <= gas_total <= 22.0
+    nominal_ok = non_gas_ok and nominal_gas_ok
+    if high_severity_accepted:
+        # ADR-0062 Decision 2 Option 1: 22.09 wt% gas yield accepted at 532 C / 7.0 CTO above nominal severity;
+        # keep a tight +/-0.15 wt% regression envelope around the accepted point so future kinetic drift fails.
+        gate_ok = non_gas_ok and (21.94 <= gas_total <= 22.24)
+    else:
+        gate_ok = nominal_ok
+    return {
+        "fcc_yields_in_adr0056_nominal_band": nominal_ok,
+        "po12a_fcc_yields_gate_pass": gate_ok,
+    }
+
+
 def run_eng_v07_mode_benchmark(design_basis: Mapping[str, Any]) -> dict[str, Any]:
-    """Run ENG-V07 training-vs-holdout operating-mode benchmark with transparent unit AND plant plausibility gates."""
+    """Run ENG-V07 training-vs-holdout benchmark enforcing PPC-REVIEW-005 §6 and ADR-0062 PO-12a gates."""
     training_modes = {
         "train_nominal_design_blend": evaluate_refinery_plant_snapshot(
             design_basis,
@@ -630,57 +730,133 @@ def run_eng_v07_mode_benchmark(design_basis: Mapping[str, Any]) -> dict[str, Any
         ),
     }
 
+    residual_tol = 1e-9
+    high_severity_modes = {"holdout_light_sweet_high_severity_fcc"}
+
     def _summarize(mode_dict: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
         for name, snap in mode_dict.items():
             vg = snap["volume_gain_summary"]
+            pb = snap["plant_balance"]
+            fcc = snap["fcc"]
+            hcu = snap["hcu"]
+            h2 = snap["h2_header"]
+            fcc_gate = _fcc_yields_gate_check(fcc, high_severity_accepted=(name in high_severity_modes))
+
+            cdu_m_res = abs(float(snap["cdu"]["mass_residual_t_per_day"]))
+            cdu_s_res = abs(float(snap["cdu"]["sulfur_residual_t_per_day"]))
+            fcc_m_res = abs(float(fcc["mass_residual_t_per_day"]))
+            fcc_s_res = abs(float(fcc["sulfur_residual_t_per_day"]))
+            hcu_m_res = abs(float(hcu["mass_residual_t_per_day"]))
+            hcu_s_res = abs(float(hcu["sulfur_balance"]["sulfur_residual_t_per_day"]))
+            plant_m_res = abs(float(pb["mass_residual_t_per_day"]))
+            plant_s_res = abs(float(pb["sulfur_residual_t_per_day"]))
+
+            rel_checks = (
+                cdu_m_res / max(1e-3, float(snap["cdu"]["feed_t_per_day"])),
+                cdu_s_res / max(1e-3, float(snap["cdu"]["feed_sulfur_t_per_day"])),
+                fcc_m_res / max(1e-3, sum(float(x) for x in fcc["streams_t_per_day"].values())),
+                fcc_s_res / max(1e-3, sum(float(x) for x in fcc["sulfur_t_per_day"].values())),
+                hcu_m_res / max(1e-3, float(hcu["total_input_mass_t_per_day"])),
+                hcu_s_res / max(1e-3, float(hcu["sulfur_balance"]["feed_sulfur_t_per_day"])),
+                float(pb["mass_relative_residual"]),
+                float(pb["sulfur_relative_residual"]),
+            )
+            mode_max_rel = max(rel_checks)
+            hcu_alloc = float(h2["hcu_allocated_t_per_day"])
+            hcu_net_h2 = float(hcu["h2_net_t_per_day"])
+            h2_hcu_draw_covered = (
+                (hcu_alloc > 0.0 if float(hcu["actual_feed_bbl_per_day"]) > 0.0 else hcu_alloc == 0.0)
+                and abs(hcu_alloc - hcu_net_h2) <= 1e-9
+            )
+
             out[name] = {
-                "cdu_mass_residual_t": abs(snap["cdu"]["mass_residual_t_per_day"]),
-                "cdu_sulfur_residual_t": abs(snap["cdu"]["sulfur_residual_t_per_day"]),
-                "fcc_mass_residual_t": abs(snap["fcc"]["mass_residual_t_per_day"]),
-                "fcc_sulfur_residual_t": abs(snap["fcc"]["sulfur_residual_t_per_day"]),
-                "fcc_heat_feasible": snap["fcc"]["heat_balance_feasible"],
-                "hcu_mass_residual_t": abs(snap["hcu"]["mass_residual_t_per_day"]),
-                "hcu_sulfur_residual_t": abs(snap["hcu"]["sulfur_balance"]["sulfur_residual_t_per_day"]),
-                "hcu_acid_gas_covers_h2s": snap["hcu"]["sulfur_balance"]["acid_gas_covers_stoichiometric_h2s"],
-                "h2_no_double_alloc": snap["h2_header"]["no_double_allocation"],
-                "hydraulics_all_feasible": snap["hydraulics_all_feasible"],
-                "hcu_binding_constraint": snap["hcu"]["binding_constraint"],
-                "hcu_c5_plus_gain_pct": vg["hcu_c5_plus_gain_pct"],
-                "hcu_h2_uptake_scf_per_bbl": vg["hcu_h2_uptake_scf_per_bbl"],
-                "plant_c5_plus_gain_pct": vg["plant_c5_plus_gain_pct"],
-                "plant_c3_plus_gain_pct": vg["plant_c3_plus_gain_pct"],
-                "po12a_hcu_gain_in_4_to_10": 4.0 <= vg["hcu_c5_plus_gain_pct"] <= 10.0,
-                "po12a_hcu_h2_in_1000_to_2500": 1000.0 <= vg["hcu_h2_uptake_scf_per_bbl"] <= 2500.0,
-                "po12a_plant_c5_gain_in_4_to_10": 4.0 <= vg["plant_c5_plus_gain_pct"] <= 10.0,
+                "cdu_mass_residual_t": cdu_m_res,
+                "cdu_sulfur_residual_t": cdu_s_res,
+                "fcc_mass_residual_t": fcc_m_res,
+                "fcc_sulfur_residual_t": fcc_s_res,
+                "fcc_feasible": bool(fcc["feasible"]),
+                "fcc_heat_feasible": bool(fcc["heat_balance_feasible"]),
+                "fcc_conversion_wt_pct": float(fcc["conversion_wt_pct"]),
+                "fcc_naphtha_wt_pct": float(fcc["yields_wt_pct"]["naphtha"]),
+                "fcc_gas_total_wt_pct": float(fcc["yields_wt_pct"]["gas_total"]),
+                "fcc_coke_wt_pct": float(fcc["yields_wt_pct"]["coke"]),
+                "fcc_lco_wt_pct": float(fcc["yields_wt_pct"]["lco"]),
+                "fcc_slurry_wt_pct": float(fcc["yields_wt_pct"]["slurry"]),
+                "fcc_yields_in_adr0056_nominal_band": fcc_gate["fcc_yields_in_adr0056_nominal_band"],
+                "po12a_fcc_yields_gate_pass": fcc_gate["po12a_fcc_yields_gate_pass"],
+                "hcu_mass_residual_t": hcu_m_res,
+                "hcu_sulfur_residual_t": hcu_s_res,
+                "hcu_acid_gas_covers_h2s": bool(hcu["sulfur_balance"]["acid_gas_covers_stoichiometric_h2s"]),
+                "plant_mass_residual_t": plant_m_res,
+                "plant_sulfur_residual_t": plant_s_res,
+                "max_relative_residual": mode_max_rel,
+                "residuals_within_1e9_tol": mode_max_rel <= residual_tol,
+                "h2_hcu_allocated_t_per_day": hcu_alloc,
+                "h2_hcu_draw_covered": h2_hcu_draw_covered,
+                "h2_no_double_alloc": bool(h2["no_double_allocation"]),
+                "hydraulics_all_feasible": bool(snap["hydraulics_all_feasible"]),
+                "hcu_requested_feed_bbl_per_day": float(hcu["requested_feed_bbl_per_day"]),
+                "hcu_actual_feed_bbl_per_day": float(hcu["actual_feed_bbl_per_day"]),
+                "hcu_cap_active": bool(hcu["cap_active"]),
+                "hcu_active_limiting_constraint": hcu["active_limiting_constraint"],
+                "hcu_binding_constraint": hcu["binding_constraint"],
+                "hcu_c5_plus_gain_pct": float(vg["hcu_c5_plus_gain_pct"]),
+                "hcu_h2_uptake_scf_per_bbl": float(vg["hcu_h2_uptake_scf_per_bbl"]),
+                "plant_c5_plus_gain_pct": float(vg["plant_c5_plus_gain_pct"]),
+                "plant_c3_plus_gain_pct": float(vg["plant_c3_plus_gain_pct"]),
+                "po12a_hcu_gain_in_4_to_10": 4.0 <= float(vg["hcu_c5_plus_gain_pct"]) <= 10.0,
+                "po12a_hcu_h2_in_1000_to_2500": 1000.0 <= float(vg["hcu_h2_uptake_scf_per_bbl"]) <= 2500.0,
+                "po12a_plant_c3_gain_in_2_5_to_4_5": 2.5 <= float(vg["plant_c3_plus_gain_pct"]) <= 4.5,
+                "po12a_plant_c5_gain_in_4_to_10": 4.0 <= float(vg["plant_c5_plus_gain_pct"]) <= 10.0,
             }
         return out
 
     train_res = _summarize(training_modes)
     holdout_res = _summarize(holdout_modes)
-    max_rel_residual = max(
-        max(v["cdu_mass_residual_t"], v["cdu_sulfur_residual_t"], v["fcc_mass_residual_t"],
-            v["fcc_sulfur_residual_t"], v["hcu_mass_residual_t"], v["hcu_sulfur_residual_t"])
-        for v in (*train_res.values(), *holdout_res.values())
+    all_modes = (*train_res.values(), *holdout_res.values())
+    max_abs_residual = max(
+        max(
+            v["cdu_mass_residual_t"],
+            v["cdu_sulfur_residual_t"],
+            v["fcc_mass_residual_t"],
+            v["fcc_sulfur_residual_t"],
+            v["hcu_mass_residual_t"],
+            v["hcu_sulfur_residual_t"],
+            v["plant_mass_residual_t"],
+            v["plant_sulfur_residual_t"],
+        )
+        for v in all_modes
     )
+    max_rel_residual = max(v["max_relative_residual"] for v in all_modes)
+    residuals_within_1e9_pass = all(v["residuals_within_1e9_tol"] for v in all_modes)
     unit_and_conservation_pass = all(
-        v["fcc_heat_feasible"]
+        v["fcc_feasible"]
+        and v["fcc_heat_feasible"]
         and v["hcu_acid_gas_covers_h2s"]
         and v["h2_no_double_alloc"]
+        and v["h2_hcu_draw_covered"]
         and v["hydraulics_all_feasible"]
+        and v["residuals_within_1e9_tol"]
         and v["po12a_hcu_gain_in_4_to_10"]
         and v["po12a_hcu_h2_in_1000_to_2500"]
-        for v in holdout_res.values()
+        for v in all_modes
     )
-    po12a_plant_c5_band_pass = all(v["po12a_plant_c5_gain_in_4_to_10"] for v in holdout_res.values())
+    po12a_fcc_yields_pass = all(v["po12a_fcc_yields_gate_pass"] for v in all_modes)
+    po12a_plant_c3_band_pass = all(v["po12a_plant_c3_gain_in_2_5_to_4_5"] for v in all_modes)
+    po12a_plant_c5_band_pass = all(v["po12a_plant_c5_gain_in_4_to_10"] for v in all_modes)
     return {
         "provenance_class": "SYNTHETIC",
         "training_modes": train_res,
         "holdout_modes": holdout_res,
-        "max_absolute_residual_t_per_day": max_rel_residual,
+        "max_absolute_residual_t_per_day": max_abs_residual,
+        "max_relative_residual": max_rel_residual,
+        "residuals_within_1e9_tol_pass": residuals_within_1e9_pass,
         "unit_and_conservation_gates_pass": unit_and_conservation_pass,
+        "po12a_fcc_yields_gate_pass": po12a_fcc_yields_pass,
+        "po12a_plant_c3_gain_band_pass": po12a_plant_c3_band_pass,
         "po12a_plant_c5_gain_band_pass": po12a_plant_c5_band_pass,
-        # Strict overall holdout gate does NOT pass while plant C5+ gain sits outside PO-12a +4..+10% band;
-        # requires independent PO-12a engineering review & Hamid Adesokan's owner sign-off (ADR-0059 / G3-d).
-        "all_holdout_gates_pass": unit_and_conservation_pass and po12a_plant_c5_band_pass,
+        # Enforces ADR-0062 restated PO-12a plant C3+ (+2.5%..+4.5%), registered HCU C5+ (+4%..+10%),
+        # FCC yield gate, <=1e-9 relative conservation residuals, and H2 header HCU-draw coverage across all modes.
+        "all_holdout_gates_pass": unit_and_conservation_pass and po12a_fcc_yields_pass and po12a_plant_c3_band_pass,
     }

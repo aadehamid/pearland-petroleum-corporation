@@ -460,7 +460,9 @@ def cdu_vdu_cut_split(
     sulfur_out = sum(cut_sulfur_mass.values()) + loss_sulfur_t
     return {
         "feed_t_per_day": total_feed_t,
+        "feed_sulfur_t_per_day": total_in_sulfur_t,
         "loss_t_per_day": total_loss_t,
+        "loss_sulfur_t_per_day": loss_sulfur_t,
         "cuts": out_cuts,
         "mass_residual_t_per_day": mass_out - total_feed_t,
         "sulfur_residual_t_per_day": sulfur_out - total_in_sulfur_t,
@@ -559,6 +561,7 @@ def hcu_evaluate(
 
     req_t = volume_bbl_to_mass_kg(requested_feed_bbl_per_day, feed_sg_60_60) / 1000.0
     feasible = req_t <= max_feed_t + 1e-9
+    cap_active = not feasible
     actual_feed_t = min(req_t, max_feed_t)
     actual_feed_bbl = mass_kg_to_volume_bbl(actual_feed_t * 1000.0, feed_sg_60_60)
 
@@ -644,6 +647,9 @@ def hcu_evaluate(
         "active_total_recycle_gas_t_per_day": active_total_recycle_gas_t,
         "quench_heat_release_kw": quench_heat_release_kw,
         "binding_constraint": binding_name,
+        "cap_active": cap_active,
+        "active_limiting_constraint": binding_name if cap_active else None,
+        "requested_feed_bbl_per_day": requested_feed_bbl_per_day,
         "bounds_t_per_day": bounds_t,
         "max_feed_t_per_day": max_feed_t,
         "max_feed_bbl_per_day": max_feed_bbl,
