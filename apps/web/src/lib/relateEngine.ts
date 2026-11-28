@@ -162,6 +162,66 @@ export function executeReadOnlyQuery(
   return parsed;
 }
 
+export type RelateWorkerRequest =
+  | { id: number; type: "HYDRATE"; pkg: GraphPackage }
+  | { id: number; type: "QUERY"; cypher: string; params?: Record<string, unknown> | null };
+
+export type RelateWorkerResponse =
+  | { id: number; ok: true; kind: "HYDRATED"; nodeCount: number; edgeCount: number; sha256: string }
+  | { id: number; ok: true; kind: "QUERY_RESULT"; result: RelateWireResult }
+  | { id: number; ok: false; error: string; needsRehydrate?: boolean };
+
+export function createRelateWorkerHandler(
+  ensureDb: () => Promise<RelateDbLike>,
+): (msg: RelateWorkerRequest) => Promise<RelateWorkerResponse> {
+  let hydratedSha256: string | null = null;
+
+  return async (msg: RelateWorkerRequest): Promise<RelateWorkerResponse> => {
+    try {
+      const db = await ensureDb();
+      if (msg.type === "HYDRATE") {
+        hydratedSha256 = null;
+        hydrateRelateDb(db, msg.pkg);
+        hydratedSha256 = msg.pkg.package_sha256;
+        return {
+          id: msg.id,
+          ok: true,
+          kind: "HYDRATED",
+          nodeCount: msg.pkg.nodes.length,
+          edgeCount: msg.pkg.edges.length,
+          sha256: msg.pkg.package_sha256,
+        };
+      }
+      if (hydratedSha256 === null) {
+        return {
+          id: msg.id,
+          ok: false,
+          needsRehydrate: true,
+          error: "Relate WASM graph is not hydrated; rehydrating server-filtered package",
+        };
+      }
+      const result = executeReadOnlyQuery(db, msg.cypher, msg.params);
+      return {
+        id: msg.id,
+        ok: true,
+        kind: "QUERY_RESULT",
+        result,
+      };
+    } catch (err) {
+      const needsRehydrate = err instanceof MutatingExecutionBlockedError;
+      if (needsRehydrate) {
+        hydratedSha256 = null;
+      }
+      return {
+        id: msg.id,
+        ok: false,
+        needsRehydrate,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+}
+
 export const PRESET_CYPHER_QUERIES: ReadonlyArray<{ label: string; cypher: string }> = [
   {
     label: "Downstream exposure from HCU 4B",

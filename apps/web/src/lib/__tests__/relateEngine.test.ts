@@ -6,6 +6,7 @@ import { initSync, RelateDb } from "@relate/relate-wasm";
 import {
   assertPackageBadgeInvariants,
   assertReadOnlyCypher,
+  createRelateWorkerHandler,
   executeReadOnlyQuery,
   hydrateRelateDb,
   MutatingExecutionBlockedError,
@@ -172,6 +173,69 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
       MutatingExecutionBlockedError,
     );
     expect(resetCalls).toBe(1);
+  });
+
+  it("refuses worker queries until hydrated and requires rehydration after a blocked write", async () => {
+    let returnWriteStats = false;
+    const realDb = new RelateDb();
+    const wrappedDb: RelateDbLike = {
+      execute: (q, p) => {
+        if (returnWriteStats) {
+          return JSON.stringify({
+            columns: ["id"],
+            rows: [{ id: "4B" }],
+            elapsed_ms: 0.2,
+            error: null,
+            stats: { properties_set: 1 },
+          });
+        }
+        return realDb.execute(q, p ?? null);
+      },
+      executeScript: (s, p) => realDb.executeScript(s, p ?? null),
+      reset: () => realDb.reset(),
+      free: () => realDb.free(),
+    };
+    try {
+      const handle = createRelateWorkerHandler(async () => wrappedDb);
+      const beforeHydrate = await handle({ id: 1, type: "QUERY", cypher: "MATCH (n) RETURN n.id AS id" });
+      expect(beforeHydrate.ok).toBe(false);
+      if (!beforeHydrate.ok) {
+        expect(beforeHydrate.needsRehydrate).toBe(true);
+      }
+
+      const pkg = samplePlannerPackage();
+      const hydrated = await handle({ id: 2, type: "HYDRATE", pkg });
+      expect(hydrated.ok).toBe(true);
+
+      const okQuery = await handle({ id: 3, type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
+      expect(okQuery.ok).toBe(true);
+
+      // Simulate a write stat slipping past the syntax check -> resets DB and demands rehydration
+      returnWriteStats = true;
+      const blocked = await handle({ id: 4, type: "QUERY", cypher: "MATCH (n) RETURN n.id AS id" });
+      expect(blocked.ok).toBe(false);
+      if (!blocked.ok) {
+        expect(blocked.needsRehydrate).toBe(true);
+      }
+
+      // Subsequent query MUST be refused (never silently returns 0 rows from empty DB)
+      returnWriteStats = false;
+      const afterReset = await handle({ id: 5, type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
+      expect(afterReset.ok).toBe(false);
+      if (!afterReset.ok) {
+        expect(afterReset.needsRehydrate).toBe(true);
+      }
+
+      // Rehydrating restores normal results
+      expect((await handle({ id: 6, type: "HYDRATE", pkg })).ok).toBe(true);
+      const restored = await handle({ id: 7, type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
+      expect(restored.ok).toBe(true);
+      if (restored.ok && restored.kind === "QUERY_RESULT") {
+        expect(restored.result.rows.map((r) => String(r.id))).toEqual(pkg.reachable_from_4b);
+      }
+    } finally {
+      realDb.free();
+    }
   });
 
   it("enforces POTENTIAL_EXPOSURE vs MODEL_QUANTIFIED badge invariants on nodes and edges before and after hydration", () => {

@@ -40,7 +40,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
   const queryGenRef = useRef(0);
-  const lastPkgShaRef = useRef<string | null>(null);
+  const initialQueryDoneShaRef = useRef<string | null>(null);
   const pendingRef = useRef<Map<number, PendingEntry>>(new Map());
 
   const [workerStatus, setWorkerStatus] = useState<string>("Idle");
@@ -98,23 +98,34 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     };
   }, []);
 
-  const sendWorker = (payload: Record<string, unknown>): Promise<WorkerReply> => {
+  const sendWorker = (
+    payload: Record<string, unknown>,
+    options: { autoRehydrateOnTimeout?: boolean } = {},
+  ): Promise<WorkerReply> => {
+    const { autoRehydrateOnTimeout = false } = options;
     return new Promise((resolve, reject) => {
       const worker = workerRef.current ?? spawnWorker();
       const id = ++reqIdRef.current;
       const timer = setTimeout(() => {
         if (pendingRef.current.has(id)) {
           pendingRef.current.delete(id);
-          const timeoutMsg = `Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s; rehydrating worker`;
-          // Restart the worker after a timeout and trigger automatic rehydration so queries never run on an empty DB
+          const timeoutMsg = autoRehydrateOnTimeout
+            ? `Relate WASM query timed out after ${WORKER_TIMEOUT_MS / 1000}s; rehydrating worker`
+            : `Relate WASM hydration timed out after ${WORKER_TIMEOUT_MS / 1000}s`;
+          // Restart the worker after a timeout so runaway executions never wedge subsequent calls
           rejectAllPending(timeoutMsg);
           spawnWorker();
           setHydratedSha(null);
           setRunning(false);
           setQueryError(timeoutMsg);
           setQueryResult(null);
-          setWorkerStatus("Worker restarted after timeout; rehydrating...");
-          setRehydrateNonce((n) => n + 1);
+          if (autoRehydrateOnTimeout) {
+            setWorkerStatus("Worker restarted after query timeout; rehydrating...");
+            setRehydrateNonce((n) => n + 1);
+          } else {
+            setWorkerStatus(timeoutMsg);
+            setHydrationError(timeoutMsg);
+          }
           reject(new Error(timeoutMsg));
         }
       }, WORKER_TIMEOUT_MS);
@@ -126,18 +137,17 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   useEffect(() => {
     if (!graphPackage) return;
     let cancelled = false;
-    const isNewPackage = lastPkgShaRef.current !== graphPackage.package_sha256;
-    lastPkgShaRef.current = graphPackage.package_sha256;
+    const needsInitialQuery = initialQueryDoneShaRef.current !== graphPackage.package_sha256;
     queryGenRef.current += 1;
     setRunning(false);
     setWorkerStatus("Hydrating server-filtered package in @relate/relate-wasm...");
     setHydratedSha(null);
     setHydrationError(null);
-    if (isNewPackage) {
+    if (needsInitialQuery) {
       setQueryError(null);
       setQueryResult(null);
     }
-    void sendWorker({ type: "HYDRATE", pkg: graphPackage })
+    void sendWorker({ type: "HYDRATE", pkg: graphPackage }, { autoRehydrateOnTimeout: false })
       .then(async (reply) => {
         if (cancelled) return;
         if (!reply.ok) {
@@ -150,10 +160,15 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         setWorkerStatus(
           `Hydrated ${reply.nodeCount ?? 0} nodes and ${reply.edgeCount ?? 0} edges in browser WASM`,
         );
-        if (isNewPackage) {
-          const qReply = await sendWorker({ type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
+        if (needsInitialQuery) {
+          const qReply = await sendWorker(
+            { type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher },
+            { autoRehydrateOnTimeout: true },
+          );
           if (cancelled) return;
           if (qReply.ok && qReply.result) {
+            // Record completion only after the initial query applies so StrictMode remounts still populate results
+            initialQueryDoneShaRef.current = graphPackage.package_sha256;
             setQueryResult(qReply.result);
           } else if (!qReply.ok) {
             setQueryError(qReply.error ?? "Initial query failed");
@@ -178,7 +193,10 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     setRunning(true);
     setQueryError(null);
     try {
-      const reply = await sendWorker({ type: "QUERY", cypher: queryText });
+      const reply = await sendWorker(
+        { type: "QUERY", cypher: queryText },
+        { autoRehydrateOnTimeout: true },
+      );
       if (gen !== queryGenRef.current) return;
       if (!reply.ok) {
         setQueryError(reply.error ?? "Cypher query failed");
@@ -223,11 +241,21 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     return <p className="muted">Loading server-filtered Relate WASM graph package...</p>;
   }
 
+  const handleRetryHydration = () => {
+    spawnWorker();
+    setHydrationError(null);
+    setQueryError(null);
+    setRehydrateNonce((n) => n + 1);
+  };
+
   if (hydrationError) {
     return (
       <section className="panel">
         <h2>Interactive Enterprise Context Explorer (@relate/relate-wasm)</h2>
         <div className="alert-error">{hydrationError}</div>
+        <button type="button" className="btn-secondary" onClick={handleRetryHydration}>
+          Retry worker hydration
+        </button>
       </section>
     );
   }
@@ -350,6 +378,11 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
             >
               {running ? "Running..." : "Run Cypher in Relate WASM"}
             </button>
+            {!verifiedPackage && workerStatus.startsWith("Worker error:") && (
+              <button type="button" className="btn-secondary" onClick={handleRetryHydration}>
+                Restart worker
+              </button>
+            )}
             <span className="muted status-inline">{workerStatus}</span>
           </div>
 

@@ -16,7 +16,6 @@ import hashlib
 import importlib.util
 import json
 import math
-import re
 import sqlite3
 import sys
 import threading
@@ -69,7 +68,6 @@ SCN_A_H2CONT_HEADROOM_TPD = 75.0
 SCN_A_H2CONT_MAX_FEED_TPD = 3750.0
 SCN_A_H2CONT_MAX_FEED_BPD = 25945.1
 
-_SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Process-wide lock around Pyomo/HiGHS solves to prevent pyomo.common.tee multi-thread deadlocks
 # even if multiple WorkspaceService instances are constructed concurrently in the same process.
 _GLOBAL_LP_LOCK = threading.Lock()
