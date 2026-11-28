@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import json
 import unittest
 import zlib
 from pathlib import Path
@@ -13,7 +14,13 @@ from evaluations.world_export_bundle_v1 import (
     assemble_world_export_bundle_v1,
     audit_observable_for_hidden_leaks,
 )
+from integration.dagster.wp8a_databricks_assets import WP8A_ASSET_TAGS
 from lakehouse.delta.databricks_parity import diff_duckdb_vs_databricks_kpis
+from lakehouse.delta.databricks_sync import (
+    _safe_ident,
+    _sanitize_sync_error,
+    compute_kpis_local_duckdb,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_SCHEMA = REPO_ROOT / "schemas" / "world_export_bundle.schema.json"
@@ -80,6 +87,62 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         unit_bad = diff_duckdb_vs_databricks_kpis(ts_rows, unit_bad_dbx)
         self.assertEqual(unit_bad["status"], "PARITY_FAILED")
         self.assertEqual(unit_bad["drifts"][0]["kind"], "UNIT_MISMATCH")
+
+    def test_wp8a_shared_sql_recompute_sanitizer_and_live_databricks_evidence(self):
+        # Shared ANSI SQL recomputation runs deterministically in local DuckDB across all 3 measure classes + NULL
+        local_rows = compute_kpis_local_duckdb()
+        self.assertEqual(len(local_rows), 8)
+        self.assertEqual(
+            {r["measure_class"] for r in local_rows},
+            {"KPI", "MARKET_INDICATOR", "OPERATIONAL_METRIC"},
+        )
+        self.assertEqual(
+            {r["threshold_status"] for r in local_rows},
+            {"AMBER", "GREEN", "RED", "UNRESOLVED"},
+        )
+        self.assertEqual(diff_duckdb_vs_databricks_kpis(local_rows, local_rows)["status"], "PARITY_PASSED")
+
+        # Identifier and error-sanitizer guards
+        self.assertEqual(_safe_ident("ppc_wp8a_parity"), "ppc_wp8a_parity")
+        with self.assertRaises(ValueError):
+            _safe_ident("bad; DROP SCHEMA workspace")
+        raw_err = (
+            "Failed https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/b/k "
+            "for user@example.com with dapi1234567890abcdef and Authorization: Bearer eyJabc1234567890.eyJdef1234567890.sig1234567890"
+        )
+        redacted = _sanitize_sync_error(raw_err)
+        self.assertNotIn("0123456789abcdef", redacted)
+        self.assertNotIn("r2.cloudflarestorage.com", redacted)
+        self.assertNotIn("user@example.com", redacted)
+        self.assertNotIn("dapi1234567890abcdef", redacted)
+        self.assertNotIn("eyJabc1234567890", redacted)
+        self.assertEqual(WP8A_ASSET_TAGS["ppc/work_package"], "WP-8A")
+
+        # Verify committed live Databricks Free Edition parity evidence integrity and zero secrets
+        ev_path = REPO_ROOT / "fixtures" / "golden" / "wp8a_live_databricks_parity_evidence.json"
+        raw_text = ev_path.read_text(encoding="utf-8")
+        for forbidden in ("SECRET_ACCESS_KEY", "dapi", "r2.cloudflarestorage.com", "@gmail.com", "Authorization", "Bearer"):
+            self.assertNotIn(forbidden, raw_text)
+        ev = json.loads(raw_text)
+        recorded_sha = ev.pop("evidence_sha256")
+        computed_sha = hashlib.sha256(
+            json.dumps(ev, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        self.assertEqual(recorded_sha, computed_sha)
+        self.assertEqual(ev["status"], "PARITY_PASSED")
+        self.assertRegex(ev["git_commit"], r"^[0-9a-f]{40}$")
+        self.assertFalse(ev["git_tracked_dirty"])
+        self.assertEqual(ev["parity"]["status"], "PARITY_PASSED")
+        self.assertEqual(ev["parity"]["drift_count"], 0)
+        self.assertTrue(ev["null_row_verified"])
+        self.assertEqual(ev["sync_pipeline"]["databricks_schema"], "ppc_wp8a_parity")
+        self.assertTrue(ev["sync_pipeline"]["databricks_cleanup_completed"])
+        self.assertGreater(ev["sync_pipeline"]["r2_cleanup_deleted_objects"], 0)
+        # Databricks live rows MUST match local offline DuckDB recomputation with zero drift
+        self.assertEqual(
+            diff_duckdb_vs_databricks_kpis(local_rows, ev["recomputed_rows"])["status"],
+            "PARITY_PASSED",
+        )
 
     def test_wp8b_certified_world_export_bundle_schema_and_leak_audit(self):
         pins = [
