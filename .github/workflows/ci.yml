@@ -16,5 +16,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.0.1
         with:
           enable-cache: true
+      - name: Install apps/web dependencies
+        if: hashFiles('apps/web/package-lock.json') != ''
+        run: npm ci --prefix apps/web
       - name: Run repository checks
         run: ./scripts/check.sh

@@ -1,0 +1,328 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PRESET_CYPHER_QUERIES, type RelateWireResult } from "../lib/relateEngine";
+import type { GraphPackage } from "../types/api";
+
+interface RelateExplorerProps {
+  graphPackage: GraphPackage | null;
+}
+
+interface WorkerReply {
+  id: number;
+  ok: boolean;
+  kind?: "HYDRATED" | "QUERY_RESULT";
+  nodeCount?: number;
+  edgeCount?: number;
+  sha256?: string;
+  result?: RelateWireResult;
+  error?: string;
+}
+
+const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
+  "SMR-1": { x: 80, y: 80 },
+  "H2-HDR": { x: 230, y: 80 },
+  "4B": { x: 380, y: 80 },
+  "TK-301": { x: 530, y: 80 },
+  "TERM-01": { x: 680, y: 80 },
+  "CONTRACT-K": { x: 830, y: 50 },
+  "CONTRACT-EXEC-CONFIDENTIAL": { x: 830, y: 125 },
+};
+
+export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
+  const workerRef = useRef<Worker | null>(null);
+  const reqIdRef = useRef(0);
+  const pendingRef = useRef<Map<number, (msg: WorkerReply) => void>>(new Map());
+
+  const [workerStatus, setWorkerStatus] = useState<string>("Idle");
+  const [cypher, setCypher] = useState<string>(PRESET_CYPHER_QUERIES[0].cypher);
+  const [queryResult, setQueryResult] = useState<RelateWireResult | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const [running, setRunning] = useState<boolean>(false);
+
+  useEffect(() => {
+    const worker = new Worker(new URL("../workers/relate.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+      const reply = event.data;
+      const resolver = pendingRef.current.get(reply.id);
+      if (resolver) {
+        pendingRef.current.delete(reply.id);
+        resolver(reply);
+      }
+    };
+    workerRef.current = worker;
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+      pendingRef.current.clear();
+    };
+  }, []);
+
+  const sendWorker = (payload: Record<string, unknown>): Promise<WorkerReply> => {
+    return new Promise((resolve, reject) => {
+      const worker = workerRef.current;
+      if (!worker) {
+        reject(new Error("Relate WASM worker is not initialized"));
+        return;
+      }
+      const id = ++reqIdRef.current;
+      pendingRef.current.set(id, resolve);
+      worker.postMessage({ ...payload, id });
+    });
+  };
+
+  useEffect(() => {
+    if (!graphPackage) return;
+    let cancelled = false;
+    setWorkerStatus("Hydrating server-filtered package in @relate/relate-wasm...");
+    setQueryError(null);
+    void sendWorker({ type: "HYDRATE", pkg: graphPackage })
+      .then(async (reply) => {
+        if (cancelled) return;
+        if (!reply.ok) {
+          setWorkerStatus(`Hydration error: ${reply.error ?? "unknown"}`);
+          return;
+        }
+        setWorkerStatus(
+          `Hydrated ${reply.nodeCount ?? 0} nodes and ${reply.edgeCount ?? 0} edges in browser WASM`,
+        );
+        const qReply = await sendWorker({ type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
+        if (cancelled) return;
+        if (qReply.ok && qReply.result) {
+          setQueryResult(qReply.result);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setWorkerStatus(err instanceof Error ? err.message : String(err));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [graphPackage]);
+
+  const handleRunQuery = async (queryText: string) => {
+    setRunning(true);
+    setQueryError(null);
+    try {
+      const reply = await sendWorker({ type: "QUERY", cypher: queryText });
+      if (!reply.ok) {
+        setQueryError(reply.error ?? "Cypher query failed");
+        setQueryResult(null);
+      } else if (reply.result?.error) {
+        setQueryError(reply.result.error);
+        setQueryResult(null);
+      } else if (reply.result) {
+        setQueryResult(reply.result);
+      }
+    } catch (err) {
+      setQueryError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const nodeCoordMap = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>();
+    if (!graphPackage) return map;
+    graphPackage.nodes.forEach((n, idx) => {
+      const preset = NODE_POSITIONS[n.id];
+      if (preset) {
+        map.set(n.id, preset);
+      } else {
+        map.set(n.id, { x: 90 + (idx % 5) * 165, y: 175 + Math.floor(idx / 5) * 70 });
+      }
+    });
+    return map;
+  }, [graphPackage]);
+
+  if (!graphPackage) {
+    return <p className="muted">Loading server-filtered Relate WASM graph package...</p>;
+  }
+
+  return (
+    <div className="explorer-grid">
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <h2>Interactive Enterprise Context Explorer (@relate/relate-wasm)</h2>
+            <p className="muted">
+              Server-filtered before browser serialization. Role {graphPackage.reader_role} on branch{" "}
+              <code>{graphPackage.branch_id}</code> at <code>{graphPackage.reader_cutoff_utc}</code>.
+            </p>
+          </div>
+          <span className="badge badge-exposure">POTENTIAL_EXPOSURE</span>
+        </div>
+
+        <div className="svg-stage" role="region" aria-label="Authorized topology graph">
+          <svg viewBox="0 0 940 210" className="topology-svg">
+            <defs>
+              <marker
+                id="ppc-arrow"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309" />
+              </marker>
+            </defs>
+            {graphPackage.edges.map((e) => {
+              const src = nodeCoordMap.get(e.source);
+              const dst = nodeCoordMap.get(e.target);
+              if (!src || !dst) return null;
+              const mx = (src.x + dst.x) / 2;
+              const my = (src.y + dst.y) / 2 - 8;
+              return (
+                <g key={`${e.source}-${e.type}-${e.target}`}>
+                  <line
+                    x1={src.x + 56}
+                    y1={src.y}
+                    x2={dst.x - 56}
+                    y2={dst.y}
+                    stroke="#b45309"
+                    strokeWidth="2"
+                    markerEnd="url(#ppc-arrow)"
+                  />
+                  <text x={mx} y={my} textAnchor="middle" className="svg-edge-label">
+                    {e.type}
+                  </text>
+                </g>
+              );
+            })}
+            {graphPackage.nodes.map((n) => {
+              const pos = nodeCoordMap.get(n.id);
+              if (!pos) return null;
+              return (
+                <g key={n.id} transform={`translate(${pos.x - 56}, ${pos.y - 26})`}>
+                  <rect
+                    width="112"
+                    height="52"
+                    rx="6"
+                    fill="#fffbeb"
+                    stroke="#d97706"
+                    strokeWidth="1.5"
+                  />
+                  <text x="56" y="18" textAnchor="middle" className="svg-node-id">
+                    {n.id}
+                  </text>
+                  <text x="56" y="33" textAnchor="middle" className="svg-node-label">
+                    {n.label}
+                  </text>
+                  <text x="56" y="46" textAnchor="middle" className="svg-node-badge">
+                    {n.badge}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        <div className="cypher-box">
+          <div className="preset-row">
+            {PRESET_CYPHER_QUERIES.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setCypher(preset.cypher);
+                  void handleRunQuery(preset.cypher);
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <label htmlFor="cypher-input" className="field-label">
+            Read-only openCypher query (runs inside browser Web Worker)
+          </label>
+          <textarea
+            id="cypher-input"
+            rows={3}
+            value={cypher}
+            onChange={(e) => setCypher(e.target.value)}
+            className="code-textarea"
+          />
+          <div className="action-row">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={running}
+              onClick={() => void handleRunQuery(cypher)}
+            >
+              {running ? "Running..." : "Run Cypher in Relate WASM"}
+            </button>
+            <span className="muted status-inline">{workerStatus}</span>
+          </div>
+
+          {queryError && <div className="alert-error">{queryError}</div>}
+
+          {queryResult && (
+            <div className="table-wrap">
+              <div className="muted small-meta">
+                {queryResult.rows.length} row(s) returned in {queryResult.elapsed_ms.toFixed(2)} ms
+              </div>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    {queryResult.columns.map((col) => (
+                      <th key={col}>{col}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {queryResult.rows.map((row, idx) => (
+                    <tr key={idx}>
+                      {queryResult.columns.map((col) => (
+                        <td key={col}>{String(row[col] ?? "")}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <p className="muted small-meta">
+          Package SHA-256 <code>{graphPackage.package_sha256.slice(0, 16)}</code>. Reachable from
+          4B: <code>{graphPackage.reachable_from_4b.join(", ") || "none"}</code>.
+        </p>
+      </section>
+
+      <aside className="panel">
+        <div className="panel-header">
+          <div>
+            <h2>Quantified Model Results</h2>
+            <p className="muted">
+              Separated from graph exposure paths per ADR-0052 and PPC-UX-001.
+            </p>
+          </div>
+          <span className="badge badge-model">MODEL_QUANTIFIED</span>
+        </div>
+
+        <div className="card-stack">
+          {graphPackage.model_quantified_cards.map((card) => (
+            <div key={card.card_id} className="metric-card">
+              <div className="metric-top">
+                <span className="metric-title">{card.kpi_name}</span>
+                <span className="badge badge-model">{card.badge}</span>
+              </div>
+              <div className="metric-value">
+                {card.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}{" "}
+                <span className="metric-unit">{card.unit}</span>
+              </div>
+              <div className="muted small-meta">
+                Run <code>{card.model_run_id}</code> · {card.provenance_class}
+              </div>
+            </div>
+          ))}
+        </div>
+      </aside>
+    </div>
+  );
+}

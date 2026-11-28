@@ -1,0 +1,220 @@
+import type {
+  FeedProbeResult,
+  FixtureAccount,
+  GraphPackage,
+  PolicyState,
+  SavedInvestigation,
+  UserSession,
+  WorkspaceOverview,
+} from "../types/api";
+
+const API_BASE = "";
+
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+
+  constructor(status: number, detail: unknown) {
+    const msg =
+      typeof detail === "string"
+        ? detail
+        : typeof detail === "object" && detail !== null && "reason" in detail
+          ? String((detail as { reason: unknown }).reason)
+          : `Request failed (${status})`;
+    super(msg);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+async function requestJson<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null,
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const resp = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const text = await resp.text();
+  const parsed = text ? JSON.parse(text) : null;
+  if (!resp.ok) {
+    throw new ApiError(resp.status, parsed?.detail ?? parsed ?? resp.statusText);
+  }
+  return parsed as T;
+}
+
+export async function loginAccessToken(username: string, password: string): Promise<string> {
+  const form = new URLSearchParams();
+  form.set("username", username);
+  form.set("password", password);
+  const res = await requestJson<{ access_token: string; token_type: string }>(
+    "/api/v1/login/access-token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    },
+  );
+  return res.access_token;
+}
+
+export function fetchMe(token: string): Promise<UserSession> {
+  return requestJson<UserSession>("/api/v1/users/me", {}, token);
+}
+
+export async function fetchFixtureRoster(): Promise<FixtureAccount[]> {
+  try {
+    const data = await requestJson<{ accounts: FixtureAccount[] }>("/api/v1/users/fixture-roster");
+    return data.accounts;
+  } catch {
+    return [];
+  }
+}
+
+export function fetchWorkspaceOverview(
+  token: string,
+  branchId: string,
+  cutoffUtc: string,
+): Promise<WorkspaceOverview> {
+  const qs = new URLSearchParams({ branch_id: branchId, cutoff_utc: cutoffUtc });
+  return requestJson<WorkspaceOverview>(`/api/v1/workspace/overview?${qs.toString()}`, {}, token);
+}
+
+export function probeFeed(
+  token: string,
+  branchId: string,
+  requestedFeedBpd: number,
+  scenarioMode: "SCN-A-T125" | "SCN-A-H2CONT",
+): Promise<FeedProbeResult> {
+  return requestJson<FeedProbeResult>(
+    "/api/v1/workspace/probe-feed",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        branch_id: branchId,
+        requested_feed_bbl_per_day: requestedFeedBpd,
+        scenario_mode: scenarioMode,
+      }),
+    },
+    token,
+  );
+}
+
+export function fetchGraphPackage(
+  token: string,
+  branchId: string,
+  cutoffUtc: string,
+): Promise<GraphPackage> {
+  const qs = new URLSearchParams({ branch_id: branchId, cutoff_utc: cutoffUtc });
+  return requestJson<GraphPackage>(`/api/v1/graph/package?${qs.toString()}`, {}, token);
+}
+
+export function fetchPolicyState(token: string, branchId?: string): Promise<PolicyState> {
+  const qs = branchId ? `?${new URLSearchParams({ branch_id: branchId }).toString()}` : "";
+  return requestJson<PolicyState>(`/api/v1/proposals${qs}`, {}, token);
+}
+
+export function submitProposal(
+  token: string,
+  body: {
+    proposal_id: string;
+    branch_id: string;
+    action_type: string;
+    payload: Record<string, unknown>;
+    metrics: Record<string, unknown>;
+    expected_source_revision: string;
+    now_utc?: string;
+  },
+): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    "/api/v1/proposals",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    token,
+  );
+}
+
+export function authorizeProposal(
+  token: string,
+  proposalId: string,
+  body: { auth_id: string; branch_id: string; payload_digest: string; now_utc?: string },
+): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    `/api/v1/proposals/${encodeURIComponent(proposalId)}/authorize`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    token,
+  );
+}
+
+export function executeProposal(
+  token: string,
+  proposalId: string,
+  body: {
+    idempotency_key: string;
+    auth_id: string | null;
+    branch_id: string;
+    payload: Record<string, unknown>;
+    current_source_revision: string;
+    now_utc?: string;
+  },
+): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    `/api/v1/proposals/${encodeURIComponent(proposalId)}/execute`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    token,
+  );
+}
+
+export function fetchInvestigations(token: string): Promise<{ investigations: SavedInvestigation[] }> {
+  return requestJson<{ investigations: SavedInvestigation[] }>("/api/v1/investigations", {}, token);
+}
+
+export function createInvestigation(
+  token: string,
+  body: {
+    investigation_id: string;
+    request_id: string;
+    branch_id: string;
+    cutoff_utc: string;
+  },
+): Promise<SavedInvestigation> {
+  return requestJson<SavedInvestigation>(
+    "/api/v1/investigations",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    token,
+  );
+}
+
+export function transitionInvestigation(
+  token: string,
+  investigationId: string,
+  targetStatus: string,
+): Promise<SavedInvestigation> {
+  return requestJson<SavedInvestigation>(
+    `/api/v1/investigations/${encodeURIComponent(investigationId)}/transition`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_status: targetStatus }),
+    },
+    token,
+  );
+}
