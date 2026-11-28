@@ -65,11 +65,21 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
         p_val = payload.get(field)
         m_val = merged.get(field)
         if p_val is not None:
-            pf = float(p_val)
+            if isinstance(p_val, bool):
+                raise ValueError(f"Non-numeric payload metric {field}={p_val!r}")
+            try:
+                pf = float(p_val)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Non-numeric payload metric {field}={p_val!r}") from exc
             if not math.isfinite(pf):
                 raise ValueError(f"Non-finite payload metric {field}={p_val!r}")
         if m_val is not None:
-            mf = float(m_val)
+            if isinstance(m_val, bool):
+                raise ValueError(f"Non-numeric metric {field}={m_val!r}")
+            try:
+                mf = float(m_val)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Non-numeric metric {field}={m_val!r}") from exc
             if not math.isfinite(mf):
                 raise ValueError(f"Non-finite metric {field}={m_val!r}")
         if p_val is not None and m_val is not None:
@@ -78,12 +88,17 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
         elif p_val is not None and m_val is None:
             merged[field] = float(p_val)
 
-    # Reject non-finite auxiliary numeric fields in BOTH payload and metrics
+    # Reject non-finite or non-numeric auxiliary numeric fields in BOTH payload and metrics
     for aux_field in ("feed_bbl_per_day", "baseline_feed_bbl_per_day", "pinned_price_usd_per_bbl"):
         for container_name, container in (("payload", payload), ("metrics", merged)):
             aux_val = container.get(aux_field)
             if aux_val is not None:
-                af = float(aux_val)
+                if isinstance(aux_val, bool):
+                    raise ValueError(f"Non-numeric {container_name} field {aux_field}={aux_val!r}")
+                try:
+                    af = float(aux_val)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"Non-numeric {container_name} field {aux_field}={aux_val!r}") from exc
                 if not math.isfinite(af):
                     raise ValueError(f"Non-finite {container_name} field {aux_field}={aux_val!r}")
 

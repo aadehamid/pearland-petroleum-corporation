@@ -23,7 +23,7 @@ import threading
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from api.auth_and_context import AuthRBACStore, SEED_USERS
 from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
@@ -43,7 +43,6 @@ from lakehouse.delta.reader_as_of import (
 from policy.engine import PolicyGateService
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-ORACLE_PATH = REPO_ROOT / "fixtures" / "golden" / "scn_a_t125_oracle.json"
 THRESHOLDS_PATH = REPO_ROOT / "schemas" / "policy_thresholds.yaml"
 AGENT_FIXTURE_PATH = REPO_ROOT / "fixtures" / "golden" / "agent_recorded_responses" / "scn_a_t125_recorded.json"
 GRAPH_PKG_PATH = REPO_ROOT / "apps" / "relate-wasm" / "graph_package.py"
@@ -58,6 +57,17 @@ INVESTIGATION_TRANSITIONS: dict[str, frozenset[str]] = {
     "CLOSED": frozenset(),
     "DISCARDED": frozenset(),
 }
+
+# Published observable Scenario A operating basis (ADR-0054 / ADR-0056 / WORLD-002 section 6)
+# Kept independent of fixtures/golden/scn_a_t125_oracle.json so tests against the oracle are non-circular.
+SCN_A_PUBLISHED_UTC = "2026-06-15T08:15:30Z"
+DEFAULT_MAX_LOGICAL_CUTOFF_UTC = "2026-06-15T12:00:00Z"
+SCN_A_T125_COMP_FRAC = 0.75
+SCN_A_T125_MAX_FEED_BPD = 30000.0
+SCN_A_T125_MAX_FEED_TPD = 4336.08
+SCN_A_H2CONT_HEADROOM_TPD = 75.0
+SCN_A_H2CONT_MAX_FEED_TPD = 3750.0
+SCN_A_H2CONT_MAX_FEED_BPD = 25945.1
 
 _SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -82,6 +92,10 @@ def _parse_utc(ts: str) -> datetime:
     if dt.tzinfo is None:
         raise ValueError(f"Timestamp must be timezone-aware UTC: {ts!r}")
     return dt.astimezone(timezone.utc)
+
+
+def _format_utc(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _cypher_ident(name: str) -> str:
@@ -147,26 +161,15 @@ def build_cypher_seed_statements(filtered_pkg: Mapping[str, Any]) -> list[str]:
 
 
 def _compute_scenario_a_snapshot() -> dict[str, Any]:
-    """Build observable Scenario A historian series + Pyomo Planning LP + EQ-09 backcasting attribution.
-
-    Strictly uses observable published releases and the operational Planning LP.
-    """
-    oracle_bytes = ORACLE_PATH.read_bytes()
-    oracle = json.loads(oracle_bytes.decode("utf-8"))
-    t125_oracle = oracle["scenarios"]["SCN-A-T125"]
-    h2cont_oracle = oracle["scenarios"]["SCN-A-H2CONT"]
-
+    """Build observable Scenario A historian series + Pyomo Planning LP + EQ-09 backcasting attribution."""
     t0 = datetime(2026, 6, 15, 8, 0, tzinfo=timezone.utc)
-    max_t125_bpd = float(t125_oracle["expected_max_hcu_feed_bbl_per_day"])
-    max_t125_tpd = float(t125_oracle["expected_max_hcu_feed_t_per_day"])
-    h2cont_headroom = float(h2cont_oracle["expected_hcu_headroom_t_per_day"])
-    max_h2cont_tpd = float(h2cont_oracle["expected_max_hcu_feed_t_per_day"])
-    max_h2cont_bpd = float(h2cont_oracle["expected_max_hcu_feed_bbl_per_day_approx"])
-    comp_frac = float(t125_oracle["compressor_circ_fraction"])
+    max_t125_bpd = SCN_A_T125_MAX_FEED_BPD
+    max_t125_tpd = SCN_A_T125_MAX_FEED_TPD
+    h2cont_headroom = SCN_A_H2CONT_HEADROOM_TPD
+    max_h2cont_tpd = SCN_A_H2CONT_MAX_FEED_TPD
+    max_h2cont_bpd = SCN_A_H2CONT_MAX_FEED_BPD
+    comp_frac = SCN_A_T125_COMP_FRAC
 
-    # Observable 1-minute historian trajectories over 08:00..09:10 UTC (70 minutes)
-    # Matching SCN-A-T125 baseline (36k 08:00..08:10 -> 30k 08:10..09:10 => 1500 bbl)
-    # and child-24k fork at 08:40 (24k 08:40..09:10 => 1375 bbl, delta = 125 bbl).
     baseline_series: list[dict[str, Any]] = []
     child_series: list[dict[str, Any]] = []
     h2cont_series: list[dict[str, Any]] = []
@@ -185,14 +188,12 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         circ = 1.0 if minute < 10 else comp_frac
 
         if minute > 0:
-            # Each 1-minute interval integrates the preceding interval's operating rate
             prev_base = 36000.0 if (minute - 1) < 10 else max_t125_bpd
             prev_child = prev_base if (minute - 1) < 40 else 24000.0
             prev_h2 = 36000.0 if (minute - 1) < 10 else max_h2cont_bpd
             cum_base += prev_base / 1440.0
             cum_child += prev_child / 1440.0
             cum_h2 += prev_h2 / 1440.0
-            # Observable ULSD tank net inventory trajectory (0.442 ULSD yield - 13,500 bbl/day rack draw)
             tank_base += (prev_base * 0.442 - 13500.0) / 1440.0
             tank_child += (prev_child * 0.442 - 13500.0) / 1440.0
             tank_h2 += (prev_h2 * 0.442 - 13500.0) / 1440.0
@@ -228,7 +229,6 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             }
         )
 
-    # Real Pyomo + HiGHS Planning LP & EQ-09 three-way UC-3 backcasting (observable planning model)
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
     lp_t125 = solve_planning_lp(lp_t125_in)
     lp_child_24k = solve_planning_lp(
@@ -244,7 +244,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             case_id="SCN-A-30001",
             branch_id="scn-a-baseline",
             hcu_max_bpd=max_t125_bpd,
-            fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+            fixed_hcu_bpd=30001.0,
         )
     )
     lp_h2cont = solve_planning_lp(
@@ -274,6 +274,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
     )
     lp_alt = solve_planning_lp(alt_in)
 
+    # Realized margin benchmark is an explicit SCENARIO_ASSUMPTION exogenous realization (-125k/day)
     pi_orig = float(lp_t125["margin_usd_per_day"])
     pi_recal = float(lp_recal["margin_usd_per_day"])
     pi_alt = float(lp_alt["margin_usd_per_day"])
@@ -286,6 +287,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
 
     backcast = {
         "provenance_class": "ESTIMATED",
+        "realized_margin_basis": "SCENARIO_ASSUMPTION",
         "pi_orig_plan_usd_per_day": round(pi_orig, 4),
         "pi_recal_plan_usd_per_day": round(pi_recal, 4),
         "pi_feasible_alt_usd_per_day": round(pi_alt, 4),
@@ -303,9 +305,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
     margin_capture_pct = round(100.0 * pi_actual / pi_orig, 2)
 
     return {
-        "oracle_id": oracle["oracle_id"],
-        "oracle_sha256": hashlib.sha256(oracle_bytes).hexdigest(),
-        "published_utc": str(t125_oracle["ot_delay_event_published_utc"]),
+        "published_utc": SCN_A_PUBLISHED_UTC,
         "trajectories": {
             "scn-a-baseline": baseline_series,
             "scn-a-child-24k": child_series,
@@ -320,13 +320,13 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             "scn_a_t125": {
                 "max_feed_bbl_per_day": round(max_t125_bpd, 2),
                 "max_feed_t_per_day": round(max_t125_tpd, 2),
-                "binding_constraint": str(t125_oracle["expected_binding_constraint"]),
+                "binding_constraint": "compressor_circulation_cap",
                 "h2_headroom_t_per_day": 125.0,
             },
             "scn_a_h2cont": {
                 "max_feed_bbl_per_day": round(max_h2cont_bpd, 2),
                 "max_feed_t_per_day": round(max_h2cont_tpd, 2),
-                "binding_constraint": str(h2cont_oracle["expected_binding_constraint"]),
+                "binding_constraint": "shared_h2_cap",
                 "h2_headroom_t_per_day": round(h2cont_headroom, 2),
             },
         },
@@ -589,7 +589,7 @@ def _build_scenario_graph_fixtures(snapshot: Mapping[str, Any]) -> dict[str, lis
 
 
 class WorkspaceService:
-    """Thread-safe service coordinating PPC Auth, Policy Gate, Physics, LP, Reader-as-of, and Relate WASM."""
+    """Thread-safe service coordinating PPC Auth, Policy Gate, LP, Reader-as-of, and Relate WASM."""
 
     def __init__(
         self,
@@ -597,10 +597,16 @@ class WorkspaceService:
         *,
         signing_secret: str,
         fixture_password: str = "ppc-fixture-dev-only",
+        update_existing_passwords: bool = False,
         enable_live_llm: bool = False,
         seed_demo_proposal: bool = False,
+        clock: Callable[[], datetime] | None = None,
+        max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
     ):
         self._lock = threading.RLock()
+        self._lp_lock = threading.Lock()
+        self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(timezone.utc))
+        self.max_logical_cutoff_dt = _parse_utc(max_logical_cutoff_utc)
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.enable_live_llm = enable_live_llm
@@ -610,7 +616,9 @@ class WorkspaceService:
             signing_secret=signing_secret,
             check_same_thread=False,
         )
-        self.auth.seed_fixture_accounts(fixture_password)
+        self.auth.seed_fixture_accounts(
+            fixture_password, update_existing_passwords=update_existing_passwords
+        )
 
         self.gate = PolicyGateService(
             THRESHOLDS_PATH,
@@ -635,15 +643,16 @@ class WorkspaceService:
             self._seed_initial_proposal()
 
     def _init_investigations_schema(self) -> None:
+        # Composite PK (reader_role, investigation_id) prevents cross-role ID existence disclosure via 409
         self.inv_conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS saved_investigations (
-                investigation_id TEXT PRIMARY KEY,
+                reader_role TEXT NOT NULL,
+                investigation_id TEXT NOT NULL,
                 request_id TEXT NOT NULL,
                 lifecycle_status TEXT NOT NULL,
                 branch_id TEXT NOT NULL,
                 reader_user_id TEXT NOT NULL,
-                reader_role TEXT NOT NULL,
                 channel TEXT NOT NULL,
                 purpose TEXT NOT NULL,
                 subject_scope TEXT NOT NULL,
@@ -652,7 +661,8 @@ class WorkspaceService:
                 snapshot_json TEXT NOT NULL,
                 snapshot_sha256 TEXT NOT NULL,
                 created_at_utc TEXT NOT NULL,
-                updated_at_utc TEXT NOT NULL
+                updated_at_utc TEXT NOT NULL,
+                PRIMARY KEY (reader_role, investigation_id)
             );
             """
         )
@@ -681,9 +691,14 @@ class WorkspaceService:
                 "rate_change_bbl_per_day": float(rec_act["rate_change_bbl_per_day"]),
                 "rate_change_pct": float(rec_act["rate_change_pct"]),
             },
-            now_utc=datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc),
+            now_utc=self._clock(),
             expected_source_revision="rev-1",
         )
+
+    def _clamp_cutoff(self, cutoff_utc: str) -> tuple[datetime, str]:
+        req_dt = _parse_utc(cutoff_utc)
+        eff_dt = min(req_dt, self.max_logical_cutoff_dt)
+        return eff_dt, _format_utc(eff_dt)
 
     def resolve_reader_role(self, ctx: Mapping[str, Any], requested_role: str | None = None) -> str:
         roles = [str(r) for r in ctx.get("roles", [])]
@@ -710,7 +725,15 @@ class WorkspaceService:
             for uid, uname, role, is_agent in SEED_USERS
         ]
 
-    def _reader_as_of_derate(self, *, branch_id: str, reader_role: str, cutoff_utc: str) -> dict[str, Any]:
+    def _reader_as_of_derate(
+        self,
+        *,
+        branch_id: str,
+        reader_role: str,
+        cutoff_utc: str,
+        channel: str = "workspace",
+        purpose: str = "operations",
+    ) -> dict[str, Any]:
         pub_ts = str(self.snapshot["published_utc"])
         allowed_roles = (
             "Planner",
@@ -780,8 +803,8 @@ class WorkspaceService:
             release_events=[rel],
             receipts=receipts,
             grants=grants,
-            channel="workspace",
-            purpose="operations",
+            channel=channel,
+            purpose=purpose,
         )
 
     def get_workspace_overview(
@@ -794,12 +817,52 @@ class WorkspaceService:
     ) -> dict[str, Any]:
         if branch_id not in ALLOWED_BRANCHES:
             raise ValueError(f"Unknown branch_id {branch_id!r}; expected one of {sorted(ALLOWED_BRANCHES)}")
-        cutoff_dt = _parse_utc(cutoff_utc)
-        cutoff_norm = cutoff_dt.isoformat().replace("+00:00", "Z")
+        cutoff_dt, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_role = self.resolve_reader_role(ctx, requested_role)
         reader_view = self._reader_as_of_derate(
             branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm
         )
+
+        # Strictly clip historian trajectories to points <= cutoff_dt so pre-cutoff reads never see future data
+        def _clip_series(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            return [pt for pt in series if _parse_utc(pt["timestamp_utc"]) <= cutoff_dt]
+
+        base_clipped = _clip_series(self.snapshot["trajectories"]["scn-a-baseline"])
+        sel_clipped = _clip_series(self.snapshot["trajectories"][branch_id])
+        child_clipped = _clip_series(self.snapshot["trajectories"]["scn-a-child-24k"])
+
+        base_cum = base_clipped[-1]["hcu_cumulative_processed_bbl"] if base_clipped else 0.0
+        child_cum = child_clipped[-1]["hcu_cumulative_processed_bbl"] if child_clipped else 0.0
+        clipped_deltas = {
+            "baseline_processed_bbl": round(float(base_cum), 4),
+            "child_24k_processed_bbl": round(float(child_cum), 4),
+            "delta_bbl": round(float(base_cum - child_cum), 4),
+        }
+
+        resolved = reader_view.get("status") == "RESOLVED"
+        if not resolved:
+            # Before publication cutoff (e.g. 08:00Z / 08:15Z): nondisclosing UNRESOLVED presentation;
+            # emit ZERO post-cutoff derate bounds, LP derate runs, or agent derate recommendations.
+            return {
+                "branch_id": branch_id,
+                "available_branches": sorted(ALLOWED_BRANCHES),
+                "reader_role": reader_role,
+                "cutoff_utc": cutoff_norm,
+                "reader_as_of": reader_view,
+                "trajectories": {
+                    "baseline": base_clipped,
+                    "selected": sel_clipped,
+                    "child_24k": child_clipped,
+                },
+                "branch_deltas": clipped_deltas,
+                "physics_bounds": None,
+                "selected_lp_run": None,
+                "infeasible_probe_30001": None,
+                "backcast": None,
+                "kpi_decomposition": [],
+                "agent_investigation": None,
+            }
+
         agent_out = self.offline_agent.run_investigation("SCN-A-T125", cutoff_norm, reader_role)
         lp_branch = self.snapshot["lp_runs"][branch_id]
         return {
@@ -807,15 +870,13 @@ class WorkspaceService:
             "available_branches": sorted(ALLOWED_BRANCHES),
             "reader_role": reader_role,
             "cutoff_utc": cutoff_norm,
-            "oracle_id": self.snapshot["oracle_id"],
-            "oracle_sha256": self.snapshot["oracle_sha256"],
             "reader_as_of": reader_view,
             "trajectories": {
-                "baseline": self.snapshot["trajectories"]["scn-a-baseline"],
-                "selected": self.snapshot["trajectories"][branch_id],
-                "child_24k": self.snapshot["trajectories"]["scn-a-child-24k"],
+                "baseline": base_clipped,
+                "selected": sel_clipped,
+                "child_24k": child_clipped,
             },
-            "branch_deltas": self.snapshot["branch_deltas"],
+            "branch_deltas": clipped_deltas,
             "physics_bounds": self.snapshot["physics_bounds"],
             "selected_lp_run": {
                 "case_id": lp_branch["case_id"],
@@ -866,15 +927,18 @@ class WorkspaceService:
         ]
         headroom = float(bounds["h2_headroom_t_per_day"])
         cap_bpd = float(bounds["max_feed_bbl_per_day"])
-        lp_res = solve_planning_lp(
-            PlanningLPInputs(
-                case_id=f"PROBE-{scenario_mode}",
-                branch_id=branch_id,
-                hcu_max_bpd=30000.0,
-                h2_hcu_headroom_t_per_day=headroom,
-                fixed_hcu_bpd=requested_feed_bbl_per_day,
+
+        # Serialize Pyomo/HiGHS solve to avoid pyomo.common.tee multi-thread deadlock
+        with self._lp_lock:
+            lp_res = solve_planning_lp(
+                PlanningLPInputs(
+                    case_id=f"PROBE-{scenario_mode}",
+                    branch_id=branch_id,
+                    hcu_max_bpd=30000.0,
+                    h2_hcu_headroom_t_per_day=headroom,
+                    fixed_hcu_bpd=requested_feed_bbl_per_day,
+                )
             )
-        )
         lp_ok = lp_res["feasibility_status"] == "FEASIBLE"
         bound_ok = requested_feed_bbl_per_day <= cap_bpd + 1e-6
         return {
@@ -901,11 +965,12 @@ class WorkspaceService:
     ) -> dict[str, Any]:
         if branch_id not in ALLOWED_BRANCHES:
             raise ValueError(f"Unknown branch_id {branch_id!r}")
+        _, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_role = self.resolve_reader_role(ctx, requested_role)
         pkg = self.graph_pkg_mod.build_filtered_graph_package(
             branch_id=branch_id,
             reader_role=reader_role,
-            reader_cutoff_utc=cutoff_utc,
+            reader_cutoff_utc=cutoff_norm,
             nodes=self.graph_fixtures["nodes"],
             edges=self.graph_fixtures["edges"],
             kpi_cards=self.graph_fixtures["cards"],
@@ -915,13 +980,32 @@ class WorkspaceService:
         pkg["reachable_from_4b"] = self.graph_pkg_mod.reachable_exposure_ids(pkg, "4B")
         return pkg
 
-    def list_policy_state(self, branch_id: str | None = None) -> dict[str, Any]:
+    def list_policy_state(self, *, ctx: Mapping[str, Any], branch_id: str | None = None) -> dict[str, Any]:
+        """Return only proposals, authorizations, and receipts visible to the authenticated session."""
+        uid = str(ctx["user_id"])
+        roles = set(str(r) for r in ctx.get("roles", []))
+        is_exec_oversight = "VP Supply and Operations" in roles or "IDENTITY_STEWARD" in roles
         with self._lock:
+            all_props = self.gate.list_proposals(branch_id=branch_id)
+            visible_props = [
+                p
+                for p in all_props
+                if is_exec_oversight
+                or p["proposer_id"] == uid
+                or (p["required_approver_role"] in roles)
+            ]
+            visible_prop_ids = {p["proposal_id"] for p in visible_props}
+            visible_auths = [
+                a for a in self.gate.list_authorizations() if a["proposal_id"] in visible_prop_ids
+            ]
+            visible_receipts = [
+                r for r in self.gate.list_receipts(branch_id=branch_id) if r["proposal_id"] in visible_prop_ids
+            ]
             return {
                 "policy_version": self.gate.policy_version,
-                "proposals": self.gate.list_proposals(branch_id=branch_id),
-                "authorizations": self.gate.list_authorizations(),
-                "receipts": self.gate.list_receipts(branch_id=branch_id),
+                "proposals": visible_props,
+                "authorizations": visible_auths,
+                "receipts": visible_receipts,
             }
 
     def submit_proposal(
@@ -934,9 +1018,9 @@ class WorkspaceService:
         payload: Mapping[str, Any],
         metrics: Mapping[str, Any],
         expected_source_revision: str,
-        now_utc: datetime | None = None,
     ) -> dict[str, Any]:
-        ts = now_utc or datetime.now(timezone.utc)
+        # Policy clock comes strictly from the server; clients can never backdate or shift it
+        ts = self._clock()
         with self._lock:
             return self.gate.submit_proposal(
                 proposal_id=proposal_id,
@@ -959,9 +1043,8 @@ class WorkspaceService:
         proposal_id: str,
         branch_id: str,
         payload_digest: str,
-        now_utc: datetime | None = None,
     ) -> dict[str, Any]:
-        ts = now_utc or datetime.now(timezone.utc)
+        ts = self._clock()
         with self._lock:
             return self.gate.authorize_proposal_with_session(
                 auth_store=self.auth,
@@ -977,16 +1060,34 @@ class WorkspaceService:
     def execute_proposal(
         self,
         *,
+        ctx: Mapping[str, Any],
         idempotency_key: str,
         proposal_id: str,
         auth_id: str | None,
         branch_id: str,
         payload: Mapping[str, Any],
         current_source_revision: str | None,
-        now_utc: datetime | None = None,
     ) -> dict[str, Any]:
-        ts = now_utc or datetime.now(timezone.utc)
+        ts = self._clock()
+        caller_roles = set(str(r) for r in ctx.get("roles", []))
+        caller_is_agent = bool(ctx.get("is_agent"))
         with self._lock:
+            prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
+            if not prop_rows:
+                return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
+            prop = prop_rows[0]
+            # Caller authorization check: agents may only execute AUTO_EXECUTE proposals they proposed;
+            # human-authorized proposals require an authorized human approver role to trigger execution.
+            if prop["authority_class"] == "AUTO_EXECUTE":
+                if prop["proposer_id"] != str(ctx["user_id"]) and "VP Supply and Operations" not in caller_roles:
+                    return {"status": "DENIED", "reason": "CALLER_NOT_AUTHORIZED_TO_EXECUTE"}
+            else:
+                if caller_is_agent:
+                    return {"status": "DENIED", "reason": "AGENT_CANNOT_EXECUTE_HUMAN_AUTHORIZED_PROPOSAL"}
+                req_role = prop["required_approver_role"]
+                if req_role and req_role not in caller_roles:
+                    return {"status": "DENIED", "reason": f"EXECUTOR_ROLE_MISMATCH (required {req_role})"}
+
             return self.gate.execute_authorized_action(
                 idempotency_key=idempotency_key,
                 proposal_id=proposal_id,
@@ -1013,9 +1114,13 @@ class WorkspaceService:
         if branch_id not in ALLOWED_BRANCHES:
             raise ValueError(f"Unknown branch_id {branch_id!r}")
         reader_role = self.resolve_reader_role(ctx, requested_role)
-        cutoff_norm = _parse_utc(cutoff_utc).isoformat().replace("+00:00", "Z")
+        _, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_view = self._reader_as_of_derate(
-            branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm
+            branch_id=branch_id,
+            reader_role=reader_role,
+            cutoff_utc=cutoff_norm,
+            channel=channel,
+            purpose=purpose,
         )
         graph_pkg = self.get_filtered_graph_package(
             ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_norm, requested_role=reader_role
@@ -1024,6 +1129,8 @@ class WorkspaceService:
         snapshot_doc = {
             "branch_id": branch_id,
             "reader_role": reader_role,
+            "channel": channel,
+            "purpose": purpose,
             "cutoff_utc": cutoff_norm,
             "pinned_release_ids": pinned_releases,
             "reader_as_of": reader_view,
@@ -1033,36 +1140,40 @@ class WorkspaceService:
         }
         snapshot_json = json.dumps(snapshot_doc, sort_keys=True, separators=(",", ":"))
         snapshot_sha256 = hashlib.sha256(snapshot_json.encode("utf-8")).hexdigest()
-        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now_str = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")
 
         with self._lock:
-            self.inv_conn.execute(
-                """
-                INSERT INTO saved_investigations (
-                    investigation_id, request_id, lifecycle_status, branch_id,
-                    reader_user_id, reader_role, channel, purpose, subject_scope,
-                    cutoff_utc, pinned_release_ids_json, snapshot_json, snapshot_sha256,
-                    created_at_utc, updated_at_utc
-                ) VALUES (?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    investigation_id,
-                    request_id,
-                    branch_id,
-                    str(ctx["user_id"]),
-                    reader_role,
-                    channel,
-                    purpose,
-                    subject_scope,
-                    cutoff_norm,
-                    json.dumps(pinned_releases),
-                    snapshot_json,
-                    snapshot_sha256,
-                    now_str,
-                    now_str,
-                ),
-            )
-            self.inv_conn.commit()
+            try:
+                self.inv_conn.execute(
+                    """
+                    INSERT INTO saved_investigations (
+                        reader_role, investigation_id, request_id, lifecycle_status, branch_id,
+                        reader_user_id, channel, purpose, subject_scope,
+                        cutoff_utc, pinned_release_ids_json, snapshot_json, snapshot_sha256,
+                        created_at_utc, updated_at_utc
+                    ) VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        reader_role,
+                        investigation_id,
+                        request_id,
+                        branch_id,
+                        str(ctx["user_id"]),
+                        channel,
+                        purpose,
+                        subject_scope,
+                        cutoff_norm,
+                        json.dumps(pinned_releases),
+                        snapshot_json,
+                        snapshot_sha256,
+                        now_str,
+                        now_str,
+                    ),
+                )
+                self.inv_conn.commit()
+            except Exception:
+                self.inv_conn.rollback()
+                raise
         return self.get_investigation(ctx=ctx, investigation_id=investigation_id) or {}
 
     def _row_to_investigation(self, row: sqlite3.Row) -> dict[str, Any]:
@@ -1090,29 +1201,35 @@ class WorkspaceService:
             rows = self.inv_conn.execute(
                 "SELECT * FROM saved_investigations ORDER BY created_at_utc, investigation_id"
             ).fetchall()
-        # Nondisclosing: only return investigations matching a verified role on this session
         return [self._row_to_investigation(r) for r in rows if r["reader_role"] in roles]
 
     def get_investigation(self, *, ctx: Mapping[str, Any], investigation_id: str) -> dict[str, Any] | None:
-        roles = set(str(r) for r in ctx.get("roles", []))
+        roles = sorted(set(str(r) for r in ctx.get("roles", [])))
+        if not roles:
+            return None
+        placeholders = ",".join("?" for _ in roles)
         with self._lock:
             row = self.inv_conn.execute(
-                "SELECT * FROM saved_investigations WHERE investigation_id = ?", (investigation_id,)
+                f"SELECT * FROM saved_investigations WHERE investigation_id = ? AND reader_role IN ({placeholders})",
+                (investigation_id, *roles),
             ).fetchone()
-        if row is None or row["reader_role"] not in roles:
-            # Nondisclosing: absent and unauthorized investigations present identically
+        if row is None:
             return None
         return self._row_to_investigation(row)
 
     def transition_investigation(
         self, *, ctx: Mapping[str, Any], investigation_id: str, target_status: str
     ) -> tuple[str, dict[str, Any] | None]:
-        roles = set(str(r) for r in ctx.get("roles", []))
+        roles = sorted(set(str(r) for r in ctx.get("roles", [])))
+        if not roles:
+            return ("NOT_FOUND", None)
+        placeholders = ",".join("?" for _ in roles)
         with self._lock:
             row = self.inv_conn.execute(
-                "SELECT * FROM saved_investigations WHERE investigation_id = ?", (investigation_id,)
+                f"SELECT * FROM saved_investigations WHERE investigation_id = ? AND reader_role IN ({placeholders})",
+                (investigation_id, *roles),
             ).fetchone()
-            if row is None or row["reader_role"] not in roles:
+            if row is None:
                 return ("NOT_FOUND", None)
             current = str(row["lifecycle_status"])
             allowed = INVESTIGATION_TRANSITIONS.get(current, frozenset())
@@ -1126,14 +1243,15 @@ class WorkspaceService:
                         "allowed_next": sorted(allowed),
                     },
                 )
-            now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            now_str = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")
             self.inv_conn.execute(
-                "UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ? WHERE investigation_id = ?",
-                (target_status, now_str, investigation_id),
+                "UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ? WHERE reader_role = ? AND investigation_id = ?",
+                (target_status, now_str, row["reader_role"], investigation_id),
             )
             self.inv_conn.commit()
             updated = self.inv_conn.execute(
-                "SELECT * FROM saved_investigations WHERE investigation_id = ?", (investigation_id,)
+                "SELECT * FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?",
+                (row["reader_role"], investigation_id),
             ).fetchone()
         return ("OK", self._row_to_investigation(updated))
 
@@ -1156,12 +1274,15 @@ class WorkspaceService:
             res["authorizes_action"] = False
             return res
 
-        # Deterministic offline advisory triage (CI & local offline default; never authorizes actions)
         answers: dict[str, Any] = {}
         state_low = state.lower()
         for q in questions:
-            qid = str(q["id"])
-            qtype = str(q["type"])
+            if "id" not in q or "type" not in q:
+                raise ValueError("Each triage question must include 'id' and 'type'")
+            qid = str(q["id"]).strip()
+            qtype = str(q["type"]).strip()
+            if not qid:
+                raise ValueError("Triage question 'id' must be non-empty")
             if qtype == "choice":
                 criteria = dict(q.get("criteria") or {})
                 if not criteria:
@@ -1169,7 +1290,7 @@ class WorkspaceService:
                 keys = sorted(criteria.keys())
                 picked = keys[0]
                 for k in keys:
-                    if k.lower().replace("_", " ") in state_low or "derate" in state_low and "derate" in k.lower():
+                    if k.lower().replace("_", " ") in state_low or ("derate" in state_low and "derate" in k.lower()):
                         picked = k
                         break
                 answers[qid] = {"type": "choice", "choice": picked}

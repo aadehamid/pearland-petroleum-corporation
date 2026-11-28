@@ -9,12 +9,13 @@ and optional advisory triage endpoints.
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 import tempfile
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +23,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2Pas
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from api.workspace_service import REPO_ROOT, WorkspaceService
+from api.workspace_service import DEFAULT_MAX_LOGICAL_CUTOFF_UTC, REPO_ROOT, WorkspaceService
 from automation.openrouter_agent import (
     MalformedModelResponseError,
     MissingCredentialError,
@@ -53,7 +54,6 @@ class ProposalCreateRequest(BaseModel):
     payload: dict[str, Any]
     metrics: dict[str, Any]
     expected_source_revision: str = Field(default="rev-1", min_length=1, max_length=64)
-    now_utc: str | None = None
 
 
 class ProposalAuthorizeRequest(BaseModel):
@@ -61,7 +61,6 @@ class ProposalAuthorizeRequest(BaseModel):
     auth_id: str = Field(..., min_length=1, max_length=128)
     branch_id: str = Field(..., min_length=1, max_length=64)
     payload_digest: str = Field(..., min_length=16, max_length=128)
-    now_utc: str | None = None
 
 
 class ProposalExecuteRequest(BaseModel):
@@ -71,7 +70,6 @@ class ProposalExecuteRequest(BaseModel):
     branch_id: str = Field(..., min_length=1, max_length=64)
     payload: dict[str, Any]
     current_source_revision: str | None = None
-    now_utc: str | None = None
 
 
 class InvestigationCreateRequest(BaseModel):
@@ -91,23 +89,19 @@ class InvestigationTransitionRequest(BaseModel):
     target_status: str = Field(..., min_length=1, max_length=64)
 
 
+class TriageQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(..., min_length=1, max_length=64)
+    type: Literal["noul", "choice", "score"]
+    question: str | None = None
+    criteria: dict[str, str] | None = None
+
+
 class TriageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     task_kind: str = "triage"
     state: str = Field(..., min_length=1, max_length=4000)
-    questions: list[dict[str, Any]] = Field(..., min_length=1, max_length=10)
-
-
-def _parse_optional_utc(ts: str | None) -> datetime | None:
-    if ts is None:
-        return None
-    try:
-        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=f"Invalid UTC timestamp: {ts!r}") from exc
-    if dt.tzinfo is None:
-        raise HTTPException(status_code=422, detail=f"Timestamp must be timezone-aware UTC: {ts!r}")
-    return dt.astimezone(timezone.utc)
+    questions: list[TriageQuestion] = Field(..., min_length=1, max_length=10)
 
 
 def create_app(
@@ -115,17 +109,23 @@ def create_app(
     state_dir: str | Path,
     signing_secret: str,
     fixture_password: str = "ppc-fixture-dev-only",
+    update_existing_passwords: bool = False,
     enable_live_llm: bool = False,
     seed_demo_proposal: bool = False,
     expose_fixture_roster: bool = False,
     static_dist_dir: str | Path | None = None,
+    clock: Callable[[], datetime] | None = None,
+    max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
 ) -> FastAPI:
     service = WorkspaceService(
         state_dir=state_dir,
         signing_secret=signing_secret,
         fixture_password=fixture_password,
+        update_existing_passwords=update_existing_passwords,
         enable_live_llm=enable_live_llm,
         seed_demo_proposal=seed_demo_proposal,
+        clock=clock,
+        max_logical_cutoff_utc=max_logical_cutoff_utc,
     )
 
     @asynccontextmanager
@@ -248,8 +248,8 @@ def create_app(
         branch_id: str | None = Query(default=None),
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
-        _ = session
-        return service.list_policy_state(branch_id=branch_id)
+        _, ctx = session
+        return service.list_policy_state(ctx=ctx, branch_id=branch_id)
 
     @app.post("/api/v1/proposals", status_code=status.HTTP_201_CREATED)
     def create_proposal(
@@ -257,7 +257,6 @@ def create_app(
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
         _, ctx = session
-        now_dt = _parse_optional_utc(body.now_utc)
         try:
             return service.submit_proposal(
                 ctx=ctx,
@@ -267,7 +266,6 @@ def create_app(
                 payload=body.payload,
                 metrics=body.metrics,
                 expected_source_revision=body.expected_source_revision,
-                now_utc=now_dt,
             )
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Proposal ID already exists") from exc
@@ -282,7 +280,6 @@ def create_app(
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
         token, _ = session
-        now_dt = _parse_optional_utc(body.now_utc)
         try:
             res = service.authorize_proposal(
                 token=token,
@@ -291,7 +288,6 @@ def create_app(
                 proposal_id=proposal_id,
                 branch_id=body.branch_id,
                 payload_digest=body.payload_digest,
-                now_utc=now_dt,
             )
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Authorization ID already exists") from exc
@@ -305,16 +301,15 @@ def create_app(
         body: ProposalExecuteRequest,
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
-        _ = session
-        now_dt = _parse_optional_utc(body.now_utc)
+        _, ctx = session
         res = service.execute_proposal(
+            ctx=ctx,
             idempotency_key=body.idempotency_key,
             proposal_id=proposal_id,
             auth_id=body.auth_id,
             branch_id=body.branch_id,
             payload=body.payload,
             current_source_revision=body.current_source_revision,
-            now_utc=now_dt,
         )
         if res.get("status") not in ("EXECUTED", "IDEMPOTENT_REPLAY"):
             reason = str(res.get("reason", ""))
@@ -393,7 +388,10 @@ def create_app(
         _, ctx = session
         try:
             return service.run_advisory_triage(
-                ctx=ctx, task_kind=body.task_kind, state=body.state, questions=body.questions
+                ctx=ctx,
+                task_kind=body.task_kind,
+                state=body.state,
+                questions=[q.model_dump(exclude_none=True) for q in body.questions],
             )
         except PolicyBoundaryError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
@@ -411,16 +409,27 @@ def create_app(
 
 
 def create_default_app() -> FastAPI:
+    """Build default runtime app with fail-closed ephemeral signing secret and opt-in dev roster."""
     state_dir = os.environ.get("PPC_WORKSPACE_STATE_DIR") or str(Path(tempfile.gettempdir()) / "ppc-workspace-state")
-    signing_secret = os.environ.get("PPC_SIGNING_SECRET") or "ppc-local-dev-signing-secret-change-me"
-    fixture_password = os.environ.get("PPC_FIXTURE_PASSWORD") or "ppc-fixture-dev-only"
+    env_secret = os.environ.get("PPC_SIGNING_SECRET", "").strip()
+    if env_secret:
+        if len(env_secret) < 16:
+            raise ValueError("PPC_SIGNING_SECRET must be at least 16 characters")
+        signing_secret = env_secret
+    else:
+        # Never fall back to a hardcoded in-repo secret: generate an ephemeral per-process secret
+        signing_secret = secrets.token_hex(32)
+
+    fixture_password = os.environ.get("PPC_FIXTURE_PASSWORD", "").strip() or "ppc-fixture-dev-only"
+    update_passwords = bool(os.environ.get("PPC_FIXTURE_PASSWORD", "").strip())
     enable_live_llm = os.environ.get("PPC_ENABLE_LIVE_LLM", "0").strip() == "1"
-    expose_roster = os.environ.get("PPC_EXPOSE_FIXTURE_ROSTER", "1").strip() == "1"
+    expose_roster = os.environ.get("PPC_EXPOSE_FIXTURE_ROSTER", "0").strip() == "1"
     dist_dir = REPO_ROOT / "apps" / "web" / "dist"
     return create_app(
         state_dir=state_dir,
         signing_secret=signing_secret,
         fixture_password=fixture_password,
+        update_existing_passwords=update_passwords,
         enable_live_llm=enable_live_llm,
         seed_demo_proposal=True,
         expose_fixture_roster=expose_roster,

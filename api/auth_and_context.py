@@ -79,7 +79,12 @@ class AuthRBACStore:
         )
         self.conn.commit()
 
-    def seed_fixture_accounts(self, fixture_password: str = "ppc-fixture-dev-only") -> int:
+    def seed_fixture_accounts(
+        self,
+        fixture_password: str = "ppc-fixture-dev-only",
+        *,
+        update_existing_passwords: bool = False,
+    ) -> int:
         inserted = 0
         for uid, uname, role, is_agent in SEED_USERS:
             p_hash = hash_password(fixture_password)
@@ -87,6 +92,11 @@ class AuthRBACStore:
                 "INSERT OR IGNORE INTO users (user_id, username, password_hash, is_agent) VALUES (?, ?, ?, ?)",
                 (uid, uname, p_hash, 1 if is_agent else 0),
             )
+            if cur.rowcount == 0 and update_existing_passwords:
+                self.conn.execute(
+                    "UPDATE users SET password_hash = ? WHERE user_id = ?",
+                    (p_hash, uid),
+                )
             self.conn.execute(
                 "INSERT OR IGNORE INTO role_assignments (user_id, role_name) VALUES (?, ?)",
                 (uid, role),
@@ -109,13 +119,10 @@ class AuthRBACStore:
     def authenticate_request(self, token: str, headers: Mapping[str, str] | None = None) -> dict[str, Any] | None:
         """Verify signed token and load authoritative roles from DB (strictly ignoring X-Role headers)."""
         _ = headers  # Forged client role headers are NEVER trusted (B14)
-        if not isinstance(token, str) or "." not in token:
+        if not isinstance(token, str) or "." not in token or not token.isascii():
             return None
         body, sig = token.rsplit(".", 1)
-        try:
-            body_bytes = body.encode("ascii")
-        except UnicodeEncodeError:
-            return None
+        body_bytes = body.encode("ascii")
         expected_sig = hmac.new(self.signing_secret, body_bytes, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected_sig):
             return None
