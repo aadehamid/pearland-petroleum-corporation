@@ -70,7 +70,7 @@ Implementation work packages write exclusively to these repository paths (`lakeh
 | `semantic/` and `graph/neo4j/` | `WP-0`, `WP-3` | Git Turtle + `rdflib`/`pyshacl` validation, EPM/ECE provisional adapters, Neo4j Community Cypher `MERGE` loader, `pgvector` evidence corpus |
 | `intelligence/optimization/` | `WP-3A` | Deliberately reduced Pyomo + HiGHS Planning LP, IPOPT NLP checks, `ModelRun` service, `UC-3` three-way backcasting, MLflow tracking |
 | `api/`, `policy/`, `automation/` | `WP-3B` | FastAPI backend with signed JWT/session RBAC against Postgres `users`/`role_assignments`, service-side `ADR-0056` policy gate, LangGraph + Pydantic tools + recorded-response test adapter |
-| `apps/dash/` and `apps/relate-wasm/` | `WP-3B`, `WP-5B` | Plotly Dash Slice 1 workspace (`WP-3B`); Relate WASM Slice 1.5 Context Explorer (`WP-5B`). (Dated note 2026-11-28: [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md) supersedes standalone Plotly Dash with `fastapi/full-stack-fastapi-template` plus `plotly.js` and `@relate/relate-wasm`; this plan maps that frontend to `apps/web/` while keeping `apps/relate-wasm/` for the server-side graph serializer and Relate WASM package contracts.) |
+| `apps/web/` and `apps/relate-wasm/` (superseding `apps/dash/`) | `WP-3B`, `WP-5B` | Single live Slice 1 and Slice 1.5 frontend (`fastapi/full-stack-fastapi-template` with `plotly.js` and `@relate/relate-wasm` under `apps/web/`, superseding standalone Plotly Dash per [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md)); server-side permission-filtered Relate WASM graph serializer (`apps/relate-wasm/graph_package.py`) and package contracts under `apps/relate-wasm/` |
 | `verification/quint/` and `verification/z3/` | `WP-1`–`WP-6` | Quint (Apalache/TLC) specs (`PO-01`, `03`, `04`, `07`, `08`, `09`, `10`) and Python/Z3/Hypothesis/analytical oracle suites |
 | `infra/` | `WP-0`, `WP-4A`, `WP-4B`, `WP-7` | Docker Compose parity files, `exe.dev` 12 GB VM manifests, OTel Collector config, per-store backup/restore scripts, `RECOVERY_GAP` checker |
 
@@ -204,13 +204,13 @@ Implementation work packages write exclusively to these repository paths (`lakeh
 - **Verification method & independent oracle:** Independent analytical/Z3/Quint oracles (`WORLD-01`–`08`, `W2-01`–`12`, `OT-01`–`06`) and frozen `scn_a_t125_oracle.json`.
 - **Acceptance evidence & exit criteria (`R5`):** 100% pass across positive, adverse, and replay suites with zero temporal or hidden-truth leaks; signed **`QUALIFIED_PROVISIONAL`** verdict (`VERIFY-001 §3`, reflecting commit-pinned upstream provisional adapters) for Slice 1.
 
-### WP-5B — Slice 1.5 Business-Facing Relate WASM Context Explorer (`UC-4`, `ADR-0052`)
+### WP-5B — Slice 1.5 Business-Facing Relate WASM Context Explorer (`UC-4`, `ADR-0052`, `ADR-0063`)
 
-- **Objective & boundaries:** Deliver browser-based Relate WASM as the business-facing **Interactive Enterprise Context Explorer** (`EA09D-D09`, `EA07C-D10`) consuming server-filtered graph packages from FastAPI so business users explore relationships, scenario diffs, and KPI decompositions locally in the browser.
-- **Predecessors & blocking decisions:** `WP-5` (`R5` Slice 1 passed); relies on `ADR-0052`.
+- **Objective & boundaries:** Deliver browser-based Relate WASM as the business-facing **Interactive Enterprise Context Explorer** (`EA09D-D09`, `EA07C-D10`) consuming server-filtered graph packages from FastAPI so business users explore relationships, scenario diffs, and KPI decompositions locally in the browser (integrated into the single FastAPI/React web app under `apps/web/` per [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md), while keeping `apps/relate-wasm/graph_package.py` as the server-side filter).
+- **Predecessors & blocking decisions:** `WP-5` (`R5` Slice 1 passed); relies on `ADR-0052` and `ADR-0063`.
 - **Accountable role & upstream owners:** Frontend / Graph UX Engineer.
-- **Governing IDs:** `UX-001`, `GRAPH-001`, `ADR-0052`; `PO-08`.
-- **Inputs, outputs & affected components:** Inputs: FastAPI authorized graph-package endpoint + Slice 1 snapshots. Outputs: `apps/relate-wasm/` browser explorer integrated with agent context, Cypher parity test suite, permission-redaction negative tests.
+- **Governing IDs:** `UX-001`, `GRAPH-001`, `ADR-0052`, `ADR-0063`; `PO-08`.
+- **Inputs, outputs & affected components:** Inputs: FastAPI authorized graph-package endpoint + Slice 1 snapshots. Outputs: `apps/relate-wasm/` server-side permission-filtered graph serializer (`graph_package.py`) and package contracts, `apps/web/` browser explorer UI mounting `@relate/relate-wasm` integrated with agent context, Cypher parity test suite, permission-redaction negative tests.
 - **Ordered implementation tasks:**
   1. Build server-side permission-filtered graph-package serializer (filtering strictly before browser packaging).
   2. Embed Relate WASM explorer for entity exploration, baseline-vs-branch diff, KPI-to-metric trace, and agent context handoff.
