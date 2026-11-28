@@ -39,3 +39,4 @@ Claude Fable 2, acting as owner stand-in (`docs/adr/answers/2026-11-26-claude-fa
 ## Amendment note (2026-11-28)
 
 - Amended by [ADR-0062](0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md): Slice 1 qualification runs on local Mac Docker Compose (`infra/docker-compose.yml`) at `$0` extra spend while keeping the existing `$15/month` `exe.dev` plan untouched until an always-on remote VM is needed; the `WP-3B` live LLM endpoint is locked to OpenRouter `"thinkingmachines/inkling-small"`.
+- Amended by [ADR-0064](0064-r4-live-r2-r5-standin-databricks-wp8a-and-quint-ci.md): `WP-8A` live Databricks Free Edition sync runs from the local qualification host into an isolated `ppc_wp8a_parity` schema while keeping remote `exe.dev` untouched, and `WP-4B` wires live Cloudflare R2 backup and restore verification.

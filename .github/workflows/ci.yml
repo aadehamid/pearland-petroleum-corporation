@@ -25,3 +25,20 @@ jobs:
         run: npm ci --prefix apps/web
       - name: Run repository checks
         run: ./scripts/check.sh
+
+  quint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Quint CLI
+        run: npm install -g @informalsystems/quint@0.35.0
+      - name: Run Quint typecheck and Apalache verification
+        run: ./scripts/check_quint.sh
