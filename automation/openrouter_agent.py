@@ -454,7 +454,7 @@ class OpenRouterAgentAdapter:
             "You are a fast triage fallback classifier for PPC WP-3B. "
             "Return ONLY a JSON object with an 'answers' object keyed by each requested question ID. "
             "Each answer MUST match its requested type: "
-            "for type='choice' return {'type':'choice','choice':'<one of criteria>'}; "
+            "for type='choice' return {'type':'choice','choice':'<exact criteria key when criteria is a map, never the description value>'}; "
             "for type='noul' return {'type':'noul','noul':<float in 0..1>}; "
             "for type='score' return {'type':'score','score':<finite number>}. "
             "Never authorize actions or resolve identity conflicts."
