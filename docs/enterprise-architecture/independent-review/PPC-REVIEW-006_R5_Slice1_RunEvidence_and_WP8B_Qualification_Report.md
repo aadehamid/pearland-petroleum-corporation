@@ -6,7 +6,7 @@
 | Status | `APPROVED_PROVISIONAL_WITH_CONDITIONS` (Owner Stand-In Ruling, 2026-11-28; `r5_gate_closed: false`) |
 | Report date | `2026-11-28` |
 | Reviewed draft commit and digest | `ec2f58d` (`r5_slice1_run_evidence.json` SHA-256 `d735098a632d4bf5a122ffe0479e44142888ad3c20086686a4b57e4f39185002`) |
-| Final evidence commit and digest | `04cb6f381de5ab6c2b0d4658e28fbf094e4ef601` (`r5_slice1_run_evidence.json` SHA-256 `e82b1146cff3856e3d60bda8825fc64b8cea8c5113adf6eab13b6e9bd3a1333a`) |
+| Final evidence commit and digest | `aaa12d308d2168ee8dfddbc6c335572120f1881f` (generated from clean code commit `04cb6f381de5ab6c2b0d4658e28fbf094e4ef601`; `r5_slice1_run_evidence.json` SHA-256 `e82b1146cff3856e3d60bda8825fc64b8cea8c5113adf6eab13b6e9bd3a1333a`) |
 | Approved envelope | `IN_PROCESS_VERTICAL_SLICE_PLUS_SEPARATE_LIVE_DRILLS` |
 | Stand-in reviewer | Claude Fable 5.2 (`claude -p --model fable --effort high --permission-mode plan --strict-mcp-config --mcp-config '{"mcpServers":{}}'`) |
 | Verbatim review record | [2026-11-28-claude-fable-r5-standin-review.md](../../adr/answers/2026-11-28-claude-fable-r5-standin-review.md) |
@@ -24,7 +24,7 @@ The stand-in ruling approves the package as a true and reproducible record for o
 
 Claude Fable 5.2 ran an independent read-only reproduction at commit `ec2f58d` under Python `3.12.13`, `numpy 2.5.5`, and `duckdb 2.0.1` using the launcher command `claude -p --model fable --effort high --permission-mode plan --strict-mcp-config --mcp-config '{"mcpServers":{}}'`. Every scenario, bundle, fixture, and benchmark digest matched bit-for-bit across repeated runs.
 
-| Artifact or check | Reviewed draft (`ec2f58d`) | Final record (`04cb6f3`) | Independent check |
+| Artifact or check | Reviewed draft (`ec2f58d`) | Final record (`aaa12d3`, from clean code commit `04cb6f3`) | Independent check |
 |---|---|---|---|
 | `r5_slice1_run_evidence.json` SHA-256 | `d735098a632d4bf5a122ffe0479e44142888ad3c20086686a4b57e4f39185002` | `e82b1146cff3856e3d60bda8825fc64b8cea8c5113adf6eab13b6e9bd3a1333a` | Rebuilt from clean tree after Conditions 1–3 |
 | `wp8b_world_export_bundle_v1_manifest.json` canonical SHA-256 | `c78be8a008890a43f13806162beaa24dc6d1317a4d857fdb36b72ea596f4d744` | `c78be8a008890a43f13806162beaa24dc6d1317a4d857fdb36b72ea596f4d744` | Bit-identical across repeated assemblies |
@@ -37,7 +37,7 @@ Claude Fable 5.2 ran an independent read-only reproduction at commit `ec2f58d` u
 | `wp8a_live_databricks_parity_evidence.json` SHA-256 | `77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a` | Identical | Self-digest verified; `wp8a_exit_criterion_met: false` |
 | `WorldExportBundle` leak audit SHA-256 | `890b471c6b2ebe3f0f1c4780b1f02a7794f27fda18599994614974e5c02c3b04` | Identical | `PASSED`, `0` hidden fields found; negative plain/base64/gzip injections failed audit |
 
-Per Condition 4 of [ADR-0066](../../adr/0066-r5-slice1-provisional-run-evidence-standin-ruling.md), the final `r5_slice1_run_evidence.json` (`e82b1146…333a`) differs from the reviewed draft (`d735098a…5002`) only in the recorded stand-in decision, review record path, timestamps, commit SHA (`04cb6f3`), the fields added for Conditions 1 through 3, and the two non-blocking cleanup fields (`command` path placeholder and regenerated `wp8b_sister_repo_smoke_sha256`). Every scenario, bundle, fixture, and benchmark value stayed identical.
+Per Condition 4 of [ADR-0066](../../adr/0066-r5-slice1-provisional-run-evidence-standin-ruling.md), the final `r5_slice1_run_evidence.json` stored in commit `aaa12d3` (`e82b1146…333a`, generated from clean code commit `04cb6f3`) differs from the reviewed draft (`d735098a…5002`) only in the recorded stand-in decision, review record path, timestamps, `code_config_model_digests.git_commit` (`04cb6f3`), the fields added for Conditions 1 through 3, and the two non-blocking cleanup fields (`command` path placeholder and regenerated `wp8b_sister_repo_smoke_sha256`). Every scenario, bundle, fixture, and benchmark value stayed identical.
 
 ## 3. Honesty boundaries verified
 
@@ -50,7 +50,7 @@ Per Condition 4 of [ADR-0066](../../adr/0066-r5-slice1-provisional-run-evidence-
 
 ## 4. Mandatory conditions and disposition status
 
-### Pre-merge conditions (closed in commit `04cb6f3`)
+### Pre-merge conditions (code/ADR changes in `04cb6f3`; regenerated approved evidence committed in `aaa12d3`)
 
 1. **Envelope and Scenario A `DRAFT` preservation:** `actual_output.wp5_scenario_a` carries Scenario A's `qualification_verdict: "DRAFT"` and `qualification_note` verbatim, and the manifest sets `qualification_envelope: "IN_PROCESS_VERTICAL_SLICE_PLUS_SEPARATE_LIVE_DRILLS"` and `r5_gate_closed: false`.
 2. **Adverse-case gating:** `_evaluate_scenario_a_gate` and `_evaluate_scenario_b_gate` gate `status` and both scenario log lines on every positive and adverse result, verified by regression unit tests covering all six degraded mutations tested by the reviewer.
