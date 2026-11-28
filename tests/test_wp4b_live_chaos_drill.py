@@ -31,13 +31,30 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertEqual(recorded_sha, computed_sha)
         self.assertEqual(ev["status"], "PASSED")
         self.assertEqual(ev["qualification_verdict"], "DRAFT")
-        self.assertEqual(ev["r4_gate_status"], "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF")
+        self.assertEqual(ev["r4_gate_status"], "LIVE_R2_DRILL_VERIFIED_PENDING_OWNER_PR_SIGN_OFF")
+        self.assertRegex(ev["git_commit"], r"^[0-9a-f]{40}$")
         self.assertFalse(ev["git_tracked_dirty"])
+        versions = ev["runtime_versions"]
+        self.assertTrue(versions["neo4j_version"])
+        self.assertTrue(versions["relate_wasm_version"])
+        self.assertTrue(versions["node_version"])
         self.assertTrue(ev["postgres_restore"]["hash_equal"])
         self.assertTrue(ev["mysql_restore"]["hash_equal"])
         self.assertTrue(ev["mysql_restore"]["binlog_format_row"])
+        r2 = ev["r2_live_backup_restore"]
+        self.assertTrue(r2["enabled"])
+        self.assertEqual(r2["status"], "PASSED")
+        self.assertEqual(
+            set(r2["artifacts"].keys()),
+            {"sqlite_backup", "postgres_dump", "mysql_dump", "neo4j_admin_dump"},
+        )
+        self.assertTrue(all(a["sha256_equal"] and a["size_bytes"] > 0 for a in r2["artifacts"].values()))
+        self.assertEqual(r2["cleanup_deleted_objects"], 4)
+        self.assertEqual(len(r2["hidden_bucket_isolation_checks"]), 3)
+        self.assertTrue(all(c["http_status"] == 403 for c in r2["hidden_bucket_isolation_checks"]))
         parity = ev["neo4j_rebuild_and_sem_ot_08_parity"]
         self.assertTrue(parity["parity_exact"])
+        self.assertTrue(parity["offline_dump_load_verified"])
         self.assertEqual(parity["relate_wasm_node_parity_status"], "EXECUTED_MATCH")
         self.assertEqual(
             parity["neo4j_planner_reachable_from_4b"],
