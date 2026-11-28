@@ -122,6 +122,7 @@ def create_app(
     static_dist_dir: str | Path | None = None,
     clock: Callable[[], datetime] | None = None,
     max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
+    postgres_dsn: str | None = None,
 ) -> FastAPI:
     service = WorkspaceService(
         state_dir=state_dir,
@@ -132,6 +133,7 @@ def create_app(
         seed_demo_proposal=seed_demo_proposal,
         clock=clock,
         max_logical_cutoff_utc=max_logical_cutoff_utc,
+        postgres_dsn=postgres_dsn,
     )
 
     @asynccontextmanager
@@ -453,6 +455,7 @@ def create_default_app() -> FastAPI:
         update_passwords = True
     enable_live_llm = os.environ.get("PPC_ENABLE_LIVE_LLM", "0").strip() == "1"
     expose_roster = os.environ.get("PPC_EXPOSE_FIXTURE_ROSTER", "0").strip() == "1"
+    postgres_dsn = os.environ.get("PPC_POSTGRES_DSN", "").strip() or None
     dist_dir = REPO_ROOT / "apps" / "web" / "dist"
     return create_app(
         state_dir=state_dir,
@@ -463,4 +466,5 @@ def create_default_app() -> FastAPI:
         seed_demo_proposal=True,
         expose_fixture_roster=expose_roster,
         static_dist_dir=dist_dir if dist_dir.is_dir() else None,
+        postgres_dsn=postgres_dsn,
     )

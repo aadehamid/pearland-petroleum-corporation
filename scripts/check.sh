@@ -88,8 +88,8 @@ uv run --no-project --with pyyaml python3 -m unittest tests/test_wp3b_policy_aut
 
 echo
 echo "== WP-3B/WP-5B FastAPI workspace API, RBAC, policy gate, and Relate WASM endpoint =="
-uv run --no-project --with fastapi --with httpx --with python-multipart --with pyyaml --with pyomo --with highspy --with numpy \
-  python3 -m unittest tests/test_fastapi_workspace.py
+uv run --no-project --with argon2-cffi --with fastapi --with httpx --with python-multipart --with pyyaml --with pyomo --with highspy --with numpy \
+  python3 -m unittest tests/test_fastapi_workspace.py tests/test_b14_postgres_argon2_auth.py
 
 echo
 echo "== WP-2 source outbox, Sparkplug B OT/ICE, EDI CFG-0, and atomic inbox (PO-03) =="

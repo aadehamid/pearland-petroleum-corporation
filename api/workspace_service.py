@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from api.auth_and_context import AuthRBACStore, SEED_USERS
+from api.auth_and_context import AuthRBACStore, PostgresAuthRBACStore, SEED_USERS
 from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
 from automation.openrouter_agent import (
     ALLOWED_TRIAGE_TASKS,
@@ -549,6 +549,7 @@ class WorkspaceService:
         seed_demo_proposal: bool = False,
         clock: Callable[[], datetime] | None = None,
         max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
+        postgres_dsn: str | None = None,
     ):
         self._lock = threading.RLock()
         self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(timezone.utc))
@@ -556,15 +557,27 @@ class WorkspaceService:
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.enable_live_llm = enable_live_llm
+        self.auth_backend = "postgres" if postgres_dsn else "sqlite"
 
-        self.auth = AuthRBACStore(
-            self.state_dir / "auth.db",
-            signing_secret=signing_secret,
-            check_same_thread=False,
-        )
-        self.auth.seed_fixture_accounts(
-            fixture_password, update_existing_passwords=update_existing_passwords
-        )
+        if postgres_dsn:
+            self.auth: AuthRBACStore | PostgresAuthRBACStore = PostgresAuthRBACStore(
+                postgres_dsn,
+                signing_secret=signing_secret,
+            )
+            self.auth.seed_fixture_accounts(
+                fixture_password,
+                update_existing_passwords=update_existing_passwords,
+                require_argon2=True,
+            )
+        else:
+            self.auth = AuthRBACStore(
+                self.state_dir / "auth.db",
+                signing_secret=signing_secret,
+                check_same_thread=False,
+            )
+            self.auth.seed_fixture_accounts(
+                fixture_password, update_existing_passwords=update_existing_passwords
+            )
 
         self.gate = PolicyGateService(
             THRESHOLDS_PATH,
