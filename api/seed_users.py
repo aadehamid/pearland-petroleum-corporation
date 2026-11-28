@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """B14 / N10 Fixture Account Seeder for PostgreSQL (`workflow_state`) and SQLite with Argon2id hashing.
 
-Reads the fixture password strictly from an environment variable (never CLI argv) and seeds
-all Slice 1 fixture accounts (`SEED_USERS`) into `workflow_state.users` and
-`workflow_state.role_assignments` with Argon2id hashes (`argon2-cffi`). Never prints passwords,
-hashes, or database DSNs.
+Reads the fixture password strictly from an environment variable (never CLI argv), trims
+surrounding whitespace consistently with `api/app.py`, and seeds all Slice 1 fixture accounts
+(`SEED_USERS`) into `workflow_state.users` and `workflow_state.role_assignments` with Argon2id
+hashes (`argon2-cffi`). Never prints passwords, hashes, or database DSNs.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import os
 import secrets
 import sys
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -29,16 +29,24 @@ def seed_accounts(
     postgres_dsn: str | None = None,
     sqlite_path: str | Path | None = None,
     update_existing_passwords: bool = False,
+    pg_conn: Any | None = None,
 ) -> dict[str, object]:
     """Seed all PPC Slice 1 fixture accounts using Argon2id into PostgreSQL or SQLite."""
-    if not isinstance(password, str) or len(password.strip()) < 8:
+    clean_password = password.strip() if isinstance(password, str) else ""
+    if len(clean_password) < 8:
         raise ValueError("Fixture password must be at least 8 non-whitespace characters")
-    if bool(postgres_dsn) == bool(sqlite_path):
-        raise ValueError("Specify exactly one target: postgres_dsn or sqlite_path")
+    has_pg = bool(postgres_dsn) or pg_conn is not None
+    if has_pg == bool(sqlite_path):
+        raise ValueError("Specify exactly one target: --dsn-env or --sqlite-path")
 
     ephemeral_secret = secrets.token_hex(32)
-    if postgres_dsn:
-        store = PostgresAuthRBACStore(postgres_dsn, signing_secret=ephemeral_secret)
+    if has_pg:
+        store: AuthRBACStore | PostgresAuthRBACStore = PostgresAuthRBACStore(
+            postgres_dsn,
+            signing_secret=ephemeral_secret,
+            conn=pg_conn,
+            init_schema=True,
+        )
         backend = "postgres"
     else:
         assert sqlite_path is not None
@@ -46,7 +54,7 @@ def seed_accounts(
         backend = "sqlite"
     try:
         inserted = store.seed_fixture_accounts(
-            password,
+            clean_password,
             update_existing_passwords=update_existing_passwords,
             require_argon2=True,
         )
@@ -91,13 +99,25 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
     )
     args = parser.parse_args(argv)
 
-    password = src_env.get(args.password_env, "")
-    if not password.strip():
+    if bool(args.dsn_env) == bool(args.sqlite_path):
         print(
             json.dumps(
                 {
                     "status": "FAILED",
-                    "error": f"Environment variable {args.password_env!r} is unset or empty",
+                    "error": "Specify exactly one target: --dsn-env or --sqlite-path",
+                }
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+    password = src_env.get(args.password_env, "").strip()
+    if len(password) < 8:
+        print(
+            json.dumps(
+                {
+                    "status": "FAILED",
+                    "error": f"Environment variable {args.password_env!r} must be set to at least 8 characters",
                 }
             ),
             file=sys.stderr,

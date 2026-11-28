@@ -106,6 +106,7 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
             ):
                 os.environ.pop("PPC_SIGNING_SECRET", None)
                 os.environ.pop("PPC_EXPOSE_FIXTURE_ROSTER", None)
+                os.environ.pop("PPC_POSTGRES_DSN", None)
                 app1 = create_default_app()
                 with TestClient(app1) as c1:
                     self.assertEqual(c1.get("/api/v1/users/fixture-roster").status_code, 404)
@@ -119,6 +120,7 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
                 clear=False,
             ):
                 os.environ.pop("PPC_SIGNING_SECRET", None)
+                os.environ.pop("PPC_POSTGRES_DSN", None)
                 app2 = create_default_app()
                 with TestClient(app2) as c2:
                     # Old password must no longer work, rotated password must work, and old ephemeral token fails
@@ -136,6 +138,7 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PPC_WORKSPACE_STATE_DIR": tmpdir}, clear=False):
                 os.environ.pop("PPC_FIXTURE_PASSWORD", None)
                 os.environ.pop("PPC_SIGNING_SECRET", None)
+                os.environ.pop("PPC_POSTGRES_DSN", None)
                 app3 = create_default_app()
                 with TestClient(app3) as c3:
                     self.assertEqual(

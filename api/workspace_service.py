@@ -550,6 +550,8 @@ class WorkspaceService:
         clock: Callable[[], datetime] | None = None,
         max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
         postgres_dsn: str | None = None,
+        seed_postgres_accounts: bool = False,
+        postgres_conn: Any | None = None,
     ):
         self._lock = threading.RLock()
         self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(timezone.utc))
@@ -557,18 +559,23 @@ class WorkspaceService:
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.enable_live_llm = enable_live_llm
-        self.auth_backend = "postgres" if postgres_dsn else "sqlite"
+        use_postgres = bool(postgres_dsn) or postgres_conn is not None
+        self.auth_backend = "postgres" if use_postgres else "sqlite"
 
-        if postgres_dsn:
+        if use_postgres:
+            # Shared PostgreSQL credentials are owned by api/seed_users.py; startup never overwrites them unless opted in
             self.auth: AuthRBACStore | PostgresAuthRBACStore = PostgresAuthRBACStore(
                 postgres_dsn,
                 signing_secret=signing_secret,
+                conn=postgres_conn,
+                init_schema=seed_postgres_accounts,
             )
-            self.auth.seed_fixture_accounts(
-                fixture_password,
-                update_existing_passwords=update_existing_passwords,
-                require_argon2=True,
-            )
+            if seed_postgres_accounts:
+                self.auth.seed_fixture_accounts(
+                    fixture_password,
+                    update_existing_passwords=update_existing_passwords,
+                    require_argon2=True,
+                )
         else:
             self.auth = AuthRBACStore(
                 self.state_dir / "auth.db",
@@ -711,12 +718,10 @@ class WorkspaceService:
         return roles[0]
 
     def issue_token(self, username: str, password: str) -> str | None:
-        with self._lock:
-            return self.auth.issue_token(username, password)
+        return self.auth.issue_token(username, password)
 
     def authenticate(self, token: str, headers: Mapping[str, str] | None = None) -> dict[str, Any] | None:
-        with self._lock:
-            return self.auth.authenticate_request(token, headers=headers)
+        return self.auth.authenticate_request(token, headers=headers)
 
     def list_fixture_roster(self) -> list[dict[str, Any]]:
         """Non-secret list of seeded local fixture accounts (usernames and roles only, never passwords)."""

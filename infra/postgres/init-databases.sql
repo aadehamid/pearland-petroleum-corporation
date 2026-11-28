@@ -12,3 +12,16 @@ CREATE SCHEMA IF NOT EXISTS evidence;
 CREATE SCHEMA IF NOT EXISTS dagster;
 CREATE SCHEMA IF NOT EXISTS silver_staging;
 CREATE SCHEMA IF NOT EXISTS workflow_state;
+
+CREATE TABLE IF NOT EXISTS workflow_state.users (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    is_agent BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS workflow_state.role_assignments (
+    user_id TEXT NOT NULL REFERENCES workflow_state.users(user_id) ON DELETE CASCADE,
+    role_name TEXT NOT NULL,
+    PRIMARY KEY (user_id, role_name)
+);

@@ -6,10 +6,12 @@ Enforces server-side authentication and RBAC backed by either:
 - SQLite (`users` and `role_assignments`, offline CI and local zero-infra fallback)
 
 Security invariants:
-- Argon2id password hashing via `argon2-cffi` when available (required for B14 / `api/seed_users.py`),
-  with salted scrypt verification preserved for stdlib-only offline runs
+- Argon2id (`$argon2id$`) password hashing via `argon2-cffi` when available (required for B14 /
+  `api/seed_users.py`), with salted scrypt verification preserved for stdlib-only offline runs
 - HMAC-SHA256 signed bearer tokens bound to server-side `user_id` with UTC expiration
 - Forged client role headers (e.g. `X-Role`) are strictly ignored in favor of DB `role_assignments`
+- PostgreSQL read paths always end their transaction cleanly (never left idle in transaction),
+  reconnect on closed connections, roll back on errors, and never leak raw DSNs in exceptions
 """
 from __future__ import annotations
 
@@ -40,6 +42,7 @@ SEED_USERS: tuple[tuple[str, str, str, bool], ...] = (
     ("usr-comm-mgr", "commercial_mgr", "Commercial Manager", False),
     ("usr-vp-ops", "vp_supply_ops", "VP Supply and Operations", False),
     ("usr-planner", "planner_1", "Planner", False),
+    ("usr-auditor", "auditor_1", "Auditor", False),
     ("usr-steward", "identity_steward", "IDENTITY_STEWARD", False),
     ("usr-agent-1", "ppc_agent_1", "Agent", True),
 )
@@ -71,7 +74,7 @@ def verify_password(password: str, stored_hash: str) -> bool:
     """Verify a password against either an Argon2id ($argon2id$...) or legacy scrypt$ hash."""
     if not isinstance(password, str) or not isinstance(stored_hash, str) or not stored_hash:
         return False
-    if stored_hash.startswith("$argon2"):
+    if stored_hash.startswith("$argon2id$"):
         if _ARGON2_HASHER is None:
             return False
         try:
@@ -130,6 +133,7 @@ class AuthRBACStore:
     def __init__(self, db_path: str | Path, signing_secret: str, *, check_same_thread: bool = True):
         if len(signing_secret) < 16:
             raise ValueError("signing_secret must be at least 16 characters")
+        self._lock = threading.RLock()
         self.db_path = Path(db_path)
         self.signing_secret = signing_secret.encode("utf-8")
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -138,22 +142,23 @@ class AuthRBACStore:
         self._init_schema()
 
     def _init_schema(self) -> None:
-        self.conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                user_id TEXT PRIMARY KEY,
-                username TEXT NOT NULL UNIQUE,
-                password_hash TEXT NOT NULL,
-                is_agent INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE TABLE IF NOT EXISTS role_assignments (
-                user_id TEXT NOT NULL,
-                role_name TEXT NOT NULL,
-                PRIMARY KEY (user_id, role_name)
-            );
-            """
-        )
-        self.conn.commit()
+        with self._lock:
+            self.conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    username TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    is_agent INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS role_assignments (
+                    user_id TEXT NOT NULL,
+                    role_name TEXT NOT NULL,
+                    PRIMARY KEY (user_id, role_name)
+                );
+                """
+            )
+            self.conn.commit()
 
     def seed_fixture_accounts(
         self,
@@ -163,28 +168,30 @@ class AuthRBACStore:
         require_argon2: bool = False,
     ) -> int:
         inserted = 0
-        for uid, uname, role, is_agent in SEED_USERS:
-            p_hash = hash_password(fixture_password, require_argon2=require_argon2)
-            cur = self.conn.execute(
-                "INSERT OR IGNORE INTO users (user_id, username, password_hash, is_agent) VALUES (?, ?, ?, ?)",
-                (uid, uname, p_hash, 1 if is_agent else 0),
-            )
-            if cur.rowcount == 0 and update_existing_passwords:
-                self.conn.execute(
-                    "UPDATE users SET password_hash = ? WHERE user_id = ?",
-                    (p_hash, uid),
+        with self._lock:
+            for uid, uname, role, is_agent in SEED_USERS:
+                p_hash = hash_password(fixture_password, require_argon2=require_argon2)
+                cur = self.conn.execute(
+                    "INSERT OR IGNORE INTO users (user_id, username, password_hash, is_agent) VALUES (?, ?, ?, ?)",
+                    (uid, uname, p_hash, 1 if is_agent else 0),
                 )
-            self.conn.execute(
-                "INSERT OR IGNORE INTO role_assignments (user_id, role_name) VALUES (?, ?)",
-                (uid, role),
-            )
-            if cur.rowcount > 0:
-                inserted += 1
-        self.conn.commit()
+                if cur.rowcount == 0 and update_existing_passwords:
+                    self.conn.execute(
+                        "UPDATE users SET password_hash = ? WHERE user_id = ?",
+                        (p_hash, uid),
+                    )
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO role_assignments (user_id, role_name) VALUES (?, ?)",
+                    (uid, role),
+                )
+                if cur.rowcount > 0:
+                    inserted += 1
+            self.conn.commit()
         return inserted
 
     def issue_token(self, username: str, password: str, ttl_minutes: int = 60) -> str | None:
-        row = self.conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+        with self._lock:
+            row = self.conn.execute("SELECT user_id, password_hash FROM users WHERE username = ?", (username,)).fetchone()
         if row is None or not verify_password(password, row["password_hash"]):
             return None
         return _sign_token(self.signing_secret, str(row["user_id"]), ttl_minutes)
@@ -195,13 +202,16 @@ class AuthRBACStore:
         uid = _verify_signed_token(self.signing_secret, token)
         if uid is None:
             return None
-        user = self.conn.execute("SELECT user_id, username, is_agent FROM users WHERE user_id = ?", (uid,)).fetchone()
-        if user is None:
-            return None
-        roles = [
-            r["role_name"]
-            for r in self.conn.execute("SELECT role_name FROM role_assignments WHERE user_id = ?", (uid,)).fetchall()
-        ]
+        with self._lock:
+            user = self.conn.execute("SELECT user_id, username, is_agent FROM users WHERE user_id = ?", (uid,)).fetchone()
+            if user is None:
+                return None
+            roles = [
+                r["role_name"]
+                for r in self.conn.execute(
+                    "SELECT role_name FROM role_assignments WHERE user_id = ? ORDER BY role_name", (uid,)
+                ).fetchall()
+            ]
         return {
             "user_id": user["user_id"],
             "username": user["username"],
@@ -210,7 +220,8 @@ class AuthRBACStore:
         }
 
     def close(self) -> None:
-        self.conn.close()
+        with self._lock:
+            self.conn.close()
 
 
 class PostgresAuthRBACStore:
@@ -222,6 +233,7 @@ class PostgresAuthRBACStore:
         signing_secret: str,
         *,
         conn: Any | None = None,
+        init_schema: bool = False,
     ):
         if len(signing_secret) < 16:
             raise ValueError("signing_secret must be at least 16 characters")
@@ -229,27 +241,45 @@ class PostgresAuthRBACStore:
             raise ValueError("Either a PostgreSQL DSN or an open DB connection must be supplied")
         self._lock = threading.RLock()
         self.signing_secret = signing_secret.encode("utf-8")
+        self._dsn = dsn.strip() if isinstance(dsn, str) else None
         self._owns_conn = conn is None
-        if conn is not None:
-            self.conn = conn
-        else:
+        self.conn: Any = conn if conn is not None else self._open_connection()
+        if init_schema:
+            self._init_schema()
+
+    def _open_connection(self) -> Any:
+        assert self._dsn is not None
+        try:
             import psycopg
 
-            self.conn = psycopg.connect(dsn)
-        self._init_schema()
+            return psycopg.connect(self._dsn)
+        except Exception as exc:
+            # Suppress raw libpq error message (`from None`) so malformed DSN passwords never reach stderr/logs
+            raise RuntimeError(f"PostgreSQL connection failed ({type(exc).__name__})") from None
 
-    def _safe_rollback(self) -> None:
-        rollback = getattr(self.conn, "rollback", None)
-        if callable(rollback):
-            try:
-                rollback()
-            except Exception:
-                pass
+    def _ensure_connection(self) -> Any:
+        if self._owns_conn and (self.conn is None or bool(getattr(self.conn, "closed", False))):
+            self.conn = self._open_connection()
+        return self.conn
+
+    def _rollback_or_reset(self) -> None:
+        if self.conn is None:
+            return
+        try:
+            self.conn.rollback()
+        except Exception:
+            if self._owns_conn:
+                try:
+                    self.conn.close()
+                except Exception:
+                    pass
+                self.conn = None
 
     def _init_schema(self) -> None:
         with self._lock:
+            conn = self._ensure_connection()
             try:
-                with self.conn.cursor() as cur:
+                with conn.cursor() as cur:
                     cur.execute("CREATE SCHEMA IF NOT EXISTS workflow_state")
                     cur.execute(
                         """
@@ -270,9 +300,9 @@ class PostgresAuthRBACStore:
                         )
                         """
                     )
-                self.conn.commit()
+                conn.commit()
             except Exception:
-                self._safe_rollback()
+                self._rollback_or_reset()
                 raise
 
     def seed_fixture_accounts(
@@ -284,8 +314,9 @@ class PostgresAuthRBACStore:
     ) -> int:
         inserted = 0
         with self._lock:
+            conn = self._ensure_connection()
             try:
-                with self.conn.cursor() as cur:
+                with conn.cursor() as cur:
                     for uid, uname, role, is_agent in SEED_USERS:
                         p_hash = hash_password(fixture_password, require_argon2=require_argon2)
                         cur.execute(
@@ -312,24 +343,47 @@ class PostgresAuthRBACStore:
                         )
                         if was_inserted:
                             inserted += 1
-                self.conn.commit()
+                conn.commit()
             except Exception:
-                self._safe_rollback()
+                self._rollback_or_reset()
                 raise
         return inserted
 
+    def _run_read_with_retry(self, fn: Any) -> Any:
+        last_exc: Exception | None = None
+        attempts = 2 if self._owns_conn else 1
+        for attempt in range(attempts):
+            with self._lock:
+                conn = self._ensure_connection()
+                try:
+                    result = fn(conn)
+                    # Always close the read transaction so PostgreSQL never holds idle-in-transaction locks
+                    conn.commit()
+                    return result
+                except Exception as exc:
+                    self._rollback_or_reset()
+                    last_exc = exc
+                    if not self._owns_conn or attempt + 1 >= attempts:
+                        raise
+                    if self.conn is not None:
+                        try:
+                            self.conn.close()
+                        except Exception:
+                            pass
+                        self.conn = None
+        assert last_exc is not None
+        raise last_exc
+
     def issue_token(self, username: str, password: str, ttl_minutes: int = 60) -> str | None:
-        with self._lock:
-            try:
-                with self.conn.cursor() as cur:
-                    cur.execute(
-                        "SELECT user_id, password_hash FROM workflow_state.users WHERE username = %s",
-                        (username,),
-                    )
-                    row = cur.fetchone()
-            except Exception:
-                self._safe_rollback()
-                raise
+        def _fetch(conn: Any) -> tuple[Any, ...] | None:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT user_id, password_hash FROM workflow_state.users WHERE username = %s",
+                    (username,),
+                )
+                return cur.fetchone()
+
+        row = self._run_read_with_retry(_fetch)
         if row is None or not verify_password(password, str(row[1])):
             return None
         return _sign_token(self.signing_secret, str(row[0]), ttl_minutes)
@@ -340,24 +394,26 @@ class PostgresAuthRBACStore:
         uid = _verify_signed_token(self.signing_secret, token)
         if uid is None:
             return None
-        with self._lock:
-            try:
-                with self.conn.cursor() as cur:
-                    cur.execute(
-                        "SELECT user_id, username, is_agent FROM workflow_state.users WHERE user_id = %s",
-                        (uid,),
-                    )
-                    user = cur.fetchone()
-                    if user is None:
-                        return None
-                    cur.execute(
-                        "SELECT role_name FROM workflow_state.role_assignments WHERE user_id = %s ORDER BY role_name",
-                        (uid,),
-                    )
-                    roles = [str(r[0]) for r in cur.fetchall()]
-            except Exception:
-                self._safe_rollback()
-                raise
+
+        def _fetch(conn: Any) -> tuple[tuple[Any, ...] | None, list[str]]:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT user_id, username, is_agent FROM workflow_state.users WHERE user_id = %s",
+                    (uid,),
+                )
+                user_row = cur.fetchone()
+                if user_row is None:
+                    return None, []
+                cur.execute(
+                    "SELECT role_name FROM workflow_state.role_assignments WHERE user_id = %s ORDER BY role_name",
+                    (uid,),
+                )
+                role_rows = [str(r[0]) for r in cur.fetchall()]
+                return user_row, role_rows
+
+        user, roles = self._run_read_with_retry(_fetch)
+        if user is None:
+            return None
         return {
             "user_id": str(user[0]),
             "username": str(user[1]),
@@ -366,6 +422,9 @@ class PostgresAuthRBACStore:
         }
 
     def close(self) -> None:
-        if self._owns_conn:
+        if self._owns_conn and self.conn is not None:
             with self._lock:
-                self.conn.close()
+                try:
+                    self.conn.close()
+                finally:
+                    self.conn = None

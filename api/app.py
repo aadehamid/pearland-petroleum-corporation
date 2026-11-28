@@ -123,6 +123,8 @@ def create_app(
     clock: Callable[[], datetime] | None = None,
     max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
     postgres_dsn: str | None = None,
+    seed_postgres_accounts: bool = False,
+    postgres_conn: Any | None = None,
 ) -> FastAPI:
     service = WorkspaceService(
         state_dir=state_dir,
@@ -134,6 +136,8 @@ def create_app(
         clock=clock,
         max_logical_cutoff_utc=max_logical_cutoff_utc,
         postgres_dsn=postgres_dsn,
+        seed_postgres_accounts=seed_postgres_accounts,
+        postgres_conn=postgres_conn,
     )
 
     @asynccontextmanager
