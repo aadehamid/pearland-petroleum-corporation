@@ -1,6 +1,11 @@
 import init, { RelateDb } from "@relate/relate-wasm";
 import wasmUrl from "@relate/relate-wasm/relate_bg.wasm?url";
-import { executeReadOnlyQuery, hydrateRelateDb, type RelateWireResult } from "../lib/relateEngine";
+import {
+  executeReadOnlyQuery,
+  hydrateRelateDb,
+  MutatingExecutionBlockedError,
+  type RelateWireResult,
+} from "../lib/relateEngine";
 import type { GraphPackage } from "../types/api";
 
 type WorkerRequest =
@@ -10,10 +15,11 @@ type WorkerRequest =
 type WorkerResponse =
   | { id: number; ok: true; kind: "HYDRATED"; nodeCount: number; edgeCount: number; sha256: string }
   | { id: number; ok: true; kind: "QUERY_RESULT"; result: RelateWireResult }
-  | { id: number; ok: false; error: string };
+  | { id: number; ok: false; error: string; needsRehydrate?: boolean };
 
 let initPromise: Promise<void> | null = null;
 let dbInstance: RelateDb | null = null;
+let hydratedSha256: string | null = null;
 
 async function ensureDb(): Promise<RelateDb> {
   if (!initPromise) {
@@ -37,7 +43,9 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     const db = await ensureDb();
     if (msg.type === "HYDRATE") {
+      hydratedSha256 = null;
       hydrateRelateDb(db, msg.pkg);
+      hydratedSha256 = msg.pkg.package_sha256;
       const reply: WorkerResponse = {
         id: msg.id,
         ok: true,
@@ -50,6 +58,16 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       return;
     }
     if (msg.type === "QUERY") {
+      if (hydratedSha256 === null) {
+        const reply: WorkerResponse = {
+          id: msg.id,
+          ok: false,
+          needsRehydrate: true,
+          error: "Relate WASM graph is not hydrated; rehydrating server-filtered package",
+        };
+        self.postMessage(reply);
+        return;
+      }
       const result = executeReadOnlyQuery(db, msg.cypher, msg.params);
       const reply: WorkerResponse = {
         id: msg.id,
@@ -60,9 +78,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       self.postMessage(reply);
     }
   } catch (err) {
+    const needsRehydrate = err instanceof MutatingExecutionBlockedError;
+    if (needsRehydrate) {
+      hydratedSha256 = null;
+    }
     const reply: WorkerResponse = {
       id: msg.id,
       ok: false,
+      needsRehydrate,
       error: err instanceof Error ? err.message : String(err),
     };
     self.postMessage(reply);

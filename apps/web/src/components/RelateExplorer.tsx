@@ -15,6 +15,7 @@ interface WorkerReply {
   sha256?: string;
   result?: RelateWireResult;
   error?: string;
+  needsRehydrate?: boolean;
 }
 
 interface PendingEntry {
@@ -38,11 +39,14 @@ const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
 export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
+  const queryGenRef = useRef(0);
+  const lastPkgShaRef = useRef<string | null>(null);
   const pendingRef = useRef<Map<number, PendingEntry>>(new Map());
 
   const [workerStatus, setWorkerStatus] = useState<string>("Idle");
   const [hydratedSha, setHydratedSha] = useState<string | null>(null);
   const [hydrationError, setHydrationError] = useState<string | null>(null);
+  const [rehydrateNonce, setRehydrateNonce] = useState<number>(0);
   const [cypher, setCypher] = useState<string>(PRESET_CYPHER_QUERIES[0].cypher);
   const [queryResult, setQueryResult] = useState<RelateWireResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
@@ -76,6 +80,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     worker.onerror = (event: ErrorEvent) => {
       const msg = event.message || "Relate WASM worker crashed";
       setWorkerStatus(`Worker error: ${msg}`);
+      setHydratedSha(null);
       setQueryError(msg);
       setRunning(false);
       rejectAllPending(msg);
@@ -100,11 +105,17 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
       const timer = setTimeout(() => {
         if (pendingRef.current.has(id)) {
           pendingRef.current.delete(id);
-          // Restart the worker after a timeout so later queries never queue behind a runaway query
-          rejectAllPending(`Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s`);
+          const timeoutMsg = `Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s; rehydrating worker`;
+          // Restart the worker after a timeout and trigger automatic rehydration so queries never run on an empty DB
+          rejectAllPending(timeoutMsg);
           spawnWorker();
           setHydratedSha(null);
-          reject(new Error(`Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s`));
+          setRunning(false);
+          setQueryError(timeoutMsg);
+          setQueryResult(null);
+          setWorkerStatus("Worker restarted after timeout; rehydrating...");
+          setRehydrateNonce((n) => n + 1);
+          reject(new Error(timeoutMsg));
         }
       }, WORKER_TIMEOUT_MS);
       pendingRef.current.set(id, { resolve, reject, timer });
@@ -115,11 +126,17 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   useEffect(() => {
     if (!graphPackage) return;
     let cancelled = false;
+    const isNewPackage = lastPkgShaRef.current !== graphPackage.package_sha256;
+    lastPkgShaRef.current = graphPackage.package_sha256;
+    queryGenRef.current += 1;
+    setRunning(false);
     setWorkerStatus("Hydrating server-filtered package in @relate/relate-wasm...");
     setHydratedSha(null);
     setHydrationError(null);
-    setQueryError(null);
-    setQueryResult(null);
+    if (isNewPackage) {
+      setQueryError(null);
+      setQueryResult(null);
+    }
     void sendWorker({ type: "HYDRATE", pkg: graphPackage })
       .then(async (reply) => {
         if (cancelled) return;
@@ -133,12 +150,14 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         setWorkerStatus(
           `Hydrated ${reply.nodeCount ?? 0} nodes and ${reply.edgeCount ?? 0} edges in browser WASM`,
         );
-        const qReply = await sendWorker({ type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
-        if (cancelled) return;
-        if (qReply.ok && qReply.result) {
-          setQueryResult(qReply.result);
-        } else if (!qReply.ok) {
-          setQueryError(qReply.error ?? "Initial query failed");
+        if (isNewPackage) {
+          const qReply = await sendWorker({ type: "QUERY", cypher: PRESET_CYPHER_QUERIES[0].cypher });
+          if (cancelled) return;
+          if (qReply.ok && qReply.result) {
+            setQueryResult(qReply.result);
+          } else if (!qReply.ok) {
+            setQueryError(qReply.error ?? "Initial query failed");
+          }
         }
       })
       .catch((err) => {
@@ -152,16 +171,23 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     return () => {
       cancelled = true;
     };
-  }, [graphPackage]);
+  }, [graphPackage, rehydrateNonce]);
 
   const handleRunQuery = async (queryText: string) => {
+    const gen = ++queryGenRef.current;
     setRunning(true);
     setQueryError(null);
     try {
       const reply = await sendWorker({ type: "QUERY", cypher: queryText });
+      if (gen !== queryGenRef.current) return;
       if (!reply.ok) {
         setQueryError(reply.error ?? "Cypher query failed");
         setQueryResult(null);
+        if (reply.needsRehydrate) {
+          setHydratedSha(null);
+          setWorkerStatus("Rehydrating clean server-filtered graph in browser WASM...");
+          setRehydrateNonce((n) => n + 1);
+        }
       } else if (reply.result?.error) {
         setQueryError(reply.result.error);
         setQueryResult(null);
@@ -169,10 +195,13 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         setQueryResult(reply.result);
       }
     } catch (err) {
+      if (gen !== queryGenRef.current) return;
       setQueryError(err instanceof Error ? err.message : String(err));
       setQueryResult(null);
     } finally {
-      setRunning(false);
+      if (gen === queryGenRef.current) {
+        setRunning(false);
+      }
     }
   };
 
@@ -292,6 +321,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
                 key={preset.label}
                 type="button"
                 className="btn-secondary"
+                disabled={running || !verifiedPackage}
                 onClick={() => {
                   setCypher(preset.cypher);
                   void handleRunQuery(preset.cypher);
@@ -315,7 +345,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
             <button
               type="button"
               className="btn-primary"
-              disabled={running}
+              disabled={running || !verifiedPackage}
               onClick={() => void handleRunQuery(cypher)}
             >
               {running ? "Running..." : "Run Cypher in Relate WASM"}

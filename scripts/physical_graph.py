@@ -982,8 +982,8 @@ def _scan_pipelines_and_kpi_code(graph, hidden_cfg, has_epm_bindings):
             else:
                 dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
             for fname in sorted(filenames):
-                if fname == "package-lock.json" or not fname.endswith(
-                    (".py", ".ts", ".tsx", ".yaml", ".yml", ".json", ".sql")
+                if (rel_dir == "apps/web" and fname == "package-lock.json") or not fname.endswith(
+                    (".py", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".yaml", ".yml", ".json", ".sql")
                 ):
                     continue
                 abs_path = os.path.join(dirpath, fname)

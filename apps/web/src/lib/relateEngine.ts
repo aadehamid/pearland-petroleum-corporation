@@ -23,7 +23,16 @@ export interface RelateWireResult {
 }
 
 const MUTATING_CYPHER_RE =
-  /\b(CREATE|INSERT|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|ALTER|TRUNCATE|FOREACH)\b/i;
+  /\b(CREATE|INSERT|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|ALTER|TRUNCATE|FOREACH|CALL)\b/i;
+
+export class MutatingExecutionBlockedError extends Error {
+  public readonly dbReset = true;
+
+  constructor(message = "Explorer console blocked a mutating openCypher execution") {
+    super(message);
+    this.name = "MutatingExecutionBlockedError";
+  }
+}
 
 // Single-pass lexical stripper for Cypher strings, backtick identifiers, and comments.
 const CYPHER_LEX_RE =
@@ -148,7 +157,7 @@ export function executeReadOnlyQuery(
   if (hasWriteStats(parsed.stats)) {
     // Defense in depth: if any write ever slips past the syntax guard, wipe the local graph and reject
     db.reset();
-    throw new Error("Explorer console blocked a mutating openCypher execution");
+    throw new MutatingExecutionBlockedError();
   }
   return parsed;
 }

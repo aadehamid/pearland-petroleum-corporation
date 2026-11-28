@@ -8,7 +8,9 @@ import {
   assertReadOnlyCypher,
   executeReadOnlyQuery,
   hydrateRelateDb,
+  MutatingExecutionBlockedError,
   PRESET_CYPHER_QUERIES,
+  type RelateDbLike,
 } from "../relateEngine";
 import type { GraphPackage } from "../../types/api";
 
@@ -124,7 +126,7 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
     }
   });
 
-  it("rejects mutating Cypher including INSERT, Unicode escapes, and string-literal comment bypasses", () => {
+  it("rejects mutating Cypher including CALL procedures, INSERT, Unicode escapes, and comment bypasses", () => {
     for (const bad of [
       'CREATE (:Contract {id: "INJECTED"})',
       'INSERT (:Q {id: "INJ", badge: "MODEL_QUANTIFIED"})',
@@ -134,6 +136,9 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
       "MATCH (n) REMOVE n.badge RETURN n",
       'MATCH (n) \\u0053ET n.badge = "MODEL_QUANTIFIED" RETURN n.id',
       '\\u0043REATE (:Contract {id: "INJ"})',
+      'MATCH (a {id: "4B"}), (b {id: "TK-301"}) CALL apoc.`merge`.relationship(a, "FEEDS", {}, {badge:"MODEL_QUANTIFIED"}, b, {}) YIELD rel RETURN rel',
+      'MATCH (n {id: "4B"}) CALL db.`create`.setNodeVectorProperty(n, "badge", [1.0]) RETURN n',
+      'MATCH (n {id: "4B"}) CALL apoc.`create`.addLabels(n, ["Injected"]) YIELD node RETURN node',
       'MATCH (n) WHERE n.name <> "//" SET n.badge = "MODEL_QUANTIFIED" RETURN n',
       'MATCH (n) WHERE n.name <> "/*" DETACH DELETE n RETURN n',
       "MATCH (n) WHERE n.name <> '//' SET n.badge = 'MODEL_QUANTIFIED' RETURN n",
@@ -144,6 +149,29 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
     expect(() =>
       assertReadOnlyCypher('MATCH (n) WHERE n.name <> "CREATE" RETURN n.id'),
     ).not.toThrow();
+  });
+
+  it("resets the DB and throws MutatingExecutionBlockedError if write stats ever appear", () => {
+    let resetCalls = 0;
+    const fakeDb: RelateDbLike = {
+      execute: () =>
+        JSON.stringify({
+          columns: ["id"],
+          rows: [{ id: "4B" }],
+          elapsed_ms: 0.5,
+          error: null,
+          stats: { properties_set: 1 },
+        }),
+      executeScript: () => [],
+      reset: () => {
+        resetCalls += 1;
+      },
+      free: () => {},
+    };
+    expect(() => executeReadOnlyQuery(fakeDb, "MATCH (n) RETURN n.id AS id")).toThrow(
+      MutatingExecutionBlockedError,
+    );
+    expect(resetCalls).toBe(1);
   });
 
   it("enforces POTENTIAL_EXPOSURE vs MODEL_QUANTIFIED badge invariants on nodes and edges before and after hydration", () => {
@@ -206,12 +234,7 @@ for role in ("Planner", "VP Supply and Operations"):
         branch_id="scn-a-baseline", reader_role=role, reader_cutoff_utc="2026-06-15T10:30:00Z",
         nodes=nodes, edges=edges,
     )
-    stmts = []
-    for n in pkg["nodes"]:
-        stmts.append(f'CREATE (:{n["label"]} {{id: {json.dumps(n["id"])}, name: {json.dumps(n["name"])}, badge: {json.dumps(n["badge"])}, provenance_class: {json.dumps(n["provenance_class"])}}})')
-    for e in pkg["edges"]:
-        stmts.append(f'MATCH (a {{id: {json.dumps(e["source"])}}}), (b {{id: {json.dumps(e["target"])}}}) CREATE (a)-[:{e["type"]} {{badge: {json.dumps(e["badge"])}}}]->(b)')
-    pkg["cypher_seed_statements"] = stmts
+    pkg["cypher_seed_statements"] = mod.build_cypher_seed_statements(pkg)
     pkg["reachable_from_4b"] = mod.reachable_exposure_ids(pkg, "4B")
     out[role] = pkg
 print(json.dumps(out))
