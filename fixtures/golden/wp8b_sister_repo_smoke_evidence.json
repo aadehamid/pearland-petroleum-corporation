@@ -3,11 +3,11 @@
   "bundle_id": "PPC-BUNDLE-V1-SLICE1-20261128",
   "bundle_leak_audit_sha256": "890b471c6b2ebe3f0f1c4780b1f02a7794f27fda18599994614974e5c02c3b04",
   "bundle_qualification_verdict": "QUALIFIED_PROVISIONAL",
-  "evidence_sha256": "4369a02248a0df1eaf3c5084924c6598399db5ffc6405468430af4c898539069",
-  "executed_at_utc": "2026-11-28T21:05:11Z",
+  "evidence_sha256": "648be6601da9036a2e3fef27d2ce610bc6d00ccfef43f5e172d75d4ce309a863",
+  "executed_at_utc": "2026-11-28T21:18:14Z",
   "execution_mode": "LOCAL_READONLY_SISTER_REPO_CONTRACT_SMOKE",
   "observable_leak_audit_status": "PASSED",
-  "ppc_git_commit": "4f3a62f37bc16689480cc4563973b8715a36f833",
+  "ppc_git_commit": "04cb6f381de5ab6c2b0d4658e28fbf094e4ef601",
   "ppc_git_tracked_dirty": false,
   "provenance_class": "DERIVED",
   "schema_version": "1.0.0",
@@ -197,7 +197,7 @@
           "process": 180
         },
         "check": "ice_l0_tag_schedule_and_observation_shape",
-        "ice_l0_contract_present": true,
+        "ice_datagen_boundary_present": true,
         "observable_tag_count": 22,
         "sample_quality": "Good",
         "sample_tag_id": "REFA.HCU.K201.SI_4110.PV",
@@ -207,5 +207,5 @@
     }
   },
   "work_package": "WP-8B",
-  "wp8b_handoff_boundary_note": "WorldExportBundle v1 schema validation, leak audit (0 hidden fields), and read-only sister-repo smoke checks passed on observable/ artifacts. Per ADR-0065, the WP-8A fixture parity run does NOT close WP-8A; full WP-8B handoff closure remains contingent on closing WP-8A over persistent WP-5 Delta tables and uploading observable/ and hidden_truth/ to separate R2 buckets."
+  "wp8b_handoff_boundary_note": "WorldExportBundle v1 schema validation, leak audit (0 hidden fields), and read-only sister-repo smoke checks passed on observable/ artifacts. Per ADR-0065 and ADR-0066, the WP-8A fixture parity run does NOT close WP-8A and WP-8B stays uncertified until WP-8A closes over persistent WP-5 Delta tables, Scenario B dossiers are split by cutoff, adapters align with pinned commits, and observable/ and hidden_truth/ are uploaded to separate R2 buckets."
 }

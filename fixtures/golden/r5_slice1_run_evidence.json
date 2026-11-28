@@ -45,6 +45,8 @@
       "ot_visible_at_0816_count": 1,
       "po12b_proven": true,
       "provenance_class": "SYNTHETIC",
+      "qualification_note": "In-process vertical slice verification summary; promotion to QUALIFIED_PROVISIONAL requires live exe.dev + R2 run, upstream adapter pins, and owner-approved PR per VERIFY-001.",
+      "qualification_verdict": "DRAFT",
       "reader_0815_status": "UNRESOLVED",
       "reader_0816_status": "RESOLVED",
       "replay_denied_reason": "PROPOSAL_ALREADY_EXECUTED",
@@ -108,7 +110,7 @@
   "code_config_model_digests": {
     "cfg0_dexpi_topology_sha256": "4e2e1798c7f7e5f1a9a37b736a62dab6cf4d588c89d66da7ba9ab31059c1180b",
     "epm_kpi_bindings_sha256": "5df1f2bcdac0a68b39a1e3704c64ce2bf92cc1914ffa8842555de592a759bbad",
-    "git_commit": "4f3a62f37bc16689480cc4563973b8715a36f833",
+    "git_commit": "04cb6f381de5ab6c2b0d4658e28fbf094e4ef601",
     "git_tracked_dirty": false,
     "policy_thresholds_sha256": "04e60f0da96265248d7aad8cc9de53969bfb659d77d1a00cdb5fb9860dac4f62",
     "quint_spec_sha256": {
@@ -125,14 +127,14 @@
     "wp4b_evidence_sha256": "b5367c5c27dd7de8f55780b9631f5d61ce90f2650cc39abb92e4ca5e30633ecf",
     "wp8a_evidence_sha256": "77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a",
     "wp8b_bundle_manifest_sha256": "c78be8a008890a43f13806162beaa24dc6d1317a4d857fdb36b72ea596f4d744",
-    "wp8b_sister_repo_smoke_sha256": "4369a02248a0df1eaf3c5084924c6598399db5ffc6405468430af4c898539069"
+    "wp8b_sister_repo_smoke_sha256": "648be6601da9036a2e3fef27d2ce610bc6d00ccfef43f5e172d75d4ce309a863"
   },
-  "command": "uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with jsonschema python3 -m evaluations.wp8b_and_r5_qualification --projects-root ..",
-  "decision": "PENDING_CLAUDE_FABLE_5_2_REVIEW",
-  "decision_timestamp_utc": "2026-11-28T21:05:11Z",
+  "command": "uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with jsonschema python3 -m evaluations.wp8b_and_r5_qualification --projects-root <parent_dir_of_sister_repos>",
+  "decision": "APPROVED_PROVISIONAL_WITH_CONDITIONS",
+  "decision_timestamp_utc": "2026-11-28T21:13:52Z",
   "deviations": [
     {
-      "description": "R4 live Cloudflare R2 backup/restore drill (PR #50) ran at table-scoped and branch-scoped drill scale on local Mac Docker Compose (ADR-0062). Full Slice 1 volume WAL/binlog/Litestream testing and final R4 gate sign-off remain with Hamid Adesokan per ADR-0064.",
+      "description": "R4 live Cloudflare R2 backup/restore drill (PR #50) ran at table-scoped and branch-scoped drill scale on local Mac Docker Compose (ADR-0062). Full Slice 1 volume WAL/binlog/Litestream testing and final R4 gate sign-off remain with Hamid Adesokan per ADR-0064; R5 does not count as closed while R4 is unsigned (ADR-0066 Condition 5).",
       "id": "DEV-R5-01",
       "scope": "WP-4B / R4",
       "severity": "OPEN_OWNER_GATE"
@@ -144,13 +146,13 @@
       "severity": "OPEN_FOLLOW_UP"
     },
     {
-      "description": "WorldExportBundle v1 passes JSON Schema validation, automated hidden-truth leak audit (0 leaks), and read-only sister-repo contract smoke checks (EPM, ICE, EDI, ECE). Full WP-8B handoff closure remains contingent on WP-8A closing over persistent WP-5 Delta tables and live R2 upload of exports/world_bundle/observable/ and evaluation/hidden/.",
+      "description": "WorldExportBundle v1 passes JSON Schema validation, automated hidden-truth leak audit (0 leaks), and read-only sister-repo contract smoke checks (EPM, ICE, EDI, ECE), but WP-8B stays uncertified (ADR-0066 Condition 7): hidden_truth refs are in-process descriptor placeholders, delta_tables holds JSON rather than a Delta table, the Scenario B dossier mixes 10:00 and 13:15 cutoffs and must be split before handoff, EPM/ICE/ECE smoke checks are shallow and read local HEAD rather than pinned commits, and closure awaits WP-8A over persistent WP-5 Delta tables plus separate-bucket R2 upload.",
       "id": "DEV-R5-03",
       "scope": "WP-8B",
       "severity": "OPEN_FOLLOW_UP"
     },
     {
-      "description": "Scenario A (evaluations/scenario_a_slice.py) and Scenario B (evaluations/scenario_b_slice.py) run as deterministic in-process vertical slices over merged WP-1..WP-5B modules, complemented by live local Docker Compose verification of PostgreSQL 17.12, MySQL 8.4.13, Neo4j 5.26.33 vs @relate/relate-wasm 1.4.0, Mosquitto, NATS JetStream, OTel Collector, and live Cloudflare R2.",
+      "description": "Scenario A (evaluations/scenario_a_slice.py, carrying qualification_verdict=DRAFT) and Scenario B (evaluations/scenario_b_slice.py) run as deterministic in-process vertical slices over merged WP-1..WP-5B modules, complemented by separately executed live local Docker Compose drills for PostgreSQL 17.12, MySQL 8.4.13, Neo4j 5.26.33 vs @relate/relate-wasm 1.4.0, Mosquitto, NATS JetStream, OTel Collector, and live Cloudflare R2. Per ADR-0066 Condition 6, Scenario A and B have not run end to end through live Compose stores and R2; closing R5 requires either running them there or an owner ADR accepting the in-process envelope.",
       "id": "DEV-R5-04",
       "scope": "WP-5 / WP-6",
       "severity": "EXECUTION_ENVELOPE"
@@ -160,6 +162,12 @@
       "id": "DEV-R5-05",
       "scope": "Upstream adapters & WP-7",
       "severity": "EXPECTED_PROVISIONAL_CEILING"
+    },
+    {
+      "description": "Per ADR-0066 Condition 3, the in-process Scenario A and B slices do not exercise four PPC-PLAN-001 items (WP-5 task 2-3, WP-6 task 2): (1) no test for missing EDI adoption or unavailable downstream finance, (2) the 6-hour shift baseline is not run (Scenario A runs a 70-minute shift plus 08:40 checkpoint and child-24k fork), (3) Crash Point 2 is exercised only in the separate WP-4B drill (evaluations/wp4b_live_chaos_drill.py), and (4) Scenario A duplicate delivery has no crash injection.",
+      "id": "DEV-R5-06",
+      "scope": "WP-5 / WP-6 unrun adverse and shift cases",
+      "severity": "UNEXERCISED_PLAN_CASES"
     }
   ],
   "environment": {
@@ -176,7 +184,7 @@
     "platform": "macOS-27.2.1-arm64-i386-64bit",
     "python_version": "3.12.13"
   },
-  "evidence_sha256": "d735098a632d4bf5a122ffe0479e44142888ad3c20086686a4b57e4f39185002",
+  "evidence_sha256": "e82b1146cff3856e3d60bda8825fc64b8cea8c5113adf6eab13b6e9bd3a1333a",
   "fixture_digest": "94b13c258d16ad3737339aa3ddef7dcf8ccde381bed36c1fea8f38bf03492b9d",
   "logs": {
     "scenario_a_slice": "PASSED",
@@ -189,11 +197,14 @@
     "wp8b_sister_repo_readonly_smoke": "PASSED"
   },
   "provenance_class": "DERIVED",
+  "qualification_envelope": "IN_PROCESS_VERTICAL_SLICE_PLUS_SEPARATE_LIVE_DRILLS",
+  "r5_gate_closed": false,
   "reviewer": {
     "authority_adr": "ADR-0064",
     "name": "Claude Fable 5.2 (owner stand-in per ADR-0064; high effort)",
-    "review_record_path": null,
-    "scope": "R5 (WP-5, WP-5B, WP-6) QUALIFIED_PROVISIONAL RunEvidence review; R4 sign-off remains with Hamid Adesokan"
+    "review_record_path": "docs/enterprise-architecture/independent-review/PPC-REVIEW-006_R5_Slice1_RunEvidence_and_WP8B_Qualification_Report.md",
+    "ruling_adr": "ADR-0066",
+    "scope": "R5 (WP-5, WP-5B, WP-6) QUALIFIED_PROVISIONAL RunEvidence review for the in-process plus separate live-drills envelope only; R4 sign-off remains with Hamid Adesokan"
   },
   "run_id": "RUN-R5-SLICE1-20261128-001",
   "schema_version": "1.0.0",
