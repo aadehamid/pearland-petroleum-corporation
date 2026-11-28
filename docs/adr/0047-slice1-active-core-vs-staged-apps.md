@@ -23,3 +23,7 @@ The owner accepted Round 2 Q12 via "Yes to the rest." (`docs/adr/answers/2026-11
 
 - `ADR-007`, `ADR-014`, `ADR-022`, and `ADR-023` remain intact as staged roadmap choices rather than Slice 1 critical-path blockers.
 - Note (updated 2026-11-26): The Round 3 promotion question for Relate WASM (`T111`, `EA09D-D09`) is now decided by [ADR-0052](0052-two-stage-ux-dash-and-relate-wasm.md) as the Slice 1.5 business-facing Interactive Enterprise Context Explorer (`WP-5B`).
+
+## Amendment note (2026-11-28)
+
+- Amended by [ADR-0063](0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md): `fastapi/full-stack-fastapi-template` with `plotly.js` and `@relate/relate-wasm` replaces the standalone Plotly Dash server as the single live Slice 1 and Slice 1.5 web application, keeping Python notebooks optional for offline engineering diagnostics.

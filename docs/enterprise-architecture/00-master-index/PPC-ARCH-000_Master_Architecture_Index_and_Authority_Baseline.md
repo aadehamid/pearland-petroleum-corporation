@@ -4,7 +4,7 @@
 |---|---|
 | Artifact ID | `PPC-ARCH-000` (registered in §5; reconciled architecture review baseline) |
 | Version | `0.2.0-reconciled` |
-| Status | **Reconciled architecture baseline for owner Phase 0 authorization**; documents only, no code or runtime qualification asserted |
+| Status | **Reconciled architecture baseline for owner Phase 0 authorization**; documents only, no code or runtime qualification asserted (dated note 2026-11-28: subsequent plan execution was authorized by the owner's 2026-11-27 instruction in [ADR-0059](../../adr/0059-overnight-night-run-delegation-and-standin-authority.md), and later amendments are recorded through [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md)) |
 | Prepared | 2026-11-26 (reconciled via [ADR-0040](../../adr/0040-staged-mechanistic-refinery-model-and-closed-flowsheet.md)–[ADR-0056](../../adr/0056-identity-steward-action-thresholds-and-refinery-a-parameters.md) and [PPC-REVIEW-001](../independent-review/PPC-REVIEW-001_Document_Coverage_and_Transcript_Audit.md)–[004](../independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md)) |
 | Target repository | `aadehamid/pearland-petroleum-corporation` |
 | Proposed target path | `docs/enterprise-architecture/00-master-index/PPC-ARCH-000_Master_Architecture_Index_and_Authority_Baseline.md` |
@@ -229,7 +229,7 @@ Source: [PPC-REG-001](../../PPC-REG-001_Architecture_Decision_Register.md) prese
 
 ### 7.2 Resolution of `CAN-*` candidate topics
 
-All 13 `CAN-*` candidate topics are now closed by `ADR-0040`–`0056`: nine by `ADR-0040`–`0053` and the remaining four (`CAN-SCENARIO-ISOLATION`, `CAN-TEMPORAL-IDENTITY`, `CAN-QUANTIFIED-IMPACT`, `CAN-AGENT-AUTHORITY`) by `ADR-0054`–`0056` ([PPC-REVIEW-003 §3](../independent-review/PPC-REVIEW-003_System_and_Decision_Register.md#3-complete-adr-transcript-item-and-wp-0-owner-disposition-register)). Only live `WP-3B` LLM endpoint selection and explicit Phase 0 authorization remain with Hamid Adesokan. (Dated note, 2026-11-28: both items were subsequently decided by Hamid Adesokan in [ADR-0059](../../adr/0059-overnight-night-run-delegation-and-standin-authority.md), [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), and [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md).)
+All 13 `CAN-*` candidate topics are now closed by `ADR-0040`–`0056`: nine by `ADR-0040`–`0053` and the remaining four (`CAN-SCENARIO-ISOLATION`, `CAN-TEMPORAL-IDENTITY`, `CAN-QUANTIFIED-IMPACT`, `CAN-AGENT-AUTHORITY`) by `ADR-0054`–`0056` ([PPC-REVIEW-003 §3](../independent-review/PPC-REVIEW-003_System_and_Decision_Register.md#3-complete-adr-transcript-item-and-wp-0-owner-disposition-register)). Only live `WP-3B` LLM endpoint selection and explicit Phase 0 authorization remain with Hamid Adesokan. (Dated note, 2026-11-28: both items were subsequently settled by Hamid Adesokan — plan execution was authorized by his 2026-11-27 instruction in [ADR-0059](../../adr/0059-overnight-night-run-delegation-and-standin-authority.md), and the primary `WP-3B` live LLM endpoint was decided in [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), with an optional triage helper clarified in [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md).)
 
 ## 8. Versioned dependency and scenario manifest policy
 
