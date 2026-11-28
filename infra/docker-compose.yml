@@ -140,6 +140,29 @@ services:
     mem_limit: 256m
     # Distroless collector image carries no shell/wget; health_check extension serves :13133.
 
+  workspace:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.workspace
+    profiles: ["apps", "all"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    environment:
+      PPC_POSTGRES_DSN: postgresql://${PPC_POSTGRES_USER:-ppc_dev}:${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}@postgres:5432/${PPC_POSTGRES_DB:-ppc}
+      PPC_WORKSPACE_STATE_DIR: /var/lib/ppc/workspace
+      PPC_SIGNING_SECRET: ${PPC_SIGNING_SECRET:-}
+      PPC_FIXTURE_PASSWORD: ${PPC_FIXTURE_PASSWORD:-}
+      PPC_EXPOSE_FIXTURE_ROSTER: ${PPC_EXPOSE_FIXTURE_ROSTER:-0}
+      PPC_ENABLE_LIVE_LLM: ${PPC_ENABLE_LIVE_LLM:-0}
+    ports:
+      - "127.0.0.1:${PPC_WEB_PORT:-8000}:8000"
+    volumes:
+      - ppc_workspace_state:/var/lib/ppc/workspace
+    mem_limit: 512m
+
 volumes:
   ppc_postgres_data:
   ppc_mysql_data:
@@ -148,3 +171,4 @@ volumes:
   ppc_mosquitto_data:
   ppc_otel_spool:
   ppc_sqlite_edge:
+  ppc_workspace_state:

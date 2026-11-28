@@ -677,12 +677,47 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
     def test_docker_compose_enforces_adr_0055_layout_and_12gb_budget(self):
         compose = yaml.safe_load((INFRA_DIR / "docker-compose.yml").read_text(encoding="utf-8"))
         services = compose["services"]
-        expected_services = {"postgres", "mysql", "neo4j", "nats", "mosquitto", "otel-collector"}
+        expected_services = {"postgres", "mysql", "neo4j", "nats", "mosquitto", "otel-collector", "workspace"}
         self.assertEqual(set(services.keys()), expected_services)
         # ADR-0055: no Langfuse v3 / ClickHouse / Ollama / Cloudflare D1 services in Slice 1
         services_blob = json.dumps(services).lower()
         for forbidden in ("clickhouse", "langfuse", "ollama", "wrangler", "cloudflare-d1"):
             self.assertNotIn(forbidden, services_blob)
+
+        # ADR-0067 cross-platform portability: no hardcoded platform locks or absolute host bind paths
+        for svc_name, svc in services.items():
+            self.assertNotIn("platform", svc, f"Hardcoded platform lock breaks macOS/Windows portability on {svc_name}")
+            for vol in svc.get("volumes", []):
+                if isinstance(vol, str) and ":" in vol:
+                    src = vol.split(":", 1)[0]
+                    self.assertFalse(
+                        src.startswith("/") or src.startswith("~") or (len(src) >= 2 and src[1] == ":"),
+                        f"Absolute host bind mount {src!r} on {svc_name} breaks Windows/macOS portability",
+                    )
+
+        gitattributes = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+        for pattern in ("*.sh text eol=lf", "*.sql text eol=lf", "*.conf text eol=lf", "Dockerfile* text eol=lf"):
+            self.assertIn(pattern, gitattributes)
+        dockerignore_lines = {
+            line.strip()
+            for line in (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        for ignored in (
+            ".git/",
+            "**/.env",
+            "**/.env.*",
+            "**/__pycache__/",
+            "**/*.py[cod]",
+            "**/*.pem",
+            "**/*.key",
+            "**/.DS_Store",
+            ".relate-memory/",
+        ):
+            self.assertIn(ignored, dockerignore_lines)
+        dockerfile_ws = (INFRA_DIR / "Dockerfile.workspace").read_text(encoding="utf-8")
+        self.assertIn("USER ppc", dockerfile_ws)
+        self.assertIn("uvicorn", dockerfile_ws)
 
         total_mb = 0
         for svc in services.values():
@@ -690,7 +725,7 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
             m = re.fullmatch(r"(\d+)m", mem)
             self.assertIsNotNone(m, f"Expected MB mem_limit, got {mem}")
             total_mb += int(m.group(1))
-        # Stores + OTel collector must leave comfortable RAM for Dagster/FastAPI/React + OS in 12 GB VM
+        # Stores + OTel collector + containerized workspace must stay within 8 GB inside 12 GB VM
         self.assertLessEqual(total_mb, 8192)
 
         # Every exposed host port must stay on loopback 127.0.0.1 and allow optional PPC_*_PORT override
@@ -705,7 +740,7 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
                 self.assertNotIn(var_name, expected_port_vars, f"Duplicate port env var {var_name}")
                 expected_port_vars[var_name] = default_host_port
 
-        self.assertEqual(len(expected_port_vars), 10)
+        self.assertEqual(len(expected_port_vars), 11)
         env_example = (INFRA_DIR / ".env.example").read_text(encoding="utf-8")
         for var_name, default_port in expected_port_vars.items():
             self.assertIn(f"# {var_name}={default_port}", env_example)
@@ -720,6 +755,15 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
             )
             if probe.returncode == 0:
                 base_env = {k: v for k, v in os.environ.items() if k not in expected_port_vars}
+                for profile_name in ("stores", "apps", "all"):
+                    subprocess.run(
+                        ["docker", "compose", "-f", "docker-compose.yml", "--env-file", os.devnull, "--profile", profile_name, "config", "-q"],
+                        cwd=INFRA_DIR,
+                        env=base_env,
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                    )
                 default_rendered = subprocess.run(
                     ["docker", "compose", "-f", "docker-compose.yml", "--env-file", os.devnull, "--profile", "all", "config"],
                     cwd=INFRA_DIR,
@@ -735,7 +779,7 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
                         rendered_port_count += 1
                         self.assertEqual(port_entry["host_ip"], "127.0.0.1", f"Non-loopback binding on {svc_name}")
                         self.assertEqual(int(port_entry["published"]), int(port_entry["target"]))
-                self.assertEqual(rendered_port_count, 10)
+                self.assertEqual(rendered_port_count, 11)
                 default_pg = default_cfg["services"]["postgres"]["ports"]
                 self.assertEqual(len(default_pg), 1)
                 self.assertEqual(str(default_pg[0]["published"]), "5432")
