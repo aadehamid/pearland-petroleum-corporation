@@ -1,0 +1,152 @@
+{
+  "elapsed_seconds": 14.504,
+  "evidence_sha256": "77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a",
+  "executed_at_utc": "2026-11-28T20:49:43Z",
+  "execution_mode": "LIVE_R2_DUCKDB_VS_DATABRICKS_FREE_EDITION",
+  "git_commit": "352c9ea99c5b591985cb3cb7a384c202b912e345",
+  "git_tracked_dirty": false,
+  "input_provenance_class": "SYNTHETIC",
+  "input_source_scope": "SLICE1_OBSERVABLE_SYNTHETIC_FIXTURE_PENDING_PERSISTENT_WP5_DELTA_EXPORT",
+  "launcher": {
+    "dagster_concurrency_enforced_in_this_run": false,
+    "dagster_concurrency_pool_key": "ppc/delta_table",
+    "dagster_concurrency_pool_limit": 1,
+    "dagster_declared_run_tags": {
+      "ppc/delta_table": "slice1_kpi_inputs"
+    },
+    "dagster_job_name": "wp8a_databricks_kpi_parity_job",
+    "dagster_observed_run_tags": {},
+    "dagster_run_id": null,
+    "launched_by": "cli"
+  },
+  "measure_classes_covered": [
+    "KPI",
+    "MARKET_INDICATOR",
+    "OPERATIONAL_METRIC"
+  ],
+  "null_row_verified": true,
+  "parity": {
+    "databricks_row_count": 8,
+    "drift_count": 0,
+    "drifts": [],
+    "duckdb_row_count": 8,
+    "provenance_class": "DERIVED",
+    "report_sha256": "27e694c06f3d8bfd69ab8d2426953eabcdd38d13f05c683ea2bb3e55a05d3614",
+    "status": "PARITY_PASSED"
+  },
+  "provenance_class": "DERIVED",
+  "recomputed_rows": [
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "HCU 4B Feed Throughput",
+      "measure_class": "OPERATIONAL_METRIC",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "AMBER",
+      "unit": "bbl/day",
+      "value": 30000.0
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "UNRESOLVED",
+      "unit": "days",
+      "value": null
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Margin Capture %",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "AMBER",
+      "unit": "%",
+      "value": 95.0
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Refinery Utilization",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "GREEN",
+      "unit": "%",
+      "value": 96.666667
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "ULSD Crack Spread Reference",
+      "measure_class": "MARKET_INDICATOR",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "GREEN",
+      "unit": "USD/bbl",
+      "value": 24.75
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "ULSD Netback CPG",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "GREEN",
+      "unit": "cents/gal",
+      "value": 214.5
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Unplanned Capacity Loss",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "RED",
+      "unit": "bbl/day",
+      "value": 6000.0
+    },
+    {
+      "branch_id": "scn-a-h2cont",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Unplanned Capacity Loss",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "RED",
+      "unit": "bbl/day",
+      "value": 10054.9
+    }
+  ],
+  "runtime_versions": {
+    "duckdb_version": "2.0.1"
+  },
+  "status": "PARITY_PASSED",
+  "sync_pipeline": {
+    "databricks_catalog": "workspace",
+    "databricks_cleanup_completed": true,
+    "databricks_cleanup_error_count": 0,
+    "databricks_inputs_table": "slice1_kpi_inputs_9950a143cd",
+    "databricks_loaded_row_count": 8,
+    "databricks_recomputed_table": "slice1_kpi_recomputed_9950a143cd",
+    "databricks_schema": "ppc_wp8a_parity",
+    "databricks_table_format": "delta",
+    "databricks_warehouse_id": "9aae1298333b43b0",
+    "exported_parquet_row_count": 8,
+    "fallback_row_cap": 1000,
+    "mechanism": "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert (uc_volume_quota_fallback)",
+    "r2_cleanup_deleted_objects": 2,
+    "r2_probe_prefix": "_probe/wp8a_parity_9950a143cd",
+    "r2_standard_bucket": "pearland-petroleum-corp",
+    "staged_parquet_bytes": 3015,
+    "staged_parquet_sha256": "8647eeb1ddbe3a836be03ecafc7aa7abd1ffd7ac1c5cfb406b5b39233719b41f"
+  },
+  "threshold_statuses_covered": [
+    "AMBER",
+    "GREEN",
+    "RED",
+    "UNRESOLVED"
+  ],
+  "work_package": "WP-8A",
+  "wp8a_exit_criterion_met": false,
+  "wp8a_exit_note": "PARITY_PASSED applies strictly to the deterministic Slice 1 observable synthetic fixture. Per ADR-0065, WP-8A exit remains open until a Dagster-launched rerun executes over version-pinned persistent WP-5 Delta tables."
+}
