@@ -10,20 +10,23 @@ export interface RelateWireResult {
 const MUTATING_CYPHER_RE =
   /\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|ALTER|TRUNCATE)\b/i;
 
-/**
- * Strip single- and double-quoted string literals and comments before checking for
- * mutating Cypher keywords so a read-only explorer query cannot alter its hydrated graph.
- */
+// Single-pass lexical stripper for Cypher strings, backtick identifiers, and comments.
+// Processing strings and comments in ONE left-to-right pass prevents `"//"` or `"/*"` inside
+// string literals from commenting out trailing mutating clauses.
+const CYPHER_LEX_RE =
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:``|[^`])*`/g;
+
 export function assertReadOnlyCypher(cypher: string): void {
   const trimmed = cypher.trim();
   if (!trimmed) {
     throw new Error("Cypher query must not be empty");
   }
-  const stripped = trimmed
-    .replace(/\/\/[^\n]*/g, " ")
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:\\.|[^'\\])*'/g, "''")
-    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+  const stripped = trimmed.replace(CYPHER_LEX_RE, (token) => {
+    if (token.startsWith("'") || token.startsWith('"') || token.startsWith("`")) {
+      return " '' ";
+    }
+    return " ";
+  });
 
   if (MUTATING_CYPHER_RE.test(stripped)) {
     throw new Error("Explorer console permits read-only openCypher queries only");
@@ -67,13 +70,41 @@ export function hydrateRelateDb(db: RelateDbLike, pkg: GraphPackage): void {
   if (pkg.cypher_seed_statements.length === 0) {
     return;
   }
-  const script = pkg.cypher_seed_statements.map((s) => `${s};`).join("\n");
-  const envelopes = db.executeScript(script, null);
-  for (const raw of envelopes) {
-    const parsed = JSON.parse(raw) as RelateWireResult;
-    if (parsed.error) {
-      throw new Error(`Relate WASM hydration error: ${parsed.error}`);
+  try {
+    const script = pkg.cypher_seed_statements.map((s) => `${s};`).join("\n");
+    const envelopes = db.executeScript(script, null);
+    for (const raw of envelopes) {
+      const parsed = JSON.parse(raw) as RelateWireResult;
+      if (parsed.error) {
+        throw new Error(`Relate WASM hydration error: ${parsed.error}`);
+      }
     }
+
+    // Post-hydration verification against the actual loaded WASM graph so tampered seed
+    // statements can never sneak a non-POTENTIAL_EXPOSURE badge into browser query output.
+    const badNodes = JSON.parse(
+      db.execute(
+        'MATCH (n) WHERE n.badge IS NULL OR n.badge <> "POTENTIAL_EXPOSURE" RETURN count(n) AS bad',
+        null,
+      ),
+    ) as RelateWireResult;
+    if (badNodes.error || Number(badNodes.rows[0]?.bad ?? 0) > 0) {
+      throw new Error("Hydrated WASM graph violated node POTENTIAL_EXPOSURE badge invariant");
+    }
+
+    const badEdges = JSON.parse(
+      db.execute(
+        'MATCH ()-[r]->() WHERE r.badge IS NULL OR r.badge <> "POTENTIAL_EXPOSURE" RETURN count(r) AS bad',
+        null,
+      ),
+    ) as RelateWireResult;
+    if (badEdges.error || Number(badEdges.rows[0]?.bad ?? 0) > 0) {
+      throw new Error("Hydrated WASM graph violated edge POTENTIAL_EXPOSURE badge invariant");
+    }
+  } catch (err) {
+    // Never leave a partially hydrated or non-conforming graph queryable after an error
+    db.reset();
+    throw err;
   }
 }
 
@@ -92,12 +123,12 @@ export const PRESET_CYPHER_QUERIES: ReadonlyArray<{ label: string; cypher: strin
   {
     label: "Downstream exposure from HCU 4B",
     cypher:
-      'MATCH (u:ProcessUnit {id: "4B"})-[*1..4]->(d) RETURN DISTINCT d.id AS id, d.name AS name, d.badge AS badge ORDER BY id',
+      'MATCH (u:ProcessUnit {id: "4B"})-[*1..]->(d) RETURN DISTINCT d.id AS id, d.name AS name, d.badge AS badge ORDER BY id',
   },
   {
     label: "H2 supply path into HCU 4B",
     cypher:
-      'MATCH (s)-[*1..3]->(u:ProcessUnit {id: "4B"}) RETURN DISTINCT s.id AS id, s.name AS name, s.badge AS badge ORDER BY id',
+      'MATCH (s)-[*1..]->(u:ProcessUnit {id: "4B"}) RETURN DISTINCT s.id AS id, s.name AS name, s.badge AS badge ORDER BY id',
   },
   {
     label: "All authorized entities",

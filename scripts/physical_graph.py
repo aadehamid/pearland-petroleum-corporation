@@ -976,9 +976,11 @@ def _scan_pipelines_and_kpi_code(graph, hidden_cfg, has_epm_bindings):
         if not os.path.isdir(base):
             continue
         for dirpath, dirnames, filenames in os.walk(base):
-            dirnames[:] = sorted(
-                d for d in dirnames if d not in ("node_modules", "dist", "__pycache__", ".vite")
-            )
+            rel_dir = os.path.relpath(dirpath, graph.root).replace(os.sep, "/")
+            if rel_dir == "apps/web":
+                dirnames[:] = sorted(d for d in dirnames if d not in ("node_modules", "dist", ".vite"))
+            else:
+                dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
             for fname in sorted(filenames):
                 if fname == "package-lock.json" or not fname.endswith(
                     (".py", ".ts", ".tsx", ".yaml", ".yml", ".json", ".sql")

@@ -40,4 +40,13 @@ describe("FastAPI full-stack client contract (ADR-0063)", () => {
     expect(headers.get("Authorization")).toBe("Bearer signed.token");
     expect(headers.has("X-Role")).toBe(false);
   });
+
+  it("surfaces plain-text HTTP errors cleanly without throwing JSON SyntaxError", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Bad Gateway", { status: 502, headers: { "Content-Type": "text/plain" } }),
+    );
+    await expect(
+      fetchGraphPackage("signed.token", "scn-a-baseline", "2026-06-15T10:30:00Z"),
+    ).rejects.toThrow("Bad Gateway");
+  });
 });

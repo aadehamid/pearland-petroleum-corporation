@@ -267,6 +267,24 @@ textarea.code-textarea {
   border-color: #cbd5e1;
 }
 
+.badge-status-ok {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+
+.badge-status-warn {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+
+.badge-auth-tier {
+  background: #f5f3ff;
+  color: #5b21b6;
+  border-color: #c4b5fd;
+}
+
 .svg-stage {
   border: 1px solid var(--border);
   border-radius: 8px;

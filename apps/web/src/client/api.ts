@@ -38,9 +38,23 @@ async function requestJson<T>(
   }
   const resp = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const text = await resp.text();
-  const parsed = text ? JSON.parse(text) : null;
+  let parsed: unknown = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = text;
+    }
+  }
   if (!resp.ok) {
-    throw new ApiError(resp.status, parsed?.detail ?? parsed ?? resp.statusText);
+    const detail =
+      typeof parsed === "object" && parsed !== null && "detail" in parsed
+        ? (parsed as { detail: unknown }).detail
+        : parsed || resp.statusText;
+    throw new ApiError(resp.status, detail);
+  }
+  if (text && typeof parsed === "string") {
+    throw new ApiError(resp.status, "Expected JSON response from API");
   }
   return parsed as T;
 }

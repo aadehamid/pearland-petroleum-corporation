@@ -8,6 +8,7 @@ interface PolicyQueueProps {
   branchId: string;
   policyState: PolicyState | null;
   onRefresh: () => Promise<void>;
+  onUnauthorized: () => void;
 }
 
 export function PolicyQueue({
@@ -16,9 +17,11 @@ export function PolicyQueue({
   branchId,
   policyState,
   onRefresh,
+  onUnauthorized,
 }: PolicyQueueProps) {
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sourceRevision, setSourceRevision] = useState("rev-1");
 
   const authByProposal = new Map(
     (policyState?.authorizations ?? []).map((a) => [a.proposal_id, a]),
@@ -27,13 +30,22 @@ export function PolicyQueue({
     (policyState?.receipts ?? []).map((r) => [r.proposal_id, r]),
   );
 
+  const handleApiError = (err: unknown, prefix = "") => {
+    if (err instanceof ApiError && err.status === 401) {
+      onUnauthorized();
+      return;
+    }
+    const text = err instanceof ApiError ? err.message : String(err);
+    setFeedback({ kind: "err", text: prefix ? `${prefix}${text}` : text });
+  };
+
   const handleSubmitSample = async (kind: "tier1" | "prohibited") => {
     setBusy(true);
     setFeedback(null);
     const suffix = Date.now().toString(36).toUpperCase();
     try {
       if (kind === "tier1") {
-        await submitProposal(token, {
+        const res = await submitProposal(token, {
           proposal_id: `PROP-UI-${suffix}`,
           branch_id: branchId,
           action_type: "feed_rate_change_inside_envelope",
@@ -49,31 +61,29 @@ export function PolicyQueue({
             rate_change_bbl_per_day: 1500,
             rate_change_pct: 5.0,
           },
-          expected_source_revision: "rev-1",
-          now_utc: "2026-06-15T08:40:00Z",
+          expected_source_revision: sourceRevision.trim() || "rev-1",
         });
-        setFeedback({ kind: "ok", text: `Submitted Tier 1 proposal PROP-UI-${suffix}.` });
+        setFeedback({
+          kind: "ok",
+          text: `Submitted PROP-UI-${suffix}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
+        });
       } else {
-        await submitProposal(token, {
+        const res = await submitProposal(token, {
           proposal_id: `PROP-PROHIB-${suffix}`,
           branch_id: branchId,
           action_type: "release_lot_from_quality_hold",
           payload: { lot_id: "LOT-44" },
           metrics: { margin_effect_usd: 1000 },
-          expected_source_revision: "rev-1",
-          now_utc: "2026-06-15T08:40:00Z",
+          expected_source_revision: sourceRevision.trim() || "rev-1",
         });
         setFeedback({
           kind: "ok",
-          text: `Submitted PROHIBITED action PROP-PROHIB-${suffix}; policy engine marked it DENIED.`,
+          text: `Submitted PROP-PROHIB-${suffix}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
         });
       }
       await onRefresh();
     } catch (err) {
-      setFeedback({
-        kind: "err",
-        text: err instanceof ApiError ? err.message : String(err),
-      });
+      handleApiError(err);
     } finally {
       setBusy(false);
     }
@@ -88,15 +98,11 @@ export function PolicyQueue({
         auth_id: authId,
         branch_id: prop.branch_id,
         payload_digest: prop.payload_digest,
-        now_utc: "2026-06-15T08:45:00Z",
       });
       setFeedback({ kind: "ok", text: `Authorized ${prop.proposal_id} as ${session.roles.join(", ")}.` });
       await onRefresh();
     } catch (err) {
-      setFeedback({
-        kind: "err",
-        text: err instanceof ApiError ? `Denied: ${err.message}` : String(err),
-      });
+      handleApiError(err, "Denied: ");
     } finally {
       setBusy(false);
     }
@@ -112,16 +118,12 @@ export function PolicyQueue({
         auth_id: authId,
         branch_id: prop.branch_id,
         payload: prop.payload,
-        current_source_revision: prop.expected_source_revision,
-        now_utc: "2026-06-15T08:46:00Z",
+        current_source_revision: sourceRevision.trim(),
       });
       setFeedback({ kind: "ok", text: `Execution result for ${prop.proposal_id}: ${String(res.status)}.` });
       await onRefresh();
     } catch (err) {
-      setFeedback({
-        kind: "err",
-        text: err instanceof ApiError ? `Denied: ${err.message}` : String(err),
-      });
+      handleApiError(err, "Denied: ");
     } finally {
       setBusy(false);
     }
@@ -139,6 +141,14 @@ export function PolicyQueue({
           </p>
         </div>
         <div className="action-row">
+          <label className="control-group">
+            <span>Current Source Revision</span>
+            <input
+              type="text"
+              value={sourceRevision}
+              onChange={(e) => setSourceRevision(e.target.value)}
+            />
+          </label>
           <button
             type="button"
             className="btn-primary"
@@ -183,13 +193,15 @@ export function PolicyQueue({
                 p.authority_class === "PROHIBITED"
                   ? "badge-danger"
                   : p.authority_class === "ESCALATE"
-                    ? "badge-exposure"
-                    : "badge-model";
+                    ? "badge-status-warn"
+                    : "badge-auth-tier";
               return (
                 <tr key={p.proposal_id}>
                   <td>
                     <code>{p.proposal_id}</code>
-                    <div className="muted small-meta">{p.branch_id}</div>
+                    <div className="muted small-meta">
+                      {p.branch_id} · exp rev {p.expected_source_revision}
+                    </div>
                   </td>
                   <td>{p.action_type}</td>
                   <td>

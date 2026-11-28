@@ -108,7 +108,7 @@ function samplePlannerPackage(): GraphPackage {
 }
 
 describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => {
-  it("hydrates server-filtered package and matches Python reachable_exposure_ids via openCypher", () => {
+  it("hydrates server-filtered package and runs unbounded openCypher exposure traversal", () => {
     const db = new RelateDb();
     try {
       const pkg = samplePlannerPackage();
@@ -123,13 +123,16 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
     }
   });
 
-  it("rejects mutating Cypher statements in the read-only explorer console", () => {
+  it("rejects mutating Cypher including string-literal // and /* comment-bypass attempts", () => {
     for (const bad of [
       'CREATE (:Contract {id: "INJECTED"})',
       'MERGE (n:Contract {id: "INJECTED"}) RETURN n',
       "MATCH (n) DETACH DELETE n",
       'MATCH (n {id: "4B"}) SET n.badge = "MODEL_QUANTIFIED" RETURN n',
       "MATCH (n) REMOVE n.badge RETURN n",
+      'MATCH (n) WHERE n.name <> "//" SET n.badge = "MODEL_QUANTIFIED" RETURN n',
+      'MATCH (n) WHERE n.name <> "/*" DETACH DELETE n RETURN n',
+      "MATCH (n) WHERE n.name <> '//' SET n.badge = 'MODEL_QUANTIFIED' RETURN n",
     ]) {
       expect(() => assertReadOnlyCypher(bad)).toThrow(/read-only/i);
     }
@@ -139,10 +142,22 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
     ).not.toThrow();
   });
 
-  it("enforces POTENTIAL_EXPOSURE vs MODEL_QUANTIFIED badge separation before hydration", () => {
+  it("enforces POTENTIAL_EXPOSURE vs MODEL_QUANTIFIED badge invariants before and after hydration", () => {
     const badPkg = samplePlannerPackage();
-    // Simulate tampered node badge
     (badPkg.nodes[0] as { badge: string }).badge = "MODEL_QUANTIFIED";
     expect(() => assertPackageBadgeInvariants(badPkg)).toThrow(/badge contract/i);
+
+    // Tampered cypher_seed_statements smuggling MODEL_QUANTIFIED must fail post-hydration AND reset DB
+    const smuggledPkg = samplePlannerPackage();
+    smuggledPkg.cypher_seed_statements[0] =
+      'CREATE (:ProcessUnit {badge: "MODEL_QUANTIFIED", id: "4B", name: "Tampered"})';
+    const db = new RelateDb();
+    try {
+      expect(() => hydrateRelateDb(db, smuggledPkg)).toThrow(/POTENTIAL_EXPOSURE/i);
+      const after = executeReadOnlyQuery(db, "MATCH (n) RETURN count(n) AS cnt");
+      expect(Number(after.rows[0]?.cnt ?? -1)).toBe(0);
+    } finally {
+      db.free();
+    }
   });
 });

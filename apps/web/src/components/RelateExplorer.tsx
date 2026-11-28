@@ -17,6 +17,14 @@ interface WorkerReply {
   error?: string;
 }
 
+interface PendingEntry {
+  resolve: (msg: WorkerReply) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const WORKER_TIMEOUT_MS = 15_000;
+
 const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
   "SMR-1": { x: 80, y: 80 },
   "H2-HDR": { x: 230, y: 80 },
@@ -30,7 +38,7 @@ const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
 export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
-  const pendingRef = useRef<Map<number, (msg: WorkerReply) => void>>(new Map());
+  const pendingRef = useRef<Map<number, PendingEntry>>(new Map());
 
   const [workerStatus, setWorkerStatus] = useState<string>("Idle");
   const [cypher, setCypher] = useState<string>(PRESET_CYPHER_QUERIES[0].cypher);
@@ -38,23 +46,39 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const [queryError, setQueryError] = useState<string | null>(null);
   const [running, setRunning] = useState<boolean>(false);
 
+  const rejectAllPending = (reason: string) => {
+    for (const [id, entry] of pendingRef.current.entries()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+      pendingRef.current.delete(id);
+    }
+  };
+
   useEffect(() => {
     const worker = new Worker(new URL("../workers/relate.worker.ts", import.meta.url), {
       type: "module",
     });
     worker.onmessage = (event: MessageEvent<WorkerReply>) => {
       const reply = event.data;
-      const resolver = pendingRef.current.get(reply.id);
-      if (resolver) {
+      const entry = pendingRef.current.get(reply.id);
+      if (entry) {
+        clearTimeout(entry.timer);
         pendingRef.current.delete(reply.id);
-        resolver(reply);
+        entry.resolve(reply);
       }
+    };
+    worker.onerror = (event: ErrorEvent) => {
+      const msg = event.message || "Relate WASM worker crashed";
+      setWorkerStatus(`Worker error: ${msg}`);
+      setQueryError(msg);
+      setRunning(false);
+      rejectAllPending(msg);
     };
     workerRef.current = worker;
     return () => {
+      rejectAllPending("Explorer unmounted");
       worker.terminate();
       workerRef.current = null;
-      pendingRef.current.clear();
     };
   }, []);
 
@@ -66,7 +90,13 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         return;
       }
       const id = ++reqIdRef.current;
-      pendingRef.current.set(id, resolve);
+      const timer = setTimeout(() => {
+        if (pendingRef.current.has(id)) {
+          pendingRef.current.delete(id);
+          reject(new Error(`Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s`));
+        }
+      }, WORKER_TIMEOUT_MS);
+      pendingRef.current.set(id, { resolve, reject, timer });
       worker.postMessage({ ...payload, id });
     });
   };
@@ -76,6 +106,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     let cancelled = false;
     setWorkerStatus("Hydrating server-filtered package in @relate/relate-wasm...");
     setQueryError(null);
+    setQueryResult(null);
     void sendWorker({ type: "HYDRATE", pkg: graphPackage })
       .then(async (reply) => {
         if (cancelled) return;
@@ -90,11 +121,15 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         if (cancelled) return;
         if (qReply.ok && qReply.result) {
           setQueryResult(qReply.result);
+        } else if (!qReply.ok) {
+          setQueryError(qReply.error ?? "Initial query failed");
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setWorkerStatus(err instanceof Error ? err.message : String(err));
+          const msg = err instanceof Error ? err.message : String(err);
+          setWorkerStatus(msg);
+          setQueryError(msg);
         }
       });
     return () => {
@@ -118,6 +153,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
       }
     } catch (err) {
       setQueryError(err instanceof Error ? err.message : String(err));
+      setQueryResult(null);
     } finally {
       setRunning(false);
     }

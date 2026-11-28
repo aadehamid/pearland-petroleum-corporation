@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   fetchFixtureRoster,
@@ -38,8 +38,8 @@ export function App() {
   const [session, setSession] = useState<UserSession | null>(null);
   const [roster, setRoster] = useState<FixtureAccount[]>([]);
 
-  const [username, setUsername] = useState("planner_1");
-  const [password, setPassword] = useState("ppc-fixture-dev-only");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -57,36 +57,58 @@ export function App() {
   const [probeMode, setProbeMode] = useState<"SCN-A-T125" | "SCN-A-H2CONT">("SCN-A-T125");
   const [probeResult, setProbeResult] = useState<FeedProbeResult | null>(null);
 
+  // Monotonic generation counter prevents stale branch/cutoff or pre-logout responses
+  // from overwriting current session or workspace state.
+  const requestGenRef = useRef(0);
+
   useEffect(() => {
-    void fetchFixtureRoster().then(setRoster);
+    if (import.meta.env.DEV) {
+      void fetchFixtureRoster().then(setRoster);
+    }
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    requestGenRef.current += 1;
+    sessionStorage.removeItem("ppc_access_token");
+    setToken(null);
+    setSession(null);
+    setOverview(null);
+    setGraphPackage(null);
+    setPolicyState(null);
+    setInvestigations([]);
+    setProbeResult(null);
+    setLoadError(null);
   }, []);
 
   const refreshWorkspace = useCallback(async () => {
     if (!token) return;
+    const gen = ++requestGenRef.current;
     setLoadError(null);
     try {
-      const [me, ov, pkg, pol, inv] = await Promise.all([
-        fetchMe(token),
+      const me = await fetchMe(token);
+      if (gen !== requestGenRef.current) return;
+      setSession(me);
+
+      const [ov, pkg, pol, inv] = await Promise.all([
         fetchWorkspaceOverview(token, branchId, cutoffUtc),
         fetchGraphPackage(token, branchId, cutoffUtc),
         fetchPolicyState(token, branchId),
         fetchInvestigations(token),
       ]);
-      setSession(me);
+      if (gen !== requestGenRef.current) return;
       setOverview(ov);
       setGraphPackage(pkg);
       setPolicyState(pol);
       setInvestigations(inv.investigations);
     } catch (err) {
+      if (gen !== requestGenRef.current) return;
       if (err instanceof ApiError && err.status === 401) {
-        sessionStorage.removeItem("ppc_access_token");
-        setToken(null);
-        setSession(null);
+        handleLogout();
         return;
       }
       setLoadError(err instanceof Error ? err.message : String(err));
     }
-  }, [token, branchId, cutoffUtc]);
+  }, [token, branchId, cutoffUtc, handleLogout]);
 
   useEffect(() => {
     void refreshWorkspace();
@@ -96,9 +118,11 @@ export function App() {
     e.preventDefault();
     setLoggingIn(true);
     setLoginError(null);
+    setLoadError(null);
     try {
       const tok = await loginAccessToken(username.trim(), password);
       sessionStorage.setItem("ppc_access_token", tok);
+      setPassword("");
       setToken(tok);
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : String(err));
@@ -107,25 +131,22 @@ export function App() {
     }
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("ppc_access_token");
-    setToken(null);
-    setSession(null);
-    setOverview(null);
-    setGraphPackage(null);
-    setPolicyState(null);
-    setInvestigations([]);
-  };
-
   const handleProbe = async (e: FormEvent) => {
     e.preventDefault();
     if (!token) return;
     const val = Number(probeFeedVal);
     if (!Number.isFinite(val) || val < 0) return;
+    const gen = requestGenRef.current;
     try {
       const res = await probeFeed(token, branchId, val, probeMode);
+      if (gen !== requestGenRef.current) return;
       setProbeResult(res);
     } catch (err) {
+      if (gen !== requestGenRef.current) return;
+      if (err instanceof ApiError && err.status === 401) {
+        handleLogout();
+        return;
+      }
       setLoadError(err instanceof Error ? err.message : String(err));
     }
   };
@@ -166,6 +187,15 @@ export function App() {
     return traces;
   }, [overview]);
 
+  const feedChartLayout = useMemo(
+    () => ({
+      yaxis: { title: "HCU Feed (bbl/day)", range: [20000, 38000] },
+      xaxis: { title: "Time (UTC)" },
+      legend: { orientation: "h", y: -0.22 },
+    }),
+    [],
+  );
+
   const backcastChartData = useMemo(() => {
     if (!overview) return [];
     const b = overview.backcast;
@@ -186,6 +216,14 @@ export function App() {
     ];
   }, [overview]);
 
+  const backcastChartLayout = useMemo(
+    () => ({
+      yaxis: { title: "Margin Variance (USD/day)" },
+      showlegend: false,
+    }),
+    [],
+  );
+
   if (!token || !session) {
     return (
       <main className="login-shell">
@@ -203,6 +241,7 @@ export function App() {
             <input
               id="ppc-user"
               type="text"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -213,19 +252,22 @@ export function App() {
             <input
               id="ppc-pass"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-            {loginError && <div className="alert-error">{loginError}</div>}
+            {(loginError || loadError) && (
+              <div className="alert-error">{loginError ?? loadError}</div>
+            )}
             <button type="submit" className="btn-primary" disabled={loggingIn}>
               {loggingIn ? "Signing in..." : "Sign In"}
             </button>
           </form>
 
-          {roster.length > 0 && (
+          {import.meta.env.DEV && roster.length > 0 && (
             <div className="roster-box">
-              <div className="field-label">Seeded local fixture personas (click to fill username)</div>
+              <div className="field-label">Dev fixture personas (click to fill username)</div>
               <div className="roster-grid">
                 {roster.map((acct) => (
                   <button
@@ -322,8 +364,8 @@ export function App() {
                   <span
                     className={
                       overview.reader_as_of.status === "RESOLVED"
-                        ? "badge badge-model"
-                        : "badge badge-exposure"
+                        ? "badge badge-status-ok"
+                        : "badge badge-status-warn"
                     }
                   >
                     {overview.reader_as_of.status}
@@ -379,7 +421,8 @@ export function App() {
                   <span className="metric-unit">bbl/day</span>
                 </div>
                 <div className="muted small-meta">
-                  {overview.infeasible_probe_30001.binding_constraint}
+                  {overview.infeasible_probe_30001.binding_constraint} ·{" "}
+                  {overview.infeasible_probe_30001.provenance_class}
                 </div>
               </div>
             </section>
@@ -390,11 +433,7 @@ export function App() {
                 <PlotlyChart
                   ariaLabel="Hydrocracker feed rate trajectory across branches"
                   data={feedChartData}
-                  layout={{
-                    yaxis: { title: "HCU Feed (bbl/day)", range: [20000, 38000] },
-                    xaxis: { title: "Time (UTC)" },
-                    legend: { orientation: "h", y: -0.22 },
-                  }}
+                  layout={feedChartLayout}
                 />
               </div>
 
@@ -403,10 +442,7 @@ export function App() {
                 <PlotlyChart
                   ariaLabel="EQ-09 three-way backcasting variance attribution"
                   data={backcastChartData}
-                  layout={{
-                    yaxis: { title: "Margin Variance (USD/day)" },
-                    showlegend: false,
-                  }}
+                  layout={backcastChartLayout}
                 />
               </div>
             </section>
@@ -454,8 +490,12 @@ export function App() {
               <div className="panel">
                 <h2>Live Pyomo + HiGHS Feed Feasibility Probe</h2>
                 <p className="muted">
-                  Verify that commands exceeding the active compressor (30,000 bbl/day) or shared H2
-                  (25,945.1 bbl/day) bound return INFEASIBLE rather than fabricating a schedule.
+                  Verify that commands exceeding the active compressor bound (
+                  {overview.physics_bounds.scn_a_t125.max_feed_bbl_per_day.toLocaleString()} bbl/day)
+                  or shared H2 bound (
+                  {overview.physics_bounds.scn_a_h2cont.max_feed_bbl_per_day.toLocaleString()}{" "}
+                  bbl/day) return INFEASIBLE rather than fabricating a schedule (
+                  {overview.selected_lp_run.provenance_class}).
                 </p>
                 <form onSubmit={(e) => void handleProbe(e)} className="probe-form">
                   <label className="control-group">
@@ -464,8 +504,12 @@ export function App() {
                       value={probeMode}
                       onChange={(e) => setProbeMode(e.target.value as "SCN-A-T125" | "SCN-A-H2CONT")}
                     >
-                      <option value="SCN-A-T125">SCN-A-T125 (125 t/d H2)</option>
-                      <option value="SCN-A-H2CONT">SCN-A-H2CONT (75 t/d H2)</option>
+                      <option value="SCN-A-T125">
+                        SCN-A-T125 ({overview.physics_bounds.scn_a_t125.h2_headroom_t_per_day} t/d H2)
+                      </option>
+                      <option value="SCN-A-H2CONT">
+                        SCN-A-H2CONT ({overview.physics_bounds.scn_a_h2cont.h2_headroom_t_per_day} t/d H2)
+                      </option>
                     </select>
                   </label>
                   <label className="control-group">
@@ -489,7 +533,7 @@ export function App() {
                     {probeResult.requested_feed_bbl_per_day.toLocaleString()} bbl/day vs max{" "}
                     {probeResult.max_feed_bbl_per_day.toLocaleString()} bbl/day (
                     <code>{probeResult.binding_constraint}</code>, LP status{" "}
-                    <code>{probeResult.lp_feasibility_status}</code>).
+                    <code>{probeResult.lp_feasibility_status}</code>, {probeResult.provenance_class}).
                   </div>
                 )}
               </div>
@@ -506,6 +550,7 @@ export function App() {
             branchId={branchId}
             policyState={policyState}
             onRefresh={refreshWorkspace}
+            onUnauthorized={handleLogout}
           />
         )}
 

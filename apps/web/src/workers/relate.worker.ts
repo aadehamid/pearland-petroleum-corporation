@@ -17,7 +17,13 @@ let dbInstance: RelateDb | null = null;
 
 async function ensureDb(): Promise<RelateDb> {
   if (!initPromise) {
-    initPromise = init({ module_or_path: wasmUrl }).then(() => undefined);
+    initPromise = init({ module_or_path: wasmUrl })
+      .then(() => undefined)
+      .catch((err) => {
+        // Clear failed promise so subsequent calls can retry initialization
+        initPromise = null;
+        throw err;
+      });
   }
   await initPromise;
   if (!dbInstance) {
