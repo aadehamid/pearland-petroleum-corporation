@@ -2,6 +2,7 @@
 """Offline deterministic tests for WP-8B WorldExportBundle v1, sister-repo smoke evidence, and R5 RunEvidence."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -13,7 +14,9 @@ import jsonschema
 from evaluations.wp8b_and_r5_qualification import (
     BUNDLE_SCHEMA_PATH,
     CFG0_PATH,
+    QUALIFICATION_ENVELOPE,
     assemble_slice1_world_export_bundle,
+    build_r5_slice1_run_evidence,
     project_cfg0_to_edi_canonical_world,
 )
 from evaluations.world_export_bundle_v1 import audit_observable_for_hidden_leaks
@@ -22,6 +25,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_OUT = REPO_ROOT / "fixtures" / "golden" / "wp8b_world_export_bundle_v1_manifest.json"
 SMOKE_OUT = REPO_ROOT / "fixtures" / "golden" / "wp8b_sister_repo_smoke_evidence.json"
 R5_OUT = REPO_ROOT / "fixtures" / "golden" / "r5_slice1_run_evidence.json"
+REVIEW_DOC_REL = (
+    "docs/enterprise-architecture/independent-review/"
+    "PPC-REVIEW-006_R5_Slice1_RunEvidence_and_WP8B_Qualification_Report.md"
+)
 
 
 def _canonical_sha256(obj: object) -> str:
@@ -90,10 +97,12 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
         recorded = ev.pop("evidence_sha256")
         self.assertEqual(recorded, _canonical_sha256(ev))
 
-        # PPC-VERIFY-001 §1 required RunEvidence fields
+        # PPC-VERIFY-001 §1 required RunEvidence fields + ADR-0066 envelope fields
         for required_key in (
             "run_id",
             "case_id",
+            "qualification_envelope",
+            "r5_gate_closed",
             "status",
             "fixture_digest",
             "branch_id",
@@ -111,18 +120,83 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
             self.assertIn(required_key, ev)
 
         self.assertEqual(ev["status"], "PASSED_INTERNAL_R5_CHECKS")
+        self.assertEqual(ev["qualification_envelope"], QUALIFICATION_ENVELOPE)
+        self.assertFalse(ev["r5_gate_closed"])
         self.assertFalse(ev["code_config_model_digests"]["git_tracked_dirty"])
         self.assertRegex(ev["code_config_model_digests"]["git_commit"], r"^[0-9a-f]{40}$")
+
+        # ADR-0066 Condition 1: Scenario A DRAFT verdict and note are preserved verbatim
+        self.assertEqual(ev["actual_output"]["wp5_scenario_a"]["qualification_verdict"], "DRAFT")
+        self.assertTrue(bool(ev["actual_output"]["wp5_scenario_a"]["qualification_note"]))
+
         # Honest gate boundaries: R4 stays DRAFT/owner-required and WP-8A stays exit=False
         self.assertEqual(ev["actual_output"]["wp4b_r4_live_r2_drill_reference"]["qualification_verdict"], "DRAFT")
         self.assertTrue(ev["actual_output"]["wp4b_r4_live_r2_drill_reference"]["owner_signoff_required"])
         self.assertFalse(ev["actual_output"]["wp8a_databricks_fixture_parity_reference"]["wp8a_exit_criterion_met"])
         self.assertEqual(ev["actual_output"]["wp8b_world_export_bundle_v1"]["leak_audit_status"], "PASSED")
         self.assertEqual(ev["actual_output"]["wp8b_world_export_bundle_v1"]["hidden_fields_found_in_observable"], 0)
-        self.assertEqual(ev["actual_output"]["wp5b_relate_wasm_and_neo4j_parity"]["live_neo4j_vs_relate_wasm_status"], "EXECUTED_MATCH")
+        self.assertEqual(
+            ev["actual_output"]["wp5b_relate_wasm_and_neo4j_parity"]["live_neo4j_vs_relate_wasm_status"],
+            "EXECUTED_MATCH",
+        )
         self.assertTrue(ev["actual_output"]["wp6_scenario_b"]["replay_exact_match"])
         self.assertEqual(ev["actual_output"]["quint_ci_verification"]["spec_count"], 5)
-        self.assertNotEqual(ev["decision"], "PENDING_CLAUDE_FABLE_5_2_REVIEW")
+
+        # ADR-0066 Condition 3 & 4: unexercised adverse cases deviation & exact stand-in disposition
+        dev_ids = {d["id"] for d in ev["deviations"]}
+        self.assertIn("DEV-R5-06", dev_ids)
+        self.assertEqual(ev["decision"], "APPROVED_PROVISIONAL_WITH_CONDITIONS")
+        self.assertEqual(ev["reviewer"]["review_record_path"], REVIEW_DOC_REL)
+        self.assertTrue((REPO_ROOT / REVIEW_DOC_REL).is_file())
+
+    def test_r5_status_fails_closed_on_any_adverse_regression(self):
+        bundle, _, scn_a, scn_b = assemble_slice1_world_export_bundle()
+        baseline = build_r5_slice1_run_evidence(
+            bundle_manifest=bundle,
+            sister_repo_smoke=None,
+            scenario_a_evidence=scn_a,
+            scenario_b_evidence=scn_b,
+        )
+        self.assertEqual(baseline["status"], "PASSED_INTERNAL_R5_CHECKS")
+        self.assertEqual(baseline["logs"]["scenario_a_slice"], "PASSED")
+        self.assertEqual(baseline["logs"]["scenario_b_slice"], "PASSED")
+
+        scn_a_mutations = [
+            ("forged_agent_authorized", lambda a: a["agent_and_policy"].__setitem__("agent_forged_auth_status", "AUTHORIZED")),
+            ("probe_30001_feasible", lambda a: a["world_kernel"].__setitem__("t125_30001_feasible", True)),
+            ("ot_visible_at_0815", lambda a: a["ot_and_integration"].__setitem__("ot_visible_at_0815_count", 1)),
+            ("guest_sees_node", lambda a: a["relate_wasm_explorer"].__setitem__("guest_node_count", 1)),
+        ]
+        for name, mutate in scn_a_mutations:
+            bad_a = copy.deepcopy(scn_a)
+            mutate(bad_a)
+            res = build_r5_slice1_run_evidence(
+                bundle_manifest=bundle,
+                sister_repo_smoke=None,
+                scenario_a_evidence=bad_a,
+                scenario_b_evidence=scn_b,
+            )
+            self.assertEqual(res["status"], "FAILED", name)
+            self.assertEqual(res["logs"]["scenario_a_slice"], "FAILED", name)
+            self.assertEqual(res["logs"]["scenario_b_slice"], "PASSED", name)
+
+        scn_b_mutations = [
+            ("unauthorized_view_resolved", lambda b: b["unauthorized_view"].__setitem__("status", "RESOLVED")),
+            ("tank_mass_residual_123kg", lambda b: b.__setitem__("tank_mass_residual_kg", 123.0)),
+            ("duplicate_applied", lambda b: b["m1_outcomes"].__setitem__("duplicate", "APPLIED")),
+        ]
+        for name, mutate in scn_b_mutations:
+            bad_b = copy.deepcopy(scn_b)
+            mutate(bad_b)
+            res = build_r5_slice1_run_evidence(
+                bundle_manifest=bundle,
+                sister_repo_smoke=None,
+                scenario_a_evidence=scn_a,
+                scenario_b_evidence=bad_b,
+            )
+            self.assertEqual(res["status"], "FAILED", name)
+            self.assertEqual(res["logs"]["scenario_a_slice"], "PASSED", name)
+            self.assertEqual(res["logs"]["scenario_b_slice"], "FAILED", name)
 
 
 if __name__ == "__main__":

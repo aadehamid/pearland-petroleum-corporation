@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WP-8B WorldExportBundle v1 Certification, Sister-Repo Read-Only Smoke Checks, and R5 RunEvidence Builder.
+"""WP-8B WorldExportBundle v1 Assembly, Sister-Repo Read-Only Smoke Checks, and R5 RunEvidence Builder.
 
 Governing authorities:
 - `ADR-0042` (provisional commit-pinned upstream adapters; `QUALIFIED_PROVISIONAL` ceiling)
@@ -7,10 +7,11 @@ Governing authorities:
 - `ADR-0062` (`PO-12a` restated plant C3+ `+2.5%` to `+4.5%` and HCU C5+ `+4%` to `+10%` benchmark gates)
 - `ADR-0064` (`R5` stand-in review by Claude Fable 5.2; `R4` sign-off kept with Hamid Adesokan; `WP-7` held)
 - `ADR-0065` (`WP-8A` fixture parity does NOT close `WP-8A`; no document cites fixture run as `WP-8A` exit)
+- `ADR-0066` (Claude Fable 5.2 stand-in ruling `APPROVED_PROVISIONAL_WITH_CONDITIONS` for the in-process + separate live-drills envelope)
 - `PPC-VERIFY-001` (`RunEvidence` required fields and provenance discipline)
 
-All sister-repository checks are strictly read-only and read ONLY the `observable/` partition.
-Zero hidden-truth bytes, tokens, emails, or R2 endpoint URLs are ever written to output files.
+All sister-repository checks are strictly read-only (`git --no-optional-locks`) and read ONLY the
+`observable/` partition. Zero hidden-truth bytes, tokens, emails, or R2 endpoint URLs are written.
 """
 from __future__ import annotations
 
@@ -18,9 +19,7 @@ import argparse
 import hashlib
 import json
 import platform
-import re
 import subprocess
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
@@ -55,6 +54,7 @@ DEFAULT_BUNDLE_ID = "PPC-BUNDLE-V1-SLICE1-20261128"
 DEFAULT_WORLD_VERSION = "world-v1.0.0"
 DEFAULT_BRANCH_ID = "scn-a-baseline"
 DEFAULT_CREATED_AT_UTC = "2026-11-28T21:00:00Z"
+QUALIFICATION_ENVELOPE = "IN_PROCESS_VERTICAL_SLICE_PLUS_SEPARATE_LIVE_DRILLS"
 
 
 def _canonical_json_bytes(obj: Any) -> bytes:
@@ -82,15 +82,28 @@ def _artifact_ref(name: str, path: str, payload: bytes) -> dict[str, Any]:
 
 def _git_head_state(repo_dir: Path = REPO_ROOT) -> tuple[str, bool]:
     try:
-        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo_dir, text=True).strip()
+        sha = subprocess.check_output(
+            ["git", "--no-optional-locks", "rev-parse", "HEAD"], cwd=repo_dir, text=True
+        ).strip()
         dirty = bool(
             subprocess.check_output(
-                ["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_dir, text=True
+                ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"],
+                cwd=repo_dir,
+                text=True,
             ).strip()
         )
         return sha, dirty
     except Exception:
         return "unknown", True
+
+
+def _git_head_sha_readonly(repo_dir: Path) -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "--no-optional-locks", "rev-parse", "HEAD"], cwd=repo_dir, text=True
+        ).strip()
+    except Exception:
+        return "unknown"
 
 
 def load_upstream_adapter_manifests() -> list[dict[str, Any]]:
@@ -361,7 +374,6 @@ def run_sister_repo_readonly_smoke_checks(
     bundle_id = str(bundle_manifest["bundle_id"])
     obs_prefix = f"exports/world_bundle/observable/{bundle_id}"
 
-    # Verify observable payloads contain zero hidden-truth markers before handing to sister-repo checks
     pre_audit = audit_observable_for_hidden_leaks(observable_payloads)
     if pre_audit["leak_audit"]["status"] != "PASSED":
         raise RuntimeError("Observable payloads failed hidden-truth leak check before sister-repo smoke load")
@@ -375,7 +387,7 @@ def run_sister_repo_readonly_smoke_checks(
         if not repo_dir.is_dir():
             raise FileNotFoundError(f"Sister repository not found locally at {repo_dir}")
 
-        head_sha, _ = _git_head_state(repo_dir)
+        head_sha = _git_head_sha_readonly(repo_dir)
         artifact_checks: list[dict[str, Any]] = []
         for art in adapter["consumed_artifacts"]:
             art_path = repo_dir / art["upstream_path"]
@@ -405,7 +417,6 @@ def run_sister_repo_readonly_smoke_checks(
             epm_fixtures = json.loads(observable_payloads[f"{obs_prefix}/epm_slice1_kpi_fixtures.json"].decode("utf-8"))
             kpi_entries = [b for b in epm_bindings["bindings"] if "kpi" in b]
             dp_entries = [b for b in epm_bindings["bindings"] if "data_product" in b]
-            # Confirm EPM class hierarchy mentions KPI, OperationalMetric / Operational Metric, and MarketIndicator / Market Indicator
             has_kpi_class = "KPI" in hierarchy_md
             has_measure_distinction = ("Operational" in hierarchy_md) and ("Market" in hierarchy_md)
             portfolio_segments = len(portfolio.get("segments", []))
@@ -421,14 +432,14 @@ def run_sister_repo_readonly_smoke_checks(
                 "status": "PASSED",
             }
         elif short == "ICE":
-            l0_contract_path = repo_dir / "docs/LSC-004_Level_0_Contract.md"
+            datagen_init_path = repo_dir / "src/scada_harmonizer/datagen/__init__.py"
             domain_model_md = (repo_dir / "docs/LSC-002_Domain_Model.md").read_text(encoding="utf-8")
             ot_tags = yaml.safe_load(observable_payloads[f"{obs_prefix}/refinery_a_ot_tags.yaml"].decode("utf-8"))
             ice_ev = json.loads(observable_payloads[f"{obs_prefix}/ice_ot_l0_events.json"].decode("utf-8"))
             sample = ice_ev["sample_observation"]
             tags_list = ot_tags.get("tags", [])
             if not (
-                l0_contract_path.is_file()
+                datagen_init_path.is_file()
                 and len(domain_model_md) > 0
                 and len(tags_list) >= 20
                 and sample["quality"] == "Good"
@@ -437,7 +448,7 @@ def run_sister_repo_readonly_smoke_checks(
                 raise RuntimeError("ICE contract smoke check failed")
             smoke_detail = {
                 "check": "ice_l0_tag_schedule_and_observation_shape",
-                "ice_l0_contract_present": True,
+                "ice_datagen_boundary_present": True,
                 "observable_tag_count": len(tags_list),
                 "sample_tag_id": sample["tag_name"],
                 "sample_quality": sample["quality"],
@@ -512,9 +523,10 @@ def run_sister_repo_readonly_smoke_checks(
         "observable_leak_audit_status": pre_audit["leak_audit"]["status"],
         "wp8b_handoff_boundary_note": (
             "WorldExportBundle v1 schema validation, leak audit (0 hidden fields), and read-only sister-repo "
-            "smoke checks passed on observable/ artifacts. Per ADR-0065, the WP-8A fixture parity run does "
-            "NOT close WP-8A; full WP-8B handoff closure remains contingent on closing WP-8A over persistent "
-            "WP-5 Delta tables and uploading observable/ and hidden_truth/ to separate R2 buckets."
+            "smoke checks passed on observable/ artifacts. Per ADR-0065 and ADR-0066, the WP-8A fixture parity "
+            "run does NOT close WP-8A and WP-8B stays uncertified until WP-8A closes over persistent WP-5 Delta "
+            "tables, Scenario B dossiers are split by cutoff, adapters align with pinned commits, and observable/ "
+            "and hidden_truth/ are uploaded to separate R2 buckets."
         ),
         "sister_repos": repo_results,
         "all_sister_repo_smoke_checks_passed": all(
@@ -533,6 +545,71 @@ def _verify_committed_evidence_sha256(path: Path) -> tuple[dict[str, Any], str]:
     if recorded != recomputed:
         raise ValueError(f"Evidence SHA-256 mismatch in {path}: {recorded} != {recomputed}")
     return raw, recorded
+
+
+def _evaluate_scenario_a_gate(scenario_a_evidence: Mapping[str, Any]) -> bool:
+    """Return True iff EVERY positive and adverse Scenario A result passes."""
+    wk = scenario_a_evidence["world_kernel"]
+    ot = scenario_a_evidence["ot_and_integration"]
+    lr = scenario_a_evidence["lakehouse_and_reader"]
+    lp = scenario_a_evidence["planning_lp_and_backcast"]
+    ap = scenario_a_evidence["agent_and_policy"]
+    rw = scenario_a_evidence["relate_wasm_explorer"]
+    return (
+        bool(wk.get("replay_bit_identical"))
+        and bool(wk.get("checkpoint_immutable", True))
+        and wk.get("t125_binding_constraint") == "compressor_circulation_cap"
+        and wk.get("t125_30001_feasible") is False
+        and wk.get("h2cont_binding_constraint") == "shared_h2_cap"
+        and ot.get("ot_visible_at_0815_count") == 0
+        and ot.get("ot_visible_at_0816_count") == 1
+        and ot.get("inbox_first") == "APPLIED"
+        and ot.get("inbox_duplicate") == "IDEMPOTENT_DUPLICATE"
+        and ot.get("delta_publish") == "PUBLISHED"
+        and lr.get("reader_0815_status") == "UNRESOLVED"
+        and lr.get("reader_0816_status") == "RESOLVED"
+        and lp.get("t125_status") == "FEASIBLE"
+        and lp.get("probe_30001_status") == "INFEASIBLE"
+        and lp.get("h2cont_status") == "FEASIBLE"
+        and bool(lp.get("po12b_proven"))
+        and bool(ap.get("otel_restricted_redacted", True))
+        and ap.get("agent_forged_auth_status") == "DENIED"
+        and ap.get("supervisor_auth_status") == "AUTHORIZED"
+        and ap.get("execution_status") == "EXECUTED"
+        and ap.get("replay_denied_reason") == "PROPOSAL_ALREADY_EXECUTED"
+        and rw.get("guest_node_count") == 0
+        and rw.get("guest_card_count", 0) == 0
+    )
+
+
+def _evaluate_scenario_b_gate(scenario_b_evidence: Mapping[str, Any]) -> bool:
+    """Return True iff EVERY positive and adverse Scenario B result passes."""
+    m1 = scenario_b_evidence["m1_outcomes"]
+    pre_0925 = scenario_b_evidence["pre_receipt_0925"]
+    d1_1000 = scenario_b_evidence["decision_s2_d1_1000"]
+    r_1315 = scenario_b_evidence["restated_1315"]
+    unauth = scenario_b_evidence["unauthorized_view"]
+    return (
+        abs(float(scenario_b_evidence["tank_tk101h_bbl"]) - 500.0) <= 1e-6
+        and abs(float(scenario_b_evidence["tank_mass_residual_kg"])) <= 1e-9
+        and m1.get("first") == "APPLIED"
+        and m1.get("duplicate") == "IDEMPOTENT_DUPLICATE"
+        and m1.get("conflict") == "CONFLICT_QUARANTINED"
+        and m1.get("delta_publish") == "PUBLISHED"
+        and m1.get("delta_publish_retry") == "IDEMPOTENT_ALREADY_PUBLISHED"
+        and pre_0925.get("status") == "UNRESOLVED"
+        and pre_0925.get("release_status", "UNRESOLVED") == "UNRESOLVED"
+        and d1_1000.get("status", "RESOLVED") == "RESOLVED"
+        and d1_1000.get("publication_id") == "S2-P1"
+        and d1_1000.get("release_id") == "S2-L1"
+        and r_1315.get("status", "RESOLVED") == "RESOLVED"
+        and r_1315.get("publication_id") == "S2-P2"
+        and r_1315.get("release_id") == "S2-L2"
+        and bool(scenario_b_evidence.get("replay_exact_match"))
+        and unauth.get("status") == "UNRESOLVED"
+        and unauth.get("payload") is None
+        and unauth.get("release_status", "UNRESOLVED") == "UNRESOLVED"
+    )
 
 
 def build_r5_slice1_run_evidence(
@@ -554,11 +631,9 @@ def build_r5_slice1_run_evidence(
     adapters = load_upstream_adapter_manifests()
     pins = _adapter_pins_for_bundle(adapters)
 
-    # Run WP-1 PO-12a restated ADR-0062 benchmark live to capture current deterministic digest
     design_basis_doc = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
     po12a = run_eng_v07_mode_benchmark(design_basis_doc)
 
-    # Verify committed live WP-4B and WP-8A evidence integrity
     wp4b, wp4b_sha = _verify_committed_evidence_sha256(WP4B_EVIDENCE_PATH)
     wp8a, wp8a_sha = _verify_committed_evidence_sha256(WP8A_EVIDENCE_PATH)
 
@@ -608,6 +683,8 @@ def build_r5_slice1_run_evidence(
         "wp5_scenario_a": {
             "provenance_class": "SYNTHETIC",
             "execution_mode": scenario_a_evidence["execution_mode"],
+            "qualification_verdict": scenario_a_evidence["qualification_verdict"],
+            "qualification_note": scenario_a_evidence["qualification_note"],
             "scenario_id": scenario_a_evidence["scenario_id"],
             "evidence_sha256": scenario_a_evidence["evidence_sha256"],
             "world_kernel_replay_bit_identical": scenario_a_evidence["world_kernel"]["replay_bit_identical"],
@@ -703,7 +780,8 @@ def build_r5_slice1_run_evidence(
             "description": (
                 "R4 live Cloudflare R2 backup/restore drill (PR #50) ran at table-scoped and branch-scoped "
                 "drill scale on local Mac Docker Compose (ADR-0062). Full Slice 1 volume WAL/binlog/Litestream "
-                "testing and final R4 gate sign-off remain with Hamid Adesokan per ADR-0064."
+                "testing and final R4 gate sign-off remain with Hamid Adesokan per ADR-0064; R5 does not count "
+                "as closed while R4 is unsigned (ADR-0066 Condition 5)."
             ),
         },
         {
@@ -723,9 +801,11 @@ def build_r5_slice1_run_evidence(
             "severity": "OPEN_FOLLOW_UP",
             "description": (
                 "WorldExportBundle v1 passes JSON Schema validation, automated hidden-truth leak audit (0 leaks), "
-                "and read-only sister-repo contract smoke checks (EPM, ICE, EDI, ECE). Full WP-8B handoff closure "
-                "remains contingent on WP-8A closing over persistent WP-5 Delta tables and live R2 upload of "
-                "exports/world_bundle/observable/ and evaluation/hidden/."
+                "and read-only sister-repo contract smoke checks (EPM, ICE, EDI, ECE), but WP-8B stays uncertified "
+                "(ADR-0066 Condition 7): hidden_truth refs are in-process descriptor placeholders, delta_tables holds "
+                "JSON rather than a Delta table, the Scenario B dossier mixes 10:00 and 13:15 cutoffs and must be "
+                "split before handoff, EPM/ICE/ECE smoke checks are shallow and read local HEAD rather than pinned "
+                "commits, and closure awaits WP-8A over persistent WP-5 Delta tables plus separate-bucket R2 upload."
             ),
         },
         {
@@ -733,10 +813,13 @@ def build_r5_slice1_run_evidence(
             "scope": "WP-5 / WP-6",
             "severity": "EXECUTION_ENVELOPE",
             "description": (
-                "Scenario A (evaluations/scenario_a_slice.py) and Scenario B (evaluations/scenario_b_slice.py) "
-                "run as deterministic in-process vertical slices over merged WP-1..WP-5B modules, complemented by "
-                "live local Docker Compose verification of PostgreSQL 17.12, MySQL 8.4.13, Neo4j 5.26.33 vs "
-                "@relate/relate-wasm 1.4.0, Mosquitto, NATS JetStream, OTel Collector, and live Cloudflare R2."
+                "Scenario A (evaluations/scenario_a_slice.py, carrying qualification_verdict=DRAFT) and Scenario B "
+                "(evaluations/scenario_b_slice.py) run as deterministic in-process vertical slices over merged "
+                "WP-1..WP-5B modules, complemented by separately executed live local Docker Compose drills for "
+                "PostgreSQL 17.12, MySQL 8.4.13, Neo4j 5.26.33 vs @relate/relate-wasm 1.4.0, Mosquitto, NATS "
+                "JetStream, OTel Collector, and live Cloudflare R2. Per ADR-0066 Condition 6, Scenario A and B "
+                "have not run end to end through live Compose stores and R2; closing R5 requires either running "
+                "them there or an owner ADR accepting the in-process envelope."
             ),
         },
         {
@@ -749,24 +832,40 @@ def build_r5_slice1_run_evidence(
                 "ontology binding remain held untouched per ADR-0064 Decision 5."
             ),
         },
+        {
+            "id": "DEV-R5-06",
+            "scope": "WP-5 / WP-6 unrun adverse and shift cases",
+            "severity": "UNEXERCISED_PLAN_CASES",
+            "description": (
+                "Per ADR-0066 Condition 3, the in-process Scenario A and B slices do not exercise four PPC-PLAN-001 "
+                "items (WP-5 task 2-3, WP-6 task 2): (1) no test for missing EDI adoption or unavailable downstream "
+                "finance, (2) the 6-hour shift baseline is not run (Scenario A runs a 70-minute shift plus 08:40 "
+                "checkpoint and child-24k fork), (3) Crash Point 2 is exercised only in the separate WP-4B drill "
+                "(evaluations/wp4b_live_chaos_drill.py), and (4) Scenario A duplicate delivery has no crash injection."
+            ),
+        },
     ]
+
+    scenario_a_passed = _evaluate_scenario_a_gate(scenario_a_evidence)
+    scenario_b_passed = _evaluate_scenario_b_gate(scenario_b_evidence)
+    wp8a_exit_str = str(bool(wp8a["wp8a_exit_criterion_met"])).lower()
 
     all_internal_r5_passed = (
         bool(po12a["all_holdout_gates_pass"])
-        and bool(scenario_a_evidence["world_kernel"]["replay_bit_identical"])
-        and scenario_a_evidence["lakehouse_and_reader"]["reader_0815_status"] == "UNRESOLVED"
-        and scenario_a_evidence["lakehouse_and_reader"]["reader_0816_status"] == "RESOLVED"
-        and bool(scenario_a_evidence["planning_lp_and_backcast"]["po12b_proven"])
-        and scenario_a_evidence["agent_and_policy"]["execution_status"] == "EXECUTED"
-        and bool(scenario_b_evidence["replay_exact_match"])
+        and scenario_a_passed
+        and scenario_b_passed
         and wp4b["neo4j_rebuild_and_sem_ot_08_parity"]["relate_wasm_node_parity_status"] == "EXECUTED_MATCH"
+        and bool(wp4b["neo4j_rebuild_and_sem_ot_08_parity"]["parity_exact"])
         and bundle_manifest["leak_audit"]["status"] == "PASSED"
+        and int(bundle_manifest["leak_audit"]["hidden_fields_found_in_observable"]) == 0
     )
 
     run_evidence: dict[str, Any] = {
         "schema_version": "1.0.0",
         "run_id": run_id,
         "case_id": "R5-SLICE1-WP5-WP5B-WP6",
+        "qualification_envelope": QUALIFICATION_ENVELOPE,
+        "r5_gate_closed": False,
         "status": "PASSED_INTERNAL_R5_CHECKS" if all_internal_r5_passed else "FAILED",
         "provenance_class": "DERIVED",
         "fixture_digest": fixture_digest,
@@ -784,13 +883,13 @@ def build_r5_slice1_run_evidence(
         "command": (
             "uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo "
             "--with highspy --with numpy --with pyyaml --with jsonschema "
-            "python3 -m evaluations.wp8b_and_r5_qualification --projects-root .."
+            "python3 -m evaluations.wp8b_and_r5_qualification --projects-root <parent_dir_of_sister_repos>"
         ),
         "decision_timestamp_utc": ts,
         "actual_output": actual_output,
         "logs": {
-            "scenario_a_slice": "PASSED",
-            "scenario_b_slice": "PASSED",
+            "scenario_a_slice": "PASSED" if scenario_a_passed else "FAILED",
+            "scenario_b_slice": "PASSED" if scenario_b_passed else "FAILED",
             "wp1_po12a_adr0062_benchmark": "PASSED" if po12a["all_holdout_gates_pass"] else "FAILED",
             "wp5b_live_neo4j_vs_relate_wasm_parity": wp4b["neo4j_rebuild_and_sem_ot_08_parity"][
                 "relate_wasm_node_parity_status"
@@ -802,13 +901,17 @@ def build_r5_slice1_run_evidence(
                 else "NOT_RUN"
             ),
             "wp4b_r4_live_r2_drill": wp4b["r4_gate_status"],
-            "wp8a_databricks_fixture_parity": f"{wp8a['status']} (wp8a_exit_criterion_met=false)",
+            "wp8a_databricks_fixture_parity": f"{wp8a['status']} (wp8a_exit_criterion_met={wp8a_exit_str})",
         },
         "deviations": deviations,
         "reviewer": {
             "name": reviewer_name,
             "authority_adr": "ADR-0064",
-            "scope": "R5 (WP-5, WP-5B, WP-6) QUALIFIED_PROVISIONAL RunEvidence review; R4 sign-off remains with Hamid Adesokan",
+            "ruling_adr": "ADR-0066",
+            "scope": (
+                "R5 (WP-5, WP-5B, WP-6) QUALIFIED_PROVISIONAL RunEvidence review for the in-process plus "
+                "separate live-drills envelope only; R4 sign-off remains with Hamid Adesokan"
+            ),
             "review_record_path": reviewer_record_path,
         },
         "decision": reviewer_decision,
@@ -839,6 +942,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--reviewer-decision", default="PENDING_CLAUDE_FABLE_5_2_REVIEW")
     parser.add_argument("--reviewer-record-path", default=None)
+    parser.add_argument("--decision-timestamp-utc", default=None)
     args = parser.parse_args(argv)
 
     ppc_git_state = _git_head_state(REPO_ROOT)
@@ -862,6 +966,7 @@ def main(argv: list[str] | None = None) -> int:
         sister_repo_smoke=smoke_report,
         scenario_a_evidence=scn_a,
         scenario_b_evidence=scn_b,
+        decision_timestamp_utc=args.decision_timestamp_utc,
         reviewer_decision=args.reviewer_decision,
         reviewer_record_path=args.reviewer_record_path,
         ppc_git_state=ppc_git_state,
