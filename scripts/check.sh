@@ -57,6 +57,11 @@ echo
 echo "== WP-4A backup op-budget, recovery-gap checker, and SQLite restore drill =="
 python3 -m unittest -q tests/test_wp4a_backup_recovery.py
 
+echo
+echo "== WP-4B real-writer Crash Point 1 & 2 chaos, restore, and BackupManifest drill =="
+uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml --with rdflib --with pyshacl \
+  python3 -m unittest -q tests/test_wp4b_live_chaos_drill.py
+
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   (cd infra && docker compose --profile all config -q) && echo "  ok  infra/docker-compose.yml parses"
 else

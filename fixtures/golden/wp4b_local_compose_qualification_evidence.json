@@ -1,0 +1,116 @@
+{
+  "drill_mode": "LIVE_LOCAL_DOCKER_COMPOSE_QUALIFICATION",
+  "evidence_sha256": "1ea3b3c57f6f83120e5bc6bb6740c74ee32731ff5fc518025a1b14e5337d8f1f",
+  "executed_at_utc": "2026-11-28T16:58:23Z",
+  "hosting_target": "local-mac-docker-compose-adr-0062",
+  "mysql_restore": {
+    "binlog_row_verified": true,
+    "hash_equal": true,
+    "post_restore_sha256": "e4a6d107fbeb96e405ba755454b43fe90d078864fc67ce358e0a3e2aacc72ca0",
+    "pre_restore_sha256": "e4a6d107fbeb96e405ba755454b43fe90d078864fc67ce358e0a3e2aacc72ca0",
+    "restore_seconds": 0.127
+  },
+  "nats_mosquitto_otel": {
+    "mosquitto_pub_ok": true,
+    "nats_health": "ok",
+    "nats_jetstream_active": true,
+    "otel_health": "Server available",
+    "otel_http_ingest_status": 200,
+    "otel_restricted_redacted": true
+  },
+  "neo4j_rebuild_and_sem_ot_08_parity": {
+    "expected_reachable_from_4b": [
+      "CONTRACT-K",
+      "TERM-01",
+      "TK-301"
+    ],
+    "neo4j_reachable_from_4b": [
+      "CONTRACT-K",
+      "TERM-01",
+      "TK-301"
+    ],
+    "parity_exact": true,
+    "rdf_cypher_statement_count": 18,
+    "rdf_shacl_conforms": true,
+    "rebuild_seconds": 0.082
+  },
+  "postgres_restore": {
+    "hash_equal": true,
+    "post_restore_sha256": "2b59188ba0070d585c487144f50b0f0a9a39353b312e62695aaf9fe38746ee94",
+    "pre_restore_sha256": "2b59188ba0070d585c487144f50b0f0a9a39353b312e62695aaf9fe38746ee94",
+    "restore_seconds": 0.129
+  },
+  "provenance_class": "SYNTHETIC",
+  "rto_budget_seconds": 3600.0,
+  "sqlite_outbox_inbox_delta_chaos": {
+    "backup_manifest": {
+      "backup_id": "BKP-WP4B-OFFLINE-001",
+      "branch_id": "scn-a-baseline",
+      "created_at_utc": "2026-11-28T16:58:20Z",
+      "environment": "offline-ci-chaos-drill",
+      "graph_rebuild_boundary": "SCN-A-REL-1",
+      "inbox_positions": {
+        "refinery_sqlite:scn-a-baseline:unit:4B": 2
+      },
+      "object_hashes": {
+        "post_restore_outbox_sha256": "d224fb9841ff7bafbcc401623ac288e8ac003258b661753afc9d351165e402a8",
+        "pre_restore_outbox_sha256": "d224fb9841ff7bafbcc401623ac288e8ac003258b661753afc9d351165e402a8"
+      },
+      "outbox_positions": {
+        "refinery_sqlite:scn-a-baseline:unit:4B": 2
+      },
+      "restore_test": {
+        "elapsed_seconds": 0.000996,
+        "rto_budget_seconds": 3600.0,
+        "status": "PASSED"
+      },
+      "table_manifests": {
+        "wp4b_events": {
+          "row_count": 2,
+          "sha256": "82c77bfe56d109ae31161c229e5ec9c64450628043bb1ac2f7ec14df01c24613"
+        }
+      },
+      "world_checkpoint_id": "CKPT-SCN-A-0840"
+    },
+    "crash_point_1": {
+      "event_ids": [
+        "EVT-WP4B-01",
+        "EVT-WP4B-02"
+      ],
+      "first_status": "APPLIED",
+      "redelivery_status": "IDEMPOTENT_DUPLICATE",
+      "second_event_status": "APPLIED"
+    },
+    "crash_point_2": {
+      "crash_simulated": true,
+      "delta_row_count": 2,
+      "idempotent_retry_status": "IDEMPOTENT_ALREADY_PUBLISHED",
+      "recovered_publish_status": "PUBLISHED"
+    },
+    "drill_mode": "OFFLINE_REAL_WRITER_CHAOS",
+    "evidence_sha256": "a7005e4d3948ebe39eaa251065b6907b86c4ff083a6258a00471316ad079d920",
+    "provenance_class": "SYNTHETIC",
+    "r2_op_budget": {
+      "status": "PASSED",
+      "total_monthly_class_a_ops": 287494,
+      "utilization_pct": 28.75
+    },
+    "recovery_gap": {
+      "negative_gap_kinds": [
+        "RECOVERY_GAP_MISSING_OUTBOX_TAIL",
+        "RECOVERY_GAP_MISSING_OUTBOX_VS_R2"
+      ],
+      "negative_injected_status": "RECOVERY_GAP",
+      "post_restore_status": "CLEAN"
+    },
+    "sqlite_restore": {
+      "elapsed_seconds": 0.000996,
+      "hash_equal": true,
+      "post_restore_sha256": "d224fb9841ff7bafbcc401623ac288e8ac003258b661753afc9d351165e402a8",
+      "pre_restore_sha256": "d224fb9841ff7bafbcc401623ac288e8ac003258b661753afc9d351165e402a8"
+    },
+    "status": "PASSED"
+  },
+  "status": "PASSED",
+  "total_drill_elapsed_seconds": 3.452
+}
