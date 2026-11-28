@@ -1,15 +1,16 @@
 {
   "drill_mode": "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
-  "evidence_sha256": "7f6ec53e232a8bb6867d20df1399c9a9d4cdd54bbea668aaf83834df1f08fd85",
-  "executed_at_utc": "2026-11-28T17:10:11Z",
-  "git_commit": "5007babd8af45227439b22c9f39dbcaab40a7835",
+  "evidence_sha256": "9ecd7ebc74e6612dc77278324c8d374966509ab37d9b8590cb6cd2a84aac6a23",
+  "executed_at_utc": "2026-11-28T18:36:56Z",
+  "git_commit": "e2165b0bda42e84b3ade4d5ddbf84ff4faf25ca4",
+  "git_tracked_dirty": false,
   "hosting_target": "local-mac-docker-compose-adr-0062",
   "mysql_restore": {
     "binlog_format_row": true,
     "hash_equal": true,
     "post_restore_sha256": "e8db96da12be5dde90d537d6e8150cf8cfa12254617cca4a07fbb7a8c120cc35",
     "pre_restore_sha256": "e8db96da12be5dde90d537d6e8150cf8cfa12254617cca4a07fbb7a8c120cc35",
-    "restore_seconds": 0.129,
+    "restore_seconds": 0.133,
     "scope": "table_scoped_wp4b_movements"
   },
   "nats_mosquitto_otel": {
@@ -47,16 +48,26 @@
     "parity_exact": true,
     "rdf_cypher_statement_count": 18,
     "rdf_shacl_conforms": true,
-    "rebuild_seconds": 0.094,
-    "relate_wasm_planner_reachable_from_4b": null,
-    "relate_wasm_vp_reachable_from_4b": null,
+    "rebuild_seconds": 0.104,
+    "relate_wasm_node_parity_status": "EXECUTED_MATCH",
+    "relate_wasm_planner_reachable_from_4b": [
+      "CONTRACT-K",
+      "TERM-01",
+      "TK-301"
+    ],
+    "relate_wasm_vp_reachable_from_4b": [
+      "CONTRACT-EXEC-CONFIDENTIAL",
+      "CONTRACT-K",
+      "TERM-01",
+      "TK-301"
+    ],
     "scope": "branch_scoped_deterministic_projection_rebuild"
   },
   "postgres_restore": {
     "hash_equal": true,
     "post_restore_sha256": "e15c04b1b7bcee705070a44e0f8f699754372d090cbefd395070dcb04efbaa88",
     "pre_restore_sha256": "e15c04b1b7bcee705070a44e0f8f699754372d090cbefd395070dcb04efbaa88",
-    "restore_seconds": 0.105,
+    "restore_seconds": 0.104,
     "scope": "table_scoped_single_transaction"
   },
   "provenance_class": "SYNTHETIC",
@@ -67,7 +78,7 @@
     "backup_manifest": {
       "backup_id": "BKP-WP4B-OFFLINE-001",
       "branch_id": "scn-a-baseline",
-      "created_at_utc": "2026-11-28T17:10:08Z",
+      "created_at_utc": "2026-11-28T18:36:52Z",
       "environment": "offline-ci-real-writer-chaos-drill",
       "graph_rebuild_boundary": "SCN-A-REL-1",
       "inbox_positions": {
@@ -81,7 +92,7 @@
         "refinery_sqlite:scn-a-baseline:unit:4B": 2
       },
       "restore_test": {
-        "elapsed_seconds": 0.000879,
+        "elapsed_seconds": 0.001087,
         "rto_budget_seconds": 3600.0,
         "status": "PASSED"
       },
@@ -110,7 +121,7 @@
       "recovered_publish_status": "PUBLISHED"
     },
     "drill_mode": "OFFLINE_REAL_WRITER_CHAOS",
-    "evidence_sha256": "1755bcd7bd4822d0c15c07b337f8e5a5a39775afce961a54b891bc806d211887",
+    "evidence_sha256": "d05a85a5c9f168eb6e3332e6db056ea8f7a6c246f659272dacc5db9d0f3c5616",
     "provenance_class": "SYNTHETIC",
     "r2_op_budget": {
       "status": "PASSED",
@@ -127,7 +138,7 @@
       "post_restore_status": "CLEAN"
     },
     "sqlite_restore": {
-      "elapsed_seconds": 0.000879,
+      "elapsed_seconds": 0.001087,
       "hash_equal": true,
       "post_restore_sha256": "d224fb9841ff7bafbcc401623ac288e8ac003258b661753afc9d351165e402a8",
       "pre_restore_sha256": "d224fb9841ff7bafbcc401623ac288e8ac003258b661753afc9d351165e402a8"
@@ -135,5 +146,5 @@
     "status": "PASSED"
   },
   "status": "PASSED",
-  "total_drill_elapsed_seconds": 3.591
+  "total_drill_elapsed_seconds": 3.89
 }
