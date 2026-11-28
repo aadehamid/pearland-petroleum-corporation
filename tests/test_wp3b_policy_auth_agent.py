@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from api.auth_and_context import AuthRBACStore
+from api.auth_and_context import AuthRBACStore, SEED_USERS
 from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
 from automation.openrouter_agent import (
     DEFAULT_CHAT_ENDPOINT,
@@ -39,7 +39,7 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
             gate = PolicyGateService(THRESHOLDS, Path(tmp) / "policy.db")
             auth = AuthRBACStore(Path(tmp) / "auth.db", signing_secret="test-signing-secret-32-bytes-long")
             try:
-                self.assertEqual(auth.seed_fixture_accounts("strong-test-pass"), 7)
+                self.assertEqual(auth.seed_fixture_accounts("strong-test-pass"), len(SEED_USERS))
                 # Second seed inserts 0 new rows (accurate rowcount)
                 self.assertEqual(auth.seed_fixture_accounts("strong-test-pass"), 0)
 
@@ -477,7 +477,7 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ppc-wp3b-auth-") as tmp:
             store = AuthRBACStore(Path(tmp) / "auth.db", signing_secret="test-signing-secret-32-bytes-long")
             try:
-                self.assertEqual(store.seed_fixture_accounts("strong-test-pass"), 7)
+                self.assertEqual(store.seed_fixture_accounts("strong-test-pass"), len(SEED_USERS))
                 tok = store.issue_token("planner_1", "strong-test-pass")
                 self.assertIsNotNone(tok)
                 self.assertIsNone(store.issue_token("planner_1", "wrong-pass"))
