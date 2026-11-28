@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Offline Recorded-Response Agent Adapter & Redacted OTel Trace Exporter (WP-3B, N10, ADR-0059).
+"""Offline Recorded-Response Agent Adapter & Redacted OTel Trace Exporter (WP-3B, N10, ADR-0062, ADR-0063).
 
 Runs golden agent evaluations strictly against deterministic recorded fixtures under
-fixtures/golden/agent_recorded_responses/. Live LLM endpoint wiring is intentionally
-deferred pending Hamid Adesokan's endpoint selection per ADR-0059.
+fixtures/golden/agent_recorded_responses/ as the default offline CI path. Live OpenRouter
+wiring (`thinkingmachines/inkling-small` + optional `perplexity/pplx-decider-v1.3:free`
+triage fallback) lives in `automation/openrouter_agent.py`.
 """
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ def _redact_value(val: Any) -> Any:
         low = val.lower()
         if any(
             pat in low
-            for pat in ("bearer ", "token=", "secret=", "password=", "api_key=", "apikey=", "authorization:")
+            for pat in ("bearer ", "token=", "secret=", "password=", "api_key=", "apikey=", "authorization:", "sk-or-")
         ):
             return "[REDACTED]"
     return val
@@ -63,7 +64,7 @@ class RecordedResponseAgentAdapter:
     """Deterministic offline agent runner backed by committed JSON response fixtures (no live LLM calls)."""
 
     mode = "OFFLINE_RECORDED_FIXTURE_ONLY"
-    live_llm_status = "DEFERRED_PENDING_OWNER_CHOICE_ADR_0059"
+    live_llm_status = "CONFIGURED_OPENROUTER_INKLING_SMALL_ADR_0062"
 
     def __init__(self, fixture_path: str | Path):
         self.fixture = json.loads(Path(fixture_path).read_text(encoding="utf-8"))

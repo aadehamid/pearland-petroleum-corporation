@@ -2,6 +2,7 @@
 """ENG-V08b and PO-10 Security, RBAC, Policy Gate, and Offline Recorded-Response Agent Tests (WP-3B)."""
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,18 @@ from pathlib import Path
 
 from api.auth_and_context import AuthRBACStore
 from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
+from automation.openrouter_agent import (
+    DEFAULT_CHAT_ENDPOINT,
+    DEFAULT_DECIDER_MODEL,
+    DEFAULT_DECISIONS_ENDPOINT,
+    DEFAULT_PRIMARY_MODEL,
+    MalformedModelResponseError,
+    MissingCredentialError,
+    ModelTransportError,
+    OpenRouterAgentAdapter,
+    PolicyBoundaryError,
+    load_openrouter_api_key,
+)
 from policy.engine import PolicyGateService, canonical_digest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -494,13 +507,179 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
         self.assertEqual(redacted["nested"]["access_token"], "[REDACTED]")
         self.assertEqual(redacted["nested"]["note"], "[REDACTED]")
 
-        # Offline recorded-response agent runs deterministically with zero live LLM calls (ADR-0059)
+        # Offline recorded-response agent runs deterministically with zero live LLM calls (ADR-0062 CI default)
         agent = RecordedResponseAgentAdapter(RECORDED_FIXTURE)
         self.assertEqual(agent.mode, "OFFLINE_RECORDED_FIXTURE_ONLY")
+        self.assertEqual(agent.live_llm_status, "CONFIGURED_OPENROUTER_INKLING_SMALL_ADR_0062")
         out = agent.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner")
         self.assertEqual(out["model_quantified_cards"][0]["binding_constraint"], "compressor_circulation_cap")
         self.assertEqual(out["otel_span"]["restricted_payload"], "[REDACTED]")
         self.assertEqual(len(canonical_digest(out)), 64)
+
+        # OpenRouter sk-or- keys are stripped even inside plain error text
+        self.assertEqual(
+            redact_otel_attributes({"err": "upstream failed with sk-or-v1-fake999"})["err"],
+            "[REDACTED]",
+        )
+
+    def test_openrouter_adapter_and_perplexity_decider_triage_fallback_and_boundaries(self):
+        # 1. Credential resolution precedence: env OPENROUTER_API_KEY > DECIDER_API_KEY > env_file
+        with tempfile.TemporaryDirectory(prefix="ppc-wp3b-env-") as tmp:
+            env_path = Path(tmp) / "openrouter.env"
+            env_path.write_text('# comment\nDECIDER_API_KEY="sk-or-v1-from-file"\n', encoding="utf-8")
+            self.assertEqual(load_openrouter_api_key(env={}, env_file=env_path), "sk-or-v1-from-file")
+            self.assertEqual(
+                load_openrouter_api_key(env={"OPENROUTER_API_KEY": "sk-or-v1-from-env"}, env_file=env_path),
+                "sk-or-v1-from-env",
+            )
+            with self.assertRaises(MissingCredentialError):
+                load_openrouter_api_key(env={}, env_file=Path(tmp) / "missing.env")
+
+        # 2. Primary investigation calls thinkingmachines/inkling-small and redacts Authorization in OTel span
+        calls: list[tuple[str, dict]] = []
+
+        def fake_post(url, headers, payload, timeout_s):
+            calls.append((url, dict(payload)))
+            if url == DEFAULT_CHAT_ENDPOINT:
+                body = {
+                    "potential_exposure_paths": [
+                        {"badge": "POTENTIAL_EXPOSURE", "source_unit": "4B", "target_tank": "TK-301"}
+                    ],
+                    "model_quantified_cards": [
+                        {"badge": "MODEL_QUANTIFIED", "binding_constraint": "compressor_circulation_cap"}
+                    ],
+                    "recommended_action": {"action_type": "feed_rate_change_inside_envelope"},
+                }
+                return 200, {"choices": [{"message": {"content": f"```json\n{json.dumps(body)}\n```"}}]}
+            if url == DEFAULT_DECISIONS_ENDPOINT:
+                return 200, {
+                    "model": "perplexity/pplx-decider-v1.3-20261112",
+                    "answers": {
+                        "route": {
+                            "type": "choice",
+                            "choice": "hcu_derate",
+                            "probabilities": {"hcu_derate": 0.998, "crude_quality": 0.002},
+                            "confidence": 0.996,
+                        },
+                        "urgent": {"type": "noul", "noul": 0.91},
+                    },
+                }
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        adapter = OpenRouterAgentAdapter(api_key="sk-or-v1-test-key", http_post=fake_post)
+        inv = adapter.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner")
+        self.assertEqual(calls[0][0], DEFAULT_CHAT_ENDPOINT)
+        self.assertEqual(calls[0][1]["model"], DEFAULT_PRIMARY_MODEL)
+        self.assertEqual(inv["model"], "thinkingmachines/inkling-small")
+        self.assertTrue(inv["advisory_only"])
+        self.assertTrue(inv["requires_policy_gate"])
+        self.assertEqual(inv["provenance_class"], "SYNTHETIC")
+        self.assertTrue(inv["otel_span"]["auth_configured"])
+        self.assertNotIn("authorization", inv["otel_span"])
+        self.assertNotIn("sk-or-v1-test-key", json.dumps(inv))
+
+        # 3. Optional Perplexity Decider triage calls POST /api/alpha/decisions with noul/choice/score
+        triage_questions = {
+            "route": {
+                "type": "choice",
+                "instructions": "Route alert to refinery workflow",
+                "criteria": {"hcu_derate": "Hydrocracker compressor derate", "crude_quality": "Assay failure"},
+            },
+            "urgent": {"type": "noul", "instructions": "Does this affect current shift operations?"},
+        }
+        t_ok = adapter.triage_event(state="Unit 4B compressor tripped to 75% circulation", questions=triage_questions)
+        self.assertEqual(calls[1][0], DEFAULT_DECISIONS_ENDPOINT)
+        self.assertEqual(calls[1][1]["model"], DEFAULT_DECIDER_MODEL)
+        self.assertEqual(t_ok["triage_backend"], "perplexity_decider")
+        self.assertEqual(t_ok["decisions"]["route"]["choice"], "hcu_derate")
+        self.assertAlmostEqual(t_ok["decisions"]["urgent"]["noul"], 0.91, places=2)
+        self.assertTrue(t_ok["advisory_only"])
+        self.assertFalse(t_ok["may_bypass_policy_gate"])
+        self.assertFalse(t_ok["may_resolve_identity_conflict"])
+        self.assertNotIn("sk-or-v1-test-key", json.dumps(t_ok))
+
+        # 4. Automatic fallback to thinkingmachines/inkling-small when /api/alpha/decisions returns HTTP 429
+        def rate_limited_post(url, headers, payload, timeout_s):
+            if url == DEFAULT_DECISIONS_ENDPOINT:
+                return 429, {"error": "free tier rate limit exceeded"}
+            return 200, {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"answers": {"route": {"choice": "hcu_derate"}, "urgent": {"noul": 0.9}}}
+                            )
+                        }
+                    }
+                ]
+            }
+
+        fb_adapter = OpenRouterAgentAdapter(api_key="sk-or-v1-test-key", http_post=rate_limited_post)
+        t_fb = fb_adapter.triage_event(state="Unit 4B compressor derate", questions=triage_questions)
+        self.assertEqual(t_fb["triage_backend"], "fallback_primary_model")
+        self.assertEqual(t_fb["model"], DEFAULT_PRIMARY_MODEL)
+        self.assertEqual(t_fb["fallback_reason"], "DECISIONS_HTTP_429")
+        self.assertFalse(t_fb["may_bypass_policy_gate"])
+        self.assertFalse(t_fb["may_resolve_identity_conflict"])
+
+        # 5. Hard ADR-0056 boundary: forbidden deterministic tasks rejected BEFORE any HTTP call
+        forbidden_calls = []
+
+        def fail_if_called(*args, **kwargs):
+            forbidden_calls.append(args)
+            raise AssertionError("HTTP transport MUST NOT be called for forbidden tasks or invalid schemas")
+
+        strict_adapter = OpenRouterAgentAdapter(api_key="sk-or-v1-test-key", http_post=fail_if_called)
+        for bad_task in (
+            "policy_authorization",
+            "quality_hold_release",
+            "identity_conflict_resolution",
+            "hidden_truth_access",
+        ):
+            with self.assertRaises(PolicyBoundaryError):
+                strict_adapter.triage_event(state="x", questions=triage_questions, task_kind=bad_task)
+            with self.assertRaises(PolicyBoundaryError):
+                strict_adapter.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner", task_kind=bad_task)
+
+        # Unsupported question type (e.g. "locate" is not in Decisions API) rejected before HTTP call
+        with self.assertRaises(ValueError):
+            strict_adapter.triage_event(
+                state="x",
+                questions={"span": {"type": "locate", "instructions": "find unit"}},
+            )
+        self.assertEqual(forbidden_calls, [])
+
+        # 6. Fail closed on malformed JSON, badge conflation (MODEL_QUANTIFIED on exposure path), and HTTP 500
+        bad_badge_adapter = OpenRouterAgentAdapter(
+            api_key="sk-or-v1-test-key",
+            http_post=lambda u, h, p, t: (
+                200,
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "potential_exposure_paths": [{"badge": "MODEL_QUANTIFIED"}],
+                                        "model_quantified_cards": [],
+                                        "recommended_action": {},
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                },
+            ),
+        )
+        with self.assertRaises(MalformedModelResponseError):
+            bad_badge_adapter.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner")
+
+        err_adapter = OpenRouterAgentAdapter(
+            api_key="sk-or-v1-test-key",
+            http_post=lambda u, h, p, t: (500, {"error": "server error"}),
+        )
+        with self.assertRaises(ModelTransportError):
+            err_adapter.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner")
 
 
 if __name__ == "__main__":

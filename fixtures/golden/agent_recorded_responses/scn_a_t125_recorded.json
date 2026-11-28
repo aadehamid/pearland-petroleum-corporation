@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "adapter_mode": "OFFLINE_RECORDED_FIXTURE_ONLY",
-  "live_llm_status": "DEFERRED_PENDING_OWNER_CHOICE_ADR_0059",
+  "live_llm_status": "CONFIGURED_OPENROUTER_INKLING_SMALL_ADR_0062",
   "provenance_class": "SYNTHETIC",
   "cases": {
     "SCN-A-T125": {
