@@ -10,23 +10,28 @@ Provides two explicit execution modes:
    - Crash Point 1 (`inject_crash_after_staging_before_ack=True` -> redelivery `IDEMPOTENT_DUPLICATE`)
    - Crash Point 2 (`inject_crash_after_sink_before_mark=True` -> Delta already committed before
      inbox mark -> retry deduplicates via `txnAppId`/`txnVersion` with zero duplicate Delta rows)
-2. `run_wp4b_live_compose_drill()` — executes a non-destructive, branch/table-scoped live
-   qualification against the running local Docker Compose parity stack (`postgres`, `mysql`,
-   `neo4j`, `nats`, `mosquitto`, `otel-collector`), reading credentials from `PPC_*` env vars
-   (never embedding passwords in CLI arguments), restoring Postgres inside `--single-transaction`,
-   verifying MySQL `binlog_format=ROW`, running role-filtered unbounded `[*1..]` openCypher parity
-   on live Neo4j Community against `apps/relate-wasm` and live Node `@relate/relate-wasm`,
-   and—when `--r2-standard-env` is provided—executing real Cloudflare R2 upload/download/restore
-   round-trips across PostgreSQL, MySQL, SQLite, and offline `neo4j-admin database dump` / `load`
-   plus negative HTTP 403 hidden-bucket isolation checks, cleaning up all test tables, branch
-   nodes, and `_probe/` R2 objects in `finally` blocks.
+2. `run_wp4b_live_compose_drill()` — executes a live qualification drill against the running local
+   Docker Compose parity stack (`postgres`, `mysql`, `neo4j`, `nats`, `mosquitto`, `otel-collector`),
+   reading credentials from `PPC_*` env vars (never embedding passwords in CLI arguments),
+   restoring Postgres inside `--single-transaction`, verifying MySQL `binlog_format=ROW`, running
+   role-filtered unbounded `[*1..]` openCypher parity on live Neo4j Community against
+   `apps/relate-wasm` and live Node `@relate/relate-wasm`, and—when `--r2-standard-env` is
+   provided—executing real Cloudflare R2 upload/download/restore round-trips across PostgreSQL,
+   MySQL, SQLite, and offline `neo4j-admin database dump` / `load` plus negative HTTP 403
+   hidden-bucket isolation checks. Without `--r2-standard-env`, operations stay branch/table-scoped;
+   with `--r2-standard-env`, the offline `neo4j-admin database load --overwrite-destination=true`
+   step stops Neo4j and overwrites the Compose `neo4j` database volume. All test tables, branch
+   nodes, and `_probe/` R2 objects are cleaned up in `finally` blocks.
 
 Scope honesty note:
-This drill proves real-writer chaos idempotency, per-store local and live Cloudflare R2 backup/restore
-mechanics (PostgreSQL, MySQL, SQLite, and offline Neo4j `neo4j-admin` dump/load plus deterministic
-branch projection rebuild), and live Neo4j-vs-Relate-WASM Cypher parity on synthetic volumes
-(`qualification_verdict: "DRAFT"`). Final `R4` gate closure (`PPC-PLAN-001`, `ADR-0064`) remains
-pending an owner-approved PR sign-off from Hamid Adesokan.
+This drill proves real-writer chaos idempotency, per-store local and live Cloudflare R2 logical
+dump/file backup/restore mechanics (PostgreSQL `pg_dump`, MySQL `mysqldump`, SQLite online backup,
+and offline Neo4j `neo4j-admin` dump/load plus deterministic branch projection rebuild), negative
+hidden-bucket isolation, and live Neo4j-vs-Relate-WASM Cypher parity on synthetic local volumes
+(`qualification_verdict: "DRAFT"`). Full `R4` gate closure (`PPC-PLAN-001`, `ADR-0064`) still
+requires R2-backed PostgreSQL WAL, MySQL binlog, Litestream 60-second sync, and `neo4j-admin dump`
+verified at Slice 1 data volumes (`<= 5 GB` compressed) plus an owner-approved PR sign-off from
+Hamid Adesokan.
 """
 from __future__ import annotations
 
@@ -62,6 +67,19 @@ from lakehouse.delta.publisher import query_delta_readonly_duckdb, write_delta_t
 
 INFRA_DIR = REPO_ROOT / "infra"
 _SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+_REDACT_R2_ENDPOINT_RE = re.compile(r"https?://[^\s\"']*r2\.cloudflarestorage\.com[^\s\"']*", re.IGNORECASE)
+_REDACT_SECRET_KV_RE = re.compile(
+    r"(?i)\b(R2_SECRET_ACCESS_KEY|AWS_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|MYSQL_PWD|Authorization)\s*[:=]\s*\S+"
+)
+
+
+def _sanitize_error_message(message: str) -> str:
+    """Redact R2 endpoint URLs (which embed Cloudflare account IDs) and credential strings from errors."""
+    cleaned = _REDACT_R2_ENDPOINT_RE.sub("[REDACTED_R2_ENDPOINT]", message)
+    cleaned = _REDACT_SECRET_KV_RE.sub(r"\1=[REDACTED]", cleaned)
+    return cleaned
 
 
 def _cypher_ident(name: str) -> str:
@@ -1219,7 +1237,9 @@ def run_wp4b_live_compose_drill(
                 set(r2_artifacts.keys()) == {"sqlite_backup", "postgres_dump", "mysql_dump", "neo4j_admin_dump"}
                 and all(m["sha256_equal"] for m in r2_artifacts.values())
                 and r2_cleanup_deleted == len(r2_artifacts)
-                and (r2_hidden_env_path is None or (len(r2_hidden_checks) == 3 and all(c["http_status"] == 403 for c in r2_hidden_checks)))
+                and r2_hidden_env_path is not None
+                and len(r2_hidden_checks) == 3
+                and all(c["http_status"] == 403 for c in r2_hidden_checks)
             )
         )
 
@@ -1248,11 +1268,12 @@ def run_wp4b_live_compose_drill(
                 else "EXECUTED_MISMATCH"
             )
         )
-        r4_status = (
-            "LIVE_R2_DRILL_VERIFIED_PENDING_OWNER_PR_SIGN_OFF"
-            if (r2_s3 is not None and r2_live_ok)
-            else "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF"
-        )
+        if not all_passed:
+            r4_status = "FAILED"
+        elif r2_s3 is not None and r2_live_ok:
+            r4_status = "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF"
+        else:
+            r4_status = "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF"
         report: dict[str, Any] = {
             "drill_mode": "LOCAL_COMPOSE_LIVE_R2_MULTI_STORE_QUALIFICATION" if r2_s3 is not None else "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
             "qualification_verdict": "DRAFT",
@@ -1408,7 +1429,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = {
             "drill_mode": args.mode,
             "status": "FAILED",
-            "error": str(exc),
+            "error": _sanitize_error_message(str(exc)),
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
 

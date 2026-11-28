@@ -11,6 +11,8 @@ from infra.backup.wp4b_live_chaos_drill import (
     _compose_credentials_from_env,
     _cypher_ident,
     _parse_mysql_binlog_row,
+    _r2_roundtrip_bytes,
+    _sanitize_error_message,
     run_wp4b_offline_chaos_drill,
 )
 
@@ -21,7 +23,15 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
     def test_wp4b_live_compose_smoke_evidence_integrity_and_zero_secrets(self) -> None:
         ev_path = REPO_ROOT / "fixtures" / "golden" / "wp4b_local_compose_qualification_evidence.json"
         raw_text = ev_path.read_text(encoding="utf-8")
-        for forbidden in ("SECRET_ACCESS_KEY", "ppc_dev_change_me", "ppc_neo4j_change_me", "ppc_logistics_change_me", "sk-or-"):
+        for forbidden in (
+            "SECRET_ACCESS_KEY",
+            "ppc_dev_change_me",
+            "ppc_neo4j_change_me",
+            "ppc_logistics_change_me",
+            "sk-or-",
+            "r2.cloudflarestorage.com",
+            "Authorization",
+        ):
             self.assertNotIn(forbidden, raw_text)
         ev = json.loads(raw_text)
         recorded_sha = ev.pop("evidence_sha256")
@@ -31,7 +41,10 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertEqual(recorded_sha, computed_sha)
         self.assertEqual(ev["status"], "PASSED")
         self.assertEqual(ev["qualification_verdict"], "DRAFT")
-        self.assertEqual(ev["r4_gate_status"], "LIVE_R2_DRILL_VERIFIED_PENDING_OWNER_PR_SIGN_OFF")
+        self.assertEqual(
+            ev["r4_gate_status"],
+            "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF",
+        )
         self.assertRegex(ev["git_commit"], r"^[0-9a-f]{40}$")
         self.assertFalse(ev["git_tracked_dirty"])
         versions = ev["runtime_versions"]
@@ -114,6 +127,55 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertEqual(creds["pg_user"], "custom_pg")
         self.assertEqual(creds["mysql_password"], "custom_mysql_pass")
         self.assertEqual(creds["neo4j_auth"], "neo4j/custom_neo")
+
+        # Error redaction strips Cloudflare R2 account endpoint URLs and credential values
+        raw_err = (
+            'Could not connect to the endpoint URL: '
+            '"https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/bucket/key" '
+            'with R2_SECRET_ACCESS_KEY=supersecret'
+        )
+        redacted = _sanitize_error_message(raw_err)
+        self.assertNotIn("0123456789abcdef", redacted)
+        self.assertNotIn("r2.cloudflarestorage.com", redacted)
+        self.assertNotIn("supersecret", redacted)
+
+        # Fake S3 client tests _r2_roundtrip_bytes happy path, tamper rejection, and sqlite_backup_roundtrip_fn hook
+        class _FakeBody:
+            def __init__(self, data: bytes) -> None:
+                self._data = data
+
+            def read(self) -> bytes:
+                return self._data
+
+        class _FakeS3:
+            def __init__(self, tamper: bool = False) -> None:
+                self.store: dict[str, bytes] = {}
+                self.tamper = tamper
+
+            def put_object(self, *, Bucket: str, Key: str, Body: bytes) -> dict[str, str]:
+                self.store[f"{Bucket}/{Key}"] = Body
+                return {"ETag": '"deadbeef"'}
+
+            def get_object(self, *, Bucket: str, Key: str) -> dict[str, _FakeBody]:
+                data = self.store[f"{Bucket}/{Key}"]
+                return {"Body": _FakeBody(data + b"X" if self.tamper else data)}
+
+        got, meta = _r2_roundtrip_bytes(_FakeS3(), "std-bucket", "_probe/test.bin", b"payload-123")
+        self.assertEqual(got, b"payload-123")
+        self.assertTrue(meta["sha256_equal"])
+        self.assertEqual(meta["etag"], "deadbeef")
+        with self.assertRaises(RuntimeError):
+            _r2_roundtrip_bytes(_FakeS3(tamper=True), "std-bucket", "_probe/test.bin", b"payload-123")
+
+        hook_seen = {"count": 0}
+
+        def _rt_hook(data: bytes) -> bytes:
+            hook_seen["count"] += 1
+            return data
+
+        hook_report = run_wp4b_offline_chaos_drill(sqlite_backup_roundtrip_fn=_rt_hook)
+        self.assertEqual(hook_report["status"], "PASSED")
+        self.assertEqual(hook_seen["count"], 1)
 
 
 if __name__ == "__main__":
