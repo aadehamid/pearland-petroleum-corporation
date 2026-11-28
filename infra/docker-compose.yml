@@ -1,6 +1,8 @@
-# PPC Slice 1 Local Docker Compose Parity Stack (WP-0, ADR-0051, ADR-0055)
-# Mirrors the 12 GB single exe.dev VM layout (and supports 8 GB stores + 4 GB apps
-# two-VM fallback via Docker Compose profiles: `stores` and `apps`).
+# PPC Slice 1 Local Docker Compose Parity Stack (WP-0, ADR-0051, ADR-0055, ADR-0062)
+# Supports local Slice 1 qualification (ADR-0062) and mirrors the 12 GB single
+# exe.dev VM layout (plus the 8 GB stores + 4 GB apps two-VM fallback via
+# Docker Compose profiles: `stores` and `apps`). All published host ports stay
+# on 127.0.0.1 and accept optional PPC_*_PORT overrides (see infra/.env.example).
 #
 # Key ADR-0055 constraints enforced here:
 # - Single PostgreSQL instance (TimescaleDB + pgvector) holds CTRM, historian,

@@ -721,7 +721,7 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
             if probe.returncode == 0:
                 base_env = {k: v for k, v in os.environ.items() if k not in expected_port_vars}
                 default_rendered = subprocess.run(
-                    ["docker", "compose", "--env-file", os.devnull, "--profile", "all", "config"],
+                    ["docker", "compose", "-f", "docker-compose.yml", "--env-file", os.devnull, "--profile", "all", "config"],
                     cwd=INFRA_DIR,
                     env=base_env,
                     capture_output=True,
@@ -729,16 +729,21 @@ class TestWP0SemanticAndInfra(unittest.TestCase):
                     check=True,
                 )
                 default_cfg = yaml.safe_load(default_rendered.stdout)
+                rendered_port_count = 0
+                for svc_name, svc_cfg in default_cfg["services"].items():
+                    for port_entry in svc_cfg.get("ports", []):
+                        rendered_port_count += 1
+                        self.assertEqual(port_entry["host_ip"], "127.0.0.1", f"Non-loopback binding on {svc_name}")
+                        self.assertEqual(int(port_entry["published"]), int(port_entry["target"]))
+                self.assertEqual(rendered_port_count, 10)
                 default_pg = default_cfg["services"]["postgres"]["ports"]
                 self.assertEqual(len(default_pg), 1)
-                self.assertEqual(default_pg[0]["host_ip"], "127.0.0.1")
                 self.assertEqual(str(default_pg[0]["published"]), "5432")
-                self.assertEqual(int(default_pg[0]["target"]), 5432)
 
                 override_env = dict(base_env)
                 override_env["PPC_POSTGRES_PORT"] = "5433"
                 rendered = subprocess.run(
-                    ["docker", "compose", "--env-file", os.devnull, "--profile", "all", "config"],
+                    ["docker", "compose", "-f", "docker-compose.yml", "--env-file", os.devnull, "--profile", "all", "config"],
                     cwd=INFRA_DIR,
                     env=override_env,
                     capture_output=True,
