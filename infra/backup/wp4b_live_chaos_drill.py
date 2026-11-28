@@ -14,8 +14,9 @@ Provides two explicit execution modes:
    qualification against the running local Docker Compose parity stack (`postgres`, `mysql`,
    `neo4j`, `nats`, `mosquitto`, `otel-collector`), reading credentials from `PPC_*` env vars
    (never embedding passwords in CLI arguments), restoring Postgres inside `--single-transaction`,
-   verifying MySQL `binlog_format=ROW` and active binary log growth, running role-filtered
-   unbounded `[*1..]` openCypher parity on live Neo4j Community against `apps/relate-wasm`,
+   verifying MySQL `binlog_format=ROW`, running role-filtered
+   unbounded `[*1..]` openCypher parity on live Neo4j Community against `apps/relate-wasm`
+   (and live Node `@relate/relate-wasm` when `apps/web/node_modules` is present),
    and cleaning up its own test tables/nodes in a `finally` block.
 
 Scope honesty note:
@@ -82,11 +83,15 @@ def _canonical_sha256(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def _git_head_sha() -> str:
+def _git_head_state() -> tuple[str, bool]:
     try:
-        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip()
+        dirty = bool(
+            subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO_ROOT, text=True).strip()
+        )
+        return sha, dirty
     except Exception:
-        return "unknown"
+        return "unknown", True
 
 
 def _http_json(
@@ -508,7 +513,7 @@ def _parse_mysql_binlog_row(raw_output: str) -> bool:
 def run_wp4b_live_compose_drill(
     *,
     compose_dir: str | Path = INFRA_DIR,
-    postgres_port: int = 5433,
+    postgres_port: int = 5432,
     mysql_port: int = 3306,
     neo4j_http_port: int = 7474,
     nats_monitor_port: int = 8222,
@@ -979,11 +984,18 @@ def run_wp4b_live_compose_drill(
             and total_elapsed <= 3600.0
         )
 
+        git_sha, git_dirty = _git_head_state()
+        wasm_parity_status = (
+            "NOT_RUN_NO_NODE_WASM"
+            if (wasm_planner_ids is None or wasm_vp_ids is None)
+            else ("EXECUTED_MATCH" if (wasm_planner_ids == neo_planner_ids and wasm_vp_ids == neo_vp_ids) else "EXECUTED_MISMATCH")
+        )
         report = {
             "drill_mode": "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
             "qualification_verdict": "DRAFT",
             "r4_gate_status": "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF",
-            "git_commit": _git_head_sha(),
+            "git_commit": git_sha,
+            "git_tracked_dirty": git_dirty,
             "provenance_class": "SYNTHETIC",
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "hosting_target": "local-mac-docker-compose-adr-0062",
@@ -1015,6 +1027,7 @@ def run_wp4b_live_compose_drill(
                 "expected_vp_reachable_from_4b": expected_vp_ids,
                 "neo4j_vp_reachable_from_4b": neo_vp_ids,
                 "relate_wasm_vp_reachable_from_4b": wasm_vp_ids,
+                "relate_wasm_node_parity_status": wasm_parity_status,
                 "parity_exact": neo4j_parity_ok,
                 "rebuild_seconds": round(neo4j_rto, 3),
             },
@@ -1082,7 +1095,7 @@ def run_wp4b_live_compose_drill(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run PPC WP-4B chaos/restore qualification drill.")
     parser.add_argument("--mode", choices=("offline", "live-compose"), default="offline")
-    parser.add_argument("--postgres-port", type=int, default=int(os.environ.get("PPC_POSTGRES_PORT", "5433")))
+    parser.add_argument("--postgres-port", type=int, default=int(os.environ.get("PPC_POSTGRES_PORT", "5432")))
     parser.add_argument("--mysql-port", type=int, default=int(os.environ.get("PPC_MYSQL_PORT", "3306")))
     parser.add_argument("--neo4j-http-port", type=int, default=int(os.environ.get("PPC_NEO4J_HTTP_PORT", "7474")))
     parser.add_argument("--nats-monitor-port", type=int, default=int(os.environ.get("PPC_NATS_MONITOR_PORT", "8222")))
