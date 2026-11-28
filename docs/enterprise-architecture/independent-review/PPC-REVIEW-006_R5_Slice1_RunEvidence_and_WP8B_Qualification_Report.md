@@ -37,7 +37,7 @@ Claude Fable 5.2 ran an independent read-only reproduction at commit `ec2f58d` u
 | `wp8a_live_databricks_parity_evidence.json` SHA-256 | `77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a` | Identical | Self-digest verified; `wp8a_exit_criterion_met: false` |
 | `WorldExportBundle` leak audit SHA-256 | `890b471c6b2ebe3f0f1c4780b1f02a7794f27fda18599994614974e5c02c3b04` | Identical | `PASSED`, `0` hidden fields found; negative plain/base64/gzip injections failed audit |
 
-Per Condition 4 of [ADR-0066](../../adr/0066-r5-slice1-provisional-run-evidence-standin-ruling.md), the final `r5_slice1_run_evidence.json` (`e82b1146…333a`) differs from the reviewed draft (`d735098a…5002`) only in the recorded stand-in decision, review record path, timestamps, commit SHA (`04cb6f3`), and the fields added for Conditions 1 through 3. Every scenario, bundle, fixture, and benchmark value stayed identical.
+Per Condition 4 of [ADR-0066](../../adr/0066-r5-slice1-provisional-run-evidence-standin-ruling.md), the final `r5_slice1_run_evidence.json` (`e82b1146…333a`) differs from the reviewed draft (`d735098a…5002`) only in the recorded stand-in decision, review record path, timestamps, commit SHA (`04cb6f3`), the fields added for Conditions 1 through 3, and the two non-blocking cleanup fields (`command` path placeholder and regenerated `wp8b_sister_repo_smoke_sha256`). Every scenario, bundle, fixture, and benchmark value stayed identical.
 
 ## 3. Honesty boundaries verified
 
