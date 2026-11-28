@@ -22,3 +22,7 @@ The owner accepted Round 3 Q17 via "Yes to all." (`docs/adr/answers/2026-11-26-f
 ## Consequences
 
 - `PPC-UX-001`, `PPC-GRAPH-001`, and `PPC-PLAN-001` reflect this two-stage progression and reconcile `ADR-014`, `ADR-0047`, and T111 without contradiction.
+
+## Amendment note (2026-11-28)
+
+- Amended by [ADR-0063](0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md): `fastapi/full-stack-fastapi-template` (FastAPI + React + TypeScript + Vite) with `plotly.js` and `@relate/relate-wasm` replaces the standalone Plotly Dash server as the single live Slice 1 and Slice 1.5 web application, keeping Python notebooks optional for offline engineering diagnostics.
