@@ -26,6 +26,7 @@ from lakehouse.delta.databricks_parity import diff_duckdb_vs_databricks_kpis
 from lakehouse.delta.databricks_sync import (
     FALLBACK_MAX_ROWS,
     INPUT_SOURCE_SCOPE,
+    _build_launcher_metadata,
     _is_uc_volume_quota_error,
     _safe_ident,
     _sanitize_sync_error,
@@ -141,6 +142,7 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         raw_err = (
             "Failed https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/b/k "
             "bare_acct=fedcba9876543210fedcba9876543210 "
+            "bare_secret=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "
             "for user@example.com with dapi1234567890abcdef and Authorization: Bearer eyJabc1234567890.eyJdef1234567890.sig1234567890"
         )
         redacted = _sanitize_sync_error(raw_err)
@@ -157,13 +159,56 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         self.assertEqual(WP8A_ASSET_TAGS["ppc/work_package"], "WP-8A")
         self.assertEqual(WP8A_ASSET_TAGS["ppc/delta_table"], "slice1_kpi_inputs")
 
-        # Dagster entrypoint MUST sanitize escaping runtime errors before they reach Dagster event logs
+        # Observed launcher provenance: plain Python call defaults to cli and NEVER claims Dagster enforcement
+        captured_calls: list[dict] = []
+
+        def _fake_exec(**kwargs):
+            captured_calls.append(kwargs)
+            return {
+                "launcher": _build_launcher_metadata(
+                    launched_by=kwargs["launched_by"],
+                    dagster_run_id=kwargs["dagster_run_id"],
+                    dagster_observed_run_tags=kwargs["dagster_observed_run_tags"],
+                )
+            }
+
+        with mock.patch("lakehouse.delta.databricks_sync._execute_wp8a_live_parity", side_effect=_fake_exec):
+            plain_out = materialize_wp8a_databricks_parity(r2_standard_env_path="/tmp/fake.env")
+            untagged_dagster_out = materialize_wp8a_databricks_parity(
+                r2_standard_env_path="/tmp/fake.env",
+                launched_by="dagster",
+                dagster_run_id="run-untagged-1",
+                dagster_observed_run_tags={},
+            )
+            tagged_dagster_out = materialize_wp8a_databricks_parity(
+                r2_standard_env_path="/tmp/fake.env",
+                launched_by="dagster",
+                dagster_run_id="run-tagged-2",
+                dagster_observed_run_tags={"ppc/delta_table": "slice1_kpi_inputs"},
+            )
+        self.assertEqual(plain_out["launcher"]["launched_by"], "cli")
+        self.assertIsNone(plain_out["launcher"]["dagster_run_id"])
+        self.assertEqual(plain_out["launcher"]["dagster_observed_run_tags"], {})
+        self.assertFalse(plain_out["launcher"]["dagster_concurrency_enforced_in_this_run"])
+
+        self.assertEqual(untagged_dagster_out["launcher"]["launched_by"], "dagster")
+        self.assertEqual(untagged_dagster_out["launcher"]["dagster_run_id"], "run-untagged-1")
+        self.assertEqual(untagged_dagster_out["launcher"]["dagster_observed_run_tags"], {})
+        self.assertFalse(untagged_dagster_out["launcher"]["dagster_concurrency_enforced_in_this_run"])
+
+        self.assertEqual(tagged_dagster_out["launcher"]["launched_by"], "dagster")
+        self.assertEqual(tagged_dagster_out["launcher"]["dagster_run_id"], "run-tagged-2")
+        self.assertEqual(tagged_dagster_out["launcher"]["dagster_observed_run_tags"], WP8A_RUN_TAGS)
+        self.assertTrue(tagged_dagster_out["launcher"]["dagster_concurrency_enforced_in_this_run"])
+
+        # Dagster entrypoint MUST sanitize escaping runtime errors and detach raw __context__
         with mock.patch(
             "lakehouse.delta.databricks_sync._execute_wp8a_live_parity",
             side_effect=RuntimeError(raw_err),
         ):
             with self.assertRaises(RuntimeError) as ctx:
                 materialize_wp8a_databricks_parity(r2_standard_env_path="/tmp/fake.env")
+        self.assertIsNone(ctx.exception.__context__)
         dagster_err = str(ctx.exception)
         self.assertNotIn("0123456789abcdef", dagster_err)
         self.assertNotIn("fedcba9876543210", dagster_err)
@@ -189,9 +234,12 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         self.assertEqual(ev["input_provenance_class"], "SYNTHETIC")
         self.assertEqual(ev["provenance_class"], "DERIVED")
         self.assertFalse(ev["wp8a_exit_criterion_met"])
-        self.assertIn(ev["launcher"]["launched_by"], {"cli", "dagster"})
+        self.assertEqual(ev["launcher"]["launched_by"], "cli")
+        self.assertIsNone(ev["launcher"]["dagster_run_id"])
         self.assertEqual(ev["launcher"]["dagster_job_name"], WP8A_JOB_NAME)
-        self.assertEqual(ev["launcher"]["dagster_run_tags"], WP8A_RUN_TAGS)
+        self.assertEqual(ev["launcher"]["dagster_declared_run_tags"], WP8A_RUN_TAGS)
+        self.assertEqual(ev["launcher"]["dagster_observed_run_tags"], {})
+        self.assertFalse(ev["launcher"]["dagster_concurrency_enforced_in_this_run"])
         self.assertRegex(ev["git_commit"], r"^[0-9a-f]{40}$")
         self.assertFalse(ev["git_tracked_dirty"])
         self.assertEqual(ev["parity"]["status"], "PARITY_PASSED")

@@ -65,7 +65,7 @@ _REDACT_AUTH_RE = re.compile(
     r"(?i)\b(Authorization|Bearer|R2_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|R2_ACCOUNT_ID|"
     r"DATABRICKS_TOKEN|account_id|access_key_id|secret_access_key)\s*[:=]?\s*\S+(?:\s+\S+)?"
 )
-_REDACT_HEX32_RE = re.compile(r"(?<![A-Za-z0-9])[0-9a-fA-F]{32}(?![A-Za-z0-9])")
+_REDACT_HEX_SECRET_RE = re.compile(r"(?<![A-Za-z0-9])[0-9a-fA-F]{32,}(?![A-Za-z0-9])")
 
 
 def _safe_ident(name: str) -> str:
@@ -75,12 +75,12 @@ def _safe_ident(name: str) -> str:
 
 
 def _sanitize_sync_error(message: str) -> str:
-    """Redact tokens, emails, auth headers, bare 32-hex account/key IDs, and R2 endpoints from errors."""
+    """Redact tokens, emails, auth headers, bare 32+-hex secrets/IDs, and R2 endpoints from errors."""
     cleaned = _REDACT_R2_RE.sub("[REDACTED_R2_ENDPOINT]", message)
     cleaned = _REDACT_TOKEN_RE.sub("[REDACTED_TOKEN]", cleaned)
     cleaned = _REDACT_EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
     cleaned = _REDACT_AUTH_RE.sub(r"\1=[REDACTED]", cleaned)
-    cleaned = _REDACT_HEX32_RE.sub("[REDACTED_HEX32]", cleaned)
+    cleaned = _REDACT_HEX_SECRET_RE.sub("[REDACTED_HEX]", cleaned)
     return cleaned
 
 
@@ -418,6 +418,31 @@ def _resolve_databricks_connection(
     }
 
 
+def _build_launcher_metadata(
+    *,
+    launched_by: str,
+    dagster_run_id: str | None = None,
+    dagster_observed_run_tags: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Build honest launcher metadata derived from observed Dagster run context, never assumed."""
+    observed_tags = (
+        {str(k): str(v) for k, v in dagster_observed_run_tags.items()}
+        if (launched_by == "dagster" and dagster_observed_run_tags)
+        else {}
+    )
+    pool_tag_present = bool(observed_tags.get(DELTA_CONCURRENCY_POOL_KEY, "").strip())
+    return {
+        "launched_by": launched_by,
+        "dagster_run_id": dagster_run_id if launched_by == "dagster" else None,
+        "dagster_job_name": WP8A_JOB_NAME,
+        "dagster_declared_run_tags": delta_table_run_tags("slice1_kpi_inputs"),
+        "dagster_observed_run_tags": observed_tags,
+        "dagster_concurrency_pool_key": DELTA_CONCURRENCY_POOL_KEY,
+        "dagster_concurrency_pool_limit": DELTA_CONCURRENCY_POOL_LIMIT,
+        "dagster_concurrency_enforced_in_this_run": launched_by == "dagster" and pool_tag_present,
+    }
+
+
 def _execute_wp8a_live_parity(
     *,
     r2_standard_env_path: str | Path,
@@ -427,6 +452,8 @@ def _execute_wp8a_live_parity(
     warehouse_id: str | None,
     profile: str | None,
     launched_by: str,
+    dagster_run_id: str | None,
+    dagster_observed_run_tags: Mapping[str, str] | None,
 ) -> dict[str, Any]:
     import pyarrow as pa
     import pyarrow.parquet as pq_mod
@@ -551,6 +578,7 @@ def _execute_wp8a_live_parity(
             access_token=dbx["token"],
         ) as conn:
             with conn.cursor() as cur:
+                run_exc: Exception | None = None
                 try:
                     cur.execute(f"SHOW SCHEMAS IN {safe_cat} LIKE '{safe_schema}'")
                     existed_before = bool(cur.fetchall())
@@ -657,11 +685,17 @@ def _execute_wp8a_live_parity(
                     d_cols = [d[0] for d in cur.description]
                     detail = dict(zip(d_cols, cur.fetchone()))
                     table_format = str(detail.get("format", ""))
+                except Exception as exc:
+                    run_exc = exc
                 finally:
                     # Drop ONLY objects created by this run; guard each DROP independently; NEVER use CASCADE
                     if volume_file_uploaded:
                         try:
-                            requests.delete(f"{dbx['host']}/api/2.0/fs/files{vol_file}", headers=hdrs, timeout=30)
+                            del_resp = requests.delete(
+                                f"{dbx['host']}/api/2.0/fs/files{vol_file}", headers=hdrs, timeout=30
+                            )
+                            if del_resp.status_code >= 400 and del_resp.status_code != 404:
+                                dbx_cleanup_errors.append(f"vol_file: HTTP {del_resp.status_code}")
                         except Exception as clean_exc:
                             dbx_cleanup_errors.append(_sanitize_sync_error(f"vol_file: {clean_exc}"))
                     if recomputed_created:
@@ -685,6 +719,13 @@ def _execute_wp8a_live_parity(
                         except Exception as clean_exc:
                             dbx_cleanup_errors.append(_sanitize_sync_error(f"schema: {clean_exc}"))
                     dbx_cleaned = len(dbx_cleanup_errors) == 0
+                if run_exc is not None:
+                    if dbx_cleanup_errors:
+                        raise RuntimeError(
+                            f"{type(run_exc).__name__}: {run_exc}; "
+                            f"databricks_cleanup_errors={'; '.join(dbx_cleanup_errors)}"
+                        )
+                    raise run_exc
     finally:
         r2_deleted = delete_r2_prefix(s3, r2_bucket, r2_prefix + "/")
 
@@ -713,14 +754,11 @@ def _execute_wp8a_live_parity(
         "runtime_versions": {
             "duckdb_version": duckdb.__version__,
         },
-        "launcher": {
-            "launched_by": launched_by,
-            "dagster_job_name": WP8A_JOB_NAME,
-            "dagster_run_tags": delta_table_run_tags("slice1_kpi_inputs"),
-            "dagster_concurrency_pool_key": DELTA_CONCURRENCY_POOL_KEY,
-            "dagster_concurrency_pool_limit": DELTA_CONCURRENCY_POOL_LIMIT,
-            "dagster_concurrency_enforced_in_this_run": launched_by == "dagster",
-        },
+        "launcher": _build_launcher_metadata(
+            launched_by=launched_by,
+            dagster_run_id=dagster_run_id,
+            dagster_observed_run_tags=dagster_observed_run_tags,
+        ),
         "sync_pipeline": {
             "mechanism": ingest_mechanism,
             "fallback_row_cap": FALLBACK_MAX_ROWS,
@@ -770,16 +808,19 @@ def run_wp8a_live_databricks_parity(
     warehouse_id: str | None = None,
     profile: str | None = None,
     launched_by: str = "cli",
+    dagster_run_id: str | None = None,
+    dagster_observed_run_tags: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run live R2 Delta -> DuckDB read-only -> Databricks Free Edition synced-copy KPI parity.
 
-    Sanitizes all escaping runtime exceptions so R2 endpoints, account IDs, tokens, and emails
-    never leak into Dagster event logs or CLI output.
+    Sanitizes all escaping runtime exceptions (with __context__ detached) so R2 endpoints,
+    account IDs, secret keys, tokens, and emails never leak into Dagster event logs or CLI output.
     """
     safe_cat = _safe_ident(catalog)
     safe_schema = _safe_ident(schema)
     if launched_by not in {"cli", "dagster"}:
         raise ValueError(f"Unsupported launched_by value: {launched_by!r}")
+    sanitized_err: str | None = None
     try:
         return _execute_wp8a_live_parity(
             r2_standard_env_path=r2_standard_env_path,
@@ -789,9 +830,13 @@ def run_wp8a_live_databricks_parity(
             warehouse_id=warehouse_id,
             profile=profile,
             launched_by=launched_by,
+            dagster_run_id=dagster_run_id,
+            dagster_observed_run_tags=dagster_observed_run_tags,
         )
     except Exception as exc:
-        raise RuntimeError(_sanitize_sync_error(f"{type(exc).__name__}: {exc}")) from None
+        sanitized_err = _sanitize_sync_error(f"{type(exc).__name__}: {exc}")
+    # Raise outside the except block so raw unsanitized exception is NOT retained on __context__
+    raise RuntimeError(sanitized_err)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
