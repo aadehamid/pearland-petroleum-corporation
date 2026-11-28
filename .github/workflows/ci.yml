@@ -1,11 +1,14 @@
-# All mechanical gates live in scripts/check.sh so CI and the local pre-push hook
-# run the exact same checks.
+# Repository checks run via scripts/check.sh (shared with the local pre-push hook);
+# the parallel quint job runs Apalache bounded model checking via scripts/check_quint.sh (ADR-0064).
 name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+
+env:
+  PPC_QUINT_VERSION: "0.35.0"
 
 jobs:
   checks:
@@ -39,6 +42,6 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Install Quint CLI
-        run: npm install -g @informalsystems/quint@0.35.0
+        run: npm install -g "@informalsystems/quint@${PPC_QUINT_VERSION}"
       - name: Run Quint typecheck and Apalache verification
         run: ./scripts/check_quint.sh

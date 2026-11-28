@@ -67,4 +67,4 @@ The owner (Hamid Adesokan) recorded three verbatim decisions on 2026-11-28:
 
 ## Clarification note (2026-11-28)
 
-- Clarified by [ADR-0064](0064-r4-live-r2-r5-standin-databricks-wp8a-and-quint-ci.md): Claude Fable 5.2 on high effort is additionally authorized to review, critique, or approve the formal Slice 1 `R4`/`R5` `RunEvidence` sign-off package, and `verification/quint/` now runs in GitHub Actions CI.
+- Clarified by [ADR-0064](0064-r4-live-r2-r5-standin-databricks-wp8a-and-quint-ci.md): Claude Fable 5.2's high-effort stand-in scope includes reviewing, critiquing, or approving the `R5` (`WP-5`, `WP-5B`, `WP-6`) `RunEvidence` sign-off package, and `verification/quint/` now runs in GitHub Actions CI.

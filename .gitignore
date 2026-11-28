@@ -17,6 +17,9 @@ venv/
 node_modules/
 apps/web/dist/
 
+# Quint / Apalache solver output
+_apalache-out/
+
 # Secrets and local config
 .env
 .env.*
