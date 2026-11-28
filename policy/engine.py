@@ -65,11 +65,21 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
         p_val = payload.get(field)
         m_val = merged.get(field)
         if p_val is not None:
-            pf = float(p_val)
+            if isinstance(p_val, bool):
+                raise ValueError(f"Non-numeric payload metric {field}={p_val!r}")
+            try:
+                pf = float(p_val)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"Non-numeric payload metric {field}={p_val!r}") from exc
             if not math.isfinite(pf):
                 raise ValueError(f"Non-finite payload metric {field}={p_val!r}")
         if m_val is not None:
-            mf = float(m_val)
+            if isinstance(m_val, bool):
+                raise ValueError(f"Non-numeric metric {field}={m_val!r}")
+            try:
+                mf = float(m_val)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"Non-numeric metric {field}={m_val!r}") from exc
             if not math.isfinite(mf):
                 raise ValueError(f"Non-finite metric {field}={m_val!r}")
         if p_val is not None and m_val is not None:
@@ -78,12 +88,17 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
         elif p_val is not None and m_val is None:
             merged[field] = float(p_val)
 
-    # Reject non-finite auxiliary numeric fields in BOTH payload and metrics
+    # Reject non-finite or non-numeric auxiliary numeric fields in BOTH payload and metrics
     for aux_field in ("feed_bbl_per_day", "baseline_feed_bbl_per_day", "pinned_price_usd_per_bbl"):
         for container_name, container in (("payload", payload), ("metrics", merged)):
             aux_val = container.get(aux_field)
             if aux_val is not None:
-                af = float(aux_val)
+                if isinstance(aux_val, bool):
+                    raise ValueError(f"Non-numeric {container_name} field {aux_field}={aux_val!r}")
+                try:
+                    af = float(aux_val)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError(f"Non-numeric {container_name} field {aux_field}={aux_val!r}") from exc
                 if not math.isfinite(af):
                     raise ValueError(f"Non-finite {container_name} field {aux_field}={aux_val!r}")
 
@@ -130,7 +145,7 @@ def _effective_metrics(payload: Mapping[str, Any], metrics: Mapping[str, Any]) -
 class PolicyGateService:
     """ACID ActionProposal -> ActionAuthorization -> ActionReceipt engine."""
 
-    def __init__(self, thresholds_path: str | Path, db_path: str | Path):
+    def __init__(self, thresholds_path: str | Path, db_path: str | Path, *, check_same_thread: bool = True):
         self.thresholds = yaml.safe_load(Path(thresholds_path).read_text(encoding="utf-8"))
         self.policy_version = str(self.thresholds.get("policy_version", "1.0.0"))
         t1_cfg = self.thresholds["authority_classes"]["REQUIRE_APPROVAL_TIER_1"]
@@ -144,7 +159,7 @@ class PolicyGateService:
                 )
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path), isolation_level=None)
+        self.conn = sqlite3.connect(str(self.db_path), isolation_level=None, check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
@@ -654,6 +669,49 @@ class PolicyGateService:
         except Exception:
             cur.execute("ROLLBACK")
             raise
+
+    def list_proposals(self, branch_id: str | None = None) -> list[dict[str, Any]]:
+        if branch_id is not None:
+            rows = self.conn.execute(
+                "SELECT * FROM action_proposals WHERE branch_id = ? ORDER BY created_at_utc, proposal_id",
+                (branch_id,),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM action_proposals ORDER BY created_at_utc, proposal_id"
+            ).fetchall()
+        result: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            item["proposer_is_agent"] = bool(item["proposer_is_agent"])
+            item["payload"] = json.loads(item.pop("payload_json"))
+            item["metrics"] = json.loads(item.pop("metrics_json"))
+            result.append(item)
+        return result
+
+    def list_authorizations(self, proposal_id: str | None = None) -> list[dict[str, Any]]:
+        if proposal_id is not None:
+            rows = self.conn.execute(
+                "SELECT * FROM action_authorizations WHERE proposal_id = ? ORDER BY authorized_at_utc, auth_id",
+                (proposal_id,),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM action_authorizations ORDER BY authorized_at_utc, auth_id"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_receipts(self, branch_id: str | None = None) -> list[dict[str, Any]]:
+        if branch_id is not None:
+            rows = self.conn.execute(
+                "SELECT * FROM action_receipts WHERE branch_id = ? ORDER BY executed_at_utc, idempotency_key",
+                (branch_id,),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM action_receipts ORDER BY executed_at_utc, idempotency_key"
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def close(self) -> None:
         self.conn.close()
