@@ -1,10 +1,22 @@
 {
-  "elapsed_seconds": 22.758,
-  "evidence_sha256": "48d96413808aa4d6df159cc5368faf435624dc0b2e9126dcdcd4e158c30b2d13",
-  "executed_at_utc": "2026-11-28T20:22:31Z",
+  "elapsed_seconds": 29.489,
+  "evidence_sha256": "b32fdb4aea126418ee389052eb0c538fc98091e327ef5fb94c42651b25c5de45",
+  "executed_at_utc": "2026-11-28T20:39:06Z",
   "execution_mode": "LIVE_R2_DUCKDB_VS_DATABRICKS_FREE_EDITION",
-  "git_commit": "ed2d123712d5f88c4f3d99e25feaf45b417653de",
+  "git_commit": "a5092b52d1ff4690edd197192e1a5a6d3a52f8b3",
   "git_tracked_dirty": false,
+  "input_provenance_class": "SYNTHETIC",
+  "input_source_scope": "SLICE1_OBSERVABLE_SYNTHETIC_FIXTURE_PENDING_PERSISTENT_WP5_DELTA_EXPORT",
+  "launcher": {
+    "dagster_concurrency_enforced_in_this_run": false,
+    "dagster_concurrency_pool_key": "ppc/delta_table",
+    "dagster_concurrency_pool_limit": 1,
+    "dagster_job_name": "wp8a_databricks_kpi_parity_job",
+    "dagster_run_tags": {
+      "ppc/delta_table": "slice1_kpi_inputs"
+    },
+    "launched_by": "cli"
+  },
   "measure_classes_covered": [
     "KPI",
     "MARKET_INDICATOR",
@@ -108,19 +120,23 @@
   },
   "status": "PARITY_PASSED",
   "sync_pipeline": {
-    "dagster_concurrency_pool_key": "ppc/delta_table",
-    "dagster_concurrency_pool_limit": 1,
     "databricks_catalog": "workspace",
     "databricks_cleanup_completed": true,
+    "databricks_cleanup_error_count": 0,
+    "databricks_inputs_table": "slice1_kpi_inputs_2b35864713",
+    "databricks_loaded_row_count": 8,
+    "databricks_recomputed_table": "slice1_kpi_recomputed_2b35864713",
     "databricks_schema": "ppc_wp8a_parity",
     "databricks_table_format": "delta",
     "databricks_warehouse_id": "9aae1298333b43b0",
+    "exported_parquet_row_count": 8,
+    "fallback_row_cap": 1000,
     "mechanism": "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert (uc_volume_quota_fallback)",
     "r2_cleanup_deleted_objects": 2,
-    "r2_probe_prefix": "_probe/wp8a_parity_4b9ee68f0a",
+    "r2_probe_prefix": "_probe/wp8a_parity_2b35864713",
     "r2_standard_bucket": "pearland-petroleum-corp",
-    "staged_parquet_bytes": 3012,
-    "staged_parquet_sha256": "9455893f99e94b1c1079756c9aa9bacb82a6227660d250449f52e6ab15a9c17d"
+    "staged_parquet_bytes": 3015,
+    "staged_parquet_sha256": "8647eeb1ddbe3a836be03ecafc7aa7abd1ffd7ac1c5cfb406b5b39233719b41f"
   },
   "threshold_statuses_covered": [
     "AMBER",
@@ -128,5 +144,7 @@
     "RED",
     "UNRESOLVED"
   ],
-  "work_package": "WP-8A"
+  "work_package": "WP-8A",
+  "wp8a_exit_criterion_met": false,
+  "wp8a_exit_note": "PARITY_PASSED applies strictly to the deterministic Slice 1 observable synthetic fixture. Per ADR-0065, WP-8A exit remains open until a Dagster-launched rerun executes over version-pinned persistent WP-5 Delta tables."
 }
