@@ -28,3 +28,4 @@ The owner accepted Round 3 Q15 via "Yes to all." (`docs/adr/answers/2026-11-26-f
 ## Post-review amendment note (2026-11-26)
 
 - **Extended by [ADR-0056](0056-identity-steward-action-thresholds-and-refinery-a-parameters.md) (owner-delegated stand-in Claude Fable 2):** Splits `PO-12` into `PO-12a` (Refinery A plausibility signed by Hamid Adesokan at `WP-1` exit) and `PO-12b` (measurable Planning LP calibration error at `WP-3A` exit) and pins numerical tolerances (`<= 1e-9` mass/element residual, ODE `rtol` `1e-10`).
+- **Amended by [ADR-0064](0064-r4-live-r2-r5-standin-databricks-wp8a-and-quint-ci.md) (2026-11-28):** Promotes `verification/quint/` (`PO-01`, `PO-03`, `PO-08`, `PO-09`, `PO-10`) from planned CI execution to an active GitHub Actions Quint verification gate (`quint typecheck` and `quint verify` via `scripts/check_quint.sh`).
