@@ -610,7 +610,6 @@ class WorkspaceService:
         max_logical_cutoff_utc: str = DEFAULT_MAX_LOGICAL_CUTOFF_UTC,
     ):
         self._lock = threading.RLock()
-        self._lp_lock = threading.Lock()
         self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(timezone.utc))
         self.max_logical_cutoff_dt = _parse_utc(max_logical_cutoff_utc)
         self.state_dir = Path(state_dir)
@@ -962,9 +961,14 @@ class WorkspaceService:
     def probe_feed_feasibility(
         self,
         *,
+        ctx: Mapping[str, Any],
         branch_id: str,
         requested_feed_bbl_per_day: float,
         scenario_mode: str = "SCN-A-T125",
+        cutoff_utc: str = "2026-06-15T10:30:00Z",
+        requested_role: str | None = None,
+        channel: str = "workspace",
+        purpose: str = "operations",
     ) -> dict[str, Any]:
         if branch_id not in ALLOWED_BRANCHES:
             raise ValueError(f"Unknown branch_id {branch_id!r}")
@@ -972,6 +976,34 @@ class WorkspaceService:
             raise ValueError("requested_feed_bbl_per_day must be a finite non-negative number")
         if scenario_mode not in ("SCN-A-T125", "SCN-A-H2CONT"):
             raise ValueError("scenario_mode must be 'SCN-A-T125' or 'SCN-A-H2CONT'")
+
+        _, cutoff_norm = self._clamp_cutoff(cutoff_utc)
+        reader_role = self.resolve_reader_role(ctx, requested_role)
+        reader_view = self._reader_as_of_derate(
+            branch_id=branch_id,
+            reader_role=reader_role,
+            cutoff_utc=cutoff_norm,
+            channel=channel,
+            purpose=purpose,
+        )
+        if reader_view.get("status") != "RESOLVED":
+            # Enforce OT-DELAY-01 / INFO-001 redaction: never disclose unpublished derate bounds before cutoff
+            return {
+                "status": "UNRESOLVED",
+                "branch_id": branch_id,
+                "cutoff_utc": cutoff_norm,
+                "reader_role": reader_role,
+                "scenario_mode": scenario_mode,
+                "requested_feed_bbl_per_day": requested_feed_bbl_per_day,
+                "feasible": None,
+                "bound_feasible": None,
+                "lp_feasibility_status": None,
+                "max_feed_bbl_per_day": None,
+                "binding_constraint": None,
+                "h2_headroom_t_per_day": None,
+                "badge": "MODEL_QUANTIFIED",
+                "provenance_class": "ESTIMATED",
+            }
 
         bounds = self.snapshot["physics_bounds"][
             "scn_a_h2cont" if scenario_mode == "SCN-A-H2CONT" else "scn_a_t125"
@@ -993,7 +1025,10 @@ class WorkspaceService:
         lp_ok = lp_res["feasibility_status"] == "FEASIBLE"
         bound_ok = requested_feed_bbl_per_day <= cap_bpd + 1e-6
         return {
+            "status": "RESOLVED",
             "branch_id": branch_id,
+            "cutoff_utc": cutoff_norm,
+            "reader_role": reader_role,
             "scenario_mode": scenario_mode,
             "requested_feed_bbl_per_day": requested_feed_bbl_per_day,
             "feasible": bool(lp_ok and bound_ok),

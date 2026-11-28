@@ -42,8 +42,12 @@ class TokenResponse(BaseModel):
 class FeedProbeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     branch_id: str = "scn-a-baseline"
-    requested_feed_bbl_per_day: float = Field(..., ge=0.0)
+    requested_feed_bbl_per_day: float = Field(..., ge=0.0, allow_inf_nan=False)
     scenario_mode: str = "SCN-A-T125"
+    cutoff_utc: str = "2026-06-15T10:30:00Z"
+    role: str | None = None
+    channel: str = "workspace"
+    purpose: str = "operations"
 
 
 class ProposalCreateRequest(BaseModel):
@@ -216,13 +220,20 @@ def create_app(
         body: FeedProbeRequest,
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
-        _ = session
+        _, ctx = session
         try:
             return service.probe_feed_feasibility(
+                ctx=ctx,
                 branch_id=body.branch_id,
                 requested_feed_bbl_per_day=body.requested_feed_bbl_per_day,
                 scenario_mode=body.scenario_mode,
+                cutoff_utc=body.cutoff_utc,
+                requested_role=body.role,
+                channel=body.channel,
+                purpose=body.purpose,
             )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 

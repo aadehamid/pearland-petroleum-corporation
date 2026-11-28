@@ -205,6 +205,38 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(data["infeasible_probe_30001"]["feasibility_status"], "INFEASIBLE")
         self.assertTrue(data["backcast"]["po12b_nonzero_calibration_proven"])
 
+        # Pre-publication feed probe (08:00:00Z) MUST return UNRESOLVED with zero leaked derate bounds
+        pre_probe = self.client.post(
+            "/api/v1/workspace/probe-feed",
+            json={
+                "branch_id": "scn-a-baseline",
+                "requested_feed_bbl_per_day": 30001.0,
+                "scenario_mode": "SCN-A-T125",
+                "cutoff_utc": "2026-06-15T08:00:00Z",
+            },
+            headers=headers,
+        )
+        self.assertEqual(pre_probe.status_code, 200)
+        pre_p = pre_probe.json()
+        self.assertEqual(pre_p["status"], "UNRESOLVED")
+        self.assertIsNone(pre_p["feasible"])
+        self.assertIsNone(pre_p["max_feed_bbl_per_day"])
+        self.assertIsNone(pre_p["binding_constraint"])
+        self.assertIsNone(pre_p["h2_headroom_t_per_day"])
+
+        # Unassigned role on feed probe fails closed with 403
+        bad_role_probe = self.client.post(
+            "/api/v1/workspace/probe-feed",
+            json={
+                "branch_id": "scn-a-baseline",
+                "requested_feed_bbl_per_day": 30000.0,
+                "scenario_mode": "SCN-A-T125",
+                "role": "VP Supply and Operations",
+            },
+            headers=headers,
+        )
+        self.assertEqual(bad_role_probe.status_code, 403)
+
         # Concurrent feed probes across multiple threads must NEVER deadlock inside Pyomo
         def _run_probe(feed_val: float) -> tuple[int, bool]:
             r = self.client.post(
