@@ -48,3 +48,7 @@ The owner (Hamid Adesokan) recorded the following instructions verbatim in [docs
 ## Clarification note (2026-11-28)
 
 - Clarified by [ADR-0062](0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md): the two owner gates reserved in this ADR (`PO-12a` owner sign-off and `WP-3B` live LLM endpoint selection) are now decided directly by Hamid Adesokan.
+
+## Amendment note (2026-11-28)
+
+- Amended by [ADR-0063](0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md): for engineering independent reviews and non-owner stand-in decisions while the owner is not supervising, agents use Claude Fable 5.2 at high effort (`claude -p --model fable --effort high --permission-mode plan`), falling back to Codex GPT 6.2 Astra if unavailable, while true owner decisions remain with Hamid Adesokan.

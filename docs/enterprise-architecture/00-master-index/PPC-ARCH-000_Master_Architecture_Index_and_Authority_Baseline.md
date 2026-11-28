@@ -220,7 +220,7 @@ Source: [PPC-REG-001](../../PPC-REG-001_Architecture_Decision_Register.md) prese
 |---|---|---|---|
 | ADR-007 | OpenMetadata catalog | Deferred to WP-7; lightweight GX and OpenLineage manifests run in Slice 1 | [ADR-0047](../../adr/0047-slice1-active-core-vs-staged-apps.md) |
 | ADR-009 | Standing Jena/Fuseki | Amended: Git Turtle plus `rdflib`/`pyshacl` feeding Neo4j Community; Fuseki optional offline | [ADR-0044](../../adr/0044-turtle-pyshacl-neo4j-serving-path.md) |
-| ADR-014 | Dash decision app | Amended to two-stage UX: FastAPI/Dash in Slice 1; Relate WASM business explorer in Slice 1.5 | [ADR-0047](../../adr/0047-slice1-active-core-vs-staged-apps.md), [ADR-0052](../../adr/0052-two-stage-ux-dash-and-relate-wasm.md) |
+| ADR-014 | Dash decision app | Amended to two-stage UX: FastAPI/Dash in Slice 1; Relate WASM business explorer in Slice 1.5 (amended 2026-11-28 to `fastapi/full-stack-fastapi-template` with `plotly.js` and `@relate/relate-wasm`) | [ADR-0047](../../adr/0047-slice1-active-core-vs-staged-apps.md), [ADR-0052](../../adr/0052-two-stage-ux-dash-and-relate-wasm.md), [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md) |
 | ADR-015 | Dagster and Kafka | Amended for Slice 1: Dagster + NATS JetStream on IT, Sparkplug B on OT; Kafka deferred | [ADR-0046](../../adr/0046-ot-it-integration-split-sparkplug-nats-outbox.md) |
 | ADR-016 | Debezium CDC | Amended for Slice 1: transactional source outboxes on IT; Debezium deferred | [ADR-0046](../../adr/0046-ot-it-integration-split-sparkplug-nats-outbox.md) |
 | ADR-017 | DuckDB/DuckLake | Amended: Delta Lake on Cloudflare R2 replaces DuckLake; DuckDB queries locally (confirming T86) | [ADR-0045](../../adr/0045-delta-lake-on-r2-and-databricks-portability.md) |
@@ -229,7 +229,7 @@ Source: [PPC-REG-001](../../PPC-REG-001_Architecture_Decision_Register.md) prese
 
 ### 7.2 Resolution of `CAN-*` candidate topics
 
-All 13 `CAN-*` candidate topics are now closed by `ADR-0040`–`0056`: nine by `ADR-0040`–`0053` and the remaining four (`CAN-SCENARIO-ISOLATION`, `CAN-TEMPORAL-IDENTITY`, `CAN-QUANTIFIED-IMPACT`, `CAN-AGENT-AUTHORITY`) by `ADR-0054`–`0056` ([PPC-REVIEW-003 §3](../independent-review/PPC-REVIEW-003_System_and_Decision_Register.md#3-complete-adr-transcript-item-and-wp-0-owner-disposition-register)). Only live `WP-3B` LLM endpoint selection and explicit Phase 0 authorization remain with Hamid Adesokan.
+All 13 `CAN-*` candidate topics are now closed by `ADR-0040`–`0056`: nine by `ADR-0040`–`0053` and the remaining four (`CAN-SCENARIO-ISOLATION`, `CAN-TEMPORAL-IDENTITY`, `CAN-QUANTIFIED-IMPACT`, `CAN-AGENT-AUTHORITY`) by `ADR-0054`–`0056` ([PPC-REVIEW-003 §3](../independent-review/PPC-REVIEW-003_System_and_Decision_Register.md#3-complete-adr-transcript-item-and-wp-0-owner-disposition-register)). Only live `WP-3B` LLM endpoint selection and explicit Phase 0 authorization remain with Hamid Adesokan. (Dated note, 2026-11-28: both items were subsequently decided by Hamid Adesokan in [ADR-0059](../../adr/0059-overnight-night-run-delegation-and-standin-authority.md), [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), and [ADR-0063](../../adr/0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md).)
 
 ## 8. Versioned dependency and scenario manifest policy
 

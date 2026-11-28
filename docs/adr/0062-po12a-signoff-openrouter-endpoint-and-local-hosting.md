@@ -64,3 +64,7 @@ Items from the item 5 table that the owner did not address (live Databricks Free
 - [ADR-0059](0059-overnight-night-run-delegation-and-standin-authority.md) is clarified to note that the two owner gates reserved there (`PO-12a` sign-off and `WP-3B` live LLM endpoint selection) are now decided.
 - `WP-3B` adds an OpenRouter live agent adapter targeting `"thinkingmachines/inkling-small"` using the runtime OpenRouter credentials in `~/.config/openrouter/openrouter.env` (never committed or logged), while `RecordedResponseAgentAdapter` remains the deterministic offline default in `scripts/check.sh`.
 - Future work packages not addressed in this round (live Databricks `WP-8A` sync, `WP-7` NOAA hurricane regression, and CI Quint runner) remain open for separate owner confirmation.
+
+## Clarification note (2026-11-28)
+
+- Clarified by [ADR-0063](0063-fullstack-fastapi-template-perplexity-decider-and-claude-fable-reviewer.md): `WP-3B` retains `thinkingmachines/inkling-small` as its primary reasoning and tool-calling model and adds `perplexity/pplx-decider-v1.3:free` as an optional front-end triage and span-extraction helper behind a fallback to `thinkingmachines/inkling-small`, strictly excluded from `ADR-0056` policy authorization and `IDENTITY_STEWARD` conflict resolution.
