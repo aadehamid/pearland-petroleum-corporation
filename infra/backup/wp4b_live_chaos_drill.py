@@ -184,7 +184,10 @@ def _read_inbox_receipts(inbox: Any) -> list[dict[str, Any]]:
     ]
 
 
-def _run_relate_wasm_node_parity(pkg: Mapping[str, Any], cypher_query: str) -> list[str] | None:
+def _run_relate_wasm_node_parity(
+    seed_stmts: Sequence[str],
+    cypher_query: str,
+) -> list[dict[str, str]] | None:
     """When apps/web/node_modules/@relate/relate-wasm is installed locally, run the same Cypher in Node WASM."""
     wasm_path = REPO_ROOT / "apps" / "web" / "node_modules" / "@relate" / "relate-wasm" / "relate_bg.wasm"
     if not wasm_path.is_file() or shutil.which("node") is None:
@@ -203,38 +206,21 @@ try {
   }
   const out = JSON.parse(db.execute(input.query, null));
   if (out.error) throw new Error(out.error);
-  console.log(JSON.stringify(out.rows.map((r) => String(r.id))));
+  console.log(JSON.stringify(out.rows.map((r) => ({ id: String(r.id), badge: String(r.badge) }))));
 } finally {
   db.free();
 }
 """
-    seed_stmts: list[str] = []
-    for n in pkg.get("nodes", []):
-        lbl = _cypher_ident(str(n["label"]))
-        props = {
-            "id": str(n["id"]),
-            "name": str(n["name"]),
-            "badge": str(n["badge"]),
-            "branch_id": str(pkg["branch_id"]),
-        }
-        pairs = ", ".join(f"{k}: {json.dumps(v)}" for k, v in sorted(props.items()))
-        seed_stmts.append(f"CREATE (:{lbl} {{{pairs}}})")
-    for e in pkg.get("edges", []):
-        rel = _cypher_ident(str(e["type"]))
-        seed_stmts.append(
-            f"MATCH (a {{id: {json.dumps(str(e['source']))}}}), (b {{id: {json.dumps(str(e['target']))}}}) "
-            f"CREATE (a)-[:{rel} {{badge: {json.dumps(str(e['badge']))}}}]->(b)"
-        )
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", script],
         cwd=REPO_ROOT / "apps" / "web",
-        input=json.dumps({"wasmPath": str(wasm_path), "seedStatements": seed_stmts, "query": cypher_query}),
+        input=json.dumps({"wasmPath": str(wasm_path), "seedStatements": list(seed_stmts), "query": cypher_query}),
         capture_output=True,
         text=True,
         timeout=30.0,
         check=True,
     )
-    return [str(x) for x in json.loads(proc.stdout.strip())]
+    return [{"id": str(r["id"]), "badge": str(r["badge"])} for r in json.loads(proc.stdout.strip())]
 
 
 def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str, Any]:
@@ -892,8 +878,18 @@ def run_wp4b_live_compose_drill(
 
         neo_planner_ids = [r["id"] for r in neo_p_post]
         neo_vp_ids = [r["id"] for r in neo_v_post]
-        wasm_planner_ids = _run_relate_wasm_node_parity(planner_pkg, wasm_cypher_query)
-        wasm_vp_ids = _run_relate_wasm_node_parity(vp_pkg, wasm_cypher_query)
+        wasm_planner_rows = _run_relate_wasm_node_parity(
+            wasm_mod.build_cypher_seed_statements(planner_pkg), wasm_cypher_query
+        )
+        wasm_vp_rows = _run_relate_wasm_node_parity(
+            wasm_mod.build_cypher_seed_statements(vp_pkg), wasm_cypher_query
+        )
+        wasm_planner_ids = [r["id"] for r in wasm_planner_rows] if wasm_planner_rows is not None else None
+        wasm_vp_ids = [r["id"] for r in wasm_vp_rows] if wasm_vp_rows is not None else None
+        wasm_badges_ok = all(
+            r["badge"] == "POTENTIAL_EXPOSURE"
+            for r in (wasm_planner_rows or []) + (wasm_vp_rows or [])
+        )
 
         neo4j_parity_ok = (
             neo_p_pre == neo_p_post
@@ -904,6 +900,7 @@ def run_wp4b_live_compose_drill(
             and "CONTRACT-EXEC-CONFIDENTIAL" in neo_vp_ids
             and (wasm_planner_ids is None or wasm_planner_ids == neo_planner_ids)
             and (wasm_vp_ids is None or wasm_vp_ids == neo_vp_ids)
+            and wasm_badges_ok
             and all(r["badge"] == "POTENTIAL_EXPOSURE" for r in neo_p_post + neo_v_post)
         )
 
@@ -988,7 +985,11 @@ def run_wp4b_live_compose_drill(
         wasm_parity_status = (
             "NOT_RUN_NO_NODE_WASM"
             if (wasm_planner_ids is None or wasm_vp_ids is None)
-            else ("EXECUTED_MATCH" if (wasm_planner_ids == neo_planner_ids and wasm_vp_ids == neo_vp_ids) else "EXECUTED_MISMATCH")
+            else (
+                "EXECUTED_MATCH"
+                if (wasm_planner_ids == neo_planner_ids and wasm_vp_ids == neo_vp_ids and wasm_badges_ok)
+                else "EXECUTED_MISMATCH"
+            )
         )
         report = {
             "drill_mode": "LOCAL_COMPOSE_MULTI_STORE_SMOKE",

@@ -32,17 +32,28 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertEqual(ev["status"], "PASSED")
         self.assertEqual(ev["qualification_verdict"], "DRAFT")
         self.assertEqual(ev["r4_gate_status"], "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF")
+        self.assertFalse(ev["git_tracked_dirty"])
         self.assertTrue(ev["postgres_restore"]["hash_equal"])
         self.assertTrue(ev["mysql_restore"]["hash_equal"])
         self.assertTrue(ev["mysql_restore"]["binlog_format_row"])
-        self.assertTrue(ev["neo4j_rebuild_and_sem_ot_08_parity"]["parity_exact"])
+        parity = ev["neo4j_rebuild_and_sem_ot_08_parity"]
+        self.assertTrue(parity["parity_exact"])
+        self.assertEqual(parity["relate_wasm_node_parity_status"], "EXECUTED_MATCH")
         self.assertEqual(
-            ev["neo4j_rebuild_and_sem_ot_08_parity"]["neo4j_planner_reachable_from_4b"],
+            parity["neo4j_planner_reachable_from_4b"],
+            ["CONTRACT-K", "TERM-01", "TK-301"],
+        )
+        self.assertEqual(
+            parity["relate_wasm_planner_reachable_from_4b"],
             ["CONTRACT-K", "TERM-01", "TK-301"],
         )
         self.assertIn(
             "CONTRACT-EXEC-CONFIDENTIAL",
-            ev["neo4j_rebuild_and_sem_ot_08_parity"]["neo4j_vp_reachable_from_4b"],
+            parity["neo4j_vp_reachable_from_4b"],
+        )
+        self.assertIn(
+            "CONTRACT-EXEC-CONFIDENTIAL",
+            parity["relate_wasm_vp_reachable_from_4b"],
         )
         self.assertTrue(ev["nats_mosquitto_otel"]["otel_client_redaction_verified"])
         self.assertLessEqual(ev["total_drill_elapsed_seconds"], ev["rto_budget_seconds"])
