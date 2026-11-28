@@ -1,0 +1,227 @@
+{
+  "actual_output": {
+    "quint_ci_verification": {
+      "ci_workflow_job": ".github/workflows/ci.yml#quint",
+      "governing_adr": "ADR-0064",
+      "provenance_class": "DERIVED",
+      "runner_script": "scripts/check_quint.sh",
+      "spec_count": 5,
+      "specs": [
+        "po01_tank_bounds.qnt",
+        "po03_idempotency.qnt",
+        "po08_noninterference.qnt",
+        "po09_branch_isolation.qnt",
+        "po10_policy_authorization.qnt"
+      ]
+    },
+    "wp1_po12a_benchmark": {
+      "all_holdout_gates_pass": true,
+      "max_absolute_residual_t_per_day": 7.275957614183426e-12,
+      "max_relative_residual": 5.473502562819064e-16,
+      "owner_signoff_adr": "ADR-0062",
+      "po12a_fcc_yields_gate_pass": true,
+      "po12a_plant_c3_gain_band_pass": true,
+      "provenance_class": "SYNTHETIC",
+      "unit_and_conservation_gates_pass": true
+    },
+    "wp4b_r4_live_r2_drill_reference": {
+      "evidence_sha256": "b5367c5c27dd7de8f55780b9631f5d61ce90f2650cc39abb92e4ca5e30633ecf",
+      "hidden_bucket_403_checks": 3,
+      "offline_neo4j_dump_load_verified": true,
+      "owner_signoff_required": true,
+      "provenance_class": "SYNTHETIC",
+      "qualification_verdict": "DRAFT",
+      "r2_live_backup_restore_status": "PASSED",
+      "r4_gate_status": "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF",
+      "status": "PASSED"
+    },
+    "wp5_scenario_a": {
+      "agent_forged_auth_status": "DENIED",
+      "evidence_sha256": "a40d4c3d01efcd7426cfd3e1b7843e36bd405d304cca168271ba4b75f84017f4",
+      "execution_mode": "IN_PROCESS_VERTICAL_SLICE",
+      "execution_status": "EXECUTED",
+      "h2cont_binding_constraint": "shared_h2_cap",
+      "ot_visible_at_0815_count": 0,
+      "ot_visible_at_0816_count": 1,
+      "po12b_proven": true,
+      "provenance_class": "SYNTHETIC",
+      "reader_0815_status": "UNRESOLVED",
+      "reader_0816_status": "RESOLVED",
+      "replay_denied_reason": "PROPOSAL_ALREADY_EXECUTED",
+      "scenario_id": "SCN-A-T125",
+      "supervisor_auth_status": "AUTHORIZED",
+      "t125_30001_feasible": false,
+      "t125_binding_constraint": "compressor_circulation_cap",
+      "world_kernel_replay_bit_identical": true
+    },
+    "wp5b_relate_wasm_and_neo4j_parity": {
+      "guest_node_count": 0,
+      "live_neo4j_version": "5.26.33",
+      "live_neo4j_vs_relate_wasm_status": "EXECUTED_MATCH",
+      "live_parity_exact": true,
+      "live_relate_wasm_version": "1.4.0",
+      "provenance_class": "DERIVED",
+      "scenario_a_wasm_package_sha256": "82325f80488170ddf0d05eb976619c6c86e059745e9a5f1631d1c10ed3662505"
+    },
+    "wp6_scenario_b": {
+      "decision_s2_d1_1000_pub_id": "S2-P1",
+      "decision_s2_d1_1000_release_id": "S2-L1",
+      "evidence_sha256": "4e95eee45b8ac62aedbc1efef7e135a94cb3bd26144e959ab37918461b739e45",
+      "m1_outcomes": {
+        "conflict": "CONFLICT_QUARANTINED",
+        "delta_publish": "PUBLISHED",
+        "delta_publish_retry": "IDEMPOTENT_ALREADY_PUBLISHED",
+        "duplicate": "IDEMPOTENT_DUPLICATE",
+        "first": "APPLIED"
+      },
+      "pre_receipt_0925_status": "UNRESOLVED",
+      "provenance_class": "SYNTHETIC",
+      "replay_exact_match": true,
+      "restated_1315_pub_id": "S2-P2",
+      "restated_1315_release_id": "S2-L2",
+      "scenario_id": "SCENARIO-B-S2",
+      "tank_mass_residual_kg": 0.0,
+      "tank_tk101h_bbl": 500.00000000000006,
+      "unauthorized_view_status": "UNRESOLVED"
+    },
+    "wp8a_databricks_fixture_parity_reference": {
+      "drift_count": 0,
+      "evidence_sha256": "77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a",
+      "input_source_scope": "SLICE1_OBSERVABLE_SYNTHETIC_FIXTURE_PENDING_PERSISTENT_WP5_DELTA_EXPORT",
+      "launcher": "cli",
+      "provenance_class": "DERIVED",
+      "status": "PARITY_PASSED",
+      "wp8a_exit_criterion_met": false
+    },
+    "wp8b_world_export_bundle_v1": {
+      "bundle_id": "PPC-BUNDLE-V1-SLICE1-20261128",
+      "hidden_fields_found_in_observable": 0,
+      "leak_audit_sha256": "890b471c6b2ebe3f0f1c4780b1f02a7794f27fda18599994614974e5c02c3b04",
+      "leak_audit_status": "PASSED",
+      "provenance_class": "SYNTHETIC",
+      "qualification_verdict": "QUALIFIED_PROVISIONAL",
+      "sister_repo_smoke_passed": true
+    }
+  },
+  "branch_id": "scn-a-baseline",
+  "case_id": "R5-SLICE1-WP5-WP5B-WP6",
+  "code_config_model_digests": {
+    "cfg0_dexpi_topology_sha256": "4e2e1798c7f7e5f1a9a37b736a62dab6cf4d588c89d66da7ba9ab31059c1180b",
+    "epm_kpi_bindings_sha256": "5df1f2bcdac0a68b39a1e3704c64ce2bf92cc1914ffa8842555de592a759bbad",
+    "git_commit": "4f3a62f37bc16689480cc4563973b8715a36f833",
+    "git_tracked_dirty": false,
+    "policy_thresholds_sha256": "04e60f0da96265248d7aad8cc9de53969bfb659d77d1a00cdb5fb9860dac4f62",
+    "quint_spec_sha256": {
+      "po01_tank_bounds.qnt": "d1e4b0e7fd7e37809a4629932652e4ebe4ab25d0bc327833e63b53ba4dc16dd6",
+      "po03_idempotency.qnt": "2c4fbf03647ebff6ccb679976568c4df06fa6ec6b32c8c75c200e05fd5646a86",
+      "po08_noninterference.qnt": "ed2db84573814a53e55a7405fec969ad9941d84b509e259daa04adf9994eb91e",
+      "po09_branch_isolation.qnt": "42944f19a85082b797327bf34d01d28cd5d610351e933325803df2fcae8094a4",
+      "po10_policy_authorization.qnt": "56727fd7c0ae3f89912ddabe47d3b884533fedb7c0bd597ff31a6473cb65e8e6"
+    },
+    "refinery_a_design_basis_sha256": "9b368f9e160b23a67d315de12299f79f516a389d2933747f4456111ee2e27e54",
+    "refinery_a_ot_tags_sha256": "80579952798a6103d3d74afcd873a24d1fb0e66aae91875a05bd68179c567cb4",
+    "scn_a_t125_oracle_sha256": "0926b7a4853b24c970c25a17992a7badcba1ae67ae2eba61cab56700b4d3d63f",
+    "world_export_bundle_schema_sha256": "4eb3b82af79d1f694c94535f5561d8b1d0e4b22836932aed61a4858a01dc6c57",
+    "wp4b_evidence_sha256": "b5367c5c27dd7de8f55780b9631f5d61ce90f2650cc39abb92e4ca5e30633ecf",
+    "wp8a_evidence_sha256": "77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a",
+    "wp8b_bundle_manifest_sha256": "c78be8a008890a43f13806162beaa24dc6d1317a4d857fdb36b72ea596f4d744",
+    "wp8b_sister_repo_smoke_sha256": "4369a02248a0df1eaf3c5084924c6598399db5ffc6405468430af4c898539069"
+  },
+  "command": "uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with jsonschema python3 -m evaluations.wp8b_and_r5_qualification --projects-root ..",
+  "decision": "PENDING_CLAUDE_FABLE_5_2_REVIEW",
+  "decision_timestamp_utc": "2026-11-28T21:05:11Z",
+  "deviations": [
+    {
+      "description": "R4 live Cloudflare R2 backup/restore drill (PR #50) ran at table-scoped and branch-scoped drill scale on local Mac Docker Compose (ADR-0062). Full Slice 1 volume WAL/binlog/Litestream testing and final R4 gate sign-off remain with Hamid Adesokan per ADR-0064.",
+      "id": "DEV-R5-01",
+      "scope": "WP-4B / R4",
+      "severity": "OPEN_OWNER_GATE"
+    },
+    {
+      "description": "Live Databricks Free Edition KPI parity (PR #52) passed with zero drift on the deterministic Slice 1 observable synthetic fixture under the ADR-0065 volume-quota fallback (54/50 volumes). Per ADR-0065, wp8a_exit_criterion_met is false and this run is NOT cited as WP-8A exit; closing WP-8A requires persistent version-pinned WP-5 Delta tables on R2 and a Dagster-launched rerun.",
+      "id": "DEV-R5-02",
+      "scope": "WP-8A",
+      "severity": "OPEN_FOLLOW_UP"
+    },
+    {
+      "description": "WorldExportBundle v1 passes JSON Schema validation, automated hidden-truth leak audit (0 leaks), and read-only sister-repo contract smoke checks (EPM, ICE, EDI, ECE). Full WP-8B handoff closure remains contingent on WP-8A closing over persistent WP-5 Delta tables and live R2 upload of exports/world_bundle/observable/ and evaluation/hidden/.",
+      "id": "DEV-R5-03",
+      "scope": "WP-8B",
+      "severity": "OPEN_FOLLOW_UP"
+    },
+    {
+      "description": "Scenario A (evaluations/scenario_a_slice.py) and Scenario B (evaluations/scenario_b_slice.py) run as deterministic in-process vertical slices over merged WP-1..WP-5B modules, complemented by live local Docker Compose verification of PostgreSQL 17.12, MySQL 8.4.13, Neo4j 5.26.33 vs @relate/relate-wasm 1.4.0, Mosquitto, NATS JetStream, OTel Collector, and live Cloudflare R2.",
+      "id": "DEV-R5-04",
+      "scope": "WP-5 / WP-6",
+      "severity": "EXECUTION_ENVELOPE"
+    },
+    {
+      "description": "All four upstream adapters (EPM, ICE, EDI, ECE) remain PROVISIONAL_COMMIT_PIN (ADR-0042), capping Slice 1 at QUALIFIED_PROVISIONAL (VERIFY-001 \u00a73). WP-7 and ds-business-process/1.0 ontology binding remain held untouched per ADR-0064 Decision 5.",
+      "id": "DEV-R5-05",
+      "scope": "Upstream adapters & WP-7",
+      "severity": "EXPECTED_PROVISIONAL_CEILING"
+    }
+  ],
+  "environment": {
+    "duckdb_version": "2.0.1",
+    "hosting_target": "local-mac-docker-compose-adr-0062",
+    "live_stack_versions": {
+      "mysql_version": "mysql  Ver 8.4.13 for Linux on aarch64 (MySQL Community Server - GPL)",
+      "neo4j_version": "5.26.33",
+      "node_version": "v22.23.2",
+      "postgres_version": "psql (PostgreSQL) 17.12 (Ubuntu 17.12-1.pgdg22.04+1)",
+      "relate_wasm_version": "1.4.0"
+    },
+    "numpy_version": "2.5.5",
+    "platform": "macOS-27.2.1-arm64-i386-64bit",
+    "python_version": "3.12.13"
+  },
+  "evidence_sha256": "d735098a632d4bf5a122ffe0479e44142888ad3c20086686a4b57e4f39185002",
+  "fixture_digest": "94b13c258d16ad3737339aa3ddef7dcf8ccde381bed36c1fea8f38bf03492b9d",
+  "logs": {
+    "scenario_a_slice": "PASSED",
+    "scenario_b_slice": "PASSED",
+    "wp1_po12a_adr0062_benchmark": "PASSED",
+    "wp4b_r4_live_r2_drill": "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF",
+    "wp5b_live_neo4j_vs_relate_wasm_parity": "EXECUTED_MATCH",
+    "wp8a_databricks_fixture_parity": "PARITY_PASSED (wp8a_exit_criterion_met=false)",
+    "wp8b_bundle_schema_and_leak_audit": "PASSED",
+    "wp8b_sister_repo_readonly_smoke": "PASSED"
+  },
+  "provenance_class": "DERIVED",
+  "reviewer": {
+    "authority_adr": "ADR-0064",
+    "name": "Claude Fable 5.2 (owner stand-in per ADR-0064; high effort)",
+    "review_record_path": null,
+    "scope": "R5 (WP-5, WP-5B, WP-6) QUALIFIED_PROVISIONAL RunEvidence review; R4 sign-off remains with Hamid Adesokan"
+  },
+  "run_id": "RUN-R5-SLICE1-20261128-001",
+  "schema_version": "1.0.0",
+  "status": "PASSED_INTERNAL_R5_CHECKS",
+  "upstream_release_pins": [
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+      "upstream_repo": "aadehamid/enterprise-performance-model"
+    },
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+      "upstream_repo": "aadehamid/industrial-context-engineering"
+    },
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+      "upstream_repo": "aadehamid/engineering-drawing-intelligence"
+    },
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+      "upstream_repo": "aadehamid/enterprise-context-engineering"
+    }
+  ]
+}

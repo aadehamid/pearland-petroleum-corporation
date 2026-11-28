@@ -1,0 +1,211 @@
+{
+  "all_sister_repo_smoke_checks_passed": true,
+  "bundle_id": "PPC-BUNDLE-V1-SLICE1-20261128",
+  "bundle_leak_audit_sha256": "890b471c6b2ebe3f0f1c4780b1f02a7794f27fda18599994614974e5c02c3b04",
+  "bundle_qualification_verdict": "QUALIFIED_PROVISIONAL",
+  "evidence_sha256": "4369a02248a0df1eaf3c5084924c6598399db5ffc6405468430af4c898539069",
+  "executed_at_utc": "2026-11-28T21:05:11Z",
+  "execution_mode": "LOCAL_READONLY_SISTER_REPO_CONTRACT_SMOKE",
+  "observable_leak_audit_status": "PASSED",
+  "ppc_git_commit": "4f3a62f37bc16689480cc4563973b8715a36f833",
+  "ppc_git_tracked_dirty": false,
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "sister_repos": {
+    "ECE": {
+      "adapter_aligned_main_commit": "9754af9a75412d0a544bc7a70a6e81b2b71e4d01",
+      "consumed_artifacts": [
+        {
+          "exists": true,
+          "name": "EPM-ECE-PPC Operating Model",
+          "sha256": "4d96a358a7bb440f885073978a53070256065c3fde32736e3d102d795aa4ad0d",
+          "size_bytes": 5144,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/architecture/epm-ece-ppc-operating-model.md"
+        },
+        {
+          "exists": true,
+          "name": "ECE Solution Architecture",
+          "sha256": "e0332e0fdbcadcf5bc19cfc75a1bb4fd39bcb84ee4fb567624665b55aa66d882",
+          "size_bytes": 14650,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/architecture/solution-architecture.md"
+        },
+        {
+          "exists": true,
+          "name": "ECE Ontology Reuse Baseline",
+          "sha256": "80b332a6412282917d8831827f01fac2b52aeb95c8f089fb21b2026b6aa340af",
+          "size_bytes": 12215,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/architecture/ontology-reuse-baseline.md"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "observed_head_matches_aligned_main": true,
+      "observed_local_head_commit": "9754af9a75412d0a544bc7a70a6e81b2b71e4d01",
+      "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+      "readonly_mode": true,
+      "smoke_check": {
+        "check": "ece_temporal_cutoff_replay_and_role_scoping",
+        "scenario_a_dossier_id": "DOSSIER-SCN-A-T125-PLANNER",
+        "scenario_b_dossier_id": "DOSSIER-SCN-B-S2-PLANNER",
+        "scenario_b_replay_exact_match": true,
+        "status": "PASSED",
+        "unauthorized_view_opaque_unresolved": true
+      },
+      "upstream_repo_slug": "aadehamid/enterprise-context-engineering"
+    },
+    "EDI": {
+      "adapter_aligned_main_commit": "0757da0695ff953f97b702fde0f0b6dd2a76e558",
+      "consumed_artifacts": [
+        {
+          "exists": true,
+          "name": "EDI Canonical Engineering World Schema",
+          "sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498",
+          "size_bytes": 4134,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "schemas/canonical-world.schema.json"
+        },
+        {
+          "exists": true,
+          "name": "EDI Data Contracts",
+          "sha256": "4da3e0653050487eca93ce64e9443b6d45882f387d05b2424eef3ef2c06542a8",
+          "size_bytes": 11057,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/LIONG-005-data-contracts.md"
+        },
+        {
+          "exists": true,
+          "name": "EDI Transactional Outbox Contract",
+          "sha256": "8e2ad7de0f61583d48f6ef73d74c293b381c2a04fbfc55ad8b7db89c1fdcf613",
+          "size_bytes": 1360,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "schemas/outbox.sql"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "observed_head_matches_aligned_main": true,
+      "observed_local_head_commit": "0757da0695ff953f97b702fde0f0b6dd2a76e558",
+      "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+      "readonly_mode": true,
+      "smoke_check": {
+        "check": "edi_canonical_world_jsonschema_validation",
+        "edi_schema_sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498",
+        "projected_flow_edge_count": 6,
+        "projected_node_count": 40,
+        "schema_valid": true,
+        "status": "PASSED"
+      },
+      "upstream_repo_slug": "aadehamid/engineering-drawing-intelligence"
+    },
+    "EPM": {
+      "adapter_aligned_main_commit": "87d21ce69e38eedaf8f6cf324361ef8f11f67be9",
+      "consumed_artifacts": [
+        {
+          "exists": true,
+          "name": "EPM Master Foundation Index",
+          "sha256": "c4fbdea3d1c569da8a31504a45bafe5040bc774c61a1c684ca2ceaa770213755",
+          "size_bytes": 531,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "EPM_Foundation_v2_Markdown_HTML/EPM-FOUND-000.md"
+        },
+        {
+          "exists": true,
+          "name": "Downstream Business Process Map and Data Product Portfolio",
+          "sha256": "305baebbbbb25ec31ecdcc3bbbaf6b45e678dfe9330ee27cfe0c9382a70af8b2",
+          "size_bytes": 15058,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "business_architecture/business_process/data_product_portfolio.json"
+        },
+        {
+          "exists": true,
+          "name": "KPI Ontology Class Hierarchy",
+          "sha256": "69cf98d92283ab00d6ccc45ca1b2ef9b72ce9170b927e9a51ac4ab1cb2b729b2",
+          "size_bytes": 12072,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "ontology/kpi_ontology_class_hierarchy.md"
+        },
+        {
+          "exists": true,
+          "name": "Generalized DS_Business_Process Ontology",
+          "sha256": "12eeb6997dbd4de4c973cc52d268639305f6f5243386b7c0a1b666e127ecbc25",
+          "size_bytes": 2409,
+          "status": "PENDING_UPSTREAM_RELEASE",
+          "upstream_path": "ontology/PROPOSED-release-packaging.md"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "observed_head_matches_aligned_main": true,
+      "observed_local_head_commit": "87d21ce69e38eedaf8f6cf324361ef8f11f67be9",
+      "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+      "readonly_mode": true,
+      "smoke_check": {
+        "check": "epm_portfolio_and_kpi_class_hierarchy_alignment",
+        "epm_portfolio_segments": 3,
+        "measure_classes_present": [
+          "KPI",
+          "MARKET_INDICATOR",
+          "OPERATIONAL_METRIC"
+        ],
+        "observable_kpi_fixture_rows": 8,
+        "ppc_bound_data_products": 7,
+        "ppc_bound_kpis": 15,
+        "status": "PASSED"
+      },
+      "upstream_repo_slug": "aadehamid/enterprise-performance-model"
+    },
+    "ICE": {
+      "adapter_aligned_main_commit": "d54181e829dddda613498d201f3ac9f1fe51b286",
+      "consumed_artifacts": [
+        {
+          "exists": true,
+          "name": "ICE Domain Model and L0 Contract",
+          "sha256": "06fcf9b336c8e89d9acb39349c7fb453b204ff79e9a49c33e1b2eedcbed43985",
+          "size_bytes": 5729,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/LSC-002_Domain_Model.md"
+        },
+        {
+          "exists": true,
+          "name": "ICE Datagen Boundary Package",
+          "sha256": "edfc5bd66b993ebefe21b2218f293b7a0227122c385afd9eb88b851b6f6b3062",
+          "size_bytes": 217,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "src/scada_harmonizer/datagen/__init__.py"
+        },
+        {
+          "exists": true,
+          "name": "ICE Site Mapping Templates",
+          "sha256": "65bebc0d1b99a3549af836a4556c939be9cd42ab97f95127b5e9b94fa50c011f",
+          "size_bytes": 1032,
+          "status": "PENDING_UPSTREAM_RELEASE",
+          "upstream_path": "config/mappings/README.md"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "observed_head_matches_aligned_main": true,
+      "observed_local_head_commit": "d54181e829dddda613498d201f3ac9f1fe51b286",
+      "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+      "readonly_mode": true,
+      "smoke_check": {
+        "cadence_seconds": {
+          "machine": 1,
+          "process": 180
+        },
+        "check": "ice_l0_tag_schedule_and_observation_shape",
+        "ice_l0_contract_present": true,
+        "observable_tag_count": 22,
+        "sample_quality": "Good",
+        "sample_tag_id": "REFA.HCU.K201.SI_4110.PV",
+        "status": "PASSED"
+      },
+      "upstream_repo_slug": "aadehamid/industrial-context-engineering"
+    }
+  },
+  "work_package": "WP-8B",
+  "wp8b_handoff_boundary_note": "WorldExportBundle v1 schema validation, leak audit (0 hidden fields), and read-only sister-repo smoke checks passed on observable/ artifacts. Per ADR-0065, the WP-8A fixture parity run does NOT close WP-8A; full WP-8B handoff closure remains contingent on closing WP-8A over persistent WP-5 Delta tables and uploading observable/ and hidden_truth/ to separate R2 buckets."
+}
