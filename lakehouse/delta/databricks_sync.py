@@ -482,6 +482,7 @@ def run_wp8a_live_databricks_parity(
                 duck_rows = _rows_from_cursor(
                     con.execute(build_kpi_recompute_sql(f"delta_scan('{r2_table_uri}')"))
                 )
+                # Export pinned R2 Delta snapshot to Parquet and read back via PyArrow for verified ingest
                 con.execute(
                     f"COPY (SELECT * FROM delta_scan('{r2_table_uri}')) TO '{pq_path}' (FORMAT PARQUET)"
                 )
@@ -490,11 +491,17 @@ def run_wp8a_live_databricks_parity(
 
             pq_bytes = pq_path.read_bytes()
             pq_sha256 = hashlib.sha256(pq_bytes).hexdigest()
+            import pyarrow.parquet as pq_mod
 
-        # 3. Sync Parquet into isolated Databricks Free Edition UC Volume, materialize managed Delta,
-        #    and recompute KPIs on Serverless SQL Warehouse using the identical SQL query
+            exported_records = pq_mod.read_table(pq_path).to_pylist()
+
+        # 3. Sync exported R2 Delta snapshot into isolated Databricks Free Edition workspace-managed Delta
+        #    (prefers UC Volume Files API + read_files; falls back to parameterized USING DELTA load when
+        #    Free Edition hits its 50-Volume metastore quota) and recompute KPIs on Serverless SQL Warehouse
         server_hostname = dbx["host"].removeprefix("https://").removeprefix("http://")
         hdrs = {"Authorization": f"Bearer {dbx['token']}"}
+        ingest_mechanism = "duckdb_r2_delta_parquet -> databricks_files_api_uc_volume -> ctas_using_delta_read_files"
+        volume_created = False
         with dbsql.connect(
             server_hostname=server_hostname,
             http_path=dbx["http_path"],
@@ -503,20 +510,74 @@ def run_wp8a_live_databricks_parity(
             with conn.cursor() as cur:
                 try:
                     cur.execute(f"CREATE SCHEMA IF NOT EXISTS {safe_cat}.{safe_schema}")
-                    cur.execute(f"CREATE VOLUME IF NOT EXISTS {safe_cat}.{safe_schema}.staging")
+                    try:
+                        cur.execute(f"CREATE VOLUME IF NOT EXISTS {safe_cat}.{safe_schema}.staging")
+                        volume_created = True
+                    except Exception as vol_exc:
+                        if "QUOTA_EXCEEDED" not in str(vol_exc) and "UC_RESOURCE_QUOTA_EXCEEDED" not in str(vol_exc):
+                            raise
+                        volume_created = False
 
-                    up = requests.put(
-                        f"{dbx['host']}/api/2.0/fs/files{vol_file}?overwrite=true",
-                        headers=hdrs,
-                        data=pq_bytes,
-                        timeout=60,
-                    )
-                    up.raise_for_status()
+                    if volume_created:
+                        up = requests.put(
+                            f"{dbx['host']}/api/2.0/fs/files{vol_file}?overwrite=true",
+                            headers=hdrs,
+                            data=pq_bytes,
+                            timeout=60,
+                        )
+                        up.raise_for_status()
+                        cur.execute(
+                            f"CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_inputs USING DELTA "
+                            f"AS SELECT * FROM read_files('{vol_file}', format => 'parquet')"
+                        )
+                    else:
+                        ingest_mechanism = (
+                            "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert "
+                            "(uc_volume_quota_fallback)"
+                        )
+                        cur.execute(
+                            f"""
+                            CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_inputs (
+                                release_id STRING,
+                                branch_id STRING,
+                                kpi_name STRING,
+                                measure_class STRING,
+                                effective_at_utc STRING,
+                                unit STRING,
+                                calc_mode STRING,
+                                numerator_val DOUBLE,
+                                denominator_val DOUBLE,
+                                threshold_direction STRING,
+                                green_limit DOUBLE,
+                                amber_limit DOUBLE,
+                                provenance_class STRING
+                            ) USING DELTA
+                            """
+                        )
+                        insert_sql = (
+                            f"INSERT INTO {safe_cat}.{safe_schema}.slice1_kpi_inputs VALUES "
+                            "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                        )
+                        param_rows = [
+                            (
+                                r["release_id"],
+                                r["branch_id"],
+                                r["kpi_name"],
+                                r["measure_class"],
+                                r["effective_at_utc"],
+                                r["unit"],
+                                r["calc_mode"],
+                                r["numerator_val"],
+                                r["denominator_val"],
+                                r["threshold_direction"],
+                                r["green_limit"],
+                                r["amber_limit"],
+                                r["provenance_class"],
+                            )
+                            for r in exported_records
+                        ]
+                        cur.executemany(insert_sql, param_rows)
 
-                    cur.execute(
-                        f"CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_inputs USING DELTA "
-                        f"AS SELECT * FROM read_files('{vol_file}', format => 'parquet')"
-                    )
                     cur.execute(
                         f"CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_recomputed USING DELTA "
                         f"AS {build_kpi_recompute_sql(f'{safe_cat}.{safe_schema}.slice1_kpi_inputs')}"
@@ -534,13 +595,15 @@ def run_wp8a_live_databricks_parity(
                     detail = dict(zip(d_cols, cur.fetchone()))
                     table_format = str(detail.get("format", ""))
                 finally:
-                    try:
-                        requests.delete(f"{dbx['host']}/api/2.0/fs/files{vol_file}", headers=hdrs, timeout=30)
-                    except Exception:
-                        pass
+                    if volume_created:
+                        try:
+                            requests.delete(f"{dbx['host']}/api/2.0/fs/files{vol_file}", headers=hdrs, timeout=30)
+                        except Exception:
+                            pass
                     cur.execute(f"DROP TABLE IF EXISTS {safe_cat}.{safe_schema}.slice1_kpi_recomputed")
                     cur.execute(f"DROP TABLE IF EXISTS {safe_cat}.{safe_schema}.slice1_kpi_inputs")
-                    cur.execute(f"DROP VOLUME IF EXISTS {safe_cat}.{safe_schema}.staging")
+                    if volume_created:
+                        cur.execute(f"DROP VOLUME IF EXISTS {safe_cat}.{safe_schema}.staging")
                     cur.execute(f"DROP SCHEMA IF EXISTS {safe_cat}.{safe_schema}")
                     dbx_cleaned = True
     finally:
@@ -565,7 +628,7 @@ def run_wp8a_live_databricks_parity(
             "duckdb_version": duckdb.__version__,
         },
         "sync_pipeline": {
-            "mechanism": "r2_delta_rs_etag -> duckdb_readonly_delta_scan -> parquet_uc_volume_files_api -> databricks_managed_delta_recompute",
+            "mechanism": ingest_mechanism,
             "dagster_concurrency_pool_key": DELTA_CONCURRENCY_POOL_KEY,
             "dagster_concurrency_pool_limit": DELTA_CONCURRENCY_POOL_LIMIT,
             "r2_standard_bucket": r2_bucket,
