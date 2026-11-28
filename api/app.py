@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""PPC Full-Stack FastAPI Backend (WP-3B, WP-5B, ADR-0052, ADR-0056, ADR-0062, ADR-0063).
+
+Follows `fastapi/full-stack-fastapi-template` API conventions (`/api/v1/login/access-token`,
+`/api/v1/users/me`, `/api/v1/utils/health-check`) and mounts PPC's authoritative workspace,
+server-filtered Relate WASM graph package, ACID policy gate, saved investigation lifecycle,
+and optional advisory triage endpoints.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import tempfile
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from api.workspace_service import REPO_ROOT, WorkspaceService
+from automation.openrouter_agent import (
+    MalformedModelResponseError,
+    MissingCredentialError,
+    ModelTransportError,
+    PolicyBoundaryError,
+)
+
+_BEARER = HTTPBearer(auto_error=False)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class FeedProbeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    branch_id: str = "scn-a-baseline"
+    requested_feed_bbl_per_day: float = Field(..., ge=0.0)
+    scenario_mode: str = "SCN-A-T125"
+
+
+class ProposalCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proposal_id: str = Field(..., min_length=1, max_length=128)
+    branch_id: str = Field(..., min_length=1, max_length=64)
+    action_type: str = Field(..., min_length=1, max_length=128)
+    payload: dict[str, Any]
+    metrics: dict[str, Any]
+    expected_source_revision: str = Field(default="rev-1", min_length=1, max_length=64)
+    now_utc: str | None = None
+
+
+class ProposalAuthorizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    auth_id: str = Field(..., min_length=1, max_length=128)
+    branch_id: str = Field(..., min_length=1, max_length=64)
+    payload_digest: str = Field(..., min_length=16, max_length=128)
+    now_utc: str | None = None
+
+
+class ProposalExecuteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    idempotency_key: str = Field(..., min_length=1, max_length=128)
+    auth_id: str | None = None
+    branch_id: str = Field(..., min_length=1, max_length=64)
+    payload: dict[str, Any]
+    current_source_revision: str | None = None
+    now_utc: str | None = None
+
+
+class InvestigationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    investigation_id: str = Field(..., min_length=1, max_length=128)
+    request_id: str = Field(..., min_length=1, max_length=128)
+    branch_id: str = "scn-a-baseline"
+    cutoff_utc: str = "2026-06-15T10:30:00Z"
+    subject_scope: str = "SITE-REF-A/HCU-4B"
+    channel: str = "workspace"
+    purpose: str = "operations"
+    role: str | None = None
+
+
+class InvestigationTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_status: str = Field(..., min_length=1, max_length=64)
+
+
+class TriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_kind: str = "triage"
+    state: str = Field(..., min_length=1, max_length=4000)
+    questions: list[dict[str, Any]] = Field(..., min_length=1, max_length=10)
+
+
+def _parse_optional_utc(ts: str | None) -> datetime | None:
+    if ts is None:
+        return None
+    try:
+        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid UTC timestamp: {ts!r}") from exc
+    if dt.tzinfo is None:
+        raise HTTPException(status_code=422, detail=f"Timestamp must be timezone-aware UTC: {ts!r}")
+    return dt.astimezone(timezone.utc)
+
+
+def create_app(
+    *,
+    state_dir: str | Path,
+    signing_secret: str,
+    fixture_password: str = "ppc-fixture-dev-only",
+    enable_live_llm: bool = False,
+    seed_demo_proposal: bool = False,
+    expose_fixture_roster: bool = False,
+    static_dist_dir: str | Path | None = None,
+) -> FastAPI:
+    service = WorkspaceService(
+        state_dir=state_dir,
+        signing_secret=signing_secret,
+        fixture_password=fixture_password,
+        enable_live_llm=enable_live_llm,
+        seed_demo_proposal=seed_demo_proposal,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            service.close()
+
+    app = FastAPI(
+        title="Pearland Petroleum Corporation Workspace API",
+        version="1.0.0",
+        openapi_url="/api/v1/openapi.json",
+        lifespan=lifespan,
+    )
+    app.state.workspace_service = service
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+        ],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    def require_session(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(_BEARER),
+    ) -> tuple[str, dict[str, Any]]:
+        if credentials is None or credentials.scheme.lower() != "bearer":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
+        ctx = service.authenticate(credentials.credentials, headers=dict(request.headers))
+        if ctx is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired bearer token")
+        return credentials.credentials, ctx
+
+    @app.get("/api/v1/utils/health-check")
+    def health_check() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "service": "ppc-workspace-api",
+            "stack": "fastapi-full-stack-template",
+            "live_llm_enabled": service.enable_live_llm,
+        }
+
+    @app.post("/api/v1/login/access-token", response_model=TokenResponse)
+    def login_access_token(form_data: OAuth2PasswordRequestForm = Depends()) -> TokenResponse:
+        tok = service.issue_token(form_data.username, form_data.password)
+        if tok is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect username or password")
+        return TokenResponse(access_token=tok, token_type="bearer")
+
+    @app.get("/api/v1/users/me")
+    def read_users_me(session: tuple[str, dict[str, Any]] = Depends(require_session)) -> dict[str, Any]:
+        _, ctx = session
+        return ctx
+
+    @app.get("/api/v1/users/fixture-roster")
+    def read_fixture_roster() -> dict[str, Any]:
+        if not expose_fixture_roster:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        return {"accounts": service.list_fixture_roster()}
+
+    @app.get("/api/v1/workspace/overview")
+    def workspace_overview(
+        branch_id: str = Query(default="scn-a-baseline"),
+        cutoff_utc: str = Query(default="2026-06-15T10:30:00Z"),
+        role: str | None = Query(default=None),
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return service.get_workspace_overview(
+                ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_utc, requested_role=role
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    @app.post("/api/v1/workspace/probe-feed")
+    def workspace_probe_feed(
+        body: FeedProbeRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _ = session
+        try:
+            return service.probe_feed_feasibility(
+                branch_id=body.branch_id,
+                requested_feed_bbl_per_day=body.requested_feed_bbl_per_day,
+                scenario_mode=body.scenario_mode,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    @app.get("/api/v1/graph/package")
+    def graph_package(
+        branch_id: str = Query(default="scn-a-baseline"),
+        cutoff_utc: str = Query(default="2026-06-15T10:30:00Z"),
+        role: str | None = Query(default=None),
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return service.get_filtered_graph_package(
+                ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_utc, requested_role=role
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    @app.get("/api/v1/proposals")
+    def list_proposals(
+        branch_id: str | None = Query(default=None),
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _ = session
+        return service.list_policy_state(branch_id=branch_id)
+
+    @app.post("/api/v1/proposals", status_code=status.HTTP_201_CREATED)
+    def create_proposal(
+        body: ProposalCreateRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        now_dt = _parse_optional_utc(body.now_utc)
+        try:
+            return service.submit_proposal(
+                ctx=ctx,
+                proposal_id=body.proposal_id,
+                branch_id=body.branch_id,
+                action_type=body.action_type,
+                payload=body.payload,
+                metrics=body.metrics,
+                expected_source_revision=body.expected_source_revision,
+                now_utc=now_dt,
+            )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Proposal ID already exists") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    @app.post("/api/v1/proposals/{proposal_id}/authorize")
+    def authorize_proposal(
+        proposal_id: str,
+        body: ProposalAuthorizeRequest,
+        request: Request,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        token, _ = session
+        now_dt = _parse_optional_utc(body.now_utc)
+        try:
+            res = service.authorize_proposal(
+                token=token,
+                headers=dict(request.headers),
+                auth_id=body.auth_id,
+                proposal_id=proposal_id,
+                branch_id=body.branch_id,
+                payload_digest=body.payload_digest,
+                now_utc=now_dt,
+            )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Authorization ID already exists") from exc
+        if res.get("status") != "AUTHORIZED":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=res)
+        return res
+
+    @app.post("/api/v1/proposals/{proposal_id}/execute")
+    def execute_proposal(
+        proposal_id: str,
+        body: ProposalExecuteRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _ = session
+        now_dt = _parse_optional_utc(body.now_utc)
+        res = service.execute_proposal(
+            idempotency_key=body.idempotency_key,
+            proposal_id=proposal_id,
+            auth_id=body.auth_id,
+            branch_id=body.branch_id,
+            payload=body.payload,
+            current_source_revision=body.current_source_revision,
+            now_utc=now_dt,
+        )
+        if res.get("status") not in ("EXECUTED", "IDEMPOTENT_REPLAY"):
+            reason = str(res.get("reason", ""))
+            code = (
+                status.HTTP_409_CONFLICT
+                if reason in ("PROPOSAL_ALREADY_EXECUTED", "IDEMPOTENCY_KEY_CONFLICT", "SOURCE_REVISION_STALE")
+                else status.HTTP_403_FORBIDDEN
+            )
+            raise HTTPException(status_code=code, detail=res)
+        return res
+
+    @app.get("/api/v1/investigations")
+    def list_investigations(
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        return {"investigations": service.list_investigations(ctx=ctx)}
+
+    @app.post("/api/v1/investigations", status_code=status.HTTP_201_CREATED)
+    def create_investigation(
+        body: InvestigationCreateRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return service.create_investigation(
+                ctx=ctx,
+                investigation_id=body.investigation_id,
+                request_id=body.request_id,
+                branch_id=body.branch_id,
+                cutoff_utc=body.cutoff_utc,
+                subject_scope=body.subject_scope,
+                channel=body.channel,
+                purpose=body.purpose,
+                requested_role=body.role,
+            )
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Investigation ID already exists") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    @app.get("/api/v1/investigations/{investigation_id}")
+    def get_investigation(
+        investigation_id: str,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        inv = service.get_investigation(ctx=ctx, investigation_id=investigation_id)
+        if inv is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investigation not found")
+        return inv
+
+    @app.post("/api/v1/investigations/{investigation_id}/transition")
+    def transition_investigation(
+        investigation_id: str,
+        body: InvestigationTransitionRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        outcome, payload = service.transition_investigation(
+            ctx=ctx, investigation_id=investigation_id, target_status=body.target_status
+        )
+        if outcome == "NOT_FOUND":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investigation not found")
+        if outcome == "INVALID_TRANSITION":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=payload)
+        return payload or {}
+
+    @app.post("/api/v1/triage")
+    def advisory_triage(
+        body: TriageRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return service.run_advisory_triage(
+                ctx=ctx, task_kind=body.task_kind, state=body.state, questions=body.questions
+            )
+        except PolicyBoundaryError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        except (MissingCredentialError, ModelTransportError, MalformedModelResponseError) as exc:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+    if static_dist_dir is not None:
+        dist_path = Path(static_dist_dir)
+        if dist_path.is_dir():
+            app.mount("/", StaticFiles(directory=str(dist_path), html=True), name="web-spa")
+
+    return app
+
+
+def create_default_app() -> FastAPI:
+    state_dir = os.environ.get("PPC_WORKSPACE_STATE_DIR") or str(Path(tempfile.gettempdir()) / "ppc-workspace-state")
+    signing_secret = os.environ.get("PPC_SIGNING_SECRET") or "ppc-local-dev-signing-secret-change-me"
+    fixture_password = os.environ.get("PPC_FIXTURE_PASSWORD") or "ppc-fixture-dev-only"
+    enable_live_llm = os.environ.get("PPC_ENABLE_LIVE_LLM", "0").strip() == "1"
+    expose_roster = os.environ.get("PPC_EXPOSE_FIXTURE_ROSTER", "1").strip() == "1"
+    dist_dir = REPO_ROOT / "apps" / "web" / "dist"
+    return create_app(
+        state_dir=state_dir,
+        signing_secret=signing_secret,
+        fixture_password=fixture_password,
+        enable_live_llm=enable_live_llm,
+        seed_demo_proposal=True,
+        expose_fixture_roster=expose_roster,
+        static_dist_dir=dist_dir if dist_dir.is_dir() else None,
+    )

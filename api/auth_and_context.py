@@ -51,13 +51,13 @@ def verify_password(password: str, stored_hash: str) -> bool:
 class AuthRBACStore:
     """SQLite local-fixture users + role_assignments store with HMAC-SHA256 signed session tokens."""
 
-    def __init__(self, db_path: str | Path, signing_secret: str):
+    def __init__(self, db_path: str | Path, signing_secret: str, *, check_same_thread: bool = True):
         if len(signing_secret) < 16:
             raise ValueError("signing_secret must be at least 16 characters")
         self.db_path = Path(db_path)
         self.signing_secret = signing_secret.encode("utf-8")
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path))
+        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
         self._init_schema()
 
@@ -109,16 +109,29 @@ class AuthRBACStore:
     def authenticate_request(self, token: str, headers: Mapping[str, str] | None = None) -> dict[str, Any] | None:
         """Verify signed token and load authoritative roles from DB (strictly ignoring X-Role headers)."""
         _ = headers  # Forged client role headers are NEVER trusted (B14)
-        if "." not in token:
+        if not isinstance(token, str) or "." not in token:
             return None
         body, sig = token.rsplit(".", 1)
-        expected_sig = hmac.new(self.signing_secret, body.encode("ascii"), hashlib.sha256).hexdigest()
+        try:
+            body_bytes = body.encode("ascii")
+        except UnicodeEncodeError:
+            return None
+        expected_sig = hmac.new(self.signing_secret, body_bytes, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected_sig):
             return None
-        payload = json.loads(base64.urlsafe_b64decode(body.encode("ascii")).decode("utf-8"))
-        if int(payload["exp"]) < int(datetime.now(timezone.utc).timestamp()):
+        try:
+            payload = json.loads(base64.urlsafe_b64decode(body_bytes).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
             return None
-        uid = payload["sub"]
+        if not isinstance(payload, dict) or "exp" not in payload or "sub" not in payload:
+            return None
+        try:
+            exp = int(payload["exp"])
+        except (TypeError, ValueError):
+            return None
+        if exp < int(datetime.now(timezone.utc).timestamp()):
+            return None
+        uid = str(payload["sub"])
         user = self.conn.execute("SELECT user_id, username, is_agent FROM users WHERE user_id = ?", (uid,)).fetchone()
         if user is None:
             return None

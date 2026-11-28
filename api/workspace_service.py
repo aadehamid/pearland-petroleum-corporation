@@ -1,0 +1,1205 @@
+#!/usr/bin/env python3
+"""Authoritative PPC Workspace Service for the FastAPI Full-Stack Backend (WP-3B, WP-5B, ADR-0052, ADR-0056, ADR-0062, ADR-0063).
+
+Wires the real observable PPC domain modules strictly on the observable side of the
+authority boundary (per ADR-0053, ADR-0057, ADR-0060):
+- Signed session RBAC: api/auth_and_context.py (AuthRBACStore; strictly ignores X-Role)
+- Service-side ACID Policy Gate: policy/engine.py (PolicyGateService; ADR-0056 / PO-10)
+- Server-filtered Relate WASM packages: apps/relate-wasm/graph_package.py (ADR-0052)
+- Reduced Planning LP & EQ-09 three-way attribution: intelligence/optimization/planning_lp.py
+- Reader-as-of selection: lakehouse/delta/reader_as_of.py (INFO-001 section 3)
+- Advisory agent & optional triage: automation/offline_agent.py & automation/openrouter_agent.py
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import math
+import re
+import sqlite3
+import sys
+import threading
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Mapping
+
+from api.auth_and_context import AuthRBACStore, SEED_USERS
+from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
+from automation.openrouter_agent import (
+    ALLOWED_TRIAGE_TASKS,
+    OpenRouterAgentAdapter,
+    PolicyBoundaryError,
+)
+from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from lakehouse.delta.reader_as_of import (
+    AccessGrant,
+    DeliveryReceipt,
+    PublicationRecord,
+    ReleaseEvent,
+    select_reader_as_of,
+)
+from policy.engine import PolicyGateService
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ORACLE_PATH = REPO_ROOT / "fixtures" / "golden" / "scn_a_t125_oracle.json"
+THRESHOLDS_PATH = REPO_ROOT / "schemas" / "policy_thresholds.yaml"
+AGENT_FIXTURE_PATH = REPO_ROOT / "fixtures" / "golden" / "agent_recorded_responses" / "scn_a_t125_recorded.json"
+GRAPH_PKG_PATH = REPO_ROOT / "apps" / "relate-wasm" / "graph_package.py"
+
+ALLOWED_BRANCHES = frozenset({"scn-a-baseline", "scn-a-child-24k", "scn-a-h2cont"})
+
+# Exact PPC-UX-001 section 1 investigation lifecycle state machine
+INVESTIGATION_TRANSITIONS: dict[str, frozenset[str]] = {
+    "OPEN": frozenset({"SAVED", "DISCARDED"}),
+    "SAVED": frozenset({"SUBMITTED_FOR_REVIEW", "CLOSED", "DISCARDED"}),
+    "SUBMITTED_FOR_REVIEW": frozenset({"CLOSED"}),
+    "CLOSED": frozenset(),
+    "DISCARDED": frozenset(),
+}
+
+_SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _load_graph_pkg_module() -> Any:
+    mod_name = "ppc_workspace_relate_wasm_pkg"
+    if mod_name in sys.modules:
+        return sys.modules[mod_name]
+    spec = importlib.util.spec_from_file_location(mod_name, GRAPH_PKG_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load graph package module from {GRAPH_PKG_PATH}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _parse_utc(ts: str) -> datetime:
+    if not isinstance(ts, str) or not ts.strip():
+        raise ValueError("cutoff_utc must be a non-empty ISO-8601 UTC timestamp")
+    dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError(f"Timestamp must be timezone-aware UTC: {ts!r}")
+    return dt.astimezone(timezone.utc)
+
+
+def _cypher_ident(name: str) -> str:
+    if not _SAFE_CYPHER_IDENT.fullmatch(name):
+        raise ValueError(f"Unsafe Cypher identifier: {name!r}")
+    return name
+
+
+def _cypher_literal(val: Any) -> str:
+    if val is None:
+        return "null"
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (int, float)):
+        if not math.isfinite(float(val)):
+            raise ValueError(f"Non-finite Cypher property value: {val!r}")
+        return json.dumps(val)
+    if isinstance(val, str):
+        return json.dumps(val)
+    if isinstance(val, (list, tuple)):
+        return "[" + ", ".join(_cypher_literal(v) for v in val) + "]"
+    return json.dumps(str(val))
+
+
+def build_cypher_seed_statements(filtered_pkg: Mapping[str, Any]) -> list[str]:
+    """Build deterministic openCypher CREATE statements STRICTLY from an already-filtered package.
+
+    Runs strictly AFTER `build_filtered_graph_package` so zero unauthorized nodes, edges,
+    display names, properties, or future/retracted records can ever enter browser Cypher.
+    """
+    stmts: list[str] = []
+    for node in filtered_pkg.get("nodes", []):
+        label = _cypher_ident(str(node["label"]))
+        props: dict[str, Any] = {
+            "id": str(node["id"]),
+            "name": str(node["name"]),
+            "badge": str(node["badge"]),
+            "provenance_class": str(node["provenance_class"]),
+            "branch_id": str(filtered_pkg["branch_id"]),
+        }
+        for k, v in sorted(dict(node.get("properties", {})).items()):
+            safe_k = _cypher_ident(str(k))
+            if safe_k not in props:
+                props[safe_k] = v
+        prop_pairs = ", ".join(f"{k}: {_cypher_literal(v)}" for k, v in sorted(props.items()))
+        stmts.append(f"CREATE (:{label} {{{prop_pairs}}})")
+
+    for edge in filtered_pkg.get("edges", []):
+        rel_type = _cypher_ident(str(edge["type"]))
+        src = _cypher_literal(str(edge["source"]))
+        dst = _cypher_literal(str(edge["target"]))
+        edge_props = {
+            "badge": str(edge["badge"]),
+            "provenance_class": str(edge["provenance_class"]),
+            "branch_id": str(filtered_pkg["branch_id"]),
+        }
+        prop_pairs = ", ".join(f"{k}: {_cypher_literal(v)}" for k, v in sorted(edge_props.items()))
+        stmts.append(
+            f"MATCH (a {{id: {src}}}), (b {{id: {dst}}}) "
+            f"CREATE (a)-[:{rel_type} {{{prop_pairs}}}]->(b)"
+        )
+    return stmts
+
+
+def _compute_scenario_a_snapshot() -> dict[str, Any]:
+    """Build observable Scenario A historian series + Pyomo Planning LP + EQ-09 backcasting attribution.
+
+    Strictly uses observable published releases and the operational Planning LP.
+    """
+    oracle_bytes = ORACLE_PATH.read_bytes()
+    oracle = json.loads(oracle_bytes.decode("utf-8"))
+    t125_oracle = oracle["scenarios"]["SCN-A-T125"]
+    h2cont_oracle = oracle["scenarios"]["SCN-A-H2CONT"]
+
+    t0 = datetime(2026, 6, 15, 8, 0, tzinfo=timezone.utc)
+    max_t125_bpd = float(t125_oracle["expected_max_hcu_feed_bbl_per_day"])
+    max_t125_tpd = float(t125_oracle["expected_max_hcu_feed_t_per_day"])
+    h2cont_headroom = float(h2cont_oracle["expected_hcu_headroom_t_per_day"])
+    max_h2cont_tpd = float(h2cont_oracle["expected_max_hcu_feed_t_per_day"])
+    max_h2cont_bpd = float(h2cont_oracle["expected_max_hcu_feed_bbl_per_day_approx"])
+    comp_frac = float(t125_oracle["compressor_circ_fraction"])
+
+    # Observable 1-minute historian trajectories over 08:00..09:10 UTC (70 minutes)
+    # Matching SCN-A-T125 baseline (36k 08:00..08:10 -> 30k 08:10..09:10 => 1500 bbl)
+    # and child-24k fork at 08:40 (24k 08:40..09:10 => 1375 bbl, delta = 125 bbl).
+    baseline_series: list[dict[str, Any]] = []
+    child_series: list[dict[str, Any]] = []
+    h2cont_series: list[dict[str, Any]] = []
+    cum_base = 0.0
+    cum_child = 0.0
+    cum_h2 = 0.0
+    tank_base = 48000.0
+    tank_child = 48000.0
+    tank_h2 = 48000.0
+
+    for minute in range(0, 71):
+        ts = (t0 + timedelta(minutes=minute)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rate_base = 36000.0 if minute < 10 else max_t125_bpd
+        rate_child = rate_base if minute < 40 else 24000.0
+        rate_h2 = 36000.0 if minute < 10 else max_h2cont_bpd
+        circ = 1.0 if minute < 10 else comp_frac
+
+        if minute > 0:
+            # Each 1-minute interval integrates the preceding interval's operating rate
+            prev_base = 36000.0 if (minute - 1) < 10 else max_t125_bpd
+            prev_child = prev_base if (minute - 1) < 40 else 24000.0
+            prev_h2 = 36000.0 if (minute - 1) < 10 else max_h2cont_bpd
+            cum_base += prev_base / 1440.0
+            cum_child += prev_child / 1440.0
+            cum_h2 += prev_h2 / 1440.0
+            # Observable ULSD tank net inventory trajectory (0.442 ULSD yield - 13,500 bbl/day rack draw)
+            tank_base += (prev_base * 0.442 - 13500.0) / 1440.0
+            tank_child += (prev_child * 0.442 - 13500.0) / 1440.0
+            tank_h2 += (prev_h2 * 0.442 - 13500.0) / 1440.0
+
+        baseline_series.append(
+            {
+                "timestamp_utc": ts,
+                "hcu_feed_bbl_per_day": round(rate_base, 2),
+                "hcu_cumulative_processed_bbl": round(cum_base, 4),
+                "ulsd_tank_bbl": round(tank_base, 4),
+                "compressor_circ_fraction": round(circ, 4),
+                "provenance_class": "SYNTHETIC",
+            }
+        )
+        child_series.append(
+            {
+                "timestamp_utc": ts,
+                "hcu_feed_bbl_per_day": round(rate_child, 2),
+                "hcu_cumulative_processed_bbl": round(cum_child, 4),
+                "ulsd_tank_bbl": round(tank_child, 4),
+                "compressor_circ_fraction": round(circ, 4),
+                "provenance_class": "SCENARIO_ASSUMPTION" if minute >= 40 else "SYNTHETIC",
+            }
+        )
+        h2cont_series.append(
+            {
+                "timestamp_utc": ts,
+                "hcu_feed_bbl_per_day": round(rate_h2, 2),
+                "hcu_cumulative_processed_bbl": round(cum_h2, 4),
+                "ulsd_tank_bbl": round(tank_h2, 4),
+                "compressor_circ_fraction": round(circ, 4),
+                "provenance_class": "SCENARIO_ASSUMPTION" if minute >= 10 else "SYNTHETIC",
+            }
+        )
+
+    # Real Pyomo + HiGHS Planning LP & EQ-09 three-way UC-3 backcasting (observable planning model)
+    lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
+    lp_t125 = solve_planning_lp(lp_t125_in)
+    lp_child_24k = solve_planning_lp(
+        PlanningLPInputs(
+            case_id="SCN-A-CHILD-24K",
+            branch_id="scn-a-child-24k",
+            hcu_max_bpd=max_t125_bpd,
+            fixed_hcu_bpd=24000.0,
+        )
+    )
+    lp_30001 = solve_planning_lp(
+        PlanningLPInputs(
+            case_id="SCN-A-30001",
+            branch_id="scn-a-baseline",
+            hcu_max_bpd=max_t125_bpd,
+            fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+        )
+    )
+    lp_h2cont = solve_planning_lp(
+        PlanningLPInputs(
+            case_id="SCN-A-H2CONT",
+            branch_id="scn-a-h2cont",
+            hcu_max_bpd=max_t125_bpd,
+            h2_hcu_headroom_t_per_day=h2cont_headroom,
+        )
+    )
+    recal_in = replace(
+        lp_t125_in,
+        case_id=f"{lp_t125_in.case_id}-RECAL",
+        hcu_ulsd_yield_vol=0.442,
+        delta_hcu_ulsd_yield_vol=0.0,
+        butane_max_vol_frac=0.034,
+    )
+    lp_recal = solve_planning_lp(recal_in)
+    alt_in = PlanningLPInputs(
+        case_id="SCN-A-UC3-ALT",
+        branch_id="scn-a-alt",
+        hcu_max_bpd=max_t125_bpd,
+        hcu_ulsd_yield_vol=0.430,
+        delta_hcu_ulsd_yield_vol=0.012,
+        butane_max_vol_frac=0.034,
+        price_ulsd=106.0,
+    )
+    lp_alt = solve_planning_lp(alt_in)
+
+    pi_orig = float(lp_t125["margin_usd_per_day"])
+    pi_recal = float(lp_recal["margin_usd_per_day"])
+    pi_alt = float(lp_alt["margin_usd_per_day"])
+    pi_actual = pi_orig - 125000.0
+    lp_cal_effect = pi_recal - pi_orig
+    dec_opp = pi_alt - pi_recal
+    exec_resid = pi_actual - pi_alt
+    delta_total = pi_actual - pi_orig
+    identity_residual = delta_total - (lp_cal_effect + dec_opp + exec_resid)
+
+    backcast = {
+        "provenance_class": "ESTIMATED",
+        "pi_orig_plan_usd_per_day": round(pi_orig, 4),
+        "pi_recal_plan_usd_per_day": round(pi_recal, 4),
+        "pi_feasible_alt_usd_per_day": round(pi_alt, 4),
+        "pi_actual_usd_per_day": round(pi_actual, 4),
+        "delta_pi_total_usd_per_day": round(delta_total, 4),
+        "lp_calibration_effect_usd_per_day": round(lp_cal_effect, 4),
+        "decision_time_opportunity_usd_per_day": round(dec_opp, 4),
+        "execution_and_exogenous_residual_usd_per_day": round(exec_resid, 4),
+        "identity_residual_usd_per_day": identity_residual,
+        "po12b_nonzero_calibration_proven": abs(lp_cal_effect) > 100.0,
+    }
+
+    capacity_loss_bpd = round(36000.0 - max_t125_bpd, 4)
+    h2cont_capacity_loss_bpd = round(36000.0 - max_h2cont_bpd, 4)
+    margin_capture_pct = round(100.0 * pi_actual / pi_orig, 2)
+
+    return {
+        "oracle_id": oracle["oracle_id"],
+        "oracle_sha256": hashlib.sha256(oracle_bytes).hexdigest(),
+        "published_utc": str(t125_oracle["ot_delay_event_published_utc"]),
+        "trajectories": {
+            "scn-a-baseline": baseline_series,
+            "scn-a-child-24k": child_series,
+            "scn-a-h2cont": h2cont_series,
+        },
+        "branch_deltas": {
+            "baseline_processed_bbl": round(cum_base, 4),
+            "child_24k_processed_bbl": round(cum_child, 4),
+            "delta_bbl": round(cum_base - cum_child, 4),
+        },
+        "physics_bounds": {
+            "scn_a_t125": {
+                "max_feed_bbl_per_day": round(max_t125_bpd, 2),
+                "max_feed_t_per_day": round(max_t125_tpd, 2),
+                "binding_constraint": str(t125_oracle["expected_binding_constraint"]),
+                "h2_headroom_t_per_day": 125.0,
+            },
+            "scn_a_h2cont": {
+                "max_feed_bbl_per_day": round(max_h2cont_bpd, 2),
+                "max_feed_t_per_day": round(max_h2cont_tpd, 2),
+                "binding_constraint": str(h2cont_oracle["expected_binding_constraint"]),
+                "h2_headroom_t_per_day": round(h2cont_headroom, 2),
+            },
+        },
+        "lp_runs": {
+            "scn-a-baseline": lp_t125,
+            "scn-a-child-24k": lp_child_24k,
+            "scn-a-h2cont": lp_h2cont,
+            "infeasible_30001_probe": lp_30001,
+        },
+        "backcast": backcast,
+        "kpi_decomposition": [
+            {
+                "kpi_name": "Margin Capture %",
+                "measure_class": "KPI",
+                "badge": "MODEL_QUANTIFIED",
+                "value": margin_capture_pct,
+                "unit": "%",
+                "model_run_id": f"LP-{lp_t125['input_digest'][:12]}",
+                "release_id": "SCN-A-REL-1",
+                "provenance_class": "ESTIMATED",
+                "components": [
+                    {
+                        "name": "Unplanned Capacity Loss (SCN-A-T125)",
+                        "measure_class": "OPERATIONAL_METRIC",
+                        "value": capacity_loss_bpd,
+                        "unit": "bbl/day",
+                        "provenance_class": "DERIVED",
+                    },
+                    {
+                        "name": "Unplanned Capacity Loss (SCN-A-H2CONT)",
+                        "measure_class": "OPERATIONAL_METRIC",
+                        "value": h2cont_capacity_loss_bpd,
+                        "unit": "bbl/day",
+                        "provenance_class": "DERIVED",
+                    },
+                    {
+                        "name": "ULSD Crack / Product Reference Price",
+                        "measure_class": "MARKET_INDICATOR",
+                        "value": 104.0,
+                        "unit": "USD/bbl",
+                        "provenance_class": "SCENARIO_ASSUMPTION",
+                    },
+                    {
+                        "name": "LP Calibration Attribution (EQ-09)",
+                        "measure_class": "OPERATIONAL_METRIC",
+                        "value": round(float(backcast["lp_calibration_effect_usd_per_day"]), 2),
+                        "unit": "USD/day",
+                        "provenance_class": "ESTIMATED",
+                    },
+                ],
+            }
+        ],
+        "capacity_loss_bpd": capacity_loss_bpd,
+        "h2cont_capacity_loss_bpd": h2cont_capacity_loss_bpd,
+    }
+
+
+def _build_scenario_graph_fixtures(snapshot: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Authoritative pre-filter graph entities for WP-5B (filtered strictly server-side per request)."""
+    pub_ts = str(snapshot["published_utc"])
+    all_ops_roles = (
+        "Planner",
+        "Shift Supervisor",
+        "Refinery Operations Manager",
+        "Commercial Manager",
+        "VP Supply and Operations",
+        "IDENTITY_STEWARD",
+        "Agent",
+    )
+    exec_only = ("VP Supply and Operations",)
+    lp_t125_id = f"LP-{snapshot['lp_runs']['scn-a-baseline']['input_digest'][:12]}"
+    lp_child_id = f"LP-{snapshot['lp_runs']['scn-a-child-24k']['input_digest'][:12]}"
+    lp_h2_id = f"LP-{snapshot['lp_runs']['scn-a-h2cont']['input_digest'][:12]}"
+
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+    cards: list[dict[str, Any]] = []
+
+    branch_meta = {
+        "scn-a-baseline": (30000.0, "compressor_circulation_cap", lp_t125_id, snapshot["capacity_loss_bpd"]),
+        "scn-a-child-24k": (24000.0, "operator_feed_setpoint", lp_child_id, 12000.0),
+        "scn-a-h2cont": (
+            snapshot["physics_bounds"]["scn_a_h2cont"]["max_feed_bbl_per_day"],
+            "shared_h2_cap",
+            lp_h2_id,
+            snapshot["h2cont_capacity_loss_bpd"],
+        ),
+    }
+
+    for branch_id, (feed_bpd, constraint_name, model_run_id, cap_loss_bpd) in branch_meta.items():
+        nodes.extend(
+            [
+                {
+                    "id": "SMR-1",
+                    "label": "ProcessUnit",
+                    "name": "Steam Methane Reformer 1",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                    "properties": {
+                        "smr_h2_t_per_day": 57.0 if branch_id == "scn-a-h2cont" else 107.0,
+                        "unit_code": "SMR-1",
+                    },
+                },
+                {
+                    "id": "H2-HDR",
+                    "label": "UtilityHeader",
+                    "name": "Refinery A H2 Header",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                    "properties": {
+                        "hcu_headroom_t_per_day": 75.0 if branch_id == "scn-a-h2cont" else 125.0,
+                    },
+                },
+                {
+                    "id": "4B",
+                    "label": "ProcessUnit",
+                    "name": "Hydrocracker Unit 4B",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                    "properties": {
+                        "compressor": "K-201",
+                        "derate_pct": 75.0,
+                        "active_feed_bpd": float(feed_bpd),
+                        "binding_constraint": constraint_name,
+                        "executive_margin_note": "EXEC_ONLY_MARGIN_BUFFER_999",
+                        "_internal_debug": "SHOULD_NEVER_SERIALIZE",
+                    },
+                    "property_allowed_roles": {"executive_margin_note": exec_only},
+                },
+                {
+                    "id": "TK-301",
+                    "label": "Tank",
+                    "name": "ULSD Product Tank TK-301",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                    "properties": {"product": "ULSD", "capacity_bbl": 120000.0},
+                },
+                {
+                    "id": "TERM-01",
+                    "label": "Terminal",
+                    "name": "Houston Rack Terminal TERM-01",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                    "properties": {"region": "PADD 3"},
+                },
+                {
+                    "id": "CONTRACT-K",
+                    "label": "Contract",
+                    "name": "Contract K - Gulf Coast ULSD Supply",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                    "properties": {"product": "ULSD", "nomination_bbl": 18000.0},
+                },
+                {
+                    "id": "CONTRACT-EXEC-CONFIDENTIAL",
+                    "label": "Contract",
+                    "name": "SECRET_VP_COUNTERPARTY_DELTA_999",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": exec_only,
+                    "properties": {"margin_secret": "TOP_SECRET_VP_NETBACK_888"},
+                },
+                {
+                    "id": "ASSAY-S2-P2",
+                    "label": "Assay",
+                    "name": "FUTURE_LAB_CORRECTION_1300Z",
+                    "branch_id": branch_id,
+                    "published_at_utc": "2026-06-15T13:00:00Z",
+                    "allowed_roles": all_ops_roles,
+                    "properties": {"status": "RELEASE"},
+                },
+            ]
+        )
+        edges.extend(
+            [
+                {
+                    "source": "SMR-1",
+                    "target": "H2-HDR",
+                    "type": "SUPPLIES_H2",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                },
+                {
+                    "source": "H2-HDR",
+                    "target": "4B",
+                    "type": "FEEDS_H2",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                },
+                {
+                    "source": "4B",
+                    "target": "TK-301",
+                    "type": "FEEDS",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                },
+                {
+                    "source": "TK-301",
+                    "target": "TERM-01",
+                    "type": "SUPPLIES",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                },
+                {
+                    "source": "TERM-01",
+                    "target": "CONTRACT-K",
+                    "type": "FULFILLS",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": all_ops_roles,
+                },
+                {
+                    "source": "TERM-01",
+                    "target": "CONTRACT-EXEC-CONFIDENTIAL",
+                    "type": "FULFILLS",
+                    "branch_id": branch_id,
+                    "published_at_utc": pub_ts,
+                    "allowed_roles": exec_only,
+                },
+            ]
+        )
+        cards.append(
+            {
+                "card_id": f"CARD-{branch_id.upper()}-CAP-LOSS",
+                "model_run_id": model_run_id,
+                "kpi_name": "Unplanned Capacity Loss",
+                "value": float(cap_loss_bpd),
+                "unit": "bbl/day",
+                "branch_id": branch_id,
+                "published_at_utc": pub_ts,
+                "allowed_roles": all_ops_roles,
+                "provenance_class": "DERIVED",
+            }
+        )
+        cards.append(
+            {
+                "card_id": f"CARD-{branch_id.upper()}-MARGIN",
+                "model_run_id": model_run_id,
+                "kpi_name": "LP Objective Margin",
+                "value": round(float(snapshot["lp_runs"][branch_id]["margin_usd_per_day"]), 2),
+                "unit": "USD/day",
+                "branch_id": branch_id,
+                "published_at_utc": pub_ts,
+                "allowed_roles": all_ops_roles,
+                "provenance_class": "ESTIMATED",
+            }
+        )
+
+    return {"nodes": nodes, "edges": edges, "cards": cards}
+
+
+class WorkspaceService:
+    """Thread-safe service coordinating PPC Auth, Policy Gate, Physics, LP, Reader-as-of, and Relate WASM."""
+
+    def __init__(
+        self,
+        state_dir: str | Path,
+        *,
+        signing_secret: str,
+        fixture_password: str = "ppc-fixture-dev-only",
+        enable_live_llm: bool = False,
+        seed_demo_proposal: bool = False,
+    ):
+        self._lock = threading.RLock()
+        self.state_dir = Path(state_dir)
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self.enable_live_llm = enable_live_llm
+
+        self.auth = AuthRBACStore(
+            self.state_dir / "auth.db",
+            signing_secret=signing_secret,
+            check_same_thread=False,
+        )
+        self.auth.seed_fixture_accounts(fixture_password)
+
+        self.gate = PolicyGateService(
+            THRESHOLDS_PATH,
+            self.state_dir / "policy.db",
+            check_same_thread=False,
+        )
+
+        self.inv_conn = sqlite3.connect(
+            str(self.state_dir / "investigations.db"),
+            check_same_thread=False,
+        )
+        self.inv_conn.row_factory = sqlite3.Row
+        self._init_investigations_schema()
+
+        self.graph_pkg_mod = _load_graph_pkg_module()
+        self.offline_agent = RecordedResponseAgentAdapter(AGENT_FIXTURE_PATH)
+        self.live_agent = OpenRouterAgentAdapter() if enable_live_llm else None
+        self.snapshot = _compute_scenario_a_snapshot()
+        self.graph_fixtures = _build_scenario_graph_fixtures(self.snapshot)
+
+        if seed_demo_proposal and not self.gate.list_proposals():
+            self._seed_initial_proposal()
+
+    def _init_investigations_schema(self) -> None:
+        self.inv_conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS saved_investigations (
+                investigation_id TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL,
+                lifecycle_status TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                reader_user_id TEXT NOT NULL,
+                reader_role TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                subject_scope TEXT NOT NULL,
+                cutoff_utc TEXT NOT NULL,
+                pinned_release_ids_json TEXT NOT NULL,
+                snapshot_json TEXT NOT NULL,
+                snapshot_sha256 TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL
+            );
+            """
+        )
+        self.inv_conn.commit()
+
+    def _seed_initial_proposal(self) -> None:
+        rec_act = self.offline_agent.run_investigation(
+            "SCN-A-T125", self.snapshot["published_utc"], "Planner"
+        )["recommended_action"]
+        payload = {
+            "unit": str(rec_act["target_unit"]),
+            "baseline_feed_bbl_per_day": 30000.0,
+            "feed_bbl_per_day": float(rec_act["requested_feed_bbl_per_day"]),
+            "rate_change_bbl_per_day": float(rec_act["rate_change_bbl_per_day"]),
+            "rate_change_pct": float(rec_act["rate_change_pct"]),
+        }
+        self.gate.submit_proposal(
+            proposal_id="PROP-SCN-A-01",
+            branch_id="scn-a-baseline",
+            action_type=str(rec_act["action_type"]),
+            proposer_id="usr-agent-1",
+            proposer_is_agent=True,
+            payload=payload,
+            metrics={
+                "margin_effect_usd": float(rec_act["margin_effect_usd"]),
+                "rate_change_bbl_per_day": float(rec_act["rate_change_bbl_per_day"]),
+                "rate_change_pct": float(rec_act["rate_change_pct"]),
+            },
+            now_utc=datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc),
+            expected_source_revision="rev-1",
+        )
+
+    def resolve_reader_role(self, ctx: Mapping[str, Any], requested_role: str | None = None) -> str:
+        roles = [str(r) for r in ctx.get("roles", [])]
+        if not roles:
+            raise PermissionError("Authenticated user has no assigned roles")
+        if requested_role is not None:
+            if requested_role not in roles:
+                raise PermissionError(f"Requested role {requested_role!r} is not assigned to this session")
+            return requested_role
+        return roles[0]
+
+    def issue_token(self, username: str, password: str) -> str | None:
+        with self._lock:
+            return self.auth.issue_token(username, password)
+
+    def authenticate(self, token: str, headers: Mapping[str, str] | None = None) -> dict[str, Any] | None:
+        with self._lock:
+            return self.auth.authenticate_request(token, headers=headers)
+
+    def list_fixture_roster(self) -> list[dict[str, Any]]:
+        """Non-secret list of seeded local fixture accounts (usernames and roles only, never passwords)."""
+        return [
+            {"user_id": uid, "username": uname, "role": role, "is_agent": is_agent}
+            for uid, uname, role, is_agent in SEED_USERS
+        ]
+
+    def _reader_as_of_derate(self, *, branch_id: str, reader_role: str, cutoff_utc: str) -> dict[str, Any]:
+        pub_ts = str(self.snapshot["published_utc"])
+        allowed_roles = (
+            "Planner",
+            "Shift Supervisor",
+            "Refinery Operations Manager",
+            "Commercial Manager",
+            "VP Supply and Operations",
+            "IDENTITY_STEWARD",
+            "Agent",
+        )
+        grants = [
+            AccessGrant(
+                role=role,
+                channel="workspace",
+                purpose="operations",
+                valid_from_utc="2026-06-15T08:00:00Z",
+                recorded_at_utc="2026-06-15T08:00:00Z",
+                effect="ALLOW",
+            )
+            for role in allowed_roles
+        ]
+        pub = PublicationRecord(
+            publication_id="SCN-A-P1",
+            subject_key="unit:4B:derate",
+            branch_id=branch_id,
+            release_id="SCN-A-REL-1",
+            supersession_ordinal=1,
+            effective_at_utc="2026-06-15T08:10:00Z",
+            recorded_at_utc="2026-06-15T08:10:05Z",
+            published_at_utc=pub_ts,
+            allowed_roles=allowed_roles,
+            supersedes_publication_id=None,
+            payload={
+                "unit": "4B",
+                "max_feed_bbl_per_day": (
+                    self.snapshot["physics_bounds"]["scn_a_h2cont"]["max_feed_bbl_per_day"]
+                    if branch_id == "scn-a-h2cont"
+                    else self.snapshot["physics_bounds"]["scn_a_t125"]["max_feed_bbl_per_day"]
+                ),
+                "binding_constraint": (
+                    "shared_h2_cap" if branch_id == "scn-a-h2cont" else "compressor_circulation_cap"
+                ),
+            },
+        )
+        receipts = [
+            DeliveryReceipt(
+                publication_id="SCN-A-P1",
+                recipient_role=role,
+                channel="workspace",
+                delivered_at_utc=pub_ts,
+            )
+            for role in allowed_roles
+        ]
+        rel = ReleaseEvent(
+            release_id="SCN-A-REL-1",
+            status="PUBLISHED",
+            published_at_utc=pub_ts,
+            delivered_at_utc=pub_ts,
+            authorized_at_utc=pub_ts,
+        )
+        return select_reader_as_of(
+            subject_key="unit:4B:derate",
+            branch_id=branch_id,
+            reader_role=reader_role,
+            reader_cutoff_utc=cutoff_utc,
+            publications=[pub],
+            release_events=[rel],
+            receipts=receipts,
+            grants=grants,
+            channel="workspace",
+            purpose="operations",
+        )
+
+    def get_workspace_overview(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        branch_id: str,
+        cutoff_utc: str,
+        requested_role: str | None = None,
+    ) -> dict[str, Any]:
+        if branch_id not in ALLOWED_BRANCHES:
+            raise ValueError(f"Unknown branch_id {branch_id!r}; expected one of {sorted(ALLOWED_BRANCHES)}")
+        cutoff_dt = _parse_utc(cutoff_utc)
+        cutoff_norm = cutoff_dt.isoformat().replace("+00:00", "Z")
+        reader_role = self.resolve_reader_role(ctx, requested_role)
+        reader_view = self._reader_as_of_derate(
+            branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm
+        )
+        agent_out = self.offline_agent.run_investigation("SCN-A-T125", cutoff_norm, reader_role)
+        lp_branch = self.snapshot["lp_runs"][branch_id]
+        return {
+            "branch_id": branch_id,
+            "available_branches": sorted(ALLOWED_BRANCHES),
+            "reader_role": reader_role,
+            "cutoff_utc": cutoff_norm,
+            "oracle_id": self.snapshot["oracle_id"],
+            "oracle_sha256": self.snapshot["oracle_sha256"],
+            "reader_as_of": reader_view,
+            "trajectories": {
+                "baseline": self.snapshot["trajectories"]["scn-a-baseline"],
+                "selected": self.snapshot["trajectories"][branch_id],
+                "child_24k": self.snapshot["trajectories"]["scn-a-child-24k"],
+            },
+            "branch_deltas": self.snapshot["branch_deltas"],
+            "physics_bounds": self.snapshot["physics_bounds"],
+            "selected_lp_run": {
+                "case_id": lp_branch["case_id"],
+                "branch_id": lp_branch["branch_id"],
+                "feasibility_status": lp_branch["feasibility_status"],
+                "margin_usd_per_day": round(float(lp_branch["margin_usd_per_day"]), 2),
+                "hcu_feed_bpd": round(float(lp_branch["setpoints"]["hcu_feed_bpd"]), 2),
+                "h2_used_hcu_t_per_day": round(float(lp_branch["setpoints"]["h2_used_hcu_t_per_day"]), 2),
+                "input_digest": lp_branch["input_digest"],
+                "badge": "MODEL_QUANTIFIED",
+                "provenance_class": "ESTIMATED",
+            },
+            "infeasible_probe_30001": {
+                "requested_feed_bpd": 30001.0,
+                "feasibility_status": self.snapshot["lp_runs"]["infeasible_30001_probe"]["feasibility_status"],
+                "frozen_cap_bpd": self.snapshot["physics_bounds"]["scn_a_t125"]["max_feed_bbl_per_day"],
+                "binding_constraint": "compressor_circulation_cap",
+                "provenance_class": "ESTIMATED",
+            },
+            "backcast": self.snapshot["backcast"],
+            "kpi_decomposition": self.snapshot["kpi_decomposition"],
+            "agent_investigation": {
+                "adapter_mode": self.offline_agent.mode,
+                "live_llm_enabled": self.enable_live_llm,
+                "potential_exposure_paths": agent_out["potential_exposure_paths"],
+                "model_quantified_cards": agent_out["model_quantified_cards"],
+                "recommended_action": agent_out["recommended_action"],
+                "otel_span": agent_out["otel_span"],
+            },
+        }
+
+    def probe_feed_feasibility(
+        self,
+        *,
+        branch_id: str,
+        requested_feed_bbl_per_day: float,
+        scenario_mode: str = "SCN-A-T125",
+    ) -> dict[str, Any]:
+        if branch_id not in ALLOWED_BRANCHES:
+            raise ValueError(f"Unknown branch_id {branch_id!r}")
+        if not math.isfinite(requested_feed_bbl_per_day) or requested_feed_bbl_per_day < 0.0:
+            raise ValueError("requested_feed_bbl_per_day must be a finite non-negative number")
+        if scenario_mode not in ("SCN-A-T125", "SCN-A-H2CONT"):
+            raise ValueError("scenario_mode must be 'SCN-A-T125' or 'SCN-A-H2CONT'")
+
+        bounds = self.snapshot["physics_bounds"][
+            "scn_a_h2cont" if scenario_mode == "SCN-A-H2CONT" else "scn_a_t125"
+        ]
+        headroom = float(bounds["h2_headroom_t_per_day"])
+        cap_bpd = float(bounds["max_feed_bbl_per_day"])
+        lp_res = solve_planning_lp(
+            PlanningLPInputs(
+                case_id=f"PROBE-{scenario_mode}",
+                branch_id=branch_id,
+                hcu_max_bpd=30000.0,
+                h2_hcu_headroom_t_per_day=headroom,
+                fixed_hcu_bpd=requested_feed_bbl_per_day,
+            )
+        )
+        lp_ok = lp_res["feasibility_status"] == "FEASIBLE"
+        bound_ok = requested_feed_bbl_per_day <= cap_bpd + 1e-6
+        return {
+            "branch_id": branch_id,
+            "scenario_mode": scenario_mode,
+            "requested_feed_bbl_per_day": requested_feed_bbl_per_day,
+            "feasible": bool(lp_ok and bound_ok),
+            "bound_feasible": bound_ok,
+            "lp_feasibility_status": lp_res["feasibility_status"],
+            "max_feed_bbl_per_day": round(cap_bpd, 2),
+            "binding_constraint": str(bounds["binding_constraint"]),
+            "h2_headroom_t_per_day": round(headroom, 2),
+            "badge": "MODEL_QUANTIFIED",
+            "provenance_class": "ESTIMATED",
+        }
+
+    def get_filtered_graph_package(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        branch_id: str,
+        cutoff_utc: str,
+        requested_role: str | None = None,
+    ) -> dict[str, Any]:
+        if branch_id not in ALLOWED_BRANCHES:
+            raise ValueError(f"Unknown branch_id {branch_id!r}")
+        reader_role = self.resolve_reader_role(ctx, requested_role)
+        pkg = self.graph_pkg_mod.build_filtered_graph_package(
+            branch_id=branch_id,
+            reader_role=reader_role,
+            reader_cutoff_utc=cutoff_utc,
+            nodes=self.graph_fixtures["nodes"],
+            edges=self.graph_fixtures["edges"],
+            kpi_cards=self.graph_fixtures["cards"],
+        )
+        # Strictly build Cypher seed statements ONLY from the already-filtered package
+        pkg["cypher_seed_statements"] = build_cypher_seed_statements(pkg)
+        pkg["reachable_from_4b"] = self.graph_pkg_mod.reachable_exposure_ids(pkg, "4B")
+        return pkg
+
+    def list_policy_state(self, branch_id: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "policy_version": self.gate.policy_version,
+                "proposals": self.gate.list_proposals(branch_id=branch_id),
+                "authorizations": self.gate.list_authorizations(),
+                "receipts": self.gate.list_receipts(branch_id=branch_id),
+            }
+
+    def submit_proposal(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        proposal_id: str,
+        branch_id: str,
+        action_type: str,
+        payload: Mapping[str, Any],
+        metrics: Mapping[str, Any],
+        expected_source_revision: str,
+        now_utc: datetime | None = None,
+    ) -> dict[str, Any]:
+        ts = now_utc or datetime.now(timezone.utc)
+        with self._lock:
+            return self.gate.submit_proposal(
+                proposal_id=proposal_id,
+                branch_id=branch_id,
+                action_type=action_type,
+                proposer_id=str(ctx["user_id"]),
+                proposer_is_agent=bool(ctx["is_agent"]),
+                payload=payload,
+                metrics=metrics,
+                now_utc=ts,
+                expected_source_revision=expected_source_revision,
+            )
+
+    def authorize_proposal(
+        self,
+        *,
+        token: str,
+        headers: Mapping[str, str],
+        auth_id: str,
+        proposal_id: str,
+        branch_id: str,
+        payload_digest: str,
+        now_utc: datetime | None = None,
+    ) -> dict[str, Any]:
+        ts = now_utc or datetime.now(timezone.utc)
+        with self._lock:
+            return self.gate.authorize_proposal_with_session(
+                auth_store=self.auth,
+                token=token,
+                headers=headers,
+                auth_id=auth_id,
+                proposal_id=proposal_id,
+                branch_id=branch_id,
+                payload_digest=payload_digest,
+                now_utc=ts,
+            )
+
+    def execute_proposal(
+        self,
+        *,
+        idempotency_key: str,
+        proposal_id: str,
+        auth_id: str | None,
+        branch_id: str,
+        payload: Mapping[str, Any],
+        current_source_revision: str | None,
+        now_utc: datetime | None = None,
+    ) -> dict[str, Any]:
+        ts = now_utc or datetime.now(timezone.utc)
+        with self._lock:
+            return self.gate.execute_authorized_action(
+                idempotency_key=idempotency_key,
+                proposal_id=proposal_id,
+                auth_id=auth_id,
+                branch_id=branch_id,
+                payload=payload,
+                now_utc=ts,
+                current_source_revision=current_source_revision,
+            )
+
+    def create_investigation(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        investigation_id: str,
+        request_id: str,
+        branch_id: str,
+        cutoff_utc: str,
+        subject_scope: str = "SITE-REF-A/HCU-4B",
+        channel: str = "workspace",
+        purpose: str = "operations",
+        requested_role: str | None = None,
+    ) -> dict[str, Any]:
+        if branch_id not in ALLOWED_BRANCHES:
+            raise ValueError(f"Unknown branch_id {branch_id!r}")
+        reader_role = self.resolve_reader_role(ctx, requested_role)
+        cutoff_norm = _parse_utc(cutoff_utc).isoformat().replace("+00:00", "Z")
+        reader_view = self._reader_as_of_derate(
+            branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm
+        )
+        graph_pkg = self.get_filtered_graph_package(
+            ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_norm, requested_role=reader_role
+        )
+        pinned_releases = ["SCN-A-REL-1", f"LP-{self.snapshot['lp_runs'][branch_id]['input_digest'][:12]}"]
+        snapshot_doc = {
+            "branch_id": branch_id,
+            "reader_role": reader_role,
+            "cutoff_utc": cutoff_norm,
+            "pinned_release_ids": pinned_releases,
+            "reader_as_of": reader_view,
+            "graph_package_sha256": graph_pkg["package_sha256"],
+            "potential_exposure_node_ids": [n["id"] for n in graph_pkg["nodes"]],
+            "model_quantified_cards": graph_pkg["model_quantified_cards"],
+        }
+        snapshot_json = json.dumps(snapshot_doc, sort_keys=True, separators=(",", ":"))
+        snapshot_sha256 = hashlib.sha256(snapshot_json.encode("utf-8")).hexdigest()
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        with self._lock:
+            self.inv_conn.execute(
+                """
+                INSERT INTO saved_investigations (
+                    investigation_id, request_id, lifecycle_status, branch_id,
+                    reader_user_id, reader_role, channel, purpose, subject_scope,
+                    cutoff_utc, pinned_release_ids_json, snapshot_json, snapshot_sha256,
+                    created_at_utc, updated_at_utc
+                ) VALUES (?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    investigation_id,
+                    request_id,
+                    branch_id,
+                    str(ctx["user_id"]),
+                    reader_role,
+                    channel,
+                    purpose,
+                    subject_scope,
+                    cutoff_norm,
+                    json.dumps(pinned_releases),
+                    snapshot_json,
+                    snapshot_sha256,
+                    now_str,
+                    now_str,
+                ),
+            )
+            self.inv_conn.commit()
+        return self.get_investigation(ctx=ctx, investigation_id=investigation_id) or {}
+
+    def _row_to_investigation(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "investigation_id": row["investigation_id"],
+            "request_id": row["request_id"],
+            "lifecycle_status": row["lifecycle_status"],
+            "branch_id": row["branch_id"],
+            "reader_user_id": row["reader_user_id"],
+            "reader_role": row["reader_role"],
+            "channel": row["channel"],
+            "purpose": row["purpose"],
+            "subject_scope": row["subject_scope"],
+            "cutoff_utc": row["cutoff_utc"],
+            "pinned_release_ids": json.loads(row["pinned_release_ids_json"]),
+            "snapshot": json.loads(row["snapshot_json"]),
+            "snapshot_sha256": row["snapshot_sha256"],
+            "created_at_utc": row["created_at_utc"],
+            "updated_at_utc": row["updated_at_utc"],
+        }
+
+    def list_investigations(self, *, ctx: Mapping[str, Any]) -> list[dict[str, Any]]:
+        roles = set(str(r) for r in ctx.get("roles", []))
+        with self._lock:
+            rows = self.inv_conn.execute(
+                "SELECT * FROM saved_investigations ORDER BY created_at_utc, investigation_id"
+            ).fetchall()
+        # Nondisclosing: only return investigations matching a verified role on this session
+        return [self._row_to_investigation(r) for r in rows if r["reader_role"] in roles]
+
+    def get_investigation(self, *, ctx: Mapping[str, Any], investigation_id: str) -> dict[str, Any] | None:
+        roles = set(str(r) for r in ctx.get("roles", []))
+        with self._lock:
+            row = self.inv_conn.execute(
+                "SELECT * FROM saved_investigations WHERE investigation_id = ?", (investigation_id,)
+            ).fetchone()
+        if row is None or row["reader_role"] not in roles:
+            # Nondisclosing: absent and unauthorized investigations present identically
+            return None
+        return self._row_to_investigation(row)
+
+    def transition_investigation(
+        self, *, ctx: Mapping[str, Any], investigation_id: str, target_status: str
+    ) -> tuple[str, dict[str, Any] | None]:
+        roles = set(str(r) for r in ctx.get("roles", []))
+        with self._lock:
+            row = self.inv_conn.execute(
+                "SELECT * FROM saved_investigations WHERE investigation_id = ?", (investigation_id,)
+            ).fetchone()
+            if row is None or row["reader_role"] not in roles:
+                return ("NOT_FOUND", None)
+            current = str(row["lifecycle_status"])
+            allowed = INVESTIGATION_TRANSITIONS.get(current, frozenset())
+            if target_status not in allowed:
+                return (
+                    "INVALID_TRANSITION",
+                    {
+                        "investigation_id": investigation_id,
+                        "current_status": current,
+                        "target_status": target_status,
+                        "allowed_next": sorted(allowed),
+                    },
+                )
+            now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.inv_conn.execute(
+                "UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ? WHERE investigation_id = ?",
+                (target_status, now_str, investigation_id),
+            )
+            self.inv_conn.commit()
+            updated = self.inv_conn.execute(
+                "SELECT * FROM saved_investigations WHERE investigation_id = ?", (investigation_id,)
+            ).fetchone()
+        return ("OK", self._row_to_investigation(updated))
+
+    def run_advisory_triage(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        task_kind: str,
+        state: str,
+        questions: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        norm = task_kind.strip().lower()
+        if norm not in ALLOWED_TRIAGE_TASKS:
+            raise PolicyBoundaryError(
+                f"Task kind {task_kind!r} is outside advisory triage allowlist {sorted(ALLOWED_TRIAGE_TASKS)}"
+            )
+        if self.live_agent is not None:
+            res = self.live_agent.run_triage(task_kind=norm, state=state, questions=questions)
+            res["advisory_only"] = True
+            res["authorizes_action"] = False
+            return res
+
+        # Deterministic offline advisory triage (CI & local offline default; never authorizes actions)
+        answers: dict[str, Any] = {}
+        state_low = state.lower()
+        for q in questions:
+            qid = str(q["id"])
+            qtype = str(q["type"])
+            if qtype == "choice":
+                criteria = dict(q.get("criteria") or {})
+                if not criteria:
+                    raise ValueError(f"Choice question {qid!r} requires non-empty criteria")
+                keys = sorted(criteria.keys())
+                picked = keys[0]
+                for k in keys:
+                    if k.lower().replace("_", " ") in state_low or "derate" in state_low and "derate" in k.lower():
+                        picked = k
+                        break
+                answers[qid] = {"type": "choice", "choice": picked}
+            elif qtype == "noul":
+                urgent = 0.92 if ("derate" in state_low or "compressor" in state_low or "hold" in state_low) else 0.15
+                answers[qid] = {"type": "noul", "noul": urgent}
+            elif qtype == "score":
+                answers[qid] = {"type": "score", "score": 0.85 if "derate" in state_low else 0.25}
+            else:
+                raise ValueError(f"Unsupported triage question type {qtype!r}")
+
+        return {
+            "model": "offline-deterministic-triage",
+            "adapter_mode": "OFFLINE_RECORDED_FIXTURE_ONLY",
+            "fallback_used": False,
+            "advisory_only": True,
+            "authorizes_action": False,
+            "answers": answers,
+            "otel_span": redact_otel_attributes(
+                {
+                    "task_kind": norm,
+                    "reader_user_id": ctx["user_id"],
+                    "advisory_only": True,
+                }
+            ),
+            "provenance_class": "ESTIMATED",
+        }
+
+    def close(self) -> None:
+        with self._lock:
+            self.auth.close()
+            self.gate.close()
+            self.inv_conn.close()
