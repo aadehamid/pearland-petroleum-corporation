@@ -34,6 +34,7 @@ def materialize_wp8a_databricks_parity(
     r2_standard_env_path: str | Path | None = None,
     catalog: str = DEFAULT_DATABRICKS_CATALOG,
     schema: str = DEFAULT_DATABRICKS_SCHEMA,
+    warehouse_id: str | None = None,
     launched_by: str = "cli",
     dagster_run_id: str | None = None,
     dagster_observed_run_tags: Mapping[str, str] | None = None,
@@ -51,6 +52,7 @@ def materialize_wp8a_databricks_parity(
         r2_standard_env_path=env_path,
         catalog=catalog,
         schema=schema,
+        warehouse_id=warehouse_id or os.environ.get("DATABRICKS_WAREHOUSE_ID"),
         launched_by=launched_by,
         dagster_run_id=dagster_run_id,
         dagster_observed_run_tags=dagster_observed_run_tags,
@@ -59,7 +61,7 @@ def materialize_wp8a_databricks_parity(
 
 def build_wp8a_dagster_definitions():
     """Expose WP-8A Dagster asset and tagged job enforcing concurrency pool=1 via run tags."""
-    from dagster import AssetExecutionContext, Definitions, asset, define_asset_job
+    from dagster import Definitions, asset, define_asset_job
 
     @asset(
         name="wp8a_databricks_kpi_parity_sync",
@@ -69,7 +71,7 @@ def build_wp8a_dagster_definitions():
             "workspace-managed Delta tables and verifies DuckDB parity (ADR-0055, ADR-0065)."
         ),
     )
-    def wp8a_databricks_kpi_parity_sync(context: AssetExecutionContext) -> dict[str, Any]:
+    def wp8a_databricks_kpi_parity_sync(context: Any) -> dict[str, Any]:
         run_obj = getattr(context, "run", None)
         raw_tags = getattr(run_obj, "tags", None) or {}
         run_id = getattr(run_obj, "run_id", None)
