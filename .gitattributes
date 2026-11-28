@@ -1,0 +1,21 @@
+# Cross-platform line endings (ADR-0067: portable macOS Apple Silicon + Windows Docker Desktop / WSL2)
+# Ensures Linux container configs, SQL init files, shell scripts, and Dockerfiles stay LF on Windows checkouts.
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.sql text eol=lf
+*.conf text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.qnt text eol=lf
+*.ttl text eol=lf
+*.env.example text eol=lf
+Dockerfile* text eol=lf
+scripts/hooks/* text eol=lf
