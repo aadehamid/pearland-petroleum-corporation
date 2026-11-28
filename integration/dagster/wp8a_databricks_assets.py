@@ -71,7 +71,7 @@ def build_wp8a_dagster_definitions():
             "workspace-managed Delta tables and verifies DuckDB parity (ADR-0055, ADR-0065)."
         ),
     )
-    def wp8a_databricks_kpi_parity_sync(context: Any) -> dict[str, Any]:
+    def wp8a_databricks_kpi_parity_sync(context) -> dict[str, Any]:
         run_obj = getattr(context, "run", None)
         raw_tags = getattr(run_obj, "tags", None) or {}
         run_id = getattr(run_obj, "run_id", None)
