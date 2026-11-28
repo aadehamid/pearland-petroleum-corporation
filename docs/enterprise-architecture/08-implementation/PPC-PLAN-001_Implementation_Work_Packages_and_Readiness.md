@@ -245,6 +245,7 @@ Implementation work packages write exclusively to these repository paths (`lakeh
   3. Diff DuckDB vs Databricks row-level results (`SEM-10`, `EA03C-11`).
 - **Verification method & independent oracle:** Automated row-by-row DuckDB vs Databricks parity diff.
 - **Acceptance evidence & exit criteria:** Zero unexplained DuckDB/Databricks KPI drift; signed parity report.
+- **Dated status note (2026-11-28, [ADR-0065](../../adr/0065-wp8a-databricks-quota-fallback-and-slice1-fixture-scope.md)):** Live DuckDB-vs-Databricks Free Edition parity executed over the deterministic Slice 1 observable synthetic fixture (`SLICE1_OBSERVABLE_SYNTHETIC_FIXTURE_PENDING_PERSISTENT_WP5_DELTA_EXPORT`) using the bounded (`<= 1,000` rows) parameterized `USING DELTA` fallback when `CREATE VOLUME` hit the Free Edition 50-volume quota (54 volumes present). That fixture run proves cross-engine SQL recomputation parity and live copy mechanics, and **does not meet the `WP-8A` exit criterion** (`wp8a_exit_criterion_met: false`). No document, including a `WP-8B` certification, may cite the fixture run as `WP-8A` exit. Closing `WP-8A` requires the tracked follow-up to publish persistent version-pinned `WP-5` Delta Gold/KPI tables to R2 and execute a Dagster-launched rerun (`wp8a_databricks_kpi_parity_job`) over those tables.
 
 ### WP-8B — Certified `WorldExportBundle` v1 Handoff (`UC-6`, `ADR-0053`, `B13`)
 

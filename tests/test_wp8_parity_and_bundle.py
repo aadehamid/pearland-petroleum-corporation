@@ -6,19 +6,31 @@ import base64
 import gzip
 import hashlib
 import json
+import re
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 from evaluations.world_export_bundle_v1 import (
     assemble_world_export_bundle_v1,
     audit_observable_for_hidden_leaks,
 )
-from integration.dagster.wp8a_databricks_assets import WP8A_ASSET_TAGS
+from integration.dagster.wp8a_databricks_assets import (
+    WP8A_ASSET_TAGS,
+    WP8A_JOB_NAME,
+    WP8A_RUN_TAGS,
+    materialize_wp8a_databricks_parity,
+)
 from lakehouse.delta.databricks_parity import diff_duckdb_vs_databricks_kpis
 from lakehouse.delta.databricks_sync import (
+    FALLBACK_MAX_ROWS,
+    INPUT_SOURCE_SCOPE,
+    _is_uc_volume_quota_error,
     _safe_ident,
     _sanitize_sync_error,
+    _validate_fallback_rows,
+    build_slice1_kpi_input_rows,
     compute_kpis_local_duckdb,
 )
 
@@ -89,6 +101,14 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         self.assertEqual(unit_bad["drifts"][0]["kind"], "UNIT_MISMATCH")
 
     def test_wp8a_shared_sql_recompute_sanitizer_and_live_databricks_evidence(self):
+        # Input rows must be classed SYNTHETIC (ADR-0065 Item 2 Condition 4) and use matching calc_mode
+        input_rows = build_slice1_kpi_input_rows()
+        self.assertEqual(len(input_rows), 8)
+        self.assertTrue(all(r["provenance_class"] == "SYNTHETIC" for r in input_rows))
+        doc_row = next(r for r in input_rows if r["kpi_name"] == "Inventory Days of Cover")
+        self.assertEqual(doc_row["calc_mode"], "DIRECT")
+        self.assertIsNone(doc_row["numerator_val"])
+
         # Shared ANSI SQL recomputation runs deterministically in local DuckDB across all 3 measure classes + NULL
         local_rows = compute_kpis_local_duckdb()
         self.assertEqual(len(local_rows), 8)
@@ -102,27 +122,62 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         )
         self.assertEqual(diff_duckdb_vs_databricks_kpis(local_rows, local_rows)["status"], "PARITY_PASSED")
 
-        # Identifier and error-sanitizer guards
+        # Identifier, fallback error-code gate, 1,000-row cap, and error-sanitizer guards (ADR-0065)
         self.assertEqual(_safe_ident("ppc_wp8a_parity"), "ppc_wp8a_parity")
         with self.assertRaises(ValueError):
             _safe_ident("bad; DROP SCHEMA workspace")
+
+        self.assertTrue(_is_uc_volume_quota_error(RuntimeError("QUOTA_EXCEEDED: max volumes")))
+        self.assertTrue(_is_uc_volume_quota_error(RuntimeError("UC_RESOURCE_QUOTA_EXCEEDED")))
+        self.assertFalse(_is_uc_volume_quota_error(RuntimeError("PERMISSION_DENIED")))
+
+        self.assertEqual(FALLBACK_MAX_ROWS, 1000)
+        _validate_fallback_rows([{"x": 1}] * FALLBACK_MAX_ROWS)
+        with self.assertRaises(RuntimeError):
+            _validate_fallback_rows([])
+        with self.assertRaises(RuntimeError):
+            _validate_fallback_rows([{"x": 1}] * (FALLBACK_MAX_ROWS + 1))
+
         raw_err = (
             "Failed https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/b/k "
+            "bare_acct=fedcba9876543210fedcba9876543210 "
             "for user@example.com with dapi1234567890abcdef and Authorization: Bearer eyJabc1234567890.eyJdef1234567890.sig1234567890"
         )
         redacted = _sanitize_sync_error(raw_err)
         self.assertNotIn("0123456789abcdef", redacted)
+        self.assertNotIn("fedcba9876543210", redacted)
         self.assertNotIn("r2.cloudflarestorage.com", redacted)
         self.assertNotIn("user@example.com", redacted)
         self.assertNotIn("dapi1234567890abcdef", redacted)
         self.assertNotIn("eyJabc1234567890", redacted)
+
+        # Dagster asset/job tags match infra/dagster/dagster.yaml run-tag concurrency limit
+        self.assertEqual(WP8A_JOB_NAME, "wp8a_databricks_kpi_parity_job")
+        self.assertEqual(WP8A_RUN_TAGS, {"ppc/delta_table": "slice1_kpi_inputs"})
         self.assertEqual(WP8A_ASSET_TAGS["ppc/work_package"], "WP-8A")
+        self.assertEqual(WP8A_ASSET_TAGS["ppc/delta_table"], "slice1_kpi_inputs")
+
+        # Dagster entrypoint MUST sanitize escaping runtime errors before they reach Dagster event logs
+        with mock.patch(
+            "lakehouse.delta.databricks_sync._execute_wp8a_live_parity",
+            side_effect=RuntimeError(raw_err),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                materialize_wp8a_databricks_parity(r2_standard_env_path="/tmp/fake.env")
+        dagster_err = str(ctx.exception)
+        self.assertNotIn("0123456789abcdef", dagster_err)
+        self.assertNotIn("fedcba9876543210", dagster_err)
+        self.assertNotIn("r2.cloudflarestorage.com", dagster_err)
+        self.assertNotIn("user@example.com", dagster_err)
+        self.assertNotIn("dapi1234567890abcdef", dagster_err)
+        self.assertNotIn("eyJabc1234567890", dagster_err)
 
         # Verify committed live Databricks Free Edition parity evidence integrity and zero secrets
         ev_path = REPO_ROOT / "fixtures" / "golden" / "wp8a_live_databricks_parity_evidence.json"
         raw_text = ev_path.read_text(encoding="utf-8")
-        for forbidden in ("SECRET_ACCESS_KEY", "dapi", "r2.cloudflarestorage.com", "@gmail.com", "Authorization", "Bearer"):
+        for forbidden in ("SECRET_ACCESS_KEY", "dapi", "r2.cloudflarestorage.com", "Authorization", "Bearer"):
             self.assertNotIn(forbidden, raw_text)
+        self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw_text))
         ev = json.loads(raw_text)
         recorded_sha = ev.pop("evidence_sha256")
         computed_sha = hashlib.sha256(
@@ -130,13 +185,24 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         ).hexdigest()
         self.assertEqual(recorded_sha, computed_sha)
         self.assertEqual(ev["status"], "PARITY_PASSED")
+        self.assertEqual(ev["input_source_scope"], INPUT_SOURCE_SCOPE)
+        self.assertEqual(ev["input_provenance_class"], "SYNTHETIC")
+        self.assertEqual(ev["provenance_class"], "DERIVED")
+        self.assertFalse(ev["wp8a_exit_criterion_met"])
+        self.assertIn(ev["launcher"]["launched_by"], {"cli", "dagster"})
+        self.assertEqual(ev["launcher"]["dagster_job_name"], WP8A_JOB_NAME)
+        self.assertEqual(ev["launcher"]["dagster_run_tags"], WP8A_RUN_TAGS)
         self.assertRegex(ev["git_commit"], r"^[0-9a-f]{40}$")
         self.assertFalse(ev["git_tracked_dirty"])
         self.assertEqual(ev["parity"]["status"], "PARITY_PASSED")
         self.assertEqual(ev["parity"]["drift_count"], 0)
         self.assertTrue(ev["null_row_verified"])
         self.assertEqual(ev["sync_pipeline"]["databricks_schema"], "ppc_wp8a_parity")
+        self.assertEqual(ev["sync_pipeline"]["exported_parquet_row_count"], 8)
+        self.assertEqual(ev["sync_pipeline"]["databricks_loaded_row_count"], 8)
+        self.assertEqual(ev["sync_pipeline"]["fallback_row_cap"], FALLBACK_MAX_ROWS)
         self.assertTrue(ev["sync_pipeline"]["databricks_cleanup_completed"])
+        self.assertEqual(ev["sync_pipeline"]["databricks_cleanup_error_count"], 0)
         self.assertGreater(ev["sync_pipeline"]["r2_cleanup_deleted_objects"], 0)
         # Databricks live rows MUST match local offline DuckDB recomputation with zero drift
         self.assertEqual(

@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""WP-8A Live Databricks Free Edition Synced-Copy KPI Parity Runner (UC-6, ADR-0045, ADR-0055, ADR-0064).
+"""WP-8A Live Databricks Free Edition Synced-Copy KPI Parity Runner (UC-6, ADR-0045, ADR-0055, ADR-0064, ADR-0065).
 
 Implements the cross-engine equivalence check between local DuckDB (read-only over R2 Delta)
 and Databricks Free Edition workspace-managed Delta tables inside an isolated schema
 (`workspace.ppc_wp8a_parity`):
-1. Publishes deterministic Slice 1 observable KPI & operational-metric input rows to Cloudflare R2
-   via `delta-rs` (`aws_conditional_put="etag"`, idempotent `txnAppId`/`txnVersion`) under a
-   temporary `_probe/wp8a_parity_<run_tag>/` prefix.
+1. Publishes deterministic Slice 1 observable synthetic KPI & operational-metric input rows to
+   Cloudflare R2 via `delta-rs` (`aws_conditional_put="etag"`, idempotent `txnAppId`/`txnVersion`)
+   under a temporary `_probe/wp8a_parity_<run_tag>/` prefix in the standard bucket only.
 2. Recomputes Slice 1 KPIs, constituent operational metrics, market indicators, SQL NULL handling,
    and threshold statuses (`GREEN`/`AMBER`/`RED`/`UNRESOLVED`) in local DuckDB via read-only
-   `delta_scan(...)`.
-3. Exports the pinned R2 Delta snapshot to Parquet, uploads it to Databricks Unity Catalog Volume
-   `/Volumes/<catalog>/ppc_wp8a_parity/staging/` via the Databricks Files API (authenticating via
-   the local Databricks CLI OAuth token or `DATABRICKS_TOKEN` env var without storing secrets),
-   materializes a workspace-managed Delta table via `read_files`, executes the identical SQL
-   recomputation query on the Databricks Free Edition Serverless SQL Warehouse, and runs
-   `diff_duckdb_vs_databricks_kpis` (`SEM-10`, `EA03C-11`).
-4. Cleans up all temporary R2 `_probe/` objects, staged Volume Parquet files, temporary Delta
-   tables, Volume, and `ppc_wp8a_parity` schema in `finally`.
+   `delta_scan(...)` and exports the pinned R2 Delta snapshot to Parquet.
+3. Syncs the exported Parquet snapshot into run-scoped Databricks Free Edition workspace-managed
+   Delta tables inside `workspace.ppc_wp8a_parity`, preferring Unity Catalog Volume Files API +
+   `read_files` and falling back strictly on `QUOTA_EXCEEDED` / `UC_RESOURCE_QUOTA_EXCEEDED` to a
+   bounded (`<= 1,000` rows) parameterized multi-row `INSERT INTO ... USING DELTA` from the
+   DuckDB-exported Parquet file (`ADR-0065`). Verifies loaded row count against the exported count,
+   executes the identical SQL recomputation query on the Databricks Free Edition Serverless SQL
+   Warehouse, and runs `diff_duckdb_vs_databricks_kpis` (`SEM-10`, `EA03C-11`).
+4. Cleans up only objects created by this run (temporary R2 `_probe/` prefix and run-scoped
+   Databricks objects, never using `CASCADE`) in `finally`.
 
-Never prints, logs, or writes tokens, emails, account IDs, or R2 endpoints to evidence or errors.
+Per `ADR-0065`, running against the synthetic fixture proves cross-engine SQL recomputation parity
+and live copy mechanics and does NOT close `WP-8A` (`wp8a_exit_criterion_met: false`). Never prints,
+logs, or writes tokens, emails, account IDs, or R2 endpoints to evidence or escaping errors.
 """
 from __future__ import annotations
 
@@ -40,16 +43,29 @@ from typing import Any, Mapping, Sequence
 import duckdb
 
 from lakehouse.delta.databricks_parity import diff_duckdb_vs_databricks_kpis
+from lakehouse.delta.wp0_probes import (
+    DELTA_CONCURRENCY_POOL_KEY,
+    DELTA_CONCURRENCY_POOL_LIMIT,
+    delta_table_run_tags,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_DATABRICKS_CATALOG = "workspace"
 DEFAULT_DATABRICKS_SCHEMA = "ppc_wp8a_parity"
+WP8A_JOB_NAME = "wp8a_databricks_kpi_parity_job"
+FALLBACK_MAX_ROWS = 1000
+INPUT_SOURCE_SCOPE = "SLICE1_OBSERVABLE_SYNTHETIC_FIXTURE_PENDING_PERSISTENT_WP5_DELTA_EXPORT"
+
 _SAFE_SQL_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _REDACT_R2_RE = re.compile(r"(?:https?://)?[^\s\"']*r2\.cloudflarestorage\.com[^\s\"']*", re.IGNORECASE)
 _REDACT_TOKEN_RE = re.compile(r"(?i)\b(dapi[a-z0-9]{8,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")
 _REDACT_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-_REDACT_AUTH_RE = re.compile(r"(?i)\b(Authorization|Bearer|R2_SECRET_ACCESS_KEY|DATABRICKS_TOKEN)\s*[:=]?\s*\S+(?:\s+\S+)?")
+_REDACT_AUTH_RE = re.compile(
+    r"(?i)\b(Authorization|Bearer|R2_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|R2_ACCOUNT_ID|"
+    r"DATABRICKS_TOKEN|account_id|access_key_id|secret_access_key)\s*[:=]?\s*\S+(?:\s+\S+)?"
+)
+_REDACT_HEX32_RE = re.compile(r"(?<![A-Za-z0-9])[0-9a-fA-F]{32}(?![A-Za-z0-9])")
 
 
 def _safe_ident(name: str) -> str:
@@ -59,12 +75,31 @@ def _safe_ident(name: str) -> str:
 
 
 def _sanitize_sync_error(message: str) -> str:
-    """Redact tokens, emails, auth headers, and R2 endpoints (with account IDs) from error output."""
+    """Redact tokens, emails, auth headers, bare 32-hex account/key IDs, and R2 endpoints from errors."""
     cleaned = _REDACT_R2_RE.sub("[REDACTED_R2_ENDPOINT]", message)
     cleaned = _REDACT_TOKEN_RE.sub("[REDACTED_TOKEN]", cleaned)
     cleaned = _REDACT_EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
     cleaned = _REDACT_AUTH_RE.sub(r"\1=[REDACTED]", cleaned)
+    cleaned = _REDACT_HEX32_RE.sub("[REDACTED_HEX32]", cleaned)
     return cleaned
+
+
+def _is_uc_volume_quota_error(exc: Exception) -> bool:
+    """Return True iff the exception is Databricks Unity Catalog volume quota exhaustion (ADR-0065)."""
+    msg = str(exc)
+    return "QUOTA_EXCEEDED" in msg or "UC_RESOURCE_QUOTA_EXCEEDED" in msg
+
+
+def _validate_fallback_rows(records: Sequence[Mapping[str, Any]]) -> None:
+    """Enforce ADR-0065 fallback bounds (non-empty and <= 1,000 rows from exported R2 Parquet)."""
+    count = len(records)
+    if count <= 0:
+        raise RuntimeError("Fallback ingest requires at least 1 exported Parquet row")
+    if count > FALLBACK_MAX_ROWS:
+        raise RuntimeError(
+            f"Fallback row count {count} exceeds ADR-0065 cap of {FALLBACK_MAX_ROWS} rows; "
+            "use UC Volume Files API + read_files or obtain a new ADR"
+        )
 
 
 def _canonical_sha256(obj: Any) -> str:
@@ -87,9 +122,11 @@ def _git_head_state() -> tuple[str, bool]:
 
 
 def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
-    """Observable Slice 1 KPI, operational-metric, market-indicator, and NULL/UNRESOLVED inputs.
+    """Observable Slice 1 synthetic KPI, operational-metric, market-indicator, and NULL/UNRESOLVED inputs.
 
     Every KPI row binds to an EPM KPI registered in `semantic/mappings/epm_kpi_bindings.yaml`.
+    Per ADR-0065 Item 2 Condition 4, hard-coded input rows are classed `SYNTHETIC` and hold
+    observable values only (reading nothing from the canonical world or hidden bucket).
     """
     return [
         {
@@ -105,7 +142,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "LOWER_IS_BETTER",
             "green_limit": 2000.0,
             "amber_limit": 5000.0,
-            "provenance_class": "DERIVED",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -120,7 +157,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 95.0,
             "amber_limit": 90.0,
-            "provenance_class": "DERIVED",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -135,7 +172,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 96.0,
             "amber_limit": 92.0,
-            "provenance_class": "ESTIMATED",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -150,7 +187,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 210.0,
             "amber_limit": 195.0,
-            "provenance_class": "DERIVED",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -159,13 +196,13 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "measure_class": "KPI",
             "effective_at_utc": "2026-06-15T08:15:30Z",
             "unit": "days",
-            "calc_mode": "RATIO_PCT",
+            "calc_mode": "DIRECT",
             "numerator_val": None,
-            "denominator_val": 30000.0,
+            "denominator_val": 1.0,
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 7.0,
             "amber_limit": 4.0,
-            "provenance_class": "DERIVED",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -180,7 +217,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 32000.0,
             "amber_limit": 28000.0,
-            "provenance_class": "DERIVED",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -195,7 +232,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 20.0,
             "amber_limit": 15.0,
-            "provenance_class": "SCENARIO_ASSUMPTION",
+            "provenance_class": "SYNTHETIC",
         },
         {
             "release_id": "SCN-A-REL-1",
@@ -210,7 +247,7 @@ def build_slice1_kpi_input_rows() -> list[dict[str, Any]]:
             "threshold_direction": "LOWER_IS_BETTER",
             "green_limit": 2000.0,
             "amber_limit": 5000.0,
-            "provenance_class": "DERIVED",
+            "provenance_class": "SYNTHETIC",
         },
     ]
 
@@ -381,32 +418,30 @@ def _resolve_databricks_connection(
     }
 
 
-def run_wp8a_live_databricks_parity(
+def _execute_wp8a_live_parity(
     *,
     r2_standard_env_path: str | Path,
-    catalog: str = DEFAULT_DATABRICKS_CATALOG,
-    schema: str = DEFAULT_DATABRICKS_SCHEMA,
-    host: str | None = None,
-    warehouse_id: str | None = None,
-    profile: str | None = None,
+    safe_cat: str,
+    safe_schema: str,
+    host: str | None,
+    warehouse_id: str | None,
+    profile: str | None,
+    launched_by: str,
 ) -> dict[str, Any]:
-    """Run live R2 Delta -> DuckDB read-only -> Databricks Free Edition synced-copy KPI parity."""
     import pyarrow as pa
+    import pyarrow.parquet as pq_mod
     import requests
     from databricks import sql as dbsql
     from deltalake import CommitProperties, Transaction, write_deltalake
 
     from lakehouse.delta.wp0_probes import (
-        DELTA_CONCURRENCY_POOL_KEY,
-        DELTA_CONCURRENCY_POOL_LIMIT,
         delete_r2_prefix,
         load_env_file,
         make_s3_client,
         r2_storage_options,
     )
 
-    safe_cat = _safe_ident(catalog)
-    safe_schema = _safe_ident(schema)
+    git_sha, git_dirty = _git_head_state()
     std_env = load_env_file(r2_standard_env_path)
     r2_bucket = std_env["R2_BUCKET"]
     s3 = make_s3_client(std_env)
@@ -416,7 +451,13 @@ def run_wp8a_live_databricks_parity(
     run_tag = uuid.uuid4().hex[:10]
     r2_prefix = f"_probe/wp8a_parity_{run_tag}"
     r2_table_uri = f"s3://{r2_bucket}/{r2_prefix}/slice1_kpi_inputs"
-    vol_file = f"/Volumes/{safe_cat}/{safe_schema}/staging/slice1_kpi_inputs_{run_tag}.parquet"
+    inputs_table_name = f"slice1_kpi_inputs_{run_tag}"
+    recomputed_table_name = f"slice1_kpi_recomputed_{run_tag}"
+    inputs_fqn = f"{safe_cat}.{safe_schema}.{inputs_table_name}"
+    recomputed_fqn = f"{safe_cat}.{safe_schema}.{recomputed_table_name}"
+    volume_name = f"staging_{run_tag}"
+    volume_fqn = f"{safe_cat}.{safe_schema}.{volume_name}"
+    vol_file = f"/Volumes/{safe_cat}/{safe_schema}/{volume_name}/slice1_kpi_inputs_{run_tag}.parquet"
 
     input_rows = build_slice1_kpi_input_rows()
     pa_schema = pa.schema(
@@ -440,9 +481,10 @@ def run_wp8a_live_databricks_parity(
 
     t0 = time.monotonic()
     r2_deleted = 0
+    dbx_cleanup_errors: list[str] = []
     dbx_cleaned = False
     try:
-        # 1. Publish pinned Slice 1 KPI input Delta table to live Cloudflare R2 with ETag conditional PUT
+        # 1. Publish pinned Slice 1 synthetic observable KPI input Delta table to live Cloudflare R2
         write_deltalake(
             r2_table_uri,
             pa_tbl,
@@ -482,7 +524,6 @@ def run_wp8a_live_databricks_parity(
                 duck_rows = _rows_from_cursor(
                     con.execute(build_kpi_recompute_sql(f"delta_scan('{r2_table_uri}')"))
                 )
-                # Export pinned R2 Delta snapshot to Parquet and read back via PyArrow for verified ingest
                 con.execute(
                     f"COPY (SELECT * FROM delta_scan('{r2_table_uri}')) TO '{pq_path}' (FORMAT PARQUET)"
                 )
@@ -491,17 +532,19 @@ def run_wp8a_live_databricks_parity(
 
             pq_bytes = pq_path.read_bytes()
             pq_sha256 = hashlib.sha256(pq_bytes).hexdigest()
-            import pyarrow.parquet as pq_mod
-
             exported_records = pq_mod.read_table(pq_path).to_pylist()
+            exported_row_count = len(exported_records)
 
-        # 3. Sync exported R2 Delta snapshot into isolated Databricks Free Edition workspace-managed Delta
-        #    (prefers UC Volume Files API + read_files; falls back to parameterized USING DELTA load when
-        #    Free Edition hits its 50-Volume metastore quota) and recompute KPIs on Serverless SQL Warehouse
+        # 3. Sync exported R2 Delta Parquet snapshot into run-scoped Databricks managed Delta tables
         server_hostname = dbx["host"].removeprefix("https://").removeprefix("http://")
         hdrs = {"Authorization": f"Bearer {dbx['token']}"}
         ingest_mechanism = "duckdb_r2_delta_parquet -> databricks_files_api_uc_volume -> ctas_using_delta_read_files"
+        schema_created_by_run = False
         volume_created = False
+        volume_file_uploaded = False
+        inputs_created = False
+        recomputed_created = False
+
         with dbsql.connect(
             server_hostname=server_hostname,
             http_path=dbx["http_path"],
@@ -509,12 +552,17 @@ def run_wp8a_live_databricks_parity(
         ) as conn:
             with conn.cursor() as cur:
                 try:
-                    cur.execute(f"CREATE SCHEMA IF NOT EXISTS {safe_cat}.{safe_schema}")
+                    cur.execute(f"SHOW SCHEMAS IN {safe_cat} LIKE '{safe_schema}'")
+                    existed_before = bool(cur.fetchall())
+                    if not existed_before:
+                        cur.execute(f"CREATE SCHEMA IF NOT EXISTS {safe_cat}.{safe_schema}")
+                        schema_created_by_run = True
+
                     try:
-                        cur.execute(f"CREATE VOLUME IF NOT EXISTS {safe_cat}.{safe_schema}.staging")
+                        cur.execute(f"CREATE VOLUME IF NOT EXISTS {volume_fqn}")
                         volume_created = True
                     except Exception as vol_exc:
-                        if "QUOTA_EXCEEDED" not in str(vol_exc) and "UC_RESOURCE_QUOTA_EXCEEDED" not in str(vol_exc):
+                        if not _is_uc_volume_quota_error(vol_exc):
                             raise
                         volume_created = False
 
@@ -526,18 +574,21 @@ def run_wp8a_live_databricks_parity(
                             timeout=60,
                         )
                         up.raise_for_status()
+                        volume_file_uploaded = True
                         cur.execute(
-                            f"CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_inputs USING DELTA "
+                            f"CREATE OR REPLACE TABLE {inputs_fqn} USING DELTA "
                             f"AS SELECT * FROM read_files('{vol_file}', format => 'parquet')"
                         )
+                        inputs_created = True
                     else:
+                        _validate_fallback_rows(exported_records)
                         ingest_mechanism = (
                             "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert "
                             "(uc_volume_quota_fallback)"
                         )
                         cur.execute(
                             f"""
-                            CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_inputs (
+                            CREATE OR REPLACE TABLE {inputs_fqn} (
                                 release_id STRING,
                                 branch_id STRING,
                                 kpi_name STRING,
@@ -554,9 +605,10 @@ def run_wp8a_live_databricks_parity(
                             ) USING DELTA
                             """
                         )
+                        inputs_created = True
                         row_placeholders = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                         insert_sql = (
-                            f"INSERT INTO {safe_cat}.{safe_schema}.slice1_kpi_inputs VALUES "
+                            f"INSERT INTO {inputs_fqn} VALUES "
                             + ", ".join(row_placeholders for _ in exported_records)
                         )
                         flat_params: list[Any] = []
@@ -580,39 +632,63 @@ def run_wp8a_live_databricks_parity(
                             )
                         cur.execute(insert_sql, flat_params)
 
+                    # ADR-0065 Item 1 Condition 3: verify Databricks loaded row count matches exported Parquet count
+                    cur.execute(f"SELECT COUNT(*) FROM {inputs_fqn}")
+                    loaded_row_count = int(cur.fetchone()[0])
+                    if loaded_row_count != exported_row_count:
+                        raise RuntimeError(
+                            f"Databricks loaded row count ({loaded_row_count}) differs from exported Parquet count ({exported_row_count})"
+                        )
+
                     cur.execute(
-                        f"CREATE OR REPLACE TABLE {safe_cat}.{safe_schema}.slice1_kpi_recomputed USING DELTA "
-                        f"AS {build_kpi_recompute_sql(f'{safe_cat}.{safe_schema}.slice1_kpi_inputs')}"
+                        f"CREATE OR REPLACE TABLE {recomputed_fqn} USING DELTA "
+                        f"AS {build_kpi_recompute_sql(inputs_fqn)}"
                     )
+                    recomputed_created = True
                     cur.execute(
                         f"SELECT release_id, branch_id, kpi_name, measure_class, effective_at_utc, "
                         f"unit, value, threshold_status "
-                        f"FROM {safe_cat}.{safe_schema}.slice1_kpi_recomputed "
+                        f"FROM {recomputed_fqn} "
                         f"ORDER BY release_id, branch_id, kpi_name, measure_class, effective_at_utc"
                     )
                     dbx_rows = _rows_from_cursor(cur)
 
-                    cur.execute(f"DESCRIBE DETAIL {safe_cat}.{safe_schema}.slice1_kpi_recomputed")
+                    cur.execute(f"DESCRIBE DETAIL {recomputed_fqn}")
                     d_cols = [d[0] for d in cur.description]
                     detail = dict(zip(d_cols, cur.fetchone()))
                     table_format = str(detail.get("format", ""))
                 finally:
-                    if volume_created:
+                    # Drop ONLY objects created by this run; guard each DROP independently; NEVER use CASCADE
+                    if volume_file_uploaded:
                         try:
                             requests.delete(f"{dbx['host']}/api/2.0/fs/files{vol_file}", headers=hdrs, timeout=30)
-                        except Exception:
-                            pass
-                    cur.execute(f"DROP TABLE IF EXISTS {safe_cat}.{safe_schema}.slice1_kpi_recomputed")
-                    cur.execute(f"DROP TABLE IF EXISTS {safe_cat}.{safe_schema}.slice1_kpi_inputs")
+                        except Exception as clean_exc:
+                            dbx_cleanup_errors.append(_sanitize_sync_error(f"vol_file: {clean_exc}"))
+                    if recomputed_created:
+                        try:
+                            cur.execute(f"DROP TABLE IF EXISTS {recomputed_fqn}")
+                        except Exception as clean_exc:
+                            dbx_cleanup_errors.append(_sanitize_sync_error(f"recomputed_table: {clean_exc}"))
+                    if inputs_created:
+                        try:
+                            cur.execute(f"DROP TABLE IF EXISTS {inputs_fqn}")
+                        except Exception as clean_exc:
+                            dbx_cleanup_errors.append(_sanitize_sync_error(f"inputs_table: {clean_exc}"))
                     if volume_created:
-                        cur.execute(f"DROP VOLUME IF EXISTS {safe_cat}.{safe_schema}.staging")
-                    cur.execute(f"DROP SCHEMA IF EXISTS {safe_cat}.{safe_schema}")
-                    dbx_cleaned = True
+                        try:
+                            cur.execute(f"DROP VOLUME IF EXISTS {volume_fqn}")
+                        except Exception as clean_exc:
+                            dbx_cleanup_errors.append(_sanitize_sync_error(f"volume: {clean_exc}"))
+                    if schema_created_by_run:
+                        try:
+                            cur.execute(f"DROP SCHEMA IF EXISTS {safe_cat}.{safe_schema}")
+                        except Exception as clean_exc:
+                            dbx_cleanup_errors.append(_sanitize_sync_error(f"schema: {clean_exc}"))
+                    dbx_cleaned = len(dbx_cleanup_errors) == 0
     finally:
         r2_deleted = delete_r2_prefix(s3, r2_bucket, r2_prefix + "/")
 
     parity = diff_duckdb_vs_databricks_kpis(duck_rows, dbx_rows)
-    git_sha, git_dirty = _git_head_state()
     elapsed = time.monotonic() - t0
     null_verified = any(r["value"] is None and r["threshold_status"] == "UNRESOLVED" for r in duck_rows) and any(
         r["value"] is None and r["threshold_status"] == "UNRESOLVED" for r in dbx_rows
@@ -621,7 +697,15 @@ def run_wp8a_live_databricks_parity(
     report: dict[str, Any] = {
         "work_package": "WP-8A",
         "execution_mode": "LIVE_R2_DUCKDB_VS_DATABRICKS_FREE_EDITION",
+        "input_source_scope": INPUT_SOURCE_SCOPE,
+        "input_provenance_class": "SYNTHETIC",
         "provenance_class": "DERIVED",
+        "wp8a_exit_criterion_met": False,
+        "wp8a_exit_note": (
+            "PARITY_PASSED applies strictly to the deterministic Slice 1 observable synthetic fixture. "
+            "Per ADR-0065, WP-8A exit remains open until a Dagster-launched rerun executes over "
+            "version-pinned persistent WP-5 Delta tables."
+        ),
         "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_commit": git_sha,
         "git_tracked_dirty": git_dirty,
@@ -629,30 +713,85 @@ def run_wp8a_live_databricks_parity(
         "runtime_versions": {
             "duckdb_version": duckdb.__version__,
         },
-        "sync_pipeline": {
-            "mechanism": ingest_mechanism,
+        "launcher": {
+            "launched_by": launched_by,
+            "dagster_job_name": WP8A_JOB_NAME,
+            "dagster_run_tags": delta_table_run_tags("slice1_kpi_inputs"),
             "dagster_concurrency_pool_key": DELTA_CONCURRENCY_POOL_KEY,
             "dagster_concurrency_pool_limit": DELTA_CONCURRENCY_POOL_LIMIT,
+            "dagster_concurrency_enforced_in_this_run": launched_by == "dagster",
+        },
+        "sync_pipeline": {
+            "mechanism": ingest_mechanism,
+            "fallback_row_cap": FALLBACK_MAX_ROWS,
             "r2_standard_bucket": r2_bucket,
             "r2_probe_prefix": r2_prefix,
             "r2_cleanup_deleted_objects": r2_deleted,
             "staged_parquet_bytes": len(pq_bytes),
             "staged_parquet_sha256": pq_sha256,
+            "exported_parquet_row_count": exported_row_count,
+            "databricks_loaded_row_count": loaded_row_count,
             "databricks_catalog": safe_cat,
             "databricks_schema": safe_schema,
+            "databricks_inputs_table": inputs_table_name,
+            "databricks_recomputed_table": recomputed_table_name,
             "databricks_warehouse_id": dbx["warehouse_id"],
             "databricks_table_format": table_format,
             "databricks_cleanup_completed": dbx_cleaned,
+            "databricks_cleanup_error_count": len(dbx_cleanup_errors),
         },
         "parity": parity,
         "null_row_verified": null_verified,
         "measure_classes_covered": sorted({r["measure_class"] for r in duck_rows}),
         "threshold_statuses_covered": sorted({r["threshold_status"] for r in duck_rows}),
         "recomputed_rows": dbx_rows,
-        "status": "PARITY_PASSED" if (parity["status"] == "PARITY_PASSED" and null_verified and dbx_cleaned and r2_deleted > 0) else "PARITY_FAILED",
+        "status": (
+            "PARITY_PASSED"
+            if (
+                parity["status"] == "PARITY_PASSED"
+                and null_verified
+                and dbx_cleaned
+                and r2_deleted > 0
+                and loaded_row_count == exported_row_count
+            )
+            else "PARITY_FAILED"
+        ),
     }
     report["evidence_sha256"] = _canonical_sha256(report)
     return report
+
+
+def run_wp8a_live_databricks_parity(
+    *,
+    r2_standard_env_path: str | Path,
+    catalog: str = DEFAULT_DATABRICKS_CATALOG,
+    schema: str = DEFAULT_DATABRICKS_SCHEMA,
+    host: str | None = None,
+    warehouse_id: str | None = None,
+    profile: str | None = None,
+    launched_by: str = "cli",
+) -> dict[str, Any]:
+    """Run live R2 Delta -> DuckDB read-only -> Databricks Free Edition synced-copy KPI parity.
+
+    Sanitizes all escaping runtime exceptions so R2 endpoints, account IDs, tokens, and emails
+    never leak into Dagster event logs or CLI output.
+    """
+    safe_cat = _safe_ident(catalog)
+    safe_schema = _safe_ident(schema)
+    if launched_by not in {"cli", "dagster"}:
+        raise ValueError(f"Unsupported launched_by value: {launched_by!r}")
+    try:
+        return _execute_wp8a_live_parity(
+            r2_standard_env_path=r2_standard_env_path,
+            safe_cat=safe_cat,
+            safe_schema=safe_schema,
+            host=host,
+            warehouse_id=warehouse_id,
+            profile=profile,
+            launched_by=launched_by,
+        )
+    except Exception as exc:
+        raise RuntimeError(_sanitize_sync_error(f"{type(exc).__name__}: {exc}")) from None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -674,6 +813,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             host=args.host,
             warehouse_id=args.warehouse_id,
             profile=args.profile,
+            launched_by="cli",
         )
     except Exception as exc:
         result = {
