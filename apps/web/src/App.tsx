@@ -57,9 +57,11 @@ export function App() {
   const [probeMode, setProbeMode] = useState<"SCN-A-T125" | "SCN-A-H2CONT">("SCN-A-T125");
   const [probeResult, setProbeResult] = useState<FeedProbeResult | null>(null);
 
-  // Monotonic generation counter prevents stale branch/cutoff or pre-logout responses
-  // from overwriting current session or workspace state.
+  // Monotonic generation counter + ref to current params ensure stale branch/cutoff,
+  // post-mutation refresh closures, or pre-logout responses can NEVER overwrite active state.
   const requestGenRef = useRef(0);
+  const latestParamsRef = useRef({ token, branchId, cutoffUtc });
+  latestParamsRef.current = { token, branchId, cutoffUtc };
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -67,8 +69,14 @@ export function App() {
     }
   }, []);
 
+  useEffect(() => {
+    // Clear prior feed probe results whenever branch or cutoff changes
+    setProbeResult(null);
+  }, [branchId, cutoffUtc]);
+
   const handleLogout = useCallback(() => {
     requestGenRef.current += 1;
+    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, cutoffUtc: latestParamsRef.current.cutoffUtc };
     sessionStorage.removeItem("ppc_access_token");
     setToken(null);
     setSession(null);
@@ -81,38 +89,39 @@ export function App() {
   }, []);
 
   const refreshWorkspace = useCallback(async () => {
-    if (!token) return;
+    const { token: activeToken, branchId: activeBranch, cutoffUtc: activeCutoff } = latestParamsRef.current;
+    if (!activeToken) return;
     const gen = ++requestGenRef.current;
     setLoadError(null);
     try {
-      const me = await fetchMe(token);
-      if (gen !== requestGenRef.current) return;
+      const me = await fetchMe(activeToken);
+      if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       setSession(me);
 
       const [ov, pkg, pol, inv] = await Promise.all([
-        fetchWorkspaceOverview(token, branchId, cutoffUtc),
-        fetchGraphPackage(token, branchId, cutoffUtc),
-        fetchPolicyState(token, branchId),
-        fetchInvestigations(token),
+        fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff),
+        fetchGraphPackage(activeToken, activeBranch, activeCutoff),
+        fetchPolicyState(activeToken, activeBranch),
+        fetchInvestigations(activeToken),
       ]);
-      if (gen !== requestGenRef.current) return;
+      if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       setOverview(ov);
       setGraphPackage(pkg);
       setPolicyState(pol);
       setInvestigations(inv.investigations);
     } catch (err) {
-      if (gen !== requestGenRef.current) return;
+      if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       if (err instanceof ApiError && err.status === 401) {
         handleLogout();
         return;
       }
       setLoadError(err instanceof Error ? err.message : String(err));
     }
-  }, [token, branchId, cutoffUtc, handleLogout]);
+  }, [handleLogout]);
 
   useEffect(() => {
     void refreshWorkspace();
-  }, [refreshWorkspace]);
+  }, [token, branchId, cutoffUtc, refreshWorkspace]);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();

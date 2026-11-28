@@ -124,13 +124,16 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
     }
   });
 
-  it("rejects mutating Cypher including string-literal // and /* comment-bypass attempts", () => {
+  it("rejects mutating Cypher including INSERT, Unicode escapes, and string-literal comment bypasses", () => {
     for (const bad of [
       'CREATE (:Contract {id: "INJECTED"})',
+      'INSERT (:Q {id: "INJ", badge: "MODEL_QUANTIFIED"})',
       'MERGE (n:Contract {id: "INJECTED"}) RETURN n',
       "MATCH (n) DETACH DELETE n",
       'MATCH (n {id: "4B"}) SET n.badge = "MODEL_QUANTIFIED" RETURN n',
       "MATCH (n) REMOVE n.badge RETURN n",
+      'MATCH (n) \\u0053ET n.badge = "MODEL_QUANTIFIED" RETURN n.id',
+      '\\u0043REATE (:Contract {id: "INJ"})',
       'MATCH (n) WHERE n.name <> "//" SET n.badge = "MODEL_QUANTIFIED" RETURN n',
       'MATCH (n) WHERE n.name <> "/*" DETACH DELETE n RETURN n',
       "MATCH (n) WHERE n.name <> '//' SET n.badge = 'MODEL_QUANTIFIED' RETURN n",
@@ -143,20 +146,29 @@ describe("@relate/relate-wasm browser explorer engine (WP-5B, ADR-0052)", () => 
     ).not.toThrow();
   });
 
-  it("enforces POTENTIAL_EXPOSURE vs MODEL_QUANTIFIED badge invariants before and after hydration", () => {
+  it("enforces POTENTIAL_EXPOSURE vs MODEL_QUANTIFIED badge invariants on nodes and edges before and after hydration", () => {
     const badPkg = samplePlannerPackage();
     (badPkg.nodes[0] as { badge: string }).badge = "MODEL_QUANTIFIED";
     expect(() => assertPackageBadgeInvariants(badPkg)).toThrow(/badge contract/i);
 
-    // Tampered cypher_seed_statements smuggling MODEL_QUANTIFIED must fail post-hydration AND reset DB
-    const smuggledPkg = samplePlannerPackage();
-    smuggledPkg.cypher_seed_statements[0] =
-      'CREATE (:ProcessUnit {badge: "MODEL_QUANTIFIED", id: "4B", name: "Tampered"})';
+    const badEdgePkg = samplePlannerPackage();
+    (badEdgePkg.edges[0] as { badge: string }).badge = "MODEL_QUANTIFIED";
+    expect(() => assertPackageBadgeInvariants(badEdgePkg)).toThrow(/badge contract/i);
+
+    // Tampered node OR edge cypher_seed_statements smuggling MODEL_QUANTIFIED must fail AND reset DB
     const db = new RelateDb();
     try {
-      expect(() => hydrateRelateDb(db, smuggledPkg)).toThrow(/POTENTIAL_EXPOSURE/i);
-      const after = executeReadOnlyQuery(db, "MATCH (n) RETURN count(n) AS cnt");
-      expect(Number(after.rows[0]?.cnt ?? -1)).toBe(0);
+      const smuggledNode = samplePlannerPackage();
+      smuggledNode.cypher_seed_statements[0] =
+        'CREATE (:ProcessUnit {badge: "MODEL_QUANTIFIED", id: "4B", name: "Tampered"})';
+      expect(() => hydrateRelateDb(db, smuggledNode)).toThrow(/POTENTIAL_EXPOSURE/i);
+      expect(Number(executeReadOnlyQuery(db, "MATCH (n) RETURN count(n) AS cnt").rows[0]?.cnt)).toBe(0);
+
+      const smuggledEdge = samplePlannerPackage();
+      smuggledEdge.cypher_seed_statements[4] =
+        'MATCH (a {id: "4B"}), (b {id: "TK-301"}) CREATE (a)-[:FEEDS {badge: "MODEL_QUANTIFIED"}]->(b)';
+      expect(() => hydrateRelateDb(db, smuggledEdge)).toThrow(/POTENTIAL_EXPOSURE/i);
+      expect(Number(executeReadOnlyQuery(db, "MATCH (n) RETURN count(n) AS cnt").rows[0]?.cnt)).toBe(0);
     } finally {
       db.free();
     }
@@ -209,13 +221,14 @@ print(json.dumps(out))
 
     const db = new RelateDb();
     try {
-      // Planner: matches Python reachable_exposure_ids and contains zero VP secrets or future nodes
+      // Planner: matches Python reachable_exposure_ids and contains zero VP secrets or future nodes across ALL nodes
       hydrateRelateDb(db, pkgs["Planner"]);
       const plannerRes = executeReadOnlyQuery(db, PRESET_CYPHER_QUERIES[0].cypher);
       expect(plannerRes.error).toBeNull();
       expect(plannerRes.rows.map((r) => String(r.id))).toEqual(pkgs["Planner"].reachable_from_4b);
-      expect(JSON.stringify(plannerRes.rows)).not.toContain("CONTRACT-EXEC-CONFIDENTIAL");
-      expect(JSON.stringify(plannerRes.rows)).not.toContain("ASSAY-S2-P2");
+      const plannerAll = executeReadOnlyQuery(db, PRESET_CYPHER_QUERIES[2].cypher);
+      expect(JSON.stringify(plannerAll.rows)).not.toContain("CONTRACT-EXEC-CONFIDENTIAL");
+      expect(JSON.stringify(plannerAll.rows)).not.toContain("ASSAY-S2-P2");
 
       // VP: matches Python reachable_exposure_ids including CONTRACT-EXEC-CONFIDENTIAL, still no future node
       hydrateRelateDb(db, pkgs["VP Supply and Operations"]);
@@ -225,6 +238,8 @@ print(json.dumps(out))
         pkgs["VP Supply and Operations"].reachable_from_4b,
       );
       expect(vpRes.rows.map((r) => String(r.id))).toContain("CONTRACT-EXEC-CONFIDENTIAL");
+      const vpAll = executeReadOnlyQuery(db, PRESET_CYPHER_QUERIES[2].cypher);
+      expect(JSON.stringify(vpAll.rows)).not.toContain("ASSAY-S2-P2");
     } finally {
       db.free();
     }

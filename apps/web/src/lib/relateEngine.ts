@@ -1,18 +1,31 @@
 import type { GraphPackage } from "../types/api";
 
+export interface RelateWireStats {
+  nodes_created?: number;
+  nodes_deleted?: number;
+  relationships_created?: number;
+  relationships_deleted?: number;
+  properties_set?: number;
+  labels_added?: number;
+  labels_removed?: number;
+  indexes_added?: number;
+  indexes_removed?: number;
+  constraints_added?: number;
+  constraints_removed?: number;
+}
+
 export interface RelateWireResult {
   columns: string[];
   rows: Array<Record<string, unknown>>;
   elapsed_ms: number;
   error: string | null;
+  stats?: RelateWireStats;
 }
 
 const MUTATING_CYPHER_RE =
-  /\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|ALTER|TRUNCATE)\b/i;
+  /\b(CREATE|INSERT|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|ALTER|TRUNCATE|FOREACH)\b/i;
 
 // Single-pass lexical stripper for Cypher strings, backtick identifiers, and comments.
-// Processing strings and comments in ONE left-to-right pass prevents `"//"` or `"/*"` inside
-// string literals from commenting out trailing mutating clauses.
 const CYPHER_LEX_RE =
   /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:``|[^`])*`/g;
 
@@ -28,15 +41,16 @@ export function assertReadOnlyCypher(cypher: string): void {
     return " ";
   });
 
+  // Reject Cypher Unicode escapes (\uXXXX) outside quoted literals so \u0053ET cannot bypass keyword checks
+  if (/\\u[0-9a-fA-F]{4}|\\u\{[0-9a-fA-F]+\}/.test(stripped)) {
+    throw new Error("Explorer console permits read-only openCypher queries without Unicode escapes");
+  }
+
   if (MUTATING_CYPHER_RE.test(stripped)) {
     throw new Error("Explorer console permits read-only openCypher queries only");
   }
 }
 
-/**
- * Verify ADR-0052 / PPC-UX-001 badge separation invariants before hydrating a graph package:
- * every graph node and edge must carry POTENTIAL_EXPOSURE, while every model card carries MODEL_QUANTIFIED.
- */
 export function assertPackageBadgeInvariants(pkg: GraphPackage): void {
   for (const node of pkg.nodes) {
     if (node.badge !== "POTENTIAL_EXPOSURE") {
@@ -80,8 +94,6 @@ export function hydrateRelateDb(db: RelateDbLike, pkg: GraphPackage): void {
       }
     }
 
-    // Post-hydration verification against the actual loaded WASM graph so tampered seed
-    // statements can never sneak a non-POTENTIAL_EXPOSURE badge into browser query output.
     const badNodes = JSON.parse(
       db.execute(
         'MATCH (n) WHERE n.badge IS NULL OR n.badge <> "POTENTIAL_EXPOSURE" RETURN count(n) AS bad',
@@ -102,10 +114,26 @@ export function hydrateRelateDb(db: RelateDbLike, pkg: GraphPackage): void {
       throw new Error("Hydrated WASM graph violated edge POTENTIAL_EXPOSURE badge invariant");
     }
   } catch (err) {
-    // Never leave a partially hydrated or non-conforming graph queryable after an error
     db.reset();
     throw err;
   }
+}
+
+function hasWriteStats(stats?: RelateWireStats): boolean {
+  if (!stats) return false;
+  return Boolean(
+    stats.nodes_created ||
+      stats.nodes_deleted ||
+      stats.relationships_created ||
+      stats.relationships_deleted ||
+      stats.properties_set ||
+      stats.labels_added ||
+      stats.labels_removed ||
+      stats.indexes_added ||
+      stats.indexes_removed ||
+      stats.constraints_added ||
+      stats.constraints_removed,
+  );
 }
 
 export function executeReadOnlyQuery(
@@ -116,7 +144,13 @@ export function executeReadOnlyQuery(
   assertReadOnlyCypher(cypher);
   const paramsJson = params ? JSON.stringify(params) : null;
   const raw = db.execute(cypher, paramsJson);
-  return JSON.parse(raw) as RelateWireResult;
+  const parsed = JSON.parse(raw) as RelateWireResult;
+  if (hasWriteStats(parsed.stats)) {
+    // Defense in depth: if any write ever slips past the syntax guard, wipe the local graph and reject
+    db.reset();
+    throw new Error("Explorer console blocked a mutating openCypher execution");
+  }
+  return parsed;
 }
 
 export const PRESET_CYPHER_QUERIES: ReadonlyArray<{ label: string; cypher: string }> = [

@@ -41,6 +41,8 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const pendingRef = useRef<Map<number, PendingEntry>>(new Map());
 
   const [workerStatus, setWorkerStatus] = useState<string>("Idle");
+  const [hydratedSha, setHydratedSha] = useState<string | null>(null);
+  const [hydrationError, setHydrationError] = useState<string | null>(null);
   const [cypher, setCypher] = useState<string>(PRESET_CYPHER_QUERIES[0].cypher);
   const [queryResult, setQueryResult] = useState<RelateWireResult | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
@@ -54,7 +56,11 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     }
   };
 
-  useEffect(() => {
+  const spawnWorker = () => {
+    if (workerRef.current) {
+      workerRef.current.terminate();
+      workerRef.current = null;
+    }
     const worker = new Worker(new URL("../workers/relate.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -75,24 +81,29 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
       rejectAllPending(msg);
     };
     workerRef.current = worker;
+    return worker;
+  };
+
+  useEffect(() => {
+    spawnWorker();
     return () => {
       rejectAllPending("Explorer unmounted");
-      worker.terminate();
+      workerRef.current?.terminate();
       workerRef.current = null;
     };
   }, []);
 
   const sendWorker = (payload: Record<string, unknown>): Promise<WorkerReply> => {
     return new Promise((resolve, reject) => {
-      const worker = workerRef.current;
-      if (!worker) {
-        reject(new Error("Relate WASM worker is not initialized"));
-        return;
-      }
+      const worker = workerRef.current ?? spawnWorker();
       const id = ++reqIdRef.current;
       const timer = setTimeout(() => {
         if (pendingRef.current.has(id)) {
           pendingRef.current.delete(id);
+          // Restart the worker after a timeout so later queries never queue behind a runaway query
+          rejectAllPending(`Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s`);
+          spawnWorker();
+          setHydratedSha(null);
           reject(new Error(`Relate WASM request timed out after ${WORKER_TIMEOUT_MS / 1000}s`));
         }
       }, WORKER_TIMEOUT_MS);
@@ -105,15 +116,20 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     if (!graphPackage) return;
     let cancelled = false;
     setWorkerStatus("Hydrating server-filtered package in @relate/relate-wasm...");
+    setHydratedSha(null);
+    setHydrationError(null);
     setQueryError(null);
     setQueryResult(null);
     void sendWorker({ type: "HYDRATE", pkg: graphPackage })
       .then(async (reply) => {
         if (cancelled) return;
         if (!reply.ok) {
-          setWorkerStatus(`Hydration error: ${reply.error ?? "unknown"}`);
+          const msg = `Hydration rejected: ${reply.error ?? "unknown"}`;
+          setWorkerStatus(msg);
+          setHydrationError(msg);
           return;
         }
+        setHydratedSha(graphPackage.package_sha256);
         setWorkerStatus(
           `Hydrated ${reply.nodeCount ?? 0} nodes and ${reply.edgeCount ?? 0} edges in browser WASM`,
         );
@@ -129,6 +145,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         if (!cancelled) {
           const msg = err instanceof Error ? err.message : String(err);
           setWorkerStatus(msg);
+          setHydrationError(msg);
           setQueryError(msg);
         }
       });
@@ -177,6 +194,17 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
     return <p className="muted">Loading server-filtered Relate WASM graph package...</p>;
   }
 
+  if (hydrationError) {
+    return (
+      <section className="panel">
+        <h2>Interactive Enterprise Context Explorer (@relate/relate-wasm)</h2>
+        <div className="alert-error">{hydrationError}</div>
+      </section>
+    );
+  }
+
+  const verifiedPackage = hydratedSha === graphPackage.package_sha256 ? graphPackage : null;
+
   return (
     <div className="explorer-grid">
       <section className="panel">
@@ -206,7 +234,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
                 <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309" />
               </marker>
             </defs>
-            {graphPackage.edges.map((e) => {
+            {(verifiedPackage?.edges ?? []).map((e) => {
               const src = nodeCoordMap.get(e.source);
               const dst = nodeCoordMap.get(e.target);
               if (!src || !dst) return null;
@@ -229,7 +257,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
                 </g>
               );
             })}
-            {graphPackage.nodes.map((n) => {
+            {(verifiedPackage?.nodes ?? []).map((n) => {
               const pos = nodeCoordMap.get(n.id);
               if (!pos) return null;
               return (
@@ -342,7 +370,7 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
         </div>
 
         <div className="card-stack">
-          {graphPackage.model_quantified_cards.map((card) => (
+          {(verifiedPackage?.model_quantified_cards ?? []).map((card) => (
             <div key={card.card_id} className="metric-card">
               <div className="metric-top">
                 <span className="metric-title">{card.kpi_name}</span>
