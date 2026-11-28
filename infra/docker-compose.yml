@@ -72,7 +72,7 @@ services:
       retries: 12
 
   neo4j:
-    image: neo4j:5.26-community
+    image: neo4j:5.26.33-community
     profiles: ["stores", "all"]
     restart: unless-stopped
     environment:

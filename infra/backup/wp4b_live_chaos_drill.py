@@ -10,20 +10,28 @@ Provides two explicit execution modes:
    - Crash Point 1 (`inject_crash_after_staging_before_ack=True` -> redelivery `IDEMPOTENT_DUPLICATE`)
    - Crash Point 2 (`inject_crash_after_sink_before_mark=True` -> Delta already committed before
      inbox mark -> retry deduplicates via `txnAppId`/`txnVersion` with zero duplicate Delta rows)
-2. `run_wp4b_live_compose_drill()` — executes a non-destructive, branch/table-scoped live smoke
-   qualification against the running local Docker Compose parity stack (`postgres`, `mysql`,
-   `neo4j`, `nats`, `mosquitto`, `otel-collector`), reading credentials from `PPC_*` env vars
-   (never embedding passwords in CLI arguments), restoring Postgres inside `--single-transaction`,
-   verifying MySQL `binlog_format=ROW`, running role-filtered
-   unbounded `[*1..]` openCypher parity on live Neo4j Community against `apps/relate-wasm`
-   (and live Node `@relate/relate-wasm` when `apps/web/node_modules` is present),
-   and cleaning up its own test tables/nodes in a `finally` block.
+2. `run_wp4b_live_compose_drill()` — executes a live qualification drill against the running local
+   Docker Compose parity stack (`postgres`, `mysql`, `neo4j`, `nats`, `mosquitto`, `otel-collector`),
+   reading credentials from `PPC_*` env vars (never embedding passwords in CLI arguments),
+   restoring Postgres inside `--single-transaction`, verifying MySQL `binlog_format=ROW`, running
+   role-filtered unbounded `[*1..]` openCypher parity on live Neo4j Community against
+   `apps/relate-wasm` and live Node `@relate/relate-wasm`, and—when `--r2-standard-env` is
+   provided—executing real Cloudflare R2 upload/download/restore round-trips across PostgreSQL,
+   MySQL, SQLite, and offline `neo4j-admin database dump` / `load` plus negative HTTP 403
+   hidden-bucket isolation checks. Without `--r2-standard-env`, operations stay branch/table-scoped;
+   with `--r2-standard-env`, the offline `neo4j-admin database load --overwrite-destination=true`
+   step stops Neo4j and overwrites the Compose `neo4j` database volume. All test tables, branch
+   nodes, and `_probe/` R2 objects are cleaned up in `finally` blocks.
 
 Scope honesty note:
-This local Compose drill proves real-writer chaos idempotency, per-store backup/restore mechanics,
-and live Neo4j Cypher parity on synthetic local volumes (`qualification_verdict: "DRAFT"`).
-Full `R4` gate closure (`PPC-PLAN-001`) still requires R2-backed WAL/Litestream/`neo4j-admin dump`
-at Slice 1 volumes and an owner-approved PR sign-off.
+This drill proves real-writer chaos idempotency, per-store local and live Cloudflare R2 logical
+dump/file backup/restore mechanics (PostgreSQL `pg_dump`, MySQL `mysqldump`, SQLite online backup,
+and offline Neo4j `neo4j-admin` dump/load plus deterministic branch projection rebuild), negative
+hidden-bucket isolation, and live Neo4j-vs-Relate-WASM Cypher parity on synthetic local volumes
+(`qualification_verdict: "DRAFT"`). Full `R4` gate closure (`PPC-PLAN-001`, `ADR-0064`) still
+requires R2-backed PostgreSQL WAL, MySQL binlog, Litestream 60-second sync, and `neo4j-admin dump`
+verified at Slice 1 data volumes (`<= 5 GB` compressed) plus an owner-approved PR sign-off from
+Hamid Adesokan.
 """
 from __future__ import annotations
 
@@ -41,10 +49,11 @@ import sys
 import tempfile
 import time
 import urllib.request
+import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -58,6 +67,19 @@ from lakehouse.delta.publisher import query_delta_readonly_duckdb, write_delta_t
 
 INFRA_DIR = REPO_ROOT / "infra"
 _SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+_REDACT_R2_ENDPOINT_RE = re.compile(r"https?://[^\s\"']*r2\.cloudflarestorage\.com[^\s\"']*", re.IGNORECASE)
+_REDACT_SECRET_KV_RE = re.compile(
+    r"(?i)\b(R2_SECRET_ACCESS_KEY|AWS_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|MYSQL_PWD|Authorization)\s*[:=]\s*\S+"
+)
+
+
+def _sanitize_error_message(message: str) -> str:
+    """Redact R2 endpoint URLs (which embed Cloudflare account IDs) and credential strings from errors."""
+    cleaned = _REDACT_R2_ENDPOINT_RE.sub("[REDACTED_R2_ENDPOINT]", message)
+    cleaned = _REDACT_SECRET_KV_RE.sub(r"\1=[REDACTED]", cleaned)
+    return cleaned
 
 
 def _cypher_ident(name: str) -> str:
@@ -142,6 +164,92 @@ def _run_compose(
     )
 
 
+def _run_compose_bytes(
+    compose_dir: Path,
+    args: Sequence[str],
+    *,
+    env: Mapping[str, str] | None = None,
+    input_bytes: bytes | None = None,
+    timeout: float = 180.0,
+) -> subprocess.CompletedProcess[bytes]:
+    proc_env = dict(os.environ)
+    if env:
+        proc_env.update(env)
+    return subprocess.run(
+        _compose_cmd(compose_dir, *args),
+        cwd=compose_dir,
+        env=proc_env,
+        input=input_bytes,
+        capture_output=True,
+        timeout=timeout,
+        check=True,
+    )
+
+
+def _collect_runtime_versions(compose_dir: Path, compose_env: Mapping[str, str]) -> dict[str, str | None]:
+    """Capture exact runtime versions for Neo4j, Postgres, MySQL, Node, and @relate/relate-wasm."""
+    versions: dict[str, str | None] = {
+        "neo4j_version": None,
+        "postgres_version": None,
+        "mysql_version": None,
+        "node_version": None,
+        "relate_wasm_version": None,
+    }
+    for key, cmd in (
+        ("neo4j_version", ["exec", "-T", "neo4j", "neo4j", "--version"]),
+        ("postgres_version", ["exec", "-T", "postgres", "psql", "--version"]),
+        ("mysql_version", ["exec", "-T", "mysql", "mysql", "--version"]),
+    ):
+        try:
+            versions[key] = _run_compose(compose_dir, cmd, env=compose_env, timeout=30.0).stdout.strip()
+        except Exception:
+            versions[key] = None
+    if shutil.which("node") is not None:
+        try:
+            versions["node_version"] = subprocess.check_output(["node", "--version"], text=True, timeout=10.0).strip()
+        except Exception:
+            versions["node_version"] = None
+    pkg_json = REPO_ROOT / "apps" / "web" / "node_modules" / "@relate" / "relate-wasm" / "package.json"
+    if pkg_json.is_file():
+        try:
+            versions["relate_wasm_version"] = str(json.loads(pkg_json.read_text(encoding="utf-8")).get("version"))
+        except Exception:
+            versions["relate_wasm_version"] = None
+    return versions
+
+
+def _wait_for_neo4j_http(neo4j_url: str, auth_header: str, *, timeout_seconds: float = 90.0) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        try:
+            _neo4j_tx_commit(neo4j_url, auth_header, [{"statement": "RETURN 1 AS ok"}])
+            return
+        except Exception:
+            time.sleep(1.0)
+    raise RuntimeError(f"Neo4j HTTP endpoint at {neo4j_url} did not become ready within {timeout_seconds}s")
+
+
+def _r2_roundtrip_bytes(s3_client: Any, bucket: str, key: str, payload: bytes) -> tuple[bytes, dict[str, Any]]:
+    """Upload payload bytes to Cloudflare R2, read back, and verify exact SHA-256 match."""
+    up_sha = hashlib.sha256(payload).hexdigest()
+    t0 = time.monotonic()
+    put_resp = s3_client.put_object(Bucket=bucket, Key=key, Body=payload)
+    got = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read()
+    elapsed = time.monotonic() - t0
+    down_sha = hashlib.sha256(got).hexdigest()
+    if down_sha != up_sha:
+        raise RuntimeError(f"R2 round-trip SHA-256 mismatch for {key}: {up_sha} != {down_sha}")
+    return got, {
+        "key": key,
+        "size_bytes": len(payload),
+        "upload_sha256": up_sha,
+        "download_sha256": down_sha,
+        "etag": str(put_resp.get("ETag", "")).strip('"'),
+        "sha256_equal": True,
+        "roundtrip_seconds": round(elapsed, 3),
+    }
+
+
 def _neo4j_tx_commit(
     http_url: str,
     auth_header: str,
@@ -223,7 +331,11 @@ try {
     return [{"id": str(r["id"]), "badge": str(r["badge"])} for r in json.loads(proc.stdout.strip())]
 
 
-def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str, Any]:
+def run_wp4b_offline_chaos_drill(
+    work_dir: str | Path | None = None,
+    *,
+    sqlite_backup_roundtrip_fn: Callable[[bytes], bytes] | None = None,
+) -> dict[str, Any]:
     """Run offline WP-4B Crash Point 1 + Crash Point 2 (post-Delta) + corruption/restore + real-inbox RECOVERY_GAP drill."""
     outbox_mod = _load_module("ppc_wp4b_outbox", "source-systems/refinery/outbox_store.py")
     from integration.outbox_inbox_service import AtomicStagingInboxService
@@ -377,7 +489,11 @@ def run_wp4b_offline_chaos_drill(work_dir: str | Path | None = None) -> dict[str
                     p.unlink()
 
             t0 = time.monotonic()
-            shutil.copy2(src_backup, src_db)
+            if sqlite_backup_roundtrip_fn is not None:
+                restored_bytes = sqlite_backup_roundtrip_fn(src_backup.read_bytes())
+                src_db.write_bytes(restored_bytes)
+            else:
+                shutil.copy2(src_backup, src_db)
             restored_store = outbox_mod.TransactionalOutboxSourceStore(src_db, "refinery_sqlite")
             try:
                 restored_rows = [asdict(e) for e in restored_store.fetch_pending_outbox()]
@@ -505,8 +621,11 @@ def run_wp4b_live_compose_drill(
     nats_monitor_port: int = 8222,
     otel_http_port: int = 4318,
     otel_health_port: int = 13133,
+    r2_standard_env_path: str | Path | None = None,
+    r2_hidden_env_path: str | Path | None = None,
+    require_wasm_parity: bool = True,
 ) -> dict[str, Any]:
-    """Execute branch/table-scoped live local Docker Compose smoke qualification and Neo4j parity."""
+    """Execute branch/table-scoped live local Docker Compose (+ optional live R2) qualification and Neo4j parity."""
     cdir = Path(compose_dir)
     creds = _compose_credentials_from_env()
     drill_branch = "wp4b-live-drill"
@@ -525,10 +644,58 @@ def run_wp4b_live_compose_drill(
     neo4j_user, _, neo4j_pass = creds["neo4j_auth"].partition("/")
     neo4j_auth_hdr = "Basic " + base64.b64encode(f"{neo4j_user}:{neo4j_pass}".encode("utf-8")).decode("ascii")
 
+    r2_s3 = None
+    r2_bucket = None
+    r2_prefix = None
+    r2_artifacts: dict[str, Any] = {}
+    r2_hidden_checks: list[dict[str, Any]] = []
+    if r2_standard_env_path is not None:
+        from botocore.exceptions import ClientError
+        from lakehouse.delta.wp0_probes import _assert_access_denied, delete_r2_prefix, load_env_file, make_s3_client
+
+        std_env = load_env_file(r2_standard_env_path)
+        r2_s3 = make_s3_client(std_env)
+        r2_bucket = std_env["R2_BUCKET"]
+        r2_prefix = f"_probe/wp4b_r2_{uuid.uuid4().hex[:12]}"
+        if r2_hidden_env_path is not None:
+            hid_env = load_env_file(r2_hidden_env_path)
+            hid_bucket = hid_env["R2_BUCKET"]
+            for op_name, fn in (
+                (
+                    "standard_token_list_hidden_bucket",
+                    lambda: r2_s3.list_objects_v2(Bucket=hid_bucket, Prefix="evaluation/hidden/", MaxKeys=1),
+                ),
+                (
+                    "standard_token_get_hidden_bucket",
+                    lambda: r2_s3.get_object(Bucket=hid_bucket, Key="evaluation/hidden/_probe/nonexistent.txt"),
+                ),
+                (
+                    "standard_token_put_hidden_bucket",
+                    lambda: r2_s3.put_object(
+                        Bucket=hid_bucket,
+                        Key=f"evaluation/hidden/_probe/wp4b_denied_{uuid.uuid4().hex[:8]}.txt",
+                        Body=b"denied",
+                    ),
+                ),
+            ):
+                try:
+                    fn()
+                    raise AssertionError(f"Expected HTTP 403 AccessDenied for {op_name}")
+                except ClientError as exc:
+                    r2_hidden_checks.append(_assert_access_denied(exc, op_name))
+
+    runtime_versions = _collect_runtime_versions(cdir, compose_env)
     t_drill_start = time.monotonic()
     try:
-        # 1. Real SQLite + Outbox + Inbox + Delta Crash Point 1 & 2 chaos drill
-        offline_part = run_wp4b_offline_chaos_drill()
+        # 1. Real SQLite + Outbox + Inbox + Delta Crash Point 1 & 2 chaos drill (with R2 roundtrip if enabled)
+        sqlite_rt = None
+        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+            def _sqlite_r2_roundtrip(raw_bytes: bytes) -> bytes:
+                got, meta = _r2_roundtrip_bytes(r2_s3, r2_bucket, f"{r2_prefix}/sqlite_outbox.sqlite3", raw_bytes)
+                r2_artifacts["sqlite_backup"] = meta
+                return got
+            sqlite_rt = _sqlite_r2_roundtrip
+        offline_part = run_wp4b_offline_chaos_drill(sqlite_backup_roundtrip_fn=sqlite_rt)
 
         # 2. PostgreSQL table-scoped seed -> pg_dump (-t drill tables only) -> DROP -> single-tx restore
         pg_seed_sql = """
@@ -589,6 +756,14 @@ def run_wp4b_live_compose_drill(
             env=compose_env,
         ).stdout
 
+        pg_dump_restore_input = pg_dump
+        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+            pg_got, pg_meta = _r2_roundtrip_bytes(
+                r2_s3, r2_bucket, f"{r2_prefix}/postgres_tables.sql", pg_dump.encode("utf-8")
+            )
+            r2_artifacts["postgres_dump"] = pg_meta
+            pg_dump_restore_input = pg_got.decode("utf-8")
+
         _run_compose(
             cdir,
             [
@@ -624,7 +799,7 @@ def run_wp4b_live_compose_drill(
                 creds["pg_db"],
             ],
             env=compose_env,
-            input_text=pg_dump,
+            input_text=pg_dump_restore_input,
         )
         pg_rto = time.monotonic() - t_pg
         pg_post = _run_compose(
@@ -709,6 +884,14 @@ def run_wp4b_live_compose_drill(
             ],
             env=compose_env,
         ).stdout
+        my_dump_restore_input = my_dump
+        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+            my_got, my_meta = _r2_roundtrip_bytes(
+                r2_s3, r2_bucket, f"{r2_prefix}/mysql_wp4b_movements.sql", my_dump.encode("utf-8")
+            )
+            r2_artifacts["mysql_dump"] = my_meta
+            my_dump_restore_input = my_got.decode("utf-8")
+
         _run_compose(
             cdir,
             [
@@ -731,7 +914,7 @@ def run_wp4b_live_compose_drill(
             cdir,
             ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
             env=compose_env,
-            input_text=my_dump,
+            input_text=my_dump_restore_input,
         )
         my_rto = time.monotonic() - t_my
         my_post = _run_compose(
@@ -876,6 +1059,78 @@ def run_wp4b_live_compose_drill(
         neo_p_post, neo_v_post = _rebuild_branch_in_neo4j()
         neo4j_rto = time.monotonic() - t_neo
 
+        # Optional offline Neo4j database dump -> Cloudflare R2 -> destructive wipe -> load round-trip
+        neo4j_dump_restore_ok = True
+        neo4j_dump_restore_seconds: float | None = None
+        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+            neo4j_dump_restore_ok = False
+            t_nd = time.monotonic()
+            _run_compose(cdir, ["stop", "neo4j"], env=compose_env, timeout=60.0)
+            try:
+                dump_proc = _run_compose_bytes(
+                    cdir,
+                    ["run", "--rm", "--no-deps", "-T", "--entrypoint", "neo4j-admin", "neo4j", "database", "dump", "neo4j", "--to-stdout"],
+                    env=compose_env,
+                    timeout=120.0,
+                )
+                neo_got, neo_meta = _r2_roundtrip_bytes(
+                    r2_s3, r2_bucket, f"{r2_prefix}/neo4j_database.dump", dump_proc.stdout
+                )
+                r2_artifacts["neo4j_admin_dump"] = neo_meta
+                # Prove load actually restores lost state: start, wipe branch, verify 0 nodes, then stop and load from R2
+                _run_compose(cdir, ["start", "neo4j"], env=compose_env, timeout=60.0)
+                _wait_for_neo4j_http(neo4j_url, neo4j_auth_hdr, timeout_seconds=120.0)
+                _neo4j_tx_commit(
+                    neo4j_url,
+                    neo4j_auth_hdr,
+                    [{"statement": "MATCH (n {branch_id: $branch_id}) DETACH DELETE n", "parameters": {"branch_id": drill_branch}}],
+                )
+                wiped = _neo4j_tx_commit(
+                    neo4j_url,
+                    neo4j_auth_hdr,
+                    [{"statement": "MATCH (n {branch_id: $branch_id}) RETURN count(n) AS cnt", "parameters": {"branch_id": drill_branch}}],
+                )
+                if int(wiped["results"][0]["data"][0]["row"][0]) != 0:
+                    raise RuntimeError("Expected 0 nodes after pre-restore branch wipe in Neo4j")
+                _run_compose(cdir, ["stop", "neo4j"], env=compose_env, timeout=60.0)
+                _run_compose_bytes(
+                    cdir,
+                    [
+                        "run",
+                        "--rm",
+                        "--no-deps",
+                        "-T",
+                        "--entrypoint",
+                        "neo4j-admin",
+                        "neo4j",
+                        "database",
+                        "load",
+                        "neo4j",
+                        "--from-stdin",
+                        "--overwrite-destination=true",
+                    ],
+                    env=compose_env,
+                    input_bytes=neo_got,
+                    timeout=120.0,
+                )
+            finally:
+                _run_compose(cdir, ["start", "neo4j"], env=compose_env, timeout=60.0)
+                _wait_for_neo4j_http(neo4j_url, neo4j_auth_hdr, timeout_seconds=120.0)
+            p_after = _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": neo4j_role_query, "parameters": {"branch_id": drill_branch, "reader_role": "Planner"}}],
+            )
+            v_after = _neo4j_tx_commit(
+                neo4j_url,
+                neo4j_auth_hdr,
+                [{"statement": neo4j_role_query, "parameters": {"branch_id": drill_branch, "reader_role": "VP Supply and Operations"}}],
+            )
+            p_after_rows = [{"id": r["row"][0], "badge": r["row"][1]} for r in p_after["results"][0]["data"]]
+            v_after_rows = [{"id": r["row"][0], "badge": r["row"][1]} for r in v_after["results"][0]["data"]]
+            neo4j_dump_restore_seconds = round(time.monotonic() - t_nd, 3)
+            neo4j_dump_restore_ok = p_after_rows == neo_p_post and v_after_rows == neo_v_post
+
         neo_planner_ids = [r["id"] for r in neo_p_post]
         neo_vp_ids = [r["id"] for r in neo_v_post]
         wasm_planner_rows = _run_relate_wasm_node_parity(
@@ -890,17 +1145,23 @@ def run_wp4b_live_compose_drill(
             r["badge"] == "POTENTIAL_EXPOSURE"
             for r in (wasm_planner_rows or []) + (wasm_vp_rows or [])
         )
+        wasm_executed_ok = (
+            wasm_planner_ids is not None
+            and wasm_vp_ids is not None
+            and wasm_planner_ids == neo_planner_ids
+            and wasm_vp_ids == neo_vp_ids
+            and wasm_badges_ok
+        )
 
         neo4j_parity_ok = (
             neo_p_pre == neo_p_post
             and neo_v_pre == neo_v_post
+            and neo4j_dump_restore_ok
             and neo_planner_ids == expected_planner_ids
             and neo_vp_ids == expected_vp_ids
             and "CONTRACT-EXEC-CONFIDENTIAL" not in neo_planner_ids
             and "CONTRACT-EXEC-CONFIDENTIAL" in neo_vp_ids
-            and (wasm_planner_ids is None or wasm_planner_ids == neo_planner_ids)
-            and (wasm_vp_ids is None or wasm_vp_ids == neo_vp_ids)
-            and wasm_badges_ok
+            and (wasm_executed_ok if require_wasm_parity else (wasm_planner_ids is None or wasm_executed_ok))
             and all(r["badge"] == "POTENTIAL_EXPOSURE" for r in neo_p_post + neo_v_post)
         )
 
@@ -967,6 +1228,21 @@ def run_wp4b_live_compose_drill(
             and redacted_attrs["api_key"] == "[REDACTED]"
         )
 
+        r2_cleanup_deleted = 0
+        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+            r2_cleanup_deleted = delete_r2_prefix(r2_s3, r2_bucket, r2_prefix + "/")
+        r2_live_ok = (
+            r2_s3 is None
+            or (
+                set(r2_artifacts.keys()) == {"sqlite_backup", "postgres_dump", "mysql_dump", "neo4j_admin_dump"}
+                and all(m["sha256_equal"] for m in r2_artifacts.values())
+                and r2_cleanup_deleted == len(r2_artifacts)
+                and r2_hidden_env_path is not None
+                and len(r2_hidden_checks) == 3
+                and all(c["http_status"] == 403 for c in r2_hidden_checks)
+            )
+        )
+
         total_elapsed = time.monotonic() - t_drill_start
         all_passed = (
             offline_part["status"] == "PASSED"
@@ -974,6 +1250,7 @@ def run_wp4b_live_compose_drill(
             and my_pre_sha == my_post_sha
             and my_binlog_row
             and neo4j_parity_ok
+            and r2_live_ok
             and nats_health.get("status") == "ok"
             and nats_js_enabled
             and mosq_ok
@@ -991,26 +1268,33 @@ def run_wp4b_live_compose_drill(
                 else "EXECUTED_MISMATCH"
             )
         )
-        report = {
-            "drill_mode": "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
+        if not all_passed:
+            r4_status = "FAILED"
+        elif r2_s3 is not None and r2_live_ok:
+            r4_status = "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF"
+        else:
+            r4_status = "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF"
+        report: dict[str, Any] = {
+            "drill_mode": "LOCAL_COMPOSE_LIVE_R2_MULTI_STORE_QUALIFICATION" if r2_s3 is not None else "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
             "qualification_verdict": "DRAFT",
-            "r4_gate_status": "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF",
+            "r4_gate_status": r4_status,
             "git_commit": git_sha,
             "git_tracked_dirty": git_dirty,
+            "runtime_versions": runtime_versions,
             "provenance_class": "SYNTHETIC",
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "hosting_target": "local-mac-docker-compose-adr-0062",
             "rto_budget_seconds": 3600.0,
             "total_drill_elapsed_seconds": round(total_elapsed, 3),
             "postgres_restore": {
-                "scope": "table_scoped_single_transaction",
+                "scope": "table_scoped_single_transaction_via_r2" if r2_s3 is not None else "table_scoped_single_transaction",
                 "pre_restore_sha256": pg_pre_sha,
                 "post_restore_sha256": pg_post_sha,
                 "hash_equal": pg_pre_sha == pg_post_sha,
                 "restore_seconds": round(pg_rto, 3),
             },
             "mysql_restore": {
-                "scope": "table_scoped_wp4b_movements",
+                "scope": "table_scoped_wp4b_movements_via_r2" if r2_s3 is not None else "table_scoped_wp4b_movements",
                 "pre_restore_sha256": my_pre_sha,
                 "post_restore_sha256": my_post_sha,
                 "hash_equal": my_pre_sha == my_post_sha,
@@ -1019,7 +1303,9 @@ def run_wp4b_live_compose_drill(
             },
             "sqlite_outbox_inbox_delta_chaos": offline_part,
             "neo4j_rebuild_and_sem_ot_08_parity": {
-                "scope": "branch_scoped_deterministic_projection_rebuild",
+                "scope": "branch_scoped_deterministic_projection_rebuild_and_offline_dump_load_via_r2"
+                if r2_s3 is not None
+                else "branch_scoped_deterministic_projection_rebuild",
                 "rdf_shacl_conforms": rdf_proj["conforms"],
                 "rdf_cypher_statement_count": len(rdf_proj["cypher_statements"]),
                 "expected_planner_reachable_from_4b": expected_planner_ids,
@@ -1029,8 +1315,19 @@ def run_wp4b_live_compose_drill(
                 "neo4j_vp_reachable_from_4b": neo_vp_ids,
                 "relate_wasm_vp_reachable_from_4b": wasm_vp_ids,
                 "relate_wasm_node_parity_status": wasm_parity_status,
+                "offline_dump_load_verified": neo4j_dump_restore_ok if r2_s3 is not None else False,
+                "offline_dump_load_seconds": neo4j_dump_restore_seconds,
                 "parity_exact": neo4j_parity_ok,
                 "rebuild_seconds": round(neo4j_rto, 3),
+            },
+            "r2_live_backup_restore": {
+                "enabled": r2_s3 is not None,
+                "standard_bucket": r2_bucket,
+                "probe_prefix": r2_prefix,
+                "artifacts": r2_artifacts,
+                "hidden_bucket_isolation_checks": r2_hidden_checks,
+                "cleanup_deleted_objects": r2_cleanup_deleted,
+                "status": "PASSED" if (r2_s3 is not None and r2_live_ok) else ("SKIPPED" if r2_s3 is None else "FAILED"),
             },
             "nats_mosquitto_otel": {
                 "nats_health": nats_health.get("status"),
@@ -1046,6 +1343,11 @@ def run_wp4b_live_compose_drill(
         report["evidence_sha256"] = _canonical_sha256(report)
         return report
     finally:
+        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+            try:
+                delete_r2_prefix(r2_s3, r2_bucket, r2_prefix + "/")
+            except Exception:
+                pass
         # Clean up only drill-owned tables and branch-scoped Neo4j nodes
         for cleanup_fn in (
             lambda: _run_compose(
@@ -1102,6 +1404,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--nats-monitor-port", type=int, default=int(os.environ.get("PPC_NATS_MONITOR_PORT", "8222")))
     parser.add_argument("--otel-http-port", type=int, default=int(os.environ.get("PPC_OTEL_HTTP_PORT", "4318")))
     parser.add_argument("--otel-health-port", type=int, default=int(os.environ.get("PPC_OTEL_HEALTH_PORT", "13133")))
+    parser.add_argument("--r2-standard-env", type=Path, default=None)
+    parser.add_argument("--r2-hidden-env", type=Path, default=None)
+    parser.add_argument("--allow-skip-wasm-parity", action="store_true", default=False)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
@@ -1116,12 +1421,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 nats_monitor_port=args.nats_monitor_port,
                 otel_http_port=args.otel_http_port,
                 otel_health_port=args.otel_health_port,
+                r2_standard_env_path=args.r2_standard_env,
+                r2_hidden_env_path=args.r2_hidden_env,
+                require_wasm_parity=not args.allow_skip_wasm_parity,
             )
     except Exception as exc:
         result = {
             "drill_mode": args.mode,
             "status": "FAILED",
-            "error": str(exc),
+            "error": _sanitize_error_message(str(exc)),
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
 
