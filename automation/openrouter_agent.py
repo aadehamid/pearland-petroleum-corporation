@@ -20,6 +20,7 @@ import http.client
 import json
 import math
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -74,8 +75,8 @@ def _parse_env_file(path: Path) -> dict[str, str]:
         return values
     try:
         content = path.read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise MissingCredentialError("OpenRouter credential file is not valid UTF-8") from exc
+    except (UnicodeDecodeError, OSError) as exc:
+        raise MissingCredentialError("OpenRouter credential file could not be read as UTF-8") from exc
     for raw_line in content.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
@@ -87,10 +88,15 @@ def _parse_env_file(path: Path) -> dict[str, str]:
         key, val = line.split("=", 1)
         key = key.strip()
         val = val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
-            val = val[1:-1]
-        elif " #" in val:
-            val = val.split(" #", 1)[0].strip()
+        if val and val[0] in ("'", '"'):
+            quote = val[0]
+            end_idx = val.find(quote, 1)
+            if end_idx != -1:
+                trailing = val[end_idx + 1 :].strip()
+                if not trailing or trailing.startswith("#"):
+                    val = val[1:end_idx]
+        else:
+            val = re.split(r"\s+#", val, maxsplit=1)[0].strip()
         if key and val:
             values[key] = val
     return values
@@ -128,6 +134,10 @@ def _validate_endpoint_url(url: str) -> str:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https":
         raise ValueError(f"Refusing non-HTTPS OpenRouter endpoint scheme: {parsed.scheme!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Refusing OpenRouter endpoint URL containing userinfo")
+    if parsed.port not in (None, 443):
+        raise ValueError(f"Refusing non-standard OpenRouter endpoint port: {parsed.port!r}")
     host = (parsed.hostname or "").lower()
     if host not in ALLOWED_OPENROUTER_HOSTS:
         raise ValueError(f"Refusing unpinned OpenRouter host: {host!r}; allowed: {sorted(ALLOWED_OPENROUTER_HOSTS)}")
@@ -150,14 +160,19 @@ def _default_http_post(
     except ModelTransportError:
         raise
     except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="replace") if exc.fp is not None else ""
-        return int(exc.code), {"error": err_body[:400]}
+        err_body = ""
+        if exc.fp is not None:
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:400]
+            except (http.client.HTTPException, TimeoutError, OSError):
+                err_body = ""
+        return int(exc.code), {"error": err_body}
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
         raise ModelTransportError(f"OpenRouter transport error: {type(exc).__name__}") from exc
 
     try:
         return status, json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, ValueError) as exc:
         raise MalformedModelResponseError("OpenRouter returned non-JSON response body") from exc
 
 
@@ -169,7 +184,7 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
             text = "\n".join(lines[1:-1]).strip()
     try:
         parsed = json.loads(text)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, ValueError) as exc:
         raise MalformedModelResponseError("Model content is not valid JSON") from exc
     if not isinstance(parsed, dict):
         raise MalformedModelResponseError("Model content must be a JSON object")
@@ -206,14 +221,32 @@ def _validate_decider_questions(questions: Mapping[str, Mapping[str, Any]]) -> d
         if not instructions:
             raise ValueError(f"Question {qid!r} requires non-empty instructions")
         cleaned: dict[str, Any] = {"type": qtype, "instructions": instructions}
-        if "criteria" in qspec:
+        if qtype == "choice":
+            criteria = qspec.get("criteria")
+            if isinstance(criteria, Mapping):
+                valid_criteria = bool(criteria) and all(isinstance(k, str) and k.strip() for k in criteria)
+            elif isinstance(criteria, (list, tuple)):
+                valid_criteria = bool(criteria) and all(isinstance(c, str) and c.strip() for c in criteria)
+            else:
+                valid_criteria = False
+            if not valid_criteria:
+                raise ValueError(
+                    f"Choice question {qid!r} requires a non-empty mapping or list of non-empty string criteria"
+                )
+            cleaned["criteria"] = criteria
+        elif "criteria" in qspec:
             cleaned["criteria"] = qspec["criteria"]
         validated[qid] = cleaned
     return validated
 
 
 def _is_finite_number(val: Any) -> bool:
-    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return False
+    try:
+        return math.isfinite(float(val))
+    except OverflowError:
+        return False
 
 
 def _validate_triage_answers(

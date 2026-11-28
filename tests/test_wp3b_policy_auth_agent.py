@@ -2,11 +2,14 @@
 """ENG-V08b and PO-10 Security, RBAC, Policy Gate, and Offline Recorded-Response Agent Tests (WP-3B)."""
 from __future__ import annotations
 
+import http.client
 import json
 import tempfile
 import unittest
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from api.auth_and_context import AuthRBACStore
 from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
@@ -523,11 +526,14 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
         )
 
     def test_openrouter_adapter_and_perplexity_decider_triage_fallback_and_boundaries(self):
-        # 1. Credential resolution precedence, UTF-8 BOM, inline comment stripping, and non-UTF-8 fail-closed
+        # 1. Credential resolution precedence, UTF-8 BOM, quoted/unquoted inline comments, tab comments, and bad UTF-8
         with tempfile.TemporaryDirectory(prefix="ppc-wp3b-env-") as tmp:
             env_path = Path(tmp) / "openrouter.env"
-            env_path.write_text('\ufeff# comment\nDECIDER_API_KEY=sk-or-v1-from-file # inline note\n', encoding="utf-8")
-            self.assertEqual(load_openrouter_api_key(env={}, env_file=env_path), "sk-or-v1-from-file")
+            env_path.write_text('\ufeff# comment\nDECIDER_API_KEY="sk-or-v1-quoted" # inline note\n', encoding="utf-8")
+            self.assertEqual(load_openrouter_api_key(env={}, env_file=env_path), "sk-or-v1-quoted")
+            env_tab = Path(tmp) / "tab.env"
+            env_tab.write_text("OPENROUTER_API_KEY=sk-or-v1-tab\t# tab comment\n", encoding="utf-8")
+            self.assertEqual(load_openrouter_api_key(env={}, env_file=env_tab), "sk-or-v1-tab")
             self.assertEqual(
                 load_openrouter_api_key(env={"OPENROUTER_API_KEY": "sk-or-v1-from-env"}, env_file=env_path),
                 "sk-or-v1-from-env",
@@ -539,22 +545,55 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
             with self.assertRaises(MissingCredentialError):
                 load_openrouter_api_key(env={}, env_file=Path(tmp) / "missing.env")
 
-        # 2. Endpoint scheme and host pinning reject non-HTTPS and unpinned hosts (SSRF guard)
+        # 2. Endpoint scheme, host, userinfo, and port pinning + no-redirect opener + IncompleteRead coverage
         for bad_url in (
             "http://openrouter.ai/api/v1/chat/completions",
             "https://169.254.169.254/latest/meta-data/",
             "https://evil.example.com/api/v1/chat/completions",
+            "https://evil.com@openrouter.ai/api/v1/chat/completions",
+            "https://openrouter.ai:8443/api/v1/chat/completions",
         ):
             with self.assertRaises(ValueError):
                 OpenRouterAgentAdapter(api_key="sk-or-v1-test-key", chat_endpoint=bad_url)
             with self.assertRaises(ValueError):
                 OpenRouterAgentAdapter(api_key="sk-or-v1-test-key", decisions_endpoint=bad_url)
 
-        # No-redirect handler refuses 302 redirects so Authorization headers cannot be forwarded
-        from automation.openrouter_agent import _NoRedirectHandler
+        from automation.openrouter_agent import _NO_REDIRECT_OPENER, _NoRedirectHandler, _default_http_post
 
+        self.assertTrue(any(isinstance(h, _NoRedirectHandler) for h in _NO_REDIRECT_OPENER.handlers))
         with self.assertRaises(ModelTransportError):
             _NoRedirectHandler().redirect_request(None, None, 302, "Found", {}, "http://169.254.169.254/")
+
+        # Offline _default_http_post test: IncompleteRead on 200 body -> ModelTransportError; on HTTPError body -> clean status
+        class _TruncatedResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def getcode(self):
+                return 200
+
+            def read(self):
+                raise http.client.IncompleteRead(b'{"partial":')
+
+        with mock.patch.object(_NO_REDIRECT_OPENER, "open", return_value=_TruncatedResp()):
+            with self.assertRaises(ModelTransportError):
+                _default_http_post(DEFAULT_DECISIONS_ENDPOINT, {}, {"a": 1}, 5.0)
+
+        class _TruncatedErrFP:
+            def read(self):
+                raise http.client.IncompleteRead(b"bad gateway")
+
+            def close(self):
+                pass
+
+        err_502 = urllib.error.HTTPError(DEFAULT_DECISIONS_ENDPOINT, 502, "Bad Gateway", {}, _TruncatedErrFP())
+        with mock.patch.object(_NO_REDIRECT_OPENER, "open", side_effect=err_502):
+            st_502, body_502 = _default_http_post(DEFAULT_DECISIONS_ENDPOINT, {}, {"a": 1}, 5.0)
+        self.assertEqual(st_502, 502)
+        self.assertEqual(body_502, {"error": ""})
 
         # 3. Primary investigation calls thinkingmachines/inkling-small and emits secret-free OTel span
         calls: list[tuple[str, dict]] = []
@@ -719,13 +758,32 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
             with self.assertRaises(PolicyBoundaryError):
                 strict_adapter.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner", task_kind=bad_task)
 
-        # Unsupported question type (e.g. "locate" is not in Decisions API) rejected before HTTP call
+        # Unsupported question type (e.g. "locate") and choice question without valid criteria rejected before HTTP
         with self.assertRaises(ValueError):
             strict_adapter.triage_event(
                 state="x",
                 questions={"span": {"type": "locate", "instructions": "find unit"}},
             )
+        for bad_choice_q in (
+            {"route": {"type": "choice", "instructions": "pick one"}},
+            {"route": {"type": "choice", "instructions": "pick one", "criteria": "bare-string"}},
+            {"route": {"type": "choice", "instructions": "pick one", "criteria": []}},
+        ):
+            with self.assertRaises(ValueError):
+                strict_adapter.triage_event(state="x", questions=bad_choice_q)
         self.assertEqual(forbidden_calls, [])
+
+        # Large integer (10**400) does not crash with OverflowError; cleanly fails closed
+        overflow_adapter = OpenRouterAgentAdapter(
+            api_key="sk-or-v1-test-key",
+            enable_decider_triage=False,
+            http_post=lambda u, h, p, t: (
+                200,
+                {"choices": [{"message": {"content": json.dumps({"answers": {"s": {"type": "score", "score": 10**400}}})}}]},
+            ),
+        )
+        with self.assertRaises(MalformedModelResponseError):
+            overflow_adapter.triage_event(state="x", questions={"s": {"type": "score", "instructions": "rate"}})
 
         # 7. Fail closed on missing/wrong badges (exposure paths AND quantified cards) and HTTP 500
         for bad_body in (
