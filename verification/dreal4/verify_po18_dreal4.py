@@ -371,7 +371,7 @@ def run_po18_dreal4_suite(
             "flash_scope_and_owner_gate": "rachford_rice_flash_uniqueness proves positive denominators and df/dV < 0 (at most one root in [0, 1]; unique root whenever feed is two-phase). Accepted with conditions by Owner Hamid Adesokan in ADR-0076 D-07 for the current reduced-order WM-2 FCC DAE; re-verify if a trayed FCC flash is added later.",
         },
         "all_checks_passed": all_passed,
-        "po18_register_status": "accepted with conditions",
+        "po18_register_status": "accepted with conditions" if all_passed else "failed_verification",
         "checks": results,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -381,13 +381,19 @@ def run_po18_dreal4_suite(
 
 def main() -> int:
     ev = run_po18_dreal4_suite()
+    if not ev["all_checks_passed"]:
+        print(
+            f"PO-18 dReal4 verification FAILED (refusing to overwrite {DEFAULT_EVIDENCE_PATH}): "
+            f"solver={ev['solver_version']} status={ev['po18_register_status']}"
+        )
+        return 1
     DEFAULT_EVIDENCE_PATH.write_text(json.dumps(ev, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(
         f"PO-18 dReal4 evidence written: passed={ev['all_checks_passed']} "
         f"solver={ev['solver_version']} status={ev['po18_register_status']} "
         f"digest={ev['evidence_digest_sha256']}"
     )
-    return 0 if ev["all_checks_passed"] else 1
+    return 0
 
 
 if __name__ == "__main__":
