@@ -3,8 +3,8 @@
 | Document control | Value |
 |---|---|
 | Artifact ID | `PPC-REVIEW-004` |
-| Version / date | `1.3.0` / `2026-11-29` (`PO-13`..`PO-15` provisionally accepted with conditions per owner-delegated stand-in `ADR-0072`) |
-| Governing ADRs | [ADR-0043](../../adr/0043-refinery-v1-unit-physics-and-hybrid-clock.md), [ADR-0050](../../adr/0050-formal-verification-and-benchmark-stack.md), [ADR-0056](../../adr/0056-identity-steward-action-thresholds-and-refinery-a-parameters.md), [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), [ADR-0070](../../adr/0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md), [ADR-0071](../../adr/0071-world-model-hardening-po13-po20-levels-a-e-tolerances-and-v2-tag-boundary.md), [ADR-0072](../../adr/0072-wm1-gate-promotion-and-po13-po15-acceptance.md) |
+| Version / date | `1.4.0` / `2026-11-29` (`WM-2` Condition 2.3 primary-source re-confirmation, `PO-17` 243-point grid, `WM-3` Condition 1.1 `PO-19`/`PO-20` re-confirmation & `E7` protocol, and `ADR-0073` stand-in ruling holding `WM-2` gate) |
+| Governing ADRs | [ADR-0043](../../adr/0043-refinery-v1-unit-physics-and-hybrid-clock.md), [ADR-0050](../../adr/0050-formal-verification-and-benchmark-stack.md), [ADR-0056](../../adr/0056-identity-steward-action-thresholds-and-refinery-a-parameters.md), [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), [ADR-0070](../../adr/0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md), [ADR-0071](../../adr/0071-world-model-hardening-po13-po20-levels-a-e-tolerances-and-v2-tag-boundary.md), [ADR-0072](../../adr/0072-wm1-gate-promotion-and-po13-po15-acceptance.md), [ADR-0073](../../adr/0073-wm2-gate-held-po16-po18-status-and-condition-2-3-reconfirmation.md) |
 | Linked specifications | [PPC-VERIFY-001](../07-scenarios-verification/PPC-VERIFY-001_Verification_and_Release_Qualification.md), [PPC-ENG-001](../02-industrial-engineering/PPC-ENG-001_Physical_and_Numerical_Engineering.md), [PPC-WORLD-002](../01-enterprise-world/PPC-WORLD-002_Simulation_Time_Replay_and_Branches.md), [PPC-REVIEW-002](PPC-REVIEW-002_Governing_Refinery_Equations_and_Balances.md) |
 | Scope | Specification only. Unexecuted obligations are explicitly labeled **planned**, never passed. |
 
@@ -141,3 +141,30 @@ Every Level D and Level E validation report evaluates the following five pre-reg
 - `2026112903`
 - `2026112904`
 - `2026112905`
+
+### `WM-2` primary-source re-confirmation, `PO-16`..`PO-18` review, and `PO-17` operating grid (Conditions 1.1 & 2.3, `ADR-0073`)
+
+Re-confirmed ahead of the `WM-2` code pull request against two open primary sources:
+
+1. **APMonitor FCC dynamic reference** (`https://apmonitor.com/do/index.php/Main/FluidCatalyticCracker`): models an Amoco-style FCC converter with a positive step in regenerated-catalyst circulation / slide-valve opening driving a positive two-time-scale riser outlet temperature (ROT) trajectory (fast riser thermal leg over 1–4 minutes followed by slow regenerator heat-balance feedback over 60–120 minutes, with positive steady-state amplification above the initial fast response). `B3` (steady-state `ADR-0056` yield targets, coke `<= 7.0 wt%`, `T_rxr` 480–560 °C, `T_reg` 650–760 °C, within `1.0 wt%` of Slice 1) and `C5` (`tau_f` 1–4 min, `tau_s` 60–120 min, `A` 1.7–2.5, `R^2 >= 0.99` for a `+2%` RCSV step) are confirmed unchanged with no sign reversal or threshold loosening.
+2. **MIT `CEP-FCC-Benchmark`** (`https://github.com/Liangcao2018/CEP-FCC-Benchmark`, commit `e93bf3da7cf3262a262deacec5d6a1cead63f410`, MIT License, archive SHA-256 `e16b059e6de786f37cf8981be02b97d98b10b9a1a671cc19e0e7a6ce0f2ebfc8`): provides 10-minute linearly normalized industrial FCC time series (`104,000` samples, 15 features). Because the benchmark is linearly masked, scale-free `D2` Welch octave-band z-score spectra (`1/(8 h)` to Nyquist `1/(20 min)`, `>= 80%` within `0.5` decade and `100%` within `1.0` decade) are confirmed as the primary spectral metric. Eight tags (`>= 6` required by `D1`), including `Feature_09` (riser outlet temperature `T_rxr_c`) and `Feature_12` (upper regenerator temperature `T_reg_c`), are mapped and pinned across five normal-operation segments (`[10000, 26000, 46000, 65000, 88000]`, 864 rows each = 4,320 rows = 30 days) and a disjoint real-vs-real control (`[15000, 31000, 51000, 71000, 96000]`).
+3. **Condition 1.1 `PO-16`..`PO-18` row re-confirmation:** All three rows (`PO-16`, `PO-17`, `PO-18`) remain unchanged in §2 and stay `planned` in `v1.4.0` (`ADR-0073`). `PO-16` remains `planned` until MMS runs on the production FCC residual (or an owner register amendment is approved if the riser stays lumped); `PO-18` remains `planned` until `dReal4` returns `unsat` at $\delta \le 10^{-3}$ on the model's own expressions.
+4. **Registered `PO-17` 243-point operating grid** ($3^5 = 243$ combinations, where regenerated-catalyst slide valve `u_sv` parameterizes catalyst circulation rate `F_cat`):
+   - Feed rate `F_oil_kg_s` $\in \{32.0, 38.4637, 44.0\}\text{ kg/s}$
+   - Regenerated catalyst slide valve `u_sv` $\in \{0.42, 0.50, 0.58\}$ (controls catalyst circulation rate)
+   - Combustion air rate `F_air_kg_s` $\in \{22.0, 26.5, 31.0\}\text{ kg/s}$
+   - Feed preheat temperature `T_feed_c` $\in \{205.0, 225.0, 245.0\}\ ^\circ\text{C}$
+   - Feed Conradson Carbon Residue `w_ccr` $\in \{0.015, 0.025, 0.038\}$
+   - Plus every 60 s sample along each Level C trajectory: all `481` samples (`0..480 min`) of `C5` (`+2%` RCSV step) and all `121` samples (`0..120 min`) of `C6` (which is the initial 120-minute prefix of the identical `+2%` RCSV step trajectory). Per `ADR-0073` Condition 17.1, structural rank is computed via CasADi `sprank` and numeric 2-norm condition number via SVD at a consistent operating point per grid point.
+
+### `WM-3` pre-registration: `PO-19`/`PO-20` re-confirmation and `E7` blind-panel protocol (Condition 1.1 & `E7`, `ADR-0073`)
+
+Re-confirmed ahead of `WM-3` formal-verification preparation (no `WM-3` model code is authorized while the `WM-2` gate remains `HELD`):
+
+1. **`PO-19` (Tank certification and crude-switch sequence safety & liveness):** Confirmed unchanged from §2. Required Apalache verification depth is `max-steps = 10` (exceeding the Condition 1.5 minimum of 8), covering receive, settle, sample, certify, line up, switch, complete, and abort transitions across two crude feed tanks and one CDU, plus an expected-to-fail `[violation]` mutant that closes the old feed tank before the new tank opens.
+2. **`PO-20` (Optional fast-surrogate output bounds):** Confirmed unchanged from §2. Applies only if a fast surrogate ships; if no surrogate ships, the `WM-3` exit report records that `PO-20` was not triggered and the row stays `planned`.
+3. **Registered `E7` blind engineer review protocol and sample size:**
+   - **Panel composition:** At least `N_reviewers = 3` independent process or controls engineers (not the model author) reviewing anonymized multi-tag historian trends and alarm/LIMS summaries.
+   - **Trial sample size:** `N_episodes = 20` anonymized 6-day episodes (`10` real normal-operation benchmark episodes drawn from held-out segments outside the public repository, and `10` synthetic episodes generated after a 14-day burn-in using salted seeds committed only by SHA-256 hash in the register ahead of panel execution so Condition 2.8 pre-registration holds without disclosing seeds). Episodes are presented in randomized order with the real/synthetic base rate withheld from reviewers.
+   - **Answer-key storage:** Ground-truth episode mapping and pre-registered seed salts are stored exclusively in the private `pearland-petroleum-hidden` R2 bucket (`ADR-0057`) under `evaluation/hidden/` and never committed alongside the public review pack.
+   - **Acceptance statistic:** Pooled point estimate across all reviewer $\times$ episode judgments (`N_reviewers * N_episodes >= 60` total classifications) must satisfy synthetic detection accuracy `<= 60%` (owner number from `ADR-0070` Decision 4). Exact Clopper–Pearson 95% confidence intervals and per-reviewer accuracy are reported alongside the gated point estimate.
