@@ -2,44 +2,55 @@
   "ebert_panchal_preheat_fouling": {
     "annual_drop_c_per_yr": 9.665,
     "clean_t_furnace_in_c": 293.7424,
-    "correlation_citation": "Panchal et al. (1999) threshold form extending Ebert-Panchal (1995)",
+    "correlation_citation": "Panchal et al. (1999) threshold form with Ebert & Panchal (1995) 68 kJ/mol activation energy",
     "day365_t_furnace_in_c": 284.0774,
+    "equinor_sgc_heavy_sour_drop_c_per_yr": 12.4541,
     "high_shear_drop_c_per_yr": 8.531,
     "low_shear_drop_c_per_yr": 10.326,
     "passed": true,
     "post_cleaning_restore_err_c": 0.0,
-    "sgc_heavy_sour_analog_drop_c_per_yr": 12.2845,
     "shear_monotonicity_ok": true,
     "target_band_nominal_c_per_yr": [
       8.0,
       11.0
     ]
   },
-  "evidence_digest_sha256": "73f77ef9b371cb95fb3d3ef06243752889904407a62fc6f5b3243e044d7934ef",
+  "equinor_vintage_manifest": {
+    "assay_raw_xlsx_sha256": {
+      "bakken": "49247f58e4e0241420f221dffa2cc4b6a382db52fdfe25959c82f3fe434d7de9",
+      "mars": "d1bc26ce7b3df083fc13f43c0baec41f86a9b620c9c4bb624c73d5a580e35bd9",
+      "southern_green_canyon": "33f33676e06d2f55a816f1194c14f555de3a503f1d43ff940a6c46485607e06a"
+    },
+    "manifest_sha256": "5606e3e01fdce3fc435347ddb366061c192ed44ac078f084370ab0bcb4054122",
+    "path": "fixtures/golden/equinor_crude_assays_vintage.json",
+    "r2_bucket": "pearland-petroleum-corp",
+    "upload_status": "UPLOADED_TO_R2"
+  },
+  "evidence_digest_sha256": "5744119a14e1000d3a5c97581b4926661033375f4eac0c9be2baefebad96480d",
   "evidence_id": "WM3-PLANTWIDE-VALIDATION-20261129",
   "fcc_ecat_metals_deactivation": {
-    "makeup_recovers_activity": true,
-    "passed": true,
-    "sgc_analog_day90_makeup_2p4_tpd": {
-      "activity": 0.6177,
-      "effective_metals_ppmw": 1441.6279,
+    "equinor_sgc_day90_makeup_2p4_tpd": {
+      "activity": 0.6151,
+      "effective_metals_ppmw": 1274.0801,
       "elapsed_days": 90.0,
-      "h2_coke_selectivity_factor": 1.3604,
-      "ni_ppmw": 857.6367,
-      "v_ppmw": 2335.9648
+      "h2_coke_selectivity_factor": 1.3185,
+      "ni_ppmw": 673.7085,
+      "v_ppmw": 2401.4864
     },
-    "sgc_analog_day90_makeup_4p5_tpd": {
-      "activity": 0.7639,
-      "effective_metals_ppmw": 915.3747,
+    "equinor_sgc_day90_makeup_4p5_tpd": {
+      "activity": 0.762,
+      "effective_metals_ppmw": 800.9789,
       "elapsed_days": 90.0,
-      "h2_coke_selectivity_factor": 1.2288,
-      "ni_ppmw": 540.4541,
-      "v_ppmw": 1499.6825
-    }
+      "h2_coke_selectivity_factor": 1.2002,
+      "ni_ppmw": 414.8743,
+      "v_ppmw": 1544.4184
+    },
+    "makeup_recovers_activity": true,
+    "passed": true
   },
   "formal_e7_blind_panel_executed": false,
   "generator_path": "generators/wm3_plantwide_aging.py",
-  "generator_sha256": "32ca37993a8db0c17e4c8764256f2cbdd58743c8293ef5c9554b7fe97f3fc3a3",
+  "generator_sha256": "9261f62e9ddb06dca78267b8e61584444f94cb1369727777deb3d643eae44ea1",
   "governing_adrs": [
     "ADR-0070",
     "ADR-0071",
@@ -49,16 +60,21 @@
     "ADR-0076"
   ],
   "holdout_180d_plantwide_campaign": {
-    "assay_provenance_class": "SYNTHETIC",
+    "assay_provenance_class": "OBSERVED",
+    "assay_references": [
+      "MARS202503",
+      "BAKKEN202207",
+      "SOUTHERNGREENCANYON202508"
+    ],
     "chsno_balance_check": {
       "errors": [],
       "max_rel_residual_by_species": {
-        "C": 6.686803071044093e-16,
-        "H": 8.885403482953076e-16,
-        "N": 3.7313584650252635e-18,
-        "O": 1.2481341074838711e-18,
-        "S": 1.0545958729204022e-17,
-        "mass": 1.6249515827449847e-15
+        "C": 5.683370852621095e-15,
+        "H": 4.2576720749212093e-16,
+        "N": 4.0107835426344104e-18,
+        "O": 1.4995710068879504e-18,
+        "S": 1.8079702672816637e-17,
+        "mass": 3.995549021007738e-15
       },
       "passed": true,
       "rel_tol": 1e-09,
@@ -71,46 +87,51 @@
     "post_clean_cdu_flash_vf": 0.658618,
     "post_clean_t_furnace_c": 293.7424,
     "post_switch_snapshot": {
-      "assay_id": "HOLDOUT-SYNTHETIC-SGC-ANALOG",
-      "cdu_flash_density_kg_m3": 65.5748,
-      "cdu_flash_vf": 0.6301,
+      "assay_id": "EQUINOR-OBSERVED-SOUTHERNGREENCANYON202508",
+      "cdu_flash_density_kg_m3": 65.6149,
+      "cdu_flash_vf": 0.6297,
       "day": 179,
-      "dht_wabt_c": 343.0274,
-      "fcc_activity": 0.6115,
-      "fcc_ni_ppmw": 859.0793,
-      "fcc_v_ppmw": 2389.6649,
-      "hcu_wabt_c": 382.787,
-      "t_furnace_in_c": 291.427
+      "dht_wabt_c": 343.1298,
+      "fcc_activity": 0.6409,
+      "fcc_ni_ppmw": 477.1328,
+      "fcc_v_ppmw": 1743.7785,
+      "hcu_wabt_c": 382.9576,
+      "t_furnace_in_c": 291.3907
     },
-    "pre_clean_cdu_flash_vf": 0.612923,
-    "pre_clean_t_furnace_c": 290.0171,
+    "pre_clean_cdu_flash_vf": 0.613307,
+    "pre_clean_t_furnace_c": 290.0489,
     "pre_switch_snapshot": {
-      "assay_id": "HOLDOUT-SYNTHETIC-BLEND-MARS-BAKKEN",
-      "cdu_flash_density_kg_m3": 65.919,
-      "cdu_flash_vf": 0.6263,
+      "assay_id": "HOLDOUT-DERIVED-BLEND-EQUINOR-MARS-BAKKEN",
+      "cdu_flash_density_kg_m3": 65.8626,
+      "cdu_flash_vf": 0.6269,
       "day": 89,
-      "dht_wabt_c": 338.6469,
-      "fcc_activity": 0.6819,
-      "fcc_ni_ppmw": 360.0706,
-      "fcc_v_ppmw": 859.4108,
-      "hcu_wabt_c": 376.7822,
-      "t_furnace_in_c": 291.1159
+      "dht_wabt_c": 338.7108,
+      "fcc_activity": 0.6877,
+      "fcc_ni_ppmw": 298.0223,
+      "fcc_v_ppmw": 734.3079,
+      "hcu_wabt_c": 376.8886,
+      "t_furnace_in_c": 291.1668
     },
     "switch_day": 90
   },
-  "holdout_assay_note": "Hold-out crude slates are SYNTHETIC analogs of Equinor Mars, Bakken, and Southern Green Canyon (distinct from calibrated Slice 1 assays in refinery_a_design_basis.yaml); raw OBSERVED Equinor Excel assay files have not been ingested yet.",
-  "holdout_assay_provenance_class": "SYNTHETIC",
+  "holdout_assay_note": "Hold-out crude slates are grounded in primary public OBSERVED Equinor Excel crude assays (BAKKEN202207, MARS202503, SOUTHERNGREENCANYON202508) pinned in fixtures/golden/equinor_crude_assays_vintage.json and uploaded to pearland-petroleum-corp R2 (with per-field provenance: OBSERVED whole-crude & 13 TBP cuts, DERIVED 7-cut aggregation / IBP-C4 H / carbon closure / fouling multiplier, ESTIMATED 550-FBP VR H and TAN-based O).",
+  "holdout_assay_provenance_class": "OBSERVED",
   "holdout_sgc_crude_switch_transient": {
     "api_monotone_non_increasing": true,
-    "assay_provenance_class": "SYNTHETIC",
+    "assay_provenance_class": "OBSERVED",
+    "assay_references": [
+      "MARS202503",
+      "BAKKEN202207",
+      "SOUTHERNGREENCANYON202508"
+    ],
     "chsno_balance_check": {
       "errors": [],
       "max_rel_residual_by_species": {
-        "C": 6.690017608111447e-15,
-        "H": 2.105671009747308e-16,
-        "N": 2.73173212246682e-17,
-        "O": 2.3858004565797624e-17,
-        "S": 3.976710106979916e-16,
+        "C": 1.3236909028752525e-14,
+        "H": 1.3111577770650718e-15,
+        "N": 8.511077022538666e-18,
+        "O": 3.2293135162950917e-17,
+        "S": 2.9736046092905005e-16,
         "mass": 0.0
       },
       "passed": true,
@@ -118,26 +139,26 @@
       "windows_checked": 1
     },
     "duration_minutes": 720,
-    "final_api_gravity": 27.8,
-    "final_sulfur_wt_pct": 2.45,
-    "initial_api_gravity": 35.75,
-    "initial_sulfur_wt_pct": 1.035,
-    "max_api_step_per_min": 0.105335,
-    "max_sulfur_step_wt_pct_per_min": 0.018748,
+    "final_api_gravity": 27.805,
+    "final_sulfur_wt_pct": 2.52434,
+    "initial_api_gravity": 36.0096,
+    "initial_sulfur_wt_pct": 1.1581,
+    "max_api_step_per_min": 0.108708,
+    "max_sulfur_step_wt_pct_per_min": 0.018102,
     "passed": true,
+    "register_rule": "PPC-REVIEW-004 v1.12.0 C7 (ADR-0076 D-10)",
     "sulfur_monotone_non_decreasing": true,
-    "target_sgc_api_gravity": 27.8,
-    "target_sgc_sulfur_wt_pct": 2.45,
-    "tier_note": "PPC-REVIEW-004 section 5 defines Level C thresholds C1-C6 for WM-1 and WM-2 only; these smooth-ramp transient continuity checks are pre-registration engineering checks pending formal owner-registered WM-3 Level C thresholds.",
-    "validation_tier": "PRE_REGISTRATION_TRANSIENT_CHECK"
+    "target_sgc_api_gravity": 27.805,
+    "target_sgc_sulfur_wt_pct": 2.52435,
+    "validation_tier": "LEVEL_C_C7_REGISTERED"
   },
   "hydroprocessing_wabt_aging": {
     "dht_5a_delta_c_per_1000h": 1.8,
     "effective_rates_bounded_1_to_5": true,
     "eor_ceiling_enforced": true,
     "hcu_4b_delta_c_per_1000h": 2.4,
-    "hcu_rate_bakken_analog_c_per_1000h": 1.9142,
-    "hcu_rate_sgc_analog_c_per_1000h": 2.7344,
+    "hcu_rate_equinor_bakken_c_per_1000h": 1.9105,
+    "hcu_rate_equinor_sgc_c_per_1000h": 2.7606,
     "passed": true,
     "regeneration_restores_sor": true,
     "target_band_c_per_1000h": [
@@ -163,7 +184,7 @@
     "po20_register_status": "planned",
     "po20_triggered": false,
     "po_id": "PO-20",
-    "rationale": "No fast surrogate shipped in WM-3; all plantwide aging, thermo, and switch runs execute mechanistic models directly.",
+    "rationale": "No learned fast surrogate shipped in WM-3; all plantwide aging and switch runs execute mechanistic models directly, and thermodynamic properties use the ADR-0070 tabulated Peng-Robinson lookup (MIT thermo+chemicals, verified under C8) rather than a learned fast surrogate.",
     "release_tag": "WM-3",
     "surrogate_artifacts": [],
     "surrogate_shipped": false
@@ -174,11 +195,10 @@
     "valid": true
   },
   "promotion_blockers": [
-    "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09).",
-    "Follow-up PR for ADR-0076 D-10 (primary OBSERVED Equinor crude assay ingestion, formal WM-3 C7/C8 register rows, and PR #77 nits) is pending."
+    "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09)."
   ],
   "provenance_class": "DERIVED",
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "tabulated_peng_robinson_thermo": {
     "all_cell_centers_tested": 880,
     "bounds": {
@@ -210,12 +230,14 @@
     "out_of_box_t_refused": true,
     "p95_density_rel_error": 0.055269,
     "passed": true,
+    "register_rule": "PPC-REVIEW-004 v1.12.0 C8 (ADR-0076 D-10)",
     "thermo_version": "0.6.1",
+    "validation_tier": "LEVEL_C_C8_REGISTERED",
     "vf_monotone_in_P": true,
     "vf_monotone_in_T": true
   },
   "validator_path": "evaluations/wm3_validation.py",
-  "validator_sha256": "e7dd85000cce48d02200737491f5a67fc47f7e3c48a05b9b8bc3bcdcaf6a9181",
+  "validator_sha256": "25068f7bb6d5d55cda34e7fbf7efa02620b15233ee09b9eb09e5b258bf3110c3",
   "wm2_prerequisite": {
     "all_wm2_gates_strict_passed": true,
     "wm2_evidence_digest_sha256": "86c3c303be4fa1d799904f82046b3922c568f8e6cd24f1c7b887f323b6c9bbcb",

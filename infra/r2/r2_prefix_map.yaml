@@ -29,7 +29,7 @@ buckets:
     must_deny_access_to_buckets:
       - "pearland-petroleum-hidden"
     prefixes:
-      raw_external: "raw/external/{eia,noaa,epa,phmsa}/"
+      raw_external: "raw/external/{eia,noaa,epa,phmsa,equinor}/"
       raw_source_extracts: "raw/source_extracts/{postgres,mysql,sqlite}/"
       raw_events: "raw/events/{nats,ot}/"
       delta_tables: "delta/{silver,gold,kpi_store}/"

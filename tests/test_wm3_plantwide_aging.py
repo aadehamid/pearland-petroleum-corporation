@@ -17,10 +17,11 @@ from evaluations.wm3_validation import (
     REPO_ROOT,
     run_wm3_plantwide_validation,
 )
+import generators.wm3_plantwide_aging as wm3_mod
 from generators.wm3_plantwide_aging import (
-    SYNTHETIC_BAKKEN_ANALOG,
-    SYNTHETIC_MARS_ANALOG,
-    SYNTHETIC_SGC_ANALOG,
+    EQUINOR_BAKKEN_OBSERVED,
+    EQUINOR_MARS_OBSERVED,
+    EQUINOR_SGC_OBSERVED,
     CrudeElementalAssay,
     EbertPanchalPreheatTrain,
     FCCEcatDeactivationModel,
@@ -246,13 +247,20 @@ class TestWM3PlantwideAging(unittest.TestCase):
         self.assertFalse(sm.check_invariants()["switch_bounded_completion_or_abort"])
 
     def test_independent_product_streams_and_holdout_crude_switch_chsno_closure(self) -> None:
-        blend = blend_assays_by_mass([(SYNTHETIC_MARS_ANALOG, 0.5), (SYNTHETIC_BAKKEN_ANALOG, 0.5)])
+        # Confirm unused PR #77 aliases were removed per ADR-0076 D-10
+        for removed in ("EQUINOR_BAKKEN", "EQUINOR_MARS", "SOUTHERN_GREEN_CANYON"):
+            self.assertFalse(hasattr(wm3_mod, removed), f"Unused alias {removed} should be removed")
+
+        blend = blend_assays_by_mass([(EQUINOR_MARS_OBSERVED, 0.5), (EQUINOR_BAKKEN_OBSERVED, 0.5)])
         self.assertAlmostEqual(sum(blend.element_vector[sp] for sp in ("C", "H", "S", "N", "O")), 1.0, places=12)
-        self.assertEqual(blend.provenance_class, "SYNTHETIC")
+        self.assertEqual(EQUINOR_MARS_OBSERVED.provenance_class, "OBSERVED")
+        self.assertEqual(EQUINOR_BAKKEN_OBSERVED.provenance_class, "OBSERVED")
+        self.assertEqual(EQUINOR_SGC_OBSERVED.provenance_class, "OBSERVED")
+        self.assertEqual(blend.provenance_class, "DERIVED")
 
         # Independent product streams close and are falsifiable on corruption
-        feed = {"mass": 1000.0, "C": 846.0, "H": 122.5, "S": 24.5, "N": 3.5, "O": 3.5}
-        cdu_s = compute_cdu_independent_product_streams(feed, SYNTHETIC_SGC_ANALOG.cut_yields_wt_frac)
+        feed = {"mass": 1000.0, "C": 843.2, "H": 127.8, "S": 25.2, "N": 2.0, "O": 1.8}
+        cdu_s = compute_cdu_independent_product_streams(feed, EQUINOR_SGC_OBSERVED.cut_yields_wt_frac)
         self.assertEqual(len(cdu_s), 7)
         fcc_s = compute_fcc_independent_product_streams(feed, ecat_activity=0.68, h2_coke_selectivity_factor=1.2)
         self.assertEqual(len(fcc_s), 6)
@@ -308,8 +316,8 @@ class TestWM3PlantwideAging(unittest.TestCase):
         self.assertTrue(bal_tr["passed"], bal_tr)
         self.assertTrue(tr["sulfur_monotone_non_decreasing"])
         self.assertTrue(tr["api_monotone_non_increasing"])
-        self.assertAlmostEqual(tr["final_sulfur_wt_pct"], SYNTHETIC_SGC_ANALOG.s_wt_frac * 100.0, delta=0.02)
-        self.assertAlmostEqual(tr["final_api_gravity"], SYNTHETIC_SGC_ANALOG.api_gravity, delta=0.01)
+        self.assertAlmostEqual(tr["final_sulfur_wt_pct"], EQUINOR_SGC_OBSERVED.s_wt_frac * 100.0, delta=0.02)
+        self.assertAlmostEqual(tr["final_api_gravity"], EQUINOR_SGC_OBSERVED.api_gravity, delta=0.01)
 
     def test_adr0075_wm2_prerequisite_refusal_and_evidence_reproducible_parity(self) -> None:
         # Verify ADR-0075 prerequisite refuses unpromoted WM-2 evidence and writes nothing
@@ -335,15 +343,21 @@ class TestWM3PlantwideAging(unittest.TestCase):
         self.assertEqual(committed["validator_sha256"], hashlib.sha256(val_path.read_bytes()).hexdigest())
 
         self.assertEqual(committed["provenance_class"], "DERIVED")
-        self.assertEqual(committed["holdout_assay_provenance_class"], "SYNTHETIC")
+        self.assertEqual(committed["holdout_assay_provenance_class"], "OBSERVED")
         self.assertEqual(
             committed["holdout_sgc_crude_switch_transient"]["validation_tier"],
-            "PRE_REGISTRATION_TRANSIENT_CHECK",
+            "LEVEL_C_C7_REGISTERED",
         )
+        self.assertEqual(
+            committed["tabulated_peng_robinson_thermo"]["validation_tier"],
+            "LEVEL_C_C8_REGISTERED",
+        )
+        self.assertIn("tabulated Peng-Robinson lookup", committed["po20_exit_report"]["rationale"])
         self.assertTrue(committed["wm3_model_mechanistic_gates_passed"])
         self.assertFalse(committed["formal_e7_blind_panel_executed"])
         self.assertFalse(committed["wm3_promoted"])
         self.assertEqual(committed["wm3_gate_status"], "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL")
+        self.assertEqual(len(committed["promotion_blockers"]), 1)
         self.assertFalse(committed["po20_exit_report"]["surrogate_shipped"])
         self.assertEqual(committed["po20_exit_report"]["po20_register_status"], "planned")
         self.assertEqual(committed["tabulated_peng_robinson_thermo"]["all_cell_centers_tested"], 880)
