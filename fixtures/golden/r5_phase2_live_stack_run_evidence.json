@@ -138,7 +138,7 @@
   "code_config_model_digests": {
     "cfg0_dexpi_topology_sha256": "4e2e1798c7f7e5f1a9a37b736a62dab6cf4d588c89d66da7ba9ab31059c1180b",
     "epm_kpi_bindings_sha256": "5df1f2bcdac0a68b39a1e3704c64ce2bf92cc1914ffa8842555de592a759bbad",
-    "git_commit": "60c407df5a93ab9fd7552074a948fb2959063a56",
+    "git_commit": "06be3a4a9e1435ef26f2b1e31ea9f8410defc3ee",
     "git_tracked_dirty": false,
     "live_slice1_r5_execution_evidence_sha256": "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836",
     "policy_thresholds_sha256": "04e60f0da96265248d7aad8cc9de53969bfb659d77d1a00cdb5fb9860dac4f62",
@@ -201,7 +201,7 @@
       "duckdb_version": "2.0.1"
     }
   },
-  "evidence_sha256": "a642a699bda68f3fd135eb090ea60f7ab8f1aee8f377b40f4fb5b788824fbd34",
+  "evidence_sha256": "0eded4bdbe14ce25114569e618b3f47bc1d2d2420cbabb5cf48ad24ca198fb7a",
   "fixture_digest": "94b13c258d16ad3737339aa3ddef7dcf8ccde381bed36c1fea8f38bf03492b9d",
   "logs": {
     "live_stack_scenario_a_b_and_in_process_dev_r5_06": "PASSED",
