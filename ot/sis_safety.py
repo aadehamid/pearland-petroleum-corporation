@@ -119,10 +119,10 @@ DEFAULT_REFINERY_A_SIF_CONFIGS: tuple[SifConfig, ...] = (
         voting="2oo3",
         direction="HIHI",
         trip_setpoint=3.6,
-        unit="barg",
-        final_element="XV-4003-WGC-TRIP",
-        safe_state="COMPRESSOR_TRIP_AND_FLARE_RELIEF",
-        max_response_steps=1,
+        unit="bar",
+        final_element="XV-4007-FLARE-RELIEF",
+        safe_state="WGC_TRIP_AND_FLARE_VENT",
+        max_response_steps=2,
     ),
 )
 

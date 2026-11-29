@@ -30,6 +30,29 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 class TestWM1dSisAndValidationEvidence(unittest.TestCase):
     def test_sis_all_four_sifs_2bad_failsafe_and_bpcs_isolation(self):
+        # Verify DEFAULT_REFINERY_A_SIF_CONFIGS matches registered sis_config.functions and v2 units exactly
+        priors = load_hidden_realism_priors_v2()
+        v2 = load_observable_ot_tags_v2()
+        v2_by_id = {t["tag_id"]: t for t in v2["tags"]}
+        unit_by_sif = {
+            "SIF-FCC-REGEN-HIHI": v2_by_id["REFA.FCC.TI_4003.PV"]["native_unit"],
+            "SIF-FCC-SVDP-LOLO": v2_by_id["REFA.FCC.PDI_4004.PV"]["native_unit"],
+            "SIF-HCU-BED-HIHI": v2_by_id["REFA.HCU.TI_4102.PV"]["native_unit"],
+            "SIF-FCC-WGC-HIHI": v2_by_id["REFA.FCC.PI_4007.PV"]["native_unit"],
+        }
+        reg_by_id = {f["sif_id"]: f for f in priors["sis_config"]["functions"]}
+        self.assertEqual({c.sif_id for c in DEFAULT_REFINERY_A_SIF_CONFIGS}, set(reg_by_id))
+        for cfg in DEFAULT_REFINERY_A_SIF_CONFIGS:
+            reg = reg_by_id[cfg.sif_id]
+            self.assertEqual(cfg.unit_id, str(reg["unit_id"]))
+            self.assertEqual(cfg.voting, str(reg["voting"]))
+            self.assertEqual(cfg.direction, str(reg["direction"]))
+            self.assertEqual(cfg.trip_setpoint, float(reg["trip_setpoint"]))
+            self.assertEqual(cfg.final_element, str(reg["final_element"]))
+            self.assertEqual(cfg.safe_state, str(reg["safe_state"]))
+            self.assertEqual(cfg.max_response_steps, int(reg["max_response_steps"]))
+            self.assertEqual(cfg.unit, unit_by_sif[cfg.sif_id])
+
         sis = IsolatedSafetyInstrumentedSystem(DEFAULT_REFINERY_A_SIF_CONFIGS)
         status = sis.get_status()
         self.assertEqual(len(status), 4)
