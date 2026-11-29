@@ -280,6 +280,7 @@ Implementation work packages write exclusively to these repository paths (`lakeh
   3. Pin the NOAA hurricane vintage and run Scenario C Hurricane end-to-end (NOAA advisory → exposure → probabilistic PyMC capacity loss → ULSD/terminal inventory → customer OTIF/Margin-at-Risk → Pyomo alternatives → policy approval → execution → outcome → learning case) and blind ECE agent scoring.
 - **Verification method & independent oracle:** Full `VERIFY-001` 6-family regression + `PPC-016` blind evaluation metrics (zero hidden-truth leakage, zero temporal leakage, claim-level provenance coverage).
 - **Acceptance evidence & exit criteria (`R6`):** Owner-signed `QUALIFIED` release covering `UC-1`–`UC-6` with reproducible digests and zero unresolved critical defects.
+- **Dated kickoff-plan draft note (2026-11-29, [ADR-0076](../../adr/0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) `D-11`):** Following completion of `D-07` through `D-10` on `main` (`c4cf1e7`), a scoped `PROPOSED` kickoff plan splitting `WP-7` into four bounded sub-tracks (`WP-7A` through `WP-7D`) with six owner kickoff choices (`D-12` through `D-17`) is staged in [PPC-PLAN-002](PPC-PLAN-002_WP7_Kickoff_Plan_Draft.md). `WP-7` remains held untouched under [ADR-0069](../../adr/0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md) until Hamid Adesokan approves kickoff.
 
 ## 4. Extending fidelity and Refinery B without replacing canonical world history
 
