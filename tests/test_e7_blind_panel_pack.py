@@ -89,6 +89,7 @@ class TestE7BlindPanelPack(unittest.TestCase):
         self.assertEqual(att["panel_id"], "PPC-E7-PANEL-WM2-20261129")
         self.assertEqual(att["leak_scan_findings"], 0)
         self.assertEqual(att["seed_derivation_scheme"], e7_mod.SEED_DERIVATION_SCHEME)
+        self.assertEqual(att["normal_operation_filter"]["criteria"], e7_mod.NORMAL_OPERATION_FILTER_CRITERIA)
         expected_instr_sha = hashlib.sha256(e7_mod.OBSERVABLE_INSTRUCTIONS_TEXT.encode("utf-8")).hexdigest()
         self.assertEqual(att["observable_instructions_sha256"], expected_instr_sha)
         self.assertTrue(att["heldout_segments_disjoint_from_git_slices"])
@@ -166,22 +167,27 @@ class TestE7BlindPanelPack(unittest.TestCase):
 
     def test_heldout_segment_selection_strictly_disjoint_and_sha_checked(self) -> None:
         with tempfile.TemporaryDirectory(prefix="ppc-e7-zip-test-") as td:
-            outer_path, tmp_mapping, inner_sha, cols, used_starts, committed_len = (
+            outer_path, tmp_mapping, inner_sha, _bench_cols, used_starts, committed_len = (
                 _make_synthetic_benchmark_fixture(Path(td))
             )
+            expected_ppc_tags = [
+                str(m["ppc_tag_id"]) for m in json.loads(tmp_mapping.read_text(encoding="utf-8"))["mapped_tags"]
+            ]
 
             # Fail-closed when SHA-256 does not match pinned upstream digest
             with self.assertRaises(ValueError):
                 load_heldout_cep_segments(outer_path, n_segments=10, rng=random.Random(7))
 
-            # Succeeds with matching mapping_path and excludes all committed intervals
-            chosen, chosen_cols, actual_sha = load_heldout_cep_segments(
+            # Succeeds with matching mapping_path, returns PPC tag IDs, and excludes all committed intervals
+            chosen, chosen_cols, actual_sha, filter_stats = load_heldout_cep_segments(
                 outer_path, n_segments=10, rng=random.Random(7), mapping_path=tmp_mapping
             )
 
         self.assertEqual(actual_sha, inner_sha)
-        self.assertEqual(chosen_cols, cols)
+        self.assertEqual(chosen_cols, expected_ppc_tags)
+        self.assertTrue(all(c.startswith("REFA.FCC.") for c in chosen_cols))
         self.assertEqual(len(chosen), 10)
+        self.assertGreaterEqual(filter_stats["windows_passing_normal_operation_filter"], 10)
         chosen_starts = [s for s, _ in chosen]
         for s in chosen_starts:
             for u in used_starts:
@@ -195,6 +201,30 @@ class TestE7BlindPanelPack(unittest.TestCase):
                     s1 + EPISODE_BLOCK_ROWS <= s2 or s2 + EPISODE_BLOCK_ROWS <= s1,
                     f"Held-out starts {s1} and {s2} overlap",
                 )
+
+    def test_normal_operation_filter_rejects_upset_variance_and_flatline_windows(self) -> None:
+        rng = np.random.default_rng(42)
+        archive_mean = np.zeros(8)
+        archive_std = np.ones(8)
+        normal_win = rng.normal(0.0, 1.0, size=(EPISODE_BLOCK_ROWS, 8))
+        self.assertTrue(e7_mod._passes_normal_operation_filter(normal_win, archive_mean, archive_std))
+
+        # Tightly controlled low-variance steady operation is allowed (no lower variance-ratio cutoff)
+        steady_win = normal_win * 0.05
+        self.assertTrue(e7_mod._passes_normal_operation_filter(steady_win, archive_mean, archive_std))
+
+        # Extreme trip/fault variance explosion rejected
+        high_var_win = normal_win * 4.0
+        self.assertFalse(e7_mod._passes_normal_operation_filter(high_var_win, archive_mean, archive_std))
+
+        # Sustained off-envelope upset mean rejected
+        upset_win = normal_win + 3.0
+        self.assertFalse(e7_mod._passes_normal_operation_filter(upset_win, archive_mean, archive_std))
+
+        # Flatlined sensor rejected
+        flat_win = normal_win.copy()
+        flat_win[:, 2] = 0.0
+        self.assertFalse(e7_mod._passes_normal_operation_filter(flat_win, archive_mean, archive_std))
 
     def test_builder_and_publisher_hidden_first_overwrite_guard_and_leak_block(self) -> None:
         seen_seeds: list[int] = []
@@ -327,11 +357,13 @@ class TestE7BlindPanelPack(unittest.TestCase):
                 seed_salt_raw_hex=[],
             )
 
-        # Case 2: answer-key marker or salt hidden inside instructions string -> rejected by marker scan
+        # Case 2: answer-key marker, raw benchmark column name, or salt hidden in text -> rejected
         for leaked_token in (
             "ground_truth_label",
             "benchmark_row_start",
             "derived_seed",
+            "Feature_01",
+            "Feature_99",
             ANSWER_KEY_CANARY,
             salted_ctx["hidden_secret_record"]["salt_hex"],
         ):
@@ -346,14 +378,19 @@ class TestE7BlindPanelPack(unittest.TestCase):
                 )
 
     def test_r2_existence_check_fails_closed_on_auth_or_network_error(self) -> None:
-        fake_404 = mock.Mock(returncode=1, stderr=b"Error: 404 Not Found (NoSuchKey)")
-        with mock.patch.object(e7_mod.subprocess, "run", return_value=fake_404):
+        fake_10007 = mock.Mock(returncode=1, stderr=b"Error: [10007] The specified key does not exist.")
+        with mock.patch.object(e7_mod.subprocess, "run", return_value=fake_10007):
             self.assertFalse(e7_mod._cf_r2_object_exists(HIDDEN_BUCKET, "evaluation/hidden/missing.json"))
 
-        fake_auth = mock.Mock(returncode=1, stderr=b"Error: 401 Unauthorized invalid token")
-        with mock.patch.object(e7_mod.subprocess, "run", return_value=fake_auth):
-            with self.assertRaises(RuntimeError):
-                e7_mod._cf_r2_object_exists(HIDDEN_BUCKET, "evaluation/hidden/missing.json")
+        # Missing bucket ([10006]) or auth error with '404' in URL must raise, not return False
+        for err_bytes in (
+            b"Error: 401 Unauthorized invalid token on /panel-404/key.json",
+            b"Error: [10006] The specified bucket does not exist.",
+        ):
+            fake_err = mock.Mock(returncode=1, stderr=err_bytes)
+            with mock.patch.object(e7_mod.subprocess, "run", return_value=fake_err):
+                with self.assertRaises(RuntimeError):
+                    e7_mod._cf_r2_object_exists(HIDDEN_BUCKET, "evaluation/hidden/panel-404/key.json")
 
 
 if __name__ == "__main__":

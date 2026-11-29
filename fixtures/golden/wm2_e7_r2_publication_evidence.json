@@ -1,5 +1,5 @@
 {
-  "created_at_utc": "2026-11-29T17:41:22Z",
+  "created_at_utc": "2026-11-29T18:14:22Z",
   "e7_protocol_template": {
     "answer_key_prefix": "evaluation/hidden/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/",
     "answer_key_r2_bucket": "pearland-petroleum-hidden",
@@ -30,20 +30,20 @@
     "max_pooled_detection_accuracy": 0.6,
     "min_independent_reviewers": 3,
     "preregistered_seed_salt_sha256": [
-      "008121b590968094286349db8331a460e456f7a1b8a796137996d2a3e3b22815",
-      "b4e0acef97c5adaaa8fc1dcaff0b62e15e77299418efb5973240c1e2a39dcb87",
-      "2ea205175d88919cb344e70998ee455c39c41579e8138229c6f5d37dc8c12c04",
-      "8a23994c908d46f3012e948c1aace5275b67d8be8310e0070cbc88fbd9ebe985",
-      "15759dfae57f076d75306343b25d9d23f41fe93da32d97f0ed68619ded618d65",
-      "235c5a4b4f52f627555644a79829b159133226cb68ecf603233d0a09a657c1be",
-      "99da808fca19e9857451d62637e9eda8d637dfa949113d8c5bab3dd7415a6566",
-      "3e3e2c266ff629ed331e624b41b7402b1b5b4bced70ebc2716972c85817b964e",
-      "b690c223ea3b385cc53d6f4321d51512bec184eb47d0e0aed25d5c03435bd593",
-      "b4b48dc0ac992bc9562f5f11155e969fa1ccc0a6d6fc8758e1a1290e3bacd0b8"
+      "8f60f4ebebb9e6d3cb7629e2030b363198787a075355e9ad2af03cc6b6a651b4",
+      "bd8c924851ab281d880e2bf8c543f061e25b34b230aef7605d0ed6175e061c2b",
+      "619084af21ede7109ea47bd213a326932aca79e57a79fab55155f0ceec90d65c",
+      "5e2409c7c7f155e424b5a124671289a997d9e567e978502a2d33e8764fdd373b",
+      "c49f31b4234116a23de462798cec0a59a1a78ae8fb3554c65ceb358c92dae33d",
+      "eed66fb30474efe679d2d12b0b4323288da8482304f7b1069c3da46ce2db3139",
+      "830fd999aec5de10d2ed64c995de85e0cd9516b2aeb53fc7e247afe89bcb435a",
+      "aacbb5090822512e8aa75cd2bb3138bbf8677c457201304e9d18f56a373e0a4e",
+      "876ed5ebd867a156870dc7de52845f7667cda8d96b0079598022ab8b5132ebbf",
+      "62beaa4c8b07e3fc4db87cd689ef8dfd4fe05ee2501717bf66372dc36808203e"
     ],
     "synthetic_burn_in_days": 14
   },
-  "evidence_digest_sha256": "5752964d055309e10135acd7ada17969eff2286f47adff302d5cb61305752ec4",
+  "evidence_digest_sha256": "b9cd179d09ed5d51bb6cb37d5c004539ea59e01a7282d84a7736914191a31bca",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0070",
@@ -55,26 +55,55 @@
   "hidden_answer_key_r2_publication": {
     "bucket": "pearland-petroleum-hidden",
     "bytes": 10148,
-    "etag": "798d56e5951cf61a5ba9142ce2919fef",
+    "etag": "6c306b11ffd7eab1203075a8c0868043",
     "object_key": "evaluation/hidden/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_answer_key.json",
     "round_trip_verified": true,
-    "sha256": "63980484c0d69d6be9837fcb034d9ddd58e977e4fc8b66ea21b00cdf636bf26c"
+    "sha256": "b81d411d9aafe28202256c230ea15a06abd45cc96852c9f0392e71690904dc63"
   },
   "leak_scan_findings": 0,
+  "normal_operation_filter": {
+    "criteria": {
+      "all_finite": true,
+      "max_mean_z_from_archive": 2.0,
+      "max_std_ratio_to_archive": 3.0,
+      "min_column_std": 1e-06
+    },
+    "stats": {
+      "disjoint_windows_screened": 83,
+      "segments_selected": 10,
+      "windows_passing_normal_operation_filter": 69
+    }
+  },
   "observable_instructions_sha256": "23757ece56822daff08a3e99a35cb3eb0092a4cf5599aa5ccf004d307075b6bb",
   "observable_r2_publication": {
     "bucket": "pearland-petroleum-corp",
-    "bytes": 487338,
-    "etag": "8ce1b21157ae8737f84110cdfb11474b",
+    "bytes": 490754,
+    "etag": "5beafb1a044d4a5b5abc80444360aa53",
     "object_key": "exports/world_bundle/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_pack.json",
     "round_trip_verified": true,
-    "sha256": "e490897349f7d64a4e524c9af638cd200a5c0091930a62163a879609037378e6"
+    "sha256": "67454ac70fbb8c6ce0f19d26a14d94cb9df582ea956f6f063399dd73c2f7af09"
   },
+  "observable_tag_columns": [
+    "REFA.FCC.FI_4001.PV",
+    "REFA.FCC.FI_4005.PV",
+    "REFA.FCC.AI_4006.PV",
+    "REFA.FCC.AI_4008.PV",
+    "REFA.FCC.TI_4002.PV",
+    "REFA.FCC.TI_4001.PV",
+    "REFA.FCC.TI_4003.PV",
+    "REFA.FCC.CTO_4001.PV"
+  ],
   "panel_id": "PPC-E7-PANEL-WM2-20261129",
   "provenance_class": "DERIVED",
-  "salted_context_commitment_sha256": "aa1badf424ee9344e1d4f0152ad021cfb3c5f23b5b7d01e37e837b6bc586adf9",
+  "salted_context_commitment_sha256": "2e64ea4bd15ea2f6dafbb938b520fe475b45be0acb7654af50277e9d872231f3",
   "schema_version": "2.0.0",
   "seed_derivation_scheme": "HMAC-SHA256-256BIT-FULL-PER-EPISODE",
+  "source_archive_disclosure": {
+    "archive_availability_note": "Prepared under ADR-0074 D-04 from non-committed normal-operation windows of the pinned public MIT CEP-FCC-Benchmark archive using anonymized PPC engineering tag labels; relies on reviewer adherence to the external-dataset non-correlation rule. If a private historian archive unavailable to reviewers is later required for formal E7 closure, pass both --benchmark-zip and a matching pinned --mapping-path.",
+    "formal_e7_panel_executed": false,
+    "non_committed_outside_ppc_repo": true,
+    "upstream_archive_public_mit": true
+  },
   "upstream_benchmark_commit": "e93bf3da7cf3262a262deacec5d6a1cead63f410",
   "upstream_benchmark_zip_sha256": "e16b059e6de786f37cf8981be02b97d98b10b9a1a671cc19e0e7a6ce0f2ebfc8"
 }

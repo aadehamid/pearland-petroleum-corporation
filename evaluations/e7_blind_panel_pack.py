@@ -107,7 +107,15 @@ E7_EXTRA_FORBIDDEN_MARKERS: tuple[str, ...] = (
     "e7_blind_eval_answer_key",
     "pearland-petroleum-hidden",
     "evaluation/hidden",
+    "Feature_",
 )
+
+NORMAL_OPERATION_FILTER_CRITERIA: dict[str, Any] = {
+    "all_finite": True,
+    "min_column_std": 1e-6,
+    "max_mean_z_from_archive": 2.0,
+    "max_std_ratio_to_archive": 3.0,
+}
 
 
 def validate_observable_e7_pack_schema(observable_pack: Mapping[str, Any]) -> None:
@@ -160,16 +168,42 @@ def scan_observable_e7_pack(
     }
 
 
+def _passes_normal_operation_filter(
+    seg: np.ndarray,
+    archive_mean: np.ndarray,
+    archive_std: np.ndarray,
+) -> bool:
+    """Normal-operation window screen rejecting flatlines, off-envelope upsets, and trip-variance excursions.
+
+    Intentionally avoids any hard cap on within-window z-score magnitude or tightly controlled
+    low-variance steady operation so published z-scored episodes carry no artificial real-vs-synthetic cue.
+    """
+    if not np.all(np.isfinite(seg)):
+        return False
+    seg_std = np.std(seg, axis=0)
+    if np.any(seg_std <= float(NORMAL_OPERATION_FILTER_CRITERIA["min_column_std"])):
+        return False
+    seg_mean = np.mean(seg, axis=0)
+    mean_z = np.abs(seg_mean - archive_mean) / np.maximum(archive_std, 1e-9)
+    if np.any(mean_z > float(NORMAL_OPERATION_FILTER_CRITERIA["max_mean_z_from_archive"])):
+        return False
+    std_ratio = seg_std / np.maximum(archive_std, 1e-9)
+    if np.any(std_ratio > float(NORMAL_OPERATION_FILTER_CRITERIA["max_std_ratio_to_archive"])):
+        return False
+    return True
+
+
 def load_heldout_cep_segments(
     benchmark_zip_path: Path,
     *,
     n_segments: int = 10,
     rng: Any | None = None,
     mapping_path: Path = MAPPING_PATH,
-) -> tuple[list[tuple[int, np.ndarray]], list[str], str]:
-    """Load `n_segments` disjoint held-out 6-day real segments from the pinned CEP-FCC-Benchmark zip."""
+) -> tuple[list[tuple[int, np.ndarray]], list[str], str, dict[str, int]]:
+    """Load `n_segments` disjoint held-out normal-operation 6-day real segments from the pinned archive."""
     mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
-    cols = [str(m["benchmark_column"]) for m in mapping["mapped_tags"]]
+    bench_cols = [str(m["benchmark_column"]) for m in mapping["mapped_tags"]]
+    ppc_tag_cols = [str(m["ppc_tag_id"]) for m in mapping["mapped_tags"]]
     expected_inner_sha = str(mapping["upstream_zip_sha256"])
     committed_block_rows = int(mapping.get("local_slice_block_rows", EPISODE_BLOCK_ROWS))
     used_intervals = [
@@ -191,21 +225,27 @@ def load_heldout_cep_segments(
             csv_names = [n for n in inner.namelist() if n.endswith(".csv")]
             with inner.open(csv_names[0]) as fh:
                 reader = csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8"))
-                rows = [[float(r[c]) for c in cols] for r in reader]
+                rows = [[float(r[c]) for c in bench_cols] for r in reader]
 
     arr = np.asarray(rows, dtype=float)
     n_rows = len(arr)
+    archive_mean = np.mean(arr, axis=0)
+    archive_std = np.std(arr, axis=0)
 
     def _overlaps_any(start: int, end: int, intervals: Sequence[tuple[int, int]]) -> bool:
         return any(not (end <= u_start or u_end <= start) for u_start, u_end in intervals)
 
     # Candidate stride of 1,000 rows ensures crisp separation across the 104,000-row archive
+    screened = 0
     candidates: list[int] = []
     for start in range(500, n_rows - EPISODE_BLOCK_ROWS, 1000):
         if _overlaps_any(start, start + EPISODE_BLOCK_ROWS, used_intervals):
             continue
+        screened += 1
         seg = arr[start : start + EPISODE_BLOCK_ROWS]
-        if seg.shape == (EPISODE_BLOCK_ROWS, len(cols)) and np.all(np.isfinite(seg)) and np.all(np.std(seg, axis=0) > 1e-6):
+        if seg.shape == (EPISODE_BLOCK_ROWS, len(bench_cols)) and _passes_normal_operation_filter(
+            seg, archive_mean, archive_std
+        ):
             candidates.append(start)
 
     sys_rng = rng if rng is not None else secrets.SystemRandom()
@@ -222,8 +262,16 @@ def load_heldout_cep_segments(
             break
 
     if len(chosen) < n_segments:
-        raise RuntimeError(f"Could only find {len(chosen)} disjoint held-out segments; needed {n_segments}")
-    return chosen, cols, actual_inner_sha
+        raise RuntimeError(
+            f"Could only find {len(chosen)} disjoint normal-operation held-out segments "
+            f"(screened={screened}, passed_filter={len(candidates)}); needed {n_segments}"
+        )
+    filter_stats = {
+        "disjoint_windows_screened": screened,
+        "windows_passing_normal_operation_filter": len(candidates),
+        "segments_selected": len(chosen),
+    }
+    return chosen, ppc_tag_cols, actual_inner_sha, filter_stats
 
 
 def build_e7_blind_panel_artifacts(
@@ -240,7 +288,7 @@ def build_e7_blind_panel_artifacts(
         raise ValueError(f"E7 requires balanced >= 10 REAL and >= 10 SYNTHETIC episodes; got {n_real}/{n_synthetic}")
 
     sys_rng = secrets.SystemRandom()
-    real_segments, cols, inner_zip_sha = load_heldout_cep_segments(
+    real_segments, cols, inner_zip_sha, normal_filter_stats = load_heldout_cep_segments(
         benchmark_zip_path, n_segments=n_real, rng=sys_rng, mapping_path=mapping_path
     )
     if simulator_fn is None:
@@ -401,6 +449,8 @@ def build_e7_blind_panel_artifacts(
         "panel_id": panel_id,
         "created_at_utc": created_at_utc,
         "upstream_benchmark_zip_sha256": inner_zip_sha,
+        "observable_tag_columns": cols,
+        "normal_operation_filter_stats": normal_filter_stats,
         "observable_pack": observable_pack,
         "observable_bytes": obs_bytes,
         "observable_sha256": hashlib.sha256(obs_bytes).hexdigest(),
@@ -423,7 +473,7 @@ def _cf_r2_object_exists(bucket: str, key: str) -> bool:
     if proc.returncode == 0:
         return True
     err = proc.stderr.decode("utf-8", "replace").lower()
-    if "not found" in err or "404" in err or "nosuchkey" in err or "does not exist" in err:
+    if "[10007]" in err or "the specified key does not exist" in err:
         return False
     raise RuntimeError(f"cf r2 existence check failed for {bucket}/{key} (exit {proc.returncode}): {err.strip()}")
 
@@ -520,6 +570,23 @@ def publish_e7_panel_to_r2(
         "upstream_benchmark_zip_sha256": built["upstream_benchmark_zip_sha256"],
         "heldout_segments_disjoint_from_git_slices": True,
         "heldout_segment_indices_stored_exclusively_in_hidden_r2": True,
+        "observable_tag_columns": built["observable_tag_columns"],
+        "normal_operation_filter": {
+            "criteria": NORMAL_OPERATION_FILTER_CRITERIA,
+            "stats": built["normal_operation_filter_stats"],
+        },
+        "source_archive_disclosure": {
+            "non_committed_outside_ppc_repo": True,
+            "upstream_archive_public_mit": True,
+            "formal_e7_panel_executed": False,
+            "archive_availability_note": (
+                "Prepared under ADR-0074 D-04 from non-committed normal-operation windows of the pinned "
+                "public MIT CEP-FCC-Benchmark archive using anonymized PPC engineering tag labels; "
+                "relies on reviewer adherence to the external-dataset non-correlation rule. If a private "
+                "historian archive unavailable to reviewers is later required for formal E7 closure, "
+                "pass both --benchmark-zip and a matching pinned --mapping-path."
+            ),
+        },
         "observable_r2_publication": {
             "bucket": OBSERVABLE_BUCKET,
             "object_key": obs_key,
@@ -560,7 +627,8 @@ def publish_e7_panel_to_r2(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build and publish E7 blind engineer panel pack to R2.")
-    parser.add_argument("--benchmark-zip", required=True, type=Path, help="Path to pinned CEP-FCC-Benchmark zip.")
+    parser.add_argument("--benchmark-zip", required=True, type=Path, help="Path to pinned benchmark archive zip.")
+    parser.add_argument("--mapping-path", default=MAPPING_PATH, type=Path, help="Path to pinned benchmark mapping JSON.")
     parser.add_argument("--panel-id", default=DEFAULT_PANEL_ID)
     parser.add_argument("--allow-overwrite", action="store_true", help="Allow overwriting an existing R2 panel.")
     args = parser.parse_args()
@@ -568,6 +636,7 @@ def main() -> int:
         benchmark_zip_path=args.benchmark_zip,
         panel_id=args.panel_id,
         allow_overwrite=args.allow_overwrite,
+        mapping_path=args.mapping_path,
     )
     print(
         f"E7 blind panel published: panel={att['panel_id']} "

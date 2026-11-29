@@ -169,19 +169,21 @@ Re-confirmed ahead of `WM-3` formal-verification preparation; `WM-3` model imple
    - **Answer-key storage:** Ground-truth episode mapping and pre-registered seed salts are stored exclusively in the private `pearland-petroleum-hidden` R2 bucket (`ADR-0057`) under `evaluation/hidden/` and never committed alongside the public review pack.
    - **Acceptance statistic:** Pooled point estimate across all reviewer $\times$ episode judgments (`N_reviewers * N_episodes >= 60` total classifications) must satisfy synthetic detection accuracy `<= 60%` (owner number from `ADR-0070` Decision 4). Exact Clopper–Pearson 95% confidence intervals and per-reviewer accuracy are reported alongside the gated point estimate.
    - **External dataset rule:** Reviewers must classify episodes from the supplied telemetry alone and must not match or correlate episodes against external public benchmark datasets (including `CEP-FCC-Benchmark`).
-4. **Published `E7` panel pre-registration (`PPC-E7-PANEL-WM2-20261129`, `ADR-0074` `D-04`):**
-   - Attestation record: `fixtures/golden/wm2_e7_r2_publication_evidence.json` (canonical digest `5752964d055309e10135acd7ada17969eff2286f47adff302d5cb61305752ec4`, seed scheme `HMAC-SHA256-256BIT-FULL-PER-EPISODE`, instructions SHA-256 `23757ece56822daff08a3e99a35cb3eb0092a4cf5599aa5ccf004d307075b6bb`).
-   - Observable pack: `pearland-petroleum-corp` / `exports/world_bundle/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_pack.json` (SHA-256 `e490897349f7d64a4e524c9af638cd200a5c0091930a62163a879609037378e6`, `487,338` bytes, `0` leak findings).
-   - Hidden answer key: `pearland-petroleum-hidden` / `evaluation/hidden/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_answer_key.json` (SHA-256 `63980484c0d69d6be9837fcb034d9ddd58e977e4fc8b66ea21b00cdf636bf26c`, `10,148` bytes).
-   - Salted hidden context commitment SHA-256: `aa1badf424ee9344e1d4f0152ad021cfb3c5f23b5b7d01e37e837b6bc586adf9`.
+4. **Published `E7` held-out benchmark panel pre-registration (`PPC-E7-PANEL-WM2-20261129`, `ADR-0074` `D-04`; `E7` remains `planned` pending human panel execution):**
+   - Attestation record: `fixtures/golden/wm2_e7_r2_publication_evidence.json` (canonical digest `b9cd179d09ed5d51bb6cb37d5c004539ea59e01a7282d84a7736914191a31bca`, seed scheme `HMAC-SHA256-256BIT-FULL-PER-EPISODE`, instructions SHA-256 `23757ece56822daff08a3e99a35cb3eb0092a4cf5599aa5ccf004d307075b6bb`).
+   - Observable pack: `pearland-petroleum-corp` / `exports/world_bundle/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_pack.json` (SHA-256 `67454ac70fbb8c6ce0f19d26a14d94cb9df582ea956f6f063399dd73c2f7af09`, `490,754` bytes, anonymized PPC tag columns `REFA.FCC.*`, `0` leak findings).
+   - Normal-operation screen: `69` of `83` disjoint 6-day windows passed the normal-operation filter (`all_finite`, `min_column_std > 1e-6`, `max_mean_z_from_archive <= 2.0`, `max_std_ratio_to_archive <= 3.0`, with no within-window z-score truncation or lower variance-ratio cutoff), from which `10` disjoint windows were drawn via OS CSPRNG.
+   - Hidden answer key: `pearland-petroleum-hidden` / `evaluation/hidden/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_answer_key.json` (SHA-256 `b81d411d9aafe28202256c230ea15a06abd45cc96852c9f0392e71690904dc63`, `10,148` bytes).
+   - Salted hidden context commitment SHA-256: `2e64ea4bd15ea2f6dafbb938b520fe475b45be0acb7654af50277e9d872231f3`.
+   - Source-archive disclosure: Per `ADR-0074` `D-04`, this pack holds non-committed real segments outside the PPC repository drawn from the pinned public MIT `CEP-FCC-Benchmark` archive and therefore relies on reviewer adherence to the external-dataset non-correlation rule. Because the upstream archive is public, formal `E7` closure can either rely on reviewer attestation to that rule or re-run `evaluations/e7_blind_panel_pack.py --benchmark-zip <archive> --mapping-path <pinned-mapping>` against a private plant historian archive unavailable to reviewers.
    - Pre-registered synthetic episode seed-salt SHA-256 digests (`10` episodes):
-     - `008121b590968094286349db8331a460e456f7a1b8a796137996d2a3e3b22815`
-     - `b4e0acef97c5adaaa8fc1dcaff0b62e15e77299418efb5973240c1e2a39dcb87`
-     - `2ea205175d88919cb344e70998ee455c39c41579e8138229c6f5d37dc8c12c04`
-     - `8a23994c908d46f3012e948c1aace5275b67d8be8310e0070cbc88fbd9ebe985`
-     - `15759dfae57f076d75306343b25d9d23f41fe93da32d97f0ed68619ded618d65`
-     - `235c5a4b4f52f627555644a79829b159133226cb68ecf603233d0a09a657c1be`
-     - `99da808fca19e9857451d62637e9eda8d637dfa949113d8c5bab3dd7415a6566`
-     - `3e3e2c266ff629ed331e624b41b7402b1b5b4bced70ebc2716972c85817b964e`
-     - `b690c223ea3b385cc53d6f4321d51512bec184eb47d0e0aed25d5c03435bd593`
-     - `b4b48dc0ac992bc9562f5f11155e969fa1ccc0a6d6fc8758e1a1290e3bacd0b8`
+     - `8f60f4ebebb9e6d3cb7629e2030b363198787a075355e9ad2af03cc6b6a651b4`
+     - `bd8c924851ab281d880e2bf8c543f061e25b34b230aef7605d0ed6175e061c2b`
+     - `619084af21ede7109ea47bd213a326932aca79e57a79fab55155f0ceec90d65c`
+     - `5e2409c7c7f155e424b5a124671289a997d9e567e978502a2d33e8764fdd373b`
+     - `c49f31b4234116a23de462798cec0a59a1a78ae8fb3554c65ceb358c92dae33d`
+     - `eed66fb30474efe679d2d12b0b4323288da8482304f7b1069c3da46ce2db3139`
+     - `830fd999aec5de10d2ed64c995de85e0cd9516b2aeb53fc7e247afe89bcb435a`
+     - `aacbb5090822512e8aa75cd2bb3138bbf8677c457201304e9d18f56a373e0a4e`
+     - `876ed5ebd867a156870dc7de52845f7667cda8d96b0079598022ab8b5132ebbf`
+     - `62beaa4c8b07e3fc4db87cd689ef8dfd4fe05ee2501717bf66372dc36808203e`
