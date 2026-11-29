@@ -67,6 +67,7 @@ PERSISTENT_WP5_TABLE_TAG = "slice1_gold_kpi_facts"
 
 _SAFE_SQL_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _REDACT_R2_RE = re.compile(r"(?:https?://)?[^\s\"']*r2\.cloudflarestorage\.com[^\s\"']*", re.IGNORECASE)
+_REDACT_DBX_HOST_RE = re.compile(r"(?:https?://)?[^\s\"']*cloud\.databricks\.com[^\s\"']*", re.IGNORECASE)
 _REDACT_TOKEN_RE = re.compile(r"(?i)\b(dapi[a-z0-9]{8,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})")
 _REDACT_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _REDACT_AUTH_RE = re.compile(
@@ -98,8 +99,9 @@ def _validate_persistent_delta_args(
 
 
 def _sanitize_sync_error(message: str) -> str:
-    """Redact tokens, emails, auth headers, bare 32+-hex secrets/IDs, and R2 endpoints from errors."""
+    """Redact tokens, emails, auth headers, bare 32+-hex secrets/IDs, Databricks hosts, and R2 endpoints from errors."""
     cleaned = _REDACT_R2_RE.sub("[REDACTED_R2_ENDPOINT]", message)
+    cleaned = _REDACT_DBX_HOST_RE.sub("[REDACTED_DATABRICKS_HOST]", cleaned)
     cleaned = _REDACT_TOKEN_RE.sub("[REDACTED_TOKEN]", cleaned)
     cleaned = _REDACT_EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
     cleaned = _REDACT_AUTH_RE.sub(r"\1=[REDACTED]", cleaned)
@@ -448,8 +450,9 @@ def _build_launcher_metadata(
     dagster_observed_run_tags: Mapping[str, str] | None = None,
     expected_table_tag: str = PERSISTENT_WP5_TABLE_TAG,
     dagster_execution_mode: str | None = None,
+    dagster_coordinator_enforced: bool = False,
 ) -> dict[str, Any]:
-    """Build honest launcher metadata derived from observed Dagster run context, never assumed."""
+    """Build honest launcher metadata derived from observed Dagster instance and run context."""
     observed_tags = (
         {str(k): str(v) for k, v in dagster_observed_run_tags.items()}
         if (launched_by == "dagster" and dagster_observed_run_tags)
@@ -461,7 +464,7 @@ def _build_launcher_metadata(
         and observed_tags.get(DELTA_CONCURRENCY_POOL_KEY) == expected_table_tag
     )
     exec_mode = dagster_execution_mode if launched_by == "dagster" else None
-    coordinator_enforced = exact_tag_match and exec_mode == "queued_run_coordinator"
+    coordinator_enforced = bool(exact_tag_match and dagster_coordinator_enforced)
     return {
         "launched_by": launched_by,
         "dagster_run_id": dagster_run_id if launched_by == "dagster" else None,
@@ -475,6 +478,27 @@ def _build_launcher_metadata(
         "dagster_coordinator_enforced": coordinator_enforced,
         "dagster_concurrency_enforced_in_this_run": coordinator_enforced,
     }
+
+
+def _evaluate_wp8a_exit_criterion(
+    *,
+    status_ok: bool,
+    is_persistent_wp5: bool,
+    pinned_delta_version: int | None,
+    launcher_meta: Mapping[str, Any],
+    primary_uc_volume_used: bool,
+) -> bool:
+    """Return True iff every ADR-0065 / ADR-0067 D3-A WP-8A exit requirement passed."""
+    return bool(
+        status_ok
+        and is_persistent_wp5
+        and pinned_delta_version is not None
+        and pinned_delta_version >= 0
+        and launcher_meta.get("launched_by") == "dagster"
+        and bool(launcher_meta.get("dagster_run_id"))
+        and bool(launcher_meta.get("dagster_run_tags_verified"))
+        and primary_uc_volume_used
+    )
 
 
 def _execute_wp8a_live_parity(
@@ -492,6 +516,7 @@ def _execute_wp8a_live_parity(
     pinned_delta_version: int | None = None,
     require_primary_uc_volume: bool = False,
     dagster_execution_mode: str | None = None,
+    dagster_coordinator_enforced: bool = False,
 ) -> dict[str, Any]:
     import pyarrow as pa
     import pyarrow.parquet as pq_mod
@@ -697,7 +722,10 @@ def _execute_wp8a_live_parity(
                         else:
                             _validate_fallback_rows(exported_records)
                             ingest_mechanism = (
-                                "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert "
+                                "r2_delta_pinned_version_parquet -> databricks_managed_delta_parameterized_insert "
+                                "(uc_volume_quota_fallback)"
+                                if is_persistent_wp5
+                                else "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert "
                                 "(uc_volume_quota_fallback)"
                             )
                             cur.execute(
@@ -835,6 +863,7 @@ def _execute_wp8a_live_parity(
         dagster_observed_run_tags=dagster_observed_run_tags,
         expected_table_tag=expected_table_tag,
         dagster_execution_mode=dagster_execution_mode,
+        dagster_coordinator_enforced=dagster_coordinator_enforced,
     )
     primary_uc_volume_used = volume_created and volume_file_uploaded
     r2_cleanup_ok = True if is_persistent_wp5 else (r2_deleted > 0 and r2_cleanup_error is None)
@@ -846,13 +875,12 @@ def _execute_wp8a_live_parity(
         and loaded_row_count == exported_row_count
         and table_format.lower() == "delta"
     )
-    wp8a_exit_met = (
-        status_ok
-        and is_persistent_wp5
-        and pinned_delta_version is not None
-        and launcher_meta["launched_by"] == "dagster"
-        and bool(launcher_meta["dagster_run_tags_verified"])
-        and primary_uc_volume_used
+    wp8a_exit_met = _evaluate_wp8a_exit_criterion(
+        status_ok=status_ok,
+        is_persistent_wp5=is_persistent_wp5,
+        pinned_delta_version=pinned_delta_version,
+        launcher_meta=launcher_meta,
+        primary_uc_volume_used=primary_uc_volume_used,
     )
     runtime_versions: dict[str, str] = {"duckdb_version": duckdb.__version__}
     if launched_by == "dagster":
@@ -863,11 +891,16 @@ def _execute_wp8a_live_parity(
         except Exception:
             pass
 
+    input_prov_label = (
+        f"MIXED_{'_AND_'.join(input_provenance_classes)}"
+        if len(input_provenance_classes) > 1
+        else input_provenance_classes[0]
+    )
     report: dict[str, Any] = {
         "work_package": "WP-8A",
         "execution_mode": "LIVE_R2_DUCKDB_VS_DATABRICKS_FREE_EDITION",
         "input_source_scope": PERSISTENT_WP5_INPUT_SOURCE_SCOPE if is_persistent_wp5 else INPUT_SOURCE_SCOPE,
-        "input_provenance_class": "MIXED_DERIVED_AND_SYNTHETIC" if len(input_provenance_classes) > 1 else input_provenance_classes[0],
+        "input_provenance_class": input_prov_label,
         "input_provenance_classes": input_provenance_classes,
         "provenance_class": "DERIVED",
         "wp8a_exit_criterion_met": wp8a_exit_met,
@@ -946,6 +979,7 @@ def run_wp8a_live_databricks_parity(
     pinned_delta_version: int | None = None,
     require_primary_uc_volume: bool = False,
     dagster_execution_mode: str | None = None,
+    dagster_coordinator_enforced: bool = False,
 ) -> dict[str, Any]:
     """Run live R2 Delta -> DuckDB read-only -> Databricks Free Edition synced-copy KPI parity.
 
@@ -973,6 +1007,7 @@ def run_wp8a_live_databricks_parity(
             pinned_delta_version=pinned_delta_version,
             require_primary_uc_volume=require_primary_uc_volume,
             dagster_execution_mode=dagster_execution_mode,
+            dagster_coordinator_enforced=dagster_coordinator_enforced,
         )
     except Exception as exc:
         sanitized_err = _sanitize_sync_error(f"{type(exc).__name__}: {exc}")
