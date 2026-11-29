@@ -2,7 +2,8 @@
 """E7 Blind Engineer Panel Pack Builder, Leak Auditor, and Two-Bucket R2 Publisher (ADR-0057, ADR-0070, ADR-0074 D-04).
 
 Packages a blinded 20-episode (10 held-out real + 10 synthetic post-14-day burn-in) 6-day evaluation
-pack conforming to PPC-REVIEW-004 §5 (`E7` protocol):
+pack matching the PPC-REVIEW-004 §5 (`E7`) pack structure (packs drawn from the public MIT archive
+are marked `STAGING_PUBLIC_BENCHMARK_PACK` with `formal_e7_protocol_qualified: false`):
 - Draws 10 non-overlapping 6-day (864-row) real segments from the pinned MIT `CEP-FCC-Benchmark`
   archive strictly disjoint from all committed segments (`normal_30d` and `control_30d`), chosen via
   OS CSPRNG (`secrets.SystemRandom`) so no committed source file reveals the chosen offsets.
@@ -410,8 +411,8 @@ def build_e7_blind_panel_artifacts(
         "created_at_utc": created_at_utc,
         "provenance_class": "DERIVED",
         "purpose": (
-            "Formal E7 blind engineer evaluation pack (20 anonymized 6-day FCC telemetry episodes, "
-            "base rate withheld per PPC-REVIEW-004 v1.4.0+ and ADR-0074 D-04)."
+            "Blinded 20-episode 6-day FCC telemetry evaluation pack "
+            "(base rate withheld per PPC-REVIEW-004 and ADR-0074 D-04; see attestation for qualification scope)."
         ),
         "instructions": OBSERVABLE_INSTRUCTIONS_TEXT,
         "episode_count": len(observable_episodes),
@@ -576,15 +577,22 @@ def publish_e7_panel_to_r2(
             "stats": built["normal_operation_filter_stats"],
         },
         "source_archive_disclosure": {
+            "panel_stage": "STAGING_PUBLIC_BENCHMARK_PACK",
+            "formal_e7_protocol_qualified": False,
             "non_committed_outside_ppc_repo": True,
             "upstream_archive_public_mit": True,
             "formal_e7_panel_executed": False,
-            "archive_availability_note": (
-                "Prepared under ADR-0074 D-04 from non-committed normal-operation windows of the pinned "
-                "public MIT CEP-FCC-Benchmark archive using anonymized PPC engineering tag labels; "
-                "relies on reviewer adherence to the external-dataset non-correlation rule. If a private "
-                "historian archive unavailable to reviewers is later required for formal E7 closure, "
-                "pass both --benchmark-zip and a matching pinned --mapping-path."
+            "blocking_protocol_gaps": [
+                "real_episodes_drawn_from_public_mit_archive_matchable_via_zip",
+                "normal_operation_filter_is_statistical_envelope_not_labelled_plant_log",
+            ],
+            "resolution_before_formal_e7": (
+                "Prepared under ADR-0074 D-04 as a staging two-bucket R2 pipeline pack from non-committed "
+                "windows of the pinned public MIT CEP-FCC-Benchmark archive with anonymized PPC tag labels "
+                "and statistical envelope filtering. It does NOT qualify as a formal E7 pre-registration "
+                "under PPC-REVIEW-004 section 5. Before running a formal E7 panel, either supply a private "
+                "non-public normal-operation historian archive via --benchmark-zip and a matching pinned "
+                "--mapping-path, or record an owner ADR amending PPC-REVIEW-004 section 5."
             ),
         },
         "observable_r2_publication": {

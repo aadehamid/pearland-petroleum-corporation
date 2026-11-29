@@ -94,6 +94,11 @@ class TestE7BlindPanelPack(unittest.TestCase):
         self.assertEqual(att["observable_instructions_sha256"], expected_instr_sha)
         self.assertTrue(att["heldout_segments_disjoint_from_git_slices"])
         self.assertTrue(att["heldout_segment_indices_stored_exclusively_in_hidden_r2"])
+        disc = att["source_archive_disclosure"]
+        self.assertEqual(disc["panel_stage"], "STAGING_PUBLIC_BENCHMARK_PACK")
+        self.assertFalse(disc["formal_e7_protocol_qualified"])
+        self.assertFalse(disc["formal_e7_panel_executed"])
+        self.assertEqual(len(disc["blocking_protocol_gaps"]), 2)
 
         obs = att["observable_r2_publication"]
         hid = att["hidden_answer_key_r2_publication"]
