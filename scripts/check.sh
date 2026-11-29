@@ -167,7 +167,7 @@ uv run --no-project --with z3-solver --with pyyaml --with jsonschema --with nump
 echo
 echo "== WM-2 dynamic CasADi+IDAS FCC DAE (PO-16..PO-18, Levels A-D, MIT CEP-FCC-Benchmark) =="
 uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarrow --with pyyaml --with jsonschema --with numpy \
-  python3 -m unittest tests/test_wm2_fcc_dynamic_dae.py
+  python3 -m unittest tests/test_wm2_fcc_dynamic_dae.py tests/test_po18_dreal4.py
 
 echo
 echo "== WM-3 formal-verification prep (PO-19 Quint manifest, E7 Clopper-Pearson, hold-out C/H/S/N/O, PO-20) =="

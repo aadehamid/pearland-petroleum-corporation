@@ -1,0 +1,65 @@
+{
+  "all_checks_passed": true,
+  "checks": {
+    "arrhenius_positivity_and_monotonicity": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "c0fd93fa7e0ee1f69eb8b1eb0e2cd7ddcee547795aebe5772d1cc64cc390830f"
+    },
+    "mutant_sign_flipped_activation_energy": {
+      "actual_verdict": "delta-sat",
+      "exit_code": 0,
+      "expected_verdict": "delta-sat",
+      "passed": true,
+      "raw_output": "delta-sat with delta = 0.001",
+      "smt2_sha256": "6ba451079bb892fafb1c23deb6852ec9e4ce5db75153e13833f5b2f2fe0c794a"
+    },
+    "production_reaction_extent_and_lump_simplex": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "39f90f018c4cf973b245210f416c2c210f45eff009b89bdc3ab53195a6046073"
+    },
+    "rachford_rice_flash_uniqueness": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "983079a472a25075f5567897565ae5e3cab7afc68ddd060fcfb8e6d1555a4d0e"
+    },
+    "simplex_face_invariance_4lump_ode": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "5bf2d585071590d26a58a24c24573920f5c982dae4271816af975bbf2e36ca6c"
+    }
+  },
+  "evidence_digest_sha256": "fd1508fa1a18c440719be302b72137367929c84c170a26ad50b86f44ba54dd6f",
+  "governing_adrs": [
+    "ADR-0070",
+    "ADR-0071",
+    "ADR-0073",
+    "ADR-0074"
+  ],
+  "po18_register_status": "planned",
+  "po_id": "PO-18",
+  "precision_delta": 0.001,
+  "provenance_class": "DERIVED",
+  "schema_version": "2.0.0",
+  "scope_notes": {
+    "face_invariance_scope": "simplex_face_invariance_4lump_ode verifies the Slice 1 4-lump ODE structure (generators/equations.py:fcc_4lump_integrate, rate box enclosing FCC_WP1_CALIBRATED_KINETICS), not the WM-2 lumped algebraic riser.",
+    "flash_scope_and_owner_gate": "rachford_rice_flash_uniqueness proves positive denominators and df/dV < 0 (at most one root in [0, 1]; unique root whenever feed is two-phase). Because the reduced-order WM-2 FCC DAE omits a trayed main-fractionator flash, PO-18 stays 'planned' per ADR-0073 pending explicit owner confirmation of this standalone flash scope.",
+    "simplex_sum_proof": "dReal4 proves xi_1 >= 0, xi_2 >= 0, y_unr >= 0, and every lump yield in [0, 1]; exact sum(y_lumps) == 1 is proved symbolically in exact Fraction arithmetic by A7."
+  },
+  "solver_image": "dreal/dreal4:latest",
+  "solver_image_digest": "dreal/dreal4@sha256:6ec1d55b0eb5262dc9efb9f20e910ef997cee308ecad9d32a9a98ee0098b57d4",
+  "solver_version": "dReal v4.21.06.1 (Release Build)"
+}
