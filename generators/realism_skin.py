@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import math
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from generators.world_kernel import paired_rng
+from generators.world_kernel import evaluate_refinery_plant_snapshot, paired_rng
 
 QUALITY_GOOD = "0x00000000"
 QUALITY_UNCERTAIN = "0x40000000"
@@ -38,6 +38,17 @@ class TagSensorPriors:
     bad_fault_rate_per_year: float = 0.0
     spike_fault_rate_per_year: float = 0.0
 
+    def __post_init__(self) -> None:
+        if self.sample_seconds <= 0:
+            raise ValueError(f"sample_seconds must be > 0, got {self.sample_seconds}")
+        if self.analyzer_dead_time_seconds < 0 or (self.analyzer_dead_time_seconds % self.sample_seconds != 0):
+            raise ValueError(
+                f"analyzer_dead_time_seconds ({self.analyzer_dead_time_seconds}) must be a non-negative "
+                f"whole multiple of sample_seconds ({self.sample_seconds})"
+            )
+        if self.sample_hold_seconds < 0:
+            raise ValueError(f"sample_hold_seconds must be >= 0, got {self.sample_hold_seconds}")
+
     @property
     def span(self) -> float:
         return self.eu_max - self.eu_min
@@ -56,19 +67,25 @@ class MeasuredSample:
 class TagSensorModel:
     """Deterministic per-tag L4 sensor imperfection model (PO-13, B2, C1).
 
-    Uses a semantic-keyed paired RNG stream (`wm1:skin:{tag_id}`) strictly disjoint from
-    RefineryWorldKernel streams. When all priors are zero, measured == truth identically.
+    Uses two semantic-keyed paired RNG streams (`wm1:skin:{tag_id}` for noise/drift and
+    `wm1:skin_fault:{tag_id}` for rare faults) strictly disjoint from kernel streams so
+    toggling noise never shifts fault timing. Null priors yield measured == truth identically.
     """
 
     def __init__(self, priors: TagSensorPriors, root_seed: int) -> None:
         self.priors = priors
         self.root_seed = int(root_seed)
         self._rng = paired_rng(self.root_seed, f"wm1:skin:{priors.tag_id}")
+        self._fault_rng = paired_rng(self.root_seed, f"wm1:skin_fault:{priors.tag_id}")
         self._step = 0
         self._lag_state: float | None = None
-        self._dead_steps = int(priors.analyzer_dead_time_seconds // max(1, priors.sample_seconds))
+        self._dead_steps = int(priors.analyzer_dead_time_seconds // priors.sample_seconds)
         self._delay_buf: deque[float] = deque()
-        self._hold_steps = max(1, int(priors.sample_hold_seconds // max(1, priors.sample_seconds))) if priors.sample_hold_seconds > 0 else 1
+        self._hold_steps = (
+            max(1, int(priors.sample_hold_seconds // priors.sample_seconds))
+            if priors.sample_hold_seconds > 0
+            else 1
+        )
         self._held_value: float | None = None
         self._drift_offset = 0.0
         self._frozen_remaining = 0
@@ -152,7 +169,7 @@ class TagSensorModel:
         quality = QUALITY_GOOD
         fault = "NONE"
 
-        # 5. Rare Poisson transmitter failure modes (frozen -> UNCERTAIN, bad -> BAD, spike -> GOOD/spike)
+        # 5. Rare Poisson transmitter failure modes on dedicated fault RNG stream
         dt_years = float(p.sample_seconds) / (365.0 * 86400.0)
         if self._bad_remaining > 0:
             self._bad_remaining -= 1
@@ -162,17 +179,26 @@ class TagSensorModel:
             assert self._frozen_value is not None
             return MeasuredSample(p.tag_id, idx, float(truth_value), self._frozen_value, QUALITY_UNCERTAIN, "FROZEN")
 
-        if p.bad_fault_rate_per_year > 0.0 and float(self._rng.random()) < (1.0 - math.exp(-p.bad_fault_rate_per_year * dt_years)):
-            self._bad_remaining = int(self._rng.integers(3, 15))
+        if p.bad_fault_rate_per_year > 0.0 and float(self._fault_rng.random()) < (
+            1.0 - math.exp(-p.bad_fault_rate_per_year * dt_years)
+        ):
+            self._bad_remaining = int(self._fault_rng.integers(3, 15))
             return MeasuredSample(p.tag_id, idx, float(truth_value), p.eu_min, QUALITY_BAD, "BAD_SIGNAL")
-        if p.frozen_fault_rate_per_year > 0.0 and float(self._rng.random()) < (1.0 - math.exp(-p.frozen_fault_rate_per_year * dt_years)):
-            self._frozen_remaining = int(self._rng.integers(5, 30))
+        if p.frozen_fault_rate_per_year > 0.0 and float(self._fault_rng.random()) < (
+            1.0 - math.exp(-p.frozen_fault_rate_per_year * dt_years)
+        ):
+            self._frozen_remaining = int(self._fault_rng.integers(5, 30))
             self._frozen_value = val
             return MeasuredSample(p.tag_id, idx, float(truth_value), val, QUALITY_UNCERTAIN, "FROZEN")
-        if p.spike_fault_rate_per_year > 0.0 and float(self._rng.random()) < (1.0 - math.exp(-p.spike_fault_rate_per_year * dt_years)):
-            spike_sign = 1.0 if float(self._rng.random()) >= 0.5 else -1.0
+        if p.spike_fault_rate_per_year > 0.0 and float(self._fault_rng.random()) < (
+            1.0 - math.exp(-p.spike_fault_rate_per_year * dt_years)
+        ):
+            spike_sign = 1.0 if float(self._fault_rng.random()) >= 0.5 else -1.0
             val = val + spike_sign * 0.08 * p.span
             fault = "SPIKE"
+            if val < p.eu_min or val > p.eu_max:
+                val = float(max(p.eu_min, min(p.eu_max, val)))
+                quality = QUALITY_UNCERTAIN
 
         return MeasuredSample(
             tag_id=p.tag_id,
@@ -187,14 +213,9 @@ class TagSensorModel:
 class ChoudhuryValveStiction:
     """Two-parameter (S, J) control-valve stiction model (Choudhury, Thornhill, Shah 2005; ADR-0071 C2).
 
-    Parameters
-    ----------
-    s_pct : float
-        Deadband + stickband S in percent of valve travel [0, 100].
-    j_pct : float
-        Slip jump J in percent of valve travel [0, S].
-    initial_position : float
-        Initial stem position in [0, 100].
+    Implements both breakaway modes of Choudhury et al. (2005):
+    - Direction reversal (or initial breakaway from rest): must overcome full S = deadband + stickband.
+    - Stop then resume in the SAME direction: must overcome only slip jump J (deadband already traversed).
     """
 
     def __init__(self, s_pct: float, j_pct: float, initial_position: float = 50.0) -> None:
@@ -205,7 +226,8 @@ class ChoudhuryValveStiction:
         self.x = float(max(0.0, min(100.0, initial_position)))
         self._u_prev = self.x
         self._u_stuck = self.x
-        self._dir_prev = 0
+        self._last_move_dir = 0
+        self._stopped_mid_stroke = False
         self._stuck = True
 
     def step(self, u_cmd: float) -> float:
@@ -215,6 +237,7 @@ class ChoudhuryValveStiction:
             self._u_prev = u
             self._u_stuck = u
             self._stuck = False
+            self._stopped_mid_stroke = False
             return self.x
 
         du = u - self._u_prev
@@ -225,27 +248,41 @@ class ChoudhuryValveStiction:
             self.x = u
             self._u_prev = u
             self._u_stuck = u
-            self._dir_prev = d_now
+            if d_now != 0:
+                self._last_move_dir = d_now
             self._stuck = True
+            self._stopped_mid_stroke = False
             return self.x
 
-        # Reversal or zero change re-sticks the valve at the previous command
-        if not self._stuck and (d_now == 0 or (self._dir_prev != 0 and d_now != self._dir_prev)):
-            self._stuck = True
-            self._u_stuck = self._u_prev
+        # Pause (du == 0) or reversal re-sticks the valve at the previous command
+        if not self._stuck:
+            if d_now == 0:
+                self._stuck = True
+                self._u_stuck = self._u_prev
+                self._stopped_mid_stroke = True
+            elif self._last_move_dir != 0 and d_now != self._last_move_dir:
+                self._stuck = True
+                self._u_stuck = self._u_prev
+                self._stopped_mid_stroke = False
 
+        d_band = (self.s_pct - self.j_pct) / 2.0
         if self._stuck:
             accum = u - self._u_stuck
-            if abs(accum) >= self.s_pct:
+            accum_dir = 1 if accum > 1e-12 else (-1 if accum < -1e-12 else 0)
+            # Same-direction resume after a mid-stroke stop requires only J; reversal requires full S
+            threshold = (
+                self.j_pct
+                if (self._stopped_mid_stroke and accum_dir != 0 and accum_dir == self._last_move_dir)
+                else self.s_pct
+            )
+            if abs(accum) >= threshold and accum_dir != 0:
                 sign = 1.0 if accum > 0.0 else -1.0
-                # Stem slips by sign * (|accum| - (S - J)), leaving deadband offset (S - J)/2
-                d_band = (self.s_pct - self.j_pct) / 2.0
                 self.x = max(0.0, min(100.0, u - sign * d_band))
                 self._stuck = False
-                self._dir_prev = 1 if sign > 0.0 else -1
+                self._stopped_mid_stroke = False
+                self._last_move_dir = accum_dir
         else:
-            d_band = (self.s_pct - self.j_pct) / 2.0
-            sign = 1.0 if self._dir_prev >= 0 else -1.0
+            sign = 1.0 if self._last_move_dir >= 0 else -1.0
             self.x = max(0.0, min(100.0, u - sign * d_band))
 
         self._u_prev = u
@@ -262,6 +299,8 @@ class FirstOrderActuator:
         fail_position_pct: float = 0.0,
         initial_position: float = 50.0,
     ) -> None:
+        if rate_limit_pct_per_s <= 0.0:
+            raise ValueError(f"rate_limit_pct_per_s must be > 0, got {rate_limit_pct_per_s}")
         self.tau_seconds = float(max(0.0, tau_seconds))
         self.rate_limit_pct_per_s = float(rate_limit_pct_per_s)
         self.fail_position_pct = float(max(0.0, min(100.0, fail_position_pct)))
@@ -313,7 +352,6 @@ class VelocityPIDController:
             raise ValueError(f"Unsupported controller mode: {new_mode!r}")
         if manual_output is not None:
             self.u = float(max(self.u_min, min(self.u_max, manual_output)))
-        # Re-initialize history at current state so first AUTO step has zero bump on e=0
         self._e_prev = float(current_sp) - float(current_pv)
         self._pv_prev = float(current_pv)
         self._pv_prev2 = float(current_pv)
@@ -343,7 +381,6 @@ class VelocityPIDController:
 
         p_term = e - self._e_prev
         i_term = (self.dt / self.tau_i) * e if self.tau_i > 0.0 else 0.0
-        # Derivative strictly on measurement (-dPV) to eliminate setpoint kicks
         d_term = (
             -(self.tau_d / self.dt) * (pv_f - 2.0 * self._pv_prev + self._pv_prev2)
             if self.tau_d > 0.0
@@ -385,11 +422,7 @@ def verify_elemental_stoichiometry(
     nu_matrix: Sequence[Sequence[Fraction | int | float]],
     rel_tol: float = 1e-12,
 ) -> dict[str, Any]:
-    """Verify elemental conservation E * nu == 0 (ADR-0071 A7).
-
-    Uses exact rational Fraction arithmetic when all entries are exact (int/Fraction),
-    otherwise verifies max relative residual <= rel_tol.
-    """
+    """Verify elemental conservation E * nu == 0 (ADR-0071 A7)."""
     n_elem = len(element_matrix)
     n_species = len(element_matrix[0]) if n_elem else 0
     if len(nu_matrix) != n_species:
@@ -437,12 +470,7 @@ def evaluate_harris_and_oscillation(
     dead_time_samples: int,
     ar_order: int = 12,
 ) -> dict[str, Any]:
-    """Compute Desborough-Harris index eta and Thornhill (2003) ACF regularity r (ADR-0071 Condition 2.7).
-
-    - Harris index: eta = 1 - sigma_mv^2 / sigma_e^2 (poor if eta >= 0.7)
-    - Oscillation regularity: r = (1/3) * mean(half_periods) / std(half_periods) over >= 10
-      zero-crossing intervals of the sample autocorrelation function (oscillating if r > 1.0).
-    """
+    """Compute Desborough-Harris index eta and Thornhill (2003) ACF regularity r (ADR-0071 Condition 2.7)."""
     e = np.asarray(error_series, dtype=float)
     e = e - float(np.mean(e))
     var_e = float(np.var(e))
@@ -456,7 +484,6 @@ def evaluate_harris_and_oscillation(
             "flagged": False,
         }
 
-    # Estimate minimum-variance residual via lag-d AR regression: e[t] ~ sum_{k=0}^{p-1} a_k e[t - d - k]
     d = max(1, int(dead_time_samples))
     p = min(ar_order, len(e) - d - 5)
     n_rows = len(e) - d - p + 1
@@ -464,18 +491,15 @@ def evaluate_harris_and_oscillation(
     X = np.column_stack([e[p - 1 - k : p - 1 - k + n_rows] for k in range(p)])
     coef, *_ = np.linalg.lstsq(X, y, rcond=None)
     resid = y - X @ coef
-    # Minimum variance is the d-step-ahead innovation variance (bounded above by var_e)
     var_mv = min(var_e, float(np.var(resid)))
     eta = max(0.0, min(1.0, 1.0 - var_mv / var_e))
 
-    # Sample autocorrelation function via FFT
     n = len(e)
     nfft = 1 << (2 * n - 1).bit_length()
     f_e = np.fft.rfft(e, n=nfft)
     acf_full = np.fft.irfft(f_e * np.conj(f_e), n=nfft)[: n // 2]
     acf = acf_full / max(1e-18, float(acf_full[0]))
 
-    # Find zero crossings of ACF (linearly interpolated lag positions)
     crossings: list[float] = []
     for k in range(len(acf) - 1):
         a0, a1 = float(acf[k]), float(acf[k + 1])
@@ -505,44 +529,86 @@ def evaluate_harris_and_oscillation(
 
 
 def simulate_plant_raw_mass_imbalance_e1(
+    design_basis: Mapping[str, Any],
     plant_priors: Mapping[str, Any],
+    cdu_feed_tag_prior: Mapping[str, Any],
     seeds: Sequence[int],
     days: int = 30,
-    nominal_crude_mass_t_per_day: float = 24800.0,
 ) -> dict[str, Any]:
-    """Simulate E1 raw daily plant mass imbalance over >=30 days x 5 seeds (ADR-0071 Condition 2.6).
+    """Simulate E1 raw daily plant mass imbalance over >=30 days x 5 seeds using the real EQ-01..EQ-08 kernel.
 
-    True plant balance closes to <= 1e-15 (in - out - dInv == 0), while measured daily feed and
-    product meters carry systematic calibration bias + slow daily drift producing 1-3% raw imbalance.
+    Each day runs evaluate_refinery_plant_snapshot() on refinery_a_design_basis.yaml (proving A1
+    true mass/sulfur conservation <= 1e-9), then passes true daily plant mass-in and mass-out
+    through TagSensorModel driven strictly by hidden plant_meter_balance_priors + tag priors.
     """
-    feed_bias = float(plant_priors["crude_feed_meter_bias_pct"]) / 100.0
-    prod_bias = float(plant_priors["product_meter_bias_pct"]) / 100.0
-    drift_sigma = float(plant_priors["daily_drift_sigma_pct"]) / 100.0
+    slate = design_basis["crude_slate"]
+    nom_bbl = float(slate["nominal_charge_bbl_per_day"])
+    min_bbl = float(slate["min_charge_bbl_per_day"])
+    max_bbl = float(slate["max_charge_bbl_per_day"])
+    blend = dict(slate["design_blend_vol_frac"])
+
+    feed_bias = float(plant_priors["crude_feed_meter_bias_pct"])
+    prod_bias = float(plant_priors["product_meter_bias_pct"])
+    drift_pct_day = float(plant_priors["daily_drift_sigma_pct"])
+    flow_noise_pct = float(cdu_feed_tag_prior["white_noise_pct_span"])
+    recal_days = int(cdu_feed_tag_prior["recal_interval_days"])
+
+    # Compute nominal plant mass-in to set physical EU meter spans
+    nom_snap = evaluate_refinery_plant_snapshot(design_basis)
+    nom_mass_t = float(nom_snap["plant_balance"]["mass_in_t_per_day"])
+    meter_eu_max = round(nom_mass_t * (max_bbl / nom_bbl) * 1.05, 2)
 
     per_seed: list[dict[str, Any]] = []
     medians: list[float] = []
     p95s: list[float] = []
-    max_truth_rel_res = 0.0
+    max_truth_mass_rel_res = 0.0
+    max_truth_sulfur_rel_res = 0.0
 
     for seed in seeds:
-        rng = paired_rng(int(seed), "wm1:e1:plant_meter_balance")
-        daily_imbalances_pct: list[float] = []
-        feed_drift = 0.0
-        prod_drift = 0.0
-        for _day in range(days):
-            true_in = nominal_crude_mass_t_per_day * (1.0 + float(rng.normal(0.0, 0.015)))
-            true_d_inv = float(rng.normal(0.0, 120.0))
-            true_out = true_in - true_d_inv
-            truth_res = abs(true_in - true_out - true_d_inv) / max(1.0, true_in)
-            max_truth_rel_res = max(max_truth_rel_res, truth_res)
+        sched_rng = paired_rng(int(seed), "wm1:e1:daily_charge_schedule")
+        # Feed and product plant-totalizer meters modeled via TagSensorModel (1 daily totalizer step = 86400 s)
+        feed_meter = TagSensorModel(
+            TagSensorPriors(
+                tag_id="REFA.PLANT.MASS_IN.DAILY",
+                eu_min=0.0,
+                eu_max=meter_eu_max,
+                sample_seconds=86400,
+                white_noise_pct_span=flow_noise_pct / math.sqrt(1440.0),
+                static_bias_pct_span=feed_bias,
+                drift_pct_span_per_day=drift_pct_day * 0.25,
+                recal_interval_days=recal_days,
+            ),
+            root_seed=int(seed),
+        )
+        prod_meter = TagSensorModel(
+            TagSensorPriors(
+                tag_id="REFA.PLANT.MASS_OUT.DAILY",
+                eu_min=0.0,
+                eu_max=meter_eu_max,
+                sample_seconds=86400,
+                white_noise_pct_span=flow_noise_pct / math.sqrt(1440.0),
+                static_bias_pct_span=prod_bias,
+                drift_pct_span_per_day=drift_pct_day * 0.25,
+                recal_interval_days=recal_days,
+            ),
+            root_seed=int(seed),
+        )
 
-            # Bounded AR(1) slow meter drift (realistic recalibrated meters) + systematic bias
-            feed_drift = 0.85 * feed_drift + float(rng.normal(0.0, drift_sigma * 0.5))
-            prod_drift = 0.85 * prod_drift + float(rng.normal(0.0, drift_sigma * 0.5))
-            meas_in = true_in * (1.0 + feed_bias + feed_drift)
-            meas_out = true_out * (1.0 + prod_bias + prod_drift)
-            meas_d_inv = true_d_inv + float(rng.normal(0.0, 15.0))
-            imbalance_pct = 100.0 * abs(meas_in - meas_out - meas_d_inv) / max(1.0, meas_in)
+        daily_imbalances_pct: list[float] = []
+        for _day in range(days):
+            # Mild day-to-day charge variation inside the locked ADR-0054 [min_bbl, max_bbl] envelope
+            day_bbl = float(max(min_bbl, min(max_bbl, nom_bbl * (1.0 + float(sched_rng.normal(0.0, 0.02))))))
+            crude_feeds = {aid: day_bbl * float(frac) for aid, frac in blend.items()}
+            snap = evaluate_refinery_plant_snapshot(design_basis, crude_feeds_bbl_per_day=crude_feeds)
+            pb = snap["plant_balance"]
+            true_in = float(pb["mass_in_t_per_day"])
+            true_out = float(pb["mass_out_t_per_day"])
+            max_truth_mass_rel_res = max(max_truth_mass_rel_res, float(pb["mass_relative_residual"]))
+            max_truth_sulfur_rel_res = max(max_truth_sulfur_rel_res, float(pb["sulfur_relative_residual"]))
+
+            meas_in = feed_meter.step(true_in).measured_value
+            meas_out = prod_meter.step(true_out).measured_value
+            imbalance_pct = 100.0 * abs(meas_in - meas_out) / max(1.0, meas_in)
             daily_imbalances_pct.append(imbalance_pct)
 
         med = float(np.median(daily_imbalances_pct))
@@ -561,116 +627,180 @@ def simulate_plant_raw_mass_imbalance_e1(
     passed = (
         1.0 <= median_across_seeds <= 3.0
         and p95_across_seeds <= 5.0
-        and max_truth_rel_res <= 1e-9
+        and max_truth_mass_rel_res <= 1e-9
+        and max_truth_sulfur_rel_res <= 1e-9
     )
     return {
         "passed": passed,
         "median_daily_imbalance_pct": round(median_across_seeds, 4),
         "p95_daily_imbalance_pct": round(p95_across_seeds, 4),
-        "max_truth_relative_residual": max_truth_rel_res,
+        "max_truth_mass_relative_residual": max_truth_mass_rel_res,
+        "max_truth_sulfur_relative_residual": max_truth_sulfur_rel_res,
         "per_seed": per_seed,
+    }
+
+
+def _simulate_single_auto_loop(
+    loop: Mapping[str, Any],
+    root_seed: int,
+    n_samples: int = 1440,
+    max_window_multiplier: int = 4,
+    enable_stiction: bool = True,
+) -> dict[str, Any]:
+    """Simulate one automatic loop on a neutral FOPDT plant (NEVER branches on health_label).
+
+    Automatically extends the sample window up to `max_window_multiplier * n_samples` if fewer
+    than 10 ACF zero-crossing intervals fit in `n_samples` (ADR-0071 Condition 2.7).
+    """
+    lid = str(loop["loop_id"])
+    rng = paired_rng(int(root_seed), f"wm1:e5:loop:{lid}")
+    d = int(loop["dead_time_samples"])
+    dt = float(loop["sample_seconds"])
+
+    pid = VelocityPIDController(
+        kc=float(loop["kc"]),
+        tau_i_seconds=float(loop["tau_i_seconds"]),
+        tau_d_seconds=float(loop["tau_d_seconds"]),
+        dt_seconds=dt,
+        initial_output=50.0,
+        mode="AUTO",
+    )
+    s_pct = float(loop["stiction_s_pct"]) if enable_stiction else 0.0
+    j_pct = float(loop["stiction_j_pct"]) if enable_stiction else 0.0
+    valve = ChoudhuryValveStiction(s_pct=s_pct, j_pct=j_pct, initial_position=50.0)
+    actuator = FirstOrderActuator(
+        tau_seconds=float(loop["actuator_tau_seconds"]),
+        rate_limit_pct_per_s=float(loop["rate_limit_pct_per_s"]),
+        fail_position_pct=float(loop["fail_position_pct"]),
+        initial_position=50.0,
+    )
+
+    # Identical neutral FOPDT process dynamics and disturbance across EVERY automatic loop
+    kp_plant = 0.30
+    tau_p = 420.0
+    alpha_p = 1.0 - math.exp(-dt / tau_p)
+    delay_q: deque[float] = deque([50.0] * d, maxlen=d)
+    sp = 50.0
+    y = 50.0
+    dist = 0.0
+
+    warmup = 240
+    errors: list[float] = []
+    u_hist: list[float] = []
+
+    def _run_steps(count: int, record: bool) -> None:
+        nonlocal y, dist
+        for _ in range(count):
+            dist = 0.35 * dist + float(rng.normal(0.0, 0.08))
+            pv = y + dist + float(rng.normal(0.0, 0.06))
+            u_cmd = pid.step(pv, sp)
+            v_pos = valve.step(u_cmd)
+            a_pos = actuator.step(v_pos, dt)
+            delayed_a = delay_q[0]
+            delay_q.append(a_pos)
+            y = y + alpha_p * ((50.0 + kp_plant * (delayed_a - 50.0)) - y)
+            if record:
+                errors.append(sp - pv)
+                u_hist.append(u_cmd)
+
+    _run_steps(warmup, record=False)
+    _run_steps(n_samples, record=True)
+    metrics = evaluate_harris_and_oscillation(errors, dead_time_samples=d)
+
+    # Condition 2.7: extend window if fewer than 10 ACF zero-crossing intervals fit
+    extensions = 1
+    while metrics["zero_crossing_intervals"] < 10 and extensions < max_window_multiplier:
+        _run_steps(n_samples, record=True)
+        metrics = evaluate_harris_and_oscillation(errors, dead_time_samples=d)
+        extensions += 1
+
+    rail_pct = 100.0 * sum(1 for u in u_hist if u <= 0.1 or u >= 99.9) / max(1, len(u_hist))
+    return {
+        "loop_id": lid,
+        "samples_evaluated": len(errors),
+        "output_rail_pct": round(rail_pct, 2),
+        **metrics,
     }
 
 
 def simulate_plant_control_loops_e5(
     control_loops: Sequence[Mapping[str, Any]],
-    root_seed: int,
+    seeds: Sequence[int],
     n_samples: int = 1440,
+    enable_stiction: bool = True,
 ) -> dict[str, Any]:
-    """Simulate all hidden control loops and evaluate E5 Harris + oscillation detection (Condition 2.7)."""
-    manual_count = 0
-    auto_results: list[dict[str, Any]] = []
+    """Evaluate E5 loop health across all 5 pre-registered seeds (ADR-0071 Conditions 2.7 & 2.8).
 
-    for loop in control_loops:
-        lid = str(loop["loop_id"])
-        mode = str(loop["mode"]).upper()
-        if mode == "MANUAL":
-            manual_count += 1
-            continue
+    The simulator never reads `health_label` to generate data; `health_label` is used ONLY
+    after simulation to score detector recall and false-positive rate.
+    """
+    per_seed: list[dict[str, Any]] = []
+    recalls: list[float] = []
+    fps: list[float] = []
+    poor_pcts: list[float] = []
+    max_rail_pct = 0.0
 
-        rng = paired_rng(int(root_seed), f"wm1:e5:loop:{lid}")
-        d = int(loop["dead_time_samples"])
-        dt = float(loop["sample_seconds"])
-        s_pct = float(loop["stiction_s_pct"])
-        j_pct = float(loop["stiction_j_pct"])
-        label = str(loop["health_label"])
+    manual_count = sum(1 for l in control_loops if str(l["mode"]).upper() == "MANUAL")
+    total_loops = len(control_loops)
+    manual_pct = 100.0 * manual_count / max(1, total_loops)
 
-        # Simulate closed-loop FOPDT plant driven by velocity PID + Choudhury stiction
-        pid = VelocityPIDController(
-            kc=float(loop["kc"]),
-            tau_i_seconds=float(loop["tau_i_seconds"]),
-            tau_d_seconds=float(loop["tau_d_seconds"]),
-            dt_seconds=dt,
-            initial_output=50.0,
-            mode="AUTO",
-        )
-        valve = ChoudhuryValveStiction(s_pct=s_pct, j_pct=j_pct, initial_position=50.0)
-        # Plant gain K_p = 1.0, process lag tau_p tuned so healthy loops settle cleanly while
-        # sticky/aggressive loops enter a sustained Choudhury limit cycle
-        tau_p = 180.0 if label == "healthy" else 120.0
-        alpha_p = 1.0 - math.exp(-dt / tau_p)
-        delay_q: deque[float] = deque([50.0] * d, maxlen=d)
-        sp = 50.0
-        y = 50.0
-        dist = 0.0
-        errors: list[float] = []
+    for seed in seeds:
+        auto_results: list[dict[str, Any]] = []
+        for loop in control_loops:
+            if str(loop["mode"]).upper() == "MANUAL":
+                continue
+            sim = _simulate_single_auto_loop(
+                loop,
+                root_seed=int(seed),
+                n_samples=n_samples,
+                enable_stiction=enable_stiction,
+            )
+            max_rail_pct = max(max_rail_pct, float(sim["output_rail_pct"]))
+            auto_results.append({
+                "hidden_health_label": str(loop["health_label"]),
+                **sim,
+            })
 
-        # Warm up 120 samples, then collect n_samples (extending if needed for >= 10 ACF intervals)
-        total_steps = n_samples + 120
-        for step_i in range(total_steps):
-            meas_noise = float(rng.normal(0.0, 0.25))
-            if label == "healthy":
-                # Fast-decaying disturbance that well-tuned PID rejects near minimum variance
-                dist = 0.15 * dist + float(rng.normal(0.0, 0.18))
-            else:
-                # Persistent load disturbance exciting valve stiction limit cycle
-                dist = 0.75 * dist + float(rng.normal(0.0, 0.22))
-            pv = y + dist + meas_noise
-            u_cmd = pid.step(pv, sp)
-            v_pos = valve.step(u_cmd)
-            delayed_v = delay_q[0]
-            delay_q.append(v_pos)
-            y = y + alpha_p * (delayed_v - y)
-            if step_i >= 120:
-                errors.append(sp - pv)
+        auto_count = len(auto_results)
+        flagged = [r for r in auto_results if r["flagged"]]
+        hidden_poor = [r for r in auto_results if r["hidden_health_label"] == "poor_oscillating"]
+        hidden_healthy = [r for r in auto_results if r["hidden_health_label"] == "healthy"]
 
-        metrics = evaluate_harris_and_oscillation(errors, dead_time_samples=d)
-        auto_results.append({
-            "loop_id": lid,
-            "hidden_health_label": label,
-            **metrics,
+        recall = sum(1 for r in hidden_poor if r["flagged"]) / len(hidden_poor) if hidden_poor else 1.0
+        fp_rate = sum(1 for r in hidden_healthy if r["flagged"]) / len(hidden_healthy) if hidden_healthy else 0.0
+        poor_pct = 100.0 * len(flagged) / max(1, auto_count)
+
+        recalls.append(recall)
+        fps.append(fp_rate)
+        poor_pcts.append(poor_pct)
+        per_seed.append({
+            "seed": int(seed),
+            "flagged_poor_or_oscillating": len(flagged),
+            "poor_or_oscillating_pct": round(poor_pct, 2),
+            "hidden_poor_recall": round(recall, 4),
+            "hidden_healthy_false_positive_rate": round(fp_rate, 4),
+            "loops": auto_results,
         })
 
-    total_loops = len(control_loops)
-    auto_count = len(auto_results)
-    flagged_auto = [r for r in auto_results if r["flagged"]]
-    hidden_poor = [r for r in auto_results if r["hidden_health_label"] == "poor_oscillating"]
-    hidden_healthy = [r for r in auto_results if r["hidden_health_label"] == "healthy"]
-
-    poor_recall = (
-        sum(1 for r in hidden_poor if r["flagged"]) / len(hidden_poor) if hidden_poor else 1.0
-    )
-    healthy_fp = (
-        sum(1 for r in hidden_healthy if r["flagged"]) / len(hidden_healthy) if hidden_healthy else 0.0
-    )
-    manual_pct = 100.0 * manual_count / max(1, total_loops)
-    poor_pct = 100.0 * len(flagged_auto) / max(1, auto_count)
+    med_recall = float(np.median(recalls))
+    med_fp = float(np.median(fps))
+    med_poor_pct = float(np.median(poor_pcts))
 
     passed = (
         5.0 <= manual_pct <= 15.0
-        and 20.0 <= poor_pct <= 40.0
-        and poor_recall >= 0.80
-        and healthy_fp <= 0.10
+        and 20.0 <= med_poor_pct <= 40.0
+        and med_recall >= 0.80
+        and med_fp <= 0.10
+        and max_rail_pct < 5.0
     )
     return {
         "passed": passed,
         "total_loops": total_loops,
         "manual_loops": manual_count,
         "manual_pct": round(manual_pct, 2),
-        "auto_loops": auto_count,
-        "flagged_poor_or_oscillating": len(flagged_auto),
-        "poor_or_oscillating_pct": round(poor_pct, 2),
-        "hidden_poor_recall": round(poor_recall, 4),
-        "hidden_healthy_false_positive_rate": round(healthy_fp, 4),
-        "loops": auto_results,
+        "median_poor_or_oscillating_pct": round(med_poor_pct, 2),
+        "median_hidden_poor_recall": round(med_recall, 4),
+        "median_hidden_healthy_false_positive_rate": round(med_fp, 4),
+        "max_output_rail_pct": round(max_rail_pct, 2),
+        "per_seed": per_seed,
     }
