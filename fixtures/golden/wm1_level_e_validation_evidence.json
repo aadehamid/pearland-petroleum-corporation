@@ -1,0 +1,306 @@
+{
+  "all_wm1_gates_passed": true,
+  "evidence_digest_sha256": "fb14a10ca4184f481601d302b34f64e7fb9ffe3e9033f63a241508ee8bfde0a1",
+  "level_a_conservation_and_determinism": {
+    "a1_max_truth_mass_relative_residual": 0.0,
+    "a1_max_truth_sulfur_relative_residual": 0.0,
+    "a1_passed": true,
+    "a2_skin_on_off_bit_identical": true,
+    "a7_exact_rational_stoichiometry_passed": true
+  },
+  "level_c_historian_sdt": {
+    "c4_30d_sdt_passed": true,
+    "c4_median_compression_ratio": 1.271,
+    "per_seed": [
+      {
+        "comp_dev_eu": 0.8,
+        "compression_ratio": 1.258,
+        "max_abs_error_eu": 0.399586,
+        "max_archive_gap_seconds": 3000.0,
+        "passed": true,
+        "seed": 2026112901
+      },
+      {
+        "comp_dev_eu": 0.8,
+        "compression_ratio": 1.281,
+        "max_abs_error_eu": 0.415967,
+        "max_archive_gap_seconds": 3000.0,
+        "passed": true,
+        "seed": 2026112902
+      },
+      {
+        "comp_dev_eu": 0.8,
+        "compression_ratio": 1.271,
+        "max_abs_error_eu": 0.399491,
+        "max_archive_gap_seconds": 3000.0,
+        "passed": true,
+        "seed": 2026112903
+      },
+      {
+        "comp_dev_eu": 0.8,
+        "compression_ratio": 1.262,
+        "max_abs_error_eu": 0.399779,
+        "max_archive_gap_seconds": 3000.0,
+        "passed": true,
+        "seed": 2026112904
+      },
+      {
+        "comp_dev_eu": 0.8,
+        "compression_ratio": 1.279,
+        "max_abs_error_eu": 0.433797,
+        "max_archive_gap_seconds": 3000.0,
+        "passed": true,
+        "seed": 2026112905
+      }
+    ]
+  },
+  "level_e_operational_realism": {
+    "e1_raw_plant_mass_imbalance": {
+      "max_truth_mass_relative_residual": 0.0,
+      "max_truth_sulfur_relative_residual": 0.0,
+      "median_daily_imbalance_pct": 2.4617,
+      "p95_daily_imbalance_pct": 3.5583,
+      "passed": true,
+      "per_seed": [
+        {
+          "days": 30,
+          "median_imbalance_pct": 1.117,
+          "p95_imbalance_pct": 1.9723,
+          "seed": 2026112901
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 4.5675,
+          "p95_imbalance_pct": 8.9909,
+          "seed": 2026112902
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 2.5747,
+          "p95_imbalance_pct": 3.5583,
+          "seed": 2026112903
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 1.7866,
+          "p95_imbalance_pct": 2.8035,
+          "seed": 2026112904
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 2.4617,
+          "p95_imbalance_pct": 3.6748,
+          "seed": 2026112905
+        }
+      ]
+    },
+    "e2_e3_e4_isa182_alarms": {
+      "driver_provenance_class": "SCENARIO_ASSUMPTION",
+      "e2_report_only_due_to_tag_count": true,
+      "e3_median_pct_10min_bins_in_flood": 0.0,
+      "e3_passed": true,
+      "e4_configured_priority_pct": {
+        "HIGH": 5.0,
+        "LOW": 80.0,
+        "MEDIUM": 15.0
+      },
+      "e4_passed": true,
+      "median_alarms_per_10min_per_console": 0.0003,
+      "per_console_configured_alarms": {
+        "CONSOLE-CONVERSION-H2": 44,
+        "CONSOLE-CRUDE-OFFSITES": 16
+      },
+      "per_seed": [
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112901,
+          "total_activations": 0
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0003,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112902,
+          "total_activations": 2
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0003,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112903,
+          "total_activations": 3
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0003,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112904,
+          "total_activations": 3
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0003,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112905,
+          "total_activations": 3
+        }
+      ]
+    },
+    "e5_control_loop_health": {
+      "manual_pct": 10.0,
+      "max_output_rail_pct": 0.0,
+      "median_hidden_healthy_false_positive_rate": 0.0,
+      "median_hidden_poor_recall": 1.0,
+      "median_poor_or_oscillating_pct": 33.33,
+      "passed": true,
+      "per_seed": [
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112901
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112902
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112903
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112904
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112905
+        }
+      ],
+      "total_loops": 10
+    },
+    "e6_astm_lims_scatter": {
+      "methods": {
+        "ASTM_D2699": {
+          "median_std_over_astm_sigma": 1.0232,
+          "passed": true,
+          "per_seed_ratios": [
+            1.0575,
+            1.0232,
+            0.9941,
+            1.0059,
+            1.0331
+          ]
+        },
+        "ASTM_D5191": {
+          "median_std_over_astm_sigma": 1.0332,
+          "passed": true,
+          "per_seed_ratios": [
+            1.0332,
+            1.042,
+            1.0549,
+            1.013,
+            0.9424
+          ]
+        },
+        "ASTM_D5453": {
+          "median_std_over_astm_sigma": 0.9695,
+          "passed": true,
+          "per_seed_ratios": [
+            1.1173,
+            1.0371,
+            0.9604,
+            0.9695,
+            0.9514
+          ]
+        },
+        "ASTM_D613": {
+          "median_std_over_astm_sigma": 1.0098,
+          "passed": true,
+          "per_seed_ratios": [
+            1.0262,
+            1.0098,
+            1.0096,
+            0.9587,
+            1.0239
+          ]
+        }
+      },
+      "passed": true,
+      "retest_events_observed": 159,
+      "samples_per_method_per_seed": 250,
+      "timestamp_violations": 0,
+      "turnaround_violations": 0
+    }
+  },
+  "proof_obligations_wm1": {
+    "PO-13": {
+      "formal_ci_gate": "scripts/check.sh (tests/test_wm1b_realism_skin_and_bpcs.py + tests/test_wm1d_sis_and_wm1_validation.py)",
+      "runtime_smoke_passed": true
+    },
+    "PO-14": {
+      "formal_ci_gate": "scripts/check.sh (verification/z3/test_sis_safety_z3.py) + scripts/check_quint.sh (po14_sis_safety.qnt + 2 mutants)",
+      "quint_min_steps": 10,
+      "quint_spec": "verification/quint/po14_sis_safety.qnt",
+      "runtime_smoke_passed": true,
+      "z3_suite": "verification/z3/test_sis_safety_z3.py"
+    },
+    "PO-15": {
+      "formal_ci_gate": "scripts/check.sh (tests/test_wm1c_sdt_alarms_lims_ot.py) + scripts/check_quint.sh (po15_sparkplug_lifecycle.qnt)",
+      "quint_min_steps": 10,
+      "quint_spec": "verification/quint/po15_sparkplug_lifecycle.qnt",
+      "runtime_smoke_passed": true
+    }
+  },
+  "provenance_class": "SYNTHETIC",
+  "schema_version": "2.0.0",
+  "simulated_days_per_seed": 30,
+  "validation_seeds": [
+    2026112901,
+    2026112902,
+    2026112903,
+    2026112904,
+    2026112905
+  ],
+  "work_package": "WM-1"
+}
