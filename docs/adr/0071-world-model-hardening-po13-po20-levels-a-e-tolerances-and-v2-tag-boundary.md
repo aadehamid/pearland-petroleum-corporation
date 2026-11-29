@@ -32,3 +32,7 @@ Per Claude Fable 5.2's ruling, three items are surfaced for Hamid Adesokan's mor
 
 - `PPC-REVIEW-004` advances to version `1.2.0` with `PO-13`..`PO-20` (`planned`) and `Levels A–E` starting thresholds, unblocking `WM-1` implementation cleanly.
 - `fixtures/golden/refinery_a_ot_tags.yaml` and all Slice 1 bundles and tests remain untouched and byte-identical.
+
+## Post-review amendment note (2026-11-29)
+
+- **Ratified and amended by [ADR-0074](0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md) (2026-11-29, Owner Hamid Adesokan):** Hamid Adesokan confirmed `ADR-0071` as written (`D-01`), amended `D3` (Condition 2.5) to `AUC <= max(0.60, real-vs-real disjoint control)` while keeping Condition 2.8 5-seed median gating (`D-02`), and amended `PO-16` to accept lumped-riser production-DAE time MMS (`D-03`).
