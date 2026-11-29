@@ -1,7 +1,7 @@
 ---
 status: Decided
 date: 2026-11-29
-amends: ADR-0069, ADR-0070, ADR-0071, ADR-0073
+amends: ADR-0070, ADR-0071, ADR-0073
 authority: Owner (Hamid Adesokan)
 source_answers: docs/adr/answers/2026-11-29-owner-morning-review-rulings.md
 ---
@@ -21,7 +21,7 @@ Before acting on the R2 rulings, the agent re-read live external state on `2026-
 - `cf r2 buckets list` returned two buckets: `pearland-petroleum-corp` and `pearland-petroleum-hidden`.
 - `docker info --format '{{.ServerVersion}}'` returned `29.8.2`.
 
-Agent note on `D-06` and [ADR-0069](0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md): the Lavish review board card for `D-06` framed `R4`, `R5`, and `DEV-R5-06` as gates that "stayed untouched overnight" and offered the option "before drafting R5 closure." In fact, `ADR-0069` had already closed `R4` and `R5` at `QUALIFIED_PROVISIONAL` (`r4_gate_closed: true`, `r5_gate_closed: true` in `fixtures/golden/r4_r5_owner_closure_record.json`) using the in-process `DEV-R5-06` evidence, and `r4_r5_owner_closure_record.json` pins `0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md` by SHA-256 (`6b3cfd488e60e003d10206594a576c7c234a994a2a9e6590b7ce0d0ef382f3e4`). Therefore `0069-*.md` itself stays byte-identical while `docs/adr/README.md` records `Decided (amended by ADR-0074)`. Until the live Docker Compose `DEV-R5-06` run lands, `r4_r5_owner_closure_record.json` (`r5_gate_closed: true` at `QUALIFIED_PROVISIONAL`) remains unchanged; whether `R5` should stay closed-provisional or temporarily reopen pending that live run was not decided by `D-06` and is flagged for owner confirmation. Under `ADR-0069`'s existing non-mutation guardrail, the follow-up live-store evidence will be added as a new additive record without mutating historical Slice 1 evidence files. `WP-7` was not released by `D-06` and stays held.
+Agent note on `D-06` and [ADR-0069](0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md): the Lavish review board card for `D-06` framed `R4`, `R5`, and `DEV-R5-06` as gates that "stayed untouched overnight" and offered the option "before drafting R5 closure." In fact, `ADR-0069` had already closed `R4` and `R5` at `QUALIFIED_PROVISIONAL` (`r4_gate_closed: true`, `r5_gate_closed: true` in `fixtures/golden/r4_r5_owner_closure_record.json`) using the in-process `DEV-R5-06` evidence, and `r4_r5_owner_closure_record.json` pins `0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md` by SHA-256 (`6b3cfd488e60e003d10206594a576c7c234a994a2a9e6590b7ce0d0ef382f3e4`). Therefore `0069-*.md` stays byte-identical and `ADR-0069` keeps status `Decided` (no `amends: ADR-0069` edge in this record) because `D-06` did not alter `ADR-0069`'s recorded closure. Until the live Docker Compose `DEV-R5-06` run lands, `r4_r5_owner_closure_record.json` (`r5_gate_closed: true` at `QUALIFIED_PROVISIONAL`) remains unchanged; whether `R5` should stay closed-provisional or temporarily reopen pending that live run was not decided by `D-06` and is flagged for owner confirmation. Under `ADR-0069`'s existing non-mutation guardrail, the follow-up live-store evidence will be added as a new additive record without mutating historical Slice 1 evidence files. `WP-7` was not released by `D-06` and stays held.
 
 ## Decision
 
