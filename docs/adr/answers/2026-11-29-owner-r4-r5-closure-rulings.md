@@ -1,0 +1,22 @@
+# Owner Rulings — `R4` Gate Sign-Off, `DEV-R5-06` Acceptance, `R5` Provisional Closure, and `WP-7` Hold (2026-11-29)
+
+- **Authority:** Owner (Hamid Adesokan)
+- **Channel:** Interactive Lavish Editor review surface (`ppc-phase2-r4-signoff.html`)
+- **Timestamp (UTC):** `2026-11-29T02:37:40Z`
+- **Referenced evidence:** `fixtures/golden/wp4b_local_compose_qualification_evidence.json` (`87242a6ebc1c355e0373cf9a968a6deea936a2de53dd9973496fb78d66367cf1`), `fixtures/golden/live_slice1_r5_execution_evidence.json` (`71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836`), `fixtures/golden/wp8a_persistent_wp5_dagster_parity_evidence.json` (`671a5562c9d0a7a6f6d9999f3d8e4e29248dc6638ea4db98017f3438393aec6c`), `fixtures/golden/r5_phase2_live_stack_run_evidence.json` (`0eded4bdbe14ce25114569e618b3f47bc1d2d2420cbabb5cf48ad24ca198fb7a`), and [PPC-REVIEW-007](../../enterprise-architecture/independent-review/PPC-REVIEW-007_Phase2_LiveStack_R5_WP8A_WP8B_Qualification_Report.md).
+
+## Verbatim owner submission
+
+> Owner Phase 2 / R4 Sign-Off Ruling (from Lavish Review Surface):
+> - Decision 1 (R4 Gate Sign-Off): APPROVE_R4
+> - Decision 2 (DEV-R5-06 Scope): ACCEPT_IN_PROCESS_CLOSE_R5
+> - Decision 3 (WP-7 Hold): KEEP_WP7_HELD
+> - Owner Notes: I accept your recommendations. I am going to search deep research work that I did for you to review agains how we are building the world model to make sure we are build a robust system
+
+## Follow-up confirmation (chat, 2026-11-29)
+
+After reviewing three world-model research reports together, Hamid Adesokan confirmed:
+
+> lets continue with (1)
+
+(Instructing the team to record `ADR-0069` and close `R4` and `R5` at `QUALIFIED_PROVISIONAL` cleanly as Slice 1's milestone boundary before starting any world-model hardening.)
