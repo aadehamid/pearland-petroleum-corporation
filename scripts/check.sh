@@ -145,6 +145,11 @@ uv run --no-project --with pyyaml --with jsonschema --with pyarrow \
   python3 -m unittest tests/test_wm1a_v2_tag_contract.py
 
 echo
+echo "== WM-1b L3-L4 realism skin, valve stiction, velocity PID, E1/E5, and PO-13/A7 invariants =="
+uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothesis --with pyarrow \
+  python3 -m unittest tests/test_wm1b_realism_skin_and_bpcs.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py
