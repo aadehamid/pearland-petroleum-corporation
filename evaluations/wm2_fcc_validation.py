@@ -81,6 +81,7 @@ OCTAVE_BANDS_HZ: tuple[tuple[str, float, float], ...] = (
 )
 
 _TRAPEZOID = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+FCC_KG_S_TO_BBL_H: float = 3600.0 / (0.158987294928 * 910.0)
 
 
 def _load_cep_benchmark() -> tuple[dict[str, Any], str, list[str], np.ndarray, np.ndarray, np.ndarray]:
@@ -362,7 +363,7 @@ def _evaluate_wm2_level_e_30d_x_5_seeds(
     tags_by_id = {t["tag_id"]: t for t in v2["tags"]}
     cdu_prior = next(p for p in priors["tag_priors"] if p["tag_id"] == "REFA.CDU.FI_1001.PV")
     days = 30
-    kg_s_to_bbl_h = 3600.0 / (0.158987294928 * 910.0)
+    kg_s_to_bbl_h = FCC_KG_S_TO_BBL_H
 
     e1 = simulate_plant_raw_mass_imbalance_e1(
         design_basis=db,

@@ -25,6 +25,11 @@ On this branch (`feat/wm2-level-e-and-promotion`), `evaluations/wm2_fcc_validati
   - `C4` FCC SDT compression across all 5 seeds: `T_rxr` median compression ratio `4.211x`, `T_reg` `7.539x`, reconstruction error `<= CompDev`, max gap `<= CompMax`.
   - `E5` control loop health: `33.33%` poor/oscillating, `10.0%` manual.
   - `E6` ASTM LIMS scatter: passed across all 4 methods x 5 seeds x 250 samples.
+- **Per-seed spread disclosure (Condition 2.8 gates on the 5-seed median):** Individual seeds outside the band on their own are disclosed here so the promotion record stays complete (superseding the earlier Round 1 `D2` note in `ADR-0073` item 5):
+  - `D2`: 3 of 5 seeds exceed single-seed bounds (`2026112901` worst cell `1.1236 > 1.0`, `2026112905` worst cell `1.024 > 1.0`, `2026112904` fraction `0.775 < 0.80`), while the 5-seed median passes (`0.875 >= 0.80`, median worst `0.8292 <= 1.0`).
+  - `D3` gradient boosting: 2 of 5 seeds exceed the `0.6278` relative ceiling on their own (`2026112903` at `0.6570`, `2026112905` at `0.6721`), while the 5-seed median passes (`0.6089 <= 0.6278`).
+  - `E1`: 1 of 5 seeds (`2026112902`) exceeds the band on its own (`4.57%` median / `8.99%` p95), while the 5-seed median passes (`2.4617%` / `3.56%`).
+  - `E2`/`E3` alarm sampling note: the 30-day dynamic FCC campaign runs at 600-second steps across 4 mapped FCC tags (`4` to `19` activations per seed, `0.0%` flood, `E2` report-only at `0.0019` alarms per 10 min per console below 150 configured alarms per `ADR-0071`).
 
 ## Decision
 

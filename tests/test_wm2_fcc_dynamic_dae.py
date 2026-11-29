@@ -17,6 +17,7 @@ from evaluations.wm2_fcc_validation import (
     DEFAULT_BLIND_KEY_PATH,
     DEFAULT_BLIND_PACK_PATH,
     DEFAULT_EVIDENCE_PATH,
+    FCC_KG_S_TO_BBL_H,
     _load_cep_benchmark,
     compute_welch_octave_band_powers,
     evaluate_d3_contiguous_c2st,
@@ -288,22 +289,32 @@ class TestWM2DynamicFCCDAE(unittest.TestCase):
         v2 = load_observable_ot_tags_v2()
         tags_by_id = {t["tag_id"]: t for t in v2["tags"]}
         mgr0 = ISA182AlarmManager.from_v2_tag_contract(v2)
-        kg_s_to_bbl_h = 3600.0 / (0.158987294928 * 910.0)
         raw_rxr0 = []
+        raw_reg0 = []
         for k in range(len(sim0)):
             t_s = float(k) * 600.0
-            mgr0.process_sample("REFA.FCC.FI_4001.PV", t_s, float(sim0[k, 0]) * kg_s_to_bbl_h, QUALITY_GOOD)
+            mgr0.process_sample("REFA.FCC.FI_4001.PV", t_s, float(sim0[k, 0]) * FCC_KG_S_TO_BBL_H, QUALITY_GOOD)
             mgr0.process_sample("REFA.FCC.AI_4005.PV", t_s, float(sim0[k, 2]), QUALITY_GOOD)
             mgr0.process_sample("REFA.FCC.TI_4002.PV", t_s, float(sim0[k, 4]), QUALITY_GOOD)
             mgr0.process_sample("REFA.FCC.TI_4003.PV", t_s, float(sim0[k, 6]), QUALITY_GOOD)
             raw_rxr0.append(HistorianSample("REFA.FCC.TI_4002.PV", t_s, float(sim0[k, 4]), QUALITY_GOOD))
+            raw_reg0.append(HistorianSample("REFA.FCC.TI_4003.PV", t_s, float(sim0[k, 6]), QUALITY_GOOD))
         kpis0 = mgr0.evaluate_isa182_kpis(start_s=0.0, end_s=30.0 * 86400.0)
         self.assertEqual(kpis0["total_activations"], le["e2_e3_e4_isa182_alarms"]["per_seed"][0]["total_activations"])
+        self.assertEqual(
+            kpis0["pct_10min_bins_in_flood"],
+            le["e2_e3_e4_isa182_alarms"]["per_seed"][0]["pct_10min_bins_in_flood"],
+        )
         rxr_cfg0 = CompressionConfig.from_v2_tag(tags_by_id["REFA.FCC.TI_4002.PV"])
+        reg_cfg0 = CompressionConfig.from_v2_tag(tags_by_id["REFA.FCC.TI_4003.PV"])
         arch_rxr0, stats_rxr0 = TwoStageHistorianCompressor(rxr_cfg0, strict_comp_dev_budget=True).compress(raw_rxr0)
+        arch_reg0, stats_reg0 = TwoStageHistorianCompressor(reg_cfg0, strict_comp_dev_budget=True).compress(raw_reg0)
         audit_rxr0 = verify_sdt_bounds(raw_rxr0, arch_rxr0, rxr_cfg0.comp_dev_eu, rxr_cfg0.comp_max_seconds)
+        audit_reg0 = verify_sdt_bounds(raw_reg0, arch_reg0, reg_cfg0.comp_dev_eu, reg_cfg0.comp_max_seconds)
         self.assertTrue(audit_rxr0["passed"])
+        self.assertTrue(audit_reg0["passed"])
         self.assertEqual(stats_rxr0["compression_ratio"], le["c4_fcc_sdt_compression"]["per_seed"][0]["rxr_compression_ratio"])
+        self.assertEqual(stats_reg0["compression_ratio"], le["c4_fcc_sdt_compression"]["per_seed"][0]["reg_compression_ratio"])
 
         # Full v2 boundary scan on blinded trial pack (including hidden canary & source labels)
         pack_bytes = DEFAULT_BLIND_PACK_PATH.read_bytes()
