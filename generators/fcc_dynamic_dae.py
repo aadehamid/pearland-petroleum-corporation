@@ -653,8 +653,7 @@ def verify_po16_mms_order_and_tolerance(
     Injects exact analytic manufactured source terms `q_x(t) = dx_mms/dt - f_scaled(x_mms, z_mms, u_nom)`
     and `q_z(t) = -g_scaled(x_mms, z_mms, u_nom)` into the production 10-state / 8-algebraic FCC DAE and
     verifies IDAS convergence across `rtol in {1e-4, 1e-6, 1e-8}` against the analytic manufactured trajectory.
-    Because the reduced-order riser is lumped (no axial spatial grid), `PO-16` remains `planned` per ADR-0073
-    until either a 1D axial riser is discretized or the owner amends the register row.
+    Under ADR-0074 (D-03) and PPC-REVIEW-004 v1.5.0+, lumped-riser production-DAE time MMS satisfies PO-16.
     """
     b = dae_bundle or build_fcc_casadi_dae()
     ss = solve_steady_state_mumps(U_NOM, dae_bundle=b)
@@ -716,8 +715,8 @@ def verify_po16_mms_order_and_tolerance(
     time_mms_passed = (drop_1 >= 10.0) and (drop_2 >= 10.0) and (rtol_errors["1e-08"] <= 1e-6)
     return {
         "production_dae_time_mms_passed": time_mms_passed,
-        "po16_register_status": "planned",
-        "riser_formulation": "lumped_algebraic_riser (no axial spatial grid; PO-16 stays planned per ADR-0073 pending 1D axial riser or owner register amendment)",
+        "po16_register_status": "accepted with conditions" if time_mms_passed else "failed",
+        "riser_formulation": "lumped_algebraic_riser (lumped-riser production-DAE time MMS accepted per ADR-0074 D-03)",
         "exercises_production_fcc_dae": True,
         "idas_rtol_rel_errors": rtol_errors,
         "idas_drop_1e4_to_1e6": round(drop_1, 2),

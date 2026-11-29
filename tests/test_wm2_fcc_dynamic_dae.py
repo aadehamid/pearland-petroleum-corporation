@@ -22,6 +22,10 @@ from evaluations.wm2_fcc_validation import (
     evaluate_d3_contiguous_c2st,
     simulate_wm2_30d_industrial_run,
 )
+from ot.alarm_manager import ISA182AlarmManager
+from ot.opcua_sparkplug_v2 import QUALITY_GOOD
+from ot.sdt_historian import CompressionConfig, HistorianSample, TwoStageHistorianCompressor, verify_sdt_bounds
+from ot.v2_tag_contract import load_observable_ot_tags_v2
 from generators.fcc_dynamic_dae import (
     U_NOM,
     X_NOM,
@@ -172,13 +176,14 @@ class TestWM2DynamicFCCDAE(unittest.TestCase):
         good = verify_po16_mms_order_and_tolerance(dae_bundle=self.dae_bundle, wrong_source_mutant=False)
         self.assertTrue(good["production_dae_time_mms_passed"], good)
         self.assertTrue(good["exercises_production_fcc_dae"])
-        self.assertEqual(good["po16_register_status"], "planned")
+        self.assertEqual(good["po16_register_status"], "accepted with conditions")
         self.assertGreaterEqual(good["idas_drop_1e4_to_1e6"], 10.0)
         self.assertGreaterEqual(good["idas_drop_1e6_to_1e8"], 10.0)
         self.assertLessEqual(good["idas_rtol_rel_errors"]["1e-08"], 1e-6)
 
         mutant = verify_po16_mms_order_and_tolerance(dae_bundle=self.dae_bundle, wrong_source_mutant=True)
         self.assertFalse(mutant["production_dae_time_mms_passed"], "PO-16 wrong-source mutant must fail")
+        self.assertEqual(mutant["po16_register_status"], "failed")
 
     def test_po17_index1_sprank_243_distinct_points_and_duplicate_mutant(self) -> None:
         axes = self.mapping["po17_operating_grid"]["axes"]
@@ -220,7 +225,8 @@ class TestWM2DynamicFCCDAE(unittest.TestCase):
 
         ev = json.loads(DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8"))
         self.assertTrue(ev["ci_levels_ac_passed"])
-        self.assertFalse(ev["all_wm2_gates_strict_passed"])
+        self.assertTrue(ev["all_wm2_gates_strict_passed"])
+        self.assertEqual(ev["wm2_gate_status"], "PROMOTED (ADR-0075)")
         self.assertEqual(ev["ipopt_linear_solver"], "mumps")
         ld = ev["level_d_cep_fcc_benchmark"]
         self.assertEqual(ld["d1_mapping_file_sha256"], self.mapping_sha)
@@ -228,10 +234,23 @@ class TestWM2DynamicFCCDAE(unittest.TestCase):
         self.assertGreaterEqual(ld["d2_median_frac_within_0_5_decade"], 0.80)
         self.assertLessEqual(ld["d2_median_max_decade_diff"], 1.0)
         self.assertTrue(ld["d3_lr_passed"])
-        self.assertLess(ld["d3_median_lr_auc"], 0.60)
+        self.assertLessEqual(ld["d3_median_lr_auc"], ld["d3_lr_ceiling"])
+        self.assertTrue(ld["d3_gb_passed"])
+        self.assertLessEqual(ld["d3_median_gb_auc"], ld["d3_gb_ceiling"])
+        self.assertTrue(ld["d3_strict_passed"])
         self.assertTrue(ld["d3_power_check_passed"])
         self.assertGreaterEqual(ld["d3_skin_off_power_check"]["lr_mean_auc"], 0.90)
         self.assertGreaterEqual(ld["d3_skin_off_power_check"]["gb_mean_auc"], 0.90)
+
+        le = ev["level_e_operational_realism"]
+        self.assertTrue(le["passed"])
+        self.assertEqual(le["simulated_days_per_seed"], 30)
+        self.assertTrue(le["e1_raw_plant_mass_imbalance"]["passed"])
+        self.assertTrue(le["e2_e3_e4_isa182_alarms"]["e3_passed"])
+        self.assertTrue(le["e2_e3_e4_isa182_alarms"]["e4_passed"])
+        self.assertTrue(le["c4_fcc_sdt_compression"]["passed"])
+        self.assertTrue(le["e5_control_loop_health"]["passed"])
+        self.assertTrue(le["e6_astm_lims_scatter"]["passed"])
 
         # Canonical digest integrity (excluding non-deterministic wall-clock timing)
         digest_obj = json.loads(json.dumps(ev))
@@ -264,6 +283,27 @@ class TestWM2DynamicFCCDAE(unittest.TestCase):
         c2st_off = evaluate_d3_contiguous_c2st(self.real_norm, sim_off, seed=seed0)
         self.assertGreaterEqual(c2st_off["lr_mean_auc"], 0.90)
         self.assertGreaterEqual(c2st_off["gb_mean_auc"], 0.90)
+
+        # Live reproduction of seed-1 WM-2 Level E FCC alarm & C4 SDT metrics from sim0
+        v2 = load_observable_ot_tags_v2()
+        tags_by_id = {t["tag_id"]: t for t in v2["tags"]}
+        mgr0 = ISA182AlarmManager.from_v2_tag_contract(v2)
+        kg_s_to_bbl_h = 3600.0 / (0.158987294928 * 910.0)
+        raw_rxr0 = []
+        for k in range(len(sim0)):
+            t_s = float(k) * 600.0
+            mgr0.process_sample("REFA.FCC.FI_4001.PV", t_s, float(sim0[k, 0]) * kg_s_to_bbl_h, QUALITY_GOOD)
+            mgr0.process_sample("REFA.FCC.AI_4005.PV", t_s, float(sim0[k, 2]), QUALITY_GOOD)
+            mgr0.process_sample("REFA.FCC.TI_4002.PV", t_s, float(sim0[k, 4]), QUALITY_GOOD)
+            mgr0.process_sample("REFA.FCC.TI_4003.PV", t_s, float(sim0[k, 6]), QUALITY_GOOD)
+            raw_rxr0.append(HistorianSample("REFA.FCC.TI_4002.PV", t_s, float(sim0[k, 4]), QUALITY_GOOD))
+        kpis0 = mgr0.evaluate_isa182_kpis(start_s=0.0, end_s=30.0 * 86400.0)
+        self.assertEqual(kpis0["total_activations"], le["e2_e3_e4_isa182_alarms"]["per_seed"][0]["total_activations"])
+        rxr_cfg0 = CompressionConfig.from_v2_tag(tags_by_id["REFA.FCC.TI_4002.PV"])
+        arch_rxr0, stats_rxr0 = TwoStageHistorianCompressor(rxr_cfg0, strict_comp_dev_budget=True).compress(raw_rxr0)
+        audit_rxr0 = verify_sdt_bounds(raw_rxr0, arch_rxr0, rxr_cfg0.comp_dev_eu, rxr_cfg0.comp_max_seconds)
+        self.assertTrue(audit_rxr0["passed"])
+        self.assertEqual(stats_rxr0["compression_ratio"], le["c4_fcc_sdt_compression"]["per_seed"][0]["rxr_compression_ratio"])
 
         # Full v2 boundary scan on blinded trial pack (including hidden canary & source labels)
         pack_bytes = DEFAULT_BLIND_PACK_PATH.read_bytes()

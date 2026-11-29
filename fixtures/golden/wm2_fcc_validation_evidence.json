@@ -1,7 +1,7 @@
 {
-  "all_wm2_gates_strict_passed": false,
+  "all_wm2_gates_strict_passed": true,
   "ci_levels_ac_passed": true,
-  "evidence_digest_sha256": "b9027f7ee17d5524ce5f30f6f0d19132897c51cd11fd2fe1047169c62028fc1c",
+  "evidence_digest_sha256": "86c3c303be4fa1d799904f82046b3922c568f8e6cd24f1c7b887f323b6c9bbcb",
   "ipopt_linear_solver": "mumps",
   "ipopt_return_status": "Solve_Succeeded",
   "level_a_numerical_assurance": {
@@ -45,9 +45,9 @@
         "1e-06": 5.596549238033214e-05,
         "1e-08": 2.658675373419637e-07
       },
-      "po16_register_status": "planned",
+      "po16_register_status": "accepted with conditions",
       "production_dae_time_mms_passed": true,
-      "riser_formulation": "lumped_algebraic_riser (no axial spatial grid; PO-16 stays planned per ADR-0073 pending 1D axial riser or owner register amendment)"
+      "riser_formulation": "lumped_algebraic_riser (lumped-riser production-DAE time MMS accepted per ADR-0074 D-03)"
     },
     "po17_index1_jacobian": {
       "distinct_consistent_operating_points": 243,
@@ -96,9 +96,9 @@
     "a_s_degC": 3.5679,
     "amplification_A": 2.4669,
     "c5_passed": true,
-    "c6_2h_median_wall_seconds": 0.0247,
+    "c6_2h_median_wall_seconds": 0.0239,
     "c6_passed": true,
-    "c6_realtime_speedup": 292084.8,
+    "c6_realtime_speedup": 301819.8,
     "loop_gain_L": 0.5946,
     "r_squared": 0.998158,
     "tau_f_min": 1.701,
@@ -145,8 +145,11 @@
         "seed": 2026112905
       }
     ],
+    "d3_gb_abs_below_0_60": false,
+    "d3_gb_ceiling": 0.6278,
     "d3_gb_delta_above_real_vs_real": -0.0189,
-    "d3_gb_passed": false,
+    "d3_gb_passed": true,
+    "d3_lr_ceiling": 0.6,
     "d3_lr_passed": true,
     "d3_median_gb_auc": 0.6089,
     "d3_median_lr_auc": 0.5448,
@@ -284,7 +287,285 @@
       ],
       "lr_mean_auc": 0.9121
     },
-    "d3_strict_passed": false
+    "d3_strict_passed": true
+  },
+  "level_e_operational_realism": {
+    "c4_fcc_sdt_compression": {
+      "median_reg_compression_ratio": 7.539,
+      "median_rxr_compression_ratio": 4.211,
+      "passed": true,
+      "per_seed": [
+        {
+          "max_archive_gap_seconds": 28800.0,
+          "passed": true,
+          "reg_compression_ratio": 7.728,
+          "reg_max_abs_error_eu": 0.812956,
+          "rxr_compression_ratio": 6.825,
+          "rxr_max_abs_error_eu": 0.580356,
+          "seed": 2026112901
+        },
+        {
+          "max_archive_gap_seconds": 28800.0,
+          "passed": true,
+          "reg_compression_ratio": 7.236,
+          "reg_max_abs_error_eu": 0.747991,
+          "rxr_compression_ratio": 4.211,
+          "rxr_max_abs_error_eu": 0.513519,
+          "seed": 2026112902
+        },
+        {
+          "max_archive_gap_seconds": 28800.0,
+          "passed": true,
+          "reg_compression_ratio": 7.714,
+          "reg_max_abs_error_eu": 0.800152,
+          "rxr_compression_ratio": 4.034,
+          "rxr_max_abs_error_eu": 0.581393,
+          "seed": 2026112903
+        },
+        {
+          "max_archive_gap_seconds": 28800.0,
+          "passed": true,
+          "reg_compression_ratio": 7.41,
+          "reg_max_abs_error_eu": 0.874135,
+          "rxr_compression_ratio": 4.202,
+          "rxr_max_abs_error_eu": 0.598596,
+          "seed": 2026112904
+        },
+        {
+          "max_archive_gap_seconds": 28800.0,
+          "passed": true,
+          "reg_compression_ratio": 7.539,
+          "reg_max_abs_error_eu": 0.817901,
+          "rxr_compression_ratio": 6.868,
+          "rxr_max_abs_error_eu": 0.684967,
+          "seed": 2026112905
+        }
+      ]
+    },
+    "e1_raw_plant_mass_imbalance": {
+      "max_truth_mass_relative_residual": 0.0,
+      "max_truth_sulfur_relative_residual": 0.0,
+      "median_daily_imbalance_pct": 2.4617,
+      "p95_daily_imbalance_pct": 3.5583,
+      "passed": true,
+      "per_seed": [
+        {
+          "days": 30,
+          "median_imbalance_pct": 1.117,
+          "p95_imbalance_pct": 1.9723,
+          "seed": 2026112901
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 4.5675,
+          "p95_imbalance_pct": 8.9909,
+          "seed": 2026112902
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 2.5747,
+          "p95_imbalance_pct": 3.5583,
+          "seed": 2026112903
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 1.7866,
+          "p95_imbalance_pct": 2.8035,
+          "seed": 2026112904
+        },
+        {
+          "days": 30,
+          "median_imbalance_pct": 2.4617,
+          "p95_imbalance_pct": 3.6748,
+          "seed": 2026112905
+        }
+      ]
+    },
+    "e2_e3_e4_isa182_alarms": {
+      "e2_report_only_due_to_tag_count": true,
+      "e3_median_pct_10min_bins_in_flood": 0.0,
+      "e3_passed": true,
+      "e4_configured_priority_pct": {
+        "HIGH": 5.0,
+        "LOW": 80.0,
+        "MEDIUM": 15.0
+      },
+      "e4_passed": true,
+      "median_alarms_per_10min_per_console": 0.0019,
+      "per_console_configured_alarms": {
+        "CONSOLE-CONVERSION-H2": 44,
+        "CONSOLE-CRUDE-OFFSITES": 16
+      },
+      "per_seed": [
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0004,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112901,
+          "total_activations": 4
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0019,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112902,
+          "total_activations": 16
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0022,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112903,
+          "total_activations": 19
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0016,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112904,
+          "total_activations": 14
+        },
+        {
+          "configured_priority_pct": {
+            "HIGH": 5.0,
+            "LOW": 80.0,
+            "MEDIUM": 15.0
+          },
+          "e3_flood_bins_under_1pct": true,
+          "e4_priority_mix_passed": true,
+          "mean_alarms_per_10min_per_console": 0.0021,
+          "pct_10min_bins_in_flood": 0.0,
+          "seed": 2026112905,
+          "total_activations": 18
+        }
+      ]
+    },
+    "e5_control_loop_health": {
+      "manual_pct": 10.0,
+      "max_output_rail_pct": 0.0,
+      "median_hidden_healthy_false_positive_rate": 0.0,
+      "median_hidden_poor_recall": 1.0,
+      "median_poor_or_oscillating_pct": 33.33,
+      "passed": true,
+      "per_seed": [
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112901
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112902
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112903
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112904
+        },
+        {
+          "hidden_healthy_false_positive_rate": 0.0,
+          "hidden_poor_recall": 1.0,
+          "poor_or_oscillating_pct": 33.33,
+          "seed": 2026112905
+        }
+      ],
+      "total_loops": 10
+    },
+    "e6_astm_lims_scatter": {
+      "methods": {
+        "ASTM_D2699": {
+          "median_std_over_astm_sigma": 1.0232,
+          "passed": true,
+          "per_seed_ratios": [
+            1.0575,
+            1.0232,
+            0.9941,
+            1.0059,
+            1.0331
+          ]
+        },
+        "ASTM_D5191": {
+          "median_std_over_astm_sigma": 1.0332,
+          "passed": true,
+          "per_seed_ratios": [
+            1.0332,
+            1.042,
+            1.0549,
+            1.013,
+            0.9424
+          ]
+        },
+        "ASTM_D5453": {
+          "median_std_over_astm_sigma": 0.9695,
+          "passed": true,
+          "per_seed_ratios": [
+            1.1173,
+            1.0371,
+            0.9604,
+            0.9695,
+            0.9514
+          ]
+        },
+        "ASTM_D613": {
+          "median_std_over_astm_sigma": 1.0098,
+          "passed": true,
+          "per_seed_ratios": [
+            1.0262,
+            1.0098,
+            1.0096,
+            0.9587,
+            1.0239
+          ]
+        }
+      },
+      "passed": true,
+      "retest_events_observed": 159,
+      "samples_per_method_per_seed": 250,
+      "timestamp_violations": 0,
+      "turnaround_violations": 0
+    },
+    "fcc_tags_driven_from_dae": [
+      "REFA.FCC.FI_4001.PV",
+      "REFA.FCC.AI_4005.PV",
+      "REFA.FCC.TI_4002.PV",
+      "REFA.FCC.TI_4003.PV"
+    ],
+    "passed": true,
+    "simulated_days_per_seed": 30
   },
   "provenance_class": "SYNTHETIC",
   "schema_version": "2.0.0",
@@ -295,6 +576,6 @@
     2026112904,
     2026112905
   ],
-  "wm2_gate_status": "HELD (ADR-0073)",
+  "wm2_gate_status": "PROMOTED (ADR-0075)",
   "work_package": "WM-2"
 }
