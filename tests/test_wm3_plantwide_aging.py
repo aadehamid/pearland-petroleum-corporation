@@ -347,6 +347,11 @@ class TestWM3PlantwideAging(unittest.TestCase):
         self.assertFalse(committed["po20_exit_report"]["surrogate_shipped"])
         self.assertEqual(committed["po20_exit_report"]["po20_register_status"], "planned")
         self.assertEqual(committed["tabulated_peng_robinson_thermo"]["all_cell_centers_tested"], 880)
+        self.assertEqual(committed["po19_state_machine_verification"]["po19_quint_max_steps"], 12)
+        self.assertEqual(
+            committed["po19_state_machine_verification"]["po19_register_status"],
+            "accepted with conditions",
+        )
 
         # Live reproduction: bit-identical on the same platform, tight cross-platform tolerance vs committed
         with tempfile.TemporaryDirectory(prefix="ppc-wm3-repro-") as td:

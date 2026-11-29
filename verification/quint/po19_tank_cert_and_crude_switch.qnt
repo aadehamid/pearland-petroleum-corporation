@@ -1,14 +1,14 @@
 // PO-19: Tank Certification (PO-07) and Crude-Switch Sequence Safety & Bounded Liveness
-// Governing authorities: ADR-0070, ADR-0071 PO-19 & Condition 1.5, ADR-0073
-// Verified with `quint verify --max-steps=10 --invariant safety_all`.
+// Governing authorities: ADR-0070, ADR-0071 PO-19 & Condition 1.5, ADR-0073, ADR-0076 D-08
+// Verified with `quint verify --max-steps=12 --invariant safety_all`.
 //
 // Models two crude feed tanks (Tank 1, Tank 2) feeding one CDU under PO-07 certification states:
 //   "RECEIVING" | "SETTLING" | "SAMPLED" | "QUALITY_HOLD" | "CERTIFIED" | "FEEDING"
 // and the crude-tank switch sequence:
 //   "IDLE" | "LINED_UP" | "OVERLAP_OPEN" | "COMPLETE" | "ABORTED"
 //
-// Nondeterministic initial feeder (Tank 1 or Tank 2) makes both tanks' full certification,
-// dispatch, and switch paths reachable within max-steps = 10.
+// Nondeterministic initial feeder (Tank 1 or Tank 2) makes all 80 reachable states
+// (including the 4 states at depth 11) reachable within max-steps = 12.
 // `active_switches' = active_switches + 1` on line-up ensures removing the single-switch guard
 // violates `at_most_one_switch_active` (checked by `po19_mutant_double_switch`).
 module po19_tank_cert_and_crude_switch {
