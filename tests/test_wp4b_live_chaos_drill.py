@@ -11,6 +11,7 @@ from infra.backup.wp4b_live_chaos_drill import (
     _compose_credentials_from_env,
     _cypher_ident,
     _parse_mysql_binlog_row,
+    _parse_mysql_source_data,
     _r2_roundtrip_bytes,
     _sanitize_error_message,
     run_wp4b_offline_chaos_drill,
@@ -43,7 +44,7 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertEqual(ev["qualification_verdict"], "DRAFT")
         self.assertEqual(
             ev["r4_gate_status"],
-            "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF",
+            "VOLUME_WAL_BINLOG_LITESTREAM_R2_DRILL_VERIFIED_PENDING_OWNER_SIGN_OFF",
         )
         self.assertRegex(ev["git_commit"], r"^[0-9a-f]{40}$")
         self.assertFalse(ev["git_tracked_dirty"])
@@ -51,18 +52,55 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertTrue(versions["neo4j_version"])
         self.assertTrue(versions["relate_wasm_version"])
         self.assertTrue(versions["node_version"])
-        self.assertTrue(ev["postgres_restore"]["hash_equal"])
-        self.assertTrue(ev["mysql_restore"]["hash_equal"])
-        self.assertTrue(ev["mysql_restore"]["binlog_format_row"])
+        self.assertTrue(versions["litestream_version"])
+
+        pg = ev["postgres_restore"]
+        self.assertEqual(pg["scope"], "volume_pg_basebackup_and_wal_pitr_via_r2")
+        self.assertEqual(pg["archive_mode"], "on")
+        self.assertTrue(pg["volume_wiped_verified"])
+        self.assertGreaterEqual(pg["archived_wal_segments"], 1)
+        self.assertEqual(pg["pre_basebackup_rows"], 6000)
+        self.assertEqual(pg["post_basebackup_rows_recovered"], 502)
+        self.assertTrue(pg["post_basebackup_wal_replay_verified"])
+        self.assertTrue(pg["hash_equal"])
+
+        my = ev["mysql_restore"]
+        self.assertEqual(my["scope"], "database_drop_base_dump_and_row_binlog_pitr_via_r2")
+        self.assertTrue(my["hash_equal"])
+        self.assertTrue(my["binlog_format_row"])
+        self.assertEqual(my["pre_backup_rows"], 1000)
+        self.assertEqual(my["post_backup_binlog_rows_recovered"], 250)
+        self.assertTrue(my["post_backup_binlog_replay_verified"])
+
+        ls = ev["litestream_sqlite_wal_r2"]
+        self.assertEqual(ls["scope"], "litestream_continuous_wal_replication_and_restore_via_r2")
+        self.assertTrue(ls["hash_equal"])
+        self.assertTrue(ls["volume_wiped_verified"])
+        self.assertTrue(ls["abrupt_kill_before_restore"])
+        self.assertGreaterEqual(ls["new_post_write_wal_objects"], 1)
+        self.assertTrue(ls["post_snapshot_wal_verified"])
+        self.assertEqual(ls["initial_snapshot_rows"], 100)
+        self.assertEqual(ls["post_snapshot_wal_rows_recovered"], 50)
+        self.assertGreaterEqual(ls["r2_replica_object_count"], 2)
+        self.assertLessEqual(ls["observed_wal_sync_seconds"], 60.0)
+
         r2 = ev["r2_live_backup_restore"]
         self.assertTrue(r2["enabled"])
         self.assertEqual(r2["status"], "PASSED")
         self.assertEqual(
             set(r2["artifacts"].keys()),
-            {"sqlite_backup", "postgres_dump", "mysql_dump", "neo4j_admin_dump"},
+            {
+                "sqlite_backup",
+                "postgres_basebackup",
+                "postgres_wal_archive",
+                "mysql_base_dump",
+                "mysql_binlog",
+                "neo4j_admin_dump",
+            },
         )
         self.assertTrue(all(a["sha256_equal"] and a["size_bytes"] > 0 for a in r2["artifacts"].values()))
-        self.assertEqual(r2["cleanup_deleted_objects"], 4)
+        self.assertTrue(r2["within_5gb_slice1_budget"])
+        self.assertGreaterEqual(r2["cleanup_deleted_objects"], len(r2["artifacts"]) + ls["r2_replica_object_count"])
         self.assertEqual(len(r2["hidden_bucket_isolation_checks"]), 3)
         self.assertTrue(all(c["http_status"] == 403 for c in r2["hidden_bucket_isolation_checks"]))
         parity = ev["neo4j_rebuild_and_sem_ot_08_parity"]
@@ -117,14 +155,28 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         self.assertTrue(_parse_mysql_binlog_row("binlog_format\tROW\n"))
         self.assertFalse(_parse_mysql_binlog_row("binlog_format\tSTATEMENT\n"))
         self.assertFalse(_parse_mysql_binlog_row("some_col\tROW_TEXT\n"))
+        self.assertEqual(
+            _parse_mysql_source_data("-- CHANGE REPLICATION SOURCE TO SOURCE_LOG_FILE='mysql-bin.000003', SOURCE_LOG_POS=157;\n"),
+            ("mysql-bin.000003", 157),
+        )
+        self.assertEqual(
+            _parse_mysql_source_data("-- CHANGE MASTER TO MASTER_LOG_FILE='mysql-bin.000002', MASTER_LOG_POS=404;\n"),
+            ("mysql-bin.000002", 404),
+        )
+        with self.assertRaises(ValueError):
+            _parse_mysql_source_data("-- CHANGE REPLICATION SOURCE TO SOURCE_LOG_FILE='../etc/passwd', SOURCE_LOG_POS=157;\n")
+        with self.assertRaises(RuntimeError):
+            _parse_mysql_source_data("-- no binlog header here\n")
         creds = _compose_credentials_from_env(
             {
                 "PPC_POSTGRES_USER": "custom_pg",
+                "PPC_MYSQL_ROOT_PASSWORD": "custom_root_pass",
                 "PPC_MYSQL_PASSWORD": "custom_mysql_pass",
                 "PPC_NEO4J_AUTH": "neo4j/custom_neo",
             }
         )
         self.assertEqual(creds["pg_user"], "custom_pg")
+        self.assertEqual(creds["mysql_root_password"], "custom_root_pass")
         self.assertEqual(creds["mysql_password"], "custom_mysql_pass")
         self.assertEqual(creds["neo4j_auth"], "neo4j/custom_neo")
 
@@ -132,12 +184,14 @@ class TestWP4BOfflineChaosDrill(unittest.TestCase):
         raw_err = (
             'Could not connect to the endpoint URL: '
             '"https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/bucket/key" '
-            'with R2_SECRET_ACCESS_KEY=supersecret'
+            'with R2_SECRET_ACCESS_KEY=supersecret LITESTREAM_SECRET_ACCESS_KEY=lssecret PPC_MYSQL_ROOT_PASSWORD=rootsec'
         )
         redacted = _sanitize_error_message(raw_err)
         self.assertNotIn("0123456789abcdef", redacted)
         self.assertNotIn("r2.cloudflarestorage.com", redacted)
         self.assertNotIn("supersecret", redacted)
+        self.assertNotIn("lssecret", redacted)
+        self.assertNotIn("rootsec", redacted)
 
         # Fake S3 client tests _r2_roundtrip_bytes happy path, tamper rejection, and sqlite_backup_roundtrip_fn hook
         class _FakeBody:
