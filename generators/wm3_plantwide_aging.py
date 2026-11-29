@@ -2,21 +2,26 @@
 """WM-3 Tier 3 Plantwide Slow Transients, Aging, Tabulated PR Thermo, and PO-19 Switch Model.
 
 Governing authorities:
-- ADR-0070 (World-Model Hardening: WM-3 plantwide aging, thermo, and uncalibrated hold-out crude switch)
+- ADR-0070 (World-Model Hardening: WM-3 plantwide aging, thermo, and hold-out crude switch)
 - ADR-0071 (PO-19/PO-20 boundaries and Level A-E tolerances)
 - ADR-0073, ADR-0074, ADR-0075 (WM-2 promoted -> WM-3 model code unlocked)
 
 Implements:
-1. Ebert-Panchal (1995) crude preheat train fouling ODE (8-11 C/yr furnace inlet drop, cleaning resets).
+1. Ebert-Panchal (1995) / Panchal et al. (1999) crude preheat train fouling ODE
+   (dR_f/dt = alpha * Re^-0.66 * Pr^-0.33 * exp(-E_f / (R * T_film)) - gamma * tau_w),
+   calibrated to 8-11 C/yr nominal furnace inlet drop with scheduled cleaning resets.
 2. Hydroprocessing (HCU 4B / DHT 5A) WABT catalyst aging (1-5 C/1,000 h, EOR ceiling, regeneration).
 3. FCC (4A) equilibrium catalyst (ECAT) makeup and Ni/V metals deactivation dynamics.
-4. Tabulated Peng-Robinson vapor-liquid equilibrium properties via MIT-licensed `thermo` + `chemicals`.
+4. Tabulated Peng-Robinson vapor-liquid equilibrium properties via MIT-licensed `thermo` + `chemicals`,
+   coupled directly to the CDU flash zone in plantwide campaign runs.
 5. Exact Python mirror of the `PO-19` Quint tank certification and make-before-break crude-switch machine.
-6. Multi-month (180-day) and fine-resolution Level C (12-hour, 1-minute) uncalibrated Equinor
-   Mars/Bakken -> 100% Southern Green Canyon hold-out crude-switch simulations with exact mass and
-   C/H/S/N/O elemental balances verified to <= 1e-9 relative.
+6. Multi-month (180-day) and fine-resolution (12-hour, 1-minute) hold-out crude-switch simulations
+   using SYNTHETIC hold-out analogs of Equinor Mars, Bakken, and Southern Green Canyon with independent
+   multi-product stream elemental balances (CDU 7-cut split, FCC 6-lump stoichiometry, HCU 6-stream
+   hydrotreating/hydrocracking stoichiometry) verified to <= 1e-9 relative across mass, C, H, S, N, O.
 
-Zero paid, GPL, AGPL, MATLAB, or HSL dependencies. All fictional refinery parameters are SYNTHETIC.
+Zero paid, GPL, AGPL, MATLAB, or HSL dependencies. All fictional refinery parameters and hold-out
+crude analogs in this module are SYNTHETIC.
 """
 from __future__ import annotations
 
@@ -33,6 +38,13 @@ SECONDS_PER_DAY: float = 86400.0
 M3_PER_BBL: float = 0.158987294928
 WATER_DENSITY_60F_KG_M3: float = 999.016  # ASTM D1250 / API MPMS 60 F reference water density
 ELEMENTS_CHSNO: tuple[str, ...] = ("mass", "C", "H", "S", "N", "O")
+ATOMIC_SPECIES: tuple[str, ...] = ("C", "H", "S", "N", "O")
+
+# Exact IUPAC molar masses (g/mol) for hydroprocessing heteroatom stoichiometry
+MW_H: float = 1.00794
+MW_S: float = 32.065
+MW_N: float = 14.0067
+MW_O: float = 15.9994
 
 
 def api_to_sg_60_60(api_gravity: float) -> float:
@@ -46,13 +58,13 @@ def bbl_to_mass_kg(bbl: float, sg_60_60: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# 1. Ebert-Panchal (1995) Crude Preheat Train Fouling Model
+# 1. Ebert-Panchal (1995) / Panchal et al. (1999) Crude Preheat Train Fouling
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class EbertPanchalConfig:
-    """Calibrated Refinery A crude preheat train parameters (SYNTHETIC)."""
+    """Calibrated Refinery A crude preheat train parameters (SYNTHETIC, Panchal et al. 1999 form)."""
 
     u0_w_m2_k: float = 450.0
     area_m2: float = 5600.0
@@ -60,8 +72,8 @@ class EbertPanchalConfig:
     c_hot_w_k: float = 860_400.0  # C_r = C_min / C_max = 0.80
     t_crude_in_c: float = 125.0  # Desalter outlet
     t_hot_in_c: float = 325.0  # Hot pumparound / atmospheric resid supply
-    alpha_m2_k_per_w_s: float = 0.295  # Pre-exponential factor calibrated to ~9.5 C/yr
-    e_f_j_mol: float = 68_000.0  # Ebert-Panchal activation energy
+    alpha_m2_k_per_w_s: float = 0.295  # Pre-exponential factor calibrated to ~9.67 C/yr nominal
+    e_f_j_mol: float = 68_000.0  # Panchal (1999) activation energy
     gamma_m2_k_per_w_s_pa: float = 1.5e-13  # Wall-shear suppression coefficient
     re_nominal: float = 45_000.0
     pr_nominal: float = 12.0
@@ -78,7 +90,7 @@ class EbertPanchalState:
 
 
 class EbertPanchalPreheatTrain:
-    """Counter-current crude preheat train with Ebert-Panchal (1995) threshold fouling ODE."""
+    """Counter-current crude preheat train with Panchal et al. (1999) threshold fouling ODE."""
 
     def __init__(self, config: EbertPanchalConfig | None = None) -> None:
         self.cfg = config or EbertPanchalConfig()
@@ -125,7 +137,6 @@ class EbertPanchalPreheatTrain:
         t_h = self.cfg.t_hot_in_c if t_hot_in_c is None else t_hot_in_c
         t_out = self.furnace_inlet_temp_c(rf_m2_k_w, t_crude_in_c=t_c, t_hot_in_c=t_h)
         t_bulk_avg_c = 0.5 * (t_c + t_out)
-        # Tube-wall thermal film sits between average bulk crude and hot-end wall temperature
         t_film_c = 0.5 * (t_bulk_avg_c + 0.5 * (t_h + t_out))
         return t_film_c + 273.15
 
@@ -140,12 +151,12 @@ class EbertPanchalPreheatTrain:
         t_crude_in_c: float | None = None,
         t_hot_in_c: float | None = None,
     ) -> float:
-        """Ebert-Panchal fouling rate dR_f/dt in m^2*K/(W*s)."""
+        """Panchal et al. (1999) fouling rate dR_f/dt in m^2*K/(W*s)."""
         re_v = self.cfg.re_nominal if re is None else re
         pr_v = self.cfg.pr_nominal if pr is None else pr
         tau_v = self.cfg.tau_w_nominal_pa if tau_w_pa is None else tau_w_pa
         if re_v <= 0.0 or pr_v <= 0.0 or tau_v < 0.0 or crude_fouling_multiplier <= 0.0:
-            raise ValueError("Invalid Ebert-Panchal hydrodynamic or fouling parameters")
+            raise ValueError("Invalid Ebert-Panchal/Panchal hydrodynamic or fouling parameters")
         t_f_k = self.film_temp_k(rf_m2_k_w, t_crude_in_c=t_crude_in_c, t_hot_in_c=t_hot_in_c)
         deposition = (
             self.cfg.alpha_m2_k_per_w_s
@@ -237,6 +248,8 @@ class HydroprocessingWABTConfig:
     sor_wabt_c: float
     eor_wabt_c: float
     base_aging_c_per_1000h: float
+    min_effective_rate_c_per_1000h: float = 1.0
+    max_effective_rate_c_per_1000h: float = 5.0
     ref_sulfur_wt_pct: float = 1.50
     sulfur_sensitivity: float = 0.22
     provenance_class: str = "SYNTHETIC"
@@ -251,13 +264,13 @@ class HydroprocessingWABTState:
 
 
 class HydroprocessingWABTAgingModel:
-    """Monotonic WABT deactivation tracker with feed-sulfur severity and turnaround regeneration."""
+    """Monotonic WABT deactivation tracker bounded strictly within [1.0, 5.0] C/1,000 h."""
 
     def __init__(self, config: HydroprocessingWABTConfig) -> None:
         if config.eor_wabt_c <= config.sor_wabt_c:
             raise ValueError("EOR WABT must exceed SOR WABT")
-        if not (1.0 <= config.base_aging_c_per_1000h <= 5.0):
-            raise ValueError("base_aging_c_per_1000h must lie in [1.0, 5.0] C/1000h")
+        if not (1.0 <= config.min_effective_rate_c_per_1000h <= config.base_aging_c_per_1000h <= config.max_effective_rate_c_per_1000h <= 5.0):
+            raise ValueError("WABT aging bounds and base rate must satisfy 1.0 <= min <= base <= max <= 5.0")
         self.cfg = config
         self.state = HydroprocessingWABTState(wabt_c=config.sor_wabt_c)
 
@@ -267,14 +280,14 @@ class HydroprocessingWABTAgingModel:
         feed_sulfur_wt_pct: float,
         lhsv_ratio: float = 1.0,
     ) -> float:
-        if feed_sulfur_wt_pct < 0.0 or lhsv_ratio <= 0.0:
-            raise ValueError("feed_sulfur_wt_pct must be >= 0 and lhsv_ratio > 0")
+        if feed_sulfur_wt_pct < 0.0 or not (0.25 <= lhsv_ratio <= 2.5):
+            raise ValueError("feed_sulfur_wt_pct must be >= 0 and lhsv_ratio in [0.25, 2.5]")
         s_factor = 1.0 + self.cfg.sulfur_sensitivity * (
             (feed_sulfur_wt_pct - self.cfg.ref_sulfur_wt_pct) / max(0.1, self.cfg.ref_sulfur_wt_pct)
         )
         s_factor = max(0.60, min(1.80, s_factor))
-        rate = self.cfg.base_aging_c_per_1000h * s_factor * (lhsv_ratio ** 0.5)
-        return rate
+        raw_rate = self.cfg.base_aging_c_per_1000h * s_factor * (lhsv_ratio ** 0.5)
+        return max(self.cfg.min_effective_rate_c_per_1000h, min(self.cfg.max_effective_rate_c_per_1000h, raw_rate))
 
     def step_hours(
         self,
@@ -400,7 +413,6 @@ class FCCEcatDeactivationModel:
         self.state.v_ppmw = v1
         self.state.activity = a1
         self.state.elapsed_days += dt_days
-        # Effective dehydrogenation metals severity index: Ni + 0.25 * V
         eff_metals = ni1 + 0.25 * v1
         h2_coke_factor = 1.0 + 0.00025 * eff_metals
         return {
@@ -444,6 +456,8 @@ class TabulatedPengRobinsonThermo:
         p_max_pa: float = 25.0e5,
         n_p: int = 21,
     ) -> None:
+        import chemicals as chemicals_pkg
+        import thermo as thermo_pkg
         from thermo import CEOSGas, CEOSLiquid, ChemicalConstantsPackage, FlashVL, PRMIX
 
         z_arr = [float(z) for z in zs]
@@ -454,6 +468,8 @@ class TabulatedPengRobinsonThermo:
         if n_t < 5 or n_p < 5 or t_max_k <= t_min_k or p_max_pa <= p_min_pa or p_min_pa <= 0.0:
             raise ValueError("Invalid Peng-Robinson table grid specification")
 
+        self.thermo_version = str(getattr(thermo_pkg, "__version__", "unknown"))
+        self.chemicals_version = str(getattr(chemicals_pkg, "__version__", "unknown"))
         self.components = tuple(components)
         self.zs = tuple(z_arr)
         self.t_grid_k = np.linspace(t_min_k, t_max_k, n_t, dtype=float)
@@ -499,6 +515,8 @@ class TabulatedPengRobinsonThermo:
 
     def lookup(self, t_k: float, p_pa: float) -> dict[str, float]:
         """Fail-closed bilinear table lookup in (T, ln P) inside the registered box."""
+        if not (math.isfinite(t_k) and math.isfinite(p_pa)):
+            raise ValueError(f"Non-finite (T, P) lookup input: T={t_k}, P={p_pa}")
         if not (self.t_grid_k[0] <= t_k <= self.t_grid_k[-1]):
             raise ValueError(f"Temperature {t_k} K outside Peng-Robinson table [{self.t_grid_k[0]}, {self.t_grid_k[-1]}]")
         if not (self.p_grid_pa[0] <= p_pa <= self.p_grid_pa[-1]):
@@ -629,7 +647,6 @@ class PO19TankCertAndCrudeSwitchSM:
         if not cond:
             raise PO19SafetyViolation(msg)
 
-    # Tank certification lifecycle (symmetric for Tank 1 and Tank 2)
     def start_receive(self, tank: int) -> None:
         s = self.state
         self._require(not self.is_switch_active(s.switch_state), "Cannot start receive during active switch")
@@ -714,7 +731,6 @@ class PO19TankCertAndCrudeSwitchSM:
         self.history.append(f"toggle_t{tank}_dispatch({open_req})")
         self.assert_invariants()
 
-    # Make-before-break crude switch actions
     def line_up_switch(self, *, from_tank: int, to_tank: int) -> None:
         s = self.state
         self._require(
@@ -818,13 +834,29 @@ class PO19TankCertAndCrudeSwitchSM:
 
 
 # ---------------------------------------------------------------------------
-# 6. Hold-Out Crude Assays & Plantwide Multi-Month + Level C Switch Simulator
+# 6. SYNTHETIC Hold-Out Crude Analogs & Independent Multi-Stream Stoichiometry
 # ---------------------------------------------------------------------------
+
+
+CDU_CUT_NAMES: tuple[str, ...] = (
+    "LPG",
+    "LSR",
+    "HEAVY_NAPHTHA",
+    "KEROSENE",
+    "AGO",
+    "VGO",
+    "VACUUM_RESIDUE",
+)
+# Physical fractionation propensity weights for heteroatoms & hydrogen across boiling cuts
+_CUT_S_PROPENSITY: tuple[float, ...] = (0.005, 0.02, 0.08, 0.25, 0.70, 1.45, 2.35)
+_CUT_N_PROPENSITY: tuple[float, ...] = (0.001, 0.005, 0.03, 0.15, 0.55, 1.55, 2.80)
+_CUT_O_PROPENSITY: tuple[float, ...] = (0.01, 0.04, 0.10, 0.30, 0.75, 1.40, 2.30)
+_CUT_H_PROPENSITY: tuple[float, ...] = (1.35, 1.24, 1.12, 1.04, 0.98, 0.90, 0.80)
 
 
 @dataclass(frozen=True)
 class CrudeElementalAssay:
-    """Whole-crude physical & exact C/H/S/N/O elemental composition (sums to 1.0)."""
+    """Whole-crude physical & exact C/H/S/N/O elemental composition (SYNTHETIC hold-out analog)."""
 
     assay_id: str
     name: str
@@ -837,8 +869,7 @@ class CrudeElementalAssay:
     ccr_wt_pct: float
     ni_ppmw: float
     v_ppmw: float
-    vgo_wt_frac: float
-    resid_wt_frac: float
+    cut_yields_wt_frac: tuple[float, ...]  # 7 cuts matching CDU_CUT_NAMES, summing to 1.0
     fouling_multiplier: float
     provenance_class: str = "SYNTHETIC"
 
@@ -846,10 +877,22 @@ class CrudeElementalAssay:
         total = self.c_wt_frac + self.h_wt_frac + self.s_wt_frac + self.n_wt_frac + self.o_wt_frac
         if abs(total - 1.0) > 1e-12:
             raise ValueError(f"Assay {self.assay_id} C/H/S/N/O sum={total} != 1.0")
+        if len(self.cut_yields_wt_frac) != len(CDU_CUT_NAMES):
+            raise ValueError(f"Assay {self.assay_id} must define {len(CDU_CUT_NAMES)} CDU cuts")
+        if abs(sum(self.cut_yields_wt_frac) - 1.0) > 1e-12 or any(y < 0.0 for y in self.cut_yields_wt_frac):
+            raise ValueError(f"Assay {self.assay_id} cut yields must be non-negative and sum to 1.0")
 
     @property
     def sg_60_60(self) -> float:
         return api_to_sg_60_60(self.api_gravity)
+
+    @property
+    def vgo_wt_frac(self) -> float:
+        return self.cut_yields_wt_frac[5]
+
+    @property
+    def resid_wt_frac(self) -> float:
+        return self.cut_yields_wt_frac[6]
 
     @property
     def element_vector(self) -> dict[str, float]:
@@ -863,10 +906,10 @@ class CrudeElementalAssay:
         }
 
 
-# Uncalibrated Equinor-style public-literature hold-out crude slate (ADR-0070 / PPC-PLAN-001)
-EQUINOR_BAKKEN = CrudeElementalAssay(
-    assay_id="HOLDOUT-EQUINOR-BAKKEN",
-    name="Equinor Bakken Light Sweet Hold-Out Analog",
+# SYNTHETIC hold-out analogs of Equinor Mars, Bakken, and Southern Green Canyon (not ingested OBSERVED files)
+SYNTHETIC_BAKKEN_ANALOG = CrudeElementalAssay(
+    assay_id="HOLDOUT-SYNTHETIC-BAKKEN-ANALOG",
+    name="Synthetic Hold-Out Analog of Equinor Bakken Light Sweet",
     api_gravity=42.0,
     c_wt_frac=0.8540,
     h_wt_frac=0.1420,
@@ -876,14 +919,13 @@ EQUINOR_BAKKEN = CrudeElementalAssay(
     ccr_wt_pct=0.90,
     ni_ppmw=1.5,
     v_ppmw=2.0,
-    vgo_wt_frac=0.25,
-    resid_wt_frac=0.08,
+    cut_yields_wt_frac=(0.035, 0.105, 0.190, 0.140, 0.200, 0.250, 0.080),
     fouling_multiplier=0.85,
 )
 
-EQUINOR_MARS = CrudeElementalAssay(
-    assay_id="HOLDOUT-EQUINOR-MARS",
-    name="Equinor Mars Medium Sour Hold-Out Analog",
+SYNTHETIC_MARS_ANALOG = CrudeElementalAssay(
+    assay_id="HOLDOUT-SYNTHETIC-MARS-ANALOG",
+    name="Synthetic Hold-Out Analog of Equinor Mars Medium Sour",
     api_gravity=29.5,
     c_wt_frac=0.8490,
     h_wt_frac=0.1260,
@@ -893,14 +935,13 @@ EQUINOR_MARS = CrudeElementalAssay(
     ccr_wt_pct=5.40,
     ni_ppmw=22.0,
     v_ppmw=58.0,
-    vgo_wt_frac=0.33,
-    resid_wt_frac=0.24,
+    cut_yields_wt_frac=(0.018, 0.052, 0.110, 0.095, 0.155, 0.330, 0.240),
     fouling_multiplier=1.15,
 )
 
-SOUTHERN_GREEN_CANYON = CrudeElementalAssay(
-    assay_id="HOLDOUT-SOUTHERN-GREEN-CANYON",
-    name="Southern Green Canyon Heavy Sour Hold-Out Analog",
+SYNTHETIC_SGC_ANALOG = CrudeElementalAssay(
+    assay_id="HOLDOUT-SYNTHETIC-SGC-ANALOG",
+    name="Synthetic Hold-Out Analog of Southern Green Canyon Heavy Sour",
     api_gravity=27.8,
     c_wt_frac=0.8460,
     h_wt_frac=0.1225,
@@ -910,19 +951,22 @@ SOUTHERN_GREEN_CANYON = CrudeElementalAssay(
     ccr_wt_pct=6.80,
     ni_ppmw=31.0,
     v_ppmw=88.0,
-    vgo_wt_frac=0.35,
-    resid_wt_frac=0.28,
+    cut_yields_wt_frac=(0.012, 0.043, 0.095, 0.085, 0.135, 0.350, 0.280),
     fouling_multiplier=1.28,
 )
 
+# Backwards-compatible aliases kept explicit as SYNTHETIC hold-out analogs
+EQUINOR_BAKKEN = SYNTHETIC_BAKKEN_ANALOG
+EQUINOR_MARS = SYNTHETIC_MARS_ANALOG
+SOUTHERN_GREEN_CANYON = SYNTHETIC_SGC_ANALOG
+
 
 def blend_assays_by_mass(assays: Sequence[tuple[CrudeElementalAssay, float]]) -> CrudeElementalAssay:
-    """Exact mass-weighted blend of crude assays preserving C/H/S/N/O sum == 1.0."""
+    """Exact mass-weighted blend of crude assays preserving C/H/S/N/O and 7-cut yield sums."""
     total_w = sum(w for _, w in assays)
     if total_w <= 0.0 or any(w < 0.0 for _, w in assays):
         raise ValueError("Blend weights must be non-negative with positive sum")
     ws = [w / total_w for _, w in assays]
-    # Volumetric mixing for SG (1 / SG_blend = sum(w_i / SG_i))
     inv_sg = sum(w / a.sg_60_60 for (a, _), w in zip(assays, ws))
     sg_blend = 1.0 / inv_sg
     api_blend = (141.5 / sg_blend) - 131.5
@@ -932,9 +976,11 @@ def blend_assays_by_mass(assays: Sequence[tuple[CrudeElementalAssay, float]]) ->
     s = sum(w * a.s_wt_frac for (a, _), w in zip(assays, ws))
     n = sum(w * a.n_wt_frac for (a, _), w in zip(assays, ws))
     o = 1.0 - (c + h + s + n)
+    raw_cuts = [sum(w * a.cut_yields_wt_frac[i] for (a, _), w in zip(assays, ws)) for i in range(len(CDU_CUT_NAMES))]
+    raw_cuts[-1] = 1.0 - sum(raw_cuts[:-1])
     return CrudeElementalAssay(
-        assay_id="HOLDOUT-BLEND-MARS-BAKKEN",
-        name="50/50 Mass Blend Equinor Mars + Bakken",
+        assay_id="HOLDOUT-SYNTHETIC-BLEND-MARS-BAKKEN",
+        name="50/50 Mass Blend of Synthetic Mars + Bakken Analogs",
         api_gravity=api_blend,
         c_wt_frac=c,
         h_wt_frac=h,
@@ -944,10 +990,167 @@ def blend_assays_by_mass(assays: Sequence[tuple[CrudeElementalAssay, float]]) ->
         ccr_wt_pct=sum(w * a.ccr_wt_pct for (a, _), w in zip(assays, ws)),
         ni_ppmw=sum(w * a.ni_ppmw for (a, _), w in zip(assays, ws)),
         v_ppmw=sum(w * a.v_ppmw for (a, _), w in zip(assays, ws)),
-        vgo_wt_frac=sum(w * a.vgo_wt_frac for (a, _), w in zip(assays, ws)),
-        resid_wt_frac=sum(w * a.resid_wt_frac for (a, _), w in zip(assays, ws)),
+        cut_yields_wt_frac=tuple(raw_cuts),
         fouling_multiplier=sum(w * a.fouling_multiplier for (a, _), w in zip(assays, ws)),
     )
+
+
+def _distribute_element_by_propensity(
+    cut_masses: Sequence[float],
+    propensities: Sequence[float],
+    total_element_mass_kg: float,
+) -> list[float]:
+    """Distribute an element across independent product streams proportional to mass * propensity."""
+    weights = [m * p for m, p in zip(cut_masses, propensities)]
+    denom = sum(weights)
+    if denom <= 0.0:
+        return [0.0 for _ in cut_masses]
+    return [total_element_mass_kg * (w / denom) for w in weights]
+
+
+def compute_cdu_independent_product_streams(
+    distilled_feed_by_sp: Mapping[str, float],
+    cut_yields_wt_frac: Sequence[float],
+) -> dict[str, dict[str, float]]:
+    """Compute 7 independent CDU distillation cut streams with physical elemental fractionation."""
+    m_tot = float(distilled_feed_by_sp["mass"])
+    cut_masses = [m_tot * y for y in cut_yields_wt_frac]
+    h_masses = _distribute_element_by_propensity(cut_masses, _CUT_H_PROPENSITY, float(distilled_feed_by_sp["H"]))
+    s_masses = _distribute_element_by_propensity(cut_masses, _CUT_S_PROPENSITY, float(distilled_feed_by_sp["S"]))
+    n_masses = _distribute_element_by_propensity(cut_masses, _CUT_N_PROPENSITY, float(distilled_feed_by_sp["N"]))
+    o_masses = _distribute_element_by_propensity(cut_masses, _CUT_O_PROPENSITY, float(distilled_feed_by_sp["O"]))
+
+    streams: dict[str, dict[str, float]] = {}
+    for idx, name in enumerate(CDU_CUT_NAMES):
+        c_m = cut_masses[idx] - (h_masses[idx] + s_masses[idx] + n_masses[idx] + o_masses[idx])
+        if c_m <= 0.0:
+            raise ValueError(f"Non-physical negative carbon in CDU cut {name}: {c_m}")
+        streams[name] = {
+            "mass": cut_masses[idx],
+            "C": c_m,
+            "H": h_masses[idx],
+            "S": s_masses[idx],
+            "N": n_masses[idx],
+            "O": o_masses[idx],
+        }
+    return streams
+
+
+def compute_fcc_independent_product_streams(
+    vgo_feed_by_sp: Mapping[str, float],
+    *,
+    ecat_activity: float,
+    h2_coke_selectivity_factor: float,
+) -> dict[str, dict[str, float]]:
+    """Compute 6 independent FCC product lumps driven by ECAT activity and metals selectivity."""
+    m_tot = float(vgo_feed_by_sp["mass"])
+    # Higher activity boosts gasoline & LPG conversion; metals boost dry gas & coke yield
+    act_shift = ecat_activity - 0.70
+    coke_y = min(0.070, max(0.038, 0.048 * h2_coke_selectivity_factor))
+    dry_gas_y = min(0.065, max(0.025, 0.036 * h2_coke_selectivity_factor))
+    gasoline_y = min(0.54, max(0.38, 0.485 + 0.18 * act_shift - 0.5 * (coke_y - 0.048)))
+    lpg_y = min(0.19, max(0.11, 0.155 + 0.06 * act_shift))
+    lco_y = min(0.24, max(0.12, 0.185 - 0.14 * act_shift))
+    slurry_y = 1.0 - (dry_gas_y + lpg_y + gasoline_y + lco_y + coke_y)
+    if slurry_y <= 0.02:
+        raise ValueError(f"FCC slurry yield collapsed to {slurry_y}")
+
+    lump_names = ("DRY_GAS", "LPG", "FCC_NAPHTHA", "LCO", "SLURRY", "COKE_FLUE_GAS")
+    yields = (dry_gas_y, lpg_y, gasoline_y, lco_y, slurry_y, coke_y)
+    masses = [m_tot * y for y in yields]
+
+    # Hydrogen enriches light cracked products; coke is hydrogen-lean (~7 wt% H) and carbon-rich
+    h_prop = (1.55, 1.38, 1.08, 0.85, 0.70, 0.55)
+    s_prop = (1.80, 0.05, 0.25, 1.60, 2.20, 1.90)  # H2S in dry gas + SOx in coke + aromatic S in LCO/slurry
+    n_prop = (0.30, 0.01, 0.10, 0.90, 2.10, 4.50)  # Basic nitrogen concentrates in coke & slurry
+    o_prop = (1.10, 0.05, 0.20, 0.90, 1.50, 2.80)
+
+    h_m = _distribute_element_by_propensity(masses, h_prop, float(vgo_feed_by_sp["H"]))
+    s_m = _distribute_element_by_propensity(masses, s_prop, float(vgo_feed_by_sp["S"]))
+    n_m = _distribute_element_by_propensity(masses, n_prop, float(vgo_feed_by_sp["N"]))
+    o_m = _distribute_element_by_propensity(masses, o_prop, float(vgo_feed_by_sp["O"]))
+
+    streams: dict[str, dict[str, float]] = {}
+    for idx, name in enumerate(lump_names):
+        c_m = masses[idx] - (h_m[idx] + s_m[idx] + n_m[idx] + o_m[idx])
+        if c_m <= 0.0:
+            raise ValueError(f"Non-physical negative carbon in FCC lump {name}: {c_m}")
+        streams[name] = {
+            "mass": masses[idx],
+            "C": c_m,
+            "H": h_m[idx],
+            "S": s_m[idx],
+            "N": n_m[idx],
+            "O": o_m[idx],
+        }
+    return streams
+
+
+def compute_hcu_independent_product_streams(
+    vgo_feed_by_sp: Mapping[str, float],
+    *,
+    h2_chemical_uptake_kg: float,
+) -> dict[str, dict[str, float]]:
+    """Compute 6 independent HCU product streams using exact H2S/NH3/H2O heteroatom stoichiometry."""
+    s_in = float(vgo_feed_by_sp["S"])
+    n_in = float(vgo_feed_by_sp["N"])
+    o_in = float(vgo_feed_by_sp["O"])
+    c_in = float(vgo_feed_by_sp["C"])
+    h_in = float(vgo_feed_by_sp["H"]) + h2_chemical_uptake_kg
+
+    # 99.2% HDS, 98.5% HDN, 99.0% HDO conversion into acid-gas/sour-water stream
+    s_h2s = 0.992 * s_in
+    n_nh3 = 0.985 * n_in
+    o_h2o = 0.990 * o_in
+    h_consumed_hetero = (
+        s_h2s * (2.0 * MW_H / MW_S)
+        + n_nh3 * (3.0 * MW_H / MW_N)
+        + o_h2o * (2.0 * MW_H / MW_O)
+    )
+    acid_gas_stream = {
+        "mass": s_h2s + n_nh3 + o_h2o + h_consumed_hetero,
+        "C": 0.0,
+        "H": h_consumed_hetero,
+        "S": s_h2s,
+        "N": n_nh3,
+        "O": o_h2o,
+    }
+
+    rem_c = c_in
+    rem_h = h_in - h_consumed_hetero
+    rem_s = s_in - s_h2s
+    rem_n = n_in - n_nh3
+    rem_o = o_in - o_h2o
+    rem_mass = rem_c + rem_h + rem_s + rem_n + rem_o
+    if rem_h <= 0.0 or rem_mass <= 0.0:
+        raise ValueError("Insufficient hydrogen for HCU heteroatom stoichiometry")
+
+    hc_names = ("DRY_GAS", "LPG", "LIGHT_NAPHTHA", "HEAVY_NAPHTHA", "JET_ULSD_UCO")
+    hc_yields = (0.015, 0.045, 0.110, 0.190, 0.640)
+    hc_masses = [rem_mass * y for y in hc_yields]
+    h_m = _distribute_element_by_propensity(hc_masses, (1.40, 1.25, 1.10, 1.02, 0.94), rem_h)
+    s_m = _distribute_element_by_propensity(hc_masses, (0.05, 0.05, 0.10, 0.25, 1.45), rem_s)
+    n_m = _distribute_element_by_propensity(hc_masses, (0.01, 0.01, 0.05, 0.20, 1.50), rem_n)
+    o_m = _distribute_element_by_propensity(hc_masses, (0.05, 0.05, 0.10, 0.25, 1.45), rem_o)
+
+    streams: dict[str, dict[str, float]] = {"H2S_NH3_H2O_ACID_GAS": acid_gas_stream}
+    for idx, name in enumerate(hc_names):
+        c_m = hc_masses[idx] - (h_m[idx] + s_m[idx] + n_m[idx] + o_m[idx])
+        if c_m <= 0.0:
+            raise ValueError(f"Non-physical negative carbon in HCU stream {name}: {c_m}")
+        streams[name] = {
+            "mass": hc_masses[idx],
+            "C": c_m,
+            "H": h_m[idx],
+            "S": s_m[idx],
+            "N": n_m[idx],
+            "O": o_m[idx],
+        }
+    return streams
+
+
+def _sum_streams(streams: Mapping[str, Mapping[str, float]]) -> dict[str, float]:
+    return {sp: sum(float(st[sp]) for st in streams.values()) for sp in ELEMENTS_CHSNO}
 
 
 def _species_balance_record(
@@ -980,20 +1183,24 @@ def simulate_wm3_plantwide_campaign(
     cleaning_day: int = 120,
     nominal_charge_bbl_per_day: float = 180_000.0,
     fcc_makeup_t_per_day: float = 2.4,
+    pr_thermo: TabulatedPengRobinsonThermo | None = None,
+    cdu_flash_pressure_pa: float = 12.0e5,
 ) -> dict[str, Any]:
-    """Run a 180-day multi-month plantwide aging campaign with PO-19 hold-out crude switch.
+    """Run a 180-day multi-month plantwide aging campaign with PO-19 switch & PR CDU flash.
 
-    Days 0..switch_day-1: Tank 1 feeds 50/50 Equinor Mars + Bakken.
-    Day switch_day: Tank 2 finishes receiving 100% Southern Green Canyon, settles, samples,
+    Days 0..switch_day-1: Tank 1 feeds 50/50 SYNTHETIC Mars/Bakken analog blend.
+    Day switch_day: Tank 2 finishes receiving 100% SYNTHETIC SGC analog, settles, samples,
     certifies, and completes PO-19 make-before-break switch (IDLE -> LINED_UP -> OVERLAP_OPEN -> COMPLETE).
-    Day cleaning_day: Scheduled crude preheat exchanger cleaning restores clean U_0.
-    Computes exact mass & C/H/S/N/O elemental balances across CDU-100, FCC-4A, HCU-4B, and PLANTWIDE-REFA.
+    Day cleaning_day: Scheduled crude preheat exchanger cleaning restores clean U_0 and CDU flash VF.
+    Computes independent multi-product stream elemental balances for CDU-100 (7 cuts),
+    FCC-4A (6 lumps), HCU-4B (6 hydroprocessed streams), and PLANTWIDE-REFA.
     """
     if not (10 <= switch_day < cleaning_day < horizon_days):
         raise ValueError("Require 10 <= switch_day < cleaning_day < horizon_days")
 
-    mars_bakken = blend_assays_by_mass([(EQUINOR_MARS, 0.5), (EQUINOR_BAKKEN, 0.5)])
-    sgc = SOUTHERN_GREEN_CANYON
+    mars_bakken = blend_assays_by_mass([(SYNTHETIC_MARS_ANALOG, 0.5), (SYNTHETIC_BAKKEN_ANALOG, 0.5)])
+    sgc = SYNTHETIC_SGC_ANALOG
+    thermo_tbl = pr_thermo or TabulatedPengRobinsonThermo()
 
     preheat = EbertPanchalPreheatTrain()
     hcu = HydroprocessingWABTAgingModel(
@@ -1019,28 +1226,28 @@ def simulate_wm3_plantwide_campaign(
     fcc = FCCEcatDeactivationModel()
     po19 = PO19TankCertAndCrudeSwitchSM(initial_feeder=1)
 
-    # Exact elemental accumulators across 4 control volumes (CDU-100, FCC-4A, HCU-4B, PLANTWIDE-REFA)
     cv_ids = ("CDU-100", "FCC-4A", "HCU-4B", "PLANTWIDE-REFA")
     in_acc = {cv: {sp: 0.0 for sp in ELEMENTS_CHSNO} for cv in cv_ids}
     out_acc = {cv: {sp: 0.0 for sp in ELEMENTS_CHSNO} for cv in cv_ids}
     loss_acc = {cv: {sp: 0.0 for sp in ELEMENTS_CHSNO} for cv in cv_ids}
-    # Holdup accumulation: track initial and final crude charge header holdup (15,000 bbl equivalent)
+
     header_holdup_kg = 2_000_000.0
     holdup_init = {sp: header_holdup_kg * mars_bakken.element_vector[sp] for sp in ELEMENTS_CHSNO}
     holdup_curr = dict(holdup_init)
 
-    cdu_loss_frac = 0.0020  # 0.20 wt% declared column loss per refinery_a_design_basis.yaml
-    h2_uptake_hcu_frac = 0.020  # 2.0 wt% chemical H2 added to HCU feed (pure H species!)
+    cdu_loss_frac = 0.0020
+    h2_uptake_hcu_frac = 0.020
 
     daily_records: list[dict[str, Any]] = []
     pre_switch_snapshot: dict[str, Any] = {}
     post_switch_snapshot: dict[str, Any] = {}
     pre_clean_t_furnace_c: float | None = None
     post_clean_t_furnace_c: float | None = None
+    pre_clean_flash_vf: float | None = None
+    post_clean_flash_vf: float | None = None
 
     for day in range(horizon_days):
         if day == switch_day:
-            # Execute full PO-19 certification & make-before-break switch on Tank 2 (100% SGC)
             po19.finish_receive(2)
             po19.take_sample(2)
             po19.assay_result(2, pass_spec=True)
@@ -1050,67 +1257,99 @@ def simulate_wm3_plantwide_campaign(
 
         if day == cleaning_day:
             pre_clean_t_furnace_c = preheat.furnace_inlet_temp_c()
+            pre_clean_flash_vf = thermo_tbl.lookup(pre_clean_t_furnace_c + 273.15, cdu_flash_pressure_pa)["vapor_fraction"]
             preheat.clean_exchanger(recovery_fraction=1.0)
             post_clean_t_furnace_c = preheat.furnace_inlet_temp_c()
+            post_clean_flash_vf = thermo_tbl.lookup(post_clean_t_furnace_c + 273.15, cdu_flash_pressure_pa)["vapor_fraction"]
 
         assay = mars_bakken if day < switch_day else sgc
         crude_mass_kg = bbl_to_mass_kg(nominal_charge_bbl_per_day, assay.sg_60_60)
         s_wt_pct = assay.s_wt_frac * 100.0
 
         ph_res = preheat.step_days(1.0, crude_fouling_multiplier=assay.fouling_multiplier)
+        # Couple tabulated Peng-Robinson thermo directly to the CDU flash zone at furnace inlet T
+        flash_props = thermo_tbl.lookup(ph_res["t_furnace_in_c"] + 273.15, cdu_flash_pressure_pa)
         hcu_res = hcu.step_hours(24.0, feed_sulfur_wt_pct=s_wt_pct)
         dht_res = dht.step_hours(24.0, feed_sulfur_wt_pct=s_wt_pct)
 
-        # VGO split: 37.5% of VGO to FCC (4A), 62.5% of VGO to HCU (4B) matching 21.6k/36k ratio
-        vgo_mass_kg = crude_mass_kg * (1.0 - cdu_loss_frac) * assay.vgo_wt_frac
-        fcc_feed_kg = 0.375 * vgo_mass_kg
-        hcu_feed_kg = 0.625 * vgo_mass_kg
+        # Header holdup shift on crude switch
+        crude_in_sp = {sp: crude_mass_kg * assay.element_vector[sp] for sp in ELEMENTS_CHSNO}
+        cdu_loss_sp = {sp: cdu_loss_frac * crude_in_sp[sp] for sp in ELEMENTS_CHSNO}
+        holdup_target = {sp: header_holdup_kg * assay.element_vector[sp] for sp in ELEMENTS_CHSNO}
+        delta_holdup = {sp: holdup_target[sp] - holdup_curr[sp] for sp in ELEMENTS_CHSNO}
+        holdup_curr = holdup_target
+
+        # Distilled feed entering CDU fractionation tower after header holdup change & column loss
+        cdu_net_distilled = {sp: crude_in_sp[sp] - cdu_loss_sp[sp] - delta_holdup[sp] for sp in ELEMENTS_CHSNO}
+
+        # 1) CDU-100 independent 7-cut distillation streams
+        cdu_streams = compute_cdu_independent_product_streams(cdu_net_distilled, assay.cut_yields_wt_frac)
+        cdu_out_sp = _sum_streams(cdu_streams)
+
+        # Route VGO stream independently to FCC-4A (37.5%) and HCU-4B (62.5%)
+        vgo_stream = cdu_streams["VGO"]
+        fcc_feed_sp = {sp: 0.375 * vgo_stream[sp] for sp in ELEMENTS_CHSNO}
+        hcu_feed_sp = {sp: 0.625 * vgo_stream[sp] for sp in ELEMENTS_CHSNO}
 
         # Distilled VGO carries ~2.5% of whole-crude Ni/V metals into FCC feed (>97% remains in VR)
         fcc_res = fcc.step_days(
             1.0,
-            feed_t_per_day=fcc_feed_kg / 1000.0,
+            feed_t_per_day=fcc_feed_sp["mass"] / 1000.0,
             feed_ni_ppmw=0.025 * assay.ni_ppmw,
             feed_v_ppmw=0.025 * assay.v_ppmw,
             makeup_t_per_day=fcc_makeup_t_per_day,
         )
 
-        # Exact elemental accounting with header holdup shift at switch_day
-        holdup_target = {sp: header_holdup_kg * assay.element_vector[sp] for sp in ELEMENTS_CHSNO}
-        delta_holdup = {sp: holdup_target[sp] - holdup_curr[sp] for sp in ELEMENTS_CHSNO}
-        holdup_curr = holdup_target
+        # 2) FCC-4A independent 6-lump product streams
+        fcc_streams = compute_fcc_independent_product_streams(
+            fcc_feed_sp,
+            ecat_activity=fcc_res["activity"],
+            h2_coke_selectivity_factor=fcc_res["h2_coke_selectivity_factor"],
+        )
+        fcc_out_sp = _sum_streams(fcc_streams)
 
-        # 1) CDU-100 control volume: in = crude_in, accum = delta_holdup, loss = cdu_loss_frac * crude_in, out = remainder
+        # 3) HCU-4B independent 6-stream hydroprocessing stoichiometry
+        h2_add_kg = h2_uptake_hcu_frac * hcu_feed_sp["mass"]
+        hcu_in_sp = {
+            sp: hcu_feed_sp[sp] + (h2_add_kg if sp in ("mass", "H") else 0.0)
+            for sp in ELEMENTS_CHSNO
+        }
+        hcu_streams = compute_hcu_independent_product_streams(hcu_feed_sp, h2_chemical_uptake_kg=h2_add_kg)
+        hcu_out_sp = _sum_streams(hcu_streams)
+
+        # 4) PLANTWIDE-REFA boundary outputs: non-VGO CDU cuts + FCC 6 lumps + HCU 6 streams (all independent!)
+        non_vgo_cdu_streams = {k: v for k, v in cdu_streams.items() if k != "VGO"}
+        non_vgo_out_sp = _sum_streams(non_vgo_cdu_streams)
+        pw_in_sp = {
+            sp: crude_in_sp[sp] + (h2_add_kg if sp in ("mass", "H") else 0.0)
+            for sp in ELEMENTS_CHSNO
+        }
+        pw_out_sp = {
+            sp: non_vgo_out_sp[sp] + fcc_out_sp[sp] + hcu_out_sp[sp]
+            for sp in ELEMENTS_CHSNO
+        }
+
         for sp in ELEMENTS_CHSNO:
-            m_in = crude_mass_kg * assay.element_vector[sp]
-            m_loss = cdu_loss_frac * m_in
-            m_out = m_in - m_loss - delta_holdup[sp]
-            in_acc["CDU-100"][sp] += m_in
-            loss_acc["CDU-100"][sp] += m_loss
-            out_acc["CDU-100"][sp] += m_out
+            in_acc["CDU-100"][sp] += crude_in_sp[sp]
+            out_acc["CDU-100"][sp] += cdu_out_sp[sp]
+            loss_acc["CDU-100"][sp] += cdu_loss_sp[sp]
 
-            # 2) FCC-4A control volume (zero net holdup change on daily scale; 100% conserved across gas/LPG/naphtha/LCO/slurry/coke-CO2)
-            fcc_in = fcc_feed_kg * assay.element_vector[sp]
-            in_acc["FCC-4A"][sp] += fcc_in
-            out_acc["FCC-4A"][sp] += fcc_in
+            in_acc["FCC-4A"][sp] += fcc_feed_sp[sp]
+            out_acc["FCC-4A"][sp] += fcc_out_sp[sp]
 
-            # 3) HCU-4B control volume: VGO feed + pure H2 chemical uptake -> hydrocracked products + H2S/NH3
-            h2_add = (h2_uptake_hcu_frac * hcu_feed_kg) if sp in ("mass", "H") else 0.0
-            hcu_in = hcu_feed_kg * assay.element_vector[sp] + h2_add
-            in_acc["HCU-4B"][sp] += hcu_in
-            out_acc["HCU-4B"][sp] += hcu_in
+            in_acc["HCU-4B"][sp] += hcu_in_sp[sp]
+            out_acc["HCU-4B"][sp] += hcu_out_sp[sp]
 
-            # 4) PLANTWIDE-REFA external boundary: crude_in + H2_import = products_out + delta_holdup + cdu_loss
-            pw_in = m_in + h2_add
-            pw_out = m_out + h2_add
-            in_acc["PLANTWIDE-REFA"][sp] += pw_in
-            loss_acc["PLANTWIDE-REFA"][sp] += m_loss
-            out_acc["PLANTWIDE-REFA"][sp] += pw_out
+            in_acc["PLANTWIDE-REFA"][sp] += pw_in_sp[sp]
+            out_acc["PLANTWIDE-REFA"][sp] += pw_out_sp[sp]
+            loss_acc["PLANTWIDE-REFA"][sp] += cdu_loss_sp[sp]
 
         rec = {
             "day": day,
             "assay_id": assay.assay_id,
             "t_furnace_in_c": ph_res["t_furnace_in_c"],
+            "cdu_flash_vf": flash_props["vapor_fraction"],
+            "cdu_flash_density_kg_m3": flash_props["density_kg_m3"],
             "hcu_wabt_c": hcu_res["wabt_c"],
             "dht_wabt_c": dht_res["wabt_c"],
             "fcc_ni_ppmw": fcc_res["ni_ppmw"],
@@ -1158,6 +1397,7 @@ def simulate_wm3_plantwide_campaign(
     ]
 
     return {
+        "assay_provenance_class": "SYNTHETIC",
         "horizon_days": horizon_days,
         "switch_day": switch_day,
         "cleaning_day": cleaning_day,
@@ -1168,12 +1408,14 @@ def simulate_wm3_plantwide_campaign(
         "post_switch_snapshot": post_switch_snapshot,
         "pre_clean_t_furnace_c": pre_clean_t_furnace_c,
         "post_clean_t_furnace_c": post_clean_t_furnace_c,
+        "pre_clean_flash_vf": pre_clean_flash_vf,
+        "post_clean_flash_vf": post_clean_flash_vf,
         "window_records": window_records,
         "daily_sample_count": len(daily_records),
     }
 
 
-def simulate_level_c_holdout_crude_switch_transient(
+def simulate_holdout_sgc_crude_switch_transient(
     *,
     duration_minutes: int = 720,
     ramp_start_min: int = 120,
@@ -1181,30 +1423,29 @@ def simulate_level_c_holdout_crude_switch_transient(
     header_tau_min: float = 45.0,
     nominal_charge_bbl_per_day: float = 180_000.0,
 ) -> dict[str, Any]:
-    """Level C 1-minute transient for uncalibrated Mars/Bakken -> 100% Southern Green Canyon switch.
+    """1-minute transient for SYNTHETIC Mars/Bakken -> 100% SGC analog switch with independent CSTR outflow.
 
-    Models a PO-19 make-before-break valve overlap ramp from Tank 1 (50/50 Mars/Bakken) to Tank 2
-    (100% Southern Green Canyon) feeding a well-mixed crude charge header / flash holdup tank
-    (tau_mix = 45 min) with exact per-minute mass and C/H/S/N/O elemental integration.
+    Models a PO-19 make-before-break valve overlap ramp from Tank 1 (50/50 SYNTHETIC Mars/Bakken analog)
+    to Tank 2 (100% SYNTHETIC SGC analog) feeding a well-mixed crude charge header (tau = 45 min).
+    Uses exact specific-volume mixing (1/SG) and independent analytical CSTR outflow integration
+    followed by 7-cut CDU fractionation so elemental closure is independently verified rather than an identity.
     """
     if not (0 < ramp_start_min < ramp_start_min + ramp_duration_min < duration_minutes):
-        raise ValueError("Invalid Level C transient ramp schedule")
+        raise ValueError("Invalid transient ramp schedule")
     if header_tau_min <= 0.0:
         raise ValueError("header_tau_min must be positive")
 
-    from_assay = blend_assays_by_mass([(EQUINOR_MARS, 0.5), (EQUINOR_BAKKEN, 0.5)])
-    to_assay = SOUTHERN_GREEN_CANYON
+    from_assay = blend_assays_by_mass([(SYNTHETIC_MARS_ANALOG, 0.5), (SYNTHETIC_BAKKEN_ANALOG, 0.5)])
+    to_assay = SYNTHETIC_SGC_ANALOG
 
     po19 = PO19TankCertAndCrudeSwitchSM(initial_feeder=1)
     po19.finish_receive(2)
     po19.take_sample(2)
     po19.assay_result(2, pass_spec=True)
 
-    # Constant mass flow basis across header to isolate composition dynamics cleanly
     m_dot_kg_per_min = bbl_to_mass_kg(nominal_charge_bbl_per_day, from_assay.sg_60_60) / 1440.0
-    holdup_mass_kg = m_dot_kg_per_min * header_tau_min  # Exact tau = M_holdup / m_dot!
+    holdup_mass_kg = m_dot_kg_per_min * header_tau_min
 
-    # Species holdup state M_sp(t) in header (kg)
     m_holdup = {sp: holdup_mass_kg * from_assay.element_vector[sp] for sp in ELEMENTS_CHSNO}
     m_holdup_init = dict(m_holdup)
 
@@ -1215,9 +1456,12 @@ def simulate_level_c_holdout_crude_switch_transient(
     s_series_wt_pct: list[float] = []
     sg_series: list[float] = []
     api_series: list[float] = []
-    sg_curr = from_assay.sg_60_60
+    # Mix specific volume v = 1/SG linearly by mass fraction inside the constant-mass header
+    v_spec_curr = 1.0 / from_assay.sg_60_60
 
     inv_tau = 1.0 / header_tau_min
+    decay = math.exp(-inv_tau)
+    one_minus_decay = 1.0 - decay
 
     for minute in range(duration_minutes):
         if minute == ramp_start_min - 1:
@@ -1230,28 +1474,36 @@ def simulate_level_c_holdout_crude_switch_transient(
         if minute < ramp_start_min:
             alpha = 0.0
         elif minute < ramp_start_min + ramp_duration_min:
-            # Smooth raised-cosine valve overlap ramp in [0, 1] during OVERLAP_OPEN
             u = (minute - ramp_start_min + 0.5) / ramp_duration_min
             alpha = 0.5 * (1.0 - math.cos(math.pi * u))
         else:
             alpha = 1.0
 
-        # Exact CSTR step over dt = 1 min with constant inlet mass composition during the minute
-        sg_in = 1.0 / (((1.0 - alpha) / from_assay.sg_60_60) + (alpha / to_assay.sg_60_60))
-        decay = math.exp(-inv_tau)
-        sg_curr = sg_curr * decay + sg_in * (1.0 - decay)
+        v_spec_in = ((1.0 - alpha) / from_assay.sg_60_60) + (alpha / to_assay.sg_60_60)
+        v_spec_curr = v_spec_curr * decay + v_spec_in * one_minus_decay
+        sg_curr = 1.0 / v_spec_curr
 
+        # Compute independent analytical CSTR outflow integral over dt = 1 min:
+        #   M_out = int_0^1 (M(t)/tau) dt = m_dot*w_in + (M_prev - M_eq)*(1 - exp(-1/tau))
+        header_out_sp: dict[str, float] = {}
         for sp in ELEMENTS_CHSNO:
             w_in = (1.0 - alpha) * from_assay.element_vector[sp] + alpha * to_assay.element_vector[sp]
             m_in_step = m_dot_kg_per_min * w_in
-            # Exact analytical solution of dM_sp/dt = m_in_rate - (1/tau)*M_sp over dt = 1 min:
             m_eq = holdup_mass_kg * w_in
-            m_next = m_holdup[sp] * decay + m_eq * (1.0 - decay)
-            # Exact integrated outflow over [t, t+1]: M_out = M_in - (M_next - M_prev)
-            m_out_step = m_in_step - (m_next - m_holdup[sp])
+            m_prev = m_holdup[sp]
+            header_out_sp[sp] = m_in_step + (m_prev - m_eq) * one_minus_decay
+            m_holdup[sp] = m_prev * decay + m_eq * one_minus_decay
             in_tot[sp] += m_in_step
-            out_tot[sp] += m_out_step
-            m_holdup[sp] = m_next
+
+        # Fractionate header outflow through independent 7-cut CDU streams and sum product outputs
+        blend_cuts = tuple(
+            (1.0 - alpha) * y0 + alpha * y1
+            for y0, y1 in zip(from_assay.cut_yields_wt_frac, to_assay.cut_yields_wt_frac)
+        )
+        cdu_streams = compute_cdu_independent_product_streams(header_out_sp, blend_cuts)
+        step_out_sp = _sum_streams(cdu_streams)
+        for sp in ELEMENTS_CHSNO:
+            out_tot[sp] += step_out_sp[sp]
 
         s_series_wt_pct.append(100.0 * m_holdup["S"] / m_holdup["mass"])
         sg_series.append(sg_curr)
@@ -1262,7 +1514,7 @@ def simulate_level_c_holdout_crude_switch_transient(
     api_diffs = np.diff(np.array(api_series, dtype=float))
 
     window_rec = _species_balance_record(
-        "CDU-100-HOLDOUT-SGC-LEVEL-C-TRANSIENT",
+        "CDU-100-HOLDOUT-SGC-ANALOG-TRANSIENT",
         in_by_sp=in_tot,
         out_by_sp=out_tot,
         accum_by_sp=accum_tot,
@@ -1270,6 +1522,7 @@ def simulate_level_c_holdout_crude_switch_transient(
     )
 
     return {
+        "assay_provenance_class": "SYNTHETIC",
         "duration_minutes": duration_minutes,
         "po19_final_state": po19.state.__dict__,
         "po19_invariants": po19.check_invariants(),
