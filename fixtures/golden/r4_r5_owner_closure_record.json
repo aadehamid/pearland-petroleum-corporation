@@ -15,7 +15,7 @@
     "wp8b_phase2_world_export_bundle_v1_manifest_sha256": "d3ee22ed336e61daf620e416dc50b19f7e973f9a326aaa4fe6942aa32c2cb0b3"
   },
   "decision_timestamp_utc": "2026-11-29T02:37:40Z",
-  "evidence_sha256": "aee5a73903fdbcee5036ad9900583427b0fc6b91e200994a443af06b8e2c47ae",
+  "evidence_sha256": "e6370286520aeca543caf4f5ab5893bddf3ef74263af2378ab4a67b0d48c6d1c",
   "gate_checks": {
     "dev_r5_06_accepted_in_process": true,
     "live_r5_evidence_ok": true,
@@ -62,18 +62,18 @@
       "qualification_verdict": "QUALIFIED_PROVISIONAL"
     }
   },
-  "git_commit": "176812ce497918cafcc14faa309d94f1c74d8c25",
+  "git_commit": "5d3207dfadbb5d91f8d31e7b73ec4d7580132528",
   "git_tracked_dirty": false,
   "governing_adr": "ADR-0069",
   "owner_rulings": {
     "adr_0069_path": "docs/adr/0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md",
-    "adr_0069_sha256": "8d42aed4b2e867d84d4dd0d6b627a4d3eaeb4970c2edd2fe6e1e16f18d8f5226",
+    "adr_0069_sha256": "6b3cfd488e60e003d10206594a576c7c234a994a2a9e6590b7ce0d0ef382f3e4",
     "dev_r5_06_scope": "ACCEPT_IN_PROCESS_CLOSE_R5",
     "ppc_review_007_path": "docs/enterprise-architecture/independent-review/PPC-REVIEW-007_Phase2_LiveStack_R5_WP8A_WP8B_Qualification_Report.md",
     "ppc_review_007_sha256": "b1d51deea3f9fcc6dc7c4f0ca30ca0cf80eda59a80e14f473fd538e3173a765a",
     "r4_signoff": "APPROVE_R4",
     "source_answers_path": "docs/adr/answers/2026-11-29-owner-r4-r5-closure-rulings.md",
-    "source_answers_sha256": "0cc84dd36d382cf6131e2aaef5db218d699b0706c1534765955b9644c71af723",
+    "source_answers_sha256": "6be635b990fc935d77eb11aec75e9254805466668b45a133e80222dbd76a75e3",
     "wp7_hold": "KEEP_WP7_HELD"
   },
   "provenance_class": "DERIVED",
