@@ -40,3 +40,7 @@ Acting under [ADR-0059](0059-overnight-night-run-delegation-and-standin-authorit
 
 - `PPC-REVIEW-004` advances to `1.3.0` recording provisional stand-in acceptance with conditions for `PO-13`, `PO-14`, and `PO-15`.
 - `WM-1` Level E validation evidence is pinned deterministically in `fixtures/golden/wm1_level_e_validation_evidence.json` and verified body-for-body in CI.
+
+## Post-review ratification note (2026-11-29)
+
+- **Clarified and ratified by [ADR-0074](0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md) (2026-11-29, Owner Hamid Adesokan):** Hamid Adesokan confirmed `ADR-0072` as written (`D-01`), ratifying `WM-1` gate promotion and conditional acceptance of `PO-13`, `PO-14`, and `PO-15`.

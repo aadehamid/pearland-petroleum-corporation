@@ -45,3 +45,7 @@ All seven items from Claude Fable 5.2's ruling are surfaced for Hamid Adesokan's
 
 - `PPC-REVIEW-004` advances to `1.4.0` ahead of the `WM-2` code PR (`ADR-0072` Decision 3 satisfied).
 - `WM-2` code work continues toward a clean `READY` merge under `Levels A–C` CI gating while `WM-3` model code remains strictly held behind the `WM-2` gate.
+
+## Post-review amendment note (2026-11-29)
+
+- **Ratified and amended by [ADR-0074](0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md) (2026-11-29, Owner Hamid Adesokan):** Hamid Adesokan confirmed `ADR-0073` as written (`D-01`, ratifying `PO-17` conditional acceptance), amended `D3` to `AUC <= max(0.60, real-vs-real disjoint control)` and authorized `WM-2` promotion and `WM-3` model code unlock once the 30-day `WM-2` Level E run passes (`D-02`), amended `PO-16` to lumped-riser time MMS and scheduled a `dReal4` container run for `PO-18` (`D-03`), and authorized uploading the held-out `E7` blind pack and salted answer keys to `pearland-petroleum-hidden` R2 (`D-04`).
