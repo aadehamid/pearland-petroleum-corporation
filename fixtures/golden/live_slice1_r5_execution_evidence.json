@@ -1,0 +1,209 @@
+{
+  "dev_r5_06_adverse_and_shift_suite": {
+    "case_1_missing_edi_adoption": {
+      "adopted_digest": "f355152dd35019f0d83245eb1b13c754a4172d99e1b24c47a97402f76a8fb2b0",
+      "b7_digest_tamper_rejected": true,
+      "post_adoption_gate_status": "ALLOWED",
+      "post_adoption_outcome": "ADOPTED",
+      "prior_mismatch_rejected": true,
+      "unadopted_gate_status": "DENIED_MISSING_EDI_ADOPTION"
+    },
+    "case_2_unavailable_downstream_finance": {
+      "duplicate_retry_status": "IDEMPOTENT_ALREADY_POSTED",
+      "operational_action_receipt_status": "EXECUTED",
+      "outage_deferred_outbox_depth": 1,
+      "outage_status": "FINANCE_POSTING_DEFERRED_OUTBOX",
+      "recovered_outbox_depth": 0,
+      "recovered_status": "FINANCE_POSTED"
+    },
+    "case_3_six_hour_shift_baseline": {
+      "baseline_max_abs_conservation_residual_bbl": 3.8198777474462986e-11,
+      "baseline_processed_bbl": 7541.666667,
+      "checkpoint_at_utc": "2026-06-15T08:40:00Z",
+      "child_24k_fork_diverged": true,
+      "child_24k_max_abs_conservation_residual_bbl": 2.4556356947869062e-11,
+      "child_24k_processed_bbl": 6208.333333,
+      "horizon_end_utc": "2026-06-15T14:00:00Z",
+      "horizon_start_utc": "2026-06-15T08:00:00Z",
+      "replay_bit_identical": true,
+      "step_count": 360
+    },
+    "case_4_scenario_a_and_b_crash_point_2": {
+      "scenario_a_crash_caught": true,
+      "scenario_a_delta_row_count": 1,
+      "scenario_a_ledger_status": "IDEMPOTENT_ALREADY_PUBLISHED",
+      "scenario_a_retry_status": "PUBLISHED",
+      "scenario_a_sink_invocations": 2,
+      "scenario_b_crash_caught": true,
+      "scenario_b_credited_bbl": 500.0,
+      "scenario_b_delta_row_count": 1,
+      "scenario_b_ledger_status": "IDEMPOTENT_ALREADY_PUBLISHED",
+      "scenario_b_retry_status": "PUBLISHED",
+      "scenario_b_sink_invocations": 2
+    },
+    "case_5_scenario_a_duplicate_crash_point_1": {
+      "crash_caught": true,
+      "redelivery_status": "IDEMPOTENT_DUPLICATE",
+      "staging_count": 1
+    },
+    "evidence_sha256": "1b287a67e1bb61630a7efd2f3f3ef912653c44ae2bd28396cbdf2734fa3c7d12",
+    "provenance_class": "SYNTHETIC",
+    "status": "PASSED",
+    "suite_id": "DEV-R5-06-ADVERSE-AND-SHIFT-SUITE"
+  },
+  "elapsed_seconds": 11.366,
+  "evidence_sha256": "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836",
+  "executed_at_utc": "2026-11-29T00:55:19Z",
+  "execution_mode": "LIVE_DOCKER_COMPOSE_END_TO_END_SCENARIOS_AND_PERSISTENT_R2_WP5_DELTA",
+  "git_commit": "91735ce25fda1c860187bc87823ba8d216ded757",
+  "git_tracked_dirty": false,
+  "governing_adrs": [
+    "ADR-0062",
+    "ADR-0064",
+    "ADR-0066",
+    "ADR-0067"
+  ],
+  "live_scenario_a_end_to_end": {
+    "h2cont_binding_constraint": "shared_h2_cap",
+    "h2cont_max_feed_bbl_per_day": 25945.0798367136,
+    "lp_30001_status": "INFEASIBLE",
+    "lp_h2cont_status": "FEASIBLE",
+    "lp_t125_status": "FEASIBLE",
+    "mosquitto_to_pg_k201_speed_pct": 75.0,
+    "pg_action_receipt_status": "EXECUTED",
+    "pg_historian_visible_at_0815_count": 0,
+    "pg_historian_visible_at_0816_count": 1,
+    "pg_staged_circ_fraction": 0.75,
+    "po12b_proven": true,
+    "replay_denied_reason": "PROPOSAL_ALREADY_EXECUTED",
+    "t125_30001_feasible": false,
+    "t125_binding_constraint": "compressor_circulation_cap",
+    "t125_max_feed_bbl_per_day": 29999.999999999996
+  },
+  "live_scenario_b_end_to_end": {
+    "eq02_mass_balance_residual_kg": 0.0,
+    "eq02_tank_tk101h_bbl": 500.00000000000006,
+    "mysql_movement_id": "S2-M1",
+    "mysql_outbox_final_status": "PUBLISHED",
+    "mysql_readback_receipt_bbl": 500.0,
+    "pg_staged_credited_bbl": 500.0,
+    "s2_d1_1000_pub_id": "S2-P1",
+    "s2_d1_1000_release_id": "S2-L1",
+    "s2_restated_1315_pub_id": "S2-P2",
+    "s2_restated_1315_release_id": "S2-L2",
+    "s2_unauthorized_status": "UNRESOLVED"
+  },
+  "live_stores": {
+    "mosquitto_sparkplug_b": {
+      "birth_event_count": 1,
+      "ot_visible_at_0815_count": 0,
+      "ot_visible_at_0816_count": 1,
+      "received_tag_name": "REFA.HCU.K201.SI_4110.PV",
+      "received_value": 75.0,
+      "status": "PASSED",
+      "topic": "spBv1.0/ppc/DDATA/REFA/HCU"
+    },
+    "mysql_8_4": {
+      "movement_id": "S2-M1",
+      "outbox_final_status": "PUBLISHED",
+      "readback_receipt_bbl": 500.0,
+      "tank_id": "TK-101H"
+    },
+    "nats_jetstream": {
+      "consumer_num_pending": 0,
+      "first_batch_event_ids": [
+        "EVT-DERATE-K201",
+        "S2-M1"
+      ],
+      "published_sequences": [
+        1,
+        2
+      ],
+      "redelivered_event_id": "EVT-DERATE-K201",
+      "redelivered_num_delivered": 2,
+      "status": "PASSED",
+      "stream_messages": 2,
+      "stream_name": "PPC_SLICE1_LIVE_R5"
+    },
+    "neo4j_and_relate_wasm": {
+      "neo4j_guest_ids": [],
+      "neo4j_planner_ids": [
+        "CONTRACT-K",
+        "TERM-01",
+        "TK-301"
+      ],
+      "neo4j_vp_ids": [
+        "CONTRACT-EXEC-CONFIDENTIAL",
+        "CONTRACT-K",
+        "TERM-01",
+        "TK-301"
+      ],
+      "parity_exact": true,
+      "relate_wasm_node_parity_status": "EXECUTED_MATCH"
+    },
+    "otel_collector": {
+      "api_key_redacted": true,
+      "offline_agent_proposal_target": "4B",
+      "otel_health": "Server available",
+      "otel_http_status": 200,
+      "restricted_payload_redacted": true
+    },
+    "postgres_17": {
+      "agent_forged_role_denied": true,
+      "argon2id_roles_verified": [
+        "Planner",
+        "Shift Supervisor",
+        "Auditor"
+      ],
+      "historian_ot_0815_count": 0,
+      "historian_ot_0816_count": 1,
+      "quarantine_row_count": 1,
+      "scenario_a_duplicate": "IDEMPOTENT_DUPLICATE",
+      "scenario_a_first": "APPLIED",
+      "scenario_b_duplicate": "IDEMPOTENT_DUPLICATE",
+      "scenario_b_first": "APPLIED",
+      "scenario_b_tampered_conflict": "CONFLICT_QUARANTINED",
+      "silver_staging_row_count": 2,
+      "workflow_action_receipt_readback_status": "EXECUTED"
+    }
+  },
+  "persistent_wp5_r2_delta": {
+    "aws_conditional_put": "etag",
+    "duckdb_readonly_verified": true,
+    "input_row_count": 10,
+    "measure_classes_covered": [
+      "KPI",
+      "MARKET_INDICATOR",
+      "OPERATIONAL_METRIC"
+    ],
+    "pinned_delta_version": 3,
+    "publish_status": "COMMITTED",
+    "r2_delta_uri": "s3://pearland-petroleum-corp/delta/kpi_store/slice1_gold_kpi_facts",
+    "r2_standard_bucket": "pearland-petroleum-corp",
+    "r2_subpath": "delta/kpi_store/slice1_gold_kpi_facts",
+    "recomputed_kpi_row_count": 10,
+    "recomputed_kpis_sha256": "bc002419b04c17974117ad350a0c3ded9c3a57b2fe224787fd43ec3f02234e09",
+    "release_manifest_id": "SLICE1-WP5-GOLD-KPI-V1",
+    "release_manifest_sha256": "c381ee9a9e6be6f91b1bdf97c9805241305d48188bf0a69acb0c86f7f8c5720d",
+    "threshold_statuses_covered": [
+      "AMBER",
+      "GREEN",
+      "RED",
+      "UNRESOLVED"
+    ],
+    "txn_app_id": "ppc-wp5-slice1-gold-kpi",
+    "txn_version": 3
+  },
+  "provenance_class": "DERIVED",
+  "runtime_versions": {
+    "duckdb_version": "2.0.1",
+    "mysql_version": "8.4.13",
+    "nats_version": "2.10.29",
+    "neo4j_version": "5.26.33",
+    "node_version": "v22.23.2",
+    "postgres_version": "PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg22.04+1) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, 64-bit",
+    "relate_wasm_version": "1.4.0"
+  },
+  "schema_version": "1.0.0",
+  "status": "PASSED"
+}

@@ -18,7 +18,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 
 @dataclass(frozen=True)
@@ -420,3 +420,54 @@ class AtomicStagingInboxService:
 
     def close(self) -> None:
         self.conn.close()
+
+
+class FinancePostingOutboxAdapter:
+    """Degraded-graceful downstream finance posting adapter preserving operational receipts during outage."""
+
+    def __init__(self) -> None:
+        self.pending_outbox: dict[str, dict[str, Any]] = {}
+        self.posted_receipts: dict[str, dict[str, Any]] = {}
+
+    def post_action_effect(
+        self,
+        *,
+        action_receipt_id: str,
+        idempotency_key: str,
+        estimated_margin_effect_usd: float,
+        finance_transport_fn: Callable[[Mapping[str, Any]], dict[str, Any]],
+    ) -> dict[str, Any]:
+        if idempotency_key in self.posted_receipts:
+            return {
+                "status": "IDEMPOTENT_ALREADY_POSTED",
+                "finance_posting_id": self.posted_receipts[idempotency_key]["finance_posting_id"],
+                "action_receipt_id": action_receipt_id,
+                "deferred_outbox_depth": len(self.pending_outbox),
+            }
+        envelope = {
+            "action_receipt_id": action_receipt_id,
+            "idempotency_key": idempotency_key,
+            "estimated_margin_effect_usd": float(estimated_margin_effect_usd),
+        }
+        try:
+            resp = finance_transport_fn(envelope)
+        except ConnectionError as exc:
+            self.pending_outbox[idempotency_key] = {
+                **envelope,
+                "defer_reason": str(exc),
+                "status": "DEFERRED_PENDING_RETRY",
+            }
+            return {
+                "status": "FINANCE_POSTING_DEFERRED_OUTBOX",
+                "action_receipt_id": action_receipt_id,
+                "defer_reason": str(exc),
+                "deferred_outbox_depth": len(self.pending_outbox),
+            }
+        self.pending_outbox.pop(idempotency_key, None)
+        self.posted_receipts[idempotency_key] = resp
+        return {
+            "status": "FINANCE_POSTED",
+            "finance_posting_id": str(resp["finance_posting_id"]),
+            "action_receipt_id": action_receipt_id,
+            "deferred_outbox_depth": len(self.pending_outbox),
+        }
