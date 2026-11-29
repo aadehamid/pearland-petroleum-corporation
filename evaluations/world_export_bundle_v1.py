@@ -315,17 +315,75 @@ def _decompress_all_members(buf: bytes) -> tuple[list[tuple[bytes, bool]], bool,
     return results, budget_exceeded, fully_decompressed_cleanly
 
 
+def _decode_parquet_payload(raw_bytes: bytes) -> tuple[bytes | None, bool]:
+    """Decode a valid Apache Parquet buffer (`PAR1...PAR1`) into canonical UTF-8 JSON of schema, metadata, and rows.
+
+    Returns `(decoded_json_bytes, budget_exceeded)`. Returns `(None, False)` if `raw_bytes` is not
+    a valid Parquet file (so corrupt or forged `PAR1` buffers fail closed).
+    """
+    if len(raw_bytes) < 12 or not (raw_bytes.startswith(b"PAR1") and raw_bytes.endswith(b"PAR1")):
+        return None, False
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pf = pq.ParquetFile(pa.BufferReader(raw_bytes))
+        arrow_schema = pf.schema_arrow
+        file_meta: dict[str, str] = {}
+        if pf.metadata and pf.metadata.metadata:
+            for k, v in pf.metadata.metadata.items():
+                ks = k.decode("utf-8", errors="replace") if isinstance(k, bytes) else str(k)
+                vs = v.decode("utf-8", errors="replace") if isinstance(v, bytes) else str(v)
+                file_meta[ks] = vs
+        field_meta: dict[str, dict[str, str]] = {}
+        for fld in arrow_schema:
+            if fld.metadata:
+                field_meta[fld.name] = {
+                    (k.decode("utf-8", errors="replace") if isinstance(k, bytes) else str(k)): (
+                        v.decode("utf-8", errors="replace") if isinstance(v, bytes) else str(v)
+                    )
+                    for k, v in fld.metadata.items()
+                }
+        # Enforce decompressed byte budget across row groups before materializing rows
+        total_uncompressed = 0
+        if pf.metadata:
+            for rg_idx in range(pf.metadata.num_row_groups):
+                total_uncompressed += int(pf.metadata.row_group(rg_idx).total_byte_size)
+                if total_uncompressed > _MAX_DECOMPRESSED_BYTES:
+                    return None, True
+        tbl = pf.read()
+        doc = {
+            "parquet_schema": [{"name": f.name, "type": str(f.type)} for f in arrow_schema],
+            "parquet_file_metadata": file_meta,
+            "parquet_field_metadata": field_meta,
+            "rows": tbl.to_pylist(),
+        }
+        rendered = json.dumps(doc, sort_keys=True, default=str).encode("utf-8")
+        if len(rendered) > _MAX_DECOMPRESSED_BYTES:
+            return None, True
+        return rendered, False
+    except Exception:
+        return None, False
+
+
 def _decode_one_layer(raw_bytes: bytes, *, speculative: bool) -> tuple[list[tuple[bytes, bool]], bool, bool]:
-    """Decode one layer of gzip/zlib/raw-deflate, base64 (offsets 0..3), and hex (offsets 0..1).
+    """Decode one layer of Apache Parquet, gzip/zlib/raw-deflate, base64 (offsets 0..3), and hex (offsets 0..1).
 
     Returns ([(child_bytes, child_is_speculative), ...], budget_exceeded, corrupt_unscanned).
     Direct observable payloads and cleanly decompressed archive members (`speculative=False`) must be
-    either clean UTF-8/16/32 text or cleanly decompressed to EOF, otherwise they fail closed with
-    `DECOMPRESSION_ERROR_UNSCANNED`. Base64 and hex decodings of text are marked `speculative=True`:
-    they are still scanned recursively for hidden-truth markers and decompression bombs, but do not
-    raise `DECOMPRESSION_ERROR_UNSCANNED` (because plain ASCII identifiers such as CamelCase or
-    snake_case tokens are syntactically indistinguishable from unpadded base64 of random binary bytes).
+    either clean UTF-8/16/32 text, a valid Apache Parquet table, or cleanly decompressed to EOF,
+    otherwise they fail closed with `DECOMPRESSION_ERROR_UNSCANNED`. Base64 and hex decodings of text
+    are marked `speculative=True`: they are still scanned recursively for hidden-truth markers and
+    decompression bombs, but do not raise `DECOMPRESSION_ERROR_UNSCANNED` (because plain ASCII
+    identifiers such as CamelCase or snake_case tokens are syntactically indistinguishable from
+    unpadded base64 of random binary bytes).
     """
+    parquet_bytes, parquet_budget = _decode_parquet_payload(raw_bytes)
+    if parquet_bytes is not None:
+        return [(parquet_bytes, speculative)], parquet_budget, False
+    if parquet_budget:
+        return [], True, False
+
     decompressed, budget_exceeded, cleanly_decompressed = _decompress_all_members(raw_bytes)
     out: list[tuple[bytes, bool]] = [(buf, speculative or child_spec) for buf, child_spec in decompressed]
 

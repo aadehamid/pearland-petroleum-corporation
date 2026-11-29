@@ -548,7 +548,7 @@ def _verify_committed_evidence_sha256(path: Path) -> tuple[dict[str, Any], str]:
 
 
 def _evaluate_scenario_a_gate(scenario_a_evidence: Mapping[str, Any]) -> bool:
-    """Return True iff EVERY positive and adverse Scenario A result passes."""
+    """Return True iff EVERY positive and adverse Scenario A result passes (strict fail-closed)."""
     wk = scenario_a_evidence["world_kernel"]
     ot = scenario_a_evidence["ot_and_integration"]
     lr = scenario_a_evidence["lakehouse_and_reader"]
@@ -556,8 +556,8 @@ def _evaluate_scenario_a_gate(scenario_a_evidence: Mapping[str, Any]) -> bool:
     ap = scenario_a_evidence["agent_and_policy"]
     rw = scenario_a_evidence["relate_wasm_explorer"]
     return (
-        bool(wk.get("replay_bit_identical"))
-        and bool(wk.get("checkpoint_immutable", True))
+        wk.get("replay_bit_identical") is True
+        and wk.get("checkpoint_immutable") is True
         and wk.get("t125_binding_constraint") == "compressor_circulation_cap"
         and wk.get("t125_30001_feasible") is False
         and wk.get("h2cont_binding_constraint") == "shared_h2_cap"
@@ -571,19 +571,19 @@ def _evaluate_scenario_a_gate(scenario_a_evidence: Mapping[str, Any]) -> bool:
         and lp.get("t125_status") == "FEASIBLE"
         and lp.get("probe_30001_status") == "INFEASIBLE"
         and lp.get("h2cont_status") == "FEASIBLE"
-        and bool(lp.get("po12b_proven"))
-        and bool(ap.get("otel_restricted_redacted", True))
+        and lp.get("po12b_proven") is True
+        and ap.get("otel_restricted_redacted") is True
         and ap.get("agent_forged_auth_status") == "DENIED"
         and ap.get("supervisor_auth_status") == "AUTHORIZED"
         and ap.get("execution_status") == "EXECUTED"
         and ap.get("replay_denied_reason") == "PROPOSAL_ALREADY_EXECUTED"
         and rw.get("guest_node_count") == 0
-        and rw.get("guest_card_count", 0) == 0
+        and rw.get("guest_card_count") == 0
     )
 
 
 def _evaluate_scenario_b_gate(scenario_b_evidence: Mapping[str, Any]) -> bool:
-    """Return True iff EVERY positive and adverse Scenario B result passes."""
+    """Return True iff EVERY positive and adverse Scenario B result passes (strict fail-closed)."""
     m1 = scenario_b_evidence["m1_outcomes"]
     pre_0925 = scenario_b_evidence["pre_receipt_0925"]
     d1_1000 = scenario_b_evidence["decision_s2_d1_1000"]
@@ -598,17 +598,19 @@ def _evaluate_scenario_b_gate(scenario_b_evidence: Mapping[str, Any]) -> bool:
         and m1.get("delta_publish") == "PUBLISHED"
         and m1.get("delta_publish_retry") == "IDEMPOTENT_ALREADY_PUBLISHED"
         and pre_0925.get("status") == "UNRESOLVED"
-        and pre_0925.get("release_status", "UNRESOLVED") == "UNRESOLVED"
-        and d1_1000.get("status", "RESOLVED") == "RESOLVED"
+        and pre_0925.get("release_status") == "UNRESOLVED"
+        and d1_1000.get("status") == "RESOLVED"
+        and d1_1000.get("release_status") == "RESOLVED"
         and d1_1000.get("publication_id") == "S2-P1"
         and d1_1000.get("release_id") == "S2-L1"
-        and r_1315.get("status", "RESOLVED") == "RESOLVED"
+        and r_1315.get("status") == "RESOLVED"
+        and r_1315.get("release_status") == "RESOLVED"
         and r_1315.get("publication_id") == "S2-P2"
         and r_1315.get("release_id") == "S2-L2"
-        and bool(scenario_b_evidence.get("replay_exact_match"))
+        and scenario_b_evidence.get("replay_exact_match") is True
         and unauth.get("status") == "UNRESOLVED"
         and unauth.get("payload") is None
-        and unauth.get("release_status", "UNRESOLVED") == "UNRESOLVED"
+        and unauth.get("release_status") == "UNRESOLVED"
     )
 
 

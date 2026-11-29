@@ -131,6 +131,11 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo -
   python3 -m unittest tests/test_wp8b_r5_qualification.py
 
 echo
+echo "== Phase 2 WP-8B two-bucket R2 certification, pinned-commit smoke, and live-stack R5 RunEvidence =="
+uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with jsonschema --with argon2-cffi \
+  python3 -m unittest tests/test_wp8b_phase2_certification.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py
