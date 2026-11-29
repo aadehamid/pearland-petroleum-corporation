@@ -7,11 +7,24 @@ import json
 import unittest
 from pathlib import Path
 
-from generators.fcc_dynamic_dae import verify_a7_rational_stoichiometry
+import numpy as np
+
+from generators.equations import FCC_WP1_CALIBRATED_KINETICS
+from generators.fcc_dynamic_dae import (
+    U_NAMES,
+    U_NOM,
+    X_NAMES,
+    X_NOM,
+    Z_NAMES,
+    Z_NOM,
+    build_fcc_casadi_dae,
+    verify_a7_rational_stoichiometry,
+)
 from verification.dreal4.verify_po18_dreal4 import (
     DEFAULT_EVIDENCE_PATH,
     _dreal_docker_available,
     build_po18_smt2_queries,
+    eval_po18_simplex_python_mirror,
     run_po18_dreal4_suite,
 )
 
@@ -33,11 +46,12 @@ class TestPO18DReal4Verification(unittest.TestCase):
 
         self.assertEqual(ev["po_id"], "PO-18")
         self.assertTrue(ev["all_checks_passed"])
-        self.assertEqual(ev["po18_register_status"], "accepted with conditions")
+        # Stays planned per ADR-0073 pending owner confirmation on standalone Rachford-Rice flash scope
+        self.assertEqual(ev["po18_register_status"], "planned")
         self.assertLessEqual(float(ev["precision_delta"]), 1e-3)
         self.assertGreater(float(ev["precision_delta"]), 0.0)
 
-        # Regenerate all 5 SMT-LIB2 queries from live production FCC parameters and assert byte-exact SHA-256 pins
+        # Regenerate all 5 SMT-LIB2 queries from verify_po18_dreal4 and assert byte-exact SHA-256 pins
         live_queries = build_po18_smt2_queries()
         self.assertEqual(set(ev["checks"].keys()), set(live_queries.keys()))
         for name, spec in live_queries.items():
@@ -46,7 +60,7 @@ class TestPO18DReal4Verification(unittest.TestCase):
             self.assertEqual(
                 row["smt2_sha256"],
                 live_sha,
-                f"PO-18 SMT-LIB2 query {name!r} drifted from production FccModelParameters/FCC_STOICH; re-run dReal4",
+                f"PO-18 SMT-LIB2 query {name!r} drifted from verify_po18_dreal4 builder; re-run dReal4",
             )
             self.assertTrue(row["passed"], row)
             self.assertEqual(row["actual_verdict"], spec["expected"])
@@ -62,13 +76,50 @@ class TestPO18DReal4Verification(unittest.TestCase):
         self.assertTrue(a7["passed"])
         self.assertEqual(a7["reaction_mass_sums"], ["0", "0"])
 
+    def test_po18_smt_equations_match_production_casadi_alg_eval_and_wp1_kinetics(self) -> None:
+        # Mechanically pin PO-18 reaction-extent constants against production CasADi `alg_eval_fn`
+        # across 16 corners of the 4D operating box (catches any edit to literals in generators/fcc_dynamic_dae.py!)
+        b = build_fcc_casadi_dae()
+        for t_rxr in (480.0, 560.0):
+            for c_rc in (0.0002, 0.0050):
+                for cto in (3.0, 12.0):
+                    for w_ccr in (0.010, 0.050):
+                        xs = np.ones(len(X_NAMES), dtype=float)
+                        xs[0] = t_rxr / X_NOM[0]
+                        xs[2] = c_rc / X_NOM[2]
+                        zs = np.ones(len(Z_NAMES), dtype=float)
+                        zs[1] = cto / Z_NOM[1]
+                        us = np.ones(len(U_NAMES), dtype=float)
+                        us[4] = w_ccr / U_NOM[4]
+                        z_alg_s, y_unr, y_lco = b["alg_eval_fn"](xs, zs, us)
+                        z_alg = np.asarray(z_alg_s, dtype=float).ravel() * Z_NOM
+
+                        mirror = eval_po18_simplex_python_mirror(t_rxr, c_rc, cto, w_ccr)
+                        self.assertAlmostEqual(float(z_alg[2]), mirror["y_VGO"], delta=1e-12)
+                        self.assertAlmostEqual(float(z_alg[3]), mirror["y_naphtha"], delta=1e-12)
+                        self.assertAlmostEqual(float(z_alg[4]), mirror["y_lpg"], delta=1e-12)
+                        self.assertAlmostEqual(float(z_alg[5]), mirror["y_drygas"], delta=1e-12)
+                        self.assertAlmostEqual(float(z_alg[6]), mirror["y_coke"], delta=1e-12)
+                        self.assertAlmostEqual(float(y_unr), mirror["y_unr"], delta=1e-12)
+                        self.assertAlmostEqual(float(y_lco), mirror["y_lco_sl"], delta=1e-12)
+
+        # Verify Slice 1 4-lump kinetics box encloses FCC_WP1_CALIBRATED_KINETICS
+        kin = FCC_WP1_CALIBRATED_KINETICS
+        k_gas = kin["k2"] * kin["beta_bc"]
+        k_coke = kin["k2"] * (1.0 - kin["beta_bc"])
+        self.assertTrue(0.01 <= kin["k1"] <= 50.0)
+        self.assertTrue(0.01 <= kin["k3"] <= 50.0)
+        self.assertTrue(0.001 <= kin["k4"] <= 20.0)
+        self.assertTrue(0.001 <= k_gas <= 20.0)
+        self.assertTrue(0.001 <= k_coke <= 10.0)
+
     def test_live_dreal4_container_execution_when_available(self) -> None:
         ok, _digest, _ver = _dreal_docker_available()
         if not ok:
             self.skipTest("dreal/dreal4:latest Docker image not installed in this environment")
         live = run_po18_dreal4_suite(delta=1e-3)
         self.assertTrue(live["all_checks_passed"], live)
-        self.assertEqual(live["po18_register_status"], "accepted with conditions")
+        self.assertEqual(live["po18_register_status"], "planned")
         committed = json.loads(DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8"))
         self.assertEqual(live["evidence_digest_sha256"], committed["evidence_digest_sha256"])
 
