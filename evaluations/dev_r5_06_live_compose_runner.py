@@ -11,7 +11,8 @@ Executes all five DEV-R5-06 cases against the live `infra/docker-compose.yml` st
 - FastAPI Workspace container on 127.0.0.1:8000
 
 Calls the production `EDIAdoptionRegistry` / `gate_operation_on_edi_adoption`, `PostgresAuthRBACStore`,
-`PolicyGateService`, `FinancePostingOutboxAdapter`, `RefineryWorldKernel`, and
+`PolicyGateService`, `FinancePostingOutboxAdapter`, `RefineryWorldKernel`,
+`TransactionalOutboxSourceStore`, `AtomicStagingInboxService`, and
 `write_delta_table_idempotent` / `query_delta_readonly_duckdb` directly.
 
 Writes ONLY the additive evidence file `fixtures/golden/dev_r5_06_live_compose_evidence.json`,
@@ -258,7 +259,7 @@ def _collect_docker_stats() -> dict[str, Any]:
 
 
 def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
-    """Case 1: Production EDIAdoptionRegistry + gate_operation_on_edi_adoption persisted to live Postgres & Neo4j."""
+    """Case 1: Production EDIAdoptionRegistry + gate_operation_on_edi_adoption with live Postgres & Neo4j."""
     import psycopg
 
     cfg0_raw = json.loads(CFG0_PATH.read_text(encoding="utf-8"))
@@ -267,7 +268,31 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
     branch_id = "scn-a-baseline"
     req_id = "REQ-EDI-CFG0-LIVE-001"
 
-    # Exercise the actual production EDIAdoptionRegistry and gate_operation_on_edi_adoption
+    # Stage CFG-0 payload in live PostgreSQL 17 and read it back before passing to EDIAdoptionRegistry
+    with psycopg.connect(PG_DSN) as pg:
+        with pg.cursor() as cur:
+            cur.execute(
+                """
+                DROP TABLE IF EXISTS dev_r5_06_edi_cfg0_staging;
+                CREATE TABLE dev_r5_06_edi_cfg0_staging (
+                    request_id TEXT PRIMARY KEY,
+                    cfg0_payload JSONB NOT NULL
+                );
+                """
+            )
+            cur.execute(
+                "INSERT INTO dev_r5_06_edi_cfg0_staging (request_id, cfg0_payload) VALUES (%s, %s::jsonb)",
+                (req_id, json.dumps(cfg0_raw, sort_keys=True)),
+            )
+        pg.commit()
+        with pg.cursor() as cur:
+            cur.execute("SELECT cfg0_payload FROM dev_r5_06_edi_cfg0_staging WHERE request_id=%s", (req_id,))
+            staged_cfg0 = cur.fetchone()[0]
+
+    live_cfg0_path = tmp_dir / "cfg0_from_live_postgres.json"
+    live_cfg0_path.write_text(json.dumps(staged_cfg0, sort_keys=True), encoding="utf-8")
+
+    # Exercise the actual production EDIAdoptionRegistry and gate_operation_on_edi_adoption on the live-read CFG-0
     edi_reg = EDIAdoptionRegistry(tmp_dir / "case1_edi_adoption.db")
     try:
         unadopted_gate_res = gate_operation_on_edi_adoption(
@@ -278,7 +303,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
         prior_mismatch_rejected = False
         try:
             edi_reg.adopt_cfg0_topology(
-                CFG0_PATH,
+                live_cfg0_path,
                 request_id="REQ-EDI-MISSING-PRIOR",
                 world_id=world_id,
                 branch_id=branch_id,
@@ -292,7 +317,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
         digest_tamper_rejected = False
         try:
             edi_reg.adopt_cfg0_topology(
-                CFG0_PATH,
+                live_cfg0_path,
                 request_id="REQ-EDI-TAMPER-DIGEST",
                 world_id=world_id,
                 branch_id=branch_id,
@@ -304,7 +329,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
             digest_tamper_rejected = "B7 digest parity violation" in str(exc)
 
         adopted_receipt = edi_reg.adopt_cfg0_topology(
-            CFG0_PATH,
+            live_cfg0_path,
             request_id=req_id,
             world_id=world_id,
             branch_id=branch_id,
@@ -312,6 +337,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
             expected_cfg0_digest=true_digest,
             expected_prior_configuration=None,
         )
+        adopted_outcome = str(adopted_receipt.get("outcome", ""))
         adopted_gate_res = gate_operation_on_edi_adoption(
             edi_reg, world_id=world_id, branch_id=branch_id
         )
@@ -385,6 +411,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
         unadopted_status == "DENIED_MISSING_EDI_ADOPTION"
         and prior_mismatch_rejected
         and digest_tamper_rejected
+        and adopted_outcome == "ADOPTED"
         and adopted_status == "ALLOWED"
         and str(pg_row[2]) == true_digest
         and neo_digest == true_digest
@@ -395,6 +422,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
         "unadopted_gate": unadopted_status,
         "prior_mismatch_rejected": prior_mismatch_rejected,
         "digest_tamper_rejected": digest_tamper_rejected,
+        "post_adoption_outcome": adopted_outcome,
         "adopted_gate": adopted_status,
         "postgres_persisted_digest_matches": str(pg_row[2]) == true_digest,
         "neo4j_projected_digest_matches": neo_digest == true_digest,
@@ -516,6 +544,7 @@ def _case2_finance_outage_live_pg_http(tmp_dir: Path) -> dict[str, Any]:
             finance_transport_fn=_down_http_transport,
         )
         outage_status = str(fin_outage.get("status", ""))
+        outage_deferred_depth = int(fin_outage.get("deferred_outbox_depth", -1))
         with pg.cursor() as cur:
             cur.execute(
                 "UPDATE dev_r5_06_finance_outbox SET posting_status=%s WHERE idempotency_key=%s",
@@ -575,6 +604,7 @@ def _case2_finance_outage_live_pg_http(tmp_dir: Path) -> dict[str, Any]:
             srv.server_close()
 
         recovery_status = str(fin_recovered.get("status", ""))
+        recovered_outbox_depth = int(fin_recovered.get("deferred_outbox_depth", -1))
         replay_status = str(fin_dup.get("status", ""))
         fin_posting_id = str(fin_recovered.get("finance_posting_id") or posted_keys.get(idem_key, ""))
 
@@ -597,7 +627,9 @@ def _case2_finance_outage_live_pg_http(tmp_dir: Path) -> dict[str, Any]:
     passed = (
         exec_status == "EXECUTED"
         and outage_status == "FINANCE_POSTING_DEFERRED_OUTBOX"
+        and outage_deferred_depth == 1
         and recovery_status == "FINANCE_POSTED"
+        and recovered_outbox_depth == 0
         and replay_status == "IDEMPOTENT_ALREADY_POSTED"
         and op_receipt_status == "EXECUTED"
         and final_fin_status == "FINANCE_POSTED"
@@ -609,8 +641,10 @@ def _case2_finance_outage_live_pg_http(tmp_dir: Path) -> dict[str, Any]:
         "stores_exercised": ["postgres:17", "policy_gate_service", "finance_outbox_adapter", "loopback_http_finance"],
         "policy_gate_exec_status": exec_status,
         "outage_status": outage_status,
+        "outage_deferred_outbox_depth": outage_deferred_depth,
         "operational_receipt_preserved_status": op_receipt_status,
         "recovery_status": recovery_status,
+        "recovered_outbox_depth": recovered_outbox_depth,
         "duplicate_replay_status": replay_status,
         "finance_http_post_count": post_http_calls["count"],
         "finance_posting_id": str(final_fin_id),
@@ -941,8 +975,11 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                     cur.execute("SELECT COUNT(*) FROM dev_r5_06_silver_staging WHERE branch_id='scn-a-baseline'")
                     scn_a_pg_rows = int(cur.fetchone()[0])
 
+                sink_a_calls = {"count": 0}
+
                 def _sink_a(*, table_name: str, rows: list[dict[str, Any]], txn_app_id: str, txn_version: int) -> None:
                     _ = table_name
+                    sink_a_calls["count"] += 1
                     write_delta_table_idempotent(
                         delta_a_dir,
                         [{"delivery_key": str(r["delivery_key"]), "event_id": str(r["event_id"])} for r in rows],
@@ -1010,6 +1047,7 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                 "inbox_staging_rows": inbox_a_staging_count,
                 "postgres_staging_rows": scn_a_pg_rows,
                 "cp2_caught": scn_a_cp2_caught,
+                "sink_call_count": sink_a_calls["count"],
                 "cp2_retry_status": scn_a_cp2_retry_status,
                 "cp2_subsequent_retry_status": scn_a_cp2_ledger_status,
                 "delta_row_count": len(scn_a_delta_rows),
@@ -1021,6 +1059,7 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                     and inbox_a_staging_count == 1
                     and scn_a_pg_rows == 1
                     and scn_a_cp2_caught
+                    and sink_a_calls["count"] == 2
                     and scn_a_cp2_retry_status == "PUBLISHED"
                     and scn_a_cp2_ledger_status == "IDEMPOTENT_ALREADY_PUBLISHED"
                     and len(scn_a_delta_rows) == 1
@@ -1101,8 +1140,11 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                 _pg_mirror_stage(live_ev_b, b_stage_status)
                 await msg_b.ack()
 
+                sink_b_calls = {"count": 0}
+
                 def _sink_b(*, table_name: str, rows: list[dict[str, Any]], txn_app_id: str, txn_version: int) -> None:
                     _ = table_name
+                    sink_b_calls["count"] += 1
                     write_delta_table_idempotent(
                         delta_b_dir,
                         [
@@ -1176,6 +1218,7 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                 "mysql_outbox_dispatched_rows": mysql_dispatched_rows,
                 "inbox_stage_status": b_stage_status,
                 "cp2_caught": scn_b_cp2_caught,
+                "sink_call_count": sink_b_calls["count"],
                 "cp2_retry_status": scn_b_cp2_retry_status,
                 "cp2_subsequent_retry_status": scn_b_cp2_ledger_status,
                 "delta_row_count": len(scn_b_delta_rows),
@@ -1184,6 +1227,7 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                     mysql_dispatched_rows == 1
                     and b_stage_status == "APPLIED"
                     and scn_b_cp2_caught
+                    and sink_b_calls["count"] == 2
                     and scn_b_cp2_retry_status == "PUBLISHED"
                     and scn_b_cp2_ledger_status == "IDEMPOTENT_ALREADY_PUBLISHED"
                     and len(scn_b_delta_rows) == 1
@@ -1250,13 +1294,17 @@ def run_dev_r5_06_live_compose_suite(evidence_path: Path = DEFAULT_EVIDENCE_PATH
         "additive_evidence_note": (
             "Additive live-store verification record per ADR-0074 D-06; preserves ADR-0069, "
             "r4_r5_owner_closure_record.json, and r5_phase2_live_stack_run_evidence.json byte-identical. "
-            "Note on Slice 1 backend scope: PostgresAuthRBACStore runs natively on live PostgreSQL 17, "
-            "NATS JetStream performs live message delivery and NAK redelivery, MySQL 8.4 persists and "
-            "dispatches the Case 5 outbox envelope, Mosquitto 2.0 delivers live MQTT shift telemetry, "
-            "OTel Collector ingests live OTLP traces, Neo4j 5.26.33 stores and reads back the EDI receipt, "
-            "and PostgreSQL 17 stores receipts, checkpoints, 360 shift rows, and staging mirrors; "
-            "EDIAdoptionRegistry, PolicyGateService, TransactionalOutboxSourceStore, and "
-            "AtomicStagingInboxService execute their Slice 1 SQLite implementations directly on the live-transported payloads."
+            "Scope of live vs Slice 1 SQLite/in-memory stores: PostgresAuthRBACStore authenticates natively "
+            "against live PostgreSQL 17; NATS JetStream performs live message delivery and NAK redelivery "
+            "(num_delivered=2); MySQL 8.4 persists and dispatches the Case 5 outbox envelope; Mosquitto 2.0 "
+            "delivers live MQTT shift telemetry; OTel Collector ingests live OTLP HTTP traces; Neo4j 5.26.33 "
+            "stores and reads back the EDI receipt; FastAPI Workspace passes live health-check; and "
+            "PostgreSQL 17 stores CFG-0 staging (read back before adoption), action receipts, finance outbox "
+            "mirrors, checkpoints, 360 shift rows, and staging mirrors. Slice 1 state-machine classes "
+            "(EDIAdoptionRegistry, PolicyGateService, FinancePostingOutboxAdapter, "
+            "TransactionalOutboxSourceStore, and AtomicStagingInboxService) execute their repo-native "
+            "SQLite/in-memory engines (Postgres/Neo4j backend rewrites of those classes remain out of Slice 1 "
+            "scope) with full pass-condition parity against evaluations/live_slice1_runner.py."
         ),
         "compose_file": "infra/docker-compose.yml",
         "stack_health": stack_health,
