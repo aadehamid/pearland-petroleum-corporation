@@ -13,10 +13,20 @@
 > - Decision 3 (WP-7 Hold): KEEP_WP7_HELD
 > - Owner Notes: I accept your recommendations. I am going to search deep research work that I did for you to review agains how we are building the world model to make sure we are build a robust system
 
+## Option text presented on the Lavish review surface
+
+- `APPROVE_R4`: "Approve R4 (Recommended): Sign off on `WP-4B` / `R4` in a new owner ADR (`ADR-0069`) and promote `wp4b_local_compose_qualification_evidence.json` out of `DRAFT`."
+- `ACCEPT_IN_PROCESS_CLOSE_R5`: "Accept in-process DEV-R5-06 (Recommended): Record that the 5 passing in-process cases + live Compose Scenario A & B satisfy `ADR-0067 D2-A`, allowing full `R5` closure (`QUALIFIED_PROVISIONAL`) once `R4` is signed."
+- `KEEP_WP7_HELD`: "Keep WP-7 on hold (Recommended): Wait until I share the finalized specialized ontology before touching `WP-7`."
+
 ## Follow-up confirmation (chat, 2026-11-29)
 
-After reviewing three world-model research reports together, Hamid Adesokan confirmed:
+After reviewing three world-model research reports together, the agent presented option `(1)`:
+
+> 1. Record `ADR-0069` and close `R4` & `R5` at `QUALIFIED_PROVISIONAL` now — promotes `WP-4B` out of `DRAFT`, records your `DEV-R5-06` ruling, and closes Slice 1 cleanly.
+
+Hamid Adesokan confirmed verbatim:
 
 > lets continue with (1)
 
-(Instructing the team to record `ADR-0069` and close `R4` and `R5` at `QUALIFIED_PROVISIONAL` cleanly as Slice 1's milestone boundary before starting any world-model hardening.)
+(Per [ADR-0069](../0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md), the additive cryptographic attestation `fixtures/golden/r4_r5_owner_closure_record.json` carries out the promotion of `WP-4B` (`R4`) out of `DRAFT` to `QUALIFIED_PROVISIONAL` without mutating the historical `wp4b_local_compose_qualification_evidence.json` digest pinned in `PPC-REVIEW-007`.)

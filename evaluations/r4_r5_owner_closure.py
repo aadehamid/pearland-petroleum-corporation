@@ -317,7 +317,7 @@ def build_owner_r4_r5_closure_record(
             },
         ],
         "status": "R4_AND_R5_CLOSED_QUALIFIED_PROVISIONAL"
-        if (gates["r4_gate_closed"] and gates["r5_gate_closed"])
+        if (gates["r4_gate_closed"] and gates["r5_gate_closed"] and gates["wp7_held"])
         else "OPEN",
     }
     record["evidence_sha256"] = _canonical_sha256(record)

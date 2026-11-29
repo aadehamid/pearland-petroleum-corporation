@@ -31,12 +31,12 @@ On `2026-11-29`, Hamid Adesokan issued three formal owner rulings recorded verba
 
 ## Preserved historical lineage and open post-Slice-1 conditions
 
-- **Zero historical mutation:** `fixtures/golden/wp4b_local_compose_qualification_evidence.json` (`87242a6e…7cf1`) and `fixtures/golden/r5_phase2_live_stack_run_evidence.json` (`0eded4bd…fb7a`) remain preserved byte-identical so every digest pinned in `PPC-REVIEW-007` stays intact; formal owner gate closure is recorded in the additive, digest-verified attestation `fixtures/golden/r4_r5_owner_closure_record.json`.
-- **Retained post-Slice-1 conditions (`ADR-0068` Conditions 10–13 and `DEV-R5-05`):** Slice 1 remains capped at **`QUALIFIED_PROVISIONAL`** (never full `QUALIFIED`) while all four upstream adapters (`EPM`, `ICE`, `EDI`, `ECE`) remain `PROVISIONAL_COMMIT_PIN` ([ADR-0042](0042-upstream-repo-alignment-and-provisional-adapters.md)). Conditions 10 (smoke-level EPM/ICE/ECE checks), 11 (value-based leak checks and non-reproducible hidden content before secret evaluations), 12 (per-cutoff Delta/EPM delivery before cutoff-scoped external handoff), and 13 (`WP-7` hold) remain active for future phases.
+- **Zero historical mutation:** `fixtures/golden/wp4b_local_compose_qualification_evidence.json` (`87242a6e…7cf1`) and `fixtures/golden/r5_phase2_live_stack_run_evidence.json` (`0eded4bd…fb7a`) remain preserved byte-identical so every digest pinned in `PPC-REVIEW-007` stays intact. The additive, digest-verified attestation `fixtures/golden/r4_r5_owner_closure_record.json` carries out the owner-approved promotion of `WP-4B` (`R4`) out of `DRAFT` to `QUALIFIED_PROVISIONAL` alongside formal `R5` gate closure.
+- **Retained post-Slice-1 conditions (`ADR-0068` Conditions 10–13 and `DEV-R5-05`):** Slice 1 remains capped at **`QUALIFIED_PROVISIONAL`** (never full `QUALIFIED`) while all four upstream adapters (`EPM`, `ICE`, `EDI`, `ECE`) remain `PROVISIONAL_COMMIT_PIN` ([ADR-0042](0042-provisional-adapters-for-upstream-repositories.md)). Conditions 10 (smoke-level EPM/ICE/ECE checks), 11 (value-based leak checks and non-reproducible hidden content before secret evaluations), 12 (per-cutoff Delta/EPM delivery before cutoff-scoped external handoff), and 13 (`WP-7` hold) remain active for future phases.
 
 ## Considered options
 
-- Editing `wp4b_local_compose_qualification_evidence.json` and `r5_phase2_live_stack_run_evidence.json` in place (rejected: mutating reviewed evidence files invalidates digests pinned in `PPC-REVIEW-007`; an additive cryptographic closure attestation preserves full audit lineage).
+- Editing `wp4b_local_compose_qualification_evidence.json` and `r5_phase2_live_stack_run_evidence.json` in place to carry out the promotion out of `DRAFT` (not chosen: mutating reviewed evidence files invalidates digests pinned in `PPC-REVIEW-007`; the additive cryptographic closure attestation carries out the promotion while preserving full audit lineage).
 - Running `DEV-R5-06` against live Compose stores before closing `R5` (not chosen: Hamid Adesokan explicitly accepted the five passing in-process cases paired with live Compose Scenario A & B execution).
 
 ## Consequences

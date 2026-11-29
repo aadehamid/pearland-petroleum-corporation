@@ -83,6 +83,15 @@ class TestOwnerR4R5Closure(unittest.TestCase):
         self.assertEqual(rec["owner_rulings"]["source_answers_sha256"], _file_sha256(OWNER_ANSWERS_PATH))
         self.assertEqual(rec["owner_rulings"]["ppc_review_007_sha256"], _file_sha256(PPC_REVIEW_007_PATH))
 
+        # Rebuilding at the committed git_commit MUST reproduce the committed record bit-for-bit,
+        # pinning owner tokens, decision timestamp, retained Conditions 10-13, and every status field.
+        rebuilt = build_owner_r4_r5_closure_record(
+            decision_timestamp_utc=rec["decision_timestamp_utc"],
+            ppc_git_state=(rec["git_commit"], rec["git_tracked_dirty"]),
+        )
+        committed_full = json.loads(raw_text)
+        self.assertEqual(rebuilt, committed_full)
+
     def test_owner_closure_gates_fail_closed_on_missing_approval_or_evidence_drift(self):
         wp4b, wp4b_sha = _verify_self_digest(WP4B_PATH)
         live_r5, live_r5_sha = _verify_self_digest(LIVE_R5_PATH)
@@ -170,6 +179,14 @@ class TestOwnerR4R5Closure(unittest.TestCase):
         self.assertIsNone(held_rec["gate_statuses"]["r4_wp4b"]["closed_by"])
         self.assertEqual(held_rec["gate_statuses"]["r5_slice1"]["qualification_verdict"], "DRAFT")
         self.assertIsNone(held_rec["gate_statuses"]["r5_slice1"]["closed_by"])
+
+        # Releasing WP-7 hold MUST keep the Slice 1 ADR-0069 closure record OPEN
+        unheld_wp7_rec = build_owner_r4_r5_closure_record(
+            wp7_hold="READY_FOR_WP7_DISCUSSION",
+            ppc_git_state=("0" * 40, False),
+        )
+        self.assertEqual(unheld_wp7_rec["status"], "OPEN")
+        self.assertFalse(unheld_wp7_rec["gate_statuses"]["wp7_and_ontology"]["held"])
 
 
 if __name__ == "__main__":
