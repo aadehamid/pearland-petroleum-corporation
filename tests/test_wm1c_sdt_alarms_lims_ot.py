@@ -191,6 +191,16 @@ class TestWM1cSdtAlarmsLimsAndOt(unittest.TestCase):
         mgr.acknowledge(aid, "OP-01", 120.0)
         self.assertEqual(mgr.get_state(aid), STATE_NORMAL)
 
+        # Reactivate -> Acknowledge -> Clear path (NORMAL -> UNACK_ACTIVE -> ACK_ACTIVE -> NORMAL)
+        mgr.process_sample(tag, 200.0, 387.0)
+        mgr.process_sample(tag, 215.0, 387.0)
+        self.assertEqual(mgr.get_state(aid), STATE_UNACK_ACTIVE)
+        mgr.acknowledge(aid, "OP-01", 220.0)
+        self.assertEqual(mgr.get_state(aid), STATE_ACK_ACTIVE)
+        mgr.process_sample(tag, 240.0, 382.0)
+        mgr.process_sample(tag, 255.0, 382.0)
+        self.assertEqual(mgr.get_state(aid), STATE_NORMAL)
+
         # Shelve while condition becomes active -> expires even on Bad quality sample AND emits ACTIVATED
         mgr.shelve(aid, "OP-01", 300.0, duration_seconds=600.0)
         self.assertEqual(mgr.get_state(aid), STATE_SHELVED)
@@ -289,17 +299,44 @@ class TestWM1cSdtAlarmsLimsAndOt(unittest.TestCase):
             standing_alarm_ids=kpis["standing_alarm_ids"],
             epoch_start_utc=epoch,
         )
+        reasons = {w["trigger_reason"] for w in wos}
+        self.assertIn("REPEAT_ALARM", reasons)
+        self.assertIn("STANDING_ALARM_OVER_24H", reasons)
+        for wo in wos:
+            created = datetime.fromisoformat(wo["created_at_utc"].replace("Z", "+00:00"))
+            trigger_dt = epoch + timedelta(seconds=float(wo["trigger_at_s"]))
+            self.assertGreater(created, trigger_dt)
         standing_wo = next(w for w in wos if w["trigger_reason"] == "STANDING_ALARM_OVER_24H")
         self.assertEqual(standing_wo["trigger_at_s"], 259220.0)
         self.assertTrue(standing_wo["created_at_utc"].startswith("2026-06-05"))
 
-        # Shift handovers crossing spring-forward DST (2026-03-08) and fall-back DST (2026-11-01)
+        # June shift handovers correlated to active alarms, LIMS approvals, and human-rounded setpoints
         lims_sim = AstmLimsSimulator(priors["lims_methods"], root_seed=2026112901)
         lims_recs = [
             rec
-            for h in range(0, 24, 4)
+            for h in range(0, 28, 4)
             for rec in lims_sim.draw_sample("ASTM_D2699", "TK-201", 91.5, epoch + timedelta(hours=h))
         ]
+        june_shifts = generate_shift_handover_logs(
+            start_utc=epoch,
+            num_shifts=4,
+            alarm_events=mgr.events,
+            lims_records=lims_recs,
+            root_seed=2026112901,
+            epoch_start_utc=epoch,
+        )
+        self.assertEqual(len(june_shifts), 4)
+        for sh in june_shifts:
+            dt_local = datetime.fromisoformat(sh["handover_local_time"]).astimezone(ZoneInfo("America/Chicago"))
+            self.assertIn(dt_local.hour, (6, 18))
+            self.assertEqual(dt_local.minute, 0)
+            for trim in sh["operator_setpoint_trims"]:
+                rem = abs((trim["setpoint_eu"] / trim["increment"]) - round(trim["setpoint_eu"] / trim["increment"]))
+                self.assertLess(rem, 1e-6)
+        self.assertGreater(sum(s["alarms_activated_in_shift"] for s in june_shifts), 0)
+        self.assertGreater(sum(s["approved_lims_count"] for s in june_shifts), 0)
+
+        # Shift handovers crossing spring-forward DST (2026-03-08) and fall-back DST (2026-11-01)
         for start_dt in (
             datetime(2026, 3, 7, 18, 0, tzinfo=timezone.utc),
             datetime(2026, 10, 31, 18, 0, tzinfo=timezone.utc),
@@ -337,17 +374,32 @@ class TestWM1cSdtAlarmsLimsAndOt(unittest.TestCase):
             "SAMPLE_CDU_T": "REFA.CDU.TI_1002.PV",
             "SAMPLE_FCC_T": "REFA.FCC.TI_4002.PV",
         }
+        expected_observed: set[tuple[str, float, str, float]] = set()
+        latest_by_tag: dict[str, tuple[float, str, float]] = {}
         t = 0.0
         for act, val, qual in actions:
             t += 10.0
             if act == "CONNECT":
-                pub.connect(now_s=t)
+                was_offline = not pub.online
+                out = pub.connect(now_s=t)
+                if was_offline:
+                    # Rebirth DBIRTH frames MUST match the latest real observation per tag
+                    for f in out:
+                        if f.message_type == "DBIRTH" and f.tag_id is not None:
+                            self.assertEqual((f.value, f.quality_code, f.effective_at_s), latest_by_tag[f.tag_id])
             elif act == "DISCONNECT":
                 pub.disconnect_outage(now_s=t, emit_ddeath=True)
             else:
-                pub.publish_sample(tag_map[act], val, qual, effective_at_s=t)
+                tid = tag_map[act]
+                expected_observed.add((tid, float(val), qual, t))
+                latest_by_tag[tid] = (float(val), qual, t)
+                emitted = pub.publish_sample(tid, val, qual, effective_at_s=t)
+                # Online Bad and Uncertain samples MUST always bypass deadband and emit immediately
+                if pub.online and qual != QUALITY_GOOD:
+                    self.assertEqual(len(emitted), 1)
+                    self.assertEqual(emitted[0].quality_code, qual)
 
-        audit = verify_sparkplug_trace(pub.frames, observed_samples=pub.observed_samples)
+        audit = verify_sparkplug_trace(pub.frames, observed_samples=expected_observed)
         self.assertTrue(audit["passed"], f"PO-15 Hypothesis violation: {audit}")
 
     def test_po15_sparkplug_same_device_tags_bdseq_wrap_mutants_and_asyncua_loopback(self):
@@ -401,9 +453,12 @@ class TestWM1cSdtAlarmsLimsAndOt(unittest.TestCase):
         mut_bd[ndeath_idx] = dataclasses.replace(mut_bd[ndeath_idx], bd_seq=99)
         self.assertFalse(verify_sparkplug_trace(mut_bd, observed_samples=pub.observed_samples)["passed"])
 
-        # Mutant 3: DDATA for tag without prior DBIRTH in session
-        mut_no_tag_birth = [f for i, f in enumerate(pub.frames) if not (i == 2 and f.tag_id == "REFA.CDU.TI_1002.PV")]
-        self.assertFalse(verify_sparkplug_trace(mut_no_tag_birth)["passed"])
+        # Mutant 3: DDATA for tag without prior DBIRTH in session (keeping seq continuous!)
+        mut_no_tag_birth = list(pub.frames)
+        mut_no_tag_birth[2] = dataclasses.replace(mut_no_tag_birth[2], message_type="DDATA")
+        res_no_tag_birth = verify_sparkplug_trace(mut_no_tag_birth)
+        self.assertFalse(res_no_tag_birth["passed"])
+        self.assertTrue(any("without prior DBIRTH in session" in v for v in res_no_tag_birth["violations"]))
 
         # Mutant 4: invalid quality code 0xDEADBEEF
         mut_qual = list(pub.frames)
@@ -445,6 +500,7 @@ class TestWM1cSdtAlarmsLimsAndOt(unittest.TestCase):
         self.assertEqual(loopback["reads"]["REFA.HCU.TI_4102.PV"]["status_name"], "BadWaitingForInitialData")
         self.assertGreaterEqual(len(loopback["alarm_events_received"]), 1)
         self.assertEqual(loopback["alarm_events_received"][0]["tag_id"], "REFA.FCC.TI_4002.PV")
+        self.assertEqual(loopback["alarm_events_received"][0]["event_type"], "ACTIVATED")
 
 
 if __name__ == "__main__":

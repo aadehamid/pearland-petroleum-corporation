@@ -452,11 +452,14 @@ class ISA182AlarmManager:
         pct_10min_bins_in_flood = 100.0 * flood_bins_total / max(1, total_console_bins)
         e3_flood_bins_passed = pct_10min_bins_in_flood < 1.0
 
-        # E3b: Standing alarms (> 24 h active at end_s)
+        # E3b: Standing alarms (> 24 h active and not suppressed at end_s)
         standing_alarm_ids = sorted(
             aid
             for aid, rt in self._rt.items()
-            if rt.condition_active and rt.activated_at_s is not None and (end_s - rt.activated_at_s) > 86400.0
+            if rt.state in (STATE_UNACK_ACTIVE, STATE_ACK_ACTIVE)
+            and rt.condition_active
+            and rt.activated_at_s is not None
+            and (end_s - rt.activated_at_s) > 86400.0
         )
 
         # E3c: Chattering alarms (>= 3 activations of same alarm_id in any 60 s window)
