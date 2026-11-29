@@ -247,3 +247,99 @@ export interface SavedInvestigation {
   created_at_utc: string;
   updated_at_utc: string;
 }
+
+export interface SdtTrendResponse {
+  provenance_class: string;
+  tag_id: string;
+  description: string;
+  unit: string;
+  eu_range: [number, number];
+  exception_dev_pct: number;
+  comp_dev_pct: number;
+  comp_dev_eu: number;
+  comp_max_seconds: number;
+  horizon_minutes: number;
+  available_tags: string[];
+  compression_stats: {
+    raw_count: number;
+    archived_count: number;
+    compression_ratio: number;
+  };
+  c4_verification: {
+    passed: boolean;
+    max_abs_error_eu: number;
+    comp_dev_eu: number;
+    max_archive_gap_seconds: number;
+    comp_max_seconds: number;
+    raw_count: number;
+    archived_count: number;
+    compression_ratio: number;
+  };
+  raw_points: Array<{ t_min: number; value: number; quality: string }>;
+  archived_points: Array<{ t_min: number; value: number; quality: string }>;
+  reconstructed_points: Array<{ t_min: number; value: number }>;
+}
+
+export interface ActiveAlarmItem {
+  alarm_id: string;
+  tag_id: string;
+  equipment_id: string;
+  console_id: string;
+  priority: "LOW" | "MEDIUM" | "HIGH";
+  direction: string;
+  setpoint: number;
+  state: string;
+  last_value: number | null;
+}
+
+export interface ShelvedAlarmItem {
+  alarm_id: string;
+  tag_id: string;
+  priority: "LOW" | "MEDIUM" | "HIGH";
+  direction: string;
+  operator_id: string;
+  duration_seconds: number;
+  reason: string;
+  state: string;
+}
+
+export interface AlarmsResponse {
+  provenance_class: string;
+  active_count: number;
+  active_alarms: ActiveAlarmItem[];
+  shelved_count: number;
+  shelved_alarms: ShelvedAlarmItem[];
+  recent_events: Array<Record<string, unknown>>;
+  e4_priority_mix: {
+    total_alarms: number;
+    counts: { LOW: number; MEDIUM: number; HIGH: number };
+    percentages: { LOW: number; MEDIUM: number; HIGH: number };
+    passed: boolean;
+  };
+}
+
+export interface SisStatusResponse {
+  provenance_class: string;
+  isolation_policy: string;
+  degraded_voting_policy: string;
+  sif_count: number;
+  functions: Array<{
+    sif_id: string;
+    unit_id: string;
+    voting: string;
+    direction: string;
+    trip_setpoint: number;
+    unit: string;
+    final_element: string;
+    safe_state: string;
+    state: string;
+    final_element_command: string;
+    provenance_class: string;
+  }>;
+}
+
+export interface ValidationSummaryResponse {
+  provenance_class: string;
+  wm1_level_e: Record<string, unknown>;
+  wm2_dynamic_fcc: Record<string, unknown>;
+}

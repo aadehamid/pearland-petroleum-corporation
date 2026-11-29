@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchGraphPackage, loginAccessToken } from "../api";
+import {
+  fetchGraphPackage,
+  fetchSdtTrend,
+  fetchSisStatus,
+  fetchTelemetryAlarms,
+  fetchValidationSummary,
+  loginAccessToken,
+  shelveTelemetryAlarm,
+  unshelveTelemetryAlarm,
+} from "../api";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -48,5 +57,107 @@ describe("FastAPI full-stack client contract (ADR-0063)", () => {
     await expect(
       fetchGraphPackage("signed.token", "scn-a-baseline", "2026-06-15T10:30:00Z"),
     ).rejects.toThrow("Bad Gateway");
+  });
+
+  it("calls observable telemetry endpoints with Bearer auth and parses exact wire keys", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provenance_class: "SYNTHETIC",
+            tag_id: "REFA.FCC.TI_4002.PV",
+            description: "riser_outlet_temperature",
+            unit: "degC",
+            eu_range: [480, 560],
+            exception_dev_pct: 0.5,
+            comp_dev_pct: 1.0,
+            comp_dev_eu: 0.8,
+            comp_max_seconds: 28800,
+            horizon_minutes: 120,
+            available_tags: ["REFA.FCC.TI_4002.PV"],
+            compression_stats: { raw_count: 121, archived_count: 18, compression_ratio: 6.72 },
+            c4_verification: {
+              passed: true,
+              max_abs_error_eu: 0.41,
+              comp_dev_eu: 0.8,
+              max_archive_gap_seconds: 600,
+              comp_max_seconds: 28800,
+              raw_count: 121,
+              archived_count: 18,
+              compression_ratio: 6.72,
+            },
+            raw_points: [],
+            archived_points: [],
+            reconstructed_points: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provenance_class: "SYNTHETIC",
+            active_count: 1,
+            active_alarms: [],
+            shelved_count: 0,
+            shelved_alarms: [],
+            recent_events: [],
+            e4_priority_mix: {
+              total_alarms: 60,
+              counts: { LOW: 48, MEDIUM: 9, HIGH: 3 },
+              percentages: { LOW: 80, MEDIUM: 15, HIGH: 5 },
+              passed: true,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ alarm_id: "ALM-1", shelved: true, state: "SHELVED" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ alarm_id: "ALM-1", unshelved: true, state: "UNACK_ACTIVE" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provenance_class: "SCENARIO_ASSUMPTION",
+            isolation_policy: "READ_ONLY_BPCS_ISOLATED_IEC_61511",
+            degraded_voting_policy: "DEGRADE_TO_1OO2_ON_SINGLE_BAD_TRIP_ON_TWO_BAD",
+            sif_count: 4,
+            functions: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provenance_class: "DERIVED",
+            wm1_level_e: { available: true, all_gates_passed: true },
+            wm2_dynamic_fcc: { available: true, wm2_gate_status: "HELD (ADR-0073)" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const sdt = await fetchSdtTrend("tok", "REFA.FCC.TI_4002.PV", 120);
+    expect(sdt.c4_verification.max_abs_error_eu).toBe(0.41);
+    const alm = await fetchTelemetryAlarms("tok");
+    expect(alm.e4_priority_mix.percentages.LOW).toBe(80);
+    await shelveTelemetryAlarm("tok", "ALM-1", 1800, "check");
+    await unshelveTelemetryAlarm("tok", "ALM-1");
+    const sis = await fetchSisStatus("tok");
+    expect(sis.sif_count).toBe(4);
+    const val = await fetchValidationSummary("tok");
+    expect(val.wm1_level_e.all_gates_passed).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 });

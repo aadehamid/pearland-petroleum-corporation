@@ -1,10 +1,14 @@
 import type {
+  AlarmsResponse,
   FeedProbeResult,
   FixtureAccount,
   GraphPackage,
   PolicyState,
   SavedInvestigation,
+  SdtTrendResponse,
+  SisStatusResponse,
   UserSession,
+  ValidationSummaryResponse,
   WorkspaceOverview,
 } from "../types/api";
 
@@ -233,4 +237,65 @@ export function transitionInvestigation(
     },
     token,
   );
+}
+
+export function fetchSdtTrend(
+  token: string,
+  tagId?: string,
+  horizonMinutes = 120,
+): Promise<SdtTrendResponse> {
+  const params = new URLSearchParams({ horizon_minutes: String(horizonMinutes) });
+  if (tagId) params.set("tag_id", tagId);
+  return requestJson<SdtTrendResponse>(`/api/v1/telemetry/sdt-trend?${params.toString()}`, {}, token);
+}
+
+export function fetchTelemetryAlarms(token: string): Promise<AlarmsResponse> {
+  return requestJson<AlarmsResponse>("/api/v1/telemetry/alarms", {}, token);
+}
+
+export function acknowledgeTelemetryAlarm(
+  token: string,
+  alarmId: string,
+): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    `/api/v1/telemetry/alarms/${encodeURIComponent(alarmId)}/ack`,
+    { method: "POST" },
+    token,
+  );
+}
+
+export function shelveTelemetryAlarm(
+  token: string,
+  alarmId: string,
+  durationSeconds = 1800,
+  reason = "OPERATOR_SHELVE",
+): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    `/api/v1/telemetry/alarms/${encodeURIComponent(alarmId)}/shelve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ duration_seconds: durationSeconds, reason }),
+    },
+    token,
+  );
+}
+
+export function unshelveTelemetryAlarm(
+  token: string,
+  alarmId: string,
+): Promise<Record<string, unknown>> {
+  return requestJson<Record<string, unknown>>(
+    `/api/v1/telemetry/alarms/${encodeURIComponent(alarmId)}/unshelve`,
+    { method: "POST" },
+    token,
+  );
+}
+
+export function fetchSisStatus(token: string): Promise<SisStatusResponse> {
+  return requestJson<SisStatusResponse>("/api/v1/telemetry/sis-status", {}, token);
+}
+
+export function fetchValidationSummary(token: string): Promise<ValidationSummaryResponse> {
+  return requestJson<ValidationSummaryResponse>("/api/v1/telemetry/validation-summary", {}, token);
 }
