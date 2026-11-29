@@ -1285,7 +1285,7 @@ def run_dev_r5_06_live_compose_suite(evidence_path: Path = DEFAULT_EVIDENCE_PATH
         "schema_version": "1.0.0",
         "evidence_id": f"DEV-R5-06-LIVE-COMPOSE-{now_utc.strftime('%Y%m%d')}",
         "created_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "provenance_class": "OBSERVED",
+        "provenance_class": "DERIVED",
         "runner_path": "evaluations/dev_r5_06_live_compose_runner.py",
         "runner_sha256": runner_sha256,
         "git_base_commit": git_base_commit,

@@ -50,7 +50,7 @@ class TestDevR506LiveComposeEvidence(unittest.TestCase):
         self.assertEqual(ev["runner_sha256"], hashlib.sha256(blob.stdout).hexdigest())
 
         self.assertTrue(ev["all_5_cases_passed"])
-        self.assertEqual(ev["provenance_class"], "OBSERVED")
+        self.assertEqual(ev["provenance_class"], "DERIVED")
         self.assertEqual(ev["compose_file"], "infra/docker-compose.yml")
 
         # All 7 containers measured within 8,192 MiB RAM budget
