@@ -3,7 +3,7 @@
 | Document control | Value |
 |---|---|
 | Artifact ID | `PPC-REVIEW-004` |
-| Version / date | `1.7.0` / `2026-11-29` (`PO-18` `dReal v4.21.06.1` container verification completed at `delta = 1e-3` per `ADR-0074` `D-03`, status stays `planned` pending owner confirmation on standalone Rachford-Rice flash scope; `WM-2` gate `PROMOTED` and `WM-3` unlocked via `ADR-0075`) |
+| Version / date | `1.8.0` / `2026-11-29` (`E7` blind panel `PPC-E7-PANEL-WM2-20261129` published to R2 and pre-registered in §5 per `ADR-0074` `D-04`; `PO-18` `dReal v4.21.06.1` verified at `delta = 1e-3`, stays `planned` pending standalone flash confirmation; `WM-2` `PROMOTED` and `WM-3` unlocked via `ADR-0075`) |
 | Governing ADRs | [ADR-0043](../../adr/0043-refinery-v1-unit-physics-and-hybrid-clock.md), [ADR-0050](../../adr/0050-formal-verification-and-benchmark-stack.md), [ADR-0056](../../adr/0056-identity-steward-action-thresholds-and-refinery-a-parameters.md), [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), [ADR-0070](../../adr/0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md), [ADR-0071](../../adr/0071-world-model-hardening-po13-po20-levels-a-e-tolerances-and-v2-tag-boundary.md), [ADR-0072](../../adr/0072-wm1-gate-promotion-and-po13-po15-acceptance.md), [ADR-0073](../../adr/0073-wm2-gate-held-po16-po18-status-and-condition-2-3-reconfirmation.md), [ADR-0074](../../adr/0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md), [ADR-0075](../../adr/0075-wm2-gate-promotion-po16-acceptance-and-wm3-unlock.md) |
 | Linked specifications | [PPC-VERIFY-001](../07-scenarios-verification/PPC-VERIFY-001_Verification_and_Release_Qualification.md), [PPC-ENG-001](../02-industrial-engineering/PPC-ENG-001_Physical_and_Numerical_Engineering.md), [PPC-WORLD-002](../01-enterprise-world/PPC-WORLD-002_Simulation_Time_Replay_and_Branches.md), [PPC-REVIEW-002](PPC-REVIEW-002_Governing_Refinery_Equations_and_Balances.md) |
 | Scope | Specification only. Unexecuted obligations are explicitly labeled **planned**, never passed. |
@@ -168,3 +168,20 @@ Re-confirmed ahead of `WM-3` formal-verification preparation; `WM-3` model imple
    - **Trial sample size:** `N_episodes = 20` anonymized 6-day episodes (`10` real normal-operation benchmark episodes drawn from held-out segments outside the public repository, and `10` synthetic episodes generated after a 14-day burn-in using salted seeds committed only by SHA-256 hash in the register ahead of panel execution so Condition 2.8 pre-registration holds without disclosing seeds). Episodes are presented in randomized order with the real/synthetic base rate withheld from reviewers.
    - **Answer-key storage:** Ground-truth episode mapping and pre-registered seed salts are stored exclusively in the private `pearland-petroleum-hidden` R2 bucket (`ADR-0057`) under `evaluation/hidden/` and never committed alongside the public review pack.
    - **Acceptance statistic:** Pooled point estimate across all reviewer $\times$ episode judgments (`N_reviewers * N_episodes >= 60` total classifications) must satisfy synthetic detection accuracy `<= 60%` (owner number from `ADR-0070` Decision 4). Exact Clopper–Pearson 95% confidence intervals and per-reviewer accuracy are reported alongside the gated point estimate.
+   - **External dataset rule:** Reviewers must classify episodes from the supplied telemetry alone and must not match or correlate episodes against external public benchmark datasets (including `CEP-FCC-Benchmark`).
+4. **Published `E7` panel pre-registration (`PPC-E7-PANEL-WM2-20261129`, `ADR-0074` `D-04`):**
+   - Attestation record: `fixtures/golden/wm2_e7_r2_publication_evidence.json` (canonical digest `5752964d055309e10135acd7ada17969eff2286f47adff302d5cb61305752ec4`, seed scheme `HMAC-SHA256-256BIT-FULL-PER-EPISODE`, instructions SHA-256 `23757ece56822daff08a3e99a35cb3eb0092a4cf5599aa5ccf004d307075b6bb`).
+   - Observable pack: `pearland-petroleum-corp` / `exports/world_bundle/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_pack.json` (SHA-256 `e490897349f7d64a4e524c9af638cd200a5c0091930a62163a879609037378e6`, `487,338` bytes, `0` leak findings).
+   - Hidden answer key: `pearland-petroleum-hidden` / `evaluation/hidden/e7_blind_panel/PPC-E7-PANEL-WM2-20261129/e7_blind_eval_answer_key.json` (SHA-256 `63980484c0d69d6be9837fcb034d9ddd58e977e4fc8b66ea21b00cdf636bf26c`, `10,148` bytes).
+   - Salted hidden context commitment SHA-256: `aa1badf424ee9344e1d4f0152ad021cfb3c5f23b5b7d01e37e837b6bc586adf9`.
+   - Pre-registered synthetic episode seed-salt SHA-256 digests (`10` episodes):
+     - `008121b590968094286349db8331a460e456f7a1b8a796137996d2a3e3b22815`
+     - `b4e0acef97c5adaaa8fc1dcaff0b62e15e77299418efb5973240c1e2a39dcb87`
+     - `2ea205175d88919cb344e70998ee455c39c41579e8138229c6f5d37dc8c12c04`
+     - `8a23994c908d46f3012e948c1aace5275b67d8be8310e0070cbc88fbd9ebe985`
+     - `15759dfae57f076d75306343b25d9d23f41fe93da32d97f0ed68619ded618d65`
+     - `235c5a4b4f52f627555644a79829b159133226cb68ecf603233d0a09a657c1be`
+     - `99da808fca19e9857451d62637e9eda8d637dfa949113d8c5bab3dd7415a6566`
+     - `3e3e2c266ff629ed331e624b41b7402b1b5b4bced70ebc2716972c85817b964e`
+     - `b690c223ea3b385cc53d6f4321d51512bec184eb47d0e0aed25d5c03435bd593`
+     - `b4b48dc0ac992bc9562f5f11155e969fa1ccc0a6d6fc8758e1a1290e3bacd0b8`
