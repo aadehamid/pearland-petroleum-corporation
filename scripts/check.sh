@@ -136,6 +136,10 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo -
   python3 -m unittest tests/test_wp8b_phase2_certification.py
 
 echo
+echo "== Owner R4 (WP-4B) and R5 (Slice 1) QUALIFIED_PROVISIONAL closure attestation (ADR-0069) =="
+python3 -m unittest tests/test_r4_r5_owner_closure.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py
