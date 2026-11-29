@@ -1,0 +1,150 @@
+{
+  "all_isolation_checks_http_403": true,
+  "bundle_id": "PPC-BUNDLE-V1-SLICE1-PHASE2-20261129",
+  "bundle_manifest_sha256": "d3ee22ed336e61daf620e416dc50b19f7e973f9a326aaa4fe6942aa32c2cb0b3",
+  "cross_bucket_isolation_checks": [
+    {
+      "access_denied_verified": true,
+      "error_code": "AccessDenied",
+      "http_status": 403,
+      "operation": "GetObject",
+      "target_bucket": "pearland-petroleum-hidden",
+      "target_key": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/canonical_world_snapshot.json"
+    },
+    {
+      "access_denied_verified": true,
+      "error_code": "AccessDenied",
+      "http_status": 403,
+      "operation": "GetObject",
+      "target_bucket": "pearland-petroleum-hidden",
+      "target_key": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/evaluation_scoring_keys.json"
+    },
+    {
+      "access_denied_verified": true,
+      "error_code": "AccessDenied",
+      "http_status": 403,
+      "operation": "ListObjectsV2",
+      "target_bucket": "pearland-petroleum-hidden",
+      "target_key": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/"
+    }
+  ],
+  "evidence_sha256": "0c4be0c7a5b321d8f9b979086e6eb5b356732eeb97ac3b105fc5b93444a251ad",
+  "executed_at_utc": "2026-11-29T01:48:42Z",
+  "execution_mode": "LIVE_TWO_BUCKET_CLOUDFLARE_R2_UPLOAD_AND_403_ISOLATION",
+  "hidden_upload": {
+    "all_readbacks_verified": true,
+    "objects": [
+      {
+        "key": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/canonical_world_snapshot.json",
+        "readback_verified": true,
+        "sha256": "dab64f1e1000f5beb5ba2e648b0703ebf9bd5c159c7f4b89a384f6114a5975df",
+        "size_bytes": 60380
+      },
+      {
+        "key": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/evaluation_scoring_keys.json",
+        "readback_verified": true,
+        "sha256": "b9a4e547277a3920d99fa7b91ee93998f9b750888ea1d5f70107bdd8140f7a8c",
+        "size_bytes": 5994
+      }
+    ],
+    "r2_bucket": "pearland-petroleum-hidden",
+    "r2_prefix": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129",
+    "separate_credential_boundary": true,
+    "uploaded_object_count": 2
+  },
+  "observable_upload": {
+    "all_readbacks_verified": true,
+    "duckdb_readonly_delta_scan_row_count": 10,
+    "duckdb_readonly_recomputed_kpis_sha256": "bc002419b04c17974117ad350a0c3ded9c3a57b2fe224787fd43ec3f02234e09",
+    "exported_delta_table_uri": "s3://pearland-petroleum-corp/exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts",
+    "objects": [
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/cfg0_dexpi_topology.json",
+        "readback_verified": true,
+        "sha256": "4e2e1798c7f7e5f1a9a37b736a62dab6cf4d588c89d66da7ba9ab31059c1180b",
+        "size_bytes": 4146
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000000.json",
+        "readback_verified": true,
+        "sha256": "099b5f8a70f266b75823c744c06b445f0805eb16e4777b3fa180420edba650dd",
+        "size_bytes": 3732
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000001.json",
+        "readback_verified": true,
+        "sha256": "8c51463382bba4efc3d100415e599ab4e90108b5575862a30ff5d0b165117c37",
+        "size_bytes": 2313
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000002.json",
+        "readback_verified": true,
+        "sha256": "51398594aedbe9d0928e992eb23a2af2d72bd271209fbfaee2bb33f7ab1192c9",
+        "size_bytes": 2313
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000003.json",
+        "readback_verified": true,
+        "sha256": "223216d48709195c628bb22e6cbede4cc9d4dfcc7849ee8b277a6fe1e0851db8",
+        "size_bytes": 2313
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/part-00000-371e4dcd-4bf4-476f-b509-701b21ee8148-c000.snappy.parquet",
+        "readback_verified": true,
+        "sha256": "43252bb0274a5dfb4f0c2242fca2f7dcde4c3aa89d8e75f2e4b82aea40b1a409",
+        "size_bytes": 6084
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ece_scenario_a_dossier.json",
+        "readback_verified": true,
+        "sha256": "16d882f9782285d09cea1a6d07cc83fd8bff02c1df9b46e88bca96f57e16bd5b",
+        "size_bytes": 1905
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ece_scenario_b_dossier_1000_s2_d1.json",
+        "readback_verified": true,
+        "sha256": "bac62d3442a47aa9d62272f794ece67d8c90d8c34defca5e1d9c61dcaaa1374b",
+        "size_bytes": 2453
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ece_scenario_b_dossier_1315_restated.json",
+        "readback_verified": true,
+        "sha256": "966cacb0204e7c86f7e3b9cafd9bc2135bcde0b9de14e8ef0c1f455bd71cb4bb",
+        "size_bytes": 1893
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/epm_kpi_bindings.yaml",
+        "readback_verified": true,
+        "sha256": "5df1f2bcdac0a68b39a1e3704c64ce2bf92cc1914ffa8842555de592a759bbad",
+        "size_bytes": 3884
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/epm_slice1_kpi_fixtures.json",
+        "readback_verified": true,
+        "sha256": "8d722513a8e8a0c95990219e85844bcc621088b8bd00e152d87ad837e391fa2a",
+        "size_bytes": 3220
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ice_ot_l0_events.json",
+        "readback_verified": true,
+        "sha256": "70019088649b1ccd92203439c8d55d35d95e7664a5e9676e1b645f2bbbc89f3e",
+        "size_bytes": 759
+      },
+      {
+        "key": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/refinery_a_ot_tags.yaml",
+        "readback_verified": true,
+        "sha256": "80579952798a6103d3d74afcd873a24d1fb0e66aae91875a05bd68179c567cb4",
+        "size_bytes": 5044
+      }
+    ],
+    "r2_bucket": "pearland-petroleum-corp",
+    "r2_prefix": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129",
+    "uploaded_object_count": 13
+  },
+  "ppc_git_commit": "92c99edc9c380a219ac22afcb4dde0df4b941ef5",
+  "ppc_git_tracked_dirty": false,
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "status": "PASSED",
+  "work_package": "WP-8B"
+}

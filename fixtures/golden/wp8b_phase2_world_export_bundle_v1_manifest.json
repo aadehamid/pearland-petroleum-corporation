@@ -1,0 +1,160 @@
+{
+  "branch_id": "scn-a-baseline",
+  "bundle_id": "PPC-BUNDLE-V1-SLICE1-PHASE2-20261129",
+  "bundle_version": "1.0.0",
+  "created_at": "2026-11-29T01:45:00Z",
+  "hidden_truth": {
+    "canonical_world_snapshots": [
+      {
+        "name": "slice1_canonical_world_snapshot",
+        "path": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/canonical_world_snapshot.json",
+        "sha256": "dab64f1e1000f5beb5ba2e648b0703ebf9bd5c159c7f4b89a384f6114a5975df",
+        "size_bytes": 60380
+      }
+    ],
+    "evaluation_scoring_keys": [
+      {
+        "name": "slice1_evaluation_scoring_keys",
+        "path": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/evaluation_scoring_keys.json",
+        "sha256": "b9a4e547277a3920d99fa7b91ee93998f9b750888ea1d5f70107bdd8140f7a8c",
+        "size_bytes": 5994
+      }
+    ],
+    "r2_bucket": "pearland-petroleum-hidden",
+    "r2_prefix": "evaluation/hidden/world_bundle/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/",
+    "separate_credential_boundary": true
+  },
+  "leak_audit": {
+    "audit_sha256": "b627646dbdf9283f5516c826879f8ac436a7b2e7a339993e47d30d7affe27450",
+    "checked_at": "2026-11-29T01:45:00Z",
+    "hidden_fields_found_in_observable": 0,
+    "status": "PASSED"
+  },
+  "observable": {
+    "delta_tables": [
+      {
+        "name": "delta_slice1_gold_kpi_facts/_delta_log/00000000000000000000.json",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000000.json",
+        "sha256": "099b5f8a70f266b75823c744c06b445f0805eb16e4777b3fa180420edba650dd",
+        "size_bytes": 3732
+      },
+      {
+        "name": "delta_slice1_gold_kpi_facts/_delta_log/00000000000000000001.json",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000001.json",
+        "sha256": "8c51463382bba4efc3d100415e599ab4e90108b5575862a30ff5d0b165117c37",
+        "size_bytes": 2313
+      },
+      {
+        "name": "delta_slice1_gold_kpi_facts/_delta_log/00000000000000000002.json",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000002.json",
+        "sha256": "51398594aedbe9d0928e992eb23a2af2d72bd271209fbfaee2bb33f7ab1192c9",
+        "size_bytes": 2313
+      },
+      {
+        "name": "delta_slice1_gold_kpi_facts/_delta_log/00000000000000000003.json",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/_delta_log/00000000000000000003.json",
+        "sha256": "223216d48709195c628bb22e6cbede4cc9d4dfcc7849ee8b277a6fe1e0851db8",
+        "size_bytes": 2313
+      },
+      {
+        "name": "delta_slice1_gold_kpi_facts/part-00000-371e4dcd-4bf4-476f-b509-701b21ee8148-c000.snappy.parquet",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/delta/slice1_gold_kpi_facts/part-00000-371e4dcd-4bf4-476f-b509-701b21ee8148-c000.snappy.parquet",
+        "sha256": "43252bb0274a5dfb4f0c2242fca2f7dcde4c3aa89d8e75f2e4b82aea40b1a409",
+        "size_bytes": 6084
+      }
+    ],
+    "ece_evidence_dossiers": [
+      {
+        "name": "ece_scenario_a_dossier",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ece_scenario_a_dossier.json",
+        "sha256": "16d882f9782285d09cea1a6d07cc83fd8bff02c1df9b46e88bca96f57e16bd5b",
+        "size_bytes": 1905
+      },
+      {
+        "name": "ece_scenario_b_dossier_1000_s2_d1",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ece_scenario_b_dossier_1000_s2_d1.json",
+        "sha256": "bac62d3442a47aa9d62272f794ece67d8c90d8c34defca5e1d9c61dcaaa1374b",
+        "size_bytes": 2453
+      },
+      {
+        "name": "ece_scenario_b_dossier_1315_restated",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ece_scenario_b_dossier_1315_restated.json",
+        "sha256": "966cacb0204e7c86f7e3b9cafd9bc2135bcde0b9de14e8ef0c1f455bd71cb4bb",
+        "size_bytes": 1893
+      }
+    ],
+    "edi_topology": [
+      {
+        "name": "cfg0_dexpi_topology",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/cfg0_dexpi_topology.json",
+        "sha256": "4e2e1798c7f7e5f1a9a37b736a62dab6cf4d588c89d66da7ba9ab31059c1180b",
+        "size_bytes": 4146
+      }
+    ],
+    "epm_kpi_fixtures": [
+      {
+        "name": "epm_kpi_bindings",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/epm_kpi_bindings.yaml",
+        "sha256": "5df1f2bcdac0a68b39a1e3704c64ce2bf92cc1914ffa8842555de592a759bbad",
+        "size_bytes": 3884
+      },
+      {
+        "name": "epm_slice1_kpi_fixtures",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/epm_slice1_kpi_fixtures.json",
+        "sha256": "8d722513a8e8a0c95990219e85844bcc621088b8bd00e152d87ad837e391fa2a",
+        "size_bytes": 3220
+      }
+    ],
+    "ice_ot_l0": [
+      {
+        "name": "refinery_a_ot_tags",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/refinery_a_ot_tags.yaml",
+        "sha256": "80579952798a6103d3d74afcd873a24d1fb0e66aae91875a05bd68179c567cb4",
+        "size_bytes": 5044
+      },
+      {
+        "name": "ice_ot_l0_events",
+        "path": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/ice_ot_l0_events.json",
+        "sha256": "70019088649b1ccd92203439c8d55d35d95e7664a5e9676e1b645f2bbbc89f3e",
+        "size_bytes": 759
+      }
+    ],
+    "r2_bucket": "pearland-petroleum-corp",
+    "r2_prefix": "exports/world_bundle/observable/PPC-BUNDLE-V1-SLICE1-PHASE2-20261129/"
+  },
+  "provenance_class": "SYNTHETIC",
+  "qualification_verdict": "QUALIFIED_PROVISIONAL",
+  "schema_version": "1.0.0",
+  "seed_policy": {
+    "prng_algorithm": "numpy.random.PCG64",
+    "prng_version": "numpy==2.5.5",
+    "root_seed": 42
+  },
+  "upstream_adapter_pins": [
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+      "upstream_repo": "aadehamid/enterprise-performance-model"
+    },
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+      "upstream_repo": "aadehamid/industrial-context-engineering"
+    },
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+      "upstream_repo": "aadehamid/engineering-drawing-intelligence"
+    },
+    {
+      "adapter_version": "0.1.0",
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+      "upstream_repo": "aadehamid/enterprise-context-engineering"
+    }
+  ],
+  "world_version": "world-v1.0.0"
+}
