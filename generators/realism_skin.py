@@ -168,6 +168,9 @@ class TagSensorModel:
         val = sampled + bias_eu + self._drift_offset + noise_eu
         quality = QUALITY_GOOD
         fault = "NONE"
+        if val < p.eu_min or val > p.eu_max:
+            val = float(max(p.eu_min, min(p.eu_max, val)))
+            quality = QUALITY_UNCERTAIN
 
         # 5. Rare Poisson transmitter failure modes on dedicated fault RNG stream
         dt_years = float(p.sample_seconds) / (365.0 * 86400.0)
@@ -242,17 +245,6 @@ class ChoudhuryValveStiction:
 
         du = u - self._u_prev
         d_now = 1 if du > 1e-12 else (-1 if du < -1e-12 else 0)
-
-        # Boundary saturation immediately moves stem to stop
-        if u <= 0.0 or u >= 100.0:
-            self.x = u
-            self._u_prev = u
-            self._u_stuck = u
-            if d_now != 0:
-                self._last_move_dir = d_now
-            self._stuck = True
-            self._stopped_mid_stroke = False
-            return self.x
 
         # Pause (du == 0) or reversal re-sticks the valve at the previous command
         if not self._stuck:
@@ -470,7 +462,11 @@ def evaluate_harris_and_oscillation(
     dead_time_samples: int,
     ar_order: int = 12,
 ) -> dict[str, Any]:
-    """Compute Desborough-Harris index eta and Thornhill (2003) ACF regularity r (ADR-0071 Condition 2.7)."""
+    """Compute Desborough-Harris index eta and Thornhill (2003) ACF regularity r (ADR-0071 Condition 2.7).
+
+    Convention: prediction horizon is `d = max(1, dead_time_samples)` (transport dead-time samples,
+    excluding the one-sample zero-order-hold update lag of the discrete loop).
+    """
     e = np.asarray(error_series, dtype=float)
     e = e - float(np.mean(e))
     var_e = float(np.var(e))
@@ -575,7 +571,7 @@ def simulate_plant_raw_mass_imbalance_e1(
                 sample_seconds=86400,
                 white_noise_pct_span=flow_noise_pct / math.sqrt(1440.0),
                 static_bias_pct_span=feed_bias,
-                drift_pct_span_per_day=drift_pct_day * 0.25,
+                drift_pct_span_per_day=drift_pct_day,
                 recal_interval_days=recal_days,
             ),
             root_seed=int(seed),
@@ -588,7 +584,7 @@ def simulate_plant_raw_mass_imbalance_e1(
                 sample_seconds=86400,
                 white_noise_pct_span=flow_noise_pct / math.sqrt(1440.0),
                 static_bias_pct_span=prod_bias,
-                drift_pct_span_per_day=drift_pct_day * 0.25,
+                drift_pct_span_per_day=drift_pct_day,
                 recal_interval_days=recal_days,
             ),
             root_seed=int(seed),

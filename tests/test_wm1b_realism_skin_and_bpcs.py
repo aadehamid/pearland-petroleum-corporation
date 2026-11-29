@@ -83,6 +83,25 @@ def _canonical_kpi_digest(snap: dict) -> str:
     return hashlib.sha256(json.dumps(snap, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def _snapshot_from_kernel(db: dict, kernel: RefineryWorldKernel) -> dict:
+    """Derive a coupled plant KPI snapshot strictly from the live canonical WorldState."""
+    slate = db["crude_slate"]
+    nom_bbl = float(slate["nominal_charge_bbl_per_day"])
+    min_bbl = float(slate["min_charge_bbl_per_day"])
+    max_bbl = float(slate["max_charge_bbl_per_day"])
+    blend = dict(slate["design_blend_vol_frac"])
+    tk301_vol = float(kernel.state.tanks["TK-301"].volume_bbl)
+    # Scale plant charge linearly by TK-301 live volume ratio around 120 kbbl reference
+    live_bbl = max(min_bbl, min(max_bbl, nom_bbl * (tk301_vol / 120000.0)))
+    crude_feeds = {aid: live_bbl * float(frac) for aid, frac in blend.items()}
+    return evaluate_refinery_plant_snapshot(
+        db,
+        crude_feeds_bbl_per_day=crude_feeds,
+        hcu_compressor_circ_fraction=float(kernel.state.hcu_compressor_circ_fraction),
+        smr_h2_t_per_day=float(kernel.state.smr_h2_t_per_day),
+    )
+
+
 class _MutantSkinWrapper:
     """PO-13 mutant: intentionally mutates canonical kernel state when reading."""
 
@@ -90,7 +109,7 @@ class _MutantSkinWrapper:
         self.inner = inner
 
     def step(self, kernel: RefineryWorldKernel, tank_id: str):
-        kernel.state.tanks[tank_id].mass_kg += 1e-3  # forbidden canonical mutation
+        kernel.state.tanks[tank_id].mass_kg += 50.0  # forbidden canonical mutation
         return self.inner.step(kernel.state.tanks[tank_id].volume_bbl)
 
 
@@ -150,21 +169,23 @@ class TestWM1bRealismSkinAndBPCS(unittest.TestCase):
             # Mutant skin writes canonical state
             mutant_skin.step(k_mut, "TK-301")
 
-        # Verify A2 bit-identical state, event log, checkpoint, and KPI snapshot digests
-        snap_off = evaluate_refinery_plant_snapshot(db)
-        snap_on = evaluate_refinery_plant_snapshot(db)
+        # Verify A2 bit-identical state, event log, checkpoint, and live-state KPI snapshot digests
+        snap_off = _snapshot_from_kernel(db, k_off)
+        snap_on = _snapshot_from_kernel(db, k_on)
+        snap_mut = _snapshot_from_kernel(db, k_mut)
         self.assertEqual(k_off.state.digest(), k_on.state.digest())
         self.assertEqual(k_off.state.applied_events, k_on.state.applied_events)
         self.assertEqual(k_off.checkpoint()["checkpoint_digest"], k_on.checkpoint()["checkpoint_digest"])
         self.assertEqual(_canonical_kpi_digest(snap_off), _canonical_kpi_digest(snap_on))
 
-        # Verify A1 kernel mass & sulfur residual <= 1e-9 with skin active
+        # Verify A1 kernel mass & sulfur residual <= 1e-9 on the live-state snapshot with skin active
         self.assertLessEqual(snap_on["plant_balance"]["mass_relative_residual"], 1e-9)
         self.assertLessEqual(snap_on["plant_balance"]["sulfur_relative_residual"], 1e-9)
 
-        # Mutant skin MUST break state and checkpoint digest parity
+        # Mutant skin MUST break state, checkpoint, AND live-state KPI digest parity
         self.assertNotEqual(k_off.state.digest(), k_mut.state.digest())
         self.assertNotEqual(k_off.checkpoint()["checkpoint_digest"], k_mut.checkpoint()["checkpoint_digest"])
+        self.assertNotEqual(_canonical_kpi_digest(snap_off), _canonical_kpi_digest(snap_mut))
 
     @settings(derandomize=True, max_examples=200, deadline=None)
     @given(
@@ -209,15 +230,80 @@ class TestWM1bRealismSkinAndBPCS(unittest.TestCase):
             root_seed=7,
         )
         spks = [m_spk.step(98.0) for _ in range(30)]
+        clamped_spikes = 0
         for s in spks:
             self.assertGreaterEqual(s.measured_value, 0.0)
             self.assertLessEqual(s.measured_value, 100.0)
             if s.fault_mode == "SPIKE" and s.measured_value == 100.0:
+                clamped_spikes += 1
                 self.assertEqual(s.quality_code, QUALITY_UNCERTAIN)
+        self.assertGreaterEqual(clamped_spikes, 1, "Expected at least one clipped spike to exercise clamping path")
+
+        # Ordinary samples that exceed EU bounds due to bias+noise also clamp and carry QUALITY_UNCERTAIN
+        m_sat = TagSensorModel(
+            TagSensorPriors(
+                tag_id="REFA.TEST.SAT.PV",
+                eu_min=0.0,
+                eu_max=100.0,
+                white_noise_pct_span=1.0,
+                static_bias_pct_span=0.5,
+            ),
+            root_seed=11,
+        )
+        sat_samples = [m_sat.step(99.8) for _ in range(200)]
+        clipped_ordinary = 0
+        for s in sat_samples:
+            self.assertGreaterEqual(s.measured_value, 0.0)
+            self.assertLessEqual(s.measured_value, 100.0)
+            if s.measured_value == 100.0:
+                clipped_ordinary += 1
+                self.assertEqual(s.quality_code, QUALITY_UNCERTAIN)
+        self.assertGreaterEqual(clipped_ordinary, 10)
 
         # Non-multiple dead time raises ValueError instead of silently truncating
         with self.assertRaises(ValueError):
             TagSensorPriors(tag_id="REFA.TEST.BADDT.PV", eu_min=0.0, eu_max=100.0, sample_seconds=60, analyzer_dead_time_seconds=30)
+
+    @settings(derandomize=True, max_examples=200, deadline=None)
+    @given(
+        truth=st.floats(min_value=0.0, max_value=100.0, allow_nan=False, allow_infinity=False),
+        seed=st.integers(min_value=1, max_value=100000),
+        noise_pct=st.floats(min_value=0.0, max_value=2.0, allow_nan=False, allow_infinity=False),
+        bias_pct=st.floats(min_value=-2.0, max_value=2.0, allow_nan=False, allow_infinity=False),
+    )
+    def test_po13_hypothesis_bounds_and_fault_quality_invariants(
+        self, truth: float, seed: int, noise_pct: float, bias_pct: float
+    ):
+        model = TagSensorModel(
+            TagSensorPriors(
+                tag_id="REFA.TEST.HYP.PV",
+                eu_min=0.0,
+                eu_max=100.0,
+                white_noise_pct_span=noise_pct,
+                static_bias_pct_span=bias_pct,
+                bad_fault_rate_per_year=200000.0,
+                frozen_fault_rate_per_year=200000.0,
+                spike_fault_rate_per_year=200000.0,
+            ),
+            root_seed=seed,
+        )
+        prev_frozen: float | None = None
+        for step_idx in range(6):
+            s = model.step(truth + 0.1 * step_idx if truth <= 99.0 else truth - 0.1 * step_idx)
+            self.assertGreaterEqual(s.measured_value, 0.0)
+            self.assertLessEqual(s.measured_value, 100.0)
+            if s.fault_mode == "BAD_SIGNAL":
+                self.assertEqual(s.quality_code, QUALITY_BAD)
+                prev_frozen = None
+            elif s.fault_mode == "FROZEN":
+                self.assertEqual(s.quality_code, QUALITY_UNCERTAIN)
+                if prev_frozen is not None:
+                    self.assertEqual(s.measured_value, prev_frozen)
+                prev_frozen = s.measured_value
+            else:
+                prev_frozen = None
+                if s.measured_value in (0.0, 100.0) and s.fault_mode == "SPIKE":
+                    self.assertEqual(s.quality_code, QUALITY_UNCERTAIN)
 
     def test_c1_thermowell_lag_and_analyzer_dead_time_exact(self):
         tau = 120.0
@@ -399,17 +485,30 @@ class TestWM1bRealismSkinAndBPCS(unittest.TestCase):
         self.assertGreaterEqual(res["median_poor_or_oscillating_pct"], 20.0)
         self.assertLessEqual(res["median_poor_or_oscillating_pct"], 40.0)
 
-        # Prove stiction materially increases oscillation/Harris severity on sticky loops
+        # Prove stiction materially increases oscillation/Harris severity on sticky loops across all 5 seeds
         res_no_stiction = simulate_plant_control_loops_e5(
             priors["control_loops"],
-            seeds=[priors["validation_seeds"][0]],
+            seeds=priors["validation_seeds"],
             n_samples=1440,
             enable_stiction=False,
         )
-        by_id_on = {r["loop_id"]: r for r in res["per_seed"][0]["loops"]}
-        by_id_off = {r["loop_id"]: r for r in res_no_stiction["per_seed"][0]["loops"]}
-        for lid in ("LOOP-FCC-O2", "LOOP-CDU-FLASH", "LOOP-FCC-WGC-P"):
-            self.assertGreater(by_id_on[lid]["harris_eta"], by_id_off[lid]["harris_eta"] + 0.15)
+        for idx in range(len(priors["validation_seeds"])):
+            by_id_on = {r["loop_id"]: r for r in res["per_seed"][idx]["loops"]}
+            by_id_off = {r["loop_id"]: r for r in res_no_stiction["per_seed"][idx]["loops"]}
+            for lid in ("LOOP-FCC-O2", "LOOP-CDU-FLASH", "LOOP-FCC-WGC-P"):
+                self.assertGreater(by_id_on[lid]["harris_eta"], by_id_off[lid]["harris_eta"] + 0.15)
+
+        # Verify automatic window extension activates when initial n_samples has < 10 zero-crossing intervals
+        short_res = simulate_plant_control_loops_e5(
+            priors["control_loops"],
+            seeds=[priors["validation_seeds"][0]],
+            n_samples=100,
+            enable_stiction=True,
+        )
+        short_loops = short_res["per_seed"][0]["loops"]
+        self.assertTrue(any(r["samples_evaluated"] > 100 for r in short_loops))
+        for r in short_loops:
+            self.assertGreaterEqual(r["zero_crossing_intervals"], 10)
 
 
 if __name__ == "__main__":
