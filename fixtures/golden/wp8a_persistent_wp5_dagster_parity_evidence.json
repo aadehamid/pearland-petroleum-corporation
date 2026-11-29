@@ -1,0 +1,188 @@
+{
+  "elapsed_seconds": 28.997,
+  "evidence_sha256": "671a5562c9d0a7a6f6d9999f3d8e4e29248dc6638ea4db98017f3438393aec6c",
+  "executed_at_utc": "2026-11-29T01:26:50Z",
+  "execution_mode": "LIVE_R2_DUCKDB_VS_DATABRICKS_FREE_EDITION",
+  "git_commit": "49a18ce571a779e488c9ca505531f3eb0c9ef701",
+  "git_tracked_dirty": false,
+  "input_provenance_class": "MIXED_DERIVED_AND_SYNTHETIC",
+  "input_provenance_classes": [
+    "DERIVED",
+    "SYNTHETIC"
+  ],
+  "input_source_scope": "PERSISTENT_VERSION_PINNED_WP5_DELTA_TABLE_ON_R2",
+  "launcher": {
+    "dagster_concurrency_enforced_in_this_run": false,
+    "dagster_concurrency_pool_key": "ppc/delta_table",
+    "dagster_concurrency_pool_limit": 1,
+    "dagster_coordinator_enforced": false,
+    "dagster_declared_run_tags": {
+      "ppc/delta_table": "slice1_gold_kpi_facts"
+    },
+    "dagster_execution_mode": "in_process_ephemeral_instance",
+    "dagster_job_name": "wp8a_databricks_kpi_parity_job",
+    "dagster_observed_run_tags": {
+      "ppc/delta_table": "slice1_gold_kpi_facts"
+    },
+    "dagster_run_id": "74bc8507-9c7c-4740-ab19-6ac45ca95d05",
+    "dagster_run_tags_verified": true,
+    "launched_by": "dagster"
+  },
+  "measure_classes_covered": [
+    "KPI",
+    "MARKET_INDICATOR",
+    "OPERATIONAL_METRIC"
+  ],
+  "null_row_verified": true,
+  "parity": {
+    "databricks_row_count": 10,
+    "drift_count": 0,
+    "drifts": [],
+    "duckdb_row_count": 10,
+    "provenance_class": "DERIVED",
+    "report_sha256": "cfef629abb353dc556cecc0fc7b3d5cdd749be5dc8adde6292a3bebf1458ab00",
+    "status": "PARITY_PASSED"
+  },
+  "provenance_class": "DERIVED",
+  "recomputed_kpis_sha256": "bc002419b04c17974117ad350a0c3ded9c3a57b2fe224787fd43ec3f02234e09",
+  "recomputed_rows": [
+    {
+      "branch_id": "scn-b-s2",
+      "effective_at_utc": "2026-06-15T09:25:00Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "S2-L0-PRE-RECEIPT",
+      "threshold_status": "UNRESOLVED",
+      "unit": "days",
+      "value": null
+    },
+    {
+      "branch_id": "scn-b-s2",
+      "effective_at_utc": "2026-06-15T09:40:00Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "S2-L1",
+      "threshold_status": "RED",
+      "unit": "days",
+      "value": 0.0
+    },
+    {
+      "branch_id": "scn-b-s2",
+      "effective_at_utc": "2026-06-15T13:05:00Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "S2-L2",
+      "threshold_status": "RED",
+      "unit": "days",
+      "value": 0.002778
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "HCU 4B Feed Throughput",
+      "measure_class": "OPERATIONAL_METRIC",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "AMBER",
+      "unit": "bbl/day",
+      "value": 30000.0
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Margin Capture %",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "AMBER",
+      "unit": "%",
+      "value": 95.0
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Refinery Utilization",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "GREEN",
+      "unit": "%",
+      "value": 96.666667
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "ULSD Crack Spread Reference",
+      "measure_class": "MARKET_INDICATOR",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "GREEN",
+      "unit": "USD/bbl",
+      "value": 24.75
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "ULSD Netback CPG",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "GREEN",
+      "unit": "cents/gal",
+      "value": 214.5
+    },
+    {
+      "branch_id": "scn-a-baseline",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Unplanned Capacity Loss",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "RED",
+      "unit": "bbl/day",
+      "value": 6000.0
+    },
+    {
+      "branch_id": "scn-a-h2cont",
+      "effective_at_utc": "2026-06-15T08:15:30Z",
+      "kpi_name": "Unplanned Capacity Loss",
+      "measure_class": "KPI",
+      "release_id": "SCN-A-REL-1",
+      "threshold_status": "RED",
+      "unit": "bbl/day",
+      "value": 10054.920163
+    }
+  ],
+  "runtime_versions": {
+    "dagster_version": "1.13.31",
+    "duckdb_version": "2.0.1"
+  },
+  "status": "PARITY_PASSED",
+  "sync_pipeline": {
+    "databricks_catalog": "workspace",
+    "databricks_cleanup_completed": true,
+    "databricks_cleanup_error_count": 0,
+    "databricks_inputs_table": "slice1_kpi_inputs_d0a440e008",
+    "databricks_loaded_row_count": 10,
+    "databricks_recomputed_table": "slice1_kpi_recomputed_d0a440e008",
+    "databricks_schema": "ppc_wp8a_parity",
+    "databricks_table_format": "delta",
+    "databricks_warehouse_id": "9aae1298333b43b0",
+    "exported_parquet_row_count": 10,
+    "fallback_row_cap": 1000,
+    "mechanism": "r2_delta_pinned_version_parquet -> databricks_files_api_uc_volume -> ctas_using_delta_read_files",
+    "primary_uc_volume_used": true,
+    "r2_cleanup_deleted_objects": 0,
+    "r2_delta_data_files_count": 1,
+    "r2_delta_uri": "s3://pearland-petroleum-corp/delta/kpi_store/slice1_gold_kpi_facts",
+    "r2_persistent_subpath": "delta/kpi_store/slice1_gold_kpi_facts",
+    "r2_pinned_delta_version": 3,
+    "r2_probe_prefix": null,
+    "r2_standard_bucket": "pearland-petroleum-corp",
+    "staged_parquet_bytes": 5648,
+    "staged_parquet_sha256": "1931e4e8c3ee9846ffd5e8e42f5f68815511bba19a7fdd3250de5c8c6bcf30d6"
+  },
+  "threshold_statuses_covered": [
+    "AMBER",
+    "GREEN",
+    "RED",
+    "UNRESOLVED"
+  ],
+  "work_package": "WP-8A",
+  "wp8a_exit_criterion_met": true,
+  "wp8a_exit_note": "WP-8A exit criterion met: Dagster-launched run synced the persistent version-pinned WP-5 Delta Gold/KPI table from Cloudflare R2 via primary Unity Catalog Volume Files API + read_files into Databricks Free Edition managed Delta and verified zero KPI recomputation drift against read-only DuckDB (ADR-0045, ADR-0065, ADR-0067 D3-A)."
+}
