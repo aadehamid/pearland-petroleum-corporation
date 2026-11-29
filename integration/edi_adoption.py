@@ -220,6 +220,31 @@ class EDIAdoptionRegistry:
         self.conn.close()
 
 
+def gate_operation_on_edi_adoption(
+    registry: EDIAdoptionRegistry,
+    *,
+    world_id: str,
+    branch_id: str,
+    required_configuration_id: str = "CFG-0",
+) -> dict[str, Any]:
+    """Fail-closed check ensuring EDI CFG-0 topology adoption exists before scenario planning/execution."""
+    active = registry.active_configuration(world_id, branch_id)
+    if active != required_configuration_id:
+        return {
+            "status": "DENIED_MISSING_EDI_ADOPTION",
+            "world_id": world_id,
+            "branch_id": branch_id,
+            "required_configuration_id": required_configuration_id,
+            "active_configuration_id": active,
+        }
+    return {
+        "status": "ALLOWED",
+        "world_id": world_id,
+        "branch_id": branch_id,
+        "active_configuration_id": active,
+    }
+
+
 def adopt_cfg0_topology(
     cfg0_path: str | Path,
     *,

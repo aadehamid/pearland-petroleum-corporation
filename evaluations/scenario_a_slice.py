@@ -43,6 +43,7 @@ from api.auth_and_context import AuthRBACStore
 from automation.offline_agent import RecordedResponseAgentAdapter
 from generators import equations as eq
 from generators.world_kernel import RefineryWorldKernel, WorldEvent, WorldState
+from integration.edi_adoption import EDIAdoptionRegistry, canonical_cfg0_digest, gate_operation_on_edi_adoption
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from intelligence.optimization.backcasting import run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
@@ -146,6 +147,28 @@ def run_scenario_a_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
     base_dir = Path(tmp_ctx.name) if tmp_ctx is not None else Path(work_dir)
     base_dir.mkdir(parents=True, exist_ok=True)
     try:
+        # 1b. WP-2 EDI CFG-0 adoption gate (fail-closed if unadopted on active branch)
+        cfg0_path = REPO_ROOT / "fixtures" / "golden" / "cfg0_dexpi_topology.json"
+        edi_reg = EDIAdoptionRegistry(base_dir / "edi_adoption.db")
+        try:
+            cfg0_digest = canonical_cfg0_digest(json.loads(cfg0_path.read_text(encoding="utf-8")))
+            edi_reg.adopt_cfg0_topology(
+                cfg0_path,
+                request_id="REQ-SCN-A-CFG0",
+                world_id="world-v1.0.0",
+                branch_id="scn-a-baseline",
+                authorized_actor="usr-shift-sup",
+                expected_cfg0_digest=cfg0_digest,
+                expected_prior_configuration=None,
+            )
+            edi_gate = gate_operation_on_edi_adoption(
+                edi_reg, world_id="world-v1.0.0", branch_id="scn-a-baseline"
+            )
+            if edi_gate["status"] != "ALLOWED":
+                raise RuntimeError(f"Scenario A blocked by EDI adoption gate: {edi_gate}")
+        finally:
+            edi_reg.close()
+
         # 2. WP-2: Sparkplug OT publisher (OT-DELAY-01) + atomic source outbox -> Silver inbox -> Delta
         ot_pub = SparkplugOTPublisher(ot_schedule, buffer_path=base_dir / "ot_buffer.json")
         birth_events = ot_pub.connect_and_birth("2026-06-15T08:00:00Z")
