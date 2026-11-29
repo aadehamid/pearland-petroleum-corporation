@@ -19,7 +19,7 @@ Before acting on the R2 rulings, the agent re-read live external state on `2026-
 - `cf r2 buckets list` returned two buckets: `pearland-petroleum-corp` and `pearland-petroleum-hidden`.
 - `docker info --format '{{.ServerVersion}}'` returned `29.8.2`.
 
-Note on `D-06` and [ADR-0069](0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md): `ADR-0069` previously closed `R4` and `R5` at `QUALIFIED_PROVISIONAL` using in-process `DEV-R5-06` evidence. Hamid Adesokan's `D-06` ruling below requires executing the five `DEV-R5-06` adverse and shift cases against the live 7-service Docker Compose stores and recording that live-store evidence additively without mutating historical Slice 1 evidence files. `WP-7` was not released by `D-06` and stays held.
+Note on `D-06` and [ADR-0069](0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md): `ADR-0069` previously closed `R4` and `R5` at `QUALIFIED_PROVISIONAL` using in-process `DEV-R5-06` evidence, and `fixtures/golden/r4_r5_owner_closure_record.json` pins `0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md` by SHA-256 (`6b3cfd488e60e003d10206594a576c7c234a994a2a9e6590b7ce0d0ef382f3e4`), so `0069-*.md` itself stays byte-identical while `docs/adr/README.md` records `Decided (amended by ADR-0074)`. Hamid Adesokan's `D-06` ruling below requires executing the five `DEV-R5-06` adverse and shift cases against the live 7-service Docker Compose stores and recording that live-store evidence additively without mutating historical Slice 1 evidence files. `WP-7` was not released by `D-06` and stays held.
 
 ## Decision
 

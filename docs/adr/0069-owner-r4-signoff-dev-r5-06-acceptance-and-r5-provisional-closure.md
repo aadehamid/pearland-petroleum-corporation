@@ -43,7 +43,3 @@ On `2026-11-29`, Hamid Adesokan issued three formal owner rulings (producing the
 
 - `R4` (`WP-4B`), `R5` (`WP-5`, `WP-5B`, `WP-6`), `WP-8A`, and `WP-8B` reach a clean Slice 1 **`QUALIFIED_PROVISIONAL`** milestone boundary, verified mechanically in CI by `tests/test_r4_r5_owner_closure.py`.
 - `WP-7` stays untouched, and any subsequent world-model hardening (e.g., L3–L5 realism skin, isolated SIS C&E matrix, or targeted dynamic unit physics) begins cleanly on top of closed Slice 1.
-
-## Post-review amendment note (2026-11-29)
-
-- **Amended by [ADR-0074](0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md) (2026-11-29, Owner Hamid Adesokan):** Under Decision `D-06`, Hamid Adesokan directed executing the five `DEV-R5-06` adverse and shift cases against the live 7-service Docker Compose stores and recording that live-store evidence additively while preserving historical Slice 1 evidence files byte-identical. `WP-7` stays held.
