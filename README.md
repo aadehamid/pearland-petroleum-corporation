@@ -794,7 +794,8 @@ pearland-petroleum-corporation/
 │   ├── superset/
 │   ├── dash/
 │   └── grafana/
-├── evaluations/
+├── evaluation/            # Hidden canonical-truth & realism-prior boundary (never exported to observable/)
+├── evaluations/           # Evaluation harness code, bundle assemblers, and leak/parity verifiers
 ├── fixtures/
 ├── tests/
 └── infra/

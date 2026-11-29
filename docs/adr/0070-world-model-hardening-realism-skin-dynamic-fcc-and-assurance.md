@@ -67,3 +67,7 @@ None of the hardening formal checks (`FV1–FV5`, `FV8–FV10` from the board) o
 
 - World-model hardening starts cleanly with **Tier 1 (`WM-1`)** focused PRs on top of `main` (`58ad90c`), beginning with registering `WM-1` `planned` `PO-*` obligations in `PPC-REVIEW-004`, adding the versioned `v2` observable tag contract + hidden realism-prior config, and implementing the measurement/stiction/SDT skin, ISA-18.2 alarm manager, ASTM LIMS, and Z3/Quint isolated SIS proofs.
 - Every hardening PR remains commercial-license-clean, keeps Slice 1 `check.sh` and `WP-8B` digests intact, and advances toward `Levels A–E` verification.
+
+## Post-review amendment note (2026-11-29)
+
+- **Extended by [ADR-0071](0071-world-model-hardening-po13-po20-levels-a-e-tolerances-and-v2-tag-boundary.md) (2026-11-29, owner-delegated stand-in Claude Fable 5.2):** Registers planned `PO-13`..`PO-20`, locks concrete `Levels A–E` starting tolerances (`A1`–`E7`) in `PPC-REVIEW-004`, and confirms the `fixtures/golden/refinery_a_ot_tags_v2.yaml` + `evaluation/hidden/refinery_a_realism_priors_v2.yaml` boundary.

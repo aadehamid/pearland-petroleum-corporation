@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/ot_tags_v2.schema.json",
+  "title": "Refinery A Observable OT Tag Contract v2 (ADR-0070, ADR-0071)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "site_id",
+    "provenance_class",
+    "opcua_namespace",
+    "sparkplug_group_id",
+    "quality_encoding",
+    "tags"
+  ],
+  "properties": {
+    "schema_version": { "const": "2.0.0" },
+    "site_id": { "type": "string", "minLength": 1 },
+    "provenance_class": { "enum": ["SYNTHETIC", "SCENARIO_ASSUMPTION"] },
+    "opcua_namespace": { "type": "string", "minLength": 1 },
+    "sparkplug_group_id": { "type": "string", "minLength": 1 },
+    "quality_encoding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["good", "uncertain", "bad"],
+      "properties": {
+        "good": { "const": "0x00000000" },
+        "uncertain": { "const": "0x40000000" },
+        "bad": { "const": "0x80000000" }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "minItems": 22,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tag_id",
+          "equipment_id",
+          "property",
+          "native_unit",
+          "sample_seconds",
+          "eu_range",
+          "deadband_pct",
+          "provenance_class",
+          "exception_dev_pct",
+          "comp_dev_pct",
+          "comp_max_seconds",
+          "alarms"
+        ],
+        "properties": {
+          "tag_id": { "type": "string", "minLength": 3 },
+          "equipment_id": { "type": "string", "minLength": 1 },
+          "parent_unit": { "type": "string", "minLength": 1 },
+          "property": { "type": "string", "minLength": 1 },
+          "native_unit": { "type": "string", "minLength": 1 },
+          "sample_seconds": { "type": "integer", "minimum": 1 },
+          "eu_range": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number" }
+          },
+          "deadband_pct": { "type": "number", "minimum": 0 },
+          "provenance_class": { "enum": ["SYNTHETIC", "SCENARIO_ASSUMPTION"] },
+          "exception_dev_pct": { "type": "number", "minimum": 0.05, "maximum": 2.0 },
+          "comp_dev_pct": { "type": "number", "minimum": 1.0, "maximum": 2.0 },
+          "comp_max_seconds": { "type": "integer", "minimum": 60, "maximum": 28800 },
+          "alarms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alarm_id",
+                "direction",
+                "setpoint",
+                "priority",
+                "deadband",
+                "on_delay_seconds",
+                "off_delay_seconds",
+                "console_id"
+              ],
+              "properties": {
+                "alarm_id": { "type": "string", "minLength": 3 },
+                "direction": { "enum": ["HI", "HIHI", "LO", "LOLO"] },
+                "setpoint": { "type": "number" },
+                "priority": { "enum": ["LOW", "MEDIUM", "HIGH"] },
+                "deadband": { "type": "number", "minimum": 0 },
+                "on_delay_seconds": { "type": "integer", "minimum": 0 },
+                "off_delay_seconds": { "type": "integer", "minimum": 0 },
+                "console_id": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

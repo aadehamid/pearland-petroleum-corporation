@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/realism_priors_v2.schema.json",
+  "title": "Refinery A Hidden Realism Priors Contract v2 (ADR-0070, ADR-0071)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "site_id",
+    "provenance_class",
+    "hidden_canary",
+    "validation_seeds",
+    "plant_meter_balance_priors",
+    "tag_priors",
+    "control_loops",
+    "lims_methods",
+    "sis_config",
+    "sparkplug_outage_priors",
+    "shift_and_cmms_priors"
+  ],
+  "properties": {
+    "schema_version": { "const": "2.0.0" },
+    "site_id": { "type": "string", "minLength": 1 },
+    "provenance_class": { "enum": ["SCENARIO_ASSUMPTION", "SYNTHETIC"] },
+    "hidden_canary": { "type": "string", "minLength": 16 },
+    "validation_seeds": {
+      "type": "array",
+      "minItems": 5,
+      "items": { "type": "integer" }
+    },
+    "plant_meter_balance_priors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "crude_feed_meter_bias_pct",
+        "product_meter_bias_pct",
+        "daily_drift_sigma_pct",
+        "provenance_class",
+        "source"
+      ],
+      "properties": {
+        "crude_feed_meter_bias_pct": { "type": "number" },
+        "product_meter_bias_pct": { "type": "number" },
+        "daily_drift_sigma_pct": { "type": "number", "minimum": 0 },
+        "provenance_class": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "tag_priors": {
+      "type": "array",
+      "minItems": 22,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tag_id",
+          "white_noise_pct_span",
+          "static_bias_pct_span",
+          "drift_pct_span_per_day",
+          "recal_interval_days",
+          "thermowell_tau_seconds",
+          "analyzer_dead_time_seconds",
+          "sample_hold_seconds",
+          "frozen_fault_rate_per_year",
+          "bad_fault_rate_per_year",
+          "spike_fault_rate_per_year",
+          "provenance_class",
+          "source"
+        ],
+        "properties": {
+          "tag_id": { "type": "string", "minLength": 3 },
+          "white_noise_pct_span": { "type": "number", "minimum": 0 },
+          "static_bias_pct_span": { "type": "number" },
+          "drift_pct_span_per_day": { "type": "number", "minimum": 0 },
+          "recal_interval_days": { "type": "integer", "minimum": 1 },
+          "thermowell_tau_seconds": { "type": "number", "minimum": 0 },
+          "analyzer_dead_time_seconds": { "type": "integer", "minimum": 0 },
+          "sample_hold_seconds": { "type": "integer", "minimum": 0 },
+          "frozen_fault_rate_per_year": { "type": "number", "minimum": 0 },
+          "bad_fault_rate_per_year": { "type": "number", "minimum": 0 },
+          "spike_fault_rate_per_year": { "type": "number", "minimum": 0 },
+          "provenance_class": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "control_loops": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "loop_id",
+          "pv_tag_id",
+          "sp_tag_id",
+          "op_tag_id",
+          "mode",
+          "health_label",
+          "sample_seconds",
+          "dead_time_samples",
+          "kc",
+          "tau_i_seconds",
+          "tau_d_seconds",
+          "stiction_s_pct",
+          "stiction_j_pct",
+          "actuator_tau_seconds",
+          "rate_limit_pct_per_s",
+          "fail_position_pct",
+          "provenance_class",
+          "source"
+        ],
+        "properties": {
+          "loop_id": { "type": "string", "minLength": 2 },
+          "pv_tag_id": { "type": "string", "minLength": 3 },
+          "sp_tag_id": { "type": "string", "minLength": 3 },
+          "op_tag_id": { "type": "string", "minLength": 3 },
+          "mode": { "enum": ["AUTO", "MANUAL", "CASCADE"] },
+          "health_label": { "enum": ["healthy", "poor_oscillating", "manual_open_loop"] },
+          "sample_seconds": { "type": "integer", "minimum": 1 },
+          "dead_time_samples": { "type": "integer", "minimum": 1 },
+          "kc": { "type": "number" },
+          "tau_i_seconds": { "type": "number", "exclusiveMinimum": 0 },
+          "tau_d_seconds": { "type": "number", "minimum": 0 },
+          "stiction_s_pct": { "type": "number", "minimum": 0 },
+          "stiction_j_pct": { "type": "number", "minimum": 0 },
+          "actuator_tau_seconds": { "type": "number", "minimum": 0 },
+          "rate_limit_pct_per_s": { "type": "number", "exclusiveMinimum": 0 },
+          "fail_position_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+          "provenance_class": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "lims_methods": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "method_id",
+          "property",
+          "unit",
+          "reproducibility_r",
+          "reporting_resolution",
+          "min_turnaround_minutes",
+          "max_turnaround_minutes",
+          "retest_probability",
+          "provenance_class",
+          "source"
+        ],
+        "properties": {
+          "method_id": { "type": "string", "minLength": 3 },
+          "property": { "type": "string", "minLength": 1 },
+          "unit": { "type": "string", "minLength": 1 },
+          "reproducibility_r": { "type": "number", "exclusiveMinimum": 0 },
+          "reporting_resolution": { "type": "number", "exclusiveMinimum": 0 },
+          "min_turnaround_minutes": { "type": "integer", "minimum": 1 },
+          "max_turnaround_minutes": { "type": "integer", "minimum": 1 },
+          "retest_probability": { "type": "number", "minimum": 0, "maximum": 0.25 },
+          "provenance_class": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "sis_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "degraded_voting_policy",
+        "unplanned_trips_per_year",
+        "functions",
+        "provenance_class",
+        "source"
+      ],
+      "properties": {
+        "degraded_voting_policy": { "type": "string", "minLength": 3 },
+        "unplanned_trips_per_year": { "type": "number", "minimum": 0 },
+        "provenance_class": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "functions": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sif_id",
+              "unit_id",
+              "voting",
+              "direction",
+              "trip_setpoint",
+              "final_element",
+              "safe_state",
+              "max_response_steps"
+            ],
+            "properties": {
+              "sif_id": { "type": "string", "minLength": 3 },
+              "unit_id": { "type": "string", "minLength": 1 },
+              "voting": { "const": "2oo3" },
+              "direction": { "enum": ["HIHI", "LOLO"] },
+              "trip_setpoint": { "type": "number" },
+              "final_element": { "type": "string", "minLength": 2 },
+              "safe_state": { "type": "string", "minLength": 2 },
+              "max_response_steps": { "type": "integer", "minimum": 1, "maximum": 5 }
+            }
+          }
+        }
+      }
+    },
+    "sparkplug_outage_priors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "edge_outages_per_year",
+        "min_outage_seconds",
+        "max_outage_seconds",
+        "provenance_class",
+        "source"
+      ],
+      "properties": {
+        "edge_outages_per_year": { "type": "number", "minimum": 0 },
+        "min_outage_seconds": { "type": "integer", "minimum": 1 },
+        "max_outage_seconds": { "type": "integer", "minimum": 1 },
+        "provenance_class": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    },
+    "shift_and_cmms_priors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shift_change_hours_local",
+        "handover_pause_minutes",
+        "setpoint_rounding_step",
+        "cmms_trigger_alarm_count",
+        "provenance_class",
+        "source"
+      ],
+      "properties": {
+        "shift_change_hours_local": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 23 }
+        },
+        "handover_pause_minutes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "setpoint_rounding_step": { "type": "number", "exclusiveMinimum": 0 },
+        "cmms_trigger_alarm_count": { "type": "integer", "minimum": 1 },
+        "provenance_class": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
