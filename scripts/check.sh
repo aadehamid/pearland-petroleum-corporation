@@ -180,9 +180,9 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo -
   python3 -m unittest tests/test_wp5_scenario_a.py
 
 echo
-echo "== Live-stack Scenario A & B, DEV-R5-06 adverse/shift suite, and persistent WP-5 Delta evidence =="
+echo "== Live-stack Scenario A & B, DEV-R5-06 adverse/shift & live Compose suites, and persistent WP-5 Delta evidence =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with argon2-cffi \
-  python3 -m unittest tests/test_live_slice1_r5.py
+  python3 -m unittest tests/test_live_slice1_r5.py tests/test_dev_r5_06_live_compose.py
 
 echo
 echo "== shell syntax =="

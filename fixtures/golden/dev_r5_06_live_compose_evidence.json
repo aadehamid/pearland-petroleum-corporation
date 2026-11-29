@@ -1,0 +1,198 @@
+{
+  "additive_evidence_note": "Additive live-store verification record per ADR-0074 D-06; preserves ADR-0069, r4_r5_owner_closure_record.json, and r5_phase2_live_stack_run_evidence.json byte-identical. Scope of live vs Slice 1 SQLite/in-memory stores: PostgresAuthRBACStore authenticates natively against live PostgreSQL 17; NATS JetStream performs live message delivery and NAK redelivery (num_delivered=2); MySQL 8.4 persists and dispatches the Case 5 outbox envelope; Mosquitto 2.0 delivers live MQTT shift telemetry; OTel Collector ingests live OTLP HTTP traces; Neo4j 5.26.33 stores and reads back the EDI receipt; FastAPI Workspace passes live health-check; and PostgreSQL 17 stores CFG-0 staging (read back before adoption), action receipts, finance outbox mirrors, checkpoints, 360 shift rows, and staging mirrors. Slice 1 state-machine classes (EDIAdoptionRegistry, PolicyGateService, FinancePostingOutboxAdapter, TransactionalOutboxSourceStore, and AtomicStagingInboxService) execute their repo-native SQLite/in-memory engines (Postgres/Neo4j backend rewrites of those classes remain out of Slice 1 scope) with full pass-condition parity against evaluations/live_slice1_runner.py.",
+  "all_5_cases_passed": true,
+  "cases": {
+    "case_1_edi_adoption": {
+      "adopted_gate": "ALLOWED",
+      "case": "case_1_edi_adoption_live_postgres_neo4j",
+      "digest_tamper_rejected": true,
+      "neo4j_projected_digest_matches": true,
+      "passed": true,
+      "post_adoption_outcome": "ADOPTED",
+      "postgres_persisted_digest_matches": true,
+      "prior_mismatch_rejected": true,
+      "stores_exercised": [
+        "edi_adoption_registry",
+        "postgres:17",
+        "neo4j:5.26.33"
+      ],
+      "unadopted_gate": "DENIED_MISSING_EDI_ADOPTION"
+    },
+    "case_2_finance_outage": {
+      "case": "case_2_finance_outage_live_postgres_http",
+      "duplicate_replay_status": "IDEMPOTENT_ALREADY_POSTED",
+      "finance_http_post_count": 1,
+      "finance_posting_id": "FIN-LIVE-idem-dev06-live-fin-01",
+      "operational_receipt_preserved_status": "EXECUTED",
+      "outage_deferred_outbox_depth": 1,
+      "outage_status": "FINANCE_POSTING_DEFERRED_OUTBOX",
+      "passed": true,
+      "policy_gate_exec_status": "EXECUTED",
+      "recovered_outbox_depth": 0,
+      "recovery_status": "FINANCE_POSTED",
+      "stores_exercised": [
+        "postgres:17",
+        "policy_gate_service",
+        "finance_outbox_adapter",
+        "loopback_http_finance"
+      ]
+    },
+    "case_3_6h_shift_checkpoint_fork": {
+      "baseline_residual_bbl": 3.8198777474462986e-11,
+      "case": "case_3_6h_shift_live_postgres_mosquitto_otel",
+      "checkpoint_digest_verified_in_postgres": true,
+      "child_fork_residual_bbl": 2.4556356947869062e-11,
+      "fork_diverged": true,
+      "in_memory_checkpoint_replay_exact": true,
+      "mosquitto_messages_received": 1,
+      "otel_otlp_http_status": 200,
+      "passed": true,
+      "postgres_telemetry_rows": 360,
+      "steps_executed": 360,
+      "stores_exercised": [
+        "postgres:17",
+        "mosquitto:2.0",
+        "otel-collector:0.114.0"
+      ]
+    },
+    "case_4_scn_a_cp1_cp2": {
+      "case": "case_4_scn_a_cp1_cp2_live_nats_postgres_delta",
+      "conflict_quarantine_status": "CONFLICT_QUARANTINED",
+      "cp1_caught": true,
+      "cp1_redeliver_status": "IDEMPOTENT_DUPLICATE",
+      "cp2_caught": true,
+      "cp2_retry_status": "PUBLISHED",
+      "cp2_subsequent_retry_status": "IDEMPOTENT_ALREADY_PUBLISHED",
+      "delta_row_count": 1,
+      "inbox_staging_rows": 1,
+      "nats_redelivery_num_delivered": 2,
+      "passed": true,
+      "postgres_staging_rows": 1,
+      "sink_call_count": 2,
+      "stores_exercised": [
+        "transactional_outbox_source_store",
+        "atomic_staging_inbox_service",
+        "nats:2.10-jetstream",
+        "postgres:17",
+        "delta_lake"
+      ]
+    },
+    "case_5_scn_b_cp2": {
+      "case": "case_5_scn_b_cp2_live_mysql_nats_postgres_delta",
+      "cp2_caught": true,
+      "cp2_retry_status": "PUBLISHED",
+      "cp2_subsequent_retry_status": "IDEMPOTENT_ALREADY_PUBLISHED",
+      "credited_receipt_bbl": 500.0,
+      "delta_row_count": 1,
+      "inbox_stage_status": "APPLIED",
+      "mysql_outbox_dispatched_rows": 1,
+      "passed": true,
+      "sink_call_count": 2,
+      "stores_exercised": [
+        "transactional_outbox_source_store",
+        "atomic_staging_inbox_service",
+        "mysql:8.4",
+        "nats:2.10-jetstream",
+        "postgres:17",
+        "delta_lake"
+      ]
+    }
+  },
+  "compose_file": "infra/docker-compose.yml",
+  "created_at_utc": "2026-11-29T20:20:55Z",
+  "docker_resource_telemetry": {
+    "container_count": 7,
+    "containers": {
+      "ppc-slice1-mosquitto-1": {
+        "mem_pct": "1.65%",
+        "mem_usage_raw": "2.117MiB / 128MiB",
+        "mem_used_mib": 2.12
+      },
+      "ppc-slice1-mysql-1": {
+        "mem_pct": "40.68%",
+        "mem_usage_raw": "468.6MiB / 1.125GiB",
+        "mem_used_mib": 468.6
+      },
+      "ppc-slice1-nats-1": {
+        "mem_pct": "2.61%",
+        "mem_usage_raw": "6.691MiB / 256MiB",
+        "mem_used_mib": 6.69
+      },
+      "ppc-slice1-neo4j-1": {
+        "mem_pct": "28.30%",
+        "mem_usage_raw": "869.3MiB / 3GiB",
+        "mem_used_mib": 869.3
+      },
+      "ppc-slice1-otel-collector-1": {
+        "mem_pct": "34.89%",
+        "mem_usage_raw": "89.31MiB / 256MiB",
+        "mem_used_mib": 89.31
+      },
+      "ppc-slice1-postgres-1": {
+        "mem_pct": "2.49%",
+        "mem_usage_raw": "63.72MiB / 2.5GiB",
+        "mem_used_mib": 63.72
+      },
+      "ppc-slice1-workspace-1": {
+        "mem_pct": "15.74%",
+        "mem_usage_raw": "80.59MiB / 512MiB",
+        "mem_used_mib": 80.59
+      }
+    },
+    "ram_budget_mib": 8192.0,
+    "total_mem_used_mib": 1580.33,
+    "within_ram_budget": true
+  },
+  "evidence_digest_sha256": "49472fa5cb1e9484a76dc9ea58981cd61a3d3a58d196e827d667b500d537420e",
+  "evidence_id": "DEV-R5-06-LIVE-COMPOSE-20261129",
+  "git_base_commit": "66cad1decd35281486b1e546a84352b706c53056",
+  "git_tracked_dirty_at_run": false,
+  "governing_adrs": [
+    "ADR-0055",
+    "ADR-0069",
+    "ADR-0074"
+  ],
+  "provenance_class": "DERIVED",
+  "runner_path": "evaluations/dev_r5_06_live_compose_runner.py",
+  "runner_sha256": "774f10fa0e8f9765470e28f5b6c2eb2ec656a4290e2a9b397006c3c4f567c594",
+  "schema_version": "1.0.0",
+  "stack_health": {
+    "mosquitto": {
+      "healthy": true,
+      "host": "127.0.0.1",
+      "port": 1883
+    },
+    "mysql": {
+      "binlog_format": "ROW",
+      "healthy": true,
+      "version": "8.4.13"
+    },
+    "nats": {
+      "healthy": true,
+      "jetstream_enabled": true,
+      "version": "2.10.29"
+    },
+    "neo4j": {
+      "healthy": true,
+      "version": "5.26.33"
+    },
+    "otel_collector": {
+      "health_http_status": 200,
+      "healthy": true
+    },
+    "postgres": {
+      "healthy": true,
+      "version": "PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg22.04+1)"
+    },
+    "workspace": {
+      "body": {
+        "live_llm_enabled": false,
+        "service": "ppc-workspace-api",
+        "stack": "fastapi-full-stack-template",
+        "status": "ok"
+      },
+      "health_http_status": 200,
+      "healthy": true
+    }
+  }
+}
