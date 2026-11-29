@@ -21,7 +21,7 @@ from evaluations.world_export_bundle_v1 import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REALISM_PRIORS_V2_PATH = REPO_ROOT / "evaluation" / "hidden" / "refinery_a_realism_priors_v2.yaml"
-REALISM_PRIORS_V2_SCHEMA_PATH = REPO_ROOT / "schemas" / "realism_priors_v2.schema.json"
+REALISM_PRIORS_V2_SCHEMA_PATH = REPO_ROOT / "schemas" / "v2" / "realism_priors_v2.schema.json"
 
 V2_EXTRA_FORBIDDEN_MARKERS: tuple[str, ...] = (
     "realism_prior",

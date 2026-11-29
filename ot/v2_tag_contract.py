@@ -20,7 +20,7 @@ SLICE1_OT_TAGS_V1_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_ot_tags
 SLICE1_OT_TAGS_V1_SHA256 = "80579952798a6103d3d74afcd873a24d1fb0e66aae91875a05bd68179c567cb4"
 
 OT_TAGS_V2_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_ot_tags_v2.yaml"
-OT_TAGS_V2_SCHEMA_PATH = REPO_ROOT / "schemas" / "ot_tags_v2.schema.json"
+OT_TAGS_V2_SCHEMA_PATH = REPO_ROOT / "schemas" / "v2" / "ot_tags_v2.schema.json"
 DESIGN_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml"
 
 
