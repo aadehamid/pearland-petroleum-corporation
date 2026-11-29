@@ -104,32 +104,53 @@ class TestPO14SisSafetyZ3(unittest.TestCase):
         self.assertEqual(s_mono.check(), z3.unsat)
 
     def test_z3_iec62881_cause_and_effect_totality_and_non_contradiction(self):
-        """Condition 14.3: Encode IEC 62881 Cause-and-Effect totality and non-contradiction in Z3."""
+        """Condition 14.3: Encode IEC 62881 Cause-and-Effect totality and non-contradiction natively in Z3."""
         configs = list(DEFAULT_REFINERY_A_SIF_CONFIGS)
-        n = len(configs)
-        # Integer codes for distinct final elements and safe-state commands
-        fe_ids = {fe: idx for idx, fe in enumerate(sorted({c.final_element for c in configs}))}
-        ss_ids = {ss: idx for idx, ss in enumerate(sorted({c.safe_state for c in configs}))}
+        matrix = CauseAndEffectMatrix(configs)
+        final_elements = sorted({c.final_element for c in configs})
+        # Command code 0 = RUN_NORMAL; codes 1..K = declared safe states
+        safe_states = sorted({c.safe_state for c in configs})
+        ss_code = {"RUN_NORMAL": 0, **{ss: idx + 1 for idx, ss in enumerate(safe_states)}}
 
-        active = [z3.Bool(f"cause_active_{i}") for i in range(n)]
-        # Totality: every cause maps to a valid final element (>= 0) and safe-state command (>= 0)
-        for c in configs:
-            self.assertIn(c.final_element, fe_ids)
-            self.assertIn(c.safe_state, ss_ids)
+        def _build_ce_constraints(sif_list: list[SifConfig], act_vars: list[z3.BoolRef], cmd_vars: dict[str, z3.ArithRef]) -> list[z3.BoolRef]:
+            # Every active cause forces its final element to its declared safe state;
+            # if no cause targeting final element fe is active, cmd[fe] == RUN_NORMAL (0).
+            constraints: list[z3.BoolRef] = []
+            by_fe: dict[str, list[int]] = {fe: [] for fe in cmd_vars}
+            for i, c in enumerate(sif_list):
+                by_fe[c.final_element].append(i)
+                constraints.append(z3.Implies(act_vars[i], cmd_vars[c.final_element] == ss_code[c.safe_state]))
+            for fe, idxs in by_fe.items():
+                none_active = z3.And(*[z3.Not(act_vars[i]) for i in idxs]) if idxs else z3.BoolVal(True)
+                constraints.append(z3.Implies(none_active, cmd_vars[fe] == ss_code["RUN_NORMAL"]))
+            return constraints
 
-        # Non-contradiction in Z3: there exists NO activation vector where two active causes command
-        # different safe states on the same final element
-        s_nc = z3.Solver()
-        conflict_clauses = []
-        for i in range(n):
-            for j in range(i + 1, n):
-                if fe_ids[configs[i].final_element] == fe_ids[configs[j].final_element]:
-                    if ss_ids[configs[i].safe_state] != ss_ids[configs[j].safe_state]:
-                        conflict_clauses.append(z3.And(active[i], active[j]))
-        s_nc.add(z3.Or(*conflict_clauses) if conflict_clauses else z3.BoolVal(False))
-        self.assertEqual(s_nc.check(), z3.unsat, "Z3 found contradictory Cause-and-Effect commands")
+        # 1. Prove totality, non-contradiction, uniqueness, and runtime parity over ALL 2^4 = 16 activation vectors
+        act = [z3.Bool(f"act_{i}") for i in range(len(configs))]
+        cmd = {fe: z3.Int(f"cmd_{fe}") for fe in final_elements}
+        base_constraints = _build_ce_constraints(configs, act, cmd)
 
-        # Mutant contradictory matrix MUST produce sat in Z3 AND raise CauseAndEffectError at runtime
+        for bits in itertools.product((False, True), repeat=len(configs)):
+            s = z3.Solver()
+            s.add(*base_constraints)
+            for i, b in enumerate(bits):
+                s.add(act[i] == b)
+            # Existence (totality + non-contradiction): MUST be sat
+            self.assertEqual(s.check(), z3.sat, f"Z3 found no consistent C&E command for activation {bits}")
+            m = s.model()
+            z3_cmds = {fe: m.evaluate(cmd[fe]).as_long() for fe in final_elements}
+
+            # Uniqueness: forbidding this model MUST make the solver unsat
+            s.add(z3.Or(*[cmd[fe] != z3_cmds[fe] for fe in final_elements]))
+            self.assertEqual(s.check(), z3.unsat, f"Z3 found ambiguous C&E commands for activation {bits}")
+
+            # Parity with runtime CauseAndEffectMatrix.resolve_effects
+            active_sids = [configs[i].sif_id for i, b in enumerate(bits) if b]
+            py_cmds = {fe: ss_code[val] for fe, val in matrix.resolve_effects(active_sids).items()}
+            self.assertEqual(z3_cmds, py_cmds, f"Z3/runtime C&E mismatch on {bits}")
+
+        # 2. Mutant contradictory matrix: Z3 MUST return unsat when both conflicting causes are active!
+        ss_code["OPEN_WIDE_CONFLICT"] = len(ss_code)
         mut_configs = configs + [
             SifConfig(
                 sif_id="SIF-CONFLICT",
@@ -142,19 +163,12 @@ class TestPO14SisSafetyZ3(unittest.TestCase):
                 safe_state="OPEN_WIDE_CONFLICT",
             )
         ]
-        m_fe = {fe: idx for idx, fe in enumerate(sorted({c.final_element for c in mut_configs}))}
-        m_ss = {ss: idx for idx, ss in enumerate(sorted({c.safe_state for c in mut_configs}))}
-        m_act = [z3.Bool(f"m_active_{i}") for i in range(len(mut_configs))]
-        m_conflicts = [
-            z3.And(m_act[i], m_act[j])
-            for i in range(len(mut_configs))
-            for j in range(i + 1, len(mut_configs))
-            if m_fe[mut_configs[i].final_element] == m_fe[mut_configs[j].final_element]
-            and m_ss[mut_configs[i].safe_state] != m_ss[mut_configs[j].safe_state]
-        ]
+        m_act = [z3.Bool(f"m_act_{i}") for i in range(len(mut_configs))]
+        m_cmd = {fe: z3.Int(f"m_cmd_{fe}") for fe in final_elements}
         s_mut = z3.Solver()
-        s_mut.add(z3.Or(*m_conflicts))
-        self.assertEqual(s_mut.check(), z3.sat, "Contradictory C&E mutant MUST be sat in Z3")
+        s_mut.add(*_build_ce_constraints(mut_configs, m_act, m_cmd))
+        s_mut.add(m_act[0] == True, m_act[-1] == True)  # noqa: E712
+        self.assertEqual(s_mut.check(), z3.unsat, "Contradictory C&E mutant MUST be unsat in Z3")
         with self.assertRaises(CauseAndEffectError):
             CauseAndEffectMatrix(mut_configs)
 

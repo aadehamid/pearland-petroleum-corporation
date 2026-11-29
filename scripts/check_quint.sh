@@ -14,6 +14,7 @@ if command -v quint >/dev/null 2>&1 && [ "$(quint --version 2>/dev/null | tr -d 
 elif command -v npx >/dev/null 2>&1; then
   QUINT_CMD=(npx --yes "@informalsystems/quint@${QUINT_VERSION}")
 elif command -v quint >/dev/null 2>&1; then
+  echo "WARN: using unpinned quint $(quint --version 2>/dev/null || true) instead of ${QUINT_VERSION}" >&2
   QUINT_CMD=(quint)
 else
   echo "FAIL: neither 'quint' nor 'npx' is available on PATH" >&2
@@ -64,21 +65,41 @@ done
 echo "All ${#SPECS[@]} Quint specifications passed typecheck and Apalache verification."
 
 echo
-echo "== PO-14 registered Quint mutant counterexample checks (must FAIL Apalache) =="
-# Mutant 1: 1oo3 voting replaces 2oo3 (must violate voter_single_channel_nuisance_immunity)
+echo "== PO-14 & PO-15 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
+run_expected_violation() {
+  local label="$1"
+  local main_mod="$2"
+  local inv_name="$3"
+  local mutant_file="$4"
+  local out_file="${WORK_DIR}/${label}.log"
+  set +e
+  (cd "$WORK_DIR" && "${QUINT_CMD[@]}" verify --main="${main_mod}" --max-steps=4 --invariant="${inv_name}" "${mutant_file}" >"${out_file}" 2>&1)
+  local rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then
+    echo "FAIL: mutant ${label} unexpectedly passed Apalache verification!" >&2
+    cat "${out_file}" >&2
+    exit 1
+  fi
+  if ! grep -q '\[violation\]' "${out_file}"; then
+    echo "FAIL: mutant ${label} exited ${rc} without an Apalache [violation] counterexample (possible parse/module error)!" >&2
+    cat "${out_file}" >&2
+    exit 1
+  fi
+  echo "  ok  ${label} produced Apalache [violation] on ${inv_name}"
+}
+
+# Mutant 1: PO-14 1oo3 voting replaces 2oo3 (must violate voter_single_channel_nuisance_immunity)
 sed 's/bad_cnt == 0 and healthy_viol >= 2/bad_cnt == 0 and healthy_viol >= 1/' \
   "${REPO_ROOT}/verification/quint/po14_sis_safety.qnt" > "${WORK_DIR}/po14_mutant_1oo3.qnt"
-if (cd "$WORK_DIR" && "${QUINT_CMD[@]}" verify --max-steps=4 --invariant=safety_all "${WORK_DIR}/po14_mutant_1oo3.qnt" >/dev/null 2>&1); then
-  echo "FAIL: PO-14 1oo3 mutant unexpectedly passed Apalache verification!" >&2
-  exit 1
-fi
-echo "  ok  PO-14 1oo3 mutant rejected by Apalache"
+run_expected_violation "po14_mutant_1oo3" "po14_sis_safety" "voter_single_channel_nuisance_immunity" "${WORK_DIR}/po14_mutant_1oo3.qnt"
 
-# Mutant 2: non-latching trip returns to NORMAL when cause clears (must violate latch_persists_without_authorized_reset)
+# Mutant 2: PO-14 non-latching trip returns to NORMAL when cause clears (must violate latch_persists_without_authorized_reset)
 sed 's/sis_state'\'' = if (trip) "TRIPPED_LATCHED" else sis_state/sis_state'\'' = if (trip) "TRIPPED_LATCHED" else "NORMAL"/' \
   "${REPO_ROOT}/verification/quint/po14_sis_safety.qnt" > "${WORK_DIR}/po14_mutant_nolatch.qnt"
-if (cd "$WORK_DIR" && "${QUINT_CMD[@]}" verify --max-steps=4 --invariant=safety_all "${WORK_DIR}/po14_mutant_nolatch.qnt" >/dev/null 2>&1); then
-  echo "FAIL: PO-14 non-latching mutant unexpectedly passed Apalache verification!" >&2
-  exit 1
-fi
-echo "  ok  PO-14 non-latching mutant rejected by Apalache"
+run_expected_violation "po14_mutant_nolatch" "po14_sis_safety" "latch_persists_without_authorized_reset" "${WORK_DIR}/po14_mutant_nolatch.qnt"
+
+# Mutant 3: PO-15 no-wrap seq increment (must violate seq_in_byte_range via mid-session start at seq=255)
+sed 's/pure def inc_u8(x: int): int = if (x >= 255) 0 else x + 1/pure def inc_u8(x: int): int = x + 1/' \
+  "${REPO_ROOT}/verification/quint/po15_sparkplug_lifecycle.qnt" > "${WORK_DIR}/po15_mutant_nowrap.qnt"
+run_expected_violation "po15_mutant_nowrap" "po15_sparkplug_lifecycle" "seq_in_byte_range" "${WORK_DIR}/po15_mutant_nowrap.qnt"

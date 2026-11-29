@@ -31,11 +31,12 @@ module po15_sparkplug_lifecycle {
   pure def b2i(b: bool): int = if (b) 1 else 0
 
   action init = {
+    nondet start_online = oneOf(Set(false, true))
     nondet init_bd = oneOf(Set(0, 254, 255))
     nondet init_seq = oneOf(Set(0, 254, 255))
     all {
-      online' = false,
-      has_connected_once' = false,
+      online' = start_online,
+      has_connected_once' = start_online,
       bd_seq' = init_bd,
       last_ndeath_bd_seq' = -1,
       seq' = init_seq,
@@ -46,7 +47,7 @@ module po15_sparkplug_lifecycle {
       pub_t1' = false,
       pub_t2' = false,
       last_event' = "INIT",
-      prev_online' = false,
+      prev_online' = start_online,
       prev_seq' = init_seq,
       last_frame_type' = "NONE",
       last_was_good' = true,
