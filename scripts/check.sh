@@ -150,6 +150,11 @@ uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothes
   python3 -m unittest tests/test_wm1b_realism_skin_and_bpcs.py
 
 echo
+echo "== WM-1c SDT historian (C4), ISA-18.2 alarms (E2-E4), ASTM LIMS (E6), Sparkplug B & OPC UA (PO-15) =="
+uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothesis --with pyarrow --with asyncua \
+  python3 -m unittest tests/test_wm1c_sdt_alarms_lims_ot.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py
