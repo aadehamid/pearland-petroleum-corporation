@@ -42,21 +42,22 @@
       "smt2_sha256": "5bf2d585071590d26a58a24c24573920f5c982dae4271816af975bbf2e36ca6c"
     }
   },
-  "evidence_digest_sha256": "fd1508fa1a18c440719be302b72137367929c84c170a26ad50b86f44ba54dd6f",
+  "evidence_digest_sha256": "3d8d77e3c6aaf9aea393ed5d2765daffa18710bc1b751dadc0cad54049d370a9",
   "governing_adrs": [
     "ADR-0070",
     "ADR-0071",
     "ADR-0073",
-    "ADR-0074"
+    "ADR-0074",
+    "ADR-0076"
   ],
-  "po18_register_status": "planned",
+  "po18_register_status": "accepted with conditions",
   "po_id": "PO-18",
   "precision_delta": 0.001,
   "provenance_class": "DERIVED",
   "schema_version": "2.0.0",
   "scope_notes": {
     "face_invariance_scope": "simplex_face_invariance_4lump_ode verifies the Slice 1 4-lump ODE structure (generators/equations.py:fcc_4lump_integrate, rate box enclosing FCC_WP1_CALIBRATED_KINETICS), not the WM-2 lumped algebraic riser.",
-    "flash_scope_and_owner_gate": "rachford_rice_flash_uniqueness proves positive denominators and df/dV < 0 (at most one root in [0, 1]; unique root whenever feed is two-phase). Because the reduced-order WM-2 FCC DAE omits a trayed main-fractionator flash, PO-18 stays 'planned' per ADR-0073 pending explicit owner confirmation of this standalone flash scope.",
+    "flash_scope_and_owner_gate": "rachford_rice_flash_uniqueness proves positive denominators and df/dV < 0 (at most one root in [0, 1]; unique root whenever feed is two-phase). Accepted with conditions by Owner Hamid Adesokan in ADR-0076 D-07 for the current reduced-order WM-2 FCC DAE; re-verify if a trayed FCC flash is added later.",
     "simplex_sum_proof": "dReal4 proves xi_1 >= 0, xi_2 >= 0, y_unr >= 0, and every lump yield in [0, 1]; exact sum(y_lumps) == 1 is proved symbolically in exact Fraction arithmetic by A7."
   },
   "solver_image": "dreal/dreal4:latest",

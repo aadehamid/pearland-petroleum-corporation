@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PO-18 (FV4) Formal Nonlinear Delta-Complete Verification Tests (dReal4 Container, ADR-0074 D-03)."""
+"""PO-18 (FV4) Formal Nonlinear Delta-Complete Verification Tests (dReal4 Container, ADR-0074 D-03, ADR-0076 D-07)."""
 from __future__ import annotations
 
 import hashlib
@@ -46,8 +46,8 @@ class TestPO18DReal4Verification(unittest.TestCase):
 
         self.assertEqual(ev["po_id"], "PO-18")
         self.assertTrue(ev["all_checks_passed"])
-        # Stays planned per ADR-0073 pending owner confirmation on standalone Rachford-Rice flash scope
-        self.assertEqual(ev["po18_register_status"], "planned")
+        # Accepted with conditions per ADR-0076 D-07 (standalone Rachford-Rice flash scope)
+        self.assertEqual(ev["po18_register_status"], "accepted with conditions")
         self.assertLessEqual(float(ev["precision_delta"]), 1e-3)
         self.assertGreater(float(ev["precision_delta"]), 0.0)
 
@@ -119,7 +119,7 @@ class TestPO18DReal4Verification(unittest.TestCase):
             self.skipTest("dreal/dreal4:latest Docker image not installed in this environment")
         live = run_po18_dreal4_suite(delta=1e-3)
         self.assertTrue(live["all_checks_passed"], live)
-        self.assertEqual(live["po18_register_status"], "planned")
+        self.assertEqual(live["po18_register_status"], "accepted with conditions")
         committed = json.loads(DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8"))
         self.assertEqual(live["evidence_digest_sha256"], committed["evidence_digest_sha256"])
 

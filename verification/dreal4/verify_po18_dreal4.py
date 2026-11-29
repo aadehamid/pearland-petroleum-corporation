@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PO-18 (FV4) Formal Nonlinear Delta-Complete Verification via dReal4 Container (ADR-0070, ADR-0071, ADR-0074).
+"""PO-18 (FV4) Formal Nonlinear Delta-Complete Verification via dReal4 Container (ADR-0070, ADR-0071, ADR-0074, ADR-0076).
 
 Builds deterministic SMT-LIB2 (`QF_NRA`) queries pinned to `FccModelParameters` and exact rational
 `FCC_STOICH` in `generators/fcc_dynamic_dae.py` (with numeric parity against `alg_eval_fn` verified
@@ -19,8 +19,9 @@ in `tests/test_po18_dreal4.py`) and executes them in `dreal/dreal4:latest` (Apac
 4. `rachford_rice_flash_uniqueness`: Proves positive denominators and strict monotonicity `df/dV < 0`
    on `V in [0, 1]` for binary-split `K1 in [1.2, 20.0]`, `K2 in [0.05, 0.85]`, establishing that
    at most one vapor-fraction root exists in `[0, 1]` (uniqueness whenever the feed is two-phase).
-   Because the reduced-order `WM-2` FCC DAE omits a trayed main-fractionator flash, `PO-18` keeps
-   register status `planned` pending owner confirmation on this standalone flash scope (`ADR-0073`).
+   Because the reduced-order `WM-2` FCC DAE omits a trayed main-fractionator flash, `ADR-0076` `D-07`
+   accepts `PO-18` with conditions for this standalone flash scope (re-verify if a trayed FCC flash
+   is added later).
 5. `mutant_sign_flipped_activation_energy`: Negates `E_crack_R` (`-6800.0 K`) and requires `delta-sat`.
 """
 from __future__ import annotations
@@ -359,7 +360,7 @@ def run_po18_dreal4_suite(
         "schema_version": "2.0.0",
         "po_id": "PO-18",
         "provenance_class": "DERIVED",
-        "governing_adrs": ["ADR-0070", "ADR-0071", "ADR-0073", "ADR-0074"],
+        "governing_adrs": ["ADR-0070", "ADR-0071", "ADR-0073", "ADR-0074", "ADR-0076"],
         "solver_image": image,
         "solver_image_digest": image_digest,
         "solver_version": version_str,
@@ -367,10 +368,10 @@ def run_po18_dreal4_suite(
         "scope_notes": {
             "simplex_sum_proof": "dReal4 proves xi_1 >= 0, xi_2 >= 0, y_unr >= 0, and every lump yield in [0, 1]; exact sum(y_lumps) == 1 is proved symbolically in exact Fraction arithmetic by A7.",
             "face_invariance_scope": "simplex_face_invariance_4lump_ode verifies the Slice 1 4-lump ODE structure (generators/equations.py:fcc_4lump_integrate, rate box enclosing FCC_WP1_CALIBRATED_KINETICS), not the WM-2 lumped algebraic riser.",
-            "flash_scope_and_owner_gate": "rachford_rice_flash_uniqueness proves positive denominators and df/dV < 0 (at most one root in [0, 1]; unique root whenever feed is two-phase). Because the reduced-order WM-2 FCC DAE omits a trayed main-fractionator flash, PO-18 stays 'planned' per ADR-0073 pending explicit owner confirmation of this standalone flash scope.",
+            "flash_scope_and_owner_gate": "rachford_rice_flash_uniqueness proves positive denominators and df/dV < 0 (at most one root in [0, 1]; unique root whenever feed is two-phase). Accepted with conditions by Owner Hamid Adesokan in ADR-0076 D-07 for the current reduced-order WM-2 FCC DAE; re-verify if a trayed FCC flash is added later.",
         },
         "all_checks_passed": all_passed,
-        "po18_register_status": "planned",
+        "po18_register_status": "accepted with conditions" if all_passed else "failed_verification",
         "checks": results,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -380,13 +381,19 @@ def run_po18_dreal4_suite(
 
 def main() -> int:
     ev = run_po18_dreal4_suite()
+    if not ev["all_checks_passed"]:
+        print(
+            f"PO-18 dReal4 verification FAILED (refusing to overwrite {DEFAULT_EVIDENCE_PATH}): "
+            f"solver={ev['solver_version']} status={ev['po18_register_status']}"
+        )
+        return 1
     DEFAULT_EVIDENCE_PATH.write_text(json.dumps(ev, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(
         f"PO-18 dReal4 evidence written: passed={ev['all_checks_passed']} "
         f"solver={ev['solver_version']} status={ev['po18_register_status']} "
         f"digest={ev['evidence_digest_sha256']}"
     )
-    return 0 if ev["all_checks_passed"] else 1
+    return 0
 
 
 if __name__ == "__main__":
