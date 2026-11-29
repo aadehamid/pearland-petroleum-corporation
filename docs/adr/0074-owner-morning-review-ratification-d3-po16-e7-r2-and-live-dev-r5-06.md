@@ -1,7 +1,7 @@
 ---
 status: Decided
 date: 2026-11-29
-amends: ADR-0069, ADR-0071, ADR-0073
+amends: ADR-0069, ADR-0070, ADR-0071, ADR-0073
 authority: Owner (Hamid Adesokan)
 source_answers: docs/adr/answers/2026-11-29-owner-morning-review-rulings.md
 ---
@@ -14,12 +14,14 @@ On `2026-11-29`, the overnight World Model Hardening run landed PRs `#61` and `#
 
 In `fixtures/golden/wm2_fcc_validation_evidence.json` (PR `#67`, `ebf02ce`), the merged dynamic FCC model passed `B3`, `C5`, `C6`, `D2` (5-seed median), and `D3` logistic regression (`0.5448 < 0.60`), and scored `0.6089` median AUC on `D3` gradient boosting, which is `0.0189` below the disjoint real-vs-real MIT `CEP-FCC-Benchmark` control (`0.6278`), with skin-off power `0.9121` (LR) and `0.9984` (GB). Because `ADR-0071` Condition 2.9 forbids a code PR from loosening a threshold it fails, the `WM-2` gate stayed held pending an owner register amendment.
 
+Disclosure presented on the morning review board (from Claude Fable 5.2 Round 3 on PR `#67`): the `0.6300` gradient-boosting median quoted in `ADR-0073` came from the earlier Round 1 candidate (and would exceed the `0.6278` real-vs-real control), whereas `fixtures/golden/wm2_fcc_validation_evidence.json` (`0.6089`) governs for the merged code. Because Round 1 prior constants were not committed before migration into `evaluation/hidden/refinery_a_realism_priors_v2.yaml`, zero prior retuning is asserted rather than diff-verified, and the shift from `0.6300` to `0.6089` was not ablated across exact `Fraction` stoichiometry plus scaled thermal capacitances, default `LogisticRegression(max_iter=100)`, and renaming the RNG stream label to `wm2:fcc:campaign_v1`.
+
 Before acting on the R2 rulings, the agent re-read live external state on `2026-11-29`:
 - `cf auth whoami` reported `"authenticated": true` and `"tokenValid": true` with `workers-r2.read`, `workers-r2.write`, `workers-r2-bucket-item.read`, and `workers-r2-bucket-item.write` scopes.
 - `cf r2 buckets list` returned two buckets: `pearland-petroleum-corp` and `pearland-petroleum-hidden`.
 - `docker info --format '{{.ServerVersion}}'` returned `29.8.2`.
 
-Note on `D-06` and [ADR-0069](0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md): `ADR-0069` previously closed `R4` and `R5` at `QUALIFIED_PROVISIONAL` using in-process `DEV-R5-06` evidence, and `fixtures/golden/r4_r5_owner_closure_record.json` pins `0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md` by SHA-256 (`6b3cfd488e60e003d10206594a576c7c234a994a2a9e6590b7ce0d0ef382f3e4`), so `0069-*.md` itself stays byte-identical while `docs/adr/README.md` records `Decided (amended by ADR-0074)`. Hamid Adesokan's `D-06` ruling below requires executing the five `DEV-R5-06` adverse and shift cases against the live 7-service Docker Compose stores and recording that live-store evidence additively without mutating historical Slice 1 evidence files. `WP-7` was not released by `D-06` and stays held.
+Agent note on `D-06` and [ADR-0069](0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md): the Lavish review board card for `D-06` framed `R4`, `R5`, and `DEV-R5-06` as gates that "stayed untouched overnight" and offered the option "before drafting R5 closure." In fact, `ADR-0069` had already closed `R4` and `R5` at `QUALIFIED_PROVISIONAL` (`r4_gate_closed: true`, `r5_gate_closed: true` in `fixtures/golden/r4_r5_owner_closure_record.json`) using the in-process `DEV-R5-06` evidence, and `r4_r5_owner_closure_record.json` pins `0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md` by SHA-256 (`6b3cfd488e60e003d10206594a576c7c234a994a2a9e6590b7ce0d0ef382f3e4`). Therefore `0069-*.md` itself stays byte-identical while `docs/adr/README.md` records `Decided (amended by ADR-0074)`. Until the live Docker Compose `DEV-R5-06` run lands, `r4_r5_owner_closure_record.json` (`r5_gate_closed: true` at `QUALIFIED_PROVISIONAL`) remains unchanged; whether `R5` should stay closed-provisional or temporarily reopen pending that live run was not decided by `D-06` and is flagged for owner confirmation. Under `ADR-0069`'s existing non-mutation guardrail, the follow-up live-store evidence will be added as a new additive record without mutating historical Slice 1 evidence files. `WP-7` was not released by `D-06` and stays held.
 
 ## Decision
 
@@ -56,8 +58,10 @@ On `2026-11-29`, Hamid Adesokan recorded six owner decisions via the Lavish revi
    Option text accepted: "Execute the adverse and shift check against the 7-service Compose stack before drafting R5 closure."
 
 7. **Follow-up execution scope (verbatim):**
-   > /goal continue going on all 6, including including WM-2 promotion), and also start implementing WM-3 model code right after WM-2 unlocks
+   > /goal continue going on all 6, including including WM-2 promotion), and  also start implementing WM-3 model code right after WM-2 unlocks
    > push to directly to pearland-petroleum-hidden and the Phase 2 R2 bucket if cf auth works
+   >
+   > Also i made changes to way of wroking. There are now tow options for how to see a PR though. Take a look at it
 
 Details not addressed by these rulings remain unchanged: `WP-7` (`ds-business-process/1.0`) stays held, and Slice 1 golden evidence files and `fixtures/golden/refinery_a_ot_tags.yaml` stay byte-identical.
 

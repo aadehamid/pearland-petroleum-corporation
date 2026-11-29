@@ -71,3 +71,4 @@ None of the hardening formal checks (`FV1–FV5`, `FV8–FV10` from the board) o
 ## Post-review amendment note (2026-11-29)
 
 - **Extended by [ADR-0071](0071-world-model-hardening-po13-po20-levels-a-e-tolerances-and-v2-tag-boundary.md) (2026-11-29, owner-delegated stand-in Claude Fable 5.2):** Registers planned `PO-13`..`PO-20`, locks concrete `Levels A–E` starting tolerances (`A1`–`E7`) in `PPC-REVIEW-004`, and confirms the `fixtures/golden/refinery_a_ot_tags_v2.yaml` + `evaluation/hidden/refinery_a_realism_priors_v2.yaml` boundary.
+- **Amended by [ADR-0074](0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md) (2026-11-29, Owner Hamid Adesokan):** Amends the `Level D` `C2ST` ceiling from absolute `AUC < 0.60` to `AUC <= max(0.60, real-vs-real disjoint control)` (`D-02`) and amends `PO-16` (`FV2`) to lumped-riser production-DAE time MMS (`D-03`).
