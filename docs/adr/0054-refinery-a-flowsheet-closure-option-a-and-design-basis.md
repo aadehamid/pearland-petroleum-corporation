@@ -34,4 +34,4 @@ Claude Fable 2, acting as owner stand-in (`docs/adr/answers/2026-11-26-claude-fa
 
 ## Post-review amendment note (2026-11-29)
 
-- **Extended by [ADR-0070](0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md) (2026-11-29):** Reaffirms the locked 180,000 bbl/day FCC + HCU flowsheet (`KEEP_ADR0054_HCU_FLOWSHEET`, 24 units, 44 streams, no delayed coker) as the baseline for all post-Slice-1 world-model hardening tiers (`WM-1` through `WM-3`).
+- **Extended by [ADR-0070](0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md) (2026-11-29):** Reaffirms the locked 180,000 bbl/day FCC + HCU flowsheet (`KEEP_ADR0054_HCU_FLOWSHEET`: `11` units, `27` streams, `13` tanks, `6` transfer lines, and `11` pumps in `fixtures/golden/refinery_a_design_basis.yaml`, no delayed coker) as the baseline for all post-Slice-1 world-model hardening tiers (`WM-1` through `WM-3`).
