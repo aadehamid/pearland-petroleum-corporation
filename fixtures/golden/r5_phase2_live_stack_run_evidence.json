@@ -1,6 +1,7 @@
 {
   "actual_output": {
     "live_stack_scenario_a_and_b_and_dev_r5_06": {
+      "dev_r5_06_execution_scope": "IN_PROCESS_OFFLINE_CI_SAFE",
       "dev_r5_06_status": "PASSED",
       "evidence_sha256": "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836",
       "execution_mode": "LIVE_DOCKER_COMPOSE_END_TO_END_SCENARIOS_AND_PERSISTENT_R2_WP5_DELTA",
@@ -9,6 +10,7 @@
       "persistent_wp5_pinned_version": 3,
       "persistent_wp5_recomputed_kpis_sha256": "bc002419b04c17974117ad350a0c3ded9c3a57b2fe224787fd43ec3f02234e09",
       "provenance_class": "DERIVED",
+      "scenario_a_b_execution_scope": "LIVE_LOCAL_DOCKER_COMPOSE_STORES_POSITIVE_AND_DUPLICATE_PATHS",
       "status": "PASSED"
     },
     "quint_ci_verification": {
@@ -49,11 +51,16 @@
     },
     "wp5_scenario_a_deterministic_gate": {
       "evidence_sha256": "a40d4c3d01efcd7426cfd3e1b7843e36bd405d304cca168271ba4b75f84017f4",
+      "execution_mode": "IN_PROCESS_VERTICAL_SLICE",
+      "gate_scope": "IN_PROCESS_DETERMINISTIC_WALKTHROUGH",
       "passed": true,
-      "provenance_class": "SYNTHETIC"
+      "provenance_class": "SYNTHETIC",
+      "qualification_note": "In-process vertical slice verification summary; promotion to QUALIFIED_PROVISIONAL requires live exe.dev + R2 run, upstream adapter pins, and owner-approved PR per VERIFY-001.",
+      "qualification_verdict": "DRAFT"
     },
     "wp6_scenario_b_deterministic_gate": {
       "evidence_sha256": "4e95eee45b8ac62aedbc1efef7e135a94cb3bd26144e959ab37918461b739e45",
+      "gate_scope": "IN_PROCESS_DETERMINISTIC_WALKTHROUGH",
       "passed": true,
       "provenance_class": "SYNTHETIC"
     },
@@ -73,6 +80,15 @@
     "wp8b_certified_world_export_bundle_v1": {
       "bundle_id": "PPC-BUNDLE-V1-SLICE1-PHASE2-20261129",
       "delta_tables_file_count": 5,
+      "fixed_parquet_scanner_r2_rescan": {
+        "audit_sha256": "3b9e9d708c47c50dcf98ba6cd91d074a67ba4a6a21c3ea3b09b2aeecfd6a8cd1",
+        "checked_at": "2026-11-29T02:05:12Z",
+        "hidden_fields_found_in_observable": 0,
+        "objects_scanned": 13,
+        "r2_bucket": "pearland-petroleum-corp",
+        "readonly_mode": true,
+        "status": "PASSED"
+      },
       "hidden_fields_found_in_observable": 0,
       "leak_audit_sha256": "b627646dbdf9283f5516c826879f8ac436a7b2e7a339993e47d30d7affe27450",
       "leak_audit_status": "PASSED",
@@ -100,7 +116,7 @@
       "evidence_sha256": "671a5562c9d0a7a6f6d9999f3d8e4e29248dc6638ea4db98017f3438393aec6c",
       "id": "DEV-R5-02",
       "scope": "WP-8A",
-      "summary": "Closed via Dagster wp8a_databricks_kpi_parity_job over persistent WP-5 R2 Delta v3 and primary Databricks Free Edition UC Volume Files API + read_files (0 drift, 36/50 volume quota unchanged)."
+      "summary": "Closed via Dagster wp8a_databricks_kpi_parity_job (in_process_ephemeral_instance, dagster_coordinator_enforced=false, tag ppc/delta_table=slice1_gold_kpi_facts verified) over persistent WP-5 R2 Delta v3 and primary Databricks Free Edition UC Volume Files API + read_files (0 drift, 0 cleanup errors)."
     },
     {
       "closed_in_pr": "#58",
@@ -108,7 +124,7 @@
       "evidence_sha256": "0c4be0c7a5b321d8f9b979086e6eb5b356732eeb97ac3b105fc5b93444a251ad",
       "id": "DEV-R5-03",
       "scope": "WP-8B",
-      "summary": "Closed for QUALIFIED_PROVISIONAL: real persistent WP-5 Delta v3 snapshot exported to observable/, Scenario B dossiers split strictly by cutoff (10:00 vs 13:15), all 13 sister-repo artifacts read at pinned_commit, full canonical snapshot and scoring keys uploaded to pearland-petroleum-hidden with live HTTP 403 cross-bucket isolation verified."
+      "summary": "Closed for QUALIFIED_PROVISIONAL (within ADR-0068 Conditions 10-12): real persistent WP-5 Delta v3 snapshot exported to observable/, Scenario B dossiers split strictly by cutoff (10:00 vs 13:15), all 13 sister-repo artifacts read at pinned_commit (EDI schema-validated; EPM/ICE/ECE smoke-level), full canonical snapshot and scoring keys uploaded to pearland-petroleum-hidden with live HTTP 403 credential-boundary proof."
     },
     {
       "closed_in_pr": "#56",
@@ -116,21 +132,13 @@
       "evidence_sha256": "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836",
       "id": "DEV-R5-04",
       "scope": "WP-5 / WP-6 live-stack execution",
-      "summary": "Closed: Scenario A and Scenario B ran end to end through all 6 live Docker Compose stores (Mosquitto, TimescaleDB hypertable, NATS JetStream, PostgreSQL 17, MySQL 8.4, OTel Collector, Neo4j 5.26.33 vs @relate/relate-wasm 1.4.0) and published persistent WP-5 R2 Delta v3."
-    },
-    {
-      "closed_in_pr": "#56",
-      "evidence_path": "fixtures/golden/live_slice1_r5_execution_evidence.json",
-      "evidence_sha256": "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836",
-      "id": "DEV-R5-06",
-      "scope": "WP-5 / WP-6 adverse and shift cases",
-      "summary": "Closed: all 5 adverse and shift cases (missing EDI adoption, unavailable downstream finance outbox, 360-step 6-hour shift baseline, Scenario A/B Crash Point 2, and Scenario A duplicate Crash Point 1) executed and gated in CI."
+      "summary": "Closed for Scenario A and Scenario B positive and duplicate paths: both scenarios ran end to end through all 7 live local Docker Compose services and runtimes (Mosquitto, PostgreSQL 17 / TimescaleDB, NATS JetStream, MySQL 8.4, OTel Collector, Neo4j 5.26.33, plus Node @relate/relate-wasm 1.4.0) and published persistent WP-5 R2 Delta v3."
     }
   ],
   "code_config_model_digests": {
     "cfg0_dexpi_topology_sha256": "4e2e1798c7f7e5f1a9a37b736a62dab6cf4d588c89d66da7ba9ab31059c1180b",
     "epm_kpi_bindings_sha256": "5df1f2bcdac0a68b39a1e3704c64ce2bf92cc1914ffa8842555de592a759bbad",
-    "git_commit": "92c99edc9c380a219ac22afcb4dde0df4b941ef5",
+    "git_commit": "60c407df5a93ab9fd7552074a948fb2959063a56",
     "git_tracked_dirty": false,
     "live_slice1_r5_execution_evidence_sha256": "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836",
     "policy_thresholds_sha256": "04e60f0da96265248d7aad8cc9de53969bfb659d77d1a00cdb5fb9860dac4f62",
@@ -152,11 +160,11 @@
     "wp8b_phase2_sister_repo_smoke_sha256": "332b7c1ec2b01682b2e14cb6d6ef49dc2ee1d8ba2cdaf6f2b3f12ff66a68a6f8"
   },
   "command": "uv run --no-project --with boto3 --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with jsonschema python3 -m evaluations.wp8b_phase2_certification --projects-root <parent_dir_of_sister_repos> --r2-standard-env ~/.config/ppc/r2-standard.env --r2-hidden-env ~/.config/ppc/r2-hidden.env",
-  "decision": "PENDING_CLAUDE_FABLE_5_2_REVIEW",
-  "decision_timestamp_utc": "2026-11-29T01:48:42Z",
+  "decision": "APPROVED_PROVISIONAL_WITH_CONDITIONS",
+  "decision_timestamp_utc": "2026-11-29T02:02:00Z",
   "deviations": [
     {
-      "description": "Full local Docker Compose volume WAL (PostgreSQL 17 archive_mode + pg_basebackup PITR), MySQL 8.4 ROW binlog PITR, crash-safe Litestream v0.3.13 SQLite WAL replication, and offline Neo4j 5.26.33 dump/load R2 drill passed in PR #55 (wp4b_local_compose_qualification_evidence.json, 8.0 MB <= 5 GB, < 68 s <= 3600 s). Final R4 gate sign-off remains exclusively with Hamid Adesokan per ADR-0064 and ADR-0067; therefore r5_gate_closed remains false until R4 is signed by the owner.",
+      "description": "Full local Docker Compose volume WAL (PostgreSQL 17 archive_mode + pg_basebackup PITR), MySQL 8.4 ROW binlog PITR, crash-safe Litestream v0.3.13 SQLite WAL replication, and offline Neo4j 5.26.33 dump/load R2 drill passed in PR #55 (wp4b_local_compose_qualification_evidence.json, 7.6 MB <= 5 GB, 72.096 s <= 3600 s). Final R4 gate sign-off remains exclusively with Hamid Adesokan per ADR-0064 and ADR-0067; therefore r5_gate_closed remains false until R4 is signed by the owner.",
       "id": "DEV-R5-01",
       "scope": "WP-4B / R4",
       "severity": "OPEN_OWNER_GATE"
@@ -166,6 +174,12 @@
       "id": "DEV-R5-05",
       "scope": "Upstream adapters & WP-7",
       "severity": "EXPECTED_PROVISIONAL_CEILING"
+    },
+    {
+      "description": "All five DEV-R5-06 adverse and shift cases (missing EDI adoption, unavailable downstream finance outbox, 360-step 6-hour shift baseline, Scenario A/B Crash Point 2, and Scenario A duplicate Crash Point 1) executed and passed in PR #56 (live_slice1_r5_execution_evidence.json), but ran in-process (offline/CI-safe using temporary SQLite and local Delta directories) rather than against the live Docker Compose stores. Per ADR-0068 (Condition 9), DEV-R5-06 stays open until either executed against live Compose stores or accepted in-process by Hamid Adesokan under ADR-0067 D2-A.",
+      "id": "DEV-R5-06",
+      "scope": "WP-5 / WP-6 adverse and shift cases (in-process vs live Compose)",
+      "severity": "IN_PROCESS_PENDING_LIVE_OR_OWNER_ACCEPTANCE"
     }
   ],
   "environment": {
@@ -187,12 +201,12 @@
       "duckdb_version": "2.0.1"
     }
   },
-  "evidence_sha256": "3763389fa64fd81e965f468d21572fd18ba69052649151e61cf8169bfecd8f7d",
+  "evidence_sha256": "a642a699bda68f3fd135eb090ea60f7ab8f1aee8f377b40f4fb5b788824fbd34",
   "fixture_digest": "94b13c258d16ad3737339aa3ddef7dcf8ccde381bed36c1fea8f38bf03492b9d",
   "logs": {
-    "live_stack_scenario_a_b_and_dev_r5_06": "PASSED",
-    "scenario_a_deterministic_gate": "PASSED",
-    "scenario_b_deterministic_gate": "PASSED",
+    "live_stack_scenario_a_b_and_in_process_dev_r5_06": "PASSED",
+    "scenario_a_in_process_deterministic_gate": "PASSED",
+    "scenario_b_in_process_deterministic_gate": "PASSED",
     "wp1_po12a_adr0062_benchmark": "PASSED",
     "wp4b_r4_volume_wal_binlog_litestream_r2_drill": "VOLUME_WAL_BINLOG_LITESTREAM_R2_DRILL_VERIFIED_PENDING_OWNER_SIGN_OFF",
     "wp8a_persistent_wp5_dagster_uc_volume": "CLOSED",
@@ -205,8 +219,8 @@
   "reviewer": {
     "authority_adr": "ADR-0064",
     "name": "Claude Fable 5.2 (owner stand-in per ADR-0064 & ADR-0067; high effort)",
-    "review_record_path": null,
-    "ruling_adr": null,
+    "review_record_path": "docs/enterprise-architecture/independent-review/PPC-REVIEW-007_Phase2_LiveStack_R5_WP8A_WP8B_Qualification_Report.md",
+    "ruling_adr": "ADR-0068",
     "scope": "Phase 2 live-stack R5, closed WP-8A, and two-bucket WP-8B QUALIFIED_PROVISIONAL stand-in review; final R4 gate sign-off stays with Hamid Adesokan and WP-7 remains held"
   },
   "run_id": "RUN-R5-SLICE1-PHASE2-20261129-001",
