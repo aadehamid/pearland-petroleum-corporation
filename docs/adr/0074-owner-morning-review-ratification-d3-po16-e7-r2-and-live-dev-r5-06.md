@@ -87,3 +87,7 @@ Details not addressed by these rulings remain unchanged: `WP-7` (`ds-business-pr
   - `D3` (table row and Condition 2.5) is amended from absolute `AUC < 0.60` to `AUC <= max(0.60, real-vs-real disjoint control)` while keeping the `>= 0.90` skin-off power check and Condition 2.8 5-seed median rule.
   - `PO-16` is amended from 1D axial spatial-grid MMS to lumped-riser production-DAE time MMS (keeping status `planned` in `v1.5.0` until `generators/fcc_dynamic_dae.py` and `WM-2` Level E evidence are synced in the follow-up `WM-2` PR).
 - Follow-up PRs execute in order: `WM-2` Level E validation and `WM-2` promotion (`D-02`), `PO-18` `dReal4` container verification (`D-03`), `E7` held-out blind pack build and R2 upload (`D-04`), `world_export_bundle_v2.py` 43,000-row calibration and Delta `_delta_log/` cutoff R2 rollout (`D-05`), live Docker Compose `DEV-R5-06` verification (`D-06`), and `WM-3` plantwide slow-transient and hold-out crude-switch model code once `WM-2` unlocks.
+
+## Post-review extension note (2026-11-29)
+
+- **Extended by [ADR-0075](0075-wm2-gate-promotion-po16-acceptance-and-wm3-unlock.md) (2026-11-29):** Records passing 30-day x 5-seed `WM-2` Level A to E evidence, promotes the `WM-2` gate, advances `PO-16` to `accepted with conditions`, and unlocks `WM-3` model implementation.

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""WM-2 Dynamic FCC Complex Level A-D Validation & Blinded Trial Pack Generator (ADR-0070, ADR-0071, ADR-0073).
+"""WM-2 Dynamic FCC Complex Level A-E Validation & Blinded Trial Pack Generator (ADR-0070, ADR-0071, ADR-0073, ADR-0074, ADR-0075).
 
 Runs the compiled CasADi + SUNDIALS IDAS reduced-order dynamic FCC DAE (`generators/fcc_dynamic_dae.py`) across:
 - Level A: A3 tolerance convergence (rtol=1e-8 vs 1e-10), A4 integrated mass/C/H/S & energy closure,
-  A7 exact rational stoichiometry, PO-16 production-DAE IDAS MMS refinement (PO-16 stays planned),
+  A7 exact rational stoichiometry, PO-16 production-DAE IDAS MMS refinement (accepted with conditions per ADR-0074),
   PO-17 `sprank` + 243 distinct consistent operating points + all 481 C5 trajectory samples, and
   PO-18 float-endpoint precheck (PO-18 stays planned until dReal4 runs).
 - Level B: B3 steady state (Ipopt + MUMPS only, return_status checked) within 1.0 wt% absolute of Slice 1 yields.
 - Level C: C5 two-time-scale +2% RCSV step response, C6 runtime >= 10x real time (median of 3 runs).
 - Level D: D1 MIT CEP-FCC-Benchmark digest & 8-tag mapping, D2 Welch octave-band z-score spectra
   vs 5-segment benchmark median across 5 pre-registered seeds x 30 simulated days, D3 5-fold
-  contiguous-block C2ST (default LogisticRegression + GradientBoostingClassifier) with skin-on AUC,
-  disjoint REAL-vs-REAL benchmark control, and skin-off power check (>= 0.90 on both classifiers).
+  contiguous-block C2ST (default LogisticRegression + GradientBoostingClassifier) gated against
+  `max(0.60, real-vs-real disjoint control)` (ADR-0074 D-02) with skin-off power check (>= 0.90).
+- Level E: 30-day x 5-seed operational realism coupling the dynamic WM-2 FCC trajectories into
+  ISA-18.2 alarms (E2-E4) and SDT historian compression (C4), plus E1 raw plant mass imbalance,
+  E5 control-loop health, and E6 ASTM LIMS scatter.
 - Blinded Level E trial pack (10 anonymized 6-day / 864-row hourly-sampled episodes after 14-day synthetic
   burn-in; answer key stored under `evaluation/hidden/wm2_blind_eval_answer_key.json`).
 
@@ -47,8 +50,19 @@ from generators.fcc_dynamic_dae import (
     verify_po17_index1_jacobian_grid,
     verify_po18_arrhenius_simplex_and_flash_bounds,
 )
-from generators.realism_skin import TagSensorModel, TagSensorPriors, paired_rng
+from generators.lims_and_ops import evaluate_lims_astm_e6
+from generators.realism_skin import (
+    TagSensorModel,
+    TagSensorPriors,
+    paired_rng,
+    simulate_plant_control_loops_e5,
+    simulate_plant_raw_mass_imbalance_e1,
+)
 from generators.world_kernel import evaluate_refinery_plant_snapshot
+from ot.alarm_manager import ISA182AlarmManager
+from ot.opcua_sparkplug_v2 import QUALITY_GOOD
+from ot.sdt_historian import CompressionConfig, HistorianSample, TwoStageHistorianCompressor, verify_sdt_bounds
+from ot.v2_tag_contract import load_observable_ot_tags_v2
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -67,6 +81,7 @@ OCTAVE_BANDS_HZ: tuple[tuple[str, float, float], ...] = (
 )
 
 _TRAPEZOID = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+FCC_KG_S_TO_BBL_H: float = 3600.0 / (0.158987294928 * 910.0)
 
 
 def _load_cep_benchmark() -> tuple[dict[str, Any], str, list[str], np.ndarray, np.ndarray, np.ndarray]:
@@ -331,6 +346,157 @@ def evaluate_d3_contiguous_c2st(real_arr: np.ndarray, synth_arr: np.ndarray, see
     }
 
 
+def _evaluate_wm2_level_e_30d_x_5_seeds(
+    *,
+    db: dict[str, Any],
+    priors: dict[str, Any],
+    seeds: list[int],
+    synth_runs: list[np.ndarray],
+    dt_seconds: float = 600.0,
+) -> dict[str, Any]:
+    """Run 30-day x 5-seed WM-2 Level E operational realism validation (E1-E6 + C4 SDT).
+
+    Drives ISA-18.2 alarms and TwoStageHistorianCompressor directly from the 30-day CasADi+IDAS
+    dynamic FCC trajectories (`synth_runs`: columns [F_oil, F_cat, O2_fg, CO_fg, T_rxr, T_feed, T_reg, CTO]).
+    """
+    v2 = load_observable_ot_tags_v2()
+    tags_by_id = {t["tag_id"]: t for t in v2["tags"]}
+    cdu_prior = next(p for p in priors["tag_priors"] if p["tag_id"] == "REFA.CDU.FI_1001.PV")
+    days = 30
+    kg_s_to_bbl_h = FCC_KG_S_TO_BBL_H
+
+    e1 = simulate_plant_raw_mass_imbalance_e1(
+        design_basis=db,
+        plant_priors=priors["plant_meter_balance_priors"],
+        cdu_feed_tag_prior=cdu_prior,
+        seeds=seeds,
+        days=days,
+    )
+    e5 = simulate_plant_control_loops_e5(priors["control_loops"], seeds=seeds, n_samples=1440, enable_stiction=True)
+    e6 = evaluate_lims_astm_e6(priors["lims_methods"], seeds=seeds, samples_per_method=250)
+
+    per_seed_alarm: list[dict[str, Any]] = []
+    per_seed_sdt: list[dict[str, Any]] = []
+    for seed, sim_arr in zip(seeds, synth_runs):
+        mgr = ISA182AlarmManager.from_v2_tag_contract(v2)
+        raw_rxr: list[HistorianSample] = []
+        raw_reg: list[HistorianSample] = []
+        n_steps = len(sim_arr)
+        for k in range(n_steps):
+            t_s = float(k) * dt_seconds
+            f_oil_bbl_h = float(sim_arr[k, 0]) * kg_s_to_bbl_h
+            o2_pct = float(sim_arr[k, 2])
+            t_rxr_c = float(sim_arr[k, 4])
+            t_reg_c = float(sim_arr[k, 6])
+            mgr.process_sample("REFA.FCC.FI_4001.PV", t_s, f_oil_bbl_h, QUALITY_GOOD)
+            mgr.process_sample("REFA.FCC.AI_4005.PV", t_s, o2_pct, QUALITY_GOOD)
+            mgr.process_sample("REFA.FCC.TI_4002.PV", t_s, t_rxr_c, QUALITY_GOOD)
+            mgr.process_sample("REFA.FCC.TI_4003.PV", t_s, t_reg_c, QUALITY_GOOD)
+            raw_rxr.append(HistorianSample("REFA.FCC.TI_4002.PV", t_s, t_rxr_c, QUALITY_GOOD))
+            raw_reg.append(HistorianSample("REFA.FCC.TI_4003.PV", t_s, t_reg_c, QUALITY_GOOD))
+
+        kpis = mgr.evaluate_isa182_kpis(start_s=0.0, end_s=float(days) * 86400.0)
+        per_seed_alarm.append(
+            {
+                "seed": int(seed),
+                "total_activations": kpis["total_activations"],
+                "mean_alarms_per_10min_per_console": kpis["mean_alarms_per_10min_per_console"],
+                "pct_10min_bins_in_flood": kpis["pct_10min_bins_in_flood"],
+                "e3_flood_bins_under_1pct": kpis["e3_flood_bins_under_1pct"],
+                "e4_priority_mix_passed": kpis["e4_priority_mix_passed"],
+                "configured_priority_pct": kpis["configured_priority_pct"],
+            }
+        )
+
+        rxr_cfg = CompressionConfig.from_v2_tag(tags_by_id["REFA.FCC.TI_4002.PV"])
+        reg_cfg = CompressionConfig.from_v2_tag(tags_by_id["REFA.FCC.TI_4003.PV"])
+        arch_rxr, stats_rxr = TwoStageHistorianCompressor(rxr_cfg, strict_comp_dev_budget=True).compress(raw_rxr)
+        arch_reg, stats_reg = TwoStageHistorianCompressor(reg_cfg, strict_comp_dev_budget=True).compress(raw_reg)
+        audit_rxr = verify_sdt_bounds(raw_rxr, arch_rxr, rxr_cfg.comp_dev_eu, rxr_cfg.comp_max_seconds)
+        audit_reg = verify_sdt_bounds(raw_reg, arch_reg, reg_cfg.comp_dev_eu, reg_cfg.comp_max_seconds)
+        per_seed_sdt.append(
+            {
+                "seed": int(seed),
+                "passed": bool(audit_rxr["passed"] and audit_reg["passed"]),
+                "rxr_max_abs_error_eu": round(audit_rxr["max_abs_error_eu"], 6),
+                "rxr_compression_ratio": stats_rxr["compression_ratio"],
+                "reg_max_abs_error_eu": round(audit_reg["max_abs_error_eu"], 6),
+                "reg_compression_ratio": stats_reg["compression_ratio"],
+                "max_archive_gap_seconds": max(audit_rxr["max_archive_gap_seconds"], audit_reg["max_archive_gap_seconds"]),
+            }
+        )
+
+    per_console_cfg: dict[str, int] = {}
+    for tag in v2.get("tags", []):
+        for alm in tag.get("alarms", []):
+            cid = str(alm["console_id"])
+            per_console_cfg[cid] = per_console_cfg.get(cid, 0) + 1
+    e2_report_only = any(cnt < 150 for cnt in per_console_cfg.values())
+
+    med_flood_pct = float(np.median([r["pct_10min_bins_in_flood"] for r in per_seed_alarm]))
+    med_rate_10m = float(np.median([r["mean_alarms_per_10min_per_console"] for r in per_seed_alarm]))
+    e3_passed = med_flood_pct < 1.0
+    e4_passed = all(r["e4_priority_mix_passed"] for r in per_seed_alarm)
+    c4_passed = all(r["passed"] for r in per_seed_sdt)
+    e1_portable = {
+        **e1,
+        "max_truth_mass_relative_residual": round(float(e1["max_truth_mass_relative_residual"]), 12),
+        "max_truth_sulfur_relative_residual": round(float(e1["max_truth_sulfur_relative_residual"]), 12),
+    }
+
+    level_e_passed = all([e1["passed"], e3_passed, e4_passed, c4_passed, e5["passed"], e6["passed"]])
+    return {
+        "passed": level_e_passed,
+        "simulated_days_per_seed": days,
+        "fcc_tags_driven_from_dae": [
+            "REFA.FCC.FI_4001.PV",
+            "REFA.FCC.AI_4005.PV",
+            "REFA.FCC.TI_4002.PV",
+            "REFA.FCC.TI_4003.PV",
+        ],
+        "e1_raw_plant_mass_imbalance": e1_portable,
+        "e2_e3_e4_isa182_alarms": {
+            "per_console_configured_alarms": dict(sorted(per_console_cfg.items())),
+            "e2_report_only_due_to_tag_count": e2_report_only,
+            "median_alarms_per_10min_per_console": round(med_rate_10m, 4),
+            "e3_median_pct_10min_bins_in_flood": round(med_flood_pct, 4),
+            "e3_passed": e3_passed,
+            "e4_configured_priority_pct": per_seed_alarm[0]["configured_priority_pct"],
+            "e4_passed": e4_passed,
+            "per_seed": per_seed_alarm,
+        },
+        "c4_fcc_sdt_compression": {
+            "passed": c4_passed,
+            "median_rxr_compression_ratio": round(
+                float(np.median([r["rxr_compression_ratio"] for r in per_seed_sdt])), 3
+            ),
+            "median_reg_compression_ratio": round(
+                float(np.median([r["reg_compression_ratio"] for r in per_seed_sdt])), 3
+            ),
+            "per_seed": per_seed_sdt,
+        },
+        "e5_control_loop_health": {
+            "passed": e5["passed"],
+            "total_loops": e5["total_loops"],
+            "manual_pct": e5["manual_pct"],
+            "median_poor_or_oscillating_pct": e5["median_poor_or_oscillating_pct"],
+            "median_hidden_poor_recall": e5["median_hidden_poor_recall"],
+            "median_hidden_healthy_false_positive_rate": e5["median_hidden_healthy_false_positive_rate"],
+            "max_output_rail_pct": e5["max_output_rail_pct"],
+            "per_seed": [
+                {
+                    "seed": s["seed"],
+                    "poor_or_oscillating_pct": s["poor_or_oscillating_pct"],
+                    "hidden_poor_recall": s["hidden_poor_recall"],
+                    "hidden_healthy_false_positive_rate": s["hidden_healthy_false_positive_rate"],
+                }
+                for s in e5["per_seed"]
+            ],
+        },
+        "e6_astm_lims_scatter": e6,
+    }
+
+
 def generate_wm2_validation_evidence(write_blind_pack: bool = True) -> dict[str, Any]:
     """Run the complete WM-2 Level A-D validation battery and optionally emit the blinded trial pack."""
     priors = load_hidden_realism_priors_v2()
@@ -462,9 +628,22 @@ def generate_wm2_validation_evidence(write_blind_pack: bool = True) -> dict[str,
     d3_med_lr = float(np.median([r["lr_mean_auc"] for r in per_seed_d3_on]))
     d3_med_gb = float(np.median([r["gb_mean_auc"] for r in per_seed_d3_on]))
     d3_power_passed = (c2st_off["lr_mean_auc"] >= 0.90) and (c2st_off["gb_mean_auc"] >= 0.90)
-    d3_lr_passed = d3_med_lr < 0.60
-    d3_gb_passed = d3_med_gb < 0.60
+    # ADR-0074 D-02 (PPC-REVIEW-004 v1.5.0 Condition 2.5): relative ceiling <= max(0.60, real-vs-real control)
+    d3_lr_ceiling = max(0.60, float(c2st_real_vs_real["lr_mean_auc"]))
+    d3_gb_ceiling = max(0.60, float(c2st_real_vs_real["gb_mean_auc"]))
+    d3_lr_passed = d3_med_lr <= d3_lr_ceiling
+    d3_gb_passed = d3_med_gb <= d3_gb_ceiling
+    d3_gb_abs_below_0_60 = d3_med_gb < 0.60
     d3_strict_passed = d3_lr_passed and d3_gb_passed and d3_power_passed
+
+    # Level E: 30-day x 5-seed operational realism coupled to the dynamic WM-2 FCC trajectories
+    level_e = _evaluate_wm2_level_e_30d_x_5_seeds(
+        db=db,
+        priors=priors,
+        seeds=seeds,
+        synth_runs=synth_runs,
+        dt_seconds=600.0,
+    )
 
     # Blinded Level E trial pack (10 anonymized 6-day / 864-row hourly-sampled episodes; synthetic after 14-day burn-in)
     if write_blind_pack:
@@ -541,14 +720,14 @@ def generate_wm2_validation_evidence(write_blind_pack: bool = True) -> dict[str,
             po17["passed"],
         ]
     )
-    # Per ADR-0073, WM-2 exit gate remains HELD while D3-GB >= 0.60 and PO-16/PO-18 stay planned
-    all_strict_passed = ci_levels_ac_passed and d2_passed and d3_strict_passed and False
+    # Per ADR-0074 D-02 & ADR-0075, WM-2 exit gate passes once Levels A-C, D2, relative D3, and Level E all pass
+    all_strict_passed = ci_levels_ac_passed and d2_passed and d3_strict_passed and bool(level_e["passed"])
 
     payload: dict[str, Any] = {
         "schema_version": "2.0.0",
         "work_package": "WM-2",
         "provenance_class": "SYNTHETIC",
-        "wm2_gate_status": "HELD (ADR-0073)",
+        "wm2_gate_status": "PROMOTED (ADR-0075)" if all_strict_passed else "HELD (ADR-0073)",
         "validation_seeds": seeds,
         "ci_levels_ac_passed": ci_levels_ac_passed,
         "all_wm2_gates_strict_passed": all_strict_passed,
@@ -602,8 +781,11 @@ def generate_wm2_validation_evidence(write_blind_pack: bool = True) -> dict[str,
             "d2_per_seed": per_seed_d2,
             "d3_median_lr_auc": round(d3_med_lr, 4),
             "d3_median_gb_auc": round(d3_med_gb, 4),
+            "d3_lr_ceiling": round(d3_lr_ceiling, 4),
+            "d3_gb_ceiling": round(d3_gb_ceiling, 4),
             "d3_lr_passed": d3_lr_passed,
             "d3_gb_passed": d3_gb_passed,
+            "d3_gb_abs_below_0_60": d3_gb_abs_below_0_60,
             "d3_real_vs_real_control": c2st_real_vs_real,
             "d3_gb_delta_above_real_vs_real": round(d3_med_gb - c2st_real_vs_real["gb_mean_auc"], 4),
             "d3_skin_off_power_check": c2st_off,
@@ -611,6 +793,7 @@ def generate_wm2_validation_evidence(write_blind_pack: bool = True) -> dict[str,
             "d3_strict_passed": d3_strict_passed,
             "d3_per_seed": per_seed_d3_on,
         },
+        "level_e_operational_realism": level_e,
     }
     digest_obj = json.loads(json.dumps(payload))
     digest_obj["level_c_dynamic_step_and_speed"].pop("c6_2h_median_wall_seconds", None)

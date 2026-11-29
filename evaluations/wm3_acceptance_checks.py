@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WM-3 Formal-Verification Prep & Acceptance Check Contracts (PO-19, PO-20, E7, Hold-Out C/H/S/N/O).
 
-Governing authorities: ADR-0070, ADR-0071, ADR-0073 (NO WM-3 model code in generators/ while WM-2 gate is HELD).
+Governing authorities: ADR-0070, ADR-0071, ADR-0073, ADR-0074, ADR-0075 (`WM-3` unlocked upon `WM-2` promotion).
 Thresholds are locked as module constants per ADR-0071 Condition 2.9 (cannot be loosened via kwargs):
 1. E7 blind engineer panel protocol validation and exact Clopper-Pearson 95% CI calculation.
 2. WM-3 hold-out crude-slate mass and C/H/S/N/O elemental balance verification (<= 1e-9 relative).

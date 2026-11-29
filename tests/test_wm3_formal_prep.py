@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """WM-3 Formal-Verification Preparation Tests (PO-19, PO-20, E7, Hold-Out C/H/S/N/O).
 
-Strictly verifies ADR-0073 compliance: ZERO WM-3 model code in generators/ while WM-2 gate is HELD.
+Verifies ADR-0075 WM-2 promotion prerequisite for WM-3 model code plus PO-19 Quint manifest,
+E7 Clopper-Pearson bounds, hold-out C/H/S/N/O conservation, and PO-20 exit reports.
 """
 from __future__ import annotations
 
 import hashlib
-import re
+import json
 import unittest
 from pathlib import Path
 
@@ -55,24 +56,12 @@ def _make_judgments(protocol: dict, correct_count: int, *, all_synthetic: bool =
 
 
 class TestWM3FormalPrep(unittest.TestCase):
-    def test_adr0073_zero_wm3_model_code_in_generators(self) -> None:
-        # Recursive regex scan over generators/**/*.py confirming ZERO WM-3 model code exists while WM-2 is HELD
-        wm3_patterns = (
-            re.compile(r"ebert.?panchal", re.IGNORECASE),
-            re.compile(r"\bwabt\b", re.IGNORECASE),
-            re.compile(r"\becat\b", re.IGNORECASE),
-            re.compile(r"peng.?robinson", re.IGNORECASE),
-            re.compile(r"fouling", re.IGNORECASE),
-            re.compile(r"wm.?3", re.IGNORECASE),
-            re.compile(r"plantwide.?aging", re.IGNORECASE),
-            re.compile(r"crude.?switch.?thermo", re.IGNORECASE),
-        )
-        py_files = sorted((REPO_ROOT / "generators").rglob("*.py"))
-        self.assertGreaterEqual(len(py_files), 1, "Expected Python files under generators/")
-        for py_file in py_files:
-            text = py_file.read_text(encoding="utf-8")
-            for pat in wm3_patterns:
-                self.assertIsNone(pat.search(text), f"Found WM-3 pattern {pat.pattern!r} in {py_file}")
+    def test_adr0075_wm2_promoted_prerequisite_and_po19_quint_manifest(self) -> None:
+        # Per ADR-0074 D-02 and ADR-0075, WM-3 model code is unlocked only when WM-2 Level A-E evidence is PROMOTED
+        wm2_ev = json.loads((REPO_ROOT / "fixtures" / "golden" / "wm2_fcc_validation_evidence.json").read_text(encoding="utf-8"))
+        self.assertTrue(wm2_ev["all_wm2_gates_strict_passed"])
+        self.assertEqual(wm2_ev["wm2_gate_status"], "PROMOTED (ADR-0075)")
+        self.assertTrue(wm2_ev["level_e_operational_realism"]["passed"])
 
         # Verify PO-19 Quint spec and all 3 registered PO-19 mutants in check_quint.sh
         qnt = REPO_ROOT / "verification" / "quint" / "po19_tank_cert_and_crude_switch.qnt"

@@ -191,7 +191,8 @@ class TestObservableTelemetryAPIAndComposeBudget(unittest.TestCase):
         wm2 = val_body["wm2_dynamic_fcc"]
         self.assertTrue(wm2["available"])
         self.assertIs(wm2["ci_levels_ac_passed"], True)
-        self.assertIs(wm2["all_wm2_gates_strict_passed"], False)
+        self.assertIs(wm2["all_wm2_gates_strict_passed"], True)
+        self.assertEqual(wm2["wm2_gate_status"], "PROMOTED (ADR-0075)")
         self.assertIsNotNone(wm2["c5_two_time_scale"]["tau_f_min"])
         self.assertIsNotNone(wm2["c5_two_time_scale"]["tau_s_min"])
         self.assertIsNotNone(wm2["c5_two_time_scale"]["amplification_A"])
