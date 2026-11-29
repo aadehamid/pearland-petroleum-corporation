@@ -2,7 +2,7 @@
 """Refinery A v2 Observable OT Tag Contract Loader & E4 Checker (ADR-0070, ADR-0071).
 
 Observable-only OT contract module: reads ONLY fixtures/golden/refinery_a_ot_tags_v2.yaml
-and schemas/ot_tags_v2.schema.json. Never accesses hidden realism priors or canonical truth.
+and schemas/v2/ot_tags_v2.schema.json. Never accesses hidden realism priors or canonical truth.
 """
 from __future__ import annotations
 

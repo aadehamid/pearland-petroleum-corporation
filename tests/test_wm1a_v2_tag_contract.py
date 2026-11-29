@@ -2,6 +2,7 @@
 """WM-1a verification tests for v2 observable tag contract & hidden realism-prior boundary (ADR-0070, ADR-0071)."""
 from __future__ import annotations
 
+import ast
 import copy
 import json
 import unittest
@@ -40,7 +41,6 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         self.assertEqual(v2["schema_version"], "2.0.0")
         schema = json.loads(OT_TAGS_V2_SCHEMA_PATH.read_text(encoding="utf-8"))
 
-        # Injecting any realism-prior key into observable v2 MUST fail schema validation
         mutated = copy.deepcopy(v2)
         mutated["tags"][0]["white_noise_pct_span"] = 0.5
         with self.assertRaises(jsonschema.ValidationError):
@@ -64,7 +64,6 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         v2_by_id = {t["tag_id"]: t for t in v2["tags"]}
         self.assertEqual(len(v2_by_id), len(v2["tags"]), "Duplicate tag_id in v2 contract")
 
-        # Every v1 tag must appear in v2 with identical values for every v1 key
         self.assertEqual(len(v1["tags"]), 22)
         for t1 in v1["tags"]:
             tid = t1["tag_id"]
@@ -73,7 +72,6 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
             for k, val in t1.items():
                 self.assertEqual(t2.get(k), val, f"v1 key {k!r} drifted for {tid}")
 
-        # Every v2 tag must bind to equipment (or parent_unit) in refinery_a_design_basis.yaml
         for t2 in v2["tags"]:
             eq_id = t2["equipment_id"]
             parent_id = t2.get("parent_unit")
@@ -82,15 +80,81 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
                 f"Tag {t2['tag_id']} binds to unknown equipment {eq_id!r} / parent {parent_id!r}",
             )
 
-    def test_e4_static_alarm_priority_mix_and_compression_bounds(self):
+    def test_alarm_ordering_direction_uniqueness_and_e4_mix(self):
         v2 = load_observable_ot_tags_v2()
+        priors = load_hidden_realism_priors_v2()
         e4 = evaluate_e4_alarm_priority_mix(v2)
         self.assertTrue(e4["passed"], f"E4 failed: {e4}")
         self.assertEqual(e4["counts"], {"LOW": 48, "MEDIUM": 9, "HIGH": 3})
+
+        seen_alarm_ids: set[str] = set()
         for tag in v2["tags"]:
             self.assertGreaterEqual(tag["comp_dev_pct"], 1.0)
             self.assertLessEqual(tag["comp_dev_pct"], 2.0)
             self.assertLessEqual(tag["comp_max_seconds"], 28800)
+
+            lo, hi = float(tag["eu_range"][0]), float(tag["eu_range"][1])
+            by_dir: dict[str, float] = {}
+            for alm in tag["alarms"]:
+                self.assertNotIn(alm["alarm_id"], seen_alarm_ids)
+                seen_alarm_ids.add(alm["alarm_id"])
+                d = alm["direction"]
+                self.assertNotIn(d, by_dir, f"Duplicate {d} alarm on {tag['tag_id']}")
+                sp = float(alm["setpoint"])
+                self.assertGreater(sp, lo, f"Alarm {alm['alarm_id']} below eu_range on {tag['tag_id']}")
+                self.assertLess(sp, hi, f"Alarm {alm['alarm_id']} above eu_range on {tag['tag_id']}")
+                by_dir[d] = sp
+
+            # Strictly LOLO < LO < HI < HIHI whenever multiple directions are configured
+            ordered_vals = [by_dir[d] for d in ("LOLO", "LO", "HI", "HIHI") if d in by_dir]
+            for prev, nxt in zip(ordered_vals, ordered_vals[1:]):
+                self.assertLess(prev, nxt, f"Alarm setpoints out of order on {tag['tag_id']}: {by_dir}")
+
+        # Verify SIS trip setpoints sit strictly outside BPCS alarm setpoints
+        v2_by_id = {t["tag_id"]: t for t in v2["tags"]}
+        sis_tag_map = {
+            "SIF-FCC-REGEN-HIHI": "REFA.FCC.TI_4003.PV",
+            "SIF-FCC-SVDP-LOLO": "REFA.FCC.PDI_4004.PV",
+            "SIF-HCU-BED-HIHI": "REFA.HCU.TI_4102.PV",
+            "SIF-FCC-WGC-HIHI": "REFA.FCC.PI_4007.PV",
+        }
+        for fn in priors["sis_config"]["functions"]:
+            tid = sis_tag_map[fn["sif_id"]]
+            tag_alarms = {a["direction"]: float(a["setpoint"]) for a in v2_by_id[tid]["alarms"]}
+            if fn["direction"] == "HIHI":
+                for d in ("HI", "HIHI"):
+                    if d in tag_alarms:
+                        self.assertGreater(fn["trip_setpoint"], tag_alarms[d], f"SIS {fn['sif_id']} inside {d} alarm")
+            else:
+                for d in ("LO", "LOLO"):
+                    if d in tag_alarms:
+                        self.assertLess(fn["trip_setpoint"], tag_alarms[d], f"SIS {fn['sif_id']} inside {d} alarm")
+
+    def test_control_loop_tags_unique_and_unit_matched(self):
+        v2 = load_observable_ot_tags_v2()
+        priors = load_hidden_realism_priors_v2()
+        v2_by_id = {t["tag_id"]: t for t in v2["tags"]}
+
+        seen_pv: set[str] = set()
+        seen_sp: set[str] = set()
+        seen_op: set[str] = set()
+        for loop in priors["control_loops"]:
+            pv_id, sp_id, op_id = loop["pv_tag_id"], loop["sp_tag_id"], loop["op_tag_id"]
+            self.assertIn(pv_id, v2_by_id)
+            self.assertIn(sp_id, v2_by_id)
+            self.assertIn(op_id, v2_by_id)
+            self.assertNotIn(pv_id, seen_pv, f"Shared PV tag across loops: {pv_id}")
+            self.assertNotIn(sp_id, seen_sp, f"Shared SP tag across loops: {sp_id}")
+            self.assertNotIn(op_id, seen_op, f"Shared OP tag across loops: {op_id}")
+            seen_pv.add(pv_id)
+            seen_sp.add(sp_id)
+            seen_op.add(op_id)
+            self.assertEqual(
+                v2_by_id[sp_id]["native_unit"],
+                v2_by_id[pv_id]["native_unit"],
+                f"Loop {loop['loop_id']} SP unit != PV unit",
+            )
+            self.assertEqual(v2_by_id[op_id]["native_unit"], "pct", f"Loop {loop['loop_id']} OP unit != pct")
 
     def test_hidden_priors_valid_and_four_mechanical_leak_checks_condition_3_4_and_3_6(self):
         v2 = load_observable_ot_tags_v2()
@@ -98,12 +162,12 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         schema = json.loads(REALISM_PRIORS_V2_SCHEMA_PATH.read_text(encoding="utf-8"))
         jsonschema.validate(instance=priors, schema=schema)
 
-        # Every v2 tag has a matching hidden prior entry
+        self.assertGreater(priors["sis_config"]["unplanned_trips_per_year"], 0.0)
+
         v2_ids = {t["tag_id"] for t in v2["tags"]}
         prior_ids = {p["tag_id"] for p in priors["tag_priors"]}
         self.assertEqual(v2_ids, prior_ids)
 
-        # Control loop shares inside ADR-0070/0071 bands (5-15% manual; 20-40% poor of auto)
         loops = priors["control_loops"]
         manual = [l for l in loops if l["mode"] == "MANUAL"]
         auto = [l for l in loops if l["mode"] != "MANUAL"]
@@ -113,10 +177,31 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         self.assertGreaterEqual(100.0 * len(poor) / len(auto), 20.0)
         self.assertLessEqual(100.0 * len(poor) / len(auto), 40.0)
 
-        # Check 3.6(2): No observable export builder reads any path under evaluation/hidden/
-        v1_exporter = (REPO_ROOT / "evaluations" / "world_export_bundle_v1.py").read_text(encoding="utf-8")
-        self.assertNotIn("refinery_a_realism_priors_v2", v1_exporter)
-        self.assertNotIn("load_hidden_realism_priors_v2", v1_exporter)
+        # Check 3.6(2): AST + string scan across runtime pipelines and observable export builders
+        pipeline_dirs = ("ot", "integration", "lakehouse", "api", "apps", "automation")
+        scan_paths: list[Path] = []
+        for d in pipeline_dirs:
+            root_d = REPO_ROOT / d
+            if root_d.exists():
+                scan_paths.extend(sorted(root_d.rglob("*.py")))
+        scan_paths.append(REPO_ROOT / "evaluations" / "world_export_bundle_v1.py")
+
+        forbidden_modules = {"evaluations.v2_boundary_audit", "v2_boundary_audit"}
+        forbidden_names = {"load_hidden_realism_priors_v2", "REALISM_PRIORS_V2_PATH"}
+        for py_path in scan_paths:
+            src = py_path.read_text(encoding="utf-8")
+            rel = str(py_path.relative_to(REPO_ROOT))
+            self.assertNotIn("refinery_a_realism_priors_v2", src, f"{rel} references hidden realism priors")
+            tree = ast.parse(src, filename=rel)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        self.assertNotIn(alias.name, forbidden_modules, f"{rel} imports {alias.name}")
+                elif isinstance(node, ast.ImportFrom):
+                    mod = node.module or ""
+                    self.assertNotIn(mod, forbidden_modules, f"{rel} imports from {mod}")
+                    for alias in node.names:
+                        self.assertNotIn(alias.name, forbidden_names, f"{rel} imports {alias.name}")
 
         # Check 3.6(3): v2 marker list extends v1 markers without mutating FORBIDDEN_OBSERVABLE_MARKERS
         v2_markers = v2_forbidden_observable_markers()
@@ -126,12 +211,10 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         self.assertIn(priors["hidden_canary"], v2_markers)
         self.assertNotIn("realism_prior", FORBIDDEN_OBSERVABLE_MARKERS)
 
-        # Observable v2 YAML itself must have ZERO v2 forbidden markers
         obs_bytes = OT_TAGS_V2_PATH.read_bytes()
         hits = scan_observable_bytes_v2(obs_bytes, markers=v2_markers)
         self.assertEqual(hits, [], f"Forbidden markers leaked into observable v2 tags: {hits}")
 
-        # Scanning hidden priors YAML MUST trigger forbidden markers (proves scanner works!)
         hidden_bytes = REALISM_PRIORS_V2_PATH.read_bytes()
         hidden_hits = scan_observable_bytes_v2(hidden_bytes, markers=v2_markers)
         self.assertGreater(len(hidden_hits), 0)

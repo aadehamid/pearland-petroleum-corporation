@@ -17,6 +17,8 @@
 
 ## Verbatim stand-in ruling (Claude Fable 5.2, high effort)
 
+*(Copied verbatim from the stand-in's saved ruling file; compared to its short chat summary, headings are one level lower, the owner-number bullet list is folded into one sentence, and the local temporary plan path sentence is omitted.)*
+
 Verdict: `APPROVED_WITH_CONDITIONS`. Register all eight rows below as `planned`. Record the thresholds in Ruling 2 as the starting tolerances. The v2 boundary is confirmed with the conditions in Ruling 3.
 
 ### Authority and limits

@@ -167,9 +167,16 @@
     "sis_config": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["degraded_voting_policy", "functions", "provenance_class", "source"],
+      "required": [
+        "degraded_voting_policy",
+        "unplanned_trips_per_year",
+        "functions",
+        "provenance_class",
+        "source"
+      ],
       "properties": {
         "degraded_voting_policy": { "type": "string", "minLength": 3 },
+        "unplanned_trips_per_year": { "type": "number", "minimum": 0 },
         "provenance_class": { "type": "string", "minLength": 1 },
         "source": { "type": "string", "minLength": 1 },
         "functions": {

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """WM-1a Hidden Realism Priors Loader & v2 Observable Leak-Audit Boundary (ADR-0070, ADR-0071).
 
-Lives in evaluations/ (never in runtime ot/ or integration/ pipelines) so physical_graph.py
-enforces zero runtime pipeline access to evaluation/hidden/.
+Lives in evaluations/ (never in runtime ot/ or integration/ pipelines); enforced mechanically
+by both physical_graph.py and the AST import scan in tests/test_wm1a_v2_tag_contract.py.
 Extends v1 FORBIDDEN_OBSERVABLE_MARKERS without modifying evaluations/world_export_bundle_v1.py.
 """
 from __future__ import annotations

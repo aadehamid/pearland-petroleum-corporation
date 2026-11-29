@@ -80,7 +80,7 @@ Formal proofs cannot establish physical realism. Allowed parameter ranges are lo
 
 ## 5. World-model hardening starting tolerances (`Levels A–E`, [ADR-0070](../../adr/0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md), [ADR-0071](../../adr/0071-world-model-hardening-po13-po20-levels-a-e-tolerances-and-v2-tag-boundary.md))
 
-Levels A to C gate CI. Levels D and E run in versioned validation reports. All values below are starting tolerances of class `SCENARIO_ASSUMPTION`, except the owner numbers named above.
+Levels A to C gate CI. Levels D and E run in versioned validation reports. All values below are starting tolerances of class `SCENARIO_ASSUMPTION`, except the owner-approved numbers from [ADR-0070](../../adr/0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md): `AUC < 0.60`, `<= 60` percent blind-panel detection, the `80/15/5` alarm priority mix, `0.5–2` alarms per 10 minutes, `<1` percent flood time, `CompDev` 1–2 percent of span, `CompMax` 8 h, about 30 percent poor or oscillating loops, and 5–15 percent manual loops.
 
 | ID | Tier | Check | Starting threshold |
 |---|---|---|---|
@@ -98,16 +98,16 @@ Levels A to C gate CI. Levels D and E run in versioned validation reports. All v
 | C1 | `WM-1` | Thermowell lag and analyzer dead time | Lag step response equals $1 - e^{-t/\tau}$ within $10^{-9}$ of the step at each sample. Dead-time output equals the input moved by the dead time in whole samples, exactly. |
 | C2 | `WM-1` | Valve stiction | With $S = J = 0$ the valve position equals the controller output exactly. With $S > 0$ the output matches a hand-computed fixture of at least 20 samples exactly. |
 | C3 | `WM-1` | Velocity-form PID | Closed loop on a first-order-plus-dead-time test plant matches an independent reference within $10^{-6}$ of span. Manual-to-auto transfer moves the output $\le 10^{-9}$ of span. The output never leaves its limits. |
-| C4 | `WM-1` | SDT compression | Linear reconstruction error $\le$ `CompDev` at every raw sample. No archive gap longer than `CompMax`. |
+| C4 | `WM-1` | SDT compression | Linear reconstruction error $\le$ `CompDev` (1–2% of span, owner number) at every raw sample. No archive gap longer than `CompMax` (8 h, owner number). |
 | C5 | `WM-2` | FCC two-time-scale step | Defined in condition 2.2. $\tau_f$ in 1–4 min, $\tau_s$ in 60–120 min, amplification $A$ in 1.7–2.5, fit $R^2 \ge 0.99$. |
 | C6 | `WM-2` | Runtime | A 2 h simulated window with one step finishes in $\le 12$ min wall time on the CI runner, median of 3 runs (10 times real time) |
 | D1 | `WM-2` | `CEP-FCC-Benchmark` mapped tags | Mapping table versioned and pinned by digest. At least 6 mapped tags, which include riser outlet temperature and regenerator temperature. |
 | D2 | `WM-2` | z-score spectra | Defined in condition 2.4. Band power within 0.5 decade in at least 80 percent of tag-band cells, and within 1.0 decade in every cell. |
 | D3 | `WM-2` | Classifier two-sample test | Defined in condition 2.5. `AUC < 0.60` (owner number). |
 | E1 | `WM-1` on | Raw plant mass imbalance | Defined in condition 2.6. Median daily imbalance in 1.0–3.0 percent. 95th percentile $\le 5.0$ percent. |
-| E2 | `WM-1` on | Alarm rate | Average of `0.5–2` annunciated alarms per 10 min per operator console, outside trip windows (owner number) |
+| E2 | `WM-1` on | Alarm rate | Average of `0.5–2` annunciated alarms per 10 min per operator console, outside trip windows (owner number). Per `ADR-0071` Flagged Item 1, gated only when a console has at least 150 configured alarms; below 150 configured alarms, the validation report records the observed rate and gates `E3` and `E4` only. |
 | E3 | `WM-1` on | Alarm flood | Fewer than 1 percent of 10-min bins outside trip windows hold more than 10 alarms (owner number) |
-| E4 | `WM-1` on | Alarm priority mix | Configured alarms: low $80 \pm 5$, medium $15 \pm 5$, high $5 \pm 2$ percentage points. A static check on the v2 file, so CI may run it. |
+| E4 | `WM-1` on | Alarm priority mix | Configured alarms: low $80 \pm 5$, medium $15 \pm 5$, high $5 \pm 2$ percentage points (owner number). A static check on the v2 file, so CI may run it. |
 | E5 | `WM-1` on | Loop health from observable data | Defined in condition 2.7. Poor or oscillating share of automatic loops in 20–40 percent. Manual share of all loops in 5–15 percent (owner number). |
 | E6 | `WM-1` on | ASTM lab scatter | For each method with at least 200 results, the standard deviation of (lab − truth) divided by $R/2.77$ lies in 0.85–1.15. Results are rounded to the method's reporting resolution. Timestamps are strictly ordered: sampled, received, tested, approved. |
 | E7 | `WM-3` | Blind engineer review | `<= 60` percent synthetic detection (owner number). Register the panel protocol and sample size before `WM-3` starts. |

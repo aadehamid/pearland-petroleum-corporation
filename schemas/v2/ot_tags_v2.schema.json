@@ -31,7 +31,7 @@
     },
     "tags": {
       "type": "array",
-      "minLength": 22,
+      "minItems": 22,
       "items": {
         "type": "object",
         "additionalProperties": false,

@@ -340,9 +340,22 @@ tag_priors:
   spike_fault_rate_per_year: 1.2
   provenance_class: SCENARIO_ASSUMPTION
   source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.PDIC_4004.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
 - tag_id: REFA.FCC.AI_4005.PV
   white_noise_pct_span: 0.8
-  static_bias_pct_span: 0.4
+  static_bias_pct_span: -0.4
   drift_pct_span_per_day: 0.02
   recal_interval_days: 180
   thermowell_tau_seconds: 0.0
@@ -353,59 +366,6 @@ tag_priors:
   spike_fault_rate_per_year: 1.2
   provenance_class: SCENARIO_ASSUMPTION
   source: ABB PGC5000 brochure (240-360s GC) / Hedengren 2026 ULSD analyzer (30m)
-- tag_id: REFA.FCC.FI_4006.PV
-  white_noise_pct_span: 0.65
-  static_bias_pct_span: -0.9
-  drift_pct_span_per_day: 0.015
-  recal_interval_days: 180
-  thermowell_tau_seconds: 3.0
-  analyzer_dead_time_seconds: 0
-  sample_hold_seconds: 0
-  frozen_fault_rate_per_year: 0.4
-  bad_fault_rate_per_year: 0.5
-  spike_fault_rate_per_year: 1.2
-  provenance_class: SCENARIO_ASSUMPTION
-  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
-    prior
-- tag_id: REFA.FCC.PI_4007.PV
-  white_noise_pct_span: 0.2
-  static_bias_pct_span: 0.15
-  drift_pct_span_per_day: 0.005
-  recal_interval_days: 180
-  thermowell_tau_seconds: 5.0
-  analyzer_dead_time_seconds: 0
-  sample_hold_seconds: 0
-  frozen_fault_rate_per_year: 0.4
-  bad_fault_rate_per_year: 0.5
-  spike_fault_rate_per_year: 1.2
-  provenance_class: SCENARIO_ASSUMPTION
-  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
-- tag_id: REFA.FCC.TIC_4002.SP
-  white_noise_pct_span: 0.0
-  static_bias_pct_span: 0.0
-  drift_pct_span_per_day: 0.0
-  recal_interval_days: 180
-  thermowell_tau_seconds: 0.0
-  analyzer_dead_time_seconds: 0
-  sample_hold_seconds: 0
-  frozen_fault_rate_per_year: 0.0
-  bad_fault_rate_per_year: 0.0
-  spike_fault_rate_per_year: 0.0
-  provenance_class: SCENARIO_ASSUMPTION
-  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
-- tag_id: REFA.FCC.TIC_4002.OP
-  white_noise_pct_span: 0.0
-  static_bias_pct_span: 0.0
-  drift_pct_span_per_day: 0.0
-  recal_interval_days: 180
-  thermowell_tau_seconds: 0.0
-  analyzer_dead_time_seconds: 0
-  sample_hold_seconds: 0
-  frozen_fault_rate_per_year: 0.0
-  bad_fault_rate_per_year: 0.0
-  spike_fault_rate_per_year: 0.0
-  provenance_class: SCENARIO_ASSUMPTION
-  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
 - tag_id: REFA.FCC.AIC_4005.SP
   white_noise_pct_span: 0.0
   static_bias_pct_span: 0.0
@@ -420,6 +380,85 @@ tag_priors:
   provenance_class: SCENARIO_ASSUMPTION
   source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
 - tag_id: REFA.FCC.AIC_4005.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.FI_4006.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: 0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.FCC.PI_4007.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: -0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.PIC_4007.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.PIC_4007.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.TIC_4002.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.TIC_4002.OP
   white_noise_pct_span: 0.0
   static_bias_pct_span: 0.0
   drift_pct_span_per_day: 0.0
@@ -536,9 +575,35 @@ tag_priors:
   spike_fault_rate_per_year: 0.0
   provenance_class: SCENARIO_ASSUMPTION
   source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.SMR.FIC_6001.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.SMR.FIC_6001.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
 - tag_id: REFA.DHT.AI_5102.PV
   white_noise_pct_span: 0.8
-  static_bias_pct_span: -0.4
+  static_bias_pct_span: 0.4
   drift_pct_span_per_day: 0.02
   recal_interval_days: 180
   thermowell_tau_seconds: 0.0
@@ -549,6 +614,32 @@ tag_priors:
   spike_fault_rate_per_year: 1.2
   provenance_class: SCENARIO_ASSUMPTION
   source: ABB PGC5000 brochure (240-360s GC) / Hedengren 2026 ULSD analyzer (30m)
+- tag_id: REFA.DHT.AIC_5102.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.DHT.AIC_5102.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
 control_loops:
 - loop_id: LOOP-FCC-ROT
   pv_tag_id: REFA.FCC.TI_4002.PV
@@ -660,7 +751,7 @@ control_loops:
   source: Desborough & Miller healthy quench temperature loop prior
 - loop_id: LOOP-FCC-SLIDE-DP
   pv_tag_id: REFA.FCC.PDI_4004.PV
-  sp_tag_id: REFA.FCC.TIC_4002.SP
+  sp_tag_id: REFA.FCC.PDIC_4004.SP
   op_tag_id: REFA.FCC.SV_4001.OP
   mode: AUTO
   health_label: healthy
@@ -678,8 +769,8 @@ control_loops:
   source: Digital Refining low slide-valve dP override controller prior
 - loop_id: LOOP-FCC-WGC-P
   pv_tag_id: REFA.FCC.PI_4007.PV
-  sp_tag_id: REFA.FCC.TIC_4002.SP
-  op_tag_id: REFA.FCC.TIC_4002.OP
+  sp_tag_id: REFA.FCC.PIC_4007.SP
+  op_tag_id: REFA.FCC.PIC_4007.OP
   mode: AUTO
   health_label: poor_oscillating
   sample_seconds: 60
@@ -696,8 +787,8 @@ control_loops:
   source: Choudhury et al. 2005 (S=3.5%, J=3.0%) WGC spillback stiction prior
 - loop_id: LOOP-SMR-H2
   pv_tag_id: REFA.SMR.FI_6001.PV
-  sp_tag_id: REFA.CDU.FIC_1001.SP
-  op_tag_id: REFA.CDU.FIC_1001.OP
+  sp_tag_id: REFA.SMR.FIC_6001.SP
+  op_tag_id: REFA.SMR.FIC_6001.OP
   mode: AUTO
   health_label: healthy
   sample_seconds: 60
@@ -714,8 +805,8 @@ control_loops:
   source: Desborough & Miller healthy SMR steam/gas flow loop prior
 - loop_id: LOOP-DHT-SULFUR
   pv_tag_id: REFA.DHT.AI_5102.PV
-  sp_tag_id: REFA.HCU.TIC_4102.SP
-  op_tag_id: REFA.HCU.TIC_4102.OP
+  sp_tag_id: REFA.DHT.AIC_5102.SP
+  op_tag_id: REFA.DHT.AIC_5102.OP
   mode: MANUAL
   health_label: manual_open_loop
   sample_seconds: 60
@@ -773,8 +864,10 @@ lims_methods:
   source: ASTM D613 precision summary near 52 CN (R=4.3 CN, sigma=R/2.77)
 sis_config:
   degraded_voting_policy: DEGRADE_TO_1OO2_ON_SINGLE_BAD_TRIP_ON_TWO_BAD
+  unplanned_trips_per_year: 1.5
   provenance_class: SCENARIO_ASSUMPTION
-  source: IEC 61511-1 / IEC 62881 / ADR-0071 PO-14 isolated 2oo3 SIS policy
+  source: IEC 61511-1 / IEC 62881 / ADR-0071 PO-14 & Condition 3.4 unplanned trip
+    frequency prior
   functions:
   - sif_id: SIF-FCC-REGEN-HIHI
     unit_id: 4A
