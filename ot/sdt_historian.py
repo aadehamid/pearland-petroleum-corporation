@@ -57,6 +57,13 @@ class CompressionConfig:
             raise ValueError(f"Negative compression dev for {self.tag_id}")
         if self.comp_max_seconds <= 0:
             raise ValueError(f"comp_max_seconds must be > 0 for {self.tag_id}")
+        if self.exc_max_seconds is not None:
+            if self.exc_max_seconds <= 0:
+                raise ValueError(f"exc_max_seconds must be > 0 for {self.tag_id}")
+            if self.exc_max_seconds > self.comp_max_seconds:
+                raise ValueError(
+                    f"exc_max_seconds ({self.exc_max_seconds}) exceeds comp_max_seconds ({self.comp_max_seconds}) on {self.tag_id}"
+                )
 
     @property
     def span(self) -> float:
@@ -282,6 +289,11 @@ class TwoStageHistorianCompressor:
     def __init__(self, config: CompressionConfig, strict_comp_dev_budget: bool = True) -> None:
         self.config = config
         self.strict_comp_dev_budget = bool(strict_comp_dev_budget)
+        if self.strict_comp_dev_budget and config.comp_dev_eu + 1e-12 < 2.0 * config.exc_dev_eu:
+            raise ValueError(
+                f"strict_comp_dev_budget requires comp_dev_eu ({config.comp_dev_eu}) >= 2 * exc_dev_eu "
+                f"({2.0 * config.exc_dev_eu}) for {config.tag_id}"
+            )
         self.exception_filter = ExceptionFilter(
             exc_dev_eu=config.exc_dev_eu,
             exc_max_seconds=config.effective_exc_max_seconds,
@@ -377,6 +389,9 @@ CREATE TABLE IF NOT EXISTS ot_historian_sdt_archive (
     PRIMARY KEY (tag_id, archived_at_utc)
 ) PARTITION BY RANGE (archived_at_utc);
 
+CREATE TABLE IF NOT EXISTS ot_historian_sdt_archive_default
+    PARTITION OF ot_historian_sdt_archive DEFAULT;
+
 CREATE INDEX IF NOT EXISTS idx_ot_historian_sdt_tag_time
     ON ot_historian_sdt_archive (tag_id, archived_at_utc DESC);
 """
@@ -447,7 +462,7 @@ def read_sdt_parquet_archive(parquet_file: str | Path) -> list[HistorianSample]:
 
 def _validate_monotonic_samples(samples: Sequence[HistorianSample]) -> None:
     for i in range(1, len(samples)):
-        if samples[i].t_seconds < samples[i - 1].t_seconds:
+        if samples[i].t_seconds <= samples[i - 1].t_seconds:
             raise ValueError(
-                f"Non-monotonic timestamps at index {i}: {samples[i].t_seconds} < {samples[i - 1].t_seconds}"
+                f"Non-strictly-increasing timestamps at index {i}: {samples[i].t_seconds} <= {samples[i - 1].t_seconds}"
             )

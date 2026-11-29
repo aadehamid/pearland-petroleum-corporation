@@ -196,6 +196,42 @@ class ISA182AlarmManager:
         self._events.append(ev)
         return ev
 
+    def _expire_shelve_if_due(
+        self, rt: _AlarmRuntime, ts: float, value: float | None
+    ) -> list[AlarmEvent]:
+        if rt.state == STATE_SHELVED and rt.shelved_until_s is not None and ts >= rt.shelved_until_s:
+            prev_st = rt.state
+            rt.shelved_until_s = None
+            rt.state = STATE_UNACK_ACTIVE if rt.condition_active else STATE_NORMAL
+            ev_list = [
+                self._emit(rt, ts, "UNSHELVED", prev_st, rt.state, value=value, reason="SHELVE_EXPIRED")
+            ]
+            if rt.state == STATE_UNACK_ACTIVE:
+                rt.activated_at_s = ts
+                rt.activation_count += 1
+                ev_list.append(
+                    self._emit(
+                        rt,
+                        ts,
+                        "ACTIVATED",
+                        prev_st,
+                        rt.state,
+                        value=value,
+                        reason="SHELVE_EXPIRED_ANNUNCIATE",
+                    )
+                )
+            return ev_list
+        return []
+
+    def tick(self, timestamp_s: float) -> list[AlarmEvent]:
+        """Advance alarm clock without new samples so shelved timers expire even on silent or Bad tags."""
+        ts = float(timestamp_s)
+        emitted: list[AlarmEvent] = []
+        for aid in sorted(self._rt):
+            rt = self._rt[aid]
+            emitted.extend(self._expire_shelve_if_due(rt, ts, rt.last_value))
+        return emitted
+
     def process_sample(
         self,
         tag_id: str,
@@ -211,23 +247,17 @@ class ISA182AlarmManager:
         self._last_ts_by_tag[tag_id] = ts
 
         emitted: list[AlarmEvent] = []
-        # Bad quality freezes alarm state transitions (no false process alarms on failed transmitter)
+        # Always check shelve expiration BEFORE freezing process transitions on Bad quality
+        for aid in self._by_tag.get(tag_id, ()):
+            emitted.extend(self._expire_shelve_if_due(self._rt[aid], ts, self._rt[aid].last_value))
+
+        # Bad quality freezes process alarm transitions (no false process alarms on failed transmitter)
         if quality_code == "0x80000000":
             return emitted
 
         for aid in self._by_tag.get(tag_id, ()):
             rt = self._rt[aid]
             rt.last_value = float(value)
-
-            # Check automatic shelve expiration
-            if rt.state == STATE_SHELVED and rt.shelved_until_s is not None and ts >= rt.shelved_until_s:
-                prev_st = rt.state
-                rt.shelved_until_s = None
-                rt.state = STATE_UNACK_ACTIVE if rt.condition_active else STATE_NORMAL
-                if rt.state == STATE_UNACK_ACTIVE:
-                    rt.activated_at_s = ts
-                    rt.activation_count += 1
-                emitted.append(self._emit(rt, ts, "UNSHELVED", prev_st, rt.state, value=value, reason="SHELVE_EXPIRED"))
 
             if rt.state in (STATE_SHELVED, STATE_SUPPRESSED):
                 # Track underlying process condition quietly without annunciating while shelved/suppressed
@@ -320,10 +350,21 @@ class ISA182AlarmManager:
         prev_st = rt.state
         rt.shelved_until_s = None
         rt.state = STATE_UNACK_ACTIVE if rt.condition_active else STATE_NORMAL
+        ev = self._emit(rt, timestamp_s, "UNSHELVED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
         if rt.state == STATE_UNACK_ACTIVE:
             rt.activated_at_s = float(timestamp_s)
             rt.activation_count += 1
-        return self._emit(rt, timestamp_s, "UNSHELVED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+            self._emit(
+                rt,
+                timestamp_s,
+                "ACTIVATED",
+                prev_st,
+                rt.state,
+                value=rt.last_value,
+                operator_id=operator_id,
+                reason="UNSHELVE_ANNUNCIATE",
+            )
+        return ev
 
     def suppress(self, alarm_id: str, operator_id: str, timestamp_s: float, reason: str = "OUT_OF_SERVICE") -> AlarmEvent:
         rt = self._rt[alarm_id]
@@ -338,7 +379,21 @@ class ISA182AlarmManager:
             return None
         prev_st = rt.state
         rt.state = STATE_UNACK_ACTIVE if rt.condition_active else STATE_NORMAL
-        return self._emit(rt, timestamp_s, "UNSUPPRESSED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+        ev = self._emit(rt, timestamp_s, "UNSUPPRESSED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+        if rt.state == STATE_UNACK_ACTIVE:
+            rt.activated_at_s = float(timestamp_s)
+            rt.activation_count += 1
+            self._emit(
+                rt,
+                timestamp_s,
+                "ACTIVATED",
+                prev_st,
+                rt.state,
+                value=rt.last_value,
+                operator_id=operator_id,
+                reason="UNSUPPRESS_ANNUNCIATE",
+            )
+        return ev
 
     def evaluate_isa182_kpis(self, start_s: float, end_s: float) -> dict[str, Any]:
         """Compute ISA-18.2 E2, E3, and E4 metrics over `[start_s, end_s]`."""
@@ -350,13 +405,26 @@ class ISA182AlarmManager:
             e for e in self._events if e.event_type == "ACTIVATED" and start_s <= e.timestamp_s <= end_s
         ]
 
-        # E2: Mean alarms per console per day
+        # E2: Mean alarms per console per 10-min (PPC-REVIEW-004 E2: 0.5-2.0 when >=150 alarms/console,
+        # otherwise report-only per ADR-0071 Condition 2.5) and daily rate
+        per_console_cfg_counts = {cid: 0 for cid in consoles}
+        for cfg in self._configs.values():
+            per_console_cfg_counts[cfg.console_id] = per_console_cfg_counts.get(cfg.console_id, 0) + 1
+        e2_report_only = any(cnt < 150 for cnt in per_console_cfg_counts.values())
+
         per_console_counts = {cid: 0 for cid in consoles}
         per_console_ts: dict[str, list[float]] = {cid: [] for cid in consoles}
         for ev in activations:
             per_console_counts[ev.console_id] = per_console_counts.get(ev.console_id, 0) + 1
             per_console_ts.setdefault(ev.console_id, []).append(ev.timestamp_s)
 
+        num_10min_bins = max(1, int(duration_s // 600.0) or 1)
+        per_console_per_10min = {
+            cid: round(cnt / (duration_s / 600.0), 4) for cid, cnt in per_console_counts.items()
+        }
+        mean_alarms_per_10min_per_console = (
+            sum(per_console_per_10min.values()) / max(1, len(per_console_per_10min))
+        )
         per_console_daily = {
             cid: round(cnt / duration_days, 3) for cid, cnt in per_console_counts.items()
         }
@@ -365,13 +433,24 @@ class ISA182AlarmManager:
         )
 
         # E3a: Flood detection (> 10 activations in 10 min starts flood; < 5 ends flood)
+        # AND registered E3 share of non-overlapping 10-min bins with > 10 alarms (< 1.0% target)
         flood_episodes: list[dict[str, Any]] = []
         total_flood_seconds = 0.0
+        flood_bins_total = 0
+        total_console_bins = num_10min_bins * max(1, len(consoles))
         for cid, ts_list in per_console_ts.items():
             eps = detect_isa182_floods(ts_list, console_id=cid, end_s=end_s)
             flood_episodes.extend(eps)
             total_flood_seconds += sum(ep["duration_seconds"] for ep in eps)
+            bin_counts: dict[int, int] = {}
+            for t in ts_list:
+                b = int((t - start_s) // 600.0)
+                bin_counts[b] = bin_counts.get(b, 0) + 1
+            flood_bins_total += sum(1 for c in bin_counts.values() if c > 10)
+
         pct_time_in_flood = 100.0 * total_flood_seconds / (duration_s * max(1, len(consoles)))
+        pct_10min_bins_in_flood = 100.0 * flood_bins_total / max(1, total_console_bins)
+        e3_flood_bins_passed = pct_10min_bins_in_flood < 1.0
 
         # E3b: Standing alarms (> 24 h active at end_s)
         standing_alarm_ids = sorted(
@@ -398,7 +477,7 @@ class ISA182AlarmManager:
             if is_chatter:
                 chattering_alarm_ids.append(aid)
 
-        # E4: Configured priority mix vs 80/15/5% within +/- 5 pp
+        # E4: Configured priority mix vs PPC-REVIEW-004 registered bands (80+/-5 / 15+/-5 / 5+/-2%)
         total_cfg = max(1, len(self._configs))
         cfg_counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
         for cfg in self._configs.values():
@@ -407,15 +486,18 @@ class ISA182AlarmManager:
         e4_passed = (
             abs(cfg_pct["LOW"] - 80.0) <= 5.0
             and abs(cfg_pct["MEDIUM"] - 15.0) <= 5.0
-            and abs(cfg_pct["HIGH"] - 5.0) <= 5.0
+            and abs(cfg_pct["HIGH"] - 5.0) <= 2.0
         )
 
         return {
             "duration_days": round(duration_days, 4),
             "total_activations": len(activations),
+            "per_console_configured_alarms": per_console_cfg_counts,
+            "e2_report_only_due_to_tag_count": e2_report_only,
+            "per_console_alarms_per_10min": per_console_per_10min,
+            "mean_alarms_per_10min_per_console": round(mean_alarms_per_10min_per_console, 4),
             "per_console_alarms_per_day": per_console_daily,
             "mean_alarms_per_console_per_day": round(mean_alarms_per_console_per_day, 3),
-            "e2_under_150_per_console_day": all(v <= 150.0 for v in per_console_daily.values()),
             "standing_alarm_ids": standing_alarm_ids,
             "standing_alarm_count": len(standing_alarm_ids),
             "chattering_alarm_ids": chattering_alarm_ids,
@@ -423,6 +505,8 @@ class ISA182AlarmManager:
             "flood_episodes": flood_episodes,
             "flood_episode_count": len(flood_episodes),
             "pct_time_in_flood": round(pct_time_in_flood, 4),
+            "pct_10min_bins_in_flood": round(pct_10min_bins_in_flood, 4),
+            "e3_flood_bins_under_1pct": e3_flood_bins_passed,
             "configured_priority_pct": cfg_pct,
             "e4_priority_mix_passed": e4_passed,
         }

@@ -370,18 +370,18 @@ def generate_correlated_cmms_work_orders(
         evs = by_alarm.get(aid, [])
         if not evs:
             continue
-        ev0 = sorted(evs, key=lambda e: e.timestamp_s)[0]
+        ev_last = sorted(evs, key=lambda e: e.timestamp_s)[-1]
         seq += 1
-        created_dt = datetime.fromtimestamp(base_ts + ev0.timestamp_s + 86400.0, tz=timezone.utc)
+        created_dt = datetime.fromtimestamp(base_ts + ev_last.timestamp_s + 86400.0, tz=timezone.utc)
         work_orders.append(
             {
                 "work_order_id": f"WO-{created_dt.strftime('%Y%m%d')}-{seq:04d}",
-                "equipment_id": ev0.equipment_id,
-                "tag_id": ev0.tag_id,
+                "equipment_id": ev_last.equipment_id,
+                "tag_id": ev_last.tag_id,
                 "trigger_alarm_id": aid,
                 "trigger_reason": "STANDING_ALARM_OVER_24H",
-                "priority": "URGENT" if ev0.priority == "HIGH" else "NORMAL",
-                "trigger_at_s": ev0.timestamp_s,
+                "priority": "URGENT" if ev_last.priority == "HIGH" else "NORMAL",
+                "trigger_at_s": ev_last.timestamp_s,
                 "created_at_utc": _iso_utc(created_dt),
                 "status": "SCHEDULED",
                 "provenance_class": "SYNTHETIC",
