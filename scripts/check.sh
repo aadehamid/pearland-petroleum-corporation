@@ -165,6 +165,11 @@ uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarro
   python3 -m unittest tests/test_wm2_fcc_dynamic_dae.py
 
 echo
+echo "== WM-3 formal-verification prep (PO-19 Quint manifest, E7 Clopper-Pearson, hold-out C/H/S/N/O, PO-20) =="
+uv run --no-project --with scipy \
+  python3 -m unittest tests/test_wm3_formal_prep.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py
