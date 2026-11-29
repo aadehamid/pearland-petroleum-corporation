@@ -2,7 +2,7 @@
 
 - **Authority:** Owner (Hamid Adesokan)
 - **Channel:** Interactive Lavish Editor review board (`ppc-world-model-hardening-adr0070.html`)
-- **Timestamp (UTC):** `2026-11-29T03:47:39Z`
+- **Timestamp (UTC):** `2026-11-29T03:47:38.944Z` (decision submission), followed by owner messages at `2026-11-29T03:47:54Z` and `2026-11-29T03:48:26Z`
 - **Baseline:** Closed Slice 1 on `main` (`58ad90c`, [ADR-0069](../0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md))
 
 ## Verbatim owner submission
@@ -13,6 +13,16 @@
 > - Decision 3 (Historian Store): POSTGRES_AND_DELTA_SDT
 > - Decision 4 (Validation Target): LEVELS_A_TO_E_WITH_CEP_FCC
 > - Decision 5 (Flowsheet Baseline): KEEP_ADR0054_HCU_FLOWSHEET
+
+## Verbatim owner follow-up messages (same Lavish session)
+
+At `2026-11-29T03:47:54Z`:
+
+> I am alignedf with all your recommendations
+
+At `2026-11-29T03:48:26Z` (before ending the Lavish session):
+
+> I am aligned on all your recommendations
 
 ## Option text presented on the Lavish review board
 
