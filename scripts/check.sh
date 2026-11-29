@@ -170,9 +170,9 @@ uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarro
   python3 -m unittest tests/test_wm2_fcc_dynamic_dae.py tests/test_po18_dreal4.py tests/test_e7_blind_panel_pack.py
 
 echo
-echo "== WM-3 formal-verification prep & plantwide aging, PR thermo, PO-19, hold-out SGC switch =="
-uv run --no-project --with thermo --with chemicals --with scipy --with numpy \
-  python3 -m unittest tests/test_wm3_formal_prep.py tests/test_wm3_plantwide_aging.py
+echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
+uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
+  python3 -m unittest tests/test_wm3_formal_prep.py tests/test_equinor_assay_ingest.py tests/test_wm3_plantwide_aging.py
 
 echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="

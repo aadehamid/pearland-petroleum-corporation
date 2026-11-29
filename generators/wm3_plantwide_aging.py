@@ -5,6 +5,7 @@ Governing authorities:
 - ADR-0070 (World-Model Hardening: WM-3 plantwide aging, thermo, and hold-out crude switch)
 - ADR-0071 (PO-19/PO-20 boundaries and Level A-E tolerances)
 - ADR-0073, ADR-0074, ADR-0075 (WM-2 promoted -> WM-3 model code unlocked)
+- ADR-0076 (D-08 PO-19 acceptance at max-steps=12, D-10 primary OBSERVED Equinor assays & C7/C8)
 
 Implements:
 1. Ebert-Panchal (1995) / Panchal et al. (1999) crude preheat train fouling ODE
@@ -16,21 +17,32 @@ Implements:
    coupled directly to the CDU flash zone in plantwide campaign runs.
 5. Exact Python mirror of the `PO-19` Quint tank certification and make-before-break crude-switch machine.
 6. Multi-month (180-day) and fine-resolution (12-hour, 1-minute) hold-out crude-switch simulations
-   using SYNTHETIC hold-out analogs of Equinor Mars, Bakken, and Southern Green Canyon with independent
-   multi-product stream elemental balances (CDU 7-cut split, FCC 6-lump stoichiometry, HCU 6-stream
-   hydrotreating/hydrocracking stoichiometry) verified to <= 1e-9 relative across mass, C, H, S, N, O.
+   grounded in pinned primary OBSERVED Equinor Mars, Bakken, and Southern Green Canyon crude assays
+   (`fixtures/golden/equinor_crude_assays_vintage.json`) with independent multi-product stream
+   elemental balances (CDU 7-cut split, FCC 6-lump stoichiometry, HCU 6-stream hydrotreating/
+   hydrocracking stoichiometry) verified to <= 1e-9 relative across mass, C, H, S, N, O.
 
-Zero paid, GPL, AGPL, MATLAB, or HSL dependencies. All fictional refinery parameters and hold-out
-crude analogs in this module are SYNTHETIC.
+Zero paid, GPL, AGPL, MATLAB, or HSL dependencies. Fictional Refinery A unit parameters are
+SYNTHETIC; hold-out crude assays are loaded from the pinned OBSERVED Equinor vintage manifest
+with per-field provenance (OBSERVED whole-crude & TBP cuts, DERIVED 7-cut/H/C closure, ESTIMATED
+550-FBP VR H and elemental O).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import math
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
+
+from generators.equinor_assay_ingest import (
+    CDU_CUT_MAP,
+    DEFAULT_VINTAGE_PATH as EQUINOR_VINTAGE_PATH,
+    canonical_json_sha256,
+)
 
 R_GAS_J_MOL_K: float = 8.314462618
 SECONDS_PER_HOUR: float = 3600.0
@@ -73,7 +85,7 @@ class EbertPanchalConfig:
     t_crude_in_c: float = 125.0  # Desalter outlet
     t_hot_in_c: float = 325.0  # Hot pumparound / atmospheric resid supply
     alpha_m2_k_per_w_s: float = 0.295  # Pre-exponential factor calibrated to ~9.67 C/yr nominal
-    e_f_j_mol: float = 68_000.0  # Panchal (1999) activation energy
+    e_f_j_mol: float = 68_000.0  # Ebert & Panchal (1995) activation energy (68 kJ/mol; Panchal et al. 1999 uses 48 kJ/mol)
     gamma_m2_k_per_w_s_pa: float = 1.5e-13  # Wall-shear suppression coefficient
     re_nominal: float = 45_000.0
     pr_nominal: float = 12.0
@@ -834,19 +846,10 @@ class PO19TankCertAndCrudeSwitchSM:
 
 
 # ---------------------------------------------------------------------------
-# 6. SYNTHETIC Hold-Out Crude Analogs & Independent Multi-Stream Stoichiometry
+# 6. Primary OBSERVED Equinor Hold-Out Assays & Independent Multi-Stream Stoichiometry
 # ---------------------------------------------------------------------------
 
-
-CDU_CUT_NAMES: tuple[str, ...] = (
-    "LPG",
-    "LSR",
-    "HEAVY_NAPHTHA",
-    "KEROSENE",
-    "AGO",
-    "VGO",
-    "VACUUM_RESIDUE",
-)
+CDU_CUT_NAMES: tuple[str, ...] = tuple(name for name, _ in CDU_CUT_MAP)
 # Physical fractionation propensity weights for heteroatoms & hydrogen across boiling cuts
 _CUT_S_PROPENSITY: tuple[float, ...] = (0.005, 0.02, 0.08, 0.25, 0.70, 1.45, 2.35)
 _CUT_N_PROPENSITY: tuple[float, ...] = (0.001, 0.005, 0.03, 0.15, 0.55, 1.55, 2.80)
@@ -856,7 +859,7 @@ _CUT_H_PROPENSITY: tuple[float, ...] = (1.35, 1.24, 1.12, 1.04, 0.98, 0.90, 0.80
 
 @dataclass(frozen=True)
 class CrudeElementalAssay:
-    """Whole-crude physical & exact C/H/S/N/O elemental composition (SYNTHETIC hold-out analog)."""
+    """Whole-crude physical & exact C/H/S/N/O elemental composition."""
 
     assay_id: str
     name: str
@@ -872,6 +875,8 @@ class CrudeElementalAssay:
     cut_yields_wt_frac: tuple[float, ...]  # 7 cuts matching CDU_CUT_NAMES, summing to 1.0
     fouling_multiplier: float
     provenance_class: str = "SYNTHETIC"
+    source_reference: str = ""
+    raw_xlsx_sha256: str = ""
 
     def __post_init__(self) -> None:
         total = self.c_wt_frac + self.h_wt_frac + self.s_wt_frac + self.n_wt_frac + self.o_wt_frac
@@ -906,59 +911,63 @@ class CrudeElementalAssay:
         }
 
 
-# SYNTHETIC hold-out analogs of Equinor Mars, Bakken, and Southern Green Canyon (not ingested OBSERVED files)
-SYNTHETIC_BAKKEN_ANALOG = CrudeElementalAssay(
-    assay_id="HOLDOUT-SYNTHETIC-BAKKEN-ANALOG",
-    name="Synthetic Hold-Out Analog of Equinor Bakken Light Sweet",
-    api_gravity=42.0,
-    c_wt_frac=0.8540,
-    h_wt_frac=0.1420,
-    s_wt_frac=0.0012,
-    n_wt_frac=0.0008,
-    o_wt_frac=0.0020,
-    ccr_wt_pct=0.90,
-    ni_ppmw=1.5,
-    v_ppmw=2.0,
-    cut_yields_wt_frac=(0.035, 0.105, 0.190, 0.140, 0.200, 0.250, 0.080),
-    fouling_multiplier=0.85,
-)
+def _load_equinor_vintage_bundle(
+    vintage_path: Path = EQUINOR_VINTAGE_PATH,
+) -> tuple[dict[str, CrudeElementalAssay], dict[str, Any]]:
+    raw = json.loads(vintage_path.read_text(encoding="utf-8"))
+    if raw.get("manifest_sha256") != canonical_json_sha256(raw, exclude_key="manifest_sha256"):
+        raise ValueError(f"Equinor vintage manifest digest mismatch at {vintage_path}")
+    if raw.get("provenance_class") != "OBSERVED":
+        raise ValueError(f"Expected OBSERVED Equinor vintage manifest, got {raw.get('provenance_class')!r}")
 
-SYNTHETIC_MARS_ANALOG = CrudeElementalAssay(
-    assay_id="HOLDOUT-SYNTHETIC-MARS-ANALOG",
-    name="Synthetic Hold-Out Analog of Equinor Mars Medium Sour",
-    api_gravity=29.5,
-    c_wt_frac=0.8490,
-    h_wt_frac=0.1260,
-    s_wt_frac=0.0195,
-    n_wt_frac=0.0025,
-    o_wt_frac=0.0030,
-    ccr_wt_pct=5.40,
-    ni_ppmw=22.0,
-    v_ppmw=58.0,
-    cut_yields_wt_frac=(0.018, 0.052, 0.110, 0.095, 0.155, 0.330, 0.240),
-    fouling_multiplier=1.15,
-)
+    out: dict[str, CrudeElementalAssay] = {}
+    for key in ("bakken", "mars", "southern_green_canyon"):
+        entry = raw["assays"][key]
+        wm = entry["derived_wm3_assay"]
+        out[key] = CrudeElementalAssay(
+            assay_id=str(wm["assay_id"]),
+            name=str(wm["name"]),
+            api_gravity=float(wm["api_gravity"]),
+            c_wt_frac=float(wm["c_wt_frac"]),
+            h_wt_frac=float(wm["h_wt_frac"]),
+            s_wt_frac=float(wm["s_wt_frac"]),
+            n_wt_frac=float(wm["n_wt_frac"]),
+            o_wt_frac=float(wm["o_wt_frac"]),
+            ccr_wt_pct=float(wm["ccr_wt_pct"]),
+            ni_ppmw=float(wm["ni_ppmw"]),
+            v_ppmw=float(wm["v_ppmw"]),
+            cut_yields_wt_frac=tuple(float(x) for x in wm["cut_yields_wt_frac"]),
+            fouling_multiplier=float(wm["fouling_multiplier"]),
+            provenance_class="OBSERVED",
+            source_reference=str(entry["metadata"]["reference"]),
+            raw_xlsx_sha256=str(entry["raw_xlsx_sha256"]),
+        )
+    meta = {
+        "path": "fixtures/golden/equinor_crude_assays_vintage.json",
+        "manifest_sha256": str(raw["manifest_sha256"]),
+        "r2_bucket": raw.get("r2_bucket"),
+        "upload_status": str(raw["upload_status"]),
+    }
+    return out, meta
 
-SYNTHETIC_SGC_ANALOG = CrudeElementalAssay(
-    assay_id="HOLDOUT-SYNTHETIC-SGC-ANALOG",
-    name="Synthetic Hold-Out Analog of Southern Green Canyon Heavy Sour",
-    api_gravity=27.8,
-    c_wt_frac=0.8460,
-    h_wt_frac=0.1225,
-    s_wt_frac=0.0245,
-    n_wt_frac=0.0035,
-    o_wt_frac=0.0035,
-    ccr_wt_pct=6.80,
-    ni_ppmw=31.0,
-    v_ppmw=88.0,
-    cut_yields_wt_frac=(0.012, 0.043, 0.095, 0.085, 0.135, 0.350, 0.280),
-    fouling_multiplier=1.28,
-)
 
-# Backwards-compatible aliases kept explicit as SYNTHETIC hold-out analogs
-EQUINOR_BAKKEN = SYNTHETIC_BAKKEN_ANALOG
-EQUINOR_MARS = SYNTHETIC_MARS_ANALOG
-SOUTHERN_GREEN_CANYON = SYNTHETIC_SGC_ANALOG
+def load_equinor_observed_assays(
+    vintage_path: Path = EQUINOR_VINTAGE_PATH,
+) -> dict[str, CrudeElementalAssay]:
+    """Load and digest-verify pinned primary OBSERVED Equinor Mars, Bakken, and SGC assays."""
+    assays, _meta = _load_equinor_vintage_bundle(vintage_path)
+    return assays
+
+
+_EQUINOR_OBSERVED_ASSAYS, EQUINOR_VINTAGE_METADATA = _load_equinor_vintage_bundle()
+EQUINOR_BAKKEN_OBSERVED: CrudeElementalAssay = _EQUINOR_OBSERVED_ASSAYS["bakken"]
+EQUINOR_MARS_OBSERVED: CrudeElementalAssay = _EQUINOR_OBSERVED_ASSAYS["mars"]
+EQUINOR_SGC_OBSERVED: CrudeElementalAssay = _EQUINOR_OBSERVED_ASSAYS["southern_green_canyon"]
+EQUINOR_HOLDOUT_REFERENCES: tuple[str, ...] = (
+    EQUINOR_MARS_OBSERVED.source_reference,
+    EQUINOR_BAKKEN_OBSERVED.source_reference,
+    EQUINOR_SGC_OBSERVED.source_reference,
+)
 
 
 def blend_assays_by_mass(assays: Sequence[tuple[CrudeElementalAssay, float]]) -> CrudeElementalAssay:
@@ -978,9 +987,10 @@ def blend_assays_by_mass(assays: Sequence[tuple[CrudeElementalAssay, float]]) ->
     o = 1.0 - (c + h + s + n)
     raw_cuts = [sum(w * a.cut_yields_wt_frac[i] for (a, _), w in zip(assays, ws)) for i in range(len(CDU_CUT_NAMES))]
     raw_cuts[-1] = 1.0 - sum(raw_cuts[:-1])
+    refs = "+".join(a.source_reference or a.assay_id for a, _ in assays)
     return CrudeElementalAssay(
-        assay_id="HOLDOUT-SYNTHETIC-BLEND-MARS-BAKKEN",
-        name="50/50 Mass Blend of Synthetic Mars + Bakken Analogs",
+        assay_id="HOLDOUT-DERIVED-BLEND-EQUINOR-MARS-BAKKEN",
+        name="50/50 Mass Blend of Primary OBSERVED Equinor Mars + Bakken Assays",
         api_gravity=api_blend,
         c_wt_frac=c,
         h_wt_frac=h,
@@ -992,6 +1002,8 @@ def blend_assays_by_mass(assays: Sequence[tuple[CrudeElementalAssay, float]]) ->
         v_ppmw=sum(w * a.v_ppmw for (a, _), w in zip(assays, ws)),
         cut_yields_wt_frac=tuple(raw_cuts),
         fouling_multiplier=sum(w * a.fouling_multiplier for (a, _), w in zip(assays, ws)),
+        provenance_class="DERIVED",
+        source_reference=refs,
     )
 
 
@@ -1188,8 +1200,8 @@ def simulate_wm3_plantwide_campaign(
 ) -> dict[str, Any]:
     """Run a 180-day multi-month plantwide aging campaign with PO-19 switch & PR CDU flash.
 
-    Days 0..switch_day-1: Tank 1 feeds 50/50 SYNTHETIC Mars/Bakken analog blend.
-    Day switch_day: Tank 2 finishes receiving 100% SYNTHETIC SGC analog, settles, samples,
+    Days 0..switch_day-1: Tank 1 feeds 50/50 mass blend of primary OBSERVED Equinor Mars + Bakken assays.
+    Day switch_day: Tank 2 finishes receiving 100% primary OBSERVED Equinor SGC assay, settles, samples,
     certifies, and completes PO-19 make-before-break switch (IDLE -> LINED_UP -> OVERLAP_OPEN -> COMPLETE).
     Day cleaning_day: Scheduled crude preheat exchanger cleaning restores clean U_0 and CDU flash VF.
     Computes independent multi-product stream elemental balances for CDU-100 (7 cuts),
@@ -1198,8 +1210,8 @@ def simulate_wm3_plantwide_campaign(
     if not (10 <= switch_day < cleaning_day < horizon_days):
         raise ValueError("Require 10 <= switch_day < cleaning_day < horizon_days")
 
-    mars_bakken = blend_assays_by_mass([(SYNTHETIC_MARS_ANALOG, 0.5), (SYNTHETIC_BAKKEN_ANALOG, 0.5)])
-    sgc = SYNTHETIC_SGC_ANALOG
+    mars_bakken = blend_assays_by_mass([(EQUINOR_MARS_OBSERVED, 0.5), (EQUINOR_BAKKEN_OBSERVED, 0.5)])
+    sgc = EQUINOR_SGC_OBSERVED
     thermo_tbl = pr_thermo or TabulatedPengRobinsonThermo()
 
     preheat = EbertPanchalPreheatTrain()
@@ -1397,7 +1409,8 @@ def simulate_wm3_plantwide_campaign(
     ]
 
     return {
-        "assay_provenance_class": "SYNTHETIC",
+        "assay_provenance_class": "OBSERVED",
+        "assay_references": list(EQUINOR_HOLDOUT_REFERENCES),
         "horizon_days": horizon_days,
         "switch_day": switch_day,
         "cleaning_day": cleaning_day,
@@ -1423,20 +1436,21 @@ def simulate_holdout_sgc_crude_switch_transient(
     header_tau_min: float = 45.0,
     nominal_charge_bbl_per_day: float = 180_000.0,
 ) -> dict[str, Any]:
-    """1-minute transient for SYNTHETIC Mars/Bakken -> 100% SGC analog switch with independent CSTR outflow.
+    """1-minute transient for primary OBSERVED Equinor Mars/Bakken -> 100% SGC switch with independent CSTR outflow.
 
-    Models a PO-19 make-before-break valve overlap ramp from Tank 1 (50/50 SYNTHETIC Mars/Bakken analog)
-    to Tank 2 (100% SYNTHETIC SGC analog) feeding a well-mixed crude charge header (tau = 45 min).
-    Uses exact specific-volume mixing (1/SG) and independent analytical CSTR outflow integration
-    followed by 7-cut CDU fractionation so elemental closure is independently verified rather than an identity.
+    Models a PO-19 make-before-break valve overlap ramp from Tank 1 (50/50 primary OBSERVED Equinor
+    Mars/Bakken blend) to Tank 2 (100% primary OBSERVED Equinor SGC) feeding a well-mixed crude charge
+    header (tau = 45 min). Uses exact specific-volume mixing (1/SG) and independent analytical CSTR
+    outflow integration followed by 7-cut CDU fractionation so elemental closure is independently
+    verified rather than an identity.
     """
     if not (0 < ramp_start_min < ramp_start_min + ramp_duration_min < duration_minutes):
         raise ValueError("Invalid transient ramp schedule")
     if header_tau_min <= 0.0:
         raise ValueError("header_tau_min must be positive")
 
-    from_assay = blend_assays_by_mass([(SYNTHETIC_MARS_ANALOG, 0.5), (SYNTHETIC_BAKKEN_ANALOG, 0.5)])
-    to_assay = SYNTHETIC_SGC_ANALOG
+    from_assay = blend_assays_by_mass([(EQUINOR_MARS_OBSERVED, 0.5), (EQUINOR_BAKKEN_OBSERVED, 0.5)])
+    to_assay = EQUINOR_SGC_OBSERVED
 
     po19 = PO19TankCertAndCrudeSwitchSM(initial_feeder=1)
     po19.finish_receive(2)
@@ -1514,7 +1528,7 @@ def simulate_holdout_sgc_crude_switch_transient(
     api_diffs = np.diff(np.array(api_series, dtype=float))
 
     window_rec = _species_balance_record(
-        "CDU-100-HOLDOUT-SGC-ANALOG-TRANSIENT",
+        "CDU-100-HOLDOUT-EQUINOR-SGC-TRANSIENT",
         in_by_sp=in_tot,
         out_by_sp=out_tot,
         accum_by_sp=accum_tot,
@@ -1522,7 +1536,8 @@ def simulate_holdout_sgc_crude_switch_transient(
     )
 
     return {
-        "assay_provenance_class": "SYNTHETIC",
+        "assay_provenance_class": "OBSERVED",
+        "assay_references": list(EQUINOR_HOLDOUT_REFERENCES),
         "duration_minutes": duration_minutes,
         "po19_final_state": po19.state.__dict__,
         "po19_invariants": po19.check_invariants(),

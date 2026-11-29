@@ -2,18 +2,17 @@
 """WM-3 Plantwide Slow Transients, Aging, Thermo, PO-19, and Hold-Out Crude Switch Validation Harness.
 
 Governing authorities:
-- ADR-0070, ADR-0071, ADR-0073, ADR-0074, ADR-0075 (WM-3 unlocked following WM-2 promotion)
-- PPC-REVIEW-004 (PO-19, PO-20, hold-out C/H/S/N/O closure, E7 blind engineer review protocol)
+- ADR-0070, ADR-0071, ADR-0073, ADR-0074, ADR-0075, ADR-0076 (D-08 PO-19, D-09 E7 hold, D-10 Equinor & C7/C8)
+- PPC-REVIEW-004 (PO-19, PO-20, Level C C7/C8, hold-out C/H/S/N/O closure, E7 blind engineer review protocol)
 
 Generates the deterministic DERIVED evidence record:
   `fixtures/golden/wm3_plantwide_validation_evidence.json`
 
-Explicitly preserves the WM-3 promotion gate: mechanistic, thermo, PO-19, PO-20, and independent
-multi-product stream hold-out C/H/S/N/O checks verify the WM-3 model code using SYNTHETIC hold-out
-analogs of Equinor Mars, Bakken, and Southern Green Canyon, while `wm3_promoted` remains `False`
-until the formal human `E7` blind engineer review executes on a non-public normal-operation
-historian archive (`<= 60%` pooled synthetic detection accuracy) and formal WM-3 Level C criteria
-and primary Equinor assay ingestion (`ADR-0076` `D-10`) are completed.
+Explicitly preserves the WM-3 promotion gate: mechanistic, thermo (C8), PO-19, PO-20, and independent
+multi-product stream hold-out C/H/S/N/O and continuity checks (C7) verify the WM-3 model code using
+primary OBSERVED Equinor Mars, Bakken, and Southern Green Canyon crude assays (`fixtures/golden/equinor_crude_assays_vintage.json`),
+while `wm3_promoted` remains `False` until the formal human `E7` blind engineer review executes on a
+private non-public normal-operation historian archive (`<= 60%` pooled synthetic detection accuracy, ADR-0076 D-09).
 """
 from __future__ import annotations
 
@@ -31,7 +30,10 @@ from evaluations.wm3_acceptance_checks import (
     verify_wm3_holdout_crude_element_balance,
 )
 from generators.wm3_plantwide_aging import (
-    SYNTHETIC_SGC_ANALOG,
+    EQUINOR_BAKKEN_OBSERVED,
+    EQUINOR_MARS_OBSERVED,
+    EQUINOR_SGC_OBSERVED,
+    EQUINOR_VINTAGE_METADATA,
     EbertPanchalPreheatTrain,
     FCCEcatDeactivationModel,
     HydroprocessingWABTAgingModel,
@@ -69,7 +71,7 @@ def _verify_ebert_panchal() -> dict[str, Any]:
     for _ in range(365):
         low_last = low_shear.step_days(1.0, tau_w_pa=8.0)
         high_last = high_shear.step_days(1.0, tau_w_pa=35.0)
-        sgc_last = sgc_train.step_days(1.0, crude_fouling_multiplier=SYNTHETIC_SGC_ANALOG.fouling_multiplier)
+        sgc_last = sgc_train.step_days(1.0, crude_fouling_multiplier=EQUINOR_SGC_OBSERVED.fouling_multiplier)
     low_drop_c = float(low_last["t_furnace_drop_c"])
     high_drop_c = float(high_last["t_furnace_drop_c"])
     sgc_drop_c = float(sgc_last["t_furnace_drop_c"])
@@ -81,12 +83,12 @@ def _verify_ebert_panchal() -> dict[str, Any]:
         and sgc_drop_c > annual_drop_c
     )
     return {
-        "correlation_citation": "Panchal et al. (1999) threshold form extending Ebert-Panchal (1995)",
+        "correlation_citation": "Panchal et al. (1999) threshold form with Ebert & Panchal (1995) 68 kJ/mol activation energy",
         "clean_t_furnace_in_c": round(t0, 4),
         "day365_t_furnace_in_c": round(float(last["t_furnace_in_c"]), 4),
         "annual_drop_c_per_yr": round(annual_drop_c, 4),
         "target_band_nominal_c_per_yr": [8.0, 11.0],
-        "sgc_heavy_sour_analog_drop_c_per_yr": round(sgc_drop_c, 4),
+        "equinor_sgc_heavy_sour_drop_c_per_yr": round(sgc_drop_c, 4),
         "post_cleaning_restore_err_c": round(clean_restore_err_c, 12),
         "low_shear_drop_c_per_yr": round(low_drop_c, 4),
         "high_shear_drop_c_per_yr": round(high_drop_c, 4),
@@ -117,8 +119,8 @@ def _verify_wabt_aging() -> dict[str, Any]:
     hcu_delta_1000 = hcu_1000["wabt_c"] - hcu.cfg.sor_wabt_c
     dht_delta_1000 = dht_1000["wabt_c"] - dht.cfg.sor_wabt_c
 
-    rate_bakken = hcu.effective_rate_c_per_1000h(feed_sulfur_wt_pct=0.12)
-    rate_sgc = hcu.effective_rate_c_per_1000h(feed_sulfur_wt_pct=2.45)
+    rate_bakken = hcu.effective_rate_c_per_1000h(feed_sulfur_wt_pct=EQUINOR_BAKKEN_OBSERVED.s_wt_frac * 100.0)
+    rate_sgc = hcu.effective_rate_c_per_1000h(feed_sulfur_wt_pct=EQUINOR_SGC_OBSERVED.s_wt_frac * 100.0)
     # Check effective rate remains strictly bounded inside [1.0, 5.0] even at extreme valid inputs
     extreme_rates = [
         hcu.effective_rate_c_per_1000h(feed_sulfur_wt_pct=0.0, lhsv_ratio=0.25),
@@ -128,7 +130,7 @@ def _verify_wabt_aging() -> dict[str, Any]:
     ]
     effective_rates_bounded = all(1.0 <= r <= 5.0 for r in extreme_rates)
 
-    hcu_eor = hcu.step_hours(30_000.0, feed_sulfur_wt_pct=2.45)
+    hcu_eor = hcu.step_hours(30_000.0, feed_sulfur_wt_pct=EQUINOR_SGC_OBSERVED.s_wt_frac * 100.0)
     regen = hcu.regenerate_catalyst()
 
     passed = (
@@ -145,8 +147,8 @@ def _verify_wabt_aging() -> dict[str, Any]:
         "hcu_4b_delta_c_per_1000h": round(hcu_delta_1000, 4),
         "dht_5a_delta_c_per_1000h": round(dht_delta_1000, 4),
         "target_band_c_per_1000h": [1.0, 5.0],
-        "hcu_rate_bakken_analog_c_per_1000h": round(rate_bakken, 4),
-        "hcu_rate_sgc_analog_c_per_1000h": round(rate_sgc, 4),
+        "hcu_rate_equinor_bakken_c_per_1000h": round(rate_bakken, 4),
+        "hcu_rate_equinor_sgc_c_per_1000h": round(rate_sgc, 4),
         "effective_rates_bounded_1_to_5": effective_rates_bounded,
         "eor_ceiling_enforced": bool(hcu_eor["eor_reached"]),
         "regeneration_restores_sor": abs(regen["wabt_c"] - hcu.cfg.sor_wabt_c) <= 1e-9,
@@ -159,9 +161,11 @@ def _verify_fcc_ecat() -> dict[str, Any]:
     high_m = FCCEcatDeactivationModel()
     low_res: dict[str, float] = {}
     high_res: dict[str, float] = {}
+    feed_ni = 0.025 * EQUINOR_SGC_OBSERVED.ni_ppmw
+    feed_v = 0.025 * EQUINOR_SGC_OBSERVED.v_ppmw
     for _ in range(90):
-        low_res = low_m.step_days(1.0, feed_t_per_day=3200.0, feed_ni_ppmw=0.775, feed_v_ppmw=2.20, makeup_t_per_day=2.4)
-        high_res = high_m.step_days(1.0, feed_t_per_day=3200.0, feed_ni_ppmw=0.775, feed_v_ppmw=2.20, makeup_t_per_day=4.5)
+        low_res = low_m.step_days(1.0, feed_t_per_day=3200.0, feed_ni_ppmw=feed_ni, feed_v_ppmw=feed_v, makeup_t_per_day=2.4)
+        high_res = high_m.step_days(1.0, feed_t_per_day=3200.0, feed_ni_ppmw=feed_ni, feed_v_ppmw=feed_v, makeup_t_per_day=4.5)
 
     passed = (
         low_res["ni_ppmw"] > high_res["ni_ppmw"]
@@ -171,8 +175,8 @@ def _verify_fcc_ecat() -> dict[str, Any]:
         and 0.45 <= high_res["activity"] <= 0.90
     )
     return {
-        "sgc_analog_day90_makeup_2p4_tpd": {k: round(v, 4) for k, v in low_res.items()},
-        "sgc_analog_day90_makeup_4p5_tpd": {k: round(v, 4) for k, v in high_res.items()},
+        "equinor_sgc_day90_makeup_2p4_tpd": {k: round(v, 4) for k, v in low_res.items()},
+        "equinor_sgc_day90_makeup_4p5_tpd": {k: round(v, 4) for k, v in high_res.items()},
         "makeup_recovers_activity": high_res["activity"] > low_res["activity"],
         "passed": passed,
     }
@@ -234,6 +238,8 @@ def _verify_peng_robinson_table(pr: TabulatedPengRobinsonThermo) -> dict[str, An
         and max_rho_rel <= 0.35
     )
     return {
+        "validation_tier": "LEVEL_C_C8_REGISTERED",
+        "register_rule": "PPC-REVIEW-004 v1.12.0 C8 (ADR-0076 D-10)",
         "library_stack": "thermo+chemicals (MIT)",
         "thermo_version": pr.thermo_version,
         "chemicals_version": pr.chemicals_version,
@@ -401,15 +407,19 @@ def run_wm3_plantwide_validation(
         and all(transient["po19_invariants"].values())
         and bool(transient["sulfur_monotone_non_decreasing"])
         and bool(transient["api_monotone_non_increasing"])
-        and transient["max_sulfur_step_wt_pct_per_min"] < 0.03
-        and transient["max_api_step_per_min"] < 0.15
-        and abs(transient["final_sulfur_wt_pct"] - transient["target_sgc_sulfur_wt_pct"]) < 0.02
-        and abs(transient["final_api_gravity"] - transient["target_sgc_api_gravity"]) < 0.10
+        and transient["max_sulfur_step_wt_pct_per_min"] <= 0.03
+        and transient["max_api_step_per_min"] <= 0.15
+        and abs(transient["final_sulfur_wt_pct"] - transient["target_sgc_sulfur_wt_pct"]) <= 0.02
+        and abs(transient["final_api_gravity"] - transient["target_sgc_api_gravity"]) <= 0.10
     )
 
     po20_report = build_po20_non_triggered_exit_report(
         release_tag="WM-3",
-        rationale="No fast surrogate shipped in WM-3; all plantwide aging, thermo, and switch runs execute mechanistic models directly.",
+        rationale=(
+            "No learned fast surrogate shipped in WM-3; all plantwide aging and switch runs execute "
+            "mechanistic models directly, and thermodynamic properties use the ADR-0070 tabulated "
+            "Peng-Robinson lookup (MIT thermo+chemicals, verified under C8) rather than a learned fast surrogate."
+        ),
     )
     po20_val = validate_po20_exit_report(po20_report)
     po20_ok = bool(po20_val["valid"]) and (po20_report["surrogate_shipped"] is False)
@@ -431,15 +441,29 @@ def run_wm3_plantwide_validation(
         raise RuntimeError("WM-3 mechanistic validation failed one or more checks")
 
     evidence: dict[str, Any] = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "evidence_id": "WM3-PLANTWIDE-VALIDATION-20261129",
         "provenance_class": "DERIVED",
-        "holdout_assay_provenance_class": "SYNTHETIC",
+        "holdout_assay_provenance_class": "OBSERVED",
         "holdout_assay_note": (
-            "Hold-out crude slates are SYNTHETIC analogs of Equinor Mars, Bakken, and Southern Green Canyon "
-            "(distinct from calibrated Slice 1 assays in refinery_a_design_basis.yaml); raw OBSERVED Equinor "
-            "Excel assay files have not been ingested yet."
+            "Hold-out crude slates are grounded in primary public OBSERVED Equinor Excel crude assays "
+            "(BAKKEN202207, MARS202503, SOUTHERNGREENCANYON202508) pinned in "
+            "fixtures/golden/equinor_crude_assays_vintage.json and uploaded to pearland-petroleum-corp R2 "
+            "(per-field provenance: OBSERVED whole-crude properties and 13 TBP cuts; DERIVED 7-cut CDU "
+            "yields, IBP-C4 stoichiometry, whole-crude H/C closure, and MCR-based fouling multiplier; "
+            "ESTIMATED 550-FBP VR H via linear extrapolation of observed 370-550 VGO H vs density, and "
+            "TAN-based/floor elemental O). Intra-CDU cut-level elemental partitioning across the 7 product "
+            "cuts still uses reduced-order _CUT_*_PROPENSITY fractionation weights (SCENARIO_ASSUMPTION) "
+            "rather than per-cut observed S/N/H tables."
         ),
+        "equinor_vintage_manifest": {
+            **EQUINOR_VINTAGE_METADATA,
+            "assay_raw_xlsx_sha256": {
+                "bakken": EQUINOR_BAKKEN_OBSERVED.raw_xlsx_sha256,
+                "mars": EQUINOR_MARS_OBSERVED.raw_xlsx_sha256,
+                "southern_green_canyon": EQUINOR_SGC_OBSERVED.raw_xlsx_sha256,
+            },
+        },
         "governing_adrs": ["ADR-0070", "ADR-0071", "ADR-0073", "ADR-0074", "ADR-0075", "ADR-0076"],
         "generator_path": "generators/wm3_plantwide_aging.py",
         "generator_sha256": hashlib.sha256(GENERATOR_PATH.read_bytes()).hexdigest(),
@@ -457,6 +481,7 @@ def run_wm3_plantwide_validation(
         "po19_state_machine_verification": po19_res,
         "holdout_180d_plantwide_campaign": {
             "assay_provenance_class": campaign["assay_provenance_class"],
+            "assay_references": campaign["assay_references"],
             "independent_stream_stoichiometry_mutant_caught": mutant_caught,
             "horizon_days": campaign["horizon_days"],
             "switch_day": campaign["switch_day"],
@@ -477,13 +502,10 @@ def run_wm3_plantwide_validation(
             "passed": campaign_ok,
         },
         "holdout_sgc_crude_switch_transient": {
-            "validation_tier": "PRE_REGISTRATION_TRANSIENT_CHECK",
-            "tier_note": (
-                "PPC-REVIEW-004 section 5 defines Level C thresholds C1-C6 for WM-1 and WM-2 only; "
-                "these smooth-ramp transient continuity checks are pre-registration engineering checks "
-                "pending formal owner-registered WM-3 Level C thresholds."
-            ),
+            "validation_tier": "LEVEL_C_C7_REGISTERED",
+            "register_rule": "PPC-REVIEW-004 v1.12.0 C7 (ADR-0076 D-10)",
             "assay_provenance_class": transient["assay_provenance_class"],
+            "assay_references": transient["assay_references"],
             "duration_minutes": transient["duration_minutes"],
             "initial_sulfur_wt_pct": round(transient["initial_sulfur_wt_pct"], 5),
             "final_sulfur_wt_pct": round(transient["final_sulfur_wt_pct"], 5),
@@ -506,7 +528,6 @@ def run_wm3_plantwide_validation(
         "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
         "promotion_blockers": [
             "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09).",
-            "Follow-up PR for ADR-0076 D-10 (primary OBSERVED Equinor crude assay ingestion, formal WM-3 C7/C8 register rows, and PR #77 nits) is pending.",
         ],
     }
 
