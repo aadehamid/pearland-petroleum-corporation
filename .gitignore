@@ -30,6 +30,8 @@ _apalache-out/
 # Large generated data, model artifacts and synthetic releases belong in
 # the PPC Cloudflare R2 project bucket, not in Git.
 *.parquet
+!fixtures/golden/cep_fcc_benchmark_normal_30d.parquet
+!fixtures/golden/cep_fcc_benchmark_control_30d.parquet
 *.duckdb
 *.ducklake
 *.sqlite

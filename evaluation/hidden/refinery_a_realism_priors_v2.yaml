@@ -918,3 +918,36 @@ shift_and_cmms_priors:
   cmms_trigger_alarm_count: 5
   provenance_class: SCENARIO_ASSUMPTION
   source: Refinery 12h shift handover and CMMS work-order correlation prior
+wm2_fcc_campaign_priors:
+  provenance_class: SCENARIO_ASSUMPTION
+  source: WM-2 FCC dynamic campaign disturbance & 10-min transmitter skin priors calibrated against MIT CEP-FCC-Benchmark normal operation (ADR-0071 Ruling 3, ADR-0073)
+  rng_stream_label: wm2:fcc:campaign_v1
+  input_disturbances:
+    cdu: { phi: 0.9978, sigma_base: 0.005, jump_prob: 0.009, jump_sigma: 0.24, smooth_phi: 0.93 }
+    f_oil_ex: { phi: 0.9965, sigma_base: 0.00022, jump_prob: 0.006, jump_sigma: 0.009, smooth_phi: 0.90 }
+    t_feed_ex: { phi: 0.9950, sigma_base: 0.055, jump_prob: 0.010, jump_sigma: 1.4, smooth_phi: 0.86 }
+    u_sv_trim: { phi: 0.972, sigma_base: 0.0013, jump_prob: 0.013, jump_sigma: 0.013, smooth_phi: 0.68 }
+    f_air_trim: { phi: 0.960, sigma_base: 0.16, jump_prob: 0.012, jump_sigma: 0.55, smooth_phi: 0.58 }
+    w_ccr_drift: { phi: 0.988, sigma_base: 0.00028, jump_prob: 0.008, jump_sigma: 0.0028, smooth_phi: 0.62 }
+    t_amb_diurnal_amp_c: 4.0
+    t_amb_ou_phi: 0.99
+    t_amb_ou_sigma: 0.15
+    rot_ff_f_oil_gain: 0.0090
+    rot_ff_t_feed_gain: -0.0042
+    cdu_f_oil_rel_gain: 0.060
+    cdu_t_feed_gain_c: 7.5
+  operational_offsets:
+    o2_obs: { phi: 0.970, sigma_base: 0.022, jump_prob: 0.010, jump_sigma: 0.14, smooth_phi: 0.58 }
+    co_obs: { phi: 0.992, sigma_base: 1.6, jump_prob: 0.012, jump_sigma: 30.0, smooth_phi: 0.72 }
+    t_rxr_obs: { phi: 0.9994, sigma_base: 0.11, jump_prob: 0.009, jump_sigma: 14.0, smooth_phi: 0.97 }
+    t_reg_obs: { phi: 0.990, sigma_base: 0.25, jump_prob: 0.012, jump_sigma: 3.6, smooth_phi: 0.70 }
+    cto_obs: { phi: 0.945, sigma_base: 0.060, jump_prob: 0.018, jump_sigma: 0.42, smooth_phi: 0.45 }
+  measurement_skin_specs:
+  - { tag_id: REFA.FCC.FI_4001.PV, eu_min: 0.0, eu_max: 60.0, white_noise_pct_span: 0.0005, drift_pct_span_per_day: 0.003 }
+  - { tag_id: REFA.FCC.FI_4005.PV, eu_min: 100.0, eu_max: 400.0, white_noise_pct_span: 0.09, drift_pct_span_per_day: 0.02 }
+  - { tag_id: REFA.FCC.AI_4006.PV, eu_min: 0.0, eu_max: 6.0, white_noise_pct_span: 0.14, drift_pct_span_per_day: 0.04 }
+  - { tag_id: REFA.FCC.AI_4008.PV, eu_min: 0.0, eu_max: 600.0, white_noise_pct_span: 0.10, drift_pct_span_per_day: 0.02 }
+  - { tag_id: REFA.FCC.TI_4002.PV, eu_min: 480.0, eu_max: 560.0, white_noise_pct_span: 0.11, drift_pct_span_per_day: 0.02 }
+  - { tag_id: REFA.FCC.TI_4001.PV, eu_min: 180.0, eu_max: 270.0, white_noise_pct_span: 0.001, drift_pct_span_per_day: 0.004 }
+  - { tag_id: REFA.FCC.TI_4003.PV, eu_min: 650.0, eu_max: 760.0, white_noise_pct_span: 0.020, drift_pct_span_per_day: 0.015 }
+  - { tag_id: REFA.FCC.CTO_4001.PV, eu_min: 3.0, eu_max: 10.0, white_noise_pct_span: 0.22, drift_pct_span_per_day: 0.04 }

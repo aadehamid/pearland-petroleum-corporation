@@ -254,6 +254,41 @@
         "provenance_class": { "type": "string", "minLength": 1 },
         "source": { "type": "string", "minLength": 1 }
       }
+    },
+    "wm2_fcc_campaign_priors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provenance_class",
+        "source",
+        "rng_stream_label",
+        "input_disturbances",
+        "operational_offsets",
+        "measurement_skin_specs"
+      ],
+      "properties": {
+        "provenance_class": { "enum": ["SCENARIO_ASSUMPTION", "SYNTHETIC"] },
+        "source": { "type": "string", "minLength": 1 },
+        "rng_stream_label": { "type": "string", "minLength": 1 },
+        "input_disturbances": { "type": "object" },
+        "operational_offsets": { "type": "object" },
+        "measurement_skin_specs": {
+          "type": "array",
+          "minItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tag_id", "eu_min", "eu_max", "white_noise_pct_span", "drift_pct_span_per_day"],
+            "properties": {
+              "tag_id": { "type": "string", "minLength": 3 },
+              "eu_min": { "type": "number" },
+              "eu_max": { "type": "number" },
+              "white_noise_pct_span": { "type": "number", "minimum": 0 },
+              "drift_pct_span_per_day": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
     }
   }
 }

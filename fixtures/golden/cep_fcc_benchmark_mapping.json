@@ -1,0 +1,189 @@
+{
+  "apmonitor_reference": {
+    "condition_2_3_reconfirmation": "Confirmed: regenerated catalyst slide valve positive step drives a two-time-scale positive ROT response with fast riser hydraulic/thermal leg (0-4 min, ~1/3 to 1/2 of total gain, A in [1.7, 2.5]) and slow regenerator heat-balance leg (60-120 min, ~1.5 h).",
+    "url": "https://apmonitor.com/do/index.php/Main/FluidCatalyticCracker"
+  },
+  "benchmark_median_psd_octave_bands": {
+    "bands": [
+      "8h_to_4h",
+      "4h_to_2h",
+      "2h_to_1h",
+      "1h_to_30m",
+      "30m_to_20m_nyquist"
+    ],
+    "segment_starts_30d": [
+      10000,
+      26000,
+      46000,
+      65000,
+      88000
+    ],
+    "values": {
+      "Feature_01": [
+        0.001307073297,
+        5.1969468e-05,
+        9.018988e-06,
+        2.211387e-06,
+        4.76737e-07
+      ],
+      "Feature_06": [
+        0.026518765983,
+        0.003895193202,
+        0.001265826514,
+        0.000609690847,
+        0.000229223959
+      ],
+      "Feature_07": [
+        0.083759926139,
+        0.007143382098,
+        0.001635404814,
+        0.00102020869,
+        0.000644851852
+      ],
+      "Feature_08": [
+        0.014226234556,
+        0.002146596704,
+        0.000284589777,
+        0.000186792432,
+        0.00012172628
+      ],
+      "Feature_09": [
+        0.001578060017,
+        0.000151105883,
+        4.0265912e-05,
+        3.7230116e-05,
+        3.0387526e-05
+      ],
+      "Feature_10": [
+        0.003564966696,
+        0.000283379727,
+        2.5347585e-05,
+        5.407709e-06,
+        1.381611e-06
+      ],
+      "Feature_12": [
+        0.018408187879,
+        0.001278166017,
+        6.7081808e-05,
+        1.2492732e-05,
+        4.687436e-06
+      ],
+      "Feature_13": [
+        0.158678506387,
+        0.032704429843,
+        0.010992717277,
+        0.002953773629,
+        0.001100739887
+      ]
+    }
+  },
+  "benchmark_name": "CEP-FCC-Benchmark",
+  "license_file": "fixtures/golden/cep_fcc_benchmark_LICENSE.txt",
+  "local_control_segment_starts": [
+    15000,
+    31000,
+    51000,
+    71000,
+    96000
+  ],
+  "local_control_slice_file": "fixtures/golden/cep_fcc_benchmark_control_30d.parquet",
+  "local_control_slice_sha256": "27547ad8b297f0e9db564d2927ea1fe4f4c0139531037ccdaf32e99d7023bffe",
+  "local_slice_block_rows": 864,
+  "local_slice_file": "fixtures/golden/cep_fcc_benchmark_normal_30d.parquet",
+  "local_slice_rows": 4320,
+  "local_slice_segment_starts": [
+    10000,
+    26000,
+    46000,
+    65000,
+    88000
+  ],
+  "local_slice_sha256": "63566df4cdd1ae8b1a6369984aaee2d04023abc0ef91ef3e920d819bd6c1a21f",
+  "mapped_tags": [
+    {
+      "benchmark_column": "Feature_01",
+      "benchmark_quantity": "Fossil feed flow",
+      "ppc_state_key": "F_oil_kg_s",
+      "ppc_tag_id": "REFA.FCC.FI_4001.PV"
+    },
+    {
+      "benchmark_column": "Feature_06",
+      "benchmark_quantity": "Catalyst circulation rate",
+      "ppc_state_key": "F_cat_kg_s",
+      "ppc_tag_id": "REFA.FCC.FI_4005.PV"
+    },
+    {
+      "benchmark_column": "Feature_07",
+      "benchmark_quantity": "Flue gas excess oxygen",
+      "ppc_state_key": "O2_fg_vol_pct",
+      "ppc_tag_id": "REFA.FCC.AI_4006.PV"
+    },
+    {
+      "benchmark_column": "Feature_08",
+      "benchmark_quantity": "CO concentration signal",
+      "ppc_state_key": "CO_fg_ppmv",
+      "ppc_tag_id": "REFA.FCC.AI_4008.PV"
+    },
+    {
+      "benchmark_column": "Feature_09",
+      "benchmark_quantity": "Riser temperature",
+      "ppc_state_key": "T_rxr_c",
+      "ppc_tag_id": "REFA.FCC.TI_4002.PV"
+    },
+    {
+      "benchmark_column": "Feature_10",
+      "benchmark_quantity": "Preheat temperature",
+      "ppc_state_key": "T_feed_c",
+      "ppc_tag_id": "REFA.FCC.TI_4001.PV"
+    },
+    {
+      "benchmark_column": "Feature_12",
+      "benchmark_quantity": "Upper regenerator temperature",
+      "ppc_state_key": "T_reg_c",
+      "ppc_tag_id": "REFA.FCC.TI_4003.PV"
+    },
+    {
+      "benchmark_column": "Feature_13",
+      "benchmark_quantity": "Catalyst to oil ratio",
+      "ppc_state_key": "CTO",
+      "ppc_tag_id": "REFA.FCC.CTO_4001.PV"
+    }
+  ],
+  "po17_operating_grid": {
+    "axes": {
+      "F_air_kg_s": [
+        22.0,
+        26.5,
+        31.0
+      ],
+      "F_oil_kg_s": [
+        32.0,
+        38.4637,
+        44.0
+      ],
+      "T_feed_c": [
+        205.0,
+        225.0,
+        245.0
+      ],
+      "u_sv": [
+        0.42,
+        0.5,
+        0.58
+      ],
+      "w_ccr": [
+        0.015,
+        0.025,
+        0.038
+      ]
+    },
+    "point_count": 243
+  },
+  "provenance_class": "OBSERVED",
+  "sample_interval_seconds": 600,
+  "schema_version": "2.0.0",
+  "upstream_commit": "e93bf3da7cf3262a262deacec5d6a1cead63f410",
+  "upstream_license": "MIT",
+  "upstream_repo": "https://github.com/Liangcao2018/CEP-FCC-Benchmark",
+  "upstream_zip_sha256": "e16b059e6de786f37cf8981be02b97d98b10b9a1a671cc19e0e7a6ce0f2ebfc8"
+}

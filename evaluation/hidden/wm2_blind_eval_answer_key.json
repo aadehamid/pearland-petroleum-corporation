@@ -1,0 +1,56 @@
+{
+  "answer_key": [
+    {
+      "episode_id": "TRIAL-01",
+      "ground_truth_source": "REAL_CEP_FCC",
+      "source_ref": "cep_normal_seg_3_start_46000"
+    },
+    {
+      "episode_id": "TRIAL-02",
+      "ground_truth_source": "SYNTHETIC_PPC_WM2",
+      "source_ref": "ppc_wm2_seed_2026112905_days_15_20_post_14d_burnin"
+    },
+    {
+      "episode_id": "TRIAL-03",
+      "ground_truth_source": "REAL_CEP_FCC",
+      "source_ref": "cep_normal_seg_1_start_10000"
+    },
+    {
+      "episode_id": "TRIAL-04",
+      "ground_truth_source": "SYNTHETIC_PPC_WM2",
+      "source_ref": "ppc_wm2_seed_2026112903_days_15_20_post_14d_burnin"
+    },
+    {
+      "episode_id": "TRIAL-05",
+      "ground_truth_source": "REAL_CEP_FCC",
+      "source_ref": "cep_normal_seg_2_start_26000"
+    },
+    {
+      "episode_id": "TRIAL-06",
+      "ground_truth_source": "SYNTHETIC_PPC_WM2",
+      "source_ref": "ppc_wm2_seed_2026112901_days_15_20_post_14d_burnin"
+    },
+    {
+      "episode_id": "TRIAL-07",
+      "ground_truth_source": "REAL_CEP_FCC",
+      "source_ref": "cep_normal_seg_4_start_65000"
+    },
+    {
+      "episode_id": "TRIAL-08",
+      "ground_truth_source": "SYNTHETIC_PPC_WM2",
+      "source_ref": "ppc_wm2_seed_2026112904_days_15_20_post_14d_burnin"
+    },
+    {
+      "episode_id": "TRIAL-09",
+      "ground_truth_source": "SYNTHETIC_PPC_WM2",
+      "source_ref": "ppc_wm2_seed_2026112902_days_15_20_post_14d_burnin"
+    },
+    {
+      "episode_id": "TRIAL-10",
+      "ground_truth_source": "REAL_CEP_FCC",
+      "source_ref": "cep_normal_seg_5_start_88000"
+    }
+  ],
+  "canary": "PPC_HIDDEN_WM2_BLIND_EVAL_KEY_DO_NOT_EXPORT",
+  "schema_version": "2.0.0"
+}
