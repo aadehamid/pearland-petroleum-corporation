@@ -1,0 +1,203 @@
+{
+  "ebert_panchal_preheat_fouling": {
+    "annual_drop_c_per_yr": 9.665,
+    "clean_t_furnace_in_c": 293.7424,
+    "day365_t_furnace_in_c": 284.0774,
+    "high_shear_drop_c_per_yr": 8.531,
+    "low_shear_drop_c_per_yr": 10.326,
+    "passed": true,
+    "post_cleaning_restore_err_c": 0.0,
+    "shear_monotonicity_ok": true,
+    "target_band_c_per_yr": [
+      8.0,
+      11.0
+    ]
+  },
+  "evidence_digest_sha256": "533902f58017f73747ee2c79e8980018938d79d8e69c337af7fd40ef479c508f",
+  "evidence_id": "WM3-PLANTWIDE-VALIDATION-20261129",
+  "fcc_ecat_metals_deactivation": {
+    "makeup_recovers_activity": true,
+    "passed": true,
+    "sgc_day90_makeup_2p4_tpd": {
+      "activity": 0.6177,
+      "effective_metals_ppmw": 1441.6279,
+      "elapsed_days": 90.0,
+      "h2_coke_selectivity_factor": 1.3604,
+      "ni_ppmw": 857.6367,
+      "v_ppmw": 2335.9648
+    },
+    "sgc_day90_makeup_4p5_tpd": {
+      "activity": 0.7639,
+      "effective_metals_ppmw": 915.3747,
+      "elapsed_days": 90.0,
+      "h2_coke_selectivity_factor": 1.2288,
+      "ni_ppmw": 540.4541,
+      "v_ppmw": 1499.6825
+    }
+  },
+  "formal_e7_blind_panel_executed": false,
+  "generator_path": "generators/wm3_plantwide_aging.py",
+  "generator_sha256": "f8796107ff9b7992222548619bc55c3fe914e5601c04f25eccda847bbb5f09f1",
+  "governing_adrs": [
+    "ADR-0070",
+    "ADR-0071",
+    "ADR-0073",
+    "ADR-0074",
+    "ADR-0075"
+  ],
+  "holdout_180d_plantwide_campaign": {
+    "chsno_balance_check": {
+      "errors": [],
+      "max_rel_residual_by_species": {
+        "C": 6.686803071044093e-16,
+        "H": 8.885403482953076e-16,
+        "N": 3.7313584650252635e-18,
+        "O": 1.2481341074838711e-18,
+        "S": 1.0545958729204022e-17,
+        "mass": 1.6249515827449847e-15
+      },
+      "passed": true,
+      "rel_tol": 1e-09,
+      "windows_checked": 4
+    },
+    "cleaning_day": 120,
+    "horizon_days": 180,
+    "passed": true,
+    "post_clean_t_furnace_c": 293.7424,
+    "post_switch_snapshot": {
+      "assay_id": "HOLDOUT-SOUTHERN-GREEN-CANYON",
+      "day": 179,
+      "dht_wabt_c": 343.0274,
+      "fcc_activity": 0.6115,
+      "fcc_ni_ppmw": 859.0793,
+      "fcc_v_ppmw": 2389.6649,
+      "hcu_wabt_c": 382.787,
+      "t_furnace_in_c": 291.427
+    },
+    "pre_clean_t_furnace_c": 290.0171,
+    "pre_switch_snapshot": {
+      "assay_id": "HOLDOUT-BLEND-MARS-BAKKEN",
+      "day": 89,
+      "dht_wabt_c": 338.6469,
+      "fcc_activity": 0.6819,
+      "fcc_ni_ppmw": 360.0706,
+      "fcc_v_ppmw": 859.4108,
+      "hcu_wabt_c": 376.7822,
+      "t_furnace_in_c": 291.1159
+    },
+    "switch_day": 90
+  },
+  "hydroprocessing_wabt_aging": {
+    "dht_5a_delta_c_per_1000h": 1.8,
+    "eor_ceiling_enforced": true,
+    "hcu_4b_delta_c_per_1000h": 2.4,
+    "hcu_rate_bakken_c_per_1000h": 1.9142,
+    "hcu_rate_sgc_c_per_1000h": 2.7344,
+    "passed": true,
+    "regeneration_restores_sor": true,
+    "target_band_c_per_1000h": [
+      1.0,
+      5.0
+    ]
+  },
+  "level_c_holdout_sgc_crude_switch": {
+    "api_monotone_non_increasing": true,
+    "chsno_balance_check": {
+      "errors": [],
+      "max_rel_residual_by_species": {
+        "C": 6.84403240196725e-15,
+        "H": 5.763522363822632e-16,
+        "N": 1.8894637185678968e-17,
+        "O": 1.3028839372811467e-17,
+        "S": 2.9178583992212697e-16,
+        "mass": 0.0
+      },
+      "passed": true,
+      "rel_tol": 1e-09,
+      "windows_checked": 1
+    },
+    "duration_minutes": 720,
+    "final_api_gravity": 27.8,
+    "final_sulfur_wt_pct": 2.45,
+    "initial_api_gravity": 35.75,
+    "initial_sulfur_wt_pct": 1.035,
+    "max_api_step_per_min": 0.107404,
+    "max_sulfur_step_wt_pct_per_min": 0.018748,
+    "passed": true,
+    "sulfur_monotone_non_decreasing": true,
+    "target_sgc_api_gravity": 27.8,
+    "target_sgc_sulfur_wt_pct": 2.45
+  },
+  "po19_state_machine_verification": {
+    "all_5_invariants_held": true,
+    "bounded_liveness_timeout_refused": true,
+    "close_before_open_refused": true,
+    "double_switch_refused": true,
+    "make_before_break_overlap_both_open": true,
+    "passed": true,
+    "receive_while_feeding_refused": true,
+    "safe_abort_restored_outgoing_tank": true,
+    "uncertified_hold_feed_refused": true
+  },
+  "po20_exit_report": {
+    "canonical_truth_write_prohibited": true,
+    "po20_register_status": "planned",
+    "po20_triggered": false,
+    "po_id": "PO-20",
+    "rationale": "No fast surrogate shipped in WM-3; all plantwide aging, thermo, and switch runs execute mechanistic models directly.",
+    "release_tag": "WM-3",
+    "surrogate_artifacts": [],
+    "surrogate_shipped": false
+  },
+  "po20_validation": {
+    "errors": [],
+    "surrogate_shipped": false,
+    "valid": true
+  },
+  "promotion_blockers": [
+    "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet.",
+    "Owner sign-off on PO-19 formal status promotion (currently verified by Apalache Quint max-steps=10 and Python state-machine parity, register status stays planned until owner sign-off)."
+  ],
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "tabulated_peng_robinson_thermo": {
+    "bounds": {
+      "p_max_pa": 2500000.0,
+      "p_min_pa": 100000.0,
+      "t_max_k": 640.0,
+      "t_min_k": 360.0
+    },
+    "components": [
+      "n-butane",
+      "n-hexane",
+      "n-octane",
+      "n-decane",
+      "n-dodecane",
+      "n-hexadecane"
+    ],
+    "grid_shape": [
+      45,
+      21
+    ],
+    "library_stack": "thermo+chemicals (MIT)",
+    "max_density_rel_error_incl_bubble_knee": 0.173296,
+    "max_enthalpy_span_error": 0.003449,
+    "max_vf_abs_error": 0.027494,
+    "median_density_rel_error": 0.002083,
+    "offgrid_points_tested": 16,
+    "out_of_box_p_refused": true,
+    "out_of_box_t_refused": true,
+    "passed": true,
+    "vf_monotone_in_T": true
+  },
+  "validator_path": "evaluations/wm3_validation.py",
+  "validator_sha256": "2ae245c7d0ffadd76163c24a26c73809588de40bc72a21f5a6989e75e534f8f4",
+  "wm2_prerequisite": {
+    "all_wm2_gates_strict_passed": true,
+    "wm2_evidence_digest_sha256": "86c3c303be4fa1d799904f82046b3922c568f8e6cd24f1c7b887f323b6c9bbcb",
+    "wm2_gate_status": "PROMOTED (ADR-0075)"
+  },
+  "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
+  "wm3_model_mechanistic_gates_passed": true,
+  "wm3_promoted": false
+}
