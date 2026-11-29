@@ -812,6 +812,47 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         self.assertEqual(corrupt["leak_audit"]["status"], "FAILED")
         self.assertTrue(any(f["marker"] == "DECOMPRESSION_ERROR_UNSCANNED" for f in corrupt["findings"]))
 
+        # All 6 F5 encoded-marker Parquet cases MUST parse cleanly and catch the exact `evaluation/hidden` marker
+        gz_marker = gzip.compress(b"evaluation/hidden/keys.json")
+        zl_marker = zlib.compress(b"evaluation/hidden/keys.json")
+        u16_marker = "evaluation/hidden/keys.json".encode("utf-16-le")
+        cb_buf = io.BytesIO()
+        pq.write_table(pa.table({"k": ["ok"]}), cb_buf, compression="snappy")
+        orig_cb = pq.ParquetFile(pa.BufferReader(cb_buf.getvalue())).metadata.created_by
+        b64_cb = base64.b64encode(b"evaluation/hidden/k").decode("ascii")
+        padded_cb = (b64_cb + " " * (len(orig_cb) - len(b64_cb))).encode("ascii")
+        valid_cb_pq = cb_buf.getvalue().replace(orig_cb.encode("ascii"), padded_cb)
+        # Verify modified Parquet footer remains 100% valid Parquet metadata
+        self.assertEqual(
+            pq.ParquetFile(pa.BufferReader(valid_cb_pq)).metadata.created_by.strip(),
+            b64_cb,
+        )
+
+        f5_payloads: list[tuple[str, bytes]] = []
+        for case_name, tbl, comp in (
+            ("binary_gzip", pa.table({"b": pa.array([gz_marker], type=pa.binary())}), "snappy"),
+            ("binary_zlib", pa.table({"b": pa.array([zl_marker], type=pa.binary())}), "snappy"),
+            ("large_binary_gzip", pa.table({"b": pa.array([gz_marker], type=pa.large_binary())}), "snappy"),
+            (
+                "fixed_size_binary_gzip",
+                pa.table({"b": pa.array([gz_marker], type=pa.binary(len(gz_marker)))}),
+                "snappy",
+            ),
+            ("binary_utf16_zstd", pa.table({"b": pa.array([u16_marker], type=pa.binary())}), "zstd"),
+        ):
+            buf = io.BytesIO()
+            pq.write_table(tbl, buf, compression=comp)
+            f5_payloads.append((case_name, buf.getvalue()))
+        f5_payloads.append(("footer_created_by_base64", valid_cb_pq))
+
+        for case_name, payload in f5_payloads:
+            res = audit_observable_for_hidden_leaks({f"{case_name}.parquet": payload})
+            self.assertEqual(res["leak_audit"]["status"], "FAILED", (case_name, res["findings"]))
+            self.assertTrue(
+                any(f["marker"] == "evaluation/hidden" for f in res["findings"]),
+                (case_name, res["findings"]),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,9 +24,14 @@ from evaluations.wp8b_phase2_certification import (
     WP8A_PERSISTENT_EVIDENCE_PATH,
     _build_split_scenario_b_dossiers,
     assemble_phase2_world_export_bundle,
+    build_phase2_live_r5_run_evidence,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+REVIEW_007_REL = (
+    "docs/enterprise-architecture/independent-review/"
+    "PPC-REVIEW-007_Phase2_LiveStack_R5_WP8A_WP8B_Qualification_Report.md"
+)
 
 
 def _canonical_sha256(obj: object) -> str:
@@ -168,7 +173,7 @@ class TestWP8BPhase2Certification(unittest.TestCase):
         self.assertEqual(wp8a_closed["recomputed_kpis_sha256"], wp5_kpi_sha)
         self.assertEqual(r2["observable_upload"]["duckdb_readonly_recomputed_kpis_sha256"], wp5_kpi_sha)
 
-        # 4. Phase 2 live-stack R5 RunEvidence
+        # 4. Phase 2 live-stack R5 RunEvidence (ADR-0068 / PPC-REVIEW-007)
         r5_raw = PHASE2_R5_EVIDENCE_PATH.read_text(encoding="utf-8")
         _assert_no_secrets(self, r5_raw)
         r5 = json.loads(r5_raw)
@@ -178,6 +183,10 @@ class TestWP8BPhase2Certification(unittest.TestCase):
         self.assertEqual(r5["status"], "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS")
         self.assertFalse(r5["r5_gate_closed"])
         self.assertFalse(r5["code_config_model_digests"]["git_tracked_dirty"])
+        self.assertEqual(r5["decision"], "APPROVED_PROVISIONAL_WITH_CONDITIONS")
+        self.assertEqual(r5["reviewer"]["ruling_adr"], "ADR-0068")
+        self.assertEqual(r5["reviewer"]["review_record_path"], REVIEW_007_REL)
+        self.assertTrue((REPO_ROOT / REVIEW_007_REL).is_file())
         self.assertEqual(
             r5["actual_output"]["wp4b_r4_volume_wal_binlog_litestream_r2_drill"]["qualification_verdict"],
             "DRAFT",
@@ -185,13 +194,69 @@ class TestWP8BPhase2Certification(unittest.TestCase):
         self.assertTrue(
             r5["actual_output"]["wp4b_r4_volume_wal_binlog_litestream_r2_drill"]["owner_signoff_required"]
         )
+        self.assertEqual(
+            r5["actual_output"]["wp5_scenario_a_deterministic_gate"]["qualification_verdict"],
+            "DRAFT",
+        )
+        self.assertTrue(bool(r5["actual_output"]["wp5_scenario_a_deterministic_gate"]["qualification_note"]))
+        self.assertEqual(
+            r5["actual_output"]["live_stack_scenario_a_and_b_and_dev_r5_06"]["dev_r5_06_execution_scope"],
+            "IN_PROCESS_OFFLINE_CI_SAFE",
+        )
         self.assertTrue(r5["actual_output"]["wp8a_persistent_wp5_dagster_parity"]["wp8a_exit_criterion_met"])
         self.assertTrue(r5["actual_output"]["wp8b_certified_world_export_bundle_v1"]["r2_hidden_bucket_403_verified"])
-        self.assertEqual({d["id"] for d in r5["deviations"]}, {"DEV-R5-01", "DEV-R5-05"})
+        rescan = r5["actual_output"]["wp8b_certified_world_export_bundle_v1"]["fixed_parquet_scanner_r2_rescan"]
+        self.assertEqual(rescan["objects_scanned"], 13)
+        self.assertEqual(rescan["status"], "PASSED")
+        self.assertEqual(rescan["hidden_fields_found_in_observable"], 0)
+        self.assertEqual({d["id"] for d in r5["deviations"]}, {"DEV-R5-01", "DEV-R5-05", "DEV-R5-06"})
         self.assertEqual(
             {d["id"] for d in r5["closed_phase1_deviations"]},
-            {"DEV-R5-02", "DEV-R5-03", "DEV-R5-04", "DEV-R5-06"},
+            {"DEV-R5-02", "DEV-R5-03", "DEV-R5-04"},
         )
+
+    def test_phase2_r5_builder_fails_closed_on_all_seven_f4_consistency_mutations(self):
+        from evaluations.scenario_a_slice import run_scenario_a_walkthrough
+        from evaluations.scenario_b_slice import run_scenario_b_walkthrough
+
+        manifest = json.loads(PHASE2_BUNDLE_MANIFEST_PATH.read_text(encoding="utf-8"))
+        smoke = json.loads(PHASE2_SMOKE_EVIDENCE_PATH.read_text(encoding="utf-8"))
+        r2 = json.loads(PHASE2_R2_UPLOAD_EVIDENCE_PATH.read_text(encoding="utf-8"))
+        scn_a = run_scenario_a_walkthrough()
+        scn_b = run_scenario_b_walkthrough()
+
+        baseline = build_phase2_live_r5_run_evidence(
+            bundle_manifest=manifest,
+            sister_repo_smoke=smoke,
+            r2_upload_evidence=r2,
+            scenario_a_evidence=scn_a,
+            scenario_b_evidence=scn_b,
+        )
+        self.assertEqual(baseline["status"], "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS")
+
+        mutations = [
+            ("isolation_http_200_with_summary_true", lambda m, s, u: u["cross_bucket_isolation_checks"][0].__setitem__("http_status", 200)),
+            ("empty_isolation_checks_list", lambda m, s, u: u.__setitem__("cross_bucket_isolation_checks", [])),
+            ("r2_cites_different_manifest_digest", lambda m, s, u: u.__setitem__("bundle_manifest_sha256", "0" * 64)),
+            ("smoke_cites_different_leak_digest", lambda m, s, u: s.__setitem__("bundle_leak_audit_sha256", "0" * 64)),
+            ("smoke_repo_failed_with_summary_true", lambda m, s, u: s["sister_repos"]["EDI"]["smoke_check"].__setitem__("status", "FAILED")),
+            ("manifest_pins_differ_from_adapters", lambda m, s, u: m["upstream_adapter_pins"][0].__setitem__("pinned_commit", "deadbeef")),
+            ("manifest_hidden_ref_differs_from_upload", lambda m, s, u: m["hidden_truth"]["canonical_world_snapshots"][0].__setitem__("sha256", "f" * 64)),
+        ]
+        for name, mutate in mutations:
+            m_bad = copy.deepcopy(manifest)
+            s_bad = copy.deepcopy(smoke)
+            u_bad = copy.deepcopy(r2)
+            mutate(m_bad, s_bad, u_bad)
+            res = build_phase2_live_r5_run_evidence(
+                bundle_manifest=m_bad,
+                sister_repo_smoke=s_bad,
+                r2_upload_evidence=u_bad,
+                scenario_a_evidence=scn_a,
+                scenario_b_evidence=scn_b,
+            )
+            self.assertEqual(res["status"], "FAILED", name)
+            self.assertEqual(res["logs"]["wp8b_two_bucket_r2_and_pinned_smoke"], "FAILED", name)
 
 
 if __name__ == "__main__":

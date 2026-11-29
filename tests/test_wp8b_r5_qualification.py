@@ -191,6 +191,7 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
             ("missing_d1_status", lambda b: b["decision_s2_d1_1000"].pop("status", None)),
             ("missing_restated_status", lambda b: b["restated_1315"].pop("status", None)),
             ("missing_unauth_release_status", lambda b: b["unauthorized_view"].pop("release_status", None)),
+            ("missing_unauth_payload_key", lambda b: b["unauthorized_view"].pop("payload", None)),
         ]
         for name, mutate in scn_b_mutations:
             bad_b = copy.deepcopy(scn_b)

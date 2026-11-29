@@ -609,7 +609,8 @@ def _evaluate_scenario_b_gate(scenario_b_evidence: Mapping[str, Any]) -> bool:
         and r_1315.get("release_id") == "S2-L2"
         and scenario_b_evidence.get("replay_exact_match") is True
         and unauth.get("status") == "UNRESOLVED"
-        and unauth.get("payload") is None
+        and "payload" in unauth
+        and unauth["payload"] is None
         and unauth.get("release_status") == "UNRESOLVED"
     )
 

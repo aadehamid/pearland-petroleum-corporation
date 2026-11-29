@@ -931,6 +931,99 @@ def upload_and_verify_wp8b_two_bucket_r2(
     raise RuntimeError(sanitized_err)
 
 
+def _validate_wp8b_bundle_consistency(
+    *,
+    bundle_manifest: Mapping[str, Any],
+    sister_repo_smoke: Mapping[str, Any],
+    r2_upload_evidence: Mapping[str, Any],
+    expected_pins: Sequence[Mapping[str, Any]],
+    expected_wp5_kpi_sha: str,
+) -> bool:
+    """Strictly cross-check manifest, pinned-commit smoke, and two-bucket R2 evidence from per-check details."""
+    manifest_sha = _canonical_sha256(bundle_manifest)
+    leak_audit = bundle_manifest.get("leak_audit") or {}
+    if bundle_manifest.get("qualification_verdict") != "QUALIFIED_PROVISIONAL":
+        return False
+    if leak_audit.get("status") != "PASSED" or leak_audit.get("hidden_fields_found_in_observable") != 0:
+        return False
+    if list(bundle_manifest.get("upstream_adapter_pins") or []) != list(expected_pins):
+        return False
+
+    # Smoke evidence MUST bind to this manifest's leak audit and pass every repo check (recomputed from details)
+    if sister_repo_smoke.get("bundle_leak_audit_sha256") != leak_audit.get("audit_sha256"):
+        return False
+    if sister_repo_smoke.get("all_sister_repo_smoke_checks_passed") is not True:
+        return False
+    if sister_repo_smoke.get("all_artifacts_read_at_pinned_commit") is not True:
+        return False
+    repos = sister_repo_smoke.get("sister_repos")
+    if not isinstance(repos, Mapping) or set(repos.keys()) != {"EPM", "ICE", "EDI", "ECE"}:
+        return False
+    for repo_rec in repos.values():
+        if not isinstance(repo_rec, Mapping):
+            return False
+        if repo_rec.get("read_strictly_at_pinned_commit") is not True:
+            return False
+        if (repo_rec.get("smoke_check") or {}).get("status") != "PASSED":
+            return False
+
+    # R2 upload evidence MUST bind to this manifest's canonical SHA-256 and verify every observable/hidden ref
+    if r2_upload_evidence.get("status") != "PASSED":
+        return False
+    if r2_upload_evidence.get("bundle_manifest_sha256") != manifest_sha:
+        return False
+    obs_up = r2_upload_evidence.get("observable_upload") or {}
+    hid_up = r2_upload_evidence.get("hidden_upload") or {}
+    if obs_up.get("all_readbacks_verified") is not True or hid_up.get("all_readbacks_verified") is not True:
+        return False
+    if str(obs_up.get("duckdb_readonly_recomputed_kpis_sha256", "")) != expected_wp5_kpi_sha:
+        return False
+
+    obs_by_key = {
+        str(o["key"]): (str(o["sha256"]), int(o["size_bytes"]), bool(o.get("readback_verified")))
+        for o in (obs_up.get("objects") or [])
+    }
+    obs_manifest = bundle_manifest.get("observable") or {}
+    obs_refs: list[Mapping[str, Any]] = []
+    for sect in ("delta_tables", "ice_ot_l0", "edi_topology", "epm_kpi_fixtures", "ece_evidence_dossiers"):
+        obs_refs.extend(obs_manifest.get(sect) or [])
+    if not obs_refs or len(obs_by_key) != len(obs_refs):
+        return False
+    for ref in obs_refs:
+        entry = obs_by_key.get(str(ref.get("path")))
+        if entry is None or entry != (str(ref.get("sha256")), int(ref.get("size_bytes", -1)), True):
+            return False
+
+    hid_by_key = {
+        str(o["key"]): (str(o["sha256"]), int(o["size_bytes"]), bool(o.get("readback_verified")))
+        for o in (hid_up.get("objects") or [])
+    }
+    hid_manifest = bundle_manifest.get("hidden_truth") or {}
+    hid_refs: list[Mapping[str, Any]] = []
+    for sect in ("canonical_world_snapshots", "evaluation_scoring_keys"):
+        hid_refs.extend(hid_manifest.get(sect) or [])
+    if not hid_refs or len(hid_by_key) != len(hid_refs):
+        return False
+    for ref in hid_refs:
+        entry = hid_by_key.get(str(ref.get("path")))
+        if entry is None or entry != (str(ref.get("sha256")), int(ref.get("size_bytes", -1)), True):
+            return False
+
+    # Recompute HTTP 403 cross-bucket isolation strictly from per-check records (require >= 3 checks)
+    iso_checks = r2_upload_evidence.get("cross_bucket_isolation_checks")
+    if not isinstance(iso_checks, list) or len(iso_checks) < 3:
+        return False
+    if not all(
+        isinstance(c, Mapping) and c.get("http_status") == 403 and c.get("access_denied_verified") is True
+        for c in iso_checks
+    ):
+        return False
+    if r2_upload_evidence.get("all_isolation_checks_http_403") is not True:
+        return False
+
+    return True
+
+
 def build_phase2_live_r5_run_evidence(
     *,
     bundle_manifest: Mapping[str, Any],
@@ -944,6 +1037,7 @@ def build_phase2_live_r5_run_evidence(
     reviewer_decision: str = "PENDING_CLAUDE_FABLE_5_2_REVIEW",
     reviewer_record_path: str | None = None,
     ruling_adr: str | None = None,
+    fixed_scanner_r2_rescan: Mapping[str, Any] | None = None,
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Compile Phase 2 live-stack R5 + WP-8A + WP-8B RunEvidence referencing all merged Phase 2 evidence."""
@@ -990,17 +1084,12 @@ def build_phase2_live_r5_run_evidence(
         and wp8a_closed["parity"].get("drift_count") == 0
         and wp8a_kpi_sha_match
     )
-    wp8b_certified_ok = (
-        bundle_manifest.get("qualification_verdict") == "QUALIFIED_PROVISIONAL"
-        and bundle_manifest["leak_audit"].get("status") == "PASSED"
-        and bundle_manifest["leak_audit"].get("hidden_fields_found_in_observable") == 0
-        and sister_repo_smoke.get("all_sister_repo_smoke_checks_passed") is True
-        and sister_repo_smoke.get("all_artifacts_read_at_pinned_commit") is True
-        and r2_upload_evidence.get("status") == "PASSED"
-        and r2_upload_evidence["observable_upload"].get("all_readbacks_verified") is True
-        and r2_upload_evidence["hidden_upload"].get("all_readbacks_verified") is True
-        and r2_upload_evidence.get("all_isolation_checks_http_403") is True
-        and wp8b_delta_kpi_sha_match
+    wp8b_certified_ok = _validate_wp8b_bundle_consistency(
+        bundle_manifest=bundle_manifest,
+        sister_repo_smoke=sister_repo_smoke,
+        r2_upload_evidence=r2_upload_evidence,
+        expected_pins=pins,
+        expected_wp5_kpi_sha=expected_wp5_kpi_sha,
     )
 
     all_phase2_checks_passed = (
@@ -1042,6 +1131,10 @@ def build_phase2_live_r5_run_evidence(
         }
     )
 
+    wp4b_elapsed_s = float(wp4b["total_drill_elapsed_seconds"])
+    wp4b_rto_s = int(wp4b["rto_budget_seconds"])
+    wp4b_mb = float(wp4b["r2_live_backup_restore"]["total_compressed_backup_mb"])
+
     open_deviations = [
         {
             "id": "DEV-R5-01",
@@ -1051,8 +1144,9 @@ def build_phase2_live_r5_run_evidence(
                 "Full local Docker Compose volume WAL (PostgreSQL 17 archive_mode + pg_basebackup PITR), "
                 "MySQL 8.4 ROW binlog PITR, crash-safe Litestream v0.3.13 SQLite WAL replication, and "
                 "offline Neo4j 5.26.33 dump/load R2 drill passed in PR #55 (wp4b_local_compose_qualification_evidence.json, "
-                "8.0 MB <= 5 GB, < 68 s <= 3600 s). Final R4 gate sign-off remains exclusively with Hamid Adesokan "
-                "per ADR-0064 and ADR-0067; therefore r5_gate_closed remains false until R4 is signed by the owner."
+                f"{wp4b_mb:.1f} MB <= 5 GB, {wp4b_elapsed_s:.3f} s <= {wp4b_rto_s} s). "
+                "Final R4 gate sign-off remains exclusively with Hamid Adesokan per ADR-0064 and ADR-0067; "
+                "therefore r5_gate_closed remains false until R4 is signed by the owner."
             ),
         },
         {
@@ -1065,6 +1159,19 @@ def build_phase2_live_r5_run_evidence(
                 "ds-business-process/1.0 ontology binding remain held untouched per ADR-0064 and ADR-0067."
             ),
         },
+        {
+            "id": "DEV-R5-06",
+            "scope": "WP-5 / WP-6 adverse and shift cases (in-process vs live Compose)",
+            "severity": "IN_PROCESS_PENDING_LIVE_OR_OWNER_ACCEPTANCE",
+            "description": (
+                "All five DEV-R5-06 adverse and shift cases (missing EDI adoption, unavailable downstream finance "
+                "outbox, 360-step 6-hour shift baseline, Scenario A/B Crash Point 2, and Scenario A duplicate "
+                "Crash Point 1) executed and passed in PR #56 (live_slice1_r5_execution_evidence.json), but ran "
+                "in-process (offline/CI-safe using temporary SQLite and local Delta directories) rather than "
+                "against the live Docker Compose stores. Per ADR-0068 (Condition 9), DEV-R5-06 stays open until "
+                "either executed against live Compose stores or accepted in-process by Hamid Adesokan under ADR-0067 D2-A."
+            ),
+        },
     ]
 
     closed_phase1_deviations = [
@@ -1075,8 +1182,10 @@ def build_phase2_live_r5_run_evidence(
             "evidence_path": "fixtures/golden/wp8a_persistent_wp5_dagster_parity_evidence.json",
             "evidence_sha256": wp8a_closed_sha,
             "summary": (
-                "Closed via Dagster wp8a_databricks_kpi_parity_job over persistent WP-5 R2 Delta v3 and "
-                "primary Databricks Free Edition UC Volume Files API + read_files (0 drift, 36/50 volume quota unchanged)."
+                "Closed via Dagster wp8a_databricks_kpi_parity_job (in_process_ephemeral_instance, "
+                "dagster_coordinator_enforced=false, tag ppc/delta_table=slice1_gold_kpi_facts verified) over "
+                "persistent WP-5 R2 Delta v3 and primary Databricks Free Edition UC Volume Files API + read_files "
+                "(0 drift, 0 cleanup errors)."
             ),
         },
         {
@@ -1086,10 +1195,11 @@ def build_phase2_live_r5_run_evidence(
             "evidence_path": "fixtures/golden/wp8b_phase2_r2_two_bucket_upload_evidence.json",
             "evidence_sha256": str(r2_upload_evidence["evidence_sha256"]),
             "summary": (
-                "Closed for QUALIFIED_PROVISIONAL: real persistent WP-5 Delta v3 snapshot exported to observable/, "
-                "Scenario B dossiers split strictly by cutoff (10:00 vs 13:15), all 13 sister-repo artifacts read at "
-                "pinned_commit, full canonical snapshot and scoring keys uploaded to pearland-petroleum-hidden with "
-                "live HTTP 403 cross-bucket isolation verified."
+                "Closed for QUALIFIED_PROVISIONAL (within ADR-0068 Conditions 10-12): real persistent WP-5 Delta v3 "
+                "snapshot exported to observable/, Scenario B dossiers split strictly by cutoff (10:00 vs 13:15), "
+                "all 13 sister-repo artifacts read at pinned_commit (EDI schema-validated; EPM/ICE/ECE smoke-level), "
+                "full canonical snapshot and scoring keys uploaded to pearland-petroleum-hidden with live HTTP 403 "
+                "credential-boundary proof."
             ),
         },
         {
@@ -1099,24 +1209,38 @@ def build_phase2_live_r5_run_evidence(
             "evidence_path": "fixtures/golden/live_slice1_r5_execution_evidence.json",
             "evidence_sha256": live_r5_sha,
             "summary": (
-                "Closed: Scenario A and Scenario B ran end to end through all 6 live Docker Compose stores "
-                "(Mosquitto, TimescaleDB hypertable, NATS JetStream, PostgreSQL 17, MySQL 8.4, OTel Collector, "
-                "Neo4j 5.26.33 vs @relate/relate-wasm 1.4.0) and published persistent WP-5 R2 Delta v3."
-            ),
-        },
-        {
-            "id": "DEV-R5-06",
-            "scope": "WP-5 / WP-6 adverse and shift cases",
-            "closed_in_pr": "#56",
-            "evidence_path": "fixtures/golden/live_slice1_r5_execution_evidence.json",
-            "evidence_sha256": live_r5_sha,
-            "summary": (
-                "Closed: all 5 adverse and shift cases (missing EDI adoption, unavailable downstream finance outbox, "
-                "360-step 6-hour shift baseline, Scenario A/B Crash Point 2, and Scenario A duplicate Crash Point 1) "
-                "executed and gated in CI."
+                "Closed for Scenario A and Scenario B positive and duplicate paths: both scenarios ran end to end "
+                "through all 7 live local Docker Compose services and runtimes (Mosquitto, PostgreSQL 17 / TimescaleDB, "
+                "NATS JetStream, MySQL 8.4, OTel Collector, Neo4j 5.26.33, plus Node @relate/relate-wasm 1.4.0) "
+                "and published persistent WP-5 R2 Delta v3."
             ),
         },
     ]
+
+    wp8b_out: dict[str, Any] = {
+        "provenance_class": "DERIVED",
+        "bundle_id": bundle_manifest["bundle_id"],
+        "qualification_verdict": bundle_manifest["qualification_verdict"],
+        "leak_audit_status": bundle_manifest["leak_audit"]["status"],
+        "hidden_fields_found_in_observable": bundle_manifest["leak_audit"]["hidden_fields_found_in_observable"],
+        "leak_audit_sha256": bundle_manifest["leak_audit"]["audit_sha256"],
+        "delta_tables_file_count": len(bundle_manifest["observable"]["delta_tables"]),
+        "scenario_b_cutoff_split_dossiers": [
+            d["name"] for d in bundle_manifest["observable"]["ece_evidence_dossiers"]
+        ],
+        "pinned_commit_sister_repo_smoke_passed": sister_repo_smoke["all_sister_repo_smoke_checks_passed"],
+        "r2_observable_uploaded_objects": r2_upload_evidence["observable_upload"]["uploaded_object_count"],
+        "r2_hidden_uploaded_objects": r2_upload_evidence["hidden_upload"]["uploaded_object_count"],
+        "r2_exported_delta_kpis_match_wp5": wp8b_delta_kpi_sha_match,
+        "r2_hidden_bucket_403_verified": all(
+            c.get("http_status") == 403 and c.get("access_denied_verified") is True
+            for c in (r2_upload_evidence.get("cross_bucket_isolation_checks") or [])
+        )
+        and len(r2_upload_evidence.get("cross_bucket_isolation_checks") or []) >= 3,
+        "r2_upload_evidence_sha256": r2_upload_evidence["evidence_sha256"],
+    }
+    if fixed_scanner_r2_rescan is not None:
+        wp8b_out["fixed_parquet_scanner_r2_rescan"] = dict(fixed_scanner_r2_rescan)
 
     actual_output = {
         "wp1_po12a_benchmark": {
@@ -1151,6 +1275,8 @@ def build_phase2_live_r5_run_evidence(
             "provenance_class": "DERIVED",
             "status": live_r5["status"],
             "execution_mode": live_r5["execution_mode"],
+            "scenario_a_b_execution_scope": "LIVE_LOCAL_DOCKER_COMPOSE_STORES_POSITIVE_AND_DUPLICATE_PATHS",
+            "dev_r5_06_execution_scope": "IN_PROCESS_OFFLINE_CI_SAFE",
             "dev_r5_06_status": live_r5["dev_r5_06_adverse_and_shift_suite"]["status"],
             "persistent_wp5_delta_uri": live_r5["persistent_wp5_r2_delta"]["r2_delta_uri"],
             "persistent_wp5_pinned_version": live_r5["persistent_wp5_r2_delta"]["pinned_delta_version"],
@@ -1162,11 +1288,16 @@ def build_phase2_live_r5_run_evidence(
         },
         "wp5_scenario_a_deterministic_gate": {
             "provenance_class": "SYNTHETIC",
+            "gate_scope": "IN_PROCESS_DETERMINISTIC_WALKTHROUGH",
+            "execution_mode": scenario_a_evidence["execution_mode"],
+            "qualification_verdict": scenario_a_evidence["qualification_verdict"],
+            "qualification_note": scenario_a_evidence["qualification_note"],
             "passed": scenario_a_passed,
             "evidence_sha256": scenario_a_evidence["evidence_sha256"],
         },
         "wp6_scenario_b_deterministic_gate": {
             "provenance_class": "SYNTHETIC",
+            "gate_scope": "IN_PROCESS_DETERMINISTIC_WALKTHROUGH",
             "passed": scenario_b_passed,
             "evidence_sha256": scenario_b_evidence["evidence_sha256"],
         },
@@ -1183,24 +1314,7 @@ def build_phase2_live_r5_run_evidence(
             "recomputed_kpis_sha256_matches_wp5": wp8a_kpi_sha_match,
             "evidence_sha256": wp8a_closed_sha,
         },
-        "wp8b_certified_world_export_bundle_v1": {
-            "provenance_class": "DERIVED",
-            "bundle_id": bundle_manifest["bundle_id"],
-            "qualification_verdict": bundle_manifest["qualification_verdict"],
-            "leak_audit_status": bundle_manifest["leak_audit"]["status"],
-            "hidden_fields_found_in_observable": bundle_manifest["leak_audit"]["hidden_fields_found_in_observable"],
-            "leak_audit_sha256": bundle_manifest["leak_audit"]["audit_sha256"],
-            "delta_tables_file_count": len(bundle_manifest["observable"]["delta_tables"]),
-            "scenario_b_cutoff_split_dossiers": [
-                d["name"] for d in bundle_manifest["observable"]["ece_evidence_dossiers"]
-            ],
-            "pinned_commit_sister_repo_smoke_passed": sister_repo_smoke["all_sister_repo_smoke_checks_passed"],
-            "r2_observable_uploaded_objects": r2_upload_evidence["observable_upload"]["uploaded_object_count"],
-            "r2_hidden_uploaded_objects": r2_upload_evidence["hidden_upload"]["uploaded_object_count"],
-            "r2_exported_delta_kpis_match_wp5": wp8b_delta_kpi_sha_match,
-            "r2_hidden_bucket_403_verified": r2_upload_evidence["all_isolation_checks_http_403"],
-            "r2_upload_evidence_sha256": r2_upload_evidence["evidence_sha256"],
-        },
+        "wp8b_certified_world_export_bundle_v1": wp8b_out,
         "quint_ci_verification": {
             "provenance_class": "DERIVED",
             "spec_count": len(quint_specs),
@@ -1245,9 +1359,9 @@ def build_phase2_live_r5_run_evidence(
         "logs": {
             "wp1_po12a_adr0062_benchmark": "PASSED" if po12a["all_holdout_gates_pass"] else "FAILED",
             "wp4b_r4_volume_wal_binlog_litestream_r2_drill": wp4b["r4_gate_status"],
-            "live_stack_scenario_a_b_and_dev_r5_06": "PASSED" if live_stack_passed else "FAILED",
-            "scenario_a_deterministic_gate": "PASSED" if scenario_a_passed else "FAILED",
-            "scenario_b_deterministic_gate": "PASSED" if scenario_b_passed else "FAILED",
+            "live_stack_scenario_a_b_and_in_process_dev_r5_06": "PASSED" if live_stack_passed else "FAILED",
+            "scenario_a_in_process_deterministic_gate": "PASSED" if scenario_a_passed else "FAILED",
+            "scenario_b_in_process_deterministic_gate": "PASSED" if scenario_b_passed else "FAILED",
             "wp8a_persistent_wp5_dagster_uc_volume": "CLOSED" if wp8a_closed_ok else "FAILED",
             "wp8b_two_bucket_r2_and_pinned_smoke": "CERTIFIED_PROVISIONAL" if wp8b_certified_ok else "FAILED",
         },
@@ -1285,13 +1399,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--reviewer-record-path", default=None)
     parser.add_argument("--ruling-adr", default=None)
     parser.add_argument("--decision-timestamp-utc", default=None)
+    parser.add_argument("--fixed-scanner-rescan-json", default=None)
     args = parser.parse_args(argv)
 
     ppc_git_state = _git_head_state(REPO_ROOT)
     if args.reuse_wp8b_artifacts:
         bundle = json.loads(args.bundle_out.read_text(encoding="utf-8"))
+        bundle_schema = json.loads(BUNDLE_SCHEMA_PATH.read_text(encoding="utf-8"))
+        jsonschema.validate(instance=bundle, schema=bundle_schema)
         smoke_report, _ = _verify_committed_evidence_sha256(args.smoke_out)
         r2_upload, _ = _verify_committed_evidence_sha256(args.r2_upload_out)
+        if _canonical_sha256(bundle) != r2_upload.get("bundle_manifest_sha256"):
+            raise ValueError("Reused bundle manifest SHA-256 does not match R2 upload evidence")
+        if bundle["leak_audit"].get("audit_sha256") != smoke_report.get("bundle_leak_audit_sha256"):
+            raise ValueError("Reused bundle leak_audit SHA-256 does not match sister-repo smoke evidence")
         scn_a = run_scenario_a_walkthrough()
         scn_b = run_scenario_b_walkthrough()
     else:
@@ -1325,6 +1446,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.r2_upload_out.parent.mkdir(parents=True, exist_ok=True)
         args.r2_upload_out.write_bytes(_canonical_json_bytes(r2_upload))
 
+    fixed_rescan = json.loads(args.fixed_scanner_rescan_json) if args.fixed_scanner_rescan_json else None
     r5_evidence = build_phase2_live_r5_run_evidence(
         bundle_manifest=bundle,
         sister_repo_smoke=smoke_report,
@@ -1335,6 +1457,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         reviewer_decision=args.reviewer_decision,
         reviewer_record_path=args.reviewer_record_path,
         ruling_adr=args.ruling_adr,
+        fixed_scanner_r2_rescan=fixed_rescan,
         ppc_git_state=ppc_git_state,
     )
     args.r5_out.parent.mkdir(parents=True, exist_ok=True)
