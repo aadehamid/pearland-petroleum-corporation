@@ -31,3 +31,4 @@ The owner decided Round 2 Q7 and Q8 (`docs/adr/answers/2026-11-26-first-principl
 ## Post-review amendment note (2026-11-26)
 
 - **Extended by [ADR-0056](0056-identity-steward-action-thresholds-and-refinery-a-parameters.md) (owner-delegated stand-in Claude Fable 2):** Locks exact Refinery A v1 synthetic parameter ranges, FCC lump-to-stream/sulfur splits, HCU selectivity/UCO scaling, corrected Maples/Fahim RT-70 octane constants, and numerical tolerances without altering the owner decision above.
+- **Extended by [ADR-0070](0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md) (2026-11-29):** Authorizes additive post-Slice-1 hardening (`WM-1` realism skin + isolated SIS, `WM-2` dynamic `CasADi + SUNDIALS IDAS` FCC core, and `WM-3` plantwide fouling/aging) without modifying Slice 1 `EQ-01..EQ-08` results.

@@ -41,3 +41,7 @@ Hamid Adesokan decided five items:
 
 - [ADR-0062](0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md) is amended to expand local Docker Compose hosting from Mac-only to cross-platform macOS and Windows laptop portability, implemented via multi-architecture (`linux/amd64` + `linux/arm64`) images with no `platform:` locks, named Docker volumes and relative `./` mounts, `.gitattributes` `LF` line endings, `.dockerignore` recursive secret exclusions, `infra/Dockerfile.workspace`, and the containerized `workspace` service (`127.0.0.1:${PPC_WEB_PORT:-8000}:8000`, `mem_limit: 512m`) in `infra/docker-compose.yml`.
 - [ADR-0064](0064-r4-live-r2-r5-standin-databricks-wp8a-and-quint-ci.md) is amended to authorize full volume WAL/binlog/Litestream `WP-4B` drills before owner `R4` sign-off, live-stack `WP-5`/`WP-6` execution with `DEV-R5-06` adverse cases, persistent two-bucket R2 writes for Slice 1, and standing repository `PUBLIC`/`PRIVATE` visibility switching (returning to `PRIVATE` at the end of a section) while preserving the `WP-7` / ontology hold and owner-reserved `R4` sign-off.
+
+## Post-review amendment note (2026-11-29)
+
+- **Extended by [ADR-0070](0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md) (2026-11-29):** Preserves the `8,192 MB` portable Docker Compose RAM cap (`7,936 MB` verified) by implementing `WM-1` Exception + Swinging Door Trending historian archives inside existing PostgreSQL 17 and Cloudflare R2 Delta/Parquet with zero new Compose containers.

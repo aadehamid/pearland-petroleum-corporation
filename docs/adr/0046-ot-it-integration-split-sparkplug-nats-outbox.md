@@ -22,3 +22,7 @@ The owner accepted Round 2 Q11 Option 1 via "Yes to the rest." (`docs/adr/answer
 
 - `ADR-015` and `ADR-016` are amended for Slice 1: Dagster orchestrates pipelines, transactional outbox tables capture IT source changes, and NATS JetStream transports IT events; Apache Kafka and Debezium CDC are deferred to an optional enterprise-scale swap phase.
 - The OT plane aligns with `industrial-context-engineering` (formerly `scada_harmonization`) using OPC UA, MQTT/Sparkplug B, and PostgreSQL/TimescaleDB.
+
+## Post-review amendment note (2026-11-29)
+
+- **Extended by [ADR-0070](0070-world-model-hardening-realism-skin-dynamic-fcc-and-assurance.md) (2026-11-29):** Extends the OT data plane additively in `WM-1` with `asyncua` OPC UA DA/A&C, Sparkplug B `NBIRTH`/`NDEATH` outages, Exception + Swinging Door Trending compression inside existing PostgreSQL 17 and R2 Delta/Parquet, an ISA-18.2 alarm manager, and an isolated IEC 61511 SIS.
