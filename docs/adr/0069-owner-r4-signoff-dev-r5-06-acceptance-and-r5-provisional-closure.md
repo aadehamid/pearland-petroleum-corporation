@@ -22,7 +22,7 @@ Under [ADR-0064](0064-r4-live-r2-r5-standin-databricks-wp8a-and-quint-ci.md) and
 
 ## Decision
 
-On `2026-11-29`, Hamid Adesokan issued three formal owner rulings recorded verbatim in [2026-11-29-owner-r4-r5-closure-rulings.md](answers/2026-11-29-owner-r4-r5-closure-rulings.md):
+On `2026-11-29`, Hamid Adesokan issued three formal owner rulings (producing the resulting `R5` closure below), recorded verbatim in [2026-11-29-owner-r4-r5-closure-rulings.md](answers/2026-11-29-owner-r4-r5-closure-rulings.md):
 
 1. **`R4` (`WP-4B`) gate sign-off (`APPROVE_R4`):** Approves the `WP-4B` live volume WAL, MySQL binlog PITR, crash-safe Litestream `v0.3.13`, and offline Neo4j R2 recovery drill (`fixtures/golden/wp4b_local_compose_qualification_evidence.json`, digest `87242a6ebc1c355e0373cf9a968a6deea936a2de53dd9973496fb78d66367cf1`) and **closes the `R4` gate** at `QUALIFIED_PROVISIONAL` (`r4_gate_closed: true`). This satisfies [ADR-0068](0068-phase2-live-stack-r5-and-wp8b-provisional-standin-ruling.md) Condition 8 (`DEV-R5-01`).
 2. **`DEV-R5-06` scope acceptance (`ACCEPT_IN_PROCESS_CLOSE_R5`):** Accepts the five passing in-process `DEV-R5-06` adverse and 6-hour shift cases (`fixtures/golden/live_slice1_r5_execution_evidence.json`, digest `71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836`), paired with live Docker Compose Scenario A and B execution, as satisfying [ADR-0067](0067-phase2-volume-r4-live-r5-r2-persistence-visibility-and-portable-docker.md) `D2-A`. This satisfies [ADR-0068](0068-phase2-live-stack-r5-and-wp8b-provisional-standin-ruling.md) Condition 9 (`DEV-R5-06`).

@@ -23,7 +23,7 @@
 
 After reviewing three world-model research reports together, the agent presented option `(1)`:
 
-> 1. Record `ADR-0069` and close `R4` & `R5` at `QUALIFIED_PROVISIONAL` now — promotes `WP-4B` out of `DRAFT`, records your `DEV-R5-06` ruling, and closes Slice 1 cleanly.
+> 1. **First close Phase 2 cleanly (`ADR-0069`):** Record your Lavish rulings (`APPROVE_R4`, `ACCEPT_IN_PROCESS_CLOSE_R5`, `KEEP_WP7_HELD`), promote `WP-4B` out of `DRAFT`, and close `R5` (`QUALIFIED_PROVISIONAL`) in a focused PR so Slice 1 has a clean milestone boundary.
 
 Hamid Adesokan confirmed verbatim:
 
