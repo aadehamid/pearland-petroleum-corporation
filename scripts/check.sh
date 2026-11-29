@@ -140,6 +140,11 @@ echo "== Owner R4 (WP-4B) and R5 (Slice 1) QUALIFIED_PROVISIONAL closure attesta
 python3 -m unittest tests/test_r4_r5_owner_closure.py
 
 echo
+echo "== ADR-0068 Conditions 11 & 12: value-based leak detection, salted hidden seeds, per-cutoff delivery =="
+uv run --no-project --with numpy --with pyarrow --with pyyaml --with jsonschema \
+  python3 -m unittest tests/test_world_export_bundle_v2.py
+
+echo
 echo "== WM-1a v2 observable OT tag contract and hidden realism-prior boundary (ADR-0070, ADR-0071) =="
 uv run --no-project --with pyyaml --with jsonschema --with pyarrow \
   python3 -m unittest tests/test_wm1a_v2_tag_contract.py
