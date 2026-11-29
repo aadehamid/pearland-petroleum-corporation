@@ -1,0 +1,227 @@
+{
+  "all_artifacts_read_at_pinned_commit": true,
+  "all_sister_repo_smoke_checks_passed": true,
+  "bundle_id": "PPC-BUNDLE-V1-SLICE1-PHASE2-20261129",
+  "bundle_leak_audit_sha256": "b627646dbdf9283f5516c826879f8ac436a7b2e7a339993e47d30d7affe27450",
+  "bundle_qualification_verdict": "QUALIFIED_PROVISIONAL",
+  "evidence_sha256": "332b7c1ec2b01682b2e14cb6d6ef49dc2ee1d8ba2cdaf6f2b3f12ff66a68a6f8",
+  "executed_at_utc": "2026-11-29T01:48:27Z",
+  "execution_mode": "LOCAL_READONLY_PINNED_COMMIT_SISTER_REPO_CONTRACT_SMOKE",
+  "observable_leak_audit_status": "PASSED",
+  "ppc_git_commit": "92c99edc9c380a219ac22afcb4dde0df4b941ef5",
+  "ppc_git_tracked_dirty": false,
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "sister_repos": {
+    "ECE": {
+      "consumed_artifacts": [
+        {
+          "name": "EPM-ECE-PPC Operating Model",
+          "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+          "read_at_pinned_commit": true,
+          "sha256": "9457a13173e54602d9f28ffb9fcd5a0e1ab2b74988ad7a7bc34b62f83f0d9723",
+          "size_bytes": 3301,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/architecture/epm-ece-ppc-operating-model.md"
+        },
+        {
+          "name": "ECE Solution Architecture",
+          "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+          "read_at_pinned_commit": true,
+          "sha256": "e0332e0fdbcadcf5bc19cfc75a1bb4fd39bcb84ee4fb567624665b55aa66d882",
+          "size_bytes": 14650,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/architecture/solution-architecture.md"
+        },
+        {
+          "name": "ECE Ontology Reuse Baseline",
+          "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+          "read_at_pinned_commit": true,
+          "sha256": "80b332a6412282917d8831827f01fac2b52aeb95c8f089fb21b2026b6aa340af",
+          "size_bytes": 12215,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/architecture/ontology-reuse-baseline.md"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+      "read_strictly_at_pinned_commit": true,
+      "readonly_mode": true,
+      "smoke_check": {
+        "check": "ece_pinned_temporal_cutoff_split_replay_and_role_scoping",
+        "scenario_a_dossier_id": "DOSSIER-SCN-A-T125-PLANNER",
+        "scenario_b_1000_dossier_id": "DOSSIER-SCN-B-S2-D1-1000-PLANNER",
+        "scenario_b_1000_zero_future_tokens": true,
+        "scenario_b_1315_dossier_id": "DOSSIER-SCN-B-S2-L2-1315-RESTATED-PLANNER",
+        "scenario_b_replay_exact_match": true,
+        "status": "PASSED",
+        "unauthorized_view_opaque_unresolved": true
+      },
+      "upstream_repo_slug": "aadehamid/enterprise-context-engineering"
+    },
+    "EDI": {
+      "consumed_artifacts": [
+        {
+          "name": "EDI Canonical Engineering World Schema",
+          "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+          "read_at_pinned_commit": true,
+          "sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498",
+          "size_bytes": 4134,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "schemas/canonical-world.schema.json"
+        },
+        {
+          "name": "EDI Data Contracts",
+          "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+          "read_at_pinned_commit": true,
+          "sha256": "4da3e0653050487eca93ce64e9443b6d45882f387d05b2424eef3ef2c06542a8",
+          "size_bytes": 11057,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/LIONG-005-data-contracts.md"
+        },
+        {
+          "name": "EDI Transactional Outbox Contract",
+          "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+          "read_at_pinned_commit": true,
+          "sha256": "8e2ad7de0f61583d48f6ef73d74c293b381c2a04fbfc55ad8b7db89c1fdcf613",
+          "size_bytes": 1360,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "schemas/outbox.sql"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+      "read_strictly_at_pinned_commit": true,
+      "readonly_mode": true,
+      "smoke_check": {
+        "check": "edi_pinned_canonical_world_jsonschema_and_negative_mutation",
+        "edi_schema_sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498",
+        "negative_mutation_rejected": true,
+        "projected_flow_edge_count": 6,
+        "projected_node_count": 40,
+        "schema_valid": true,
+        "status": "PASSED"
+      },
+      "upstream_repo_slug": "aadehamid/engineering-drawing-intelligence"
+    },
+    "EPM": {
+      "consumed_artifacts": [
+        {
+          "name": "EPM Master Foundation Index",
+          "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+          "read_at_pinned_commit": true,
+          "sha256": "c4fbdea3d1c569da8a31504a45bafe5040bc774c61a1c684ca2ceaa770213755",
+          "size_bytes": 531,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "EPM_Foundation_v2_Markdown_HTML/EPM-FOUND-000.md"
+        },
+        {
+          "name": "Downstream Business Process Map and Data Product Portfolio",
+          "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+          "read_at_pinned_commit": true,
+          "sha256": "305baebbbbb25ec31ecdcc3bbbaf6b45e678dfe9330ee27cfe0c9382a70af8b2",
+          "size_bytes": 15058,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "business_architecture/business_process/data_product_portfolio.json"
+        },
+        {
+          "name": "KPI Ontology Class Hierarchy",
+          "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+          "read_at_pinned_commit": true,
+          "sha256": "69cf98d92283ab00d6ccc45ca1b2ef9b72ce9170b927e9a51ac4ab1cb2b729b2",
+          "size_bytes": 12072,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "ontology/kpi_ontology_class_hierarchy.md"
+        },
+        {
+          "name": "Generalized DS_Business_Process Ontology",
+          "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+          "read_at_pinned_commit": true,
+          "sha256": "12eeb6997dbd4de4c973cc52d268639305f6f5243386b7c0a1b666e127ecbc25",
+          "size_bytes": 2409,
+          "status": "PENDING_UPSTREAM_RELEASE",
+          "upstream_path": "ontology/PROPOSED-release-packaging.md"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+      "read_strictly_at_pinned_commit": true,
+      "readonly_mode": true,
+      "smoke_check": {
+        "check": "epm_pinned_portfolio_hierarchy_and_kpi_binding_alignment",
+        "epm_portfolio_segments": 3,
+        "measure_classes_present": [
+          "KPI",
+          "MARKET_INDICATOR",
+          "OPERATIONAL_METRIC"
+        ],
+        "observable_kpi_fixture_rows": 10,
+        "ppc_bound_data_products": 7,
+        "ppc_bound_kpis": 15,
+        "registered_fixture_kpis_verified": [
+          "Inventory Days of Cover",
+          "Margin Capture %",
+          "Refinery Utilization",
+          "ULSD Netback CPG",
+          "Unplanned Capacity Loss"
+        ],
+        "status": "PASSED"
+      },
+      "upstream_repo_slug": "aadehamid/enterprise-performance-model"
+    },
+    "ICE": {
+      "consumed_artifacts": [
+        {
+          "name": "ICE Domain Model and L0 Contract",
+          "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+          "read_at_pinned_commit": true,
+          "sha256": "e008ccf42b4223780a0da396b8f37a30fb1908aaedef53b70df97e7d89d68697",
+          "size_bytes": 5673,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "docs/LSC-002_Domain_Model.md"
+        },
+        {
+          "name": "ICE Datagen Boundary Package",
+          "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+          "read_at_pinned_commit": true,
+          "sha256": "edfc5bd66b993ebefe21b2218f293b7a0227122c385afd9eb88b851b6f6b3062",
+          "size_bytes": 217,
+          "status": "CONSUMED_PROVISIONAL",
+          "upstream_path": "src/scada_harmonizer/datagen/__init__.py"
+        },
+        {
+          "name": "ICE Site Mapping Templates",
+          "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+          "read_at_pinned_commit": true,
+          "sha256": "65bebc0d1b99a3549af836a4556c939be9cd42ab97f95127b5e9b94fa50c011f",
+          "size_bytes": 1032,
+          "status": "PENDING_UPSTREAM_RELEASE",
+          "upstream_path": "config/mappings/README.md"
+        }
+      ],
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "observable_partition_only": true,
+      "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+      "read_strictly_at_pinned_commit": true,
+      "readonly_mode": true,
+      "smoke_check": {
+        "all_tags_match_isa95_pattern": true,
+        "cadence_seconds": {
+          "machine": 1,
+          "process": 180
+        },
+        "check": "ice_pinned_l0_tag_naming_cadence_and_observation_shape",
+        "ice_datagen_boundary_bytes": 217,
+        "observable_tag_count": 22,
+        "sample_quality": "Good",
+        "sample_tag_id": "REFA.HCU.K201.SI_4110.PV",
+        "status": "PASSED"
+      },
+      "upstream_repo_slug": "aadehamid/industrial-context-engineering"
+    }
+  },
+  "work_package": "WP-8B"
+}

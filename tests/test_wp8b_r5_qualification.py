@@ -166,6 +166,9 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
             ("probe_30001_feasible", lambda a: a["world_kernel"].__setitem__("t125_30001_feasible", True)),
             ("ot_visible_at_0815", lambda a: a["ot_and_integration"].__setitem__("ot_visible_at_0815_count", 1)),
             ("guest_sees_node", lambda a: a["relate_wasm_explorer"].__setitem__("guest_node_count", 1)),
+            ("missing_checkpoint_immutable", lambda a: a["world_kernel"].pop("checkpoint_immutable", None)),
+            ("missing_otel_redacted", lambda a: a["agent_and_policy"].pop("otel_restricted_redacted", None)),
+            ("missing_guest_card_count", lambda a: a["relate_wasm_explorer"].pop("guest_card_count", None)),
         ]
         for name, mutate in scn_a_mutations:
             bad_a = copy.deepcopy(scn_a)
@@ -184,6 +187,11 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
             ("unauthorized_view_resolved", lambda b: b["unauthorized_view"].__setitem__("status", "RESOLVED")),
             ("tank_mass_residual_123kg", lambda b: b.__setitem__("tank_mass_residual_kg", 123.0)),
             ("duplicate_applied", lambda b: b["m1_outcomes"].__setitem__("duplicate", "APPLIED")),
+            ("missing_pre_release_status", lambda b: b["pre_receipt_0925"].pop("release_status", None)),
+            ("missing_d1_status", lambda b: b["decision_s2_d1_1000"].pop("status", None)),
+            ("missing_restated_status", lambda b: b["restated_1315"].pop("status", None)),
+            ("missing_unauth_release_status", lambda b: b["unauthorized_view"].pop("release_status", None)),
+            ("missing_unauth_payload_key", lambda b: b["unauthorized_view"].pop("payload", None)),
         ]
         for name, mutate in scn_b_mutations:
             bad_b = copy.deepcopy(scn_b)

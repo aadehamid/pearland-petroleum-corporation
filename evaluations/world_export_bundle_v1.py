@@ -315,17 +315,113 @@ def _decompress_all_members(buf: bytes) -> tuple[list[tuple[bytes, bool]], bool,
     return results, budget_exceeded, fully_decompressed_cleanly
 
 
+def _extract_binary_cells(obj: Any, out: list[bytes], budget_state: list[int]) -> bool:
+    """Recursively collect intact binary cell values (`bytes`/`bytearray`/`memoryview`) within decompressed budget."""
+    if isinstance(obj, (bytes, bytearray, memoryview)):
+        raw = bytes(obj)
+        budget_state[0] += len(raw)
+        if budget_state[0] > _MAX_DECOMPRESSED_BYTES:
+            return True
+        if raw:
+            out.append(raw)
+        return False
+    if isinstance(obj, list):
+        for item in obj:
+            if _extract_binary_cells(item, out, budget_state):
+                return True
+    elif isinstance(obj, dict):
+        for val in obj.values():
+            if _extract_binary_cells(val, out, budget_state):
+                return True
+    return False
+
+
+def _decode_parquet_payload(raw_bytes: bytes) -> tuple[bytes | None, list[bytes], bool]:
+    """Decode a valid Apache Parquet buffer (`PAR1...PAR1`) into canonical UTF-8 JSON plus intact binary cell buffers.
+
+    Returns `(decoded_json_bytes, binary_cell_buffers, budget_exceeded)`. Returns `(None, [], False)` if
+    `raw_bytes` is not a valid Parquet file (so corrupt or forged `PAR1` buffers fail closed).
+    """
+    if len(raw_bytes) < 12 or not (raw_bytes.startswith(b"PAR1") and raw_bytes.endswith(b"PAR1")):
+        return None, [], False
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pf = pq.ParquetFile(pa.BufferReader(raw_bytes))
+        arrow_schema = pf.schema_arrow
+        file_meta: dict[str, str] = {}
+        created_by = ""
+        if pf.metadata:
+            created_by = str(pf.metadata.created_by or "")
+            if pf.metadata.metadata:
+                for k, v in pf.metadata.metadata.items():
+                    ks = k.decode("utf-8", errors="replace") if isinstance(k, bytes) else str(k)
+                    vs = v.decode("utf-8", errors="replace") if isinstance(v, bytes) else str(v)
+                    file_meta[ks] = vs
+        field_meta: dict[str, dict[str, str]] = {}
+        for fld in arrow_schema:
+            if fld.metadata:
+                field_meta[fld.name] = {
+                    (k.decode("utf-8", errors="replace") if isinstance(k, bytes) else str(k)): (
+                        v.decode("utf-8", errors="replace") if isinstance(v, bytes) else str(v)
+                    )
+                    for k, v in fld.metadata.items()
+                }
+        # Enforce decompressed byte budget across row groups before materializing rows
+        total_uncompressed = 0
+        if pf.metadata:
+            for rg_idx in range(pf.metadata.num_row_groups):
+                total_uncompressed += int(pf.metadata.row_group(rg_idx).total_byte_size)
+                if total_uncompressed > _MAX_DECOMPRESSED_BYTES:
+                    return None, [], True
+        tbl = pf.read()
+        rows = tbl.to_pylist()
+        binary_cells: list[bytes] = []
+        budget_state = [0]
+        if _extract_binary_cells(rows, binary_cells, budget_state):
+            return None, [], True
+        doc = {
+            "parquet_created_by": created_by,
+            "parquet_schema": [{"name": f.name, "type": str(f.type)} for f in arrow_schema],
+            "parquet_file_metadata": file_meta,
+            "parquet_field_metadata": field_meta,
+            "rows": rows,
+        }
+        rendered = json.dumps(doc, sort_keys=True, default=str).encode("utf-8")
+        if len(rendered) + budget_state[0] > _MAX_DECOMPRESSED_BYTES:
+            return None, [], True
+        return rendered, binary_cells, False
+    except Exception:
+        return None, [], False
+
+
 def _decode_one_layer(raw_bytes: bytes, *, speculative: bool) -> tuple[list[tuple[bytes, bool]], bool, bool]:
-    """Decode one layer of gzip/zlib/raw-deflate, base64 (offsets 0..3), and hex (offsets 0..1).
+    """Decode one layer of Apache Parquet, gzip/zlib/raw-deflate, base64 (offsets 0..3), and hex (offsets 0..1).
 
     Returns ([(child_bytes, child_is_speculative), ...], budget_exceeded, corrupt_unscanned).
     Direct observable payloads and cleanly decompressed archive members (`speculative=False`) must be
-    either clean UTF-8/16/32 text or cleanly decompressed to EOF, otherwise they fail closed with
-    `DECOMPRESSION_ERROR_UNSCANNED`. Base64 and hex decodings of text are marked `speculative=True`:
-    they are still scanned recursively for hidden-truth markers and decompression bombs, but do not
-    raise `DECOMPRESSION_ERROR_UNSCANNED` (because plain ASCII identifiers such as CamelCase or
-    snake_case tokens are syntactically indistinguishable from unpadded base64 of random binary bytes).
+    either clean UTF-8/16/32 text, a valid Apache Parquet table, or cleanly decompressed to EOF,
+    otherwise they fail closed with `DECOMPRESSION_ERROR_UNSCANNED`. Base64 and hex decodings of text
+    are marked `speculative=True`: they are still scanned recursively for hidden-truth markers and
+    decompression bombs, but do not raise `DECOMPRESSION_ERROR_UNSCANNED` (because plain ASCII
+    identifiers such as CamelCase or snake_case tokens are syntactically indistinguishable from
+    unpadded base64 of random binary bytes).
     """
+    parquet_bytes, parquet_binary_cells, parquet_budget = _decode_parquet_payload(raw_bytes)
+    if parquet_bytes is not None:
+        out_pq: list[tuple[bytes, bool]] = [(parquet_bytes, speculative)]
+        # Binary Parquet cells retain intact raw bytes for gzip/zlib/UTF-16/UTF-32/base64/hex scanning
+        for cell_buf in parquet_binary_cells:
+            out_pq.append((cell_buf, True))
+        # Also run speculative base64/hex/archive probes over raw Parquet footer/body bytes
+        decompressed_raw, raw_budget, _ = _decompress_all_members(raw_bytes)
+        for buf, _ in decompressed_raw:
+            out_pq.append((buf, True))
+        return out_pq, (parquet_budget or raw_budget), False
+    if parquet_budget:
+        return [], True, False
+
     decompressed, budget_exceeded, cleanly_decompressed = _decompress_all_members(raw_bytes)
     out: list[tuple[bytes, bool]] = [(buf, speculative or child_spec) for buf, child_spec in decompressed]
 
