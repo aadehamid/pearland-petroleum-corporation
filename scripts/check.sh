@@ -123,7 +123,7 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml 
 
 echo
 echo "== WP-8A DuckDB-vs-Databricks KPI parity and WP-8B Certified WorldExportBundle v1 =="
-uv run --no-project --with duckdb --with pyarrow --with jsonschema python3 -m unittest tests/test_wp8_parity_and_bundle.py
+uv run --no-project --with dagster --with duckdb --with pyarrow --with jsonschema python3 -m unittest tests/test_wp8_parity_and_bundle.py
 
 echo
 echo "== WP-8B Slice 1 WorldExportBundle v1, sister-repo smoke evidence, and R5 RunEvidence =="
