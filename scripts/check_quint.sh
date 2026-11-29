@@ -30,6 +30,7 @@ SPECS=(
   "verification/quint/po10_policy_authorization.qnt:safety_all:8"
   "verification/quint/po14_sis_safety.qnt:safety_all:10"
   "verification/quint/po15_sparkplug_lifecycle.qnt:safety_all:10"
+  "verification/quint/po19_tank_cert_and_crude_switch.qnt:safety_all:10"
 )
 
 # Ensure every .qnt file under verification/quint/ (including subfolders) is registered above
@@ -65,15 +66,16 @@ done
 echo "All ${#SPECS[@]} Quint specifications passed typecheck and Apalache verification."
 
 echo
-echo "== PO-14 & PO-15 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
+echo "== PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
 run_expected_violation() {
   local label="$1"
   local main_mod="$2"
   local inv_name="$3"
   local mutant_file="$4"
+  local max_steps="${5:-4}"
   local out_file="${WORK_DIR}/${label}.log"
   set +e
-  (cd "$WORK_DIR" && "${QUINT_CMD[@]}" verify --main="${main_mod}" --max-steps=4 --invariant="${inv_name}" "${mutant_file}" >"${out_file}" 2>&1)
+  (cd "$WORK_DIR" && "${QUINT_CMD[@]}" verify --main="${main_mod}" --max-steps="${max_steps}" --invariant="${inv_name}" "${mutant_file}" >"${out_file}" 2>&1)
   local rc=$?
   set -e
   if [ "$rc" -eq 0 ]; then
@@ -103,3 +105,19 @@ run_expected_violation "po14_mutant_nolatch" "po14_sis_safety" "latch_persists_w
 sed 's/pure def inc_u8(x: int): int = if (x >= 255) 0 else x + 1/pure def inc_u8(x: int): int = x + 1/' \
   "${REPO_ROOT}/verification/quint/po15_sparkplug_lifecycle.qnt" > "${WORK_DIR}/po15_mutant_nowrap.qnt"
 run_expected_violation "po15_mutant_nowrap" "po15_sparkplug_lifecycle" "seq_in_byte_range" "${WORK_DIR}/po15_mutant_nowrap.qnt"
+
+# Mutant 4: PO-19 close-before-open switch (closes outgoing valve before incoming valve opens -> violates cdu_always_has_open_feed_tank)
+sed -e "s/t1_valve_open' = if (switch_to == 1) true else t1_valve_open,/t1_valve_open' = false,/" \
+    -e "s/t2_valve_open' = if (switch_to == 2) true else t2_valve_open,/t2_valve_open' = false,/" \
+  "${REPO_ROOT}/verification/quint/po19_tank_cert_and_crude_switch.qnt" > "${WORK_DIR}/po19_mutant_close_before_open.qnt"
+run_expected_violation "po19_mutant_close_before_open" "po19_tank_cert_and_crude_switch" "cdu_always_has_open_feed_tank" "${WORK_DIR}/po19_mutant_close_before_open.qnt" 6
+
+# Mutant 5: PO-19 uncertified tank lineup (allows lining up QUALITY_HOLD tank -> violates no_uncertified_tank_feeds_or_dispatches)
+sed 's/t2_certified and t2_state == "CERTIFIED" and not(t2_receiving) and not(t2_dispatch_open)/t2_state == "QUALITY_HOLD" and not(t2_receiving) and not(t2_dispatch_open)/' \
+  "${REPO_ROOT}/verification/quint/po19_tank_cert_and_crude_switch.qnt" > "${WORK_DIR}/po19_mutant_uncertified_feed.qnt"
+run_expected_violation "po19_mutant_uncertified_feed" "po19_tank_cert_and_crude_switch" "no_uncertified_tank_feeds_or_dispatches" "${WORK_DIR}/po19_mutant_uncertified_feed.qnt" 6
+
+# Mutant 6: PO-19 dropped single-switch guard (allows concurrent second line-up -> active_switches == 2 -> violates at_most_one_switch_active)
+sed 's/not(is_switch_active(switch_state)) and active_switches == 0,/true,/' \
+  "${REPO_ROOT}/verification/quint/po19_tank_cert_and_crude_switch.qnt" > "${WORK_DIR}/po19_mutant_double_switch.qnt"
+run_expected_violation "po19_mutant_double_switch" "po19_tank_cert_and_crude_switch" "at_most_one_switch_active" "${WORK_DIR}/po19_mutant_double_switch.qnt" 6
