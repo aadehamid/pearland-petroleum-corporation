@@ -22,15 +22,18 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -45,7 +48,10 @@ from integration.edi_adoption import (
     canonical_cfg0_digest,
     gate_operation_on_edi_adoption,
 )
-from integration.outbox_inbox_service import FinancePostingOutboxAdapter
+from integration.outbox_inbox_service import (
+    AtomicStagingInboxService,
+    FinancePostingOutboxAdapter,
+)
 from lakehouse.delta.publisher import query_delta_readonly_duckdb, write_delta_table_idempotent
 from policy.engine import PolicyGateService
 
@@ -809,12 +815,24 @@ def _case3_6h_shift_live_pg_mqtt_otel() -> dict[str, Any]:
     }
 
 
+def _load_outbox_module() -> Any:
+    mod_path = REPO_ROOT / "source-systems" / "refinery" / "outbox_store.py"
+    spec = importlib.util.spec_from_file_location("ppc_dev_r5_06_outbox_store", str(mod_path))
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load {mod_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Cases 4 & 5: Live NATS JetStream redelivery (CP1) & Live Postgres + MySQL + Delta Crash Point 2."""
+    """Cases 4 & 5: Production TransactionalOutboxSourceStore + AtomicStagingInboxService over live NATS, MySQL, Postgres & Delta."""
     import nats
     import psycopg
     import pymysql
 
+    outbox_mod = _load_outbox_module()
     nc = await nats.connect(NATS_URL)
     js = nc.jetstream()
     try:
@@ -840,248 +858,334 @@ async def _cases4_and_5_live_nats_pg_mysql_delta(tmp_dir: Path) -> tuple[dict[st
                     );
                     CREATE TABLE dev_r5_06_inbox_receipts (
                         delivery_key TEXT PRIMARY KEY,
-                        payload_sha256 TEXT NOT NULL,
+                        payload_digest TEXT NOT NULL,
                         receipt_status TEXT NOT NULL
                     );
                     """
                 )
             pg.commit()
 
-            def _pg_atomic_stage(ev: dict[str, Any], *, inject_cp1: bool = False) -> str:
-                dkey = str(ev["delivery_key"])
-                psha = hashlib.sha256(json.dumps(ev, sort_keys=True).encode("utf-8")).hexdigest()
+            def _pg_mirror_stage(ev: Mapping[str, Any], status: str) -> None:
+                if status != "APPLIED":
+                    return
                 with pg.cursor() as cur:
-                    cur.execute("SELECT payload_sha256 FROM dev_r5_06_inbox_receipts WHERE delivery_key=%s", (dkey,))
-                    existing = cur.fetchone()
-                    if existing is not None:
-                        if existing[0] != psha:
-                            return "QUARANTINED"
-                        return "DUPLICATE_IGNORED"
                     cur.execute(
                         "INSERT INTO dev_r5_06_silver_staging (delivery_key, branch_id, event_id, payload_json) "
-                        "VALUES (%s, %s, %s, %s::jsonb)",
-                        (dkey, str(ev["branch_id"]), str(ev["event_id"]), json.dumps(ev["payload"])),
+                        "VALUES (%s, %s, %s, %s::jsonb) ON CONFLICT (delivery_key) DO NOTHING",
+                        (str(ev["delivery_key"]), str(ev["branch_id"]), str(ev["event_id"]), str(ev["payload_json"])),
                     )
                     cur.execute(
-                        "INSERT INTO dev_r5_06_inbox_receipts (delivery_key, payload_sha256, receipt_status) "
-                        "VALUES (%s, %s, %s)",
-                        (dkey, psha, "ACCEPTED"),
+                        "INSERT INTO dev_r5_06_inbox_receipts (delivery_key, payload_digest, receipt_status) "
+                        "VALUES (%s, %s, %s) ON CONFLICT (delivery_key) DO NOTHING",
+                        (str(ev["delivery_key"]), str(ev["payload_digest"]), status),
                     )
                 pg.commit()
-                if inject_cp1:
-                    raise RuntimeError("INJECTED_CRASH_POINT_1_BEFORE_NATS_ACK")
-                return "ACCEPTED"
 
-            # ---- Case 4: Scenario A Crash Point 1 (NATS redelivery) + Crash Point 2 (Delta idempotency) ----
-            ev_a = {
-                "delivery_key": "refinery_sqlite:scn-a-baseline:unit:4B:rev1",
-                "branch_id": "scn-a-baseline",
-                "event_id": "EVT-DERATE-K201",
-                "payload": {"unit": "4B", "compressor": "K-201", "compressor_circ_fraction": 0.75},
-            }
-            await js.publish("ppc.dev_r5_06.scna.derate", json.dumps(ev_a).encode("utf-8"))
-            psub_a = await js.pull_subscribe("ppc.dev_r5_06.scna.derate", durable="dev_r5_06_scna_consumer")
-
-            msg1 = (await psub_a.fetch(1, timeout=5))[0]
-            cp1_caught = False
-            try:
-                _pg_atomic_stage(json.loads(msg1.data.decode("utf-8")), inject_cp1=True)
-            except RuntimeError as exc:
-                if "INJECTED_CRASH_POINT_1" in str(exc):
-                    cp1_caught = True
-                    await msg1.nak()
-                else:
-                    raise
-
-            msg2 = (await psub_a.fetch(1, timeout=5))[0]
-            cp1_num_delivered = int(msg2.metadata.num_delivered)
-            cp1_redeliver_status = _pg_atomic_stage(json.loads(msg2.data.decode("utf-8")), inject_cp1=False)
-            await msg2.ack()
-
-            with pg.cursor() as cur:
-                cur.execute("SELECT COUNT(*) FROM dev_r5_06_silver_staging WHERE branch_id='scn-a-baseline'")
-                scn_a_pg_rows = int(cur.fetchone()[0])
-
+            # ---- Case 4: Scenario A Crash Point 1 (live NATS redelivery) + Quarantine + Crash Point 2 (Delta) ----
+            src_a = outbox_mod.TransactionalOutboxSourceStore(tmp_dir / "scn_a_live_src.db", "refinery_sqlite")
+            inbox_a = AtomicStagingInboxService(tmp_dir / "scn_a_live_inbox.db")
             delta_a_dir = tmp_dir / "delta_scn_a_live"
+            try:
+                src_a.commit_with_outbox(
+                    branch_id="scn-a-baseline",
+                    partition_key="unit:4B",
+                    source_tx_id="TX-SCN-A-CP1-CP2",
+                    event_id="EVT-DERATE-K201",
+                    delivery_key="refinery_sqlite:scn-a-baseline:unit:4B:rev1",
+                    native_entity_key="4B",
+                    source_revision=1,
+                    event_type="HCU_COMPRESSOR_DERATE",
+                    effective_at_utc="2026-06-15T08:10:00Z",
+                    recorded_at_utc="2026-06-15T08:10:05Z",
+                    payload={"unit": "4B", "compressor": "K-201", "compressor_circ_fraction": 0.75},
+                )
+                ev_a = asdict(src_a.fetch_pending_outbox()[0])
+                ev_a["published_at_utc"] = "2026-06-15T08:15:30Z"
 
-            def _publish_scn_a_delta(*, inject_cp2: bool) -> str:
+                # Transport full production outbox envelope over LIVE NATS JetStream
+                await js.publish("ppc.dev_r5_06.scna.derate", json.dumps(ev_a, sort_keys=True).encode("utf-8"))
+                psub_a = await js.pull_subscribe("ppc.dev_r5_06.scna.derate", durable="dev_r5_06_scna_consumer")
+
+                msg1 = (await psub_a.fetch(1, timeout=5))[0]
+                live_ev_a1 = json.loads(msg1.data.decode("utf-8"))
+                cp1_caught = False
+                try:
+                    inbox_a.consume_event(live_ev_a1, inject_crash_after_staging_before_ack=True)
+                except RuntimeError as exc:
+                    if "INJECTED_CRASH_POINT_1" in str(exc):
+                        cp1_caught = True
+                        _pg_mirror_stage(live_ev_a1, "APPLIED")
+                        await msg1.nak()
+                    else:
+                        raise
+
+                # Live NATS JetStream redelivery (num_delivered == 2) -> production AtomicStagingInboxService dedupe
+                msg2 = (await psub_a.fetch(1, timeout=5))[0]
+                cp1_num_delivered = int(msg2.metadata.num_delivered)
+                live_ev_a2 = json.loads(msg2.data.decode("utf-8"))
+                cp1_redeliver = inbox_a.consume_event(live_ev_a2)
+                cp1_redeliver_status = str(cp1_redeliver.status)
+                await msg2.ack()
+
+                # Conflicting payload digest on same delivery_key -> production CONFLICT_QUARANTINED with 0 mutation
+                tampered_a = dict(live_ev_a2)
+                tampered_a["payload_json"] = json.dumps(
+                    {"unit": "4B", "compressor": "K-201", "compressor_circ_fraction": 0.50}, sort_keys=True
+                )
+                tampered_a["payload_digest"] = hashlib.sha256(tampered_a["payload_json"].encode("utf-8")).hexdigest()
+                conflict_res = inbox_a.consume_event(tampered_a)
+                conflict_status = str(conflict_res.status)
+
+                inbox_a_staging_count = inbox_a.staging_count()
                 with pg.cursor() as cur:
-                    cur.execute(
-                        "SELECT delivery_key, event_id FROM dev_r5_06_silver_staging "
-                        "WHERE branch_id='scn-a-baseline' AND NOT delta_committed"
+                    cur.execute("SELECT COUNT(*) FROM dev_r5_06_silver_staging WHERE branch_id='scn-a-baseline'")
+                    scn_a_pg_rows = int(cur.fetchone()[0])
+
+                def _sink_a(*, table_name: str, rows: list[dict[str, Any]], txn_app_id: str, txn_version: int) -> None:
+                    _ = table_name
+                    write_delta_table_idempotent(
+                        delta_a_dir,
+                        [{"delivery_key": str(r["delivery_key"]), "event_id": str(r["event_id"])} for r in rows],
+                        txn_app_id=txn_app_id,
+                        txn_version=txn_version,
                     )
-                    pending = cur.fetchall()
-                if not pending:
-                    return "SKIPPED_ALREADY_COMMITTED"
-                write_delta_table_idempotent(
-                    delta_a_dir,
-                    [{"delivery_key": str(r[0]), "event_id": str(r[1])} for r in pending],
+
+                scn_a_cp2_caught = False
+                try:
+                    inbox_a.publish_staging_to_delta_idempotent(
+                        txn_app_id="dev_r5_06_live_scn_a",
+                        txn_version=1,
+                        table_name="hcu_events",
+                        source_system="refinery_sqlite",
+                        branch_id="scn-a-baseline",
+                        sink_commit_fn=_sink_a,
+                        inject_crash_after_sink_before_mark=True,
+                    )
+                except RuntimeError as exc:
+                    if "INJECTED_CRASH_POINT_2" in str(exc):
+                        scn_a_cp2_caught = True
+                    else:
+                        raise
+
+                scn_a_cp2_retry = inbox_a.publish_staging_to_delta_idempotent(
                     txn_app_id="dev_r5_06_live_scn_a",
                     txn_version=1,
+                    table_name="hcu_events",
+                    source_system="refinery_sqlite",
+                    branch_id="scn-a-baseline",
+                    sink_commit_fn=_sink_a,
                 )
-                if inject_cp2:
-                    raise RuntimeError("INJECTED_CRASH_POINT_2_BEFORE_PG_MARK")
+                scn_a_cp2_ledger = inbox_a.publish_staging_to_delta_idempotent(
+                    txn_app_id="dev_r5_06_live_scn_a",
+                    txn_version=1,
+                    table_name="hcu_events",
+                    source_system="refinery_sqlite",
+                    branch_id="scn-a-baseline",
+                    sink_commit_fn=_sink_a,
+                )
                 with pg.cursor() as cur:
                     cur.execute("UPDATE dev_r5_06_silver_staging SET delta_committed=TRUE WHERE branch_id='scn-a-baseline'")
                 pg.commit()
-                return "COMMITTED"
+                scn_a_delta_rows = query_delta_readonly_duckdb(delta_a_dir)
+            finally:
+                src_a.close()
+                inbox_a.close()
 
-            scn_a_cp2_caught = False
-            try:
-                _publish_scn_a_delta(inject_cp2=True)
-            except RuntimeError as exc:
-                if "INJECTED_CRASH_POINT_2" in str(exc):
-                    scn_a_cp2_caught = True
-                else:
-                    raise
-            scn_a_cp2_retry_status = _publish_scn_a_delta(inject_cp2=False)
-            scn_a_cp2_second_retry = _publish_scn_a_delta(inject_cp2=False)
-            scn_a_delta_rows = query_delta_readonly_duckdb(delta_a_dir)
+            scn_a_cp2_retry_status = str(scn_a_cp2_retry.get("status", ""))
+            scn_a_cp2_ledger_status = str(scn_a_cp2_ledger.get("status", ""))
 
             case4 = {
                 "case": "case_4_scn_a_cp1_cp2_live_nats_postgres_delta",
-                "stores_exercised": ["nats:2.10-jetstream", "postgres:17", "delta_lake"],
+                "stores_exercised": [
+                    "transactional_outbox_source_store",
+                    "atomic_staging_inbox_service",
+                    "nats:2.10-jetstream",
+                    "postgres:17",
+                    "delta_lake",
+                ],
                 "cp1_caught": cp1_caught,
                 "nats_redelivery_num_delivered": cp1_num_delivered,
                 "cp1_redeliver_status": cp1_redeliver_status,
+                "conflict_quarantine_status": conflict_status,
+                "inbox_staging_rows": inbox_a_staging_count,
                 "postgres_staging_rows": scn_a_pg_rows,
                 "cp2_caught": scn_a_cp2_caught,
                 "cp2_retry_status": scn_a_cp2_retry_status,
-                "cp2_subsequent_retry_status": scn_a_cp2_second_retry,
+                "cp2_subsequent_retry_status": scn_a_cp2_ledger_status,
                 "delta_row_count": len(scn_a_delta_rows),
                 "passed": (
                     cp1_caught
                     and cp1_num_delivered == 2
-                    and cp1_redeliver_status == "DUPLICATE_IGNORED"
+                    and cp1_redeliver_status == "IDEMPOTENT_DUPLICATE"
+                    and conflict_status == "CONFLICT_QUARANTINED"
+                    and inbox_a_staging_count == 1
                     and scn_a_pg_rows == 1
                     and scn_a_cp2_caught
-                    and scn_a_cp2_retry_status == "COMMITTED"
-                    and scn_a_cp2_second_retry == "SKIPPED_ALREADY_COMMITTED"
+                    and scn_a_cp2_retry_status == "PUBLISHED"
+                    and scn_a_cp2_ledger_status == "IDEMPOTENT_ALREADY_PUBLISHED"
                     and len(scn_a_delta_rows) == 1
                 ),
             }
 
-            # ---- Case 5: Scenario B (S2-M1 500 bbl) LIVE MySQL 8.4 outbox -> NATS -> Postgres -> Delta CP2 ----
-            mconn = pymysql.connect(
-                host=MYSQL_HOST,
-                port=MYSQL_PORT,
-                user=MYSQL_USER,
-                password=MYSQL_PASSWORD,
-                database=MYSQL_DB,
-                autocommit=False,
-            )
-            try:
-                with mconn.cursor() as mcur:
-                    mcur.execute("DROP TABLE IF EXISTS dev_r5_06_logistics_outbox")
-                    mcur.execute(
-                        """
-                        CREATE TABLE dev_r5_06_logistics_outbox (
-                            delivery_key VARCHAR(128) PRIMARY KEY,
-                            branch_id VARCHAR(64) NOT NULL,
-                            event_id VARCHAR(64) NOT NULL,
-                            tank_id VARCHAR(64) NOT NULL,
-                            receipt_bbl DOUBLE NOT NULL,
-                            dispatched BOOLEAN NOT NULL DEFAULT FALSE
-                        ) ENGINE=InnoDB
-                        """
-                    )
-                    mcur.execute(
-                        "INSERT INTO dev_r5_06_logistics_outbox "
-                        "(delivery_key, branch_id, event_id, tank_id, receipt_bbl) VALUES (%s, %s, %s, %s, %s)",
-                        ("mysql_logistics:scn-b-s2:tank:TK-101H:S2-M1:v1", "scn-b-s2", "S2-M1", "TK-101H", 500.0),
-                    )
-                mconn.commit()
-                with mconn.cursor() as mcur:
-                    mcur.execute(
-                        "SELECT delivery_key, branch_id, event_id, tank_id, receipt_bbl "
-                        "FROM dev_r5_06_logistics_outbox WHERE NOT dispatched"
-                    )
-                    row_b = mcur.fetchone()
-                ev_b = {
-                    "delivery_key": str(row_b[0]),
-                    "branch_id": str(row_b[1]),
-                    "event_id": str(row_b[2]),
-                    "payload": {"movement_id": str(row_b[2]), "tank_id": str(row_b[3]), "receipt_bbl": float(row_b[4])},
-                }
-                await js.publish("ppc.dev_r5_06.scnb.s2m1", json.dumps(ev_b).encode("utf-8"))
-                with mconn.cursor() as mcur:
-                    mcur.execute(
-                        "UPDATE dev_r5_06_logistics_outbox SET dispatched=TRUE WHERE delivery_key=%s",
-                        (ev_b["delivery_key"],),
-                    )
-                mconn.commit()
-                with mconn.cursor() as mcur:
-                    mcur.execute("SELECT COUNT(*) FROM dev_r5_06_logistics_outbox WHERE dispatched=TRUE")
-                    mysql_dispatched_rows = int(mcur.fetchone()[0])
-            finally:
-                mconn.close()
-
-            psub_b = await js.pull_subscribe("ppc.dev_r5_06.scnb.s2m1", durable="dev_r5_06_scnb_consumer")
-            msg_b = (await psub_b.fetch(1, timeout=5))[0]
-            b_stage_status = _pg_atomic_stage(json.loads(msg_b.data.decode("utf-8")), inject_cp1=False)
-            await msg_b.ack()
-
+            # ---- Case 5: Scenario B (S2-M1 500 bbl) LIVE MySQL 8.4 -> NATS -> AtomicStagingInboxService -> Delta CP2 ----
+            src_b = outbox_mod.TransactionalOutboxSourceStore(tmp_dir / "scn_b_live_src.db", "logistics_sqlite")
+            inbox_b = AtomicStagingInboxService(tmp_dir / "scn_b_live_inbox.db")
             delta_b_dir = tmp_dir / "delta_scn_b_live"
+            try:
+                src_b.commit_with_outbox(
+                    branch_id="scn-b-s2",
+                    partition_key="tank:TK-101H",
+                    source_tx_id="TX-S2-M1-CP2",
+                    event_id="S2-M1",
+                    delivery_key="logistics_sqlite:scn-b-s2:tank:TK-101H:S2-M1:v1",
+                    native_entity_key="TK-101H",
+                    source_revision=1,
+                    event_type="CRUDE_RECEIPT_HOLD",
+                    effective_at_utc="2026-06-15T08:00:00Z",
+                    recorded_at_utc="2026-06-15T08:05:00Z",
+                    payload={"movement_id": "S2-M1", "tank_id": "TK-101H", "receipt_bbl": 500.0},
+                )
+                ev_b = asdict(src_b.fetch_pending_outbox()[0])
+                ev_b["published_at_utc"] = "2026-06-15T08:05:00Z"
 
-            def _publish_scn_b_delta(*, inject_cp2: bool) -> str:
-                with pg.cursor() as cur:
-                    cur.execute(
-                        "SELECT delivery_key, event_id, payload_json FROM dev_r5_06_silver_staging "
-                        "WHERE branch_id='scn-b-s2' AND NOT delta_committed"
+                # Persist full outbox envelope through LIVE MySQL 8.4 InnoDB transaction and read back before NATS publish
+                mconn = pymysql.connect(
+                    host=MYSQL_HOST,
+                    port=MYSQL_PORT,
+                    user=MYSQL_USER,
+                    password=MYSQL_PASSWORD,
+                    database=MYSQL_DB,
+                    autocommit=False,
+                )
+                try:
+                    with mconn.cursor() as mcur:
+                        mcur.execute("DROP TABLE IF EXISTS dev_r5_06_logistics_outbox")
+                        mcur.execute(
+                            """
+                            CREATE TABLE dev_r5_06_logistics_outbox (
+                                delivery_key VARCHAR(128) PRIMARY KEY,
+                                envelope_json JSON NOT NULL,
+                                dispatched BOOLEAN NOT NULL DEFAULT FALSE
+                            ) ENGINE=InnoDB
+                            """
+                        )
+                        mcur.execute(
+                            "INSERT INTO dev_r5_06_logistics_outbox (delivery_key, envelope_json) VALUES (%s, %s)",
+                            (str(ev_b["delivery_key"]), json.dumps(ev_b, sort_keys=True)),
+                        )
+                    mconn.commit()
+                    with mconn.cursor() as mcur:
+                        mcur.execute(
+                            "SELECT delivery_key, envelope_json FROM dev_r5_06_logistics_outbox WHERE NOT dispatched"
+                        )
+                        row_b = mcur.fetchone()
+                    ev_b_from_mysql = json.loads(row_b[1]) if isinstance(row_b[1], str) else row_b[1]
+                    await js.publish("ppc.dev_r5_06.scnb.s2m1", json.dumps(ev_b_from_mysql, sort_keys=True).encode("utf-8"))
+                    with mconn.cursor() as mcur:
+                        mcur.execute(
+                            "UPDATE dev_r5_06_logistics_outbox SET dispatched=TRUE WHERE delivery_key=%s",
+                            (str(row_b[0]),),
+                        )
+                    mconn.commit()
+                    with mconn.cursor() as mcur:
+                        mcur.execute("SELECT COUNT(*) FROM dev_r5_06_logistics_outbox WHERE dispatched=TRUE")
+                        mysql_dispatched_rows = int(mcur.fetchone()[0])
+                finally:
+                    mconn.close()
+
+                psub_b = await js.pull_subscribe("ppc.dev_r5_06.scnb.s2m1", durable="dev_r5_06_scnb_consumer")
+                msg_b = (await psub_b.fetch(1, timeout=5))[0]
+                live_ev_b = json.loads(msg_b.data.decode("utf-8"))
+                b_stage_res = inbox_b.consume_event(live_ev_b)
+                b_stage_status = str(b_stage_res.status)
+                _pg_mirror_stage(live_ev_b, b_stage_status)
+                await msg_b.ack()
+
+                def _sink_b(*, table_name: str, rows: list[dict[str, Any]], txn_app_id: str, txn_version: int) -> None:
+                    _ = table_name
+                    write_delta_table_idempotent(
+                        delta_b_dir,
+                        [
+                            {
+                                "delivery_key": str(r["delivery_key"]),
+                                "event_id": str(r["event_id"]),
+                                "tank_id": str(json.loads(r["payload_json"])["tank_id"]),
+                                "receipt_bbl": float(json.loads(r["payload_json"])["receipt_bbl"]),
+                            }
+                            for r in rows
+                        ],
+                        txn_app_id=txn_app_id,
+                        txn_version=txn_version,
                     )
-                    pending = cur.fetchall()
-                if not pending:
-                    return "SKIPPED_ALREADY_COMMITTED"
-                write_delta_table_idempotent(
-                    delta_b_dir,
-                    [
-                        {
-                            "delivery_key": str(r[0]),
-                            "event_id": str(r[1]),
-                            "tank_id": str(r[2]["tank_id"]),
-                            "receipt_bbl": float(r[2]["receipt_bbl"]),
-                        }
-                        for r in pending
-                    ],
+
+                scn_b_cp2_caught = False
+                try:
+                    inbox_b.publish_staging_to_delta_idempotent(
+                        txn_app_id="dev_r5_06_live_scn_b",
+                        txn_version=1,
+                        table_name="tank_movements",
+                        source_system="logistics_sqlite",
+                        branch_id="scn-b-s2",
+                        sink_commit_fn=_sink_b,
+                        inject_crash_after_sink_before_mark=True,
+                    )
+                except RuntimeError as exc:
+                    if "INJECTED_CRASH_POINT_2" in str(exc):
+                        scn_b_cp2_caught = True
+                    else:
+                        raise
+
+                scn_b_cp2_retry = inbox_b.publish_staging_to_delta_idempotent(
                     txn_app_id="dev_r5_06_live_scn_b",
                     txn_version=1,
+                    table_name="tank_movements",
+                    source_system="logistics_sqlite",
+                    branch_id="scn-b-s2",
+                    sink_commit_fn=_sink_b,
                 )
-                if inject_cp2:
-                    raise RuntimeError("INJECTED_CRASH_POINT_2_SCNB")
+                scn_b_cp2_ledger = inbox_b.publish_staging_to_delta_idempotent(
+                    txn_app_id="dev_r5_06_live_scn_b",
+                    txn_version=1,
+                    table_name="tank_movements",
+                    source_system="logistics_sqlite",
+                    branch_id="scn-b-s2",
+                    sink_commit_fn=_sink_b,
+                )
                 with pg.cursor() as cur:
                     cur.execute("UPDATE dev_r5_06_silver_staging SET delta_committed=TRUE WHERE branch_id='scn-b-s2'")
                 pg.commit()
-                return "COMMITTED"
+                scn_b_delta_rows = query_delta_readonly_duckdb(delta_b_dir)
+            finally:
+                src_b.close()
+                inbox_b.close()
 
-            scn_b_cp2_caught = False
-            try:
-                _publish_scn_b_delta(inject_cp2=True)
-            except RuntimeError as exc:
-                if "INJECTED_CRASH_POINT_2_SCNB" in str(exc):
-                    scn_b_cp2_caught = True
-                else:
-                    raise
-            scn_b_cp2_retry_status = _publish_scn_b_delta(inject_cp2=False)
-            scn_b_cp2_second_retry = _publish_scn_b_delta(inject_cp2=False)
-            scn_b_delta_rows = query_delta_readonly_duckdb(delta_b_dir)
+            scn_b_cp2_retry_status = str(scn_b_cp2_retry.get("status", ""))
+            scn_b_cp2_ledger_status = str(scn_b_cp2_ledger.get("status", ""))
             credited_bbl = sum(float(r["receipt_bbl"]) for r in scn_b_delta_rows)
 
             case5 = {
                 "case": "case_5_scn_b_cp2_live_mysql_nats_postgres_delta",
-                "stores_exercised": ["mysql:8.4", "nats:2.10-jetstream", "postgres:17", "delta_lake"],
+                "stores_exercised": [
+                    "transactional_outbox_source_store",
+                    "atomic_staging_inbox_service",
+                    "mysql:8.4",
+                    "nats:2.10-jetstream",
+                    "postgres:17",
+                    "delta_lake",
+                ],
                 "mysql_outbox_dispatched_rows": mysql_dispatched_rows,
-                "postgres_stage_status": b_stage_status,
+                "inbox_stage_status": b_stage_status,
                 "cp2_caught": scn_b_cp2_caught,
                 "cp2_retry_status": scn_b_cp2_retry_status,
-                "cp2_subsequent_retry_status": scn_b_cp2_second_retry,
+                "cp2_subsequent_retry_status": scn_b_cp2_ledger_status,
                 "delta_row_count": len(scn_b_delta_rows),
                 "credited_receipt_bbl": credited_bbl,
                 "passed": (
                     mysql_dispatched_rows == 1
-                    and b_stage_status == "ACCEPTED"
+                    and b_stage_status == "APPLIED"
                     and scn_b_cp2_caught
-                    and scn_b_cp2_retry_status == "COMMITTED"
-                    and scn_b_cp2_second_retry == "SKIPPED_ALREADY_COMMITTED"
+                    and scn_b_cp2_retry_status == "PUBLISHED"
+                    and scn_b_cp2_ledger_status == "IDEMPOTENT_ALREADY_PUBLISHED"
                     and len(scn_b_delta_rows) == 1
                     and abs(credited_bbl - 500.0) <= 1e-9
                 ),
@@ -1145,7 +1249,14 @@ def run_dev_r5_06_live_compose_suite(evidence_path: Path = DEFAULT_EVIDENCE_PATH
         "governing_adrs": ["ADR-0055", "ADR-0069", "ADR-0074"],
         "additive_evidence_note": (
             "Additive live-store verification record per ADR-0074 D-06; preserves ADR-0069, "
-            "r4_r5_owner_closure_record.json, and r5_phase2_live_stack_run_evidence.json byte-identical."
+            "r4_r5_owner_closure_record.json, and r5_phase2_live_stack_run_evidence.json byte-identical. "
+            "Note on Slice 1 backend scope: PostgresAuthRBACStore runs natively on live PostgreSQL 17, "
+            "NATS JetStream performs live message delivery and NAK redelivery, MySQL 8.4 persists and "
+            "dispatches the Case 5 outbox envelope, Mosquitto 2.0 delivers live MQTT shift telemetry, "
+            "OTel Collector ingests live OTLP traces, Neo4j 5.26.33 stores and reads back the EDI receipt, "
+            "and PostgreSQL 17 stores receipts, checkpoints, 360 shift rows, and staging mirrors; "
+            "EDIAdoptionRegistry, PolicyGateService, TransactionalOutboxSourceStore, and "
+            "AtomicStagingInboxService execute their Slice 1 SQLite implementations directly on the live-transported payloads."
         ),
         "compose_file": "infra/docker-compose.yml",
         "stack_health": stack_health,

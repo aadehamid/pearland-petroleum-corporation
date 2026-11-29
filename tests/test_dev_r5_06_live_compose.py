@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import unittest
 
 from evaluations.dev_r5_06_live_compose_runner import (
@@ -23,10 +24,23 @@ class TestDevR506LiveComposeEvidence(unittest.TestCase):
         canonical = json.dumps(ev_copy, sort_keys=True, separators=(",", ":")).encode("utf-8")
         self.assertEqual(ev["evidence_digest_sha256"], hashlib.sha256(canonical).hexdigest())
 
-        # Cryptographic binding to the exact committed runner script bytes
+        # Cryptographic binding to the exact committed runner script bytes AND clean ancestor commit
         runner_file = REPO_ROOT / ev["runner_path"]
         self.assertEqual(ev["runner_sha256"], hashlib.sha256(runner_file.read_bytes()).hexdigest())
         self.assertEqual(len(ev["git_base_commit"]), 40)
+        self.assertFalse(ev["git_tracked_dirty_at_run"])
+        if (REPO_ROOT / ".git").exists():
+            anc = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", ev["git_base_commit"], "HEAD"],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(
+                anc.returncode,
+                0,
+                f"git_base_commit {ev['git_base_commit']} is not an ancestor of HEAD",
+            )
 
         self.assertTrue(ev["all_5_cases_passed"])
         self.assertEqual(ev["provenance_class"], "OBSERVED")
@@ -97,14 +111,21 @@ class TestDevR506LiveComposeEvidence(unittest.TestCase):
         c4 = cases["case_4_scn_a_cp1_cp2"]
         self.assertTrue(c4["cp1_caught"])
         self.assertEqual(c4["nats_redelivery_num_delivered"], 2)
-        self.assertEqual(c4["cp1_redeliver_status"], "DUPLICATE_IGNORED")
+        self.assertEqual(c4["cp1_redeliver_status"], "IDEMPOTENT_DUPLICATE")
+        self.assertEqual(c4["conflict_quarantine_status"], "CONFLICT_QUARANTINED")
+        self.assertEqual(c4["inbox_staging_rows"], 1)
         self.assertEqual(c4["postgres_staging_rows"], 1)
         self.assertTrue(c4["cp2_caught"])
+        self.assertEqual(c4["cp2_retry_status"], "PUBLISHED")
+        self.assertEqual(c4["cp2_subsequent_retry_status"], "IDEMPOTENT_ALREADY_PUBLISHED")
         self.assertEqual(c4["delta_row_count"], 1)
 
         c5 = cases["case_5_scn_b_cp2"]
         self.assertEqual(c5["mysql_outbox_dispatched_rows"], 1)
+        self.assertEqual(c5["inbox_stage_status"], "APPLIED")
         self.assertTrue(c5["cp2_caught"])
+        self.assertEqual(c5["cp2_retry_status"], "PUBLISHED")
+        self.assertEqual(c5["cp2_subsequent_retry_status"], "IDEMPOTENT_ALREADY_PUBLISHED")
         self.assertEqual(c5["delta_row_count"], 1)
         self.assertAlmostEqual(c5["credited_receipt_bbl"], 500.0, places=9)
 
