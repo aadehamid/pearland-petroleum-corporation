@@ -99,62 +99,62 @@
     }
   },
   "compose_file": "infra/docker-compose.yml",
-  "created_at_utc": "2026-11-29T20:08:43Z",
+  "created_at_utc": "2026-11-29T20:20:55Z",
   "docker_resource_telemetry": {
     "container_count": 7,
     "containers": {
       "ppc-slice1-mosquitto-1": {
-        "mem_pct": "2.31%",
-        "mem_usage_raw": "2.957MiB / 128MiB",
-        "mem_used_mib": 2.96
+        "mem_pct": "1.65%",
+        "mem_usage_raw": "2.117MiB / 128MiB",
+        "mem_used_mib": 2.12
       },
       "ppc-slice1-mysql-1": {
-        "mem_pct": "40.73%",
-        "mem_usage_raw": "469.2MiB / 1.125GiB",
-        "mem_used_mib": 469.2
+        "mem_pct": "40.68%",
+        "mem_usage_raw": "468.6MiB / 1.125GiB",
+        "mem_used_mib": 468.6
       },
       "ppc-slice1-nats-1": {
-        "mem_pct": "2.33%",
-        "mem_usage_raw": "5.957MiB / 256MiB",
-        "mem_used_mib": 5.96
+        "mem_pct": "2.61%",
+        "mem_usage_raw": "6.691MiB / 256MiB",
+        "mem_used_mib": 6.69
       },
       "ppc-slice1-neo4j-1": {
-        "mem_pct": "28.03%",
-        "mem_usage_raw": "861MiB / 3GiB",
-        "mem_used_mib": 861.0
+        "mem_pct": "28.30%",
+        "mem_usage_raw": "869.3MiB / 3GiB",
+        "mem_used_mib": 869.3
       },
       "ppc-slice1-otel-collector-1": {
-        "mem_pct": "12.07%",
-        "mem_usage_raw": "30.9MiB / 256MiB",
-        "mem_used_mib": 30.9
+        "mem_pct": "34.89%",
+        "mem_usage_raw": "89.31MiB / 256MiB",
+        "mem_used_mib": 89.31
       },
       "ppc-slice1-postgres-1": {
         "mem_pct": "2.49%",
-        "mem_usage_raw": "63.68MiB / 2.5GiB",
-        "mem_used_mib": 63.68
+        "mem_usage_raw": "63.72MiB / 2.5GiB",
+        "mem_used_mib": 63.72
       },
       "ppc-slice1-workspace-1": {
-        "mem_pct": "15.68%",
-        "mem_usage_raw": "80.26MiB / 512MiB",
-        "mem_used_mib": 80.26
+        "mem_pct": "15.74%",
+        "mem_usage_raw": "80.59MiB / 512MiB",
+        "mem_used_mib": 80.59
       }
     },
     "ram_budget_mib": 8192.0,
-    "total_mem_used_mib": 1513.95,
+    "total_mem_used_mib": 1580.33,
     "within_ram_budget": true
   },
-  "evidence_digest_sha256": "2eb99649383ac724f605d583814dd43c1b3eb6d47b0e87bbac61518039008640",
+  "evidence_digest_sha256": "49472fa5cb1e9484a76dc9ea58981cd61a3d3a58d196e827d667b500d537420e",
   "evidence_id": "DEV-R5-06-LIVE-COMPOSE-20261129",
-  "git_base_commit": "832ca7d8e7f6a76bbfc8715e71e0c1ee7f1c512f",
+  "git_base_commit": "66cad1decd35281486b1e546a84352b706c53056",
   "git_tracked_dirty_at_run": false,
   "governing_adrs": [
     "ADR-0055",
     "ADR-0069",
     "ADR-0074"
   ],
-  "provenance_class": "OBSERVED",
+  "provenance_class": "DERIVED",
   "runner_path": "evaluations/dev_r5_06_live_compose_runner.py",
-  "runner_sha256": "4347f3d74441b0117da65a79d68bd3a8162fa3bb9e0f1483f3fa3d7d038e617d",
+  "runner_sha256": "774f10fa0e8f9765470e28f5b6c2eb2ec656a4290e2a9b397006c3c4f567c594",
   "schema_version": "1.0.0",
   "stack_health": {
     "mosquitto": {
