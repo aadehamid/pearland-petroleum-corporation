@@ -53,3 +53,7 @@ Carrying out Hamid Adesokan's recorded authorization in [ADR-0074](0074-owner-mo
 - [PPC-REVIEW-004](../enterprise-architecture/independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) advances to `v1.6.0` recording `WM-2` gate `PROMOTED (ADR-0075)` and `PO-16` `accepted with conditions`.
 - `tests/test_wm3_formal_prep.py` replaces the `ADR-0073` zero-code guard with an assertion that `WM-2` is promoted (`all_wm2_gates_strict_passed is True`), unlocking `WM-3` model code in `generators/`.
 - `PO-18` stays `planned` for the immediate next PR (`dReal4` container verification).
+
+## Post-review extension note (2026-11-29)
+
+- **Extended by [ADR-0076](0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) (2026-11-29, Owner Hamid Adesokan):** Advances `PO-18` to `accepted with conditions` after its `dReal v4.21.06.1` run (`D-07`), keeps `WM-3` at `MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL` (`D-09`), and authorizes `D-08`, `D-10`, and `D-11`.

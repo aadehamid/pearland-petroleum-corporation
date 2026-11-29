@@ -91,3 +91,4 @@ Details not addressed by these rulings remain unchanged: `WP-7` (`ds-business-pr
 ## Post-review extension note (2026-11-29)
 
 - **Extended by [ADR-0075](0075-wm2-gate-promotion-po16-acceptance-and-wm3-unlock.md) (2026-11-29):** Records passing 30-day x 5-seed `WM-2` Level A to E evidence, promotes the `WM-2` gate, advances `PO-16` to `accepted with conditions`, and unlocks `WM-3` model implementation.
+- **Extended by [ADR-0076](0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) (2026-11-29, Owner Hamid Adesokan):** Records follow-up post-`WM-3` owner rulings `D-07` through `D-11` (`PO-18` conditional acceptance, `PO-19` `max-steps = 12`, `WM-3` `E7` hold, primary Equinor assays with `C7`/`C8`, and scoped `WP-7` kickoff plan).

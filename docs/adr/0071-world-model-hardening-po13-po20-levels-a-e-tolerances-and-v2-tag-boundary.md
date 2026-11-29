@@ -36,3 +36,4 @@ Per Claude Fable 5.2's ruling, three items are surfaced for Hamid Adesokan's mor
 ## Post-review amendment note (2026-11-29)
 
 - **Ratified and amended by [ADR-0074](0074-owner-morning-review-ratification-d3-po16-e7-r2-and-live-dev-r5-06.md) (2026-11-29, Owner Hamid Adesokan):** Hamid Adesokan confirmed `ADR-0071` as written (`D-01`), amended `D3` (Condition 2.5) to `AUC <= max(0.60, real-vs-real disjoint control)` while keeping Condition 2.8 5-seed median gating (`D-02`), and amended `PO-16` to accept lumped-riser production-DAE time MMS (`D-03`).
+- **Amended by [ADR-0076](0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) (2026-11-29, Owner Hamid Adesokan):** Accepts standalone Rachford-Rice flash scope for `PO-18` (`D-07`), directs `PO-19` `max-steps = 12` acceptance (`D-08`), keeps `E7` `planned` pending a private historian archive (`D-09`), and authorizes formal `WM-3` Level C rows `C7` and `C8` in `PPC-REVIEW-004` (`D-10`).
