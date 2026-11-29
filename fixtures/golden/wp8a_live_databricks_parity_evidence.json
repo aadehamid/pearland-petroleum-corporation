@@ -1,23 +1,32 @@
 {
-  "elapsed_seconds": 14.504,
-  "evidence_sha256": "77aaa72e7a0bc42e0bf5955a925e2cd1ef0c0af754699327fa1662b53217970a",
-  "executed_at_utc": "2026-11-28T20:49:43Z",
+  "elapsed_seconds": 33.761,
+  "evidence_sha256": "a5c4722ab3b43c6ee53970802b5d72d186b93514316cdc5b3b58cc42f11bf247",
+  "executed_at_utc": "2026-11-29T01:15:33Z",
   "execution_mode": "LIVE_R2_DUCKDB_VS_DATABRICKS_FREE_EDITION",
-  "git_commit": "352c9ea99c5b591985cb3cb7a384c202b912e345",
+  "git_commit": "508418863b3a7dfdf30ecd73127ed9babe90a48b",
   "git_tracked_dirty": false,
-  "input_provenance_class": "SYNTHETIC",
-  "input_source_scope": "SLICE1_OBSERVABLE_SYNTHETIC_FIXTURE_PENDING_PERSISTENT_WP5_DELTA_EXPORT",
+  "input_provenance_class": "MIXED_DERIVED_AND_SYNTHETIC",
+  "input_provenance_classes": [
+    "DERIVED",
+    "SYNTHETIC"
+  ],
+  "input_source_scope": "PERSISTENT_VERSION_PINNED_WP5_DELTA_TABLE_ON_R2",
   "launcher": {
     "dagster_concurrency_enforced_in_this_run": false,
     "dagster_concurrency_pool_key": "ppc/delta_table",
     "dagster_concurrency_pool_limit": 1,
+    "dagster_coordinator_enforced": false,
     "dagster_declared_run_tags": {
-      "ppc/delta_table": "slice1_kpi_inputs"
+      "ppc/delta_table": "slice1_gold_kpi_facts"
     },
+    "dagster_execution_mode": "in_process_job_execute",
     "dagster_job_name": "wp8a_databricks_kpi_parity_job",
-    "dagster_observed_run_tags": {},
-    "dagster_run_id": null,
-    "launched_by": "cli"
+    "dagster_observed_run_tags": {
+      "ppc/delta_table": "slice1_gold_kpi_facts"
+    },
+    "dagster_run_id": "a3c3c1eb-0f8a-4614-b942-92bf6c605706",
+    "dagster_run_tags_verified": true,
+    "launched_by": "dagster"
   },
   "measure_classes_covered": [
     "KPI",
@@ -26,16 +35,47 @@
   ],
   "null_row_verified": true,
   "parity": {
-    "databricks_row_count": 8,
+    "databricks_row_count": 10,
     "drift_count": 0,
     "drifts": [],
-    "duckdb_row_count": 8,
+    "duckdb_row_count": 10,
     "provenance_class": "DERIVED",
-    "report_sha256": "27e694c06f3d8bfd69ab8d2426953eabcdd38d13f05c683ea2bb3e55a05d3614",
+    "report_sha256": "cfef629abb353dc556cecc0fc7b3d5cdd749be5dc8adde6292a3bebf1458ab00",
     "status": "PARITY_PASSED"
   },
   "provenance_class": "DERIVED",
+  "recomputed_kpis_sha256": "bc002419b04c17974117ad350a0c3ded9c3a57b2fe224787fd43ec3f02234e09",
   "recomputed_rows": [
+    {
+      "branch_id": "scn-b-s2",
+      "effective_at_utc": "2026-06-15T09:25:00Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "S2-L0-PRE-RECEIPT",
+      "threshold_status": "UNRESOLVED",
+      "unit": "days",
+      "value": null
+    },
+    {
+      "branch_id": "scn-b-s2",
+      "effective_at_utc": "2026-06-15T09:40:00Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "S2-L1",
+      "threshold_status": "RED",
+      "unit": "days",
+      "value": 0.0
+    },
+    {
+      "branch_id": "scn-b-s2",
+      "effective_at_utc": "2026-06-15T13:05:00Z",
+      "kpi_name": "Inventory Days of Cover",
+      "measure_class": "KPI",
+      "release_id": "S2-L2",
+      "threshold_status": "RED",
+      "unit": "days",
+      "value": 0.002778
+    },
     {
       "branch_id": "scn-a-baseline",
       "effective_at_utc": "2026-06-15T08:15:30Z",
@@ -45,16 +85,6 @@
       "threshold_status": "AMBER",
       "unit": "bbl/day",
       "value": 30000.0
-    },
-    {
-      "branch_id": "scn-a-baseline",
-      "effective_at_utc": "2026-06-15T08:15:30Z",
-      "kpi_name": "Inventory Days of Cover",
-      "measure_class": "KPI",
-      "release_id": "SCN-A-REL-1",
-      "threshold_status": "UNRESOLVED",
-      "unit": "days",
-      "value": null
     },
     {
       "branch_id": "scn-a-baseline",
@@ -114,10 +144,11 @@
       "release_id": "SCN-A-REL-1",
       "threshold_status": "RED",
       "unit": "bbl/day",
-      "value": 10054.9
+      "value": 10054.920163
     }
   ],
   "runtime_versions": {
+    "dagster_version": "1.13.31",
     "duckdb_version": "2.0.1"
   },
   "status": "PARITY_PASSED",
@@ -125,20 +156,25 @@
     "databricks_catalog": "workspace",
     "databricks_cleanup_completed": true,
     "databricks_cleanup_error_count": 0,
-    "databricks_inputs_table": "slice1_kpi_inputs_9950a143cd",
-    "databricks_loaded_row_count": 8,
-    "databricks_recomputed_table": "slice1_kpi_recomputed_9950a143cd",
+    "databricks_inputs_table": "slice1_kpi_inputs_8988f25856",
+    "databricks_loaded_row_count": 10,
+    "databricks_recomputed_table": "slice1_kpi_recomputed_8988f25856",
     "databricks_schema": "ppc_wp8a_parity",
     "databricks_table_format": "delta",
     "databricks_warehouse_id": "9aae1298333b43b0",
-    "exported_parquet_row_count": 8,
+    "exported_parquet_row_count": 10,
     "fallback_row_cap": 1000,
-    "mechanism": "duckdb_r2_delta_parquet -> databricks_managed_delta_parameterized_insert (uc_volume_quota_fallback)",
-    "r2_cleanup_deleted_objects": 2,
-    "r2_probe_prefix": "_probe/wp8a_parity_9950a143cd",
+    "mechanism": "r2_delta_pinned_version_parquet -> databricks_files_api_uc_volume -> ctas_using_delta_read_files",
+    "primary_uc_volume_used": true,
+    "r2_cleanup_deleted_objects": 0,
+    "r2_delta_data_files_count": 1,
+    "r2_delta_uri": "s3://pearland-petroleum-corp/delta/kpi_store/slice1_gold_kpi_facts",
+    "r2_persistent_subpath": "delta/kpi_store/slice1_gold_kpi_facts",
+    "r2_pinned_delta_version": 3,
+    "r2_probe_prefix": null,
     "r2_standard_bucket": "pearland-petroleum-corp",
-    "staged_parquet_bytes": 3015,
-    "staged_parquet_sha256": "8647eeb1ddbe3a836be03ecafc7aa7abd1ffd7ac1c5cfb406b5b39233719b41f"
+    "staged_parquet_bytes": 5648,
+    "staged_parquet_sha256": "1931e4e8c3ee9846ffd5e8e42f5f68815511bba19a7fdd3250de5c8c6bcf30d6"
   },
   "threshold_statuses_covered": [
     "AMBER",
@@ -147,6 +183,6 @@
     "UNRESOLVED"
   ],
   "work_package": "WP-8A",
-  "wp8a_exit_criterion_met": false,
-  "wp8a_exit_note": "PARITY_PASSED applies strictly to the deterministic Slice 1 observable synthetic fixture. Per ADR-0065, WP-8A exit remains open until a Dagster-launched rerun executes over version-pinned persistent WP-5 Delta tables."
+  "wp8a_exit_criterion_met": true,
+  "wp8a_exit_note": "WP-8A exit criterion met: Dagster-launched run synced the persistent version-pinned WP-5 Delta Gold/KPI table from Cloudflare R2 via primary Unity Catalog Volume Files API + read_files into Databricks Free Edition managed Delta and verified zero KPI recomputation drift against read-only DuckDB (ADR-0045, ADR-0065, ADR-0067 D3-A)."
 }
