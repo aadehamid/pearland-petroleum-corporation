@@ -1,0 +1,1057 @@
+# Refinery A Observable OT Tag Contract v2 (WM-1, ADR-0070, ADR-0071)
+# Preserves Slice 1 fixtures/golden/refinery_a_ot_tags.yaml byte-identical.
+# Closed key families: v1 keys + historian compression + ISA-18.2 alarm config.
+
+schema_version: 2.0.0
+site_id: SITE-REF-A
+provenance_class: SYNTHETIC
+opcua_namespace: urn:ppc:refinery-a:ot
+sparkplug_group_id: PPC_SITE_REF_A
+quality_encoding:
+  good: '0x00000000'
+  uncertain: '0x40000000'
+  bad: '0x80000000'
+tags:
+- tag_id: REFA.CDU.FI_1001.PV
+  equipment_id: CDU
+  property: crude_charge_flow
+  native_unit: bbl/h
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 9000.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-001
+    direction: HI
+    setpoint: 7920.0
+    priority: LOW
+    deadband: 135.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-002
+    direction: LO
+    setpoint: 1080.0
+    priority: LOW
+    deadband: 135.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.CDU.TI_1002.PV
+  equipment_id: CDU
+  property: flash_zone_temp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 250.0
+  - 420.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-003
+    direction: HI
+    setpoint: 385.0
+    priority: MEDIUM
+    deadband: 2.0
+    on_delay_seconds: 15
+    off_delay_seconds: 15
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-004
+    direction: HI
+    setpoint: 399.6
+    priority: LOW
+    deadband: 2.55
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-005
+    direction: LO
+    setpoint: 270.4
+    priority: LOW
+    deadband: 2.55
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.FCC.FI_4001.PV
+  equipment_id: 4A
+  property: vgo_feed_flow
+  native_unit: bbl/h
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 1500.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-006
+    direction: HI
+    setpoint: 1320.0
+    priority: LOW
+    deadband: 22.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-007
+    direction: LO
+    setpoint: 180.0
+    priority: LOW
+    deadband: 22.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FCC.TI_4002.PV
+  equipment_id: 4A
+  property: riser_outlet_temp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 480.0
+  - 560.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-008
+    direction: HI
+    setpoint: 545.0
+    priority: MEDIUM
+    deadband: 1.5
+    on_delay_seconds: 15
+    off_delay_seconds: 15
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-009
+    direction: HI
+    setpoint: 550.4
+    priority: LOW
+    deadband: 1.2
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-010
+    direction: LO
+    setpoint: 489.6
+    priority: LOW
+    deadband: 1.2
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FCC.TI_4003.PV
+  equipment_id: 4A
+  property: regenerator_temp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 650.0
+  - 760.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-011
+    direction: HIHI
+    setpoint: 745.0
+    priority: HIGH
+    deadband: 2.0
+    on_delay_seconds: 10
+    off_delay_seconds: 10
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-012
+    direction: HI
+    setpoint: 746.8
+    priority: LOW
+    deadband: 1.65
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-013
+    direction: LO
+    setpoint: 663.2
+    priority: LOW
+    deadband: 1.65
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.HCU.FI_4101.PV
+  equipment_id: 4B
+  property: vgo_feed_flow
+  native_unit: bbl/h
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 2000.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-014
+    direction: HI
+    setpoint: 1760.0
+    priority: LOW
+    deadband: 30.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-015
+    direction: LO
+    setpoint: 240.0
+    priority: LOW
+    deadband: 30.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.HCU.TI_4102.PV
+  equipment_id: 4B
+  property: reactor_wabt_temp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 340.0
+  - 440.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-016
+    direction: HIHI
+    setpoint: 425.0
+    priority: HIGH
+    deadband: 2.0
+    on_delay_seconds: 10
+    off_delay_seconds: 10
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-017
+    direction: HI
+    setpoint: 428.0
+    priority: LOW
+    deadband: 1.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-018
+    direction: LO
+    setpoint: 352.0
+    priority: LOW
+    deadband: 1.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.HCU.PI_4103.PV
+  equipment_id: 4B
+  property: h2_partial_pressure
+  native_unit: bar
+  sample_seconds: 60
+  eu_range:
+  - 60.0
+  - 200.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-019
+    direction: LO
+    setpoint: 95.0
+    priority: MEDIUM
+    deadband: 2.0
+    on_delay_seconds: 15
+    off_delay_seconds: 15
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-020
+    direction: HI
+    setpoint: 183.2
+    priority: LOW
+    deadband: 2.1
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-021
+    direction: LO
+    setpoint: 76.8
+    priority: LOW
+    deadband: 2.1
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.HCU.K201.SI_4110.PV
+  equipment_id: K-201
+  parent_unit: 4B
+  property: recycle_compressor_speed_pct
+  native_unit: pct
+  sample_seconds: 1
+  eu_range:
+  - 0.0
+  - 110.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-022
+    direction: HI
+    setpoint: 96.8
+    priority: LOW
+    deadband: 1.65
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-023
+    direction: LO
+    setpoint: 13.2
+    priority: LOW
+    deadband: 1.65
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.HCU.K201.FI_4111.PV
+  equipment_id: K-201
+  parent_unit: 4B
+  property: recycle_h2_mass_flow
+  native_unit: t/day
+  sample_seconds: 1
+  eu_range:
+  - 0.0
+  - 500.0
+  deadband_pct: 0.15
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-024
+    direction: HI
+    setpoint: 440.0
+    priority: LOW
+    deadband: 7.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-025
+    direction: LO
+    setpoint: 60.0
+    priority: LOW
+    deadband: 7.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.HCU.K201.VI_4112.PV
+  equipment_id: K-201
+  parent_unit: 4B
+  property: compressor_bearing_vibration
+  native_unit: mm/s
+  sample_seconds: 1
+  eu_range:
+  - 0.0
+  - 25.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-026
+    direction: HI
+    setpoint: 12.0
+    priority: MEDIUM
+    deadband: 0.5
+    on_delay_seconds: 5
+    off_delay_seconds: 5
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-027
+    direction: HI
+    setpoint: 22.0
+    priority: LOW
+    deadband: 0.375
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-028
+    direction: LO
+    setpoint: 3.0
+    priority: LOW
+    deadband: 0.375
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.SMR.FI_6001.PV
+  equipment_id: '6'
+  property: smr_h2_production
+  native_unit: t/day
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 130.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-029
+    direction: LO
+    setpoint: 60.0
+    priority: MEDIUM
+    deadband: 1.5
+    on_delay_seconds: 20
+    off_delay_seconds: 20
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-030
+    direction: HI
+    setpoint: 114.4
+    priority: LOW
+    deadband: 1.95
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-031
+    direction: LO
+    setpoint: 15.6
+    priority: LOW
+    deadband: 1.95
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.DHT.FI_5101.PV
+  equipment_id: 5A
+  property: dht_h2_draw
+  native_unit: t/day
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 80.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-032
+    direction: HI
+    setpoint: 70.4
+    priority: LOW
+    deadband: 1.2
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-033
+    direction: LO
+    setpoint: 9.6
+    priority: LOW
+    deadband: 1.2
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.NHT.FI_5401.PV
+  equipment_id: 5D
+  property: nht_h2_draw
+  native_unit: t/day
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 20.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-034
+    direction: HI
+    setpoint: 17.6
+    priority: LOW
+    deadband: 0.3
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-035
+    direction: LO
+    setpoint: 2.4
+    priority: LOW
+    deadband: 0.3
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FDS.FI_5201.PV
+  equipment_id: 5B
+  property: fds_h2_draw
+  native_unit: t/day
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 20.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-036
+    direction: HI
+    setpoint: 17.6
+    priority: LOW
+    deadband: 0.3
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-037
+    direction: LO
+    setpoint: 2.4
+    priority: LOW
+    deadband: 0.3
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.REF.FI_5301.PV
+  equipment_id: 5C
+  property: reformer_h2_byproduct
+  native_unit: t/day
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-038
+    direction: HI
+    setpoint: 88.0
+    priority: LOW
+    deadband: 1.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-039
+    direction: LO
+    setpoint: 12.0
+    priority: LOW
+    deadband: 1.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.TK101.LI_101.PV
+  equipment_id: TK-101
+  property: tank_volume_std
+  native_unit: bbl_60F
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 13000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-040
+    direction: HI
+    setpoint: 11440.0
+    priority: LOW
+    deadband: 195.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-041
+    direction: LO
+    setpoint: 1560.0
+    priority: LOW
+    deadband: 195.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.TK101H.LI_101H.PV
+  equipment_id: TK-101H
+  property: tank_volume_std
+  native_unit: bbl_60F
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 160000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-042
+    direction: HI
+    setpoint: 140800.0
+    priority: LOW
+    deadband: 2400.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-043
+    direction: LO
+    setpoint: 19200.0
+    priority: LOW
+    deadband: 2400.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.TK102.LI_102.PV
+  equipment_id: TK-102
+  property: tank_volume_std
+  native_unit: bbl_60F
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 320000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-044
+    direction: HI
+    setpoint: 281600.0
+    priority: LOW
+    deadband: 4800.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-045
+    direction: LO
+    setpoint: 38400.0
+    priority: LOW
+    deadband: 4800.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.TK201.LI_201.PV
+  equipment_id: TK-201
+  property: tank_volume_std
+  native_unit: bbl_60F
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 160000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-046
+    direction: HI
+    setpoint: 140800.0
+    priority: LOW
+    deadband: 2400.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-047
+    direction: LO
+    setpoint: 19200.0
+    priority: LOW
+    deadband: 2400.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.TK301.LI_301.PV
+  equipment_id: TK-301
+  property: tank_volume_std
+  native_unit: bbl_60F
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 220000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-048
+    direction: LO
+    setpoint: 22000.0
+    priority: MEDIUM
+    deadband: 500.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-049
+    direction: HI
+    setpoint: 193600.0
+    priority: LOW
+    deadband: 3300.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-050
+    direction: LO
+    setpoint: 26400.0
+    priority: LOW
+    deadband: 3300.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.TK303.LI_303.PV
+  equipment_id: TK-303
+  property: tank_volume_std
+  native_unit: bbl_60F
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 220000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-051
+    direction: HI
+    setpoint: 193600.0
+    priority: LOW
+    deadband: 3300.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+  - alarm_id: ALM-052
+    direction: LO
+    setpoint: 26400.0
+    priority: LOW
+    deadband: 3300.0
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CRUDE-OFFSITES
+- tag_id: REFA.FCC.SV_4001.OP
+  equipment_id: 4A
+  property: regen_slide_valve_pos
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-053
+    direction: HI
+    setpoint: 88.0
+    priority: LOW
+    deadband: 1.5
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FCC.PDI_4004.PV
+  equipment_id: 4A
+  property: slide_valve_dp
+  native_unit: psi
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 12.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-054
+    direction: LOLO
+    setpoint: 2.5
+    priority: HIGH
+    deadband: 0.2
+    on_delay_seconds: 5
+    off_delay_seconds: 5
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-055
+    direction: HI
+    setpoint: 10.56
+    priority: LOW
+    deadband: 0.18
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-056
+    direction: LO
+    setpoint: 1.44
+    priority: LOW
+    deadband: 0.18
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FCC.AI_4005.PV
+  equipment_id: 4A
+  property: flue_gas_o2
+  native_unit: mol_pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 8.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-057
+    direction: LO
+    setpoint: 0.6
+    priority: MEDIUM
+    deadband: 0.1
+    on_delay_seconds: 15
+    off_delay_seconds: 15
+    console_id: CONSOLE-CONVERSION-H2
+  - alarm_id: ALM-058
+    direction: HI
+    setpoint: 7.04
+    priority: LOW
+    deadband: 0.12
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FCC.FI_4006.PV
+  equipment_id: 4A
+  property: regen_air_flow
+  native_unit: t/h
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 260.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.FCC.PI_4007.PV
+  equipment_id: 4A
+  property: wgc_suction_pressure
+  native_unit: bar
+  sample_seconds: 60
+  eu_range:
+  - 0.5
+  - 4.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-059
+    direction: HI
+    setpoint: 3.2
+    priority: MEDIUM
+    deadband: 0.05
+    on_delay_seconds: 10
+    off_delay_seconds: 10
+    console_id: CONSOLE-CONVERSION-H2
+- tag_id: REFA.FCC.TIC_4002.SP
+  equipment_id: 4A
+  property: riser_outlet_temp_sp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 480.0
+  - 560.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.FCC.TIC_4002.OP
+  equipment_id: 4A
+  property: riser_outlet_temp_op
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.FCC.AIC_4005.SP
+  equipment_id: 4A
+  property: flue_gas_o2_sp
+  native_unit: mol_pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 8.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.FCC.AIC_4005.OP
+  equipment_id: 4A
+  property: flue_gas_o2_op
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.CDU.FIC_1001.SP
+  equipment_id: CDU
+  property: crude_charge_flow_sp
+  native_unit: bbl/h
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 9000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.CDU.FIC_1001.OP
+  equipment_id: CDU
+  property: crude_charge_flow_op
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.CDU.TIC_1002.SP
+  equipment_id: CDU
+  property: flash_zone_temp_sp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 250.0
+  - 420.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.CDU.TIC_1002.OP
+  equipment_id: CDU
+  property: flash_zone_temp_op
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.HCU.FIC_4101.SP
+  equipment_id: 4B
+  property: vgo_feed_flow_sp
+  native_unit: bbl/h
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 2000.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.HCU.FIC_4101.OP
+  equipment_id: 4B
+  property: vgo_feed_flow_op
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.HCU.TIC_4102.SP
+  equipment_id: 4B
+  property: reactor_wabt_temp_sp
+  native_unit: degC
+  sample_seconds: 60
+  eu_range:
+  - 340.0
+  - 440.0
+  deadband_pct: 0.1
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.25
+  comp_dev_pct: 1.0
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.HCU.TIC_4102.OP
+  equipment_id: 4B
+  property: reactor_wabt_temp_op
+  native_unit: pct
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 100.0
+  deadband_pct: 0.2
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms: []
+- tag_id: REFA.DHT.AI_5102.PV
+  equipment_id: 5A
+  property: ulsd_product_sulfur
+  native_unit: ppmw
+  sample_seconds: 60
+  eu_range:
+  - 0.0
+  - 30.0
+  deadband_pct: 0.25
+  provenance_class: SYNTHETIC
+  exception_dev_pct: 0.5
+  comp_dev_pct: 1.5
+  comp_max_seconds: 28800
+  alarms:
+  - alarm_id: ALM-060
+    direction: HI
+    setpoint: 10.0
+    priority: MEDIUM
+    deadband: 0.3
+    on_delay_seconds: 30
+    off_delay_seconds: 30
+    console_id: CONSOLE-CONVERSION-H2

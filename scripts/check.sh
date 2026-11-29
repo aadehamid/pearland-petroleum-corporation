@@ -140,6 +140,11 @@ echo "== Owner R4 (WP-4B) and R5 (Slice 1) QUALIFIED_PROVISIONAL closure attesta
 python3 -m unittest tests/test_r4_r5_owner_closure.py
 
 echo
+echo "== WM-1a v2 observable OT tag contract and hidden realism-prior boundary (ADR-0070, ADR-0071) =="
+uv run --no-project --with pyyaml --with jsonschema --with pyarrow \
+  python3 -m unittest tests/test_wm1a_v2_tag_contract.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py

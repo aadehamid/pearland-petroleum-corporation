@@ -1,0 +1,827 @@
+# Refinery A Hidden Realism Priors v2 (WM-1, ADR-0070, ADR-0071)
+# RESTRICTED HIDDEN SIDE: NEVER export or copy into observable/ bundles.
+
+schema_version: 2.0.0
+site_id: SITE-REF-A
+provenance_class: SCENARIO_ASSUMPTION
+hidden_canary: PPC_HIDDEN_REALISM_CANARY_V2_DO_NOT_EXPORT
+validation_seeds:
+- 2026112901
+- 2026112902
+- 2026112903
+- 2026112904
+- 2026112905
+plant_meter_balance_priors:
+  crude_feed_meter_bias_pct: 1.15
+  product_meter_bias_pct: -0.75
+  daily_drift_sigma_pct: 0.35
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Narasimhan & Jordache 1999 / ADR-0071 Condition 2.6 (1.0-3.0% median daily
+    raw plant imbalance)
+tag_priors:
+- tag_id: REFA.CDU.FI_1001.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: 0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.CDU.TI_1002.PV
+  white_noise_pct_span: 0.25
+  static_bias_pct_span: -0.3
+  drift_pct_span_per_day: 0.008
+  recal_interval_days: 180
+  thermowell_tau_seconds: 25.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: IEC 60751 Pt100 / IEC 60584 Type K thermowell lag prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.FI_4001.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: 0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.FCC.TI_4002.PV
+  white_noise_pct_span: 0.25
+  static_bias_pct_span: -0.3
+  drift_pct_span_per_day: 0.008
+  recal_interval_days: 180
+  thermowell_tau_seconds: 25.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: IEC 60751 Pt100 / IEC 60584 Type K thermowell lag prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.TI_4003.PV
+  white_noise_pct_span: 0.25
+  static_bias_pct_span: 0.3
+  drift_pct_span_per_day: 0.008
+  recal_interval_days: 180
+  thermowell_tau_seconds: 25.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: IEC 60751 Pt100 / IEC 60584 Type K thermowell lag prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.HCU.FI_4101.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: -0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.HCU.TI_4102.PV
+  white_noise_pct_span: 0.25
+  static_bias_pct_span: 0.3
+  drift_pct_span_per_day: 0.008
+  recal_interval_days: 180
+  thermowell_tau_seconds: 25.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: IEC 60751 Pt100 / IEC 60584 Type K thermowell lag prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.HCU.PI_4103.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: -0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.HCU.K201.SI_4110.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: 0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.HCU.K201.FI_4111.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: -0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.HCU.K201.VI_4112.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: 0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.SMR.FI_6001.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: -0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.DHT.FI_5101.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: 0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.NHT.FI_5401.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: -0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.FDS.FI_5201.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: 0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.REF.FI_5301.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: -0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.TK101.LI_101.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: 0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.TK101H.LI_101H.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: -0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.TK102.LI_102.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: 0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.TK201.LI_201.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: -0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.TK301.LI_301.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: 0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.TK303.LI_303.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: -0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.SV_4001.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.PDI_4004.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: -0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.AI_4005.PV
+  white_noise_pct_span: 0.8
+  static_bias_pct_span: 0.4
+  drift_pct_span_per_day: 0.02
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 300
+  sample_hold_seconds: 300
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ABB PGC5000 brochure (240-360s GC) / Hedengren 2026 ULSD analyzer (30m)
+- tag_id: REFA.FCC.FI_4006.PV
+  white_noise_pct_span: 0.65
+  static_bias_pct_span: -0.9
+  drift_pct_span_per_day: 0.015
+  recal_interval_days: 180
+  thermowell_tau_seconds: 3.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Orifice flow meter +/-1% reading rule of thumb & Narasimhan-Jordache reconciliation
+    prior
+- tag_id: REFA.FCC.PI_4007.PV
+  white_noise_pct_span: 0.2
+  static_bias_pct_span: 0.15
+  drift_pct_span_per_day: 0.005
+  recal_interval_days: 180
+  thermowell_tau_seconds: 5.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Rosemount 3051 / radar level transmitter stability prior (SCENARIO_ASSUMPTION)
+- tag_id: REFA.FCC.TIC_4002.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.TIC_4002.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.AIC_4005.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.FCC.AIC_4005.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.CDU.FIC_1001.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.CDU.FIC_1001.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.CDU.TIC_1002.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.CDU.TIC_1002.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.HCU.FIC_4101.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.HCU.FIC_4101.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.HCU.TIC_4102.SP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.HCU.TIC_4102.OP
+  white_noise_pct_span: 0.0
+  static_bias_pct_span: 0.0
+  drift_pct_span_per_day: 0.0
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 0
+  sample_hold_seconds: 0
+  frozen_fault_rate_per_year: 0.0
+  bad_fault_rate_per_year: 0.0
+  spike_fault_rate_per_year: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070/ADR-0071 BPCS internal register (zero transmitter noise)
+- tag_id: REFA.DHT.AI_5102.PV
+  white_noise_pct_span: 0.8
+  static_bias_pct_span: -0.4
+  drift_pct_span_per_day: 0.02
+  recal_interval_days: 180
+  thermowell_tau_seconds: 0.0
+  analyzer_dead_time_seconds: 1800
+  sample_hold_seconds: 900
+  frozen_fault_rate_per_year: 0.4
+  bad_fault_rate_per_year: 0.5
+  spike_fault_rate_per_year: 1.2
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ABB PGC5000 brochure (240-360s GC) / Hedengren 2026 ULSD analyzer (30m)
+control_loops:
+- loop_id: LOOP-FCC-ROT
+  pv_tag_id: REFA.FCC.TI_4002.PV
+  sp_tag_id: REFA.FCC.TIC_4002.SP
+  op_tag_id: REFA.FCC.TIC_4002.OP
+  mode: CASCADE
+  health_label: healthy
+  sample_seconds: 60
+  dead_time_samples: 1
+  kc: 1.2
+  tau_i_seconds: 240.0
+  tau_d_seconds: 15.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 8.0
+  rate_limit_pct_per_s: 2.0
+  fail_position_pct: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Hovd & Skogestad 1993 / ADR-0071 healthy FCC ROT cascade prior
+- loop_id: LOOP-FCC-O2
+  pv_tag_id: REFA.FCC.AI_4005.PV
+  sp_tag_id: REFA.FCC.AIC_4005.SP
+  op_tag_id: REFA.FCC.AIC_4005.OP
+  mode: AUTO
+  health_label: poor_oscillating
+  sample_seconds: 60
+  dead_time_samples: 3
+  kc: 2.4
+  tau_i_seconds: 90.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 5.0
+  stiction_j_pct: 2.0
+  actuator_tau_seconds: 12.0
+  rate_limit_pct_per_s: 1.5
+  fail_position_pct: 100.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Choudhury et al. 2005 (S=5%, J=2%) sticky air-damper oscillation prior
+- loop_id: LOOP-CDU-FEED
+  pv_tag_id: REFA.CDU.FI_1001.PV
+  sp_tag_id: REFA.CDU.FIC_1001.SP
+  op_tag_id: REFA.CDU.FIC_1001.OP
+  mode: AUTO
+  health_label: healthy
+  sample_seconds: 60
+  dead_time_samples: 1
+  kc: 0.8
+  tau_i_seconds: 120.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 4.0
+  rate_limit_pct_per_s: 5.0
+  fail_position_pct: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Desborough & Miller healthy flow loop prior
+- loop_id: LOOP-CDU-FLASH
+  pv_tag_id: REFA.CDU.TI_1002.PV
+  sp_tag_id: REFA.CDU.TIC_1002.SP
+  op_tag_id: REFA.CDU.TIC_1002.OP
+  mode: AUTO
+  health_label: poor_oscillating
+  sample_seconds: 60
+  dead_time_samples: 2
+  kc: 2.8
+  tau_i_seconds: 75.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 4.0
+  stiction_j_pct: 2.5
+  actuator_tau_seconds: 6.0
+  rate_limit_pct_per_s: 3.0
+  fail_position_pct: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Choudhury et al. 2005 (S=4%, J=2.5%) furnace fuel valve stiction prior
+- loop_id: LOOP-HCU-FEED
+  pv_tag_id: REFA.HCU.FI_4101.PV
+  sp_tag_id: REFA.HCU.FIC_4101.SP
+  op_tag_id: REFA.HCU.FIC_4101.OP
+  mode: AUTO
+  health_label: healthy
+  sample_seconds: 60
+  dead_time_samples: 1
+  kc: 0.9
+  tau_i_seconds: 150.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 5.0
+  rate_limit_pct_per_s: 4.0
+  fail_position_pct: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Desborough & Miller healthy HCU feed flow loop prior
+- loop_id: LOOP-HCU-WABT
+  pv_tag_id: REFA.HCU.TI_4102.PV
+  sp_tag_id: REFA.HCU.TIC_4102.SP
+  op_tag_id: REFA.HCU.TIC_4102.OP
+  mode: AUTO
+  health_label: healthy
+  sample_seconds: 60
+  dead_time_samples: 2
+  kc: 1.0
+  tau_i_seconds: 300.0
+  tau_d_seconds: 20.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 6.0
+  rate_limit_pct_per_s: 3.0
+  fail_position_pct: 100.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Desborough & Miller healthy quench temperature loop prior
+- loop_id: LOOP-FCC-SLIDE-DP
+  pv_tag_id: REFA.FCC.PDI_4004.PV
+  sp_tag_id: REFA.FCC.TIC_4002.SP
+  op_tag_id: REFA.FCC.SV_4001.OP
+  mode: AUTO
+  health_label: healthy
+  sample_seconds: 60
+  dead_time_samples: 1
+  kc: 1.1
+  tau_i_seconds: 180.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 8.0
+  rate_limit_pct_per_s: 2.0
+  fail_position_pct: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Digital Refining low slide-valve dP override controller prior
+- loop_id: LOOP-FCC-WGC-P
+  pv_tag_id: REFA.FCC.PI_4007.PV
+  sp_tag_id: REFA.FCC.TIC_4002.SP
+  op_tag_id: REFA.FCC.TIC_4002.OP
+  mode: AUTO
+  health_label: poor_oscillating
+  sample_seconds: 60
+  dead_time_samples: 2
+  kc: 2.6
+  tau_i_seconds: 80.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 3.5
+  stiction_j_pct: 3.0
+  actuator_tau_seconds: 5.0
+  rate_limit_pct_per_s: 4.0
+  fail_position_pct: 100.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Choudhury et al. 2005 (S=3.5%, J=3.0%) WGC spillback stiction prior
+- loop_id: LOOP-SMR-H2
+  pv_tag_id: REFA.SMR.FI_6001.PV
+  sp_tag_id: REFA.CDU.FIC_1001.SP
+  op_tag_id: REFA.CDU.FIC_1001.OP
+  mode: AUTO
+  health_label: healthy
+  sample_seconds: 60
+  dead_time_samples: 1
+  kc: 0.85
+  tau_i_seconds: 160.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 6.0
+  rate_limit_pct_per_s: 3.0
+  fail_position_pct: 0.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Desborough & Miller healthy SMR steam/gas flow loop prior
+- loop_id: LOOP-DHT-SULFUR
+  pv_tag_id: REFA.DHT.AI_5102.PV
+  sp_tag_id: REFA.HCU.TIC_4102.SP
+  op_tag_id: REFA.HCU.TIC_4102.OP
+  mode: MANUAL
+  health_label: manual_open_loop
+  sample_seconds: 60
+  dead_time_samples: 5
+  kc: 0.5
+  tau_i_seconds: 600.0
+  tau_d_seconds: 0.0
+  stiction_s_pct: 0.0
+  stiction_j_pct: 0.0
+  actuator_tau_seconds: 10.0
+  rate_limit_pct_per_s: 1.0
+  fail_position_pct: 50.0
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ADR-0070 5-15% manual loop prior (analyzer trim left in manual)
+lims_methods:
+- method_id: ASTM_D2699
+  property: gasoline_ron
+  unit: RON
+  reproducibility_r: 0.7
+  reporting_resolution: 0.1
+  min_turnaround_minutes: 45
+  max_turnaround_minutes: 180
+  retest_probability: 0.03
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ASTM D2699 precision summary (R=0.7 RON, sigma=R/2.77)
+- method_id: ASTM_D5191
+  property: gasoline_rvp
+  unit: psi
+  reproducibility_r: 0.4
+  reporting_resolution: 0.05
+  min_turnaround_minutes: 30
+  max_turnaround_minutes: 120
+  retest_probability: 0.02
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ASTM D5191 precision summary (R=0.40 psi, sigma=R/2.77)
+- method_id: ASTM_D5453
+  property: ulsd_sulfur
+  unit: ppmw
+  reproducibility_r: 3.3
+  reporting_resolution: 0.1
+  min_turnaround_minutes: 40
+  max_turnaround_minutes: 150
+  retest_probability: 0.03
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ASTM D5453 precision summary at 10 mg/kg (R=3.3 mg/kg, sigma=R/2.77)
+- method_id: ASTM_D613
+  property: ulsd_cetane
+  unit: CN
+  reproducibility_r: 4.3
+  reporting_resolution: 0.1
+  min_turnaround_minutes: 90
+  max_turnaround_minutes: 240
+  retest_probability: 0.04
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ASTM D613 precision summary near 52 CN (R=4.3 CN, sigma=R/2.77)
+sis_config:
+  degraded_voting_policy: DEGRADE_TO_1OO2_ON_SINGLE_BAD_TRIP_ON_TWO_BAD
+  provenance_class: SCENARIO_ASSUMPTION
+  source: IEC 61511-1 / IEC 62881 / ADR-0071 PO-14 isolated 2oo3 SIS policy
+  functions:
+  - sif_id: SIF-FCC-REGEN-HIHI
+    unit_id: 4A
+    voting: 2oo3
+    direction: HIHI
+    trip_setpoint: 755.0
+    final_element: XV-4001-FEED-CUT
+    safe_state: CLOSED_FEED_AND_MIN_AIR
+    max_response_steps: 2
+  - sif_id: SIF-FCC-SVDP-LOLO
+    unit_id: 4A
+    voting: 2oo3
+    direction: LOLO
+    trip_setpoint: 2.0
+    final_element: XV-4002-RCSV-SHUT
+    safe_state: SLIDE_VALVE_CLOSED_FLOW_REVERSAL_BLOCKED
+    max_response_steps: 1
+  - sif_id: SIF-HCU-BED-HIHI
+    unit_id: 4B
+    voting: 2oo3
+    direction: HIHI
+    trip_setpoint: 430.0
+    final_element: XV-4101-DEPRESSURE-QUENCH
+    safe_state: EMERGENCY_QUENCH_AND_FEED_TRIP
+    max_response_steps: 2
+  - sif_id: SIF-FCC-WGC-HIHI
+    unit_id: 4A
+    voting: 2oo3
+    direction: HIHI
+    trip_setpoint: 3.6
+    final_element: XV-4007-FLARE-RELIEF
+    safe_state: WGC_TRIP_AND_FLARE_VENT
+    max_response_steps: 2
+sparkplug_outage_priors:
+  edge_outages_per_year: 4.0
+  min_outage_seconds: 120
+  max_outage_seconds: 900
+  provenance_class: SCENARIO_ASSUMPTION
+  source: ISO/IEC 20237 Sparkplug 3.0 NDEATH/NBIRTH edge outage prior
+shift_and_cmms_priors:
+  shift_change_hours_local:
+  - 6
+  - 18
+  handover_pause_minutes:
+  - 30
+  - 60
+  setpoint_rounding_step: 0.5
+  cmms_trigger_alarm_count: 5
+  provenance_class: SCENARIO_ASSUMPTION
+  source: Refinery 12h shift handover and CMMS work-order correlation prior
