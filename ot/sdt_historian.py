@@ -19,9 +19,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-import pyarrow as pa
-import pyarrow.parquet as pq
-
 
 QUALITY_GOOD = "0x00000000"
 QUALITY_UNCERTAIN = "0x40000000"
@@ -404,6 +401,9 @@ def write_sdt_parquet_archive(
     partition_name: str = "part-00000.parquet",
 ) -> dict[str, Any]:
     """Write compressed SDT points to a deterministic Parquet archive with SHA-256 manifest."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     if epoch_start_utc.tzinfo is None:
@@ -447,6 +447,8 @@ def write_sdt_parquet_archive(
 
 def read_sdt_parquet_archive(parquet_file: str | Path) -> list[HistorianSample]:
     """Read compressed SDT points back from a Parquet archive."""
+    import pyarrow.parquet as pq
+
     tbl = pq.read_table(Path(parquet_file))
     cols = tbl.to_pydict()
     return [

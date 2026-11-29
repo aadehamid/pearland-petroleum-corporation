@@ -25,6 +25,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2Pas
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.telemetry_service import ObservableTelemetryService
 from api.workspace_service import DEFAULT_MAX_LOGICAL_CUTOFF_UTC, REPO_ROOT, WorkspaceService
 from automation.openrouter_agent import (
     MalformedModelResponseError,
@@ -110,6 +111,12 @@ class TriageRequest(BaseModel):
     questions: list[TriageQuestion] = Field(..., min_length=1, max_length=10)
 
 
+class AlarmShelveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    duration_seconds: float = Field(default=1800.0, ge=60.0, le=86400.0, allow_inf_nan=False)
+    reason: str = Field(default="OPERATOR_SHELVE", min_length=1, max_length=256)
+
+
 def create_app(
     *,
     state_dir: str | Path,
@@ -154,6 +161,9 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.workspace_service = service
+    telemetry_clock = (lambda: clock().timestamp()) if clock is not None else None
+    telemetry_service = ObservableTelemetryService(repo_root=REPO_ROOT, clock_seconds=telemetry_clock)
+    app.state.telemetry_service = telemetry_service
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -428,6 +438,81 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
         except (MissingCredentialError, ModelTransportError, MalformedModelResponseError) as exc:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+    @app.get("/api/v1/telemetry/sdt-trend")
+    def telemetry_sdt_trend(
+        tag_id: str | None = Query(default=None),
+        horizon_minutes: int = Query(default=120, ge=10, le=720),
+        _session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        try:
+            return telemetry_service.get_sdt_trend(tag_id=tag_id, horizon_minutes=horizon_minutes)
+        except KeyError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.args[0])) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+    @app.get("/api/v1/telemetry/alarms")
+    def telemetry_alarms(
+        _session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        return telemetry_service.get_alarms()
+
+    @app.post("/api/v1/telemetry/alarms/{alarm_id}/ack")
+    def telemetry_ack_alarm(
+        alarm_id: str,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return telemetry_service.acknowledge_alarm(alarm_id, ctx=ctx)
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.args[0])) from exc
+
+    @app.post("/api/v1/telemetry/alarms/{alarm_id}/shelve")
+    def telemetry_shelve_alarm(
+        alarm_id: str,
+        body: AlarmShelveRequest,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return telemetry_service.shelve_alarm(
+                alarm_id, ctx=ctx, duration_seconds=body.duration_seconds, reason=body.reason
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.args[0])) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+    @app.post("/api/v1/telemetry/alarms/{alarm_id}/unshelve")
+    def telemetry_unshelve_alarm(
+        alarm_id: str,
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return telemetry_service.unshelve_alarm(alarm_id, ctx=ctx)
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.args[0])) from exc
+
+    @app.get("/api/v1/telemetry/sis-status")
+    def telemetry_sis_status(
+        _session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        return telemetry_service.get_sis_status()
+
+    @app.get("/api/v1/telemetry/validation-summary")
+    def telemetry_validation_summary(
+        _session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        return telemetry_service.get_validation_summary()
 
     if static_dist_dir is not None:
         dist_path = Path(static_dist_dir)
