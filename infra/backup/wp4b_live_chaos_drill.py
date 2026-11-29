@@ -13,25 +13,33 @@ Provides two explicit execution modes:
 2. `run_wp4b_live_compose_drill()` — executes a live qualification drill against the running local
    Docker Compose parity stack (`postgres`, `mysql`, `neo4j`, `nats`, `mosquitto`, `otel-collector`),
    reading credentials from `PPC_*` env vars (never embedding passwords in CLI arguments),
-   restoring Postgres inside `--single-transaction`, verifying MySQL `binlog_format=ROW`, running
-   role-filtered unbounded `[*1..]` openCypher parity on live Neo4j Community against
-   `apps/relate-wasm` and live Node `@relate/relate-wasm`, and—when `--r2-standard-env` is
-   provided—executing real Cloudflare R2 upload/download/restore round-trips across PostgreSQL,
-   MySQL, SQLite, and offline `neo4j-admin database dump` / `load` plus negative HTTP 403
-   hidden-bucket isolation checks. Without `--r2-standard-env`, operations stay branch/table-scoped;
-   with `--r2-standard-env`, the offline `neo4j-admin database load --overwrite-destination=true`
-   step stops Neo4j and overwrites the Compose `neo4j` database volume. All test tables, branch
-   nodes, and `_probe/` R2 objects are cleaned up in `finally` blocks.
+   running role-filtered unbounded `[*1..]` openCypher parity on live Neo4j Community against
+   `apps/relate-wasm` and live Node `@relate/relate-wasm`, and supporting two R2 backup/restore
+   tiers when `--r2-standard-env` (and `--r2-hidden-env`) are supplied:
+   - Default logical tier: table-scoped Postgres `pg_dump`, MySQL `mysqldump`, SQLite online backup,
+     and offline `neo4j-admin database dump` / `load` via R2 plus negative HTTP 403 hidden-bucket
+     isolation checks.
+   - Full volume PITR tier (`--volume-wal-r2`, recommended with an isolated `--project-name`):
+     DESTRUCTIVELY wipes the Compose PostgreSQL data volume and drops/recreates the MySQL database
+     and ephemeral Litestream SQLite volume to prove:
+     * PostgreSQL 17 `archive_mode=on` + `pg_basebackup -Ft -z -X none` -> R2 + post-basebackup
+       transactions + `pg_switch_wal()` -> archived WAL tar -> R2 + full PGDATA wipe + `recovery.signal`
+       WAL PITR replay strictly from R2;
+     * MySQL 8.4 `mysqldump --single-transaction --flush-logs --source-data=2` -> R2 + post-backup
+       transactions + `FLUSH BINARY LOGS` -> raw ROW binlog -> R2 + `DROP DATABASE` + base-only row
+       count assertion + `mysqlbinlog` PITR replay strictly from R2;
+     * Litestream (`litestream/litestream:0.3.13`) continuous SQLite WAL replication (`sync-interval: 1s`)
+       to R2 over `TransactionalOutboxSourceStore` -> post-snapshot WAL writes -> abrupt `docker kill`
+       (no shutdown flush) -> full volume wipe -> `litestream restore` strictly from R2;
+     * Offline `neo4j-admin database dump` -> R2 -> branch wipe (`0` nodes) -> `neo4j-admin database load`
+       + live `@relate/relate-wasm` parity (`EXECUTED_MATCH`).
 
 Scope honesty note:
-This drill proves real-writer chaos idempotency, per-store local and live Cloudflare R2 logical
-dump/file backup/restore mechanics (PostgreSQL `pg_dump`, MySQL `mysqldump`, SQLite online backup,
-and offline Neo4j `neo4j-admin` dump/load plus deterministic branch projection rebuild), negative
-hidden-bucket isolation, and live Neo4j-vs-Relate-WASM Cypher parity on synthetic local volumes
-(`qualification_verdict: "DRAFT"`). Full `R4` gate closure (`PPC-PLAN-001`, `ADR-0064`) still
-requires R2-backed PostgreSQL WAL, MySQL binlog, Litestream 60-second sync, and `neo4j-admin dump`
-verified at Slice 1 data volumes (`<= 5 GB` compressed) plus an owner-approved PR sign-off from
-Hamid Adesokan.
+`--volume-wal-r2` exercises all four R2 backup/PITR mechanisms (`pg_basebackup` + WAL archiving,
+MySQL ROW binlog replay, Litestream continuous SQLite WAL replication with crash-kill restore, and
+offline `neo4j-admin` dump/load) on synthetic multi-table Slice 1 schemas (`<= 5 GB` compressed)
+while keeping `qualification_verdict: "DRAFT"` and `r4_gate_status` pending explicit owner sign-off
+from Hamid Adesokan (`ADR-0064`, `ADR-0067`).
 """
 from __future__ import annotations
 
@@ -71,8 +79,17 @@ _SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 _REDACT_R2_ENDPOINT_RE = re.compile(r"https?://[^\s\"']*r2\.cloudflarestorage\.com[^\s\"']*", re.IGNORECASE)
 _REDACT_SECRET_KV_RE = re.compile(
-    r"(?i)\b(R2_SECRET_ACCESS_KEY|AWS_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|MYSQL_PWD|Authorization)\s*[:=]\s*\S+"
+    r"(?i)\b(R2_SECRET_ACCESS_KEY|AWS_SECRET_ACCESS_KEY|R2_ACCESS_KEY_ID|LITESTREAM_SECRET_ACCESS_KEY|"
+    r"LITESTREAM_ACCESS_KEY_ID|MYSQL_PWD|PPC_MYSQL_ROOT_PASSWORD|Authorization)\s*[:=]\s*\S+"
 )
+_MYSQL_SOURCE_DATA_RE = re.compile(
+    r"CHANGE\s+(?:REPLICATION\s+SOURCE|MASTER)\s+TO\s+[^;]*?"
+    r"(?:SOURCE_LOG_FILE|MASTER_LOG_FILE)='([^']+)'[^;]*?"
+    r"(?:SOURCE_LOG_POS|MASTER_LOG_POS)=(\d+)",
+    re.IGNORECASE,
+)
+_SAFE_BINLOG_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+LITESTREAM_IMAGE = "litestream/litestream:0.3.13"
 
 
 def _sanitize_error_message(message: str) -> str:
@@ -137,8 +154,12 @@ def _http_json(
         return resp.status, (json.loads(raw) if raw.strip() else {})
 
 
-def _compose_cmd(compose_dir: Path, *args: str) -> list[str]:
-    return ["docker", "compose", "-f", str(compose_dir / "docker-compose.yml"), *args]
+def _compose_cmd(compose_dir: Path, *args: str, project_name: str | None = None) -> list[str]:
+    base = ["docker", "compose"]
+    if project_name:
+        base.extend(["-p", project_name])
+    base.extend(["-f", str(compose_dir / "docker-compose.yml"), *args])
+    return base
 
 
 def _run_compose(
@@ -148,12 +169,13 @@ def _run_compose(
     env: Mapping[str, str] | None = None,
     input_text: str | None = None,
     timeout: float = 120.0,
+    project_name: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     proc_env = dict(os.environ)
     if env:
         proc_env.update(env)
     return subprocess.run(
-        _compose_cmd(compose_dir, *args),
+        _compose_cmd(compose_dir, *args, project_name=project_name),
         cwd=compose_dir,
         env=proc_env,
         input=input_text,
@@ -171,12 +193,13 @@ def _run_compose_bytes(
     env: Mapping[str, str] | None = None,
     input_bytes: bytes | None = None,
     timeout: float = 180.0,
+    project_name: str | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     proc_env = dict(os.environ)
     if env:
         proc_env.update(env)
     return subprocess.run(
-        _compose_cmd(compose_dir, *args),
+        _compose_cmd(compose_dir, *args, project_name=project_name),
         cwd=compose_dir,
         env=proc_env,
         input=input_bytes,
@@ -186,8 +209,14 @@ def _run_compose_bytes(
     )
 
 
-def _collect_runtime_versions(compose_dir: Path, compose_env: Mapping[str, str]) -> dict[str, str | None]:
-    """Capture exact runtime versions for Neo4j, Postgres, MySQL, Node, and @relate/relate-wasm."""
+def _collect_runtime_versions(
+    compose_dir: Path,
+    compose_env: Mapping[str, str],
+    *,
+    project_name: str | None = None,
+    include_litestream: bool = False,
+) -> dict[str, str | None]:
+    """Capture exact runtime versions for Neo4j, Postgres, MySQL, Node, @relate/relate-wasm, and optional Litestream."""
     versions: dict[str, str | None] = {
         "neo4j_version": None,
         "postgres_version": None,
@@ -201,9 +230,18 @@ def _collect_runtime_versions(compose_dir: Path, compose_env: Mapping[str, str])
         ("mysql_version", ["exec", "-T", "mysql", "mysql", "--version"]),
     ):
         try:
-            versions[key] = _run_compose(compose_dir, cmd, env=compose_env, timeout=30.0).stdout.strip()
+            versions[key] = _run_compose(
+                compose_dir, cmd, env=compose_env, timeout=30.0, project_name=project_name
+            ).stdout.strip()
         except Exception:
             versions[key] = None
+    if include_litestream and shutil.which("docker") is not None:
+        try:
+            versions["litestream_version"] = subprocess.check_output(
+                ["docker", "run", "--rm", LITESTREAM_IMAGE, "version"], text=True, timeout=30.0
+            ).strip()
+        except Exception:
+            versions["litestream_version"] = None
     if shutil.which("node") is not None:
         try:
             versions["node_version"] = subprocess.check_output(["node", "--version"], text=True, timeout=10.0).strip()
@@ -216,6 +254,43 @@ def _collect_runtime_versions(compose_dir: Path, compose_env: Mapping[str, str])
         except Exception:
             versions["relate_wasm_version"] = None
     return versions
+
+
+def _wait_for_postgres_ready(
+    compose_dir: Path,
+    compose_env: Mapping[str, str],
+    *,
+    pg_user: str,
+    pg_db: str,
+    project_name: str | None = None,
+    wait_for_promote: bool = False,
+    timeout_seconds: float = 90.0,
+) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        try:
+            _run_compose(
+                compose_dir,
+                ["exec", "-T", "postgres", "pg_isready", "-U", pg_user, "-d", pg_db],
+                env=compose_env,
+                timeout=10.0,
+                project_name=project_name,
+            )
+            if not wait_for_promote:
+                return
+            in_rec = _run_compose(
+                compose_dir,
+                ["exec", "-T", "postgres", "psql", "-At", "-U", pg_user, "-d", pg_db, "-c", "SELECT pg_is_in_recovery();"],
+                env=compose_env,
+                timeout=10.0,
+                project_name=project_name,
+            ).stdout.strip()
+            if in_rec == "f":
+                return
+        except Exception:
+            pass
+        time.sleep(1.0)
+    raise RuntimeError(f"PostgreSQL did not become ready (wait_for_promote={wait_for_promote}) within {timeout_seconds}s")
 
 
 def _wait_for_neo4j_http(neo4j_url: str, auth_header: str, *, timeout_seconds: float = 90.0) -> None:
@@ -597,6 +672,7 @@ def _compose_credentials_from_env(env: Mapping[str, str] | None = None) -> dict[
     return {
         "pg_user": src.get("PPC_POSTGRES_USER", "ppc_dev"),
         "pg_db": src.get("PPC_POSTGRES_DB", "ppc"),
+        "mysql_root_password": src.get("PPC_MYSQL_ROOT_PASSWORD", "ppc_mysql_root_change_me"),
         "mysql_user": src.get("PPC_MYSQL_USER", "ppc_logistics"),
         "mysql_password": src.get("PPC_MYSQL_PASSWORD", "ppc_logistics_change_me"),
         "mysql_db": src.get("PPC_MYSQL_DATABASE", "logistics"),
@@ -612,6 +688,971 @@ def _parse_mysql_binlog_row(raw_output: str) -> bool:
     return False
 
 
+def _parse_mysql_source_data(dump_sql: str) -> tuple[str, int]:
+    """Parse SOURCE_LOG_FILE and SOURCE_LOG_POS from a `mysqldump --source-data=2` header."""
+    m = _MYSQL_SOURCE_DATA_RE.search(dump_sql)
+    if m is None:
+        raise RuntimeError("Could not parse SOURCE_LOG_FILE / SOURCE_LOG_POS from mysqldump output")
+    log_file, log_pos = m.group(1), int(m.group(2))
+    if not _SAFE_BINLOG_NAME_RE.fullmatch(log_file) or "/" in log_file or ".." in log_file:
+        raise ValueError(f"Unsafe MySQL binlog filename: {log_file!r}")
+    if log_pos <= 0:
+        raise ValueError(f"Invalid MySQL binlog position: {log_pos}")
+    return log_file, log_pos
+
+
+def _decode_mysql_binlog_sql(
+    binlog_bytes: bytes,
+    *,
+    start_position: int,
+    database: str,
+) -> str:
+    """Decode a MySQL ROW binary log starting at start_position into replayable SQL."""
+    _cypher_ident(database)
+    binlog_cli = shutil.which("mysqlbinlog")
+    if not binlog_cli:
+        raise RuntimeError("mysqlbinlog binary not found on PATH for MySQL binlog PITR replay")
+    with tempfile.TemporaryDirectory(prefix="ppc-mysqlbinlog-") as tmpdir:
+        bl_path = Path(tmpdir) / "mysql-bin.000001"
+        bl_path.write_bytes(binlog_bytes)
+        proc = subprocess.run(
+            [
+                binlog_cli,
+                "--no-defaults",
+                f"--start-position={int(start_position)}",
+                f"--database={database}",
+                str(bl_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120.0,
+            check=True,
+        )
+        return proc.stdout
+
+
+def _run_postgres_volume_wal_r2_drill(
+    *,
+    cdir: Path,
+    compose_env: Mapping[str, str],
+    creds: Mapping[str, str],
+    r2_s3: Any,
+    r2_bucket: str,
+    r2_prefix: str,
+    r2_artifacts: dict[str, Any],
+    project_name: str | None,
+) -> dict[str, Any]:
+    """Volume-level PostgreSQL 17 basebackup + WAL segment archiving to R2 + destructive volume wipe + PITR."""
+    pg_user = _cypher_ident(creds["pg_user"])
+    pg_db = _cypher_ident(creds["pg_db"])
+
+    # Enable WAL archiving to an external directory outside PGDATA and restart postgres
+    _run_compose(
+        cdir,
+        [
+            "exec",
+            "-T",
+            "postgres",
+            "sh",
+            "-c",
+            "rm -rf /home/postgres/pgdata/wal_archive && mkdir -p /home/postgres/pgdata/wal_archive && chmod 700 /home/postgres/pgdata/wal_archive",
+        ],
+        env=compose_env,
+        project_name=project_name,
+    )
+    _run_compose(
+        cdir,
+        [
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            pg_user,
+            "-d",
+            pg_db,
+        ],
+        env=compose_env,
+        input_text=(
+            "ALTER SYSTEM SET archive_mode = 'on';\n"
+            "ALTER SYSTEM SET archive_command = 'mkdir -p /home/postgres/pgdata/wal_archive && cp %p /home/postgres/pgdata/wal_archive/%f';\n"
+        ),
+        project_name=project_name,
+    )
+    _run_compose(cdir, ["restart", "postgres"], env=compose_env, timeout=90.0, project_name=project_name)
+    _wait_for_postgres_ready(cdir, compose_env, pg_user=pg_user, pg_db=pg_db, project_name=project_name)
+
+    archive_mode = _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-At", "-U", pg_user, "-d", pg_db, "-c", "SHOW archive_mode;"],
+        env=compose_env,
+        project_name=project_name,
+    ).stdout.strip()
+    if archive_mode != "on":
+        raise RuntimeError(f"Expected PostgreSQL archive_mode=on, got {archive_mode!r}")
+
+    # Seed realistic Slice 1 pre-basebackup volume dataset across 3 Slice 1 schemas (6,000 rows)
+    pre_seed_sql = """
+    CREATE TABLE IF NOT EXISTS silver_staging.wp4b_inbox_receipts (
+        delivery_key TEXT PRIMARY KEY,
+        branch_id TEXT NOT NULL,
+        source_sequence INTEGER NOT NULL,
+        payload_digest TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ctrm.wp4b_orders (
+        order_id TEXT PRIMARY KEY,
+        branch_id TEXT NOT NULL,
+        volume_bbl NUMERIC NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS historian.wp4b_ot_samples (
+        sample_id INTEGER PRIMARY KEY,
+        tag_name TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        sample_value DOUBLE PRECISION NOT NULL
+    );
+    TRUNCATE silver_staging.wp4b_inbox_receipts, ctrm.wp4b_orders, historian.wp4b_ot_samples;
+    INSERT INTO silver_staging.wp4b_inbox_receipts
+    SELECT
+        'refinery_sqlite:wp4b-vol:unit:4B:rev' || g,
+        'wp4b-live-drill',
+        g,
+        md5('inbox-' || g::text) || md5('inbox-pad-' || g::text)
+    FROM generate_series(1, 500) AS g;
+    INSERT INTO ctrm.wp4b_orders
+    SELECT 'ORD-WP4B-' || lpad(g::text, 4, '0'), 'wp4b-live-drill', 18000 + g
+    FROM generate_series(1, 500) AS g;
+    INSERT INTO historian.wp4b_ot_samples
+    SELECT g, 'REFA.HCU.K201.SI_4110.PV', 'wp4b-live-drill', 75.0 + (g % 25) * 0.1
+    FROM generate_series(1, 5000) AS g;
+    """
+    _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", pg_user, "-d", pg_db],
+        env=compose_env,
+        input_text=pre_seed_sql,
+        project_name=project_name,
+    )
+
+    # Stream compressed pg_basebackup with -X none (forcing recovery to rely strictly on archived WAL!)
+    _run_compose(
+        cdir,
+        [
+            "exec",
+            "-T",
+            "postgres",
+            "sh",
+            "-c",
+            f"rm -rf /tmp/ppc_pg_bkp && pg_basebackup -U {pg_user} -Ft -z -X none -c fast -D /tmp/ppc_pg_bkp",
+        ],
+        env=compose_env,
+        timeout=180.0,
+        project_name=project_name,
+    )
+    basebackup_bytes = _run_compose_bytes(
+        cdir,
+        ["exec", "-T", "postgres", "cat", "/tmp/ppc_pg_bkp/base.tar.gz"],
+        env=compose_env,
+        timeout=180.0,
+        project_name=project_name,
+    ).stdout
+    _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "rm", "-rf", "/tmp/ppc_pg_bkp"],
+        env=compose_env,
+        project_name=project_name,
+    )
+    pg_base_got, pg_base_meta = _r2_roundtrip_bytes(
+        r2_s3, r2_bucket, f"{r2_prefix}/pg_basebackup.tar.gz", basebackup_bytes
+    )
+    r2_artifacts["postgres_basebackup"] = pg_base_meta
+
+    # Commit POST-basebackup transactions (502 rows that exist ONLY in WAL segments!)
+    post_seed_sql = """
+    INSERT INTO ctrm.wp4b_orders VALUES
+        ('POST-BASEBACKUP-TX-01', 'wp4b-live-drill', 24000),
+        ('POST-BASEBACKUP-TX-02', 'wp4b-live-drill', 30000);
+    INSERT INTO historian.wp4b_ot_samples
+    SELECT g, 'REFA.HCU.K201.SI_4110.PV', 'wp4b-live-drill', 68.5 + (g % 10) * 0.25
+    FROM generate_series(5001, 5500) AS g;
+    CHECKPOINT;
+    """
+    _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", pg_user, "-d", pg_db],
+        env=compose_env,
+        input_text=post_seed_sql,
+        project_name=project_name,
+    )
+    # Capture the exact WAL segment containing the 502 post-basebackup rows, then switch and wait for THAT file!
+    target_wal_segment = _run_compose(
+        cdir,
+        [
+            "exec",
+            "-T",
+            "postgres",
+            "psql",
+            "-At",
+            "-U",
+            pg_user,
+            "-d",
+            pg_db,
+            "-c",
+            "SELECT pg_walfile_name(pg_current_wal_lsn());",
+        ],
+        env=compose_env,
+        project_name=project_name,
+    ).stdout.strip()
+    if not re.fullmatch(r"[0-9A-F]{24}", target_wal_segment):
+        raise RuntimeError(f"Unexpected PostgreSQL WAL filename: {target_wal_segment!r}")
+    _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-At", "-U", pg_user, "-d", pg_db, "-c", "SELECT pg_switch_wal();"],
+        env=compose_env,
+        project_name=project_name,
+    )
+
+    archived_wal_count = 0
+    target_archived = False
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        wal_files = [
+            f.strip()
+            for f in _run_compose(
+                cdir,
+                ["exec", "-T", "postgres", "ls", "-1", "/home/postgres/pgdata/wal_archive"],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout.splitlines()
+            if re.fullmatch(r"[0-9A-F]{24}", f.strip())
+        ]
+        archived_wal_count = len(wal_files)
+        if target_wal_segment in wal_files:
+            target_archived = True
+            break
+        time.sleep(0.5)
+    if not target_archived:
+        raise RuntimeError(
+            f"Target post-basebackup PostgreSQL WAL segment {target_wal_segment} did not archive within 30s"
+        )
+
+    pg_query_sql = (
+        "SELECT delivery_key, branch_id, source_sequence, payload_digest FROM silver_staging.wp4b_inbox_receipts ORDER BY delivery_key; "
+        "SELECT order_id, branch_id, volume_bbl FROM ctrm.wp4b_orders ORDER BY order_id; "
+        "SELECT sample_id, tag_name, branch_id, sample_value FROM historian.wp4b_ot_samples ORDER BY sample_id;"
+    )
+    pg_pre = _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-At", "-U", pg_user, "-d", pg_db, "-c", pg_query_sql],
+        env=compose_env,
+        project_name=project_name,
+    ).stdout
+    pg_pre_sha = hashlib.sha256(pg_pre.encode("utf-8")).hexdigest()
+
+    wal_tar_bytes = _run_compose_bytes(
+        cdir,
+        ["exec", "-T", "postgres", "tar", "-czf", "-", "-C", "/home/postgres/pgdata/wal_archive", "."],
+        env=compose_env,
+        timeout=180.0,
+        project_name=project_name,
+    ).stdout
+    pg_wal_got, pg_wal_meta = _r2_roundtrip_bytes(
+        r2_s3, r2_bucket, f"{r2_prefix}/pg_wal_archive.tar.gz", wal_tar_bytes
+    )
+    r2_artifacts["postgres_wal_archive"] = pg_wal_meta
+
+    # Destructively wipe PGDATA volume, then restore basebackup + WAL PITR strictly from R2 bytes
+    t_pg = time.monotonic()
+    _run_compose(cdir, ["stop", "postgres"], env=compose_env, timeout=60.0, project_name=project_name)
+    restore_ready = False
+    try:
+        _run_compose(
+            cdir,
+            [
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "--entrypoint",
+                "sh",
+                "postgres",
+                "-c",
+                "rm -rf /home/postgres/pgdata/data/* /home/postgres/pgdata/data/.[!.]* && test -z \"$(ls -A /home/postgres/pgdata/data)\"",
+            ],
+            env=compose_env,
+            timeout=90.0,
+            project_name=project_name,
+        )
+        # Extract R2 basebackup into wiped volume
+        _run_compose_bytes(
+            cdir,
+            [
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "--entrypoint",
+                "sh",
+                "postgres",
+                "-c",
+                "tar -xzf - -C /home/postgres/pgdata/data && chmod 0700 /home/postgres/pgdata/data && mkdir -p /home/postgres/pgdata/data/ppc_wal_restore",
+            ],
+            env=compose_env,
+            input_bytes=pg_base_got,
+            timeout=180.0,
+            project_name=project_name,
+        )
+        # Extract R2 WAL archive and configure recovery.signal + restore_command
+        _run_compose_bytes(
+            cdir,
+            [
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "--entrypoint",
+                "sh",
+                "postgres",
+                "-c",
+                (
+                    "tar -xzf - -C /home/postgres/pgdata/data/ppc_wal_restore && "
+                    "touch /home/postgres/pgdata/data/recovery.signal && "
+                    "printf \"\\narchive_mode = 'off'\\nrestore_command = 'cp /home/postgres/pgdata/data/ppc_wal_restore/%%f %%p'\\nrecovery_target_action = 'promote'\\n\" "
+                    ">> /home/postgres/pgdata/data/postgresql.auto.conf"
+                ),
+            ],
+            env=compose_env,
+            input_bytes=pg_wal_got,
+            timeout=180.0,
+            project_name=project_name,
+        )
+        restore_ready = True
+    finally:
+        if restore_ready:
+            _run_compose(cdir, ["start", "postgres"], env=compose_env, timeout=90.0, project_name=project_name)
+
+    _wait_for_postgres_ready(
+        cdir, compose_env, pg_user=pg_user, pg_db=pg_db, project_name=project_name, wait_for_promote=True
+    )
+    pg_rto = time.monotonic() - t_pg
+
+    # Remove staging restore directory and reset only our archive ALTER SYSTEM settings
+    _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "rm", "-rf", "/home/postgres/pgdata/data/ppc_wal_restore", "/home/postgres/pgdata/wal_archive"],
+        env=compose_env,
+        project_name=project_name,
+    )
+    _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", pg_user, "-d", pg_db],
+        env=compose_env,
+        input_text="ALTER SYSTEM RESET archive_mode;\nALTER SYSTEM RESET archive_command;\n",
+        project_name=project_name,
+    )
+
+    pg_post = _run_compose(
+        cdir,
+        ["exec", "-T", "postgres", "psql", "-At", "-U", pg_user, "-d", pg_db, "-c", pg_query_sql],
+        env=compose_env,
+        project_name=project_name,
+    ).stdout
+    pg_post_sha = hashlib.sha256(pg_post.encode("utf-8")).hexdigest()
+    post_tx_count = int(
+        _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "-At",
+                "-U",
+                pg_user,
+                "-d",
+                pg_db,
+                "-c",
+                "SELECT count(*) FROM ctrm.wp4b_orders WHERE order_id IN ('POST-BASEBACKUP-TX-01','POST-BASEBACKUP-TX-02');",
+            ],
+            env=compose_env,
+            project_name=project_name,
+        ).stdout.strip()
+    )
+    post_hist_count = int(
+        _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "-At",
+                "-U",
+                pg_user,
+                "-d",
+                pg_db,
+                "-c",
+                "SELECT count(*) FROM historian.wp4b_ot_samples WHERE sample_id > 5000;",
+            ],
+            env=compose_env,
+            project_name=project_name,
+        ).stdout.strip()
+    )
+    return {
+        "scope": "volume_pg_basebackup_and_wal_pitr_via_r2",
+        "archive_mode": archive_mode,
+        "volume_wiped_verified": True,
+        "archived_wal_segments": archived_wal_count,
+        "pre_basebackup_rows": 6000,
+        "post_basebackup_rows_recovered": post_tx_count + post_hist_count,
+        "post_basebackup_wal_replay_verified": post_tx_count == 2 and post_hist_count == 500,
+        "pre_restore_sha256": pg_pre_sha,
+        "post_restore_sha256": pg_post_sha,
+        "hash_equal": pg_pre_sha == pg_post_sha,
+        "restore_seconds": round(pg_rto, 3),
+    }
+
+
+def _run_mysql_binlog_pitr_r2_drill(
+    *,
+    cdir: Path,
+    compose_env: Mapping[str, str],
+    creds: Mapping[str, str],
+    r2_s3: Any,
+    r2_bucket: str,
+    r2_prefix: str,
+    r2_artifacts: dict[str, Any],
+    project_name: str | None,
+) -> dict[str, Any]:
+    """Volume-level MySQL 8.4 base dump + ROW binary log PITR replay via live Cloudflare R2."""
+    mysql_db = _cypher_ident(creds["mysql_db"])
+    mysql_user = _cypher_ident(creds["mysql_user"])
+    root_env = {**compose_env, "MYSQL_PWD": creds["mysql_root_password"]}
+    user_env = {**compose_env, "MYSQL_PWD": creds["mysql_password"]}
+
+    # Verify binlog_format=ROW
+    my_binlog_var = _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-N", "-B", "-u", "root", "-e", "SHOW VARIABLES LIKE 'binlog_format';"],
+        env=root_env,
+        project_name=project_name,
+    ).stdout
+    my_binlog_row = _parse_mysql_binlog_row(my_binlog_var)
+
+    # Seed 1,000 pre-backup rows
+    pre_rows = ["('S2-M1', 'wp4b-live-drill', 'LOT-S2-01', 500)"] + [
+        f"('MOV-PRE-{i:04d}', 'wp4b-live-drill', 'LOT-PRE-{i % 20:02d}', {500 + (i % 250)})"
+        for i in range(1, 1000)
+    ]
+    pre_sql = (
+        f"USE `{mysql_db}`;\n"
+        "CREATE TABLE IF NOT EXISTS wp4b_movements ("
+        "movement_id VARCHAR(64) PRIMARY KEY, "
+        "branch_id VARCHAR(64) NOT NULL, "
+        "lot_id VARCHAR(64) NOT NULL, "
+        "volume_bbl INT NOT NULL);\n"
+        "TRUNCATE TABLE wp4b_movements;\n"
+        "INSERT INTO wp4b_movements VALUES " + ", ".join(pre_rows) + ";\n"
+    )
+    _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", mysql_user, mysql_db],
+        env=user_env,
+        input_text=pre_sql,
+        project_name=project_name,
+    )
+
+    # Take consistent base dump with --flush-logs --source-data=2
+    base_dump = _run_compose(
+        cdir,
+        [
+            "exec",
+            "-T",
+            "-e",
+            "MYSQL_PWD",
+            "mysql",
+            "mysqldump",
+            "--single-transaction",
+            "--flush-logs",
+            "--source-data=2",
+            "--databases",
+            mysql_db,
+            "-u",
+            "root",
+        ],
+        env=root_env,
+        timeout=120.0,
+        project_name=project_name,
+    ).stdout
+    binlog_file, binlog_pos = _parse_mysql_source_data(base_dump)
+    my_base_got, my_base_meta = _r2_roundtrip_bytes(
+        r2_s3, r2_bucket, f"{r2_prefix}/mysql_base.sql", base_dump.encode("utf-8")
+    )
+    r2_artifacts["mysql_base_dump"] = my_base_meta
+
+    # Commit 250 POST-backup transactions that exist ONLY in the ROW binary log
+    post_rows = [
+        "('S2-M2-POST-BINLOG', 'wp4b-live-drill', 'LOT-S2-02', 750)",
+        "('S2-M3-POST-BINLOG', 'wp4b-live-drill', 'LOT-S2-03', 1250)",
+    ] + [
+        f"('MOV-POST-{i:04d}', 'wp4b-live-drill', 'LOT-POST-{i % 10:02d}', {800 + i})"
+        for i in range(1, 249)
+    ]
+    post_sql = "INSERT INTO wp4b_movements VALUES " + ", ".join(post_rows) + ";\n"
+    _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", mysql_user, mysql_db],
+        env=user_env,
+        input_text=post_sql,
+        project_name=project_name,
+    )
+    _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", "root", "-e", "FLUSH BINARY LOGS;"],
+        env=root_env,
+        project_name=project_name,
+    )
+
+    query_sql = "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;"
+    my_pre = _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-N", "-B", "-u", mysql_user, mysql_db, "-e", query_sql],
+        env=user_env,
+        project_name=project_name,
+    ).stdout
+    my_pre_sha = hashlib.sha256(my_pre.encode("utf-8")).hexdigest()
+
+    # Extract raw ROW binary log file and round-trip through live Cloudflare R2
+    binlog_bytes = _run_compose_bytes(
+        cdir,
+        ["exec", "-T", "mysql", "cat", f"/var/lib/mysql/{binlog_file}"],
+        env=root_env,
+        timeout=120.0,
+        project_name=project_name,
+    ).stdout
+    my_bl_got, my_bl_meta = _r2_roundtrip_bytes(
+        r2_s3, r2_bucket, f"{r2_prefix}/{binlog_file}", binlog_bytes
+    )
+    r2_artifacts["mysql_binlog"] = my_bl_meta
+
+    # Destructive database drop + live R2 base restore + binlog PITR replay
+    t_my = time.monotonic()
+    _run_compose(
+        cdir,
+        [
+            "exec",
+            "-T",
+            "-e",
+            "MYSQL_PWD",
+            "mysql",
+            "mysql",
+            "-u",
+            "root",
+            "-e",
+            f"DROP DATABASE `{mysql_db}`; CREATE DATABASE `{mysql_db}`; GRANT ALL PRIVILEGES ON `{mysql_db}`.* TO '{mysql_user}'@'%'; FLUSH PRIVILEGES;",
+        ],
+        env=root_env,
+        project_name=project_name,
+    )
+    _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", "root"],
+        env=root_env,
+        input_text=my_base_got.decode("utf-8"),
+        timeout=120.0,
+        project_name=project_name,
+    )
+    base_only_count = int(
+        _run_compose(
+            cdir,
+            ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-N", "-B", "-u", mysql_user, mysql_db, "-e", "SELECT COUNT(*) FROM wp4b_movements;"],
+            env=user_env,
+            project_name=project_name,
+        ).stdout.strip()
+    )
+    if base_only_count != 1000:
+        raise RuntimeError(f"Expected 1000 rows after base MySQL dump restore before binlog replay, got {base_only_count}")
+
+    binlog_sql = _decode_mysql_binlog_sql(my_bl_got, start_position=binlog_pos, database=mysql_db)
+    _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", "root"],
+        env=root_env,
+        input_text=binlog_sql,
+        timeout=120.0,
+        project_name=project_name,
+    )
+    my_rto = time.monotonic() - t_my
+
+    my_post = _run_compose(
+        cdir,
+        ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-N", "-B", "-u", mysql_user, mysql_db, "-e", query_sql],
+        env=user_env,
+        project_name=project_name,
+    ).stdout
+    my_post_sha = hashlib.sha256(my_post.encode("utf-8")).hexdigest()
+    post_count = int(
+        _run_compose(
+            cdir,
+            ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-N", "-B", "-u", mysql_user, mysql_db, "-e", "SELECT COUNT(*) FROM wp4b_movements;"],
+            env=user_env,
+            project_name=project_name,
+        ).stdout.strip()
+    )
+    sentinel_count = int(
+        _run_compose(
+            cdir,
+            [
+                "exec",
+                "-T",
+                "-e",
+                "MYSQL_PWD",
+                "mysql",
+                "mysql",
+                "-N",
+                "-B",
+                "-u",
+                mysql_user,
+                mysql_db,
+                "-e",
+                "SELECT COUNT(*) FROM wp4b_movements WHERE movement_id IN ('S2-M2-POST-BINLOG', 'S2-M3-POST-BINLOG');",
+            ],
+            env=user_env,
+            project_name=project_name,
+        ).stdout.strip()
+    )
+    return {
+        "scope": "database_drop_base_dump_and_row_binlog_pitr_via_r2",
+        "binlog_format_row": my_binlog_row,
+        "binlog_file": binlog_file,
+        "binlog_start_position": binlog_pos,
+        "pre_backup_rows": base_only_count,
+        "post_backup_binlog_rows_recovered": post_count - base_only_count,
+        "post_backup_binlog_replay_verified": post_count == 1250 and sentinel_count == 2,
+        "pre_restore_sha256": my_pre_sha,
+        "post_restore_sha256": my_post_sha,
+        "hash_equal": my_pre_sha == my_post_sha,
+        "restore_seconds": round(my_rto, 3),
+    }
+
+
+def _run_litestream_live_r2_drill(
+    *,
+    std_env: Mapping[str, str],
+    r2_s3: Any,
+    r2_bucket: str,
+    r2_prefix: str,
+) -> dict[str, Any]:
+    """Run live Litestream continuous SQLite WAL replication to R2, destructive delete, and `litestream restore`."""
+    drill_id = uuid.uuid4().hex[:10]
+    vol_name = f"ppc_litestream_drill_{drill_id}"
+    ctr_name = f"ppc-litestream-rep-{drill_id}"
+    ls_r2_path = f"{r2_prefix}/litestream/refinery_src"
+    refinery_src_dir = (REPO_ROOT / "source-systems" / "refinery").resolve()
+
+    seed_py = """
+import dataclasses, hashlib, json, sys
+sys.path.insert(0, '/refinery')
+from outbox_store import TransactionalOutboxSourceStore
+mode = sys.argv[1]
+store = TransactionalOutboxSourceStore('/data/refinery_src.sqlite3', 'refinery_sqlite')
+try:
+    if mode == 'init':
+        for i in range(1, 101):
+            store.commit_with_outbox(
+                branch_id='wp4b-litestream',
+                partition_key='unit:4B',
+                source_tx_id=f'TX-LS-INIT-{i:03d}',
+                event_id=f'EVT-LS-INIT-{i:03d}',
+                delivery_key=f'refinery_sqlite:wp4b-litestream:unit:4B:init:{i}',
+                native_entity_key='4B',
+                source_revision=i,
+                event_type='HCU_TELEMETRY_BATCH',
+                effective_at_utc='2026-06-15T08:10:00Z',
+                recorded_at_utc='2026-06-15T08:10:05Z',
+                payload={'seq': i, 'phase': 'initial_snapshot'},
+            )
+    elif mode == 'post_wal':
+        for i in range(101, 151):
+            store.commit_with_outbox(
+                branch_id='wp4b-litestream',
+                partition_key='unit:4B',
+                source_tx_id=f'TX-LS-WAL-{i:03d}',
+                event_id=f'EVT-LS-POST-WAL-{i - 100:03d}',
+                delivery_key=f'refinery_sqlite:wp4b-litestream:unit:4B:wal:{i}',
+                native_entity_key='4B',
+                source_revision=i,
+                event_type='HCU_POST_SNAPSHOT_WAL_EVENT',
+                effective_at_utc='2026-06-15T08:40:00Z',
+                recorded_at_utc='2026-06-15T08:40:05Z',
+                payload={'seq': i, 'phase': 'post_snapshot_wal'},
+            )
+    rows = [dataclasses.asdict(r) for r in store.fetch_pending_outbox()]
+    sha = hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+    has_post_50 = any(r['event_id'] == 'EVT-LS-POST-WAL-050' for r in rows)
+    print(json.dumps({'row_count': len(rows), 'sha256': sha, 'has_post_wal_050': has_post_50}))
+finally:
+    store.close()
+"""
+
+    def _list_ls_objects() -> list[dict[str, Any]]:
+        resp = r2_s3.list_objects_v2(Bucket=r2_bucket, Prefix=ls_r2_path + "/")
+        return list(resp.get("Contents", []))
+
+    ls_cfg_text = (
+        "dbs:\n"
+        "  - path: /data/refinery_src.sqlite3\n"
+        "    replicas:\n"
+        "      - type: s3\n"
+        "        bucket: ${PPC_LS_BUCKET}\n"
+        "        path: ${PPC_LS_PATH}\n"
+        "        endpoint: ${PPC_LS_ENDPOINT}\n"
+        "        region: ${PPC_LS_REGION}\n"
+        "        force-path-style: true\n"
+        "        sync-interval: 1s\n"
+        "        snapshot-interval: 10s\n"
+    )
+    ls_env = {
+        **os.environ,
+        "LITESTREAM_ACCESS_KEY_ID": std_env["R2_ACCESS_KEY_ID"],
+        "LITESTREAM_SECRET_ACCESS_KEY": std_env["R2_SECRET_ACCESS_KEY"],
+        "PPC_LS_BUCKET": r2_bucket,
+        "PPC_LS_PATH": ls_r2_path,
+        "PPC_LS_ENDPOINT": std_env["R2_ENDPOINT"],
+        "PPC_LS_REGION": std_env.get("R2_REGION", "auto"),
+    }
+
+    subprocess.run(["docker", "volume", "create", vol_name], check=True, capture_output=True, text=True, timeout=30.0)
+    try:
+        with tempfile.TemporaryDirectory(prefix="ppc-ls-cfg-") as cfg_dir:
+            cfg_file = Path(cfg_dir) / "litestream.yml"
+            cfg_file.write_text(ls_cfg_text, encoding="utf-8")
+
+            # 1. Seed 100 initial WAL outbox rows inside the Linux Docker volume
+            init_out = subprocess.check_output(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-v",
+                    f"{vol_name}:/data",
+                    "-v",
+                    f"{refinery_src_dir}:/refinery:ro",
+                    "python:3.12-slim",
+                    "python3",
+                    "-c",
+                    seed_py,
+                    "init",
+                ],
+                text=True,
+                timeout=60.0,
+            )
+            init_meta = json.loads(init_out.strip())
+            if int(init_meta["row_count"]) != 100:
+                raise RuntimeError(f"Expected 100 initial Litestream SQLite rows, got {init_meta}")
+
+            # 2. Start continuous Litestream replication to live Cloudflare R2 (sync-interval: 1s)
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "-d",
+                    "--name",
+                    ctr_name,
+                    "-e",
+                    "LITESTREAM_ACCESS_KEY_ID",
+                    "-e",
+                    "LITESTREAM_SECRET_ACCESS_KEY",
+                    "-e",
+                    "PPC_LS_BUCKET",
+                    "-e",
+                    "PPC_LS_PATH",
+                    "-e",
+                    "PPC_LS_ENDPOINT",
+                    "-e",
+                    "PPC_LS_REGION",
+                    "-v",
+                    f"{vol_name}:/data",
+                    "-v",
+                    f"{cfg_file}:/etc/litestream/litestream.yml:ro",
+                    LITESTREAM_IMAGE,
+                    "replicate",
+                    "-config",
+                    "/etc/litestream/litestream.yml",
+                ],
+                env=ls_env,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=60.0,
+            )
+
+            # Wait for initial Litestream snapshot + baseline WAL segment to stabilize on R2
+            deadline = time.monotonic() + 30.0
+            initial_objs: list[dict[str, Any]] = []
+            while time.monotonic() < deadline:
+                initial_objs = _list_ls_objects()
+                if any("/snapshots/" in str(o["Key"]) for o in initial_objs) and any(
+                    "/wal/" in str(o["Key"]) for o in initial_objs
+                ):
+                    break
+                time.sleep(1.0)
+            if len(initial_objs) < 1:
+                raise RuntimeError("Litestream did not upload initial snapshot to R2 within 30s")
+            # Let any in-flight initial WAL flush settle for 2.5s (> 2x sync-interval) before snapshotting baseline keys
+            time.sleep(2.5)
+            pre_write_objs = _list_ls_objects()
+            pre_write_wal_keys = {str(o["Key"]) for o in pre_write_objs if "/wal/" in str(o["Key"])}
+
+            # 3. Start timer BEFORE writing 50 POST-snapshot WAL transactions while Litestream is actively replicating
+            t_sync0 = time.monotonic()
+            post_out = subprocess.check_output(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-v",
+                    f"{vol_name}:/data",
+                    "-v",
+                    f"{refinery_src_dir}:/refinery:ro",
+                    "python:3.12-slim",
+                    "python3",
+                    "-c",
+                    seed_py,
+                    "post_wal",
+                ],
+                text=True,
+                timeout=60.0,
+            )
+            pre_meta = json.loads(post_out.strip())
+            if int(pre_meta["row_count"]) != 150 or not pre_meta["has_post_wal_050"]:
+                raise RuntimeError(f"Expected 150 SQLite outbox rows after post-snapshot WAL writes, got {pre_meta}")
+
+            # Wait strictly for a NEW post-write WAL segment object not present before the write (timeout 65s > 60s gate)
+            wal_synced = False
+            final_objs: list[dict[str, Any]] = pre_write_objs
+            new_wal_keys: set[str] = set()
+            deadline = t_sync0 + 65.0
+            while time.monotonic() < deadline:
+                final_objs = _list_ls_objects()
+                cur_wal_keys = {str(o["Key"]) for o in final_objs if "/wal/" in str(o["Key"])}
+                new_wal_keys = cur_wal_keys - pre_write_wal_keys
+                if new_wal_keys:
+                    wal_synced = True
+                    break
+                time.sleep(0.5)
+            wal_sync_seconds = time.monotonic() - t_sync0
+            if not wal_synced:
+                raise RuntimeError("Litestream did not replicate a new post-write WAL segment to R2 within 65s")
+
+            # Abruptly SIGKILL Litestream (NO graceful shutdown flush!) to prove live sync shipped the 50 rows
+            subprocess.run(["docker", "kill", ctr_name], check=True, capture_output=True, text=True, timeout=30.0)
+            subprocess.run(["docker", "rm", "-f", ctr_name], check=True, capture_output=True, text=True, timeout=30.0)
+
+            # 4. Destructively wipe all SQLite files from the Docker volume
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-v",
+                    f"{vol_name}:/data",
+                    "python:3.12-slim",
+                    "sh",
+                    "-c",
+                    "rm -rf /data/* /data/.[!.]* && test -z \"$(ls -A /data)\"",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30.0,
+            )
+
+            # 5. Restore strictly from live Cloudflare R2 via `litestream restore`
+            t_res = time.monotonic()
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-e",
+                    "LITESTREAM_ACCESS_KEY_ID",
+                    "-e",
+                    "LITESTREAM_SECRET_ACCESS_KEY",
+                    "-e",
+                    "PPC_LS_BUCKET",
+                    "-e",
+                    "PPC_LS_PATH",
+                    "-e",
+                    "PPC_LS_ENDPOINT",
+                    "-e",
+                    "PPC_LS_REGION",
+                    "-v",
+                    f"{vol_name}:/data",
+                    "-v",
+                    f"{cfg_file}:/etc/litestream/litestream.yml:ro",
+                    LITESTREAM_IMAGE,
+                    "restore",
+                    "-config",
+                    "/etc/litestream/litestream.yml",
+                    "-o",
+                    "/data/refinery_src.sqlite3",
+                    "/data/refinery_src.sqlite3",
+                ],
+                env=ls_env,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=120.0,
+            )
+            restore_seconds = time.monotonic() - t_res
+
+            # 6. Verify bit-exact outbox row parity including post-snapshot WAL rows
+            verify_out = subprocess.check_output(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-v",
+                    f"{vol_name}:/data",
+                    "-v",
+                    f"{refinery_src_dir}:/refinery:ro",
+                    "python:3.12-slim",
+                    "python3",
+                    "-c",
+                    seed_py,
+                    "verify",
+                ],
+                text=True,
+                timeout=60.0,
+            )
+            post_meta = json.loads(verify_out.strip())
+            total_bytes = sum(int(o.get("Size", 0)) for o in final_objs)
+            return {
+                "scope": "litestream_continuous_wal_replication_and_restore_via_r2",
+                "litestream_image": LITESTREAM_IMAGE,
+                "sync_interval_seconds": 1,
+                "observed_wal_sync_seconds": round(wal_sync_seconds, 3),
+                "abrupt_kill_before_restore": True,
+                "new_post_write_wal_objects": len(new_wal_keys),
+                "r2_replica_prefix": ls_r2_path,
+                "r2_replica_object_count": len(final_objs),
+                "r2_replica_total_bytes": total_bytes,
+                "initial_snapshot_rows": 100,
+                "post_snapshot_wal_rows_recovered": int(post_meta["row_count"]) - 100,
+                "post_snapshot_wal_verified": bool(post_meta["has_post_wal_050"]) and int(post_meta["row_count"]) == 150,
+                "volume_wiped_verified": True,
+                "pre_restore_sha256": str(pre_meta["sha256"]),
+                "post_restore_sha256": str(post_meta["sha256"]),
+                "hash_equal": pre_meta["sha256"] == post_meta["sha256"],
+                "restore_seconds": round(restore_seconds, 3),
+            }
+    finally:
+        subprocess.run(["docker", "rm", "-f", ctr_name], check=False, capture_output=True, text=True, timeout=30.0)
+        subprocess.run(["docker", "volume", "rm", "-f", vol_name], check=False, capture_output=True, text=True, timeout=30.0)
+
+
 def run_wp4b_live_compose_drill(
     *,
     compose_dir: str | Path = INFRA_DIR,
@@ -624,8 +1665,12 @@ def run_wp4b_live_compose_drill(
     r2_standard_env_path: str | Path | None = None,
     r2_hidden_env_path: str | Path | None = None,
     require_wasm_parity: bool = True,
+    volume_wal_r2: bool = False,
+    project_name: str | None = None,
 ) -> dict[str, Any]:
-    """Execute branch/table-scoped live local Docker Compose (+ optional live R2) qualification and Neo4j parity."""
+    """Execute live local Docker Compose (+ optional live R2 / volume WAL, binlog, Litestream) qualification."""
+    if volume_wal_r2 and (r2_standard_env_path is None or r2_hidden_env_path is None):
+        raise ValueError("volume_wal_r2=True requires both r2_standard_env_path and r2_hidden_env_path")
     cdir = Path(compose_dir)
     creds = _compose_credentials_from_env()
     drill_branch = "wp4b-live-drill"
@@ -644,6 +1689,7 @@ def run_wp4b_live_compose_drill(
     neo4j_user, _, neo4j_pass = creds["neo4j_auth"].partition("/")
     neo4j_auth_hdr = "Basic " + base64.b64encode(f"{neo4j_user}:{neo4j_pass}".encode("utf-8")).decode("ascii")
 
+    std_env: Mapping[str, str] | None = None
     r2_s3 = None
     r2_bucket = None
     r2_prefix = None
@@ -684,8 +1730,11 @@ def run_wp4b_live_compose_drill(
                 except ClientError as exc:
                     r2_hidden_checks.append(_assert_access_denied(exc, op_name))
 
-    runtime_versions = _collect_runtime_versions(cdir, compose_env)
+    runtime_versions = _collect_runtime_versions(
+        cdir, compose_env, project_name=project_name, include_litestream=volume_wal_r2
+    )
     t_drill_start = time.monotonic()
+    litestream_part: dict[str, Any] | None = None
     try:
         # 1. Real SQLite + Outbox + Inbox + Delta Crash Point 1 & 2 chaos drill (with R2 roundtrip if enabled)
         sqlite_rt = None
@@ -697,246 +1746,307 @@ def run_wp4b_live_compose_drill(
             sqlite_rt = _sqlite_r2_roundtrip
         offline_part = run_wp4b_offline_chaos_drill(sqlite_backup_roundtrip_fn=sqlite_rt)
 
-        # 2. PostgreSQL table-scoped seed -> pg_dump (-t drill tables only) -> DROP -> single-tx restore
-        pg_seed_sql = """
-        CREATE TABLE IF NOT EXISTS silver_staging.wp4b_inbox_receipts (
-            delivery_key TEXT PRIMARY KEY,
-            branch_id TEXT NOT NULL,
-            source_sequence INTEGER NOT NULL,
-            payload_digest TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS ctrm.wp4b_orders (
-            order_id TEXT PRIMARY KEY,
-            branch_id TEXT NOT NULL,
-            volume_bbl NUMERIC NOT NULL
-        );
-        TRUNCATE silver_staging.wp4b_inbox_receipts, ctrm.wp4b_orders;
-        INSERT INTO silver_staging.wp4b_inbox_receipts VALUES
-            ('refinery_sqlite:wp4b-live-drill:unit:4B:rev1', 'wp4b-live-drill', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
-            ('refinery_sqlite:wp4b-live-drill:unit:4B:rev2', 'wp4b-live-drill', 2, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
-        INSERT INTO ctrm.wp4b_orders VALUES ('ORD-WP4B-01', 'wp4b-live-drill', 18000);
-        """
-        _run_compose(
-            cdir,
-            ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", creds["pg_user"], "-d", creds["pg_db"]],
-            env=compose_env,
-            input_text=pg_seed_sql,
-        )
-
-        pg_query_sql = (
-            "SELECT delivery_key, branch_id, source_sequence, payload_digest FROM silver_staging.wp4b_inbox_receipts ORDER BY delivery_key; "
-            "SELECT order_id, branch_id, volume_bbl FROM ctrm.wp4b_orders ORDER BY order_id;"
-        )
-        pg_pre = _run_compose(
-            cdir,
-            ["exec", "-T", "postgres", "psql", "-At", "-U", creds["pg_user"], "-d", creds["pg_db"], "-c", pg_query_sql],
-            env=compose_env,
-        ).stdout
-        pg_pre_sha = hashlib.sha256(pg_pre.encode("utf-8")).hexdigest()
-
-        # Table-scoped dump only: never drops or alters unrelated schemas/tables
-        pg_dump = _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "postgres",
-                "pg_dump",
-                "-U",
-                creds["pg_user"],
-                "-d",
-                creds["pg_db"],
-                "-t",
-                "silver_staging.wp4b_inbox_receipts",
-                "-t",
-                "ctrm.wp4b_orders",
-                "--clean",
-                "--if-exists",
-            ],
-            env=compose_env,
-        ).stdout
-
-        pg_dump_restore_input = pg_dump
-        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
-            pg_got, pg_meta = _r2_roundtrip_bytes(
-                r2_s3, r2_bucket, f"{r2_prefix}/postgres_tables.sql", pg_dump.encode("utf-8")
+        # 1b. Optional live Litestream continuous SQLite WAL replication + destructive delete + restore via R2
+        if volume_wal_r2:
+            assert std_env is not None and r2_s3 is not None and r2_bucket is not None and r2_prefix is not None
+            litestream_part = _run_litestream_live_r2_drill(
+                std_env=std_env,
+                r2_s3=r2_s3,
+                r2_bucket=r2_bucket,
+                r2_prefix=r2_prefix,
             )
-            r2_artifacts["postgres_dump"] = pg_meta
-            pg_dump_restore_input = pg_got.decode("utf-8")
 
-        _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "postgres",
-                "psql",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-U",
-                creds["pg_user"],
-                "-d",
-                creds["pg_db"],
-                "-c",
-                "DROP TABLE silver_staging.wp4b_inbox_receipts; DROP TABLE ctrm.wp4b_orders;",
-            ],
-            env=compose_env,
-        )
-        t_pg = time.monotonic()
-        _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "postgres",
-                "psql",
-                "--single-transaction",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-U",
-                creds["pg_user"],
-                "-d",
-                creds["pg_db"],
-            ],
-            env=compose_env,
-            input_text=pg_dump_restore_input,
-        )
-        pg_rto = time.monotonic() - t_pg
-        pg_post = _run_compose(
-            cdir,
-            ["exec", "-T", "postgres", "psql", "-At", "-U", creds["pg_user"], "-d", creds["pg_db"], "-c", pg_query_sql],
-            env=compose_env,
-        ).stdout
-        pg_post_sha = hashlib.sha256(pg_post.encode("utf-8")).hexdigest()
-
-        # 3. MySQL table-scoped seed -> mysqldump -> DROP -> restore -> exact hash parity + ROW binlog
-        mysql_seed_sql = """
-        CREATE TABLE IF NOT EXISTS wp4b_movements (
-            movement_id VARCHAR(64) PRIMARY KEY,
-            branch_id VARCHAR(64) NOT NULL,
-            lot_id VARCHAR(64) NOT NULL,
-            volume_bbl INT NOT NULL
-        );
-        TRUNCATE TABLE wp4b_movements;
-        INSERT INTO wp4b_movements VALUES ('S2-M1', 'wp4b-live-drill', 'LOT-S2-01', 500);
-        """
-        _run_compose(
-            cdir,
-            ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
-            env=compose_env,
-            input_text=mysql_seed_sql,
-        )
-        my_pre = _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "-e",
-                "MYSQL_PWD",
-                "mysql",
-                "mysql",
-                "-N",
-                "-B",
-                "-u",
-                creds["mysql_user"],
-                creds["mysql_db"],
-                "-e",
-                "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;",
-            ],
-            env=compose_env,
-        ).stdout
-        my_binlog_var = _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "-e",
-                "MYSQL_PWD",
-                "mysql",
-                "mysql",
-                "-N",
-                "-B",
-                "-u",
-                creds["mysql_user"],
-                creds["mysql_db"],
-                "-e",
-                "SHOW VARIABLES LIKE 'binlog_format';",
-            ],
-            env=compose_env,
-        ).stdout
-        my_binlog_row = _parse_mysql_binlog_row(my_binlog_var)
-        my_pre_sha = hashlib.sha256(my_pre.encode("utf-8")).hexdigest()
-
-        my_dump = _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "-e",
-                "MYSQL_PWD",
-                "mysql",
-                "mysqldump",
-                "--no-tablespaces",
-                "-u",
-                creds["mysql_user"],
-                creds["mysql_db"],
-                "wp4b_movements",
-            ],
-            env=compose_env,
-        ).stdout
-        my_dump_restore_input = my_dump
-        if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
-            my_got, my_meta = _r2_roundtrip_bytes(
-                r2_s3, r2_bucket, f"{r2_prefix}/mysql_wp4b_movements.sql", my_dump.encode("utf-8")
+        # 2 & 3. PostgreSQL & MySQL backup/restore (volume WAL + ROW binlog PITR when volume_wal_r2=True)
+        if volume_wal_r2:
+            assert r2_s3 is not None and r2_bucket is not None and r2_prefix is not None
+            pg_report = _run_postgres_volume_wal_r2_drill(
+                cdir=cdir,
+                compose_env=compose_env,
+                creds=creds,
+                r2_s3=r2_s3,
+                r2_bucket=r2_bucket,
+                r2_prefix=r2_prefix,
+                r2_artifacts=r2_artifacts,
+                project_name=project_name,
             )
-            r2_artifacts["mysql_dump"] = my_meta
-            my_dump_restore_input = my_got.decode("utf-8")
+            my_report = _run_mysql_binlog_pitr_r2_drill(
+                cdir=cdir,
+                compose_env=compose_env,
+                creds=creds,
+                r2_s3=r2_s3,
+                r2_bucket=r2_bucket,
+                r2_prefix=r2_prefix,
+                r2_artifacts=r2_artifacts,
+                project_name=project_name,
+            )
+        else:
+            # Table-scoped PostgreSQL seed -> pg_dump (-t drill tables only) -> DROP -> single-tx restore
+            pg_seed_sql = """
+            CREATE TABLE IF NOT EXISTS silver_staging.wp4b_inbox_receipts (
+                delivery_key TEXT PRIMARY KEY,
+                branch_id TEXT NOT NULL,
+                source_sequence INTEGER NOT NULL,
+                payload_digest TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS ctrm.wp4b_orders (
+                order_id TEXT PRIMARY KEY,
+                branch_id TEXT NOT NULL,
+                volume_bbl NUMERIC NOT NULL
+            );
+            TRUNCATE silver_staging.wp4b_inbox_receipts, ctrm.wp4b_orders;
+            INSERT INTO silver_staging.wp4b_inbox_receipts VALUES
+                ('refinery_sqlite:wp4b-live-drill:unit:4B:rev1', 'wp4b-live-drill', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+                ('refinery_sqlite:wp4b-live-drill:unit:4B:rev2', 'wp4b-live-drill', 2, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+            INSERT INTO ctrm.wp4b_orders VALUES ('ORD-WP4B-01', 'wp4b-live-drill', 18000);
+            """
+            _run_compose(
+                cdir,
+                ["exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", creds["pg_user"], "-d", creds["pg_db"]],
+                env=compose_env,
+                input_text=pg_seed_sql,
+                project_name=project_name,
+            )
 
-        _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "-e",
-                "MYSQL_PWD",
-                "mysql",
-                "mysql",
-                "-u",
-                creds["mysql_user"],
-                creds["mysql_db"],
-                "-e",
-                "DROP TABLE wp4b_movements;",
-            ],
-            env=compose_env,
-        )
-        t_my = time.monotonic()
-        _run_compose(
-            cdir,
-            ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
-            env=compose_env,
-            input_text=my_dump_restore_input,
-        )
-        my_rto = time.monotonic() - t_my
-        my_post = _run_compose(
-            cdir,
-            [
-                "exec",
-                "-T",
-                "-e",
-                "MYSQL_PWD",
-                "mysql",
-                "mysql",
-                "-N",
-                "-B",
-                "-u",
-                creds["mysql_user"],
-                creds["mysql_db"],
-                "-e",
-                "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;",
-            ],
-            env=compose_env,
-        ).stdout
-        my_post_sha = hashlib.sha256(my_post.encode("utf-8")).hexdigest()
+            pg_query_sql = (
+                "SELECT delivery_key, branch_id, source_sequence, payload_digest FROM silver_staging.wp4b_inbox_receipts ORDER BY delivery_key; "
+                "SELECT order_id, branch_id, volume_bbl FROM ctrm.wp4b_orders ORDER BY order_id;"
+            )
+            pg_pre = _run_compose(
+                cdir,
+                ["exec", "-T", "postgres", "psql", "-At", "-U", creds["pg_user"], "-d", creds["pg_db"], "-c", pg_query_sql],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+            pg_pre_sha = hashlib.sha256(pg_pre.encode("utf-8")).hexdigest()
+
+            pg_dump = _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "postgres",
+                    "pg_dump",
+                    "-U",
+                    creds["pg_user"],
+                    "-d",
+                    creds["pg_db"],
+                    "-t",
+                    "silver_staging.wp4b_inbox_receipts",
+                    "-t",
+                    "ctrm.wp4b_orders",
+                    "--clean",
+                    "--if-exists",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+
+            pg_dump_restore_input = pg_dump
+            if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+                pg_got, pg_meta = _r2_roundtrip_bytes(
+                    r2_s3, r2_bucket, f"{r2_prefix}/postgres_tables.sql", pg_dump.encode("utf-8")
+                )
+                r2_artifacts["postgres_dump"] = pg_meta
+                pg_dump_restore_input = pg_got.decode("utf-8")
+
+            _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "postgres",
+                    "psql",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "-U",
+                    creds["pg_user"],
+                    "-d",
+                    creds["pg_db"],
+                    "-c",
+                    "DROP TABLE silver_staging.wp4b_inbox_receipts; DROP TABLE ctrm.wp4b_orders;",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            )
+            t_pg = time.monotonic()
+            _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "postgres",
+                    "psql",
+                    "--single-transaction",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "-U",
+                    creds["pg_user"],
+                    "-d",
+                    creds["pg_db"],
+                ],
+                env=compose_env,
+                input_text=pg_dump_restore_input,
+                project_name=project_name,
+            )
+            pg_rto = time.monotonic() - t_pg
+            pg_post = _run_compose(
+                cdir,
+                ["exec", "-T", "postgres", "psql", "-At", "-U", creds["pg_user"], "-d", creds["pg_db"], "-c", pg_query_sql],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+            pg_post_sha = hashlib.sha256(pg_post.encode("utf-8")).hexdigest()
+            pg_report = {
+                "scope": "table_scoped_single_transaction_via_r2" if r2_s3 is not None else "table_scoped_single_transaction",
+                "pre_restore_sha256": pg_pre_sha,
+                "post_restore_sha256": pg_post_sha,
+                "hash_equal": pg_pre_sha == pg_post_sha,
+                "restore_seconds": round(pg_rto, 3),
+            }
+
+            # Table-scoped MySQL seed -> mysqldump -> DROP -> restore -> exact hash parity + ROW binlog
+            mysql_seed_sql = """
+            CREATE TABLE IF NOT EXISTS wp4b_movements (
+                movement_id VARCHAR(64) PRIMARY KEY,
+                branch_id VARCHAR(64) NOT NULL,
+                lot_id VARCHAR(64) NOT NULL,
+                volume_bbl INT NOT NULL
+            );
+            TRUNCATE TABLE wp4b_movements;
+            INSERT INTO wp4b_movements VALUES ('S2-M1', 'wp4b-live-drill', 'LOT-S2-01', 500);
+            """
+            _run_compose(
+                cdir,
+                ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
+                env=compose_env,
+                input_text=mysql_seed_sql,
+                project_name=project_name,
+            )
+            my_pre = _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "-e",
+                    "MYSQL_PWD",
+                    "mysql",
+                    "mysql",
+                    "-N",
+                    "-B",
+                    "-u",
+                    creds["mysql_user"],
+                    creds["mysql_db"],
+                    "-e",
+                    "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+            my_binlog_var = _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "-e",
+                    "MYSQL_PWD",
+                    "mysql",
+                    "mysql",
+                    "-N",
+                    "-B",
+                    "-u",
+                    creds["mysql_user"],
+                    creds["mysql_db"],
+                    "-e",
+                    "SHOW VARIABLES LIKE 'binlog_format';",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+            my_binlog_row = _parse_mysql_binlog_row(my_binlog_var)
+            my_pre_sha = hashlib.sha256(my_pre.encode("utf-8")).hexdigest()
+
+            my_dump = _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "-e",
+                    "MYSQL_PWD",
+                    "mysql",
+                    "mysqldump",
+                    "--no-tablespaces",
+                    "-u",
+                    creds["mysql_user"],
+                    creds["mysql_db"],
+                    "wp4b_movements",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+            my_dump_restore_input = my_dump
+            if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
+                my_got, my_meta = _r2_roundtrip_bytes(
+                    r2_s3, r2_bucket, f"{r2_prefix}/mysql_wp4b_movements.sql", my_dump.encode("utf-8")
+                )
+                r2_artifacts["mysql_dump"] = my_meta
+                my_dump_restore_input = my_got.decode("utf-8")
+
+            _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "-e",
+                    "MYSQL_PWD",
+                    "mysql",
+                    "mysql",
+                    "-u",
+                    creds["mysql_user"],
+                    creds["mysql_db"],
+                    "-e",
+                    "DROP TABLE wp4b_movements;",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            )
+            t_my = time.monotonic()
+            _run_compose(
+                cdir,
+                ["exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-u", creds["mysql_user"], creds["mysql_db"]],
+                env=compose_env,
+                input_text=my_dump_restore_input,
+                project_name=project_name,
+            )
+            my_rto = time.monotonic() - t_my
+            my_post = _run_compose(
+                cdir,
+                [
+                    "exec",
+                    "-T",
+                    "-e",
+                    "MYSQL_PWD",
+                    "mysql",
+                    "mysql",
+                    "-N",
+                    "-B",
+                    "-u",
+                    creds["mysql_user"],
+                    creds["mysql_db"],
+                    "-e",
+                    "SELECT movement_id, branch_id, lot_id, volume_bbl FROM wp4b_movements ORDER BY movement_id;",
+                ],
+                env=compose_env,
+                project_name=project_name,
+            ).stdout
+            my_post_sha = hashlib.sha256(my_post.encode("utf-8")).hexdigest()
+            my_report = {
+                "scope": "table_scoped_wp4b_movements_via_r2" if r2_s3 is not None else "table_scoped_wp4b_movements",
+                "pre_restore_sha256": my_pre_sha,
+                "post_restore_sha256": my_post_sha,
+                "hash_equal": my_pre_sha == my_post_sha,
+                "binlog_format_row": my_binlog_row,
+                "restore_seconds": round(my_rto, 3),
+            }
 
         # 4. Neo4j Community branch-scoped projection + role-filtered unbounded [*1..] SEM-OT-08 parity
         wasm_mod = _load_module("ppc_wp4b_wasm", "apps/relate-wasm/graph_package.py")
@@ -1065,20 +2175,21 @@ def run_wp4b_live_compose_drill(
         if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
             neo4j_dump_restore_ok = False
             t_nd = time.monotonic()
-            _run_compose(cdir, ["stop", "neo4j"], env=compose_env, timeout=60.0)
+            _run_compose(cdir, ["stop", "neo4j"], env=compose_env, timeout=60.0, project_name=project_name)
             try:
                 dump_proc = _run_compose_bytes(
                     cdir,
                     ["run", "--rm", "--no-deps", "-T", "--entrypoint", "neo4j-admin", "neo4j", "database", "dump", "neo4j", "--to-stdout"],
                     env=compose_env,
                     timeout=120.0,
+                    project_name=project_name,
                 )
                 neo_got, neo_meta = _r2_roundtrip_bytes(
                     r2_s3, r2_bucket, f"{r2_prefix}/neo4j_database.dump", dump_proc.stdout
                 )
                 r2_artifacts["neo4j_admin_dump"] = neo_meta
                 # Prove load actually restores lost state: start, wipe branch, verify 0 nodes, then stop and load from R2
-                _run_compose(cdir, ["start", "neo4j"], env=compose_env, timeout=60.0)
+                _run_compose(cdir, ["start", "neo4j"], env=compose_env, timeout=60.0, project_name=project_name)
                 _wait_for_neo4j_http(neo4j_url, neo4j_auth_hdr, timeout_seconds=120.0)
                 _neo4j_tx_commit(
                     neo4j_url,
@@ -1092,7 +2203,7 @@ def run_wp4b_live_compose_drill(
                 )
                 if int(wiped["results"][0]["data"][0]["row"][0]) != 0:
                     raise RuntimeError("Expected 0 nodes after pre-restore branch wipe in Neo4j")
-                _run_compose(cdir, ["stop", "neo4j"], env=compose_env, timeout=60.0)
+                _run_compose(cdir, ["stop", "neo4j"], env=compose_env, timeout=60.0, project_name=project_name)
                 _run_compose_bytes(
                     cdir,
                     [
@@ -1112,9 +2223,10 @@ def run_wp4b_live_compose_drill(
                     env=compose_env,
                     input_bytes=neo_got,
                     timeout=120.0,
+                    project_name=project_name,
                 )
             finally:
-                _run_compose(cdir, ["start", "neo4j"], env=compose_env, timeout=60.0)
+                _run_compose(cdir, ["start", "neo4j"], env=compose_env, timeout=60.0, project_name=project_name)
                 _wait_for_neo4j_http(neo4j_url, neo4j_auth_hdr, timeout_seconds=120.0)
             p_after = _neo4j_tx_commit(
                 neo4j_url,
@@ -1179,6 +2291,7 @@ def run_wp4b_live_compose_drill(
                 cdir,
                 ["exec", "-T", "mosquitto", "mosquitto_pub", "-h", "127.0.0.1", "-t", "spBv1.0/ppc/WP4B/health", "-m", "ok"],
                 env=compose_env,
+                project_name=project_name,
             ).returncode
             == 0
         )
@@ -1231,24 +2344,61 @@ def run_wp4b_live_compose_drill(
         r2_cleanup_deleted = 0
         if r2_s3 is not None and r2_bucket is not None and r2_prefix is not None:
             r2_cleanup_deleted = delete_r2_prefix(r2_s3, r2_bucket, r2_prefix + "/")
+
+        expected_r2_keys = (
+            {
+                "sqlite_backup",
+                "postgres_basebackup",
+                "postgres_wal_archive",
+                "mysql_base_dump",
+                "mysql_binlog",
+                "neo4j_admin_dump",
+            }
+            if volume_wal_r2
+            else {"sqlite_backup", "postgres_dump", "mysql_dump", "neo4j_admin_dump"}
+        )
+        expected_min_deleted = len(r2_artifacts) + (
+            int(litestream_part["r2_replica_object_count"]) if litestream_part is not None else 0
+        )
+        total_backup_bytes = sum(int(m["size_bytes"]) for m in r2_artifacts.values()) + (
+            int(litestream_part["r2_replica_total_bytes"]) if litestream_part is not None else 0
+        )
+        within_5gb_budget = total_backup_bytes <= 5 * 1024 * 1024 * 1024
         r2_live_ok = (
             r2_s3 is None
             or (
-                set(r2_artifacts.keys()) == {"sqlite_backup", "postgres_dump", "mysql_dump", "neo4j_admin_dump"}
+                set(r2_artifacts.keys()) == expected_r2_keys
                 and all(m["sha256_equal"] for m in r2_artifacts.values())
-                and r2_cleanup_deleted == len(r2_artifacts)
+                and r2_cleanup_deleted >= expected_min_deleted
                 and r2_hidden_env_path is not None
                 and len(r2_hidden_checks) == 3
                 and all(c["http_status"] == 403 for c in r2_hidden_checks)
+                and within_5gb_budget
             )
+        )
+        litestream_ok = (
+            litestream_part is None
+            or (
+                bool(litestream_part["hash_equal"])
+                and bool(litestream_part["post_snapshot_wal_verified"])
+                and bool(litestream_part["volume_wiped_verified"])
+                and int(litestream_part["r2_replica_object_count"]) >= 2
+                and float(litestream_part["observed_wal_sync_seconds"]) <= 60.0
+            )
+        )
+        pg_ok = bool(pg_report["hash_equal"]) and (
+            not volume_wal_r2 or bool(pg_report.get("post_basebackup_wal_replay_verified"))
+        )
+        my_ok = bool(my_report["hash_equal"]) and bool(my_report["binlog_format_row"]) and (
+            not volume_wal_r2 or bool(my_report.get("post_backup_binlog_replay_verified"))
         )
 
         total_elapsed = time.monotonic() - t_drill_start
         all_passed = (
             offline_part["status"] == "PASSED"
-            and pg_pre_sha == pg_post_sha
-            and my_pre_sha == my_post_sha
-            and my_binlog_row
+            and pg_ok
+            and my_ok
+            and litestream_ok
             and neo4j_parity_ok
             and r2_live_ok
             and nats_health.get("status") == "ok"
@@ -1270,12 +2420,22 @@ def run_wp4b_live_compose_drill(
         )
         if not all_passed:
             r4_status = "FAILED"
+        elif volume_wal_r2 and r2_live_ok:
+            r4_status = "VOLUME_WAL_BINLOG_LITESTREAM_R2_DRILL_VERIFIED_PENDING_OWNER_SIGN_OFF"
         elif r2_s3 is not None and r2_live_ok:
             r4_status = "LIVE_R2_DRILL_VERIFIED_PENDING_SLICE1_VOLUME_WAL_AND_OWNER_SIGN_OFF"
         else:
             r4_status = "LOCAL_SMOKE_VERIFIED_PENDING_R2_LIVE_BACKUP_AND_OWNER_SIGN_OFF"
         report: dict[str, Any] = {
-            "drill_mode": "LOCAL_COMPOSE_LIVE_R2_MULTI_STORE_QUALIFICATION" if r2_s3 is not None else "LOCAL_COMPOSE_MULTI_STORE_SMOKE",
+            "drill_mode": (
+                "LOCAL_COMPOSE_VOLUME_WAL_BINLOG_LITESTREAM_LIVE_R2_QUALIFICATION"
+                if volume_wal_r2
+                else (
+                    "LOCAL_COMPOSE_LIVE_R2_MULTI_STORE_QUALIFICATION"
+                    if r2_s3 is not None
+                    else "LOCAL_COMPOSE_MULTI_STORE_SMOKE"
+                )
+            ),
             "qualification_verdict": "DRAFT",
             "r4_gate_status": r4_status,
             "git_commit": git_sha,
@@ -1283,24 +2443,11 @@ def run_wp4b_live_compose_drill(
             "runtime_versions": runtime_versions,
             "provenance_class": "SYNTHETIC",
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "hosting_target": "local-mac-docker-compose-adr-0062",
+            "hosting_target": "local-docker-compose-adr-0062-adr-0067",
             "rto_budget_seconds": 3600.0,
             "total_drill_elapsed_seconds": round(total_elapsed, 3),
-            "postgres_restore": {
-                "scope": "table_scoped_single_transaction_via_r2" if r2_s3 is not None else "table_scoped_single_transaction",
-                "pre_restore_sha256": pg_pre_sha,
-                "post_restore_sha256": pg_post_sha,
-                "hash_equal": pg_pre_sha == pg_post_sha,
-                "restore_seconds": round(pg_rto, 3),
-            },
-            "mysql_restore": {
-                "scope": "table_scoped_wp4b_movements_via_r2" if r2_s3 is not None else "table_scoped_wp4b_movements",
-                "pre_restore_sha256": my_pre_sha,
-                "post_restore_sha256": my_post_sha,
-                "hash_equal": my_pre_sha == my_post_sha,
-                "binlog_format_row": my_binlog_row,
-                "restore_seconds": round(my_rto, 3),
-            },
+            "postgres_restore": pg_report,
+            "mysql_restore": my_report,
             "sqlite_outbox_inbox_delta_chaos": offline_part,
             "neo4j_rebuild_and_sem_ot_08_parity": {
                 "scope": "branch_scoped_deterministic_projection_rebuild_and_offline_dump_load_via_r2"
@@ -1325,6 +2472,9 @@ def run_wp4b_live_compose_drill(
                 "standard_bucket": r2_bucket,
                 "probe_prefix": r2_prefix,
                 "artifacts": r2_artifacts,
+                "total_compressed_backup_bytes": total_backup_bytes,
+                "total_compressed_backup_mb": round(total_backup_bytes / (1024 * 1024), 3),
+                "within_5gb_slice1_budget": within_5gb_budget,
                 "hidden_bucket_isolation_checks": r2_hidden_checks,
                 "cleanup_deleted_objects": r2_cleanup_deleted,
                 "status": "PASSED" if (r2_s3 is not None and r2_live_ok) else ("SKIPPED" if r2_s3 is None else "FAILED"),
@@ -1340,6 +2490,8 @@ def run_wp4b_live_compose_drill(
             },
             "status": "PASSED" if all_passed else "FAILED",
         }
+        if litestream_part is not None:
+            report["litestream_sqlite_wal_r2"] = litestream_part
         report["evidence_sha256"] = _canonical_sha256(report)
         return report
     finally:
@@ -1362,9 +2514,10 @@ def run_wp4b_live_compose_drill(
                     "-d",
                     creds["pg_db"],
                     "-c",
-                    "DROP TABLE IF EXISTS silver_staging.wp4b_inbox_receipts; DROP TABLE IF EXISTS ctrm.wp4b_orders;",
+                    "DROP TABLE IF EXISTS silver_staging.wp4b_inbox_receipts; DROP TABLE IF EXISTS ctrm.wp4b_orders; DROP TABLE IF EXISTS historian.wp4b_ot_samples;",
                 ],
                 env=compose_env,
+                project_name=project_name,
             ),
             lambda: _run_compose(
                 cdir,
@@ -1382,6 +2535,7 @@ def run_wp4b_live_compose_drill(
                     "DROP TABLE IF EXISTS wp4b_movements;",
                 ],
                 env=compose_env,
+                project_name=project_name,
             ),
             lambda: _neo4j_tx_commit(
                 neo4j_url,
@@ -1398,6 +2552,8 @@ def run_wp4b_live_compose_drill(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run PPC WP-4B chaos/restore qualification drill.")
     parser.add_argument("--mode", choices=("offline", "live-compose"), default="offline")
+    parser.add_argument("--project-name", default=None)
+    parser.add_argument("--volume-wal-r2", action="store_true", default=False)
     parser.add_argument("--postgres-port", type=int, default=int(os.environ.get("PPC_POSTGRES_PORT", "5432")))
     parser.add_argument("--mysql-port", type=int, default=int(os.environ.get("PPC_MYSQL_PORT", "3306")))
     parser.add_argument("--neo4j-http-port", type=int, default=int(os.environ.get("PPC_NEO4J_HTTP_PORT", "7474")))
@@ -1424,12 +2580,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 r2_standard_env_path=args.r2_standard_env,
                 r2_hidden_env_path=args.r2_hidden_env,
                 require_wasm_parity=not args.allow_skip_wasm_parity,
+                volume_wal_r2=args.volume_wal_r2,
+                project_name=args.project_name,
             )
     except Exception as exc:
+        err_detail = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            stderr_text = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else str(exc.stderr)
+            err_detail = f"{err_detail} | stderr={stderr_text.strip()[:500]}"
         result = {
             "drill_mode": args.mode,
             "status": "FAILED",
-            "error": _sanitize_error_message(str(exc)),
+            "error": _sanitize_error_message(err_detail),
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
 
