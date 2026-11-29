@@ -1131,15 +1131,18 @@ def build_phase2_live_r5_run_evidence(
             "status": wp4b["status"],
             "qualification_verdict": wp4b["qualification_verdict"],
             "r4_gate_status": wp4b["r4_gate_status"],
-            "total_drill_elapsed_seconds": wp4b["volume_wal_binlog_litestream_r2_drill"][
-                "total_drill_elapsed_seconds"
+            "total_drill_elapsed_seconds": wp4b["total_drill_elapsed_seconds"],
+            "compressed_backup_bytes": wp4b["r2_live_backup_restore"]["total_compressed_backup_bytes"],
+            "litestream_wal_rpo_seconds": wp4b["litestream_sqlite_wal_r2"]["observed_wal_sync_seconds"],
+            "postgres_post_basebackup_wal_replay_verified": wp4b["postgres_restore"][
+                "post_basebackup_wal_replay_verified"
             ],
-            "compressed_backup_bytes": wp4b["volume_wal_binlog_litestream_r2_drill"][
-                "total_compressed_backup_bytes"
+            "mysql_post_backup_binlog_replay_verified": wp4b["mysql_restore"][
+                "post_backup_binlog_replay_verified"
             ],
-            "litestream_wal_rpo_seconds": wp4b["volume_wal_binlog_litestream_r2_drill"][
-                "litestream_sqlite_r2"
-            ]["wal_replication_elapsed_seconds"],
+            "litestream_abrupt_kill_before_restore": wp4b["litestream_sqlite_wal_r2"][
+                "abrupt_kill_before_restore"
+            ],
             "hidden_bucket_403_checks": len(wp4b["r2_live_backup_restore"]["hidden_bucket_isolation_checks"]),
             "evidence_sha256": wp4b_sha,
             "owner_signoff_required": True,
