@@ -255,14 +255,14 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
         self.assertNotIn("eyJabc1234567890", dagster_err)
 
         # Persistent mode validation rejects unsafe subpaths and missing version pins fail-closed
-        with self.assertRaises(RuntimeError) as bad_subpath:
+        with self.assertRaises(ValueError) as bad_subpath:
             run_wp8a_live_databricks_parity(
                 r2_standard_env_path="/tmp/fake.env",
                 persistent_r2_delta_subpath="../escape/table",
                 pinned_delta_version=3,
             )
         self.assertIn("Unsafe persistent R2 Delta subpath", str(bad_subpath.exception))
-        with self.assertRaises(RuntimeError) as missing_ver:
+        with self.assertRaises(ValueError) as missing_ver:
             run_wp8a_live_databricks_parity(
                 r2_standard_env_path="/tmp/fake.env",
                 persistent_r2_delta_subpath=PERSISTENT_WP5_DELTA_SUBPATH,

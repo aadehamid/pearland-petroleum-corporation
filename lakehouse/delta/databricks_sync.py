@@ -82,6 +82,21 @@ def _safe_ident(name: str) -> str:
     return name
 
 
+def _validate_persistent_delta_args(
+    persistent_r2_delta_subpath: str | None,
+    pinned_delta_version: int | None,
+) -> tuple[str | None, str]:
+    """Validate optional persistent R2 Delta subpath and version pin fail-closed."""
+    if persistent_r2_delta_subpath is None:
+        return None, "slice1_kpi_inputs"
+    if pinned_delta_version is None or pinned_delta_version < 0:
+        raise ValueError("persistent_r2_delta_subpath requires non-negative pinned_delta_version")
+    clean_subpath = persistent_r2_delta_subpath.strip("/")
+    if not clean_subpath.startswith("delta/") or ".." in clean_subpath:
+        raise ValueError(f"Unsafe persistent R2 Delta subpath: {persistent_r2_delta_subpath!r}")
+    return clean_subpath, clean_subpath.rsplit("/", 1)[-1]
+
+
 def _sanitize_sync_error(message: str) -> str:
     """Redact tokens, emails, auth headers, bare 32+-hex secrets/IDs, and R2 endpoints from errors."""
     cleaned = _REDACT_R2_RE.sub("[REDACTED_R2_ENDPOINT]", message)
@@ -492,16 +507,9 @@ def _execute_wp8a_live_parity(
     )
 
     is_persistent_wp5 = persistent_r2_delta_subpath is not None
-    if is_persistent_wp5:
-        if pinned_delta_version is None or pinned_delta_version < 0:
-            raise ValueError("persistent_r2_delta_subpath requires non-negative pinned_delta_version")
-        clean_subpath = persistent_r2_delta_subpath.strip("/")
-        if not clean_subpath.startswith("delta/") or ".." in clean_subpath:
-            raise ValueError(f"Unsafe persistent R2 Delta subpath: {persistent_r2_delta_subpath!r}")
-        expected_table_tag = clean_subpath.rsplit("/", 1)[-1]
-    else:
-        clean_subpath = None
-        expected_table_tag = "slice1_kpi_inputs"
+    clean_subpath, expected_table_tag = _validate_persistent_delta_args(
+        persistent_r2_delta_subpath, pinned_delta_version
+    )
 
     git_sha, git_dirty = _git_head_state()
     std_env = load_env_file(r2_standard_env_path)
@@ -948,6 +956,7 @@ def run_wp8a_live_databricks_parity(
     safe_schema = _safe_ident(schema)
     if launched_by not in {"cli", "dagster"}:
         raise ValueError(f"Unsupported launched_by value: {launched_by!r}")
+    _validate_persistent_delta_args(persistent_r2_delta_subpath, pinned_delta_version)
     sanitized_err: str | None = None
     try:
         return _execute_wp8a_live_parity(
