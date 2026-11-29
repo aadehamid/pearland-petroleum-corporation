@@ -15,7 +15,7 @@
       11.0
     ]
   },
-  "evidence_digest_sha256": "136540f0831ec56c846f542bbd964793e623190d478ef7d6edb93b5bd968ef3b",
+  "evidence_digest_sha256": "73f77ef9b371cb95fb3d3ef06243752889904407a62fc6f5b3243e044d7934ef",
   "evidence_id": "WM3-PLANTWIDE-VALIDATION-20261129",
   "fcc_ecat_metals_deactivation": {
     "makeup_recovers_activity": true,
@@ -45,7 +45,8 @@
     "ADR-0071",
     "ADR-0073",
     "ADR-0074",
-    "ADR-0075"
+    "ADR-0075",
+    "ADR-0076"
   ],
   "holdout_180d_plantwide_campaign": {
     "assay_provenance_class": "SYNTHETIC",
@@ -151,6 +152,8 @@
     "double_switch_refused": true,
     "make_before_break_overlap_both_open": true,
     "passed": true,
+    "po19_quint_max_steps": 12,
+    "po19_register_status": "accepted with conditions",
     "receive_while_feeding_refused": true,
     "safe_abort_restored_outgoing_tank": true,
     "uncertified_hold_feed_refused": true
@@ -171,9 +174,8 @@
     "valid": true
   },
   "promotion_blockers": [
-    "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet.",
-    "Owner sign-off on PO-19 formal status promotion (currently verified by Apalache Quint max-steps=10 and Python state-machine exhaustive parity, register status stays planned until owner sign-off).",
-    "Owner registration of formal WM-3 Level C crude-switch criteria and optional ingestion of primary OBSERVED Equinor crude assay files."
+    "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09).",
+    "Follow-up PR for ADR-0076 D-10 (primary OBSERVED Equinor crude assay ingestion, formal WM-3 C7/C8 register rows, and PR #77 nits) is pending."
   ],
   "provenance_class": "DERIVED",
   "schema_version": "1.0.0",
@@ -213,7 +215,7 @@
     "vf_monotone_in_T": true
   },
   "validator_path": "evaluations/wm3_validation.py",
-  "validator_sha256": "d030c6b621d63bbda5f220dd8b2ad288a523f98ee45cde00562b19a89295a5c0",
+  "validator_sha256": "e7dd85000cce48d02200737491f5a67fc47f7e3c48a05b9b8bc3bcdcaf6a9181",
   "wm2_prerequisite": {
     "all_wm2_gates_strict_passed": true,
     "wm2_evidence_digest_sha256": "86c3c303be4fa1d799904f82046b3922c568f8e6cd24f1c7b887f323b6c9bbcb",

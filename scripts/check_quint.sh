@@ -30,7 +30,7 @@ SPECS=(
   "verification/quint/po10_policy_authorization.qnt:safety_all:8"
   "verification/quint/po14_sis_safety.qnt:safety_all:10"
   "verification/quint/po15_sparkplug_lifecycle.qnt:safety_all:10"
-  "verification/quint/po19_tank_cert_and_crude_switch.qnt:safety_all:10"
+  "verification/quint/po19_tank_cert_and_crude_switch.qnt:safety_all:12"
 )
 
 # Ensure every .qnt file under verification/quint/ (including subfolders) is registered above

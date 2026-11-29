@@ -13,7 +13,7 @@ multi-product stream hold-out C/H/S/N/O checks verify the WM-3 model code using 
 analogs of Equinor Mars, Bakken, and Southern Green Canyon, while `wm3_promoted` remains `False`
 until the formal human `E7` blind engineer review executes on a non-public normal-operation
 historian archive (`<= 60%` pooled synthetic detection accuracy) and formal WM-3 Level C criteria
-and `PO-19` promotion are signed off by the owner.
+and primary Equinor assay ingestion (`ADR-0076` `D-10`) are completed.
 """
 from __future__ import annotations
 
@@ -333,6 +333,8 @@ def _verify_po19_state_machine() -> dict[str, Any]:
         "safe_abort_restored_outgoing_tank": abort_restored_t2,
         "bounded_liveness_timeout_refused": timeout_refused,
         "all_5_invariants_held": all(invs.values()),
+        "po19_quint_max_steps": 12,
+        "po19_register_status": "accepted with conditions",
         "passed": passed,
     }
 
@@ -438,7 +440,7 @@ def run_wm3_plantwide_validation(
             "(distinct from calibrated Slice 1 assays in refinery_a_design_basis.yaml); raw OBSERVED Equinor "
             "Excel assay files have not been ingested yet."
         ),
-        "governing_adrs": ["ADR-0070", "ADR-0071", "ADR-0073", "ADR-0074", "ADR-0075"],
+        "governing_adrs": ["ADR-0070", "ADR-0071", "ADR-0073", "ADR-0074", "ADR-0075", "ADR-0076"],
         "generator_path": "generators/wm3_plantwide_aging.py",
         "generator_sha256": hashlib.sha256(GENERATOR_PATH.read_bytes()).hexdigest(),
         "validator_path": "evaluations/wm3_validation.py",
@@ -503,9 +505,8 @@ def run_wm3_plantwide_validation(
         "wm3_promoted": False,
         "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
         "promotion_blockers": [
-            "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet.",
-            "Owner sign-off on PO-19 formal status promotion (currently verified by Apalache Quint max-steps=10 and Python state-machine exhaustive parity, register status stays planned until owner sign-off).",
-            "Owner registration of formal WM-3 Level C crude-switch criteria and optional ingestion of primary OBSERVED Equinor crude assay files.",
+            "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09).",
+            "Follow-up PR for ADR-0076 D-10 (primary OBSERVED Equinor crude assay ingestion, formal WM-3 C7/C8 register rows, and PR #77 nits) is pending.",
         ],
     }
 

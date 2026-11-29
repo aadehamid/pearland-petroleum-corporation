@@ -67,7 +67,7 @@ class TestWM3FormalPrep(unittest.TestCase):
         qnt = REPO_ROOT / "verification" / "quint" / "po19_tank_cert_and_crude_switch.qnt"
         self.assertTrue(qnt.exists())
         check_qnt = (REPO_ROOT / "scripts" / "check_quint.sh").read_text(encoding="utf-8")
-        self.assertIn("verification/quint/po19_tank_cert_and_crude_switch.qnt:safety_all:10", check_qnt)
+        self.assertIn("verification/quint/po19_tank_cert_and_crude_switch.qnt:safety_all:12", check_qnt)
         self.assertIn("po19_mutant_close_before_open", check_qnt)
         self.assertIn("po19_mutant_uncertified_feed", check_qnt)
         self.assertIn("po19_mutant_double_switch", check_qnt)
