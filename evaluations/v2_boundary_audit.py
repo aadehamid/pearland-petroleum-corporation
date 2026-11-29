@@ -31,6 +31,9 @@ V2_EXTRA_FORBIDDEN_MARKERS: tuple[str, ...] = (
     "static_bias_pct_span",
     "stiction_s_pct",
     "stiction_j_pct",
+    "PPC_HIDDEN_WM2_BLIND_EVAL_KEY_DO_NOT_EXPORT",
+    "REAL_CEP_FCC",
+    "SYNTHETIC_PPC_WM2",
 )
 
 

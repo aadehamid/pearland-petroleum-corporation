@@ -160,6 +160,11 @@ uv run --no-project --with z3-solver --with pyyaml --with jsonschema --with nump
   python3 -m unittest verification/z3/test_sis_safety_z3.py tests/test_wm1d_sis_and_wm1_validation.py
 
 echo
+echo "== WM-2 dynamic CasADi+IDAS FCC DAE (PO-16..PO-18, Levels A-D, MIT CEP-FCC-Benchmark) =="
+uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarrow --with pyyaml --with jsonschema --with numpy \
+  python3 -m unittest tests/test_wm2_fcc_dynamic_dae.py
+
+echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_wp5_scenario_a.py

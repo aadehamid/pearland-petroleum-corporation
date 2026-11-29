@@ -1,0 +1,300 @@
+{
+  "all_wm2_gates_strict_passed": false,
+  "ci_levels_ac_passed": true,
+  "evidence_digest_sha256": "b9027f7ee17d5524ce5f30f6f0d19132897c51cd11fd2fe1047169c62028fc1c",
+  "ipopt_linear_solver": "mumps",
+  "ipopt_return_status": "Solve_Succeeded",
+  "level_a_numerical_assurance": {
+    "a3_max_rel_drift_1e8_vs_1e10": 9.288e-05,
+    "a3_passed": true,
+    "a4_carbon_rel_residual": 7e-15,
+    "a4_energy_rel_residual": 1.87e-06,
+    "a4_hydrogen_rel_residual": 3e-15,
+    "a4_max_mass_rel_residual": 5e-15,
+    "a4_passed": true,
+    "a4_sulfur_rel_residual": 2e-15,
+    "a7_rational_stoichiometry": {
+      "all_product_coefficients_positive": true,
+      "exact_rational_mode": true,
+      "exact_rational_residuals": [
+        [
+          "0",
+          "0"
+        ],
+        [
+          "0",
+          "0"
+        ],
+        [
+          "0",
+          "0"
+        ]
+      ],
+      "passed": true,
+      "reaction_mass_sums": [
+        "0",
+        "0"
+      ]
+    },
+    "po16_mms": {
+      "exercises_production_fcc_dae": true,
+      "idas_drop_1e4_to_1e6": 24.12,
+      "idas_drop_1e6_to_1e8": 210.5,
+      "idas_rtol_rel_errors": {
+        "1e-04": 0.0013498428464175578,
+        "1e-06": 5.596549238033214e-05,
+        "1e-08": 2.658675373419637e-07
+      },
+      "po16_register_status": "planned",
+      "production_dae_time_mms_passed": true,
+      "riser_formulation": "lumped_algebraic_riser (no axial spatial grid; PO-16 stays planned per ADR-0073 pending 1D axial riser or owner register amendment)"
+    },
+    "po17_index1_jacobian": {
+      "distinct_consistent_operating_points": 243,
+      "expected_rank": 8,
+      "grid_points_checked": 243,
+      "idas_init_failures": 0,
+      "max_condition_number_2norm": 3.1761,
+      "min_observed_rank": 8,
+      "passed": true,
+      "structural_rank_sprank": 8,
+      "trajectory_samples_checked": 481
+    },
+    "po18_nonlinear_bounds": {
+      "arrhenius_positive_and_increasing": true,
+      "dreal4_available_in_env": false,
+      "main_fractionator_flash_not_in_reduced_order_dae": true,
+      "po18_register_status": "planned",
+      "precheck_passed": true,
+      "production_simplex_corners_in_bounds": true,
+      "verification_method": "float_endpoint_precheck_only (not formal PO-18 acceptance; dReal4 unsat at delta<=1e-3 required)"
+    }
+  },
+  "level_b_steady_state": {
+    "T_reg_c": 706.953,
+    "T_rxr_c": 530.149,
+    "abs_diff_vs_slice1_wt_pct": {
+      "coke": 0.0613,
+      "dry_gas": 0.5877,
+      "lpg": 0.2639,
+      "naphtha": 0.2155,
+      "vgo_unconverted": 0.6005
+    },
+    "max_abs_diff_vs_slice1_wt_pct": 0.6005,
+    "max_xdot_scaled_inf": 2.04e-14,
+    "passed": true,
+    "wm2_yields_wt_pct": {
+      "coke": 5.362,
+      "dry_gas": 4.704,
+      "lpg": 16.202,
+      "naphtha": 47.874,
+      "vgo_unconverted": 25.857
+    }
+  },
+  "level_c_dynamic_step_and_speed": {
+    "a_f_degC": 2.4322,
+    "a_s_degC": 3.5679,
+    "amplification_A": 2.4669,
+    "c5_passed": true,
+    "c6_2h_median_wall_seconds": 0.0247,
+    "c6_passed": true,
+    "c6_realtime_speedup": 292084.8,
+    "loop_gain_L": 0.5946,
+    "r_squared": 0.998158,
+    "tau_f_min": 1.701,
+    "tau_s_min": 78.6058
+  },
+  "level_d_cep_fcc_benchmark": {
+    "d1_benchmark_commit": "e93bf3da7cf3262a262deacec5d6a1cead63f410",
+    "d1_local_control_slice_sha256": "27547ad8b297f0e9db564d2927ea1fe4f4c0139531037ccdaf32e99d7023bffe",
+    "d1_local_slice_sha256": "63566df4cdd1ae8b1a6369984aaee2d04023abc0ef91ef3e920d819bd6c1a21f",
+    "d1_mapped_tag_count": 8,
+    "d1_mapping_file_sha256": "03a56b7066740b6c4e47aaaab88436ef6e7305b528302f1c4f31be6a24746573",
+    "d2_median_frac_within_0_5_decade": 0.875,
+    "d2_median_max_decade_diff": 0.8292,
+    "d2_passed": true,
+    "d2_per_seed": [
+      {
+        "frac_cells_within_0_5_decade": 0.9,
+        "max_decade_diff": 1.1236,
+        "passed": false,
+        "seed": 2026112901
+      },
+      {
+        "frac_cells_within_0_5_decade": 0.875,
+        "max_decade_diff": 0.8091,
+        "passed": true,
+        "seed": 2026112902
+      },
+      {
+        "frac_cells_within_0_5_decade": 0.875,
+        "max_decade_diff": 0.7103,
+        "passed": true,
+        "seed": 2026112903
+      },
+      {
+        "frac_cells_within_0_5_decade": 0.775,
+        "max_decade_diff": 0.8292,
+        "passed": false,
+        "seed": 2026112904
+      },
+      {
+        "frac_cells_within_0_5_decade": 0.825,
+        "max_decade_diff": 1.024,
+        "passed": false,
+        "seed": 2026112905
+      }
+    ],
+    "d3_gb_delta_above_real_vs_real": -0.0189,
+    "d3_gb_passed": false,
+    "d3_lr_passed": true,
+    "d3_median_gb_auc": 0.6089,
+    "d3_median_lr_auc": 0.5448,
+    "d3_per_seed": [
+      {
+        "gb_fold_aucs": [
+          0.5512,
+          0.5936,
+          0.6654,
+          0.5119,
+          0.5159
+        ],
+        "gb_mean_auc": 0.5676,
+        "lr_fold_aucs": [
+          0.5652,
+          0.5991,
+          0.5413,
+          0.5589,
+          0.5514
+        ],
+        "lr_mean_auc": 0.5632,
+        "seed": 2026112901
+      },
+      {
+        "gb_fold_aucs": [
+          0.5321,
+          0.5716,
+          0.5024,
+          0.5118,
+          0.6116
+        ],
+        "gb_mean_auc": 0.5459,
+        "lr_fold_aucs": [
+          0.5299,
+          0.5244,
+          0.5341,
+          0.5475,
+          0.5848
+        ],
+        "lr_mean_auc": 0.5442,
+        "seed": 2026112902
+      },
+      {
+        "gb_fold_aucs": [
+          0.6112,
+          0.6831,
+          0.6599,
+          0.647,
+          0.684
+        ],
+        "gb_mean_auc": 0.657,
+        "lr_fold_aucs": [
+          0.5304,
+          0.5109,
+          0.5244,
+          0.6196,
+          0.5865
+        ],
+        "lr_mean_auc": 0.5544,
+        "seed": 2026112903
+      },
+      {
+        "gb_fold_aucs": [
+          0.616,
+          0.663,
+          0.6065,
+          0.6551,
+          0.5037
+        ],
+        "gb_mean_auc": 0.6089,
+        "lr_fold_aucs": [
+          0.5056,
+          0.5178,
+          0.5099,
+          0.6111,
+          0.5797
+        ],
+        "lr_mean_auc": 0.5448,
+        "seed": 2026112904
+      },
+      {
+        "gb_fold_aucs": [
+          0.7042,
+          0.6376,
+          0.614,
+          0.6969,
+          0.7078
+        ],
+        "gb_mean_auc": 0.6721,
+        "lr_fold_aucs": [
+          0.5181,
+          0.5226,
+          0.5389,
+          0.5285,
+          0.5716
+        ],
+        "lr_mean_auc": 0.5359,
+        "seed": 2026112905
+      }
+    ],
+    "d3_power_check_passed": true,
+    "d3_real_vs_real_control": {
+      "gb_fold_aucs": [
+        0.6888,
+        0.7455,
+        0.5926,
+        0.5653,
+        0.5468
+      ],
+      "gb_mean_auc": 0.6278,
+      "lr_fold_aucs": [
+        0.5608,
+        0.5028,
+        0.5415,
+        0.5482,
+        0.5322
+      ],
+      "lr_mean_auc": 0.5371
+    },
+    "d3_skin_off_power_check": {
+      "gb_fold_aucs": [
+        0.9977,
+        0.998,
+        0.9985,
+        0.9991,
+        0.9984
+      ],
+      "gb_mean_auc": 0.9984,
+      "lr_fold_aucs": [
+        0.8505,
+        0.9169,
+        0.915,
+        0.9343,
+        0.944
+      ],
+      "lr_mean_auc": 0.9121
+    },
+    "d3_strict_passed": false
+  },
+  "provenance_class": "SYNTHETIC",
+  "schema_version": "2.0.0",
+  "validation_seeds": [
+    2026112901,
+    2026112902,
+    2026112903,
+    2026112904,
+    2026112905
+  ],
+  "wm2_gate_status": "HELD (ADR-0073)",
+  "work_package": "WM-2"
+}
