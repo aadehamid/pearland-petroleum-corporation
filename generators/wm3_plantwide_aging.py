@@ -874,7 +874,7 @@ class CrudeElementalAssay:
     v_ppmw: float
     cut_yields_wt_frac: tuple[float, ...]  # 7 cuts matching CDU_CUT_NAMES, summing to 1.0
     fouling_multiplier: float
-    provenance_class: str = "OBSERVED"
+    provenance_class: str = "SYNTHETIC"
     source_reference: str = ""
     raw_xlsx_sha256: str = ""
 

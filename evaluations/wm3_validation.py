@@ -449,8 +449,12 @@ def run_wm3_plantwide_validation(
             "Hold-out crude slates are grounded in primary public OBSERVED Equinor Excel crude assays "
             "(BAKKEN202207, MARS202503, SOUTHERNGREENCANYON202508) pinned in "
             "fixtures/golden/equinor_crude_assays_vintage.json and uploaded to pearland-petroleum-corp R2 "
-            "(with per-field provenance: OBSERVED whole-crude & 13 TBP cuts, DERIVED 7-cut aggregation / "
-            "IBP-C4 H / carbon closure / fouling multiplier, ESTIMATED 550-FBP VR H and TAN-based O)."
+            "(per-field provenance: OBSERVED whole-crude properties and 13 TBP cuts; DERIVED 7-cut CDU "
+            "yields, IBP-C4 stoichiometry, whole-crude H/C closure, and MCR-based fouling multiplier; "
+            "ESTIMATED 550-FBP VR H via linear extrapolation of observed 370-550 VGO H vs density, and "
+            "TAN-based/floor elemental O). Intra-CDU cut-level elemental partitioning across the 7 product "
+            "cuts still uses reduced-order _CUT_*_PROPENSITY fractionation weights (SCENARIO_ASSUMPTION) "
+            "rather than per-cut observed S/N/H tables."
         ),
         "equinor_vintage_manifest": {
             **EQUINOR_VINTAGE_METADATA,

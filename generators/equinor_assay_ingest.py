@@ -36,18 +36,19 @@ import urllib.request
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crude_assays_vintage.json"
 DEFAULT_OPERATIONAL_BUCKET = "pearland-petroleum-corp"
-FORBIDDEN_HIDDEN_BUCKET = "pearland-petroleum-hidden"
+ALLOWED_OPERATIONAL_BUCKETS: frozenset[str] = frozenset({DEFAULT_OPERATIONAL_BUCKET})
 EQUINOR_PORTAL_URL = "https://www.equinor.com/energy/crude-oil-assays"
-GENERATOR_VERSION = "wm3-equinor-assay-ingest-1.0.0"
+GENERATOR_VERSION = "wm3-equinor-assay-ingest-1.1.0"
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-# Official public Equinor Excel assay catalog (verified 2026-11-29 from EQUINOR_PORTAL_URL)
+# Official public Equinor Excel assay catalog (verified & SHA-256 pinned 2026-11-29 from EQUINOR_PORTAL_URL)
 EQUINOR_ASSAY_CATALOG: tuple[dict[str, str], ...] = (
     {
         "assay_key": "bakken",
         "assay_id": "EQUINOR-OBSERVED-BAKKEN202207",
         "expected_reference": "BAKKEN202207",
+        "expected_sha256": "49247f58e4e0241420f221dffa2cc4b6a382db52fdfe25959c82f3fe434d7de9",
         "original_filename": "BAKKEN 2022 07.xlsx",
         "r2_filename": "BAKKEN_2022_07.xlsx",
         "source_url": "https://cdn.sanity.io/files/h61q9gi9/global/5cf361b269686540aa6aff136f19a0262bb2e266.xlsx",
@@ -56,6 +57,7 @@ EQUINOR_ASSAY_CATALOG: tuple[dict[str, str], ...] = (
         "assay_key": "mars",
         "assay_id": "EQUINOR-OBSERVED-MARS202503",
         "expected_reference": "MARS202503",
+        "expected_sha256": "d1bc26ce7b3df083fc13f43c0baec41f86a9b620c9c4bb624c73d5a580e35bd9",
         "original_filename": "MARS 2025 03.xlsx",
         "r2_filename": "MARS_2025_03.xlsx",
         "source_url": "https://cdn.sanity.io/files/h61q9gi9/global/f0f400e1edbc35ff1cee02febe2446969469f2cf.xlsx",
@@ -64,6 +66,7 @@ EQUINOR_ASSAY_CATALOG: tuple[dict[str, str], ...] = (
         "assay_key": "southern_green_canyon",
         "assay_id": "EQUINOR-OBSERVED-SOUTHERNGREENCANYON202508",
         "expected_reference": "SOUTHERNGREENCANYON202508",
+        "expected_sha256": "33f33676e06d2f55a816f1194c14f555de3a503f1d43ff940a6c46485607e06a",
         "original_filename": "SOUTHERN GREEN CANYON 2025 08.xlsx",
         "r2_filename": "SOUTHERN_GREEN_CANYON_2025_08.xlsx",
         "source_url": "https://cdn.sanity.io/files/h61q9gi9/global/e1e1bda09e55f7afdd209516d399fe0b546b4cd1.xlsx",
@@ -74,6 +77,9 @@ EQUINOR_ASSAY_CATALOG: tuple[dict[str, str], ...] = (
 _H_WT_FRAC_CH4_C2H6_AVG: float = 0.2250  # midpoint between CH4 (0.2513) and C2H6 (0.2011)
 _H_WT_FRAC_C3H8: float = (8.0 * 1.00794) / (3.0 * 12.0107 + 8.0 * 1.00794)
 _H_WT_FRAC_C4H10: float = (10.0 * 1.00794) / (4.0 * 12.0107 + 10.0 * 1.00794)
+# Stoichiometric carboxylic-acid (-COOH) oxygen mass fraction per 1 mg KOH/g TAN: (2 * MW_O / MW_KOH) * 1e-3
+_O_WT_FRAC_PER_TAN_MG_KOH_G: float = (2.0 * 15.9994 / 56.1056) * 1e-3
+_O_NON_ACIDIC_BASELINE_WT_FRAC: float = 0.0015  # Low-TAN non-acidic petroleum O floor (Speight 2014 range 0.05-1.5 wt%)
 
 # 13 non-overlapping Equinor Summary TBP cut definitions (excluding col 13 which is 370-FBP atmospheric resid)
 EXPECTED_TBP_CUTS: tuple[tuple[int, str, str, str], ...] = (
@@ -288,8 +294,21 @@ def parse_equinor_assay_xlsx(
 
     vr_cut = cut_by_label["550-FBP"]
     vr_rho = _require_float(vr_cut["density_15c_g_cc"], "550-FBP_density_15c_g_cc", min_val=0.85, max_val=1.20)
-    # Empirical vacuum-residue hydrogen correlation anchored to observed 550-FBP density @ 15 C (ESTIMATED)
-    h_vr_est_wt_pct = max(8.5, min(12.2, 11.8 - 4.5 * (vr_rho - 0.96)))
+    # Extrapolate 550-FBP vacuum-residue H wt% from this workbook's own OBSERVED VGO cuts (370-450, 450-500, 500-550)
+    vgo_pts = [
+        (
+            _require_float(cut_by_label[lbl]["density_15c_g_cc"], f"cut_{lbl}_density_15c_g_cc", min_val=0.75, max_val=1.15),
+            _require_float(cut_by_label[lbl]["hydrogen_wt_pct"], f"cut_{lbl}_hydrogen_wt_pct", min_val=8.0, max_val=18.0),
+        )
+        for lbl in ("370-450", "450-500", "500-550")
+    ]
+    mean_rho = sum(r for r, _ in vgo_pts) / len(vgo_pts)
+    mean_h = sum(h for _, h in vgo_pts) / len(vgo_pts)
+    denom_rho = sum((r - mean_rho) ** 2 for r, _ in vgo_pts)
+    if denom_rho <= 1e-12:
+        raise ValueError("Degenerate observed VGO cut densities; cannot extrapolate 550-FBP hydrogen")
+    vgo_h_slope = sum((r - mean_rho) * (h - mean_h) for r, h in vgo_pts) / denom_rho
+    h_vr_est_wt_pct = max(8.0, min(12.5, mean_h + vgo_h_slope * (vr_rho - mean_rho)))
 
     h_mass_weighted = 0.0
     for rec in observed_cuts:
@@ -305,9 +324,21 @@ def parse_equinor_assay_xlsx(
     s_wt_frac = round(total_sulphur_wt_pct / 100.0, 8)
     n_wt_frac = round(total_nitrogen_ppm / 1_000_000.0, 8)
     h_wt_frac = round(h_mass_weighted, 8)
-    # Elemental oxygen is not reported in Equinor assays; estimated transparently from observed TAN (ESTIMATED)
-    tan_val = 0.0 if tan_mg_koh_g is None else max(0.0, tan_mg_koh_g)
-    o_wt_frac = round(min(0.0050, max(0.0015, 0.0015 + 0.0030 * tan_val)), 8)
+    # Elemental oxygen is not reported in Equinor assays: use non-acidic petroleum O floor plus
+    # stoichiometric carboxylic-acid O from observed TAN when present (ESTIMATED)
+    if tan_mg_koh_g is None:
+        o_wt_frac = _O_NON_ACIDIC_BASELINE_WT_FRAC
+        o_provenance = (
+            "ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline; whole-crude TAN reported as '-' in Equinor Summary)"
+        )
+    else:
+        o_wt_frac = round(
+            min(0.0050, max(_O_NON_ACIDIC_BASELINE_WT_FRAC, _O_NON_ACIDIC_BASELINE_WT_FRAC + _O_WT_FRAC_PER_TAN_MG_KOH_G * max(0.0, tan_mg_koh_g))),
+            8,
+        )
+        o_provenance = (
+            "ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline + stoichiometric -COOH oxygen from OBSERVED TAN)"
+        )
     c_wt_frac = round(1.0 - (h_wt_frac + s_wt_frac + n_wt_frac + o_wt_frac), 8)
     if c_wt_frac <= 0.70 or c_wt_frac >= 0.95:
         raise ValueError(f"Derived carbon fraction out of physical crude range: {c_wt_frac}")
@@ -369,6 +400,7 @@ def parse_equinor_assay_xlsx(
             "cut_yields_by_name": cdu_7_cuts,
             "fouling_multiplier": fouling_multiplier,
             "ibp_c4_derived_h_wt_pct": round(h_ibp_c4_wt_pct, 6),
+            "vgo_observed_h_vs_density_slope": round(vgo_h_slope, 4),
             "vr_550_fbp_estimated_h_wt_pct": round(h_vr_est_wt_pct, 6),
         },
         "field_provenance": {
@@ -381,8 +413,8 @@ def parse_equinor_assay_xlsx(
             "v_ppmw": "OBSERVED",
             "observed_tbp_cuts": "OBSERVED",
             "cut_yields_wt_frac": "DERIVED (exact zero-loss aggregation of 13 OBSERVED TBP cuts)",
-            "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H wt%)",
-            "o_wt_frac": "ESTIMATED (from OBSERVED TAN with 0.0015 wt-frac petroleum floor)",
+            "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H via linear extrapolation of OBSERVED 370-550 VGO H vs density)",
+            "o_wt_frac": o_provenance,
             "c_wt_frac": "DERIVED (exact elemental closure 1 - (H + S + N + O))",
             "fouling_multiplier": "DERIVED (0.75 + 0.065 * OBSERVED MCR wt%)",
         },
@@ -447,20 +479,34 @@ def ingest_equinor_assays(
     captured_at_utc: str | None = None,
 ) -> dict[str, Any]:
     """Fetch, parse, verify, optionally upload to R2, and write pinned OBSERVED vintage metadata."""
-    if target_bucket == FORBIDDEN_HIDDEN_BUCKET:
-        raise ValueError(f"Refusing to upload public OBSERVED Equinor assays to hidden bucket {target_bucket!r} (ADR-0057)")
+    if target_bucket not in ALLOWED_OPERATIONAL_BUCKETS:
+        raise ValueError(
+            f"Refusing to upload public OBSERVED Equinor assays to non-allowlisted bucket {target_bucket!r}; "
+            f"allowed={sorted(ALLOWED_OPERATIONAL_BUCKETS)} (ADR-0057)"
+        )
 
-    assays_by_key: dict[str, Any] = {}
-    objects: list[dict[str, Any]] = []
-
+    # Phase 1: Fetch, verify expected SHA-256 (when pinned), and parse ALL workbooks before any R2 upload
+    staged: list[tuple[Mapping[str, str], bytes, str, dict[str, Any]]] = []
     for item in catalog:
         raw_bytes = http_get(item["source_url"])
         raw_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+        expected_sha = item.get("expected_sha256")
+        if expected_sha and raw_sha256 != expected_sha:
+            raise ValueError(
+                f"Equinor file {item['original_filename']!r} SHA-256 mismatch: "
+                f"expected {expected_sha}, got {raw_sha256}"
+            )
         parsed = parse_equinor_assay_xlsx(
             raw_bytes,
             assay_id=item["assay_id"],
             expected_reference=item.get("expected_reference"),
         )
+        staged.append((item, raw_bytes, raw_sha256, parsed))
+
+    # Phase 2: Upload staged raw workbooks (when upload_fn is provided) and assemble manifest
+    assays_by_key: dict[str, Any] = {}
+    objects: list[dict[str, Any]] = []
+    for item, raw_bytes, raw_sha256, parsed in staged:
         r2_key = f"raw/external/equinor/vintage={vintage}/{item['r2_filename']}"
         etag: str | None = None
         roundtrip_ok = False
@@ -540,14 +586,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--vintage", default="2026-11-29", help="Vintage date (YYYY-MM-DD)")
     parser.add_argument("--bucket", default=DEFAULT_OPERATIONAL_BUCKET, help="Target operational R2 bucket")
     parser.add_argument("--no-upload", action="store_true", help="Parse and write local manifest without uploading to R2")
-    parser.add_argument("--output", type=Path, default=DEFAULT_VINTAGE_PATH, help="Output manifest JSON path")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output manifest JSON path (defaults to golden fixture on upload; omitted on --no-upload unless specified)",
+    )
     args = parser.parse_args(argv)
 
+    out_path = args.output if args.output is not None else (None if args.no_upload else DEFAULT_VINTAGE_PATH)
     manifest = ingest_equinor_assays(
         vintage=args.vintage,
         upload_fn=None if args.no_upload else _live_cf_upload_and_verify,
         target_bucket=args.bucket,
-        output_path=args.output,
+        output_path=out_path,
     )
     print(
         f"Equinor assays ingested ({manifest['upload_status']}): "

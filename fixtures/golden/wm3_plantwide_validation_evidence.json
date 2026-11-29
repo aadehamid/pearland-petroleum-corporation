@@ -21,12 +21,12 @@
       "mars": "d1bc26ce7b3df083fc13f43c0baec41f86a9b620c9c4bb624c73d5a580e35bd9",
       "southern_green_canyon": "33f33676e06d2f55a816f1194c14f555de3a503f1d43ff940a6c46485607e06a"
     },
-    "manifest_sha256": "5606e3e01fdce3fc435347ddb366061c192ed44ac078f084370ab0bcb4054122",
+    "manifest_sha256": "cff746cbb5edc21c2e6c36762826772f50aba4d6025569e59972da04966eb7c7",
     "path": "fixtures/golden/equinor_crude_assays_vintage.json",
     "r2_bucket": "pearland-petroleum-corp",
     "upload_status": "UPLOADED_TO_R2"
   },
-  "evidence_digest_sha256": "5744119a14e1000d3a5c97581b4926661033375f4eac0c9be2baefebad96480d",
+  "evidence_digest_sha256": "c0793ba1e9d1deb49bdee0acfb6106520b89bae09d14cc4f5a8374c3b69775f0",
   "evidence_id": "WM3-PLANTWIDE-VALIDATION-20261129",
   "fcc_ecat_metals_deactivation": {
     "equinor_sgc_day90_makeup_2p4_tpd": {
@@ -50,7 +50,7 @@
   },
   "formal_e7_blind_panel_executed": false,
   "generator_path": "generators/wm3_plantwide_aging.py",
-  "generator_sha256": "9261f62e9ddb06dca78267b8e61584444f94cb1369727777deb3d643eae44ea1",
+  "generator_sha256": "8ea41f03f6afd119a77a7bc26d4dbdc64a8468dc0a576332484dbf67ec22beec",
   "governing_adrs": [
     "ADR-0070",
     "ADR-0071",
@@ -69,10 +69,10 @@
     "chsno_balance_check": {
       "errors": [],
       "max_rel_residual_by_species": {
-        "C": 5.683370852621095e-15,
-        "H": 4.2576720749212093e-16,
+        "C": 2.877714292286702e-15,
+        "H": 5.83514497847352e-16,
         "N": 4.0107835426344104e-18,
-        "O": 1.4995710068879504e-18,
+        "O": 4.4562877255832344e-18,
         "S": 1.8079702672816637e-17,
         "mass": 3.995549021007738e-15
       },
@@ -114,7 +114,7 @@
     },
     "switch_day": 90
   },
-  "holdout_assay_note": "Hold-out crude slates are grounded in primary public OBSERVED Equinor Excel crude assays (BAKKEN202207, MARS202503, SOUTHERNGREENCANYON202508) pinned in fixtures/golden/equinor_crude_assays_vintage.json and uploaded to pearland-petroleum-corp R2 (with per-field provenance: OBSERVED whole-crude & 13 TBP cuts, DERIVED 7-cut aggregation / IBP-C4 H / carbon closure / fouling multiplier, ESTIMATED 550-FBP VR H and TAN-based O).",
+  "holdout_assay_note": "Hold-out crude slates are grounded in primary public OBSERVED Equinor Excel crude assays (BAKKEN202207, MARS202503, SOUTHERNGREENCANYON202508) pinned in fixtures/golden/equinor_crude_assays_vintage.json and uploaded to pearland-petroleum-corp R2 (per-field provenance: OBSERVED whole-crude properties and 13 TBP cuts; DERIVED 7-cut CDU yields, IBP-C4 stoichiometry, whole-crude H/C closure, and MCR-based fouling multiplier; ESTIMATED 550-FBP VR H via linear extrapolation of observed 370-550 VGO H vs density, and TAN-based/floor elemental O). Intra-CDU cut-level elemental partitioning across the 7 product cuts still uses reduced-order _CUT_*_PROPENSITY fractionation weights (SCENARIO_ASSUMPTION) rather than per-cut observed S/N/H tables.",
   "holdout_assay_provenance_class": "OBSERVED",
   "holdout_sgc_crude_switch_transient": {
     "api_monotone_non_increasing": true,
@@ -127,10 +127,10 @@
     "chsno_balance_check": {
       "errors": [],
       "max_rel_residual_by_species": {
-        "C": 1.3236909028752525e-14,
-        "H": 1.3111577770650718e-15,
+        "C": 8.320067364758507e-15,
+        "H": 1.1737754364534742e-15,
         "N": 8.511077022538666e-18,
-        "O": 3.2293135162950917e-17,
+        "O": 4.745113738229522e-18,
         "S": 2.9736046092905005e-16,
         "mass": 0.0
       },
@@ -237,7 +237,7 @@
     "vf_monotone_in_T": true
   },
   "validator_path": "evaluations/wm3_validation.py",
-  "validator_sha256": "25068f7bb6d5d55cda34e7fbf7efa02620b15233ee09b9eb09e5b258bf3110c3",
+  "validator_sha256": "22e278aecbc10f237bd62bfb5bcc01a011e833501578f9caf4a974356a70a4a8",
   "wm2_prerequisite": {
     "all_wm2_gates_strict_passed": true,
     "wm2_evidence_digest_sha256": "86c3c303be4fa1d799904f82046b3922c568f8e6cd24f1c7b887f323b6c9bbcb",

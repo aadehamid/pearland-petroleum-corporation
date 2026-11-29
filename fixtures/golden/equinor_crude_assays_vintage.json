@@ -6,7 +6,7 @@
       "derived_wm3_assay": {
         "api_gravity": 43.510695,
         "assay_id": "EQUINOR-OBSERVED-BAKKEN202207",
-        "c_wt_frac": 0.85854649,
+        "c_wt_frac": 0.85866695,
         "ccr_wt_pct": 0.623595,
         "cut_yields_by_name": {
           "AGO": 0.21205737,
@@ -27,7 +27,7 @@
           0.06987948
         ],
         "fouling_multiplier": 0.7905,
-        "h_wt_frac": 0.13849179,
+        "h_wt_frac": 0.13837133,
         "ibp_c4_derived_h_wt_pct": 17.561933,
         "n_wt_frac": 0.00036877,
         "name": "Equinor Bakken (BAKKEN202207)",
@@ -35,7 +35,8 @@
         "o_wt_frac": 0.0015,
         "s_wt_frac": 0.00109295,
         "v_ppmw": 1.11092,
-        "vr_550_fbp_estimated_h_wt_pct": 11.777925
+        "vgo_observed_h_vs_density_slope": -17.1596,
+        "vr_550_fbp_estimated_h_wt_pct": 11.605548
       },
       "field_provenance": {
         "api_gravity": "OBSERVED",
@@ -44,10 +45,10 @@
         "cut_yields_wt_frac": "DERIVED (exact zero-loss aggregation of 13 OBSERVED TBP cuts)",
         "density_15c_g_cc": "OBSERVED",
         "fouling_multiplier": "DERIVED (0.75 + 0.065 * OBSERVED MCR wt%)",
-        "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H wt%)",
+        "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H via linear extrapolation of OBSERVED 370-550 VGO H vs density)",
         "n_wt_frac": "OBSERVED",
         "ni_ppmw": "OBSERVED",
-        "o_wt_frac": "ESTIMATED (from OBSERVED TAN with 0.0015 wt-frac petroleum floor)",
+        "o_wt_frac": "ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline; whole-crude TAN reported as '-' in Equinor Summary)",
         "observed_tbp_cuts": "OBSERVED",
         "s_wt_frac": "OBSERVED",
         "v_ppmw": "OBSERVED"
@@ -259,7 +260,7 @@
       "derived_wm3_assay": {
         "api_gravity": 28.508517,
         "assay_id": "EQUINOR-OBSERVED-MARS202503",
-        "c_wt_frac": 0.84500526,
+        "c_wt_frac": 0.85086538,
         "ccr_wt_pct": 6.524596,
         "cut_yields_by_name": {
           "AGO": 0.18266888,
@@ -280,15 +281,16 @@
           0.29728602
         ],
         "fouling_multiplier": 1.1741,
-        "h_wt_frac": 0.12798012,
+        "h_wt_frac": 0.123234,
         "ibp_c4_derived_h_wt_pct": 17.588847,
         "n_wt_frac": 0.00207003,
         "name": "Equinor Mars (MARS202503)",
         "ni_ppmw": 22.134653,
-        "o_wt_frac": 0.0028755,
+        "o_wt_frac": 0.0017615,
         "s_wt_frac": 0.02206909,
         "v_ppmw": 62.235783,
-        "vr_550_fbp_estimated_h_wt_pct": 11.452002
+        "vgo_observed_h_vs_density_slope": -19.5974,
+        "vr_550_fbp_estimated_h_wt_pct": 9.855519
       },
       "field_provenance": {
         "api_gravity": "OBSERVED",
@@ -297,10 +299,10 @@
         "cut_yields_wt_frac": "DERIVED (exact zero-loss aggregation of 13 OBSERVED TBP cuts)",
         "density_15c_g_cc": "OBSERVED",
         "fouling_multiplier": "DERIVED (0.75 + 0.065 * OBSERVED MCR wt%)",
-        "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H wt%)",
+        "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H via linear extrapolation of OBSERVED 370-550 VGO H vs density)",
         "n_wt_frac": "OBSERVED",
         "ni_ppmw": "OBSERVED",
-        "o_wt_frac": "ESTIMATED (from OBSERVED TAN with 0.0015 wt-frac petroleum floor)",
+        "o_wt_frac": "ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline + stoichiometric -COOH oxygen from OBSERVED TAN)",
         "observed_tbp_cuts": "OBSERVED",
         "s_wt_frac": "OBSERVED",
         "v_ppmw": "OBSERVED"
@@ -512,7 +514,7 @@
       "derived_wm3_assay": {
         "api_gravity": 27.805011,
         "assay_id": "EQUINOR-OBSERVED-SOUTHERNGREENCANYON202508",
-        "c_wt_frac": 0.84317729,
+        "c_wt_frac": 0.84784027,
         "ccr_wt_pct": 8.443468,
         "cut_yields_by_name": {
           "AGO": 0.17530293,
@@ -533,15 +535,16 @@
           0.30466323
         ],
         "fouling_multiplier": 1.2988,
-        "h_wt_frac": 0.12775962,
+        "h_wt_frac": 0.1233639,
         "ibp_c4_derived_h_wt_pct": 17.686422,
         "n_wt_frac": 0.00198961,
         "name": "Equinor South Green Canyon Blend (SOUTHERNGREENCANYON202508)",
         "ni_ppmw": 23.103893,
-        "o_wt_frac": 0.00183,
+        "o_wt_frac": 0.00156274,
         "s_wt_frac": 0.02524348,
         "v_ppmw": 90.812868,
-        "vr_550_fbp_estimated_h_wt_pct": 11.402894
+        "vgo_observed_h_vs_density_slope": -17.1615,
+        "vr_550_fbp_estimated_h_wt_pct": 9.960081
       },
       "field_provenance": {
         "api_gravity": "OBSERVED",
@@ -550,10 +553,10 @@
         "cut_yields_wt_frac": "DERIVED (exact zero-loss aggregation of 13 OBSERVED TBP cuts)",
         "density_15c_g_cc": "OBSERVED",
         "fouling_multiplier": "DERIVED (0.75 + 0.065 * OBSERVED MCR wt%)",
-        "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H wt%)",
+        "h_wt_frac": "DERIVED (11 OBSERVED cut H wt% + DERIVED IBP-C4 stoichiometry + ESTIMATED 550-FBP VR H via linear extrapolation of OBSERVED 370-550 VGO H vs density)",
         "n_wt_frac": "OBSERVED",
         "ni_ppmw": "OBSERVED",
-        "o_wt_frac": "ESTIMATED (from OBSERVED TAN with 0.0015 wt-frac petroleum floor)",
+        "o_wt_frac": "ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline + stoichiometric -COOH oxygen from OBSERVED TAN)",
         "observed_tbp_cuts": "OBSERVED",
         "s_wt_frac": "OBSERVED",
         "v_ppmw": "OBSERVED"
@@ -760,9 +763,9 @@
       "uploaded": true
     }
   },
-  "captured_at_utc": "2026-11-29T22:53:28Z",
+  "captured_at_utc": "2026-11-29T23:11:28Z",
   "code_file": "generators/equinor_assay_ingest.py",
-  "generator_version": "wm3-equinor-assay-ingest-1.0.0",
+  "generator_version": "wm3-equinor-assay-ingest-1.1.0",
   "governing_adrs": [
     "ADR-0051",
     "ADR-0057",
@@ -771,7 +774,7 @@
   ],
   "manifest_kind": "PPC-WM3-EQUINOR-CRUDE-ASSAYS-VINTAGE",
   "manifest_r2_key": "manifests/ingestion/equinor_crude_assays_vintage_2026-11-29.json",
-  "manifest_sha256": "5606e3e01fdce3fc435347ddb366061c192ed44ac078f084370ab0bcb4054122",
+  "manifest_sha256": "cff746cbb5edc21c2e6c36762826772f50aba4d6025569e59972da04966eb7c7",
   "objects": [
     {
       "assay_id": "EQUINOR-OBSERVED-BAKKEN202207",

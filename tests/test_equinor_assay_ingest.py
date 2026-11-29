@@ -179,16 +179,45 @@ class TestEquinorAssayIngest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="ppc-eq-ingest-") as td:
             out = Path(td) / "vintage.json"
-            # Hidden bucket MUST fail closed (ADR-0057)
+            # Non-allowlisted bucket (including hidden bucket) MUST fail closed (ADR-0057)
+            for bad_bucket in ("pearland-petroleum-hidden", "arbitrary-other-bucket"):
+                with self.assertRaises(ValueError):
+                    eq_ingest.ingest_equinor_assays(
+                        catalog=cat,
+                        http_get=lambda _u: raw_xlsx,
+                        upload_fn=fake_upload,
+                        target_bucket=bad_bucket,
+                        output_path=out,
+                    )
+            self.assertFalse(out.exists())
+
+            # Pinned SHA-256 mismatch MUST fail closed BEFORE any R2 upload occurs
+            bad_cat = (
+                dict(cat[0], expected_sha256="0" * 64),
+            )
             with self.assertRaises(ValueError):
                 eq_ingest.ingest_equinor_assays(
-                    catalog=cat,
+                    catalog=bad_cat,
                     http_get=lambda _u: raw_xlsx,
                     upload_fn=fake_upload,
-                    target_bucket="pearland-petroleum-hidden",
                     output_path=out,
                 )
-            self.assertFalse(out.exists())
+            self.assertEqual(len(uploaded), 0)
+
+            # Parse error on second file MUST abort BEFORE uploading the first file (two-phase staging)
+            bad_xlsx = _build_synthetic_equinor_xlsx(bad_yield_sum=True)
+            two_cat = (
+                cat[0],
+                dict(cat[0], assay_key="bad_second", r2_filename="BAD.xlsx", source_url="https://example.invalid/bad.xlsx"),
+            )
+            with self.assertRaises(ValueError):
+                eq_ingest.ingest_equinor_assays(
+                    catalog=two_cat,
+                    http_get=lambda u: bad_xlsx if "bad.xlsx" in u else raw_xlsx,
+                    upload_fn=fake_upload,
+                    output_path=out,
+                )
+            self.assertEqual(len(uploaded), 0)
 
             # Failed round-trip SHA-256 verification MUST fail closed
             with self.assertRaises(RuntimeError):
