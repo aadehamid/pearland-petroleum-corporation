@@ -32,6 +32,34 @@ from ot.v2_tag_contract import (
 )
 
 
+def _find_hidden_prior_access_violations(src: str, filename: str = "<snippet>") -> list[str]:
+    """Detect any static or dynamic access to hidden realism priors in runtime pipeline source."""
+    violations: list[str] = []
+    forbidden_tokens = (
+        "refinery_a_realism_priors_v2",
+        "v2_boundary_audit",
+        "load_hidden_realism_priors_v2",
+        "REALISM_PRIORS_V2_PATH",
+    )
+    for tok in forbidden_tokens:
+        if tok in src:
+            violations.append(f"{filename}: forbidden token {tok!r}")
+    tree = ast.parse(src, filename=filename)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if "v2_boundary_audit" in alias.name:
+                    violations.append(f"{filename}: import {alias.name}")
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if "v2_boundary_audit" in mod:
+                violations.append(f"{filename}: from {mod} import ...")
+            for alias in node.names:
+                if alias.name in forbidden_tokens:
+                    violations.append(f"{filename}: from {mod} import {alias.name}")
+    return violations
+
+
 class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
     def test_slice1_v1_ot_tags_byte_identical_condition_3_1(self):
         self.assertEqual(verify_slice1_ot_tags_v1_unchanged(), SLICE1_OT_TAGS_V1_SHA256)
@@ -138,6 +166,7 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         seen_pv: set[str] = set()
         seen_sp: set[str] = set()
         seen_op: set[str] = set()
+        self.assertEqual(len(priors["control_loops"]), 10)
         for loop in priors["control_loops"]:
             pv_id, sp_id, op_id = loop["pv_tag_id"], loop["sp_tag_id"], loop["op_tag_id"]
             self.assertIn(pv_id, v2_by_id)
@@ -177,8 +206,8 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
         self.assertGreaterEqual(100.0 * len(poor) / len(auto), 20.0)
         self.assertLessEqual(100.0 * len(poor) / len(auto), 40.0)
 
-        # Check 3.6(2): AST + string scan across runtime pipelines and observable export builders
-        pipeline_dirs = ("ot", "integration", "lakehouse", "api", "apps", "automation")
+        # Check 3.6(2): AST + token scan across all runtime pipeline folders and observable export builders
+        pipeline_dirs = ("ot", "integration", "lakehouse", "api", "apps", "automation", "source-systems")
         scan_paths: list[Path] = []
         for d in pipeline_dirs:
             root_d = REPO_ROOT / d
@@ -186,22 +215,22 @@ class TestWM1aV2TagContractAndBoundary(unittest.TestCase):
                 scan_paths.extend(sorted(root_d.rglob("*.py")))
         scan_paths.append(REPO_ROOT / "evaluations" / "world_export_bundle_v1.py")
 
-        forbidden_modules = {"evaluations.v2_boundary_audit", "v2_boundary_audit"}
-        forbidden_names = {"load_hidden_realism_priors_v2", "REALISM_PRIORS_V2_PATH"}
         for py_path in scan_paths:
             src = py_path.read_text(encoding="utf-8")
             rel = str(py_path.relative_to(REPO_ROOT))
-            self.assertNotIn("refinery_a_realism_priors_v2", src, f"{rel} references hidden realism priors")
-            tree = ast.parse(src, filename=rel)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        self.assertNotIn(alias.name, forbidden_modules, f"{rel} imports {alias.name}")
-                elif isinstance(node, ast.ImportFrom):
-                    mod = node.module or ""
-                    self.assertNotIn(mod, forbidden_modules, f"{rel} imports from {mod}")
-                    for alias in node.names:
-                        self.assertNotIn(alias.name, forbidden_names, f"{rel} imports {alias.name}")
+            self.assertEqual(_find_hidden_prior_access_violations(src, rel), [])
+
+        # Negative self-tests: prove all bypass import forms are caught fail-closed
+        for bad_snippet in (
+            "from evaluations import v2_boundary_audit\n",
+            "import evaluations\nx = evaluations.v2_boundary_audit.load_hidden_realism_priors_v2()\n",
+            "import importlib\nmod = importlib.import_module('evaluations.v2_boundary_audit')\n",
+        ):
+            self.assertGreater(
+                len(_find_hidden_prior_access_violations(bad_snippet)),
+                0,
+                f"Scanner missed bypass form: {bad_snippet!r}",
+            )
 
         # Check 3.6(3): v2 marker list extends v1 markers without mutating FORBIDDEN_OBSERVABLE_MARKERS
         v2_markers = v2_forbidden_observable_markers()
