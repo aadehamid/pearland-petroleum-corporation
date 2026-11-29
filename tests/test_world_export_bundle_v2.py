@@ -15,12 +15,16 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from evaluations import phase2_v2_r2_publisher as p2_pub
 from evaluations.world_export_bundle_v2 import (
+    benchmark_43k_row_leak_detector,
     build_canonical_scenario_b_observable_records,
     detect_value_and_series_leaks,
+    export_cutoff_scoped_delta_bundle,
     export_cutoff_scoped_observable_bundle,
     generate_salted_hidden_eval_context,
     verify_cutoff_scoped_delivery,
+    verify_cutoff_scoped_delta_delivery,
     verify_salted_hidden_eval_commitment,
 )
 
@@ -495,6 +499,303 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
             chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T13:15:00Z")
             self.assertFalse(chk["passed"])
             self.assertTrue(any("parity mismatch" in v for v in chk["violations"]), chk["violations"])
+
+    def test_condition11_43k_row_scale_calibration_zero_fp_and_full_recall(self) -> None:
+        res = benchmark_43k_row_leak_detector(n_rows=43200, seed=20261129)
+        self.assertTrue(res["passed"], res)
+        self.assertEqual(res["clean_finding_count"], 0)
+        self.assertEqual(res["false_positive_rate"], 0.0)
+        self.assertEqual(res["recall_cases_detected"], 5)
+        self.assertEqual(res["injected_leak_recall"], 1.0)
+        self.assertLess(res["clean_elapsed_seconds"], 5.0)
+
+        # Edge cases caught in 43,200-row columns: 1e7 DC offset, 1e30 early sentinel, and 35% outlier corruption
+        rng = np.random.default_rng(77)
+        h8 = np.array([1.2, 3.8, 0.5, 4.1, 2.9, 5.4, 1.7, 3.3], dtype=float)
+        col_dc = 1e7 + rng.normal(0.0, 2.0, size=43200)
+        col_dc[20000:20008] = 1e7 + 2.5 * h8 + 11.0
+        r_dc = detect_value_and_series_leaks(
+            {"observable/dc.parquet": _parquet_bytes({"v": col_dc.tolist()})},
+            hidden_series={"h8": h8.tolist()},
+        )
+        self.assertFalse(r_dc["passed"], "Failed to catch 8-point affine leak on 1e7 DC column")
+
+        col_sent = rng.normal(0.0, 2.0, size=43200)
+        col_sent[5] = 1e30
+        col_sent[25000:25008] = 1.7 * h8 - 4.0
+        r_sent = detect_value_and_series_leaks(
+            {"observable/sent.parquet": _parquet_bytes({"v": col_sent.tolist()})},
+            hidden_series={"h8": h8.tolist()},
+        )
+        self.assertFalse(r_sent["passed"], "Failed to catch 8-point affine leak after 1e30 sentinel")
+
+        h60 = 515.0 + 4.0 * np.sin(0.31 * np.arange(60)) + rng.normal(0.0, 0.7, size=60)
+        col_out = rng.normal(500.0, 5.0, size=43200)
+        corrupted = 1.9 * h60 + 25.0
+        # Corrupt 21 of 60 points (35% outliers) while 39 points stay exact affine
+        corrupted[::3] += 900.0
+        col_out[15000:15060] = corrupted
+        r_out = detect_value_and_series_leaks(
+            {"observable/out35.parquet": _parquet_bytes({"v": col_out.tolist()})},
+            hidden_series={"h60": h60.tolist()},
+        )
+        self.assertFalse(r_out["passed"], "Failed to catch 60-point affine leak with 35% outliers")
+
+    def test_condition12_native_delta_cutoffs_and_mutants(self) -> None:
+        from deltalake import DeltaTable, write_deltalake
+
+        def _rehash_delta_manifest(cdir: Path, slug: str) -> None:
+            mpath = cdir / "cutoff_manifest.json"
+            m = json.loads(mpath.read_text(encoding="utf-8"))
+            new_files: dict[str, dict[str, object]] = {}
+            for p in sorted(f for f in cdir.rglob("*") if f.is_file()):
+                rel = p.relative_to(cdir).as_posix()
+                if rel == "cutoff_manifest.json":
+                    continue
+                raw = p.read_bytes()
+                new_files[rel] = {
+                    "relative_path": f"observable/cutoffs/{slug}/{rel}",
+                    "bytes": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                }
+            m["files"] = new_files
+            mpath.write_text(json.dumps(m, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        records = build_canonical_scenario_b_observable_records()
+        expected = [
+            ("cutoff_0730z", "2026-06-15T07:30:00Z", 0, [], []),
+            ("cutoff_1000z", "2026-06-15T10:00:00Z", 1, ["S2-P1"], ["S2-L1"]),
+            ("cutoff_1312z", "2026-06-15T13:12:00Z", 1, ["S2-P1", "S2-P2"], ["S2-L1"]),
+            ("cutoff_1315z", "2026-06-15T13:15:00Z", 1, ["S2-P1", "S2-P2"], ["S2-L1", "S2-L2"]),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for slug, as_of, exp_mov, exp_pubs, exp_rels in expected:
+                m = export_cutoff_scoped_delta_bundle(tmp, as_of_utc=as_of, cutoff_slug=slug, **records)
+                self.assertEqual(m["delivery_format"], "delta")
+                self.assertEqual(m["tank_movements_count"], exp_mov)
+                self.assertEqual(m["included_publication_ids"], exp_pubs)
+                self.assertEqual(m["included_release_ids"], exp_rels)
+
+                cdir = Path(tmp) / "observable" / "cutoffs" / slug
+                vrep = verify_cutoff_scoped_delta_delivery(cdir, as_of_utc=as_of)
+                self.assertTrue(vrep["passed"], vrep)
+                self.assertEqual(vrep["delta_tables_verified"], 3)
+
+                dt_kpi = DeltaTable(str(cdir / "kpi_facts"))
+                self.assertEqual(dt_kpi.version(), 0)
+                self.assertEqual(len(dt_kpi.to_pyarrow_table(engine="datafusion").to_pylist()), len(exp_rels))
+                self.assertTrue((cdir / "kpi_facts" / "_delta_log" / "00000000000000000000.json").is_file())
+
+            # Double export into same cutoff directory (13:15Z then 07:30Z) MUST leave clean version-0 empty table
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T13:15:00Z", cutoff_slug="dbl", **records)
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T07:30:00Z", cutoff_slug="dbl", **records)
+            cdbl = Path(tmp) / "observable" / "cutoffs" / "dbl"
+            v_dbl = verify_cutoff_scoped_delta_delivery(cdbl, as_of_utc="2026-06-15T07:30:00Z")
+            self.assertTrue(v_dbl["passed"], v_dbl)
+            self.assertEqual(DeltaTable(str(cdbl / "kpi_facts")).version(), 0)
+            self.assertEqual(list((cdbl / "kpi_facts").rglob("*.parquet")), [])
+
+            # Mutant A: unattested extra file inside a Delta cutoff fails closed
+            c1000 = Path(tmp) / "observable" / "cutoffs" / "cutoff_1000z"
+            (c1000 / "kpi_facts" / "rogue.txt").write_text("rogue", encoding="utf-8")
+            m_a = verify_cutoff_scoped_delta_delivery(c1000, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(m_a["passed"])
+            self.assertTrue(any("Unattested files" in v for v in m_a["violations"]), m_a["violations"])
+            (c1000 / "kpi_facts" / "rogue.txt").unlink()
+
+            # Mutant B: deleting _delta_log JSON fails closed
+            log_path = c1000 / "tank_movements" / "_delta_log" / "00000000000000000000.json"
+            saved_log = log_path.read_bytes()
+            log_path.unlink()
+            m_b = verify_cutoff_scoped_delta_delivery(c1000, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(m_b["passed"])
+            self.assertTrue(any("_delta_log" in v for v in m_b["violations"]), m_b["violations"])
+            log_path.write_bytes(saved_log)
+
+            # Mutant C: post-cutoff row in fresh version-0 Delta table with regenerated manifest fails on as_of_utc
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T13:12:00Z", cutoff_slug="mc", **records)
+            cmc = Path(tmp) / "observable" / "cutoffs" / "mc"
+            import shutil as _shutil
+
+            _shutil.rmtree(cmc / "kpi_facts")
+            write_deltalake(str(cmc / "kpi_facts"), pa.Table.from_pylist(records["kpi_facts"]), mode="overwrite")
+            _rehash_delta_manifest(cmc, "mc")
+            m_c = verify_cutoff_scoped_delta_delivery(cmc, as_of_utc="2026-06-15T13:12:00Z")
+            self.assertFalse(m_c["passed"])
+            self.assertTrue(any("as_of_utc" in v for v in m_c["violations"]), m_c["violations"])
+
+            # Mutant D: Delta version 1 time-travel history (old post-cutoff rows in v0, empty v1) fails closed
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T13:15:00Z", cutoff_slug="md", **records)
+            cmd = Path(tmp) / "observable" / "cutoffs" / "md"
+            empty_kpi = pa.Table.from_pylist([], schema=pa.Table.from_pylist(records["kpi_facts"]).schema)
+            write_deltalake(str(cmd / "kpi_facts"), empty_kpi, mode="overwrite")
+            _rehash_delta_manifest(cmd, "md")
+            m_d = verify_cutoff_scoped_delta_delivery(cmd, as_of_utc="2026-06-15T13:15:00Z")
+            self.assertFalse(m_d["passed"])
+            self.assertTrue(any("version" in v or "00000000000000000000.json" in v for v in m_d["violations"]), m_d["violations"])
+
+            # Mutant E: orphan Parquet / non-.parquet (.pq, .csv, .PARQUET) files with regenerated manifest fail closed
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug="me", **records)
+            cme = Path(tmp) / "observable" / "cutoffs" / "me"
+            for rogue_name in ("orphan_leak.parquet", "orphan.pq", "ORPHAN.PARQUET", "leak.csv"):
+                rogue_p = cme / "kpi_facts" / rogue_name
+                if rogue_name.endswith(".csv"):
+                    rogue_p.write_text("release_id\nS2-L2\n", encoding="utf-8")
+                else:
+                    pq.write_table(pa.Table.from_pylist(records["kpi_facts"]), rogue_p)
+                _rehash_delta_manifest(cme, "me")
+                m_e = verify_cutoff_scoped_delta_delivery(cme, as_of_utc="2026-06-15T10:00:00Z")
+                self.assertFalse(m_e["passed"], f"Failed to reject orphan {rogue_name}")
+                self.assertTrue(any("Orphan or mismatched files" in v for v in m_e["violations"]), m_e["violations"])
+                rogue_p.unlink()
+
+            # Mutant G: file:// URI and ../ traversal in add.path fail closed even with matching local filename
+            for slug_g, bad_prefix in (("mg_uri", "file:///tmp/outside/"), ("mg_trav", "../../../../outside/")):
+                export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug=slug_g, **records)
+                cmg = Path(tmp) / "observable" / "cutoffs" / slug_g
+                log_g = cmg / "kpi_facts" / "_delta_log" / "00000000000000000000.json"
+                lines_g = []
+                for ln in log_g.read_text(encoding="utf-8").splitlines():
+                    obj = json.loads(ln)
+                    if "add" in obj:
+                        obj["add"]["path"] = bad_prefix + obj["add"]["path"]
+                    lines_g.append(json.dumps(obj))
+                log_g.write_text("\n".join(lines_g) + "\n", encoding="utf-8")
+                _rehash_delta_manifest(cmg, slug_g)
+                m_g = verify_cutoff_scoped_delta_delivery(cmg, as_of_utc="2026-06-15T10:00:00Z")
+                self.assertFalse(m_g["passed"], f"Failed to reject {bad_prefix}")
+                self.assertTrue(any("bare .parquet filename" in v for v in m_g["violations"]), m_g["violations"])
+
+            # Mutant H: inline deletionVector / readerVersion 3 hiding post-cutoff row in physical Parquet fails closed
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug="mh", **records)
+            cmh = Path(tmp) / "observable" / "cutoffs" / "mh"
+            log_h = cmh / "kpi_facts" / "_delta_log" / "00000000000000000000.json"
+            part_h = next((cmh / "kpi_facts").glob("*.parquet"))
+            pq.write_table(pa.Table.from_pylist(records["kpi_facts"]), part_h)
+            lines_h = []
+            for ln in log_h.read_text(encoding="utf-8").splitlines():
+                obj = json.loads(ln)
+                if "protocol" in obj:
+                    obj["protocol"]["minReaderVersion"] = 3
+                    obj["protocol"]["minWriterVersion"] = 7
+                    obj["protocol"]["readerFeatures"] = ["deletionVectors"]
+                    obj["protocol"]["writerFeatures"] = ["deletionVectors"]
+                if "add" in obj:
+                    obj["add"]["deletionVector"] = {
+                        "storageType": "i",
+                        "pathOrInlineDv": "wi5b=00001000000000000001",
+                        "sizeInBytes": 16,
+                        "cardinality": 1,
+                    }
+                lines_h.append(json.dumps(obj))
+            log_h.write_text("\n".join(lines_h) + "\n", encoding="utf-8")
+            _rehash_delta_manifest(cmh, "mh")
+            m_h = verify_cutoff_scoped_delta_delivery(cmh, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(m_h["passed"])
+            self.assertTrue(any("minReaderVersion == 1" in v for v in m_h["violations"]), m_h["violations"])
+            self.assertTrue(any("deletionVector" in v for v in m_h["violations"]), m_h["violations"])
+            self.assertTrue(any("as_of_utc" in v for v in m_h["violations"]), m_h["violations"])
+
+            # Mutant F: Delta/JSON KPI field parity mismatch + bad manifest metadata + extra empty subdir
+            export_cutoff_scoped_delta_bundle(tmp, as_of_utc="2026-06-15T13:15:00Z", cutoff_slug="mf", **records)
+            cmf = Path(tmp) / "observable" / "cutoffs" / "mf"
+            epm = json.loads((cmf / "epm_kpi_fixture.json").read_text(encoding="utf-8"))
+            epm["kpis"][0]["unit"] = "hours"
+            (cmf / "epm_kpi_fixture.json").write_text(json.dumps(epm), encoding="utf-8")
+            (cmf / "kpi_facts" / "extra_empty_dir").mkdir()
+            mf_m = json.loads((cmf / "cutoff_manifest.json").read_text(encoding="utf-8"))
+            mf_m["included_release_ids"] = ["WRONG"]
+            mf_m["delta_tables"]["kpi_facts"]["row_count"] = 99
+            (cmf / "cutoff_manifest.json").write_text(json.dumps(mf_m), encoding="utf-8")
+            _rehash_delta_manifest(cmf, "mf")
+            m_f = verify_cutoff_scoped_delta_delivery(cmf, as_of_utc="2026-06-15T13:15:00Z")
+            self.assertFalse(m_f["passed"])
+            self.assertTrue(any("parity mismatch" in v for v in m_f["violations"]), m_f["violations"])
+            self.assertTrue(any("included_release_ids" in v for v in m_f["violations"]), m_f["violations"])
+            self.assertTrue(any("row_count mismatch" in v for v in m_f["violations"]), m_f["violations"])
+            self.assertTrue(any("Unexpected subdirectory" in v for v in m_f["violations"]), m_f["violations"])
+
+    def test_phase2_v2_r2_attestation_integrity_and_mocked_hidden_first_publisher(self) -> None:
+        raw_text = p2_pub.DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8")
+        att = json.loads(raw_text)
+
+        # Canonical digest check
+        att_copy = {k: v for k, v in att.items() if k != "evidence_digest_sha256"}
+        canonical = json.dumps(att_copy, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        self.assertEqual(att["evidence_digest_sha256"], hashlib.sha256(canonical).hexdigest())
+
+        # Verify calibration, Delta cutoffs, leak scan, and R2 bucket separation
+        self.assertEqual(att["delivery_format"], "delta")
+        self.assertTrue(att["calibration_43k_row_scale"]["passed"])
+        self.assertEqual(att["calibration_43k_row_scale"]["false_positive_rate"], 0.0)
+        self.assertEqual(att["calibration_43k_row_scale"]["injected_leak_recall"], 1.0)
+        self.assertEqual(att["leak_scan_summary"]["finding_count"], 0)
+        self.assertEqual(att["hidden_r2_publication"]["bucket"], "pearland-petroleum-hidden")
+        self.assertTrue(att["hidden_r2_publication"]["round_trip_verified"])
+        self.assertEqual(att["observable_r2_publication"]["bucket"], "pearland-petroleum-corp")
+        self.assertEqual(att["observable_r2_publication"]["delta_log_objects_uploaded"], 12)
+        self.assertTrue(att["observable_r2_publication"]["all_objects_round_trip_verified"])
+
+        # Zero secret fields in committed attestation
+        for forbidden in (
+            p2_pub.HIDDEN_CONTEXT_CANARY,
+            "salt_hex",
+            "derived_seed_hex",
+            "derived_seed_256bit",
+            "PPC-HIDDEN-SCOREKEY-",
+        ):
+            self.assertNotIn(forbidden, raw_text)
+
+        # Mocked publisher run: hidden-first order, overwrite guard, and [10007] vs [10006] check
+        stored: dict[tuple[str, str], bytes] = {}
+        put_order: list[tuple[str, str]] = []
+
+        def _fake_exists(bucket: str, key: str) -> bool:
+            return (bucket, key) in stored
+
+        def _fake_put(bucket: str, key: str, file_path: Path, content_type: str) -> dict[str, str]:
+            raw = file_path.read_bytes()
+            stored[(bucket, key)] = raw
+            put_order.append((bucket, key))
+            return {"etag": hashlib.md5(raw).hexdigest()}
+
+        def _fake_get_sha(bucket: str, key: str) -> tuple[str, int]:
+            raw = stored[(bucket, key)]
+            return hashlib.sha256(raw).hexdigest(), len(raw)
+
+        with tempfile.TemporaryDirectory() as td:
+            out_ev = Path(td) / "v2_ev.json"
+            with (
+                mock.patch.object(p2_pub, "_cf_r2_object_exists", side_effect=_fake_exists),
+                mock.patch.object(p2_pub, "_cf_r2_put", side_effect=_fake_put),
+                mock.patch.object(p2_pub, "_cf_r2_get_sha256", side_effect=_fake_get_sha),
+            ):
+                pub_att = p2_pub.publish_phase2_v2_delta_bundle_to_r2(
+                    bundle_id="PPC-V2-UNIT-MOCK",
+                    evidence_path=out_ev,
+                    run_43k_calibration=False,
+                )
+                self.assertEqual(put_order[0][0], "pearland-petroleum-hidden")
+                self.assertTrue(all(b == "pearland-petroleum-corp" for b, _ in put_order[1:]))
+                self.assertEqual(pub_att["observable_r2_publication"]["delta_log_objects_uploaded"], 12)
+
+                # Overwrite refusal before any new put
+                cnt_before = len(put_order)
+                with self.assertRaises(FileExistsError):
+                    p2_pub.publish_phase2_v2_delta_bundle_to_r2(
+                        bundle_id="PPC-V2-UNIT-MOCK",
+                        evidence_path=out_ev,
+                        run_43k_calibration=False,
+                    )
+                self.assertEqual(len(put_order), cnt_before)
+
+        fake_10007 = mock.Mock(returncode=1, stderr=b"Error: [10007] The specified key does not exist.")
+        with mock.patch.object(p2_pub.subprocess, "run", return_value=fake_10007):
+            self.assertFalse(p2_pub._cf_r2_object_exists("pearland-petroleum-hidden", "missing"))
+        fake_10006 = mock.Mock(returncode=1, stderr=b"Error: [10006] The specified bucket does not exist.")
+        with mock.patch.object(p2_pub.subprocess, "run", return_value=fake_10006):
+            with self.assertRaises(RuntimeError):
+                p2_pub._cf_r2_object_exists("pearland-petroleum-hidden", "missing")
 
 
 if __name__ == "__main__":

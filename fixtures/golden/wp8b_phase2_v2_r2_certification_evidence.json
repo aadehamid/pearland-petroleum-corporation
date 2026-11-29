@@ -1,0 +1,408 @@
+{
+  "bundle_id": "PPC-BUNDLE-V2-SLICE1-PHASE2-20261129",
+  "calibration_43k_row_scale": {
+    "clean_elapsed_seconds": 0.1737,
+    "clean_finding_count": 0,
+    "clean_parquet_bytes": 2838459,
+    "false_positive_rate": 0.0,
+    "injected_leak_recall": 1.0,
+    "n_rows": 43200,
+    "numeric_columns": 7,
+    "passed": true,
+    "recall_cases": [
+      {
+        "case": "exact_embedded_slice_row_21500",
+        "detected": true,
+        "elapsed_seconds": 0.1503,
+        "finding_kinds": [
+          "SUBSEQUENCE_SERIES_VALUE_LEAK"
+        ]
+      },
+      {
+        "case": "affine_rescaled_slice_row_30000",
+        "detected": true,
+        "elapsed_seconds": 0.1569,
+        "finding_kinds": [
+          "SUPERSET_AFFINE_SERIES_LEAK"
+        ]
+      },
+      {
+        "case": "affine_rescaled_with_outlier_row_12000",
+        "detected": true,
+        "elapsed_seconds": 0.1561,
+        "finding_kinds": [
+          "SUPERSET_AFFINE_SERIES_LEAK"
+        ]
+      },
+      {
+        "case": "secret_scoring_token_row_40000",
+        "detected": true,
+        "elapsed_seconds": 0.161,
+        "finding_kinds": [
+          "SECRET_TOKEN_OR_MARKER_LEAK"
+        ]
+      },
+      {
+        "case": "hidden_prior_fingerprint_row_5000",
+        "detected": true,
+        "elapsed_seconds": 0.1525,
+        "finding_kinds": [
+          "HIDDEN_PRIOR_FINGERPRINT_LEAK"
+        ]
+      }
+    ],
+    "recall_cases_detected": 5,
+    "recall_cases_total": 5
+  },
+  "conditions_addressed": [
+    "ADR-0068 Condition 11",
+    "ADR-0068 Condition 12"
+  ],
+  "created_at_utc": "2026-11-29T18:48:21Z",
+  "cutoffs": {
+    "cutoff_0730z": {
+      "as_of_utc": "2026-06-15T07:30:00Z",
+      "assay_publications_count": 0,
+      "delivery_format": "delta",
+      "delta_tables_verified": 3,
+      "file_count": 5,
+      "included_publication_ids": [],
+      "included_release_ids": [],
+      "kpi_facts_count": 0,
+      "rows_checked": 0,
+      "tank_movements_count": 0
+    },
+    "cutoff_1000z": {
+      "as_of_utc": "2026-06-15T10:00:00Z",
+      "assay_publications_count": 1,
+      "delivery_format": "delta",
+      "delta_tables_verified": 3,
+      "file_count": 8,
+      "included_publication_ids": [
+        "S2-P1"
+      ],
+      "included_release_ids": [
+        "S2-L1"
+      ],
+      "kpi_facts_count": 1,
+      "rows_checked": 4,
+      "tank_movements_count": 1
+    },
+    "cutoff_1312z": {
+      "as_of_utc": "2026-06-15T13:12:00Z",
+      "assay_publications_count": 2,
+      "delivery_format": "delta",
+      "delta_tables_verified": 3,
+      "file_count": 8,
+      "included_publication_ids": [
+        "S2-P1",
+        "S2-P2"
+      ],
+      "included_release_ids": [
+        "S2-L1"
+      ],
+      "kpi_facts_count": 1,
+      "rows_checked": 5,
+      "tank_movements_count": 1
+    },
+    "cutoff_1315z": {
+      "as_of_utc": "2026-06-15T13:15:00Z",
+      "assay_publications_count": 2,
+      "delivery_format": "delta",
+      "delta_tables_verified": 3,
+      "file_count": 8,
+      "included_publication_ids": [
+        "S2-P1",
+        "S2-P2"
+      ],
+      "included_release_ids": [
+        "S2-L1",
+        "S2-L2"
+      ],
+      "kpi_facts_count": 2,
+      "rows_checked": 7,
+      "tank_movements_count": 1
+    }
+  },
+  "delivery_format": "delta",
+  "evidence_digest_sha256": "6986d30374b6d5091fd6405c1928e908606d428b9026786ad012166ea8b3d8c3",
+  "governing_adrs": [
+    "ADR-0057",
+    "ADR-0068",
+    "ADR-0074"
+  ],
+  "hidden_r2_publication": {
+    "bucket": "pearland-petroleum-hidden",
+    "bytes": 1312,
+    "etag": "bc57d97cadfa76d0df8496bcebf68b1c",
+    "object_key": "evaluation/hidden/world_bundle/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/hidden_eval_secret_context.json",
+    "round_trip_verified": true,
+    "sha256": "0453199bf3b40afffc08dab2e926bd60b65951d1494e8d2a80d9838414dcf0d2"
+  },
+  "leak_scan_summary": {
+    "finding_count": 0,
+    "observable_files_scanned": 30,
+    "observable_numeric_series_extracted": 486,
+    "passed": true
+  },
+  "observable_r2_publication": {
+    "all_objects_round_trip_verified": true,
+    "bucket": "pearland-petroleum-corp",
+    "delta_log_objects_uploaded": 12,
+    "objects": [
+      {
+        "bytes": 7913,
+        "etag": "cc33b9e64ac43315adb0780f997b9acf",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/bundle_manifest.json",
+        "relative_path": "bundle_manifest.json",
+        "round_trip_verified": true,
+        "sha256": "47b1dc9f1fee8b61236755f35c4e6ac2c8b9a43a56ecec11dcc5883e8dcba0b8"
+      },
+      {
+        "bytes": 1670,
+        "etag": "dfa23f3705a826cb65e3575532e8cfbf",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_0730z/assay_publications/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_0730z/assay_publications/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "b4fcd1800958f7b87adc18b5c2eeb2093fc96314b4ba763da20cae6c66b66f2e"
+      },
+      {
+        "bytes": 2210,
+        "etag": "6eccd5cc76cbeca320b0bf8a3967f068",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_0730z/cutoff_manifest.json",
+        "relative_path": "cutoffs/cutoff_0730z/cutoff_manifest.json",
+        "round_trip_verified": true,
+        "sha256": "21b1db24fe17dfaa764737b6444cd2e85655ffdd5b0093b07dff202ba5cca24d"
+      },
+      {
+        "bytes": 199,
+        "etag": "05dda644be6f12f744d90035d55cab7f",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_0730z/epm_kpi_fixture.json",
+        "relative_path": "cutoffs/cutoff_0730z/epm_kpi_fixture.json",
+        "round_trip_verified": true,
+        "sha256": "82668758ea785c440a941c8881b28483e0476cc2494cd02c4ab6dba46927fa45"
+      },
+      {
+        "bytes": 2059,
+        "etag": "df6ba525213eb651d12fe958767ce05f",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_0730z/kpi_facts/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_0730z/kpi_facts/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "f2567b210b6fae6817209ac72faa69622b5f33c13e92e2d23fcac321cfb603da"
+      },
+      {
+        "bytes": 1500,
+        "etag": "a6308ce16487c42a9fbfa8e794fa80dd",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_0730z/tank_movements/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_0730z/tank_movements/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "8d021762ca4ff7ddf78420a82094b2ce7a6e7057d4a88232412c376d97c5433d"
+      },
+      {
+        "bytes": 3053,
+        "etag": "926a726606e9c66f1b2150e87e656f63",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/assay_publications/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1000z/assay_publications/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "2d2a6dee8fc667d2dfc79edc65d16156e99a4dc144a0e7c9a8804b6a803ddf91"
+      },
+      {
+        "bytes": 4084,
+        "etag": "d9958535d6c10be2420d49a2af3eda09",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/assay_publications/part-00000-14a194dc-39d4-466b-8e1c-ce5405052280-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1000z/assay_publications/part-00000-14a194dc-39d4-466b-8e1c-ce5405052280-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "57d029c02dd3f0a30ab645fe80c231362c896d713f9800cb28a8c30936ab5300"
+      },
+      {
+        "bytes": 3569,
+        "etag": "88d15706ca2bdeb4706c4d6cc8a79afc",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/cutoff_manifest.json",
+        "relative_path": "cutoffs/cutoff_1000z/cutoff_manifest.json",
+        "round_trip_verified": true,
+        "sha256": "5614e4f51ed481c898b6380f43fa519e9e47ce9886a484d4a6abd0158f92d319"
+      },
+      {
+        "bytes": 836,
+        "etag": "4eda08a50c87de98111a4ef1d3cf77b6",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/epm_kpi_fixture.json",
+        "relative_path": "cutoffs/cutoff_1000z/epm_kpi_fixture.json",
+        "round_trip_verified": true,
+        "sha256": "6f73de743da2af1088a9cfe775e0bd829cf4f3b0436ed411c7f65d2612795179"
+      },
+      {
+        "bytes": 3813,
+        "etag": "2df3611f86b7417c0b3533e75b92cd09",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/kpi_facts/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1000z/kpi_facts/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "2d72126df570ee5e038b393f993c089babe7b9a961351ef11b6642723e467c7c"
+      },
+      {
+        "bytes": 5712,
+        "etag": "4bb85d23698b08355b041157d90a958c",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/kpi_facts/part-00000-8754d786-6c98-44a7-9903-9dbfac8360ea-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1000z/kpi_facts/part-00000-8754d786-6c98-44a7-9903-9dbfac8360ea-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "062c6bceecf29cf36ae4fc0748592f50e4dc3af7db4e7b4ed4a80eee09102947"
+      },
+      {
+        "bytes": 2741,
+        "etag": "c29d8e6d94f31a2246423d0bdca62f51",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/tank_movements/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1000z/tank_movements/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "106431263818fae706de48cbf6d376f7ade7f23637570f33e8c0327660f7f61e"
+      },
+      {
+        "bytes": 3551,
+        "etag": "fff8da2ac18ee0c9d65d5126cf0d161f",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1000z/tank_movements/part-00000-3734c109-a8f2-4912-b171-43794cee300f-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1000z/tank_movements/part-00000-3734c109-a8f2-4912-b171-43794cee300f-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "3ff82c6b71362f8d77abafa6c975ae676672354b15e4a6226d99d2da5fe35af8"
+      },
+      {
+        "bytes": 3053,
+        "etag": "6d694c3a6ed0fbddc34b2713fe9fa798",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/assay_publications/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1312z/assay_publications/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "ff29352cab964d691310c64fd4994d9017a680eab7f8c302c770cf2b930c9a5f"
+      },
+      {
+        "bytes": 4173,
+        "etag": "f4e90ccba3593fa0dddd6f70f57e62ef",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/assay_publications/part-00000-b8ea06dc-7fe1-42d5-ba16-7687ad9b8c19-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1312z/assay_publications/part-00000-b8ea06dc-7fe1-42d5-ba16-7687ad9b8c19-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "b75ba4bebb37c8c64f2a58a7c40916a402eae7c24041426ebb6fbcc287e57b56"
+      },
+      {
+        "bytes": 3582,
+        "etag": "10b2c79b9018f7545f783300300ec01f",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/cutoff_manifest.json",
+        "relative_path": "cutoffs/cutoff_1312z/cutoff_manifest.json",
+        "round_trip_verified": true,
+        "sha256": "63dfd856f2b9f7f0f7b6fc9ca145c8994cb9d91c239c4e3a6fa07cabafe57c0b"
+      },
+      {
+        "bytes": 836,
+        "etag": "73a345c87cfd20329dac81cc1b093090",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/epm_kpi_fixture.json",
+        "relative_path": "cutoffs/cutoff_1312z/epm_kpi_fixture.json",
+        "round_trip_verified": true,
+        "sha256": "03cd24d28b9af5a4412a5ac8618b1e16cfb8744c332be3a7583216f5a01a52ee"
+      },
+      {
+        "bytes": 3813,
+        "etag": "ab5a410d22fc2d9a4f8f9c2aca3118e7",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/kpi_facts/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1312z/kpi_facts/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "70776295e0ff95e96d0db77a8ac2242a1a6ea5320a72289072c95df2716fe00d"
+      },
+      {
+        "bytes": 5712,
+        "etag": "4bb85d23698b08355b041157d90a958c",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/kpi_facts/part-00000-4264f402-1188-4a5e-adf3-15b009506428-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1312z/kpi_facts/part-00000-4264f402-1188-4a5e-adf3-15b009506428-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "062c6bceecf29cf36ae4fc0748592f50e4dc3af7db4e7b4ed4a80eee09102947"
+      },
+      {
+        "bytes": 2741,
+        "etag": "ee9c2caeb7de9411008d01b3f869ea7d",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/tank_movements/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1312z/tank_movements/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "d5460ddb1cc22c14ece54c50391f5965e6557191d0bb78743de271aa634e9938"
+      },
+      {
+        "bytes": 3551,
+        "etag": "fff8da2ac18ee0c9d65d5126cf0d161f",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1312z/tank_movements/part-00000-319b6a01-9556-4631-8936-44daf592932f-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1312z/tank_movements/part-00000-319b6a01-9556-4631-8936-44daf592932f-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "3ff82c6b71362f8d77abafa6c975ae676672354b15e4a6226d99d2da5fe35af8"
+      },
+      {
+        "bytes": 3053,
+        "etag": "d8355d31cd7d65808b9a4b37c7ad61a1",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/assay_publications/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1315z/assay_publications/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "b89ca2026ef6d5bede3109c51c6b26a850bfe9f134226913004b2707ddee4b57"
+      },
+      {
+        "bytes": 4173,
+        "etag": "f4e90ccba3593fa0dddd6f70f57e62ef",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/assay_publications/part-00000-7c96cfbb-0787-45fc-a6aa-0e3eac27a982-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1315z/assay_publications/part-00000-7c96cfbb-0787-45fc-a6aa-0e3eac27a982-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "b75ba4bebb37c8c64f2a58a7c40916a402eae7c24041426ebb6fbcc287e57b56"
+      },
+      {
+        "bytes": 3596,
+        "etag": "de9e109ca1d7777bee8f85bf70c1f3db",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/cutoff_manifest.json",
+        "relative_path": "cutoffs/cutoff_1315z/cutoff_manifest.json",
+        "round_trip_verified": true,
+        "sha256": "31c7a4421f0e565af9ac2eae7600fe187a526c518a39421b8f1e8c45fdec0f23"
+      },
+      {
+        "bytes": 1493,
+        "etag": "ff45466ba0fac0d31b175254987c2126",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/epm_kpi_fixture.json",
+        "relative_path": "cutoffs/cutoff_1315z/epm_kpi_fixture.json",
+        "round_trip_verified": true,
+        "sha256": "648cf6ca91b946b390dea3862015d1e0a9f02a1c9e993833c23f2d5ecfa43657"
+      },
+      {
+        "bytes": 3835,
+        "etag": "18d6b3d334e7500fa8d94ba3a10042e7",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/kpi_facts/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1315z/kpi_facts/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "ff3e6c0897b9e40ca2e69676885de16a15e98f2323ed6461968058db516c6938"
+      },
+      {
+        "bytes": 5823,
+        "etag": "4b976371bb47a54da0372fd7315badc4",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/kpi_facts/part-00000-43aac805-a712-40ff-9d3d-ddc3d4c0c2f4-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1315z/kpi_facts/part-00000-43aac805-a712-40ff-9d3d-ddc3d4c0c2f4-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "b9a457ba8883811133de502db6813ccad92b12ea9fd7d7a3adc91c2db0f7be4c"
+      },
+      {
+        "bytes": 2741,
+        "etag": "9926dfb26b4513d5979b8bae3ff071f3",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/tank_movements/_delta_log/00000000000000000000.json",
+        "relative_path": "cutoffs/cutoff_1315z/tank_movements/_delta_log/00000000000000000000.json",
+        "round_trip_verified": true,
+        "sha256": "8985c23030d05ee58efd1690dbc66b7f5c3815c91565567060ec0bd2164b1464"
+      },
+      {
+        "bytes": 3551,
+        "etag": "fff8da2ac18ee0c9d65d5126cf0d161f",
+        "object_key": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/cutoffs/cutoff_1315z/tank_movements/part-00000-e02f7afc-a3d5-469d-aca3-ba28586589c0-c000.snappy.parquet",
+        "relative_path": "cutoffs/cutoff_1315z/tank_movements/part-00000-e02f7afc-a3d5-469d-aca3-ba28586589c0-c000.snappy.parquet",
+        "round_trip_verified": true,
+        "sha256": "3ff82c6b71362f8d77abafa6c975ae676672354b15e4a6226d99d2da5fe35af8"
+      }
+    ],
+    "parquet_objects_uploaded": 9,
+    "prefix": "exports/world_bundle/observable/PPC-BUNDLE-V2-SLICE1-PHASE2-20261129/",
+    "total_objects_uploaded": 30
+  },
+  "provenance_class": "DERIVED",
+  "salted_hidden_eval_commitment": {
+    "base_label": "ppc-phase2-v2-delta-bundle",
+    "commitment_sha256": "2a60a36033ab0c36ceaf2294fa1acfd0a44db4afd1f535ec06b49e6e1d8f5cd2",
+    "reproducible_from_repo_only": false,
+    "run_id": "PPC-BUNDLE-V2-SLICE1-PHASE2-20261129",
+    "salt_source": "OS_CSPRNG",
+    "scheme": "HMAC-SHA256-256BIT-SALTED-V2"
+  },
+  "schema_version": "2.0.0"
+}
