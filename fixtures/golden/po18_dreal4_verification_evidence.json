@@ -1,0 +1,60 @@
+{
+  "all_checks_passed": true,
+  "checks": {
+    "arrhenius_positivity_and_monotonicity": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "c0fd93fa7e0ee1f69eb8b1eb0e2cd7ddcee547795aebe5772d1cc64cc390830f"
+    },
+    "mutant_sign_flipped_activation_energy": {
+      "actual_verdict": "delta-sat",
+      "exit_code": 0,
+      "expected_verdict": "delta-sat",
+      "passed": true,
+      "raw_output": "delta-sat with delta = 0.001",
+      "smt2_sha256": "6ba451079bb892fafb1c23deb6852ec9e4ce5db75153e13833f5b2f2fe0c794a"
+    },
+    "production_reaction_extent_and_lump_simplex": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "39f90f018c4cf973b245210f416c2c210f45eff009b89bdc3ab53195a6046073"
+    },
+    "rachford_rice_flash_uniqueness": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "b13bc57553937d021d974bb03bd6d298681f34946c550316e26716ebd66c1811"
+    },
+    "simplex_face_invariance_4lump_ode": {
+      "actual_verdict": "unsat",
+      "exit_code": 0,
+      "expected_verdict": "unsat",
+      "passed": true,
+      "raw_output": "unsat",
+      "smt2_sha256": "ad848e7dbb28f7d7a8cc78dad848896f7fa49a2cb3882606c5973a2986d71223"
+    }
+  },
+  "evidence_digest_sha256": "978aebdde4edbf3f4c39ab203a2e4a5a01b590937253c90fb135c53908678105",
+  "governing_adrs": [
+    "ADR-0070",
+    "ADR-0071",
+    "ADR-0074"
+  ],
+  "main_fractionator_flash_scope_note": "Reduced-order FCC DAE omits a trayed main-fractionator flash; rachford_rice_flash_uniqueness verifies the standalone two-phase Rachford-Rice root uniqueness.",
+  "po18_register_status": "accepted with conditions",
+  "po_id": "PO-18",
+  "precision_delta": 0.001,
+  "provenance_class": "DERIVED",
+  "schema_version": "2.0.0",
+  "solver_image": "dreal/dreal4:latest",
+  "solver_image_digest": "dreal/dreal4@sha256:6ec1d55b0eb5262dc9efb9f20e910ef997cee308ecad9d32a9a98ee0098b57d4",
+  "solver_version": "dReal v4.21.06.1 (Release Build)"
+}
