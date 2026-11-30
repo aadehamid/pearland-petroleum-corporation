@@ -355,8 +355,14 @@ class TestWM3PlantwideAging(unittest.TestCase):
         self.assertIn("tabulated Peng-Robinson lookup", committed["po20_exit_report"]["rationale"])
         self.assertTrue(committed["wm3_model_mechanistic_gates_passed"])
         self.assertFalse(committed["formal_e7_blind_panel_executed"])
-        self.assertFalse(committed["wm3_promoted"])
-        self.assertEqual(committed["wm3_gate_status"], "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL")
+        self.assertTrue(committed["wm3_promoted"])
+        self.assertEqual(
+            committed["wm3_gate_status"],
+            "PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)",
+        )
+        self.assertEqual(committed["wm3_provisional_promotion_adr"], "ADR-0078")
+        self.assertEqual(committed["wm3_owner_blind_turing_record"]["correct"], 3)
+        self.assertEqual(committed["wm3_owner_blind_turing_record"]["total"], 10)
         self.assertEqual(len(committed["promotion_blockers"]), 1)
         self.assertFalse(committed["po20_exit_report"]["surrogate_shipped"])
         self.assertEqual(committed["po20_exit_report"]["po20_register_status"], "planned")

@@ -15,8 +15,9 @@ Hard fail-closed governance rules:
    - `qualification_cap == "QUALIFIED"`
    - non-empty string `approved_upstream_release`
    - empty `pending_upstream_dependencies`
-3. Preserves `WM-3` at `MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL` (`wm3_promoted: false`) until the
-   formal human E7 blind panel runs on a private non-public historian archive and is approved by ADR.
+3. Verifies `WM-3` mechanistic checks and provisional promotion status under `ADR-0078`
+   (`PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)`, `wm3_promoted: true`), while noting
+   that full non-provisional multi-reviewer private-historian `E7` remains an open future condition.
 """
 from __future__ import annotations
 
@@ -236,8 +237,8 @@ def _evaluate_world_and_engineering(golden_dir: Path) -> dict[str, Any]:
             wm3
             and wm3_meta["digest_verified"]
             and wm3.get("wm3_model_mechanistic_gates_passed")
-            and wm3.get("wm3_gate_status") == "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL"
-            and wm3.get("wm3_promoted") is False
+            and wm3.get("wm3_gate_status") == "PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)"
+            and wm3.get("wm3_promoted") is True
         ),
         "scenario_c_oracle_pymc_po09": bool(
             scn_c

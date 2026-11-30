@@ -364,17 +364,22 @@ def build_po01_po12b_audit(
                 }
             )
 
+        is_planned = reg_status.lower().startswith("**planned**")
+        is_accepted = reg_status.lower().startswith("**accepted**")
         obligations.append(
             {
                 "po_id": po_id,
                 "title": entry["title"],
                 "ppc_review_004_current_status": reg_status,
-                "currently_planned_in_register": reg_status.lower().startswith("**planned**"),
+                "currently_planned_in_register": is_planned,
+                "owner_signed_off_in_register": is_accepted,
                 "assurance_layers": list(entry["assurance_layers"]),
                 "ci_enforced_in": list(entry["ci_enforced_in"]),
                 "verified_artifacts": verified_artifacts,
                 "self_promoted": False,
-                "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+                "recommended_owner_action": (
+                    "OWNER_SIGNED_OFF_ADR_0078" if is_accepted else "AWAITING_OWNER_SIGNOFF_IN_LAVISH"
+                ),
             }
         )
 
@@ -383,16 +388,18 @@ def build_po01_po12b_audit(
             f"PO-01..PO-12b audit verification failed: missing_artifacts={missing_artifacts}, missing_symbols={missing_symbols}"
         )
 
+    all_signed_off = all(o["owner_signed_off_in_register"] for o in obligations)
     audit: dict[str, Any] = {
-        "schema_version": "1.0.0",
-        "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261129",
+        "schema_version": "1.1.0",
+        "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261130",
         "provenance_class": "DERIVED",
         "source_register_path": str(review_path.relative_to(repo_root)),
         "source_register_sha256": review_sha256,
         "obligation_count": len(obligations),
         "all_artifacts_and_symbols_verified": True,
         "self_promoted_count": 0,
-        "owner_signoff_required": True,
+        "owner_signoff_required": not all_signed_off,
+        "owner_signoff_adr": "ADR-0078" if all_signed_off else None,
         "obligations": obligations,
     }
     audit["audit_digest_sha256"] = canonical_json_sha256(audit)

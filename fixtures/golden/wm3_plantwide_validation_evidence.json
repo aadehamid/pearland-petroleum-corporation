@@ -26,7 +26,7 @@
     "r2_bucket": "pearland-petroleum-corp",
     "upload_status": "UPLOADED_TO_R2"
   },
-  "evidence_digest_sha256": "c0793ba1e9d1deb49bdee0acfb6106520b89bae09d14cc4f5a8374c3b69775f0",
+  "evidence_digest_sha256": "c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47",
   "evidence_id": "WM3-PLANTWIDE-VALIDATION-20261129",
   "fcc_ecat_metals_deactivation": {
     "equinor_sgc_day90_makeup_2p4_tpd": {
@@ -195,7 +195,7 @@
     "valid": true
   },
   "promotion_blockers": [
-    "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09)."
+    "Full non-provisional E7 closure remains conditioned on a >= 3-reviewer human blind panel over a private non-public normal-operation plant historian archive (ADR-0078 amending ADR-0076 D-09)."
   ],
   "provenance_class": "DERIVED",
   "schema_version": "1.1.0",
@@ -237,13 +237,31 @@
     "vf_monotone_in_T": true
   },
   "validator_path": "evaluations/wm3_validation.py",
-  "validator_sha256": "22e278aecbc10f237bd62bfb5bcc01a011e833501578f9caf4a974356a70a4a8",
+  "validator_sha256": "28458e7070ab32e62a830e2083900ed104a16fc5fb33b50d337534939db95e73",
   "wm2_prerequisite": {
     "all_wm2_gates_strict_passed": true,
     "wm2_evidence_digest_sha256": "86c3c303be4fa1d799904f82046b3922c568f8e6cd24f1c7b887f323b6c9bbcb",
     "wm2_gate_status": "PROMOTED (ADR-0075)"
   },
-  "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
+  "wm3_gate_status": "PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)",
   "wm3_model_mechanistic_gates_passed": true,
-  "wm3_promoted": false
+  "wm3_owner_blind_turing_record": {
+    "accuracy": 0.3,
+    "answer_key_r2_sha256": "c700f7011250961f792ba4fd62a788c325eabec9cb4b905b89dbaebf9cfe78c6",
+    "correct": 3,
+    "e7_max_detection_threshold": 0.6,
+    "formal_multi_reviewer_private_e7_still_pending": true,
+    "high_confidence_4_of_5_correct": 2,
+    "high_confidence_4_of_5_total": 6,
+    "observable_pack_sha256": "cae5deaaa7276ed0c0cc515e4531eee65886c0d72ba58c118982dc686c1f3f5e",
+    "panel_id": "PPC-WM3-TURING-20261129",
+    "real_recall": 0.2,
+    "reviewer": "Hamid Adesokan (Owner)",
+    "submission_utc": "2026-11-30T12:31:02Z",
+    "submission_window": "pre-unsealing 6:31 AM CST",
+    "synthetic_recall": 0.4,
+    "total": 10
+  },
+  "wm3_promoted": true,
+  "wm3_provisional_promotion_adr": "ADR-0078"
 }
