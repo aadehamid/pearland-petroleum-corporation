@@ -12,7 +12,6 @@ import unittest
 import yaml
 
 from evaluations.wp7c_observability_bi_verify import (
-    BASE_COMPOSE_PATH,
     WP7C_COMPOSE_PATH,
     WP7C_OTEL_CONFIG_PATH,
     verify_otlp_langfuse_redaction,
@@ -23,6 +22,18 @@ from evaluations.wp7c_observability_bi_verify import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INFRA_DIR = REPO_ROOT / "infra"
 
+EXPECTED_OBS_SERVICES = {
+    "clickhouse",
+    "grafana",
+    "langfuse-init",
+    "langfuse-minio",
+    "langfuse-minio-init",
+    "langfuse-redis",
+    "langfuse-web",
+    "langfuse-worker",
+    "otel-collector-wp7c",
+}
+
 
 class TestWP7CComposeProfiles(unittest.TestCase):
     def test_slice1_budget_and_optin_profile_separation(self) -> None:
@@ -31,17 +42,13 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         self.assertLessEqual(summary["default_slice1_mem_mb"], 8192)
         self.assertEqual(summary["default_slice1_mem_mb"], 7936)
         self.assertEqual(summary["leaked_to_default_profiles"], [])
-        self.assertEqual(
-            summary["observability_services"],
-            ["clickhouse", "grafana", "langfuse-redis", "langfuse-web", "langfuse-worker", "otel-collector-wp7c"],
-        )
+        self.assertEqual(set(summary["observability_services"]), EXPECTED_OBS_SERVICES)
         self.assertEqual(summary["bi_services"], ["superset"])
 
-    def test_wp7c_compose_portability_and_loopback_ports(self) -> None:
+    def test_wp7c_compose_portability_langfuse_settings_and_loopback_ports(self) -> None:
         wp7c = yaml.safe_load(WP7C_COMPOSE_PATH.read_text(encoding="utf-8"))
         services = wp7c["services"]
         for svc_name, svc in services.items():
-            # Cross-platform portability (ADR-0067): no platform locks or absolute host bind paths
             self.assertNotIn("platform", svc, f"Hardcoded platform on {svc_name}")
             for vol in svc.get("volumes", []):
                 if isinstance(vol, str) and ":" in vol:
@@ -50,18 +57,34 @@ class TestWP7CComposeProfiles(unittest.TestCase):
                         src.startswith("/") or src.startswith("~") or (len(src) >= 2 and src[1] == ":"),
                         f"Absolute host bind path {src!r} on {svc_name}",
                     )
-            # Loopback-only ports with PPC_*_PORT override
             for mapping in svc.get("ports", []):
                 m = re.fullmatch(r"127\.0\.0\.1:\$\{(PPC_[A-Z0-9_]+_PORT):-(\d+)\}:(\d+)", str(mapping))
                 self.assertIsNotNone(m, f"Expected loopback overrideable port mapping on {svc_name}, got {mapping!r}")
-            # Explicit MB mem_limit
             self.assertRegex(str(svc["mem_limit"]).lower(), r"^\d+m$")
 
-        # Verify Grafana provisioning & dashboard files exist and parse cleanly
+        # Verify Langfuse v3 single-node ClickHouse, isolated Postgres DB, and S3/MinIO blob storage settings
+        for lf_svc in ("langfuse-web", "langfuse-worker"):
+            env = services[lf_svc]["environment"]
+            self.assertEqual(env["CLICKHOUSE_CLUSTER_ENABLED"], "false")
+            self.assertIn("PPC_LANGFUSE_PG_DB:-langfuse", env["DATABASE_URL"])
+            self.assertIn("LANGFUSE_S3_EVENT_UPLOAD_BUCKET", env)
+            self.assertEqual(env["LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE"], "true")
+
+        # Verify Grafana datasource uses dedicated read-only role (NOT ppc_dev owner) and panels carry SQL targets
         ds = yaml.safe_load((INFRA_DIR / "grafana/provisioning/datasources/ppc-timescale.yaml").read_text(encoding="utf-8"))
         self.assertEqual(ds["datasources"][0]["uid"], "ppc-timescaledb-ro")
+        self.assertEqual(ds["datasources"][0]["user"], "${PPC_GRAFANA_PG_USER}")
         dash = json.loads((INFRA_DIR / "grafana/dashboards/ppc-refinery-a-ops.json").read_text(encoding="utf-8"))
         self.assertEqual(dash["uid"], "ppc-refinery-a-ops")
+        for panel in dash["panels"]:
+            self.assertTrue(panel.get("targets"), f"Grafana panel {panel['id']} missing SQL query targets")
+
+        # Verify Superset Dockerfile installs DuckDB driver and initializes metadata DB
+        sf = (INFRA_DIR / "superset/Dockerfile.superset").read_text(encoding="utf-8")
+        self.assertIn("duckdb-engine", sf)
+        boot = (INFRA_DIR / "superset/bootstrap-superset.sh").read_text(encoding="utf-8")
+        self.assertIn("superset db upgrade", boot)
+        self.assertIn("superset init", boot)
 
     def test_docker_compose_renders_overlay_profiles_without_polluting_default_all(self) -> None:
         if not shutil.which("docker"):
@@ -70,7 +93,6 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         if probe.returncode != 0:
             self.skipTest("docker compose plugin not available")
 
-        # 1. Combined files with --profile all MUST still render ONLY the 7 Slice 1 services <= 8,192 MiB
         all_proc = subprocess.run(
             [
                 "docker", "compose",
@@ -93,7 +115,6 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         total_bytes = sum(int(s["mem_limit"]) for s in all_cfg["services"].values())
         self.assertLessEqual(total_bytes, 8192 * 1024 * 1024)
 
-        # 2. --profile observability renders Grafana + ClickHouse + Langfuse v3 + OTel WP-7C
         obs_proc = subprocess.run(
             [
                 "docker", "compose",
@@ -109,15 +130,11 @@ class TestWP7CComposeProfiles(unittest.TestCase):
             check=True,
         )
         obs_cfg = yaml.safe_load(obs_proc.stdout)
-        self.assertEqual(
-            set(obs_cfg["services"].keys()),
-            {"clickhouse", "grafana", "langfuse-redis", "langfuse-web", "langfuse-worker", "otel-collector-wp7c"},
-        )
+        self.assertEqual(set(obs_cfg["services"].keys()), EXPECTED_OBS_SERVICES)
         for svc_name, svc_cfg in obs_cfg["services"].items():
             for port_entry in svc_cfg.get("ports", []):
                 self.assertEqual(port_entry["host_ip"], "127.0.0.1", f"Non-loopback port on {svc_name}")
 
-        # 3. --profile bi renders Apache Superset with loopback-only port
         bi_proc = subprocess.run(
             [
                 "docker", "compose",
@@ -136,20 +153,25 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         self.assertEqual(set(bi_cfg["services"].keys()), {"superset"})
         self.assertEqual(bi_cfg["services"]["superset"]["ports"][0]["host_ip"], "127.0.0.1")
 
-    def test_otlp_langfuse_trace_redaction_and_positive_control(self) -> None:
+    def test_collector_only_otlp_langfuse_redaction_preserves_usage_tokens(self) -> None:
         res = verify_otlp_langfuse_redaction(WP7C_OTEL_CONFIG_PATH)
         self.assertTrue(res["passed"])
-        self.assertTrue(res["pipeline_order_ok"])
+        self.assertEqual(res["pipelines_ok"], {"traces": True, "metrics": True, "logs": True})
+        self.assertTrue(res["langfuse_basic_auth_configured"])
         self.assertEqual(res["missing_required_redact_keys"], [])
+        self.assertTrue(res["token_usage_preserved"])
+        self.assertTrue(res["collector_only_nested_value_redacted"])
         self.assertEqual(res["clean_otlp_leak_count"], 0)
         self.assertTrue(res["positive_control_unredacted_caught"])
 
-    def test_superset_governed_duckdb_uc4_scorecards_execute_cleanly(self) -> None:
+    def test_superset_governed_duckdb_uc4_scorecards_and_sql_regressions(self) -> None:
         res = verify_superset_duckdb_uc4_scorecards()
         self.assertTrue(res["passed"])
         self.assertEqual(res["top_uc4_mode"], "max_distillate")
         self.assertGreater(res["top_mode_uplift_vs_balanced_usd_per_day"], 0.0)
         self.assertEqual(res["epm_cutoff_rows"], 3)
+        self.assertTrue(res["multi_kpi_filter_regression_ok"])
+        self.assertTrue(res["missing_balanced_returns_null_ok"])
 
 
 if __name__ == "__main__":

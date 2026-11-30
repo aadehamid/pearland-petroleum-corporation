@@ -1,6 +1,8 @@
-# WP-7C OpenTelemetry Collector Configuration with Mandatory Redaction for Langfuse v3 (ADR-0077 D-13)
-# Strips restricted payloads, credentials, API keys, Bearer tokens, and salted scoring-key fields
-# BEFORE exporting OTLP JSON spool files or forwarding traces to ClickHouse-backed Langfuse v3.
+# WP-7C OpenTelemetry Collector Configuration with Key + Value Redaction for Langfuse v3 (ADR-0077 D-13)
+# 1. `attributes/redact` deletes sensitive attribute keys while preserving `gen_ai.usage.*` / `llm.token_count.*`.
+# 2. `transform/redact` scrubs Bearer tokens, OpenRouter keys, salted scoring tokens, passwords, and
+#    restricted payload values from ALL remaining attribute values across traces, metrics, and logs
+#    BEFORE exporting OTLP JSON spool files or forwarding traces via Basic auth to Langfuse v3.
 
 receivers:
   otlp:
@@ -43,8 +45,23 @@ processors:
         action: delete
       - key: secret_scoring_key_token
         action: delete
-      - pattern: "(?i).*(secret|token|password|authorization|api_key|apikey|bearer|credential|restricted|private_key).*"
+      # Delete custom auth/secret/restricted keys without touching gen_ai.usage.* or llm.token_count.*
+      - pattern: "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token).*"
         action: delete
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+    metric_statements:
+      - context: datapoint
+        statements:
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+    log_statements:
+      - context: log
+        statements:
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
   batch:
     send_batch_size: 256
     timeout: 5s
@@ -58,6 +75,8 @@ exporters:
       max_backups: 24
   otlphttp/langfuse:
     endpoint: http://langfuse-web:3000/api/public/otel
+    headers:
+      Authorization: "Basic ${env:PPC_LANGFUSE_OTEL_AUTH_B64}"
     tls:
       insecure: true
 
@@ -70,13 +89,13 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, attributes/redact, batch]
+      processors: [memory_limiter, attributes/redact, transform/redact, batch]
       exporters: [file, otlphttp/langfuse]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, attributes/redact, batch]
+      processors: [memory_limiter, attributes/redact, transform/redact, batch]
       exporters: [file]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, attributes/redact, batch]
+      processors: [memory_limiter, attributes/redact, transform/redact, batch]
       exporters: [file]

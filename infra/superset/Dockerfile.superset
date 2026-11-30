@@ -1,0 +1,9 @@
+FROM apache/superset:4.1.2
+
+USER root
+RUN pip install --no-cache-dir duckdb==1.2.1 duckdb-engine==0.15.0
+COPY infra/superset/bootstrap-superset.sh /usr/local/bin/bootstrap-superset.sh
+RUN chmod +x /usr/local/bin/bootstrap-superset.sh
+USER superset
+
+ENTRYPOINT ["/usr/local/bin/bootstrap-superset.sh"]
