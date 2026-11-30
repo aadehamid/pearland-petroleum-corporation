@@ -27,6 +27,8 @@ EXPECTED_OBS_SERVICES = {
     "grafana",
     "langfuse-init",
     "langfuse-minio",
+    "langfuse-minio-init",
+    "langfuse-minio-ready",
     "langfuse-redis",
     "langfuse-web",
     "langfuse-worker",
@@ -73,12 +75,40 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         ds = yaml.safe_load((INFRA_DIR / "grafana/provisioning/datasources/ppc-timescale.yaml").read_text(encoding="utf-8"))
         self.assertEqual(ds["datasources"][0]["uid"], "ppc-timescaledb-ro")
         self.assertEqual(ds["datasources"][0]["user"], "${PPC_GRAFANA_PG_USER}")
+        ot_tags = yaml.safe_load((REPO_ROOT / "fixtures/golden/refinery_a_ot_tags.yaml").read_text(encoding="utf-8"))
+        valid_tag_ids = {str(t["tag_id"]) for t in ot_tags["tags"]}
         dash = json.loads((INFRA_DIR / "grafana/dashboards/ppc-refinery-a-ops.json").read_text(encoding="utf-8"))
         self.assertEqual(dash["uid"], "ppc-refinery-a-ops")
+        queried_tags: set[str] = set()
         for panel in dash["panels"]:
             self.assertTrue(panel.get("targets"), f"Grafana panel {panel['id']} missing SQL query targets")
+            for target in panel["targets"]:
+                queried_tags.update(re.findall(r"'(REFA\.[A-Z0-9_.]+\.PV)'", str(target.get("rawSql", ""))))
+        self.assertEqual(
+            queried_tags,
+            {"REFA.HCU.K201.SI_4110.PV", "REFA.TK301.LI_301.PV"},
+            f"Expected Grafana dashboard to query canonical HCU and TK-301 tags, got {sorted(queried_tags)}",
+        )
+        self.assertTrue(
+            queried_tags.issubset(valid_tag_ids),
+            f"Grafana queries unknown OT tags: {sorted(queried_tags - valid_tag_ids)}",
+        )
 
-        # Verify Superset Dockerfile installs DuckDB driver, pre-materializes governed DB, and registers URI
+        # Verify MinIO runs Chainguard native entrypoint with uid 65532 init + HTTP live probe (no sh/mc on distroless)
+        self.assertNotIn("entrypoint", services["langfuse-minio"])
+        self.assertNotIn("healthcheck", services["langfuse-minio"])
+        self.assertEqual(
+            services["langfuse-minio"]["depends_on"]["langfuse-minio-init"]["condition"],
+            "service_completed_successfully",
+        )
+        for lf_svc in ("langfuse-web", "langfuse-worker"):
+            self.assertEqual(
+                services[lf_svc]["depends_on"]["langfuse-minio-ready"]["condition"],
+                "service_completed_successfully",
+            )
+
+        # Verify Superset Dockerfile installs DuckDB driver, pre-materializes governed DB, registers URI,
+        # and runs single-worker threaded gunicorn against explicit persistent SQLite metadata store
         sf = (INFRA_DIR / "superset/Dockerfile.superset").read_text(encoding="utf-8")
         self.assertIn("duckdb-engine", sf)
         self.assertIn("lakehouse.build_governed_uc4_duckdb", sf)
@@ -87,6 +117,11 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         self.assertIn("superset init", boot)
         self.assertIn("superset set_database_uri", boot)
         self.assertIn("?access_mode=read_only", boot)
+        self.assertIn("--workers 1", boot)
+        self.assertNotIn("--workers 2", boot)
+        scfg = (INFRA_DIR / "superset/superset_config.py").read_text(encoding="utf-8")
+        self.assertIn("SQLALCHEMY_DATABASE_URI", scfg)
+        self.assertIn("check_same_thread=false", scfg)
 
         # Verify OTel collector YAML flattens & allowlists EVERY signal block
         otel_cfg = yaml.safe_load(WP7C_OTEL_CONFIG_PATH.read_text(encoding="utf-8"))
@@ -165,8 +200,13 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         self.assertIn("$PPC_LANGFUSE_PG_DB", init_cmd)
         self.assertIn("$PPC_GRAFANA_PG_USER", init_cmd)
         self.assertIn("GRANT SELECT ON ALL TABLES IN SCHEMA historian", init_cmd)
-        minio_cmd = "\n".join(obs_cfg["services"]["langfuse-minio"]["command"])
-        self.assertIn("$PPC_LANGFUSE_S3_BUCKET", minio_cmd)
+        self.assertIn("REFA.TK301.LI_301.PV", init_cmd)
+        self.assertIn("REFA.HCU.K201.SI_4110.PV", init_cmd)
+        minio_init_cmd = "\n".join(obs_cfg["services"]["langfuse-minio-init"]["command"])
+        self.assertIn("$PPC_LANGFUSE_S3_BUCKET", minio_init_cmd)
+        self.assertIn("65532:65532", minio_init_cmd)
+        minio_ready_cmd = "\n".join(obs_cfg["services"]["langfuse-minio-ready"]["command"])
+        self.assertIn("/minio/health/live", minio_ready_cmd)
         for svc_name, svc_cfg in obs_cfg["services"].items():
             for port_entry in svc_cfg.get("ports", []):
                 self.assertEqual(port_entry["host_ip"], "127.0.0.1", f"Non-loopback port on {svc_name}")

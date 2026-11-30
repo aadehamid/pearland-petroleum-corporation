@@ -31,7 +31,7 @@
         {
           "refId": "A",
           "format": "time_series",
-          "rawSql": "SELECT recorded_at_utc AS time, tag_id AS metric, numeric_value AS value FROM historian.observable_tag_samples WHERE tag_id IN ('REFA.HCU.K201.SI_4110.PV', 'REFA.TK301.LI_3010.PV') ORDER BY recorded_at_utc;"
+          "rawSql": "SELECT recorded_at_utc AS time, tag_id AS metric, numeric_value AS value FROM historian.observable_tag_samples WHERE tag_id IN ('REFA.HCU.K201.SI_4110.PV', 'REFA.TK301.LI_301.PV') ORDER BY recorded_at_utc;"
         }
       ]
     }

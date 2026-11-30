@@ -38,12 +38,14 @@ services:
         psql -tc "SELECT 1 FROM pg_roles WHERE rolname = '$$PPC_GRAFANA_PG_USER'" | grep -q 1 || \
           psql -c "CREATE ROLE \"$$PPC_GRAFANA_PG_USER\" LOGIN PASSWORD '$$PPC_GRAFANA_PG_PASSWORD'"
         psql -c "CREATE SCHEMA IF NOT EXISTS historian;"
-        psql -c "CREATE TABLE IF NOT EXISTS historian.observable_tag_samples (recorded_at_utc TIMESTAMPTZ NOT NULL, tag_id TEXT NOT NULL, numeric_value DOUBLE PRECISION NOT NULL, provenance_class TEXT NOT NULL DEFAULT 'SYNTHETIC');"
+        psql -c "CREATE TABLE IF NOT EXISTS historian.observable_tag_samples (recorded_at_utc TIMESTAMPTZ NOT NULL, tag_id TEXT NOT NULL, numeric_value DOUBLE PRECISION NOT NULL, provenance_class TEXT NOT NULL DEFAULT 'SYNTHETIC', PRIMARY KEY (recorded_at_utc, tag_id));"
+        psql -c "INSERT INTO historian.observable_tag_samples (recorded_at_utc, tag_id, numeric_value, provenance_class) VALUES ('2017-08-24T12:00:00Z', 'REFA.HCU.K201.SI_4110.PV', 98.5, 'SYNTHETIC'), ('2017-08-26T00:00:00Z', 'REFA.HCU.K201.SI_4110.PV', 92.0, 'SYNTHETIC'), ('2017-08-27T18:00:00Z', 'REFA.HCU.K201.SI_4110.PV', 81.0, 'SYNTHETIC'), ('2017-08-24T12:00:00Z', 'REFA.TK301.LI_301.PV', 142000.0, 'SYNTHETIC'), ('2017-08-26T00:00:00Z', 'REFA.TK301.LI_301.PV', 158500.0, 'SYNTHETIC'), ('2017-08-27T18:00:00Z', 'REFA.TK301.LI_301.PV', 184000.0, 'SYNTHETIC') ON CONFLICT (recorded_at_utc, tag_id) DO NOTHING;"
         psql -c "REVOKE ALL ON DATABASE \"$$PGDATABASE\" FROM \"$$PPC_GRAFANA_PG_USER\";"
         psql -c "REVOKE ALL ON SCHEMA workflow_state FROM \"$$PPC_GRAFANA_PG_USER\";"
         psql -c "GRANT CONNECT ON DATABASE \"$$PGDATABASE\" TO \"$$PPC_GRAFANA_PG_USER\";"
         psql -c "GRANT USAGE ON SCHEMA historian TO \"$$PPC_GRAFANA_PG_USER\";"
         psql -c "GRANT SELECT ON ALL TABLES IN SCHEMA historian TO \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "ALTER DEFAULT PRIVILEGES IN SCHEMA historian GRANT SELECT ON TABLES TO \"$$PPC_GRAFANA_PG_USER\";"
     mem_limit: 64m
 
   grafana:
@@ -107,28 +109,61 @@ services:
       timeout: 5s
       retries: 8
 
+  langfuse-minio-init:
+    image: alpine:3.21
+    profiles: ["observability"]
+    restart: "no"
+    environment:
+      PPC_LANGFUSE_S3_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p "/data/$$PPC_LANGFUSE_S3_BUCKET"
+        chown -R 65532:65532 /data
+    volumes:
+      - ppc_langfuse_minio_data:/data
+    mem_limit: 32m
+
   langfuse-minio:
     image: cgr.dev/chainguard/minio:latest
     profiles: ["observability"]
     restart: unless-stopped
-    entrypoint: ["sh", "-c"]
-    command:
-      - |
-        mkdir -p "/data/$$PPC_LANGFUSE_S3_BUCKET" && exec minio server --address ":9000" --console-address ":9001" /data
+    depends_on:
+      langfuse-minio-init:
+        condition: service_completed_successfully
+    command: ["server", "--address", ":9000", "--console-address", ":9001", "/data"]
     environment:
       MINIO_ROOT_USER: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
       MINIO_ROOT_PASSWORD: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
-      PPC_LANGFUSE_S3_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
     ports:
       - "127.0.0.1:${PPC_LANGFUSE_MINIO_PORT:-9000}:9000"
     volumes:
       - ppc_langfuse_minio_data:/data
     mem_limit: 256m
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+
+  langfuse-minio-ready:
+    image: alpine:3.21
+    profiles: ["observability"]
+    restart: "no"
+    depends_on:
+      langfuse-minio:
+        condition: service_started
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        for i in $$(seq 1 30); do
+          if wget -qO- http://langfuse-minio:9000/minio/health/live >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "langfuse-minio did not become live within 30s" >&2
+        exit 1
+    mem_limit: 32m
 
   langfuse-web:
     image: langfuse/langfuse:3.227.1
@@ -141,8 +176,8 @@ services:
         condition: service_healthy
       langfuse-redis:
         condition: service_healthy
-      langfuse-minio:
-        condition: service_healthy
+      langfuse-minio-ready:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql://${PPC_POSTGRES_USER:-ppc_dev}:${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}@postgres:5432/${PPC_LANGFUSE_PG_DB:-langfuse}
       CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
@@ -189,8 +224,8 @@ services:
         condition: service_healthy
       langfuse-redis:
         condition: service_healthy
-      langfuse-minio:
-        condition: service_healthy
+      langfuse-minio-ready:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql://${PPC_POSTGRES_USER:-ppc_dev}:${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}@postgres:5432/${PPC_LANGFUSE_PG_DB:-langfuse}
       CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000

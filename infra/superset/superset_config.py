@@ -2,6 +2,11 @@
 import os
 
 SECRET_KEY = os.environ.get("SUPERSET_SECRET_KEY", "ppc_superset_change_me_local_only")
+SQLALCHEMY_DATABASE_URI = os.environ.get(
+    "PPC_SUPERSET_METADATA_URI",
+    "sqlite:////app/superset_home/superset.db?check_same_thread=false",
+)
+SQLALCHEMY_ENGINE_OPTIONS = {"connect_args": {"timeout": 30}}
 ROW_LIMIT = 5000
 ENABLE_PROXY_FIX = True
 PUBLIC_ROLE_LIKE = None
