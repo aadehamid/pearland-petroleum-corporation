@@ -53,3 +53,7 @@ This stand-in ruling **does not close the `R5` gate** (`r5_gate_closed: false`),
 - `fixtures/golden/r5_phase2_live_stack_run_evidence.json` and [PPC-REVIEW-007](../enterprise-architecture/independent-review/PPC-REVIEW-007_Phase2_LiveStack_R5_WP8A_WP8B_Qualification_Report.md) record `APPROVED_PROVISIONAL_WITH_CONDITIONS` with `r5_gate_closed: false` and explicit envelope `LIVE_LOCAL_DOCKER_COMPOSE_END_TO_END_AND_CLOUDFLARE_R2_PERSISTENT`.
 - `WorldExportBundle` `PPC-BUNDLE-V1-SLICE1-PHASE2-20261129` is certified at `QUALIFIED_PROVISIONAL` within Conditions 10–12.
 - All four untouched Phase 1 `PPC-REVIEW-006` evidence files stay intact; PR #55's `WP-4B` update lineage is documented in `PPC-REVIEW-007`.
+
+## Amendment note (2026-11-29)
+
+- Amended by [ADR-0077](0077-owner-wp7-kickoff-rulings-d12-through-d17.md) (`D-12` through `D-17`): selectively releases Condition 13 (`WP-7` hold) for `WP-7B` (`PR-7.1` through `PR-7.3`) and pre-authorizes `PR-7.4` (`WP-7C` opt-in local Compose profiles per `D-13` Option A) once `PR-7.3` merges green, while keeping Condition 10 (`QUALIFIED_PROVISIONAL` ceiling until upstream releases land) in force and `WP-7A` held.
