@@ -1,0 +1,10 @@
+schema_version: "1.0.0"
+standard: UNECE-Rec-20
+units:
+  - code: KPA
+    display_symbol: kPa
+    dimension: pressure
+    canonical_unit: KPA
+    conversion_to_canonical: 1.0
+    notes: >-
+      Kilopascal (gauge pressure in TEP Downs & Vogel 1993 reactor pressure xmeas_7).

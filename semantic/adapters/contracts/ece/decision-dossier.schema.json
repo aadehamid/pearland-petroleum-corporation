@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aadehamid/enterprise-context-engineering/blob/main/schemas/decision-dossier.schema.json",
+  "title": "ECE DecisionDossier",
+  "description": "Reusable decision dossier contract supporting both hidden canonical evaluation dossiers (hidden_canonical) and role-scoped as-of views (observable_as_of, excluding hidden truth and post-cutoff outcome hindsight).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dossier_id",
+    "decision_id",
+    "dossier_visibility",
+    "title",
+    "role_scope",
+    "cutoff_at",
+    "source_classification",
+    "hidden_truth_excluded",
+    "claims",
+    "options_considered",
+    "constraints",
+    "unknowns",
+    "outcome_summary",
+    "synthetic_provenance"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "dossier_id": { "type": "string", "minLength": 1 },
+    "decision_id": { "type": "string", "minLength": 1 },
+    "dossier_visibility": {
+      "type": "string",
+      "enum": ["observable_as_of", "hidden_canonical"]
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "role_scope": { "type": "string", "minLength": 1 },
+    "cutoff_at": { "type": "string", "format": "date-time" },
+    "source_classification": {
+      "type": "string",
+      "enum": ["synthetic", "development", "validation", "hidden"]
+    },
+    "hidden_truth_excluded": { "type": "boolean" },
+    "claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim_id",
+          "statement",
+          "epistemic_status",
+          "supporting_evidence_ids",
+          "contradicting_evidence_ids"
+        ],
+        "properties": {
+          "claim_id": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string", "minLength": 1 },
+          "epistemic_status": {
+            "type": "string",
+            "enum": ["direct_evidence", "inference", "contradiction", "unknown"]
+          },
+          "supporting_evidence_ids": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "contradicting_evidence_ids": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "epistemic_status": { "const": "direct_evidence" } } },
+            "then": { "properties": { "supporting_evidence_ids": { "minItems": 1 } } }
+          },
+          {
+            "if": { "properties": { "epistemic_status": { "const": "contradiction" } } },
+            "then": { "properties": { "contradicting_evidence_ids": { "minItems": 1 } } }
+          }
+        ]
+      }
+    },
+    "options_considered": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["option_id", "summary", "selected"],
+        "properties": {
+          "option_id": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string", "minLength": 1 },
+          "selected": { "type": "boolean" },
+          "rejection_reason": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "outcome_summary": { "type": ["string", "null"] },
+    "synthetic_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario_id", "seed", "generator_version", "release_version"],
+      "properties": {
+        "scenario_id": { "type": "string", "minLength": 1 },
+        "seed": { "type": ["integer", "string"] },
+        "generator_version": { "type": "string", "minLength": 1 },
+        "release_version": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "dossier_visibility": { "const": "observable_as_of" } } },
+      "then": {
+        "properties": {
+          "source_classification": { "enum": ["synthetic", "development", "validation"] },
+          "hidden_truth_excluded": { "const": true },
+          "outcome_summary": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "dossier_visibility": { "const": "hidden_canonical" } } },
+      "then": {
+        "properties": {
+          "source_classification": { "const": "hidden" },
+          "hidden_truth_excluded": { "const": false }
+        }
+      }
+    }
+  ]
+}

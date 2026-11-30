@@ -1,0 +1,325 @@
+{
+  "$defs": {
+    "GovernanceMetadata": {
+      "additionalProperties": false,
+      "description": "Catalog governance fields carried on every mapped metric.",
+      "properties": {
+        "owner": {
+          "minLength": 1,
+          "title": "Owner",
+          "type": "string"
+        },
+        "definition": {
+          "minLength": 1,
+          "title": "Definition",
+          "type": "string"
+        },
+        "lineage": {
+          "minLength": 1,
+          "title": "Lineage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "definition",
+        "lineage"
+      ],
+      "title": "GovernanceMetadata",
+      "type": "object"
+    },
+    "InterpolationType": {
+      "description": "Historian gap-fill interpolation semantics (charter \u00a714 N11).",
+      "enum": [
+        "linear",
+        "step"
+      ],
+      "title": "InterpolationType",
+      "type": "string"
+    },
+    "LinearScale": {
+      "additionalProperties": false,
+      "description": "Raw ADC counts to engineering units linear scaling parameters (charter \u00a714 N17).",
+      "properties": {
+        "raw_min": {
+          "title": "Raw Min",
+          "type": "number"
+        },
+        "raw_max": {
+          "title": "Raw Max",
+          "type": "number"
+        },
+        "eu_min": {
+          "title": "Eu Min",
+          "type": "number"
+        },
+        "eu_max": {
+          "title": "Eu Max",
+          "type": "number"
+        },
+        "span_source": {
+          "minLength": 1,
+          "title": "Span Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw_min",
+        "raw_max",
+        "eu_min",
+        "eu_max",
+        "span_source"
+      ],
+      "title": "LinearScale",
+      "type": "object"
+    },
+    "MetricMapping": {
+      "additionalProperties": false,
+      "description": "One physical measurement mapped across Stage 1 (L0), Stage 2 (sites), and Stage 3 (UNS).",
+      "properties": {
+        "friendly_name": {
+          "minLength": 1,
+          "title": "Friendly Name",
+          "type": "string"
+        },
+        "source_dataset": {
+          "$ref": "#/$defs/SourceDataset"
+        },
+        "drawing_tag": {
+          "minLength": 1,
+          "title": "Drawing Tag",
+          "type": "string"
+        },
+        "parent_equipment": {
+          "minLength": 1,
+          "title": "Parent Equipment",
+          "type": "string"
+        },
+        "drawing_provenance": {
+          "enum": [
+            "drawing",
+            "reconstructed"
+          ],
+          "title": "Drawing Provenance",
+          "type": "string"
+        },
+        "enterprise": {
+          "minLength": 1,
+          "title": "Enterprise",
+          "type": "string"
+        },
+        "area": {
+          "minLength": 1,
+          "title": "Area",
+          "type": "string"
+        },
+        "production_unit": {
+          "minLength": 1,
+          "title": "Production Unit",
+          "type": "string"
+        },
+        "equipment_class": {
+          "minLength": 1,
+          "title": "Equipment Class",
+          "type": "string"
+        },
+        "equipment_id": {
+          "minLength": 1,
+          "title": "Equipment Id",
+          "type": "string"
+        },
+        "sparkplug_metric_path": {
+          "minLength": 1,
+          "title": "Sparkplug Metric Path",
+          "type": "string"
+        },
+        "unit": {
+          "$ref": "#/$defs/UneceUnitCode"
+        },
+        "source_cadence": {
+          "pattern": "^[1-9][0-9]*s$",
+          "title": "Source Cadence",
+          "type": "string"
+        },
+        "interpolation_type": {
+          "$ref": "#/$defs/InterpolationType"
+        },
+        "governance": {
+          "$ref": "#/$defs/GovernanceMetadata"
+        },
+        "sites": {
+          "items": {
+            "$ref": "#/$defs/SiteBinding"
+          },
+          "minItems": 1,
+          "title": "Sites",
+          "type": "array"
+        }
+      },
+      "required": [
+        "friendly_name",
+        "source_dataset",
+        "drawing_tag",
+        "parent_equipment",
+        "drawing_provenance",
+        "enterprise",
+        "area",
+        "production_unit",
+        "equipment_class",
+        "equipment_id",
+        "sparkplug_metric_path",
+        "unit",
+        "source_cadence",
+        "interpolation_type",
+        "governance",
+        "sites"
+      ],
+      "title": "MetricMapping",
+      "type": "object"
+    },
+    "Quality": {
+      "description": "Canonical quality (charter \u00a714 N10). Always present on an L0 row.",
+      "enum": [
+        "Good",
+        "Uncertain",
+        "Bad",
+        "Stale"
+      ],
+      "title": "Quality",
+      "type": "string"
+    },
+    "QualityMap": {
+      "additionalProperties": false,
+      "description": "Per-site protocol status to canonical quality mapping (charter \u00a714 N10).",
+      "properties": {
+        "protocol": {
+          "minLength": 1,
+          "title": "Protocol",
+          "type": "string"
+        },
+        "default_clean": {
+          "$ref": "#/$defs/Quality",
+          "default": "Good"
+        },
+        "status_map": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Quality"
+          },
+          "minProperties": 1,
+          "title": "Status Map",
+          "type": "object"
+        }
+      },
+      "required": [
+        "protocol",
+        "status_map"
+      ],
+      "title": "QualityMap",
+      "type": "object"
+    },
+    "SiteBinding": {
+      "additionalProperties": false,
+      "description": "Stage 2 site-specific PLC tag representation and divergence metadata.",
+      "properties": {
+        "site_id": {
+          "enum": [
+            "beaumont",
+            "geismar",
+            "rotterdam",
+            "corpus_christi"
+          ],
+          "title": "Site Id",
+          "type": "string"
+        },
+        "plc_vendor": {
+          "minLength": 1,
+          "title": "Plc Vendor",
+          "type": "string"
+        },
+        "plc_tag": {
+          "minLength": 1,
+          "title": "Plc Tag",
+          "type": "string"
+        },
+        "raw_representation": {
+          "enum": [
+            "raw_counts",
+            "eu_float"
+          ],
+          "title": "Raw Representation",
+          "type": "string"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LinearScale"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quality_map": {
+          "$ref": "#/$defs/QualityMap"
+        }
+      },
+      "required": [
+        "site_id",
+        "plc_vendor",
+        "plc_tag",
+        "raw_representation",
+        "quality_map"
+      ],
+      "title": "SiteBinding",
+      "type": "object"
+    },
+    "SourceDataset": {
+      "enum": [
+        "tep",
+        "iiot"
+      ],
+      "title": "SourceDataset",
+      "type": "string"
+    },
+    "UneceUnitCode": {
+      "description": "Canonical UNECE Rec 20 unit codes (charter \u00a714 N18).",
+      "enum": [
+        "KPA"
+      ],
+      "title": "UneceUnitCode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Top-level declarative tag-to-ISA-95 YAML contract document.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "contract_release": {
+      "pattern": "^mapping-contracts-v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "title": "Contract Release",
+      "type": "string"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricMapping"
+      },
+      "minItems": 1,
+      "title": "Metrics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "contract_release",
+    "metrics"
+  ],
+  "title": "MappingTable",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aadehamid/industrial-context-engineering/blob/main/config/mappings/mapping-table.schema.json"
+}

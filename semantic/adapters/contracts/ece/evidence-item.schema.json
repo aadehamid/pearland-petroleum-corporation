@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aadehamid/enterprise-context-engineering/blob/main/schemas/evidence-item.schema.json",
+  "title": "ECE EvidenceItem",
+  "description": "Domain-neutral evidence item linking a statement to a source artifact locator, temporal axes, source/data classification, and epistemic status.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "evidence_id",
+    "artifact_id",
+    "source_classification",
+    "epistemic_status",
+    "source_system",
+    "locator",
+    "claim_text",
+    "timestamps",
+    "synthetic_provenance"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "evidence_id": { "type": "string", "minLength": 1 },
+    "artifact_id": { "type": "string", "minLength": 1 },
+    "source_classification": {
+      "type": "string",
+      "enum": ["synthetic", "development", "validation", "hidden"]
+    },
+    "epistemic_status": {
+      "type": "string",
+      "enum": ["direct_evidence", "inference", "contradiction", "unknown"]
+    },
+    "source_system": { "type": "string", "minLength": 1 },
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["locator_kind", "reference"],
+      "properties": {
+        "locator_kind": {
+          "type": "string",
+          "enum": ["page", "slide", "row", "section", "message", "query", "time_window", "uri"]
+        },
+        "reference": { "type": "string", "minLength": 1 },
+        "excerpt_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "claim_text": { "type": "string", "minLength": 1 },
+    "entity_refs": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "timestamps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authored_at", "recorded_at", "ingested_at"],
+      "properties": {
+        "authored_at": { "type": ["string", "null"], "format": "date-time" },
+        "effective_from": { "type": ["string", "null"], "format": "date-time" },
+        "effective_to": { "type": ["string", "null"], "format": "date-time" },
+        "recorded_at": { "type": "string", "format": "date-time" },
+        "ingested_at": { "type": "string", "format": "date-time" },
+        "published_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "synthetic_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario_id", "seed", "generator_version", "release_version"],
+      "properties": {
+        "scenario_id": { "type": "string", "minLength": 1 },
+        "seed": { "type": ["integer", "string"] },
+        "generator_version": { "type": "string", "minLength": 1 },
+        "release_version": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aadehamid/enterprise-context-engineering/blob/main/schemas/artifact-manifest.schema.json",
+  "title": "ECE ArtifactManifest",
+  "description": "Immutable manifest record for a generated or ingested context artifact with checksum, classification, access tier, and synthetic provenance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "artifact_id",
+    "artifact_type",
+    "media_type",
+    "uri",
+    "sha256",
+    "byte_size",
+    "source_classification",
+    "access_tier",
+    "created_at",
+    "synthetic_provenance"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "artifact_id": { "type": "string", "minLength": 1 },
+    "artifact_type": { "type": "string", "minLength": 1 },
+    "media_type": { "type": "string", "minLength": 1 },
+    "uri": { "type": "string", "minLength": 1 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "byte_size": { "type": "integer", "minimum": 0 },
+    "source_classification": {
+      "type": "string",
+      "enum": ["synthetic", "development", "validation", "hidden"]
+    },
+    "access_tier": {
+      "type": "string",
+      "enum": ["observable", "restricted_hidden"]
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "synthetic_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario_id", "seed", "generator_version", "release_version"],
+      "properties": {
+        "scenario_id": { "type": "string", "minLength": 1 },
+        "seed": { "type": ["integer", "string"] },
+        "generator_version": { "type": "string", "minLength": 1 },
+        "release_version": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source_classification": { "const": "hidden" } } },
+      "then": { "properties": { "access_tier": { "const": "restricted_hidden" } } }
+    }
+  ]
+}
