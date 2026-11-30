@@ -4,7 +4,7 @@
   "case_version": "1.0.0",
   "use_case_ids": ["UC-4", "UC-5"],
   "lifecycle_status": "FROZEN",
-  "world_version": "world-v1.0.0-wm2",
+  "world_version": "world-v1.0.0",
   "branch_id": "scn-c-harvey-baseline",
   "parent_checkpoint_id": "CHK-REFA-PRE-HARVEY-20170824T0000Z",
   "logical_clock": {
@@ -13,10 +13,10 @@
     "process_step_seconds": 60,
     "site_timezone": "America/Chicago"
   },
-  "public_source_vintage": "PPC-HARVEY-2017-OBSERVED-VINTAGE-20261129@sha256:47b48941cb43e5ac43d375fd9ac94334e3696910ab3ec6e48368b2ff0db254e1",
+  "public_source_vintage": "PPC-HARVEY-2017-OBSERVED-VINTAGE-20261129@sha256:8f62d03b44e89014f45f6ed4f00ee18fb17d135d08e27870f4d9a24742c6eab3",
   "model_pin": {
-    "model_release_id": "refinery-a-v1.0.0-wm2-promoted",
-    "equation_set_version": "EQ-01..EQ-09+WM2-FCC-DAE-v1.0"
+    "model_release_id": "refinery-a-v1.0.0",
+    "equation_set_version": "EQ-01..09-v1.2.0"
   },
   "upstream_contract_pins": {
     "epm": "epm-provisional-511a9e8d",
@@ -24,21 +24,29 @@
     "edi": "edi-provisional-12a4a6a6",
     "ece": "ece-provisional-750b398b"
   },
-  "evidence_cutoff": "2017-08-26T12:00:00Z",
+  "evidence_cutoff": "2017-08-31T12:00:00Z",
   "query_channel": "workspace",
   "query_purpose": "hurricane-disruption-response",
-  "allowed_roles": ["Planner", "OperationsManager", "CommercialLead", "ExecutiveViewer"],
+  "allowed_roles": [
+    "Planner",
+    "Refinery Operations Manager",
+    "Commercial Manager",
+    "VP Supply and Operations"
+  ],
   "expected_source_records": [
-    "NOAA-NHC-AL092017-BEST-TRACK",
-    "NOAA-NCEI-USW00012918-PRCP-20170825-29",
-    "EIA-PADD3-W_NA_YUP_R30_PER-20170825-20170908",
-    "EIA-PADD3-WCRRIP32-20170825-20170908",
+    "NHC-ATCF-BEST-AL092017-HARVEY",
+    "NHC-PUBLIC-ADV-016-AL092017",
+    "NHC-PUBLIC-ADV-023-AL092017",
+    "NHC-PUBLIC-ADV-030-AL092017",
+    "NCEI-GHCND-USW00012918-20170820-20170905",
+    "EIA-PET-W_NA_YUP_R30_PER-WEEKLY",
+    "EIA-PET-WCRRIP32-WEEKLY",
     "REFA-CURTAIL-PLAN-C1",
     "TERM-03-RACK-FLOOD-HOLD",
     "TERM-02-MARINE-CLOSING-NOTICE",
-    "SCNC-REL-PRE-ADVISORY",
-    "SCNC-REL-LANDFALL-48H",
-    "SCNC-REL-POST-LANDFALL"
+    "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+    "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+    "SCNC-REL-POST-LANDFALL-20170831T1200Z"
   ],
   "failure_injections": [
     "stale_nhc_advisory_rejection",
