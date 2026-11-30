@@ -176,6 +176,17 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
             ]
             return np.column_stack(cols)
 
+        def fake_real_loader(*, n_segments: int, rng: Any) -> tuple[list[tuple[int, np.ndarray]], list[str], str, dict[str, int]]:
+            mapping = json.loads(wm3_turing.MAPPING_PATH.read_text(encoding="utf-8"))
+            cols = [str(m["ppc_tag_id"]) for m in mapping["mapped_tags"]]
+            segs: list[tuple[int, np.ndarray]] = []
+            for idx in range(n_segments):
+                r = np.random.default_rng(9000 + idx)
+                t = np.linspace(0.0, 12.0, wm3_turing.EPISODE_BLOCK_ROWS)
+                mat = np.column_stack([np.sin((idx + 1) * 0.25 * t + c) + r.normal(0.0, 0.35, t.size) for c in range(8)])
+                segs.append((55000 + idx * 3000, mat))
+            return segs, cols, "0" * 64, {"segments_selected": n_segments}
+
         fake_hid = _FakeHiddenS3Client()
         fake_std_ok = _FakeStandardS3Client(allow_access=False)
         fake_std_bad = _FakeStandardS3Client(allow_access=True)
@@ -191,9 +202,12 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
                 hidden_s3_client=fake_hid,
                 standard_s3_client=fake_std_ok,
                 simulator_fn=fake_sim,
+                real_segments_loader=fake_real_loader,
             )
             self.assertEqual(att["episode_count"], 10)
             self.assertEqual(att["leak_scan_findings"], 0)
+            self.assertTrue(att["heldout_segments_disjoint_from_all_committed_git_slices"])
+            self.assertTrue(att["heldout_segment_indices_stored_exclusively_in_hidden_r2"])
             self.assertFalse(att["wm3_promoted"])
             self.assertFalse(att["formal_e7_protocol_qualified"])
             self.assertEqual(att["wm3_gate_status"], "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL")
@@ -223,6 +237,13 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
                     standard_s3_client=fake_std_bad,
                 )
 
+            # Positive control: planting ANY committed Git parquet window MUST fail closed
+            committed_windows = wm3_turing._load_all_committed_git_hourly_windows()
+            leaked_pack = json.loads(pack_out.read_text(encoding="utf-8"))
+            leaked_pack["episodes"][0]["zscored_series"] = committed_windows[0][1].tolist()
+            with self.assertRaises(RuntimeError):
+                wm3_turing.verify_no_committed_slice_match(leaked_pack)
+
             # Planted forbidden marker inside observable pack MUST be caught fail-closed
             poisoned_pack = dict(pack)
             poisoned_pack["purpose"] = "leaked ground_truth_label pearland-petroleum-hidden Feature_09"
@@ -235,7 +256,7 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
                     seed_salt_raw_hex=[],
                 )
 
-        # Verify committed observable pack + live R2 hidden attestation integrity
+        # Verify committed observable pack + live R2 hidden attestation integrity & zero Git-slice overlap
         obs_bytes = wm3_turing.DEFAULT_PACK_PATH.read_bytes()
         obs_text = obs_bytes.decode("utf-8")
         obs_doc = json.loads(obs_text)
@@ -243,6 +264,9 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
         self.assertEqual(scan_observable_bytes_v2(obs_bytes), [])
         for marker in wm3_turing.FORBIDDEN_OBSERVABLE_MARKERS:
             self.assertNotIn(marker, obs_text)
+        disjoint_res = wm3_turing.verify_no_committed_slice_match(obs_doc)
+        self.assertTrue(disjoint_res["disjoint_from_all_committed_git_slices"])
+        self.assertLess(disjoint_res["max_abs_corr_to_committed_slices"], 0.85)
         self.assertEqual(obs_doc["episode_count"], 10)
         self.assertTrue(obs_doc["base_rate_withheld"])
 
@@ -252,6 +276,8 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
             wm3_turing.canonical_json_sha256(att_doc, exclude_key="evidence_digest_sha256"),
         )
         self.assertEqual(att_doc["observable_pack_sha256"], hashlib.sha256(obs_bytes).hexdigest())
+        self.assertTrue(att_doc["heldout_segments_disjoint_from_all_committed_git_slices"])
+        self.assertTrue(att_doc["heldout_segment_indices_stored_exclusively_in_hidden_r2"])
         self.assertFalse(att_doc["wm3_promoted"])
         self.assertFalse(att_doc["formal_e7_protocol_qualified"])
         self.assertEqual(att_doc["wm3_gate_status"], "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL")
