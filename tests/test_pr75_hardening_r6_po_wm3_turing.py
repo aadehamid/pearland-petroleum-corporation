@@ -67,8 +67,11 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
         self.assertFalse(report["upstream_release_gate"]["full_qualified_allowed"])
         self.assertEqual(report["adr_0068_condition_11_status"], "CLOSED")
         self.assertEqual(report["adr_0068_condition_12_status"], "CLOSED")
-        self.assertEqual(report["wm3_gate_status"], "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL")
-        self.assertFalse(report["wm3_promoted"])
+        self.assertEqual(
+            report["wm3_gate_status"],
+            "PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)",
+        )
+        self.assertTrue(report["wm3_promoted"])
 
         # Committed golden file matches live recomputed digest and verdict
         committed = json.loads(r6.DEFAULT_OUTPUT_PATH.read_text(encoding="utf-8"))
@@ -138,17 +141,20 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
             self.assertIn("world_and_engineering", tampered_wm2_res["failing_families"])
             self.assertFalse(tampered_wm2_res["verify_001_families"]["world_and_engineering"]["checks"]["wm2_promoted_strict"])
 
-    def test_po01_po12b_audit_verified_and_zero_self_promotion(self) -> None:
+    def test_po01_po12b_audit_verified_and_owner_signed_off_adr0078(self) -> None:
         audit = po_audit.build_po01_po12b_audit()
         self.assertEqual(audit["obligation_count"], 12)
         self.assertEqual([o["po_id"] for o in audit["obligations"]], list(po_audit.TARGET_PO_IDS))
         self.assertTrue(audit["all_artifacts_and_symbols_verified"])
         self.assertEqual(audit["self_promoted_count"], 0)
-        self.assertTrue(audit["owner_signoff_required"])
+        self.assertFalse(audit["owner_signoff_required"])
+        self.assertEqual(audit["owner_signoff_adr"], "ADR-0078")
         for row in audit["obligations"]:
-            self.assertTrue(row["currently_planned_in_register"], f"{row['po_id']} unexpectedly self-promoted")
+            self.assertFalse(row["currently_planned_in_register"], f"{row['po_id']} still planned after ADR-0078")
+            self.assertTrue(row["owner_signed_off_in_register"], f"{row['po_id']} not accepted in PPC-REVIEW-004")
+            self.assertIn("ADR-0078", row["ppc_review_004_current_status"])
             self.assertFalse(row["self_promoted"])
-            self.assertEqual(row["recommended_owner_action"], "AWAITING_OWNER_SIGNOFF_IN_LAVISH")
+            self.assertEqual(row["recommended_owner_action"], "OWNER_SIGNED_OFF_ADR_0078")
             self.assertGreaterEqual(len(row["verified_artifacts"]), 1)
             for art in row["verified_artifacts"]:
                 self.assertEqual(len(art["sha256"]), 64)

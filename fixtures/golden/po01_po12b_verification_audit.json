@@ -1,7 +1,7 @@
 {
   "all_artifacts_and_symbols_verified": true,
-  "audit_digest_sha256": "9fc4be7ef4b38761c63ca2ae1278e4e790856cf15d330f56114d13faa3d65577",
-  "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261129",
+  "audit_digest_sha256": "8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a",
+  "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261130",
   "obligation_count": 12,
   "obligations": [
     {
@@ -15,10 +15,11 @@
         "scripts/check_quint.sh",
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-01",
-      "ppc_review_004_current_status": "**planned** (paper arithmetic verified in \u00a73.1)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Quint `po01_tank_bounds.qnt`, Z3/Hypothesis, and WorldKernel tests verified in `scripts/check.sh` and `scripts/check_quint.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Continuous tank working bounds (no intermediate overflow/underflow)",
       "verified_artifacts": [
@@ -58,10 +59,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-02",
-      "ppc_review_004_current_status": "**planned** (HCU & FCC paper slates verified in `PPC-REVIEW-002 \u00a73`)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Z3/Hypothesis and WorldKernel control-volume balance tests verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Plant-wide mass, element, and transfer conservation",
       "verified_artifacts": [
@@ -93,10 +95,11 @@
         "scripts/check_quint.sh",
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-03",
-      "ppc_review_004_current_status": "**planned** (counterexample specified in \u00a73.2)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Quint `po03_idempotency.qnt`, WP-2 outbox/inbox, and WP-3 Delta idempotency tests verified in `scripts/check.sh` and `scripts/check_quint.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "No duplicate physical or analytical effect on retry or two-stage crash",
       "verified_artifacts": [
@@ -134,10 +137,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-04",
-      "ppc_review_004_current_status": "**planned** (counterexample specified in \u00a73.2)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Z3 linear invariant, `SCN-A-H2CONT` 75 t/day headroom counterexample, and LP bound tests verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "No double allocation of shared hydrogen or utilities",
       "verified_artifacts": [
@@ -175,10 +179,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-05",
-      "ppc_review_004_current_status": "**planned**",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Z3 monotonicity proof and GPSA Ch. 13 / `EQ-05` fixture tests verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "HCU compressor, quench, P_H2, and mass-basis monotonicity",
       "verified_artifacts": [
@@ -209,10 +214,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-06",
-      "ppc_review_004_current_status": "**planned** (positive-CCR RK4 countercheck verified in `PPC-REVIEW-002 \u00a73`)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Hypothesis positive-CCR closure and RK4 / `EQ-06` calibration tests verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "FCC 4-lump mass/coke/heat closure and air-blower ceiling",
       "verified_artifacts": [
@@ -242,10 +248,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-07",
-      "ppc_review_004_current_status": "**planned** (RVP, sulfur & RT-70 checked in `PPC-REVIEW-002 \u00a73`)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Hypothesis Chevron RVP convexity and `EQ-08` blending/gate tests verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Blend property validity and quality-hold release gate",
       "verified_artifacts": [
@@ -276,10 +283,11 @@
         "scripts/check_quint.sh",
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-08",
-      "ppc_review_004_current_status": "**planned** (paper tables checked by `check_package.py`)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Quint `po08_noninterference.qnt`, `INFO-001` reader-as-of suite, and `PPC-016` blind eval evidence verified in `scripts/check.sh` and `scripts/check_quint.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Reader-as-of temporal cutoff and zero disclosure",
       "verified_artifacts": [
@@ -316,10 +324,11 @@
         "scripts/check_quint.sh",
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-09",
-      "ppc_review_004_current_status": "**planned**",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Quint `po09_branch_isolation.qnt`, Scenario A/C replay isolation, and paired RNG tests verified in `scripts/check.sh` and `scripts/check_quint.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Scenario branch isolation and paired RNG invariance",
       "verified_artifacts": [
@@ -357,10 +366,11 @@
         "scripts/check_quint.sh",
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-10",
-      "ppc_review_004_current_status": "**planned**",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Quint `po10_policy_authorization.qnt` and `PolicyGateService` negative security battery verified in `scripts/check.sh` and `scripts/check_quint.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Consequential action exact-payload authorization and idempotency",
       "verified_artifacts": [
@@ -391,10 +401,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-11",
-      "ppc_review_004_current_status": "**planned**",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); 60s/10s/1s step-refinement and America/Chicago 23h/25h DST parity tests verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Numerical convergence and DST calendar parity",
       "verified_artifacts": [
@@ -415,10 +426,11 @@
       "ci_enforced_in": [
         "scripts/check.sh"
       ],
-      "currently_planned_in_register": true,
+      "currently_planned_in_register": false,
+      "owner_signed_off_in_register": true,
       "po_id": "PO-12b",
-      "ppc_review_004_current_status": "**planned** (`WP-3A` exit gate)",
-      "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); closed-loop Pyomo+HiGHS LP vs `WP-1` WorldKernel `UC-3` backcast and `fixtures/golden/wp3a_release_manifest.json` verified in `scripts/check.sh`)",
+      "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Measurable UC-3 Planning LP calibration error (WP-3A exit)",
       "verified_artifacts": [
@@ -440,10 +452,11 @@
       ]
     }
   ],
-  "owner_signoff_required": true,
+  "owner_signoff_adr": "ADR-0078",
+  "owner_signoff_required": false,
   "provenance_class": "DERIVED",
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "self_promoted_count": 0,
   "source_register_path": "docs/enterprise-architecture/independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md",
-  "source_register_sha256": "c4ba2edcfb58c451e3ac40a44c468526f1a68329ea55bf50da862b9467caa762"
+  "source_register_sha256": "855ec5c70a5335157cdc1ae974fc4390acc2480936ee8c455167dd721f9be02f"
 }

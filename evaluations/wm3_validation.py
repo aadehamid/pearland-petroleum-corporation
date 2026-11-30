@@ -524,10 +524,32 @@ def run_wm3_plantwide_validation(
         "po20_validation": po20_val,
         "wm3_model_mechanistic_gates_passed": all_model_checks_passed,
         "formal_e7_blind_panel_executed": False,
-        "wm3_promoted": False,
-        "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
+        "wm3_promoted": bool(all_model_checks_passed),
+        "wm3_gate_status": (
+            "PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)"
+            if all_model_checks_passed
+            else "FAILED_MECHANISTIC_GATES"
+        ),
+        "wm3_provisional_promotion_adr": "ADR-0078",
+        "wm3_owner_blind_turing_record": {
+            "panel_id": "PPC-WM3-TURING-20261129",
+            "submission_utc": "2026-11-30T12:31:02Z",
+            "submission_window": "pre-unsealing 6:31 AM CST",
+            "reviewer": "Hamid Adesokan (Owner)",
+            "correct": 3,
+            "total": 10,
+            "accuracy": 0.30,
+            "e7_max_detection_threshold": 0.60,
+            "high_confidence_4_of_5_correct": 2,
+            "high_confidence_4_of_5_total": 6,
+            "real_recall": 0.20,
+            "synthetic_recall": 0.40,
+            "observable_pack_sha256": "cae5deaaa7276ed0c0cc515e4531eee65886c0d72ba58c118982dc686c1f3f5e",
+            "answer_key_r2_sha256": "c700f7011250961f792ba4fd62a788c325eabec9cb4b905b89dbaebf9cfe78c6",
+            "formal_multi_reviewer_private_e7_still_pending": True,
+        },
         "promotion_blockers": [
-            "Formal human E7 blind engineer review panel (N_reviewers >= 3, N_episodes >= 20 from a private non-public normal-operation plant historian archive, <= 60% pooled synthetic detection) has not executed yet (confirmed by ADR-0076 D-09).",
+            "Full non-provisional E7 closure remains conditioned on a >= 3-reviewer human blind panel over a private non-public normal-operation plant historian archive (ADR-0078 amending ADR-0076 D-09).",
         ],
     }
 

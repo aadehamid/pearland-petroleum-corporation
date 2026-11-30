@@ -3,7 +3,7 @@
   "adr_0068_condition_12_status": "CLOSED",
   "all_six_verify_families_passed": true,
   "case_id": "R6-FULL-SCOPE-UC1-UC6-QUALIFICATION",
-  "evidence_digest_sha256": "42edce961e7cbc083b31dff94afe8bea2d1586ce4c71af9073f92256616616cb",
+  "evidence_digest_sha256": "4a7cc19af6b8ef90f9ea6b70b6e5e6435e752eed4be8a462c4ec2142edb6514e",
   "failing_families": [],
   "governing_adrs": [
     "ADR-0042",
@@ -345,7 +345,7 @@
           "digest_key": "evidence_digest_sha256",
           "digest_verified": true,
           "exists": true,
-          "file_sha256": "a0ff6f817bc84cfff96f2e1389e114963a853e48b1ccf45043309d9aa5d22025",
+          "file_sha256": "9e97a41bf903f6ec604d04c1b6c00aeef8a9ef54df2e9c5ae0a9c7aac6742142",
           "path": "fixtures/golden/wm3_plantwide_validation_evidence.json"
         },
         {
@@ -367,6 +367,6 @@
     }
   },
   "verify_authority": "PPC-VERIFY-001",
-  "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
-  "wm3_promoted": false
+  "wm3_gate_status": "PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)",
+  "wm3_promoted": true
 }
