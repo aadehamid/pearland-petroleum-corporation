@@ -102,7 +102,7 @@ def run_harvey_disruption_pymc(
     y_obs = np.asarray(cov["derived_padd3_curtailment_fractions"], dtype=float)
 
     with pm.Model():
-        # Equal weakly-informative Beta(2, 3) priors on rainfall, local wind, and surge sensitivities
+        # Equal weakly-informative Beta(2.5, 2.5) priors on rainfall, local wind, and surge sensitivities
         # so rainfall dominance emerges from the Harvey covariates (rain_idx=0.94 >> local_wind_idx=0.27)
         # rather than being hard-baked into asymmetric priors; smooth algebraic sum avoids clip kinks.
         w_rain = pm.Beta("w_rain", alpha=2.5, beta=2.5)

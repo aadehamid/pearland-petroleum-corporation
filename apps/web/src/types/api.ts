@@ -386,7 +386,7 @@ export interface ScenarioCResponse {
   eia_padd3_summary: {
     observed_values: {
       provenance_class: string;
-      padd3_util_pre_pct: number;
+      padd3_util_pre_pct: number | null;
       padd3_util_trough_pct: number | null;
       trough_week_ending_date: string | null;
       latest_visible_util_pct: number;

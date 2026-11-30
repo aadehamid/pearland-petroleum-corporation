@@ -283,6 +283,38 @@ class TestWP7BScenarioC(unittest.TestCase):
                     "Refinery Operations Manager",
                 )
 
+                # Boundary check 2017-09-05: pre-Harvey baseline stays 96.0 (2017-08-25), NOT 63.4 (2017-09-01)
+                mid_sep = client.get(
+                    "/api/v1/workspace/scenario-c",
+                    params={"cutoff_utc": "2017-09-05T12:00:00Z"},
+                    headers=headers,
+                ).json()
+                self.assertFalse(mid_sep["eia_padd3_trough_visible"])
+                self.assertIsNone(mid_sep["pymc_posterior_summary"])
+                self.assertAlmostEqual(mid_sep["eia_padd3_summary"]["observed_values"]["padd3_util_pre_pct"], 96.0, places=2)
+                self.assertAlmostEqual(mid_sep["eia_padd3_summary"]["observed_values"]["latest_visible_util_pct"], 63.4, places=2)
+
+                # Boundary checks right before and at 2017-09-08T23:59:59Z shared trough/PyMC gate
+                for ts in ("2017-09-08T00:00:00Z", "2017-09-08T23:59:58Z"):
+                    before_gate = client.get(
+                        "/api/v1/workspace/scenario-c",
+                        params={"cutoff_utc": ts},
+                        headers=headers,
+                    ).json()
+                    self.assertEqual(before_gate["cutoff_phase"], "POST_LANDFALL")
+                    self.assertFalse(before_gate["eia_padd3_trough_visible"])
+                    self.assertIsNone(before_gate["pymc_posterior_summary"])
+                    self.assertIsNone(before_gate["eia_padd3_summary"]["observed_values"]["padd3_util_trough_pct"])
+
+                at_gate = client.get(
+                    "/api/v1/workspace/scenario-c",
+                    params={"cutoff_utc": "2017-09-08T23:59:59Z"},
+                    headers=headers,
+                ).json()
+                self.assertEqual(at_gate["cutoff_phase"], "RETROSPECTIVE_POST_TROUGH")
+                self.assertTrue(at_gate["eia_padd3_trough_visible"])
+                self.assertIsNotNone(at_gate["pymc_posterior_summary"])
+
                 # Retrospective post-trough cutoff (2017-09-15) reveals 2017-09-08 EIA trough & PyMC posterior
                 retro = client.get(
                     "/api/v1/workspace/scenario-c",

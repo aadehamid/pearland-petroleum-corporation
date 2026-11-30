@@ -1440,23 +1440,32 @@ class WorkspaceService:
                 )
 
         # Strict cutoff visibility for EIA PADD 3 weekly observations:
-        # Only weeks whose week_ending_date <= cutoff_dt.date() are visible (trough is 2017-09-08!).
+        # Each weekly row is visible only once its week-ending day closes (YYYY-MM-DDT23:59:59Z <= cutoff_dt).
+        # The trough date (2017-09-08T23:59:59Z) is the single shared gate for BOTH EIA trough and PyMC posterior.
         util_parsed = vintage["sources"]["eia_padd3_utilization"]["parsed"]
         crude_parsed = vintage["sources"]["eia_padd3_crude_input"]["parsed"]
-        cutoff_date_str = cutoff_dt.date().isoformat()
         visible_util_obs = [
-            row for row in util_parsed["weekly_observations"] if row["week_ending_date"] <= cutoff_date_str
+            row
+            for row in util_parsed["weekly_observations"]
+            if _parse_utc(f"{row['week_ending_date']}T23:59:59Z") <= cutoff_dt
         ]
         visible_crude_obs = [
-            row for row in crude_parsed["weekly_observations"] if row["week_ending_date"] <= cutoff_date_str
+            row
+            for row in crude_parsed["weekly_observations"]
+            if _parse_utc(f"{row['week_ending_date']}T23:59:59Z") <= cutoff_dt
         ]
+        baseline_date = str(util_parsed["observed_extremes"]["pre_harvey_baseline_date"])
+        baseline_util_val = next(
+            (row["value"] for row in visible_util_obs if row["week_ending_date"] == baseline_date),
+            None,
+        )
         trough_date = str(util_parsed["observed_extremes"]["trough_date"])
-        eia_trough_visible = trough_date <= cutoff_date_str
+        retrospective_trough_cutoff = _parse_utc(f"{trough_date}T23:59:59Z")
+        eia_trough_visible = cutoff_dt >= retrospective_trough_cutoff
 
         eia_summary: dict[str, Any] | None = None
         if visible_util_obs and visible_crude_obs:
             latest_util = visible_util_obs[-1]
-            latest_crude = visible_crude_obs[-1]
             if eia_trough_visible:
                 eia_summary = {
                     "observed_values": {
@@ -1477,7 +1486,7 @@ class WorkspaceService:
                 eia_summary = {
                     "observed_values": {
                         "provenance_class": "OBSERVED",
-                        "padd3_util_pre_pct": latest_util["value"],
+                        "padd3_util_pre_pct": baseline_util_val,
                         "padd3_util_trough_pct": None,
                         "trough_week_ending_date": None,
                         "latest_visible_util_pct": latest_util["value"],
@@ -1488,9 +1497,7 @@ class WorkspaceService:
 
         pre_advisory_cutoff = _parse_utc("2017-08-24T15:00:00Z")
         post_landfall_cutoff = _parse_utc("2017-08-27T21:00:00Z")
-        # PyMC posterior is fitted on 2017-08-29 5-day rainfall + 2017-09-08 EIA PADD 3 trough,
-        # so it is strictly withheld until cutoff >= 2017-09-08T23:59:59Z (retrospective backcast).
-        retrospective_pymc_cutoff = _parse_utc("2017-09-08T23:59:59Z")
+        retrospective_pymc_cutoff = retrospective_trough_cutoff
 
         if cutoff_dt < pre_advisory_cutoff:
             baseline_impact = compute_scenario_c_commercial_impact(
