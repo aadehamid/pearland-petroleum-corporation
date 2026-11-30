@@ -27,7 +27,6 @@ EXPECTED_OBS_SERVICES = {
     "grafana",
     "langfuse-init",
     "langfuse-minio",
-    "langfuse-minio-init",
     "langfuse-redis",
     "langfuse-web",
     "langfuse-worker",
@@ -79,12 +78,29 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         for panel in dash["panels"]:
             self.assertTrue(panel.get("targets"), f"Grafana panel {panel['id']} missing SQL query targets")
 
-        # Verify Superset Dockerfile installs DuckDB driver and initializes metadata DB
+        # Verify Superset Dockerfile installs DuckDB driver, pre-materializes governed DB, and registers URI
         sf = (INFRA_DIR / "superset/Dockerfile.superset").read_text(encoding="utf-8")
         self.assertIn("duckdb-engine", sf)
+        self.assertIn("lakehouse.build_governed_uc4_duckdb", sf)
         boot = (INFRA_DIR / "superset/bootstrap-superset.sh").read_text(encoding="utf-8")
         self.assertIn("superset db upgrade", boot)
         self.assertIn("superset init", boot)
+        self.assertIn("superset set_database_uri", boot)
+
+        # Verify OTel collector runs as root (writable spool) and Langfuse/Grafana wait for langfuse-init
+        self.assertEqual(services["otel-collector-wp7c"]["user"], "0:0")
+        for svc_name in ("langfuse-web", "langfuse-worker", "grafana"):
+            self.assertEqual(
+                services[svc_name]["depends_on"]["langfuse-init"]["condition"],
+                "service_completed_successfully",
+            )
+
+        # Verify OTel collector YAML scrubs resource, span, spanevent, datapoint, and log body contexts
+        otel_cfg = yaml.safe_load(WP7C_OTEL_CONFIG_PATH.read_text(encoding="utf-8"))
+        tr = otel_cfg["processors"]["transform/redact"]
+        self.assertEqual([b["context"] for b in tr["trace_statements"]], ["resource", "span", "spanevent"])
+        self.assertEqual([b["context"] for b in tr["metric_statements"]], ["resource", "datapoint"])
+        self.assertEqual([b["context"] for b in tr["log_statements"]], ["resource", "log"])
 
     def test_docker_compose_renders_overlay_profiles_without_polluting_default_all(self) -> None:
         if not shutil.which("docker"):
@@ -131,6 +147,13 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         )
         obs_cfg = yaml.safe_load(obs_proc.stdout)
         self.assertEqual(set(obs_cfg["services"].keys()), EXPECTED_OBS_SERVICES)
+        # Verify $$VAR escaping survived Compose rendering (no empty "" substitution in init commands)
+        init_cmd = "\n".join(obs_cfg["services"]["langfuse-init"]["command"])
+        self.assertIn("$PPC_LANGFUSE_PG_DB", init_cmd)
+        self.assertIn("$PPC_GRAFANA_PG_USER", init_cmd)
+        self.assertIn("GRANT SELECT ON ALL TABLES IN SCHEMA historian", init_cmd)
+        minio_cmd = "\n".join(obs_cfg["services"]["langfuse-minio"]["command"])
+        self.assertIn("$PPC_LANGFUSE_S3_BUCKET", minio_cmd)
         for svc_name, svc_cfg in obs_cfg["services"].items():
             for port_entry in svc_cfg.get("ports", []):
                 self.assertEqual(port_entry["host_ip"], "127.0.0.1", f"Non-loopback port on {svc_name}")

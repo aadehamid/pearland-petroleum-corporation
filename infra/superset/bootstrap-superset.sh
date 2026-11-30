@@ -10,6 +10,11 @@ superset fab create-admin \
   --password "${PPC_SUPERSET_ADMIN_PASSWORD:-ppc_superset_admin_change_me}" || true
 superset init
 
+# Register the pre-materialized read-only governed DuckDB UC-4 scorecard database
+superset set_database_uri \
+  -d "PPC Governed UC-4 DuckDB" \
+  -u "duckdb:///${PPC_GOVERNED_KPI_DUCKDB_PATH:-/var/lib/ppc/bi/governed_uc4_kpis.duckdb}"
+
 exec gunicorn \
   --bind "0.0.0.0:8088" \
   --workers 2 \

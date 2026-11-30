@@ -1,8 +1,10 @@
-# WP-7C OpenTelemetry Collector Configuration with Key + Value Redaction for Langfuse v3 (ADR-0077 D-13)
+# WP-7C OpenTelemetry Collector Configuration with Defense-in-Depth Redaction for Langfuse v3 (ADR-0077 D-13)
 # 1. `attributes/redact` deletes sensitive attribute keys while preserving `gen_ai.usage.*` / `llm.token_count.*`.
-# 2. `transform/redact` scrubs Bearer tokens, OpenRouter keys, salted scoring tokens, passwords, and
-#    restricted payload values from ALL remaining attribute values across traces, metrics, and logs
-#    BEFORE exporting OTLP JSON spool files or forwarding traces via Basic auth to Langfuse v3.
+# 2. `transform/redact` scrubs resource attributes, span attributes, span status messages, span event
+#    attributes, metric datapoint attributes, log attributes, and log record bodies across traces, metrics,
+#    and logs, and drops any non-scalar/array attributes (which cannot be regex-scrubbed inline in OTTL 0.114)
+#    unless explicitly allowlisted, BEFORE exporting OTLP JSON spool files or forwarding traces via Basic auth
+#    to Langfuse v3.
 
 receivers:
   otlp:
@@ -51,17 +53,46 @@ processors:
   transform/redact:
     error_mode: ignore
     trace_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["service.name", "service.version", "deployment.environment", "telemetry.sdk.name", "telemetry.sdk.language"])
       - context: span
         statements:
           - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(status.message, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(name, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["scenario_id", "cutoff_utc", "reader_role", "adapter_mode", "model", "endpoint", "auth_configured", "advisory_only", "task_kind", "nested_note", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "llm.token_count.total", "service.name"])
+          - set(attributes["nested_note"], "[REDACTED]") where attributes["nested_note"] != nil and not IsString(attributes["nested_note"])
+      - context: spanevent
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(name, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["event.domain", "event.name", "scenario_id", "cutoff_utc", "note"])
+          - set(attributes["note"], "[REDACTED]") where attributes["note"] != nil and not IsString(attributes["note"])
     metric_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
       - context: datapoint
         statements:
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
           - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
     log_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
       - context: log
         statements:
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
           - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(body, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]") where IsString(body)
+          - set(body, "[REDACTED_NON_STRING_BODY]") where body != nil and not IsString(body)
+          - keep_keys(attributes, ["scenario_id", "cutoff_utc", "reader_role", "service.name", "severity"])
   batch:
     send_batch_size: 256
     timeout: 5s

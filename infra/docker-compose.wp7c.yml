@@ -1,12 +1,9 @@
 # PPC WP-7C Opt-In Local Observability & BI Overlay (ADR-0077 D-13 Option A)
 # Usage:
-#   1. Materialize governed UC-4 DuckDB scorecards (for BI profile):
-#      uv run --with duckdb --with pyarrow --with pyyaml --with deltalake --with pyomo --with highspy --with jsonschema \
-#        python3 -m lakehouse.build_governed_uc4_duckdb --out /tmp/ppc-bi/governed_uc4_kpis.duckdb
-#   2. Observability (Grafana OSS + ClickHouse + MinIO + Langfuse v3 + Redacting OTel Collector):
-#      docker compose -f docker-compose.yml -f docker-compose.wp7c.yml --profile stores --profile observability up -d
-#   3. BI Scorecards (Apache Superset with DuckDB driver reading governed UC-4 KPI views):
-#      docker compose -f docker-compose.yml -f docker-compose.wp7c.yml --profile bi up -d --build
+#   Observability (Grafana OSS + ClickHouse + MinIO + Langfuse v3 + Redacting OTel Collector):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c.yml --profile stores --profile observability up -d
+#   BI Scorecards (Apache Superset with DuckDB driver + pre-materialized governed UC-4 KPI views):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c.yml --profile bi up -d --build
 #
 # Hard invariants:
 # - Default Slice 1 profile (`docker-compose.yml --profile all`) stays untouched (7 services, 7,936 MiB <= 8,192 MiB).
@@ -15,10 +12,47 @@
 # - No hardcoded platform locks and no absolute host bind paths (ADR-0067 portability).
 
 services:
+  langfuse-init:
+    image: postgres:17-alpine
+    profiles: ["observability"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${PPC_POSTGRES_USER:-ppc_dev}
+      PGPASSWORD: ${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}
+      PGDATABASE: ${PPC_POSTGRES_DB:-ppc}
+      PPC_LANGFUSE_PG_DB: ${PPC_LANGFUSE_PG_DB:-langfuse}
+      PPC_GRAFANA_PG_USER: ${PPC_GRAFANA_PG_USER:-ppc_grafana_ro}
+      PPC_GRAFANA_PG_PASSWORD: ${PPC_GRAFANA_PG_PASSWORD:-ppc_grafana_ro_change_me}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        psql -tc "SELECT 1 FROM pg_database WHERE datname = '$$PPC_LANGFUSE_PG_DB'" | grep -q 1 || \
+          psql -c "CREATE DATABASE \"$$PPC_LANGFUSE_PG_DB\""
+        psql -tc "SELECT 1 FROM pg_roles WHERE rolname = '$$PPC_GRAFANA_PG_USER'" | grep -q 1 || \
+          psql -c "CREATE ROLE \"$$PPC_GRAFANA_PG_USER\" LOGIN PASSWORD '$$PPC_GRAFANA_PG_PASSWORD'"
+        psql -c "CREATE SCHEMA IF NOT EXISTS historian;"
+        psql -c "CREATE TABLE IF NOT EXISTS historian.observable_tag_samples (recorded_at_utc TIMESTAMPTZ NOT NULL, tag_id TEXT NOT NULL, numeric_value DOUBLE PRECISION NOT NULL, provenance_class TEXT NOT NULL DEFAULT 'SYNTHETIC');"
+        psql -c "REVOKE ALL ON DATABASE \"$$PGDATABASE\" FROM \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "REVOKE ALL ON SCHEMA workflow_state FROM \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "GRANT CONNECT ON DATABASE \"$$PGDATABASE\" TO \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "GRANT USAGE ON SCHEMA historian TO \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "GRANT SELECT ON ALL TABLES IN SCHEMA historian TO \"$$PPC_GRAFANA_PG_USER\";"
+    mem_limit: 64m
+
   grafana:
     image: grafana/grafana-oss:11.5.2
     profiles: ["observability"]
     restart: unless-stopped
+    depends_on:
+      langfuse-init:
+        condition: service_completed_successfully
     environment:
       GF_SECURITY_ADMIN_USER: ${PPC_GRAFANA_ADMIN_USER:-ppc_grafana}
       GF_SECURITY_ADMIN_PASSWORD: ${PPC_GRAFANA_ADMIN_PASSWORD:-ppc_grafana_change_me}
@@ -74,74 +108,35 @@ services:
       retries: 8
 
   langfuse-minio:
-    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
+    image: cgr.dev/chainguard/minio:latest
     profiles: ["observability"]
     restart: unless-stopped
-    command: ["server", "/data", "--console-address", ":9001"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        mkdir -p "/data/$$PPC_LANGFUSE_S3_BUCKET" && exec minio server --address ":9000" --console-address ":9001" /data
     environment:
       MINIO_ROOT_USER: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
       MINIO_ROOT_PASSWORD: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
+      PPC_LANGFUSE_S3_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
     ports:
       - "127.0.0.1:${PPC_LANGFUSE_MINIO_PORT:-9000}:9000"
     volumes:
       - ppc_langfuse_minio_data:/data
     mem_limit: 256m
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
-      interval: 15s
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
       timeout: 5s
       retries: 10
 
-  langfuse-minio-init:
-    image: minio/mc:RELEASE.2025-02-04T04-57-56Z
-    profiles: ["observability"]
-    restart: "no"
-    depends_on:
-      langfuse-minio:
-        condition: service_healthy
-    environment:
-      MINIO_ROOT_USER: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
-      MINIO_ROOT_PASSWORD: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
-      PPC_LANGFUSE_S3_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >
-        mc alias set local http://langfuse-minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" &&
-        mc mb --ignore-existing "local/$PPC_LANGFUSE_S3_BUCKET"
-    mem_limit: 64m
-
-  langfuse-init:
-    image: postgres:17-alpine
-    profiles: ["observability"]
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-        required: false
-    environment:
-      PGHOST: postgres
-      PGPORT: "5432"
-      PGUSER: ${PPC_POSTGRES_USER:-ppc_dev}
-      PGPASSWORD: ${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}
-      PGDATABASE: ${PPC_POSTGRES_DB:-ppc}
-      PPC_LANGFUSE_PG_DB: ${PPC_LANGFUSE_PG_DB:-langfuse}
-      PPC_GRAFANA_PG_USER: ${PPC_GRAFANA_PG_USER:-ppc_grafana_ro}
-      PPC_GRAFANA_PG_PASSWORD: ${PPC_GRAFANA_PG_PASSWORD:-ppc_grafana_ro_change_me}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >
-        psql -tc "SELECT 1 FROM pg_database WHERE datname = '$PPC_LANGFUSE_PG_DB'" | grep -q 1 ||
-        psql -c "CREATE DATABASE \"$PPC_LANGFUSE_PG_DB\"";
-        psql -tc "SELECT 1 FROM pg_roles WHERE rolname = '$PPC_GRAFANA_PG_USER'" | grep -q 1 ||
-        psql -c "CREATE ROLE \"$PPC_GRAFANA_PG_USER\" LOGIN PASSWORD '$PPC_GRAFANA_PG_PASSWORD'";
-        psql -c "REVOKE ALL ON DATABASE \"$PGDATABASE\" FROM \"$PPC_GRAFANA_PG_USER\"; GRANT CONNECT ON DATABASE \"$PGDATABASE\" TO \"$PPC_GRAFANA_PG_USER\"";
-    mem_limit: 64m
-
   langfuse-web:
-    image: langfuse/langfuse:3
+    image: langfuse/langfuse:3.227.1
     profiles: ["observability"]
     restart: unless-stopped
     depends_on:
+      langfuse-init:
+        condition: service_completed_successfully
       clickhouse:
         condition: service_healthy
       langfuse-redis:
@@ -149,7 +144,6 @@ services:
       langfuse-minio:
         condition: service_healthy
     environment:
-      # Isolated PostgreSQL database (`langfuse`) so Langfuse migrations never touch Slice 1's `ppc` database.
       DATABASE_URL: postgresql://${PPC_POSTGRES_USER:-ppc_dev}:${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}@postgres:5432/${PPC_LANGFUSE_PG_DB:-langfuse}
       CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
       CLICKHOUSE_URL: http://clickhouse:8123
@@ -185,10 +179,12 @@ services:
     mem_limit: 768m
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:3
+    image: langfuse/langfuse-worker:3.227.1
     profiles: ["observability"]
     restart: unless-stopped
     depends_on:
+      langfuse-init:
+        condition: service_completed_successfully
       clickhouse:
         condition: service_healthy
       langfuse-redis:
@@ -224,6 +220,8 @@ services:
     image: otel/opentelemetry-collector-contrib:0.114.0
     profiles: ["observability"]
     restart: unless-stopped
+    # Runs as root so fresh named volumes at /var/lib/ppc/otel are writable by the file exporter.
+    user: "0:0"
     command: ["--config=/etc/otelcol/config.yaml"]
     environment:
       PPC_LANGFUSE_OTEL_AUTH_B64: ${PPC_LANGFUSE_OTEL_AUTH_B64:-cGstbGYtcHBjLWxvY2FsLWNoYW5nZS1tZTpzay1sZi1wcGMtbG9jYWwtY2hhbmdlLW1l}
@@ -254,7 +252,6 @@ services:
       - ./superset/superset_config.py:/app/pythonpath/superset_config.py:ro
       - ./superset/uc4_scorecards_views.sql:/etc/ppc/superset/uc4_scorecards_views.sql:ro
       - ppc_superset_data:/app/superset_home
-      - ppc_governed_bi_views:/var/lib/ppc/bi:ro
     mem_limit: 1024m
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/health || exit 1"]
@@ -269,4 +266,3 @@ volumes:
   ppc_langfuse_minio_data:
   ppc_otel_wp7c_spool:
   ppc_superset_data:
-  ppc_governed_bi_views:
