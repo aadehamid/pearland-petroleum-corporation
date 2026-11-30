@@ -86,6 +86,19 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         self.assertIn("superset db upgrade", boot)
         self.assertIn("superset init", boot)
         self.assertIn("superset set_database_uri", boot)
+        self.assertIn("?access_mode=read_only", boot)
+
+        # Verify OTel collector YAML flattens & allowlists EVERY signal block
+        otel_cfg = yaml.safe_load(WP7C_OTEL_CONFIG_PATH.read_text(encoding="utf-8"))
+        tr = otel_cfg["processors"]["transform/redact"]
+        for stmt_group in ("trace_statements", "metric_statements", "log_statements"):
+            for block in tr[stmt_group]:
+                stmts = block["statements"]
+                self.assertEqual(stmts[0], "flatten(attributes)", f"Missing leading flatten(attributes) in {stmt_group}/{block['context']}")
+                self.assertTrue(
+                    any(s.startswith("keep_keys(attributes,") for s in stmts),
+                    f"Missing keep_keys allowlist in {stmt_group}/{block['context']}",
+                )
 
         # Verify OTel collector runs as root (writable spool) and Langfuse/Grafana wait for langfuse-init
         self.assertEqual(services["otel-collector-wp7c"]["user"], "0:0")
