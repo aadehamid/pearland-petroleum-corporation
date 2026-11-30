@@ -1,24 +1,10 @@
 FROM apache/superset:4.1.2
 
 USER root
-RUN pip install --no-cache-dir \
-    duckdb==1.2.1 \
-    duckdb-engine==0.15.0 \
-    pyarrow \
-    pyyaml \
-    pyomo \
-    highspy \
-    deltalake \
-    jsonschema
+RUN pip install --no-cache-dir duckdb==1.2.1 duckdb-engine==0.15.0 pyarrow
 
 WORKDIR /opt/ppc
-COPY evaluations /opt/ppc/evaluations
-COPY generators /opt/ppc/generators
-COPY intelligence /opt/ppc/intelligence
-COPY lakehouse /opt/ppc/lakehouse
-COPY policy /opt/ppc/policy
-COPY fixtures/golden/harvey_2017_noaa_eia_vintage.json /opt/ppc/fixtures/golden/harvey_2017_noaa_eia_vintage.json
-COPY fixtures/golden/refinery_a_design_basis.yaml /opt/ppc/fixtures/golden/refinery_a_design_basis.yaml
+COPY lakehouse/build_governed_uc4_duckdb.py /opt/ppc/lakehouse/build_governed_uc4_duckdb.py
 COPY fixtures/golden/wp7b_scenario_c_evidence.json /opt/ppc/fixtures/golden/wp7b_scenario_c_evidence.json
 COPY infra/superset/uc4_scorecards_views.sql /opt/ppc/infra/superset/uc4_scorecards_views.sql
 COPY infra/superset/bootstrap-superset.sh /usr/local/bin/bootstrap-superset.sh

@@ -239,6 +239,11 @@ def verify_superset_duckdb_uc4_scorecards(
     sql_path: Path = SUPERSET_VIEWS_SQL_PATH,
 ) -> dict[str, Any]:
     """Materialize real governed DuckDB via build_governed_uc4_duckdb and run view + regression checks."""
+    low_sql = sql_path.read_text(encoding="utf-8").lower()
+    for forbidden in ("pearland-petroleum-hidden", "hidden_truth", "scoring_key", "salt_hex"):
+        if forbidden in low_sql:
+            raise ValueError(f"Forbidden hidden reference {forbidden!r} in Superset scorecard SQL")
+
     with tempfile.TemporaryDirectory() as tmpdir:
         db_file = Path(tmpdir) / "governed_uc4_kpis.duckdb"
         built = build_governed_uc4_duckdb(db_file, sql_path=sql_path)
