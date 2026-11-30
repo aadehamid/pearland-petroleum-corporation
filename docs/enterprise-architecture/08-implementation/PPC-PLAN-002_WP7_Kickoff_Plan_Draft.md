@@ -4,7 +4,7 @@
 
 | Control | Value |
 |---|---|
-| ID / status | `PPC-PLAN-002` / `DECIDED` for `WP-7B` and pre-authorized `PR-7.4` (`v0.2.0`, `2026-11-29` via [ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md)); `WP-7A` held for upstream releases |
+| ID / status | `PPC-PLAN-002` / `DECIDED` for `WP-7B` (`PR-7.1` through `PR-7.3`) and pre-authorized `PR-7.4` (`v0.2.0`, `2026-11-29` via [ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md)); `PR-7.5`, `WP-7A`, and `WP-7D` remain unopened/held |
 | Authorizing directive | [ADR-0076](../../adr/0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) `D-11` (`Option A`), decided by [ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md) (`D-12` through `D-17`, all Option A) |
 | Governing baseline | [PPC-PLAN-001](PPC-PLAN-001_Implementation_Work_Packages_and_Readiness.md) §3 (`WP-7`), [SCENARIO-001](../07-scenarios-verification/PPC-SCENARIO-001_Golden_Enterprise_Scenarios.md) §4, [VERIFY-001](../07-scenarios-verification/PPC-VERIFY-001_Verification_and_Release_Qualification.md), [PLATFORM-001](../06-platform-operations/PPC-PLATFORM-001_Infrastructure_Security_and_Operations.md), [PPC-REVIEW-003](../independent-review/PPC-REVIEW-003_System_and_Decision_Register.md), [ADR-0042](../../adr/0042-provisional-adapters-for-upstream-repositories.md), [ADR-0047](../../adr/0047-slice1-active-core-vs-staged-apps.md), [ADR-0055](../../adr/0055-slice1-hosting-observability-postgres-workflow-and-databricks-sync.md), [ADR-0062](../../adr/0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md), [ADR-0068](../../adr/0068-phase2-live-stack-r5-and-wp8b-provisional-standin-ruling.md), [ADR-0069](../../adr/0069-owner-r4-signoff-dev-r5-06-acceptance-and-r5-provisional-closure.md) |
 | Inspected repository baseline | `main` at `c4cf1e7` (after PRs `#78`, `#79`, and `#80` completed `ADR-0076` `D-07` through `D-10`) |
@@ -19,7 +19,7 @@ This document changes no gate status on its own (authorized execution boundaries
 
 1. `WP-7B` (`PR-7.1` through `PR-7.3`) is authorized under [ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md) (capped at `QUALIFIED_PROVISIONAL`), and `PR-7.4` (`WP-7C` opt-in local Compose profiles) is pre-authorized once `PR-7.3` merges green. `WP-7A` stays `NOT_STARTED` and held for upstream releases.
 2. `ADR-0069`, Slice 1 `fixtures/golden/refinery_a_ot_tags.yaml`, `evaluations/world_export_bundle_v1.py`, and historical `R4`/`R5` closure artifacts stay byte-identical.
-3. `WM-3` stays at `MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL` (`wm3_promoted: false`, `E7` `planned`) under [ADR-0076](../../adr/0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) `D-09` until Hamid Adesokan completes the blind Turing test and approves a separate ADR.
+3. `WM-3` stays at `MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL` (`wm3_promoted: false`, `E7` `planned`) until the private non-public historian archive and `>= 3`-reviewer human blind panel complete ([ADR-0076](../../adr/0076-owner-post-wm3-rulings-po18-po19-e7-equinor-c7-c8-and-wp7-plan.md) `D-09`), and Hamid Adesokan completes the blind Turing test and approves a separate ADR ([ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md)).
 
 ## 2. Verified starting state on main
 
@@ -36,12 +36,12 @@ Every Slice 1 prerequisite for `WP-7` (`WP-5B`, `WP-6`, `WP-8A`, `WP-8B`) and ev
 
 Per [VERIFY-001 §3](../07-scenarios-verification/PPC-VERIFY-001_Verification_and_Release_Qualification.md#3-release-gate-and-open-decisions), PPC separates `QUALIFIED_PROVISIONAL` from full `QUALIFIED`. `PPC-PLAN-001` §3 and `VERIFY-001` §3 name `DS_Business_Process`, `ICE`, and `ECE` as the three pending semantic, mapping, and evidence releases, while `schemas/world_export_bundle.schema.json` requires every entry in `upstream_adapter_pins` (all four adapters, including `EDI`) to carry `maturity_status: "APPROVED_UPSTREAM_RELEASE"` for `QUALIFIED`.
 
-Inspecting `semantic/adapters/*.adapter.json` confirms the EPM, ICE, and ECE release boundaries, while `semantic/adapters/edi.adapter.json` (`pending_upstream_dependencies`) and [ADR-0042](../../adr/0042-provisional-adapters-for-upstream-repositories.md) currently name flat-drawing PDF/CAD extraction (`GAP-005`) as the pending EDI dependency:
+Inspecting `semantic/adapters/*.adapter.json` confirms the EPM, ICE, and ECE release boundaries, while `semantic/adapters/edi.adapter.json` (`pending_upstream_dependencies`) still lists flat-drawing PDF/CAD extraction (`GAP-005`) until `WP-7A` updates it under [ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md) `D-17`:
 
 1. **EPM (`aadehamid/enterprise-performance-model`, pinned `511a9e8d`):** Needs the `ds-business-process/1.0` generalized downstream process ontology release (separate upstream track from `kpi-store/1.2`).
 2. **ICE (`aadehamid/industrial-context-engineering`, pinned `1467e92`):** Needs the declarative tag-to-ISA-95 mapping YAML contract release and Sparkplug B UNS publication contract release.
 3. **ECE (`aadehamid/enterprise-context-engineering`, pinned `750b398`):** Needs the published reusable JSON Schema package for evidence, claims, and decision dossiers.
-4. **EDI (`aadehamid/engineering-drawing-intelligence`, pinned `12a4a6a`):** Structured DEXPI `schemas/canonical-world.schema.json` already passes JSON Schema validation, while `edi.adapter.json` and `ADR-0042` list flat-drawing PDF/CAD extraction (`GAP-005`) as pending. Consistent with `PPC-PLAN-001` §3, `VERIFY-001` §3, and the `ARCH-000` `GAP-005` deferral, this plan **proposes** narrowing EDI's `R6` release gate to a tagged structured-DEXPI release (`APPROVED_UPSTREAM_RELEASE`) and keeping `GAP-005` deferred beyond `R6`. That scope narrowing requires an explicit owner ruling (`D-17` in §6, recorded in `PR-7.0`).
+4. **EDI (`aadehamid/engineering-drawing-intelligence`, pinned `12a4a6a`):** Structured DEXPI `schemas/canonical-world.schema.json` already passes JSON Schema validation. **Decided via [ADR-0077](../../adr/0077-owner-wp7-kickoff-rulings-d12-through-d17.md) `D-17` Option A (2026-11-29):** [ADR-0042](../../adr/0042-provisional-adapters-for-upstream-repositories.md) is amended to narrow EDI's `R6` release gate to a tagged structured-DEXPI release (`APPROVED_UPSTREAM_RELEASE`) and defer flat-drawing PDF/CAD extraction (`GAP-005`) beyond `R6` (`edi.adapter.json` `pending_upstream_dependencies` updates in `WP-7A`).
 
 ## 3. Proposed four-track WP-7 breakdown
 

@@ -83,3 +83,7 @@ On `2026-11-29`, Hamid Adesokan approved Option A on all five post-WM-3 rulings 
   1. `D-08`: Bump `PO-19` Apalache `--max-steps` from `10` to `12` in `scripts/check_quint.sh`, verify CI `quint` passes, and promote `PO-19` to `accepted with conditions` in `PPC-REVIEW-004`.
   2. `D-10`: Ingest public Equinor Mars, Bakken, and Southern Green Canyon Excel assays as pinned `OBSERVED` vintages (uploaded to `pearland-petroleum-corp` R2 with secret-free vintage metadata in the repo), wire `WM-3` hold-out runs onto the primary assays with `<= 1e-9` C/H/S/N/O closure, register formal `WM-3` `C7` and `C8` rows in `PPC-REVIEW-004`, and fix the three PR `#77` Claude Fable nits.
   3. `D-11`: Draft a scoped `WP-7` kickoff plan document for owner review while keeping `WP-7` held under `ADR-0069`.
+
+## Extension note (2026-11-29)
+
+- Extended by [ADR-0077](0077-owner-wp7-kickoff-rulings-d12-through-d17.md): records owner approval of Option A on kickoff decisions `D-12` through `D-17` from `PPC-PLAN-002`, opening `WP-7B` (`PR-7.1` through `PR-7.3`) and pre-authorizing `PR-7.4` (`WP-7C` opt-in local Compose profiles) once `PR-7.3` merges green while preserving the standing `D-09` `WM-3` hold unchanged.
