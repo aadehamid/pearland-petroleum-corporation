@@ -1,0 +1,20 @@
+FROM apache/superset:4.1.2
+
+USER root
+RUN pip install --no-cache-dir duckdb==1.2.1 duckdb-engine==0.15.0 pyarrow
+
+WORKDIR /opt/ppc
+COPY lakehouse/build_governed_uc4_duckdb.py /opt/ppc/lakehouse/build_governed_uc4_duckdb.py
+COPY fixtures/golden/wp7b_scenario_c_evidence.json /opt/ppc/fixtures/golden/wp7b_scenario_c_evidence.json
+COPY infra/superset/uc4_scorecards_views.sql /opt/ppc/infra/superset/uc4_scorecards_views.sql
+COPY infra/superset/bootstrap-superset.sh /usr/local/bin/bootstrap-superset.sh
+
+RUN mkdir -p /var/lib/ppc/bi && \
+    PYTHONPATH=/opt/ppc python3 -m lakehouse.build_governed_uc4_duckdb --out /var/lib/ppc/bi/governed_uc4_kpis.duckdb && \
+    chmod 0444 /var/lib/ppc/bi/governed_uc4_kpis.duckdb && \
+    chmod +x /usr/local/bin/bootstrap-superset.sh
+
+USER superset
+WORKDIR /app
+
+ENTRYPOINT ["/usr/local/bin/bootstrap-superset.sh"]

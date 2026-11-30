@@ -1,0 +1,18 @@
+apiVersion: 1
+
+datasources:
+  - name: PPC TimescaleDB (Read-Only Observable Role)
+    type: postgres
+    uid: ppc-timescaledb-ro
+    access: proxy
+    url: postgres:5432
+    # Connects as dedicated least-privilege read-only role (never ppc_dev owner or workflow_state.users)
+    user: ${PPC_GRAFANA_PG_USER}
+    secureJsonData:
+      password: ${PPC_GRAFANA_PG_PASSWORD}
+    jsonData:
+      database: ${PPC_POSTGRES_DB}
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: true
+    editable: false

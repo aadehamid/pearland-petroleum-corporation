@@ -1,0 +1,140 @@
+# WP-7C OpenTelemetry Collector Configuration with Defense-in-Depth Redaction for Langfuse v3 (ADR-0077 D-13)
+# 1. `attributes/redact` deletes sensitive attribute keys while preserving `gen_ai.usage.*` / `llm.token_count.*`.
+# 2. `transform/redact` flattens nested maps/arrays (`flatten(attributes)`), deletes sensitive keys,
+#    scrubs secret/Bearer/scoring-key patterns across resource, span, spanevent, datapoint, and log
+#    bodies/attributes, and applies explicit `keep_keys` allowlists in EVERY signal block BEFORE
+#    exporting OTLP JSON spool files or forwarding traces via Basic auth to Langfuse v3.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 192
+    spike_limit_mib: 48
+  attributes/redact:
+    actions:
+      - key: authorization
+        action: delete
+      - key: api_key
+        action: delete
+      - key: apikey
+        action: delete
+      - key: token
+        action: delete
+      - key: secret
+        action: delete
+      - key: password
+        action: delete
+      - key: private_key
+        action: delete
+      - key: credential
+        action: delete
+      - key: restricted_payload
+        action: delete
+      - key: salt_hex
+        action: delete
+      - key: derived_seed_hex
+        action: delete
+      - key: derived_seed_256bit
+        action: delete
+      - key: secret_scoring_key_token
+        action: delete
+      # Delete custom auth/secret/restricted keys without touching gen_ai.usage.* or llm.token_count.*
+      - pattern: "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token).*"
+        action: delete
+  transform/redact:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["service.name", "service.version", "deployment.environment", "telemetry.sdk.name", "telemetry.sdk.language"])
+      - context: span
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(status.message, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(name, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["scenario_id", "cutoff_utc", "reader_role", "adapter_mode", "model", "endpoint", "auth_configured", "advisory_only", "task_kind", "nested_note", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "llm.token_count.total", "service.name"])
+      - context: spanevent
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(name, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["event.domain", "event.name", "scenario_id", "cutoff_utc", "note"])
+    metric_statements:
+      - context: resource
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["service.name", "service.version", "deployment.environment", "telemetry.sdk.name", "telemetry.sdk.language"])
+      - context: datapoint
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["scenario_id", "cutoff_utc", "reader_role", "service.name", "unit", "mode"])
+    log_statements:
+      - context: resource
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - keep_keys(attributes, ["service.name", "service.version", "deployment.environment", "telemetry.sdk.name", "telemetry.sdk.language"])
+      - context: log
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "(?i).*(secret|password|authorization|api_key|apikey|bearer|credential|restricted|private_key|auth_token|access_token|refresh_token|custom_token|salt_hex|derived_seed).*")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]")
+          - replace_pattern(body, "(?i)(bearer\\s+\\S+|sk-or-[a-z0-9_-]+|ppc-hidden-scorekey-[a-z0-9_-]+|restricted_[a-z0-9_]+|(?:password|token|secret|api_key)=\\S+)", "[REDACTED]") where IsString(body)
+          - set(body, "[REDACTED_NON_STRING_BODY]") where body != nil and not IsString(body)
+          - keep_keys(attributes, ["scenario_id", "cutoff_utc", "reader_role", "service.name", "severity"])
+  batch:
+    send_batch_size: 256
+    timeout: 5s
+
+exporters:
+  file:
+    path: /var/lib/ppc/otel/otlp_telemetry_wp7c.jsonl
+    rotation:
+      max_megabytes: 50
+      max_days: 7
+      max_backups: 24
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    headers:
+      Authorization: "Basic ${env:PPC_LANGFUSE_OTEL_AUTH_B64}"
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, transform/redact, batch]
+      exporters: [file, otlphttp/langfuse]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, transform/redact, batch]
+      exporters: [file]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, transform/redact, batch]
+      exporters: [file]

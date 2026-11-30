@@ -1,0 +1,303 @@
+# PPC WP-7C Opt-In Local Observability & BI Overlay (ADR-0077 D-13 Option A)
+# Usage:
+#   Observability (Grafana OSS + ClickHouse + MinIO + Langfuse v3 + Redacting OTel Collector):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c.yml --profile stores --profile observability up -d
+#   BI Scorecards (Apache Superset with DuckDB driver + pre-materialized governed UC-4 KPI views):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c.yml --profile bi up -d --build
+#
+# Hard invariants:
+# - Default Slice 1 profile (`docker-compose.yml --profile all`) stays untouched (7 services, 7,936 MiB <= 8,192 MiB).
+# - None of the WP-7C services appear in the `stores`, `apps`, or `all` profiles.
+# - All host ports stay bound to loopback 127.0.0.1 with optional PPC_*_PORT overrides.
+# - No hardcoded platform locks and no absolute host bind paths (ADR-0067 portability).
+
+services:
+  langfuse-init:
+    image: postgres:17-alpine
+    profiles: ["observability"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${PPC_POSTGRES_USER:-ppc_dev}
+      PGPASSWORD: ${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}
+      PGDATABASE: ${PPC_POSTGRES_DB:-ppc}
+      PPC_LANGFUSE_PG_DB: ${PPC_LANGFUSE_PG_DB:-langfuse}
+      PPC_GRAFANA_PG_USER: ${PPC_GRAFANA_PG_USER:-ppc_grafana_ro}
+      PPC_GRAFANA_PG_PASSWORD: ${PPC_GRAFANA_PG_PASSWORD:-ppc_grafana_ro_change_me}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        psql -tc "SELECT 1 FROM pg_database WHERE datname = '$$PPC_LANGFUSE_PG_DB'" | grep -q 1 || \
+          psql -c "CREATE DATABASE \"$$PPC_LANGFUSE_PG_DB\""
+        psql -tc "SELECT 1 FROM pg_roles WHERE rolname = '$$PPC_GRAFANA_PG_USER'" | grep -q 1 || \
+          psql -c "CREATE ROLE \"$$PPC_GRAFANA_PG_USER\" LOGIN PASSWORD '$$PPC_GRAFANA_PG_PASSWORD'"
+        psql -c "CREATE SCHEMA IF NOT EXISTS historian;"
+        psql -c "CREATE TABLE IF NOT EXISTS historian.observable_tag_samples (recorded_at_utc TIMESTAMPTZ NOT NULL, tag_id TEXT NOT NULL, numeric_value DOUBLE PRECISION NOT NULL, provenance_class TEXT NOT NULL DEFAULT 'SYNTHETIC', PRIMARY KEY (recorded_at_utc, tag_id));"
+        psql -c "INSERT INTO historian.observable_tag_samples (recorded_at_utc, tag_id, numeric_value, provenance_class) VALUES ('2017-08-24T12:00:00Z', 'REFA.HCU.K201.SI_4110.PV', 98.5, 'SYNTHETIC'), ('2017-08-26T00:00:00Z', 'REFA.HCU.K201.SI_4110.PV', 92.0, 'SYNTHETIC'), ('2017-08-27T18:00:00Z', 'REFA.HCU.K201.SI_4110.PV', 81.0, 'SYNTHETIC'), ('2017-08-24T12:00:00Z', 'REFA.TK301.LI_301.PV', 142000.0, 'SYNTHETIC'), ('2017-08-26T00:00:00Z', 'REFA.TK301.LI_301.PV', 158500.0, 'SYNTHETIC'), ('2017-08-27T18:00:00Z', 'REFA.TK301.LI_301.PV', 184000.0, 'SYNTHETIC') ON CONFLICT (recorded_at_utc, tag_id) DO NOTHING;"
+        psql -c "REVOKE ALL ON DATABASE \"$$PGDATABASE\" FROM \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "REVOKE ALL ON SCHEMA workflow_state FROM \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "GRANT CONNECT ON DATABASE \"$$PGDATABASE\" TO \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "GRANT USAGE ON SCHEMA historian TO \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "GRANT SELECT ON ALL TABLES IN SCHEMA historian TO \"$$PPC_GRAFANA_PG_USER\";"
+        psql -c "ALTER DEFAULT PRIVILEGES IN SCHEMA historian GRANT SELECT ON TABLES TO \"$$PPC_GRAFANA_PG_USER\";"
+    mem_limit: 64m
+
+  grafana:
+    image: grafana/grafana-oss:11.5.2
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      langfuse-init:
+        condition: service_completed_successfully
+    environment:
+      GF_SECURITY_ADMIN_USER: ${PPC_GRAFANA_ADMIN_USER:-ppc_grafana}
+      GF_SECURITY_ADMIN_PASSWORD: ${PPC_GRAFANA_ADMIN_PASSWORD:-ppc_grafana_change_me}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      PPC_GRAFANA_PG_USER: ${PPC_GRAFANA_PG_USER:-ppc_grafana_ro}
+      PPC_GRAFANA_PG_PASSWORD: ${PPC_GRAFANA_PG_PASSWORD:-ppc_grafana_ro_change_me}
+      PPC_POSTGRES_DB: ${PPC_POSTGRES_DB:-ppc}
+    ports:
+      - "127.0.0.1:${PPC_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ppc_grafana_data:/var/lib/grafana
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    profiles: ["observability"]
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${PPC_CLICKHOUSE_DB:-langfuse}
+      CLICKHOUSE_USER: ${PPC_CLICKHOUSE_USER:-ppc_langfuse}
+      CLICKHOUSE_PASSWORD: ${PPC_CLICKHOUSE_PASSWORD:-ppc_clickhouse_change_me}
+    ports:
+      - "127.0.0.1:${PPC_CLICKHOUSE_HTTP_PORT:-8123}:8123"
+    volumes:
+      - ppc_clickhouse_data:/var/lib/clickhouse
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  langfuse-redis:
+    image: redis:7-alpine
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - ppc_langfuse_redis_data:/data
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  langfuse-minio-init:
+    image: alpine:3.21
+    profiles: ["observability"]
+    restart: "no"
+    environment:
+      PPC_LANGFUSE_S3_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p "/data/$$PPC_LANGFUSE_S3_BUCKET"
+        chown -R 65532:65532 /data
+    volumes:
+      - ppc_langfuse_minio_data:/data
+    mem_limit: 32m
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio:latest
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      langfuse-minio-init:
+        condition: service_completed_successfully
+    command: ["server", "--address", ":9000", "--console-address", ":9001", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
+      MINIO_ROOT_PASSWORD: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
+    ports:
+      - "127.0.0.1:${PPC_LANGFUSE_MINIO_PORT:-9000}:9000"
+    volumes:
+      - ppc_langfuse_minio_data:/data
+    mem_limit: 256m
+
+  langfuse-minio-ready:
+    image: alpine:3.21
+    profiles: ["observability"]
+    restart: "no"
+    depends_on:
+      langfuse-minio:
+        condition: service_started
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        for i in $$(seq 1 30); do
+          if wget -qO- http://langfuse-minio:9000/minio/health/live >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "langfuse-minio did not become live within 30s" >&2
+        exit 1
+    mem_limit: 32m
+
+  langfuse-web:
+    image: langfuse/langfuse:3.227.1
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      langfuse-init:
+        condition: service_completed_successfully
+      clickhouse:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      langfuse-minio-ready:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${PPC_POSTGRES_USER:-ppc_dev}:${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}@postgres:5432/${PPC_LANGFUSE_PG_DB:-langfuse}
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: ${PPC_CLICKHOUSE_USER:-ppc_langfuse}
+      CLICKHOUSE_PASSWORD: ${PPC_CLICKHOUSE_PASSWORD:-ppc_clickhouse_change_me}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_CONNECTION_STRING: redis://langfuse-redis:6379
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_INIT_ORG_ID: ppc-local-org
+      LANGFUSE_INIT_ORG_NAME: Pearland Petroleum Corporation (Local)
+      LANGFUSE_INIT_PROJECT_ID: ppc-refinery-a
+      LANGFUSE_INIT_PROJECT_NAME: Refinery A Observable Traces
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${PPC_LANGFUSE_PUBLIC_KEY:-pk-lf-ppc-local-change-me}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${PPC_LANGFUSE_SECRET_KEY:-sk-lf-ppc-local-change-me}
+      NEXTAUTH_URL: http://127.0.0.1:${PPC_LANGFUSE_PORT:-3001}
+      NEXTAUTH_SECRET: ${PPC_LANGFUSE_NEXTAUTH_SECRET:-ppc_langfuse_nextauth_change_me_32chars}
+      SALT: ${PPC_LANGFUSE_SALT:-ppc_langfuse_salt_change_me_32chars}
+      ENCRYPTION_KEY: ${PPC_LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${PPC_LANGFUSE_PORT:-3001}:3000"
+    mem_limit: 768m
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3.227.1
+    profiles: ["observability"]
+    restart: unless-stopped
+    depends_on:
+      langfuse-init:
+        condition: service_completed_successfully
+      clickhouse:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      langfuse-minio-ready:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${PPC_POSTGRES_USER:-ppc_dev}:${PPC_POSTGRES_PASSWORD:-ppc_dev_change_me}@postgres:5432/${PPC_LANGFUSE_PG_DB:-langfuse}
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: ${PPC_CLICKHOUSE_USER:-ppc_langfuse}
+      CLICKHOUSE_PASSWORD: ${PPC_CLICKHOUSE_PASSWORD:-ppc_clickhouse_change_me}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_CONNECTION_STRING: redis://langfuse-redis:6379
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: ${PPC_LANGFUSE_S3_BUCKET:-langfuse}
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${PPC_LANGFUSE_S3_ACCESS_KEY:-ppc_langfuse_minio}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${PPC_LANGFUSE_S3_SECRET_KEY:-ppc_langfuse_minio_change_me}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      SALT: ${PPC_LANGFUSE_SALT:-ppc_langfuse_salt_change_me_32chars}
+      ENCRYPTION_KEY: ${PPC_LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+    mem_limit: 512m
+
+  otel-collector-wp7c:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    profiles: ["observability"]
+    restart: unless-stopped
+    # Runs as root so fresh named volumes at /var/lib/ppc/otel are writable by the file exporter.
+    user: "0:0"
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      PPC_LANGFUSE_OTEL_AUTH_B64: ${PPC_LANGFUSE_OTEL_AUTH_B64:-cGstbGYtcHBjLWxvY2FsLWNoYW5nZS1tZTpzay1sZi1wcGMtbG9jYWwtY2hhbmdlLW1l}
+    ports:
+      - "127.0.0.1:${PPC_OTEL_WP7C_GRPC_PORT:-4327}:4317"
+      - "127.0.0.1:${PPC_OTEL_WP7C_HTTP_PORT:-4328}:4318"
+      - "127.0.0.1:${PPC_OTEL_WP7C_HEALTH_PORT:-13143}:13133"
+    volumes:
+      - ./otel/otel-collector-wp7c-config.yaml:/etc/otelcol/config.yaml:ro
+      - ppc_otel_wp7c_spool:/var/lib/ppc/otel
+    mem_limit: 256m
+
+  superset:
+    build:
+      context: ..
+      dockerfile: infra/superset/Dockerfile.superset
+    profiles: ["bi"]
+    restart: unless-stopped
+    environment:
+      SUPERSET_SECRET_KEY: ${PPC_SUPERSET_SECRET_KEY:-ppc_superset_change_me_local_only}
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+      PPC_SUPERSET_ADMIN_USER: ${PPC_SUPERSET_ADMIN_USER:-ppc_bi_admin}
+      PPC_SUPERSET_ADMIN_PASSWORD: ${PPC_SUPERSET_ADMIN_PASSWORD:-ppc_superset_admin_change_me}
+      PPC_GOVERNED_KPI_DUCKDB_PATH: /var/lib/ppc/bi/governed_uc4_kpis.duckdb
+    ports:
+      - "127.0.0.1:${PPC_SUPERSET_PORT:-8088}:8088"
+    volumes:
+      - ./superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - ./superset/uc4_scorecards_views.sql:/etc/ppc/superset/uc4_scorecards_views.sql:ro
+      - ppc_superset_data:/app/superset_home
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/health || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+
+volumes:
+  ppc_grafana_data:
+  ppc_clickhouse_data:
+  ppc_langfuse_redis_data:
+  ppc_langfuse_minio_data:
+  ppc_otel_wp7c_spool:
+  ppc_superset_data:
