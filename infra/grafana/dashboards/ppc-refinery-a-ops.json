@@ -1,0 +1,25 @@
+{
+  "uid": "ppc-refinery-a-ops",
+  "title": "Pearland Refinery A — Observable Operations & Scenario C",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["ppc", "refinery-a", "wp7c", "observable-only"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Refinery A Continuous Crude Floor",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "postgres", "uid": "ppc-timescaledb-ro"},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HCU K-201 Speed & ULSD Tank Buffer (Observable)",
+      "gridPos": {"x": 6, "y": 0, "w": 18, "h": 8},
+      "datasource": {"type": "postgres", "uid": "ppc-timescaledb-ro"}
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: PPC Refinery A Dashboards
+    orgId: 1
+    folder: Pearland Petroleum Corporation
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards

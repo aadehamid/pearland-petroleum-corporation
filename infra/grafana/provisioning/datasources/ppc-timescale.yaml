@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: PPC TimescaleDB (Read-Only Observable)
+    type: postgres
+    uid: ppc-timescaledb-ro
+    access: proxy
+    url: postgres:5432
+    user: ${PPC_POSTGRES_USER}
+    secureJsonData:
+      password: ${PPC_POSTGRES_PASSWORD}
+    jsonData:
+      database: ${PPC_POSTGRES_DB}
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: true
+    editable: false

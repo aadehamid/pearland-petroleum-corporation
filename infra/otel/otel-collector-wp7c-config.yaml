@@ -1,0 +1,82 @@
+# WP-7C OpenTelemetry Collector Configuration with Mandatory Redaction for Langfuse v3 (ADR-0077 D-13)
+# Strips restricted payloads, credentials, API keys, Bearer tokens, and salted scoring-key fields
+# BEFORE exporting OTLP JSON spool files or forwarding traces to ClickHouse-backed Langfuse v3.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 192
+    spike_limit_mib: 48
+  attributes/redact:
+    actions:
+      - key: authorization
+        action: delete
+      - key: api_key
+        action: delete
+      - key: apikey
+        action: delete
+      - key: token
+        action: delete
+      - key: secret
+        action: delete
+      - key: password
+        action: delete
+      - key: private_key
+        action: delete
+      - key: credential
+        action: delete
+      - key: restricted_payload
+        action: delete
+      - key: salt_hex
+        action: delete
+      - key: derived_seed_hex
+        action: delete
+      - key: derived_seed_256bit
+        action: delete
+      - key: secret_scoring_key_token
+        action: delete
+      - pattern: "(?i).*(secret|token|password|authorization|api_key|apikey|bearer|credential|restricted|private_key).*"
+        action: delete
+  batch:
+    send_batch_size: 256
+    timeout: 5s
+
+exporters:
+  file:
+    path: /var/lib/ppc/otel/otlp_telemetry_wp7c.jsonl
+    rotation:
+      max_megabytes: 50
+      max_days: 7
+      max_backups: 24
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, batch]
+      exporters: [file, otlphttp/langfuse]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, batch]
+      exporters: [file]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, batch]
+      exporters: [file]

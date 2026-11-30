@@ -200,6 +200,11 @@ uv run --no-project --with numpy --with pyyaml --with deltalake --with pyarrow -
   python3 -m unittest tests/test_wp7b_blind_ece_eval.py
 
 echo
+echo "== WP-7C Opt-in Local Compose Profiles (Grafana, Superset UC-4 DuckDB, ClickHouse Langfuse v3 & OTLP Redaction) =="
+uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --with jsonschema \
+  python3 -m unittest tests/test_wp7c_compose_profiles.py
+
+echo
 echo "== shell syntax =="
 while IFS= read -r script; do
   bash -n "$script"
