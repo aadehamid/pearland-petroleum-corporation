@@ -52,6 +52,15 @@ class TestLivingDocsSync(unittest.TestCase):
             )
             self.assertFalse(build_program_build_log.check_program_log(tampered))
 
+        rendered = build_program_build_log.LOG_HTML.read_text(encoding="utf-8")
+        self.assertIn("6 / 6 PPC-VERIFY-001 families pass", rendered)
+        self.assertIn("12 / 12 Accepted", rendered)
+        self.assertIsNone(build_program_build_log._safe_href("javascript:alert(1)"))
+        self.assertEqual(
+            build_program_build_log._safe_href("../independent-review/PPC-REVIEW-008.html"),
+            "../independent-review/PPC-REVIEW-008.html",
+        )
+
     def test_generators_and_living_log_contain_no_local_user_paths(self) -> None:
         for rel in (
             "scripts/build_world_model_compendium.py",

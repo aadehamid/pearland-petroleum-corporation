@@ -32,17 +32,63 @@ def _esc(val: Any) -> str:
     return html.escape(str(val), quote=True)
 
 
+def _safe_href(raw_href: str) -> str | None:
+    candidate = raw_href.strip()
+    if not candidate:
+        return None
+    lower = candidate.lower()
+    if lower.startswith(("http://", "https://")):
+        return candidate
+    if ":" in candidate.split("/", 1)[0]:
+        return None
+    return candidate
+
+
 def _inline_md(text: str) -> str:
     """Render minimal inline Markdown (`code`, **bold**, [label](href)) safely."""
     escaped = _esc(text)
-    escaped = re.sub(
-        r"\[([^\]]+)\]\(([^)]+)\)",
-        lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>',
-        escaped,
-    )
+
+    def _link_repl(match: re.Match[str]) -> str:
+        label, raw_href = match.group(1), match.group(2)
+        safe = _safe_href(html.unescape(raw_href))
+        if safe is None:
+            return label
+        return f'<a href="{_esc(safe)}">{label}</a>'
+
+    escaped = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", _link_repl, escaped)
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
     escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
     return escaped
+
+
+def _split_md_table_row(line: str) -> list[str]:
+    """Split a Markdown table row on pipes outside inline backticks."""
+    body = line.strip()
+    if body.startswith("|"):
+        body = body[1:]
+    if body.endswith("|"):
+        body = body[:-1]
+    cells: list[str] = []
+    cur: list[str] = []
+    in_code = False
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body) and body[i + 1] == "|":
+            cur.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            in_code = not in_code
+            cur.append(ch)
+        elif ch == "|" and not in_code:
+            cells.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    cells.append("".join(cur).strip())
+    return cells
 
 
 def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
@@ -61,14 +107,19 @@ def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
             break
         if line.startswith("|"):
             in_table = True
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            rows.append(cells)
+            rows.append(_split_md_table_row(line))
         elif in_table:
             break
     if len(rows) < 3:
         raise ValueError(f"Incomplete table under {heading_prefix}")
-    # Skip header row and separator row.
-    return rows[2:]
+    expected_cols = len(rows[0])
+    data_rows = rows[2:]
+    for row in data_rows:
+        if len(row) != expected_cols:
+            raise ValueError(
+                f"Malformed table row under {heading_prefix}: expected {expected_cols} columns, got {len(row)}"
+            )
+    return data_rows
 
 
 def _track_tag(track: str) -> str:
@@ -137,6 +188,20 @@ def build_program_log_html() -> str:
 
     approved_count = sum(1 for a in adapters if a["maturity"] == "APPROVED_UPSTREAM_RELEASE")
     source_md_sha = hashlib.sha256(md_text.encode("utf-8")).hexdigest()[:12]
+    verify_families = r6.get("verify_001_families", {})
+    passed_families = sum(1 for v in verify_families.values() if isinstance(v, dict) and v.get("passed"))
+    total_families = len(verify_families)
+    cond11 = r6.get("adr_0068_condition_11_status", "UNKNOWN")
+    cond12 = r6.get("adr_0068_condition_12_status", "UNKNOWN")
+    po_entries = po_audit.get("obligations", [])
+    po_accepted_batch = sum(
+        1
+        for e in po_entries
+        if e.get("owner_signed_off_in_register") is True and e.get("currently_planned_in_register") is False
+    )
+    po_total_batch = len(po_entries)
+    wm3_gate_label = wm3.get("wm3_gate_status", "UNKNOWN")
+    wm3_promoted_flag = bool(wm3.get("wm3_promoted", False))
 
     snapshot_html = "\n".join(
         f"""<tr>
@@ -378,17 +443,17 @@ a:hover {{ text-decoration: underline; }}
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
       <div class="kpi-val">{_esc(r6['qualification_verdict'])}</div>
-      <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families pass; Condition 11 &amp; 12 CLOSED</div>
+      <div class="kpi-sub">{passed_families} / {total_families} PPC-VERIFY-001 families pass; Condition 11 {_esc(cond11)}, Condition 12 {_esc(cond12)}</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">Proof Obligations</div>
-      <div class="kpi-val">20 / 21 Accepted</div>
-      <div class="kpi-sub">PO-01..PO-19 owner-accepted; PO-20 non-triggered (audit {_esc(po_audit['audit_digest_sha256'][:12])})</div>
+      <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
+      <div class="kpi-val">{po_accepted_batch} / {po_total_batch} Accepted</div>
+      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json ({_esc(po_audit['audit_digest_sha256'][:12])}); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
-      <div class="kpi-val">Provisional Promoted</div>
-      <div class="kpi-sub">3/10 (30.0%) blind Turing test (ADR-0078; digest {_esc(wm3['evidence_digest_sha256'][:12])})</div>
+      <div class="kpi-val">{'Promoted (Provisional)' if wm3_promoted_flag else 'Held'}</div>
+      <div class="kpi-sub">{_esc(wm3_gate_label)} (digest {_esc(wm3['evidence_digest_sha256'][:12])})</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Compendium &amp; Log Sync</div>
