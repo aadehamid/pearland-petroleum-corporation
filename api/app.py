@@ -514,6 +514,26 @@ def create_app(
     ) -> dict[str, Any]:
         return telemetry_service.get_validation_summary()
 
+    @app.get("/api/v1/workspace/scenario-c")
+    def workspace_scenario_c(
+        cutoff_utc: str = Query(default="2017-08-26T12:00:00Z"),
+        mode_swing: str = Query(default="max_distillate"),
+        realization: str = Query(default="HARVEY_MEDIAN_FLOOD"),
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            return service.get_scenario_c_mode_swing(
+                ctx=ctx,
+                cutoff_utc=cutoff_utc,
+                mode_swing=mode_swing,
+                realization=realization,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
     if static_dist_dir is not None:
         dist_path = Path(static_dist_dir)
         if dist_path.is_dir():

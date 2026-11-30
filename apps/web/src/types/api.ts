@@ -343,3 +343,92 @@ export interface ValidationSummaryResponse {
   wm1_level_e: Record<string, unknown>;
   wm2_dynamic_fcc: Record<string, unknown>;
 }
+
+export type ScenarioCMode = "balanced" | "max_distillate" | "max_gasoline";
+export type ScenarioCRealization =
+  | "MILD_OUTER_BAND"
+  | "HARVEY_MEDIAN_FLOOD"
+  | "SEVERE_FLOOD_MIN_TURNDOWN";
+
+export interface ScenarioCModeRun {
+  mode: ScenarioCMode;
+  feasibility_status: string;
+  cdu_feed_bpd: number;
+  ulsd_production_bpd: number;
+  bob_production_bpd: number;
+  margin_usd_per_day: number;
+  badge: "MODEL_QUANTIFIED";
+  provenance_class: string;
+}
+
+export interface ScenarioCResponse {
+  case_id: string;
+  reader_role: string;
+  cutoff_utc: string;
+  cutoff_phase:
+    | "PRE_ADVISORY_BASELINE"
+    | "LANDFALL_48H"
+    | "POST_LANDFALL"
+    | "RETROSPECTIVE_POST_TROUGH";
+  selected_mode: ScenarioCMode;
+  selected_realization: ScenarioCRealization;
+  advisories_visible: Array<{
+    dataset_id: string;
+    advisory_number: number;
+    issued_utc: string;
+    max_sustained_winds_mph: number;
+    min_central_pressure_mb: number;
+    mentions_storm_surge: boolean;
+    mentions_flooding_rainfall: boolean;
+    provenance_class: string;
+  }>;
+  eia_padd3_trough_visible: boolean;
+  eia_padd3_summary: {
+    observed_values: {
+      provenance_class: string;
+      padd3_util_pre_pct: number | null;
+      padd3_util_trough_pct: number | null;
+      trough_week_ending_date: string | null;
+      latest_visible_util_pct: number;
+      latest_visible_week_ending_date: string;
+    };
+    derived_metrics: {
+      provenance_class: string;
+      padd3_util_drop_rel_pct: number;
+      padd3_crude_drop_rel_pct: number;
+    } | null;
+  } | null;
+  pymc_posterior_summary: {
+    curtailment_mean: number;
+    curtailment_p05: number;
+    curtailment_p50: number;
+    curtailment_p95: number;
+    rainfall_flood_contribution_mean: number;
+    local_wind_contribution_mean: number;
+    surge_contribution_mean: number;
+    rainfall_dominates_local_wind: boolean;
+    provenance_class: string;
+  } | null;
+  realization_kpis: {
+    effective_crude_charge_bbl_per_day: number;
+    expected_ulsd_otif_pct: number;
+    expected_all_product_otif_pct: number;
+    expected_ulsd_customer_penalty_usd: number;
+    expected_all_product_customer_penalty_usd: number;
+    total_margin_at_risk_usd: number;
+    provenance_class: string;
+  };
+  uc4_mode_swing: {
+    recommended_mode: ScenarioCMode;
+    selected_mode_run: ScenarioCModeRun;
+    margin_uplift_vs_balanced_usd_per_day: number;
+    modes: Record<ScenarioCMode, ScenarioCModeRun>;
+  } | null;
+  policy_classification: {
+    authority_class: string;
+    policy_result: string;
+    tier: number;
+    required_approver_role: string | null;
+  } | null;
+  provenance_class: string;
+}

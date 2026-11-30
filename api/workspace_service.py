@@ -32,6 +32,12 @@ from automation.openrouter_agent import (
     PolicyBoundaryError,
 )
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.scenario_c_model import (
+    SCENARIO_C_MODES,
+    SCENARIO_C_REALIZATION_PARAMS,
+    compute_scenario_c_commercial_impact,
+    evaluate_uc4_mode_swing,
+)
 from lakehouse.delta.reader_as_of import (
     AccessGrant,
     DeliveryReceipt,
@@ -1381,6 +1387,229 @@ class WorkspaceService:
                 }
             ),
             "provenance_class": "ESTIMATED",
+        }
+
+    def get_scenario_c_mode_swing(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        cutoff_utc: str = "2017-08-26T12:00:00Z",
+        mode_swing: str = "max_distillate",
+        realization: str = "HARVEY_MEDIAN_FLOOD",
+    ) -> dict[str, Any]:
+        """Return RBAC- and cutoff-enforced Scenario C (Harvey / UC-4) view computed strictly from product models."""
+        manifest_path = REPO_ROOT / "fixtures" / "golden" / "scn_c_harvey_manifest.json"
+        vintage_path = REPO_ROOT / "fixtures" / "golden" / "harvey_2017_noaa_eia_vintage.json"
+        evidence_path = REPO_ROOT / "fixtures" / "golden" / "wp7b_scenario_c_evidence.json"
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        allowed_roles = set(manifest["allowed_roles"])
+        reader_role = self.resolve_reader_role(ctx)
+        if reader_role not in allowed_roles:
+            raise PermissionError(
+                f"Role {reader_role!r} is not authorized for Scenario C (allowed: {sorted(allowed_roles)})"
+            )
+
+        cutoff_dt = _parse_utc(cutoff_utc)
+        norm_mode = mode_swing.strip().lower()
+        if norm_mode not in SCENARIO_C_MODES:
+            raise ValueError(f"Unsupported mode_swing {mode_swing!r}; expected one of {list(SCENARIO_C_MODES)}")
+        if realization not in SCENARIO_C_REALIZATION_PARAMS:
+            raise ValueError(
+                f"Unsupported realization {realization!r}; expected one of {sorted(SCENARIO_C_REALIZATION_PARAMS.keys())}"
+            )
+
+        vintage = json.loads(vintage_path.read_text(encoding="utf-8"))
+
+        # Strict cutoff visibility for NHC Public Advisories
+        advisories_visible: list[dict[str, Any]] = []
+        for adv_key in ("nhc_advisory_016", "nhc_advisory_023", "nhc_advisory_030"):
+            adv = vintage["sources"][adv_key]["parsed"]
+            if _parse_utc(adv["issued_utc"]) <= cutoff_dt:
+                advisories_visible.append(
+                    {
+                        "dataset_id": vintage["sources"][adv_key]["dataset_id"],
+                        "advisory_number": adv["advisory_number"],
+                        "issued_utc": adv["issued_utc"],
+                        "max_sustained_winds_mph": adv["max_sustained_winds_mph"],
+                        "min_central_pressure_mb": adv["min_central_pressure_mb"],
+                        "mentions_storm_surge": adv["mentions_storm_surge"],
+                        "mentions_flooding_rainfall": adv["mentions_flooding_rainfall"],
+                        "provenance_class": "OBSERVED",
+                    }
+                )
+
+        # Strict cutoff visibility for EIA PADD 3 weekly observations:
+        # Each weekly row is visible only once its week-ending day closes (YYYY-MM-DDT23:59:59Z <= cutoff_dt).
+        # The trough date (2017-09-08T23:59:59Z) is the single shared gate for BOTH EIA trough and PyMC posterior.
+        util_parsed = vintage["sources"]["eia_padd3_utilization"]["parsed"]
+        crude_parsed = vintage["sources"]["eia_padd3_crude_input"]["parsed"]
+        visible_util_obs = [
+            row
+            for row in util_parsed["weekly_observations"]
+            if _parse_utc(f"{row['week_ending_date']}T23:59:59Z") <= cutoff_dt
+        ]
+        visible_crude_obs = [
+            row
+            for row in crude_parsed["weekly_observations"]
+            if _parse_utc(f"{row['week_ending_date']}T23:59:59Z") <= cutoff_dt
+        ]
+        baseline_date = str(util_parsed["observed_extremes"]["pre_harvey_baseline_date"])
+        baseline_util_val = next(
+            (row["value"] for row in visible_util_obs if row["week_ending_date"] == baseline_date),
+            None,
+        )
+        trough_date = str(util_parsed["observed_extremes"]["trough_date"])
+        retrospective_trough_cutoff = _parse_utc(f"{trough_date}T23:59:59Z")
+        eia_trough_visible = cutoff_dt >= retrospective_trough_cutoff
+
+        eia_summary: dict[str, Any] | None = None
+        if visible_util_obs and visible_crude_obs:
+            latest_util = visible_util_obs[-1]
+            if eia_trough_visible:
+                eia_summary = {
+                    "observed_values": {
+                        "provenance_class": "OBSERVED",
+                        "padd3_util_pre_pct": util_parsed["observed_extremes"]["pre_harvey_baseline_value"],
+                        "padd3_util_trough_pct": util_parsed["observed_extremes"]["trough_value"],
+                        "trough_week_ending_date": trough_date,
+                        "latest_visible_util_pct": latest_util["value"],
+                        "latest_visible_week_ending_date": latest_util["week_ending_date"],
+                    },
+                    "derived_metrics": {
+                        "provenance_class": "DERIVED",
+                        "padd3_util_drop_rel_pct": util_parsed["derived_summary"]["drop_from_baseline_rel_pct"],
+                        "padd3_crude_drop_rel_pct": crude_parsed["derived_summary"]["drop_from_baseline_rel_pct"],
+                    },
+                }
+            else:
+                eia_summary = {
+                    "observed_values": {
+                        "provenance_class": "OBSERVED",
+                        "padd3_util_pre_pct": baseline_util_val,
+                        "padd3_util_trough_pct": None,
+                        "trough_week_ending_date": None,
+                        "latest_visible_util_pct": latest_util["value"],
+                        "latest_visible_week_ending_date": latest_util["week_ending_date"],
+                    },
+                    "derived_metrics": None,
+                }
+
+        pre_advisory_cutoff = _parse_utc("2017-08-24T15:00:00Z")
+        post_landfall_cutoff = _parse_utc("2017-08-27T21:00:00Z")
+        retrospective_pymc_cutoff = retrospective_trough_cutoff
+
+        if cutoff_dt < pre_advisory_cutoff:
+            baseline_impact = compute_scenario_c_commercial_impact(
+                curtailment_fraction=0.0,
+                term03_truck_outage_days=0.0,
+                term02_marine_outage_days=0.0,
+            )
+            return {
+                "case_id": "SCN-C-HARVEY-2017",
+                "reader_role": reader_role,
+                "cutoff_utc": cutoff_utc,
+                "cutoff_phase": "PRE_ADVISORY_BASELINE",
+                "selected_mode": norm_mode,
+                "selected_realization": realization,
+                "advisories_visible": advisories_visible,
+                "eia_padd3_trough_visible": False,
+                "eia_padd3_summary": eia_summary,
+                "pymc_posterior_summary": None,
+                "realization_kpis": {
+                    "effective_crude_charge_bbl_per_day": baseline_impact["effective_crude_charge_bbl_per_day"],
+                    "expected_ulsd_otif_pct": baseline_impact["ulsd_otif_pct"],
+                    "expected_all_product_otif_pct": baseline_impact["all_product_otif_pct"],
+                    "expected_ulsd_customer_penalty_usd": baseline_impact["ulsd_customer_penalty_usd"],
+                    "expected_all_product_customer_penalty_usd": baseline_impact["all_product_customer_penalty_usd"],
+                    "total_margin_at_risk_usd": baseline_impact["total_margin_at_risk_usd"],
+                    "provenance_class": baseline_impact["provenance_class"],
+                },
+                "uc4_mode_swing": None,
+                "policy_classification": None,
+                "provenance_class": "DERIVED",
+            }
+
+        if cutoff_dt >= retrospective_pymc_cutoff:
+            cutoff_phase = "RETROSPECTIVE_POST_TROUGH"
+        elif cutoff_dt >= post_landfall_cutoff:
+            cutoff_phase = "POST_LANDFALL"
+        else:
+            cutoff_phase = "LANDFALL_48H"
+
+        params = SCENARIO_C_REALIZATION_PARAMS[realization]
+        impact = compute_scenario_c_commercial_impact(
+            curtailment_fraction=float(params["curtailment_fraction"]),
+            term03_truck_outage_days=float(params["term03_truck_outage_days"]),
+            term02_marine_outage_days=float(params["term02_marine_outage_days"]),
+            horizon_days=int(params["horizon_days"]),
+            gross_refining_margin_usd_per_bbl=float(params["gross_refining_margin_usd_per_bbl"]),
+        )
+        eff_crude = float(impact["effective_crude_charge_bbl_per_day"])
+        min_crude = float(impact["min_continuous_crude_charge_bbl_per_day"])
+        nominal_crude = float(impact["nominal_crude_charge_bbl_per_day"])
+
+        with _GLOBAL_LP_LOCK:
+            uc4_res = evaluate_uc4_mode_swing(
+                effective_crude_cap_bpd=eff_crude,
+                min_crude_bpd=min_crude,
+            )
+
+        policy_cls = self.gate.classify_proposal(
+            action_type=str(params["action_type"]),
+            metrics={
+                "margin_effect_usd": float(impact["margin_effect_usd"]),
+                "volume_bbl_60f": float(impact["volume_bbl_60f_1day_basis"]),
+                "rate_change_bbl_per_day": float(impact["rate_change_bbl_per_day"]),
+                "rate_change_pct": float(impact["rate_change_pct"]),
+            },
+            payload={
+                "baseline_feed_bbl_per_day": nominal_crude,
+                "feed_bbl_per_day": eff_crude,
+            },
+        )
+
+        pymc_summary: dict[str, Any] | None = None
+        if cutoff_dt >= retrospective_pymc_cutoff and evidence_path.is_file():
+            ev_data = json.loads(evidence_path.read_text(encoding="utf-8"))
+            pymc_summary = ev_data.get("pymc_disruption_model", {}).get("posterior_summary")
+
+        mode_runs = uc4_res["modes"]
+        return {
+            "case_id": "SCN-C-HARVEY-2017",
+            "reader_role": reader_role,
+            "cutoff_utc": cutoff_utc,
+            "cutoff_phase": cutoff_phase,
+            "selected_mode": norm_mode,
+            "selected_realization": realization,
+            "advisories_visible": advisories_visible,
+            "eia_padd3_trough_visible": eia_trough_visible,
+            "eia_padd3_summary": eia_summary,
+            "pymc_posterior_summary": pymc_summary,
+            "realization_kpis": {
+                "effective_crude_charge_bbl_per_day": eff_crude,
+                "expected_ulsd_otif_pct": impact["ulsd_otif_pct"],
+                "expected_all_product_otif_pct": impact["all_product_otif_pct"],
+                "expected_ulsd_customer_penalty_usd": impact["ulsd_customer_penalty_usd"],
+                "expected_all_product_customer_penalty_usd": impact["all_product_customer_penalty_usd"],
+                "total_margin_at_risk_usd": impact["total_margin_at_risk_usd"],
+                "provenance_class": impact["provenance_class"],
+            },
+            "uc4_mode_swing": {
+                "recommended_mode": uc4_res["recommended_mode"],
+                "selected_mode_run": mode_runs[norm_mode],
+                "margin_uplift_vs_balanced_usd_per_day": round(
+                    mode_runs[norm_mode]["margin_usd_per_day"] - mode_runs["balanced"]["margin_usd_per_day"], 2
+                ),
+                "modes": mode_runs,
+            },
+            "policy_classification": {
+                "authority_class": policy_cls["authority_class"],
+                "policy_result": policy_cls["policy_result"],
+                "tier": policy_cls["tier"],
+                "required_approver_role": policy_cls["required_approver_role"],
+            },
+            "provenance_class": "DERIVED",
         }
 
     def close(self) -> None:

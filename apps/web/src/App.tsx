@@ -14,6 +14,7 @@ import { InvestigationsPanel } from "./components/InvestigationsPanel";
 import { PlotlyChart } from "./components/PlotlyChart";
 import { PolicyQueue } from "./components/PolicyQueue";
 import { RelateExplorer } from "./components/RelateExplorer";
+import { ScenarioCPanel } from "./components/ScenarioCPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import type {
   FeedProbeResult,
@@ -25,7 +26,7 @@ import type {
   WorkspaceOverview,
 } from "./types/api";
 
-type TabId = "overview" | "telemetry" | "explorer" | "policy" | "investigations";
+type TabId = "overview" | "scenario-c" | "telemetry" | "explorer" | "policy" | "investigations";
 
 const CUTOFF_PRESETS = [
   { label: "08:15:00Z (Pre-publication UNRESOLVED)", value: "2026-06-15T08:15:00Z" },
@@ -344,6 +345,7 @@ export function App() {
         {(
           [
             ["overview", "Scenario A & Plotly Charts"],
+            ["scenario-c", "Scenario C: Harvey & UC-4"],
             ["telemetry", "OT Telemetry, Alarms & SIS"],
             ["explorer", "Relate WASM Context Explorer"],
             ["policy", "Policy Gate & Approvals"],
@@ -601,6 +603,10 @@ export function App() {
               </div>
             </section>
           </div>
+        )}
+
+        {activeTab === "scenario-c" && (
+          <ScenarioCPanel token={token} onUnauthorized={handleLogout} />
         )}
 
         {activeTab === "telemetry" && (
