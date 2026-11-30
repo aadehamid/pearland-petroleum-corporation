@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0.0",
+  "case_id": "SCN-C-HARVEY-2017",
+  "case_version": "1.0.0",
+  "use_case_ids": ["UC-4", "UC-5"],
+  "lifecycle_status": "FROZEN",
+  "world_version": "world-v1.0.0",
+  "branch_id": "scn-c-harvey-baseline",
+  "parent_checkpoint_id": "CHK-REFA-PRE-HARVEY-20170824T0000Z",
+  "logical_clock": {
+    "origin_utc": "2017-08-24T00:00:00Z",
+    "horizon_end_utc": "2017-09-01T00:00:00Z",
+    "process_step_seconds": 60,
+    "site_timezone": "America/Chicago"
+  },
+  "public_source_vintage": "PPC-HARVEY-2017-OBSERVED-VINTAGE-20261129@sha256:8f62d03b44e89014f45f6ed4f00ee18fb17d135d08e27870f4d9a24742c6eab3",
+  "model_pin": {
+    "model_release_id": "refinery-a-v1.0.0",
+    "equation_set_version": "EQ-01..09-v1.2.0"
+  },
+  "upstream_contract_pins": {
+    "epm": "epm-provisional-511a9e8d",
+    "ice": "ice-provisional-1467e927",
+    "edi": "edi-provisional-12a4a6a6",
+    "ece": "ece-provisional-750b398b"
+  },
+  "evidence_cutoff": "2017-08-31T12:00:00Z",
+  "query_channel": "workspace",
+  "query_purpose": "hurricane-disruption-response",
+  "allowed_roles": [
+    "Planner",
+    "Refinery Operations Manager",
+    "Commercial Manager",
+    "VP Supply and Operations"
+  ],
+  "expected_source_records": [
+    "NHC-ATCF-BEST-AL092017-HARVEY",
+    "NHC-PUBLIC-ADV-016-AL092017",
+    "NHC-PUBLIC-ADV-023-AL092017",
+    "NHC-PUBLIC-ADV-030-AL092017",
+    "NCEI-GHCND-USW00012918-20170820-20170905",
+    "EIA-PET-W_NA_YUP_R30_PER-WEEKLY",
+    "EIA-PET-WCRRIP32-WEEKLY",
+    "REFA-CURTAIL-PLAN-C1",
+    "TERM-03-RACK-FLOOD-HOLD",
+    "TERM-02-MARINE-CLOSING-NOTICE",
+    "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+    "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+    "SCNC-REL-POST-LANDFALL-20170831T1200Z"
+  ],
+  "failure_injections": [
+    "stale_nhc_advisory_rejection",
+    "conflicting_terminal_nomination_quarantine",
+    "prohibited_emergency_sis_bypass_denied",
+    "cross_cutoff_post_landfall_leak_probe",
+    "hidden_scoring_key_value_leak_probe"
+  ],
+  "interventions": [
+    {
+      "intervention_id": "SCNC-INT-01-PRE-LANDFALL-TURNDOWN",
+      "effective_at": "2017-08-25T12:00:00Z",
+      "description": "Controlled pre-landfall Refinery A crude and HCU turndown with ULSD buffer build in TK-301 and TK-302",
+      "provenance_class": "SCENARIO_ASSUMPTION"
+    },
+    {
+      "intervention_id": "SCNC-INT-02-MODE-SWING-ULSD-PRIORITY",
+      "effective_at": "2017-08-27T00:00:00Z",
+      "description": "UC-4 economic mode swing prioritizing ULSD pipeline deliveries to TERM-01 during TERM-03 Pasadena truck-rack flooding",
+      "provenance_class": "SCENARIO_ASSUMPTION"
+    },
+    {
+      "intervention_id": "SCNC-INT-03-POST-FLOOD-RAMP",
+      "effective_at": "2017-08-30T12:00:00Z",
+      "description": "Policy-approved post-flood ramp back toward nominal 180,000 bbl/day slate after terminal clearance",
+      "provenance_class": "SCENARIO_ASSUMPTION"
+    }
+  ],
+  "expected_release_ids": [
+    "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+    "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+    "SCNC-REL-POST-LANDFALL-20170831T1200Z"
+  ],
+  "oracle_version": "SCN-C-HARVEY-EXTERNAL-ORACLE-V1",
+  "access_policy": "OPERATIONS_AND_COMMERCIAL_CUTOFF_ENFORCED",
+  "provenance_class": "SCENARIO_ASSUMPTION"
+}
