@@ -210,6 +210,12 @@ uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --wi
   python3 -m unittest tests/test_pr75_hardening_r6_po_wm3_turing.py
 
 echo
+echo "== Living build log (PPC-LOG-001) and World Model Compendium (PPC-REVIEW-008) HTML sync =="
+python3 scripts/build_world_model_compendium.py --check
+python3 scripts/build_program_build_log.py --check
+python3 -m unittest tests/test_living_docs_sync.py
+
+echo
 echo "== shell syntax =="
 while IFS= read -r script; do
   bash -n "$script"

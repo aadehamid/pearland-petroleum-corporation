@@ -21,6 +21,7 @@ Run `scripts/check.sh` before every push. CI runs the same script. Use `REVIEW_S
 7. `docs/PPC-017_EPM_Dependency_Semantic_Authority_and_Process_Conformance_Contract.md` before consuming EPM artifacts, defining KPIs or validating process behavior.
 8. `docs/PPC-018_Enterprise_Evidence_Corpus_and_Unstructured_Data_Generation_Strategy.md` before generating documents, messages or other unstructured data.
 9. `docs/enterprise-architecture/08-implementation/PPC-PLAN-001_Implementation_Work_Packages_and_Readiness.md` (authoritative reconciled plan; supersedes linear Phase 0–12 tool order in historical `docs/PPC-014_Implementation_Roadmap_and_Build_Runbook.md`) before changing implementation code.
+10. `docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md` (living build log) and `docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html` (world model compendium). Update `PPC-LOG-001` on every implementation, governance, or qualification PR, regenerate `PPC-REVIEW-008` first with `python3 scripts/build_world_model_compendium.py --write` whenever equations, proofs, or validation evidence change, then regenerate the HTML log with `python3 scripts/build_program_build_log.py --write`, and verify with `scripts/check.sh`.
 
 ## Rules
 
