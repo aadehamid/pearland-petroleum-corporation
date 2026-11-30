@@ -79,6 +79,11 @@ class TestWP7CComposeProfiles(unittest.TestCase):
         valid_tag_ids = {str(t["tag_id"]) for t in ot_tags["tags"]}
         dash = json.loads((INFRA_DIR / "grafana/dashboards/ppc-refinery-a-ops.json").read_text(encoding="utf-8"))
         self.assertEqual(dash["uid"], "ppc-refinery-a-ops")
+        self.assertEqual(dash.get("timezone"), "utc")
+        self.assertEqual(
+            dash.get("time"),
+            {"from": "2017-08-24T00:00:00Z", "to": "2017-08-29T00:00:00Z"},
+        )
         queried_tags: set[str] = set()
         for panel in dash["panels"]:
             self.assertTrue(panel.get("targets"), f"Grafana panel {panel['id']} missing SQL query targets")

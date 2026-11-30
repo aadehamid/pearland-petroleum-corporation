@@ -3,7 +3,12 @@
   "title": "Pearland Refinery A — Observable Operations & Scenario C",
   "schemaVersion": 39,
   "version": 1,
-  "refresh": "30s",
+  "timezone": "utc",
+  "time": {
+    "from": "2017-08-24T00:00:00Z",
+    "to": "2017-08-29T00:00:00Z"
+  },
+  "refresh": "",
   "tags": ["ppc", "refinery-a", "wp7c", "observable-only"],
   "panels": [
     {
