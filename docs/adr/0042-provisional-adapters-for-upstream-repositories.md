@@ -25,3 +25,7 @@ The owner decided Round 1 Q5 (`docs/adr/answers/2026-11-26-first-principles-gril
 ## Consequences
 
 - PPC specifications must pin exact upstream commits in provisional adapters, never mark pending upstream drafts as approved releases, and leave generalized business-process bindings explicitly pending until the separate upstream ontology step lands.
+
+## Amendment note (2026-11-29)
+
+- Amended by [ADR-0077](0077-owner-wp7-kickoff-rulings-d12-through-d17.md) (`D-17` Option A): narrows EDI's `R6` `QUALIFIED` release gate to a tagged upstream structured-DEXPI contract release and defers full flat-drawing PDF/CAD extraction (`GAP-005`) beyond `R6`.
