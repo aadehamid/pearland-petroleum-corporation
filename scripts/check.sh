@@ -195,6 +195,11 @@ uv run --no-project --with pymc --with numpy --with pyyaml --with pyomo --with h
   python3 -m unittest tests/test_wp7b_scenario_c.py
 
 echo
+echo "== WP-7B Blind ECE Agent Evaluation (PPC-016) and ADR-0068 Condition 11 closure =="
+uv run --no-project --with numpy --with pyyaml --with deltalake --with pyarrow --with jsonschema --with pyomo --with highspy \
+  python3 -m unittest tests/test_wp7b_blind_ece_eval.py
+
+echo
 echo "== shell syntax =="
 while IFS= read -r script; do
   bash -n "$script"
