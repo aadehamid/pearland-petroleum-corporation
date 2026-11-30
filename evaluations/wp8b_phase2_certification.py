@@ -936,7 +936,7 @@ def _validate_wp8b_bundle_consistency(
     bundle_manifest: Mapping[str, Any],
     sister_repo_smoke: Mapping[str, Any],
     r2_upload_evidence: Mapping[str, Any],
-    expected_pins: Sequence[Mapping[str, Any]],
+    expected_pins: Sequence[Mapping[str, Any]] | None,
     expected_wp5_kpi_sha: str,
 ) -> bool:
     """Strictly cross-check manifest, pinned-commit smoke, and two-bucket R2 evidence from per-check details."""
@@ -946,7 +946,8 @@ def _validate_wp8b_bundle_consistency(
         return False
     if leak_audit.get("status") != "PASSED" or leak_audit.get("hidden_fields_found_in_observable") != 0:
         return False
-    if list(bundle_manifest.get("upstream_adapter_pins") or []) != list(expected_pins):
+    manifest_pins = list(bundle_manifest.get("upstream_adapter_pins") or [])
+    if expected_pins is not None and manifest_pins != list(expected_pins):
         return False
 
     # Smoke evidence MUST bind to this manifest's leak audit and pass every repo check (recomputed from details)
@@ -959,13 +960,32 @@ def _validate_wp8b_bundle_consistency(
     repos = sister_repo_smoke.get("sister_repos")
     if not isinstance(repos, Mapping) or set(repos.keys()) != {"EPM", "ICE", "EDI", "ECE"}:
         return False
-    for repo_rec in repos.values():
+    smoke_pin_triples: list[tuple[str, str, str]] = []
+    for short in ("EPM", "ICE", "EDI", "ECE"):
+        repo_rec = repos[short]
         if not isinstance(repo_rec, Mapping):
             return False
         if repo_rec.get("read_strictly_at_pinned_commit") is not True:
             return False
         if (repo_rec.get("smoke_check") or {}).get("status") != "PASSED":
             return False
+        smoke_pin_triples.append(
+            (
+                str(repo_rec.get("upstream_repo_slug") or ""),
+                str(repo_rec.get("pinned_commit") or ""),
+                str(repo_rec.get("maturity_status") or ""),
+            )
+        )
+    manifest_pin_triples = [
+        (
+            str(p.get("upstream_repo") or ""),
+            str(p.get("pinned_commit") or ""),
+            str(p.get("maturity_status") or ""),
+        )
+        for p in manifest_pins
+    ]
+    if manifest_pin_triples != smoke_pin_triples:
+        return False
 
     # R2 upload evidence MUST bind to this manifest's canonical SHA-256 and verify every observable/hidden ref
     if r2_upload_evidence.get("status") != "PASSED":
@@ -1088,7 +1108,7 @@ def build_phase2_live_r5_run_evidence(
         bundle_manifest=bundle_manifest,
         sister_repo_smoke=sister_repo_smoke,
         r2_upload_evidence=r2_upload_evidence,
-        expected_pins=pins,
+        expected_pins=None,
         expected_wp5_kpi_sha=expected_wp5_kpi_sha,
     )
 

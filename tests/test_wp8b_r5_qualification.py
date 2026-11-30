@@ -46,9 +46,11 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
         self.assertEqual(bundle["leak_audit"]["status"], "PASSED")
         self.assertEqual(bundle["leak_audit"]["hidden_fields_found_in_observable"], 0)
         self.assertEqual(len(bundle["upstream_adapter_pins"]), 4)
-        self.assertTrue(
-            all(p["maturity_status"] == "PROVISIONAL_COMMIT_PIN" for p in bundle["upstream_adapter_pins"])
-        )
+        pin_status = {p["upstream_repo"]: p["maturity_status"] for p in bundle["upstream_adapter_pins"]}
+        self.assertEqual(pin_status["aadehamid/enterprise-performance-model"], "PROVISIONAL_COMMIT_PIN")
+        self.assertEqual(pin_status["aadehamid/industrial-context-engineering"], "APPROVED_UPSTREAM_RELEASE")
+        self.assertEqual(pin_status["aadehamid/engineering-drawing-intelligence"], "APPROVED_UPSTREAM_RELEASE")
+        self.assertEqual(pin_status["aadehamid/enterprise-context-engineering"], "APPROVED_UPSTREAM_RELEASE")
 
         # Direct audit over every assembled observable payload must report zero hidden markers
         direct = audit_observable_for_hidden_leaks(obs_payloads)

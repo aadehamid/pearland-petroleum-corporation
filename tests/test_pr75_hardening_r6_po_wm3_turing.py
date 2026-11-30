@@ -63,7 +63,7 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
         self.assertTrue(report["all_six_verify_families_passed"])
         self.assertEqual(report["failing_families"], [])
         self.assertEqual(report["qualification_verdict"], "QUALIFIED_PROVISIONAL")
-        self.assertEqual(report["upstream_release_gate"]["blocking_adapters"], ["epm", "ice", "edi", "ece"])
+        self.assertEqual(report["upstream_release_gate"]["blocking_adapters"], ["epm"])
         self.assertFalse(report["upstream_release_gate"]["full_qualified_allowed"])
         self.assertEqual(report["adr_0068_condition_11_status"], "CLOSED")
         self.assertEqual(report["adr_0068_condition_12_status"], "CLOSED")
@@ -82,28 +82,28 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
         self.assertEqual(committed["qualification_verdict"], "QUALIFIED_PROVISIONAL")
         self.assertEqual(committed["evidence_digest_sha256"], report["evidence_digest_sha256"])
 
-        # Mutation 1: upgrading 3 of 4 adapters STILL mechanically caps verdict at QUALIFIED_PROVISIONAL
+        # Mutation 1: downgrading ECE while upgrading EPM (still 3 of 4 approved) STILL caps at QUALIFIED_PROVISIONAL
         adapters = r6.load_upstream_adapters()
-        for name in ("epm", "ice", "edi"):
-            adapters[name] = {
-                **adapters[name],
-                "maturity_status": "APPROVED_UPSTREAM_RELEASE",
-                "qualification_cap": "QUALIFIED",
-                "approved_upstream_release": f"{name}/1.0.0",
-                "pending_upstream_dependencies": [],
-            }
+        adapters["epm"] = {
+            **adapters["epm"],
+            "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+            "qualification_cap": "QUALIFIED",
+            "approved_upstream_release": "ds-business-process/1.0",
+            "pending_upstream_dependencies": [],
+        }
+        adapters["ece"] = {
+            **adapters["ece"],
+            "maturity_status": "PROVISIONAL_COMMIT_PIN",
+            "qualification_cap": "QUALIFIED_PROVISIONAL",
+            "approved_upstream_release": None,
+            "pending_upstream_dependencies": ["injected provisional pin"],
+        }
         partial = r6.evaluate_r6_qualification(adapters_override=adapters)
         self.assertEqual(partial["qualification_verdict"], "QUALIFIED_PROVISIONAL")
         self.assertEqual(partial["upstream_release_gate"]["blocking_adapters"], ["ece"])
 
         # Mutation 2: upgrading ALL 4 adapters unlocks full QUALIFIED
-        adapters["ece"] = {
-            **adapters["ece"],
-            "maturity_status": "APPROVED_UPSTREAM_RELEASE",
-            "qualification_cap": "QUALIFIED",
-            "approved_upstream_release": "ece/1.0.0",
-            "pending_upstream_dependencies": [],
-        }
+        adapters["ece"] = r6.load_upstream_adapters()["ece"]
         full = r6.evaluate_r6_qualification(adapters_override=adapters)
         self.assertEqual(full["qualification_verdict"], "QUALIFIED")
         self.assertTrue(full["upstream_release_gate"]["full_qualified_allowed"])

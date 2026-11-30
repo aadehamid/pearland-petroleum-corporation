@@ -3,7 +3,7 @@
   "adr_0068_condition_12_status": "CLOSED",
   "all_six_verify_families_passed": true,
   "case_id": "R6-FULL-SCOPE-UC1-UC6-QUALIFICATION",
-  "evidence_digest_sha256": "4a7cc19af6b8ef90f9ea6b70b6e5e6435e752eed4be8a462c4ec2142edb6514e",
+  "evidence_digest_sha256": "376898d22c35954facad8d18ea53bf66682006b55a871cb0dc1fcb53223ade93",
   "failing_families": [],
   "governing_adrs": [
     "ADR-0042",
@@ -14,47 +14,33 @@
   ],
   "provenance_class": "DERIVED",
   "qualification_verdict": "QUALIFIED_PROVISIONAL",
-  "qualification_verdict_reason": "All 6 PPC-VERIFY-001 families passed across UC-1..UC-6, but full QUALIFIED is mechanically capped at QUALIFIED_PROVISIONAL until WP-7A publishes approved upstream releases for: epm, ice, edi, ece.",
+  "qualification_verdict_reason": "All 6 PPC-VERIFY-001 families passed across UC-1..UC-6, but full QUALIFIED is mechanically capped at QUALIFIED_PROVISIONAL until WP-7A publishes approved upstream releases for: epm.",
   "schema_version": "1.0.0",
   "upstream_release_gate": {
     "adapters": {
       "ece": {
-        "approved_for_full_qualified": false,
-        "approved_upstream_release": null,
-        "blocking_reasons": [
-          "maturity_status=PROVISIONAL_COMMIT_PIN",
-          "qualification_cap=QUALIFIED_PROVISIONAL",
-          "approved_upstream_release=null",
-          "pending_upstream_dependencies=1"
-        ],
-        "maturity_status": "PROVISIONAL_COMMIT_PIN",
-        "pending_upstream_dependencies": [
-          "ECE published reusable JSON Schema package for evidence, claims, and decision dossiers"
-        ],
-        "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+        "approved_for_full_qualified": true,
+        "approved_upstream_release": "ece-contracts-v1.0.0",
+        "blocking_reasons": [],
+        "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+        "pending_upstream_dependencies": [],
+        "pinned_commit": "3724441217aed4dcd8551551548da01b77b03cc6",
         "pinned_commit_valid": true,
         "present": true,
-        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "qualification_cap": "QUALIFIED",
         "upstream_repo_slug": "aadehamid/enterprise-context-engineering",
         "upstream_short_name": "ECE"
       },
       "edi": {
-        "approved_for_full_qualified": false,
-        "approved_upstream_release": null,
-        "blocking_reasons": [
-          "maturity_status=PROVISIONAL_COMMIT_PIN",
-          "qualification_cap=QUALIFIED_PROVISIONAL",
-          "approved_upstream_release=null",
-          "pending_upstream_dependencies=1"
-        ],
-        "maturity_status": "PROVISIONAL_COMMIT_PIN",
-        "pending_upstream_dependencies": [
-          "EDI flat-drawing PDF/CAD extraction pipeline release (GAP-005)"
-        ],
-        "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+        "approved_for_full_qualified": true,
+        "approved_upstream_release": "structured-dexpi-v1.0.0",
+        "blocking_reasons": [],
+        "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+        "pending_upstream_dependencies": [],
+        "pinned_commit": "7a017c07462cacbeeb241467d3b9e6378c241fa1",
         "pinned_commit_valid": true,
         "present": true,
-        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "qualification_cap": "QUALIFIED",
         "upstream_repo_slug": "aadehamid/engineering-drawing-intelligence",
         "upstream_short_name": "EDI"
       },
@@ -79,33 +65,22 @@
         "upstream_short_name": "EPM"
       },
       "ice": {
-        "approved_for_full_qualified": false,
-        "approved_upstream_release": null,
-        "blocking_reasons": [
-          "maturity_status=PROVISIONAL_COMMIT_PIN",
-          "qualification_cap=QUALIFIED_PROVISIONAL",
-          "approved_upstream_release=null",
-          "pending_upstream_dependencies=2"
-        ],
-        "maturity_status": "PROVISIONAL_COMMIT_PIN",
-        "pending_upstream_dependencies": [
-          "ICE declarative tag-to-ISA-95 mapping YAML contract release",
-          "ICE Sparkplug B UNS publication contract release"
-        ],
-        "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+        "approved_for_full_qualified": true,
+        "approved_upstream_release": "ice-contracts-v1.0.0",
+        "blocking_reasons": [],
+        "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+        "pending_upstream_dependencies": [],
+        "pinned_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
         "pinned_commit_valid": true,
         "present": true,
-        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "qualification_cap": "QUALIFIED",
         "upstream_repo_slug": "aadehamid/industrial-context-engineering",
         "upstream_short_name": "ICE"
       }
     },
     "all_provisional_pins_valid": true,
     "blocking_adapters": [
-      "epm",
-      "ice",
-      "edi",
-      "ece"
+      "epm"
     ],
     "full_qualified_allowed": false,
     "mechanical_verdict_cap": "QUALIFIED_PROVISIONAL",

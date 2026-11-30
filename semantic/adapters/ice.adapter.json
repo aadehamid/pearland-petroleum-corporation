@@ -1,41 +1,50 @@
 {
   "schema_version": "1.0.0",
   "adapter_id": "ppc-adapter-ice",
-  "adapter_version": "0.1.0",
+  "adapter_version": "1.0.0",
   "upstream_short_name": "ICE",
   "upstream_repo_slug": "aadehamid/industrial-context-engineering",
   "former_repo_slug": "aadehamid/scada_harmonization",
   "upstream_repo_url": "https://github.com/aadehamid/industrial-context-engineering",
-  "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
-  "pinned_commit_date": "2026-11-08T21:34:24Z",
-  "aligned_main_commit": "d54181e829dddda613498d201f3ac9f1fe51b286",
-  "maturity_status": "PROVISIONAL_COMMIT_PIN",
-  "approved_upstream_release": null,
-  "pending_upstream_dependencies": [
-    "ICE declarative tag-to-ISA-95 mapping YAML contract release",
-    "ICE Sparkplug B UNS publication contract release"
-  ],
-  "qualification_cap": "QUALIFIED_PROVISIONAL",
+  "pinned_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
+  "pinned_commit_date": "2026-11-30T19:32:26Z",
+  "aligned_main_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
+  "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+  "approved_upstream_release": "ice-contracts-v1.0.0",
+  "pending_upstream_dependencies": [],
+  "qualification_cap": "QUALIFIED",
   "consumed_artifacts": [
+    {
+      "name": "ICE Contract Release Manifest",
+      "upstream_path": "config/mappings/ice-contract-manifest.json",
+      "contract_role": "SHA-256 contract release manifest pinning ice-contracts-v1.0.0 schemas and units table",
+      "status": "APPROVED_RELEASE"
+    },
+    {
+      "name": "ICE Declarative Tag-to-ISA-95 Mapping Schema",
+      "upstream_path": "config/mappings/mapping-table.schema.json",
+      "contract_role": "Draft 2020-12 JSON Schema for three-stage declarative tag-to-ISA-95 YAML mappings",
+      "status": "APPROVED_RELEASE"
+    },
+    {
+      "name": "ICE Sparkplug B 3.0 and Retained ISA-95 UNS Publication Schema",
+      "upstream_path": "config/mappings/sparkplug-uns-contract.schema.json",
+      "contract_role": "Draft 2020-12 JSON Schema for Sparkplug 3.0.0 host STATE, edge-node/device messages, and seven-level retained UNS",
+      "status": "APPROVED_RELEASE"
+    },
+    {
+      "name": "ICE UNECE Rec 20 Units Dimension Table",
+      "upstream_path": "config/mappings/units.yaml",
+      "contract_role": "Canonical UNECE Rec 20 engineering-unit codes and conversion factors (charter §14 N18)",
+      "status": "APPROVED_RELEASE"
+    },
     {
       "name": "ICE Domain Model and L0 Contract",
       "upstream_path": "docs/LSC-002_Domain_Model.md",
       "contract_role": "Level-0 OT signal, quality flag, and 1 s machine / 180 s process telemetry cadence conventions",
-      "status": "CONSUMED_PROVISIONAL"
-    },
-    {
-      "name": "ICE Datagen Boundary Package",
-      "upstream_path": "src/scada_harmonizer/datagen/__init__.py",
-      "contract_role": "Reference L0 data shape for PPC synthetic OT publication",
-      "status": "CONSUMED_PROVISIONAL"
-    },
-    {
-      "name": "ICE Site Mapping Templates",
-      "upstream_path": "config/mappings/README.md",
-      "contract_role": "Declarative tag-to-asset mapping schema (pending upstream release)",
-      "status": "PENDING_UPSTREAM_RELEASE"
+      "status": "APPROVED_RELEASE"
     }
   ],
-  "ppc_owner_boundary": "PPC generates Refinery A synthetic OT observations and native tag schedules (fixtures/golden/refinery_a_ot_tags.yaml) and publishes observable L0 streams in WorldExportBundle; ICE owns reusable L0 harmonization and UNS normalization contracts (ADR-0042, ADR-0046, ADR-0053).",
+  "ppc_owner_boundary": "PPC generates Refinery A synthetic OT observations and native tag schedules (fixtures/golden/refinery_a_ot_tags.yaml) and publishes observable L0 streams in WorldExportBundle; ICE owns reusable L0 harmonization, declarative mapping, and Sparkplug B UNS publication contracts (ice-contracts-v1.0.0, ADR-0042, ADR-0046, ADR-0053).",
   "provenance_class": "OBSERVED"
 }
