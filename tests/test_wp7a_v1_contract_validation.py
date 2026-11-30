@@ -21,7 +21,12 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         self.assertEqual(report["condition_10_status"], "PARTIAL_3_OF_4_APPROVED_EPM_PENDING")
         self.assertTrue(report["observable_leak_scan"]["passed"])
         self.assertEqual(report["observable_leak_scan"]["findings_count"], 0)
-        self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 8)
+        self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 7)
+
+        # ICE mapping-table.schema.json v1.0.0 enum gap is recorded honestly rather than fabricated
+        gap = report["contracts"]["ICE"]["mapping_table_schema_gap"]
+        self.assertFalse(gap["expressible_for_refinery_a_on_v1_0_0"])
+        self.assertNotIn("refinery_a", gap["site_id_enum"])
 
         # Verify EDI, ECE, and ICE each pass manifest SHA-256, Draft 2020-12 schemas, and negative mutations
         for short, expected_tag in (

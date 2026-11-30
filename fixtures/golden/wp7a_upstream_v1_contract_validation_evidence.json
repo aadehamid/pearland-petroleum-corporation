@@ -199,6 +199,21 @@
         "manifest_sha256": "200b30a5e2c1ddaac051337f06a60df9954bfa1775aec33efbe44d32b7e1f0ab",
         "passed": true
       },
+      "mapping_table_schema_gap": {
+        "blocking_reason": "ice-contracts-v1.0.0 mapping-table.schema.json restricts SiteBinding.site_id to Phase-0 benchmark site names and SourceDataset to tep/iiot; Refinery A (SITE-REF-A) cannot be represented without fabricating site or scaling fields until ice-contracts-v1.1.0.",
+        "expressible_for_refinery_a_on_v1_0_0": false,
+        "schema": "mapping-table.schema.json",
+        "site_id_enum": [
+          "beaumont",
+          "geismar",
+          "rotterdam",
+          "corpus_christi"
+        ],
+        "source_dataset_enum": [
+          "tep",
+          "iiot"
+        ]
+      },
       "negative_mutations_rejected": {
         "ddata_missing_device_id_rejected": true,
         "metric_missing_kind_discriminator_rejected": true,
@@ -210,8 +225,8 @@
       "unece_kpa_unit_defined": true,
       "upstream_short_name": "ICE",
       "v1_contract_notes": [
-        "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a directly with zero overrides.",
-        "mapping-table.schema.json v1.0.0 restricts SiteBinding.site_id to Phase-0 benchmark names and SourceDataset to tep/iiot; generalize in ice-contracts-v1.1.0 for native Refinery A site IDs."
+        "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a NBIRTH and DDATA directly with zero overrides.",
+        "mapping-table.schema.json v1.0.0 is SHA-256 verified against ice-contract-manifest.json, but Refinery A mapping projection is intentionally excluded and recorded as not expressible until ice-contracts-v1.1.0 generalizes SiteBinding.site_id and SourceDataset."
       ],
       "validated_projections": [
         {
@@ -225,23 +240,17 @@
           "payload_name": "ice_refinery_a_ddata.json",
           "schema": "sparkplug-uns-contract.schema.json",
           "valid": true
-        },
-        {
-          "errors": [],
-          "payload_name": "ice_refinery_a_mapping_table.json",
-          "schema": "mapping-table.schema.json",
-          "valid": true
         }
       ]
     }
   },
-  "evidence_digest_sha256": "ad66c6bac2114c3cb640cc9a78372b60598e2211062ee1cad4a2b28322fef762",
+  "evidence_digest_sha256": "ccdf3a537de27dff19e62db5131b7bccc5185d7ddabb67494ae6aa52b996022b",
   "evidence_id": "PPC-WP7A-V1-CONTRACT-VALIDATION-001",
   "observable_leak_scan": {
     "findings": [],
     "findings_count": 0,
     "passed": true,
-    "payloads_scanned": 8
+    "payloads_scanned": 7
   },
   "provenance_class": "DERIVED",
   "schema_version": "1.0.0",

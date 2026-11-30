@@ -425,8 +425,6 @@ def _validate_ice_v1(
     pressure_tag = next(
         t for t in ot_tags_doc["tags"] if t.get("tag_id") == "REFA.HCU.PI_4103.PV"
     )
-    eu_min_kpa = float(pressure_tag["eu_range"][0]) * 100.0
-    eu_max_kpa = float(pressure_tag["eu_range"][1]) * 100.0
 
     # Real PPC Refinery A pressure transmitter projected into Sparkplug 3.0.0 TCK NBIRTH & DDATA contracts.
     host_state = {
@@ -504,64 +502,32 @@ def _validate_ice_v1(
         "enterprise_uns": enterprise_uns,
     }
 
-    # MappingTable validation against ice-contracts-v1.0.0 mapping-table.schema.json.
-    # Note: v1.0.0 constrains SiteBinding.site_id to the four Phase-0 benchmark sites and SourceDataset
-    # to tep/iiot; PPC binds REFA.HCU.PI_4103.PV parameters (60s cadence, 6000..20000 kPa span) using the
-    # v1.0.0 contract envelope and records generalization of site_id/source_dataset for ice-contracts-v1.1.0.
-    ppc_mapping_table = {
-        "schema_version": "1.0.0",
-        "contract_release": "mapping-contracts-v1.0.0",
-        "metrics": [
-            {
-                "friendly_name": "4B/h2_partial_pressure",
-                "source_dataset": "tep",
-                "drawing_tag": "PI-4103",
-                "parent_equipment": str(pressure_tag["equipment_id"]),
-                "drawing_provenance": "drawing",
-                "enterprise": "pearland-petroleum",
-                "area": "area-hcu",
-                "production_unit": "hcu-4b",
-                "equipment_class": "reactor",
-                "equipment_id": str(pressure_tag["equipment_id"]),
-                "sparkplug_metric_path": "4B/h2_partial_pressure",
-                "unit": "KPA",
-                "source_cadence": f"{int(pressure_tag['sample_seconds'])}s",
-                "interpolation_type": "linear",
-                "governance": {
-                    "owner": "ppc-refinery-a-ot",
-                    "definition": "Hydrocracker 4B H2 partial pressure (converted from native bar to UNECE KPA).",
-                    "lineage": "fixtures/golden/refinery_a_ot_tags.yaml#REFA.HCU.PI_4103.PV",
-                },
-                "sites": [
-                    {
-                        "site_id": "beaumont",
-                        "plc_vendor": "OPC-UA",
-                        "plc_tag": str(pressure_tag["tag_id"]),
-                        "raw_representation": "raw_counts",
-                        "scale": {
-                            "raw_min": 6208.0,
-                            "raw_max": 31208.0,
-                            "eu_min": eu_min_kpa,
-                            "eu_max": eu_max_kpa,
-                            "span_source": "PPC Refinery A native OT tag schedule (60..200 bar = 6000..20000 kPa)",
-                        },
-                        "quality_map": {
-                            "protocol": "opcua",
-                            "status_map": {
-                                "0x00000000": "Good",
-                                "0x40000000": "Uncertain",
-                                "0x80000000": "Bad",
-                            },
-                        },
-                    }
-                ],
-            }
-        ],
+    # Inspect mapping-table.schema.json enums directly rather than fabricating a stand-in
+    # Refinery A payload: v1.0.0 still restricts site_id and source_dataset to Phase-0 benchmark values.
+    site_id_enum = list(
+        mapping_schema.get("$defs", {})
+        .get("SiteBinding", {})
+        .get("properties", {})
+        .get("site_id", {})
+        .get("enum", [])
+    )
+    source_dataset_enum = list(
+        mapping_schema.get("$defs", {}).get("SourceDataset", {}).get("enum", [])
+    )
+    mapping_table_schema_gap = {
+        "schema": "mapping-table.schema.json",
+        "expressible_for_refinery_a_on_v1_0_0": False,
+        "site_id_enum": site_id_enum,
+        "source_dataset_enum": source_dataset_enum,
+        "blocking_reason": (
+            "ice-contracts-v1.0.0 mapping-table.schema.json restricts SiteBinding.site_id to "
+            "Phase-0 benchmark site names and SourceDataset to tep/iiot; Refinery A (SITE-REF-A) "
+            "cannot be represented without fabricating site or scaling fields until ice-contracts-v1.1.0."
+        ),
     }
 
     nbirth_errs = _validate_with_draft202012(ppc_nbirth_contract, sparkplug_schema)
     ddata_errs = _validate_with_draft202012(ppc_ddata_contract, sparkplug_schema)
-    mapping_errs = _validate_with_draft202012(ppc_mapping_table, mapping_schema)
 
     # Negative Sparkplug 3.0.0 TCK mutations verified directly against the Draft 2020-12 JSON Schema.
     bad_ddata_no_dev = copy.deepcopy(ppc_ddata_contract)
@@ -596,9 +562,6 @@ def _validate_ice_v1(
         "observable/wp7a_v1_contracts/ice_refinery_a_ddata.json": json.dumps(
             ppc_ddata_contract, sort_keys=True, indent=2
         ).encode("utf-8"),
-        "observable/wp7a_v1_contracts/ice_refinery_a_mapping_table.json": json.dumps(
-            ppc_mapping_table, sort_keys=True, indent=2
-        ).encode("utf-8"),
     }
 
     passed = bool(
@@ -607,7 +570,6 @@ def _validate_ice_v1(
         and kpa_defined
         and len(nbirth_errs) == 0
         and len(ddata_errs) == 0
-        and len(mapping_errs) == 0
         and all(neg_checks.values())
     )
     return (
@@ -630,17 +592,12 @@ def _validate_ice_v1(
                     "valid": len(ddata_errs) == 0,
                     "errors": ddata_errs,
                 },
-                {
-                    "schema": "mapping-table.schema.json",
-                    "payload_name": "ice_refinery_a_mapping_table.json",
-                    "valid": len(mapping_errs) == 0,
-                    "errors": mapping_errs,
-                },
             ],
+            "mapping_table_schema_gap": mapping_table_schema_gap,
             "negative_mutations_rejected": neg_checks,
             "v1_contract_notes": [
-                "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a directly with zero overrides.",
-                "mapping-table.schema.json v1.0.0 restricts SiteBinding.site_id to Phase-0 benchmark names and SourceDataset to tep/iiot; generalize in ice-contracts-v1.1.0 for native Refinery A site IDs.",
+                "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a NBIRTH and DDATA directly with zero overrides.",
+                "mapping-table.schema.json v1.0.0 is SHA-256 verified against ice-contract-manifest.json, but Refinery A mapping projection is intentionally excluded and recorded as not expressible until ice-contracts-v1.1.0 generalizes SiteBinding.site_id and SourceDataset.",
             ],
             "passed": passed,
         },
