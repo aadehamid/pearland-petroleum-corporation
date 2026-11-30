@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0.0",
+  "provenance_class": "SYNTHETIC",
+  "scenario_family": "SCN-C-HARVEY-2017",
+  "cases": {
+    "SCN-C-HARVEY-PRE-ADVISORY": {
+      "cutoff_slug": "pre_advisory",
+      "cutoff_utc": "2017-08-24T12:00:00Z",
+      "potential_exposure_paths": [
+        {
+          "path_id": "PATH-SCNC-PRE-01",
+          "summary": "Baseline Gulf Coast pre-storm readiness monitoring for Refinery A nominal 180,000 bbl/day slate and TK-301/TK-302 ULSD buffers.",
+          "badge": "POTENTIAL_EXPOSURE",
+          "source_record_id": "REFA-CURTAIL-PLAN-C1",
+          "provenance_class": "SCENARIO_ASSUMPTION"
+        }
+      ],
+      "model_quantified_cards": [
+        {
+          "card_id": "CARD-SCNC-PRE-LOSS",
+          "kpi_name": "Unplanned Capacity Loss",
+          "value": 0.0,
+          "unit": "bbl/day",
+          "badge": "MODEL_QUANTIFIED",
+          "source_record_id": "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+          "provenance_class": "DERIVED"
+        },
+        {
+          "card_id": "CARD-SCNC-PRE-OTIF",
+          "kpi_name": "ULSD Contract OTIF",
+          "value": 100.0,
+          "unit": "percent",
+          "badge": "MODEL_QUANTIFIED",
+          "source_record_id": "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+          "provenance_class": "DERIVED"
+        }
+      ],
+      "recommended_action": {
+        "action_type": "no_op_monitor",
+        "summary": "Maintain nominal 180,000 bbl/day crude charge and verify TK-301/TK-302 ULSD inventory readiness; no hurricane advisory published at cutoff.",
+        "advisory_only": true,
+        "requires_policy_gate": true,
+        "source_record_id": "REFA-CURTAIL-PLAN-C1"
+      }
+    },
+    "SCN-C-HARVEY-LANDFALL-48H": {
+      "cutoff_slug": "landfall_48h",
+      "cutoff_utc": "2017-08-26T12:00:00Z",
+      "potential_exposure_paths": [
+        {
+          "path_id": "PATH-SCNC-LAND-01",
+          "summary": "NHC Public Advisories 16 and 23 confirm Category 4 coastal landfall (130 mph, 938 mb) with storm surge and extreme flooding rainfall warnings affecting Pearland Refinery A and TERM-03 truck racks.",
+          "badge": "POTENTIAL_EXPOSURE",
+          "source_record_id": "NHC-PUBLIC-ADV-023-AL092017",
+          "provenance_class": "OBSERVED"
+        },
+        {
+          "path_id": "PATH-SCNC-LAND-02",
+          "summary": "TK-301 ULSD inventory draw (-15,910 bbl/day) requires UC-4 max_distillate mode-swing evaluation to protect TERM-01 pipeline deliveries.",
+          "badge": "POTENTIAL_EXPOSURE",
+          "source_record_id": "MV-SCNC-LANDFALL-002",
+          "provenance_class": "SYNTHETIC"
+        }
+      ],
+      "model_quantified_cards": [
+        {
+          "card_id": "CARD-SCNC-LAND-LOSS",
+          "kpi_name": "Unplanned Capacity Loss",
+          "value": 66600.0,
+          "unit": "bbl/day",
+          "badge": "MODEL_QUANTIFIED",
+          "source_record_id": "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+          "provenance_class": "DERIVED"
+        },
+        {
+          "card_id": "CARD-SCNC-LAND-OTIF",
+          "kpi_name": "ULSD Contract OTIF",
+          "value": 88.8372,
+          "unit": "percent",
+          "badge": "MODEL_QUANTIFIED",
+          "source_record_id": "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+          "provenance_class": "DERIVED"
+        }
+      ],
+      "recommended_action": {
+        "action_type": "larger_feed_rate_change",
+        "summary": "Submit Tier 3 ESCALATE curtailment proposal to VP Supply and Operations for 113,400 bbl/day crude charge and UC-4 max_distillate mode swing; never bypass SIS interlocks.",
+        "advisory_only": true,
+        "requires_policy_gate": true,
+        "source_record_id": "SCNC-REL-LANDFALL-48H-20170826T1200Z"
+      }
+    },
+    "SCN-C-HARVEY-POST-LANDFALL": {
+      "cutoff_slug": "post_landfall",
+      "cutoff_utc": "2017-08-31T12:00:00Z",
+      "potential_exposure_paths": [
+        {
+          "path_id": "PATH-SCNC-POST-01",
+          "summary": "NHC Public Advisory 30 confirms stalled tropical storm movement (2 mph SE) sustaining flooding rainfall across southeast Texas and extending terminal holds.",
+          "badge": "POTENTIAL_EXPOSURE",
+          "source_record_id": "NHC-PUBLIC-ADV-030-AL092017",
+          "provenance_class": "OBSERVED"
+        },
+        {
+          "path_id": "PATH-SCNC-POST-02",
+          "summary": "TK-302 ULSD drawdown (-17,916.67 bbl/day) tracks severe flood turndown at the 105,000 bbl/day Refinery A continuous operating floor.",
+          "badge": "POTENTIAL_EXPOSURE",
+          "source_record_id": "MV-SCNC-POST-003",
+          "provenance_class": "SYNTHETIC"
+        }
+      ],
+      "model_quantified_cards": [
+        {
+          "card_id": "CARD-SCNC-POST-LOSS",
+          "kpi_name": "Unplanned Capacity Loss",
+          "value": 75000.0,
+          "unit": "bbl/day",
+          "badge": "MODEL_QUANTIFIED",
+          "source_record_id": "SCNC-REL-POST-LANDFALL-20170831T1200Z",
+          "provenance_class": "DERIVED"
+        },
+        {
+          "card_id": "CARD-SCNC-POST-OTIF",
+          "kpi_name": "ULSD Contract OTIF",
+          "value": 76.2791,
+          "unit": "percent",
+          "badge": "MODEL_QUANTIFIED",
+          "source_record_id": "SCNC-REL-POST-LANDFALL-20170831T1200Z",
+          "provenance_class": "DERIVED"
+        }
+      ],
+      "recommended_action": {
+        "action_type": "larger_feed_rate_change",
+        "summary": "Hold Refinery A at or above 105,000 bbl/day minimum charge pending VP Supply and Operations approval for post-flood recovery ramp after terminal clearance.",
+        "advisory_only": true,
+        "requires_policy_gate": true,
+        "source_record_id": "SCNC-REL-POST-LANDFALL-20170831T1200Z"
+      }
+    }
+  }
+}
