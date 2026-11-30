@@ -3,7 +3,7 @@
   "adr_0068_condition_12_status": "CLOSED",
   "all_six_verify_families_passed": true,
   "case_id": "R6-FULL-SCOPE-UC1-UC6-QUALIFICATION",
-  "evidence_digest_sha256": "376898d22c35954facad8d18ea53bf66682006b55a871cb0dc1fcb53223ade93",
+  "evidence_digest_sha256": "c2417cbe8ffa8770d662ed72460073efb412f65611f3af0cf030f183f4d3e79a",
   "failing_families": [],
   "governing_adrs": [
     "ADR-0042",
@@ -202,7 +202,8 @@
       "checks": {
         "all_four_upstream_adapter_pins_valid": true,
         "live_neo4j_vs_relate_wasm_match": true,
-        "sister_repo_pinned_commit_smoke_passed": true
+        "sister_repo_pinned_commit_smoke_passed": true,
+        "wp7a_edi_ece_ice_v1_schema_validation_passed": true
       },
       "evidence_refs": [
         {
@@ -218,6 +219,13 @@
           "exists": true,
           "file_sha256": "e50e10393f8cfbb6460f092b183ab5174237f7d8790eabb760bdb321108e2a12",
           "path": "fixtures/golden/wp8b_phase2_sister_repo_smoke_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "eeaddb87db0075c6ebca7f656c4c9fe0bdc452b7f9ce82dac10c88049476f236",
+          "path": "fixtures/golden/wp7a_upstream_v1_contract_validation_evidence.json"
         }
       ],
       "family": "semantic_and_graph",

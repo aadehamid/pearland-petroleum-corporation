@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (09d80da9713f)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (cf85d1f21006)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (14 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (15 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (14)</button>
+      <button class="filter-btn active" data-filter="all">All (15)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -431,6 +431,13 @@ a:hover { text-decoration: underline; }
           <td class="mono">PR <code>#91</code>; Sibling releases <code>EDI #61</code>, <code>ECE #14</code>, <code>ICE #74</code></td>
           <td>Following owner rulings (<code>DEC-090</code> approved, ECE Dagger module modernized, pre-PPC synthetic data in sibling repos superseded by PPC world model), merged all three upstream contract PRs green and published annotated git release tags: <code>EDI</code> <code>structured-dexpi-v1.0.0</code> (<code>7a017c0</code>), <code>ECE</code> <code>ece-contracts-v1.0.0</code> (<code>3724441</code>, replacing <code>dang-sdk</code> with Python <code>ece-ci</code>), and <code>ICE</code> <code>ice-contracts-v1.0.0</code> (<code>9cedbfc</code>, adding Sparkplug 3.0.0 TCK host <code>STATE</code> / edge-session / retained ISA-95 UNS Draft 2020-12 schema and SHA-256 manifest, 187 tests). Promoted <code>semantic/adapters/{edi,ece,ice}.adapter.json</code> to <code>APPROVED_UPSTREAM_RELEASE</code> while keeping <code>epm.adapter.json</code> at <code>PROVISIONAL_COMMIT_PIN</code> and leaving <code>EPM</code> untouched.</td>
           <td><code>r6_provisional_qualification_evidence.json</code> regenerated with <code>3 / 4</code> approved adapters (<code>blocking_adapters: [&quot;epm&quot;]</code>), all 6 <code>VERIFY-001</code> families green, and verdict mechanically capped at <code>QUALIFIED_PROVISIONAL</code> until <code>EPM</code> publishes <code>ds-business-process/1.0</code>.</td>
+        </tr>
+<tr data-track="wp7ar6">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7A / R6</span></td>
+          <td class="mono">PR <code>#92</code></td>
+          <td>Upgraded <code>evaluations/world_export_bundle_v2.py</code> (via <code>evaluations/wp7a_upstream_v1_contracts.py</code>) from smoke level to live Draft 2020-12 JSON Schema and SHA-256 manifest validation against immutable mirrored <code>v1.0.0</code> contract bundles under <code>semantic/adapters/contracts/{edi,ece,ice}/</code>, validating 8 real PPC Refinery A projections (<code>EDI</code> <code>CFG-0</code> canonical world, <code>ECE</code> Scenario C <code>EvidenceItem</code>/<code>DecisionDossier</code>/<code>ArtifactManifest</code>/<code>DatasetManifest</code> with RFC3339 format checking, and <code>ICE</code> <code>REFA.HCU.PI_4103.PV</code> Sparkplug 3.0.0 <code>NBIRTH</code>/<code>DDATA</code> + <code>MappingTable</code>), rejecting 8 fail-closed negative mutations, and confirming zero leaks (<code>leaks: 0</code>) while keeping <code>EPM</code> at <code>PROVISIONAL_COMMIT_PIN</code>.</td>
+          <td><code>wp7a_upstream_v1_contract_validation_evidence.json</code> (<code>ad66c6ba...</code>, <code>PARTIAL_3_OF_4_APPROVED_EPM_PENDING</code>) wired into <code>r6_qualification.py</code> (<code>semantic_and_graph</code>) and <code>scripts/check.sh</code> (<code>tests/test_wp7a_v1_contract_validation.py</code>).</td>
         </tr></tbody>
       </table>
     </div>
@@ -442,9 +449,9 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">09d80da9713f</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">361d517e5f36</td></tr>
-          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">376898d22c35954facad8d18ea53bf66682006b55a871cb0dc1fcb53223ade93</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">cf85d1f21006</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7faeb3bf6e8b</td></tr>
+          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">c2417cbe8ffa8770d662ed72460073efb412f65611f3af0cf030f183f4d3e79a</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_scenario_c_evidence.json</td><td class="mono">139b23282fcbe55b688ec492594e67ed3c653f10a0bdd5af1d1b8aec6901f934</td></tr>

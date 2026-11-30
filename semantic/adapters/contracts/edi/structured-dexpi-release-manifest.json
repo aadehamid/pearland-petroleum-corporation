@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "contract_release": "structured-dexpi-v1.0.0",
+  "dexpi_standard_version": "2.0.1",
+  "scope": "structured_dexpi_only",
+  "flat_drawing_extraction_included": false,
+  "artifacts": [
+    {
+      "name": "Canonical Engineering World Schema",
+      "path": "schemas/canonical-world.schema.json",
+      "role": "JSON Schema for hand-authored canonical worlds: nodes, edges, and revisions from a named base",
+      "sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498"
+    },
+    {
+      "name": "Transactional Outbox DDL",
+      "path": "schemas/outbox.sql",
+      "role": "Structured revision publication outbox table contract",
+      "sha256": "8e2ad7de0f61583d48f6ef73d74c293b381c2a04fbfc55ad8b7db89c1fdcf613"
+    },
+    {
+      "name": "DEXPI 2.0.1 Standard Pin Manifest",
+      "path": "standards/dexpi/2.0.1/MANIFEST.json",
+      "role": "Pinned DEXPI 2.0.1 XSD and Core/Plant model checksums and attribution notice",
+      "sha256": "c2c68e1609c208c3fc0f0cc7f560773f7de30b8ac33657085ee62907e4dd64b2"
+    },
+    {
+      "name": "Logical Data and Publication Contracts",
+      "path": "docs/LIONG-005-data-contracts.md",
+      "role": "Draft logical records, time fields, DEXPI mapping boundary, and revision processing contracts",
+      "sha256": "4da3e0653050487eca93ce64e9443b6d45882f387d05b2424eef3ef2c06542a8"
+    }
+  ]
+}

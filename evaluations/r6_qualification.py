@@ -312,6 +312,10 @@ def _evaluate_semantic_and_graph(
 ) -> dict[str, Any]:
     r5, r5_meta = _load_and_verify_json(golden_dir / "r5_phase2_live_stack_run_evidence.json", digest_key="evidence_sha256")
     smoke, smoke_meta = _load_and_verify_json(golden_dir / "wp8b_phase2_sister_repo_smoke_evidence.json", digest_key="evidence_sha256")
+    v1_contracts, v1_meta = _load_and_verify_json(
+        golden_dir / "wp7a_upstream_v1_contract_validation_evidence.json",
+        digest_key="evidence_digest_sha256",
+    )
 
     checks = {
         "live_neo4j_vs_relate_wasm_match": bool(
@@ -325,6 +329,14 @@ def _evaluate_semantic_and_graph(
         "sister_repo_pinned_commit_smoke_passed": bool(
             smoke and smoke_meta["digest_verified"] and smoke.get("all_sister_repo_smoke_checks_passed") and smoke.get("observable_leak_audit_status") == "PASSED"
         ),
+        "wp7a_edi_ece_ice_v1_schema_validation_passed": bool(
+            v1_contracts
+            and v1_meta["digest_verified"]
+            and v1_contracts.get("all_checks_passed")
+            and v1_contracts.get("all_three_approved_v1_contracts_passed")
+            and v1_contracts.get("observable_leak_scan", {}).get("passed")
+            and v1_contracts.get("approved_contract_count") == 3
+        ),
         "all_four_upstream_adapter_pins_valid": bool(adapter_gate.get("all_provisional_pins_valid")),
     }
     return {
@@ -332,7 +344,7 @@ def _evaluate_semantic_and_graph(
         "use_cases": ["UC-1", "UC-2", "UC-3", "UC-4", "UC-5", "UC-6"],
         "passed": all(checks.values()),
         "checks": checks,
-        "evidence_refs": [r5_meta, smoke_meta],
+        "evidence_refs": [r5_meta, smoke_meta, v1_meta],
     }
 
 

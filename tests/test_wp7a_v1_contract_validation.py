@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Fail-closed tests for WP-7A machine-readable v1.0.0 upstream contract validation (EDI, ECE, ICE)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from evaluations import world_export_bundle_v2 as bundle_v2
+from evaluations import wp7a_upstream_v1_contracts as v1c
+
+
+class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
+    def test_live_v1_contract_validation_matches_committed_golden_and_passes_all_three_repos(self) -> None:
+        report = bundle_v2.validate_upstream_v1_contracts()
+        self.assertTrue(report["all_checks_passed"])
+        self.assertTrue(report["all_three_approved_v1_contracts_passed"])
+        self.assertEqual(report["approved_contract_count"], 3)
+        self.assertEqual(report["condition_10_status"], "PARTIAL_3_OF_4_APPROVED_EPM_PENDING")
+        self.assertTrue(report["observable_leak_scan"]["passed"])
+        self.assertEqual(report["observable_leak_scan"]["findings_count"], 0)
+        self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 8)
+
+        # Verify EDI, ECE, and ICE each pass manifest SHA-256, Draft 2020-12 schemas, and negative mutations
+        for short, expected_tag in (
+            ("EDI", "structured-dexpi-v1.0.0"),
+            ("ECE", "ece-contracts-v1.0.0"),
+            ("ICE", "ice-contracts-v1.0.0"),
+        ):
+            rec = report["contracts"][short]
+            self.assertTrue(rec["passed"], short)
+            self.assertEqual(rec["approved_upstream_release"], expected_tag)
+            self.assertTrue(rec["manifest_verification"]["passed"], short)
+            self.assertTrue(all(p["valid"] for p in rec["validated_projections"]), short)
+            self.assertTrue(all(rec["negative_mutations_rejected"].values()), short)
+
+        # EPM stays honestly provisional until ds-business-process/1.0 lands
+        epm = report["contracts"]["EPM"]
+        self.assertEqual(epm["maturity_status"], "PROVISIONAL_COMMIT_PIN")
+        self.assertIsNone(epm["approved_upstream_release"])
+        self.assertTrue(epm["provisional_guard_intact"])
+
+        # Committed golden evidence matches live recomputed SHA-256 digest
+        committed = json.loads(v1c.DEFAULT_OUTPUT_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(committed["evidence_digest_sha256"], report["evidence_digest_sha256"])
+
+    def test_tampered_upstream_schema_mirror_fails_closed_on_sha256(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ppc-v1-tamper-") as td:
+            tampered_contracts = Path(td) / "contracts"
+            shutil.copytree(v1c.CONTRACTS_DIR, tampered_contracts)
+            target = tampered_contracts / "ice" / "sparkplug-uns-contract.schema.json"
+            target.write_text(target.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+            res = v1c.validate_upstream_v1_contracts(contracts_dir=tampered_contracts)
+            self.assertFalse(res["all_checks_passed"])
+            self.assertFalse(res["contracts"]["ICE"]["manifest_verification"]["passed"])
+            self.assertFalse(res["contracts"]["ICE"]["passed"])
+            self.assertEqual(res["condition_10_status"], "FAILED")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,249 @@
+{
+  "adr_authority": [
+    "ADR-0042",
+    "ADR-0068 Condition 10",
+    "ADR-0077 D-17"
+  ],
+  "all_checks_passed": true,
+  "all_three_approved_v1_contracts_passed": true,
+  "approved_contract_count": 3,
+  "condition_10_status": "PARTIAL_3_OF_4_APPROVED_EPM_PENDING",
+  "contracts": {
+    "ECE": {
+      "approved_upstream_release": "ece-contracts-v1.0.0",
+      "manifest_verification": {
+        "actual_release": "ece-contracts-v1.0.0",
+        "artifact_count": 4,
+        "artifacts": [
+          {
+            "actual_sha256": "bc29c726a8b01803df8eb9840b03a71675947d22c5346781aebfe96ebbcd0d58",
+            "expected_sha256": "bc29c726a8b01803df8eb9840b03a71675947d22c5346781aebfe96ebbcd0d58",
+            "local_mirror_path": "semantic/adapters/contracts/ece/evidence-item.schema.json",
+            "name": "EvidenceItem",
+            "sha256_verified": true,
+            "upstream_path": "schemas/evidence-item.schema.json"
+          },
+          {
+            "actual_sha256": "ca24b025fee0cb9a889c2701ed34e83e44a395d0390814ba15a801c7a6cfc1af",
+            "expected_sha256": "ca24b025fee0cb9a889c2701ed34e83e44a395d0390814ba15a801c7a6cfc1af",
+            "local_mirror_path": "semantic/adapters/contracts/ece/decision-dossier.schema.json",
+            "name": "DecisionDossier",
+            "sha256_verified": true,
+            "upstream_path": "schemas/decision-dossier.schema.json"
+          },
+          {
+            "actual_sha256": "34d071b2e798325627e442ecd05fc6ec2cbe2e42178d606f7d0fb5519bcf56f6",
+            "expected_sha256": "34d071b2e798325627e442ecd05fc6ec2cbe2e42178d606f7d0fb5519bcf56f6",
+            "local_mirror_path": "semantic/adapters/contracts/ece/artifact-manifest.schema.json",
+            "name": "ArtifactManifest",
+            "sha256_verified": true,
+            "upstream_path": "schemas/artifact-manifest.schema.json"
+          },
+          {
+            "actual_sha256": "6dc1aee44db06f35c02739b0f22b37d03eb0596958887a712fb871dcbcbae3d3",
+            "expected_sha256": "6dc1aee44db06f35c02739b0f22b37d03eb0596958887a712fb871dcbcbae3d3",
+            "local_mirror_path": "semantic/adapters/contracts/ece/dataset-manifest.schema.json",
+            "name": "DatasetManifest",
+            "sha256_verified": true,
+            "upstream_path": "schemas/dataset-manifest.schema.json"
+          }
+        ],
+        "expected_release": "ece-contracts-v1.0.0",
+        "manifest_file": "semantic/adapters/contracts/ece/ece-contract-manifest.json",
+        "manifest_sha256": "9c20970b53b833c6b8a90000f6e206405a88da5383684d66242dafa0ba62cbab",
+        "passed": true
+      },
+      "negative_mutations_rejected": {
+        "hidden_artifact_observable_tier_rejected": true,
+        "invalid_rfc3339_datetime_rejected": true,
+        "observable_dossier_hindsight_rejected": true
+      },
+      "passed": true,
+      "pinned_commit": "3724441217aed4dcd8551551548da01b77b03cc6",
+      "upstream_short_name": "ECE",
+      "v1_contract_notes": [
+        "ECE v1.0.0 schema keys hidden_truth_excluded and hidden_truth_isolation contain the literal substring 'hidden_truth'; observable leak scanning inspects full raw bytes on all non-attestation payloads and all string values plus non-attestation keys on ECE dossier/dataset payloads."
+      ],
+      "validated_projections": [
+        {
+          "errors": [],
+          "payload_name": "ece_evidence_item.json",
+          "schema": "evidence-item.schema.json",
+          "valid": true
+        },
+        {
+          "errors": [],
+          "payload_name": "ece_decision_dossier.json",
+          "schema": "decision-dossier.schema.json",
+          "valid": true
+        },
+        {
+          "errors": [],
+          "payload_name": "ece_artifact_manifest.json",
+          "schema": "artifact-manifest.schema.json",
+          "valid": true
+        },
+        {
+          "errors": [],
+          "payload_name": "ece_dataset_manifest.json",
+          "schema": "dataset-manifest.schema.json",
+          "valid": true
+        }
+      ]
+    },
+    "EDI": {
+      "approved_upstream_release": "structured-dexpi-v1.0.0",
+      "manifest_verification": {
+        "actual_release": "structured-dexpi-v1.0.0",
+        "artifact_count": 4,
+        "artifacts": [
+          {
+            "actual_sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498",
+            "expected_sha256": "dec391d4b5f73fd206788cdf171c212a8890ad4043cd7c6a4c248283f2b0c498",
+            "local_mirror_path": "semantic/adapters/contracts/edi/canonical-world.schema.json",
+            "name": "Canonical Engineering World Schema",
+            "sha256_verified": true,
+            "upstream_path": "schemas/canonical-world.schema.json"
+          },
+          {
+            "actual_sha256": "8e2ad7de0f61583d48f6ef73d74c293b381c2a04fbfc55ad8b7db89c1fdcf613",
+            "expected_sha256": "8e2ad7de0f61583d48f6ef73d74c293b381c2a04fbfc55ad8b7db89c1fdcf613",
+            "local_mirror_path": "semantic/adapters/contracts/edi/outbox.sql",
+            "name": "Transactional Outbox DDL",
+            "sha256_verified": true,
+            "upstream_path": "schemas/outbox.sql"
+          },
+          {
+            "actual_sha256": "c2c68e1609c208c3fc0f0cc7f560773f7de30b8ac33657085ee62907e4dd64b2",
+            "expected_sha256": "c2c68e1609c208c3fc0f0cc7f560773f7de30b8ac33657085ee62907e4dd64b2",
+            "local_mirror_path": "semantic/adapters/contracts/edi/MANIFEST.json",
+            "name": "DEXPI 2.0.1 Standard Pin Manifest",
+            "sha256_verified": true,
+            "upstream_path": "standards/dexpi/2.0.1/MANIFEST.json"
+          },
+          {
+            "actual_sha256": "4da3e0653050487eca93ce64e9443b6d45882f387d05b2424eef3ef2c06542a8",
+            "expected_sha256": "4da3e0653050487eca93ce64e9443b6d45882f387d05b2424eef3ef2c06542a8",
+            "local_mirror_path": "semantic/adapters/contracts/edi/LIONG-005-data-contracts.md",
+            "name": "Logical Data and Publication Contracts",
+            "sha256_verified": true,
+            "upstream_path": "docs/LIONG-005-data-contracts.md"
+          }
+        ],
+        "expected_release": "structured-dexpi-v1.0.0",
+        "manifest_file": "semantic/adapters/contracts/edi/structured-dexpi-release-manifest.json",
+        "manifest_sha256": "628ac5ff8305e3fcc2adc6b5557b8129c9ddc579aa5a873938da469f2666a9a5",
+        "passed": true
+      },
+      "negative_mutations_rejected": {
+        "missing_tag_context": true
+      },
+      "passed": true,
+      "pinned_commit": "7a017c07462cacbeeb241467d3b9e6378c241fa1",
+      "upstream_short_name": "EDI",
+      "validated_projections": [
+        {
+          "errors": [],
+          "flow_edge_count": 6,
+          "node_count": 40,
+          "payload_name": "edi_cfg0_canonical_world.json",
+          "schema": "canonical-world.schema.json",
+          "valid": true
+        }
+      ]
+    },
+    "EPM": {
+      "approved_upstream_release": null,
+      "maturity_status": "PROVISIONAL_COMMIT_PIN",
+      "pending_upstream_dependencies": [
+        "ds-business-process/1.0 generalized downstream process ontology release (separate upstream track from kpi-store/1.2)"
+      ],
+      "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+      "provisional_guard_intact": true,
+      "upstream_short_name": "EPM",
+      "validation_status": "PROVISIONAL_AWAITING_DS_BUSINESS_PROCESS_1_0"
+    },
+    "ICE": {
+      "approved_upstream_release": "ice-contracts-v1.0.0",
+      "manifest_verification": {
+        "actual_release": "ice-contracts-v1.0.0",
+        "artifact_count": 3,
+        "artifacts": [
+          {
+            "actual_sha256": "180107b500332bd568ba8dcc5b7e2f2c7f46f8fe4e9dd3e1378313fdf62521f8",
+            "expected_sha256": "180107b500332bd568ba8dcc5b7e2f2c7f46f8fe4e9dd3e1378313fdf62521f8",
+            "local_mirror_path": "semantic/adapters/contracts/ice/mapping-table.schema.json",
+            "name": "Declarative Tag-to-ISA-95 Mapping Schema",
+            "sha256_verified": true,
+            "upstream_path": "config/mappings/mapping-table.schema.json"
+          },
+          {
+            "actual_sha256": "cb09c4d6c14ef9aa6328bf9cb9933e82880abe1bed82a576a73c714de39d6052",
+            "expected_sha256": "cb09c4d6c14ef9aa6328bf9cb9933e82880abe1bed82a576a73c714de39d6052",
+            "local_mirror_path": "semantic/adapters/contracts/ice/sparkplug-uns-contract.schema.json",
+            "name": "Sparkplug B and Retained ISA-95 UNS Publication Schema",
+            "sha256_verified": true,
+            "upstream_path": "config/mappings/sparkplug-uns-contract.schema.json"
+          },
+          {
+            "actual_sha256": "344e71ddcc6cc2e6fb92ffb75869ef441a5e5d90feac3dbb589360826bf32922",
+            "expected_sha256": "344e71ddcc6cc2e6fb92ffb75869ef441a5e5d90feac3dbb589360826bf32922",
+            "local_mirror_path": "semantic/adapters/contracts/ice/units.yaml",
+            "name": "UNECE Rec 20 Units Dimension Table",
+            "sha256_verified": true,
+            "upstream_path": "config/mappings/units.yaml"
+          }
+        ],
+        "expected_release": "ice-contracts-v1.0.0",
+        "manifest_file": "semantic/adapters/contracts/ice/ice-contract-manifest.json",
+        "manifest_sha256": "200b30a5e2c1ddaac051337f06a60df9954bfa1775aec33efbe44d32b7e1f0ab",
+        "passed": true
+      },
+      "negative_mutations_rejected": {
+        "ddata_missing_device_id_rejected": true,
+        "metric_missing_kind_discriminator_rejected": true,
+        "nbirth_bad_seq_and_missing_rebirth_rejected": true,
+        "ndeath_with_seq_and_metrics_rejected": true
+      },
+      "passed": true,
+      "pinned_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
+      "unece_kpa_unit_defined": true,
+      "upstream_short_name": "ICE",
+      "v1_contract_notes": [
+        "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a directly with zero overrides.",
+        "mapping-table.schema.json v1.0.0 restricts SiteBinding.site_id to Phase-0 benchmark names and SourceDataset to tep/iiot; generalize in ice-contracts-v1.1.0 for native Refinery A site IDs."
+      ],
+      "validated_projections": [
+        {
+          "errors": [],
+          "payload_name": "ice_refinery_a_nbirth.json",
+          "schema": "sparkplug-uns-contract.schema.json",
+          "valid": true
+        },
+        {
+          "errors": [],
+          "payload_name": "ice_refinery_a_ddata.json",
+          "schema": "sparkplug-uns-contract.schema.json",
+          "valid": true
+        },
+        {
+          "errors": [],
+          "payload_name": "ice_refinery_a_mapping_table.json",
+          "schema": "mapping-table.schema.json",
+          "valid": true
+        }
+      ]
+    }
+  },
+  "evidence_digest_sha256": "ad66c6bac2114c3cb640cc9a78372b60598e2211062ee1cad4a2b28322fef762",
+  "evidence_id": "PPC-WP7A-V1-CONTRACT-VALIDATION-001",
+  "observable_leak_scan": {
+    "findings": [],
+    "findings_count": 0,
+    "passed": true,
+    "payloads_scanned": 8
+  },
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "total_upstream_repos": 4
+}

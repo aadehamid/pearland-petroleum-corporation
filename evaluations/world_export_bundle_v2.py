@@ -1994,3 +1994,19 @@ def benchmark_43k_row_leak_detector(
         "recall_cases": recall_cases,
         "passed": clean_rep["passed"] and detected_count == len(recall_cases),
     }
+
+
+def validate_upstream_v1_contracts(**kwargs: Any) -> dict[str, Any]:
+    """Run WP-7A machine-readable v1.0.0 schema validation for EDI, ECE, and ICE (EPM provisional)."""
+    from evaluations.wp7a_upstream_v1_contracts import validate_upstream_v1_contracts as _validate
+
+    return _validate(**kwargs)
+
+
+def write_wp7a_upstream_v1_contract_evidence(**kwargs: Any) -> dict[str, Any]:
+    """Write digest-verified WP-7A v1.0.0 upstream contract validation evidence."""
+    from evaluations.wp7a_upstream_v1_contracts import (
+        write_wp7a_upstream_v1_contract_evidence as _write,
+    )
+
+    return _write(**kwargs)

@@ -1,0 +1,555 @@
+{
+  "$defs": {
+    "Quality": {
+      "description": "Canonical quality (charter \u00a714 N10). Always present on an L0 row.",
+      "enum": [
+        "Good",
+        "Uncertain",
+        "Bad",
+        "Stale"
+      ],
+      "title": "Quality",
+      "type": "string"
+    },
+    "RetainedUnsTopicContract": {
+      "additionalProperties": false,
+      "description": "Enterprise-tier retained plain-MQTT ISA-95 UNS topic contract (charter \u00a714.1 N1-N2, N19).",
+      "properties": {
+        "enterprise": {
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Enterprise",
+          "type": "string"
+        },
+        "site": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Site",
+          "type": "string"
+        },
+        "area": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Area",
+          "type": "string"
+        },
+        "production_unit": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Production Unit",
+          "type": "string"
+        },
+        "equipment_class": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Equipment Class",
+          "type": "string"
+        },
+        "equipment_id": {
+          "pattern": "^[^/+#\\s]+$",
+          "title": "Equipment Id",
+          "type": "string"
+        },
+        "metric": {
+          "pattern": "^[^/+#\\s]+$",
+          "title": "Metric",
+          "type": "string"
+        },
+        "mqtt_retained": {
+          "const": true,
+          "default": true,
+          "title": "Mqtt Retained",
+          "type": "boolean"
+        },
+        "skip_historical_for_current_state": {
+          "const": true,
+          "default": true,
+          "title": "Skip Historical For Current State",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enterprise",
+        "site",
+        "area",
+        "production_unit",
+        "equipment_class",
+        "equipment_id",
+        "metric"
+      ],
+      "title": "RetainedUnsTopicContract",
+      "type": "object"
+    },
+    "SparkplugControlMetricContract": {
+      "additionalProperties": false,
+      "description": "Sparkplug control metric (e.g. Node Control/Rebirth boolean on NBIRTH, no UNECE unit).",
+      "properties": {
+        "kind": {
+          "const": "control",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "const": "Node Control/Rebirth",
+          "default": "Node Control/Rebirth",
+          "title": "Name",
+          "type": "string"
+        },
+        "alias": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alias"
+        },
+        "datatype": {
+          "const": "Boolean",
+          "default": "Boolean",
+          "title": "Datatype",
+          "type": "string"
+        },
+        "value": {
+          "default": false,
+          "title": "Value",
+          "type": "boolean"
+        },
+        "timestamp_utc_ms": {
+          "minimum": 0,
+          "title": "Timestamp Utc Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "timestamp_utc_ms"
+      ],
+      "title": "SparkplugControlMetricContract",
+      "type": "object"
+    },
+    "SparkplugDataType": {
+      "description": "Supported Sparkplug B payload scalar datatypes.",
+      "enum": [
+        "Int32",
+        "Int64",
+        "Float",
+        "Double",
+        "Boolean",
+        "String",
+        "DateTime"
+      ],
+      "title": "SparkplugDataType",
+      "type": "string"
+    },
+    "SparkplugEdgeSessionContract": {
+      "additionalProperties": false,
+      "description": "Compliant Sparkplug 3.0.0 Edge Node / Device operational message contract (\u00a714.1 N1-N5).",
+      "properties": {
+        "namespace": {
+          "const": "spBv1.0",
+          "default": "spBv1.0",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "group_id": {
+          "pattern": "^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9_-]*$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "edge_node_id": {
+          "pattern": "^[^/+#\\s]+$",
+          "title": "Edge Node Id",
+          "type": "string"
+        },
+        "device_id": {
+          "anyOf": [
+            {
+              "pattern": "^[^/+#\\s]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Id"
+        },
+        "msg_type": {
+          "$ref": "#/$defs/SparkplugMessageType"
+        },
+        "bd_seq": {
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Bd Seq",
+          "type": "integer"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seq"
+        },
+        "mqtt_retained": {
+          "const": false,
+          "default": false,
+          "title": "Mqtt Retained",
+          "type": "boolean"
+        },
+        "rebirth_command_supported": {
+          "const": true,
+          "default": true,
+          "title": "Rebirth Command Supported",
+          "type": "boolean"
+        },
+        "metrics": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "control": "#/$defs/SparkplugControlMetricContract",
+                "process": "#/$defs/SparkplugMetricContract"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SparkplugMetricContract"
+              },
+              {
+                "$ref": "#/$defs/SparkplugControlMetricContract"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "array"
+        }
+      },
+      "required": [
+        "group_id",
+        "edge_node_id",
+        "msg_type",
+        "bd_seq"
+      ],
+      "title": "SparkplugEdgeSessionContract",
+      "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "enum": [
+                  "DBIRTH",
+                  "DDEATH",
+                  "DDATA",
+                  "DCMD"
+                ]
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "device_id",
+              "seq"
+            ],
+            "properties": {
+              "device_id": {
+                "type": "string",
+                "pattern": "^[^/+#\\s]+$"
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "enum": [
+                  "NBIRTH",
+                  "NDEATH",
+                  "NDATA",
+                  "NCMD"
+                ]
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "device_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "const": "NDEATH"
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "seq": {
+                "type": "null"
+              },
+              "metrics": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "const": "NBIRTH"
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "seq",
+              "metrics"
+            ],
+            "properties": {
+              "seq": {
+                "const": 0
+              },
+              "metrics": {
+                "type": "array",
+                "minItems": 1,
+                "contains": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "name",
+                    "datatype"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "control"
+                    },
+                    "name": {
+                      "const": "Node Control/Rebirth"
+                    },
+                    "datatype": {
+                      "const": "Boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "msg_type": {
+                "enum": [
+                  "DBIRTH",
+                  "NDATA",
+                  "DDATA",
+                  "NCMD",
+                  "DCMD"
+                ]
+              }
+            },
+            "required": [
+              "msg_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "seq",
+              "metrics"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "metrics": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SparkplugHostStateContract": {
+      "additionalProperties": false,
+      "description": "Primary Host Application STATE contract (Sparkplug 3.0.0 N4).\n\nTopic is `spBv1.0/STATE/{host_id}` (`tck-id-host-topic-phid-birth-topic`),\nretained (`mqtt_retained=True`), with JSON payload `{\"online\": bool, \"timestamp\": utc_ms}`.",
+      "properties": {
+        "namespace": {
+          "const": "spBv1.0",
+          "default": "spBv1.0",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "host_id": {
+          "pattern": "^[^/+#\\s]+$",
+          "title": "Host Id",
+          "type": "string"
+        },
+        "online": {
+          "title": "Online",
+          "type": "boolean"
+        },
+        "timestamp": {
+          "minimum": 0,
+          "title": "Timestamp",
+          "type": "integer"
+        },
+        "mqtt_retained": {
+          "const": true,
+          "default": true,
+          "title": "Mqtt Retained",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "host_id",
+        "online",
+        "timestamp"
+      ],
+      "title": "SparkplugHostStateContract",
+      "type": "object"
+    },
+    "SparkplugMessageType": {
+      "description": "Sparkplug B 3.0 (ISO/IEC 20237:2023) edge-node and device operational message types.",
+      "enum": [
+        "NBIRTH",
+        "NDEATH",
+        "DBIRTH",
+        "DDEATH",
+        "NDATA",
+        "DDATA",
+        "NCMD",
+        "DCMD"
+      ],
+      "title": "SparkplugMessageType",
+      "type": "string"
+    },
+    "SparkplugMetricContract": {
+      "additionalProperties": false,
+      "description": "One conformed Sparkplug process metric carrying alias, UNECE unit, quality, and history.",
+      "properties": {
+        "kind": {
+          "const": "process",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "alias": {
+          "minimum": 1,
+          "title": "Alias",
+          "type": "integer"
+        },
+        "datatype": {
+          "$ref": "#/$defs/SparkplugDataType"
+        },
+        "unit": {
+          "$ref": "#/$defs/UneceUnitCode"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        },
+        "is_historical": {
+          "default": false,
+          "title": "Is Historical",
+          "type": "boolean"
+        },
+        "timestamp_utc_ms": {
+          "minimum": 0,
+          "title": "Timestamp Utc Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "alias",
+        "datatype",
+        "unit",
+        "quality",
+        "timestamp_utc_ms"
+      ],
+      "title": "SparkplugMetricContract",
+      "type": "object"
+    },
+    "UneceUnitCode": {
+      "description": "Canonical UNECE Rec 20 unit codes (charter \u00a714 N18).",
+      "enum": [
+        "KPA"
+      ],
+      "title": "UneceUnitCode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Combined Primary Host STATE, site-tier Sparkplug B, and enterprise-tier UNS contract.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "contract_release": {
+      "default": "ice-contracts-v1.0.0",
+      "pattern": "^ice-contracts-v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "title": "Contract Release",
+      "type": "string"
+    },
+    "primary_host_state": {
+      "$ref": "#/$defs/SparkplugHostStateContract"
+    },
+    "edge_session": {
+      "$ref": "#/$defs/SparkplugEdgeSessionContract"
+    },
+    "enterprise_uns": {
+      "$ref": "#/$defs/RetainedUnsTopicContract"
+    }
+  },
+  "required": [
+    "primary_host_state",
+    "edge_session",
+    "enterprise_uns"
+  ],
+  "title": "SparkplugUnsContract",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aadehamid/industrial-context-engineering/blob/main/config/mappings/sparkplug-uns-contract.schema.json"
+}
