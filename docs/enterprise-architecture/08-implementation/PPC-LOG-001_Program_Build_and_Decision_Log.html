@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PPC-LOG-001: Program Build and Decision Log</title>
+<style>
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --muted: #475569;
+  --border: #e2e8f0;
+  --accent: #0f766e;
+  --accent-dark: #115e59;
+  --exposure-bg: #fffbeb;
+  --exposure-ink: #92400e;
+  --exposure-border: #fcd34d;
+  --model-bg: #ecfdf5;
+  --model-ink: #065f46;
+  --model-border: #6ee7b7;
+  --code-bg: #f1f5f9;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.topbar {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 18px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.brand-row { display: flex; align-items: center; gap: 14px; }
+.brand-tag {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.topbar h1 { margin: 0; font-size: 19px; font-weight: 600; }
+.topbar-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.top-pill {
+  background: #1e293b;
+  border: 1px solid #334155;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #e2e8f0;
+}
+.container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.kpi-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; color: var(--ink); }
+.kpi-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px 22px;
+}
+.card h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.lead { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: #f8fafc;
+}
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge.ok { background: var(--model-bg); color: var(--model-ink); border: 1px solid var(--model-border); }
+.badge.warn { background: var(--exposure-bg); color: var(--exposure-ink); border: 1px solid var(--exposure-border); }
+.badge.muted-badge { background: var(--code-bg); color: var(--muted); border: 1px solid var(--border); }
+.po-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--accent-dark);
+}
+.sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.adapter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.adapter-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+}
+.adapter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filter-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.filter-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+code {
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+a { color: var(--accent-dark); text-decoration: none; }
+a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-row">
+    <div class="brand-tag">PPC-LOG-001</div>
+    <div>
+      <h1>Program Build and Decision Log</h1>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4d6fe9549057)</div>
+    </div>
+  </div>
+  <div class="pill-row">
+    <span class="top-pill">R6: QUALIFIED_PROVISIONAL</span>
+    <span class="top-pill">WM-3: PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)</span>
+    <span class="top-pill">WP-7A Adapters: 0 / 4 Approved</span>
+  </div>
+</header>
+
+<main class="container">
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">R6 Qualification Harness</div>
+      <div class="kpi-val">QUALIFIED_PROVISIONAL</div>
+      <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families pass; Condition 11 &amp; 12 CLOSED</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Proof Obligations</div>
+      <div class="kpi-val">20 / 21 Accepted</div>
+      <div class="kpi-sub">PO-01..PO-19 owner-accepted; PO-20 non-triggered (audit 8065262a5231)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">WM-3 Gate Status</div>
+      <div class="kpi-val">Provisional Promoted</div>
+      <div class="kpi-sub">3/10 (30.0%) blind Turing test (ADR-0078; digest c328eac2a8ee)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Compendium &amp; Log Sync</div>
+      <div class="kpi-val">CI-Enforced</div>
+      <div class="kpi-sub"><a href="../independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html">Open PPC-REVIEW-008 Compendium</a></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. Live WP-7A upstream adapter gate (from semantic/adapters/*.adapter.json)</h2>
+    <p class="lead">R6 automatically lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> when all four upstream repositories carry <code>APPROVED_UPSTREAM_RELEASE</code>.</p>
+    <div class="adapter-grid"><div class="adapter-card">
+          <div class="adapter-head">
+            <span class="po-id">EPM</span>
+            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+          </div>
+          <div class="mono sub">aadehamid/enterprise-performance-model &middot; pin 511a9e8db4</div>
+          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
+          <div class="sub"><strong>Pending:</strong> ds-business-process/1.0 generalized downstream process ontology release (separate upstream track from kpi-store/1.2)</div>
+        </div>
+<div class="adapter-card">
+          <div class="adapter-head">
+            <span class="po-id">ICE</span>
+            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+          </div>
+          <div class="mono sub">aadehamid/industrial-context-engineering &middot; pin 1467e9278a</div>
+          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
+          <div class="sub"><strong>Pending:</strong> ICE declarative tag-to-ISA-95 mapping YAML contract release; ICE Sparkplug B UNS publication contract release</div>
+        </div>
+<div class="adapter-card">
+          <div class="adapter-head">
+            <span class="po-id">EDI</span>
+            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+          </div>
+          <div class="mono sub">aadehamid/engineering-drawing-intelligence &middot; pin 12a4a6a6f7</div>
+          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
+          <div class="sub"><strong>Pending:</strong> EDI flat-drawing PDF/CAD extraction pipeline release (GAP-005)</div>
+        </div>
+<div class="adapter-card">
+          <div class="adapter-head">
+            <span class="po-id">ECE</span>
+            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+          </div>
+          <div class="mono sub">aadehamid/enterprise-context-engineering &middot; pin 750b398b6a</div>
+          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
+          <div class="sub"><strong>Pending:</strong> ECE published reusable JSON Schema package for evidence, claims, and decision dossiers</div>
+        </div></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Current program snapshot</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Track</th><th>Scope</th><th>Status</th><th>Governing ADRs</th><th>Remaining gate or condition</th></tr></thead>
+        <tbody><tr>
+          <td><strong>Architecture baseline</strong></td>
+          <td><code>PPC-ARCH-000</code> through <code>PPC-KNOWLEDGE-001</code>, <code>ADR-0040</code>..<code>ADR-0061</code>, physical consistency graph, Relate memory</td>
+          <td><span class="badge ok"><code>COMPLETE</code></span></td>
+          <td class="mono"><code>ADR-0040</code>..<code>ADR-0061</code></td>
+          <td>Preserved continuously by <code>check_package.py</code>, <code>adr_graph.py</code>, and <code>physical_graph.py</code></td>
+        </tr>
+<tr>
+          <td><strong>Slice 1 (<code>WP-0</code>..<code>WP-6</code>, <code>WP-8A</code>, <code>WP-8B</code>)</strong></td>
+          <td>Refinery A kernel (<code>EQ-01</code>..<code>EQ-09</code>), OT/EDI/Delta/Neo4j, Pyomo LP, FastAPI/React/Relate WASM workspace, <code>R4</code> backup/restore, <code>R5</code> Scenarios A &amp; B, Databricks parity, <code>WorldExportBundle</code> v1 &amp; v2</td>
+          <td><span class="badge ok"><code>CLOSED (QUALIFIED_PROVISIONAL)</code></span></td>
+          <td class="mono"><code>ADR-0062</code>..<code>ADR-0069</code></td>
+          <td><code>ADR-0069</code>, <code>refinery_a_ot_tags.yaml</code>, <code>world_export_bundle_v1.py</code>, and historical <code>R4</code>/<code>R5</code> files remain frozen byte-identical</td>
+        </tr>
+<tr>
+          <td><strong>World Model Hardening (<code>WM-1</code>, <code>WM-2</code>, <code>WM-3</code>)</strong></td>
+          <td>Realism skin, SDT historian, IEC 61511 SIS (<code>WM-1</code>), dynamic CasADi+IDAS FCC DAE (<code>WM-2</code>), plantwide aging, tabulated Peng-Robinson thermo, Equinor <code>OBSERVED</code> assays (<code>WM-3</code>), <code>PO-01</code>..<code>PO-19</code> accepted (<code>20 / 21</code>), <code>30.0%</code> owner blind Turing test</td>
+          <td><span class="badge ok"><code>PROMOTED_PROVISIONAL</code> (<code>WM-1</code>/<code>WM-2</code> promoted; <code>WM-3</code> provisionally promoted)</span></td>
+          <td class="mono"><code>ADR-0070</code>..<code>ADR-0076</code>, <code>ADR-0078</code></td>
+          <td>Full non-provisional <code>E7</code> requires a private non-public historian archive and a <code>&gt;= 3</code>-reviewer blind panel; <code>PO-20</code> is non-triggered (<code>planned</code>)</td>
+        </tr>
+<tr>
+          <td><strong><code>WP-7B</code> (Scenario C &amp; blind ECE eval)</strong></td>
+          <td>Pinned Hurricane Harvey August 2017 <code>OBSERVED</code> NOAA/EIA vintage, pinned-seed PyMC loss model, <code>UC-5</code>/<code>UC-4</code> workspace API &amp; UI, blind <code>PPC-016</code> eval closing <code>ADR-0068</code> Conditions 11 and 12</td>
+          <td><span class="badge ok"><code>COMPLETE (QUALIFIED_PROVISIONAL)</code></span></td>
+          <td class="mono"><code>ADR-0077</code></td>
+          <td>Capped at <code>QUALIFIED_PROVISIONAL</code> until <code>WP-7A</code> lands</td>
+        </tr>
+<tr>
+          <td><strong><code>WP-7C</code> (Staged local profiles)</strong></td>
+          <td>Opt-in local Docker Compose profiles for Grafana OSS, Apache Superset (<code>UC-4</code> DuckDB scorecards), and ClickHouse Langfuse v3 with OTLP trace redaction; default Slice 1 kept <code>&lt;= 8,192 MiB</code></td>
+          <td><span class="badge ok"><code>COMPLETE (LEAN LOCAL SUBSET)</code></span></td>
+          <td class="mono"><code>ADR-0077</code> (<code>D-13</code>, <code>D-15</code>)</td>
+          <td>Twenty CRM, ERPNext, OpenMetadata, and Kafka/Debezium stay deferred per <code>D-13</code> and <code>D-15</code></td>
+        </tr>
+<tr>
+          <td><strong><code>WP-7A</code> (Upstream sibling releases)</strong></td>
+          <td>Tagged contract releases for <code>ICE</code>, <code>EDI</code> (structured DEXPI per <code>D-17</code>), <code>ECE</code>, and <code>EPM</code> (<code>ds-business-process/1.0</code>), replacing <code>PROVISIONAL_COMMIT_PIN</code> adapters and closing <code>ADR-0068</code> Condition 10</td>
+          <td><span class="badge warn"><code>IN PROGRESS (NEXT)</code></span></td>
+          <td class="mono"><code>ADR-0042</code>, <code>ADR-0077</code> (<code>D-17</code>)</td>
+          <td>Requires tagged upstream releases in <code>ICE</code>, <code>EDI</code>, <code>ECE</code>, and owner-built <code>EPM</code> <code>ds-business-process/1.0</code></td>
+        </tr>
+<tr>
+          <td><strong><code>WP-7D</code> (<code>R6</code> full qualification)</strong></td>
+          <td>Fail-closed 6-family <code>PPC-VERIFY-001</code> harness (<code>evaluations/r6_qualification.py</code>) across <code>UC-1</code>..<code>UC-6</code></td>
+          <td><span class="badge warn"><code>READY FOR PROVISIONAL; BLOCKED ON WP-7A FOR FULL QUALIFIED</code></span></td>
+          <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code></td>
+          <td>All 6 families pass today; verdict lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> once <code>WP-7A</code> clears all 4 adapters</td>
+        </tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Chronological build and decision ledger (12 milestones)</h2>
+    <div class="filter-bar">
+      <button class="filter-btn active" data-filter="all">All (12)</button>
+      <button class="filter-btn" data-filter="slice1">Slice 1</button>
+      <button class="filter-btn" data-filter="world-model">World Model</button>
+      <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
+      <button class="filter-btn" data-filter="wp7ar6">WP-7A / R6</button>
+      <button class="filter-btn" data-filter="governance">Governance</button>
+    </div>
+    <div class="table-wrap">
+      <table id="ledger-table">
+        <thead><tr><th>Date</th><th>Track</th><th>PR / ADR</th><th>Summary of what landed</th><th>Verified evidence and gate impact</th></tr></thead>
+        <tbody><tr data-track="governance">
+          <td class="mono">2026-10-02 to 2026-11-27</td>
+          <td><span class="badge muted-badge">Governance</span></td>
+          <td class="mono">PRs <code>#4</code>..<code>#26</code>, <code>ADR-0040</code>..<code>ADR-0061</code></td>
+          <td>Authored the enterprise architecture package (<code>PPC-ARCH-000</code> through <code>PPC-KNOWLEDGE-001</code>), first-principles refinery equations (<code>PPC-REVIEW-002</code>), proof obligation register (<code>PPC-REVIEW-004</code>), Relate project memory (<code>scripts/memory.sh</code>), ADR dependency graph (<code>scripts/adr_graph.py</code>), and physical-model consistency graph (<code>scripts/physical_graph.py</code>).</td>
+          <td><code>check_package.py</code> (T1..T145), <code>adr_graph.py check</code>, and <code>physical_graph.py check</code> active on every push.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-11-28</td>
+          <td><span class="badge muted-badge">Slice 1</span></td>
+          <td class="mono">PRs <code>#27</code>..<code>#40</code>, <code>WP-0</code>..<code>WP-6</code>, <code>WP-8</code></td>
+          <td>Built <code>WP-0</code> schemas/adapters, <code>WP-1</code> Refinery A world kernel (<code>EQ-01</code>..<code>EQ-08</code>) and public ingest, <code>WP-2</code> Sparkplug B OT/ICE and EDI outbox/inbox, <code>WP-3</code> Delta KPI store and Neo4j RDF projection, <code>WP-3A</code> Pyomo+HiGHS Planning LP and <code>UC-3</code> backcasting (<code>PO-12b</code>), <code>WP-3B</code> FastAPI/policy/agent core, <code>WP-4A</code> backup budget, <code>WP-5</code> Scenario A, <code>WP-5B</code> Relate WASM, <code>WP-6</code> Scenario B, and <code>WP-8</code> bundle/parity scaffolds.</td>
+          <td><code>PPC-REVIEW-005</code> (<code>PO-12a</code>) benchmark published; Z3/Hypothesis/Quint proof suites wired into <code>scripts/check.sh</code>.</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-11-28</td>
+          <td><span class="badge muted-badge">Governance</span></td>
+          <td class="mono">PRs <code>#41</code>..<code>#54</code>, <code>ADR-0062</code>..<code>ADR-0067</code></td>
+          <td>Recorded owner sign-off on <code>PO-12a</code>, OpenRouter LLM endpoints, React/Vite + Relate WASM <code>apps/web</code> frontend, local Docker Compose (<code>&lt;= 8,192 MiB</code>), Postgres Argon2id RBAC (<code>B14</code>), Quint CI, and live R2 backup/restore drills.</td>
+          <td><code>apps/web</code> TypeScript/Vitest/Vite build green; <code>WP-4B</code> live volume WAL, MySQL binlog PITR, Litestream (<code>1.364 s</code> RPO), and Neo4j restore verified in <code>72.096 s</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-11-29</td>
+          <td><span class="badge muted-badge">Slice 1</span></td>
+          <td class="mono">PRs <code>#55</code>..<code>#59</code>, <code>ADR-0068</code>, <code>ADR-0069</code></td>
+          <td>Executed live-stack Slice 1 Scenarios A &amp; B with persistent R2 Delta v3, closed <code>WP-8A</code> Dagster Databricks Free Edition parity with zero drift, provisionally certified <code>WP-8B</code> <code>WorldExportBundle</code> v1 across two R2 buckets (<code>3/3</code> HTTP 403), and recorded owner closure of <code>R4</code> and <code>R5</code> at <code>QUALIFIED_PROVISIONAL</code>.</td>
+          <td><code>ADR-0069</code> (<code>6b3cfd48...</code>), <code>refinery_a_ot_tags.yaml</code> (<code>80579952...</code>), and <code>world_export_bundle_v1.py</code> (<code>c77c0a72...</code>) locked byte-identical.</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-11-29</td>
+          <td><span class="badge muted-badge">World Model</span></td>
+          <td class="mono">PRs <code>#60</code>..<code>#65</code>, <code>ADR-0070</code>..<code>ADR-0072</code></td>
+          <td>Launched World Model Hardening and completed <code>WM-1</code>: <code>v2</code> observable tag contract + hidden realism priors, valve stiction and velocity PID loops (<code>E1</code>/<code>E5</code>), SDT historian (<code>C4</code>), ISA-18.2 alarms (<code>E2</code>..<code>E4</code>), ASTM LIMS (<code>E6</code>), Sparkplug B/OPC UA (<code>PO-15</code>), and isolated IEC 61511 SIS (<code>PO-14</code> Z3 + Quint).</td>
+          <td><code>WM-1</code> promoted (<code>ADR-0072</code>); <code>PO-13</code>, <code>PO-14</code>, <code>PO-15</code> accepted with conditions; <code>wm1_level_e_validation_evidence.json</code> green.</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-11-29</td>
+          <td><span class="badge muted-badge">World Model</span></td>
+          <td class="mono">PRs <code>#66</code>..<code>#76</code>, <code>ADR-0073</code>..<code>ADR-0075</code></td>
+          <td>Completed <code>WM-2</code> dynamic CasADi+SUNDIALS IDAS FCC DAE (<code>PO-16</code> MMS, <code>PO-17</code> Jacobian index-1 SVD, <code>PO-18</code> dReal4, Levels A..D vs MIT <code>CEP-FCC-Benchmark</code>), added <code>world_export_bundle_v2.py</code> (43k-row value-based leak scan, 256-bit salted tokens, per-cutoff Delta <code>_delta_log/</code>), built live Compose <code>DEV-R5-06</code> (<code>1,580.33 / 8,192 MiB</code>), and staged the <code>E7</code> R2 pack.</td>
+          <td><code>WM-2</code> promoted (<code>ADR-0075</code>); <code>PO-16</code> and <code>PO-17</code> accepted with conditions; <code>wm2_fcc_validation_evidence.json</code> and <code>po18_dreal4_verification_evidence.json</code> committed.</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-11-29</td>
+          <td><span class="badge muted-badge">World Model</span></td>
+          <td class="mono">PRs <code>#77</code>..<code>#81</code>, <code>ADR-0076</code>, <code>PPC-PLAN-002</code></td>
+          <td>Completed <code>WM-3</code> plantwide aging (Ebert-Panchal fouling, HCU/DHT WABT aging, FCC ECAT metals decay), tabulated Peng-Robinson VLE (<code>C8</code>), Quint Apalache <code>PO-19</code> (<code>max-steps=12</code>, 80 states), pinned primary Equinor <code>OBSERVED</code> crude assays in R2 (<code>C7</code> hold-out SGC switch <code>&lt;= 8.33e-15</code> C/H/S/N/O closure), and drafted the 4-track <code>WP-7</code> kickoff plan (<code>PPC-PLAN-002</code>).</td>
+          <td><code>PO-18</code> and <code>PO-19</code> accepted with conditions (<code>ADR-0076</code>); Equinor vintage <code>manifest_sha256: cff746cb...</code> verified in R2.</td>
+        </tr>
+<tr data-track="wp7bc">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7B / 7C</span></td>
+          <td class="mono">PRs <code>#82</code>..<code>#85</code>, <code>ADR-0077</code></td>
+          <td>Recorded owner rulings <code>D-12</code>..<code>D-17</code> (all Option A) opening <code>WP-7B</code> and pre-authorizing <code>PR-7.4</code>; ingested 7 Hurricane Harvey August 2017 NOAA/NHC/NCEI + EIA PADD 3 <code>OBSERVED</code> vintages to R2 (<code>SCN-C</code> oracle); built pinned-seed PyMC rainfall/wind/surge loss model, <code>UC-5</code>/<code>UC-4</code> workspace API and <code>apps/web</code> UI, and blind <code>PPC-016</code> ECE agent evaluation (recorded + live OpenRouter).</td>
+          <td><code>ADR-0068</code> Conditions 11 and 12 formally <code>CLOSED</code>; <code>harvey_2017_noaa_eia_vintage.json</code>, <code>wp7b_scenario_c_evidence.json</code>, and <code>wp7b_blind_ece_eval_evidence.json</code> committed.</td>
+        </tr>
+<tr data-track="wp7bc">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7B / 7C</span></td>
+          <td class="mono">PR <code>#86</code> (<code>PR-7.4</code>)</td>
+          <td>Added opt-in local Docker Compose profiles (<code>infra/docker-compose.wp7c.yml</code>) for Grafana OSS, Apache Superset (<code>UC-4</code> DuckDB scorecards), and ClickHouse Langfuse v3 with OTLP trace-redaction verification while keeping default Slice 1 at <code>7,936 MiB &lt;= 8,192 MiB</code>.</td>
+          <td><code>tests/test_wp7c_compose_profiles.py</code> green; live container fixes verified across Grafana, Superset, and Chainguard MinIO/ClickHouse Langfuse v3.</td>
+        </tr>
+<tr data-track="wp7ar6">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7A / R6</span></td>
+          <td class="mono">PR <code>#87</code> (<code>PR-7.5</code>)</td>
+          <td>Fixed 5 Equinor ingest follow-ups, built the fail-closed <code>evaluations/r6_qualification.py</code> harness (6 <code>PPC-VERIFY-001</code> families, mechanically capped at <code>QUALIFIED_PROVISIONAL</code> until <code>WP-7A</code>), compiled the digest-verified <code>PO-01</code>..<code>PO-12b</code> audit (zero self-promotion), and built the held-out disjoint 10-episode <code>WM-3</code> blind Turing test pack (`max</td>
+          <td>r</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">World Model</span></td>
+          <td class="mono">PR <code>#88</code>, <code>ADR-0078</code>, <code>PPC-REVIEW-008</code></td>
+          <td>Recorded owner <code>12 / 12 APPROVE</code> sign-off on <code>PO-01</code>..<code>PO-11</code> and <code>PO-12b</code> (<code>PPC-REVIEW-004</code> <code>v1.13.0</code>), amended <code>ADR-0076</code> <code>D-09</code> and <code>ADR-0077</code> <code>D-16</code> to provisionally promote <code>WM-3</code> on the pre-unsealing <code>6:31 AM</code> CST blind Turing test (<code>3 / 10 = 30.0%</code>, <code>2 / 6 = 33.3%</code> at <code>4/5</code> confidence), and published the self-contained HTML World Model Compendium (<code>PPC-REVIEW-008</code>).</td>
+          <td><code>WM-3</code> status <code>PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)</code> (<code>wm3_promoted: true</code>, digest <code>c328eac2...</code>); <code>po01_po12b_verification_audit.json</code> (<code>8065262a...</code>); <code>r6_provisional_qualification_evidence.json</code> (<code>4a7cc19a...</code>).</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">Governance</span></td>
+          <td class="mono">Living log &amp; sync PR</td>
+          <td>Created this living build log (<code>PPC-LOG-001</code> Markdown + auto-generated HTML view), promoted <code>scripts/build_world_model_compendium.py</code> into the repository, added <code>scripts/build_program_build_log.py</code>, and wired fail-closed <code>--check</code> drift guards for both HTML documents into <code>scripts/check.sh</code> and <code>AGENTS.md</code>.</td>
+          <td><code>PPC-REVIEW-008</code> and <code>PPC-LOG-001</code> HTML views stay synchronized with committed evidence on every push; ready to start <code>WP-7A</code> upstream releases in <code>ICE</code>, <code>EDI</code>, and <code>ECE</code> while holding <code>EPM</code> for <code>ds-business-process/1.0</code>.</td>
+        </tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>4. Live evidence digest anchor</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4d6fe9549057</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">23f433ffadff</td></tr>
+          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">4a7cc19af6b8ef90f9ea6b70b6e5e6435e752eed4be8a462c4ec2142edb6514e</td></tr>
+          <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
+          <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
+          <tr><td class="mono">fixtures/golden/wp7b_scenario_c_evidence.json</td><td class="mono">139b23282fcbe55b688ec492594e67ed3c653f10a0bdd5af1d1b8aec6901f934</td></tr>
+          <tr><td class="mono">fixtures/golden/wp7b_blind_ece_eval_evidence.json</td><td class="mono">76f990f5b367409f5356c938dd019252af0f632944aac4daa1dbf407e65c7fe5</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const buttons = document.querySelectorAll('.filter-btn');
+const rows = document.querySelectorAll('#ledger-table tbody tr');
+buttons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    buttons.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const filter = btn.dataset.filter;
+    rows.forEach(tr => {
+      tr.style.display = (filter === 'all' || tr.dataset.track === filter) ? '' : 'none';
+    });
+  });
+});
+</script>
+</body>
+</html>
