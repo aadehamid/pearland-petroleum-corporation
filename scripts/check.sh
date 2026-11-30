@@ -185,6 +185,11 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo -
   python3 -m unittest tests/test_live_slice1_r5.py tests/test_dev_r5_06_live_compose.py
 
 echo
+echo "== WP-7B Hurricane Harvey OBSERVED vintage (NOAA/NHC/NCEI + EIA PADD 3) and SCN-C manifest/oracle =="
+uv run --no-project --with xlrd --with jsonschema --with pyyaml \
+  python3 -m unittest tests/test_harvey_vintage_and_scn_c_oracle.py
+
+echo
 echo "== shell syntax =="
 while IFS= read -r script; do
   bash -n "$script"

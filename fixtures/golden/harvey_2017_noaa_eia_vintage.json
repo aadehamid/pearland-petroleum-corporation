@@ -1,0 +1,794 @@
+{
+  "generated_at_utc": "2026-11-30T01:01:47Z",
+  "generator_version": "wp7b-harvey-vintage-ingest-1.0.0",
+  "governing_adrs": [
+    "ADR-0057",
+    "ADR-0077"
+  ],
+  "manifest_r2_key": "manifests/ingestion/harvey_2017_noaa_eia_vintage_2026-11-29.json",
+  "manifest_r2_uri": "s3://pearland-petroleum-corp/manifests/ingestion/harvey_2017_noaa_eia_vintage_2026-11-29.json",
+  "manifest_sha256": "47b48941cb43e5ac43d375fd9ac94334e3696910ab3ec6e48368b2ff0db254e1",
+  "pearland_reference_coordinates_synthetic": {
+    "lat_deg": 29.5636,
+    "lon_deg": -95.286,
+    "provenance_class": "SYNTHETIC"
+  },
+  "provenance_class": "OBSERVED",
+  "r2_bucket": "pearland-petroleum-corp",
+  "schema_version": "1.0.0",
+  "sources": {
+    "eia_padd3_crude_input": {
+      "byte_size": 107008,
+      "dataset_id": "EIA-PET-WCRRIP32-WEEKLY",
+      "parsed": {
+        "derived_summary": {
+          "drop_from_baseline_abs": -3572.0,
+          "drop_from_baseline_rel_pct": -38.4375,
+          "pre_harvey_baseline_date": "2017-08-25",
+          "pre_harvey_baseline_value": 9293.0,
+          "provenance_class": "DERIVED",
+          "trough_date": "2017-09-08",
+          "trough_value": 5721.0
+        },
+        "observation_count": 11,
+        "series_title": "Weekly Gulf Coast (PADD 3) Refiner Net Input of Crude Oil  (Thousand Barrels per Day)",
+        "sourcekey": "WCRRIP32",
+        "unit": "thousand_barrels_per_day",
+        "weekly_observations": [
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 9272.0,
+            "week_ending_date": "2017-08-04"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 9324.0,
+            "week_ending_date": "2017-08-11"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 9164.0,
+            "week_ending_date": "2017-08-18"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 9293.0,
+            "week_ending_date": "2017-08-25"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 6026.0,
+            "week_ending_date": "2017-09-01"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 5721.0,
+            "week_ending_date": "2017-09-08"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 6982.0,
+            "week_ending_date": "2017-09-15"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 8148.0,
+            "week_ending_date": "2017-09-22"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 8204.0,
+            "week_ending_date": "2017-09-29"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 8474.0,
+            "week_ending_date": "2017-10-06"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "thousand_barrels_per_day",
+            "value": 8033.0,
+            "week_ending_date": "2017-10-13"
+          }
+        ],
+        "window_dates": {
+          "end": "2017-10-13",
+          "start": "2017-08-04"
+        }
+      },
+      "provenance_class": "OBSERVED",
+      "r2_key": "raw/external/eia/vintage=2026-11-29/WCRRIP32w.xls",
+      "r2_uri": "s3://pearland-petroleum-corp/raw/external/eia/vintage=2026-11-29/WCRRIP32w.xls",
+      "roundtrip_verified": true,
+      "sha256": "86079580169c01a5de4ff4c1f9c575ab597cc063fed9fd0781cf522ead83a308",
+      "source_agency": "EIA",
+      "source_url": "https://www.eia.gov/dnav/pet/hist_xls/WCRRIP32w.xls"
+    },
+    "eia_padd3_utilization": {
+      "byte_size": 66048,
+      "dataset_id": "EIA-PET-W_NA_YUP_R30_PER-WEEKLY",
+      "parsed": {
+        "derived_summary": {
+          "drop_from_baseline_abs": -35.3,
+          "drop_from_baseline_rel_pct": -36.7708,
+          "pre_harvey_baseline_date": "2017-08-25",
+          "pre_harvey_baseline_value": 96.0,
+          "provenance_class": "DERIVED",
+          "trough_date": "2017-09-08",
+          "trough_value": 60.7
+        },
+        "observation_count": 11,
+        "series_title": "Weekly Gulf Coast (PADD 3) Percent Utilization of Refinery Operable Capacity (Percent)",
+        "sourcekey": "W_NA_YUP_R30_PER",
+        "unit": "percent_operable_capacity",
+        "weekly_observations": [
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 96.5,
+            "week_ending_date": "2017-08-04"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 97.0,
+            "week_ending_date": "2017-08-11"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 95.3,
+            "week_ending_date": "2017-08-18"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 96.0,
+            "week_ending_date": "2017-08-25"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 63.4,
+            "week_ending_date": "2017-09-01"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 60.7,
+            "week_ending_date": "2017-09-08"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 73.0,
+            "week_ending_date": "2017-09-15"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 84.9,
+            "week_ending_date": "2017-09-22"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 85.6,
+            "week_ending_date": "2017-09-29"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 88.5,
+            "week_ending_date": "2017-10-06"
+          },
+          {
+            "provenance_class": "OBSERVED",
+            "unit": "percent_operable_capacity",
+            "value": 83.7,
+            "week_ending_date": "2017-10-13"
+          }
+        ],
+        "window_dates": {
+          "end": "2017-10-13",
+          "start": "2017-08-04"
+        }
+      },
+      "provenance_class": "OBSERVED",
+      "r2_key": "raw/external/eia/vintage=2026-11-29/W_NA_YUP_R30_PERw.xls",
+      "r2_uri": "s3://pearland-petroleum-corp/raw/external/eia/vintage=2026-11-29/W_NA_YUP_R30_PERw.xls",
+      "roundtrip_verified": true,
+      "sha256": "9f7816b911df8e276eb09a385eb4a2e5c2abf6991d3928eb8807df18eb1f3d6b",
+      "source_agency": "EIA",
+      "source_url": "https://www.eia.gov/dnav/pet/hist_xls/W_NA_YUP_R30_PERw.xls"
+    },
+    "ncei_hobby_daily": {
+      "byte_size": 817,
+      "dataset_id": "NCEI-GHCND-USW00012918-20170820-20170905",
+      "parsed": {
+        "daily_observations": [
+          {
+            "awnd_m_s": 1.8,
+            "date": "2017-08-20",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 7.6
+          },
+          {
+            "awnd_m_s": 2.2,
+            "date": "2017-08-21",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 6.3
+          },
+          {
+            "awnd_m_s": 2.0,
+            "date": "2017-08-22",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 6.7
+          },
+          {
+            "awnd_m_s": 2.0,
+            "date": "2017-08-23",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 6.7
+          },
+          {
+            "awnd_m_s": 3.7,
+            "date": "2017-08-24",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 9.4
+          },
+          {
+            "awnd_m_s": 7.6,
+            "date": "2017-08-25",
+            "prcp_mm": 35.8,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 13.4
+          },
+          {
+            "awnd_m_s": 7.1,
+            "date": "2017-08-26",
+            "prcp_mm": 306.6,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 16.1
+          },
+          {
+            "awnd_m_s": 4.7,
+            "date": "2017-08-27",
+            "prcp_mm": 279.1,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 9.8
+          },
+          {
+            "awnd_m_s": 8.7,
+            "date": "2017-08-28",
+            "prcp_mm": 239.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 14.3
+          },
+          {
+            "awnd_m_s": 10.8,
+            "date": "2017-08-29",
+            "prcp_mm": 79.5,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 16.1
+          },
+          {
+            "awnd_m_s": 7.3,
+            "date": "2017-08-30",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 11.2
+          },
+          {
+            "awnd_m_s": 3.7,
+            "date": "2017-08-31",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 8.9
+          },
+          {
+            "awnd_m_s": 1.6,
+            "date": "2017-09-01",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 4.5
+          },
+          {
+            "awnd_m_s": 1.3,
+            "date": "2017-09-02",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 4.5
+          },
+          {
+            "awnd_m_s": 1.3,
+            "date": "2017-09-03",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 4.5
+          },
+          {
+            "awnd_m_s": 1.6,
+            "date": "2017-09-04",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 5.4
+          },
+          {
+            "awnd_m_s": 1.5,
+            "date": "2017-09-05",
+            "prcp_mm": 0.0,
+            "provenance_class": "OBSERVED",
+            "wsf2_m_s": 5.4
+          }
+        ],
+        "day_count": 17,
+        "derived_summary": {
+          "core_5day_window": {
+            "end": "2017-08-29",
+            "start": "2017-08-25"
+          },
+          "cumulative_5day_prcp_in": 37.01,
+          "cumulative_5day_prcp_mm": 940.0,
+          "peak_daily_prcp_date": "2017-08-26",
+          "peak_daily_prcp_mm": 306.6,
+          "peak_wsf2_date": "2017-08-26",
+          "peak_wsf2_kt": 31.3,
+          "peak_wsf2_m_s": 16.1,
+          "provenance_class": "DERIVED"
+        },
+        "station_id": "USW00012918",
+        "station_name": "HOUSTON WILLIAM P HOBBY AIRPORT, TX US",
+        "units": {
+          "awnd_m_s": "m/s",
+          "prcp_mm": "mm",
+          "wsf2_m_s": "m/s"
+        }
+      },
+      "provenance_class": "OBSERVED",
+      "r2_key": "raw/external/noaa/vintage=2026-11-29/ncei_usw00012918_harvey_2017.csv",
+      "r2_uri": "s3://pearland-petroleum-corp/raw/external/noaa/vintage=2026-11-29/ncei_usw00012918_harvey_2017.csv",
+      "roundtrip_verified": true,
+      "sha256": "60755154e82c44cd2637af5e050d8653a8b78c4ec30e5561d2f04c2137878201",
+      "source_agency": "NOAA/NCEI",
+      "source_url": "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00012918&startDate=2017-08-20&endDate=2017-09-05&dataTypes=PRCP,AWND,WSF2&format=csv&units=metric"
+    },
+    "nhc_best_track": {
+      "byte_size": 1817,
+      "dataset_id": "NHC-ATCF-BEST-AL092017-HARVEY",
+      "parsed": {
+        "derived_summary": {
+          "closest_approach_km_to_pearland": 142.5,
+          "closest_approach_timestamp_utc": "2017-08-28T18:00:00Z",
+          "peak_lat_deg": 28.0,
+          "peak_lon_deg": -96.9,
+          "peak_mslp_mb": 937,
+          "peak_timestamp_utc": "2017-08-26T03:00:00Z",
+          "peak_vmax_kt": 115,
+          "provenance_class": "DERIVED",
+          "southeast_texas_stall_hours": 96.0
+        },
+        "fix_count": 35,
+        "fixes": [
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 885.98,
+            "lat_deg": 22.0,
+            "lon_deg": -92.5,
+            "mslp_mb": 1003,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-24T00:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 798.32,
+            "lat_deg": 22.8,
+            "lon_deg": -92.6,
+            "mslp_mb": 997,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-24T06:00:00Z",
+            "vmax_kt": 50
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 687.2,
+            "lat_deg": 23.7,
+            "lon_deg": -93.1,
+            "mslp_mb": 986,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-24T12:00:00Z",
+            "vmax_kt": 60
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 597.95,
+            "lat_deg": 24.4,
+            "lon_deg": -93.6,
+            "mslp_mb": 978,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-24T18:00:00Z",
+            "vmax_kt": 70
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 514.94,
+            "lat_deg": 25.0,
+            "lon_deg": -94.4,
+            "mslp_mb": 973,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-25T00:00:00Z",
+            "vmax_kt": 80
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 441.11,
+            "lat_deg": 25.6,
+            "lon_deg": -95.1,
+            "mslp_mb": 966,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-25T06:00:00Z",
+            "vmax_kt": 90
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 366.39,
+            "lat_deg": 26.3,
+            "lon_deg": -95.8,
+            "mslp_mb": 949,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-25T12:00:00Z",
+            "vmax_kt": 95
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 291.36,
+            "lat_deg": 27.1,
+            "lon_deg": -96.3,
+            "mslp_mb": 943,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-25T18:00:00Z",
+            "vmax_kt": 105
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 245.49,
+            "lat_deg": 27.8,
+            "lon_deg": -96.8,
+            "mslp_mb": 941,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-26T00:00:00Z",
+            "vmax_kt": 115
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 234.45,
+            "lat_deg": 28.0,
+            "lon_deg": -96.9,
+            "mslp_mb": 937,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-26T03:00:00Z",
+            "vmax_kt": 115
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 232.77,
+            "lat_deg": 28.2,
+            "lon_deg": -97.1,
+            "mslp_mb": 948,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-26T06:00:00Z",
+            "vmax_kt": 105
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 217.91,
+            "lat_deg": 28.7,
+            "lon_deg": -97.3,
+            "mslp_mb": 978,
+            "provenance_class": "OBSERVED",
+            "storm_status": "HU",
+            "timestamp_utc": "2017-08-26T12:00:00Z",
+            "vmax_kt": 65
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 223.68,
+            "lat_deg": 29.0,
+            "lon_deg": -97.5,
+            "mslp_mb": 991,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-26T18:00:00Z",
+            "vmax_kt": 50
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 208.78,
+            "lat_deg": 29.2,
+            "lon_deg": -97.4,
+            "mslp_mb": 995,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-27T00:00:00Z",
+            "vmax_kt": 45
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 226.0,
+            "lat_deg": 29.3,
+            "lon_deg": -97.6,
+            "mslp_mb": 998,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-27T06:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 220.72,
+            "lat_deg": 29.1,
+            "lon_deg": -97.5,
+            "mslp_mb": 998,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-27T12:00:00Z",
+            "vmax_kt": 35
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 195.92,
+            "lat_deg": 29.0,
+            "lon_deg": -97.2,
+            "mslp_mb": 998,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-27T18:00:00Z",
+            "vmax_kt": 35
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 169.74,
+            "lat_deg": 28.8,
+            "lon_deg": -96.8,
+            "mslp_mb": 997,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-28T00:00:00Z",
+            "vmax_kt": 35
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 159.37,
+            "lat_deg": 28.6,
+            "lon_deg": -96.5,
+            "mslp_mb": 997,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-28T06:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 147.93,
+            "lat_deg": 28.5,
+            "lon_deg": -96.2,
+            "mslp_mb": 997,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-28T12:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 142.5,
+            "lat_deg": 28.4,
+            "lon_deg": -95.9,
+            "mslp_mb": 997,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-28T18:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 152.03,
+            "lat_deg": 28.2,
+            "lon_deg": -95.4,
+            "mslp_mb": 996,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-29T00:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 165.11,
+            "lat_deg": 28.1,
+            "lon_deg": -95.0,
+            "mslp_mb": 996,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-29T06:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 165.68,
+            "lat_deg": 28.2,
+            "lon_deg": -94.6,
+            "mslp_mb": 995,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-29T12:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 158.54,
+            "lat_deg": 28.5,
+            "lon_deg": -94.2,
+            "mslp_mb": 993,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-29T18:00:00Z",
+            "vmax_kt": 45
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 161.97,
+            "lat_deg": 28.9,
+            "lon_deg": -93.8,
+            "mslp_mb": 994,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-30T00:00:00Z",
+            "vmax_kt": 45
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 164.21,
+            "lat_deg": 29.4,
+            "lon_deg": -93.6,
+            "mslp_mb": 990,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-30T06:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 174.53,
+            "lat_deg": 29.8,
+            "lon_deg": -93.5,
+            "mslp_mb": 991,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-30T08:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 191.45,
+            "lat_deg": 30.1,
+            "lon_deg": -93.4,
+            "mslp_mb": 992,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-30T12:00:00Z",
+            "vmax_kt": 40
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 239.83,
+            "lat_deg": 30.6,
+            "lon_deg": -93.1,
+            "mslp_mb": 996,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TS",
+            "timestamp_utc": "2017-08-30T18:00:00Z",
+            "vmax_kt": 35
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 321.85,
+            "lat_deg": 31.3,
+            "lon_deg": -92.6,
+            "mslp_mb": 998,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TD",
+            "timestamp_utc": "2017-08-31T00:00:00Z",
+            "vmax_kt": 30
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 393.02,
+            "lat_deg": 31.9,
+            "lon_deg": -92.2,
+            "mslp_mb": 999,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TD",
+            "timestamp_utc": "2017-08-31T06:00:00Z",
+            "vmax_kt": 25
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 472.54,
+            "lat_deg": 32.5,
+            "lon_deg": -91.7,
+            "mslp_mb": 1001,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TD",
+            "timestamp_utc": "2017-08-31T12:00:00Z",
+            "vmax_kt": 20
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 595.65,
+            "lat_deg": 33.4,
+            "lon_deg": -90.9,
+            "mslp_mb": 1001,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TD",
+            "timestamp_utc": "2017-08-31T18:00:00Z",
+            "vmax_kt": 25
+          },
+          {
+            "distance_provenance_class": "DERIVED",
+            "distance_to_pearland_km": 736.61,
+            "lat_deg": 34.1,
+            "lon_deg": -89.6,
+            "mslp_mb": 1000,
+            "provenance_class": "OBSERVED",
+            "storm_status": "TD",
+            "timestamp_utc": "2017-09-01T00:00:00Z",
+            "vmax_kt": 30
+          }
+        ],
+        "storm_id": "AL092017",
+        "storm_name": "HARVEY",
+        "window_utc": {
+          "end": "2017-09-01T00:00:00Z",
+          "start": "2017-08-24T00:00:00Z"
+        }
+      },
+      "provenance_class": "OBSERVED",
+      "r2_key": "raw/external/noaa/vintage=2026-11-29/bal092017.dat.gz",
+      "r2_uri": "s3://pearland-petroleum-corp/raw/external/noaa/vintage=2026-11-29/bal092017.dat.gz",
+      "roundtrip_verified": true,
+      "sha256": "e637e59fafadd8a6db96dfb4d4a931b35ac082731104d0cd77d79a662f0c806b",
+      "source_agency": "NOAA/NHC",
+      "source_url": "https://ftp.nhc.noaa.gov/atcf/archive/2017/bal092017.dat.gz"
+    }
+  },
+  "upload_status": "UPLOADED_TO_R2",
+  "vintage_date": "2026-11-29",
+  "vintage_id": "PPC-HARVEY-2017-OBSERVED-VINTAGE-20261129"
+}

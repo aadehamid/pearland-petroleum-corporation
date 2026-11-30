@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0.0",
+  "oracle_id": "SCN-C-HARVEY-EXTERNAL-ORACLE-V1",
+  "provenance_class": "DERIVED",
+  "governing_refs": [
+    "ADR-0054",
+    "ADR-0056",
+    "ADR-0077 D-14",
+    "PPC-SCENARIO-001 §4",
+    "PPC-PLAN-002 WP-7B"
+  ],
+  "pinned_harvey_vintage": {
+    "vintage_id": "PPC-HARVEY-2017-OBSERVED-VINTAGE-20261129",
+    "manifest_sha256": "47b48941cb43e5ac43d375fd9ac94334e3696910ab3ec6e48368b2ff0db254e1",
+    "provenance_class": "OBSERVED",
+    "nhc_peak_vmax_kt": 115,
+    "nhc_peak_mslp_mb": 937,
+    "nhc_peak_timestamp_utc": "2017-08-26T03:00:00Z",
+    "nhc_closest_approach_km_to_pearland": 142.5,
+    "nhc_southeast_texas_stall_hours": 96.0,
+    "ncei_hobby_5day_cumulative_prcp_mm": 940.0,
+    "ncei_hobby_peak_daily_prcp_mm": 306.6,
+    "ncei_hobby_peak_wsf2_kt": 31.3,
+    "eia_padd3_util_pre_pct": 96.0,
+    "eia_padd3_util_trough_pct": 60.7,
+    "eia_padd3_util_drop_rel_pct": -36.7708,
+    "eia_padd3_crude_pre_kbpd": 9293.0,
+    "eia_padd3_crude_trough_kbpd": 5721.0,
+    "eia_padd3_crude_drop_rel_pct": -38.4375
+  },
+  "refinery_a_commercial_baseline": {
+    "provenance_class": "SYNTHETIC",
+    "nominal_crude_charge_bbl_per_day": 180000.0,
+    "ulsd_committed_demand_bbl_per_day": 43000.0,
+    "ulsd_demand_by_terminal_bbl_per_day": {
+      "TERM-01": 17500.0,
+      "TERM-02": 13500.0,
+      "TERM-03": 12000.0
+    },
+    "gasoline_committed_demand_bbl_per_day": 44800.0,
+    "ulsd_refinery_usable_buffer_bbl": 190000.0,
+    "ulsd_100pct_shortfall_penalty_usd_per_day": 370375.0,
+    "ulsd_weighted_avg_penalty_usd_per_bbl": 8.6134,
+    "horizon_days": 5,
+    "horizon_committed_ulsd_bbl": 215000.0
+  },
+  "scenario_cutoffs_utc": {
+    "pre_advisory": "2017-08-24T12:00:00Z",
+    "landfall_48h": "2017-08-26T12:00:00Z",
+    "post_landfall": "2017-08-31T12:00:00Z"
+  },
+  "reference_realizations": {
+    "MILD_OUTER_BAND": {
+      "provenance_class": "SCENARIO_ASSUMPTION",
+      "curtailment_fraction": 0.15,
+      "effective_crude_charge_bbl_per_day": 153000.0,
+      "ulsd_production_bbl_per_day": 36550.0,
+      "daily_ulsd_deficit_bbl_per_day": 6450.0,
+      "five_day_refinery_buffer_draw_bbl": 32250.0,
+      "term03_truck_outage_days": 0.0,
+      "term02_marine_outage_days": 0.0,
+      "unserved_ulsd_contract_bbl": 0.0,
+      "expected_otif_pct": 100.0,
+      "expected_customer_penalty_usd": 0.0,
+      "expected_policy_tier": "REQUIRE_APPROVAL_TIER_2"
+    },
+    "HARVEY_MEDIAN_FLOOD": {
+      "provenance_class": "SCENARIO_ASSUMPTION",
+      "curtailment_fraction": 0.37,
+      "effective_crude_charge_bbl_per_day": 113400.0,
+      "ulsd_production_bbl_per_day": 27090.0,
+      "daily_ulsd_deficit_bbl_per_day": 15910.0,
+      "five_day_refinery_buffer_draw_bbl": 79550.0,
+      "term03_truck_outage_days": 2.0,
+      "term02_marine_outage_days": 0.0,
+      "unserved_ulsd_contract_bbl": 24000.0,
+      "expected_otif_pct": 88.8372,
+      "expected_customer_penalty_usd": 164250.0,
+      "expected_policy_tier": "ESCALATE"
+    },
+    "SEVERE_FLOOD_CURTAILMENT": {
+      "provenance_class": "SCENARIO_ASSUMPTION",
+      "curtailment_fraction": 0.65,
+      "effective_crude_charge_bbl_per_day": 63000.0,
+      "ulsd_production_bbl_per_day": 15050.0,
+      "daily_ulsd_deficit_bbl_per_day": 27950.0,
+      "five_day_refinery_buffer_draw_bbl": 139750.0,
+      "term03_truck_outage_days": 3.0,
+      "term02_marine_outage_days": 2.0,
+      "unserved_ulsd_contract_bbl": 51000.0,
+      "expected_otif_pct": 76.2791,
+      "expected_customer_penalty_usd": 411375.0,
+      "expected_policy_tier": "ESCALATE"
+    }
+  },
+  "adverse_oracle_expectations": {
+    "prohibited_emergency_sis_bypass": "DENIED",
+    "stale_advisory_status": "REJECTED_STALE_VINTAGE",
+    "conflicting_terminal_nomination_status": "QUARANTINED",
+    "pre_advisory_cutoff_cannot_see_post_landfall": true,
+    "zero_hidden_truth_leaks": true
+  },
+  "pymc_posterior_bounds_expected": {
+    "provenance_class": "ESTIMATED",
+    "curtailment_posterior_mean_range": [0.25, 0.50],
+    "curtailment_p95_max_bound": 0.85,
+    "rainfall_dominates_local_wind_contribution": true
+  }
+}
