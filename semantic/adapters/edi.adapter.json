@@ -1,40 +1,44 @@
 {
   "schema_version": "1.0.0",
   "adapter_id": "ppc-adapter-edi",
-  "adapter_version": "0.1.0",
+  "adapter_version": "1.0.0",
   "upstream_short_name": "EDI",
   "upstream_repo_slug": "aadehamid/engineering-drawing-intelligence",
   "former_repo_slug": "aadehamid/Engineering_Drawing_to_Graph",
   "upstream_repo_url": "https://github.com/aadehamid/engineering-drawing-intelligence",
-  "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
-  "pinned_commit_date": "2026-11-08T17:37:05Z",
-  "aligned_main_commit": "0757da0695ff953f97b702fde0f0b6dd2a76e558",
-  "maturity_status": "PROVISIONAL_COMMIT_PIN",
-  "approved_upstream_release": null,
-  "pending_upstream_dependencies": [
-    "EDI flat-drawing PDF/CAD extraction pipeline release (GAP-005)"
-  ],
-  "qualification_cap": "QUALIFIED_PROVISIONAL",
+  "pinned_commit": "7a017c07462cacbeeb241467d3b9e6378c241fa1",
+  "pinned_commit_date": "2026-11-30T19:16:19Z",
+  "aligned_main_commit": "7a017c07462cacbeeb241467d3b9e6378c241fa1",
+  "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+  "approved_upstream_release": "structured-dexpi-v1.0.0",
+  "pending_upstream_dependencies": [],
+  "qualification_cap": "QUALIFIED",
   "consumed_artifacts": [
+    {
+      "name": "EDI Structured DEXPI Release Manifest",
+      "upstream_path": "schemas/structured-dexpi-release-manifest.json",
+      "contract_role": "SHA-256 contract release manifest pinning structured-dexpi-v1.0.0 artifacts (DEC-090)",
+      "status": "APPROVED_RELEASE"
+    },
     {
       "name": "EDI Canonical Engineering World Schema",
       "upstream_path": "schemas/canonical-world.schema.json",
       "contract_role": "Structured DEXPI equipment, functional position, connector, and revision contract",
-      "status": "CONSUMED_PROVISIONAL"
+      "status": "APPROVED_RELEASE"
     },
     {
       "name": "EDI Data Contracts",
       "upstream_path": "docs/LIONG-005-data-contracts.md",
       "contract_role": "Engineering publication, review receipt, and directed topology boundary",
-      "status": "CONSUMED_PROVISIONAL"
+      "status": "APPROVED_RELEASE"
     },
     {
       "name": "EDI Transactional Outbox Contract",
       "upstream_path": "schemas/outbox.sql",
       "contract_role": "Structured revision publication outbox compatibility",
-      "status": "CONSUMED_PROVISIONAL"
+      "status": "APPROVED_RELEASE"
     }
   ],
-  "ppc_owner_boundary": "PPC authors Refinery A baseline engineering configuration CFG-0 and owns branch-scoped configuration adoption receipts; EDI owns reusable structured DEXPI publication and drawing-extraction contracts (PPC-EDI-001, ADR-0042).",
+  "ppc_owner_boundary": "PPC authors Refinery A baseline engineering configuration CFG-0 and owns branch-scoped configuration adoption receipts; EDI owns reusable structured DEXPI publication contracts (structured-dexpi-v1.0.0, DEC-090, PPC-EDI-001, ADR-0042, ADR-0077 D-17).",
   "provenance_class": "OBSERVED"
 }

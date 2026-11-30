@@ -188,13 +188,13 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (d074800650eb)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (09d80da9713f)</div>
     </div>
   </div>
   <div class="pill-row">
     <span class="top-pill">R6: QUALIFIED_PROVISIONAL</span>
     <span class="top-pill">WM-3: PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)</span>
-    <span class="top-pill">WP-7A Adapters: 0 / 4 Approved</span>
+    <span class="top-pill">WP-7A Adapters: 3 / 4 Approved</span>
   </div>
 </header>
 
@@ -237,29 +237,29 @@ a:hover { text-decoration: underline; }
 <div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">ICE</span>
-            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+            <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
           </div>
-          <div class="mono sub">aadehamid/industrial-context-engineering &middot; pin 1467e9278a</div>
-          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
-          <div class="sub"><strong>Pending:</strong> ICE declarative tag-to-ISA-95 mapping YAML contract release; ICE Sparkplug B UNS publication contract release</div>
+          <div class="mono sub">aadehamid/industrial-context-engineering &middot; pin 9cedbfc617</div>
+          <div class="sub"><strong>Release:</strong> <code>ice-contracts-v1.0.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
+          <div class="sub"><strong>Pending:</strong> None</div>
         </div>
 <div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">EDI</span>
-            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+            <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
           </div>
-          <div class="mono sub">aadehamid/engineering-drawing-intelligence &middot; pin 12a4a6a6f7</div>
-          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
-          <div class="sub"><strong>Pending:</strong> EDI flat-drawing PDF/CAD extraction pipeline release (GAP-005)</div>
+          <div class="mono sub">aadehamid/engineering-drawing-intelligence &middot; pin 7a017c0746</div>
+          <div class="sub"><strong>Release:</strong> <code>structured-dexpi-v1.0.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
+          <div class="sub"><strong>Pending:</strong> None</div>
         </div>
 <div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">ECE</span>
-            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+            <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
           </div>
-          <div class="mono sub">aadehamid/enterprise-context-engineering &middot; pin 750b398b6a</div>
-          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
-          <div class="sub"><strong>Pending:</strong> ECE published reusable JSON Schema package for evidence, claims, and decision dossiers</div>
+          <div class="mono sub">aadehamid/enterprise-context-engineering &middot; pin 3724441217</div>
+          <div class="sub"><strong>Release:</strong> <code>ece-contracts-v1.0.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
+          <div class="sub"><strong>Pending:</strong> None</div>
         </div></div>
   </section>
 
@@ -306,25 +306,25 @@ a:hover { text-decoration: underline; }
 <tr>
           <td><strong><code>WP-7A</code> (Upstream sibling releases)</strong></td>
           <td>Tagged contract releases for <code>ICE</code>, <code>EDI</code> (structured DEXPI per <code>D-17</code>), <code>ECE</code>, and <code>EPM</code> (<code>ds-business-process/1.0</code>), replacing <code>PROVISIONAL_COMMIT_PIN</code> adapters and closing <code>ADR-0068</code> Condition 10</td>
-          <td><span class="badge warn"><code>IN PROGRESS (NEXT)</code></span></td>
+          <td><span class="badge warn"><code>IN PROGRESS (3 / 4 APPROVED)</code></span></td>
           <td class="mono"><code>ADR-0042</code>, <code>ADR-0077</code> (<code>D-17</code>)</td>
-          <td>Requires tagged upstream releases in <code>ICE</code>, <code>EDI</code>, <code>ECE</code>, and owner-built <code>EPM</code> <code>ds-business-process/1.0</code></td>
+          <td><code>EDI</code> (<code>structured-dexpi-v1.0.0</code>), <code>ECE</code> (<code>ece-contracts-v1.0.0</code>), and <code>ICE</code> (<code>ice-contracts-v1.0.0</code>) adopted; only owner-built <code>EPM</code> <code>ds-business-process/1.0</code> remains</td>
         </tr>
 <tr>
           <td><strong><code>WP-7D</code> (<code>R6</code> full qualification)</strong></td>
           <td>Fail-closed 6-family <code>PPC-VERIFY-001</code> harness (<code>evaluations/r6_qualification.py</code>) across <code>UC-1</code>..<code>UC-6</code></td>
-          <td><span class="badge warn"><code>READY FOR PROVISIONAL; BLOCKED ON WP-7A FOR FULL QUALIFIED</code></span></td>
+          <td><span class="badge warn"><code>READY FOR PROVISIONAL; BLOCKED ONLY ON EPM</code></span></td>
           <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code></td>
-          <td>All 6 families pass today; verdict lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> once <code>WP-7A</code> clears all 4 adapters</td>
+          <td>All 6 families pass today; verdict lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> once <code>EPM</code> publishes <code>ds-business-process/1.0</code></td>
         </tr></tbody>
       </table>
     </div>
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (13 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (14 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (13)</button>
+      <button class="filter-btn active" data-filter="all">All (14)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -424,6 +424,13 @@ a:hover { text-decoration: underline; }
           <td class="mono">Sibling PRs: <code>EDI #60</code>, <code>ICE #73</code>, <code>ECE #14</code></td>
           <td>Landed the first wave of upstream contract packages across <code>EDI</code>, <code>ICE</code>, and <code>ECE</code> while keeping <code>EPM</code> untouched for the owner&#x27;s <code>ds-business-process/1.0</code> ontology: <code>EDI</code> PR <code>#60</code> (<code>58a4234</code>, merged) added <code>schemas/structured-dexpi-release-manifest.json</code> (<code>structured-dexpi-v1.0.0</code>, <code>DEC-090</code> <code>Proposed</code>); <code>ICE</code> PR <code>#73</code> (<code>70993b4</code>, merged) added the locked <code>PT-101</code>/<code>xmeas_7</code> 4-site mapping spine (<code>mapping-contracts-v1.0.0</code>, N18 <code>units.yaml</code>, exported JSON Schema, 179 tests); <code>ECE</code> PR <code>#14</code> (<code>7b5ba62</code>, open) added the 4 reusable Draft 2020-12 JSON Schemas (<code>ece-contracts-v1.0.0</code>) with LSC golden fixtures and passed Cursor Automation code/doc review (held only by pre-existing <code>dang-sdk/generate/stale</code> on <code>ECE</code> <code>main</code>).</td>
           <td>Zero PPC adapter pins promoted prematurely (<code>semantic/adapters/*.adapter.json</code> remain <code>PROVISIONAL_COMMIT_PIN</code> until owner approves <code>DEC-090</code>, merges <code>ECE #14</code>, confirms <code>ICE</code> Beaumont EU span + Sparkplug contract, and cuts git release tags).</td>
+        </tr>
+<tr data-track="wp7ar6">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7A / R6</span></td>
+          <td class="mono">PR <code>#91</code>; Sibling releases <code>EDI #61</code>, <code>ECE #14</code>, <code>ICE #74</code></td>
+          <td>Following owner rulings (<code>DEC-090</code> approved, ECE Dagger module modernized, pre-PPC synthetic data in sibling repos superseded by PPC world model), merged all three upstream contract PRs green and published annotated git release tags: <code>EDI</code> <code>structured-dexpi-v1.0.0</code> (<code>7a017c0</code>), <code>ECE</code> <code>ece-contracts-v1.0.0</code> (<code>3724441</code>, replacing <code>dang-sdk</code> with Python <code>ece-ci</code>), and <code>ICE</code> <code>ice-contracts-v1.0.0</code> (<code>9cedbfc</code>, adding Sparkplug 3.0.0 TCK host <code>STATE</code> / edge-session / retained ISA-95 UNS Draft 2020-12 schema and SHA-256 manifest, 187 tests). Promoted <code>semantic/adapters/{edi,ece,ice}.adapter.json</code> to <code>APPROVED_UPSTREAM_RELEASE</code> while keeping <code>epm.adapter.json</code> at <code>PROVISIONAL_COMMIT_PIN</code> and leaving <code>EPM</code> untouched.</td>
+          <td><code>r6_provisional_qualification_evidence.json</code> regenerated with <code>3 / 4</code> approved adapters (<code>blocking_adapters: [&quot;epm&quot;]</code>), all 6 <code>VERIFY-001</code> families green, and verdict mechanically capped at <code>QUALIFIED_PROVISIONAL</code> until <code>EPM</code> publishes <code>ds-business-process/1.0</code>.</td>
         </tr></tbody>
       </table>
     </div>
@@ -435,9 +442,9 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">d074800650eb</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">23f433ffadff</td></tr>
-          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">4a7cc19af6b8ef90f9ea6b70b6e5e6435e752eed4be8a462c4ec2142edb6514e</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">09d80da9713f</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">361d517e5f36</td></tr>
+          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">376898d22c35954facad8d18ea53bf66682006b55a871cb0dc1fcb53223ade93</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_scenario_c_evidence.json</td><td class="mono">139b23282fcbe55b688ec492594e67ed3c653f10a0bdd5af1d1b8aec6901f934</td></tr>

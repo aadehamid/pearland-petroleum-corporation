@@ -563,21 +563,50 @@ class TestWP0PolicyAndPins(unittest.TestCase):
 
     def test_provisional_adapter_manifests_pin_exact_commits_with_zero_invented_approvals(self):
         expected = {
-            "epm.adapter.json": ("EPM", "511a9e8db4008ef43a0dda0f92cef17664e4c995"),
-            "ice.adapter.json": ("ICE", "1467e9278a9fa50d80618a296297eb40cd4416c2"),
-            "edi.adapter.json": ("EDI", "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05"),
-            "ece.adapter.json": ("ECE", "750b398b6a50aedd552a72056d09cf1ccf6a296a"),
+            "epm.adapter.json": (
+                "EPM",
+                "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+                "PROVISIONAL_COMMIT_PIN",
+                None,
+                "QUALIFIED_PROVISIONAL",
+            ),
+            "ice.adapter.json": (
+                "ICE",
+                "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
+                "APPROVED_UPSTREAM_RELEASE",
+                "ice-contracts-v1.0.0",
+                "QUALIFIED",
+            ),
+            "edi.adapter.json": (
+                "EDI",
+                "7a017c07462cacbeeb241467d3b9e6378c241fa1",
+                "APPROVED_UPSTREAM_RELEASE",
+                "structured-dexpi-v1.0.0",
+                "QUALIFIED",
+            ),
+            "ece.adapter.json": (
+                "ECE",
+                "3724441217aed4dcd8551551548da01b77b03cc6",
+                "APPROVED_UPSTREAM_RELEASE",
+                "ece-contracts-v1.0.0",
+                "QUALIFIED",
+            ),
         }
         actual_files = {p.name for p in ADAPTERS_DIR.glob("*.adapter.json")}
         self.assertEqual(actual_files, set(expected.keys()))
-        for fname, (short_name, commit) in expected.items():
+        for fname, (short_name, commit, maturity, release_tag, cap) in expected.items():
             data = json.loads((ADAPTERS_DIR / fname).read_text(encoding="utf-8"))
             validate_payload("provisional_adapter_manifest.schema.json", data)
             self.assertEqual(data["upstream_short_name"], short_name)
             self.assertEqual(data["pinned_commit"], commit)
-            self.assertEqual(data["maturity_status"], "PROVISIONAL_COMMIT_PIN")
-            self.assertIsNone(data["approved_upstream_release"])
-            self.assertEqual(data["qualification_cap"], "QUALIFIED_PROVISIONAL")
+            self.assertEqual(data["maturity_status"], maturity)
+            self.assertEqual(data["approved_upstream_release"], release_tag)
+            self.assertEqual(data["qualification_cap"], cap)
+            if maturity == "APPROVED_UPSTREAM_RELEASE":
+                self.assertEqual(data["pending_upstream_dependencies"], [])
+                self.assertTrue(all(a["status"] == "APPROVED_RELEASE" for a in data["consumed_artifacts"]))
+            else:
+                self.assertGreaterEqual(len(data["pending_upstream_dependencies"]), 1)
 
     def test_runtime_freeze_pins_required_parameters(self):
         rf = yaml.safe_load((SCHEMAS_DIR / "runtime_freeze.yaml").read_text(encoding="utf-8"))
