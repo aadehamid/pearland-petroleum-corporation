@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""Digest-Verified Audit of PO-01..PO-11 and PO-12b for Owner Morning Sign-Off (PPC-REVIEW-004).
+
+Compiles an immutable, SHA-256 digest-verified verification audit across every currently-`planned`
+core proof obligation (`PO-01`..`PO-11` and `PO-12b`) by:
+1. Reading `docs/enterprise-architecture/independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md`
+   directly and confirming each row's exact register status (zero self-promotion: `PPC-REVIEW-004`
+   is NEVER edited by this module).
+2. Mapping each obligation to its real Quint `.qnt` specs, Z3/Hypothesis proofs, kernel/LP/runtime
+   tests, and golden evidence artifacts in the repository.
+3. Verifying that every referenced artifact file exists, computing its SHA-256 digest, and verifying
+   via AST/source inspection that every referenced test method or Quint invariant exists verbatim.
+4. Recording `self_promoted: false` and `recommended_owner_action: "AWAITING_OWNER_SIGNOFF_IN_LAVISH"`
+   so Hamid Adesokan can approve, hold, or revise each obligation explicitly on the morning Lavish board.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+from pathlib import Path
+import re
+from typing import Any, Mapping, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REVIEW_004_PATH = (
+    REPO_ROOT
+    / "docs"
+    / "enterprise-architecture"
+    / "independent-review"
+    / "PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md"
+)
+DEFAULT_OUTPUT_PATH = REPO_ROOT / "fixtures" / "golden" / "po01_po12b_verification_audit.json"
+
+TARGET_PO_IDS: tuple[str, ...] = (
+    "PO-01",
+    "PO-02",
+    "PO-03",
+    "PO-04",
+    "PO-05",
+    "PO-06",
+    "PO-07",
+    "PO-08",
+    "PO-09",
+    "PO-10",
+    "PO-11",
+    "PO-12b",
+)
+
+# Concrete repo evidence inventory for each planned obligation (verified on disk via SHA-256 & symbol inspection)
+PO_EVIDENCE_CATALOG: tuple[dict[str, Any], ...] = (
+    {
+        "po_id": "PO-01",
+        "title": "Continuous tank working bounds (no intermediate overflow/underflow)",
+        "assurance_layers": ["Quint (Apalache)", "Z3 QF_LRA", "Hypothesis", "WorldKernel analytical split"],
+        "ci_enforced_in": ["scripts/check_quint.sh", "scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/quint/po01_tank_bounds.qnt",
+                "symbols": ["safety_all"],
+            },
+            {
+                "path": "verification/z3/test_proof_obligations.py",
+                "symbols": [
+                    "test_po01_z3_proves_unsplit_endpoint_hides_intermediate_overflow_and_exact_tstar",
+                    "test_po01_po02_tank_step_never_escapes_bounds_and_conserves_mass",
+                ],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": ["test_eq01_and_eq02_t125_baseline_and_intermediate_overflow_split"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-02",
+        "title": "Plant-wide mass, element, and transfer conservation",
+        "assurance_layers": ["Z3 + Hypothesis", "Analytical oracle", "WorldKernel control-volume balance"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/z3/test_proof_obligations.py",
+                "symbols": ["test_po01_po02_tank_step_never_escapes_bounds_and_conserves_mass"],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": [
+                    "test_eq01_and_eq02_t125_baseline_and_intermediate_overflow_split",
+                    "test_coupled_plant_snapshot_and_eng_v07_benchmark_transparency",
+                ],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-03",
+        "title": "No duplicate physical or analytical effect on retry or two-stage crash",
+        "assurance_layers": ["Quint (Apalache)", "Atomic outbox/inbox & Delta idempotency tests"],
+        "ci_enforced_in": ["scripts/check_quint.sh", "scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/quint/po03_idempotency.qnt",
+                "symbols": ["safety_all"],
+            },
+            {
+                "path": "tests/test_wp2_integration.py",
+                "symbols": ["test_po03_atomic_outbox_crash_points_1_and_2_conflicts_and_reordering"],
+            },
+            {
+                "path": "tests/test_wp3_lakehouse_semantic_evidence.py",
+                "symbols": ["test_delta_rs_idempotent_write_duckdb_readonly_and_t100_release_manifest"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-04",
+        "title": "No double allocation of shared hydrogen or utilities",
+        "assurance_layers": ["Z3 linear invariant", "SCN-A-H2CONT 75 t/day headroom counterexample"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/z3/test_proof_obligations.py",
+                "symbols": ["test_po04_z3_proves_shared_h2_no_double_allocation_and_h2cont_counterexample"],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": ["test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures"],
+            },
+            {
+                "path": "tests/test_wp3a_planning_lp.py",
+                "symbols": ["test_infeasible_30001_rejected_and_h2cont_75t_binds"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-05",
+        "title": "HCU compressor, quench, P_H2, and mass-basis monotonicity",
+        "assurance_layers": ["Z3 monotonicity proof", "GPSA Ch. 13 benchmark fixture"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/z3/test_proof_obligations.py",
+                "symbols": ["test_po05_z3_proves_hcu_feed_cap_monotonicity"],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": ["test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-06",
+        "title": "FCC 4-lump mass/coke/heat closure and air-blower ceiling",
+        "assurance_layers": ["Hypothesis positive-CCR closure", "RK4 analytical oracle", "WP-1 calibration bounds"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/z3/test_proof_obligations.py",
+                "symbols": ["test_po06_fcc_exact_mass_and_sulfur_closure_for_any_ccr"],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": ["test_eq06_fcc_positive_ccr_exact_fixture_and_wp1_calibration_bounds"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-07",
+        "title": "Blend property validity and quality-hold release gate",
+        "assurance_layers": ["Hypothesis Chevron RVP convexity", "Analytical RT-70/sulfur/flash/cloud/cetane oracle"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/z3/test_proof_obligations.py",
+                "symbols": ["test_po07_chevron_rvp_strictly_convex_above_linear_average"],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": ["test_eq08_blending_fixtures_rvp_rt70_sulfur_flash_cloud_and_gates"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-08",
+        "title": "Reader-as-of temporal cutoff and zero disclosure",
+        "assurance_layers": ["Quint non-interference", "INFO-001 P0/P1/P2 & L1/X1 retraction suite"],
+        "ci_enforced_in": ["scripts/check_quint.sh", "scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/quint/po08_noninterference.qnt",
+                "symbols": ["non_interference"],
+            },
+            {
+                "path": "tests/test_wp3_lakehouse_semantic_evidence.py",
+                "symbols": ["test_info001_reader_as_of_receipts_grants_ordinals_offsets_and_l1_x1_retraction_cutoff"],
+            },
+            {
+                "path": "fixtures/golden/wp7b_blind_ece_eval_evidence.json",
+                "symbols": [],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-09",
+        "title": "Scenario branch isolation and paired RNG invariance",
+        "assurance_layers": ["Quint non-interference", "Deterministic replay diff (Scenarios A & C)"],
+        "ci_enforced_in": ["scripts/check_quint.sh", "scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/quint/po09_branch_isolation.qnt",
+                "symbols": ["safety_all"],
+            },
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": [
+                    "test_world002_70min_baseline_vs_0840_child_branch_and_isolation",
+                    "test_step_refinement_60s_10s_1s_and_dst_23_25_hours_and_paired_rng",
+                ],
+            },
+            {
+                "path": "fixtures/golden/wp7b_scenario_c_evidence.json",
+                "symbols": [],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-10",
+        "title": "Consequential action exact-payload authorization and idempotency",
+        "assurance_layers": ["Quint approval-before-execution", "PolicyGateService negative security battery"],
+        "ci_enforced_in": ["scripts/check_quint.sh", "scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "verification/quint/po10_policy_authorization.qnt",
+                "symbols": ["safety_all"],
+            },
+            {
+                "path": "tests/test_wp3b_policy_auth_agent.py",
+                "symbols": [
+                    "test_po10_policy_gate_negative_security_battery",
+                    "test_auth_rbac_ignores_forged_role_header_and_offline_agent_redacts_otel",
+                ],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-11",
+        "title": "Numerical convergence and DST calendar parity",
+        "assurance_layers": ["Step-refinement convergence (60s/10s/1s)", "America/Chicago 23h/25h DST parity"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "tests/test_world_kernel.py",
+                "symbols": ["test_step_refinement_60s_10s_1s_and_dst_23_25_hours_and_paired_rng"],
+            },
+        ],
+    },
+    {
+        "po_id": "PO-12b",
+        "title": "Measurable UC-3 Planning LP calibration error (WP-3A exit)",
+        "assurance_layers": ["Closed-loop Pyomo+HiGHS LP vs WP-1 WorldKernel backcast"],
+        "ci_enforced_in": ["scripts/check.sh"],
+        "artifacts": [
+            {
+                "path": "tests/test_wp3a_planning_lp.py",
+                "symbols": [
+                    "test_po12b_uc3_backcast_proves_nonzero_lp_calibration_and_closed_loop_feasibility",
+                    "test_infeasible_30001_rejected_and_h2cont_75t_binds",
+                ],
+            },
+            {
+                "path": "fixtures/golden/wp3a_release_manifest.json",
+                "symbols": [],
+            },
+        ],
+    },
+)
+
+
+def canonical_json_sha256(obj: Mapping[str, Any], *, exclude_key: str | None = None) -> str:
+    payload = {k: v for k, v in obj.items() if k != exclude_key} if exclude_key else obj
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def parse_ppc_review_004_statuses(review_path: Path = REVIEW_004_PATH) -> dict[str, str]:
+    """Parse exact Evidence status strings for every PO row in PPC-REVIEW-004."""
+    text = review_path.read_text(encoding="utf-8")
+    statuses: dict[str, str] = {}
+    row_re = re.compile(r"^\|\s*`(PO-\d+[a-z]?)`\s*\|(.+)\|\s*$")
+    for line in text.splitlines():
+        m = row_re.match(line.strip())
+        if not m:
+            continue
+        po_id = m.group(1)
+        cells = [c.strip() for c in m.group(2).split("|")]
+        if cells:
+            statuses[po_id] = cells[-1]
+    return statuses
+
+
+def _verify_symbols_in_file(path: Path, symbols: Sequence[str]) -> tuple[list[str], list[str]]:
+    if not symbols:
+        return [], []
+    text = path.read_text(encoding="utf-8")
+    found: list[str] = []
+    missing: list[str] = []
+    if path.suffix == ".py":
+        tree = ast.parse(text, filename=str(path))
+        defined: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                defined.add(node.name)
+        for sym in symbols:
+            if sym in defined:
+                found.append(sym)
+            else:
+                missing.append(sym)
+    else:
+        for sym in symbols:
+            if re.search(rf"\b{re.escape(sym)}\b", text):
+                found.append(sym)
+            else:
+                missing.append(sym)
+    return found, missing
+
+
+def build_po01_po12b_audit(
+    *,
+    repo_root: Path = REPO_ROOT,
+    review_path: Path = REVIEW_004_PATH,
+) -> dict[str, Any]:
+    """Compile a digest-verified audit of PO-01..PO-11 and PO-12b without modifying PPC-REVIEW-004."""
+    register_statuses = parse_ppc_review_004_statuses(review_path)
+    review_sha256 = hashlib.sha256(review_path.read_bytes()).hexdigest()
+
+    obligations: list[dict[str, Any]] = []
+    missing_artifacts: list[str] = []
+    missing_symbols: list[str] = []
+
+    for entry in PO_EVIDENCE_CATALOG:
+        po_id = entry["po_id"]
+        reg_status = register_statuses.get(po_id)
+        if reg_status is None:
+            raise ValueError(f"{po_id} not found in {review_path}")
+
+        verified_artifacts: list[dict[str, Any]] = []
+        for art in entry["artifacts"]:
+            rel_path = art["path"]
+            abs_path = repo_root / rel_path
+            if not abs_path.is_file():
+                missing_artifacts.append(f"{po_id}:{rel_path}")
+                continue
+            raw = abs_path.read_bytes()
+            found_syms, miss_syms = _verify_symbols_in_file(abs_path, art["symbols"])
+            for sym in miss_syms:
+                missing_symbols.append(f"{po_id}:{rel_path}:{sym}")
+            verified_artifacts.append(
+                {
+                    "path": rel_path,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "size_bytes": len(raw),
+                    "verified_symbols": found_syms,
+                }
+            )
+
+        obligations.append(
+            {
+                "po_id": po_id,
+                "title": entry["title"],
+                "ppc_review_004_current_status": reg_status,
+                "currently_planned_in_register": reg_status.lower().startswith("**planned**"),
+                "assurance_layers": list(entry["assurance_layers"]),
+                "ci_enforced_in": list(entry["ci_enforced_in"]),
+                "verified_artifacts": verified_artifacts,
+                "self_promoted": False,
+                "recommended_owner_action": "AWAITING_OWNER_SIGNOFF_IN_LAVISH",
+            }
+        )
+
+    if missing_artifacts or missing_symbols:
+        raise RuntimeError(
+            f"PO-01..PO-12b audit verification failed: missing_artifacts={missing_artifacts}, missing_symbols={missing_symbols}"
+        )
+
+    audit: dict[str, Any] = {
+        "schema_version": "1.0.0",
+        "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261129",
+        "provenance_class": "DERIVED",
+        "source_register_path": str(review_path.relative_to(repo_root)),
+        "source_register_sha256": review_sha256,
+        "obligation_count": len(obligations),
+        "all_artifacts_and_symbols_verified": True,
+        "self_promoted_count": 0,
+        "owner_signoff_required": True,
+        "obligations": obligations,
+    }
+    audit["audit_digest_sha256"] = canonical_json_sha256(audit)
+    return audit
+
+
+def write_po01_po12b_audit(output_path: Path = DEFAULT_OUTPUT_PATH) -> dict[str, Any]:
+    audit = build_po01_po12b_audit()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return audit
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Compile digest-verified PO-01..PO-11 & PO-12b audit.")
+    parser.add_argument("--write", action="store_true", help="Write fixtures/golden/po01_po12b_verification_audit.json")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
+    args = parser.parse_args(argv)
+    audit = write_po01_po12b_audit(args.output) if args.write else build_po01_po12b_audit()
+    print(
+        f"PO-01..PO-12b audit compiled: count={audit['obligation_count']} "
+        f"self_promoted={audit['self_promoted_count']} digest={audit['audit_digest_sha256']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

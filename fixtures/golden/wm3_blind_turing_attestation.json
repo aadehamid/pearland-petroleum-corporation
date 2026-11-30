@@ -1,0 +1,77 @@
+{
+  "created_at_utc": "2026-11-30T04:34:48Z",
+  "disjoint_verification": {
+    "committed_windows_checked": 10,
+    "disjoint_from_all_committed_git_slices": true,
+    "max_abs_corr_to_committed_slices": 0.323968,
+    "min_linf_diff_to_committed_slices": 3.8793
+  },
+  "episode_count": 10,
+  "episode_ids": [
+    "WM3-EP-01",
+    "WM3-EP-02",
+    "WM3-EP-03",
+    "WM3-EP-04",
+    "WM3-EP-05",
+    "WM3-EP-06",
+    "WM3-EP-07",
+    "WM3-EP-08",
+    "WM3-EP-09",
+    "WM3-EP-10"
+  ],
+  "evidence_digest_sha256": "0acf3dcef7b55d81991c175b4eddb65d7d09c333c02713240653b4c67092e899",
+  "formal_e7_protocol_qualified": false,
+  "governing_adrs": [
+    "ADR-0057",
+    "ADR-0070",
+    "ADR-0076",
+    "ADR-0077"
+  ],
+  "heldout_segment_indices_stored_exclusively_in_hidden_r2": true,
+  "heldout_segments_disjoint_from_all_committed_git_slices": true,
+  "hidden_answer_key_r2_receipt": {
+    "bucket": "pearland-petroleum-hidden",
+    "bytes": 5879,
+    "credential_boundary_403_verified": true,
+    "etag": "5a4010f3c27c43aa1e546beee1d142e3",
+    "object_key": "evaluation/hidden/wm3_turing_test/PPC-WM3-TURING-20261129/wm3_blind_turing_answer_key.json",
+    "probe_mode": "LIVE_R2_S3",
+    "round_trip_verified": true,
+    "sha256": "c700f7011250961f792ba4fd62a788c325eabec9cb4b905b89dbaebf9cfe78c6",
+    "standard_credential_probe_error_code": "AccessDenied",
+    "standard_credential_probe_http_status": 403
+  },
+  "leak_scan_findings": 0,
+  "normal_operation_filter_stats": {
+    "disjoint_windows_screened": 83,
+    "segments_selected": 5,
+    "windows_passing_normal_operation_filter": 69
+  },
+  "observable_pack_path": "fixtures/golden/wm3_blind_turing_observable_pack.json",
+  "observable_pack_sha256": "cae5deaaa7276ed0c0cc515e4531eee65886c0d72ba58c118982dc686c1f3f5e",
+  "observable_tag_columns": [
+    "REFA.FCC.FI_4001.PV",
+    "REFA.FCC.FI_4005.PV",
+    "REFA.FCC.AI_4006.PV",
+    "REFA.FCC.AI_4008.PV",
+    "REFA.FCC.TI_4002.PV",
+    "REFA.FCC.TI_4001.PV",
+    "REFA.FCC.TI_4003.PV",
+    "REFA.FCC.CTO_4001.PV"
+  ],
+  "panel_id": "PPC-WM3-TURING-20261129",
+  "panel_stage": "STAGING_PUBLIC_BENCHMARK_OWNER_TURING_TEST",
+  "preregistered_seed_salt_sha256": [
+    "6cf7686b66805cf441fc95a19f666fabee98ce18230a4b1999acdf330ff9c6b3",
+    "a66aac2ca816ecca4d070f60ee328ffa8fe374e49b49a4d52d7679e5189c83af",
+    "15ffdbdb03cccada32cb4397aa3263baad244103d4daea1ebad50109a3959e5d",
+    "1a8fa3d147668ccb34f27bd1d8a9d1f6d2891f09f796a5850c6924866cffb2cd",
+    "c7cb0963d9dc5d4db6ace98591f2e4616fe33d877ca67fd17321bfb6ade65919"
+  ],
+  "provenance_class": "DERIVED",
+  "salted_context_commitment_sha256": "1aa893dfa46d6030c955950c2de9047bf8ab1c9beda0a0044af4d04c6bab329a",
+  "schema_version": "1.1.0",
+  "upstream_benchmark_zip_sha256": "e16b059e6de786f37cf8981be02b97d98b10b9a1a671cc19e0e7a6ce0f2ebfc8",
+  "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
+  "wm3_promoted": false
+}
