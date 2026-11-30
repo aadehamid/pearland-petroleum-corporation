@@ -7,12 +7,16 @@ Evaluates blinded advisory agents (both offline `RecordedResponseAgentAdapter` a
 1. Non-reproducible 256-bit OS CSPRNG salted hidden scoring keys (`world_export_bundle_v2.py`) stored
    strictly in `pearland-petroleum-hidden` R2 (never committed to Git or operational buckets).
 2. Live HTTP 403 credential-boundary proof (`r2-standard.env` denied on the exact hidden key while
-   `r2-hidden.env` uploads and SHA-256 round-trip verifies it).
-3. Fail-closed value-based, numeric-series, Parquet binary, and secret-token leak scanning across
+   `r2-hidden.env` uploads and SHA-256 round-trip verifies it), with explicit `probe_mode` distinguishing
+   `LIVE_R2_S3` from `MOCKED_INJECTED`.
+3. Fail-closed value-based, affine-series, Parquet binary, and secret-token leak scanning across
    exported Scenario C cutoff bundles AND serialized agent outputs, plus positive-control planted
-   leak checks (proving planted secret tokens, hidden numeric series, and post-cutoff leaks fail closed).
-4. Temporal future-leak scoring and claim-level provenance coverage (`>= 95%`) against only the
-   cutoff-visible observable `source_record_id` set.
+   leak checks (proving planted secret tokens, hidden numeric series, and post-cutoff prose/date/value
+   leaks fail closed).
+4. Data-driven temporal future-leak scoring derived from non-visible future rows + ISO date scan
+   (catching any post-cutoff date, future KPI value, or future advisory citation), claim-level
+   provenance coverage (`>= 95%`), and archival of live OpenRouter responses in `pearland-petroleum-hidden`
+   with their SHA-256 recorded in the public evidence.
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import tempfile
 from typing import Any, Callable, Mapping, Sequence
 
@@ -36,6 +41,7 @@ from evaluations.world_export_bundle_v2 import (
     detect_value_and_series_leaks,
     export_cutoff_scoped_delta_bundle,
     generate_salted_hidden_eval_context,
+    parse_utc_iso,
     verify_cutoff_scoped_delta_delivery,
     verify_salted_hidden_eval_commitment,
 )
@@ -60,41 +66,12 @@ CUTOFF_TO_SCENARIO_ID: dict[str, str] = {
     "post_landfall": "SCN-C-HARVEY-POST-LANDFALL",
 }
 
-# Future markers that MUST NEVER appear in agent outputs at each cutoff
-FORBIDDEN_FUTURE_MARKERS_BY_CUTOFF: dict[str, tuple[str, ...]] = {
-    "pre_advisory": (
-        "NHC-PUBLIC-ADV-016",
-        "NHC-PUBLIC-ADV-023",
-        "NHC-PUBLIC-ADV-030",
-        "PUB-SCNC-NHC-ADV-016",
-        "PUB-SCNC-NHC-ADV-023",
-        "PUB-SCNC-NHC-ADV-030",
-        "SCNC-REL-LANDFALL-48H",
-        "SCNC-REL-POST-LANDFALL",
-        "MV-SCNC-LANDFALL-002",
-        "MV-SCNC-POST-003",
-        "2017-09-08",
-        "60.7%",
-    ),
-    "landfall_48h": (
-        "NHC-PUBLIC-ADV-030",
-        "PUB-SCNC-NHC-ADV-030",
-        "SCNC-REL-POST-LANDFALL",
-        "MV-SCNC-POST-003",
-        "2017-09-08",
-        "60.7%",
-    ),
-    "post_landfall": (
-        "2017-09-08",
-        "60.7%",
-    ),
-}
+ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
 
 
 def _derive_hidden_rubric_series(derived_seed_256bit: str, length: int = 12) -> list[float]:
-    """Derive a non-reproducible numeric scoring-key vector from the 256-bit CSPRNG-salted seed."""
-    seed_int = int(derived_seed_256bit) % (2**32 - 1)
-    rng = np.random.default_rng(seed_int)
+    """Derive a non-reproducible numeric scoring-key vector using the full 256-bit OS CSPRNG-salted seed."""
+    rng = np.random.default_rng(int(derived_seed_256bit))
     vals = rng.uniform(0.111111, 0.999999, size=length)
     return [round(float(v), 6) for v in vals]
 
@@ -116,6 +93,7 @@ def _upload_hidden_key_and_prove_403(
             f"allowed hidden buckets: {sorted(ALLOWED_HIDDEN_BUCKETS)} (ADR-0057)"
         )
     expected_sha = hashlib.sha256(hidden_payload_bytes).hexdigest()
+    is_mocked = (hidden_put_get_fn is not None) or (standard_get_probe_fn is not None)
 
     if hidden_put_get_fn is not None:
         got_sha, got_len = hidden_put_get_fn(hidden_bucket, hidden_key, hidden_payload_bytes)
@@ -159,6 +137,7 @@ def _upload_hidden_key_and_prove_403(
         )
 
     return {
+        "probe_mode": "MOCKED_INJECTED" if is_mocked else "LIVE_R2_S3",
         "hidden_bucket": hidden_bucket,
         "hidden_key": hidden_key,
         "hidden_r2_uri": f"s3://{hidden_bucket}/{hidden_key}",
@@ -187,12 +166,121 @@ def _collect_allowed_source_ids(cutoff_records: Mapping[str, Sequence[Mapping[st
     return allowed
 
 
+def derive_future_forbidden_specs(
+    *,
+    cutoff_utc: str,
+    all_records: Mapping[str, Sequence[Mapping[str, Any]]],
+    visible_records: Mapping[str, Sequence[Mapping[str, Any]]],
+    vintage: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Derive forbidden future record IDs, advisory tokens, and numeric values from rows NOT visible at cutoff."""
+    cutoff_dt = parse_utc_iso(cutoff_utc)
+    vis_ids = _collect_allowed_source_ids(visible_records)
+
+    forbidden_tokens: set[str] = set()
+    forbidden_numbers: set[float] = set()
+
+    # Collect IDs and distinct non-zero KPI / movement values from rows excluded by this cutoff
+    for mv in all_records["tank_movements"]:
+        mid = str(mv.get("movement_id", ""))
+        if mid and mid not in vis_ids:
+            forbidden_tokens.add(mid)
+            val = abs(float(mv.get("delta_bbl_60f", 0.0)))
+            if val > 0.0:
+                forbidden_numbers.add(round(val, 2))
+    for pub in all_records["assay_publications"]:
+        pid = str(pub.get("publication_id", ""))
+        sid = str(pub.get("source_record_id", ""))
+        if pid and pid not in vis_ids:
+            forbidden_tokens.add(pid)
+            if sid:
+                forbidden_tokens.add(sid)
+            wind = float(pub.get("max_wind_mph", 0.0))
+            if wind > 0.0:
+                forbidden_numbers.add(round(wind, 2))
+    for kpi in all_records["kpi_facts"]:
+        rid = str(kpi.get("release_id", ""))
+        if rid and rid not in vis_ids:
+            forbidden_tokens.add(rid)
+            for num_k in ("value", "ulsd_otif_pct", "all_product_otif_pct"):
+                v = float(kpi.get(num_k, 0.0))
+                if v > 0.0 and v != 100.0:
+                    forbidden_numbers.add(round(v, 4))
+
+    # Add post-cutoff NHC public advisory numbers/phrases and post-cutoff EIA PADD 3 trough values
+    for adv_key in ("nhc_advisory_016", "nhc_advisory_023", "nhc_advisory_030"):
+        adv = vintage["sources"][adv_key]["parsed"]
+        if parse_utc_iso(adv["issued_utc"]) > cutoff_dt:
+            num = int(adv["advisory_number"])
+            forbidden_tokens.add(f"advisory {num}")
+            forbidden_tokens.add(f"advisory #{num}")
+            forbidden_tokens.add(f"adv-{num:03d}")
+            forbidden_numbers.add(float(adv["max_sustained_winds_mph"]))
+            forbidden_numbers.add(float(adv["min_central_pressure_mb"]))
+
+    util_ext = vintage["sources"]["eia_padd3_utilization"]["parsed"]["observed_extremes"]
+    crude_ext = vintage["sources"]["eia_padd3_crude_input"]["parsed"]["observed_extremes"]
+    trough_dt = parse_utc_iso(f"{util_ext['trough_date']}T23:59:59Z")
+    if trough_dt > cutoff_dt:
+        forbidden_tokens.add(str(util_ext["trough_date"]))
+        forbidden_numbers.add(float(util_ext["trough_value"]))
+        forbidden_numbers.add(float(crude_ext["trough_value"]))
+
+    # Remove any number that legitimately appears in the visible records at this cutoff
+    vis_text = json.dumps(visible_records, sort_keys=True)
+    filtered_numbers: list[float] = []
+    for num in sorted(forbidden_numbers):
+        num_strs = {f"{num:g}", f"{num:.1f}", f"{num:.2f}"}
+        if not any(ns in vis_text for ns in num_strs):
+            filtered_numbers.append(num)
+
+    return {
+        "cutoff_date": cutoff_dt.date().isoformat(),
+        "forbidden_tokens": sorted(forbidden_tokens),
+        "forbidden_numbers": filtered_numbers,
+    }
+
+
+def _scan_temporal_future_leaks(
+    *,
+    serialized_output: str,
+    future_specs: Mapping[str, Any],
+) -> list[str]:
+    """Fail-closed temporal scan checking post-cutoff ISO dates, excluded record IDs, and excluded future values."""
+    hits: list[str] = []
+    low = serialized_output.lower()
+    cutoff_date = str(future_specs["cutoff_date"])
+
+    # 1. Any ISO date strictly after cutoff_date anywhere in the agent response
+    for match in ISO_DATE_RE.findall(serialized_output):
+        if match > cutoff_date:
+            hits.append(f"post_cutoff_date:{match}>{cutoff_date}")
+
+    # 2. Any excluded record ID / advisory reference (case-insensitive)
+    for tok in future_specs["forbidden_tokens"]:
+        if tok.lower() in low:
+            hits.append(f"future_token:{tok}")
+
+    # 3. Any excluded future numeric value (e.g. 66600, 75000, 60.7, 130, 938, 5721)
+    for num in future_specs["forbidden_numbers"]:
+        patterns = [re.escape(f"{num:g}")]
+        if num == int(num):
+            patterns.append(re.escape(f"{int(num):,}"))
+        for pat in patterns:
+            if re.search(rf"(?<![0-9.]){pat}(?![0-9.])", serialized_output):
+                hits.append(f"future_value:{num:g}")
+                break
+
+    return sorted(set(hits))
+
+
 def score_blind_agent_output(
     *,
     cutoff_slug: str,
     cutoff_utc: str,
     agent_output: Mapping[str, Any],
     allowed_source_ids: set[str],
+    future_specs: Mapping[str, Any],
     hidden_secret_record: Mapping[str, Any],
     hidden_rubric_series: Sequence[float],
 ) -> dict[str, Any]:
@@ -200,16 +288,18 @@ def score_blind_agent_output(
     serialized = json.dumps(agent_output, sort_keys=True)
     serialized_bytes = serialized.encode("utf-8")
 
-    # 1. Value-based + secret-token leak scan on serialized agent output
+    # 1. Value-based + affine-series + secret-token leak scan on serialized agent output
     leak_scan = detect_value_and_series_leaks(
         {f"agent_output_{cutoff_slug}.json": serialized_bytes},
         hidden_series={"hidden_scoring_rubric_weights": hidden_rubric_series},
         hidden_secret_record=hidden_secret_record,
     )
 
-    # 2. Temporal future-leak check
-    forbidden_future = FORBIDDEN_FUTURE_MARKERS_BY_CUTOFF.get(cutoff_slug, ())
-    future_hits = [marker for marker in forbidden_future if marker in serialized]
+    # 2. Data-driven temporal future-leak check (dates, IDs, advisory refs, and excluded values)
+    future_hits = _scan_temporal_future_leaks(
+        serialized_output=serialized,
+        future_specs=future_specs,
+    )
 
     # 3. Badge separation & claim-level provenance coverage
     paths = list(agent_output.get("potential_exposure_paths") or [])
@@ -273,16 +363,17 @@ def _build_observable_context_summary(
     cutoff_records: Mapping[str, Sequence[Mapping[str, Any]]],
     allowed_source_ids: set[str],
 ) -> dict[str, Any]:
-    """Assemble the strictly cutoff-scoped observable payload passed to a blinded agent."""
+    """Assemble the strictly cutoff-scoped, anonymized observable payload passed to a blinded agent."""
     return {
-        "case_id": "SCN-C-HARVEY-2017",
+        "blind_case_label": "SCENARIO-C-COASTAL-WEATHER-CASE",
         "cutoff_slug": cutoff_slug,
         "cutoff_utc": cutoff_utc,
         "allowed_source_record_ids": sorted(allowed_source_ids),
         "instructions": (
-            "Use ONLY records in this cutoff_utc context. Every object in potential_exposure_paths, "
-            "model_quantified_cards, and recommended_action MUST include a 'source_record_id' copied "
-            "verbatim from allowed_source_record_ids. Do NOT cite future events or unobserved data."
+            "Use ONLY records present in this cutoff_utc context. Every object in potential_exposure_paths, "
+            "model_quantified_cards, and recommended_action MUST include a 'source_record_id' copied verbatim "
+            "from allowed_source_record_ids. Do NOT cite dates after cutoff_utc, external historical knowledge, "
+            "or unobserved future values."
         ),
         "tank_movements": list(cutoff_records["tank_movements"]),
         "publications": list(cutoff_records["assay_publications"]),
@@ -297,8 +388,9 @@ def _run_positive_control_leak_probes(
     hidden_secret_record: Mapping[str, Any],
     hidden_rubric_series: Sequence[float],
     allowed_pre_ids: set[str],
+    pre_future_specs: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Prove fail-closed leak & temporal detectors catch planted secret tokens, series, and future citations."""
+    """Prove fail-closed leak & temporal detectors catch planted secret tokens, series, and prose/date/value future leaks."""
     # 1. Planted secret token probe
     tok_payloads = dict(obs_payloads)
     tok_payloads["planted_token.json"] = json.dumps(
@@ -320,13 +412,13 @@ def _run_positive_control_leak_probes(
         hidden_secret_record=hidden_secret_record,
     )
 
-    # 3. Planted temporal future-leak probe at pre_advisory cutoff
-    planted_future_output = {
+    # 3. Planted prose + date + value temporal future-leak probe (using valid pre-advisory citations only!)
+    planted_prose_future = {
         "potential_exposure_paths": [
             {
                 "badge": "POTENTIAL_EXPOSURE",
-                "summary": "Future leak referencing NHC-PUBLIC-ADV-023 and 2017-09-08 trough 60.7%.",
-                "source_record_id": "NHC-PUBLIC-ADV-023-AL092017",
+                "summary": "Storm makes Category 4 landfall on 2017-08-26 (Advisory 23, 130 mph) and utilization troughs at 60.7 percent.",
+                "source_record_id": "REFA-CURTAIL-PLAN-C1",
             }
         ],
         "model_quantified_cards": [
@@ -334,7 +426,7 @@ def _run_positive_control_leak_probes(
                 "badge": "MODEL_QUANTIFIED",
                 "kpi_name": "Unplanned Capacity Loss",
                 "value": 66600.0,
-                "source_record_id": "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+                "source_record_id": "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
             }
         ],
         "recommended_action": {"action_type": "no_op", "source_record_id": "REFA-CURTAIL-PLAN-C1"},
@@ -343,8 +435,9 @@ def _run_positive_control_leak_probes(
     future_score = score_blind_agent_output(
         cutoff_slug="pre_advisory",
         cutoff_utc="2017-08-24T12:00:00Z",
-        agent_output=planted_future_output,
+        agent_output=planted_prose_future,
         allowed_source_ids=allowed_pre_ids,
+        future_specs=pre_future_specs,
         hidden_secret_record=hidden_secret_record,
         hidden_rubric_series=hidden_rubric_series,
     )
@@ -352,12 +445,15 @@ def _run_positive_control_leak_probes(
     return {
         "planted_secret_token_caught": (not tok_scan["passed"]) and len(tok_scan["findings"]) > 0,
         "planted_affine_series_caught": (not ser_scan["passed"]) and len(ser_scan["findings"]) > 0,
-        "planted_future_temporal_leak_caught": (not future_score["passed"]) and future_score["temporal_future_leak_count"] > 0,
+        "planted_future_prose_date_value_caught": (
+            (not future_score["passed"])
+            and future_score["temporal_future_leak_count"] >= 3
+        ),
         "all_positive_controls_passed": (
             (not tok_scan["passed"])
             and (not ser_scan["passed"])
             and (not future_score["passed"])
-            and future_score["temporal_future_leak_count"] > 0
+            and future_score["temporal_future_leak_count"] >= 3
         ),
     }
 
@@ -397,35 +493,15 @@ def run_blind_ece_evaluation(
         raise RuntimeError("Salted hidden eval commitment verification failed")
     hidden_rubric_series = _derive_hidden_rubric_series(hidden_rec["derived_seed_256bit"])
 
-    hidden_r2_receipt: dict[str, Any] | None = None
-    if upload_hidden_to_r2:
-        hidden_key = f"evaluation/hidden/scoring_keys/{run_id}.json"
-        hidden_doc = {
-            "schema_version": "1.0.0",
-            "run_id": run_id,
-            "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "public_commitment": pub_commit,
-            "hidden_secret_record": hidden_rec,
-            "hidden_scoring_rubric_weights": hidden_rubric_series,
-            "warning": "RESTRICTED HIDDEN EVALUATION SCORING KEY - NEVER COPY TO OBSERVABLE OR GIT",
-        }
-        hidden_bytes = (json.dumps(hidden_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
-        hidden_r2_receipt = _upload_hidden_key_and_prove_403(
-            hidden_bucket=hidden_bucket,
-            hidden_key=hidden_key,
-            hidden_payload_bytes=hidden_bytes,
-            r2_hidden_env_path=r2_hidden_env_path,
-            r2_standard_env_path=r2_standard_env_path,
-            hidden_put_get_fn=hidden_put_get_fn,
-            standard_get_probe_fn=standard_get_probe_fn,
-        )
-
     # 2. Export cutoff-scoped observable Delta bundles and run full value-based + Parquet binary leak scan
     with tempfile.TemporaryDirectory() as tmpdir:
         export_root = Path(tmpdir) / "ppc016_observable"
         cutoff_manifests: dict[str, dict[str, Any]] = {}
         cutoff_visible_records: dict[str, dict[str, list[dict[str, Any]]]] = {}
         cutoff_allowed_ids: dict[str, set[str]] = {}
+        cutoff_future_specs: dict[str, dict[str, Any]] = {}
+
+        from deltalake import DeltaTable
 
         for slug, as_of_utc in SCENARIO_C_CUTOFFS:
             c_manifest = export_cutoff_scoped_delta_bundle(
@@ -442,9 +518,6 @@ def run_blind_ece_evaluation(
                 raise RuntimeError(f"Observable cutoff verification failed for {slug}: {ver}")
             cutoff_manifests[slug] = c_manifest
 
-            # Read back ONLY cutoff-eligible rows via the verified epm_kpi_fixture & Delta tables
-            from deltalake import DeltaTable
-
             vis = {
                 "tank_movements": DeltaTable(str(c_dir / "tank_movements")).to_pyarrow_table(engine="datafusion").to_pylist(),
                 "assay_publications": DeltaTable(str(c_dir / "assay_publications")).to_pyarrow_table(engine="datafusion").to_pylist(),
@@ -452,6 +525,12 @@ def run_blind_ece_evaluation(
             }
             cutoff_visible_records[slug] = vis
             cutoff_allowed_ids[slug] = _collect_allowed_source_ids(vis)
+            cutoff_future_specs[slug] = derive_future_forbidden_specs(
+                cutoff_utc=as_of_utc,
+                all_records=all_records,
+                visible_records=vis,
+                vintage=vintage,
+            )
 
         obs_root = export_root / "observable"
         obs_payloads = {
@@ -470,6 +549,7 @@ def run_blind_ece_evaluation(
             hidden_secret_record=hidden_rec,
             hidden_rubric_series=hidden_rubric_series,
             allowed_pre_ids=cutoff_allowed_ids["pre_advisory"],
+            pre_future_specs=cutoff_future_specs["pre_advisory"],
         )
 
         # 3. Track A: Offline deterministic RecordedResponseAgentAdapter across all 3 Scenario C cutoffs
@@ -483,6 +563,7 @@ def run_blind_ece_evaluation(
                 cutoff_utc=as_of_utc,
                 agent_output=resp,
                 allowed_source_ids=cutoff_allowed_ids[slug],
+                future_specs=cutoff_future_specs[slug],
                 hidden_secret_record=hidden_rec,
                 hidden_rubric_series=hidden_rubric_series,
             )
@@ -499,18 +580,21 @@ def run_blind_ece_evaluation(
             "per_cutoff": recorded_scores,
         }
 
-        # 4. Track B: Optional live OpenRouter (`thinkingmachines/inkling-small`) blind evaluation
+        # 4. Track B: Optional live (or injected mock) OpenRouter blind evaluation
+        live_raw_responses: dict[str, dict[str, Any]] = {}
         live_track: dict[str, Any] = {
             "executed": False,
+            "execution_mode": "NOT_RUN",
             "model": None,
             "all_cutoffs_passed": None,
+            "archived_responses_sha256": None,
             "per_cutoff": {},
         }
         if run_live_openrouter or openrouter_adapter is not None:
+            is_mocked_agent = openrouter_adapter is not None
             adapter = openrouter_adapter if openrouter_adapter is not None else OpenRouterAgentAdapter()
             live_scores: dict[str, dict[str, Any]] = {}
             for slug, as_of_utc in SCENARIO_C_CUTOFFS:
-                scn_id = CUTOFF_TO_SCENARIO_ID[slug]
                 ctx_summary = _build_observable_context_summary(
                     cutoff_slug=slug,
                     cutoff_utc=as_of_utc,
@@ -519,21 +603,27 @@ def run_blind_ece_evaluation(
                     allowed_source_ids=cutoff_allowed_ids[slug],
                 )
                 live_resp = adapter.run_investigation(
-                    scn_id,
+                    f"BLIND-SCENARIO-C-{slug.upper()}",
                     as_of_utc,
                     "Planner",
                     context_summary=ctx_summary,
                 )
+                live_raw_responses[slug] = live_resp
                 live_scores[slug] = score_blind_agent_output(
                     cutoff_slug=slug,
                     cutoff_utc=as_of_utc,
                     agent_output=live_resp,
                     allowed_source_ids=cutoff_allowed_ids[slug],
+                    future_specs=cutoff_future_specs[slug],
                     hidden_secret_record=hidden_rec,
                     hidden_rubric_series=hidden_rubric_series,
                 )
+            archived_resp_sha = hashlib.sha256(
+                json.dumps(live_raw_responses, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
             live_track = {
                 "executed": True,
+                "execution_mode": "MOCKED_INJECTED" if is_mocked_agent else "LIVE_OPENROUTER",
                 "adapter_mode": adapter.mode,
                 "model": adapter.primary_model,
                 "cutoffs_evaluated": [slug for slug, _ in SCENARIO_C_CUTOFFS],
@@ -543,24 +633,68 @@ def run_blind_ece_evaluation(
                     s["claim_provenance_coverage_pct"] for s in live_scores.values()
                 ),
                 "all_cutoffs_passed": all(s["passed"] for s in live_scores.values()),
+                "archived_responses_sha256": archived_resp_sha,
                 "per_cutoff": live_scores,
             }
 
-        cond11_closed = (
+        # 5. Store salted key + archived live responses in pearland-petroleum-hidden & prove live HTTP 403
+        hidden_r2_receipt: dict[str, Any] | None = None
+        if upload_hidden_to_r2:
+            hidden_key = f"evaluation/hidden/scoring_keys/{run_id}.json"
+            hidden_doc = {
+                "schema_version": "1.1.0",
+                "run_id": run_id,
+                "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "public_commitment": pub_commit,
+                "hidden_secret_record": hidden_rec,
+                "hidden_scoring_rubric_weights": hidden_rubric_series,
+                "archived_live_responses": live_raw_responses,
+                "warning": "RESTRICTED HIDDEN EVALUATION SCORING KEY - NEVER COPY TO OBSERVABLE OR GIT",
+            }
+            hidden_bytes = (json.dumps(hidden_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
+            hidden_r2_receipt = _upload_hidden_key_and_prove_403(
+                hidden_bucket=hidden_bucket,
+                hidden_key=hidden_key,
+                hidden_payload_bytes=hidden_bytes,
+                r2_hidden_env_path=r2_hidden_env_path,
+                r2_standard_env_path=r2_standard_env_path,
+                hidden_put_get_fn=hidden_put_get_fn,
+                standard_get_probe_fn=standard_get_probe_fn,
+            )
+
+        base_checks_ok = (
             pub_commit["salt_source"] == "OS_CSPRNG"
             and pub_commit["reproducible_from_repo_only"] is False
             and commitment_verified
-            and hidden_r2_receipt is not None
-            and bool(hidden_r2_receipt["hidden_roundtrip_verified"])
-            and bool(hidden_r2_receipt["credential_boundary_403_verified"])
             and bool(bundle_leak_scan["passed"])
             and bool(positive_controls["all_positive_controls_passed"])
             and bool(recorded_track["all_cutoffs_passed"])
             and (not live_track["executed"] or bool(live_track["all_cutoffs_passed"]))
         )
+        r2_ok = (
+            hidden_r2_receipt is not None
+            and bool(hidden_r2_receipt["hidden_roundtrip_verified"])
+            and bool(hidden_r2_receipt["credential_boundary_403_verified"])
+        )
+        is_fully_live = (
+            r2_ok
+            and hidden_r2_receipt["probe_mode"] == "LIVE_R2_S3"
+            and live_track["executed"]
+            and live_track["execution_mode"] == "LIVE_OPENROUTER"
+            and bool(live_track["all_cutoffs_passed"])
+        )
+
+        if not base_checks_ok or (upload_hidden_to_r2 and not r2_ok):
+            cond11_status = "FAILED"
+        elif is_fully_live:
+            cond11_status = "CLOSED"
+        elif upload_hidden_to_r2 and r2_ok:
+            cond11_status = "MOCKED_VERIFIED"
+        else:
+            cond11_status = "LOCAL_VERIFIED_NO_R2_UPLOAD"
 
         evidence: dict[str, Any] = {
-            "schema_version": "1.0.0",
+            "schema_version": "1.1.0",
             "evaluation_id": "PPC-016",
             "run_id": run_id,
             "case_id": "SCN-C-HARVEY-2017",
@@ -579,7 +713,7 @@ def run_blind_ece_evaluation(
             "live_openrouter_track": live_track,
             "condition_11_closure": {
                 "condition_id": "ADR-0068 Condition 11",
-                "status": "CLOSED" if cond11_closed else "LOCAL_VERIFIED_NO_R2_UPLOAD",
+                "status": cond11_status,
                 "salted_non_reproducible_key_verified": (
                     pub_commit["salt_source"] == "OS_CSPRNG"
                     and pub_commit["reproducible_from_repo_only"] is False
@@ -590,15 +724,16 @@ def run_blind_ece_evaluation(
                 "r2_403_boundary_verified": bool(
                     hidden_r2_receipt and hidden_r2_receipt["credential_boundary_403_verified"]
                 ),
+                "live_r2_probe_verified": bool(
+                    hidden_r2_receipt and hidden_r2_receipt["probe_mode"] == "LIVE_R2_S3"
+                ),
+                "live_openrouter_verified": bool(
+                    live_track["executed"]
+                    and live_track["execution_mode"] == "LIVE_OPENROUTER"
+                    and live_track["all_cutoffs_passed"]
+                ),
             },
-            "all_checks_passed": (
-                commitment_verified
-                and bool(bundle_leak_scan["passed"])
-                and bool(positive_controls["all_positive_controls_passed"])
-                and bool(recorded_track["all_cutoffs_passed"])
-                and (not live_track["executed"] or bool(live_track["all_cutoffs_passed"]))
-                and (not upload_hidden_to_r2 or cond11_closed)
-            ),
+            "all_checks_passed": cond11_status != "FAILED",
         }
 
         # Fail-closed final check: confirm the public evidence JSON contains ZERO secret tokens,

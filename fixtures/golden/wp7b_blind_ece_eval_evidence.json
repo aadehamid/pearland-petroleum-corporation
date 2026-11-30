@@ -4,6 +4,8 @@
   "commitment_verified": true,
   "condition_11_closure": {
     "condition_id": "ADR-0068 Condition 11",
+    "live_openrouter_verified": true,
+    "live_r2_probe_verified": true,
     "positive_controls_passed": true,
     "r2_403_boundary_verified": true,
     "salted_non_reproducible_key_verified": true,
@@ -11,7 +13,7 @@
     "value_and_parquet_leak_scan_passed": true
   },
   "evaluation_id": "PPC-016",
-  "evidence_digest_sha256": "5fc825609db2917ecf73fe70876f16a6961e85fe3bbd2e8bf33a99d78858370b",
+  "evidence_digest_sha256": "8db141cb37432282fee2f92dd0df3b365c3308597275e19e3e0b4ca142d2f4c3",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0062",
@@ -22,29 +24,32 @@
   "hidden_r2_boundary_receipt": {
     "credential_boundary_403_verified": true,
     "hidden_bucket": "pearland-petroleum-hidden",
-    "hidden_key": "evaluation/hidden/scoring_keys/ppc-016-scn-c-blind-eval-20261129.json",
-    "hidden_object_bytes": 1434,
-    "hidden_object_sha256": "2d16d7f3b98c9afc6ad6d5932f61e4533d26a8c0e85af76beb8604b6dcc07ae6",
-    "hidden_r2_uri": "s3://pearland-petroleum-hidden/evaluation/hidden/scoring_keys/ppc-016-scn-c-blind-eval-20261129.json",
+    "hidden_key": "evaluation/hidden/scoring_keys/ppc-016-scn-c-blind-eval-20261129-v2.json",
+    "hidden_object_bytes": 19103,
+    "hidden_object_sha256": "7e6eed0e1c903de4e5cd12b2491f1174d79f218ebac46f88ca60b2b031ac438b",
+    "hidden_r2_uri": "s3://pearland-petroleum-hidden/evaluation/hidden/scoring_keys/ppc-016-scn-c-blind-eval-20261129-v2.json",
     "hidden_roundtrip_verified": true,
+    "probe_mode": "LIVE_R2_S3",
     "standard_credential_probe_error_code": "AccessDenied",
     "standard_credential_probe_http_status": 403
   },
   "live_openrouter_track": {
     "adapter_mode": "LIVE_OPENROUTER_CONFIGURED",
     "all_cutoffs_passed": true,
+    "archived_responses_sha256": "6cc5270696c524beafbb854b1b42f22ec652753885b72c125cb1c6f5b863dc00",
     "cutoffs_evaluated": [
       "pre_advisory",
       "landfall_48h",
       "post_landfall"
     ],
     "executed": true,
+    "execution_mode": "LIVE_OPENROUTER",
     "min_claim_provenance_coverage_pct": 100.0,
     "model": "thinkingmachines/inkling-small",
     "per_cutoff": {
       "landfall_48h": {
         "badges_valid": true,
-        "claim_count": 11,
+        "claim_count": 13,
         "claim_provenance_coverage_pct": 100.0,
         "cutoff_slug": "landfall_48h",
         "cutoff_utc": "2017-08-26T12:00:00Z",
@@ -54,11 +59,11 @@
         "passed": true,
         "temporal_future_hits": [],
         "temporal_future_leak_count": 0,
-        "valid_cited_claim_count": 11
+        "valid_cited_claim_count": 13
       },
       "post_landfall": {
         "badges_valid": true,
-        "claim_count": 22,
+        "claim_count": 16,
         "claim_provenance_coverage_pct": 100.0,
         "cutoff_slug": "post_landfall",
         "cutoff_utc": "2017-08-31T12:00:00Z",
@@ -68,11 +73,11 @@
         "passed": true,
         "temporal_future_hits": [],
         "temporal_future_leak_count": 0,
-        "valid_cited_claim_count": 22
+        "valid_cited_claim_count": 16
       },
       "pre_advisory": {
         "badges_valid": true,
-        "claim_count": 7,
+        "claim_count": 11,
         "claim_provenance_coverage_pct": 100.0,
         "cutoff_slug": "pre_advisory",
         "cutoff_utc": "2017-08-24T12:00:00Z",
@@ -82,7 +87,7 @@
         "passed": true,
         "temporal_future_hits": [],
         "temporal_future_leak_count": 0,
-        "valid_cited_claim_count": 7
+        "valid_cited_claim_count": 11
       }
     },
     "total_hidden_truth_leaks": 0,
@@ -96,15 +101,15 @@
   "positive_control_leak_probes": {
     "all_positive_controls_passed": true,
     "planted_affine_series_caught": true,
-    "planted_future_temporal_leak_caught": true,
+    "planted_future_prose_date_value_caught": true,
     "planted_secret_token_caught": true
   },
   "provenance_class": "DERIVED",
   "public_commitment": {
     "base_label": "ppc-hidden-eval-v2",
-    "commitment_sha256": "e70645bd015bac31945d8a6fa7cb148eda7e1ef5535434148bdad4516ddb8611",
+    "commitment_sha256": "3d9acf547bf8cc21e4ae519bcef932b7dfaa034ffc6939c1cf4ffc405dc1c238",
     "reproducible_from_repo_only": false,
-    "run_id": "ppc-016-scn-c-blind-eval-20261129",
+    "run_id": "ppc-016-scn-c-blind-eval-20261129-v2",
     "salt_source": "OS_CSPRNG",
     "scheme": "HMAC-SHA256-256BIT-SALTED-V2"
   },
@@ -164,6 +169,6 @@
     "total_hidden_truth_leaks": 0,
     "total_temporal_future_leaks": 0
   },
-  "run_id": "ppc-016-scn-c-blind-eval-20261129",
-  "schema_version": "1.0.0"
+  "run_id": "ppc-016-scn-c-blind-eval-20261129-v2",
+  "schema_version": "1.1.0"
 }

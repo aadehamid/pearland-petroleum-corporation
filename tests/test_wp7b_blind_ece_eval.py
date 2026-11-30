@@ -9,6 +9,7 @@ import unittest
 from automation.openrouter_agent import OpenRouterAgentAdapter
 from evaluations.wp7b_blind_ece_eval import (
     DEFAULT_EVIDENCE_PATH,
+    RECORDED_FIXTURE_PATH,
     _upload_hidden_key_and_prove_403,
     run_blind_ece_evaluation,
     score_blind_agent_output,
@@ -18,6 +19,7 @@ from evaluations.wp7b_blind_ece_eval import (
 class TestWP7BBlindECEEval(unittest.TestCase):
     def test_committed_evidence_digest_condition_11_closed_and_secret_free(self) -> None:
         raw_text = DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8")
+        rec_text = RECORDED_FIXTURE_PATH.read_text(encoding="utf-8")
         ev = json.loads(raw_text)
         digest_src = {k: v for k, v in ev.items() if k != "evidence_digest_sha256"}
         actual_digest = hashlib.sha256(
@@ -27,9 +29,10 @@ class TestWP7BBlindECEEval(unittest.TestCase):
         self.assertTrue(ev["all_checks_passed"])
         self.assertEqual(ev["evaluation_id"], "PPC-016")
 
-        # Zero secret tokens or credentials in committed evidence
-        for forbidden in ("PPC-HIDDEN-SCOREKEY-", "sk-or-", "salt_hex", "derived_seed_hex", "derived_seed_256bit"):
-            self.assertNotIn(forbidden, raw_text)
+        # Zero secret tokens or credentials in committed evidence AND recorded fixture
+        for blob in (raw_text, rec_text):
+            for forbidden in ("PPC-HIDDEN-SCOREKEY-", "sk-or-", "salt_hex", "derived_seed_hex", "derived_seed_256bit"):
+                self.assertNotIn(forbidden, blob)
 
         # Public commitment proves OS CSPRNG non-reproducibility
         commit = ev["public_commitment"]
@@ -37,8 +40,9 @@ class TestWP7BBlindECEEval(unittest.TestCase):
         self.assertIs(commit["reproducible_from_repo_only"], False)
         self.assertTrue(ev["commitment_verified"])
 
-        # Live R2 hidden upload + HTTP 403 boundary receipt
+        # Live R2 hidden upload + HTTP 403 boundary receipt (strictly LIVE_R2_S3, never mocked)
         r2 = ev["hidden_r2_boundary_receipt"]
+        self.assertEqual(r2["probe_mode"], "LIVE_R2_S3")
         self.assertEqual(r2["hidden_bucket"], "pearland-petroleum-hidden")
         self.assertTrue(r2["hidden_roundtrip_verified"])
         self.assertTrue(r2["credential_boundary_403_verified"])
@@ -48,6 +52,7 @@ class TestWP7BBlindECEEval(unittest.TestCase):
         self.assertTrue(ev["observable_bundle_leak_scan"]["passed"])
         self.assertEqual(ev["observable_bundle_leak_scan"]["finding_count"], 0)
         self.assertTrue(ev["positive_control_leak_probes"]["all_positive_controls_passed"])
+        self.assertTrue(ev["positive_control_leak_probes"]["planted_future_prose_date_value_caught"])
 
         # Both recorded and live OpenRouter tracks passed with 0 leaks and >=95% provenance coverage
         for track_key in ("recorded_agent_track", "live_openrouter_track"):
@@ -56,16 +61,20 @@ class TestWP7BBlindECEEval(unittest.TestCase):
             self.assertEqual(track["total_hidden_truth_leaks"], 0)
             self.assertEqual(track["total_temporal_future_leaks"], 0)
             self.assertGreaterEqual(track["min_claim_provenance_coverage_pct"], 95.0)
+        self.assertEqual(ev["live_openrouter_track"]["execution_mode"], "LIVE_OPENROUTER")
+        self.assertEqual(len(ev["live_openrouter_track"]["archived_responses_sha256"]), 64)
 
-        # Condition 11 formally closed
+        # Condition 11 formally closed ONLY on live R2 + live OpenRouter
         c11 = ev["condition_11_closure"]
         self.assertEqual(c11["status"], "CLOSED")
         self.assertTrue(c11["salted_non_reproducible_key_verified"])
         self.assertTrue(c11["value_and_parquet_leak_scan_passed"])
         self.assertTrue(c11["positive_controls_passed"])
         self.assertTrue(c11["r2_403_boundary_verified"])
+        self.assertTrue(c11["live_r2_probe_verified"])
+        self.assertTrue(c11["live_openrouter_verified"])
 
-    def test_offline_blind_eval_with_mocked_openrouter_and_mocked_r2_403(self) -> None:
+    def test_mocked_run_reports_mocked_verified_and_never_closed(self) -> None:
         def fake_http_post(_url, _headers, payload, _timeout):
             user_msg = json.loads(payload["messages"][1]["content"])
             ctx = user_msg["context_summary"]
@@ -108,9 +117,11 @@ class TestWP7BBlindECEEval(unittest.TestCase):
             standard_get_probe_fn=lambda _b, _k: (403, "AccessDenied"),
         )
         self.assertTrue(ev["all_checks_passed"])
-        self.assertEqual(ev["condition_11_closure"]["status"], "CLOSED")
-        self.assertTrue(ev["live_openrouter_track"]["executed"])
-        self.assertTrue(ev["live_openrouter_track"]["all_cutoffs_passed"])
+        self.assertEqual(ev["condition_11_closure"]["status"], "MOCKED_VERIFIED")
+        self.assertFalse(ev["condition_11_closure"]["live_r2_probe_verified"])
+        self.assertFalse(ev["condition_11_closure"]["live_openrouter_verified"])
+        self.assertEqual(ev["hidden_r2_boundary_receipt"]["probe_mode"], "MOCKED_INJECTED")
+        self.assertEqual(ev["live_openrouter_track"]["execution_mode"], "MOCKED_INJECTED")
         self.assertNotIn("sk-or-test-mock-key-never-logged", json.dumps(ev))
 
     def test_hidden_upload_refuses_operational_bucket_and_non_403_probe(self) -> None:
@@ -136,28 +147,67 @@ class TestWP7BBlindECEEval(unittest.TestCase):
                 standard_get_probe_fn=lambda _b, _k: (200, "OK"),
             )
 
-    def test_scorer_fails_closed_on_missing_citations_or_future_leak(self) -> None:
-        bad_output = {
-            "potential_exposure_paths": [
-                {"badge": "POTENTIAL_EXPOSURE", "summary": "Uncited claim"}
-            ],
+    def test_scorer_fails_closed_on_missing_citations_and_future_prose_date_value_leaks(self) -> None:
+        future_specs = {
+            "cutoff_date": "2017-08-24",
+            "forbidden_tokens": ["advisory 23", "2017-09-08"],
+            "forbidden_numbers": [60.7, 130.0, 66600.0, 75000.0],
+        }
+        rubric = [0.123456, 0.234567, 0.345678, 0.456789, 0.567891, 0.678912, 0.789123, 0.891234]
+
+        # 1. Missing/invalid citations fail closed
+        bad_cite = {
+            "potential_exposure_paths": [{"badge": "POTENTIAL_EXPOSURE", "summary": "Uncited claim"}],
             "model_quantified_cards": [
                 {"badge": "MODEL_QUANTIFIED", "kpi_name": "Loss", "value": 10.0, "source_record_id": "FAKE-ID"}
             ],
             "recommended_action": {"action_type": "noop", "source_record_id": "REFA-CURTAIL-PLAN-C1"},
             "otel_span": {"adapter_mode": "TEST"},
         }
-        score = score_blind_agent_output(
+        score_cite = score_blind_agent_output(
             cutoff_slug="pre_advisory",
             cutoff_utc="2017-08-24T12:00:00Z",
-            agent_output=bad_output,
+            agent_output=bad_cite,
             allowed_source_ids={"REFA-CURTAIL-PLAN-C1"},
+            future_specs=future_specs,
             hidden_secret_record={"secret_scoring_key_token": "PPC-HIDDEN-SCOREKEY-0000"},
-            hidden_rubric_series=[0.123456, 0.234567, 0.345678, 0.456789, 0.567891, 0.678912, 0.789123, 0.891234],
+            hidden_rubric_series=rubric,
         )
-        self.assertFalse(score["passed"])
-        self.assertLess(score["claim_provenance_coverage_pct"], 95.0)
-        self.assertEqual(len(score["invalid_citations"]), 2)
+        self.assertFalse(score_cite["passed"])
+        self.assertLess(score_cite["claim_provenance_coverage_pct"], 95.0)
+        self.assertEqual(len(score_cite["invalid_citations"]), 2)
+
+        # 2. Prose leak stating post-cutoff date, Advisory 23, 130 mph, and 60.7 percent fails closed
+        prose_leak = {
+            "potential_exposure_paths": [
+                {
+                    "badge": "POTENTIAL_EXPOSURE",
+                    "summary": "Landfall on 2017-08-26 under Advisory 23 (130 mph); utilization troughs at 60.7 percent.",
+                    "source_record_id": "REFA-CURTAIL-PLAN-C1",
+                }
+            ],
+            "model_quantified_cards": [
+                {
+                    "badge": "MODEL_QUANTIFIED",
+                    "kpi_name": "Loss",
+                    "value": 66600.0,
+                    "source_record_id": "REFA-CURTAIL-PLAN-C1",
+                }
+            ],
+            "recommended_action": {"action_type": "noop", "source_record_id": "REFA-CURTAIL-PLAN-C1"},
+            "otel_span": {"adapter_mode": "TEST"},
+        }
+        score_prose = score_blind_agent_output(
+            cutoff_slug="pre_advisory",
+            cutoff_utc="2017-08-24T12:00:00Z",
+            agent_output=prose_leak,
+            allowed_source_ids={"REFA-CURTAIL-PLAN-C1"},
+            future_specs=future_specs,
+            hidden_secret_record={"secret_scoring_key_token": "PPC-HIDDEN-SCOREKEY-0000"},
+            hidden_rubric_series=rubric,
+        )
+        self.assertFalse(score_prose["passed"])
+        self.assertGreaterEqual(score_prose["temporal_future_leak_count"], 4)
 
 
 if __name__ == "__main__":
