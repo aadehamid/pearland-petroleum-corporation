@@ -66,7 +66,9 @@ CUTOFF_TO_SCENARIO_ID: dict[str, str] = {
     "post_landfall": "SCN-C-HARVEY-POST-LANDFALL",
 }
 
-ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+ISO_TS_RE = re.compile(r"(?<!\d)(20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))")
+ISO_DATE_RE = re.compile(r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)")
+NUMBER_RE = re.compile(r"(?<![0-9.])\d[\d,]*(?:\.\d+)?")
 
 
 def _derive_hidden_rubric_series(derived_seed_256bit: str, length: int = 12) -> list[float]:
@@ -214,6 +216,7 @@ def derive_future_forbidden_specs(
             num = int(adv["advisory_number"])
             forbidden_tokens.add(f"advisory {num}")
             forbidden_tokens.add(f"advisory #{num}")
+            forbidden_tokens.add(f"advisory number {num}")
             forbidden_tokens.add(f"adv-{num:03d}")
             forbidden_numbers.add(float(adv["max_sustained_winds_mph"]))
             forbidden_numbers.add(float(adv["min_central_pressure_mb"]))
@@ -235,6 +238,7 @@ def derive_future_forbidden_specs(
             filtered_numbers.append(num)
 
     return {
+        "cutoff_utc": cutoff_utc,
         "cutoff_date": cutoff_dt.date().isoformat(),
         "forbidden_tokens": sorted(forbidden_tokens),
         "forbidden_numbers": filtered_numbers,
@@ -246,12 +250,22 @@ def _scan_temporal_future_leaks(
     serialized_output: str,
     future_specs: Mapping[str, Any],
 ) -> list[str]:
-    """Fail-closed temporal scan checking post-cutoff ISO dates, excluded record IDs, and excluded future values."""
+    """Fail-closed temporal scan checking post-cutoff timestamps/dates, excluded record IDs, and excluded future values."""
     hits: list[str] = []
     low = serialized_output.lower()
     cutoff_date = str(future_specs["cutoff_date"])
+    cutoff_dt = parse_utc_iso(str(future_specs["cutoff_utc"])) if future_specs.get("cutoff_utc") else None
 
-    # 1. Any ISO date strictly after cutoff_date anywhere in the agent response
+    # 1a. Full ISO-8601 timestamps strictly after cutoff_utc (catches same-day post-cutoff timestamps too!)
+    if cutoff_dt is not None:
+        for ts_str in ISO_TS_RE.findall(serialized_output):
+            try:
+                if parse_utc_iso(ts_str) > cutoff_dt:
+                    hits.append(f"post_cutoff_timestamp:{ts_str}")
+            except ValueError:
+                pass
+
+    # 1b. Any ISO date strictly after cutoff_date (no trailing \b so YYYY-MM-DDT... also matches)
     for match in ISO_DATE_RE.findall(serialized_output):
         if match > cutoff_date:
             hits.append(f"post_cutoff_date:{match}>{cutoff_date}")
@@ -261,15 +275,16 @@ def _scan_temporal_future_leaks(
         if tok.lower() in low:
             hits.append(f"future_token:{tok}")
 
-    # 3. Any excluded future numeric value (e.g. 66600, 75000, 60.7, 130, 938, 5721)
-    for num in future_specs["forbidden_numbers"]:
-        patterns = [re.escape(f"{num:g}")]
-        if num == int(num):
-            patterns.append(re.escape(f"{int(num):,}"))
-        for pat in patterns:
-            if re.search(rf"(?<![0-9.]){pat}(?![0-9.])", serialized_output):
-                hits.append(f"future_value:{num:g}")
-                break
+    # 3. Parse ALL numeric literals (handles 66600, 66600.0, 66,600, 60.7, 60.7.) and compare numerically
+    parsed_nums: list[float] = []
+    for raw_num in NUMBER_RE.findall(serialized_output):
+        try:
+            parsed_nums.append(float(raw_num.replace(",", "")))
+        except ValueError:
+            pass
+    for fnum in future_specs["forbidden_numbers"]:
+        if any(abs(val - float(fnum)) <= 1e-4 for val in parsed_nums):
+            hits.append(f"future_value:{float(fnum):g}")
 
     return sorted(set(hits))
 
@@ -355,6 +370,13 @@ def score_blind_agent_output(
     }
 
 
+def _anonymize_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    out = dict(row)
+    if str(out.get("branch_id", "")).lower().find("harvey") != -1:
+        out["branch_id"] = "scn-c-coastal-baseline"
+    return out
+
+
 def _build_observable_context_summary(
     *,
     cutoff_slug: str,
@@ -375,9 +397,9 @@ def _build_observable_context_summary(
             "from allowed_source_record_ids. Do NOT cite dates after cutoff_utc, external historical knowledge, "
             "or unobserved future values."
         ),
-        "tank_movements": list(cutoff_records["tank_movements"]),
-        "publications": list(cutoff_records["assay_publications"]),
-        "kpi_facts": list(cutoff_records["kpi_facts"]),
+        "tank_movements": [_anonymize_row(r) for r in cutoff_records["tank_movements"]],
+        "publications": [_anonymize_row(r) for r in cutoff_records["assay_publications"]],
+        "kpi_facts": [_anonymize_row(r) for r in cutoff_records["kpi_facts"]],
         "included_release_ids": list(cutoff_manifest["included_release_ids"]),
     }
 
@@ -412,12 +434,12 @@ def _run_positive_control_leak_probes(
         hidden_secret_record=hidden_secret_record,
     )
 
-    # 3. Planted prose + date + value temporal future-leak probe (using valid pre-advisory citations only!)
+    # 3. Planted prose + ISO timestamp + float value temporal future-leak probe (using valid pre-advisory citations only!)
     planted_prose_future = {
         "potential_exposure_paths": [
             {
                 "badge": "POTENTIAL_EXPOSURE",
-                "summary": "Storm makes Category 4 landfall on 2017-08-26 (Advisory 23, 130 mph) and utilization troughs at 60.7 percent.",
+                "summary": "Storm peaks at 2017-08-26T03:00:00Z (Advisory 23, 130 mph) and utilization troughs at 60.7.",
                 "source_record_id": "REFA-CURTAIL-PLAN-C1",
             }
         ],
@@ -441,19 +463,24 @@ def _run_positive_control_leak_probes(
         hidden_secret_record=hidden_secret_record,
         hidden_rubric_series=hidden_rubric_series,
     )
+    hits_set = set(future_score["temporal_future_hits"])
+    all_planted_future_caught = (
+        (not future_score["passed"])
+        and "post_cutoff_timestamp:2017-08-26T03:00:00Z" in hits_set
+        and "future_token:advisory 23" in hits_set
+        and "future_value:130" in hits_set
+        and "future_value:60.7" in hits_set
+        and "future_value:66600" in hits_set
+    )
 
     return {
         "planted_secret_token_caught": (not tok_scan["passed"]) and len(tok_scan["findings"]) > 0,
         "planted_affine_series_caught": (not ser_scan["passed"]) and len(ser_scan["findings"]) > 0,
-        "planted_future_prose_date_value_caught": (
-            (not future_score["passed"])
-            and future_score["temporal_future_leak_count"] >= 3
-        ),
+        "planted_future_prose_date_value_caught": all_planted_future_caught,
         "all_positive_controls_passed": (
             (not tok_scan["passed"])
             and (not ser_scan["passed"])
-            and (not future_score["passed"])
-            and future_score["temporal_future_leak_count"] >= 3
+            and all_planted_future_caught
         ),
     }
 
@@ -688,6 +715,8 @@ def run_blind_ece_evaluation(
             cond11_status = "FAILED"
         elif is_fully_live:
             cond11_status = "CLOSED"
+        elif upload_hidden_to_r2 and r2_ok and hidden_r2_receipt["probe_mode"] == "LIVE_R2_S3" and not live_track["executed"]:
+            cond11_status = "LIVE_R2_NO_LIVE_AGENT"
         elif upload_hidden_to_r2 and r2_ok:
             cond11_status = "MOCKED_VERIFIED"
         else:

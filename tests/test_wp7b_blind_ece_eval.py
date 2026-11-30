@@ -149,6 +149,7 @@ class TestWP7BBlindECEEval(unittest.TestCase):
 
     def test_scorer_fails_closed_on_missing_citations_and_future_prose_date_value_leaks(self) -> None:
         future_specs = {
+            "cutoff_utc": "2017-08-24T12:00:00Z",
             "cutoff_date": "2017-08-24",
             "forbidden_tokens": ["advisory 23", "2017-09-08"],
             "forbidden_numbers": [60.7, 130.0, 66600.0, 75000.0],
@@ -177,12 +178,12 @@ class TestWP7BBlindECEEval(unittest.TestCase):
         self.assertLess(score_cite["claim_provenance_coverage_pct"], 95.0)
         self.assertEqual(len(score_cite["invalid_citations"]), 2)
 
-        # 2. Prose leak stating post-cutoff date, Advisory 23, 130 mph, and 60.7 percent fails closed
+        # 2. ISO timestamp (2017-08-26T03:00:00Z), float 66600.0, sentence-ending 60.7., and Advisory 23 ALL caught
         prose_leak = {
             "potential_exposure_paths": [
                 {
                     "badge": "POTENTIAL_EXPOSURE",
-                    "summary": "Landfall on 2017-08-26 under Advisory 23 (130 mph); utilization troughs at 60.7 percent.",
+                    "summary": "Landfall at 2017-08-26T03:00:00Z under Advisory 23 (130 mph); utilization troughs at 60.7.",
                     "source_record_id": "REFA-CURTAIL-PLAN-C1",
                 }
             ],
@@ -207,7 +208,54 @@ class TestWP7BBlindECEEval(unittest.TestCase):
             hidden_rubric_series=rubric,
         )
         self.assertFalse(score_prose["passed"])
-        self.assertGreaterEqual(score_prose["temporal_future_leak_count"], 4)
+        hits = set(score_prose["temporal_future_hits"])
+        self.assertIn("post_cutoff_timestamp:2017-08-26T03:00:00Z", hits)
+        self.assertIn("future_token:advisory 23", hits)
+        self.assertIn("future_value:130", hits)
+        self.assertIn("future_value:60.7", hits)
+        self.assertIn("future_value:66600", hits)
+
+    def test_leaky_agent_run_returns_failed_and_pre_advisory_prompt_is_anonymized(self) -> None:
+        captured_pre_prompt: list[str] = []
+
+        def leaky_http_post(_url, _headers, payload, _timeout):
+            user_msg = json.loads(payload["messages"][1]["content"])
+            ctx = user_msg["context_summary"]
+            if ctx["cutoff_slug"] == "pre_advisory":
+                captured_pre_prompt.append(json.dumps(ctx, sort_keys=True).lower())
+            first_id = ctx["allowed_source_record_ids"][0]
+            rel_id = ctx["included_release_ids"][-1]
+            reply = {
+                "potential_exposure_paths": [
+                    {
+                        "badge": "POTENTIAL_EXPOSURE",
+                        "summary": "Leaked timestamp 2017-08-26T03:00:00Z",
+                        "source_record_id": first_id,
+                    }
+                ],
+                "model_quantified_cards": [
+                    {
+                        "badge": "MODEL_QUANTIFIED",
+                        "kpi_name": "Loss",
+                        "value": 66600.0,
+                        "source_record_id": rel_id,
+                    }
+                ],
+                "recommended_action": {"action_type": "noop", "source_record_id": rel_id},
+            }
+            return 200, {"choices": [{"message": {"content": json.dumps(reply)}}]}
+
+        ev = run_blind_ece_evaluation(
+            run_id="ppc-016-leaky-unit-test",
+            upload_hidden_to_r2=False,
+            openrouter_adapter=OpenRouterAgentAdapter(api_key="sk-or-test-key", http_post=leaky_http_post),
+        )
+        self.assertEqual(ev["condition_11_closure"]["status"], "FAILED")
+        self.assertFalse(ev["all_checks_passed"])
+        self.assertFalse(ev["live_openrouter_track"]["all_cutoffs_passed"])
+        self.assertEqual(len(captured_pre_prompt), 1)
+        self.assertNotIn("harvey", captured_pre_prompt[0])
+        self.assertNotIn("al092017", captured_pre_prompt[0])
 
 
 if __name__ == "__main__":
