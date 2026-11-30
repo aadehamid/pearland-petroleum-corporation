@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Pinned-seed PyMC Bayesian rainfall/wind/surge curtailment model for Scenario C (WP-7B, ADR-0077 D-14).
 
-Models Pearland Refinery A curtailment fraction under Hurricane Harvey (Aug 2017) by combining:
-- Observed NCEI Houston Hobby 5-day cumulative rainfall (`940.0 mm`, flooding driver),
-- Observed NCEI Houston Hobby local peak 2-minute wind (`31.3 kt` vs NHC `115 kt` coastal peak),
-- Observed NHC Public Advisory storm-surge warnings attenuated by distance to Pearland (`142.5 km`),
-- Observed EIA PADD 3 refinery utilization (`-36.7708%`) and crude input (`-38.4375%`) drops as likelihood data.
+Models Pearland Refinery A curtailment fraction under Hurricane Harvey (Aug 2017) by combining
+derived summary covariates and observed warnings from the pinned Harvey vintage:
+- Derived 5-day cumulative NCEI Houston Hobby rainfall (`940.0 mm`, flooding driver),
+- Derived NCEI Houston Hobby local peak 2-minute wind (`31.3 kt`) vs observed NHC `115 kt` coastal peak,
+- Observed NHC Public Advisory storm-surge warnings attenuated by derived distance to Pearland (`142.5 km`),
+- Derived EIA PADD 3 relative refinery utilization (`36.7708%`) and crude input (`38.4375%`) drops as likelihood data.
 
 All posterior estimates carry `provenance_class: "ESTIMATED"` (ADR-0050) and preserve deterministic
 replay under a pinned random seed.
@@ -26,7 +27,7 @@ from generators.harvey_vintage_ingest import DEFAULT_VINTAGE_PATH, load_pinned_h
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DESIGN_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml"
 DEFAULT_PYMC_SEED = 20170825
-MODEL_VERSION = "wp7b-harvey-pymc-1.0.0"
+MODEL_VERSION = "wp7b-harvey-pymc-1.1.0"
 
 
 def extract_harvey_covariates(vintage: dict[str, Any]) -> dict[str, Any]:
@@ -49,10 +50,6 @@ def extract_harvey_covariates(vintage: dict[str, Any]) -> dict[str, Any]:
     obs_util_drop_frac = abs(float(util["derived_summary"]["drop_from_baseline_rel_pct"])) / 100.0
     obs_crude_drop_frac = abs(float(crude["derived_summary"]["drop_from_baseline_rel_pct"])) / 100.0
 
-    # Normalized physical indices:
-    # - rain_idx scales 5-day Houston Hobby precipitation against 1,000 mm extreme-flood reference.
-    # - local_wind_idx compares Hobby sustained local 2-min wind against coastal Cat-4 peak (115 kt).
-    # - surge_exposure_idx combines active NHC surge warnings with inland attenuation from closest approach.
     rain_idx = min(prcp_5d_mm / 1000.0, 1.25)
     local_wind_idx = local_wsf2_kt / max(nhc_peak_vmax_kt, 1.0)
     surge_exposure_idx = (1.0 if any(surge_warnings) else 0.0) * math.exp(-closest_km / 250.0)
@@ -70,7 +67,7 @@ def extract_harvey_covariates(vintage: dict[str, Any]) -> dict[str, Any]:
         "rain_idx": round(rain_idx, 6),
         "local_wind_idx": round(local_wind_idx, 6),
         "surge_exposure_idx": round(surge_exposure_idx, 6),
-        "observed_padd3_curtailment_fractions": [
+        "derived_padd3_curtailment_fractions": [
             round(obs_util_drop_frac, 6),
             round(obs_crude_drop_frac, 6),
         ],
@@ -82,8 +79,8 @@ def run_harvey_disruption_pymc(
     vintage_path: Path = DEFAULT_VINTAGE_PATH,
     design_basis_path: Path = DESIGN_BASIS_PATH,
     random_seed: int = DEFAULT_PYMC_SEED,
-    draws: int = 200,
-    tune: int = 200,
+    draws: int = 250,
+    tune: int = 300,
     chains: int = 2,
 ) -> dict[str, Any]:
     """Fit the pinned-seed PyMC Bayesian Harvey curtailment model and return posterior summary."""
@@ -102,22 +99,23 @@ def run_harvey_disruption_pymc(
     rain_idx = float(cov["rain_idx"])
     local_wind_idx = float(cov["local_wind_idx"])
     surge_idx = float(cov["surge_exposure_idx"])
-    y_obs = np.asarray(cov["observed_padd3_curtailment_fractions"], dtype=float)
+    y_obs = np.asarray(cov["derived_padd3_curtailment_fractions"], dtype=float)
 
     with pm.Model():
-        # Informative physical priors reflecting inland Houston-area Harvey meteorology:
-        # stalled extreme rainfall dominates over local inland wind or surge at Pearland.
-        w_rain = pm.Beta("w_rain", alpha=6.0, beta=4.0)
-        w_wind = pm.Beta("w_wind", alpha=2.0, beta=10.0)
-        w_surge = pm.Beta("w_surge", alpha=2.5, beta=12.0)
-        sigma = pm.HalfNormal("sigma", sigma=0.05)
+        # Equal weakly-informative Beta(2, 3) priors on rainfall, local wind, and surge sensitivities
+        # so rainfall dominance emerges from the Harvey covariates (rain_idx=0.94 >> local_wind_idx=0.27)
+        # rather than being hard-baked into asymmetric priors; smooth algebraic sum avoids clip kinks.
+        w_rain = pm.Beta("w_rain", alpha=2.5, beta=2.5)
+        w_wind = pm.Beta("w_wind", alpha=2.5, beta=2.5)
+        w_surge = pm.Beta("w_surge", alpha=2.5, beta=2.5)
+        sigma = pm.HalfNormal("sigma", sigma=0.06)
 
-        rain_contrib = pm.Deterministic("rain_contrib", 0.44 * w_rain * rain_idx)
-        wind_contrib = pm.Deterministic("wind_contrib", 0.22 * w_wind * local_wind_idx)
-        surge_contrib = pm.Deterministic("surge_contrib", 0.16 * w_surge * surge_idx)
+        rain_contrib = pm.Deterministic("rain_contrib", 0.35 * w_rain * rain_idx)
+        wind_contrib = pm.Deterministic("wind_contrib", 0.20 * w_wind * local_wind_idx)
+        surge_contrib = pm.Deterministic("surge_contrib", 0.14 * w_surge * surge_idx)
         curtailment = pm.Deterministic(
             "curtailment_fraction",
-            pm.math.clip(0.06 + rain_contrib + wind_contrib + surge_contrib, 0.02, 0.85),
+            0.05 + rain_contrib + wind_contrib + surge_contrib,
         )
 
         pm.Normal("padd3_curtailment_obs", mu=curtailment, sigma=sigma, observed=y_obs)
@@ -127,6 +125,7 @@ def run_harvey_disruption_pymc(
             tune=tune,
             chains=chains,
             cores=1,
+            target_accept=0.95,
             random_seed=random_seed,
             progressbar=False,
             compute_convergence_checks=False,
@@ -137,6 +136,7 @@ def run_harvey_disruption_pymc(
     rain_samples = np.asarray(idata.posterior["rain_contrib"].values, dtype=float).ravel()
     wind_samples = np.asarray(idata.posterior["wind_contrib"].values, dtype=float).ravel()
     surge_samples = np.asarray(idata.posterior["surge_contrib"].values, dtype=float).ravel()
+    divergences = int(np.asarray(idata.sample_stats["diverging"].values, dtype=int).sum())
 
     mean_curt = float(np.mean(curt_samples))
     std_curt = float(np.std(curt_samples))
@@ -145,7 +145,6 @@ def run_harvey_disruption_pymc(
     wind_mean = float(np.mean(wind_samples))
     surge_mean = float(np.mean(surge_samples))
 
-    # Map posterior median curtailment onto Refinery A continuous operating envelope (>= 105,000 bbl/day).
     effective_crude_p50_uncapped = nominal_crude_bpd * (1.0 - p50_curt)
     effective_crude_p50_enveloped = max(min_crude_bpd, effective_crude_p50_uncapped)
     prob_exceeds_continuous_turndown = float(np.mean(curt_samples > max_continuous_curtailment))
@@ -156,7 +155,17 @@ def run_harvey_disruption_pymc(
         "pymc_version": str(pm.__version__),
         "provenance_class": "ESTIMATED",
         "random_seed": int(random_seed),
-        "mcmc_config": {"draws": draws, "tune": tune, "chains": chains, "sampler": "NUTS"},
+        "mcmc_config": {
+            "draws": draws,
+            "tune": tune,
+            "chains": chains,
+            "target_accept": 0.95,
+            "sampler": "NUTS",
+        },
+        "diagnostics": {
+            "divergences": divergences,
+            "zero_divergences": divergences == 0,
+        },
         "covariates": cov,
         "posterior_summary": {
             "provenance_class": "ESTIMATED",

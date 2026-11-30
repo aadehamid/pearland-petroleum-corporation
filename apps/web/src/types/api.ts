@@ -365,7 +365,11 @@ export interface ScenarioCResponse {
   case_id: string;
   reader_role: string;
   cutoff_utc: string;
-  cutoff_phase: "PRE_ADVISORY_BASELINE" | "LANDFALL_48H" | "POST_LANDFALL";
+  cutoff_phase:
+    | "PRE_ADVISORY_BASELINE"
+    | "LANDFALL_48H"
+    | "POST_LANDFALL"
+    | "RETROSPECTIVE_POST_TROUGH";
   selected_mode: ScenarioCMode;
   selected_realization: ScenarioCRealization;
   advisories_visible: Array<{
@@ -380,11 +384,19 @@ export interface ScenarioCResponse {
   }>;
   eia_padd3_trough_visible: boolean;
   eia_padd3_summary: {
-    padd3_util_pre_pct: number;
-    padd3_util_trough_pct: number;
-    padd3_util_drop_rel_pct: number;
-    padd3_crude_drop_rel_pct: number;
-    provenance_class: string;
+    observed_values: {
+      provenance_class: string;
+      padd3_util_pre_pct: number;
+      padd3_util_trough_pct: number | null;
+      trough_week_ending_date: string | null;
+      latest_visible_util_pct: number;
+      latest_visible_week_ending_date: string;
+    };
+    derived_metrics: {
+      provenance_class: string;
+      padd3_util_drop_rel_pct: number;
+      padd3_crude_drop_rel_pct: number;
+    } | null;
   } | null;
   pymc_posterior_summary: {
     curtailment_mean: number;
@@ -403,6 +415,7 @@ export interface ScenarioCResponse {
     expected_all_product_otif_pct: number;
     expected_ulsd_customer_penalty_usd: number;
     expected_all_product_customer_penalty_usd: number;
+    total_margin_at_risk_usd: number;
     provenance_class: string;
   };
   uc4_mode_swing: {

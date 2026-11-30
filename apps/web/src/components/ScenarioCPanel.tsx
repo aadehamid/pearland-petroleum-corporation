@@ -15,7 +15,8 @@ interface Props {
 const SCNC_CUTOFFS = [
   { label: "2017-08-24T12:00:00Z (Pre-Advisory Baseline)", value: "2017-08-24T12:00:00Z" },
   { label: "2017-08-26T12:00:00Z (Landfall +48h Active Flood)", value: "2017-08-26T12:00:00Z" },
-  { label: "2017-08-31T12:00:00Z (Post-Landfall + EIA Trough)", value: "2017-08-31T12:00:00Z" },
+  { label: "2017-08-31T12:00:00Z (Post-Landfall Advisories)", value: "2017-08-31T12:00:00Z" },
+  { label: "2017-09-15T12:00:00Z (Post-Trough Retrospective Backcast)", value: "2017-09-15T12:00:00Z" },
 ];
 
 const REALIZATIONS: Array<{ label: string; value: ScenarioCRealization }> = [
@@ -50,6 +51,7 @@ export function ScenarioCPanel({ token, onUnauthorized }: Props) {
       setData(res);
     } catch (err) {
       if (gen !== reqGenRef.current) return;
+      setData(null);
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
         return;
@@ -164,7 +166,7 @@ export function ScenarioCPanel({ token, onUnauthorized }: Props) {
               <div className="metric-card">
                 <div className="metric-top">
                   <span className="metric-title">ULSD / All-Product OTIF</span>
-                  <span className="badge badge-model">MODEL_QUANTIFIED</span>
+                  <span className="badge badge-neutral">{data.realization_kpis.provenance_class}</span>
                 </div>
                 <div className="metric-value">
                   {data.realization_kpis.expected_ulsd_otif_pct.toFixed(2)}% /{" "}
@@ -227,29 +229,34 @@ export function ScenarioCPanel({ token, onUnauthorized }: Props) {
               </div>
             )}
 
-            {data.pymc_posterior_summary && data.eia_padd3_summary && (
-              <div className="panel" style={{ marginTop: "1rem" }}>
-                <div className="panel-header">
-                  <h3>Post-Landfall PyMC Bayesian Attribution &amp; EIA PADD 3 Trough</h3>
-                  <span className="badge badge-neutral">ESTIMATED + OBSERVED</span>
+            {data.pymc_posterior_summary &&
+              data.eia_padd3_trough_visible &&
+              data.eia_padd3_summary?.derived_metrics && (
+                <div className="panel" style={{ marginTop: "1rem" }}>
+                  <div className="panel-header">
+                    <h3>Retrospective Post-Trough PyMC Attribution &amp; EIA PADD 3 Trough</h3>
+                    <span className="badge badge-neutral">ESTIMATED + OBSERVED + DERIVED</span>
+                  </div>
+                  <p className="muted small-meta">
+                    PyMC posterior curtailment mean{" "}
+                    <strong>{(data.pymc_posterior_summary.curtailment_mean * 100).toFixed(2)}%</strong> (90% CI{" "}
+                    {(data.pymc_posterior_summary.curtailment_p05 * 100).toFixed(1)}%–
+                    {(data.pymc_posterior_summary.curtailment_p95 * 100).toFixed(1)}%) · Rainfall flood contribution{" "}
+                    <strong>
+                      {(data.pymc_posterior_summary.rainfall_flood_contribution_mean * 100).toFixed(1)} pp
+                    </strong>{" "}
+                    vs local wind{" "}
+                    <strong>
+                      {(data.pymc_posterior_summary.local_wind_contribution_mean * 100).toFixed(2)} pp
+                    </strong>{" "}
+                    · EIA PADD 3 utilization dropped from{" "}
+                    {data.eia_padd3_summary.observed_values.padd3_util_pre_pct}% to{" "}
+                    {data.eia_padd3_summary.observed_values.padd3_util_trough_pct}% (
+                    {data.eia_padd3_summary.derived_metrics.padd3_util_drop_rel_pct}%, week ending{" "}
+                    {data.eia_padd3_summary.observed_values.trough_week_ending_date}).
+                  </p>
                 </div>
-                <p className="muted small-meta">
-                  PyMC posterior curtailment mean{" "}
-                  <strong>{(data.pymc_posterior_summary.curtailment_mean * 100).toFixed(2)}%</strong> (90% CI{" "}
-                  {(data.pymc_posterior_summary.curtailment_p05 * 100).toFixed(1)}%–
-                  {(data.pymc_posterior_summary.curtailment_p95 * 100).toFixed(1)}%) · Rainfall flood contribution{" "}
-                  <strong>
-                    {(data.pymc_posterior_summary.rainfall_flood_contribution_mean * 100).toFixed(1)} pp
-                  </strong>{" "}
-                  vs local wind{" "}
-                  <strong>
-                    {(data.pymc_posterior_summary.local_wind_contribution_mean * 100).toFixed(2)} pp
-                  </strong>{" "}
-                  · EIA PADD 3 utilization dropped from {data.eia_padd3_summary.padd3_util_pre_pct}% to{" "}
-                  {data.eia_padd3_summary.padd3_util_trough_pct}% ({data.eia_padd3_summary.padd3_util_drop_rel_pct}%).
-                </p>
-              </div>
-            )}
+              )}
           </>
         )}
       </section>

@@ -182,7 +182,8 @@ describe("FastAPI full-stack client contract (ADR-0063)", () => {
             expected_all_product_otif_pct: 87.9271,
             expected_ulsd_customer_penalty_usd: 164250,
             expected_all_product_customer_penalty_usd: 389250,
-            provenance_class: "SCENARIO_ASSUMPTION",
+            total_margin_at_risk_usd: 1588050,
+            provenance_class: "DERIVED",
           },
           uc4_mode_swing: null,
           policy_classification: {
