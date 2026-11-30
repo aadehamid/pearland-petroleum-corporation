@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c79fa0c54b5e)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (d074800650eb)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (12 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (13 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (12)</button>
+      <button class="filter-btn active" data-filter="all">All (13)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -414,9 +414,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="governance">
           <td class="mono">2026-11-30</td>
           <td><span class="badge muted-badge">Governance</span></td>
-          <td class="mono">Living log &amp; sync PR</td>
+          <td class="mono">PR <code>#89</code></td>
           <td>Created this living build log (<code>PPC-LOG-001</code> Markdown + auto-generated HTML view), promoted <code>scripts/build_world_model_compendium.py</code> into the repository, added <code>scripts/build_program_build_log.py</code>, and wired fail-closed <code>--check</code> drift guards for both HTML documents into <code>scripts/check.sh</code> and <code>AGENTS.md</code>.</td>
-          <td><code>PPC-REVIEW-008</code> and <code>PPC-LOG-001</code> HTML views stay synchronized with committed evidence on every push; ready to start <code>WP-7A</code> upstream releases in <code>ICE</code>, <code>EDI</code>, and <code>ECE</code> while holding <code>EPM</code> for <code>ds-business-process/1.0</code>.</td>
+          <td><code>PPC-REVIEW-008</code> and <code>PPC-LOG-001</code> HTML views stay synchronized with committed evidence on every push (<code>c169755</code>).</td>
+        </tr>
+<tr data-track="wp7ar6">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7A / R6</span></td>
+          <td class="mono">Sibling PRs: <code>EDI #60</code>, <code>ICE #73</code>, <code>ECE #14</code></td>
+          <td>Landed the first wave of upstream contract packages across <code>EDI</code>, <code>ICE</code>, and <code>ECE</code> while keeping <code>EPM</code> untouched for the owner&#x27;s <code>ds-business-process/1.0</code> ontology: <code>EDI</code> PR <code>#60</code> (<code>58a4234</code>, merged) added <code>schemas/structured-dexpi-release-manifest.json</code> (<code>structured-dexpi-v1.0.0</code>, <code>DEC-090</code> <code>Proposed</code>); <code>ICE</code> PR <code>#73</code> (<code>70993b4</code>, merged) added the locked <code>PT-101</code>/<code>xmeas_7</code> 4-site mapping spine (<code>mapping-contracts-v1.0.0</code>, N18 <code>units.yaml</code>, exported JSON Schema, 179 tests); <code>ECE</code> PR <code>#14</code> (<code>7b5ba62</code>, open) added the 4 reusable Draft 2020-12 JSON Schemas (<code>ece-contracts-v1.0.0</code>) with LSC golden fixtures and passed Cursor Automation code/doc review (held only by pre-existing <code>dang-sdk/generate/stale</code> on <code>ECE</code> <code>main</code>).</td>
+          <td>Zero PPC adapter pins promoted prematurely (<code>semantic/adapters/*.adapter.json</code> remain <code>PROVISIONAL_COMMIT_PIN</code> until owner approves <code>DEC-090</code>, merges <code>ECE #14</code>, confirms <code>ICE</code> Beaumont EU span + Sparkplug contract, and cuts git release tags).</td>
         </tr></tbody>
       </table>
     </div>
@@ -428,7 +435,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c79fa0c54b5e</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">d074800650eb</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">23f433ffadff</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">4a7cc19af6b8ef90f9ea6b70b6e5e6435e752eed4be8a462c4ec2142edb6514e</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
