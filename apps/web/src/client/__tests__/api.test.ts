@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchGraphPackage,
+  fetchScenarioC,
   fetchSdtTrend,
   fetchSisStatus,
   fetchTelemetryAlarms,
@@ -159,5 +160,57 @@ describe("FastAPI full-stack client contract (ADR-0063)", () => {
     const val = await fetchValidationSummary("tok");
     expect(val.wm1_level_e.all_gates_passed).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("calls /api/v1/workspace/scenario-c with cutoff, mode_swing, realization and Bearer auth", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          case_id: "SCN-C-HARVEY-2017",
+          reader_role: "Planner",
+          cutoff_utc: "2017-08-26T12:00:00Z",
+          cutoff_phase: "LANDFALL_48H",
+          selected_mode: "max_distillate",
+          selected_realization: "HARVEY_MEDIAN_FLOOD",
+          advisories_visible: [],
+          eia_padd3_trough_visible: false,
+          eia_padd3_summary: null,
+          pymc_posterior_summary: null,
+          realization_kpis: {
+            effective_crude_charge_bbl_per_day: 113400,
+            expected_ulsd_otif_pct: 88.8372,
+            expected_all_product_otif_pct: 87.9271,
+            expected_ulsd_customer_penalty_usd: 164250,
+            expected_all_product_customer_penalty_usd: 389250,
+            provenance_class: "SCENARIO_ASSUMPTION",
+          },
+          uc4_mode_swing: null,
+          policy_classification: {
+            authority_class: "ESCALATE",
+            policy_result: "ESCALATED",
+            tier: 3,
+            required_approver_role: "VP Supply and Operations",
+          },
+          provenance_class: "DERIVED",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const res = await fetchScenarioC(
+      "signed.token",
+      "2017-08-26T12:00:00Z",
+      "max_distillate",
+      "HARVEY_MEDIAN_FLOOD",
+    );
+    expect(res.cutoff_phase).toBe("LANDFALL_48H");
+    expect(res.policy_classification?.tier).toBe(3);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      "/api/v1/workspace/scenario-c?cutoff_utc=2017-08-26T12%3A00%3A00Z&mode_swing=max_distillate&realization=HARVEY_MEDIAN_FLOOD",
+    );
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer signed.token");
+    expect(headers.has("X-Role")).toBe(false);
   });
 });

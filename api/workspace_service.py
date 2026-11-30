@@ -1383,6 +1383,188 @@ class WorkspaceService:
             "provenance_class": "ESTIMATED",
         }
 
+    def get_scenario_c_mode_swing(
+        self,
+        *,
+        ctx: Mapping[str, Any],
+        cutoff_utc: str = "2017-08-26T12:00:00Z",
+        mode_swing: str = "max_distillate",
+        realization: str = "HARVEY_MEDIAN_FLOOD",
+    ) -> dict[str, Any]:
+        """Return cutoff-enforced Scenario C (Hurricane Harvey / UC-4) mode-swing view with zero hidden truth."""
+        cutoff_dt = _parse_utc(cutoff_utc)
+        norm_mode = mode_swing.strip().lower()
+        if norm_mode not in ("balanced", "max_distillate", "max_gasoline"):
+            raise ValueError(f"Unsupported mode_swing {mode_swing!r}; expected balanced, max_distillate, or max_gasoline")
+
+        oracle_path = REPO_ROOT / "fixtures" / "golden" / "scn_c_harvey_oracle.json"
+        vintage_path = REPO_ROOT / "fixtures" / "golden" / "harvey_2017_noaa_eia_vintage.json"
+        evidence_path = REPO_ROOT / "fixtures" / "golden" / "wp7b_scenario_c_evidence.json"
+
+        oracle = json.loads(oracle_path.read_text(encoding="utf-8"))
+        vintage = json.loads(vintage_path.read_text(encoding="utf-8"))
+        realizations = oracle["reference_realizations"]
+        if realization not in realizations:
+            raise ValueError(f"Unsupported realization {realization!r}; expected one of {sorted(realizations.keys())}")
+
+        # Enforce strict cutoff visibility over NHC public advisories and post-landfall EIA trough.
+        advisories_visible: list[dict[str, Any]] = []
+        for adv_key in ("nhc_advisory_016", "nhc_advisory_023", "nhc_advisory_030"):
+            adv = vintage["sources"][adv_key]["parsed"]
+            if _parse_utc(adv["issued_utc"]) <= cutoff_dt:
+                advisories_visible.append(
+                    {
+                        "dataset_id": vintage["sources"][adv_key]["dataset_id"],
+                        "advisory_number": adv["advisory_number"],
+                        "issued_utc": adv["issued_utc"],
+                        "max_sustained_winds_mph": adv["max_sustained_winds_mph"],
+                        "min_central_pressure_mb": adv["min_central_pressure_mb"],
+                        "mentions_storm_surge": adv["mentions_storm_surge"],
+                        "mentions_flooding_rainfall": adv["mentions_flooding_rainfall"],
+                        "provenance_class": "OBSERVED",
+                    }
+                )
+
+        pre_advisory_cutoff = _parse_utc("2017-08-24T15:00:00Z")
+        post_landfall_cutoff = _parse_utc("2017-08-27T21:00:00Z")
+
+        if cutoff_dt < pre_advisory_cutoff:
+            cutoff_phase = "PRE_ADVISORY_BASELINE"
+            nominal_crude = float(oracle["refinery_a_commercial_baseline"]["nominal_crude_charge_bbl_per_day"])
+            return {
+                "case_id": "SCN-C-HARVEY-2017",
+                "reader_role": ctx["roles"][0] if ctx.get("roles") else "Viewer",
+                "cutoff_utc": cutoff_utc,
+                "cutoff_phase": cutoff_phase,
+                "selected_mode": norm_mode,
+                "selected_realization": realization,
+                "advisories_visible": advisories_visible,
+                "eia_padd3_trough_visible": False,
+                "eia_padd3_summary": None,
+                "pymc_posterior_summary": None,
+                "realization_kpis": {
+                    "effective_crude_charge_bbl_per_day": nominal_crude,
+                    "expected_ulsd_otif_pct": 100.0,
+                    "expected_all_product_otif_pct": 100.0,
+                    "expected_ulsd_customer_penalty_usd": 0.0,
+                    "expected_all_product_customer_penalty_usd": 0.0,
+                    "provenance_class": "SCENARIO_ASSUMPTION",
+                },
+                "uc4_mode_swing": None,
+                "policy_classification": None,
+                "provenance_class": "DERIVED",
+            }
+
+        cutoff_phase = "POST_LANDFALL" if cutoff_dt >= post_landfall_cutoff else "LANDFALL_48H"
+        case = realizations[realization]
+        nominal_crude = float(oracle["refinery_a_commercial_baseline"]["nominal_crude_charge_bbl_per_day"])
+        min_crude = float(oracle["refinery_a_commercial_baseline"]["min_continuous_crude_charge_bbl_per_day"])
+        eff_crude = float(case["effective_crude_charge_bbl_per_day"])
+
+        # Evaluate UC-4 economic mode swing using the real Pyomo + HiGHS Planning LP.
+        mode_deltas = {
+            "balanced": (0.0, 0.0, 0.0, 0.0),
+            "max_distillate": (0.05, -0.05, 0.03, -0.03),
+            "max_gasoline": (-0.04, 0.04, -0.04, 0.04),
+        }
+        mode_runs: dict[str, dict[str, Any]] = {}
+        with _GLOBAL_LP_LOCK:
+            for m_name, (dh_u, dh_n, df_l, df_n) in mode_deltas.items():
+                lp_res = solve_planning_lp(
+                    PlanningLPInputs(
+                        case_id=f"SCN-C-UC4-{m_name.upper()}",
+                        branch_id=f"scn-c-mode-{m_name}",
+                        provenance_class="SCENARIO_ASSUMPTION",
+                        price_ulsd=112.0,
+                        price_bob=98.0,
+                        price_jet=96.0,
+                        cdu_min_bpd=min_crude,
+                        cdu_max_bpd=eff_crude,
+                        hcu_max_bpd=32000.0,
+                        fcc_max_bpd=26000.0,
+                        delta_hcu_ulsd_yield_vol=dh_u,
+                        delta_hcu_naphtha_yield_vol=dh_n,
+                        delta_fcc_lco_yield_vol=df_l,
+                        delta_fcc_naphtha_yield_vol=df_n,
+                    )
+                )
+                sp = lp_res["setpoints"]
+                mode_runs[m_name] = {
+                    "mode": m_name,
+                    "feasibility_status": lp_res["feasibility_status"],
+                    "cdu_feed_bpd": round(float(sp["cdu_total_bpd"]), 2),
+                    "ulsd_production_bpd": round(float(sp["ulsd_bpd"]), 2),
+                    "bob_production_bpd": round(float(sp["bob_bpd"]), 2),
+                    "margin_usd_per_day": round(float(lp_res["margin_usd_per_day"]), 2),
+                    "badge": "MODEL_QUANTIFIED",
+                    "provenance_class": "ESTIMATED",
+                }
+
+        recommended_mode = max(mode_runs.keys(), key=lambda m: mode_runs[m]["margin_usd_per_day"])
+        policy_cls = self.gate.classify_proposal(
+            action_type=str(case["action_type"]),
+            metrics={
+                "margin_effect_usd": float(case["margin_effect_usd"]),
+                "volume_bbl_60f": float(case["volume_bbl_60f"]),
+                "rate_change_bbl_per_day": float(case["rate_change_bbl_per_day"]),
+                "rate_change_pct": float(case["rate_change_pct"]),
+            },
+            payload={
+                "baseline_feed_bbl_per_day": nominal_crude,
+                "feed_bbl_per_day": eff_crude,
+            },
+        )
+
+        eia_summary: dict[str, Any] | None = None
+        pymc_summary: dict[str, Any] | None = None
+        if cutoff_phase == "POST_LANDFALL":
+            eia_summary = {
+                "padd3_util_pre_pct": oracle["pinned_harvey_vintage"]["observed_values"]["eia_padd3_util_pre_pct"],
+                "padd3_util_trough_pct": oracle["pinned_harvey_vintage"]["observed_values"]["eia_padd3_util_trough_pct"],
+                "padd3_util_drop_rel_pct": oracle["pinned_harvey_vintage"]["derived_summary_metrics"]["eia_padd3_util_drop_rel_pct"],
+                "padd3_crude_drop_rel_pct": oracle["pinned_harvey_vintage"]["derived_summary_metrics"]["eia_padd3_crude_drop_rel_pct"],
+                "provenance_class": "OBSERVED",
+            }
+            if evidence_path.is_file():
+                ev_data = json.loads(evidence_path.read_text(encoding="utf-8"))
+                pymc_summary = ev_data.get("pymc_disruption_model", {}).get("posterior_summary")
+
+        return {
+            "case_id": "SCN-C-HARVEY-2017",
+            "reader_role": ctx["roles"][0] if ctx.get("roles") else "Viewer",
+            "cutoff_utc": cutoff_utc,
+            "cutoff_phase": cutoff_phase,
+            "selected_mode": norm_mode,
+            "selected_realization": realization,
+            "advisories_visible": advisories_visible,
+            "eia_padd3_trough_visible": cutoff_phase == "POST_LANDFALL",
+            "eia_padd3_summary": eia_summary,
+            "pymc_posterior_summary": pymc_summary,
+            "realization_kpis": {
+                "effective_crude_charge_bbl_per_day": eff_crude,
+                "expected_ulsd_otif_pct": float(case["expected_ulsd_otif_pct"]),
+                "expected_all_product_otif_pct": float(case["expected_all_product_otif_pct"]),
+                "expected_ulsd_customer_penalty_usd": float(case["expected_ulsd_customer_penalty_usd"]),
+                "expected_all_product_customer_penalty_usd": float(case["expected_all_product_customer_penalty_usd"]),
+                "provenance_class": "SCENARIO_ASSUMPTION",
+            },
+            "uc4_mode_swing": {
+                "recommended_mode": recommended_mode,
+                "selected_mode_run": mode_runs[norm_mode],
+                "margin_uplift_vs_balanced_usd_per_day": round(
+                    mode_runs[norm_mode]["margin_usd_per_day"] - mode_runs["balanced"]["margin_usd_per_day"], 2
+                ),
+                "modes": mode_runs,
+            },
+            "policy_classification": {
+                "authority_class": policy_cls["authority_class"],
+                "policy_result": policy_cls["policy_result"],
+                "tier": policy_cls["tier"],
+                "required_approver_role": policy_cls["required_approver_role"],
+            },
+            "provenance_class": "DERIVED",
+        }
+
     def close(self) -> None:
         with self._lock:
             self.auth.close()

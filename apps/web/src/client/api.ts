@@ -5,6 +5,9 @@ import type {
   GraphPackage,
   PolicyState,
   SavedInvestigation,
+  ScenarioCMode,
+  ScenarioCRealization,
+  ScenarioCResponse,
   SdtTrendResponse,
   SisStatusResponse,
   UserSession,
@@ -298,4 +301,18 @@ export function fetchSisStatus(token: string): Promise<SisStatusResponse> {
 
 export function fetchValidationSummary(token: string): Promise<ValidationSummaryResponse> {
   return requestJson<ValidationSummaryResponse>("/api/v1/telemetry/validation-summary", {}, token);
+}
+
+export function fetchScenarioC(
+  token: string,
+  cutoffUtc: string,
+  modeSwing: ScenarioCMode,
+  realization: ScenarioCRealization,
+): Promise<ScenarioCResponse> {
+  const qs = new URLSearchParams({
+    cutoff_utc: cutoffUtc,
+    mode_swing: modeSwing,
+    realization,
+  });
+  return requestJson<ScenarioCResponse>(`/api/v1/workspace/scenario-c?${qs.toString()}`, {}, token);
 }

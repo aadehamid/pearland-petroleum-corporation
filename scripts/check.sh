@@ -190,6 +190,11 @@ uv run --no-project --with xlrd --with jsonschema --with pyyaml \
   python3 -m unittest tests/test_harvey_vintage_and_scn_c_oracle.py
 
 echo
+echo "== WP-7B Scenario C vertical slice (PyMC, UC-4 mode swing, workspace API, Condition 12 Delta) =="
+uv run --no-project --with pymc --with numpy --with pyyaml --with pyomo --with highspy --with deltalake --with pyarrow --with scipy --with jsonschema --with fastapi --with httpx --with python-multipart --with argon2-cffi \
+  python3 -m unittest tests/test_wp7b_scenario_c.py
+
+echo
 echo "== shell syntax =="
 while IFS= read -r script; do
   bash -n "$script"

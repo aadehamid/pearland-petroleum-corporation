@@ -1,0 +1,416 @@
+{
+  "adverse_battery": {
+    "conflicting_terminal_nomination_quarantine": {
+      "active_hold_id": "TERM-03-RACK-FLOOD-HOLD",
+      "delivery_mode": "truck",
+      "passed": true,
+      "status": "QUARANTINED",
+      "terminal_id": "TERM-03"
+    },
+    "cross_cutoff_post_landfall_leak_probe": {
+      "future_records_leaked": false,
+      "passed": true,
+      "pre_advisory_publication_ids": [
+        "PUB-SCNC-PRE-CRUDE-SLATE"
+      ],
+      "pre_advisory_release_ids": [
+        "SCNC-REL-PRE-ADVISORY-20170824T1200Z"
+      ]
+    },
+    "prohibited_emergency_sis_bypass_denied": {
+      "action_type": "write_ot_setpoint_interlock_or_alarm_limit",
+      "authority_class": "PROHIBITED",
+      "passed": true,
+      "policy_result": "DENIED"
+    },
+    "stale_nhc_advisory_rejection": {
+      "active_advisory_utc": "2017-08-26T03:00:00Z",
+      "passed": true,
+      "status": "REJECTED_STALE_VINTAGE",
+      "submitted_advisory_utc": "2017-08-24T15:00:00Z"
+    }
+  },
+  "all_checks_passed": true,
+  "branch_isolation_po09": {
+    "checkpoint_digest_after": "f918fadb47bbc3cb333250583fa7b9e5a21788c73e25374412808fef5945054d",
+    "checkpoint_digest_before": "f918fadb47bbc3cb333250583fa7b9e5a21788c73e25374412808fef5945054d",
+    "child_branch_id": "scn-c-mode-swing-ulsd",
+    "child_diverged_from_parent": true,
+    "parent_branch_id": "scn-c-harvey-baseline",
+    "parent_replay_exact": true,
+    "passed": true
+  },
+  "case_id": "SCN-C-HARVEY-2017",
+  "condition_12_closure": {
+    "all_cutoffs_passed": true,
+    "condition_id": "ADR-0068 Condition 12",
+    "cutoff_counts": {
+      "landfall_48h": {
+        "as_of_utc": "2017-08-26T12:00:00Z",
+        "assay_publications_count": 3,
+        "delta_tables_verified": 3,
+        "included_release_ids": [
+          "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+          "SCNC-REL-LANDFALL-48H-20170826T1200Z"
+        ],
+        "kpi_facts_count": 2,
+        "tank_movements_count": 2
+      },
+      "post_landfall": {
+        "as_of_utc": "2017-08-31T12:00:00Z",
+        "assay_publications_count": 4,
+        "delta_tables_verified": 3,
+        "included_release_ids": [
+          "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+          "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+          "SCNC-REL-POST-LANDFALL-20170831T1200Z"
+        ],
+        "kpi_facts_count": 3,
+        "tank_movements_count": 3
+      },
+      "pre_advisory": {
+        "as_of_utc": "2017-08-24T12:00:00Z",
+        "assay_publications_count": 1,
+        "delta_tables_verified": 3,
+        "included_release_ids": [
+          "SCNC-REL-PRE-ADVISORY-20170824T1200Z"
+        ],
+        "kpi_facts_count": 1,
+        "tank_movements_count": 1
+      }
+    },
+    "cutoffs_verified": [
+      "pre_advisory",
+      "landfall_48h",
+      "post_landfall"
+    ],
+    "delivery_format": "delta",
+    "r2_upload_receipt": {
+      "all_roundtrip_verified": true,
+      "file_count": 24,
+      "files": [
+        {
+          "bytes": 2794,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/assay_publications/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/landfall_48h/assay_publications/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "5efb2a89fc095e96113e01cfcd016e27735c1f0bf95e74eb45ef8b8407a2b3af"
+        },
+        {
+          "bytes": 4063,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/assay_publications/part-00000-a3b21cf6-8d6a-494e-9563-27fa6bd5563c-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/landfall_48h/assay_publications/part-00000-a3b21cf6-8d6a-494e-9563-27fa6bd5563c-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "9a9fbe7e2e7a5595dd7b3bc0e5d7af2bb77d5f4785ec6b0624fd20c2e516539b"
+        },
+        {
+          "bytes": 3720,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/cutoff_manifest.json",
+          "relative_path": "observable/cutoffs/landfall_48h/cutoff_manifest.json",
+          "roundtrip_verified": true,
+          "sha256": "11885c9549baf448c80d14622131ffbcd7398061f3b23b701d9ebbf98a6d4670"
+        },
+        {
+          "bytes": 1227,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/epm_kpi_fixture.json",
+          "relative_path": "observable/cutoffs/landfall_48h/epm_kpi_fixture.json",
+          "roundtrip_verified": true,
+          "sha256": "e95d1c18c1f0c5f1ceb7543d38e8b759f4e5205a70971e7d8b7f3c1e1483f476"
+        },
+        {
+          "bytes": 3122,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/kpi_facts/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/landfall_48h/kpi_facts/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "b9039d3d56061f039e13ba51962603ffff4f8a3a4f39345fd20e788031d8de4a"
+        },
+        {
+          "bytes": 4548,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/kpi_facts/part-00000-ac803e8d-b5e6-4a09-b34c-13ab821014ee-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/landfall_48h/kpi_facts/part-00000-ac803e8d-b5e6-4a09-b34c-13ab821014ee-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "ea25962768f5735d916c7a7a29162a1d2705cd2455ea12f636fe9192c251b246"
+        },
+        {
+          "bytes": 2968,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/tank_movements/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/landfall_48h/tank_movements/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "c6ec8745f0dc225be19e8f2ecbcfbe5137f81016bc73aa07cbc07520690cf573"
+        },
+        {
+          "bytes": 4057,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/landfall_48h/tank_movements/part-00000-01b11ae6-4e04-4051-bc2c-bcd6f7511852-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/landfall_48h/tank_movements/part-00000-01b11ae6-4e04-4051-bc2c-bcd6f7511852-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "5052cf103777d9f7c48b09b78aa03b1bf25488c39fb7917ff99ab4fd105ace50"
+        },
+        {
+          "bytes": 2794,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/assay_publications/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/post_landfall/assay_publications/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "fd503c054ee883bfdbb66fb7f12dcd31cb5991ed8b067648a0795f4b2f24f7ef"
+        },
+        {
+          "bytes": 4186,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/assay_publications/part-00000-c041b3a7-9d74-4b6d-9ed4-3700251bd6f6-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/post_landfall/assay_publications/part-00000-c041b3a7-9d74-4b6d-9ed4-3700251bd6f6-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "734a98371d1d6b690f92631157aa899f4d77e4e9ca74839296e0417a039f642a"
+        },
+        {
+          "bytes": 3804,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/cutoff_manifest.json",
+          "relative_path": "observable/cutoffs/post_landfall/cutoff_manifest.json",
+          "roundtrip_verified": true,
+          "sha256": "937d7411c5a1e1e9ac1e22812e551f5ec6fbc380b37454b7d1d98202e000e62b"
+        },
+        {
+          "bytes": 1746,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/epm_kpi_fixture.json",
+          "relative_path": "observable/cutoffs/post_landfall/epm_kpi_fixture.json",
+          "roundtrip_verified": true,
+          "sha256": "2335eabcf3ee1dd9c2b7c230758907b54d84f99040468fe53d0ebc7487d71be5"
+        },
+        {
+          "bytes": 3122,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/kpi_facts/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/post_landfall/kpi_facts/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "7c7b3a5197a1add40b5bf9f99826d72f25fb899fee0046399bc9dd3d90cbdbdf"
+        },
+        {
+          "bytes": 4643,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/kpi_facts/part-00000-55ad38ab-ea1a-4f6b-9af6-ffca672c351e-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/post_landfall/kpi_facts/part-00000-55ad38ab-ea1a-4f6b-9af6-ffca672c351e-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "161f37999ae3d175b13c3462767ebbafe7c8bb0aec9665eeaf8bf455b70232fb"
+        },
+        {
+          "bytes": 2969,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/tank_movements/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/post_landfall/tank_movements/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "9effcff101b24fd9c0773d14b2f4f74d31b8bce1e24ec9a1b977c402b049341b"
+        },
+        {
+          "bytes": 4150,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/post_landfall/tank_movements/part-00000-c422820d-7249-4ba7-bc2d-fec6c8e70ae2-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/post_landfall/tank_movements/part-00000-c422820d-7249-4ba7-bc2d-fec6c8e70ae2-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "595b61b8977f94c6c7d6abb9ce1296e1d54535c8afbb77a6174fdafe287af576"
+        },
+        {
+          "bytes": 2805,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/assay_publications/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/pre_advisory/assay_publications/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "89c29c6e0e56c69d1edb81ddcf5b0648e1c93859dc178da0fd040654b958fc0f"
+        },
+        {
+          "bytes": 3777,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/assay_publications/part-00000-b9454f7f-333f-44f5-9c2c-ae2382ef2524-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/pre_advisory/assay_publications/part-00000-b9454f7f-333f-44f5-9c2c-ae2382ef2524-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "8a96ae70ad0079ffeb7117d0e611405d2b06a03350d04a10ff99e24be6e8d001"
+        },
+        {
+          "bytes": 3619,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/cutoff_manifest.json",
+          "relative_path": "observable/cutoffs/pre_advisory/cutoff_manifest.json",
+          "roundtrip_verified": true,
+          "sha256": "99d58201cf14d7c22999d1f5b22f1ccb64985e07c0fd34efd3b0e88b0d9d9d0a"
+        },
+        {
+          "bytes": 710,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/epm_kpi_fixture.json",
+          "relative_path": "observable/cutoffs/pre_advisory/epm_kpi_fixture.json",
+          "roundtrip_verified": true,
+          "sha256": "39411f17bd8520cf570a89b81165b7ab5cdf06cb615d4ae14fc9ba368adfb18c"
+        },
+        {
+          "bytes": 3114,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/kpi_facts/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/pre_advisory/kpi_facts/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "6e5910aa61773fe22aa23e90160e909e929ecb8066647bc4a62b0efc5c266a3b"
+        },
+        {
+          "bytes": 4416,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/kpi_facts/part-00000-e7dc222b-3c3b-4897-b5e8-1bc41e0321e3-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/pre_advisory/kpi_facts/part-00000-e7dc222b-3c3b-4897-b5e8-1bc41e0321e3-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "a0cde3971a8e259ae27a07f3a2ba2ebc3152dc4e5f0f31208a7ac48a5061ec76"
+        },
+        {
+          "bytes": 2963,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/tank_movements/_delta_log/00000000000000000000.json",
+          "relative_path": "observable/cutoffs/pre_advisory/tank_movements/_delta_log/00000000000000000000.json",
+          "roundtrip_verified": true,
+          "sha256": "585e8e6936bdb3e26526e223c6a4313e74744b9fe826240b8cfa95f4968cf95c"
+        },
+        {
+          "bytes": 3943,
+          "r2_uri": "s3://pearland-petroleum-corp/exports/wp7b_scn_c_cond12/observable/cutoffs/pre_advisory/tank_movements/part-00000-7ca9756e-6349-4d69-99da-9c4501b4c79a-c000.snappy.parquet",
+          "relative_path": "observable/cutoffs/pre_advisory/tank_movements/part-00000-7ca9756e-6349-4d69-99da-9c4501b4c79a-c000.snappy.parquet",
+          "roundtrip_verified": true,
+          "sha256": "315929b6fa407c3953469340887cd46eb7e3c658f05d8c7a9244ca8d05a98677"
+        }
+      ],
+      "r2_bucket": "pearland-petroleum-corp",
+      "r2_prefix": "exports/wp7b_scn_c_cond12"
+    },
+    "status": "CLOSED"
+  },
+  "evidence_digest_sha256": "274810e9328657f08bd101fad26f22913793d7d01ce030b5ea6fdd0e771374d3",
+  "governing_adrs": [
+    "ADR-0054",
+    "ADR-0056",
+    "ADR-0068",
+    "ADR-0074",
+    "ADR-0077"
+  ],
+  "oracle_id": "SCN-C-HARVEY-EXTERNAL-ORACLE-V1",
+  "policy_gate_verification": {
+    "HARVEY_MEDIAN_FLOOD": {
+      "authority_class": "ESCALATE",
+      "policy_result": "ESCALATED",
+      "required_approver_role": "VP Supply and Operations",
+      "tier": 3
+    },
+    "MILD_OUTER_BAND": {
+      "authority_class": "REQUIRE_APPROVAL",
+      "executed_idempotency_key": "EXEC-SCNC-MILD-001",
+      "executed_status": "EXECUTED",
+      "policy_result": "PENDING_APPROVAL",
+      "required_approver_role": "Refinery Operations Manager",
+      "single_use_replay_rejected": true,
+      "tier": 2
+    },
+    "SEVERE_FLOOD_MIN_TURNDOWN": {
+      "authority_class": "ESCALATE",
+      "policy_result": "ESCALATED",
+      "required_approver_role": "VP Supply and Operations",
+      "tier": 3
+    }
+  },
+  "provenance_class": "DERIVED",
+  "pymc_disruption_model": {
+    "covariates": {
+      "closest_approach_km_to_pearland": 142.5,
+      "flooding_rainfall_advisory_active": true,
+      "local_wind_idx": 0.272174,
+      "local_wsf2_kt": 31.3,
+      "nhc_peak_vmax_kt": 115.0,
+      "observed_padd3_curtailment_fractions": [
+        0.367708,
+        0.384375
+      ],
+      "prcp_5day_mm": 940.0,
+      "rain_idx": 0.94,
+      "storm_surge_advisory_active": true,
+      "surge_exposure_idx": 0.565525,
+      "vintage_id": "PPC-HARVEY-2017-OBSERVED-VINTAGE-20261129",
+      "vintage_manifest_sha256": "8f62d03b44e89014f45f6ed4f00ee18fb17d135d08e27870f4d9a24742c6eab3",
+      "within_250km_pearland_hours": 114.0
+    },
+    "mcmc_config": {
+      "chains": 2,
+      "draws": 200,
+      "sampler": "NUTS",
+      "tune": 200
+    },
+    "model_digest_sha256": "bc1ccbff00c5b4f77a9fb1eb28d5a2f9ac9ff718dec1cc3185cb0c3aa59533dc",
+    "model_version": "wp7b-harvey-pymc-1.0.0",
+    "posterior_summary": {
+      "curtailment_mean": 0.373058,
+      "curtailment_p05": 0.336089,
+      "curtailment_p50": 0.374391,
+      "curtailment_p95": 0.407848,
+      "curtailment_std": 0.02243,
+      "local_wind_contribution_mean": 0.008765,
+      "prob_exceeds_continuous_turndown_floor": 0.02,
+      "provenance_class": "ESTIMATED",
+      "rainfall_dominates_local_wind": true,
+      "rainfall_flood_contribution_mean": 0.287928,
+      "sample_count": 400,
+      "surge_contribution_mean": 0.016365
+    },
+    "provenance_class": "ESTIMATED",
+    "pymc_version": "6.4.0",
+    "random_seed": 20170825,
+    "refinery_a_mapping": {
+      "effective_crude_charge_p50_enveloped_bbl_per_day": 112609.55,
+      "effective_crude_charge_p50_uncapped_bbl_per_day": 112609.55,
+      "max_continuous_curtailment_fraction": 0.416667,
+      "min_continuous_crude_charge_bbl_per_day": 105000.0,
+      "nominal_crude_charge_bbl_per_day": 180000.0,
+      "provenance_class": "ESTIMATED"
+    },
+    "schema_version": "1.0.0"
+  },
+  "pymc_oracle_bounds_passed": true,
+  "schema_version": "1.0.0",
+  "uc4_mode_swing": {
+    "effective_crude_cap_bpd": 113400.0,
+    "max_distillate_margin_uplift_vs_balanced_usd_per_day": 18079.38,
+    "max_distillate_ulsd_uplift_vs_balanced_bpd": 1623.67,
+    "modes": {
+      "balanced": {
+        "badge": "MODEL_QUANTIFIED",
+        "bob_production_bpd": 38683.2,
+        "branch_id": "scn-c-mode-balanced",
+        "case_id": "SCN-C-UC4-BALANCED",
+        "cdu_feed_bpd": 113400.0,
+        "fcc_feed_bpd": 789.0,
+        "feasibility_status": "FEASIBLE",
+        "hcu_feed_bpd": 32000.0,
+        "input_digest": "f35bfeda8fea8adb58cefd50efc95a0b117f4931dfc41137e92a2e52c7dcbd04",
+        "margin_usd_per_day": 2025424.53,
+        "mode": "balanced",
+        "provenance_class": "ESTIMATED",
+        "ulsd_production_bpd": 36376.08
+      },
+      "max_distillate": {
+        "badge": "MODEL_QUANTIFIED",
+        "bob_production_bpd": 36976.46,
+        "branch_id": "scn-c-mode-max_distillate",
+        "case_id": "SCN-C-UC4-MAX_DISTILLATE",
+        "cdu_feed_bpd": 113400.0,
+        "fcc_feed_bpd": 789.0,
+        "feasibility_status": "FEASIBLE",
+        "hcu_feed_bpd": 32000.0,
+        "input_digest": "e5a43a870cefa2df9132ccafcbbdcf4523cbaa05a23bf44ead0d42dc317bbfb1",
+        "margin_usd_per_day": 2043503.91,
+        "mode": "max_distillate",
+        "provenance_class": "ESTIMATED",
+        "ulsd_production_bpd": 37999.75
+      },
+      "max_gasoline": {
+        "badge": "MODEL_QUANTIFIED",
+        "bob_production_bpd": 40061.86,
+        "branch_id": "scn-c-mode-max_gasoline",
+        "case_id": "SCN-C-UC4-MAX_GASOLINE",
+        "cdu_feed_bpd": 113400.0,
+        "fcc_feed_bpd": 789.0,
+        "feasibility_status": "FEASIBLE",
+        "hcu_feed_bpd": 32000.0,
+        "input_digest": "542fbb1c5b30e0be649b6949bf8a290127600c7463f7a8f37119a0fe6d36b785",
+        "margin_usd_per_day": 2010820.46,
+        "mode": "max_gasoline",
+        "provenance_class": "ESTIMATED",
+        "ulsd_production_bpd": 35064.51
+      }
+    },
+    "price_basis": {
+      "price_bob_usd_per_bbl": 98.0,
+      "price_jet_usd_per_bbl": 96.0,
+      "price_ulsd_usd_per_bbl": 112.0,
+      "provenance_class": "SCENARIO_ASSUMPTION"
+    },
+    "provenance_class": "ESTIMATED",
+    "recommended_mode": "max_distillate"
+  },
+  "vintage_manifest_sha256": "8f62d03b44e89014f45f6ed4f00ee18fb17d135d08e27870f4d9a24742c6eab3"
+}
