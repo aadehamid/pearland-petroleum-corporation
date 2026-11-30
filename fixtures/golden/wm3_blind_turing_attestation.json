@@ -1,0 +1,64 @@
+{
+  "control_slice_sha256": "27547ad8b297f0e9db564d2927ea1fe4f4c0139531037ccdaf32e99d7023bffe",
+  "created_at_utc": "2026-11-30T04:15:02Z",
+  "episode_count": 10,
+  "episode_ids": [
+    "WM3-EP-01",
+    "WM3-EP-02",
+    "WM3-EP-03",
+    "WM3-EP-04",
+    "WM3-EP-05",
+    "WM3-EP-06",
+    "WM3-EP-07",
+    "WM3-EP-08",
+    "WM3-EP-09",
+    "WM3-EP-10"
+  ],
+  "evidence_digest_sha256": "6fa09eda20d014570cd04dab20735d89d06fec2db4acb424b6eff53e827e5bf8",
+  "formal_e7_protocol_qualified": false,
+  "governing_adrs": [
+    "ADR-0057",
+    "ADR-0070",
+    "ADR-0076",
+    "ADR-0077"
+  ],
+  "hidden_answer_key_r2_receipt": {
+    "bucket": "pearland-petroleum-hidden",
+    "bytes": 5787,
+    "credential_boundary_403_verified": true,
+    "etag": "dcf5538679d4f8e4cc7125c967c1d3db",
+    "object_key": "evaluation/hidden/wm3_turing_test/PPC-WM3-TURING-20261129/wm3_blind_turing_answer_key.json",
+    "probe_mode": "LIVE_R2_S3",
+    "round_trip_verified": true,
+    "sha256": "ec318560359c0c682010b251a15d3fc5c62bd6abd41863eb220d8c913d86ddb2",
+    "standard_credential_probe_error_code": "AccessDenied",
+    "standard_credential_probe_http_status": 403
+  },
+  "leak_scan_findings": 0,
+  "observable_pack_path": "fixtures/golden/wm3_blind_turing_observable_pack.json",
+  "observable_pack_sha256": "b25e35a8db3af89d218e262191366d39266b8bb086b09409074e659044b3a578",
+  "observable_tag_columns": [
+    "REFA.FCC.FI_4001.PV",
+    "REFA.FCC.FI_4005.PV",
+    "REFA.FCC.AI_4006.PV",
+    "REFA.FCC.AI_4008.PV",
+    "REFA.FCC.TI_4002.PV",
+    "REFA.FCC.TI_4001.PV",
+    "REFA.FCC.TI_4003.PV",
+    "REFA.FCC.CTO_4001.PV"
+  ],
+  "panel_id": "PPC-WM3-TURING-20261129",
+  "panel_stage": "STAGING_PUBLIC_BENCHMARK_OWNER_TURING_TEST",
+  "preregistered_seed_salt_sha256": [
+    "c6f7ccdd69d1343d4f5e4c16536fa441af966ad0d1bb437483e4afd0d115bd51",
+    "d6da3baa02afd5bc9d71a5e1e6a9df399dcae349810393caddb337d9112ac608",
+    "7a7db0cd3613a33aa871bb89a473da7a65dde7fadea47c630a851996e1dcc374",
+    "dc6b863468ba003f55d46d02bdc71b15925224296111f73b6ac9ce42b7631f07",
+    "23ebbcf31554983dbf1e9f98a202e0ba176daa07c1b8d737f7b55ab3e1af201d"
+  ],
+  "provenance_class": "DERIVED",
+  "salted_context_commitment_sha256": "ccd9518cbdc4ea745643813297e14030f5d6d38ddc670235ea33b1d707449bb2",
+  "schema_version": "1.0.0",
+  "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
+  "wm3_promoted": false
+}

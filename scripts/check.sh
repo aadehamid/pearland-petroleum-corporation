@@ -205,6 +205,11 @@ uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --wi
   python3 -m unittest tests/test_wp7c_compose_profiles.py
 
 echo
+echo "== PR-7.5 Fail-Closed R6 Qualification Harness, PO-01..PO-12b Audit, and WM-3 Blind Turing Pack =="
+uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --with jsonschema --with pyomo --with highspy --with deltalake --with casadi --with scipy --with scikit-learn --with thermo --with chemicals --with openpyxl \
+  python3 -m unittest tests/test_pr75_hardening_r6_po_wm3_turing.py
+
+echo
 echo "== shell syntax =="
 while IFS= read -r script; do
   bash -n "$script"

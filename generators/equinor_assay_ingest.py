@@ -32,6 +32,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Mapping, Sequence
 import urllib.request
+import warnings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crude_assays_vintage.json"
@@ -212,7 +213,8 @@ def parse_equinor_assay_xlsx(
     pour_point_c = _as_optional_float(wc_rows.get("pour point (°c)"))
     visc_20c = _as_optional_float(wc_rows.get("viscosity @ 20°c (cst)"))
     visc_40c = _as_optional_float(wc_rows.get("viscosity @ 40°c (cst)"))
-    tan_mg_koh_g = _as_optional_float(wc_rows.get("total acid number (mgkoh/g)"))
+    raw_tan_val = wc_rows.get("total acid number (mgkoh/g)")
+    tan_mg_koh_g = _as_optional_float(raw_tan_val)
     mercaptan_s_ppm = _as_optional_float(wc_rows.get("mercaptan sulphur (ppm)"))
     h2s_ppm = _as_optional_float(wc_rows.get("hydrogen sulphide (ppm)"))
     rvp_psi = _as_optional_float(wc_rows.get("reid vapour pressure (psi)"))
@@ -282,7 +284,7 @@ def parse_equinor_assay_xlsx(
     cdu_7_cuts = {name: val for (name, _), val in zip(CDU_CUT_MAP, raw_7_rounded)}
 
     # 6. Derive whole-crude hydrogen from observed cut H% (11 cuts), observed C1-C4 molecules (IBP-C4),
-    #    and density-estimated 550-FBP vacuum residue H%
+    #    and VGO H-vs-density linear extrapolation for 550-FBP vacuum residue H%
     lpg_mol_sum = c1_c2_wt_pct + c3_wt_pct + ic4_wt_pct + nc4_wt_pct
     if lpg_mol_sum <= 0.0:
         raise ValueError("Sum of C1-C4 light molecules must be positive")
@@ -308,7 +310,15 @@ def parse_equinor_assay_xlsx(
     if denom_rho <= 1e-12:
         raise ValueError("Degenerate observed VGO cut densities; cannot extrapolate 550-FBP hydrogen")
     vgo_h_slope = sum((r - mean_rho) * (h - mean_h) for r, h in vgo_pts) / denom_rho
-    h_vr_est_wt_pct = max(8.0, min(12.5, mean_h + vgo_h_slope * (vr_rho - mean_rho)))
+    h_vr_unclamped_wt_pct = mean_h + vgo_h_slope * (vr_rho - mean_rho)
+    vr_h_clamped = not (8.0 <= h_vr_unclamped_wt_pct <= 12.5)
+    h_vr_est_wt_pct = max(8.0, min(12.5, h_vr_unclamped_wt_pct))
+    if vr_h_clamped:
+        warnings.warn(
+            f"Equinor {assay_id}: extrapolated 550-FBP VR H={h_vr_unclamped_wt_pct:.4f} wt% clamped to {h_vr_est_wt_pct:.4f} wt%",
+            RuntimeWarning,
+            stacklevel=2,
+        )
 
     h_mass_weighted = 0.0
     for rec in observed_cuts:
@@ -328,9 +338,14 @@ def parse_equinor_assay_xlsx(
     # stoichiometric carboxylic-acid O from observed TAN when present (ESTIMATED)
     if tan_mg_koh_g is None:
         o_wt_frac = _O_NON_ACIDIC_BASELINE_WT_FRAC
-        o_provenance = (
-            "ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline; whole-crude TAN reported as '-' in Equinor Summary)"
-        )
+        raw_tan_str = "" if raw_tan_val is None else str(raw_tan_val).strip()
+        if raw_tan_str == "-":
+            tan_reason = "whole-crude TAN reported as '-' in Equinor Summary"
+        elif not raw_tan_str:
+            tan_reason = "whole-crude TAN missing/empty in Equinor Summary"
+        else:
+            tan_reason = f"whole-crude TAN unreported ({raw_tan_str!r}) in Equinor Summary"
+        o_provenance = f"ESTIMATED (0.0015 wt-frac non-acidic petroleum O baseline; {tan_reason})"
     else:
         o_wt_frac = round(
             min(0.0050, max(_O_NON_ACIDIC_BASELINE_WT_FRAC, _O_NON_ACIDIC_BASELINE_WT_FRAC + _O_WT_FRAC_PER_TAN_MG_KOH_G * max(0.0, tan_mg_koh_g))),
@@ -402,6 +417,7 @@ def parse_equinor_assay_xlsx(
             "ibp_c4_derived_h_wt_pct": round(h_ibp_c4_wt_pct, 6),
             "vgo_observed_h_vs_density_slope": round(vgo_h_slope, 4),
             "vr_550_fbp_estimated_h_wt_pct": round(h_vr_est_wt_pct, 6),
+            "vr_550_fbp_h_clamped": vr_h_clamped,
         },
         "field_provenance": {
             "api_gravity": "OBSERVED",
@@ -475,7 +491,7 @@ def ingest_equinor_assays(
     http_get: Callable[[str], bytes] = default_http_get,
     upload_fn: Callable[[str, str, bytes, str], tuple[str | None, bool]] | None = None,
     target_bucket: str = DEFAULT_OPERATIONAL_BUCKET,
-    output_path: Path | None = DEFAULT_VINTAGE_PATH,
+    output_path: Path | None = None,
     captured_at_utc: str | None = None,
 ) -> dict[str, Any]:
     """Fetch, parse, verify, optionally upload to R2, and write pinned OBSERVED vintage metadata."""
@@ -484,14 +500,22 @@ def ingest_equinor_assays(
             f"Refusing to upload public OBSERVED Equinor assays to non-allowlisted bucket {target_bucket!r}; "
             f"allowed={sorted(ALLOWED_OPERATIONAL_BUCKETS)} (ADR-0057)"
         )
+    if upload_fn is None and output_path is not None and output_path.resolve() == DEFAULT_VINTAGE_PATH.resolve():
+        raise ValueError(
+            f"Refusing to overwrite committed golden fixture {DEFAULT_VINTAGE_PATH} on dry run (upload_fn=None)"
+        )
 
-    # Phase 1: Fetch, verify expected SHA-256 (when pinned), and parse ALL workbooks before any R2 upload
+    # Phase 1: Fetch, verify pinned SHA-256 fail-closed, and parse ALL workbooks before any R2 upload
     staged: list[tuple[Mapping[str, str], bytes, str, dict[str, Any]]] = []
     for item in catalog:
+        expected_sha = str(item.get("expected_sha256") or "").strip().lower()
+        if len(expected_sha) != 64 or any(c not in "0123456789abcdef" for c in expected_sha):
+            raise ValueError(
+                f"Equinor catalog entry {item.get('original_filename')!r} missing valid 64-hex expected_sha256 pin"
+            )
         raw_bytes = http_get(item["source_url"])
         raw_sha256 = hashlib.sha256(raw_bytes).hexdigest()
-        expected_sha = item.get("expected_sha256")
-        if expected_sha and raw_sha256 != expected_sha:
+        if raw_sha256 != expected_sha:
             raise ValueError(
                 f"Equinor file {item['original_filename']!r} SHA-256 mismatch: "
                 f"expected {expected_sha}, got {raw_sha256}"

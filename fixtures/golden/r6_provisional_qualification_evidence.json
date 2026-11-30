@@ -1,0 +1,372 @@
+{
+  "adr_0068_condition_11_status": "CLOSED",
+  "adr_0068_condition_12_status": "CLOSED",
+  "all_six_verify_families_passed": true,
+  "case_id": "R6-FULL-SCOPE-UC1-UC6-QUALIFICATION",
+  "evidence_digest_sha256": "42edce961e7cbc083b31dff94afe8bea2d1586ce4c71af9073f92256616616cb",
+  "failing_families": [],
+  "governing_adrs": [
+    "ADR-0042",
+    "ADR-0068",
+    "ADR-0069",
+    "ADR-0076",
+    "ADR-0077"
+  ],
+  "provenance_class": "DERIVED",
+  "qualification_verdict": "QUALIFIED_PROVISIONAL",
+  "qualification_verdict_reason": "All 6 PPC-VERIFY-001 families passed across UC-1..UC-6, but full QUALIFIED is mechanically capped at QUALIFIED_PROVISIONAL until WP-7A publishes approved upstream releases for: epm, ice, edi, ece.",
+  "schema_version": "1.0.0",
+  "upstream_release_gate": {
+    "adapters": {
+      "ece": {
+        "approved_for_full_qualified": false,
+        "approved_upstream_release": null,
+        "blocking_reasons": [
+          "maturity_status=PROVISIONAL_COMMIT_PIN",
+          "qualification_cap=QUALIFIED_PROVISIONAL",
+          "approved_upstream_release=null",
+          "pending_upstream_dependencies=1"
+        ],
+        "maturity_status": "PROVISIONAL_COMMIT_PIN",
+        "pending_upstream_dependencies": [
+          "ECE published reusable JSON Schema package for evidence, claims, and decision dossiers"
+        ],
+        "pinned_commit": "750b398b6a50aedd552a72056d09cf1ccf6a296a",
+        "pinned_commit_valid": true,
+        "present": true,
+        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "upstream_repo_slug": "aadehamid/enterprise-context-engineering",
+        "upstream_short_name": "ECE"
+      },
+      "edi": {
+        "approved_for_full_qualified": false,
+        "approved_upstream_release": null,
+        "blocking_reasons": [
+          "maturity_status=PROVISIONAL_COMMIT_PIN",
+          "qualification_cap=QUALIFIED_PROVISIONAL",
+          "approved_upstream_release=null",
+          "pending_upstream_dependencies=1"
+        ],
+        "maturity_status": "PROVISIONAL_COMMIT_PIN",
+        "pending_upstream_dependencies": [
+          "EDI flat-drawing PDF/CAD extraction pipeline release (GAP-005)"
+        ],
+        "pinned_commit": "12a4a6a6f715c7db76a26d763cb1938d6cf0cc05",
+        "pinned_commit_valid": true,
+        "present": true,
+        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "upstream_repo_slug": "aadehamid/engineering-drawing-intelligence",
+        "upstream_short_name": "EDI"
+      },
+      "epm": {
+        "approved_for_full_qualified": false,
+        "approved_upstream_release": null,
+        "blocking_reasons": [
+          "maturity_status=PROVISIONAL_COMMIT_PIN",
+          "qualification_cap=QUALIFIED_PROVISIONAL",
+          "approved_upstream_release=null",
+          "pending_upstream_dependencies=1"
+        ],
+        "maturity_status": "PROVISIONAL_COMMIT_PIN",
+        "pending_upstream_dependencies": [
+          "ds-business-process/1.0 generalized downstream process ontology release (separate upstream track from kpi-store/1.2)"
+        ],
+        "pinned_commit": "511a9e8db4008ef43a0dda0f92cef17664e4c995",
+        "pinned_commit_valid": true,
+        "present": true,
+        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "upstream_repo_slug": "aadehamid/enterprise-performance-model",
+        "upstream_short_name": "EPM"
+      },
+      "ice": {
+        "approved_for_full_qualified": false,
+        "approved_upstream_release": null,
+        "blocking_reasons": [
+          "maturity_status=PROVISIONAL_COMMIT_PIN",
+          "qualification_cap=QUALIFIED_PROVISIONAL",
+          "approved_upstream_release=null",
+          "pending_upstream_dependencies=2"
+        ],
+        "maturity_status": "PROVISIONAL_COMMIT_PIN",
+        "pending_upstream_dependencies": [
+          "ICE declarative tag-to-ISA-95 mapping YAML contract release",
+          "ICE Sparkplug B UNS publication contract release"
+        ],
+        "pinned_commit": "1467e9278a9fa50d80618a296297eb40cd4416c2",
+        "pinned_commit_valid": true,
+        "present": true,
+        "qualification_cap": "QUALIFIED_PROVISIONAL",
+        "upstream_repo_slug": "aadehamid/industrial-context-engineering",
+        "upstream_short_name": "ICE"
+      }
+    },
+    "all_provisional_pins_valid": true,
+    "blocking_adapters": [
+      "epm",
+      "ice",
+      "edi",
+      "ece"
+    ],
+    "full_qualified_allowed": false,
+    "mechanical_verdict_cap": "QUALIFIED_PROVISIONAL",
+    "missing_adapters": [],
+    "required_adapters": [
+      "epm",
+      "ice",
+      "edi",
+      "ece"
+    ]
+  },
+  "use_case_coverage": [
+    "UC-1",
+    "UC-2",
+    "UC-3",
+    "UC-4",
+    "UC-5",
+    "UC-6"
+  ],
+  "verify_001_families": {
+    "data_and_analytics": {
+      "checks": {
+        "adr_0068_condition_12_delta_cutoffs_closed": true,
+        "uc4_mode_swing_max_distillate_winner": true,
+        "wp7c_superset_governed_duckdb_views_passed": true,
+        "wp8a_databricks_duckdb_zero_drift": true
+      },
+      "evidence_refs": [
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "b6aa937c4aff22b8dc687dd9ec93a3c45a953c82f0f97194ac18d4c96299dc41",
+          "path": "fixtures/golden/wp8a_persistent_wp5_dagster_parity_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "85c66d212e6971d39e1b5696f155ecd2624d2fc217746b84920d922821af15c9",
+          "path": "fixtures/golden/wp7b_scenario_c_evidence.json"
+        }
+      ],
+      "family": "data_and_analytics",
+      "passed": true,
+      "use_cases": [
+        "UC-3",
+        "UC-4",
+        "UC-5",
+        "UC-6"
+      ]
+    },
+    "evidence_and_action": {
+      "checks": {
+        "adr_0068_condition_11_closed_live": true,
+        "v2_r2_43k_value_leak_certification_passed": true,
+        "wp7c_otel_collector_redaction_zero_leaks": true
+      },
+      "evidence_refs": [
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "11bcaa0c33251ade7887bc82d3bbe8ffeaeaa61c9cad995c871a23e52e51f397",
+          "path": "fixtures/golden/wp7b_blind_ece_eval_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "7bea13c224ca3c1dff8afc6bf5fac1581b1d466f192b033d6dbb2f5dd0e7cdc7",
+          "path": "fixtures/golden/wp8b_phase2_v2_r2_certification_evidence.json"
+        }
+      ],
+      "family": "evidence_and_action",
+      "passed": true,
+      "use_cases": [
+        "UC-1",
+        "UC-2",
+        "UC-4",
+        "UC-5",
+        "UC-6"
+      ]
+    },
+    "platform": {
+      "checks": {
+        "adr_0069_owner_r4_r5_closure_present": true,
+        "wp4b_backup_wal_binlog_litestream_drill_passed": true,
+        "wp7c_default_slice1_compose_budget_le_8192_mib": true
+      },
+      "evidence_refs": [
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "5a83d6dad6984fa4fab03c34f43011fd872b518c57f751579dc741da5cf35c07",
+          "path": "fixtures/golden/wp4b_local_compose_qualification_evidence.json"
+        },
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "2a6282c2f596254025d027443df6f26befb4a2fc082a2e15ec8ed3ca37b1603b",
+          "path": "fixtures/golden/r4_r5_owner_closure_record.json"
+        }
+      ],
+      "family": "platform",
+      "passed": true,
+      "use_cases": [
+        "UC-1",
+        "UC-2",
+        "UC-3",
+        "UC-4",
+        "UC-5",
+        "UC-6"
+      ]
+    },
+    "semantic_and_graph": {
+      "checks": {
+        "all_four_upstream_adapter_pins_valid": true,
+        "live_neo4j_vs_relate_wasm_match": true,
+        "sister_repo_pinned_commit_smoke_passed": true
+      },
+      "evidence_refs": [
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "120761b3fa841228ee4cde5ff4f7764a23ebe0d210d64a3123642e1ce2e469bd",
+          "path": "fixtures/golden/r5_phase2_live_stack_run_evidence.json"
+        },
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "e50e10393f8cfbb6460f092b183ab5174237f7d8790eabb760bdb321108e2a12",
+          "path": "fixtures/golden/wp8b_phase2_sister_repo_smoke_evidence.json"
+        }
+      ],
+      "family": "semantic_and_graph",
+      "passed": true,
+      "use_cases": [
+        "UC-1",
+        "UC-2",
+        "UC-3",
+        "UC-4",
+        "UC-5",
+        "UC-6"
+      ]
+    },
+    "source_integration": {
+      "checks": {
+        "dev_r5_06_all_5_live_compose_cases": true,
+        "equinor_observed_vintage_r2_verified": true,
+        "harvey_observed_vintage_r2_verified": true,
+        "r5_live_stack_scenarios_passed": true
+      },
+      "evidence_refs": [
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "120761b3fa841228ee4cde5ff4f7764a23ebe0d210d64a3123642e1ce2e469bd",
+          "path": "fixtures/golden/r5_phase2_live_stack_run_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "0421ea51c8e9e0f355ac4df1c11b10b6e894b6852579ac7fca4b2c1e625c3653",
+          "path": "fixtures/golden/dev_r5_06_live_compose_evidence.json"
+        },
+        {
+          "digest_key": "manifest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "a85b6cdb23a3f560a4c56ddb94584b372e6265631e514f5eb96d9ec90314f0a7",
+          "path": "fixtures/golden/harvey_2017_noaa_eia_vintage.json"
+        },
+        {
+          "digest_key": "manifest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "f98349d46194dda23e14d0a4b76f0f025efb38f2698df1fa89cb2aff78b47a78",
+          "path": "fixtures/golden/equinor_crude_assays_vintage.json"
+        }
+      ],
+      "family": "source_integration",
+      "passed": true,
+      "use_cases": [
+        "UC-1",
+        "UC-2",
+        "UC-5"
+      ]
+    },
+    "world_and_engineering": {
+      "checks": {
+        "po18_dreal4_verified": true,
+        "r5_po12a_holdout_gates": true,
+        "r5_scenario_a_gate": true,
+        "r5_scenario_b_gate": true,
+        "scenario_c_oracle_pymc_po09": true,
+        "wm1_level_e_gates": true,
+        "wm2_promoted_strict": true,
+        "wm3_mechanistic_verified": true
+      },
+      "evidence_refs": [
+        {
+          "digest_key": "evidence_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "120761b3fa841228ee4cde5ff4f7764a23ebe0d210d64a3123642e1ce2e469bd",
+          "path": "fixtures/golden/r5_phase2_live_stack_run_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "a80edbfb490cc4226fdacf344fb7557511a5fa00f4d9b5338bfefeff9be11d32",
+          "path": "fixtures/golden/wm1_level_e_validation_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "10d1fb8afa70a783d5a3bdede3f902e89dd0c2149c215e963c48ef846883d170",
+          "path": "fixtures/golden/wm2_fcc_validation_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "923ed595c34b3fd5e009dd95c43d3eb216f7bbd06ad3500d4f8face52f548e63",
+          "path": "fixtures/golden/po18_dreal4_verification_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "a0ff6f817bc84cfff96f2e1389e114963a853e48b1ccf45043309d9aa5d22025",
+          "path": "fixtures/golden/wm3_plantwide_validation_evidence.json"
+        },
+        {
+          "digest_key": "evidence_digest_sha256",
+          "digest_verified": true,
+          "exists": true,
+          "file_sha256": "85c66d212e6971d39e1b5696f155ecd2624d2fc217746b84920d922821af15c9",
+          "path": "fixtures/golden/wp7b_scenario_c_evidence.json"
+        }
+      ],
+      "family": "world_and_engineering",
+      "passed": true,
+      "use_cases": [
+        "UC-1",
+        "UC-2",
+        "UC-4",
+        "UC-5"
+      ]
+    }
+  },
+  "verify_authority": "PPC-VERIFY-001",
+  "wm3_gate_status": "MODEL_VERIFIED_AWAITING_FORMAL_E7_PANEL",
+  "wm3_promoted": false
+}
