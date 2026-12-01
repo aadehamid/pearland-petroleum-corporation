@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (a1638452d859)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7d0e833c0fc5)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -457,8 +457,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">Governance / Turnaround Twin</span></td>
           <td class="mono"><code>ADR-0079</code>; Public Demo PR <code>#40</code> (<code>1c3a497</code>)</td>
-          <td>Recorded <code>ADR-0079</code> (with verbatim owner ruling in <code>docs/adr/answers/2026-12-01-owner-unit-5a-turnaround-twin-alignment.md</code>) aligning the public <code>tar-twin-frozen-worklist-demo</code> (<code>TAR-5A-2028</code>, <code>510</code>-series contract tags, <code>REFA-U5A-*</code>) to PPC Refinery A Unit <code>5A</code> (<code>60,000 BPSD</code>, <code>EQ-07</code>, <code>REFA.DHT.FI_5101.PV</code>, SHA-pinned <code>WM-3</code> DHT config <code>335 C</code> to <code>385 C</code> at <code>1.80 C/1000 h</code>, read-only Pyomo LP daily LPO <code>$1,979,059/day</code>) with contract tag disjointness from Unit <code>4B</code> (<code>K-201</code>) and <code>LINE-VGO-HCU</code> (<code>P-201A</code>/<code>P-201B</code>) and public-private separation. Wired <code>tests/test_unit5a_turnaround_twin_interface.py</code> into <code>scripts/check.sh</code>.</td>
-          <td><code>tests/test_unit5a_turnaround_twin_interface.py</code> passes inside <code>scripts/check.sh</code> (design basis, <code>REFA.DHT.FI_5101.PV</code> range vs <code>EQ-07</code> H2 draw, live AST-verified <code>WM-3</code> Unit <code>5A</code> config with generator SHA preserved, contract tag disjointness, live HiGHS LP baseline <code>$2,386,300/day</code>, outage <code>$407,240/day</code>, and LPO <code>$1,979,059/day</code>); <code>adr_graph.py check</code>, <code>physical_graph.py check</code>, and <code>scripts/check.sh</code> green; frozen <code>ADR-0069</code> files untouched.</td>
+          <td>Recorded <code>ADR-0079</code> (with verbatim owner ruling in <code>docs/adr/answers/2026-12-01-owner-unit-5a-turnaround-twin-alignment.md</code>) aligning the public <code>tar-twin-frozen-worklist-demo</code> (<code>TAR-5A-2028</code>, <code>510</code>-series contract tags, <code>REFA-U5A-*</code>) to PPC Refinery A Unit <code>5A</code> (<code>60,000 BPSD</code>, <code>EQ-07</code>, <code>REFA.DHT.FI_5101.PV</code>, SHA-pinned <code>WM-3</code> DHT config <code>335 C</code> to <code>385 C</code> at <code>1.80 C/1000 h</code>, read-only Pyomo LP ULSD-cap outage proxy <code>$1,979,059/day</code> at <code>demand_ulsd_max_bpd = 17,200</code>) with contract tag disjointness from Unit <code>4B</code> (<code>K-201</code>) and <code>LINE-VGO-HCU</code> (<code>P-201A</code>/<code>P-201B</code>) and public-private separation. Wired <code>tests/test_unit5a_turnaround_twin_interface.py</code> into <code>scripts/check.sh</code>.</td>
+          <td><code>tests/test_unit5a_turnaround_twin_interface.py</code> passes inside <code>scripts/check.sh</code> (design basis, <code>REFA.DHT.FI_5101.PV</code> range vs design-basis AGO <code>EQ-07</code> H2 draw, live AST-verified <code>WM-3</code> Unit <code>5A</code> config with generator SHA preserved, contract tag disjointness, live HiGHS LP baseline <code>$2,386,300/day</code>, ULSD-cap proxy <code>$407,240/day</code>, and delta <code>$1,979,059/day</code>); <code>adr_graph.py check</code>, <code>physical_graph.py check</code>, and <code>scripts/check.sh</code> green; frozen <code>ADR-0069</code> files untouched.</td>
         </tr></tbody>
       </table>
     </div>
@@ -470,7 +470,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">a1638452d859</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7d0e833c0fc5</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d9863ecbebfb</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
