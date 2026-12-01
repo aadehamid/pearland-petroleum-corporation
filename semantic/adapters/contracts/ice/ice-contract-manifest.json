@@ -1,24 +1,24 @@
 {
   "schema_version": "1.0.0",
-  "contract_release": "ice-contracts-v1.0.0",
+  "contract_release": "ice-contracts-v1.1.0",
   "artifacts": [
     {
       "name": "Declarative Tag-to-ISA-95 Mapping Schema",
       "path": "config/mappings/mapping-table.schema.json",
       "role": "Draft 2020-12 JSON Schema for three-stage declarative tag-to-ISA-95 YAML mappings",
-      "sha256": "180107b500332bd568ba8dcc5b7e2f2c7f46f8fe4e9dd3e1378313fdf62521f8"
+      "sha256": "f9bc80a81e78d025ac232cc6838495d075cd0726cc38b100f13d3a58aa21e516"
     },
     {
       "name": "Sparkplug B and Retained ISA-95 UNS Publication Schema",
       "path": "config/mappings/sparkplug-uns-contract.schema.json",
       "role": "Draft 2020-12 JSON Schema for Sparkplug B 3.0 edge sessions, host STATE, and retained UNS",
-      "sha256": "cb09c4d6c14ef9aa6328bf9cb9933e82880abe1bed82a576a73c714de39d6052"
+      "sha256": "3813c4a31590fe6b6fed9e1590a4c21ce87655f4ccf89a630c9f9533100e61b9"
     },
     {
       "name": "UNECE Rec 20 Units Dimension Table",
       "path": "config/mappings/units.yaml",
       "role": "Canonical UNECE Rec 20 engineering-unit codes and conversion factors (charter \u00a714 N18)",
-      "sha256": "344e71ddcc6cc2e6fb92ffb75869ef441a5e5d90feac3dbb589360826bf32922"
+      "sha256": "f1e34cd5968f3b13446e24f44c536e556faa7214d93b18a875628c09e9f208a1"
     }
   ]
 }

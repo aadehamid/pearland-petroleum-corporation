@@ -572,9 +572,9 @@ class TestWP0PolicyAndPins(unittest.TestCase):
             ),
             "ice.adapter.json": (
                 "ICE",
-                "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
+                "9314bab4da5b0e2cb4c81316b7e172dd9dde284e",
                 "APPROVED_UPSTREAM_RELEASE",
-                "ice-contracts-v1.0.0",
+                "ice-contracts-v1.1.0",
                 "QUALIFIED",
             ),
             "edi.adapter.json": (

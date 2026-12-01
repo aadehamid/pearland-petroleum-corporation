@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (e0ccf1701816)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (a05e5e312c5e)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -239,8 +239,8 @@ a:hover { text-decoration: underline; }
             <span class="po-id">ICE</span>
             <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
           </div>
-          <div class="mono sub">aadehamid/industrial-context-engineering &middot; pin 9cedbfc617</div>
-          <div class="sub"><strong>Release:</strong> <code>ice-contracts-v1.0.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
+          <div class="mono sub">aadehamid/industrial-context-engineering &middot; pin 9314bab4da</div>
+          <div class="sub"><strong>Release:</strong> <code>ice-contracts-v1.1.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
           <div class="sub"><strong>Pending:</strong> None</div>
         </div>
 <div class="adapter-card">
@@ -308,7 +308,7 @@ a:hover { text-decoration: underline; }
           <td>Tagged contract releases for <code>ICE</code>, <code>EDI</code> (structured DEXPI per <code>D-17</code>), <code>ECE</code>, and <code>EPM</code> (<code>ds-business-process/1.0</code>), replacing <code>PROVISIONAL_COMMIT_PIN</code> adapters and closing <code>ADR-0068</code> Condition 10</td>
           <td><span class="badge warn"><code>IN PROGRESS (3 / 4 APPROVED)</code></span></td>
           <td class="mono"><code>ADR-0042</code>, <code>ADR-0077</code> (<code>D-17</code>)</td>
-          <td><code>EDI</code> (<code>structured-dexpi-v1.0.0</code>), <code>ECE</code> (<code>ece-contracts-v1.0.0</code>), and <code>ICE</code> (<code>ice-contracts-v1.0.0</code>) adopted; only owner-built <code>EPM</code> <code>ds-business-process/1.0</code> remains</td>
+          <td><code>EDI</code> (<code>structured-dexpi-v1.0.0</code>), <code>ECE</code> (<code>ece-contracts-v1.0.0</code>), and <code>ICE</code> (<code>ice-contracts-v1.1.0</code>) adopted with zero remaining contract enum gaps; only owner-built <code>EPM</code> <code>ds-business-process/1.0</code> remains</td>
         </tr>
 <tr>
           <td><strong><code>WP-7D</code> (<code>R6</code> full qualification)</strong></td>
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (15 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (16 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (15)</button>
+      <button class="filter-btn active" data-filter="all">All (16)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -438,6 +438,13 @@ a:hover { text-decoration: underline; }
           <td class="mono">PR <code>#92</code></td>
           <td>Upgraded <code>evaluations/world_export_bundle_v2.py</code> (via <code>evaluations/wp7a_upstream_v1_contracts.py</code>) from smoke level to live Draft 2020-12 JSON Schema and SHA-256 manifest validation against immutable mirrored <code>v1.0.0</code> contract bundles under <code>semantic/adapters/contracts/{edi,ece,ice}/</code>, validating 7 real PPC Refinery A projections (<code>EDI</code> <code>CFG-0</code> canonical world, <code>ECE</code> Scenario C <code>EvidenceItem</code>/<code>DecisionDossier</code>/<code>ArtifactManifest</code>/<code>DatasetManifest</code> with RFC3339 format checking, and <code>ICE</code> <code>REFA.HCU.PI_4103.PV</code> Sparkplug 3.0.0 <code>NBIRTH</code>/<code>DDATA</code>), recording the <code>ice-contracts-v1.0.0</code> <code>mapping-table.schema.json</code> enum gap honestly without fabricating a stand-in Refinery A mapping payload, rejecting 8 fail-closed negative mutations, and confirming zero leaks (<code>leaks: 0</code>) while keeping <code>EPM</code> at <code>PROVISIONAL_COMMIT_PIN</code>.</td>
           <td><code>wp7a_upstream_v1_contract_validation_evidence.json</code> (<code>ccdf3a53...</code>, <code>PARTIAL_3_OF_4_APPROVED_EPM_PENDING</code>) wired into <code>r6_qualification.py</code> (<code>semantic_and_graph</code>) and <code>scripts/check.sh</code> (<code>tests/test_wp7a_v1_contract_validation.py</code>).</td>
+        </tr>
+<tr data-track="wp7ar6">
+          <td class="mono">2026-11-30</td>
+          <td><span class="badge muted-badge">WP-7A / R6</span></td>
+          <td class="mono">PR <code>#93</code>; Sibling releases <code>ECE #15</code>, <code>ICE #75</code> (<code>ice-contracts-v1.1.0</code>)</td>
+          <td>Shipped sibling runtime PRs (<code>ECE</code> PR <code>#15</code> at <code>e5cd206</code> context-engineering pipeline and blind provenance rubric; <code>ICE</code> PR <code>#75</code> at <code>9314bab</code>, tagged <code>ice-contracts-v1.1.0</code>, generalizing <code>SiteBinding.site_id</code> and <code>MetricMapping.source_dataset</code>, expanding <code>units.yaml</code> to 11 UNECE Rec 20 units, and shipping the Phase 2 harmonization mapper and Sparkplug B 3.0 / retained ISA-95 UNS publisher with 191 passing tests). Adopted <code>ice-contracts-v1.1.0</code> in <code>semantic/adapters/ice.adapter.json</code> and <code>semantic/adapters/contracts/ice/</code>, projecting 13 directly representable Refinery A OT tags (<code>BAR-&gt;KPA</code>, <code>CEL</code>, <code>P1</code>, <code>C16</code>, <code>BLL-&gt;MTQ</code>) from frozen <code>fixtures/golden/refinery_a_ot_tags.yaml</code> into a live Draft 2020-12 <code>MappingTable</code> while transparently recording the remaining 9 <code>bbl/h</code> and <code>t/day</code> flow-rate tags.</td>
+          <td>Closed the <code>v1.0.0</code> <code>mapping-table.schema.json</code> enum gap (<code>wp7a_upstream_v1_contract_validation_evidence.json</code> digest <code>8c79c398...</code>, 8 real PPC projections, 10 negative mutations rejected, <code>0</code> leaks); <code>r6_provisional_qualification_evidence.json</code> (<code>5e5611e1...</code>) passes 6/6 families with only <code>EPM</code> <code>ds-business-process/1.0</code> remaining.</td>
         </tr></tbody>
       </table>
     </div>
@@ -449,9 +456,9 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">e0ccf1701816</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">05eab573e6bc</td></tr>
-          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">24e25cef4a8a873bbbaa6d1178b75b39b0197cc6190664276819c48148aaa3b9</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">a05e5e312c5e</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">dd0892c2cc98</td></tr>
+          <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">5e5611e16b2a413454d873e04151710071c4b05e3f4e5a1108c337a61e887d89</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_scenario_c_evidence.json</td><td class="mono">139b23282fcbe55b688ec492594e67ed3c653f10a0bdd5af1d1b8aec6901f934</td></tr>

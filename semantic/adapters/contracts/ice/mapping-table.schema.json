@@ -83,7 +83,9 @@
           "type": "string"
         },
         "source_dataset": {
-          "$ref": "#/$defs/SourceDataset"
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Source Dataset",
+          "type": "string"
         },
         "drawing_tag": {
           "minLength": 1,
@@ -104,27 +106,27 @@
           "type": "string"
         },
         "enterprise": {
-          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
           "title": "Enterprise",
           "type": "string"
         },
         "area": {
-          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "title": "Area",
           "type": "string"
         },
         "production_unit": {
-          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "title": "Production Unit",
           "type": "string"
         },
         "equipment_class": {
-          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "title": "Equipment Class",
           "type": "string"
         },
         "equipment_id": {
-          "minLength": 1,
+          "pattern": "^[^/+#\\s]+$",
           "title": "Equipment Id",
           "type": "string"
         },
@@ -222,12 +224,7 @@
       "description": "Stage 2 site-specific PLC tag representation and divergence metadata.",
       "properties": {
         "site_id": {
-          "enum": [
-            "beaumont",
-            "geismar",
-            "rotterdam",
-            "corpus_christi"
-          ],
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "title": "Site Id",
           "type": "string"
         },
@@ -248,6 +245,17 @@
           ],
           "title": "Raw Representation",
           "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UneceUnitCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "scale": {
           "anyOf": [
@@ -274,18 +282,20 @@
       "title": "SiteBinding",
       "type": "object"
     },
-    "SourceDataset": {
-      "enum": [
-        "tep",
-        "iiot"
-      ],
-      "title": "SourceDataset",
-      "type": "string"
-    },
     "UneceUnitCode": {
       "description": "Canonical UNECE Rec 20 unit codes (charter \u00a714 N18).",
       "enum": [
-        "KPA"
+        "KPA",
+        "BAR",
+        "CEL",
+        "P1",
+        "C16",
+        "KGS",
+        "MQH",
+        "BLL",
+        "MTQ",
+        "TNE",
+        "KGM"
       ],
       "title": "UneceUnitCode",
       "type": "string"
