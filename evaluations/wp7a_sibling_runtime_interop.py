@@ -272,12 +272,12 @@ def _iter_json_strings_and_keys(obj: Any) -> Iterator[str]:
             yield from _iter_json_strings_and_keys(item)
 
 
-def _scan_decoded_json_markers(raw: bytes, markers: Sequence[str]) -> list[str]:
-    """Decode JSON and scan all string values and keys case-insensitively so Unicode escapes cannot bypass."""
+def _scan_decoded_json_markers(raw: bytes, markers: Sequence[str], *, artifact_name: str = "<json>") -> list[str]:
+    """Decode JSON fail-closed and scan all string values and keys case-insensitively."""
     try:
         decoded = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return []
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Malformed JSON artifact {artifact_name!r} cannot pass leak scan: {exc}") from exc
     lowered_markers = [(m, m.lower()) for m in markers if isinstance(m, str) and m.strip()]
     hits: list[str] = []
     seen: set[str] = set()
@@ -301,7 +301,11 @@ def _assert_zero_observable_leaks(
     for name, raw in sorted(payloads.items()):
         hits = list(scan_observable_bytes_v2(raw, markers=markers))
         if Path(name).suffix.lower() == ".json":
-            for dec_hit in _scan_decoded_json_markers(raw, markers):
+            try:
+                decoded_hits = _scan_decoded_json_markers(raw, markers, artifact_name=name)
+            except ValueError as exc:
+                raise RuntimeError(f"Observable leak scan failed before {stage_label}: {exc}") from exc
+            for dec_hit in decoded_hits:
                 if dec_hit not in hits:
                     hits.append(dec_hit)
         if hits:
@@ -374,6 +378,8 @@ def run_ice_runtime_interop(
     runner_script = r'''
 import json
 import math
+import os
+import signal
 import socket
 import subprocess
 import sys
@@ -563,6 +569,7 @@ if mosquitto_bin:
         [mosquitto_bin, "-c", str(conf)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        start_new_session=True,
     )
     started_clients = []
     try:
@@ -758,11 +765,17 @@ if mosquitto_bin:
                 client.loop_stop()
             except Exception:
                 pass
-        proc.terminate()
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             proc.wait(timeout=5)
 
 result = {
@@ -870,6 +883,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
     scn_b_released_days = round(500.0 / 180000.0, 6)
     scn_b_movement = {
         "movement_id": "S2-M1",
+        "lot_id": "LOT-44",
         "tank_id": "TK-101H",
         "volume_bbl": 500.0,
         "provenance_class": "SYNTHETIC",
@@ -879,7 +893,9 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "delivered_at_utc": "2026-06-15T08:10:00Z",
     }
     scn_b_assay_p1 = {
+        "publication_id": "S2-P1",
         "assay_id": "S2-P1",
+        "lot_id": "LOT-44",
         "lot_status": "QUALITY_HOLD",
         "provenance_class": "SYNTHETIC",
         "effective_at_utc": "2026-06-15T08:00:00Z",
@@ -888,7 +904,9 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "delivered_at_utc": "2026-06-15T09:30:00Z",
     }
     scn_b_assay_p2 = {
+        "publication_id": "S2-P2",
         "assay_id": "S2-P2",
+        "lot_id": "LOT-44",
         "lot_status": "RELEASE",
         "provenance_class": "SYNTHETIC",
         "effective_at_utc": "2026-06-15T08:00:00Z",
@@ -1070,7 +1088,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
             "kpi_facts": [scn_b_kpi_l1, scn_b_kpi_l2],
             "extra_evidence_id": "EV-PPC-SCNB-1000-S2P1",
             "extra_claim_text": (
-                "As of 2026-06-15T10:00:00Z, TK-101H lot S2-M1 remains in QUALITY_HOLD under assay S2-P1 "
+                "As of 2026-06-15T10:00:00Z, TK-101H lot LOT-44 (movement S2-M1) remains in QUALITY_HOLD under assay S2-P1 "
                 "and Inventory Days of Cover equals 0.0 days in release S2-L1."
             ),
             "extra_ts": "2026-06-15T09:50:00Z",
@@ -1158,7 +1176,7 @@ def _write_manifest_pinned_json(bundle_dir: Path, filename: str, obj: Any) -> by
     manifest_path = bundle_dir / "cutoff_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["artifacts"][filename] = {
-        "relative_path": f"observable/{manifest['cutoff_slug']}/{filename}",
+        "relative_path": f"observable/cutoffs/{manifest['cutoff_slug']}/{filename}",
         "bytes": len(raw),
         "sha256": hashlib.sha256(raw).hexdigest(),
     }

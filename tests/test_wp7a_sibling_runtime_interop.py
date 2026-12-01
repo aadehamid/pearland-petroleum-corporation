@@ -126,6 +126,12 @@ class TestWp7aSiblingRuntimeInterop(unittest.TestCase):
                 {"observable/escaped_key.json": b'{"\\u0077hite_noise_pct_span": 0.5}'},
                 stage_label="TEST",
             )
+        # Malformed JSON must fail closed rather than skipping decoded marker inspection.
+        with self.assertRaisesRegex(RuntimeError, "Malformed JSON artifact"):
+            _assert_zero_observable_leaks(
+                {"observable/malformed.json": b'{"note": "unterminated'},
+                stage_label="TEST",
+            )
 
     def test_live_sibling_runtimes_when_local_repos_present(self) -> None:
         found, unavailable = discover_sibling_repos()
