@@ -411,11 +411,12 @@ _REFINERY_A_DIRECT_UNIT_MAP: dict[str, tuple[str, str]] = {
 }
 
 
-def _isa95_location_for_equipment(equipment_id: str) -> tuple[str, str, str]:
+def _isa95_location_for_equipment(equipment_id: str, prop: str) -> tuple[str, str, str]:
     if equipment_id == "CDU":
         return ("area-crude", "cdu-100", "column")
     if equipment_id == "4A":
-        return ("area-conversion", "fcc-4a", "reactor")
+        eq_class = "regenerator" if "regenerator" in prop else "reactor"
+        return ("area-conversion", "fcc-4a", eq_class)
     if equipment_id == "4B":
         return ("area-hcu", "hcu-4b", "reactor")
     if equipment_id == "K-201":
@@ -453,7 +454,7 @@ def _project_refinery_a_mapping_table(
         equipment_id = str(tag["equipment_id"])
         parent_equipment = str(tag.get("parent_unit") or equipment_id)
         prop = str(tag["property"])
-        area, production_unit, equipment_class = _isa95_location_for_equipment(equipment_id)
+        area, production_unit, equipment_class = _isa95_location_for_equipment(equipment_id, prop)
         drawing_tag = tag_id.split(".")[-2].replace("_", "-")
         friendly_name = f"{equipment_id.lower().replace('-', '_')}_{prop}"
 
@@ -463,7 +464,7 @@ def _project_refinery_a_mapping_table(
                 "source_dataset": "ppc_refinery_a_ot",
                 "drawing_tag": drawing_tag,
                 "parent_equipment": parent_equipment,
-                "drawing_provenance": "drawing",
+                "drawing_provenance": "reconstructed",
                 "enterprise": "pearland-petroleum",
                 "area": area,
                 "production_unit": production_unit,
@@ -510,6 +511,15 @@ def _project_refinery_a_mapping_table(
         "unmapped_tag_count": len(unmapped_tag_ids),
         "unmapped_flow_rate_units": sorted(unmapped_units),
         "unmapped_tag_ids": unmapped_tag_ids,
+        "site_id_crosswalk": {
+            "ppc_fixture_site_id": str(ot_tags_doc.get("site_id", "SITE-REF-A")),
+            "ice_schema_site_id": "refinery_a",
+        },
+        "projection_defaults_note": (
+            "drawing_tag values are reconstructed from OPC tag IDs (drawing_provenance='reconstructed'); "
+            "ISA-95 area/unit/equipment_class labels, interpolation_type='linear', owner='refinery-a-ot', "
+            "and plc_vendor='opc-ua' are contract-projection defaults not stored in refinery_a_ot_tags.yaml."
+        ),
         "note": (
             "ice-contracts-v1.1.0 directly maps all 13 Refinery A pressure, temperature, speed, "
             "vibration, and tank-volume tags (BAR->KPA, CEL, P1, C16, BLL->MTQ). The remaining 9 "
@@ -537,7 +547,8 @@ def _validate_ice_v1(
     sparkplug_schema = _load_json(ice_dir / "sparkplug-uns-contract.schema.json")
     mapping_schema = _load_json(ice_dir / "mapping-table.schema.json")
     units_doc = yaml.safe_load((ice_dir / "units.yaml").read_text(encoding="utf-8"))
-    defined_units = {str(u.get("code")) for u in units_doc.get("units", [])}
+    units_by_code = {str(u.get("code")): u for u in units_doc.get("units", [])}
+    defined_units = set(units_by_code.keys())
     required_v1_1_units = {"KPA", "BAR", "CEL", "P1", "C16", "KGS", "MQH", "BLL", "MTQ", "TNE", "KGM"}
     all_v1_1_units_defined = required_v1_1_units.issubset(defined_units)
 
@@ -627,6 +638,27 @@ def _validate_ice_v1(
     ddata_errs = _validate_with_draft202012(ppc_ddata_contract, sparkplug_schema)
     mapping_errs = _validate_with_draft202012(ppc_mapping_table, mapping_schema)
 
+    # Verify every projected (source_unit -> canonical unit) pair matches units.yaml dimension & canonical_unit.
+    unit_pair_errors: list[str] = []
+    for metric in ppc_mapping_table["metrics"]:
+        canon_code = str(metric["unit"])
+        canon_entry = units_by_code.get(canon_code)
+        if canon_entry is None or str(canon_entry.get("canonical_unit")) != canon_code:
+            unit_pair_errors.append(f"{metric['friendly_name']}: unit {canon_code} is not canonical")
+            continue
+        for site_binding in metric["sites"]:
+            src_code = str(site_binding.get("source_unit") or canon_code)
+            src_entry = units_by_code.get(src_code)
+            if (
+                src_entry is None
+                or str(src_entry.get("dimension")) != str(canon_entry.get("dimension"))
+                or str(src_entry.get("canonical_unit")) != canon_code
+            ):
+                unit_pair_errors.append(
+                    f"{metric['friendly_name']}: source_unit {src_code} incompatible with canonical {canon_code}"
+                )
+    mapping_unit_pairs_verified = len(unit_pair_errors) == 0
+
     # Negative Sparkplug 3.0.0 TCK & mapping-table mutations verified against Draft 2020-12 schemas.
     bad_ddata_no_dev = copy.deepcopy(ppc_ddata_contract)
     bad_ddata_no_dev["edge_session"]["device_id"] = None
@@ -654,6 +686,10 @@ def _validate_ice_v1(
     bad_mapping_unit["metrics"][0]["unit"] = "PSI"
     neg_mapping_unit = len(_validate_with_draft202012(bad_mapping_unit, mapping_schema)) > 0
 
+    bad_mapping_source_unit = copy.deepcopy(ppc_mapping_table)
+    bad_mapping_source_unit["metrics"][0]["sites"][0]["source_unit"] = "bbl/h"
+    neg_mapping_source_unit = len(_validate_with_draft202012(bad_mapping_source_unit, mapping_schema)) > 0
+
     neg_checks = {
         "ddata_missing_device_id_rejected": neg_ddata_no_dev,
         "ndeath_with_seq_and_metrics_rejected": neg_ndeath_seq,
@@ -661,6 +697,7 @@ def _validate_ice_v1(
         "metric_missing_kind_discriminator_rejected": neg_metric_no_kind,
         "mapping_invalid_site_id_rejected": neg_mapping_site,
         "mapping_invalid_unece_unit_rejected": neg_mapping_unit,
+        "mapping_unrepresented_source_unit_bbl_h_rejected": neg_mapping_source_unit,
     }
 
     obs_bytes = {
@@ -679,6 +716,7 @@ def _validate_ice_v1(
         adapter.get("maturity_status") == "APPROVED_UPSTREAM_RELEASE"
         and manifest_check["passed"]
         and all_v1_1_units_defined
+        and mapping_unit_pairs_verified
         and len(nbirth_errs) == 0
         and len(ddata_errs) == 0
         and len(mapping_errs) == 0
@@ -692,6 +730,8 @@ def _validate_ice_v1(
             "manifest_verification": manifest_check,
             "unece_v1_1_units_defined": all_v1_1_units_defined,
             "unece_unit_count": len(defined_units),
+            "mapping_unit_pairs_verified_against_units_yaml": mapping_unit_pairs_verified,
+            "mapping_unit_pair_errors": unit_pair_errors,
             "validated_projections": [
                 {
                     "schema": "sparkplug-uns-contract.schema.json",
@@ -750,7 +790,7 @@ def validate_upstream_v1_contracts(
     cfg0_path: Path = CFG0_PATH,
     ot_tags_path: Path = OT_TAGS_PATH,
 ) -> dict[str, Any]:
-    """Validate PPC projections against live mirrored v1.0.0 schemas for EDI, ECE, and ICE (EPM provisional)."""
+    """Validate PPC projections against live mirrored approved upstream schemas for EDI, ECE, and ICE (EPM provisional)."""
     adapters = {
         name: _load_json(adapters_dir / f"{name}.adapter.json")
         for name in ("edi", "ece", "ice", "epm")
@@ -833,14 +873,14 @@ def write_wp7a_upstream_v1_contract_evidence(output_path: Path = DEFAULT_OUTPUT_
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate PPC projections against live mirrored EDI, ECE, and ICE v1.0.0 schemas."
+        description="Validate PPC projections against live mirrored EDI, ECE, and ICE approved upstream schemas."
     )
     parser.add_argument("--write", action="store_true", help="Write golden validation evidence JSON.")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
     args = parser.parse_args(argv)
     report = write_wp7a_upstream_v1_contract_evidence(args.output) if args.write else validate_upstream_v1_contracts()
     print(
-        f"WP-7A v1.0.0 contract validation: status={report['condition_10_status']} "
+        f"WP-7A upstream contract validation: status={report['condition_10_status']} "
         f"approved={report['approved_contract_count']}/4 leaks={report['observable_leak_scan']['findings_count']} "
         f"digest={report['evidence_digest_sha256']}"
     )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed tests for WP-7A machine-readable v1.0.0 upstream contract validation (EDI, ECE, ICE)."""
+"""Fail-closed tests for WP-7A machine-readable approved upstream contract validation (EDI, ECE, ICE)."""
 from __future__ import annotations
 
 import json
@@ -24,7 +24,11 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 8)
 
         # ICE v1.1.0 closes the v1.0.0 mapping-table.schema.json enum gap for Refinery A tags
-        mapping_status = report["contracts"]["ICE"]["mapping_table_schema_status"]
+        ice_rec = report["contracts"]["ICE"]
+        self.assertTrue(ice_rec["mapping_unit_pairs_verified_against_units_yaml"])
+        self.assertEqual(ice_rec["mapping_unit_pair_errors"], [])
+        self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_unrepresented_source_unit_bbl_h_rejected"])
+        mapping_status = ice_rec["mapping_table_schema_status"]
         self.assertTrue(mapping_status["expressible_for_refinery_a"])
         self.assertEqual(mapping_status["v1_0_0_enum_gap_closed_by"], "ice-contracts-v1.1.0")
         cov = mapping_status["refinery_a_mapping_coverage"]
@@ -32,6 +36,8 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         self.assertEqual(cov["directly_mapped_tags"], 13)
         self.assertEqual(cov["unmapped_tag_count"], 9)
         self.assertEqual(cov["unmapped_flow_rate_units"], ["bbl/h", "t/day"])
+        self.assertEqual(cov["site_id_crosswalk"]["ppc_fixture_site_id"], "SITE-REF-A")
+        self.assertEqual(cov["site_id_crosswalk"]["ice_schema_site_id"], "refinery_a")
 
         # Verify EDI, ECE, and ICE each pass manifest SHA-256, Draft 2020-12 schemas, and negative mutations
         for short, expected_tag in (

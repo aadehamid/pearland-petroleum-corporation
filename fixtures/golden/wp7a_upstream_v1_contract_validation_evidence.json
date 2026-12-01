@@ -204,6 +204,11 @@
         "refinery_a_mapping_coverage": {
           "directly_mapped_tags": 13,
           "note": "ice-contracts-v1.1.0 directly maps all 13 Refinery A pressure, temperature, speed, vibration, and tank-volume tags (BAR->KPA, CEL, P1, C16, BLL->MTQ). The remaining 9 native bbl/h and t/day flow-rate tags require source-side conversion to UNECE MQH/KGS or explicit flow-rate source unit codes in a future ICE minor release.",
+          "projection_defaults_note": "drawing_tag values are reconstructed from OPC tag IDs (drawing_provenance='reconstructed'); ISA-95 area/unit/equipment_class labels, interpolation_type='linear', owner='refinery-a-ot', and plc_vendor='opc-ua' are contract-projection defaults not stored in refinery_a_ot_tags.yaml.",
+          "site_id_crosswalk": {
+            "ice_schema_site_id": "refinery_a",
+            "ppc_fixture_site_id": "SITE-REF-A"
+          },
           "total_refinery_a_tags": 22,
           "unmapped_flow_rate_units": [
             "bbl/h",
@@ -225,10 +230,13 @@
         "schema": "mapping-table.schema.json",
         "v1_0_0_enum_gap_closed_by": "ice-contracts-v1.1.0"
       },
+      "mapping_unit_pair_errors": [],
+      "mapping_unit_pairs_verified_against_units_yaml": true,
       "negative_mutations_rejected": {
         "ddata_missing_device_id_rejected": true,
         "mapping_invalid_site_id_rejected": true,
         "mapping_invalid_unece_unit_rejected": true,
+        "mapping_unrepresented_source_unit_bbl_h_rejected": true,
         "metric_missing_kind_discriminator_rejected": true,
         "nbirth_bad_seq_and_missing_rebirth_rejected": true,
         "ndeath_with_seq_and_metrics_rejected": true
@@ -265,7 +273,7 @@
       ]
     }
   },
-  "evidence_digest_sha256": "8c79c3989d97f8507a27ff3bbd2a2dc8333b86d90e59b4fcdbda4f3791a86e93",
+  "evidence_digest_sha256": "bc61e47d87c80e7bf2ef50cfdca403ce0fdb32de30a7a2717337c9ecf4d9a379",
   "evidence_id": "PPC-WP7A-V1-CONTRACT-VALIDATION-001",
   "observable_leak_scan": {
     "findings": [],

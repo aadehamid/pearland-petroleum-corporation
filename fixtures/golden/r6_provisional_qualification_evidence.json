@@ -3,7 +3,7 @@
   "adr_0068_condition_12_status": "CLOSED",
   "all_six_verify_families_passed": true,
   "case_id": "R6-FULL-SCOPE-UC1-UC6-QUALIFICATION",
-  "evidence_digest_sha256": "5e5611e16b2a413454d873e04151710071c4b05e3f4e5a1108c337a61e887d89",
+  "evidence_digest_sha256": "6baf2a77b1caecc29b3e978e2b9a3149cf753aa427070fbe5e526c9364a90fd3",
   "failing_families": [],
   "governing_adrs": [
     "ADR-0042",
@@ -224,7 +224,7 @@
           "digest_key": "evidence_digest_sha256",
           "digest_verified": true,
           "exists": true,
-          "file_sha256": "f447a67eaf539ff9c84055b1622fb524a107ae438e01e57863b0a142711bb26a",
+          "file_sha256": "96b5fb3f2d91f65a583cc94501fdfdb503f0507e0bbd65989f70f22aa5056895",
           "path": "fixtures/golden/wp7a_upstream_v1_contract_validation_evidence.json"
         }
       ],

@@ -205,7 +205,7 @@ uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --wi
   python3 -m unittest tests/test_wp7c_compose_profiles.py
 
 echo
-echo "== WP-7A Machine-Readable Upstream v1.0.0 Contract Validation (EDI, ECE, ICE; EPM provisional) =="
+echo "== WP-7A Machine-Readable Approved Upstream Contract Validation (EDI, ECE, ICE; EPM provisional) =="
 uv run --no-project --with jsonschema --with referencing --with rfc3339-validator --with pyyaml --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
   python3 -m unittest tests/test_wp7a_v1_contract_validation.py
 
