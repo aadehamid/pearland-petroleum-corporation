@@ -3,7 +3,7 @@
 | Control | Value |
 |---|---|
 | Artifact ID | `PPC-GUIDE-001` |
-| Status | `LIVING` (updated whenever a pull request adds a system layer, capability, scenario, or milestone) |
+| Status | `LIVING` (updated whenever a pull request adds a system layer, capability, scenario, sibling integration, or milestone) |
 | Audience | Newcomers, executives, and engineers who want to understand how Pearland Petroleum Corporation works and how it was built |
 | Purpose | Plain-language architecture walkthrough, governing equation guide, verification summary, and deck source document |
 | Authoritative companions | [PPC-LOG-001](PPC-LOG-001_Program_Build_and_Decision_Log.md) (PR, ADR, and SHA-256 ledger), [PPC-REVIEW-002](../independent-review/PPC-REVIEW-002_Governing_Refinery_Equations_and_Balances.md) (equation derivations), [PPC-REVIEW-004](../independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) (proof register), [PPC-REVIEW-008](../independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html) (world model compendium), [PPC-PLAN-001](PPC-PLAN-001_Implementation_Work_Packages_and_Readiness.md) (work packages), [GLOSSARY.md](../../../GLOSSARY.md) |
@@ -16,7 +16,7 @@ A single event in a real oil refinery does not stay inside one spreadsheet or on
 
 Most analytics demos test one tool at a time against clean, static tables. That hides the real problems that break enterprise systems: delayed measurements, out-of-order lab corrections, duplicate network messages, incomplete data at decision time, and conflicting KPI definitions.
 
-PPC solves this as an executable synthetic enterprise laboratory. It models a fictional `180,000 bbl/day` Gulf Coast refinery (`SITE-REF-A`, Pearland Refinery A), 13 storage tanks, 3 regional product terminals (`TERM-01` Houston Ship Channel, `TERM-02` Beaumont, and `TERM-03` Pasadena), and 12 commercial customers. Every system in PPC answers one central question. "An event occurred. What changed, what performance is at risk, why did it happen, what should PPC do, and what can PPC learn from the outcome?"
+PPC solves this as an executable synthetic enterprise laboratory. It models a fictional `180,000 bbl/day` Gulf Coast refinery (`SITE-REF-A`, Pearland Refinery A), 13 storage tanks, 3 regional product terminals (`TERM-01` Houston Ship Channel, `TERM-02` Beaumont, and `TERM-03` Pasadena), and 12 commercial customers. Every system in PPC answers one central question from `README.md`. "An event occurred. What changed, what performance is at risk, why, what should PPC do, and what can PPC learn from the outcome?"
 
 PPC connects five repositories so that reusable tools stay separate from company-specific data.
 
@@ -66,7 +66,7 @@ Data moves upward through seven layers, and every boundary enforces a clear cont
 
 ## 3. How we built PPC up, wave by wave
 
-Rather than building every enterprise app at once, we built PPC in seven additive waves. Each wave closed its own automated tests and formal checks before the next wave began. Exact pull request numbers, ADRs, and SHA-256 digests live in [PPC-LOG-001](PPC-LOG-001_Program_Build_and_Decision_Log.md).
+We built PPC in seven additive waves. Each wave closed its own automated tests and formal checks before the next wave began. Exact pull request numbers, ADRs, and SHA-256 digests live in [PPC-LOG-001](PPC-LOG-001_Program_Build_and_Decision_Log.md).
 
 ### Wave 1: Governance, contracts, and consistency guardrails
 
@@ -76,7 +76,7 @@ To prevent documentation and code from drifting apart, we added three automated 
 
 ### Wave 2: First-principles Refinery A world kernel
 
-Next we built the deterministic Refinery A physical and commercial kernel (`generators/equations.py` and `generators/world_kernel.py`). The flowsheet (`fixtures/golden/refinery_a_design_basis.yaml`) connects a `180,000 bbl/day` crude distillation complex (`CDU/VDU`), a `30,000 bbl/day` Fluid Catalytic Cracker (`Unit 4A`), a `40,000 bbl/day` Hydrocracker (`Unit 4B` with recycle compressor `K-201`), a `60,000 bbl/day` Diesel Hydrotreater (`Unit 5A`), a `18,000 bbl/day` FCC Naphtha Hydrotreater (`Unit 5B`), a `30,000 bbl/day` Catalytic Reformer (`Unit 5C`), a `36,000 bbl/day` Naphtha Hydrotreater (`Unit 5D`), a Steam Methane Reformer (SMR) and shared hydrogen header (`Unit 6`), and a `250 t/day` Sulfur Recovery Unit (`Unit 9`).
+Next we built the deterministic Refinery A physical and commercial kernel (`generators/equations.py` and `generators/world_kernel.py`). The flowsheet (`fixtures/golden/refinery_a_design_basis.yaml`) centers on a crude distillation complex (`CDU/VDU`, `180,000 bbl/day` nominal charge and `190,000 bbl/day` maximum capacity) feeding a `30,000 bbl/day` Fluid Catalytic Cracker (`Unit 4A`) and a `40,000 bbl/day` Hydrocracker (`Unit 4B` with recycle compressor `K-201`). Supporting conversion and treating units include a `60,000 bbl/day` Diesel Hydrotreater (`Unit 5A`), an `18,000 bbl/day` FCC Naphtha Selective HDS (`Unit 5B`), a `30,000 bbl/day` Catalytic Reformer (`Unit 5C`), a `36,000 bbl/day` Naphtha Hydrotreater (`Unit 5D`), a Steam Methane Reformer (SMR) and shared hydrogen header (`Unit 6`), and a `250 t/day` Sulfur Recovery Unit (`Unit 9`).
 
 Product blending (`EQ-08`) computes nonlinear properties including Chevron vapor pressure, RT-70 octane, flash point, cloud point, and cetane, holding lots in `QUALITY_HOLD` until every specification passes. Checkpoints and forked scenario branches use semantic-keyed random streams so testing a child intervention never alters the parent timeline. An independent process benchmark (`PO-12a`) confirmed volumetric gain, hydrogen uptake, and yield envelopes against published refining references.
 
@@ -84,7 +84,7 @@ Product blending (`EQ-08`) computes nonlinear properties including Chevron vapor
 
 With a working physical plant, we built the enterprise information technology (IT) and OT systems around it. Separate source materializers write into SQLite (refinery operations and laboratory information management, LIMS), PostgreSQL (commodity trading and risk management, CTRM), MySQL (logistics), and OT telemetry (`OPC UA`, Sparkplug B, TimescaleDB). An atomic outbox, NATS JetStream, and Postgres staging inbox (`integration/outbox_inbox_service.py`) guarantee that crashing before acknowledgment or mid-Delta commit never duplicates a movement.
 
-We published versioned Delta Lake tables onto Cloudflare R2, wired DuckDB read-only views and Neo4j RDF projections, and ran a live backup and restore drill across PostgreSQL WAL, MySQL binlogs, Litestream SQLite (`1.364 s` recovery point objective, RPO), and Neo4j (`72.096 s` restore, well under the 1-hour recovery time objective, RTO). We then ran a Dagster sync job copying persistent R2 Delta KPI tables into Databricks Free Edition and verified zero row-level KPI drift against DuckDB.
+We published versioned Delta Lake tables onto Cloudflare R2, wired DuckDB read-only views and Neo4j RDF projections, and ran a live backup and restore drill across PostgreSQL WAL, MySQL binlogs, Litestream SQLite (`1.364 s` recovery point objective, RPO), and Neo4j (`37.959 s` dump load inside a `72.096 s` full drill, well under the 1-hour recovery time objective, RTO). We then ran a Dagster sync job copying persistent R2 Delta KPI tables into Databricks Free Edition and verified zero row-level KPI drift against DuckDB.
 
 ### Wave 4: Planning optimization, policy-gated agents, and browser workspace
 
@@ -104,7 +104,7 @@ Slice 1 proved the end-to-end enterprise stack, and we then hardened the refiner
 
 ### Wave 6: Hurricane Harvey Scenario C, blind evaluation, and opt-in observability
 
-We ingested seven real `OBSERVED` August 2017 Hurricane Harvey NOAA/NHC advisories and EIA Gulf Coast refinery utilization datasets into Cloudflare R2, and paired them with a pinned-seed `PyMC` probabilistic model mapping rainfall flooding, wind, and storm surge to fictional Refinery A capacity loss, terminal inventory, customer OTIF (on-time in-full delivery), and Margin-at-Risk.
+We ingested seven real `OBSERVED` August 2017 Hurricane Harvey public sources (three NOAA/NHC advisories, NHC best-track, NCEI Houston Hobby daily weather, and two EIA Gulf Coast refinery series) into Cloudflare R2. We paired them with a pinned-seed `PyMC` probabilistic model mapping rainfall flooding, wind, and storm surge to fictional Refinery A capacity loss, terminal inventory, customer OTIF (on-time in-full delivery), and Margin-at-Risk.
 
 We also built the blind `PPC-016` agent evaluation harness (`evaluations/wp7b_blind_ece_eval.py`) using 256-bit salted hidden scoring tokens and value-based leak scanning across Parquet, JSON, CSV, and Delta logs, and added opt-in local Docker Compose profiles (`infra/docker-compose.wp7c.yml`) for Grafana OSS, Apache Superset (`UC-4` DuckDB scorecards), and ClickHouse Langfuse v3 with OTLP trace redaction. Keeping those profiles opt-in preserves the default Slice 1 local memory cap (`<= 8,192 MiB`) at zero extra cloud cost.
 
@@ -118,7 +118,7 @@ In parallel, `ADR-0079` aligned the public `tar-twin-frozen-worklist-demo` (`TAR
 
 ## 4. Governing equations across physics, optimization, risk, and governance
 
-Every quantitative number in PPC comes from an explicit equation in code, not a lookup table of hand-picked answers. Conservation balances execute strictly on SI mass (`kg` or metric tonnes `t`). Barrels of streams with different densities are never summed as conserved mass.
+Every quantitative number in PPC traces to an explicit governing equation, physical balance, or versioned scenario input. Conservation balances execute strictly on SI mass (`kg` or metric tonnes `t`). Barrels of streams with different densities are never summed as conserved mass.
 
 ### 4.1 Refinery A physical kernel (`EQ-01` through `EQ-08`)
 
@@ -142,13 +142,13 @@ $$h_f = \left(f\frac{L}{D} + \sum K_{\text{fit}}\right)\frac{v^2}{2g}, \qquad H_
 
 $$K_w = \frac{T_b^{1/3}}{\text{SG}_{60/60}}, \qquad y_{c,j} = (1 - y_{c,\text{loss}})\left[F_c^{\text{TBP,mass}}(T_j^{\text{cut}}) - F_c^{\text{TBP,mass}}(T_{j-1}^{\text{cut}})\right] + \delta_{c,\text{overlap},j}, \qquad \sum_{j=1}^{7} y_{c,j} + y_{c,\text{loss}} = 1$$
 
-**`EQ-05` Hydrocracker polytropic compressor, quench, $P_{\text{H2}}$, and lumped conversion.** Real-gas polytropic head (GPSA Section 13) bounds maximum recycle gas mass flow $\dot{m}_{\text{rec,max}}$ when compressor `K-201` derates. Converting volumetric minimum $\text{H}_2$-to-oil ratio $R_{\min,\text{vol}}$ (`4,000 SCF/bbl` nominal) into mass-per-mass $R_{\min,\text{mass}}$ puts every feed cap on the same SI mass-rate basis (`kg/s` or `t/day`).
+**`EQ-05` Hydrocracker polytropic compressor, quench, $P_{\text{H2}}$, and lumped conversion.** In the governing specification (`PPC-REVIEW-002`), GPSA Section 13 real-gas polytropic head bounds driver-limited recycle gas flow $\dot{m}_{\text{rec,max}}$ and an Arrhenius-LHSV expression governs conversion $\xi$. In `generators/equations.py`, `hcu_polytropic_head_j_kg` implements the polytropic head equation directly (verified against GPSA Section 13 benchmarks), while `hcu_evaluate` parameterizes the `K-201` derate through `compressor_circ_fraction` and accepts `conversion_xi` as a bounded input (default `0.90`). Converting volumetric minimum $\text{H}_2$-to-oil ratio $R_{\min,\text{vol}}$ (`4,000 SCF/bbl` nominal) into mass-per-mass $R_{\min,\text{mass}}$ puts every feed cap on the same SI mass-rate basis (`kg/s` or `t/day`).
 
 $$\frac{n}{n-1} = \left(\frac{k}{k-1}\right)\eta_p, \qquad H_p = \frac{Z_{\text{avg}} R T_1}{MW_{\text{gas}}}\left(\frac{n}{n-1}\right)\!\left[\left(\frac{P_2}{P_1}\right)^{\frac{n-1}{n}} - 1\right], \qquad \dot{m}_{\text{rec,max}} = \frac{\eta_p \eta_m W_{\text{driver,max}}}{H_p}$$
 
 $$R_{\min,\text{mass}} = \frac{R_{\min,\text{vol}}\cdot(M_{\text{H2}} / V_{m,\text{std}})\cdot 0.45359237}{\rho_{\text{feed}}\cdot c_{\text{bbl}}}, \qquad \dot{m}_{\text{HCU,feed}}^{\max} = \min\!\left(\dot{m}_{\text{mech,max}},\; \frac{w_{\text{H2,rec}}\dot{m}_{\text{rec,max}}}{R_{\min,\text{mass}}},\; \dot{m}_{\text{HCU,quench}}^{\max},\; \frac{\dot{m}_{\text{H2,alloc}}}{c_{\text{H2,net}}(\xi)},\; \dot{m}_{\text{feed,avail}},\; \dot{m}_{\text{downstream,cap}}\right)$$
 
-$$\xi = 1 - \exp\!\left(-\frac{k_0 \exp(-E_a / R T_{\text{rxr}})\,P_{\text{H2}}^{\alpha}}{\text{LHSV}}\right), \qquad c_{\text{H2,net}}(\xi) = 0.020\cdot\frac{\xi}{0.90} + c_{\text{H2,purge+diss}}$$
+$$\xi_{\text{spec}} = 1 - \exp\!\left(-\frac{k_0 \exp(-E_a / R T_{\text{rxr}})\,P_{\text{H2}}^{\alpha}}{\text{LHSV}}\right), \qquad c_{\text{H2,net}}(\xi) = 0.020\cdot\frac{\xi}{0.90} + c_{\text{H2,purge+diss}}$$
 
 **`EQ-06` FCC 4-lump conservative kinetics and heat balance (Lee et al. 1989).** Feed Conradson Carbon Residue (CCR) enters the initial coke lump so the four lump mass fractions (`A` unconverted gas oil, `B` gasoline, `C` gas, `D` coke) sum to `1` at $\tau = 0$. With catalyst decay $\phi(\tau) = \exp(-\alpha_d \tau)$, summing the four derivatives gives $\frac{d}{d\tau}(y_A + y_B + y_C + y_D) = 0$ identically.
 
@@ -188,19 +188,19 @@ Basic process control loops use a velocity-form PID with derivative-on-measureme
 
 $$\Delta u_k = K_c\left[(e_k - e_{k-1}) + \frac{\Delta t}{\tau_I}e_k - \frac{\tau_D}{\Delta t}(pv_k - 2\,pv_{k-1} + pv_{k-2})\right], \qquad \eta = 1 - \frac{\sigma_{\text{mv}}^2}{\sigma_e^2}$$
 
-Swinging Door Trending (`SDT`) compresses historian series while guaranteeing linear reconstruction error $|x_{\text{raw}}(t) - \hat{x}_{\text{lin}}(t)| \le \text{CompDev}$ (`1` to `2%` of span) and archive gaps $\le \text{CompMax}$ (`8 h`). LIMS lab replicates draw ASTM scatter $\sigma_{\text{lab}} = R_{\text{ASTM}} / 2.77$. The isolated IEC 61511 Safety Instrumented System (SIS) evaluates independent 2oo3 channel voting (`DEGRADE_TO_1OO2_ON_SINGLE_BAD_TRIP_ON_TWO_BAD`), treating any non-finite reading as `BAD` and latching trips until the cause clears and an authorized SIS operator resets and restarts the function.
+Swinging Door Trending (`SDT`) compresses historian series while guaranteeing linear reconstruction error $|x_{\text{raw}}(t) - \hat{x}_{\text{lin}}(t)| \le \text{CompDev}$ (`1` to `2%` of span) and archive gaps $\le \text{CompMax}$ (`8 h`). LIMS lab replicates (`generators/lims_and_ops.py`) draw ASTM scatter $\sigma_{\text{lab}} = R_{\text{ASTM}} / 2.77$. The isolated IEC 61511 Safety Instrumented System (SIS) evaluates independent 2oo3 channel voting (`DEGRADE_TO_1OO2_ON_SINGLE_BAD_TRIP_ON_TWO_BAD`), treating any non-finite reading as `BAD` and latching trips until the cause clears and an authorized SIS operator resets and restarts the function.
 
 **`WM-2` Dynamic FCC index-1 DAE (`generators/fcc_dynamic_dae.py`).** Unit `4A` runs as a scaled index-1 DAE with 10 differential states (riser and regenerator temperatures, spent and regenerated catalyst coke, flue-gas $\text{O}_2$ and CO, reactor and regenerator pressures, fractionator overhead temperature, stripper catalyst holdup) and 8 algebraic variables (catalyst circulation, cat-to-oil ratio, five product lumps, wet-gas compressor flow) integrated by `CasADi + SUNDIALS IDAS` at `rtol = 1e-8` and `atol = 1e-10`.
 
 $$\frac{d\tilde{x}}{dt} = \tilde{f}(\tilde{x}, \tilde{z}, u), \qquad 0 = \tilde{g}(\tilde{x}, \tilde{z}, u), \qquad \text{rank}\!\left(\frac{\partial \tilde{g}}{\partial \tilde{z}}\right) = n_z = 8, \qquad E\cdot\nu = 0\;\;(\text{exact }\texttt{Fraction}\text{ over C, H, S})$$
 
-Stepping the regenerated-catalyst slide valve by `2%` produces the textbook two-time-scale FCC riser response (fast heat-transfer mode $\tau_f \in [1, 4]\text{ min}$, slow coke-recycle mode $\tau_s \in [60, 120]\text{ min}$), with thermal amplification $A$ and internal loop gain $L$.
+Stepping the regenerated-catalyst slide valve by `2%` produces the characteristic two-time-scale FCC riser response (fast heat-transfer mode $\tau_f \in [1, 4]\text{ min}$, slow coke-recycle mode $\tau_s \in [60, 120]\text{ min}$), with thermal amplification $A$ and internal loop gain $L$.
 
 $$\Delta T_{\text{rxr}}(t) = a_f\left(1 - e^{-t/\tau_f}\right) + a_s\left(1 - e^{-t/\tau_s}\right), \qquad A = \frac{a_f + a_s}{a_f} \in [1.7, 2.5], \qquad L = 1 - \frac{1}{A} \in [0.41, 0.60]$$
 
-**`WM-3` Plantwide aging and Peng-Robinson VLE (`generators/wm3_plantwide_aging.py`).** Multi-month campaigns track crude preheat train fouling via the Ebert-Panchal / Panchal et al. threshold ODE ($E_f = 68\text{ kJ/mol}$, calibrated to `~9.67 C/yr` furnace inlet drop) coupled to counter-current $\varepsilon$-NTU heat transfer.
+**`WM-3` Plantwide aging and Peng-Robinson VLE (`generators/wm3_plantwide_aging.py`).** Multi-month campaigns track crude preheat train fouling via the Ebert-Panchal / Panchal et al. threshold ODE ($E_f = 68\text{ kJ/mol}$, dimensionless `crude_fouling_multiplier` $c_{\text{crude}}$, calibrated to `~9.67 C/yr` furnace inlet drop) coupled to counter-current $\varepsilon$-NTU heat transfer.
 
-$$\frac{dR_f}{dt} = \max\!\left(0,\; \alpha\,m_{\text{crude}}\,\text{Re}^{-0.66}\text{Pr}^{-0.33}\exp\!\left(-\frac{E_f}{R T_{\text{film}}}\right) - \gamma\,\tau_w\right), \qquad U(R_f) = \left(\frac{1}{U_0} + R_f\right)^{-1}$$
+$$\frac{dR_f}{dt} = \max\!\left(0,\; \alpha\,c_{\text{crude}}\,\text{Re}^{-0.66}\text{Pr}^{-0.33}\exp\!\left(-\frac{E_f}{R T_{\text{film}}}\right) - \gamma\,\tau_w\right), \qquad U(R_f) = \left(\frac{1}{U_0} + R_f\right)^{-1}$$
 
 Hydroprocessing units (`4B` HCU and `5A` DHT) advance catalyst weighted average bed temperature (WABT) inside `[1.0, 5.0] C/1,000 h` (`Unit 5A` runs at `1.80 C/1,000 h` from `335 C` start-of-run to `385 C` end-of-run), while Unit `4A` tracks equilibrium catalyst (`ECAT`) nickel and vanadium buildup and micro-activity decay across inventory $W_{\text{inv}} = 180\text{ t}$.
 
@@ -208,19 +208,19 @@ $$\frac{d(\text{WABT})}{dt} = \text{clip}\!\left(r_{\text{base}}\,f_S\,\text{LHS
 
 $$\frac{d[M]_{\text{ECAT}}}{dt} = \frac{\dot{m}_{\text{feed}}\,c_M - \dot{m}_{\text{makeup}}[M]_{\text{ECAT}}}{W_{\text{inv}}}\;\;(M \in \{\text{Ni}, \text{V}\}), \qquad \frac{dA}{dt} = \frac{\dot{m}_{\text{makeup}}}{W_{\text{inv}}}(A_{\text{fresh}} - A) - k_{\text{hyd}}A - k_{\text{V}}\left(\frac{[\text{V}]_{\text{ECAT}}}{1000}\right)A$$
 
-CDU flash-zone vapor fraction, enthalpy, and density interpolate a `45 x 21` $(T, \ln P)$ Peng-Robinson table generated with MIT-licensed `thermo` and `chemicals`, checked exhaustively against live `FlashVL` across all `880` interior cell centers (`C8`).
+CDU flash-zone vapor fraction, enthalpy, and density interpolate a `45 x 21` $(T, \ln P)$ Peng-Robinson table generated with MIT-licensed `thermo` and `chemicals`. `evaluations/wm3_validation.py` checks that table exhaustively against live `FlashVL` across all `880` interior cell centers (`C8`).
 
 ### 4.3 Commercial optimization and probabilistic disruption (`EQ-09`, `PyMC`)
 
-**`EQ-09` Planning LP and three-way fair backcasting (`intelligence/optimization/planning_lp.py`).** The Planning LP maximizes daily gross refining margin in `Pyomo + HiGHS` (`primal` and `dual` feasibility tolerance `1e-7`) using deliberately linear base-plus-delta unit yields and linear RVP and AKI constraints (`6.80 * bob_base + 52.0 * butane <= RVP_max * bob_prod`).
+**`EQ-09` Planning LP and three-way fair backcasting (`intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`).** The Planning LP maximizes daily gross refining margin in `Pyomo + HiGHS` (`primal` and `dual` feasibility tolerance `1e-7`) over product revenue minus crude and butane feed costs and variable unit and hydrogen costs, using deliberately linear base-plus-delta unit yields and linear blend constraints (`6.80 * bob_base + 52.0 * butane_to_bob <= bob_rvp_max_psi * bob_prod` and linear AKI). Full enterprise `EQ-09` accounting (`PPC-REVIEW-002`) also subtracts logistics and penalty or demurrage costs.
 
-$$\max \;\; \Pi = \sum_{p} P_p V_p - \sum_{c} P_c V_c - C_{\text{var,util}} - C_{\text{logistics}} - C_{\text{penalty/demurrage}}$$
+$$\max \;\; \Pi_{\text{LP}} = \sum_{p} P_p V_p - \sum_{c} P_c V_c - C_{\text{var,util}}, \qquad \Pi_{\text{full}} = \Pi_{\text{LP}} - C_{\text{logistics}} - C_{\text{penalty/demurrage}}$$
 
-Keeping the Planning LP structurally simpler than `EQ-01` through `EQ-08` allows `UC-3` backcasting to separate total margin variance into three exact terms with no double counting.
+Keeping the Planning LP structurally simpler than `EQ-01` through `EQ-08` lets `intelligence/optimization/backcasting.py` split total `UC-3` margin variance into three exact terms with no double counting.
 
 $$\Delta \Pi_{\text{total}} = \underbrace{\left(\Pi_{\text{recal-plan}} - \Pi_{\text{orig-plan}}\right)}_{\text{LP calibration effect}} + \underbrace{\left(\Pi_{\text{feasible-alt}} - \Pi_{\text{recal-plan}}\right)}_{\text{decision-time opportunity}} + \underbrace{\left(\Pi_{\text{actual}} - \Pi_{\text{feasible-alt}}\right)}_{\text{execution and exogenous residual}}$$
 
-**Hurricane Harvey Bayesian curtailment model (`intelligence/optimization/harvey_disruption_pymc.py`).** Scenario C uses a pinned-seed `PyMC` model (`seed = 20170825`) with equal symmetric priors on rainfall, local wind, and storm surge so that rainfall flooding dominates through the actual `OBSERVED` August 2017 covariates rather than hard-coded asymmetric weights.
+**Hurricane Harvey Bayesian curtailment model (`intelligence/optimization/harvey_disruption_pymc.py`).** Scenario C uses a pinned-seed `PyMC` model (`seed = 20170825`) with equal symmetric priors on the rainfall, local wind, and storm-surge sensitivities (multiplying fixed scale factors `0.35`, `0.20`, and `0.14`) so posterior rainfall dominance reflects the `OBSERVED` August 2017 covariates rather than asymmetric priors.
 
 $$w_{\text{rain}},\, w_{\text{wind}},\, w_{\text{surge}} \sim \text{Beta}(2.5,\, 2.5), \qquad \sigma \sim \text{HalfNormal}(0.06)$$
 
@@ -232,15 +232,15 @@ The Normal likelihood fits derived EIA PADD 3 refinery utilization (`36.7708%`) 
 
 ### 4.4 Information visibility and blind evaluation predicates (`INFO-001`, `ECE`)
 
-**Reader-as-of visibility rule (`lakehouse/delta/reader_as_of.py`, `INFO-001 §3`).** A publication $p$ in scope `(subject_key, branch_id)` is visible to `(role, channel, purpose)` at cutoff time $t_c$ if and only if all five conditions hold under timezone-aware UTC comparison:
+**Reader-as-of visibility rule (`lakehouse/delta/reader_as_of.py`, `INFO-001 §3`).** A publication $p$ in scope `(subject_key, branch_id)` is visible to `(role, channel, purpose)` at cutoff time $t_c$ if and only if all of the following conditions hold under timezone-aware UTC comparison: `role` is in `allowed_roles`, an active `ALLOW` grant (with no matching `DENY`) was recorded by $t_c$ and covers $t_c$, `recorded_at <= t_c` and `published_at <= t_c`, a `DeliveryReceipt` satisfies `published_at <= delivered_at <= t_c`, an explicit `ReleaseEvent` (`PUBLISHED` or `SUPERSEDED`) is active and not retracted by $t_c$, and the effective window `[effective_at, effective_end)` covers `event_time` when supplied.
 
-$$\text{Eligible}(p,\, r,\, t_c) \iff \text{AllowGrant}(r,\, t_c) \land \neg\text{DenyGrant}(r,\, t_c) \land \left(t_{\text{rec}}(p) \le t_c\right) \land \left(t_{\text{pub}}(p) \le t_{\text{deliv}}(p, r) \le t_c\right) \land \text{ActiveRelease}(p,\, t_c)$$
+$$\text{Eligible}(p,\, r,\, t_c,\, t_e) \iff (r \in \text{allowed\_roles}(p)) \land \text{AllowGrant}(r,\, t_c) \land \neg\text{DenyGrant}(r,\, t_c) \land \left(t_{\text{rec}}(p) \le t_c\right) \land \left(t_{\text{pub}}(p) \le t_{\text{deliv}}(p, r) \le t_c\right) \land \text{ActiveRelease}(p,\, t_c) \land \text{EffectiveWindow}(p,\, t_e)$$
 
-Here `ActiveRelease` requires an explicit `PUBLISHED` or `SUPERSEDED` event published, delivered, and authorized at or before $t_c$ and not retracted by an authorized, delivered `RETRACTED` event at or before $t_c$. Among eligible publications, the resolver selects the unique maximum `supersession_ordinal` (failing closed on cycles, forks, or ties). When records exist for the subject but none are eligible at $t_c$, the resolver returns opaque `UNRESOLVED` with zero payload disclosure so callers cannot probe whether a hidden record exists.
+Among eligible publications, the resolver selects the unique maximum `supersession_ordinal` (failing closed on cycles, forks, or ties). When records exist for the subject but none are eligible at $t_c$, the resolver returns opaque `UNRESOLVED` with zero payload disclosure so callers cannot probe whether a hidden record exists.
 
 **Blind agent evaluation gate (`evaluations/wp7b_blind_ece_eval.py`, `PPC-016`).** Every blind agent evaluation run at each cutoff passes if and only if all five quantitative gates hold simultaneously:
 
-$$\text{hidden\_leaks} = 0 \;\land\; \text{temporal\_future\_leaks} = 0 \;\land\; \text{badges\_valid} \;\land\; \left(\frac{\text{valid\_cited\_claims}}{\text{total\_claims}} \ge 0.95\right) \;\land\; \text{otel\_redacted\_clean}$$
+$$\text{hidden\_truth\_leak\_count} = 0 \;\land\; \text{temporal\_future\_leak\_count} = 0 \;\land\; \text{badges\_valid} \;\land\; (\text{claim\_provenance\_coverage\_pct} \ge 95.0) \;\land\; \text{otel\_redacted\_clean}$$
 
 ## 5. Three end-to-end stories that show PPC in action
 
@@ -260,18 +260,18 @@ Three hours later, a corrected passing lab assay (`S2-P2`, delivered at `13:00`)
 
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
-Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model translates storm wind, rainfall flooding, and surge into Refinery A curtailment (`66,600 bbl/day` `Unplanned Capacity Loss` in the median flood realization and `75,000 bbl/day` at severe flood minimum turndown).
+Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
 
 PPC propagates that curtailment into ULSD tank draws, terminal rack holds (`TERM-03`), customer OTIF drops, and Margin-at-Risk, then evaluates `UC-4` economic mode swings in the workspace UI. Blind `ECE` evaluation scores answering claims at each cutoff against salted hidden keys and confirms `100%` claim provenance (`>= 95%` gate) with zero temporal or hidden-truth leaks.
 
 ## 6. Formal verification and cross-system consistency steps
 
-PPC does not rely on visual inspection or one-off demos to claim correctness. Four non-substitutable assurance layers run continuously alongside automated repository consistency checks, with full proof tables in [PPC-REVIEW-004](../independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) and [PPC-REVIEW-008](../independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html).
+Four non-substitutable assurance layers verify PPC alongside automated repository consistency checks, with full proof tables in [PPC-REVIEW-004](../independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) and [PPC-REVIEW-008](../independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html).
 
 | Assurance layer | Tooling in PPC | What it proves |
 |---|---|---|
-| 1. Discrete state and protocol safety | Quint (`quint@0.35.0`) + Apalache bounded model checker | Crash-safe retry idempotency (`PO-03`), reader-as-of non-interference (`PO-08`), branch isolation (`PO-09`), exact-payload action approval (`PO-10`), SIS trips (`PO-14`), Sparkplug sessions (`PO-15`), crude switches (`PO-19`) |
-| 2. Exact algebraic and nonlinear invariants | Python, `z3-solver`, Hypothesis, `dReal4` | Zero intermediate tank overflows (`PO-01`), mass and element closure (`PO-02`, `A7`), no double-allocated hydrogen (`PO-04`), monotonic compressor bounds (`PO-05`), blend validity (`PO-07`), skin non-mutation (`PO-13`), nonlinear Arrhenius and flash bounds (`PO-18`) |
+| 1. Discrete state and protocol safety | Quint (`quint@0.35.0`) + Apalache bounded model checker | Intra-step tank bound splitting (`PO-01`), crash-safe retry idempotency (`PO-03`), reader-as-of non-interference (`PO-08`), branch isolation (`PO-09`), exact-payload action approval (`PO-10`), SIS trips (`PO-14`), Sparkplug sessions (`PO-15`), crude switches (`PO-19`) |
+| 2. Exact algebraic and nonlinear invariants | Python, `z3-solver`, Hypothesis, `dReal4` | Zero intermediate tank overflows (`PO-01`), mass and element closure (`PO-02`, `PO-06`, `A7`), no double-allocated hydrogen (`PO-04`), monotonic compressor bounds (`PO-05`), blend validity (`PO-07`), skin non-mutation (`PO-13`), nonlinear Arrhenius and flash bounds (`PO-18`) |
 | 3. Numerical convergence and cross-engine parity | Step refinement, IDAS MMS, CasADi Jacobian SVD, DuckDB vs Databricks | Stable integration across `60 s / 10 s / 1 s` steps and DST transitions (`PO-11`), DAE convergence and index-1 conditioning (`PO-16`, `PO-17`), Peng-Robinson accuracy (`C8`), hold-out SGC switch (`C7`), zero DuckDB vs Databricks KPI drift |
 | 4. Empirical realism and anti-leak governance | Published benchmarks, MIT `CEP-FCC-Benchmark`, blind Turing test, value-based leak scan | Realistic yields (`PO-12a`), non-zero LP calibration attribution (`PO-12b`), realistic FCC spectra (`D2`/`D3`) and `30.0%` blind Turing score (`ADR-0078`), HTTP `403` isolation and zero value leaks between hidden and observable buckets |
 
@@ -279,31 +279,31 @@ Every active proof obligation (`PO-01` through `PO-19`, including `PO-12a` and `
 
 ### 6.1 Step-by-step formal verification gates
 
-Every pull request and release runs four verification stages, including explicit negative mutants that must fail so no proof check can pass vacuously.
+Four verification stages cover PPC across CI and local checks, including explicit negative mutants that must fail so no proof check passes vacuously. Quint runs in its own parallel GitHub Actions job (`scripts/check_quint.sh`), while `scripts/check.sh` runs Stages 2 through 4 locally on pre-push and in CI (running live `dReal4` when its Docker image is present and verifying the saved signed receipts for `dReal4` and live R2 HTTP `403` isolation when offline).
 
 ```mermaid
 flowchart LR
-    S1["Step 1: Quint + Apalache\n8 specs + 6 failing mutants\n(scripts/check_quint.sh)"] --> S2["Step 2: Z3, Hypothesis, dReal4\nSMT + 200-case properties\n+ delta=1e-3 nonlinear proofs"]
+    S1["Step 1: Quint + Apalache\n8 specs + 6 failing mutants\n(scripts/check_quint.sh)"] --> S2["Step 2: Z3, Hypothesis, dReal4\nSMT + property checks\n+ delta=1e-3 nonlinear proofs"]
     S2 --> S3["Step 3: Numerical and Thermo\nStep refinement, IDAS MMS,\n243-pt SVD, 880-cell PR VLE"]
     S3 --> S4["Step 4: Realism and Anti-Leak\nMIT FCC spectra, 30% Turing,\nvalue/JSON leak scan, HTTP 403"]
 ```
 
 1. **Step 1. Quint and Apalache bounded model checking (`scripts/check_quint.sh`, parallel CI job).** The runner first checks manifest completeness so every `.qnt` file under `verification/quint/` is registered. It then typechecks and model-checks all 8 specs under pinned `quint@0.35.0`: `po01_tank_bounds`, `po03_idempotency`, `po08_noninterference`, `po09_branch_isolation`, and `po10_policy_authorization` at `max-steps=8`; `po14_sis_safety` and `po15_sparkplug_lifecycle` at `max-steps=10`; and `po19_tank_cert_and_crude_switch` at `max-steps=12` (covering all `80` reachable states and mirrored by an exhaustive `80`-state / `308`-transition Python BFS check). Finally, the runner injects 6 registered defect mutants (`1oo3` voting, non-latching SIS reset, non-wrapping Sparkplug `seq`, close-before-open crude switch, uncertified `QUALITY_HOLD` feed lineup, and concurrent double switch) and fails the build unless Apalache emits an explicit `[violation]` counterexample for all 6.
-2. **Step 2. Symbolic SMT, property-based testing, and delta-complete nonlinear proofs.** `z3-solver` (`verification/z3/test_proof_obligations.py` and `verification/z3/test_sis_safety_z3.py`) proves continuous tank bounds (`PO-01`), symbolic internal-transfer cancellation (`PO-02`), single-header hydrogen conservation (`PO-04`), HCU mass-basis monotonicity (`PO-05`), and full 2oo3 SIS truth tables plus IEC 62881 Cause-and-Effect matrix totality (`PO-14`). Derandomized `Hypothesis` (`>= 200` fixed-seed examples per property) checks FCC positive-CCR mass closure (`PO-06`), Chevron RVP convexity (`PO-07`), realism-skin bit-identity and null-skin equivalence (`PO-13`), and Sparkplug/OPC UA quality and sequence properties (`PO-15`). `dReal v4.21.06.1` (`tests/test_po18_dreal4.py`) returns `unsat` at $\delta = 10^{-3}$ on the negations of Arrhenius monotonicity, 4-lump boundary-face positivity, and Rachford-Rice flash uniqueness, while a sign-flipped activation-energy mutant must return `delta-sat` (`PO-18`).
+2. **Step 2. Symbolic SMT, property-based testing, and delta-complete nonlinear proofs.** `z3-solver` (`verification/z3/test_proof_obligations.py` and `verification/z3/test_sis_safety_z3.py`) proves continuous tank bounds (`PO-01`), single-header hydrogen conservation (`PO-04`), HCU mass-basis monotonicity (`PO-05`), and full 2oo3 SIS truth tables plus IEC 62881 Cause-and-Effect matrix totality (`PO-14`). `Hypothesis` checks `PO-02` mass and transfer conservation, `PO-06` FCC positive-CCR mass closure, and `PO-07` Chevron RVP convexity (`50` examples per property in `verification/z3/test_proof_obligations.py`), plus `PO-13` realism-skin bit-identity and null-skin equivalence and `PO-15` Sparkplug/OPC UA sequence and quality invariants (`derandomize=True`, `max_examples=200`). `dReal v4.21.06.1` (`tests/test_po18_dreal4.py`, executed live when the pinned Docker image is available and verified via `fixtures/golden/po18_dreal4_verification_evidence.json`) returns `unsat` at $\delta = 10^{-3}$ on the negations of Arrhenius monotonicity, 4-lump boundary-face positivity, and Rachford-Rice flash uniqueness, while a sign-flipped activation-energy mutant must return `delta-sat` (`PO-18`).
 3. **Step 3. Numerical convergence, Jacobian conditioning, and thermodynamic hold-outs.** Step refinement verifies `60 s / 10 s / 1 s` stability (`<= 1e-9` tank drift, `<= 1e-4` nonlinear unit drift, zero flipped discrete decisions) and 23-hour / 25-hour `America/Chicago` DST calendar parity (`PO-11`). For `WM-2`, Method of Manufactured Solutions tolerance refinement checks `rtol` in `{1e-4, 1e-6, 1e-8}` plus a wrong-source mutant (`PO-16`), and CasADi symbolic Jacobian singular value decomposition checks structural rank `8` and scaled condition number $\kappa_2 \le 10^8$ across 243 operating grid points plus 481 trajectory samples (`PO-17`). For `WM-3`, `C8` verifies all `880` interior Peng-Robinson cells against live `FlashVL`, and `C7` runs a 720-minute hold-out Equinor Southern Green Canyon switch verifying monotone sulfur/API ramps and `<= 8.33e-15` mass and C/H/S/N/O closure.
-4. **Step 4. Empirical credibility and fail-closed anti-leak boundary.** Process benchmarks (`PO-12a`), closed-loop LP calibration attribution (`PO-12b`), MIT `CEP-FCC-Benchmark` Welch z-score octave spectra (`D2`) and blocked 5-fold classifier tests (`D3`, `0.6089` gradient-boosting median below the `0.6278` real-vs-real disjoint control), and the `3 / 10` (`30.0%`) owner blind Turing test (`ADR-0078`) confirm physical realism. Value-based, affine-series, Parquet-binary, and decoded-JSON leak scanners (`evaluations/world_export_bundle_v2.py`, `evaluations/wp7a_sibling_runtime_interop.py`), positive-control planted-leak probes, and live HTTP `403` verification on `pearland-petroleum-hidden` prove that hidden canonical truth cannot leak into observable bundles or agent outputs.
+4. **Step 4. Empirical credibility and fail-closed anti-leak boundary.** Process benchmarks (`PO-12a`), closed-loop LP calibration attribution (`PO-12b`), MIT `CEP-FCC-Benchmark` Welch z-score octave spectra (`D2`) and blocked 5-fold classifier tests (`D3`, `0.6089` gradient-boosting median below the `0.6278` real-vs-real disjoint control), and the `3 / 10` (`30.0%`) owner blind Turing test (`ADR-0078`) confirm physical realism. Value-based, affine-series, Parquet-binary, and decoded-JSON leak scanners (`evaluations/world_export_bundle_v2.py`, `evaluations/wp7a_sibling_runtime_interop.py`), positive-control planted-leak probes, and the live HTTP `403` credential-boundary check on `pearland-petroleum-hidden` (verified live against R2 and audited via `fixtures/golden/wp7b_blind_ece_eval_evidence.json` in offline CI) confirm that hidden canonical truth cannot leak into observable bundles or agent outputs.
 
 ### 6.2 Cross-system consistency gates run on every push (`scripts/check.sh`)
 
-Formal physics proofs mean little if a YAML file, JSON Schema, ADR, engineering graph, or HTML report silently drifts out of sync. Both the tracked local pre-push hook (`scripts/hooks/pre-push`) and GitHub Actions CI run `scripts/check.sh`, which enforces seven repository-wide consistency gates.
+Formal physics proofs cannot catch a YAML file, JSON Schema, ADR, engineering graph, or HTML report that drifts out of sync. Both the tracked local pre-push hook (`scripts/hooks/pre-push`) and GitHub Actions CI run `scripts/check.sh`, whose 42 check sections enforce seven repository-wide consistency themes.
 
 1. **Architecture package check (`docs/enterprise-architecture/check_package.py`).** Verifies all 19 specification routing statements, 12 draft register crosswalks, `T1` through `T145` coverage, CSV destination paths, local markdown links and anchors, and `INFO-001` publication fixtures.
-2. **Decision lineage graph (`scripts/adr_graph.py check`).** Validates index links, status annotations, and `AMENDS`, `EXTENDS`, `CLARIFIES`, and `STAGES` edges across all 39 baseline and 40 indexed ADRs so superseded rulings never masquerade as active rules.
+2. **Decision lineage graph (`scripts/adr_graph.py check`).** Validates index links, status annotations, and `AMENDS`, `EXTENDS`, `CLARIFIES`, and `STAGES` edges across all 39 baseline and 40 indexed ADRs so superseded rulings cannot pass as active rules.
 3. **Physical-model consistency graph (`scripts/physical_graph.py check`).** Parses `refinery_a_design_basis.yaml`, `CFG-0` topology, `epm_kpi_bindings.yaml`, `refinery_a_ot_tags.yaml`, and pipeline manifests into a unified graph (17 node types and 10 link types covering 24 units, 13 tanks, 22 OT tags, 44 streams, 15 KPIs, 16 pumps, 6 transfer lines, 3 terminals, and 12 customers) and fails if any unit, tank, tag, pump, or KPI mismatches across files.
 4. **Upstream contract and sibling runtime interop (`tests/test_wp7a_v1_contract_validation.py`, `tests/test_wp7a_sibling_runtime_interop.py`, `tests/test_unit5a_turnaround_twin_interface.py`).** Validates pinned Draft 2020-12 JSON Schemas and SHA-256 contract manifests for `EDI`, `ECE`, and `ICE`, runs the three live sibling runtimes (hermetic in CI, live Mosquitto and CLI locally) with 10 fail-closed negative mutations, and verifies Unit `5A` turnaround twin contract alignment and tag disjointness.
 5. **Living documentation HTML sync (`scripts/build_world_model_compendium.py --check`, `scripts/build_program_build_log.py --check`, `tests/test_living_docs_sync.py`).** Fails if the committed HTML views of `PPC-REVIEW-008` or `PPC-LOG-001` drift by a single byte from their source evidence or Markdown, or if any living doc or generator contains a hardcoded local home path.
 6. **Frontend and end-to-end vertical slices.** Typechecks, tests (`@relate/relate-wasm` Vitest), and builds `apps/web/`, and executes full Scenario A, Scenario B, Scenario C, Policy Gate, DuckDB-vs-Databricks parity, and `R6` provisional qualification suites.
-7. **Working-tree immutability guard (`scripts/tree-state.py`).** Captures a before-and-after tree fingerprint and fails `scripts/check.sh` if any test or generator leaves dirty files or modifies `core.bare`.
+7. **Working-tree immutability guard (`scripts/check.sh` with `scripts/tree-state.py`).** `scripts/check.sh` calls `scripts/tree-state.py` before and after running the suite, verifies `core.bare` is not `true`, and fails the run if any test or generator leaves dirty files.
 
 ## 7. Where PPC stands today and what comes next
 
@@ -311,11 +311,11 @@ Today, PPC passes every local and CI verification gate across `UC-1` through `UC
 
 One external milestone remains before PPC lifts from `QUALIFIED_PROVISIONAL` to full `QUALIFIED`. That milestone is completing and publishing the owner-built generalized downstream business-process ontology (`ds-business-process/1.0`) in `enterprise-performance-model` (`EPM`). Once `EPM` releases that ontology, `WP-7A` will adopt it in `semantic/adapters/epm.adapter.json`, run full `PPC-017` process-conformance checks, and execute `WP-7D` (`PR-7.7`) to produce the final `R6` qualification report (`PPC-REVIEW-009`).
 
-Independent future tracks that can proceed either before or after `R6` include expanding the unstructured `PPC-018` enterprise evidence corpus and browser search, adding Playwright browser E2E tests for `apps/web/`, running a multi-reviewer human `E7` blind panel over a private historian archive when available, enabling optional `WP-7C` staged enterprise apps (`OpenMetadata`, `Twenty CRM`, `ERPNext`), and starting post-`R6` higher-fidelity physics or `Refinery B` multi-refinery expansion.
+Several independent tracks can proceed either before or after `R6`. Near-term work includes expanding the unstructured `PPC-018` enterprise evidence corpus and browser search, adding Playwright browser E2E tests for `apps/web/`, and running a multi-reviewer human `E7` blind panel over a private historian archive when available. Longer-term work includes enabling optional `WP-7C` staged enterprise apps (`OpenMetadata`, `Twenty CRM`, `ERPNext`) and starting post-`R6` higher-fidelity physics or `Refinery B` multi-refinery expansion.
 
 ## 8. Deck outline and standing update rule
 
-When building the newcomer presentation deck from this guide, each section maps cleanly to a slide group.
+When building the newcomer presentation deck from this guide, each section maps to a slide group.
 
 | Slide group | Source section | Core takeaway for the audience |
 |---|---|---|
