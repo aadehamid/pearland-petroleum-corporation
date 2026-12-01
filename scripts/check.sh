@@ -210,6 +210,11 @@ uv run --no-project --with jsonschema --with referencing --with rfc3339-validato
   python3 -m unittest tests/test_wp7a_v1_contract_validation.py
 
 echo
+echo "== WP-7A Live Sibling Runtime Interoperability (ICE + Mosquitto, ECE CLI, EDI M2; EPM untouched) =="
+uv run --no-project --with pydantic --with paho-mqtt --with neo4j --with markdown-it-py --with jsonschema --with referencing --with rfc3339-validator --with pyyaml --with pyarrow --with deltalake --with numpy --with pyomo --with highspy --with duckdb \
+  python3 -m unittest tests/test_wp7a_sibling_runtime_interop.py
+
+echo
 echo "== PR-7.5 Fail-Closed R6 Qualification Harness, PO-01..PO-12b Audit, and WM-3 Blind Turing Pack =="
 uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --with jsonschema --with pyomo --with highspy --with deltalake --with casadi --with scipy --with scikit-learn --with thermo --with chemicals --with openpyxl \
   python3 -m unittest tests/test_pr75_hardening_r6_po_wm3_turing.py
