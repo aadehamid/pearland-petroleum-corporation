@@ -145,6 +145,36 @@ class TestEquationsExactFixtures(unittest.TestCase):
         self.assertAlmostEqual(res_h2["max_feed_t_per_day"], 3750.0, places=6)
         self.assertAlmostEqual(res_h2["max_feed_bbl_per_day"], 25945.1, delta=1.0)
 
+    def test_eq05_hcu_polytropic_head_gpsa_section13_equation(self):
+        # GPSA Section 13 real-gas polytropic head H_p for H2-rich recycle gas (MW=5.5 kg/kmol,
+        # P1=130 bar, P2=160 bar, T1=320 K, Z_avg=1.03, k=1.38, eta_p=0.76)
+        p1, p2, t1, mw = 130.0, 160.0, 320.0, 5.5
+        z_avg, k_gamma, eta_p = 1.03, 1.38, 0.76
+        hp = eq.hcu_polytropic_head_j_kg(
+            p1_bar=p1,
+            p2_bar=p2,
+            t1_k=t1,
+            mw_gas_kg_kmol=mw,
+            z_avg=z_avg,
+            k_gamma=k_gamma,
+            eta_p=eta_p,
+        )
+        # Independent hard-coded literal check within +/- 0.5% (PO-05 tolerance)
+        self.assertAlmostEqual(hp, 107_450.2, delta=107_450.2 * 0.005)
+        self.assertAlmostEqual(hp, 107_450.2, delta=1.0)
+
+        # Higher pressure ratio or inlet temperature increases required polytropic head monotonically
+        hp_high_pr = eq.hcu_polytropic_head_j_kg(p1, 175.0, t1, mw, z_avg, k_gamma, eta_p)
+        hp_high_t1 = eq.hcu_polytropic_head_j_kg(p1, p2, 340.0, mw, z_avg, k_gamma, eta_p)
+        self.assertGreater(hp_high_pr, hp)
+        self.assertGreater(hp_high_t1, hp)
+
+        # Out-of-envelope polytropic efficiency fails closed
+        with self.assertRaises(eq.OutOfEnvelopeError):
+            eq.hcu_polytropic_head_j_kg(p1, p2, t1, mw, eta_p=0.65)
+        with self.assertRaises(eq.OutOfEnvelopeError):
+            eq.hcu_polytropic_head_j_kg(p1, p2, t1, mw, eta_p=0.90)
+
     def test_eq06_fcc_positive_ccr_exact_fixture_and_wp1_calibration_bounds(self):
         # PPC-REVIEW-002 §3 test constants countercheck
         ya, yb, yc, yd = eq.fcc_4lump_integrate(

@@ -1,6 +1,6 @@
 {
   "all_artifacts_and_symbols_verified": true,
-  "audit_digest_sha256": "8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a",
+  "audit_digest_sha256": "b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f",
   "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261130",
   "obligation_count": 12,
   "obligations": [
@@ -42,8 +42,8 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_eq01_and_eq02_t125_baseline_and_intermediate_overflow_split"
           ]
@@ -52,7 +52,7 @@
     },
     {
       "assurance_layers": [
-        "Z3 + Hypothesis",
+        "Hypothesis (300-example control-volume conservation)",
         "Analytical oracle",
         "WorldKernel control-volume balance"
       ],
@@ -62,7 +62,7 @@
       "currently_planned_in_register": false,
       "owner_signed_off_in_register": true,
       "po_id": "PO-02",
-      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Z3/Hypothesis and WorldKernel control-volume balance tests verified in `scripts/check.sh`)",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Hypothesis 300-example conservation and WorldKernel control-volume balance tests verified in `scripts/check.sh`)",
       "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "Plant-wide mass, element, and transfer conservation",
@@ -77,8 +77,8 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_eq01_and_eq02_t125_baseline_and_intermediate_overflow_split",
             "test_coupled_plant_snapshot_and_eng_v07_benchmark_transparency"
@@ -155,8 +155,8 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures"
           ]
@@ -174,7 +174,7 @@
     {
       "assurance_layers": [
         "Z3 monotonicity proof",
-        "GPSA Ch. 13 benchmark fixture"
+        "GPSA Ch. 13 polytropic head equation & EQ-05 fixtures"
       ],
       "ci_enforced_in": [
         "scripts/check.sh"
@@ -182,7 +182,7 @@
       "currently_planned_in_register": false,
       "owner_signed_off_in_register": true,
       "po_id": "PO-05",
-      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Z3 monotonicity proof and GPSA Ch. 13 / `EQ-05` fixture tests verified in `scripts/check.sh`)",
+      "ppc_review_004_current_status": "**accepted** (`2026-11-30`, [ADR-0078](../../adr/0078-owner-signoff-po01-through-po12b-and-wm3-staging-turing-record.md); Z3 monotonicity proof and `test_eq05_hcu_polytropic_head_gpsa_section13_equation` / `EQ-05` fixture tests verified in `scripts/check.sh`)",
       "recommended_owner_action": "OWNER_SIGNED_OFF_ADR_0078",
       "self_promoted": false,
       "title": "HCU compressor, quench, P_H2, and mass-basis monotonicity",
@@ -197,10 +197,11 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
-            "test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures"
+            "test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures",
+            "test_eq05_hcu_polytropic_head_gpsa_section13_equation"
           ]
         }
       ]
@@ -232,8 +233,8 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_eq06_fcc_positive_ccr_exact_fixture_and_wp1_calibration_bounds"
           ]
@@ -266,8 +267,8 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_eq08_blending_fixtures_rvp_rt70_sulfur_flash_cloud_and_gates"
           ]
@@ -342,8 +343,8 @@
         },
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_world002_70min_baseline_vs_0840_child_branch_and_isolation",
             "test_step_refinement_60s_10s_1s_and_dst_23_25_hours_and_paired_rng"
@@ -411,8 +412,8 @@
       "verified_artifacts": [
         {
           "path": "tests/test_world_kernel.py",
-          "sha256": "f160d4945b87cd4d2568a619914d457d361e2158f7e2e6102ac7a7b17236b385",
-          "size_bytes": 33508,
+          "sha256": "3cd0d7a0d5fbe9f84b9cd3d56ba3d945e88a8a4e8731f1bed6e51b9e20e0a097",
+          "size_bytes": 34966,
           "verified_symbols": [
             "test_step_refinement_60s_10s_1s_and_dst_23_25_hours_and_paired_rng"
           ]
@@ -458,5 +459,5 @@
   "schema_version": "1.1.0",
   "self_promoted_count": 0,
   "source_register_path": "docs/enterprise-architecture/independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md",
-  "source_register_sha256": "855ec5c70a5335157cdc1ae974fc4390acc2480936ee8c455167dd721f9be02f"
+  "source_register_sha256": "aabe804187ab712794552a7f1c77d5797ae9a380119f23bd29af4391b3a67bab"
 }

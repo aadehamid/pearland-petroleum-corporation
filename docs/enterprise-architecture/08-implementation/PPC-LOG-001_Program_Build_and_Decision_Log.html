@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ef1f7846c776)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (69cbe2ba9fec)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -208,7 +208,7 @@ a:hover { text-decoration: underline; }
     <div class="kpi">
       <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
       <div class="kpi-val">12 / 12 Accepted</div>
-      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json (8065262a5231); PO-20 non-triggered</div>
+      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json (b637ef35519b); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (20 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (21 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (20)</button>
+      <button class="filter-btn active" data-filter="all">All (21)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -359,7 +359,7 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-11-29</td>
           <td><span class="badge muted-badge">Slice 1</span></td>
           <td class="mono">PRs <code>#55</code>..<code>#59</code>, <code>ADR-0068</code>, <code>ADR-0069</code></td>
-          <td>Completed <code>WP-4B</code> live volume WAL, MySQL binlog PITR, Litestream (<code>1.364 s</code> RPO), and Neo4j restore (<code>72.096 s</code>) in PR <code>#55</code>, executed live-stack Slice 1 Scenarios A &amp; B with persistent R2 Delta v3, closed <code>WP-8A</code> Dagster Databricks Free Edition parity with zero drift, provisionally certified <code>WP-8B</code> <code>WorldExportBundle</code> v1 across two R2 buckets (<code>3/3</code> HTTP 403), and recorded owner closure of <code>R4</code> and <code>R5</code> at <code>QUALIFIED_PROVISIONAL</code>.</td>
+          <td>Completed <code>WP-4B</code> live volume WAL, MySQL binlog PITR, Litestream (<code>1.364 s</code> RPO), and Neo4j dump load (<code>37.959 s</code> inside a <code>72.096 s</code> full drill) in PR <code>#55</code>, executed live-stack Slice 1 Scenarios A &amp; B with persistent R2 Delta v3, closed <code>WP-8A</code> Dagster Databricks Free Edition parity with zero drift, provisionally certified <code>WP-8B</code> <code>WorldExportBundle</code> v1 across two R2 buckets (<code>3/3</code> HTTP 403), and recorded owner closure of <code>R4</code> and <code>R5</code> at <code>QUALIFIED_PROVISIONAL</code>.</td>
           <td><code>ADR-0069</code> (<code>6b3cfd48...</code>), <code>refinery_a_ot_tags.yaml</code> (<code>80579952...</code>), and <code>world_export_bundle_v1.py</code> (<code>c77c0a72...</code>) locked byte-identical.</td>
         </tr>
 <tr data-track="world-model">
@@ -470,9 +470,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="governance">
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">Governance / Docs</span></td>
-          <td class="mono"><code>PPC-GUIDE-001</code> (living walkthrough, equations, and verification)</td>
+          <td class="mono">PR <code>#97</code> (<code>50ce839</code>), <code>PPC-GUIDE-001</code></td>
           <td>Added living plain-language system walkthrough and deck source document (<code>docs/enterprise-architecture/08-implementation/PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md</code>) explaining the five-repository layout, seven-layer architecture, seven build waves through PR <code>#96</code>, governing equations across physics (<code>EQ-01</code>..<code>EQ-08</code>, <code>WM-1</code>..<code>WM-3</code>), Planning LP and <code>EQ-09</code> backcasting, <code>PyMC</code> Hurricane Harvey risk, and <code>INFO-001</code>/<code>ECE</code> visibility, Scenarios A/B/C, step-by-step formal verification and repository consistency checks (Quint/Apalache 8 specs + 6 mutants, Z3, Hypothesis, <code>dReal4</code>, IDAS MMS/SVD, <code>C7</code>/<code>C8</code>, <code>scripts/check.sh</code> graphs), current <code>QUALIFIED_PROVISIONAL</code> status, and a 12-slide deck outline, and wired its standing update rule into <code>AGENTS.md</code> and <code>tests/test_living_docs_sync.py</code>.</td>
           <td><code>check_package.py</code>, <code>test_living_docs_sync.py</code>, <code>build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> pass with zero hardcoded local home paths or broken local links; categorized under the <code>governance</code> track in the HTML view.</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-01</td>
+          <td><span class="badge muted-badge">Governance / Quality</span></td>
+          <td class="mono">Review accuracy cleanups (<code>EQ-05</code>, <code>PO-02</code>, <code>WP-7A</code> harness)</td>
+          <td>Added a live GPSA Section 13 equation unit test for <code>hcu_polytropic_head_j_kg</code> in <code>tests/test_world_kernel.py</code> (with hard-coded <code>107,450.2 J/kg</code> check), aligned <code>PO-02</code> (Hypothesis 300-example conservation) and <code>PO-05</code> across <code>PPC-REVIEW-004</code>, <code>evaluations/po01_po12b_audit.py</code>, and <code>scripts/build_world_model_compendium.py</code>, corrected row 42 Neo4j dump load timing (<code>37.959 s</code> inside <code>72.096 s</code> full drill) in <code>PPC-LOG-001</code>, and closed four PR <code>#96</code> harness follow-ups in <code>evaluations/wp7a_sibling_runtime_interop.py</code> (outer runner process-group timeout teardown covering Mosquitto, fail-closed malformed and nested JSON leak scan with unit tests, Scenario B <code>publication_id</code> and <code>LOT-44</code> wording, and <code>observable/cutoffs/</code> path prefix alignment).</td>
+          <td>Regenerated <code>po01_po12b_verification_audit.json</code> (<code>b637ef35...</code>), <code>PPC-REVIEW-008</code>, and <code>PPC-LOG-001</code> HTML (<code>wp7a_sibling_runtime_interop_evidence.json</code> stayed byte-identical at <code>ea6cd3e3...</code>); <code>tests/test_world_kernel.py</code>, <code>tests/test_wp7a_sibling_runtime_interop.py</code>, <code>tests/test_pr75_hardening_r6_po_wm3_turing.py</code>, and <code>scripts/check.sh</code> pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -484,11 +491,11 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ef1f7846c776</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d9863ecbebfb</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">69cbe2ba9fec</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
-          <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
+          <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_scenario_c_evidence.json</td><td class="mono">139b23282fcbe55b688ec492594e67ed3c653f10a0bdd5af1d1b8aec6901f934</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_blind_ece_eval_evidence.json</td><td class="mono">76f990f5b367409f5356c938dd019252af0f632944aac4daa1dbf407e65c7fe5</td></tr>
         </tbody>

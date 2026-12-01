@@ -523,9 +523,9 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
               <td><strong>Continuous tank working bounds (no intermediate overflow/underflow)</strong><div class="sub">Quint (po01_tank_bounds.qnt) + Z3 QF_LRA + Hypothesis</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
               <td class="mono">po01_tank_bounds.qnt (d1e4b0e7fd7e)</td>
-            </tr><tr data-layers="z3 empirical">
+            </tr><tr data-layers="numerical empirical">
               <td><span class="po-id">PO-02</span></td>
-              <td><strong>Plant-wide mass, element, and transfer conservation (&lt;= 1e-9 relative)</strong><div class="sub">Z3 + Hypothesis + analytical balance oracle</div></td>
+              <td><strong>Plant-wide mass, element, and transfer conservation (&lt;= 1e-9 relative)</strong><div class="sub">Hypothesis (300 examples) + analytical balance oracle</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
               <td class="mono">test_proof_obligations.py (962f81da24cf)</td>
             </tr><tr data-layers="quint">
@@ -540,19 +540,19 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
               <td class="mono">test_proof_obligations.py (962f81da24cf)</td>
             </tr><tr data-layers="z3 empirical">
               <td><span class="po-id">PO-05</span></td>
-              <td><strong>HCU compressor, quench, P_H2, and mass-basis monotonicity</strong><div class="sub">Z3 monotonicity proof + GPSA Ch. 13 benchmark</div></td>
+              <td><strong>HCU compressor, quench, P_H2, and mass-basis monotonicity</strong><div class="sub">Z3 monotonicity proof + GPSA Ch. 13 polytropic head &amp; EQ-05 tests</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">test_world_kernel.py (f160d4945b87)</td>
+              <td class="mono">test_world_kernel.py (3cd0d7a0d5fb)</td>
             </tr><tr data-layers="z3 numerical">
               <td><span class="po-id">PO-06</span></td>
               <td><strong>FCC 4-lump mass/coke/heat closure and air-blower ceiling</strong><div class="sub">Hypothesis positive-CCR closure + RK4 analytical oracle</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">test_world_kernel.py (f160d4945b87)</td>
+              <td class="mono">test_world_kernel.py (3cd0d7a0d5fb)</td>
             </tr><tr data-layers="z3 numerical">
               <td><span class="po-id">PO-07</span></td>
               <td><strong>Blend property validity and quality-hold release gate</strong><div class="sub">Hypothesis Chevron RVP convexity + RT-70/ASTM D975 oracle</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">test_world_kernel.py (f160d4945b87)</td>
+              <td class="mono">test_world_kernel.py (3cd0d7a0d5fb)</td>
             </tr><tr data-layers="quint">
               <td><span class="po-id">PO-08</span></td>
               <td><strong>Reader-as-of temporal cutoff and zero disclosure</strong><div class="sub">Quint non-interference (po08_noninterference.qnt) + INFO-001 suite</div></td>
@@ -572,7 +572,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
               <td><span class="po-id">PO-11</span></td>
               <td><strong>Numerical convergence (60s/10s/1s) and America/Chicago DST parity</strong><div class="sub">Step-refinement convergence + 23h/25h DST parity check</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">test_world_kernel.py (f160d4945b87)</td>
+              <td class="mono">test_world_kernel.py (3cd0d7a0d5fb)</td>
             </tr><tr data-layers="empirical">
               <td><span class="po-id">PO-12a</span></td>
               <td><strong>Refinery A empirical plausibility (plant C3+ +2.5%..+4.5%, HCU C5+ +4%..+10%)</strong><div class="sub">EIA PADD 3, Gary-Handwerk, Maples, GPSA benchmark report</div></td>
@@ -793,7 +793,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
             <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td>WM-3 aging, C7/C8, ADR-0078 provisional promotion</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
             <tr><td class="mono">fixtures/golden/wm3_blind_turing_observable_pack.json</td><td>Unlabeled 10-episode blind Turing pack (0 leaks)</td><td class="mono">cae5deaaa7276ed0c0cc515e4531eee65886c0d72ba58c118982dc686c1f3f5e</td></tr>
             <tr><td class="mono">pearland-petroleum-hidden/.../wm3_blind_turing_answer_key.json</td><td>Unsealed R2 answer key (live 403 verified)</td><td class="mono">c700f7011250961f792ba4fd62a788c325eabec9cb4b905b89dbaebf9cfe78c6</td></tr>
-            <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td>Post-ADR-0078 PO-01..PO-12b audit (12/12 accepted)</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
+            <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td>Post-ADR-0078 PO-01..PO-12b audit (12/12 accepted)</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
             <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td>Fail-closed R6 harness (6/6 families, provisional cap)</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           </tbody>
         </table>

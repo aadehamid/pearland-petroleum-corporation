@@ -32,6 +32,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -259,25 +260,33 @@ def extract_pinned_commit(repo_dir: Path, commit: str, dest_dir: Path) -> Path:
     return dest_dir
 
 
-def _iter_json_strings_and_keys(obj: Any) -> Iterator[str]:
+def _iter_json_strings_and_keys(obj: Any, *, depth: int = 0) -> Iterator[str]:
     if isinstance(obj, str):
         yield obj
+        stripped = obj.strip()
+        if depth < 4 and len(stripped) >= 2 and stripped[0] in ("{", "[", '"'):
+            try:
+                nested = json.loads(stripped)
+            except json.JSONDecodeError:
+                nested = None
+            if nested is not None and nested is not obj:
+                yield from _iter_json_strings_and_keys(nested, depth=depth + 1)
     elif isinstance(obj, Mapping):
         for k, v in obj.items():
             if isinstance(k, str):
                 yield k
-            yield from _iter_json_strings_and_keys(v)
+            yield from _iter_json_strings_and_keys(v, depth=depth)
     elif isinstance(obj, list):
         for item in obj:
-            yield from _iter_json_strings_and_keys(item)
+            yield from _iter_json_strings_and_keys(item, depth=depth)
 
 
-def _scan_decoded_json_markers(raw: bytes, markers: Sequence[str]) -> list[str]:
-    """Decode JSON and scan all string values and keys case-insensitively so Unicode escapes cannot bypass."""
+def _scan_decoded_json_markers(raw: bytes, markers: Sequence[str], *, artifact_name: str = "<json>") -> list[str]:
+    """Decode JSON fail-closed and scan all string values and keys case-insensitively."""
     try:
         decoded = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return []
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Malformed JSON artifact {artifact_name!r} cannot pass leak scan: {exc}") from exc
     lowered_markers = [(m, m.lower()) for m in markers if isinstance(m, str) and m.strip()]
     hits: list[str] = []
     seen: set[str] = set()
@@ -301,7 +310,11 @@ def _assert_zero_observable_leaks(
     for name, raw in sorted(payloads.items()):
         hits = list(scan_observable_bytes_v2(raw, markers=markers))
         if Path(name).suffix.lower() == ".json":
-            for dec_hit in _scan_decoded_json_markers(raw, markers):
+            try:
+                decoded_hits = _scan_decoded_json_markers(raw, markers, artifact_name=name)
+            except ValueError as exc:
+                raise RuntimeError(f"Observable leak scan failed before {stage_label}: {exc}") from exc
+            for dec_hit in decoded_hits:
                 if dec_hit not in hits:
                     hits.append(dec_hit)
         if hits:
@@ -374,6 +387,8 @@ def run_ice_runtime_interop(
     runner_script = r'''
 import json
 import math
+import os
+import signal
 import socket
 import subprocess
 import sys
@@ -801,7 +816,7 @@ print(json.dumps(result, sort_keys=True))
         env = dict(os.environ)
         env["PYTHONPATH"] = str(extracted / "src")
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        proc = subprocess.run(
+        runner_proc = subprocess.Popen(
             [
                 sys.executable,
                 str(script_file),
@@ -810,15 +825,31 @@ print(json.dumps(result, sort_keys=True))
                 mosquitto_bin or "",
                 str(tmp_path),
             ],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             env=env,
-            timeout=SUBPROCESS_TIMEOUT_SECONDS,
-            check=False,
+            start_new_session=True,
         )
-        if proc.returncode != 0:
-            raise RuntimeError(f"ICE live interop runner failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
-        ice_out = json.loads(proc.stdout)
+        try:
+            stdout, stderr = runner_proc.communicate(timeout=SUBPROCESS_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            try:
+                os.killpg(runner_proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                runner_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(runner_proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                runner_proc.wait(timeout=5)
+            raise RuntimeError(f"ICE live interop runner timed out after {SUBPROCESS_TIMEOUT_SECONDS}s") from exc
+        if runner_proc.returncode != 0:
+            raise RuntimeError(f"ICE live interop runner failed:\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}")
+        ice_out = json.loads(stdout)
 
     mosq_ok = bool(ice_out["live_mosquitto"].get("passed")) if mosquitto_bin else (not require_mosquitto)
     rec_t = ice_out["recording_transport"]
@@ -870,6 +901,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
     scn_b_released_days = round(500.0 / 180000.0, 6)
     scn_b_movement = {
         "movement_id": "S2-M1",
+        "lot_id": "LOT-44",
         "tank_id": "TK-101H",
         "volume_bbl": 500.0,
         "provenance_class": "SYNTHETIC",
@@ -879,7 +911,9 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "delivered_at_utc": "2026-06-15T08:10:00Z",
     }
     scn_b_assay_p1 = {
+        "publication_id": "S2-P1",
         "assay_id": "S2-P1",
+        "lot_id": "LOT-44",
         "lot_status": "QUALITY_HOLD",
         "provenance_class": "SYNTHETIC",
         "effective_at_utc": "2026-06-15T08:00:00Z",
@@ -888,7 +922,9 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "delivered_at_utc": "2026-06-15T09:30:00Z",
     }
     scn_b_assay_p2 = {
+        "publication_id": "S2-P2",
         "assay_id": "S2-P2",
+        "lot_id": "LOT-44",
         "lot_status": "RELEASE",
         "provenance_class": "SYNTHETIC",
         "effective_at_utc": "2026-06-15T08:00:00Z",
@@ -1070,7 +1106,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
             "kpi_facts": [scn_b_kpi_l1, scn_b_kpi_l2],
             "extra_evidence_id": "EV-PPC-SCNB-1000-S2P1",
             "extra_claim_text": (
-                "As of 2026-06-15T10:00:00Z, TK-101H lot S2-M1 remains in QUALITY_HOLD under assay S2-P1 "
+                "As of 2026-06-15T10:00:00Z, TK-101H lot LOT-44 (movement S2-M1) remains in QUALITY_HOLD under assay S2-P1 "
                 "and Inventory Days of Cover equals 0.0 days in release S2-L1."
             ),
             "extra_ts": "2026-06-15T09:50:00Z",
@@ -1158,7 +1194,7 @@ def _write_manifest_pinned_json(bundle_dir: Path, filename: str, obj: Any) -> by
     manifest_path = bundle_dir / "cutoff_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["artifacts"][filename] = {
-        "relative_path": f"observable/{manifest['cutoff_slug']}/{filename}",
+        "relative_path": f"observable/cutoffs/{manifest['cutoff_slug']}/{filename}",
         "bytes": len(raw),
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
@@ -1215,7 +1251,7 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
                 "source_system": "ppc_world_export_v2",
                 "locator": {
                     "locator_kind": "uri",
-                    "reference": f"observable/{slug}/evidence_items.json#0",
+                    "reference": f"observable/cutoffs/{slug}/evidence_items.json#0",
                     "excerpt_sha256": hashlib.sha256(spec["extra_claim_text"].encode("utf-8")).hexdigest(),
                 },
                 "claim_text": spec["extra_claim_text"],
@@ -1272,11 +1308,11 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
 
             # Scan the exact observable bundle files plus answer-claims bytes handed to ECE.
             cutoff_payloads: dict[str, bytes] = {
-                f"observable/{slug}/answer_claims.json": claims_bytes,
+                f"observable/cutoffs/{slug}/answer_claims.json": claims_bytes,
             }
             for fpath in sorted(bundle_dir.iterdir()):
                 if fpath.is_file():
-                    cutoff_payloads[f"observable/{slug}/{fpath.name}"] = fpath.read_bytes()
+                    cutoff_payloads[f"observable/cutoffs/{slug}/{fpath.name}"] = fpath.read_bytes()
             _assert_zero_observable_leaks(
                 cutoff_payloads,
                 stage_label=f"ECE:{slug}",
