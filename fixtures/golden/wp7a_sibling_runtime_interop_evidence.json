@@ -1,0 +1,202 @@
+{
+  "epm_boundary_status": {
+    "epm_maturity_status": "PROVISIONAL_COMMIT_PIN",
+    "epm_qualification_cap": "QUALIFIED_PROVISIONAL",
+    "epm_untouched": true,
+    "r6_verdict_cap": "QUALIFIED_PROVISIONAL"
+  },
+  "evidence_sha256": "053c71cbea7796368ef5406482a6cc6ee77981d6bbebaa54ecda08127a66adc2",
+  "evidence_type": "WP7A_LIVE_SIBLING_RUNTIME_INTEROP",
+  "overall_status": "PASSED_3_OF_4_SIBLING_RUNTIMES_EPM_PENDING",
+  "passed": true,
+  "pinned_runtime_commits": {
+    "ece": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
+    "edi": "82194bba81984fbbf908a4ba796bb198e2409ba4",
+    "ice": "5dbb953319dbbe4b59a19e2e947effc1d1364479"
+  },
+  "pre_handoff_observable_leak_scans": [
+    {
+      "finding_count": 0,
+      "scanned_artifacts": 2,
+      "stage": "ICE"
+    },
+    {
+      "finding_count": 0,
+      "scanned_artifacts": 35,
+      "stage": "ECE"
+    },
+    {
+      "finding_count": 0,
+      "scanned_artifacts": 1,
+      "stage": "EDI"
+    }
+  ],
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "siblings": {
+    "ece": {
+      "adapter_pin_release": "ece-contracts-v1.0.0",
+      "cutoff_results": [
+        {
+          "admitted_evidence_count": 2,
+          "as_of_utc": "2026-03-10T10:00:00Z",
+          "claim_provenance_rate": 1.0,
+          "cutoff_integrity_violation_count": 0,
+          "cutoff_slug": "scn_b_1000_decision",
+          "hidden_truth_leak_count": 0,
+          "passed": true,
+          "scenario_id": "SCN-B-QUALITY-HOLD",
+          "temporal_leak_count": 0,
+          "total_evidence_items": 2
+        },
+        {
+          "admitted_evidence_count": 2,
+          "as_of_utc": "2026-03-10T13:15:00Z",
+          "claim_provenance_rate": 1.0,
+          "cutoff_integrity_violation_count": 0,
+          "cutoff_slug": "scn_b_1315_restated",
+          "hidden_truth_leak_count": 0,
+          "passed": true,
+          "scenario_id": "SCN-B-QUALITY-HOLD",
+          "temporal_leak_count": 0,
+          "total_evidence_items": 2
+        },
+        {
+          "admitted_evidence_count": 2,
+          "as_of_utc": "2017-08-23T12:00:00Z",
+          "claim_provenance_rate": 1.0,
+          "cutoff_integrity_violation_count": 0,
+          "cutoff_slug": "scn_c_pre_advisory",
+          "hidden_truth_leak_count": 0,
+          "passed": true,
+          "scenario_id": "SCN-C-HARVEY-2017",
+          "temporal_leak_count": 0,
+          "total_evidence_items": 2
+        },
+        {
+          "admitted_evidence_count": 2,
+          "as_of_utc": "2017-08-25T12:00:00Z",
+          "claim_provenance_rate": 1.0,
+          "cutoff_integrity_violation_count": 0,
+          "cutoff_slug": "scn_c_landfall_48h",
+          "hidden_truth_leak_count": 0,
+          "passed": true,
+          "scenario_id": "SCN-C-HARVEY-2017",
+          "temporal_leak_count": 0,
+          "total_evidence_items": 2
+        },
+        {
+          "admitted_evidence_count": 2,
+          "as_of_utc": "2017-08-28T12:00:00Z",
+          "claim_provenance_rate": 1.0,
+          "cutoff_integrity_violation_count": 0,
+          "cutoff_slug": "scn_c_post_landfall",
+          "hidden_truth_leak_count": 0,
+          "passed": true,
+          "scenario_id": "SCN-C-HARVEY-2017",
+          "temporal_leak_count": 0,
+          "total_evidence_items": 2
+        }
+      ],
+      "cutoffs_evaluated": 5,
+      "negative_mutations_rejected": {
+        "escaped_hidden_canary_rejected": true,
+        "post_cutoff_evidence_rejected": true,
+        "tampered_manifest_sha256_rejected": true
+      },
+      "passed": true,
+      "repo_slug": "aadehamid/enterprise-context-engineering",
+      "runtime_commit": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
+      "upstream_short_name": "ECE"
+    },
+    "edi": {
+      "adapter_pin_release": "structured-dexpi-v1.0.0",
+      "bitemporal_checks": {
+        "active_before_rev2_pub_returns_cfg0": true,
+        "effective_after_rev2_returns_rev2": true,
+        "effective_before_rev2_returns_cfg0": true
+      },
+      "cfg0_edge_count": 45,
+      "cfg0_node_count": 40,
+      "cfg0_snapshot_id": "db199d4154dac025e95873abd31088ecb5a01a1031d9efd0aa4d8d66fb3e8700",
+      "expected_cfg0_nodes": 40,
+      "expected_cfg0_total_edges": 45,
+      "history_event_count": 5,
+      "negative_mutations_rejected": {
+        "conflicting_event_replay_rejected": true,
+        "scn005_duplicate_tag_rejected": true,
+        "stale_base_publication_rejected": true,
+        "unauthorized_role_activation_rejected": true
+      },
+      "passed": true,
+      "repo_slug": "aadehamid/engineering-drawing-intelligence",
+      "rev2_node_count": 41,
+      "rollback_preserved_engineering_decision": true,
+      "rollback_restored_cfg0_snapshot": true,
+      "runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
+      "upstream_short_name": "EDI"
+    },
+    "ice": {
+      "adapter_pin_release": "ice-contracts-v1.2.0",
+      "conformed_tag_count": 22,
+      "conversion_checks": {
+        "dht_h2_l71_tday_to_kgs": true,
+        "hcu_feed_j62_bblh_to_mqh": true,
+        "hcu_pressure_bar_to_kpa": true,
+        "tk101_level_bll_to_mtq": true
+      },
+      "distinct_canonical_units": [
+        "C16",
+        "CEL",
+        "KGS",
+        "KPA",
+        "MQH",
+        "MTQ",
+        "P1"
+      ],
+      "live_mosquitto": {
+        "executed": true,
+        "late_retained_state_present": true,
+        "late_retained_uns_count": 22,
+        "nbirth_bd_seqs": [
+          0,
+          1
+        ],
+        "ndeath_bd_seqs": [
+          0,
+          1
+        ],
+        "passed": true,
+        "published_count": 22,
+        "retained_sparkplug_operational_count": 0,
+        "unique_uns_topic_count": 22
+      },
+      "mosquitto_version": "mosquitto version 2.1.4",
+      "negative_mutations_rejected": {
+        "cross_dimension_unit_mismatch_rejected": true,
+        "non_finite_raw_value_rejected": true,
+        "unknown_plc_tag_rejected": true
+      },
+      "passed": true,
+      "quality_checks": {
+        "explicit_bad_status_mapped": true,
+        "unmapped_status_fail_closed_bad": true
+      },
+      "recording_transport": {
+        "all_sparkplug_frames_valid_non_retained": true,
+        "buffered_when_host_offline": true,
+        "flushed_on_host_online": 1,
+        "ncmd_rebirth_bd_seq_constant": true,
+        "ndeath_matches_session_bd_seq": true,
+        "published_count": 22,
+        "unique_uns_topic_count": 22,
+        "uns_preserved_across_historical_flush": true
+      },
+      "repo_slug": "aadehamid/industrial-context-engineering",
+      "runtime_commit": "5dbb953319dbbe4b59a19e2e947effc1d1364479",
+      "upstream_short_name": "ICE"
+    }
+  },
+  "total_negative_mutations_rejected": 10,
+  "total_observable_leaks": 0
+}
