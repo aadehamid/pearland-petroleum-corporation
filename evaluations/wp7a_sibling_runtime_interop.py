@@ -32,6 +32,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -259,17 +260,25 @@ def extract_pinned_commit(repo_dir: Path, commit: str, dest_dir: Path) -> Path:
     return dest_dir
 
 
-def _iter_json_strings_and_keys(obj: Any) -> Iterator[str]:
+def _iter_json_strings_and_keys(obj: Any, *, depth: int = 0) -> Iterator[str]:
     if isinstance(obj, str):
         yield obj
+        stripped = obj.strip()
+        if depth < 4 and len(stripped) >= 2 and stripped[0] in ("{", "[", '"'):
+            try:
+                nested = json.loads(stripped)
+            except json.JSONDecodeError:
+                nested = None
+            if nested is not None and nested is not obj:
+                yield from _iter_json_strings_and_keys(nested, depth=depth + 1)
     elif isinstance(obj, Mapping):
         for k, v in obj.items():
             if isinstance(k, str):
                 yield k
-            yield from _iter_json_strings_and_keys(v)
+            yield from _iter_json_strings_and_keys(v, depth=depth)
     elif isinstance(obj, list):
         for item in obj:
-            yield from _iter_json_strings_and_keys(item)
+            yield from _iter_json_strings_and_keys(item, depth=depth)
 
 
 def _scan_decoded_json_markers(raw: bytes, markers: Sequence[str], *, artifact_name: str = "<json>") -> list[str]:
@@ -569,7 +578,6 @@ if mosquitto_bin:
         [mosquitto_bin, "-c", str(conf)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        start_new_session=True,
     )
     started_clients = []
     try:
@@ -765,17 +773,11 @@ if mosquitto_bin:
                 client.loop_stop()
             except Exception:
                 pass
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        proc.terminate()
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            proc.kill()
             proc.wait(timeout=5)
 
 result = {
@@ -814,7 +816,7 @@ print(json.dumps(result, sort_keys=True))
         env = dict(os.environ)
         env["PYTHONPATH"] = str(extracted / "src")
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        proc = subprocess.run(
+        runner_proc = subprocess.Popen(
             [
                 sys.executable,
                 str(script_file),
@@ -823,15 +825,31 @@ print(json.dumps(result, sort_keys=True))
                 mosquitto_bin or "",
                 str(tmp_path),
             ],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             env=env,
-            timeout=SUBPROCESS_TIMEOUT_SECONDS,
-            check=False,
+            start_new_session=True,
         )
-        if proc.returncode != 0:
-            raise RuntimeError(f"ICE live interop runner failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
-        ice_out = json.loads(proc.stdout)
+        try:
+            stdout, stderr = runner_proc.communicate(timeout=SUBPROCESS_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            try:
+                os.killpg(runner_proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                runner_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(runner_proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                runner_proc.wait(timeout=5)
+            raise RuntimeError(f"ICE live interop runner timed out after {SUBPROCESS_TIMEOUT_SECONDS}s") from exc
+        if runner_proc.returncode != 0:
+            raise RuntimeError(f"ICE live interop runner failed:\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}")
+        ice_out = json.loads(stdout)
 
     mosq_ok = bool(ice_out["live_mosquitto"].get("passed")) if mosquitto_bin else (not require_mosquitto)
     rec_t = ice_out["recording_transport"]
@@ -1233,7 +1251,7 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
                 "source_system": "ppc_world_export_v2",
                 "locator": {
                     "locator_kind": "uri",
-                    "reference": f"observable/{slug}/evidence_items.json#0",
+                    "reference": f"observable/cutoffs/{slug}/evidence_items.json#0",
                     "excerpt_sha256": hashlib.sha256(spec["extra_claim_text"].encode("utf-8")).hexdigest(),
                 },
                 "claim_text": spec["extra_claim_text"],
@@ -1290,11 +1308,11 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
 
             # Scan the exact observable bundle files plus answer-claims bytes handed to ECE.
             cutoff_payloads: dict[str, bytes] = {
-                f"observable/{slug}/answer_claims.json": claims_bytes,
+                f"observable/cutoffs/{slug}/answer_claims.json": claims_bytes,
             }
             for fpath in sorted(bundle_dir.iterdir()):
                 if fpath.is_file():
-                    cutoff_payloads[f"observable/{slug}/{fpath.name}"] = fpath.read_bytes()
+                    cutoff_payloads[f"observable/cutoffs/{slug}/{fpath.name}"] = fpath.read_bytes()
             _assert_zero_observable_leaks(
                 cutoff_payloads,
                 stage_label=f"ECE:{slug}",

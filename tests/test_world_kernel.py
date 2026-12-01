@@ -145,7 +145,7 @@ class TestEquationsExactFixtures(unittest.TestCase):
         self.assertAlmostEqual(res_h2["max_feed_t_per_day"], 3750.0, places=6)
         self.assertAlmostEqual(res_h2["max_feed_bbl_per_day"], 25945.1, delta=1.0)
 
-    def test_eq05_hcu_polytropic_head_gpsa_section13_benchmark(self):
+    def test_eq05_hcu_polytropic_head_gpsa_section13_equation(self):
         # GPSA Section 13 real-gas polytropic head H_p for H2-rich recycle gas (MW=5.5 kg/kmol,
         # P1=130 bar, P2=160 bar, T1=320 K, Z_avg=1.03, k=1.38, eta_p=0.76)
         p1, p2, t1, mw = 130.0, 160.0, 320.0, 5.5
@@ -159,11 +159,9 @@ class TestEquationsExactFixtures(unittest.TestCase):
             k_gamma=k_gamma,
             eta_p=eta_p,
         )
-        n_over_nm1 = (k_gamma / (k_gamma - 1.0)) * eta_p
-        r_spec = (eq.R_GAS_J_MOL_K * 1000.0) / mw
-        expected_hp = z_avg * r_spec * t1 * n_over_nm1 * ((p2 / p1) ** (1.0 / n_over_nm1) - 1.0)
-        self.assertAlmostEqual(hp, expected_hp, delta=expected_hp * 1e-9)
-        self.assertTrue(100_000.0 < hp < 120_000.0)
+        # Independent hard-coded literal check within +/- 0.5% (PO-05 tolerance)
+        self.assertAlmostEqual(hp, 107_450.2, delta=107_450.2 * 0.005)
+        self.assertAlmostEqual(hp, 107_450.2, delta=1.0)
 
         # Higher pressure ratio or inlet temperature increases required polytropic head monotonically
         hp_high_pr = eq.hcu_polytropic_head_j_kg(p1, 175.0, t1, mw, z_avg, k_gamma, eta_p)

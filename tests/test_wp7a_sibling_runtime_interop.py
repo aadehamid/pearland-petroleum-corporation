@@ -132,6 +132,13 @@ class TestWp7aSiblingRuntimeInterop(unittest.TestCase):
                 {"observable/malformed.json": b'{"note": "unterminated'},
                 stage_label="TEST",
             )
+        # Nested JSON string carrying Unicode-escaped hidden canary must also fail closed.
+        with self.assertRaisesRegex(RuntimeError, "Observable leak scan failed"):
+            _assert_zero_observable_leaks(
+                {"observable/nested.json": b'{"note": "{\\"k\\": \\"\\\\u0050PC-HIDDEN-SCOREKEY-deadbeef\\"}"}'},
+                stage_label="TEST",
+                extra_markers=("PPC-HIDDEN-SCOREKEY-deadbeef",),
+            )
 
     def test_live_sibling_runtimes_when_local_repos_present(self) -> None:
         found, unavailable = discover_sibling_repos()

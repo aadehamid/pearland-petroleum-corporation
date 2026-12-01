@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (568ac59d447f)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (69cbe2ba9fec)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -208,7 +208,7 @@ a:hover { text-decoration: underline; }
     <div class="kpi">
       <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
       <div class="kpi-val">12 / 12 Accepted</div>
-      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json (8065262a5231); PO-20 non-triggered</div>
+      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json (b637ef35519b); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
@@ -478,8 +478,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">Governance / Quality</span></td>
           <td class="mono">Review accuracy cleanups (<code>EQ-05</code>, <code>PO-02</code>, <code>WP-7A</code> harness)</td>
-          <td>Added a live GPSA Section 13 unit test for <code>hcu_polytropic_head_j_kg</code> in <code>tests/test_world_kernel.py</code>, aligned <code>PO-02</code> (Hypothesis 300-example conservation) and <code>PO-05</code> notes in <code>PPC-REVIEW-004</code>, corrected row 42 Neo4j dump load timing (<code>37.959 s</code> inside <code>72.096 s</code> full drill) in <code>PPC-LOG-001</code>, and closed all four non-blocking PR <code>#96</code> follow-ups in <code>evaluations/wp7a_sibling_runtime_interop.py</code> (Mosquitto process-group teardown, fail-closed malformed JSON leak scan with unit test, Scenario B <code>publication_id</code> and <code>LOT-44</code> wording, and <code>observable/cutoffs/</code> manifest path prefix).</td>
-          <td>Regenerated <code>PPC-REVIEW-008</code> and <code>PPC-LOG-001</code> HTML (<code>wp7a_sibling_runtime_interop_evidence.json</code> stayed byte-identical at <code>ea6cd3e3...</code>); <code>tests/test_world_kernel.py</code>, <code>tests/test_wp7a_sibling_runtime_interop.py</code>, and <code>scripts/check.sh</code> pass.</td>
+          <td>Added a live GPSA Section 13 equation unit test for <code>hcu_polytropic_head_j_kg</code> in <code>tests/test_world_kernel.py</code> (with hard-coded <code>107,450.2 J/kg</code> check), aligned <code>PO-02</code> (Hypothesis 300-example conservation) and <code>PO-05</code> across <code>PPC-REVIEW-004</code>, <code>evaluations/po01_po12b_audit.py</code>, and <code>scripts/build_world_model_compendium.py</code>, corrected row 42 Neo4j dump load timing (<code>37.959 s</code> inside <code>72.096 s</code> full drill) in <code>PPC-LOG-001</code>, and closed four PR <code>#96</code> harness follow-ups in <code>evaluations/wp7a_sibling_runtime_interop.py</code> (outer runner process-group timeout teardown covering Mosquitto, fail-closed malformed and nested JSON leak scan with unit tests, Scenario B <code>publication_id</code> and <code>LOT-44</code> wording, and <code>observable/cutoffs/</code> path prefix alignment).</td>
+          <td>Regenerated <code>po01_po12b_verification_audit.json</code> (<code>b637ef35...</code>), <code>PPC-REVIEW-008</code>, and <code>PPC-LOG-001</code> HTML (<code>wp7a_sibling_runtime_interop_evidence.json</code> stayed byte-identical at <code>ea6cd3e3...</code>); <code>tests/test_world_kernel.py</code>, <code>tests/test_wp7a_sibling_runtime_interop.py</code>, <code>tests/test_pr75_hardening_r6_po_wm3_turing.py</code>, and <code>scripts/check.sh</code> pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -491,11 +491,11 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">568ac59d447f</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">650f5271ec75</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">69cbe2ba9fec</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
-          <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">8065262a5231a2ad3270afb2f5ae3f010bcbc374b650d969c415e751cd05d36a</td></tr>
+          <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_scenario_c_evidence.json</td><td class="mono">139b23282fcbe55b688ec492594e67ed3c653f10a0bdd5af1d1b8aec6901f934</td></tr>
           <tr><td class="mono">fixtures/golden/wp7b_blind_ece_eval_evidence.json</td><td class="mono">76f990f5b367409f5356c938dd019252af0f632944aac4daa1dbf407e65c7fe5</td></tr>
         </tbody>

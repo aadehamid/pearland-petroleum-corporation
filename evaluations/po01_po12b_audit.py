@@ -76,7 +76,11 @@ PO_EVIDENCE_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "po_id": "PO-02",
         "title": "Plant-wide mass, element, and transfer conservation",
-        "assurance_layers": ["Z3 + Hypothesis", "Analytical oracle", "WorldKernel control-volume balance"],
+        "assurance_layers": [
+            "Hypothesis (300-example control-volume conservation)",
+            "Analytical oracle",
+            "WorldKernel control-volume balance",
+        ],
         "ci_enforced_in": ["scripts/check.sh"],
         "artifacts": [
             {
@@ -135,7 +139,7 @@ PO_EVIDENCE_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "po_id": "PO-05",
         "title": "HCU compressor, quench, P_H2, and mass-basis monotonicity",
-        "assurance_layers": ["Z3 monotonicity proof", "GPSA Ch. 13 benchmark fixture"],
+        "assurance_layers": ["Z3 monotonicity proof", "GPSA Ch. 13 polytropic head equation & EQ-05 fixtures"],
         "ci_enforced_in": ["scripts/check.sh"],
         "artifacts": [
             {
@@ -144,7 +148,10 @@ PO_EVIDENCE_CATALOG: tuple[dict[str, Any], ...] = (
             },
             {
                 "path": "tests/test_world_kernel.py",
-                "symbols": ["test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures"],
+                "symbols": [
+                    "test_eq05_and_eq07_scn_a_t125_and_h2cont_exact_fixtures",
+                    "test_eq05_hcu_polytropic_head_gpsa_section13_equation",
+                ],
             },
         ],
     },
