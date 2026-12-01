@@ -518,7 +518,9 @@
         "P1",
         "C16",
         "KGS",
+        "L71",
         "MQH",
+        "J62",
         "BLL",
         "MTQ",
         "TNE",
@@ -538,7 +540,7 @@
       "type": "string"
     },
     "contract_release": {
-      "default": "ice-contracts-v1.1.0",
+      "default": "ice-contracts-v1.2.0",
       "pattern": "^ice-contracts-v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "title": "Contract Release",
       "type": "string"

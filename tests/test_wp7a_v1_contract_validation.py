@@ -23,19 +23,23 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         self.assertEqual(report["observable_leak_scan"]["findings_count"], 0)
         self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 8)
 
-        # ICE v1.1.0 closes the v1.0.0 mapping-table.schema.json enum gap for Refinery A tags
+        # ICE v1.2.0 directly maps all 22 of 22 Refinery A OT tags (including J62 bbl/h->MQH and L71 t/day->KGS)
         ice_rec = report["contracts"]["ICE"]
+        self.assertTrue(ice_rec["unece_v1_2_units_defined"])
+        self.assertEqual(ice_rec["unece_unit_count"], 13)
         self.assertTrue(ice_rec["mapping_unit_pairs_verified_against_units_yaml"])
         self.assertEqual(ice_rec["mapping_unit_pair_errors"], [])
-        self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_unrepresented_source_unit_bbl_h_rejected"])
+        self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_unrepresented_source_unit_gpm_rejected"])
+        self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_cross_dimension_pair_j62_to_kgs_rejected"])
         mapping_status = ice_rec["mapping_table_schema_status"]
         self.assertTrue(mapping_status["expressible_for_refinery_a"])
-        self.assertEqual(mapping_status["v1_0_0_enum_gap_closed_by"], "ice-contracts-v1.1.0")
+        self.assertEqual(mapping_status["v1_0_0_enum_gap_closed_by"], "ice-contracts-v1.2.0")
         cov = mapping_status["refinery_a_mapping_coverage"]
         self.assertEqual(cov["total_refinery_a_tags"], 22)
-        self.assertEqual(cov["directly_mapped_tags"], 13)
-        self.assertEqual(cov["unmapped_tag_count"], 9)
-        self.assertEqual(cov["unmapped_flow_rate_units"], ["bbl/h", "t/day"])
+        self.assertEqual(cov["directly_mapped_tags"], 22)
+        self.assertEqual(cov["unmapped_tag_count"], 0)
+        self.assertEqual(cov["unmapped_flow_rate_units"], [])
+        self.assertEqual(cov["unmapped_tag_ids"], [])
         self.assertEqual(cov["site_id_crosswalk"]["ppc_fixture_site_id"], "SITE-REF-A")
         self.assertEqual(cov["site_id_crosswalk"]["ice_schema_site_id"], "refinery_a")
 
@@ -43,7 +47,7 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         for short, expected_tag in (
             ("EDI", "structured-dexpi-v1.0.0"),
             ("ECE", "ece-contracts-v1.0.0"),
-            ("ICE", "ice-contracts-v1.1.0"),
+            ("ICE", "ice-contracts-v1.2.0"),
         ):
             rec = report["contracts"][short]
             self.assertTrue(rec["passed"], short)

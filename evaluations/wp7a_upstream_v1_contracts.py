@@ -6,7 +6,7 @@ Draft 2020-12 JSON Schemas and SHA-256 release manifests mirrored from the three
 approved upstream releases:
   - EDI: structured-dexpi-v1.0.0 (7a017c07, DEC-090)
   - ECE: ece-contracts-v1.0.0    (37244412)
-  - ICE: ice-contracts-v1.1.0    (9314bab4, generalized mapping-contracts-v1.1.0 + 11 UNECE units)
+  - ICE: ice-contracts-v1.2.0    (5dbb9533, mapping-contracts-v1.2.0 + 13 UNECE units including J62/L71)
 
 EPM (enterprise-performance-model) remains honestly PROVISIONAL_COMMIT_PIN until
 ds-business-process/1.0 is published, keeping Condition 10 at PARTIAL (3/4) and
@@ -408,6 +408,8 @@ _REFINERY_A_DIRECT_UNIT_MAP: dict[str, tuple[str, str]] = {
     "pct": ("P1", "P1"),
     "mm/s": ("C16", "C16"),
     "bbl_60F": ("BLL", "MTQ"),
+    "bbl/h": ("J62", "MQH"),
+    "t/day": ("L71", "KGS"),
 }
 
 
@@ -421,6 +423,16 @@ def _isa95_location_for_equipment(equipment_id: str, prop: str) -> tuple[str, st
         return ("area-hcu", "hcu-4b", "reactor")
     if equipment_id == "K-201":
         return ("area-hcu", "hcu-4b", "compressor")
+    if equipment_id == "6":
+        return ("area-utilities", "smr-6", "reformer")
+    if equipment_id == "5A":
+        return ("area-hydrotreating", "dht-5a", "hydrotreater")
+    if equipment_id == "5B":
+        return ("area-hydrotreating", "fds-5b", "hydrotreater")
+    if equipment_id == "5C":
+        return ("area-reforming", "ref-5c", "reformer")
+    if equipment_id == "5D":
+        return ("area-hydrotreating", "nht-5d", "hydrotreater")
     if equipment_id.startswith("TK-"):
         return ("area-tankfarm", "tankfarm-ref-a", "tank")
     return ("area-utilities", f"unit-{equipment_id.lower()}", "equipment")
@@ -429,7 +441,7 @@ def _isa95_location_for_equipment(equipment_id: str, prop: str) -> tuple[str, st
 def _project_refinery_a_mapping_table(
     ot_tags_doc: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Project directly representable Refinery A OT tags into ICE mapping-contracts-v1.1.0."""
+    """Project all 22 Refinery A OT tags into ICE mapping-contracts-v1.2.0."""
     q_enc = ot_tags_doc.get("quality_encoding", {})
     status_map = {
         str(q_enc["good"]): "Good",
@@ -502,7 +514,7 @@ def _project_refinery_a_mapping_table(
 
     mapping_table = {
         "schema_version": "1.0.0",
-        "contract_release": "mapping-contracts-v1.1.0",
+        "contract_release": "mapping-contracts-v1.2.0",
         "metrics": metrics,
     }
     coverage = {
@@ -521,13 +533,38 @@ def _project_refinery_a_mapping_table(
             "and plc_vendor='opc-ua' are contract-projection defaults not stored in refinery_a_ot_tags.yaml."
         ),
         "note": (
-            "ice-contracts-v1.1.0 directly maps all 13 Refinery A pressure, temperature, speed, "
-            "vibration, and tank-volume tags (BAR->KPA, CEL, P1, C16, BLL->MTQ). The remaining 9 "
-            "native bbl/h and t/day flow-rate tags require source-side conversion to UNECE MQH/KGS "
-            "or explicit flow-rate source unit codes in a future ICE minor release."
+            "ice-contracts-v1.2.0 directly maps all 22 of 22 Refinery A OT tags across all 7 native "
+            "units (BAR->KPA, CEL, P1, C16, BLL->MTQ, J62 [bbl/h]->MQH, and L71 [t/day]->KGS) with "
+            "zero unmapped tags."
         ),
     }
     return mapping_table, coverage
+
+
+def _check_mapping_unit_pairs(
+    mapping_table: Mapping[str, Any],
+    units_by_code: Mapping[str, Mapping[str, Any]],
+) -> list[str]:
+    """Verify every projected (source_unit -> canonical unit) pair matches units.yaml dimension & canonical_unit."""
+    errors: list[str] = []
+    for metric in mapping_table.get("metrics", []):
+        canon_code = str(metric["unit"])
+        canon_entry = units_by_code.get(canon_code)
+        if canon_entry is None or str(canon_entry.get("canonical_unit")) != canon_code:
+            errors.append(f"{metric['friendly_name']}: unit {canon_code} is not canonical")
+            continue
+        for site_binding in metric.get("sites", []):
+            src_code = str(site_binding.get("source_unit") or canon_code)
+            src_entry = units_by_code.get(src_code)
+            if (
+                src_entry is None
+                or str(src_entry.get("dimension")) != str(canon_entry.get("dimension"))
+                or str(src_entry.get("canonical_unit")) != canon_code
+            ):
+                errors.append(
+                    f"{metric['friendly_name']}: source_unit {src_code} incompatible with canonical {canon_code}"
+                )
+    return errors
 
 
 def _validate_ice_v1(
@@ -549,8 +586,22 @@ def _validate_ice_v1(
     units_doc = yaml.safe_load((ice_dir / "units.yaml").read_text(encoding="utf-8"))
     units_by_code = {str(u.get("code")): u for u in units_doc.get("units", [])}
     defined_units = set(units_by_code.keys())
-    required_v1_1_units = {"KPA", "BAR", "CEL", "P1", "C16", "KGS", "MQH", "BLL", "MTQ", "TNE", "KGM"}
-    all_v1_1_units_defined = required_v1_1_units.issubset(defined_units)
+    required_v1_2_units = {
+        "KPA",
+        "BAR",
+        "CEL",
+        "P1",
+        "C16",
+        "KGS",
+        "MQH",
+        "BLL",
+        "MTQ",
+        "TNE",
+        "KGM",
+        "J62",
+        "L71",
+    }
+    all_v1_2_units_defined = required_v1_2_units.issubset(defined_units)
 
     ot_tags_doc = yaml.safe_load(ot_tags_path.read_text(encoding="utf-8"))
     pressure_tag = next(
@@ -639,24 +690,7 @@ def _validate_ice_v1(
     mapping_errs = _validate_with_draft202012(ppc_mapping_table, mapping_schema)
 
     # Verify every projected (source_unit -> canonical unit) pair matches units.yaml dimension & canonical_unit.
-    unit_pair_errors: list[str] = []
-    for metric in ppc_mapping_table["metrics"]:
-        canon_code = str(metric["unit"])
-        canon_entry = units_by_code.get(canon_code)
-        if canon_entry is None or str(canon_entry.get("canonical_unit")) != canon_code:
-            unit_pair_errors.append(f"{metric['friendly_name']}: unit {canon_code} is not canonical")
-            continue
-        for site_binding in metric["sites"]:
-            src_code = str(site_binding.get("source_unit") or canon_code)
-            src_entry = units_by_code.get(src_code)
-            if (
-                src_entry is None
-                or str(src_entry.get("dimension")) != str(canon_entry.get("dimension"))
-                or str(src_entry.get("canonical_unit")) != canon_code
-            ):
-                unit_pair_errors.append(
-                    f"{metric['friendly_name']}: source_unit {src_code} incompatible with canonical {canon_code}"
-                )
+    unit_pair_errors = _check_mapping_unit_pairs(ppc_mapping_table, units_by_code)
     mapping_unit_pairs_verified = len(unit_pair_errors) == 0
 
     # Negative Sparkplug 3.0.0 TCK & mapping-table mutations verified against Draft 2020-12 schemas.
@@ -687,8 +721,14 @@ def _validate_ice_v1(
     neg_mapping_unit = len(_validate_with_draft202012(bad_mapping_unit, mapping_schema)) > 0
 
     bad_mapping_source_unit = copy.deepcopy(ppc_mapping_table)
-    bad_mapping_source_unit["metrics"][0]["sites"][0]["source_unit"] = "bbl/h"
+    bad_mapping_source_unit["metrics"][0]["sites"][0]["source_unit"] = "gpm"
     neg_mapping_source_unit = len(_validate_with_draft202012(bad_mapping_source_unit, mapping_schema)) > 0
+
+    # Cross-dimension unit-pair mutation: mutate a mapping to J62->KGS and run _check_mapping_unit_pairs.
+    bad_cross_dim_mapping = copy.deepcopy(ppc_mapping_table)
+    bad_cross_dim_mapping["metrics"][0]["unit"] = "KGS"
+    bad_cross_dim_mapping["metrics"][0]["sites"][0]["source_unit"] = "J62"
+    neg_cross_dimension_pair = len(_check_mapping_unit_pairs(bad_cross_dim_mapping, units_by_code)) > 0
 
     neg_checks = {
         "ddata_missing_device_id_rejected": neg_ddata_no_dev,
@@ -697,7 +737,8 @@ def _validate_ice_v1(
         "metric_missing_kind_discriminator_rejected": neg_metric_no_kind,
         "mapping_invalid_site_id_rejected": neg_mapping_site,
         "mapping_invalid_unece_unit_rejected": neg_mapping_unit,
-        "mapping_unrepresented_source_unit_bbl_h_rejected": neg_mapping_source_unit,
+        "mapping_unrepresented_source_unit_gpm_rejected": neg_mapping_source_unit,
+        "mapping_cross_dimension_pair_j62_to_kgs_rejected": neg_cross_dimension_pair,
     }
 
     obs_bytes = {
@@ -715,8 +756,9 @@ def _validate_ice_v1(
     passed = bool(
         adapter.get("maturity_status") == "APPROVED_UPSTREAM_RELEASE"
         and manifest_check["passed"]
-        and all_v1_1_units_defined
+        and all_v1_2_units_defined
         and mapping_unit_pairs_verified
+        and mapping_coverage["unmapped_tag_count"] == 0
         and len(nbirth_errs) == 0
         and len(ddata_errs) == 0
         and len(mapping_errs) == 0
@@ -728,7 +770,7 @@ def _validate_ice_v1(
             "approved_upstream_release": release,
             "pinned_commit": adapter.get("pinned_commit"),
             "manifest_verification": manifest_check,
-            "unece_v1_1_units_defined": all_v1_1_units_defined,
+            "unece_v1_2_units_defined": all_v1_2_units_defined,
             "unece_unit_count": len(defined_units),
             "mapping_unit_pairs_verified_against_units_yaml": mapping_unit_pairs_verified,
             "mapping_unit_pair_errors": unit_pair_errors,
@@ -762,7 +804,7 @@ def _validate_ice_v1(
             "negative_mutations_rejected": neg_checks,
             "v1_contract_notes": [
                 "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery_a NBIRTH and DDATA directly with zero overrides.",
-                "ice-contracts-v1.1.0 closes the v1.0.0 mapping-table.schema.json enum gap: 13 of 22 Refinery A OT tags map directly through BAR->KPA, CEL, P1, C16, and BLL->MTQ; the remaining 9 bbl/h and t/day flow-rate tags are recorded explicitly without fabricating source unit codes.",
+                "ice-contracts-v1.2.0 directly maps all 22 of 22 Refinery A OT tags across all 7 native units (BAR->KPA, CEL, P1, C16, BLL->MTQ, J62 [bbl/h]->MQH, and L71 [t/day]->KGS) with zero unmapped tags.",
             ],
             "passed": passed,
         },
