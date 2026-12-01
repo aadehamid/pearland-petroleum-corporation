@@ -541,6 +541,32 @@ def _project_refinery_a_mapping_table(
     return mapping_table, coverage
 
 
+def _check_mapping_unit_pairs(
+    mapping_table: Mapping[str, Any],
+    units_by_code: Mapping[str, Mapping[str, Any]],
+) -> list[str]:
+    """Verify every projected (source_unit -> canonical unit) pair matches units.yaml dimension & canonical_unit."""
+    errors: list[str] = []
+    for metric in mapping_table.get("metrics", []):
+        canon_code = str(metric["unit"])
+        canon_entry = units_by_code.get(canon_code)
+        if canon_entry is None or str(canon_entry.get("canonical_unit")) != canon_code:
+            errors.append(f"{metric['friendly_name']}: unit {canon_code} is not canonical")
+            continue
+        for site_binding in metric.get("sites", []):
+            src_code = str(site_binding.get("source_unit") or canon_code)
+            src_entry = units_by_code.get(src_code)
+            if (
+                src_entry is None
+                or str(src_entry.get("dimension")) != str(canon_entry.get("dimension"))
+                or str(src_entry.get("canonical_unit")) != canon_code
+            ):
+                errors.append(
+                    f"{metric['friendly_name']}: source_unit {src_code} incompatible with canonical {canon_code}"
+                )
+    return errors
+
+
 def _validate_ice_v1(
     *,
     adapter: Mapping[str, Any],
@@ -664,24 +690,7 @@ def _validate_ice_v1(
     mapping_errs = _validate_with_draft202012(ppc_mapping_table, mapping_schema)
 
     # Verify every projected (source_unit -> canonical unit) pair matches units.yaml dimension & canonical_unit.
-    unit_pair_errors: list[str] = []
-    for metric in ppc_mapping_table["metrics"]:
-        canon_code = str(metric["unit"])
-        canon_entry = units_by_code.get(canon_code)
-        if canon_entry is None or str(canon_entry.get("canonical_unit")) != canon_code:
-            unit_pair_errors.append(f"{metric['friendly_name']}: unit {canon_code} is not canonical")
-            continue
-        for site_binding in metric["sites"]:
-            src_code = str(site_binding.get("source_unit") or canon_code)
-            src_entry = units_by_code.get(src_code)
-            if (
-                src_entry is None
-                or str(src_entry.get("dimension")) != str(canon_entry.get("dimension"))
-                or str(src_entry.get("canonical_unit")) != canon_code
-            ):
-                unit_pair_errors.append(
-                    f"{metric['friendly_name']}: source_unit {src_code} incompatible with canonical {canon_code}"
-                )
+    unit_pair_errors = _check_mapping_unit_pairs(ppc_mapping_table, units_by_code)
     mapping_unit_pairs_verified = len(unit_pair_errors) == 0
 
     # Negative Sparkplug 3.0.0 TCK & mapping-table mutations verified against Draft 2020-12 schemas.
@@ -715,13 +724,11 @@ def _validate_ice_v1(
     bad_mapping_source_unit["metrics"][0]["sites"][0]["source_unit"] = "gpm"
     neg_mapping_source_unit = len(_validate_with_draft202012(bad_mapping_source_unit, mapping_schema)) > 0
 
-    # Cross-dimension unit-pair mutation: J62 (volumetric_flow) paired with KGS (mass_flow) fails units.yaml check.
-    bad_j62_entry = units_by_code.get("J62", {})
-    bad_kgs_entry = units_by_code.get("KGS", {})
-    neg_cross_dimension_pair = (
-        str(bad_j62_entry.get("dimension")) != str(bad_kgs_entry.get("dimension"))
-        or str(bad_j62_entry.get("canonical_unit")) != "KGS"
-    )
+    # Cross-dimension unit-pair mutation: mutate a mapping to J62->KGS and run _check_mapping_unit_pairs.
+    bad_cross_dim_mapping = copy.deepcopy(ppc_mapping_table)
+    bad_cross_dim_mapping["metrics"][0]["unit"] = "KGS"
+    bad_cross_dim_mapping["metrics"][0]["sites"][0]["source_unit"] = "J62"
+    neg_cross_dimension_pair = len(_check_mapping_unit_pairs(bad_cross_dim_mapping, units_by_code)) > 0
 
     neg_checks = {
         "ddata_missing_device_id_rejected": neg_ddata_no_dev,
