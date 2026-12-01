@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (3fdd413102c3)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (a1638452d859)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (17 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (18 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (17)</button>
+      <button class="filter-btn active" data-filter="all">All (18)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -452,6 +452,13 @@ a:hover { text-decoration: underline; }
           <td class="mono">PR <code>#94</code>; Sibling PRs <code>ICE #76</code> (<code>ice-contracts-v1.2.0</code>), <code>ECE #16</code>, <code>EDI #62</code></td>
           <td>Landed the next wave across all three non-EPM sibling repos without committing any PPC data into public repos: <code>ICE</code> PR <code>#76</code> (<code>5dbb953</code>, tagged <code>ice-contracts-v1.2.0</code>) added UNECE Rec 20 flow-rate codes <code>J62</code> (<code>bbl/h -&gt; MQH</code>) and <code>L71</code> (<code>t/day -&gt; KGS</code>) bringing <code>units.yaml</code> to 13 units plus live Mosquitto MQTT broker transport (<code>PahoMqttTransport</code>, dynamic LWT <code>NDEATH</code>, 194 total tests passing locally and in Dagger CI); <code>ECE</code> PR <code>#16</code> (<code>097d87a</code>) added the domain-neutral cutoff bundle CLI runner (<code>pipelines/bundle_runner.py</code>, <code>scripts/run_bundle_eval.py</code>, 4 new bundle-runner tests, 14 total in suite); <code>EDI</code> PR <code>#62</code> (<code>82194bb</code>) added M2 controlled publication (<code>scripts/controlled_publication.py</code>, 6 new M2 tests covering <code>SCN-003</code>..<code>SCN-008</code>, <code>fcntl.flock</code> locking, role separation, bitemporal <code>C1</code> queries, gap parking, and <code>world.py</code> YAML/JSON intake). Adopted <code>ice-contracts-v1.2.0</code> in <code>semantic/adapters/ice.adapter.json</code> and <code>semantic/adapters/contracts/ice/</code> so all <code>22 / 22</code> Refinery A OT tags map directly with zero unmapped tags.</td>
           <td><code>wp7a_upstream_v1_contract_validation_evidence.json</code> (<code>22 / 22</code> Refinery A OT tags mapped, <code>0</code> unmapped, all 13 UNECE units and unit pairs verified, 12 negative mutations rejected including <code>source_unit: gpm</code> and cross-dimension <code>J62 -&gt; KGS</code>, <code>0</code> leaks); <code>r6_provisional_qualification_evidence.json</code> passes 6/6 families with only <code>EPM</code> <code>ds-business-process/1.0</code> blocking full <code>QUALIFIED</code>.</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-01</td>
+          <td><span class="badge muted-badge">Governance / Turnaround Twin</span></td>
+          <td class="mono"><code>ADR-0079</code>; Public Demo PR <code>#40</code> (<code>1c3a497</code>)</td>
+          <td>Recorded <code>ADR-0079</code> (with verbatim owner ruling in <code>docs/adr/answers/2026-12-01-owner-unit-5a-turnaround-twin-alignment.md</code>) aligning the public <code>tar-twin-frozen-worklist-demo</code> (<code>TAR-5A-2028</code>, <code>510</code>-series contract tags, <code>REFA-U5A-*</code>) to PPC Refinery A Unit <code>5A</code> (<code>60,000 BPSD</code>, <code>EQ-07</code>, <code>REFA.DHT.FI_5101.PV</code>, SHA-pinned <code>WM-3</code> DHT config <code>335 C</code> to <code>385 C</code> at <code>1.80 C/1000 h</code>, read-only Pyomo LP daily LPO <code>$1,979,059/day</code>) with contract tag disjointness from Unit <code>4B</code> (<code>K-201</code>) and <code>LINE-VGO-HCU</code> (<code>P-201A</code>/<code>P-201B</code>) and public-private separation. Wired <code>tests/test_unit5a_turnaround_twin_interface.py</code> into <code>scripts/check.sh</code>.</td>
+          <td><code>tests/test_unit5a_turnaround_twin_interface.py</code> passes inside <code>scripts/check.sh</code> (design basis, <code>REFA.DHT.FI_5101.PV</code> range vs <code>EQ-07</code> H2 draw, live AST-verified <code>WM-3</code> Unit <code>5A</code> config with generator SHA preserved, contract tag disjointness, live HiGHS LP baseline <code>$2,386,300/day</code>, outage <code>$407,240/day</code>, and LPO <code>$1,979,059/day</code>); <code>adr_graph.py check</code>, <code>physical_graph.py check</code>, and <code>scripts/check.sh</code> green; frozen <code>ADR-0069</code> files untouched.</td>
         </tr></tbody>
       </table>
     </div>
@@ -463,7 +470,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">3fdd413102c3</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">a1638452d859</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d9863ecbebfb</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
