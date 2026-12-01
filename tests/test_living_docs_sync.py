@@ -65,6 +65,7 @@ class TestLivingDocsSync(unittest.TestCase):
         for rel in (
             "scripts/build_world_model_compendium.py",
             "scripts/build_program_build_log.py",
+            "docs/enterprise-architecture/08-implementation/PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md",
             "docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md",
             "docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.html",
             "docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html",
