@@ -43,6 +43,13 @@ units:
     conversion_to_canonical: 1.0
     notes: >-
       Kilogram per second (canonical SI mass flow rate).
+  - code: L71
+    display_symbol: t/day
+    dimension: mass_flow
+    canonical_unit: KGS
+    conversion_to_canonical: 0.011574074074074073
+    notes: >-
+      Tonne per day (UNECE Rec 20 L71; exact conversion: 1000 kg / 86400 s = 5/432 kg/s).
   - code: MQH
     display_symbol: m3/h
     dimension: volumetric_flow
@@ -50,6 +57,13 @@ units:
     conversion_to_canonical: 1.0
     notes: >-
       Cubic metre per hour (canonical volumetric flow rate).
+  - code: J62
+    display_symbol: bbl/h
+    dimension: volumetric_flow
+    canonical_unit: MQH
+    conversion_to_canonical: 0.158987294928
+    notes: >-
+      Barrel (US petroleum) per hour (UNECE Rec 20 J62; exact conversion: 1 bbl/h = 0.158987294928 m3/h).
   - code: BLL
     display_symbol: bbl
     dimension: volume

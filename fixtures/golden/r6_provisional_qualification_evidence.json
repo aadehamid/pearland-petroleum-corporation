@@ -3,7 +3,7 @@
   "adr_0068_condition_12_status": "CLOSED",
   "all_six_verify_families_passed": true,
   "case_id": "R6-FULL-SCOPE-UC1-UC6-QUALIFICATION",
-  "evidence_digest_sha256": "6baf2a77b1caecc29b3e978e2b9a3149cf753aa427070fbe5e526c9364a90fd3",
+  "evidence_digest_sha256": "819bd8ccd6581c9a1174bf465bf6aa9f2f4fa1be2b9cebdee6eef5669cc517d9",
   "failing_families": [],
   "governing_adrs": [
     "ADR-0042",
@@ -66,11 +66,11 @@
       },
       "ice": {
         "approved_for_full_qualified": true,
-        "approved_upstream_release": "ice-contracts-v1.1.0",
+        "approved_upstream_release": "ice-contracts-v1.2.0",
         "blocking_reasons": [],
         "maturity_status": "APPROVED_UPSTREAM_RELEASE",
         "pending_upstream_dependencies": [],
-        "pinned_commit": "9314bab4da5b0e2cb4c81316b7e172dd9dde284e",
+        "pinned_commit": "5dbb953319dbbe4b59a19e2e947effc1d1364479",
         "pinned_commit_valid": true,
         "present": true,
         "qualification_cap": "QUALIFIED",
@@ -224,7 +224,7 @@
           "digest_key": "evidence_digest_sha256",
           "digest_verified": true,
           "exists": true,
-          "file_sha256": "96b5fb3f2d91f65a583cc94501fdfdb503f0507e0bbd65989f70f22aa5056895",
+          "file_sha256": "72e6a21cf33fe32eda0718f25ea27638c15a36cab6230f5dcb2317f5e4fe347e",
           "path": "fixtures/golden/wp7a_upstream_v1_contract_validation_evidence.json"
         }
       ],
