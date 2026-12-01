@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c11fe0b38a50)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (1cf420f40bb7)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -470,9 +470,9 @@ a:hover { text-decoration: underline; }
 <tr data-track="slice1">
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">Documentation / Build Story</span></td>
-          <td class="mono"><code>PPC-GUIDE-001</code> (Plannotator-approved walkthrough)</td>
-          <td>Added living plain-language system walkthrough and deck source document (<code>docs/enterprise-architecture/08-implementation/PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md</code>) explaining the five-repository layout, seven-layer architecture, seven build waves through PR <code>#96</code>, Scenarios A/B/C, four assurance layers, current <code>QUALIFIED_PROVISIONAL</code> status, and a 10-slide deck outline, and wired its standing update rule into <code>AGENTS.md</code> and <code>tests/test_living_docs_sync.py</code>.</td>
-          <td>Owner approved <code>PPC-GUIDE-001</code> in Plannotator (<code>0</code> requested edits); <code>check_package.py</code>, <code>test_living_docs_sync.py</code>, <code>build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> pass with zero hardcoded local home paths or broken local links.</td>
+          <td class="mono"><code>PPC-GUIDE-001</code> (Plannotator-approved walkthrough + equations and verification)</td>
+          <td>Added living plain-language system walkthrough and deck source document (<code>docs/enterprise-architecture/08-implementation/PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md</code>) explaining the five-repository layout, seven-layer architecture, seven build waves through PR <code>#96</code>, governing equations across physics (<code>EQ-01</code>..<code>EQ-08</code>, <code>WM-1</code>..<code>WM-3</code>), Planning LP (<code>EQ-09</code>), <code>PyMC</code> Hurricane Harvey risk, and <code>INFO-001</code>/<code>ECE</code> visibility, Scenarios A/B/C, step-by-step formal verification and repository consistency gates (Quint/Apalache 8 specs + 6 mutants, Z3, Hypothesis, <code>dReal4</code>, IDAS MMS/SVD, <code>C7</code>/<code>C8</code>, <code>scripts/check.sh</code> graphs), current <code>QUALIFIED_PROVISIONAL</code> status, and a 12-slide deck outline, and wired its standing update rule into <code>AGENTS.md</code> and <code>tests/test_living_docs_sync.py</code>.</td>
+          <td>Owner approved <code>PPC-GUIDE-001</code> in Plannotator and requested adding governing equations plus formal verification and consistency steps; <code>check_package.py</code>, <code>test_living_docs_sync.py</code>, <code>build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> pass with zero hardcoded local home paths or broken local links.</td>
         </tr></tbody>
       </table>
     </div>
@@ -484,7 +484,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c11fe0b38a50</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">1cf420f40bb7</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d9863ecbebfb</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
