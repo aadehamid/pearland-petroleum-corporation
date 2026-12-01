@@ -512,7 +512,17 @@
     "UneceUnitCode": {
       "description": "Canonical UNECE Rec 20 unit codes (charter \u00a714 N18).",
       "enum": [
-        "KPA"
+        "KPA",
+        "BAR",
+        "CEL",
+        "P1",
+        "C16",
+        "KGS",
+        "MQH",
+        "BLL",
+        "MTQ",
+        "TNE",
+        "KGM"
       ],
       "title": "UneceUnitCode",
       "type": "string"
@@ -528,7 +538,7 @@
       "type": "string"
     },
     "contract_release": {
-      "default": "ice-contracts-v1.0.0",
+      "default": "ice-contracts-v1.1.0",
       "pattern": "^ice-contracts-v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "title": "Contract Release",
       "type": "string"

@@ -7,4 +7,74 @@ units:
     canonical_unit: KPA
     conversion_to_canonical: 1.0
     notes: >-
-      Kilopascal (gauge pressure in TEP Downs & Vogel 1993 reactor pressure xmeas_7).
+      Kilopascal (canonical SI pressure unit; gauge pressure in TEP reactor xmeas_7).
+  - code: BAR
+    display_symbol: bar
+    dimension: pressure
+    canonical_unit: KPA
+    conversion_to_canonical: 100.0
+    notes: >-
+      Bar (exact SI conversion: 1 bar = 100 kPa).
+  - code: CEL
+    display_symbol: degC
+    dimension: temperature
+    canonical_unit: CEL
+    conversion_to_canonical: 1.0
+    notes: >-
+      Degree Celsius (process temperature).
+  - code: P1
+    display_symbol: "%"
+    dimension: dimensionless_ratio
+    canonical_unit: P1
+    conversion_to_canonical: 1.0
+    notes: >-
+      Percent (valve position, speed percentage, or relative ratio).
+  - code: C16
+    display_symbol: mm/s
+    dimension: velocity
+    canonical_unit: C16
+    conversion_to_canonical: 1.0
+    notes: >-
+      Millimetre per second (rotating-equipment vibration velocity RMS).
+  - code: KGS
+    display_symbol: kg/s
+    dimension: mass_flow
+    canonical_unit: KGS
+    conversion_to_canonical: 1.0
+    notes: >-
+      Kilogram per second (canonical SI mass flow rate).
+  - code: MQH
+    display_symbol: m3/h
+    dimension: volumetric_flow
+    canonical_unit: MQH
+    conversion_to_canonical: 1.0
+    notes: >-
+      Cubic metre per hour (canonical volumetric flow rate).
+  - code: BLL
+    display_symbol: bbl
+    dimension: volume
+    canonical_unit: MTQ
+    conversion_to_canonical: 0.158987294928
+    notes: >-
+      Barrel (US) petroleum (42 US gallons = 0.158987294928 m3).
+  - code: MTQ
+    display_symbol: m3
+    dimension: volume
+    canonical_unit: MTQ
+    conversion_to_canonical: 1.0
+    notes: >-
+      Cubic metre (canonical SI volume unit).
+  - code: TNE
+    display_symbol: t
+    dimension: mass
+    canonical_unit: KGM
+    conversion_to_canonical: 1000.0
+    notes: >-
+      Metric tonne (1 t = 1000 kg).
+  - code: KGM
+    display_symbol: kg
+    dimension: mass
+    canonical_unit: KGM
+    conversion_to_canonical: 1.0
+    notes: >-
+      Kilogram (canonical SI mass unit).

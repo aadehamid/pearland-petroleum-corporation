@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""WP-7A Machine-Readable Upstream v1.0.0 Contract Validation (ADR-0068 Condition 10).
+"""WP-7A Machine-Readable Upstream Contract Validation (ADR-0068 Condition 10).
 
 Validates real PPC Refinery A exported projections directly against the immutable
 Draft 2020-12 JSON Schemas and SHA-256 release manifests mirrored from the three
 approved upstream releases:
   - EDI: structured-dexpi-v1.0.0 (7a017c07, DEC-090)
   - ECE: ece-contracts-v1.0.0    (37244412)
-  - ICE: ice-contracts-v1.0.0    (9cedbfc6)
+  - ICE: ice-contracts-v1.1.0    (9314bab4, generalized mapping-contracts-v1.1.0 + 11 UNECE units)
 
 EPM (enterprise-performance-model) remains honestly PROVISIONAL_COMMIT_PIN until
 ds-business-process/1.0 is published, keeping Condition 10 at PARTIAL (3/4) and
@@ -402,6 +402,134 @@ def _validate_ece_v1(
     )
 
 
+_REFINERY_A_DIRECT_UNIT_MAP: dict[str, tuple[str, str]] = {
+    "bar": ("BAR", "KPA"),
+    "degC": ("CEL", "CEL"),
+    "pct": ("P1", "P1"),
+    "mm/s": ("C16", "C16"),
+    "bbl_60F": ("BLL", "MTQ"),
+}
+
+
+def _isa95_location_for_equipment(equipment_id: str, prop: str) -> tuple[str, str, str]:
+    if equipment_id == "CDU":
+        return ("area-crude", "cdu-100", "column")
+    if equipment_id == "4A":
+        eq_class = "regenerator" if "regenerator" in prop else "reactor"
+        return ("area-conversion", "fcc-4a", eq_class)
+    if equipment_id == "4B":
+        return ("area-hcu", "hcu-4b", "reactor")
+    if equipment_id == "K-201":
+        return ("area-hcu", "hcu-4b", "compressor")
+    if equipment_id.startswith("TK-"):
+        return ("area-tankfarm", "tankfarm-ref-a", "tank")
+    return ("area-utilities", f"unit-{equipment_id.lower()}", "equipment")
+
+
+def _project_refinery_a_mapping_table(
+    ot_tags_doc: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Project directly representable Refinery A OT tags into ICE mapping-contracts-v1.1.0."""
+    q_enc = ot_tags_doc.get("quality_encoding", {})
+    status_map = {
+        str(q_enc["good"]): "Good",
+        str(q_enc["uncertain"]): "Uncertain",
+        str(q_enc["bad"]): "Bad",
+    }
+
+    metrics: list[dict[str, Any]] = []
+    unmapped_tag_ids: list[str] = []
+    unmapped_units: set[str] = set()
+
+    for tag in ot_tags_doc.get("tags", []):
+        native_unit = str(tag["native_unit"])
+        unit_pair = _REFINERY_A_DIRECT_UNIT_MAP.get(native_unit)
+        if unit_pair is None:
+            unmapped_tag_ids.append(str(tag["tag_id"]))
+            unmapped_units.add(native_unit)
+            continue
+
+        source_unit, canonical_unit = unit_pair
+        tag_id = str(tag["tag_id"])
+        equipment_id = str(tag["equipment_id"])
+        parent_equipment = str(tag.get("parent_unit") or equipment_id)
+        prop = str(tag["property"])
+        area, production_unit, equipment_class = _isa95_location_for_equipment(equipment_id, prop)
+        drawing_tag = tag_id.split(".")[-2].replace("_", "-")
+        friendly_name = f"{equipment_id.lower().replace('-', '_')}_{prop}"
+
+        metrics.append(
+            {
+                "friendly_name": friendly_name,
+                "source_dataset": "ppc_refinery_a_ot",
+                "drawing_tag": drawing_tag,
+                "parent_equipment": parent_equipment,
+                "drawing_provenance": "reconstructed",
+                "enterprise": "pearland-petroleum",
+                "area": area,
+                "production_unit": production_unit,
+                "equipment_class": equipment_class,
+                "equipment_id": equipment_id,
+                "sparkplug_metric_path": f"{equipment_id}/{prop}",
+                "unit": canonical_unit,
+                "source_cadence": f"{int(tag['sample_seconds'])}s",
+                "interpolation_type": "linear",
+                "governance": {
+                    "owner": "refinery-a-ot",
+                    "definition": (
+                        f"Refinery A synthetic OT measurement {tag_id} ({prop}) conformed "
+                        f"from native {native_unit} ({source_unit}) to UNECE {canonical_unit}."
+                    ),
+                    "lineage": f"fixtures/golden/refinery_a_ot_tags.yaml#{tag_id}",
+                },
+                "sites": [
+                    {
+                        "site_id": "refinery_a",
+                        "plc_vendor": "opc-ua",
+                        "plc_tag": tag_id,
+                        "raw_representation": "eu_float",
+                        "source_unit": source_unit,
+                        "scale": None,
+                        "quality_map": {
+                            "protocol": "opcua",
+                            "default_clean": "Good",
+                            "status_map": status_map,
+                        },
+                    }
+                ],
+            }
+        )
+
+    mapping_table = {
+        "schema_version": "1.0.0",
+        "contract_release": "mapping-contracts-v1.1.0",
+        "metrics": metrics,
+    }
+    coverage = {
+        "total_refinery_a_tags": len(ot_tags_doc.get("tags", [])),
+        "directly_mapped_tags": len(metrics),
+        "unmapped_tag_count": len(unmapped_tag_ids),
+        "unmapped_flow_rate_units": sorted(unmapped_units),
+        "unmapped_tag_ids": unmapped_tag_ids,
+        "site_id_crosswalk": {
+            "ppc_fixture_site_id": str(ot_tags_doc.get("site_id", "SITE-REF-A")),
+            "ice_schema_site_id": "refinery_a",
+        },
+        "projection_defaults_note": (
+            "drawing_tag values are reconstructed from OPC tag IDs (drawing_provenance='reconstructed'); "
+            "ISA-95 area/unit/equipment_class labels, interpolation_type='linear', owner='refinery-a-ot', "
+            "and plc_vendor='opc-ua' are contract-projection defaults not stored in refinery_a_ot_tags.yaml."
+        ),
+        "note": (
+            "ice-contracts-v1.1.0 directly maps all 13 Refinery A pressure, temperature, speed, "
+            "vibration, and tank-volume tags (BAR->KPA, CEL, P1, C16, BLL->MTQ). The remaining 9 "
+            "native bbl/h and t/day flow-rate tags require source-side conversion to UNECE MQH/KGS "
+            "or explicit flow-rate source unit codes in a future ICE minor release."
+        ),
+    }
+    return mapping_table, coverage
+
+
 def _validate_ice_v1(
     *,
     adapter: Mapping[str, Any],
@@ -419,7 +547,10 @@ def _validate_ice_v1(
     sparkplug_schema = _load_json(ice_dir / "sparkplug-uns-contract.schema.json")
     mapping_schema = _load_json(ice_dir / "mapping-table.schema.json")
     units_doc = yaml.safe_load((ice_dir / "units.yaml").read_text(encoding="utf-8"))
-    kpa_defined = any(u.get("code") == "KPA" for u in units_doc.get("units", []))
+    units_by_code = {str(u.get("code")): u for u in units_doc.get("units", [])}
+    defined_units = set(units_by_code.keys())
+    required_v1_1_units = {"KPA", "BAR", "CEL", "P1", "C16", "KGS", "MQH", "BLL", "MTQ", "TNE", "KGM"}
+    all_v1_1_units_defined = required_v1_1_units.issubset(defined_units)
 
     ot_tags_doc = yaml.safe_load(ot_tags_path.read_text(encoding="utf-8"))
     pressure_tag = next(
@@ -436,7 +567,7 @@ def _validate_ice_v1(
     }
     enterprise_uns = {
         "enterprise": "pearland-petroleum",
-        "site": "refinery-a",
+        "site": "refinery_a",
         "area": "area-hcu",
         "production_unit": "hcu-4b",
         "equipment_class": "reactor",
@@ -470,7 +601,7 @@ def _validate_ice_v1(
         "primary_host_state": host_state,
         "edge_session": {
             "namespace": "spBv1.0",
-            "group_id": "pearland-petroleum:refinery-a",
+            "group_id": "pearland-petroleum:refinery_a",
             "edge_node_id": "refinery-a-hcu-edge",
             "device_id": None,
             "msg_type": "NBIRTH",
@@ -489,7 +620,7 @@ def _validate_ice_v1(
         "primary_host_state": host_state,
         "edge_session": {
             "namespace": "spBv1.0",
-            "group_id": "pearland-petroleum:refinery-a",
+            "group_id": "pearland-petroleum:refinery_a",
             "edge_node_id": "refinery-a-hcu-edge",
             "device_id": str(pressure_tag["equipment_id"]),
             "msg_type": "DDATA",
@@ -502,34 +633,33 @@ def _validate_ice_v1(
         "enterprise_uns": enterprise_uns,
     }
 
-    # Inspect mapping-table.schema.json enums directly rather than fabricating a stand-in
-    # Refinery A payload: v1.0.0 still restricts site_id and source_dataset to Phase-0 benchmark values.
-    site_id_enum = list(
-        mapping_schema.get("$defs", {})
-        .get("SiteBinding", {})
-        .get("properties", {})
-        .get("site_id", {})
-        .get("enum", [])
-    )
-    source_dataset_enum = list(
-        mapping_schema.get("$defs", {}).get("SourceDataset", {}).get("enum", [])
-    )
-    mapping_table_schema_gap = {
-        "schema": "mapping-table.schema.json",
-        "expressible_for_refinery_a_on_v1_0_0": False,
-        "site_id_enum": site_id_enum,
-        "source_dataset_enum": source_dataset_enum,
-        "blocking_reason": (
-            "ice-contracts-v1.0.0 mapping-table.schema.json restricts SiteBinding.site_id to "
-            "Phase-0 benchmark site names and SourceDataset to tep/iiot; Refinery A (SITE-REF-A) "
-            "cannot be represented without fabricating site or scaling fields until ice-contracts-v1.1.0."
-        ),
-    }
-
+    ppc_mapping_table, mapping_coverage = _project_refinery_a_mapping_table(ot_tags_doc)
     nbirth_errs = _validate_with_draft202012(ppc_nbirth_contract, sparkplug_schema)
     ddata_errs = _validate_with_draft202012(ppc_ddata_contract, sparkplug_schema)
+    mapping_errs = _validate_with_draft202012(ppc_mapping_table, mapping_schema)
 
-    # Negative Sparkplug 3.0.0 TCK mutations verified directly against the Draft 2020-12 JSON Schema.
+    # Verify every projected (source_unit -> canonical unit) pair matches units.yaml dimension & canonical_unit.
+    unit_pair_errors: list[str] = []
+    for metric in ppc_mapping_table["metrics"]:
+        canon_code = str(metric["unit"])
+        canon_entry = units_by_code.get(canon_code)
+        if canon_entry is None or str(canon_entry.get("canonical_unit")) != canon_code:
+            unit_pair_errors.append(f"{metric['friendly_name']}: unit {canon_code} is not canonical")
+            continue
+        for site_binding in metric["sites"]:
+            src_code = str(site_binding.get("source_unit") or canon_code)
+            src_entry = units_by_code.get(src_code)
+            if (
+                src_entry is None
+                or str(src_entry.get("dimension")) != str(canon_entry.get("dimension"))
+                or str(src_entry.get("canonical_unit")) != canon_code
+            ):
+                unit_pair_errors.append(
+                    f"{metric['friendly_name']}: source_unit {src_code} incompatible with canonical {canon_code}"
+                )
+    mapping_unit_pairs_verified = len(unit_pair_errors) == 0
+
+    # Negative Sparkplug 3.0.0 TCK & mapping-table mutations verified against Draft 2020-12 schemas.
     bad_ddata_no_dev = copy.deepcopy(ppc_ddata_contract)
     bad_ddata_no_dev["edge_session"]["device_id"] = None
     neg_ddata_no_dev = len(_validate_with_draft202012(bad_ddata_no_dev, sparkplug_schema)) > 0
@@ -548,11 +678,26 @@ def _validate_ice_v1(
     del bad_metric_no_kind["edge_session"]["metrics"][0]["kind"]
     neg_metric_no_kind = len(_validate_with_draft202012(bad_metric_no_kind, sparkplug_schema)) > 0
 
+    bad_mapping_site = copy.deepcopy(ppc_mapping_table)
+    bad_mapping_site["metrics"][0]["sites"][0]["site_id"] = "SITE REF A"
+    neg_mapping_site = len(_validate_with_draft202012(bad_mapping_site, mapping_schema)) > 0
+
+    bad_mapping_unit = copy.deepcopy(ppc_mapping_table)
+    bad_mapping_unit["metrics"][0]["unit"] = "PSI"
+    neg_mapping_unit = len(_validate_with_draft202012(bad_mapping_unit, mapping_schema)) > 0
+
+    bad_mapping_source_unit = copy.deepcopy(ppc_mapping_table)
+    bad_mapping_source_unit["metrics"][0]["sites"][0]["source_unit"] = "bbl/h"
+    neg_mapping_source_unit = len(_validate_with_draft202012(bad_mapping_source_unit, mapping_schema)) > 0
+
     neg_checks = {
         "ddata_missing_device_id_rejected": neg_ddata_no_dev,
         "ndeath_with_seq_and_metrics_rejected": neg_ndeath_seq,
         "nbirth_bad_seq_and_missing_rebirth_rejected": neg_nbirth_no_rebirth,
         "metric_missing_kind_discriminator_rejected": neg_metric_no_kind,
+        "mapping_invalid_site_id_rejected": neg_mapping_site,
+        "mapping_invalid_unece_unit_rejected": neg_mapping_unit,
+        "mapping_unrepresented_source_unit_bbl_h_rejected": neg_mapping_source_unit,
     }
 
     obs_bytes = {
@@ -562,14 +707,19 @@ def _validate_ice_v1(
         "observable/wp7a_v1_contracts/ice_refinery_a_ddata.json": json.dumps(
             ppc_ddata_contract, sort_keys=True, indent=2
         ).encode("utf-8"),
+        "observable/wp7a_v1_contracts/ice_refinery_a_mapping_table.json": json.dumps(
+            ppc_mapping_table, sort_keys=True, indent=2
+        ).encode("utf-8"),
     }
 
     passed = bool(
         adapter.get("maturity_status") == "APPROVED_UPSTREAM_RELEASE"
         and manifest_check["passed"]
-        and kpa_defined
+        and all_v1_1_units_defined
+        and mapping_unit_pairs_verified
         and len(nbirth_errs) == 0
         and len(ddata_errs) == 0
+        and len(mapping_errs) == 0
         and all(neg_checks.values())
     )
     return (
@@ -578,7 +728,10 @@ def _validate_ice_v1(
             "approved_upstream_release": release,
             "pinned_commit": adapter.get("pinned_commit"),
             "manifest_verification": manifest_check,
-            "unece_kpa_unit_defined": kpa_defined,
+            "unece_v1_1_units_defined": all_v1_1_units_defined,
+            "unece_unit_count": len(defined_units),
+            "mapping_unit_pairs_verified_against_units_yaml": mapping_unit_pairs_verified,
+            "mapping_unit_pair_errors": unit_pair_errors,
             "validated_projections": [
                 {
                     "schema": "sparkplug-uns-contract.schema.json",
@@ -592,12 +745,24 @@ def _validate_ice_v1(
                     "valid": len(ddata_errs) == 0,
                     "errors": ddata_errs,
                 },
+                {
+                    "schema": "mapping-table.schema.json",
+                    "payload_name": "ice_refinery_a_mapping_table.json",
+                    "metric_count": len(ppc_mapping_table["metrics"]),
+                    "valid": len(mapping_errs) == 0,
+                    "errors": mapping_errs,
+                },
             ],
-            "mapping_table_schema_gap": mapping_table_schema_gap,
+            "mapping_table_schema_status": {
+                "schema": "mapping-table.schema.json",
+                "expressible_for_refinery_a": True,
+                "v1_0_0_enum_gap_closed_by": release,
+                "refinery_a_mapping_coverage": mapping_coverage,
+            },
             "negative_mutations_rejected": neg_checks,
             "v1_contract_notes": [
-                "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a NBIRTH and DDATA directly with zero overrides.",
-                "mapping-table.schema.json v1.0.0 is SHA-256 verified against ice-contract-manifest.json, but Refinery A mapping projection is intentionally excluded and recorded as not expressible until ice-contracts-v1.1.0 generalizes SiteBinding.site_id and SourceDataset.",
+                "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery_a NBIRTH and DDATA directly with zero overrides.",
+                "ice-contracts-v1.1.0 closes the v1.0.0 mapping-table.schema.json enum gap: 13 of 22 Refinery A OT tags map directly through BAR->KPA, CEL, P1, C16, and BLL->MTQ; the remaining 9 bbl/h and t/day flow-rate tags are recorded explicitly without fabricating source unit codes.",
             ],
             "passed": passed,
         },
@@ -625,7 +790,7 @@ def validate_upstream_v1_contracts(
     cfg0_path: Path = CFG0_PATH,
     ot_tags_path: Path = OT_TAGS_PATH,
 ) -> dict[str, Any]:
-    """Validate PPC projections against live mirrored v1.0.0 schemas for EDI, ECE, and ICE (EPM provisional)."""
+    """Validate PPC projections against live mirrored approved upstream schemas for EDI, ECE, and ICE (EPM provisional)."""
     adapters = {
         name: _load_json(adapters_dir / f"{name}.adapter.json")
         for name in ("edi", "ece", "ice", "epm")
@@ -708,14 +873,14 @@ def write_wp7a_upstream_v1_contract_evidence(output_path: Path = DEFAULT_OUTPUT_
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate PPC projections against live mirrored EDI, ECE, and ICE v1.0.0 schemas."
+        description="Validate PPC projections against live mirrored EDI, ECE, and ICE approved upstream schemas."
     )
     parser.add_argument("--write", action="store_true", help="Write golden validation evidence JSON.")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
     args = parser.parse_args(argv)
     report = write_wp7a_upstream_v1_contract_evidence(args.output) if args.write else validate_upstream_v1_contracts()
     print(
-        f"WP-7A v1.0.0 contract validation: status={report['condition_10_status']} "
+        f"WP-7A upstream contract validation: status={report['condition_10_status']} "
         f"approved={report['approved_contract_count']}/4 leaks={report['observable_leak_scan']['findings_count']} "
         f"digest={report['evidence_digest_sha256']}"
     )

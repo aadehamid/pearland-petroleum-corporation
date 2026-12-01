@@ -6,24 +6,24 @@
   "upstream_repo_slug": "aadehamid/industrial-context-engineering",
   "former_repo_slug": "aadehamid/scada_harmonization",
   "upstream_repo_url": "https://github.com/aadehamid/industrial-context-engineering",
-  "pinned_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
-  "pinned_commit_date": "2026-11-30T19:32:26Z",
-  "aligned_main_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
+  "pinned_commit": "9314bab4da5b0e2cb4c81316b7e172dd9dde284e",
+  "pinned_commit_date": "2026-11-30T22:54:24Z",
+  "aligned_main_commit": "9314bab4da5b0e2cb4c81316b7e172dd9dde284e",
   "maturity_status": "APPROVED_UPSTREAM_RELEASE",
-  "approved_upstream_release": "ice-contracts-v1.0.0",
+  "approved_upstream_release": "ice-contracts-v1.1.0",
   "pending_upstream_dependencies": [],
   "qualification_cap": "QUALIFIED",
   "consumed_artifacts": [
     {
       "name": "ICE Contract Release Manifest",
       "upstream_path": "config/mappings/ice-contract-manifest.json",
-      "contract_role": "SHA-256 contract release manifest pinning ice-contracts-v1.0.0 schemas and units table",
+      "contract_role": "SHA-256 contract release manifest pinning ice-contracts-v1.1.0 schemas and 11-unit UNECE Rec 20 table",
       "status": "APPROVED_RELEASE"
     },
     {
       "name": "ICE Declarative Tag-to-ISA-95 Mapping Schema",
       "upstream_path": "config/mappings/mapping-table.schema.json",
-      "contract_role": "Draft 2020-12 JSON Schema for three-stage declarative tag-to-ISA-95 YAML mappings",
+      "contract_role": "Generalized Draft 2020-12 JSON Schema (mapping-contracts-v1.1.0) for enterprise-agnostic three-stage tag-to-ISA-95 YAML mappings",
       "status": "APPROVED_RELEASE"
     },
     {
@@ -35,7 +35,7 @@
     {
       "name": "ICE UNECE Rec 20 Units Dimension Table",
       "upstream_path": "config/mappings/units.yaml",
-      "contract_role": "Canonical UNECE Rec 20 engineering-unit codes and conversion factors (charter §14 N18)",
+      "contract_role": "Canonical 11-unit UNECE Rec 20 engineering-unit codes and conversion factors (charter §14 N18)",
       "status": "APPROVED_RELEASE"
     },
     {
@@ -45,6 +45,6 @@
       "status": "APPROVED_RELEASE"
     }
   ],
-  "ppc_owner_boundary": "PPC generates Refinery A synthetic OT observations and native tag schedules (fixtures/golden/refinery_a_ot_tags.yaml) and publishes observable L0 streams in WorldExportBundle; ICE owns reusable L0 harmonization, declarative mapping, and Sparkplug B UNS publication contracts (ice-contracts-v1.0.0, ADR-0042, ADR-0046, ADR-0053).",
+  "ppc_owner_boundary": "PPC generates Refinery A synthetic OT observations and native tag schedules (fixtures/golden/refinery_a_ot_tags.yaml) and publishes observable L0 streams in WorldExportBundle; ICE owns reusable L0 harmonization, declarative mapping, Sparkplug B UNS publication contracts, and Phase 2 runtime (ice-contracts-v1.1.0, ADR-0042, ADR-0046, ADR-0053).",
   "provenance_class": "OBSERVED"
 }

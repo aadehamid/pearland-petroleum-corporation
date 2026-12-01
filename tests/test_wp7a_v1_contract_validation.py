@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed tests for WP-7A machine-readable v1.0.0 upstream contract validation (EDI, ECE, ICE)."""
+"""Fail-closed tests for WP-7A machine-readable approved upstream contract validation (EDI, ECE, ICE)."""
 from __future__ import annotations
 
 import json
@@ -21,18 +21,29 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         self.assertEqual(report["condition_10_status"], "PARTIAL_3_OF_4_APPROVED_EPM_PENDING")
         self.assertTrue(report["observable_leak_scan"]["passed"])
         self.assertEqual(report["observable_leak_scan"]["findings_count"], 0)
-        self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 7)
+        self.assertEqual(report["observable_leak_scan"]["payloads_scanned"], 8)
 
-        # ICE mapping-table.schema.json v1.0.0 enum gap is recorded honestly rather than fabricated
-        gap = report["contracts"]["ICE"]["mapping_table_schema_gap"]
-        self.assertFalse(gap["expressible_for_refinery_a_on_v1_0_0"])
-        self.assertNotIn("refinery_a", gap["site_id_enum"])
+        # ICE v1.1.0 closes the v1.0.0 mapping-table.schema.json enum gap for Refinery A tags
+        ice_rec = report["contracts"]["ICE"]
+        self.assertTrue(ice_rec["mapping_unit_pairs_verified_against_units_yaml"])
+        self.assertEqual(ice_rec["mapping_unit_pair_errors"], [])
+        self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_unrepresented_source_unit_bbl_h_rejected"])
+        mapping_status = ice_rec["mapping_table_schema_status"]
+        self.assertTrue(mapping_status["expressible_for_refinery_a"])
+        self.assertEqual(mapping_status["v1_0_0_enum_gap_closed_by"], "ice-contracts-v1.1.0")
+        cov = mapping_status["refinery_a_mapping_coverage"]
+        self.assertEqual(cov["total_refinery_a_tags"], 22)
+        self.assertEqual(cov["directly_mapped_tags"], 13)
+        self.assertEqual(cov["unmapped_tag_count"], 9)
+        self.assertEqual(cov["unmapped_flow_rate_units"], ["bbl/h", "t/day"])
+        self.assertEqual(cov["site_id_crosswalk"]["ppc_fixture_site_id"], "SITE-REF-A")
+        self.assertEqual(cov["site_id_crosswalk"]["ice_schema_site_id"], "refinery_a")
 
         # Verify EDI, ECE, and ICE each pass manifest SHA-256, Draft 2020-12 schemas, and negative mutations
         for short, expected_tag in (
             ("EDI", "structured-dexpi-v1.0.0"),
             ("ECE", "ece-contracts-v1.0.0"),
-            ("ICE", "ice-contracts-v1.0.0"),
+            ("ICE", "ice-contracts-v1.1.0"),
         ):
             rec = report["contracts"][short]
             self.assertTrue(rec["passed"], short)

@@ -164,69 +164,91 @@
       "validation_status": "PROVISIONAL_AWAITING_DS_BUSINESS_PROCESS_1_0"
     },
     "ICE": {
-      "approved_upstream_release": "ice-contracts-v1.0.0",
+      "approved_upstream_release": "ice-contracts-v1.1.0",
       "manifest_verification": {
-        "actual_release": "ice-contracts-v1.0.0",
+        "actual_release": "ice-contracts-v1.1.0",
         "artifact_count": 3,
         "artifacts": [
           {
-            "actual_sha256": "180107b500332bd568ba8dcc5b7e2f2c7f46f8fe4e9dd3e1378313fdf62521f8",
-            "expected_sha256": "180107b500332bd568ba8dcc5b7e2f2c7f46f8fe4e9dd3e1378313fdf62521f8",
+            "actual_sha256": "f9bc80a81e78d025ac232cc6838495d075cd0726cc38b100f13d3a58aa21e516",
+            "expected_sha256": "f9bc80a81e78d025ac232cc6838495d075cd0726cc38b100f13d3a58aa21e516",
             "local_mirror_path": "semantic/adapters/contracts/ice/mapping-table.schema.json",
             "name": "Declarative Tag-to-ISA-95 Mapping Schema",
             "sha256_verified": true,
             "upstream_path": "config/mappings/mapping-table.schema.json"
           },
           {
-            "actual_sha256": "cb09c4d6c14ef9aa6328bf9cb9933e82880abe1bed82a576a73c714de39d6052",
-            "expected_sha256": "cb09c4d6c14ef9aa6328bf9cb9933e82880abe1bed82a576a73c714de39d6052",
+            "actual_sha256": "3813c4a31590fe6b6fed9e1590a4c21ce87655f4ccf89a630c9f9533100e61b9",
+            "expected_sha256": "3813c4a31590fe6b6fed9e1590a4c21ce87655f4ccf89a630c9f9533100e61b9",
             "local_mirror_path": "semantic/adapters/contracts/ice/sparkplug-uns-contract.schema.json",
             "name": "Sparkplug B and Retained ISA-95 UNS Publication Schema",
             "sha256_verified": true,
             "upstream_path": "config/mappings/sparkplug-uns-contract.schema.json"
           },
           {
-            "actual_sha256": "344e71ddcc6cc2e6fb92ffb75869ef441a5e5d90feac3dbb589360826bf32922",
-            "expected_sha256": "344e71ddcc6cc2e6fb92ffb75869ef441a5e5d90feac3dbb589360826bf32922",
+            "actual_sha256": "f1e34cd5968f3b13446e24f44c536e556faa7214d93b18a875628c09e9f208a1",
+            "expected_sha256": "f1e34cd5968f3b13446e24f44c536e556faa7214d93b18a875628c09e9f208a1",
             "local_mirror_path": "semantic/adapters/contracts/ice/units.yaml",
             "name": "UNECE Rec 20 Units Dimension Table",
             "sha256_verified": true,
             "upstream_path": "config/mappings/units.yaml"
           }
         ],
-        "expected_release": "ice-contracts-v1.0.0",
+        "expected_release": "ice-contracts-v1.1.0",
         "manifest_file": "semantic/adapters/contracts/ice/ice-contract-manifest.json",
-        "manifest_sha256": "200b30a5e2c1ddaac051337f06a60df9954bfa1775aec33efbe44d32b7e1f0ab",
+        "manifest_sha256": "8c8d51a7d65bb0ca88396ed097bad4fbb29f22181a6b3297446bf46297beb2f5",
         "passed": true
       },
-      "mapping_table_schema_gap": {
-        "blocking_reason": "ice-contracts-v1.0.0 mapping-table.schema.json restricts SiteBinding.site_id to Phase-0 benchmark site names and SourceDataset to tep/iiot; Refinery A (SITE-REF-A) cannot be represented without fabricating site or scaling fields until ice-contracts-v1.1.0.",
-        "expressible_for_refinery_a_on_v1_0_0": false,
+      "mapping_table_schema_status": {
+        "expressible_for_refinery_a": true,
+        "refinery_a_mapping_coverage": {
+          "directly_mapped_tags": 13,
+          "note": "ice-contracts-v1.1.0 directly maps all 13 Refinery A pressure, temperature, speed, vibration, and tank-volume tags (BAR->KPA, CEL, P1, C16, BLL->MTQ). The remaining 9 native bbl/h and t/day flow-rate tags require source-side conversion to UNECE MQH/KGS or explicit flow-rate source unit codes in a future ICE minor release.",
+          "projection_defaults_note": "drawing_tag values are reconstructed from OPC tag IDs (drawing_provenance='reconstructed'); ISA-95 area/unit/equipment_class labels, interpolation_type='linear', owner='refinery-a-ot', and plc_vendor='opc-ua' are contract-projection defaults not stored in refinery_a_ot_tags.yaml.",
+          "site_id_crosswalk": {
+            "ice_schema_site_id": "refinery_a",
+            "ppc_fixture_site_id": "SITE-REF-A"
+          },
+          "total_refinery_a_tags": 22,
+          "unmapped_flow_rate_units": [
+            "bbl/h",
+            "t/day"
+          ],
+          "unmapped_tag_count": 9,
+          "unmapped_tag_ids": [
+            "REFA.CDU.FI_1001.PV",
+            "REFA.FCC.FI_4001.PV",
+            "REFA.HCU.FI_4101.PV",
+            "REFA.HCU.K201.FI_4111.PV",
+            "REFA.SMR.FI_6001.PV",
+            "REFA.DHT.FI_5101.PV",
+            "REFA.NHT.FI_5401.PV",
+            "REFA.FDS.FI_5201.PV",
+            "REFA.REF.FI_5301.PV"
+          ]
+        },
         "schema": "mapping-table.schema.json",
-        "site_id_enum": [
-          "beaumont",
-          "geismar",
-          "rotterdam",
-          "corpus_christi"
-        ],
-        "source_dataset_enum": [
-          "tep",
-          "iiot"
-        ]
+        "v1_0_0_enum_gap_closed_by": "ice-contracts-v1.1.0"
       },
+      "mapping_unit_pair_errors": [],
+      "mapping_unit_pairs_verified_against_units_yaml": true,
       "negative_mutations_rejected": {
         "ddata_missing_device_id_rejected": true,
+        "mapping_invalid_site_id_rejected": true,
+        "mapping_invalid_unece_unit_rejected": true,
+        "mapping_unrepresented_source_unit_bbl_h_rejected": true,
         "metric_missing_kind_discriminator_rejected": true,
         "nbirth_bad_seq_and_missing_rebirth_rejected": true,
         "ndeath_with_seq_and_metrics_rejected": true
       },
       "passed": true,
-      "pinned_commit": "9cedbfc617cd9b4651ea423d95bba4884298cbfb",
-      "unece_kpa_unit_defined": true,
+      "pinned_commit": "9314bab4da5b0e2cb4c81316b7e172dd9dde284e",
+      "unece_unit_count": 11,
+      "unece_v1_1_units_defined": true,
       "upstream_short_name": "ICE",
       "v1_contract_notes": [
-        "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery-a NBIRTH and DDATA directly with zero overrides.",
-        "mapping-table.schema.json v1.0.0 is SHA-256 verified against ice-contract-manifest.json, but Refinery A mapping projection is intentionally excluded and recorded as not expressible until ice-contracts-v1.1.0 generalizes SiteBinding.site_id and SourceDataset."
+        "sparkplug-uns-contract.schema.json validates pearland-petroleum:refinery_a NBIRTH and DDATA directly with zero overrides.",
+        "ice-contracts-v1.1.0 closes the v1.0.0 mapping-table.schema.json enum gap: 13 of 22 Refinery A OT tags map directly through BAR->KPA, CEL, P1, C16, and BLL->MTQ; the remaining 9 bbl/h and t/day flow-rate tags are recorded explicitly without fabricating source unit codes."
       ],
       "validated_projections": [
         {
@@ -240,17 +262,24 @@
           "payload_name": "ice_refinery_a_ddata.json",
           "schema": "sparkplug-uns-contract.schema.json",
           "valid": true
+        },
+        {
+          "errors": [],
+          "metric_count": 13,
+          "payload_name": "ice_refinery_a_mapping_table.json",
+          "schema": "mapping-table.schema.json",
+          "valid": true
         }
       ]
     }
   },
-  "evidence_digest_sha256": "ccdf3a537de27dff19e62db5131b7bccc5185d7ddabb67494ae6aa52b996022b",
+  "evidence_digest_sha256": "bc61e47d87c80e7bf2ef50cfdca403ce0fdb32de30a7a2717337c9ecf4d9a379",
   "evidence_id": "PPC-WP7A-V1-CONTRACT-VALIDATION-001",
   "observable_leak_scan": {
     "findings": [],
     "findings_count": 0,
     "passed": true,
-    "payloads_scanned": 7
+    "payloads_scanned": 8
   },
   "provenance_class": "DERIVED",
   "schema_version": "1.0.0",
