@@ -221,6 +221,7 @@
       "mapping_unit_pairs_verified_against_units_yaml": true,
       "negative_mutations_rejected": {
         "ddata_missing_device_id_rejected": true,
+        "mapping_cross_dimension_pair_j62_to_kgs_rejected": true,
         "mapping_invalid_site_id_rejected": true,
         "mapping_invalid_unece_unit_rejected": true,
         "mapping_unrepresented_source_unit_gpm_rejected": true,
@@ -260,7 +261,7 @@
       ]
     }
   },
-  "evidence_digest_sha256": "63fe046c88976954b80978486a7b75cbda2ab652adff5d1d58e625839de3ec51",
+  "evidence_digest_sha256": "2b2e4d3cf30325a7d67d75f9c6a61771b6512c0ced52f09ecee49a90f658d4f0",
   "evidence_id": "PPC-WP7A-V1-CONTRACT-VALIDATION-001",
   "observable_leak_scan": {
     "findings": [],

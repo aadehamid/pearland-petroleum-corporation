@@ -30,6 +30,7 @@ class TestWP7AUpstreamV1ContractValidation(unittest.TestCase):
         self.assertTrue(ice_rec["mapping_unit_pairs_verified_against_units_yaml"])
         self.assertEqual(ice_rec["mapping_unit_pair_errors"], [])
         self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_unrepresented_source_unit_gpm_rejected"])
+        self.assertTrue(ice_rec["negative_mutations_rejected"]["mapping_cross_dimension_pair_j62_to_kgs_rejected"])
         mapping_status = ice_rec["mapping_table_schema_status"]
         self.assertTrue(mapping_status["expressible_for_refinery_a"])
         self.assertEqual(mapping_status["v1_0_0_enum_gap_closed_by"], "ice-contracts-v1.2.0")

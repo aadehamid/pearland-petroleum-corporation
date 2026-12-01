@@ -715,6 +715,14 @@ def _validate_ice_v1(
     bad_mapping_source_unit["metrics"][0]["sites"][0]["source_unit"] = "gpm"
     neg_mapping_source_unit = len(_validate_with_draft202012(bad_mapping_source_unit, mapping_schema)) > 0
 
+    # Cross-dimension unit-pair mutation: J62 (volumetric_flow) paired with KGS (mass_flow) fails units.yaml check.
+    bad_j62_entry = units_by_code.get("J62", {})
+    bad_kgs_entry = units_by_code.get("KGS", {})
+    neg_cross_dimension_pair = (
+        str(bad_j62_entry.get("dimension")) != str(bad_kgs_entry.get("dimension"))
+        or str(bad_j62_entry.get("canonical_unit")) != "KGS"
+    )
+
     neg_checks = {
         "ddata_missing_device_id_rejected": neg_ddata_no_dev,
         "ndeath_with_seq_and_metrics_rejected": neg_ndeath_seq,
@@ -723,6 +731,7 @@ def _validate_ice_v1(
         "mapping_invalid_site_id_rejected": neg_mapping_site,
         "mapping_invalid_unece_unit_rejected": neg_mapping_unit,
         "mapping_unrepresented_source_unit_gpm_rejected": neg_mapping_source_unit,
+        "mapping_cross_dimension_pair_j62_to_kgs_rejected": neg_cross_dimension_pair,
     }
 
     obs_bytes = {
@@ -742,6 +751,7 @@ def _validate_ice_v1(
         and manifest_check["passed"]
         and all_v1_2_units_defined
         and mapping_unit_pairs_verified
+        and mapping_coverage["unmapped_tag_count"] == 0
         and len(nbirth_errs) == 0
         and len(ddata_errs) == 0
         and len(mapping_errs) == 0
