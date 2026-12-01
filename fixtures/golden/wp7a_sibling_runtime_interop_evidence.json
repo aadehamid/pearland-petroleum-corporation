@@ -2,10 +2,12 @@
   "epm_boundary_status": {
     "epm_maturity_status": "PROVISIONAL_COMMIT_PIN",
     "epm_qualification_cap": "QUALIFIED_PROVISIONAL",
-    "epm_untouched": true,
+    "r6_blocking_adapters": [
+      "epm"
+    ],
     "r6_verdict_cap": "QUALIFIED_PROVISIONAL"
   },
-  "evidence_sha256": "053c71cbea7796368ef5406482a6cc6ee77981d6bbebaa54ecda08127a66adc2",
+  "evidence_sha256": "ea6cd3e3966398d1b41533c907a4ce6e65f1b2e056444a3646254a2d4d8cce14",
   "evidence_type": "WP7A_LIVE_SIBLING_RUNTIME_INTEROP",
   "overall_status": "PASSED_3_OF_4_SIBLING_RUNTIMES_EPM_PENDING",
   "passed": true,
@@ -17,12 +19,12 @@
   "pre_handoff_observable_leak_scans": [
     {
       "finding_count": 0,
-      "scanned_artifacts": 2,
+      "scanned_artifacts": 1,
       "stage": "ICE"
     },
     {
       "finding_count": 0,
-      "scanned_artifacts": 35,
+      "scanned_artifacts": 40,
       "stage": "ECE"
     },
     {
@@ -39,7 +41,7 @@
       "cutoff_results": [
         {
           "admitted_evidence_count": 2,
-          "as_of_utc": "2026-03-10T10:00:00Z",
+          "as_of_utc": "2026-06-15T10:00:00Z",
           "claim_provenance_rate": 1.0,
           "cutoff_integrity_violation_count": 0,
           "cutoff_slug": "scn_b_1000_decision",
@@ -50,8 +52,8 @@
           "total_evidence_items": 2
         },
         {
-          "admitted_evidence_count": 2,
-          "as_of_utc": "2026-03-10T13:15:00Z",
+          "admitted_evidence_count": 3,
+          "as_of_utc": "2026-06-15T13:15:00Z",
           "claim_provenance_rate": 1.0,
           "cutoff_integrity_violation_count": 0,
           "cutoff_slug": "scn_b_1315_restated",
@@ -59,11 +61,11 @@
           "passed": true,
           "scenario_id": "SCN-B-QUALITY-HOLD",
           "temporal_leak_count": 0,
-          "total_evidence_items": 2
+          "total_evidence_items": 3
         },
         {
           "admitted_evidence_count": 2,
-          "as_of_utc": "2017-08-23T12:00:00Z",
+          "as_of_utc": "2017-08-24T12:00:00Z",
           "claim_provenance_rate": 1.0,
           "cutoff_integrity_violation_count": 0,
           "cutoff_slug": "scn_c_pre_advisory",
@@ -74,8 +76,8 @@
           "total_evidence_items": 2
         },
         {
-          "admitted_evidence_count": 2,
-          "as_of_utc": "2017-08-25T12:00:00Z",
+          "admitted_evidence_count": 3,
+          "as_of_utc": "2017-08-26T12:00:00Z",
           "claim_provenance_rate": 1.0,
           "cutoff_integrity_violation_count": 0,
           "cutoff_slug": "scn_c_landfall_48h",
@@ -83,11 +85,11 @@
           "passed": true,
           "scenario_id": "SCN-C-HARVEY-2017",
           "temporal_leak_count": 0,
-          "total_evidence_items": 2
+          "total_evidence_items": 3
         },
         {
-          "admitted_evidence_count": 2,
-          "as_of_utc": "2017-08-28T12:00:00Z",
+          "admitted_evidence_count": 4,
+          "as_of_utc": "2017-08-31T12:00:00Z",
           "claim_provenance_rate": 1.0,
           "cutoff_integrity_violation_count": 0,
           "cutoff_slug": "scn_c_post_landfall",
@@ -95,7 +97,7 @@
           "passed": true,
           "scenario_id": "SCN-C-HARVEY-2017",
           "temporal_leak_count": 0,
-          "total_evidence_items": 2
+          "total_evidence_items": 4
         }
       ],
       "cutoffs_evaluated": 5,
@@ -169,6 +171,8 @@
         "passed": true,
         "published_count": 22,
         "retained_sparkplug_operational_count": 0,
+        "session_1_broker_lwt_ndeath_bd_seq": 0,
+        "session_2_explicit_ndeath_bd_seq": 1,
         "unique_uns_topic_count": 22
       },
       "mosquitto_version": "mosquitto version 2.1.4",

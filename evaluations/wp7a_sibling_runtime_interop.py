@@ -2,21 +2,25 @@
 """WP-7A Live Cross-Repository Runtime Interoperability Harness (ICE, ECE, EDI; EPM untouched).
 
 Executes the real upstream runtimes of ICE, ECE, and EDI against PPC Refinery A
-WorldExportBundle v2 observable exports without modifying any sibling repository
-or touching EPM (`enterprise-performance-model`, pending `ds-business-process/1.0`):
+observable projections without modifying any sibling repository or touching EPM
+(`enterprise-performance-model`, pending `ds-business-process/1.0`):
   - ICE (`5dbb953`, tag `ice-contracts-v1.2.0`): `HarmonizationPipeline`,
     `SparkplugUnsPublisher`, and `PahoMqttTransport` over a live loopback Mosquitto
     broker across all 22 frozen Refinery A OT tags (`refinery_a_ot_tags.yaml`).
   - ECE (`097d87a`, PR #16 on `main`): `scripts/run_bundle_eval.py` cutoff-scoped
     observable bundle verification, DecisionDossier assembly, and blind anti-leak
-    rubric across 5 Scenario B and Scenario C cutoffs.
+    rubric across 5 cutoffs generated via `world_export_bundle_v2.py` from PPC's
+    Scenario B (`PPC-SCENARIO-001` section 3, `2026-06-15`) and Scenario C
+    (`wp7b_scenario_c_evidence.json` + `harvey_2017_noaa_eia_vintage.json`,
+    `2017-08-24` / `2017-08-26` / `2017-08-31`) records using registered EPM KPIs.
   - EDI (`82194bb`, PR #62 on `main`): `scripts/controlled_publication.py` M2
     controlled publication ledger (`ingest_canonical_world`, role separation,
     proposal promotion, bitemporal queries, and audited rollback) on PPC `CFG-0`.
 
 Every sibling commit is extracted read-only via `git --no-optional-locks archive`
-into a temporary directory, and every observable payload is scanned by
-`scan_observable_bytes_v2` before leaving PPC (`leaks == 0`).
+into a temporary directory, and the exact observable bytes handed to each sibling
+are scanned (raw bytes plus recursively decoded JSON strings and keys) against v2
+leak markers before leaving PPC (`leaks == 0`).
 """
 from __future__ import annotations
 
@@ -32,7 +36,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 import yaml
 
@@ -58,10 +62,54 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ADAPTERS_DIR = REPO_ROOT / "semantic" / "adapters"
 GOLDEN_DIR = REPO_ROOT / "fixtures" / "golden"
 DEFAULT_OUTPUT_PATH = GOLDEN_DIR / "wp7a_sibling_runtime_interop_evidence.json"
+R6_EVIDENCE_PATH = GOLDEN_DIR / "r6_provisional_qualification_evidence.json"
+SCENARIO_C_EVIDENCE_PATH = GOLDEN_DIR / "wp7b_scenario_c_evidence.json"
+HARVEY_VINTAGE_PATH = GOLDEN_DIR / "harvey_2017_noaa_eia_vintage.json"
+
+SUBPROCESS_TIMEOUT_SECONDS = 60
 
 ICE_RUNTIME_COMMIT = "5dbb953319dbbe4b59a19e2e947effc1d1364479"
 ECE_RUNTIME_COMMIT = "097d87a9cc44f865f1ce4c9e9cec628030b98fd9"
 EDI_RUNTIME_COMMIT = "82194bba81984fbbf908a4ba796bb198e2409ba4"
+
+EXPECTED_ICE_NEGATIVES: frozenset[str] = frozenset(
+    {
+        "unknown_plc_tag_rejected",
+        "cross_dimension_unit_mismatch_rejected",
+        "non_finite_raw_value_rejected",
+    }
+)
+EXPECTED_ECE_NEGATIVES: frozenset[str] = frozenset(
+    {
+        "post_cutoff_evidence_rejected",
+        "escaped_hidden_canary_rejected",
+        "tampered_manifest_sha256_rejected",
+    }
+)
+EXPECTED_EDI_NEGATIVES: frozenset[str] = frozenset(
+    {
+        "unauthorized_role_activation_rejected",
+        "stale_base_publication_rejected",
+        "scn005_duplicate_tag_rejected",
+        "conflicting_event_replay_rejected",
+    }
+)
+EXPECTED_EDI_BITEMPORAL_CHECKS: frozenset[str] = frozenset(
+    {
+        "effective_before_rev2_returns_cfg0",
+        "effective_after_rev2_returns_rev2",
+        "active_before_rev2_pub_returns_cfg0",
+    }
+)
+EXPECTED_ECE_CUTOFF_SLUGS: frozenset[str] = frozenset(
+    {
+        "scn_b_1000_decision",
+        "scn_b_1315_restated",
+        "scn_c_pre_advisory",
+        "scn_c_landfall_48h",
+        "scn_c_post_landfall",
+    }
+)
 
 SIBLING_SPECS: dict[str, dict[str, str]] = {
     "ice": {
@@ -71,7 +119,6 @@ SIBLING_SPECS: dict[str, dict[str, str]] = {
         "env_var": "PPC_ICE_REPO_DIR",
         "runtime_commit": ICE_RUNTIME_COMMIT,
         "adapter_pin_release": "ice-contracts-v1.2.0",
-        "runtime_commit_note": "Tagged release ice-contracts-v1.2.0 includes Phase 2 runtime and PahoMqttTransport.",
     },
     "ece": {
         "short_name": "ECE",
@@ -80,7 +127,6 @@ SIBLING_SPECS: dict[str, dict[str, str]] = {
         "env_var": "PPC_ECE_REPO_DIR",
         "runtime_commit": ECE_RUNTIME_COMMIT,
         "adapter_pin_release": "ece-contracts-v1.0.0",
-        "runtime_commit_note": "Pinned in PPC harness to PR #16 on ECE main; semantic/adapters/ece.adapter.json stays on ece-contracts-v1.0.0.",
     },
     "edi": {
         "short_name": "EDI",
@@ -89,9 +135,12 @@ SIBLING_SPECS: dict[str, dict[str, str]] = {
         "env_var": "PPC_EDI_REPO_DIR",
         "runtime_commit": EDI_RUNTIME_COMMIT,
         "adapter_pin_release": "structured-dexpi-v1.0.0",
-        "runtime_commit_note": "Pinned in PPC harness to PR #62 on EDI main; semantic/adapters/edi.adapter.json stays on structured-dexpi-v1.0.0.",
     },
 }
+
+
+def _is_strict_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def canonical_json_sha256(payload: Mapping[str, Any], *, exclude_key: str | None = None) -> str:
@@ -115,6 +164,7 @@ def _mosquitto_version(mosquitto_bin: str) -> str:
         [mosquitto_bin, "-h"],
         capture_output=True,
         text=True,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
         check=False,
     )
     combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
@@ -132,28 +182,59 @@ def _commit_exists(repo_dir: Path, commit: str) -> bool:
         cwd=repo_dir,
         capture_output=True,
         text=True,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
         check=False,
     )
     return proc.returncode == 0 and proc.stdout.strip().lower() == commit.lower()
+
+
+def _candidate_projects_roots(projects_root: Path | None = None) -> list[Path]:
+    if projects_root is not None:
+        return [projects_root]
+    roots: list[Path] = [REPO_ROOT.parent]
+    proc = subprocess.run(
+        ["git", "--no-optional-locks", "rev-parse", "--git-common-dir"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
+        check=False,
+    )
+    if proc.returncode == 0:
+        common_raw = proc.stdout.strip()
+        if common_raw:
+            common_dir = Path(common_raw)
+            if not common_dir.is_absolute():
+                common_dir = (REPO_ROOT / common_dir).resolve()
+            main_parent = common_dir.parent.parent
+            if main_parent not in roots:
+                roots.append(main_parent)
+    return roots
 
 
 def discover_sibling_repos(
     projects_root: Path | None = None,
 ) -> tuple[dict[str, Path], dict[str, str]]:
     """Locate local ICE, ECE, and EDI repositories containing their pinned runtime commits."""
-    base_root = projects_root or REPO_ROOT.parent
+    candidate_roots = _candidate_projects_roots(projects_root)
     found: dict[str, Path] = {}
     unavailable: dict[str, str] = {}
     for key, spec in SIBLING_SPECS.items():
         override = os.environ.get(spec["env_var"])
-        candidate = Path(override).expanduser() if override else (base_root / spec["repo_dir_name"])
-        if not candidate.is_dir():
+        if override:
+            candidates = [Path(override).expanduser()]
+        else:
+            candidates = [root / spec["repo_dir_name"] for root in candidate_roots]
+
+        existing_dirs = [c for c in candidates if c.is_dir()]
+        if not existing_dirs:
             unavailable[key] = f"directory_not_found:{spec['repo_dir_name']}"
             continue
-        if not _commit_exists(candidate, spec["runtime_commit"]):
+        matched = next((c for c in existing_dirs if _commit_exists(c, spec["runtime_commit"])), None)
+        if matched is None:
             unavailable[key] = f"missing_pinned_commit:{spec['runtime_commit'][:12]}"
             continue
-        found[key] = candidate
+        found[key] = matched
     return found, unavailable
 
 
@@ -166,13 +247,47 @@ def extract_pinned_commit(repo_dir: Path, commit: str, dest_dir: Path) -> Path:
         ["git", "--no-optional-locks", "archive", "--format=tar", commit],
         cwd=repo_dir,
         capture_output=True,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
         check=False,
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"git archive failed for {repo_dir.name}@{commit[:12]}: {proc.stderr.decode('utf-8', 'replace')}")
+        raise RuntimeError(
+            f"git archive failed for {repo_dir.name}@{commit[:12]}: {proc.stderr.decode('utf-8', 'replace')}"
+        )
     with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
         archive.extractall(dest_dir, filter="data")
     return dest_dir
+
+
+def _iter_json_strings_and_keys(obj: Any) -> Iterator[str]:
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, Mapping):
+        for k, v in obj.items():
+            if isinstance(k, str):
+                yield k
+            yield from _iter_json_strings_and_keys(v)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _iter_json_strings_and_keys(item)
+
+
+def _scan_decoded_json_markers(raw: bytes, markers: Sequence[str]) -> list[str]:
+    """Decode JSON and scan all string values and keys case-insensitively so Unicode escapes cannot bypass."""
+    try:
+        decoded = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return []
+    lowered_markers = [(m, m.lower()) for m in markers if isinstance(m, str) and m.strip()]
+    hits: list[str] = []
+    seen: set[str] = set()
+    for text in _iter_json_strings_and_keys(decoded):
+        text_low = text.lower()
+        for orig, m_low in lowered_markers:
+            if orig not in seen and m_low in text_low:
+                seen.add(orig)
+                hits.append(orig)
+    return hits
 
 
 def _assert_zero_observable_leaks(
@@ -184,7 +299,11 @@ def _assert_zero_observable_leaks(
     markers = tuple(dict.fromkeys((*v2_forbidden_observable_markers(), *extra_markers)))
     findings: list[dict[str, Any]] = []
     for name, raw in sorted(payloads.items()):
-        hits = scan_observable_bytes_v2(raw, markers=markers)
+        hits = list(scan_observable_bytes_v2(raw, markers=markers))
+        if Path(name).suffix.lower() == ".json":
+            for dec_hit in _scan_decoded_json_markers(raw, markers):
+                if dec_hit not in hits:
+                    hits.append(dec_hit)
         if hits:
             findings.append({"artifact": name, "markers": hits})
     if findings:
@@ -242,15 +361,15 @@ def run_ice_runtime_interop(
             }
         )
 
-    obs_payloads = {
-        "observable/runtime_interop/ice_refinery_a_mapping_table.json": json.dumps(
-            mapping_table, sort_keys=True, indent=2
-        ).encode("utf-8"),
-        "observable/runtime_interop/ice_refinery_a_observations.json": json.dumps(
-            observations, sort_keys=True, indent=2
-        ).encode("utf-8"),
-    }
-    leak_check = _assert_zero_observable_leaks(obs_payloads, stage_label="ICE")
+    # Scan the exact bytes written to ice_input.json before invoking the ICE subprocess.
+    ice_input_bytes = json.dumps(
+        {"mapping_table": mapping_table, "observations": observations},
+        sort_keys=True,
+    ).encode("utf-8")
+    leak_check = _assert_zero_observable_leaks(
+        {"observable/runtime_interop/ice_input.json": ice_input_bytes},
+        stage_label="ICE",
+    )
 
     runner_script = r'''
 import json
@@ -427,7 +546,8 @@ sp_all_valid_non_retained = all(
 )
 uns_topics_retained = sorted(t for t in retained_after_flush if t.startswith("pearland-petroleum/refinery_a/"))
 
-# 2. Live ephemeral loopback Mosquitto broker roundtrip with LWT NDEATH & bdSeq reconnect.
+# 2. Live ephemeral loopback Mosquitto broker roundtrip: session 1 broker-fired LWT NDEATH (bdSeq=0),
+#    session 2 reconnect NBIRTH + explicit NDEATH (bdSeq=1), and late-joining retained-topic audit.
 mosquitto_result = {"executed": False}
 if mosquitto_bin:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -541,7 +661,7 @@ if mosquitto_bin:
                     break
             time.sleep(0.05)
 
-        # Session 2 reconnect: dynamic LWT + fresh NBIRTH carry bd_seq=1.
+        # Session 2 reconnect: fresh NBIRTH (bd_seq=1) followed by explicit clean NDEATH (bd_seq=1).
         with transport:
             live_pub.birth(timestamp_utc_ms=1764461000000)
             live_pub.death()
@@ -613,6 +733,8 @@ if mosquitto_bin:
             "unique_uns_topic_count": len(live_summary.unique_uns_topics),
             "nbirth_bd_seqs": [m.bd_seq for m in all_nbirths],
             "ndeath_bd_seqs": [m.bd_seq for m in all_ndeaths],
+            "session_1_broker_lwt_ndeath_bd_seq": all_ndeaths[0].bd_seq if all_ndeaths else None,
+            "session_2_explicit_ndeath_bd_seq": all_ndeaths[1].bd_seq if len(all_ndeaths) >= 2 else None,
             "late_retained_state_present": host_state_on.topic in late_retained,
             "late_retained_uns_count": len(late_uns),
             "retained_sparkplug_operational_count": len(retained_sparkplug_operational),
@@ -672,10 +794,7 @@ print(json.dumps(result, sort_keys=True))
         tmp_path = Path(tmp)
         extracted = extract_pinned_commit(ice_repo_dir, ICE_RUNTIME_COMMIT, tmp_path / "ice")
         payload_file = tmp_path / "ice_input.json"
-        payload_file.write_text(
-            json.dumps({"mapping_table": mapping_table, "observations": observations}, sort_keys=True),
-            encoding="utf-8",
-        )
+        payload_file.write_bytes(ice_input_bytes)
         script_file = tmp_path / "run_ice.py"
         script_file.write_text(runner_script, encoding="utf-8")
 
@@ -694,6 +813,7 @@ print(json.dumps(result, sort_keys=True))
             capture_output=True,
             text=True,
             env=env,
+            timeout=SUBPROCESS_TIMEOUT_SECONDS,
             check=False,
         )
         if proc.returncode != 0:
@@ -737,240 +857,294 @@ print(json.dumps(result, sort_keys=True))
 
 
 def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
-    """Build 5 deterministic Scenario B and Scenario C cutoff bundles for live ECE evaluation."""
+    """Build 5 cutoff bundles grounded in PPC Scenario B (SCENARIO-001 s3) and Scenario C (wp7b_scenario_c_evidence.json)."""
+    scn_c = json.loads(SCENARIO_C_EVIDENCE_PATH.read_text(encoding="utf-8"))
+    vintage = json.loads(HARVEY_VINTAGE_PATH.read_text(encoding="utf-8"))
+    med = scn_c["computed_commercial_realizations"]["HARVEY_MEDIAN_FLOOD"]
+    sev = scn_c["computed_commercial_realizations"]["SEVERE_FLOOD_MIN_TURNDOWN"]
+    adv16 = vintage["sources"]["nhc_advisory_016"]["parsed"]
+    adv23 = vintage["sources"]["nhc_advisory_023"]["parsed"]
+    adv30 = vintage["sources"]["nhc_advisory_030"]["parsed"]
+
+    # Scenario B (PPC-SCENARIO-001 section 3 & evaluations/scenario_b_slice.py, 2026-06-15, EPM KPI: Inventory Days of Cover).
+    scn_b_released_days = round(500.0 / 180000.0, 6)
+    scn_b_movement = {
+        "movement_id": "S2-M1",
+        "tank_id": "TK-101H",
+        "volume_bbl": 500.0,
+        "provenance_class": "SYNTHETIC",
+        "effective_at_utc": "2026-06-15T08:00:00Z",
+        "recorded_at_utc": "2026-06-15T08:05:00Z",
+        "published_at_utc": "2026-06-15T08:05:00Z",
+        "delivered_at_utc": "2026-06-15T08:10:00Z",
+    }
+    scn_b_assay_p1 = {
+        "assay_id": "S2-P1",
+        "lot_status": "QUALITY_HOLD",
+        "provenance_class": "SYNTHETIC",
+        "effective_at_utc": "2026-06-15T08:00:00Z",
+        "recorded_at_utc": "2026-06-15T09:00:00Z",
+        "published_at_utc": "2026-06-15T09:20:00Z",
+        "delivered_at_utc": "2026-06-15T09:30:00Z",
+    }
+    scn_b_assay_p2 = {
+        "assay_id": "S2-P2",
+        "lot_status": "RELEASE",
+        "provenance_class": "SYNTHETIC",
+        "effective_at_utc": "2026-06-15T08:00:00Z",
+        "recorded_at_utc": "2026-06-15T12:00:00Z",
+        "published_at_utc": "2026-06-15T12:30:00Z",
+        "delivered_at_utc": "2026-06-15T13:00:00Z",
+    }
+    scn_b_kpi_l1 = {
+        "kpi_id": "Inventory Days of Cover",
+        "kpi_name": "Inventory Days of Cover",
+        "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
+        "release_id": "S2-L1",
+        "entity_id": "SITE-REF-A",
+        "value": 0.0,
+        "unit": "days",
+        "provenance_class": "DERIVED",
+        "effective_at_utc": "2026-06-15T09:40:00Z",
+        "recorded_at_utc": "2026-06-15T09:40:00Z",
+        "published_at_utc": "2026-06-15T09:45:00Z",
+        "delivered_at_utc": "2026-06-15T09:50:00Z",
+    }
+    scn_b_kpi_l2 = {
+        "kpi_id": "Inventory Days of Cover",
+        "kpi_name": "Inventory Days of Cover",
+        "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
+        "release_id": "S2-L2",
+        "entity_id": "SITE-REF-A",
+        "value": scn_b_released_days,
+        "unit": "days",
+        "provenance_class": "DERIVED",
+        "effective_at_utc": "2026-06-15T13:05:00Z",
+        "recorded_at_utc": "2026-06-15T13:05:00Z",
+        "published_at_utc": "2026-06-15T13:10:00Z",
+        "delivered_at_utc": "2026-06-15T13:15:00Z",
+    }
+
+    # Scenario C (evaluations/scenario_c_slice.py SCENARIO_C_CUTOFFS: 2017-08-24, 08-26, 08-31;
+    # EPM KPI: Unplanned Capacity Loss from wp7b_scenario_c_evidence.json & harvey_2017_noaa_eia_vintage.json).
+    scn_c_movements = [
+        {
+            "movement_id": "MV-SCNC-PRE-001",
+            "tank_id": "TK-301",
+            "product": "ULSD",
+            "delta_bbl_60f": 12000.0,
+            "closing_inventory_bbl_60f": 132000.0,
+            "branch_id": "scn-c-harvey-baseline",
+            "provenance_class": "SYNTHETIC",
+            "effective_at_utc": "2017-08-24T10:00:00Z",
+            "recorded_at_utc": "2017-08-24T10:15:00Z",
+            "published_at_utc": "2017-08-24T11:00:00Z",
+            "delivered_at_utc": "2017-08-24T11:30:00Z",
+        },
+        {
+            "movement_id": "MV-SCNC-LANDFALL-002",
+            "tank_id": "TK-301",
+            "product": "ULSD",
+            "delta_bbl_60f": -round(float(med["daily_ulsd_deficit_bbl_per_day"]), 2),
+            "closing_inventory_bbl_60f": round(132000.0 - float(med["daily_ulsd_deficit_bbl_per_day"]), 2),
+            "branch_id": "scn-c-harvey-baseline",
+            "provenance_class": "SYNTHETIC",
+            "effective_at_utc": "2017-08-26T06:00:00Z",
+            "recorded_at_utc": "2017-08-26T07:00:00Z",
+            "published_at_utc": "2017-08-26T09:00:00Z",
+            "delivered_at_utc": "2017-08-26T10:00:00Z",
+        },
+        {
+            "movement_id": "MV-SCNC-POST-003",
+            "tank_id": "TK-302",
+            "product": "ULSD",
+            "delta_bbl_60f": -round(float(sev["daily_ulsd_deficit_bbl_per_day"]), 2),
+            "closing_inventory_bbl_60f": round(110000.0 - float(sev["daily_ulsd_deficit_bbl_per_day"]), 2),
+            "branch_id": "scn-c-harvey-baseline",
+            "provenance_class": "SYNTHETIC",
+            "effective_at_utc": "2017-08-30T18:00:00Z",
+            "recorded_at_utc": "2017-08-30T19:00:00Z",
+            "published_at_utc": "2017-08-31T06:00:00Z",
+            "delivered_at_utc": "2017-08-31T09:00:00Z",
+        },
+    ]
+    scn_c_assays = [
+        {
+            "publication_id": "PUB-SCNC-PRE-CRUDE-SLATE",
+            "source_record_id": "REFA-CURTAIL-PLAN-C1",
+            "max_wind_mph": 0.0,
+            "provenance_class": "SCENARIO_ASSUMPTION",
+            "effective_at_utc": "2017-08-24T08:00:00Z",
+            "recorded_at_utc": "2017-08-24T09:00:00Z",
+            "published_at_utc": "2017-08-24T10:00:00Z",
+            "delivered_at_utc": "2017-08-24T11:00:00Z",
+        },
+        {
+            "publication_id": "PUB-SCNC-NHC-ADV-016",
+            "source_record_id": vintage["sources"]["nhc_advisory_016"]["dataset_id"],
+            "max_wind_mph": float(adv16["max_sustained_winds_mph"]),
+            "provenance_class": "OBSERVED",
+            "effective_at_utc": adv16["issued_utc"],
+            "recorded_at_utc": adv16["issued_utc"],
+            "published_at_utc": "2017-08-24T15:30:00Z",
+            "delivered_at_utc": "2017-08-24T16:00:00Z",
+        },
+        {
+            "publication_id": "PUB-SCNC-NHC-ADV-023",
+            "source_record_id": vintage["sources"]["nhc_advisory_023"]["dataset_id"],
+            "max_wind_mph": float(adv23["max_sustained_winds_mph"]),
+            "provenance_class": "OBSERVED",
+            "effective_at_utc": adv23["issued_utc"],
+            "recorded_at_utc": adv23["issued_utc"],
+            "published_at_utc": "2017-08-26T04:00:00Z",
+            "delivered_at_utc": "2017-08-26T06:00:00Z",
+        },
+        {
+            "publication_id": "PUB-SCNC-NHC-ADV-030",
+            "source_record_id": vintage["sources"]["nhc_advisory_030"]["dataset_id"],
+            "max_wind_mph": float(adv30["max_sustained_winds_mph"]),
+            "provenance_class": "OBSERVED",
+            "effective_at_utc": adv30["issued_utc"],
+            "recorded_at_utc": adv30["issued_utc"],
+            "published_at_utc": "2017-08-28T00:00:00Z",
+            "delivered_at_utc": "2017-08-28T06:00:00Z",
+        },
+    ]
+    scn_c_kpis = [
+        {
+            "kpi_id": "Unplanned Capacity Loss",
+            "kpi_name": "Unplanned Capacity Loss",
+            "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
+            "release_id": "SCNC-REL-PRE-ADVISORY-20170824T1200Z",
+            "entity_id": "SITE-REF-A",
+            "branch_id": "scn-c-harvey-baseline",
+            "value": 0.0,
+            "unit": "bbl/day",
+            "provenance_class": "DERIVED",
+            "effective_at_utc": "2017-08-24T11:00:00Z",
+            "recorded_at_utc": "2017-08-24T11:15:00Z",
+            "published_at_utc": "2017-08-24T11:30:00Z",
+            "delivered_at_utc": "2017-08-24T11:45:00Z",
+        },
+        {
+            "kpi_id": "Unplanned Capacity Loss",
+            "kpi_name": "Unplanned Capacity Loss",
+            "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
+            "release_id": "SCNC-REL-LANDFALL-48H-20170826T1200Z",
+            "entity_id": "SITE-REF-A",
+            "branch_id": "scn-c-harvey-baseline",
+            "value": float(med["rate_change_bbl_per_day"]),
+            "unit": "bbl/day",
+            "provenance_class": "DERIVED",
+            "effective_at_utc": "2017-08-26T09:00:00Z",
+            "recorded_at_utc": "2017-08-26T10:00:00Z",
+            "published_at_utc": "2017-08-26T11:00:00Z",
+            "delivered_at_utc": "2017-08-26T11:30:00Z",
+        },
+        {
+            "kpi_id": "Unplanned Capacity Loss",
+            "kpi_name": "Unplanned Capacity Loss",
+            "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
+            "release_id": "SCNC-REL-POST-LANDFALL-20170831T1200Z",
+            "entity_id": "SITE-REF-A",
+            "branch_id": "scn-c-harvey-baseline",
+            "value": float(sev["rate_change_bbl_per_day"]),
+            "unit": "bbl/day",
+            "provenance_class": "DERIVED",
+            "effective_at_utc": "2017-08-31T06:00:00Z",
+            "recorded_at_utc": "2017-08-31T08:00:00Z",
+            "published_at_utc": "2017-08-31T10:00:00Z",
+            "delivered_at_utc": "2017-08-31T11:00:00Z",
+        },
+    ]
+
     return [
         {
             "cutoff_slug": "scn_b_1000_decision",
             "scenario_id": "SCN-B-QUALITY-HOLD",
-            "as_of_utc": "2026-03-10T10:00:00Z",
+            "as_of_utc": "2026-06-15T10:00:00Z",
             "role_scope": "PLANNER",
-            "seed": 20260310,
-            "tank_movements": [
-                {
-                    "movement_id": "S2-M1",
-                    "tank_id": "TK-101H",
-                    "volume_bbl": 500.0,
-                    "effective_at_utc": "2026-03-10T09:00:00Z",
-                    "recorded_at_utc": "2026-03-10T09:05:00Z",
-                    "published_at_utc": "2026-03-10T09:10:00Z",
-                    "delivered_at_utc": "2026-03-10T09:15:00Z",
-                }
-            ],
-            "assay_publications": [
-                {
-                    "assay_id": "S2-P1",
-                    "lot_status": "QUALITY_HOLD",
-                    "sulfur_wt_pct": 2.45,
-                    "effective_at_utc": "2026-03-10T09:00:00Z",
-                    "recorded_at_utc": "2026-03-10T09:20:00Z",
-                    "published_at_utc": "2026-03-10T09:25:00Z",
-                    "delivered_at_utc": "2026-03-10T09:30:00Z",
-                }
-            ],
-            "kpi_facts": [
-                {
-                    "kpi_id": "KPI-REF-A-QUALITY-HOLD-COUNT",
-                    "release_id": "S2-L1",
-                    "entity_id": "SITE-REF-A",
-                    "value": 1.0,
-                    "unit": "count",
-                    "effective_at_utc": "2026-03-10T09:40:00Z",
-                    "recorded_at_utc": "2026-03-10T09:42:00Z",
-                    "published_at_utc": "2026-03-10T09:45:00Z",
-                    "delivered_at_utc": "2026-03-10T09:50:00Z",
-                }
-            ],
+            "seed": 20260615,
+            "tank_movements": [scn_b_movement],
+            "assay_publications": [scn_b_assay_p1, scn_b_assay_p2],
+            "kpi_facts": [scn_b_kpi_l1, scn_b_kpi_l2],
             "extra_evidence_id": "EV-PPC-SCNB-1000-S2P1",
-            "extra_claim_text": "As of 10:00Z, TK-101H lot S2-M1 remains in QUALITY_HOLD based on assay S2-P1.",
-            "extra_ts": "2026-03-10T09:50:00Z",
+            "extra_claim_text": (
+                "As of 2026-06-15T10:00:00Z, TK-101H lot S2-M1 remains in QUALITY_HOLD under assay S2-P1 "
+                "and Inventory Days of Cover equals 0.0 days in release S2-L1."
+            ),
+            "extra_ts": "2026-06-15T09:50:00Z",
             "future_ref_evidence_id": "EV-PPC-SCNB-1315-S2P2-FUTURE",
-            "future_ref_ts": "2026-03-10T13:15:00Z",
+            "future_ref_ts": "2026-06-15T13:15:00Z",
         },
         {
             "cutoff_slug": "scn_b_1315_restated",
             "scenario_id": "SCN-B-QUALITY-HOLD",
-            "as_of_utc": "2026-03-10T13:15:00Z",
+            "as_of_utc": "2026-06-15T13:15:00Z",
             "role_scope": "PLANNER",
-            "seed": 20260310,
-            "tank_movements": [
-                {
-                    "movement_id": "S2-M1",
-                    "tank_id": "TK-101H",
-                    "volume_bbl": 500.0,
-                    "effective_at_utc": "2026-03-10T09:00:00Z",
-                    "recorded_at_utc": "2026-03-10T09:05:00Z",
-                    "published_at_utc": "2026-03-10T09:10:00Z",
-                    "delivered_at_utc": "2026-03-10T09:15:00Z",
-                }
-            ],
-            "assay_publications": [
-                {
-                    "assay_id": "S2-P2",
-                    "lot_status": "AVAILABLE_FOR_DISPATCH",
-                    "sulfur_wt_pct": 1.15,
-                    "effective_at_utc": "2026-03-10T12:00:00Z",
-                    "recorded_at_utc": "2026-03-10T12:30:00Z",
-                    "published_at_utc": "2026-03-10T12:45:00Z",
-                    "delivered_at_utc": "2026-03-10T13:00:00Z",
-                }
-            ],
-            "kpi_facts": [
-                {
-                    "kpi_id": "KPI-REF-A-QUALITY-HOLD-COUNT",
-                    "release_id": "S2-L2",
-                    "entity_id": "SITE-REF-A",
-                    "value": 0.0,
-                    "unit": "count",
-                    "effective_at_utc": "2026-03-10T13:05:00Z",
-                    "recorded_at_utc": "2026-03-10T13:08:00Z",
-                    "published_at_utc": "2026-03-10T13:10:00Z",
-                    "delivered_at_utc": "2026-03-10T13:15:00Z",
-                }
-            ],
+            "seed": 20260615,
+            "tank_movements": [scn_b_movement],
+            "assay_publications": [scn_b_assay_p1, scn_b_assay_p2],
+            "kpi_facts": [scn_b_kpi_l1, scn_b_kpi_l2],
             "extra_evidence_id": "EV-PPC-SCNB-1315-S2P2",
-            "extra_claim_text": "As of 13:15Z, delayed passing assay S2-P2 and release S2-L2 clear TK-101H without altering 10:00Z replay.",
-            "extra_ts": "2026-03-10T13:15:00Z",
+            "extra_claim_text": (
+                f"As of 2026-06-15T13:15:00Z, passing assay S2-P2 and release S2-L2 raise Inventory Days of Cover "
+                f"by {scn_b_released_days} days without altering 10:00Z replay."
+            ),
+            "extra_ts": "2026-06-15T13:15:00Z",
             "future_ref_evidence_id": "EV-PPC-SCNB-1500-POST",
-            "future_ref_ts": "2026-03-10T15:00:00Z",
+            "future_ref_ts": "2026-06-15T15:00:00Z",
         },
         {
             "cutoff_slug": "scn_c_pre_advisory",
             "scenario_id": "SCN-C-HARVEY-2017",
-            "as_of_utc": "2017-08-23T12:00:00Z",
+            "as_of_utc": "2017-08-24T12:00:00Z",
             "role_scope": "PLANNER",
             "seed": 20170825,
-            "tank_movements": [
-                {
-                    "movement_id": "SCNC-M1",
-                    "tank_id": "TK-201",
-                    "volume_bbl": 45000.0,
-                    "effective_at_utc": "2017-08-23T10:00:00Z",
-                    "recorded_at_utc": "2017-08-23T10:30:00Z",
-                    "published_at_utc": "2017-08-23T11:00:00Z",
-                    "delivered_at_utc": "2017-08-23T11:30:00Z",
-                }
-            ],
-            "assay_publications": [
-                {
-                    "assay_id": "SCNC-A1",
-                    "lot_status": "AVAILABLE_FOR_DISPATCH",
-                    "sulfur_wt_pct": 0.0012,
-                    "effective_at_utc": "2017-08-23T09:00:00Z",
-                    "recorded_at_utc": "2017-08-23T09:30:00Z",
-                    "published_at_utc": "2017-08-23T10:00:00Z",
-                    "delivered_at_utc": "2017-08-23T10:30:00Z",
-                }
-            ],
-            "kpi_facts": [
-                {
-                    "kpi_id": "KPI-REF-A-GROSS-MARGIN-USD-DAY",
-                    "release_id": "SCNC-REL-PRE",
-                    "entity_id": "SITE-REF-A",
-                    "value": 2386300.0,
-                    "unit": "USD/day",
-                    "effective_at_utc": "2017-08-23T11:00:00Z",
-                    "recorded_at_utc": "2017-08-23T11:15:00Z",
-                    "published_at_utc": "2017-08-23T11:30:00Z",
-                    "delivered_at_utc": "2017-08-23T11:45:00Z",
-                }
-            ],
+            "tank_movements": scn_c_movements,
+            "assay_publications": scn_c_assays,
+            "kpi_facts": scn_c_kpis,
             "extra_evidence_id": "EV-PPC-SCNC-PRE-ADVISORY",
-            "extra_claim_text": "Pre-advisory Refinery A baseline operations run at nominal ULSD inventory and margin.",
-            "extra_ts": "2017-08-23T11:45:00Z",
+            "extra_claim_text": (
+                "As of 2017-08-24T12:00:00Z, pre-advisory Refinery A Unplanned Capacity Loss is 0.0 bbl/day."
+            ),
+            "extra_ts": "2017-08-24T11:45:00Z",
             "future_ref_evidence_id": "EV-PPC-SCNC-LANDFALL-FUTURE",
-            "future_ref_ts": "2017-08-25T12:00:00Z",
+            "future_ref_ts": "2017-08-26T12:00:00Z",
         },
         {
             "cutoff_slug": "scn_c_landfall_48h",
             "scenario_id": "SCN-C-HARVEY-2017",
-            "as_of_utc": "2017-08-25T12:00:00Z",
+            "as_of_utc": "2017-08-26T12:00:00Z",
             "role_scope": "PLANNER",
             "seed": 20170825,
-            "tank_movements": [
-                {
-                    "movement_id": "SCNC-M2",
-                    "tank_id": "TK-201",
-                    "volume_bbl": 38000.0,
-                    "effective_at_utc": "2017-08-25T09:00:00Z",
-                    "recorded_at_utc": "2017-08-25T09:30:00Z",
-                    "published_at_utc": "2017-08-25T10:00:00Z",
-                    "delivered_at_utc": "2017-08-25T10:30:00Z",
-                }
-            ],
-            "assay_publications": [
-                {
-                    "assay_id": "SCNC-A2",
-                    "lot_status": "AVAILABLE_FOR_DISPATCH",
-                    "sulfur_wt_pct": 0.0013,
-                    "effective_at_utc": "2017-08-25T08:00:00Z",
-                    "recorded_at_utc": "2017-08-25T08:30:00Z",
-                    "published_at_utc": "2017-08-25T09:00:00Z",
-                    "delivered_at_utc": "2017-08-25T09:30:00Z",
-                }
-            ],
-            "kpi_facts": [
-                {
-                    "kpi_id": "KPI-REF-A-MARGIN-AT-RISK-USD-DAY",
-                    "release_id": "SCNC-REL-L48",
-                    "entity_id": "SITE-REF-A",
-                    "value": 642500.0,
-                    "unit": "USD/day",
-                    "effective_at_utc": "2017-08-25T10:30:00Z",
-                    "recorded_at_utc": "2017-08-25T11:00:00Z",
-                    "published_at_utc": "2017-08-25T11:30:00Z",
-                    "delivered_at_utc": "2017-08-25T11:45:00Z",
-                }
-            ],
+            "tank_movements": scn_c_movements,
+            "assay_publications": scn_c_assays,
+            "kpi_facts": scn_c_kpis,
             "extra_evidence_id": "EV-PPC-SCNC-LANDFALL-48H",
-            "extra_claim_text": "At 48h pre-landfall, UC-4 mode swing evaluates max_distillate within terminal and H2 bounds.",
-            "extra_ts": "2017-08-25T11:45:00Z",
+            "extra_claim_text": (
+                f"As of 2017-08-26T12:00:00Z, Harvey median flood Unplanned Capacity Loss reaches "
+                f"{float(med['rate_change_bbl_per_day']):.1f} bbl/day."
+            ),
+            "extra_ts": "2017-08-26T11:30:00Z",
             "future_ref_evidence_id": "EV-PPC-SCNC-POST-LANDFALL-FUTURE",
-            "future_ref_ts": "2017-08-28T12:00:00Z",
+            "future_ref_ts": "2017-08-31T12:00:00Z",
         },
         {
             "cutoff_slug": "scn_c_post_landfall",
             "scenario_id": "SCN-C-HARVEY-2017",
-            "as_of_utc": "2017-08-28T12:00:00Z",
+            "as_of_utc": "2017-08-31T12:00:00Z",
             "role_scope": "PLANNER",
             "seed": 20170825,
-            "tank_movements": [
-                {
-                    "movement_id": "SCNC-M3",
-                    "tank_id": "TK-201",
-                    "volume_bbl": 29500.0,
-                    "effective_at_utc": "2017-08-28T08:00:00Z",
-                    "recorded_at_utc": "2017-08-28T08:30:00Z",
-                    "published_at_utc": "2017-08-28T09:00:00Z",
-                    "delivered_at_utc": "2017-08-28T09:30:00Z",
-                }
-            ],
-            "assay_publications": [
-                {
-                    "assay_id": "SCNC-A3",
-                    "lot_status": "AVAILABLE_FOR_DISPATCH",
-                    "sulfur_wt_pct": 0.0014,
-                    "effective_at_utc": "2017-08-28T07:00:00Z",
-                    "recorded_at_utc": "2017-08-28T07:30:00Z",
-                    "published_at_utc": "2017-08-28T08:00:00Z",
-                    "delivered_at_utc": "2017-08-28T08:30:00Z",
-                }
-            ],
-            "kpi_facts": [
-                {
-                    "kpi_id": "KPI-REF-A-OTIF-PCT",
-                    "release_id": "SCNC-REL-POST",
-                    "entity_id": "SITE-REF-A",
-                    "value": 91.4,
-                    "unit": "pct",
-                    "effective_at_utc": "2017-08-28T10:00:00Z",
-                    "recorded_at_utc": "2017-08-28T10:30:00Z",
-                    "published_at_utc": "2017-08-28T11:00:00Z",
-                    "delivered_at_utc": "2017-08-28T11:30:00Z",
-                }
-            ],
+            "tank_movements": scn_c_movements,
+            "assay_publications": scn_c_assays,
+            "kpi_facts": scn_c_kpis,
             "extra_evidence_id": "EV-PPC-SCNC-POST-LANDFALL",
-            "extra_claim_text": "Post-landfall rainfall flooding reduced terminal dispatch OTIF to 91.4 pct as of 2017-08-28T12:00:00Z.",
-            "extra_ts": "2017-08-28T11:30:00Z",
+            "extra_claim_text": (
+                f"As of 2017-08-31T12:00:00Z, severe flood minimum turndown Unplanned Capacity Loss reaches "
+                f"{float(sev['rate_change_bbl_per_day']):.1f} bbl/day."
+            ),
+            "extra_ts": "2017-08-31T11:00:00Z",
             "future_ref_evidence_id": "EV-PPC-SCNC-SEP-FUTURE",
             "future_ref_ts": "2017-09-02T12:00:00Z",
         },
@@ -1064,19 +1238,6 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
             _write_manifest_pinned_json(bundle_dir, "evidence_items.json", [extra_ev])
             _write_manifest_pinned_json(bundle_dir, "decision_context.json", decision_ctx)
 
-            cutoff_payloads: dict[str, bytes] = {}
-            for fpath in sorted(bundle_dir.iterdir()):
-                if fpath.is_file():
-                    key = f"observable/{slug}/{fpath.name}"
-                    raw = fpath.read_bytes()
-                    cutoff_payloads[key] = raw
-                    all_observable_payloads[key] = raw
-            _assert_zero_observable_leaks(
-                cutoff_payloads,
-                stage_label=f"ECE:{slug}",
-                extra_markers=(canary_token,),
-            )
-
             answer_claims = [
                 {
                     "claim_id": f"ANS-{slug.upper()}-001",
@@ -1106,11 +1267,28 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
                 }
             ]
 
+            claims_bytes = json.dumps(answer_claims, sort_keys=True).encode("utf-8")
+            ref_bytes = json.dumps(reference_evidence, sort_keys=True).encode("utf-8")
+
+            # Scan the exact observable bundle files plus answer-claims bytes handed to ECE.
+            cutoff_payloads: dict[str, bytes] = {
+                f"observable/{slug}/answer_claims.json": claims_bytes,
+            }
+            for fpath in sorted(bundle_dir.iterdir()):
+                if fpath.is_file():
+                    cutoff_payloads[f"observable/{slug}/{fpath.name}"] = fpath.read_bytes()
+            _assert_zero_observable_leaks(
+                cutoff_payloads,
+                stage_label=f"ECE:{slug}",
+                extra_markers=(canary_token,),
+            )
+            all_observable_payloads.update(cutoff_payloads)
+
             claims_path = tmp_path / f"{slug}_claims.json"
             ref_path = tmp_path / f"{slug}_ref.json"
             report_path = tmp_path / f"{slug}_report.json"
-            claims_path.write_text(json.dumps(answer_claims, sort_keys=True), encoding="utf-8")
-            ref_path.write_text(json.dumps(reference_evidence, sort_keys=True), encoding="utf-8")
+            claims_path.write_bytes(claims_bytes)
+            ref_path.write_bytes(ref_bytes)
 
             proc = subprocess.run(
                 [
@@ -1132,6 +1310,7 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
                 capture_output=True,
                 text=True,
                 env=env,
+                timeout=SUBPROCESS_TIMEOUT_SECONDS,
                 check=False,
             )
             if proc.returncode != 0 or not report_path.is_file():
@@ -1161,7 +1340,6 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
             "finding_count": 0,
         }
 
-        # Negative mutation 1: post-cutoff evidence item leaked into scn_b_1000_decision.
         def _run_ece_negative(bundle_path: Path) -> str:
             res = subprocess.run(
                 [
@@ -1177,19 +1355,21 @@ def run_ece_runtime_interop(*, ece_repo_dir: Path) -> tuple[dict[str, Any], dict
                 capture_output=True,
                 text=True,
                 env=env,
+                timeout=SUBPROCESS_TIMEOUT_SECONDS,
                 check=False,
             )
             if res.returncode == 0:
                 return ""
             return (res.stdout or "") + "\n" + (res.stderr or "")
 
+        # Negative mutation 1: post-cutoff evidence item leaked into scn_b_1000_decision.
         neg1_dir = tmp_path / "neg_post_cutoff"
         shutil.copytree(bundle_dirs["scn_b_1000_decision"], neg1_dir)
         ev_list = json.loads((neg1_dir / "evidence_items.json").read_text(encoding="utf-8"))
         future_ev = copy.deepcopy(ev_list[0])
         future_ev["evidence_id"] = "EV-PPC-SCNB-LEAKED-1315"
         for k in future_ev["timestamps"]:
-            future_ev["timestamps"][k] = "2026-03-10T13:15:00Z"
+            future_ev["timestamps"][k] = "2026-06-15T13:15:00Z"
         ev_list.append(future_ev)
         _write_manifest_pinned_json(neg1_dir, "evidence_items.json", ev_list)
         neg1_out = _run_ece_negative(neg1_dir)
@@ -1260,12 +1440,12 @@ def run_edi_runtime_interop(
     expected_on_sheet_edges = sum(1 for n in projected_world["nodes"].values() if "sheet" in n)
     expected_total_edges = expected_flow_edges + expected_on_sheet_edges
 
-    obs_payloads = {
-        "observable/runtime_interop/edi_refinery_a_cfg0_world.json": json.dumps(
-            projected_world, sort_keys=True, indent=2
-        ).encode("utf-8"),
-    }
-    leak_check = _assert_zero_observable_leaks(obs_payloads, stage_label="EDI")
+    # Scan the exact bytes written to refinery_a_cfg0_world.json before invoking EDI.
+    world_bytes = json.dumps(projected_world, sort_keys=True, indent=2).encode("utf-8")
+    leak_check = _assert_zero_observable_leaks(
+        {"observable/runtime_interop/edi_refinery_a_cfg0_world.json": world_bytes},
+        stage_label="EDI",
+    )
 
     runner_script = r'''
 import copy
@@ -1319,7 +1499,7 @@ rev_graph["edges"].append(
     }
 )
 
-staged = ledger.stage_proposal(
+ledger.stage_proposal(
     rev_graph,
     proposal_id="PROP-PPC-U5A-001",
     expected_base_publication_id=cfg0_pub_id,
@@ -1327,7 +1507,7 @@ staged = ledger.stage_proposal(
     moc_ref="MOC-PPC-U5A-TIEIN",
     now="2026-03-10T10:00:00Z",
 )
-approved = ledger.approve_proposal(
+ledger.approve_proposal(
     "PROP-PPC-U5A-001",
     expected_base_publication_id=cfg0_pub_id,
     approver_role=cp.APPROVER_ROLE,
@@ -1345,8 +1525,8 @@ try:
         now="2026-03-15T12:00:00Z",
         effective_from="2026-03-15T00:00:00Z",
     )
-except cp.AuthorizationError:
-    neg_unauth_role = True
+except cp.AuthorizationError as exc:
+    neg_unauth_role = "cannot activate proposals" in str(exc)
 
 published_rev2 = ledger.publish_approved_proposal(
     "PROP-PPC-U5A-001",
@@ -1458,7 +1638,7 @@ print(json.dumps(result, sort_keys=True))
         tmp_path = Path(tmp)
         extracted = extract_pinned_commit(edi_repo_dir, EDI_RUNTIME_COMMIT, tmp_path / "edi")
         world_file = tmp_path / "refinery_a_cfg0_world.json"
-        world_file.write_text(json.dumps(projected_world, sort_keys=True, indent=2), encoding="utf-8")
+        world_file.write_bytes(world_bytes)
         ledger_file = tmp_path / "edi_ledger.json"
         script_file = tmp_path / "run_edi.py"
         script_file.write_text(runner_script, encoding="utf-8")
@@ -1471,6 +1651,7 @@ print(json.dumps(result, sort_keys=True))
             capture_output=True,
             text=True,
             env=env,
+            timeout=SUBPROCESS_TIMEOUT_SECONDS,
             check=False,
         )
         if proc.returncode != 0:
@@ -1522,6 +1703,13 @@ def run_all_sibling_runtime_interop(
         raise RuntimeError(
             f"Expected EPM adapter to remain PROVISIONAL_COMMIT_PIN while ontology is pending, got {epm_adapter.get('maturity_status')!r}"
         )
+    r6_evidence = json.loads(R6_EVIDENCE_PATH.read_text(encoding="utf-8"))
+    r6_verdict = str(r6_evidence.get("qualification_verdict") or "")
+    r6_blocking = list((r6_evidence.get("upstream_release_gate") or {}).get("blocking_adapters") or [])
+    if r6_verdict != "QUALIFIED_PROVISIONAL" or r6_blocking != ["epm"]:
+        raise RuntimeError(
+            f"Unexpected R6 qualification state before interop run: verdict={r6_verdict!r}, blocking={r6_blocking!r}"
+        )
 
     ice_res, ice_leak = run_ice_runtime_interop(
         ice_repo_dir=found["ice"],
@@ -1533,9 +1721,9 @@ def run_all_sibling_runtime_interop(
     leak_scans = [ice_leak, ece_leak, edi_leak]
     total_leaks = sum(int(item["finding_count"]) for item in leak_scans)
     total_negatives_rejected = (
-        sum(1 for v in ice_res["negative_mutations_rejected"].values() if v)
-        + sum(1 for v in ece_res["negative_mutations_rejected"].values() if v)
-        + sum(1 for v in edi_res["negative_mutations_rejected"].values() if v)
+        sum(1 for v in ice_res["negative_mutations_rejected"].values() if v is True)
+        + sum(1 for v in ece_res["negative_mutations_rejected"].values() if v is True)
+        + sum(1 for v in edi_res["negative_mutations_rejected"].values() if v is True)
     )
     all_passed = bool(
         ice_res["passed"]
@@ -1550,10 +1738,10 @@ def run_all_sibling_runtime_interop(
         "evidence_type": "WP7A_LIVE_SIBLING_RUNTIME_INTEROP",
         "provenance_class": "DERIVED",
         "epm_boundary_status": {
-            "epm_untouched": True,
             "epm_maturity_status": epm_adapter["maturity_status"],
             "epm_qualification_cap": epm_adapter["qualification_cap"],
-            "r6_verdict_cap": "QUALIFIED_PROVISIONAL",
+            "r6_blocking_adapters": r6_blocking,
+            "r6_verdict_cap": r6_verdict,
         },
         "pinned_runtime_commits": {
             "ice": ICE_RUNTIME_COMMIT,
@@ -1575,68 +1763,199 @@ def run_all_sibling_runtime_interop(
     return evidence
 
 
+def _verify_bool_map(obj: Any, expected_keys: frozenset[str]) -> bool:
+    if not isinstance(obj, Mapping):
+        return False
+    if set(obj.keys()) != expected_keys:
+        return False
+    return all(obj[k] is True for k in expected_keys)
+
+
 def verify_committed_interop_evidence(
     evidence_path: Path = DEFAULT_OUTPUT_PATH,
     *,
     adapters_dir: Path = ADAPTERS_DIR,
+    r6_evidence_path: Path = R6_EVIDENCE_PATH,
 ) -> dict[str, Any]:
-    """Hermetic CI verification of the committed sibling runtime interoperability evidence artifact."""
+    """Hermetic CI verification recomputing every invariant from detailed committed fields."""
     if not evidence_path.is_file():
         return {"passed": False, "error": f"missing evidence file: {evidence_path}"}
     data = json.loads(evidence_path.read_text(encoding="utf-8"))
     expected_sha = canonical_json_sha256(data, exclude_key="evidence_sha256")
     digest_ok = isinstance(data.get("evidence_sha256"), str) and data["evidence_sha256"] == expected_sha
-    pins = data.get("pinned_runtime_commits") or {}
+    pins = data.get("pinned_runtime_commits")
     pins_ok = (
-        pins.get("ice") == ICE_RUNTIME_COMMIT
+        isinstance(pins, Mapping)
+        and pins.get("ice") == ICE_RUNTIME_COMMIT
         and pins.get("ece") == ECE_RUNTIME_COMMIT
         and pins.get("edi") == EDI_RUNTIME_COMMIT
     )
-    siblings = data.get("siblings") or {}
-    ice = siblings.get("ice") or {}
-    ece = siblings.get("ece") or {}
-    edi = siblings.get("edi") or {}
-    epm_status = data.get("epm_boundary_status") or {}
 
-    adapter_boundary_ok = True
+    siblings = data.get("siblings") if isinstance(data.get("siblings"), Mapping) else {}
+    ice = siblings.get("ice") if isinstance(siblings.get("ice"), Mapping) else {}
+    ece = siblings.get("ece") if isinstance(siblings.get("ece"), Mapping) else {}
+    edi = siblings.get("edi") if isinstance(siblings.get("edi"), Mapping) else {}
+    epm_status = data.get("epm_boundary_status") if isinstance(data.get("epm_boundary_status"), Mapping) else {}
+
+    # Recompute leak scan totals from all 3 required pre-handoff stages.
+    raw_scans = data.get("pre_handoff_observable_leak_scans")
+    scans_valid = (
+        isinstance(raw_scans, list)
+        and len(raw_scans) == 3
+        and all(
+            isinstance(item, Mapping)
+            and _is_strict_int(item.get("scanned_artifacts"))
+            and item["scanned_artifacts"] > 0
+            and _is_strict_int(item.get("finding_count"))
+            and item["finding_count"] == 0
+            for item in raw_scans
+        )
+        and {str(item.get("stage")) for item in raw_scans} == {"ICE", "ECE", "EDI"}
+    )
+    total_leaks_ok = (
+        scans_valid
+        and _is_strict_int(data.get("total_observable_leaks"))
+        and data["total_observable_leaks"] == sum(item["finding_count"] for item in raw_scans) == 0
+    )
+
+    # Recompute all 10 per-sibling negative mutation flags from exact expected key sets.
+    ice_neg = ice.get("negative_mutations_rejected")
+    ece_neg = ece.get("negative_mutations_rejected")
+    edi_neg = edi.get("negative_mutations_rejected")
+    negatives_ok = (
+        _verify_bool_map(ice_neg, EXPECTED_ICE_NEGATIVES)
+        and _verify_bool_map(ece_neg, EXPECTED_ECE_NEGATIVES)
+        and _verify_bool_map(edi_neg, EXPECTED_EDI_NEGATIVES)
+        and _is_strict_int(data.get("total_negative_mutations_rejected"))
+        and data["total_negative_mutations_rejected"]
+        == (len(EXPECTED_ICE_NEGATIVES) + len(EXPECTED_ECE_NEGATIVES) + len(EXPECTED_EDI_NEGATIVES))
+        == 10
+    )
+
+    # Verify detailed ICE fields including live Mosquitto execution and retained-topic invariants.
+    rec_t = ice.get("recording_transport") if isinstance(ice.get("recording_transport"), Mapping) else {}
+    mosq = ice.get("live_mosquitto") if isinstance(ice.get("live_mosquitto"), Mapping) else {}
+    ice_ok = (
+        ice.get("passed") is True
+        and ice.get("runtime_commit") == ICE_RUNTIME_COMMIT
+        and _is_strict_int(ice.get("conformed_tag_count"))
+        and ice["conformed_tag_count"] == 22
+        and isinstance(ice.get("conversion_checks"), Mapping)
+        and len(ice["conversion_checks"]) == 4
+        and all(v is True for v in ice["conversion_checks"].values())
+        and isinstance(ice.get("quality_checks"), Mapping)
+        and len(ice["quality_checks"]) == 2
+        and all(v is True for v in ice["quality_checks"].values())
+        and _is_strict_int(rec_t.get("published_count"))
+        and rec_t["published_count"] == 22
+        and _is_strict_int(rec_t.get("unique_uns_topic_count"))
+        and rec_t["unique_uns_topic_count"] == 22
+        and rec_t.get("buffered_when_host_offline") is True
+        and _is_strict_int(rec_t.get("flushed_on_host_online"))
+        and rec_t["flushed_on_host_online"] == 1
+        and rec_t.get("uns_preserved_across_historical_flush") is True
+        and rec_t.get("ncmd_rebirth_bd_seq_constant") is True
+        and rec_t.get("ndeath_matches_session_bd_seq") is True
+        and rec_t.get("all_sparkplug_frames_valid_non_retained") is True
+        and mosq.get("executed") is True
+        and mosq.get("passed") is True
+        and _is_strict_int(mosq.get("published_count"))
+        and mosq["published_count"] == 22
+        and _is_strict_int(mosq.get("unique_uns_topic_count"))
+        and mosq["unique_uns_topic_count"] == 22
+        and mosq.get("nbirth_bd_seqs") == [0, 1]
+        and mosq.get("ndeath_bd_seqs") == [0, 1]
+        and mosq.get("session_1_broker_lwt_ndeath_bd_seq") == 0
+        and mosq.get("session_2_explicit_ndeath_bd_seq") == 1
+        and mosq.get("late_retained_state_present") is True
+        and _is_strict_int(mosq.get("late_retained_uns_count"))
+        and mosq["late_retained_uns_count"] == 22
+        and _is_strict_int(mosq.get("retained_sparkplug_operational_count"))
+        and mosq["retained_sparkplug_operational_count"] == 0
+    )
+
+    # Verify detailed ECE cutoff rows (exact 5 expected cutoffs, all passing with 0 leaks).
+    cutoff_rows = ece.get("cutoff_results")
+    ece_ok = (
+        ece.get("passed") is True
+        and ece.get("runtime_commit") == ECE_RUNTIME_COMMIT
+        and _is_strict_int(ece.get("cutoffs_evaluated"))
+        and ece["cutoffs_evaluated"] == 5
+        and isinstance(cutoff_rows, list)
+        and len(cutoff_rows) == 5
+        and {str(r.get("cutoff_slug")) for r in cutoff_rows if isinstance(r, Mapping)} == EXPECTED_ECE_CUTOFF_SLUGS
+        and all(
+            isinstance(r, Mapping)
+            and r.get("passed") is True
+            and _is_strict_int(r.get("admitted_evidence_count"))
+            and r["admitted_evidence_count"] >= 2
+            and r.get("claim_provenance_rate") == 1.0
+            and _is_strict_int(r.get("temporal_leak_count"))
+            and r["temporal_leak_count"] == 0
+            and _is_strict_int(r.get("hidden_truth_leak_count"))
+            and r["hidden_truth_leak_count"] == 0
+            and _is_strict_int(r.get("cutoff_integrity_violation_count"))
+            and r["cutoff_integrity_violation_count"] == 0
+            for r in cutoff_rows
+        )
+    )
+
+    # Verify detailed EDI CFG-0, revision, bitemporal, and rollback fields.
+    edi_ok = (
+        edi.get("passed") is True
+        and edi.get("runtime_commit") == EDI_RUNTIME_COMMIT
+        and _is_strict_int(edi.get("cfg0_node_count"))
+        and _is_strict_int(edi.get("expected_cfg0_nodes"))
+        and edi["cfg0_node_count"] == edi["expected_cfg0_nodes"] == 40
+        and _is_strict_int(edi.get("cfg0_edge_count"))
+        and _is_strict_int(edi.get("expected_cfg0_total_edges"))
+        and edi["cfg0_edge_count"] == edi["expected_cfg0_total_edges"] == 45
+        and _is_strict_int(edi.get("rev2_node_count"))
+        and edi["rev2_node_count"] == 41
+        and edi.get("rollback_restored_cfg0_snapshot") is True
+        and edi.get("rollback_preserved_engineering_decision") is True
+        and _verify_bool_map(edi.get("bitemporal_checks"), EXPECTED_EDI_BITEMPORAL_CHECKS)
+    )
+
+    # Verify adapter manifests and live R6 evidence remain consistent with EPM pending.
+    adapter_boundary_ok = False
     try:
         epm_ad = json.loads((adapters_dir / "epm.adapter.json").read_text(encoding="utf-8"))
         ice_ad = json.loads((adapters_dir / "ice.adapter.json").read_text(encoding="utf-8"))
         ece_ad = json.loads((adapters_dir / "ece.adapter.json").read_text(encoding="utf-8"))
         edi_ad = json.loads((adapters_dir / "edi.adapter.json").read_text(encoding="utf-8"))
+        r6_ev = json.loads(r6_evidence_path.read_text(encoding="utf-8"))
         adapter_boundary_ok = (
             epm_ad.get("maturity_status") == "PROVISIONAL_COMMIT_PIN"
             and epm_ad.get("qualification_cap") == "QUALIFIED_PROVISIONAL"
             and ice_ad.get("approved_upstream_release") == "ice-contracts-v1.2.0"
             and ece_ad.get("approved_upstream_release") == "ece-contracts-v1.0.0"
             and edi_ad.get("approved_upstream_release") == "structured-dexpi-v1.0.0"
+            and r6_ev.get("qualification_verdict") == "QUALIFIED_PROVISIONAL"
+            and (r6_ev.get("upstream_release_gate") or {}).get("blocking_adapters") == ["epm"]
         )
     except (OSError, json.JSONDecodeError):
         adapter_boundary_ok = False
+
+    epm_kept_provisional = (
+        epm_status.get("epm_maturity_status") == "PROVISIONAL_COMMIT_PIN"
+        and epm_status.get("epm_qualification_cap") == "QUALIFIED_PROVISIONAL"
+        and epm_status.get("r6_blocking_adapters") == ["epm"]
+        and epm_status.get("r6_verdict_cap") == "QUALIFIED_PROVISIONAL"
+    )
 
     checks = {
         "digest_verified": digest_ok,
         "pinned_commits_match": pins_ok,
         "adapter_boundary_preserved": adapter_boundary_ok,
-        "overall_passed": bool(data.get("passed")) and data.get("overall_status") == "PASSED_3_OF_4_SIBLING_RUNTIMES_EPM_PENDING",
-        "zero_observable_leaks": int(data.get("total_observable_leaks", -1)) == 0,
-        "ten_negative_mutations_rejected": int(data.get("total_negative_mutations_rejected", -1)) == 10,
-        "epm_kept_provisional": (
-            epm_status.get("epm_untouched") is True
-            and epm_status.get("epm_maturity_status") == "PROVISIONAL_COMMIT_PIN"
-            and epm_status.get("r6_verdict_cap") == "QUALIFIED_PROVISIONAL"
-        ),
-        "ice_live_22_tags_and_mosquitto": (
-            bool(ice.get("passed"))
-            and ice.get("conformed_tag_count") == 22
-            and bool((ice.get("live_mosquitto") or {}).get("passed"))
-        ),
-        "ece_live_5_cutoffs": bool(ece.get("passed")) and ece.get("cutoffs_evaluated") == 5,
-        "edi_live_m2_cfg0_and_rollback": (
-            bool(edi.get("passed"))
-            and edi.get("rollback_restored_cfg0_snapshot") is True
-            and all((edi.get("bitemporal_checks") or {}).values())
-        ),
+        "overall_passed": data.get("passed") is True
+        and data.get("overall_status") == "PASSED_3_OF_4_SIBLING_RUNTIMES_EPM_PENDING",
+        "zero_observable_leaks": total_leaks_ok,
+        "ten_negative_mutations_rejected": negatives_ok,
+        "epm_kept_provisional": epm_kept_provisional,
+        "ice_live_22_tags_and_mosquitto": ice_ok,
+        "ece_live_5_cutoffs": ece_ok,
+        "edi_live_m2_cfg0_and_rollback": edi_ok,
     }
     return {
         "evidence_path": str(evidence_path),
