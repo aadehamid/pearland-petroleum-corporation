@@ -32,6 +32,9 @@ buckets:
       raw_external: "raw/external/{eia,noaa,epa,phmsa,equinor}/"
       raw_source_extracts: "raw/source_extracts/{postgres,mysql,sqlite}/"
       raw_events: "raw/events/{nats,ot}/"
+      # PPC-018 §19 Bronze native unstructured document and message prefixes (observable-only per ADR-0053/ADR-0057)
+      raw_documents: "raw/documents/"
+      raw_messages: "raw/messages/"
       delta_tables: "delta/{silver,gold,kpi_store}/"
       cache: "cache/{normalized,conformed,features,documents,evidence,decision-dossiers,graph,quality}/"
       manifests: "manifests/{ingestion,generation,scenarios,releases,backups}/"

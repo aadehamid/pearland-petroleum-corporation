@@ -1,0 +1,332 @@
+{
+  "authoring": {
+    "author_mode": "kimi_3_1_pro",
+    "author_model": "kimi-code/k3.1-pro",
+    "authored_count": 384,
+    "kimi_authored_total": 384,
+    "kimi_live_calls_in_run": 138,
+    "kimi_verified_cache_hits_in_run": 0,
+    "narratives_digest_sha256": "6cb9145e9739d13457e5b126bd8a35cd65d76d9ed9a862f15967eb2f1ee09545",
+    "subbatch_count": 136
+  },
+  "catalog_digest_sha256": "a5687a05996c559b253898dcce140fe06cc0c6955c693886626ce1846848a2df",
+  "corpus_summary": {
+    "artifact_families_covered": [
+      "Operational",
+      "Maintenance/Reliability",
+      "Commercial/Trading",
+      "Logistics",
+      "Planning",
+      "Risk",
+      "Finance/O2C",
+      "Management",
+      "Decision",
+      "Governance",
+      "Data/Technology",
+      "Outcome",
+      "Learning"
+    ],
+    "batch_count": 44,
+    "by_batch": {
+      "MONTH_M01_CLOSE": 9,
+      "MONTH_M01_PRE": 15,
+      "MONTH_M02_CLOSE": 9,
+      "MONTH_M02_PRE": 15,
+      "MONTH_M03_CLOSE": 9,
+      "MONTH_M03_PRE": 15,
+      "MONTH_M04_CLOSE": 9,
+      "MONTH_M04_PRE": 15,
+      "MONTH_M05_CLOSE": 9,
+      "MONTH_M05_PRE": 15,
+      "MONTH_M06_CLOSE": 9,
+      "MONTH_M06_PRE": 15,
+      "MONTH_M07_CLOSE": 9,
+      "MONTH_M07_PRE": 15,
+      "MONTH_M08_CLOSE": 9,
+      "MONTH_M08_PRE": 15,
+      "MONTH_M09_CLOSE": 9,
+      "MONTH_M09_PRE": 15,
+      "MONTH_M10_CLOSE": 9,
+      "MONTH_M10_PRE": 15,
+      "MONTH_M11_CLOSE": 9,
+      "MONTH_M11_PRE": 15,
+      "MONTH_M12_CLOSE": 9,
+      "MONTH_M12_PRE": 15,
+      "SCNA_T01": 8,
+      "SCNA_T02": 10,
+      "SCNA_T03": 6,
+      "SCNA_T04": 8,
+      "SCNB_AUDIT": 4,
+      "SCNB_T0810": 2,
+      "SCNB_T0930": 3,
+      "SCNB_T0950": 5,
+      "SCNB_T1300": 2,
+      "SCNB_T1315": 4,
+      "SCNC_LF26_EARLY": 3,
+      "SCNC_LF26_PYMC": 7,
+      "SCNC_POST31_AM": 4,
+      "SCNC_POST31_SEV": 1,
+      "SCNC_POST31_UC4": 5,
+      "SCNC_PRE24": 8,
+      "SCNC_RETRO_EARLY": 4,
+      "SCNC_RETRO_POSTEIA": 4,
+      "U5A_TAR_JUN": 2,
+      "U5A_TAR_MAY": 6
+    },
+    "by_family": {
+      "Commercial/Trading": 42,
+      "Data/Technology": 15,
+      "Decision": 21,
+      "Finance/O2C": 14,
+      "Governance": 18,
+      "Learning": 12,
+      "Logistics": 43,
+      "Maintenance/Reliability": 17,
+      "Management": 44,
+      "Operational": 62,
+      "Outcome": 12,
+      "Planning": 64,
+      "Risk": 20
+    },
+    "by_format": {
+      "chat_json": 29,
+      "csv": 16,
+      "docx": 51,
+      "eml": 64,
+      "json": 21,
+      "md": 31,
+      "pdf": 32,
+      "plotly_html": 18,
+      "pptx": 30,
+      "txt": 15,
+      "vtt": 32,
+      "xlsx": 45
+    },
+    "by_locator_kind": {
+      "message": 93,
+      "page": 32,
+      "query": 18,
+      "row": 61,
+      "section": 115,
+      "slide": 30,
+      "time_window": 32,
+      "uri": 3
+    },
+    "decision_count": 26,
+    "document_count": 384,
+    "locator_kinds_covered": [
+      "page",
+      "slide",
+      "row",
+      "section",
+      "message",
+      "query",
+      "time_window",
+      "uri"
+    ],
+    "total_rendered_bytes": 91454215,
+    "xlsx_total_formula_count": 483,
+    "xlsx_variance_formula_count": 480
+  },
+  "corpus_version": "1.0.0",
+  "evidence_id": "PPC018-UNSTRUCTURED-CORPUS-V1",
+  "evidence_sha256": "01cb0354061116986c0360ecb61934c34bfc19bed93fb79e1adf0c9447b4fbeb",
+  "generated_at_utc": "2026-12-02T01:00:37Z",
+  "generator_version": "ppc018-unstructured-corpus-v1.1.0",
+  "provenance_class": "SYNTHETIC",
+  "r2_publication": {
+    "hidden_bucket": "pearland-petroleum-hidden",
+    "hidden_bucket_credential_boundary_proof": {
+      "checks": [
+        {
+          "error_code": "AccessDenied",
+          "http_status": 403,
+          "operation": "get_object",
+          "result": "PASS_DENIED",
+          "target_bucket": "pearland-petroleum-hidden",
+          "target_key": "evaluation/hidden/scoring_keys/ppc018/v1.0.0/hidden_evaluation_ledger.json"
+        },
+        {
+          "error_code": "403",
+          "http_status": 403,
+          "operation": "head_object",
+          "result": "PASS_DENIED",
+          "target_bucket": "pearland-petroleum-hidden",
+          "target_key": "evaluation/hidden/scoring_keys/ppc018/v1.0.0/hidden_evaluation_ledger.json"
+        }
+      ],
+      "status": "PASSED"
+    },
+    "hidden_ledger_byte_size": 138166,
+    "hidden_ledger_key": "evaluation/hidden/scoring_keys/ppc018/v1.0.0/hidden_evaluation_ledger.json",
+    "hidden_ledger_sha256": "764f96274b9202aa628f5b437e78db34cbacb27c291ca4fc4ba8e3a779606145",
+    "observable_12_format_readback_verified": [
+      {
+        "byte_size": 3543,
+        "file_format": "chat_json",
+        "key": "raw/messages/ppc018/v1.0.0/month_m01_pre/art-m01-18-chat1.json",
+        "sha256": "680179e25915e924533ff23572df18262863d14356b8d091715234dce2baddd6"
+      },
+      {
+        "byte_size": 1983,
+        "file_format": "csv",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_pre/art-m01-21-lims.csv",
+        "sha256": "26f6149a92a51de99117b18e796713bacb116cd14e39b7a74dc5c605e25eabf6"
+      },
+      {
+        "byte_size": 38444,
+        "file_format": "docx",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_pre/art-m01-08-decmemo.docx",
+        "sha256": "036000f66195ea00b686cc337c6833ac7379f0dadb677920c7ad22df1df28990"
+      },
+      {
+        "byte_size": 3982,
+        "file_format": "eml",
+        "key": "raw/messages/ppc018/v1.0.0/month_m01_close/art-m01-15-eml4.eml",
+        "sha256": "2008c3bf021ec1099d004021c333f0a175aa8148f72eb09da9ad0bdad6778e9d"
+      },
+      {
+        "byte_size": 5960,
+        "file_format": "json",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_close/art-m01-23-datatech.json",
+        "sha256": "354499def1ee14010107f15eb8f08f59bf6625514592c84fce2941db8eb68868"
+      },
+      {
+        "byte_size": 3149,
+        "file_format": "md",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_close/art-m01-24-learn.md",
+        "sha256": "b74a32a718f6be23223705644fcbe60e76d7b0b7159ac4ed2cd9172e54297710"
+      },
+      {
+        "byte_size": 5246,
+        "file_format": "pdf",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_close/art-m01-01-lpbc.pdf",
+        "sha256": "f820fa1619375752652f2ea0a5c8e9e0fd74f5b222f825e9429d33e9ef3a4892"
+      },
+      {
+        "byte_size": 4828438,
+        "file_format": "plotly_html",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_close/art-m01-11-plotly.html",
+        "sha256": "eaa09aed4ff5fa32e96364363bfe7a93a9abe316f52127513271af146566407d"
+      },
+      {
+        "byte_size": 44326,
+        "file_format": "pptx",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_close/art-m01-04-execdk.pptx",
+        "sha256": "8ef53b481a86abbfaed4361632801414d2b974c7b1b9446ff5c26d86ec0d1678"
+      },
+      {
+        "byte_size": 2881,
+        "file_format": "txt",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_pre/art-m01-22-risk.txt",
+        "sha256": "b60c6ae3a45a50538d515f67d5630f1203ea6b69111de98f147a5d45e8c21e28"
+      },
+      {
+        "byte_size": 2379,
+        "file_format": "vtt",
+        "key": "raw/messages/ppc018/v1.0.0/month_m01_close/art-m01-17-vtt2.vtt",
+        "sha256": "10c1418f226f25593dee21a90d13460a0878a074ce789e66007d259c8396afcc"
+      },
+      {
+        "byte_size": 8290,
+        "file_format": "xlsx",
+        "key": "raw/documents/ppc018/v1.0.0/month_m01_close/art-m01-07-votrk.xlsx",
+        "sha256": "ea38ee88edf1e79e8517e33168900cb03c68ccb4dd61fea1155727007f39a0bf"
+      }
+    ],
+    "observable_bucket": "pearland-petroleum-corp",
+    "observable_manifest_hashes": {
+      "manifests/generation/ppc018/v1.0.0/artifact_manifests.json": "c4787c7dac957d312c5a26241d0165f69810bf98dc86ad0a13f794e4dfb651c0",
+      "manifests/generation/ppc018/v1.0.0/dataset_manifest.json": "efd4f981b7f7cbc8a4a829a6e23d40632854abd951a28d4562a5b3e5343d250e",
+      "manifests/generation/ppc018/v1.0.0/evidence_items.json": "b7a4f62815df80f9bfe0827a9b287bc895623b3c48ecb7c3c08b862267070f86",
+      "manifests/generation/ppc018/v1.0.0/narratives_provenance.json": "9464061987fb08c84728d0dbf29451416b6f889027d70301d45811a065440423",
+      "manifests/generation/ppc018/v1.0.0/observable_decision_dossiers.json": "3c389305174d2ab861ebff6cbdc8c25aa1c8e745690ec5b28c5ea7c27f20dc32",
+      "manifests/generation/ppc018/v1.0.0/publication_availability_index.json": "a636fc56ff4299edfed44d4da6b64ecbca89bf4504fc544c16b851f78cb13634"
+    },
+    "observable_manifest_prefix": "manifests/generation/ppc018/v1.0.0",
+    "observable_manifests_uploaded": 6,
+    "observable_native_artifacts_uploaded": 384,
+    "observable_native_bytes_uploaded": 91454215,
+    "observable_prefix_reconciled_object_count": 384,
+    "observable_stale_keys_pruned": 340,
+    "published_at_utc": "2026-12-02T01:00:37Z"
+  },
+  "renderer_library_versions": {
+    "openpyxl": "3.1.5",
+    "plotly": "7.2.0",
+    "pypdf": "7.2.0",
+    "python-docx": "1.2.0",
+    "python-pptx": "1.0.2",
+    "reportlab": "5.1.3"
+  },
+  "schema_version": "1.0.0",
+  "seed": 20260615,
+  "validation_gates": {
+    "artifact_manifest_digest_sha256": "f8c3c3250e8329d8588dc805a1a23360735a9cdbbbdaee4dc2c8d5eb1d6ad3c7",
+    "ece_contracts_validated": {
+      "artifact_manifests": 384,
+      "contract_package_version": "1.0.0",
+      "dataset_manifests": 1,
+      "evidence_items": 384,
+      "hidden_canonical_dossiers": 26,
+      "observable_decision_dossiers": 26
+    },
+    "evidence_items_digest_sha256": "31acf8861a5f99cff96034820dae102d81f90a4b88640a944a099b6ef21526ef",
+    "hidden_fingerprints_scanned_count": 81,
+    "info001_reader_as_of_replay": {
+      "checks": {
+        "scnb_0925_unresolved_before_0930_delivery": true,
+        "scnb_1000_assay_s2_p1": true,
+        "scnb_1000_kpi_s2_l1_zero_cover": true,
+        "scnb_1315_assay_s2_p2": true,
+        "scnb_1315_kpi_s2_l2_restated": true,
+        "scnb_unauthorized_role_unresolved": true,
+        "scnc_20170824_zero_loss": true,
+        "scnc_20170826_median_66600": true,
+        "scnc_20170831_severe_75000": true
+      },
+      "corpus_publications_replayed": 7,
+      "passed": true
+    },
+    "observable_dossier_cutoff_violations_count": 0,
+    "observable_dossiers_digest_sha256": "3035f1bf747b52c3f2140b07415dab345350f04b653db2dce653d7b2108cb2e4",
+    "observable_leak_findings_count": 0,
+    "observable_leak_scan_passed": true,
+    "parse_failures_count": 0,
+    "positive_control_probes": {
+      "passed": true,
+      "probes": {
+        "corrupted_xlsx_fail_closed": true,
+        "planted_canary_in_docx_caught": true,
+        "planted_depth6_nested_manifest_leak_caught": true,
+        "planted_hidden_rationale_in_pdf_caught": true,
+        "planted_post_cutoff_dossier_citation_caught": true,
+        "planted_post_cutoff_token_caught": true
+      }
+    },
+    "roundtrip_parse_passed": true,
+    "world_model_alignment_failures_count": 0,
+    "world_model_alignment_passed": true
+  },
+  "world_model_alignment": {
+    "alignment_digest_sha256": "461e7ba667d0f8cbb909473be3d541012424e42fe7e76a252c8d7561fe09a06f",
+    "all_12_months_bob_and_ulsd_release_compliant": true,
+    "key_anchored_metrics": {
+      "cdu_nominal_bpd": 180000.0,
+      "m01_pi_orig_usd_per_day": 2186874.77,
+      "m12_unit_5a_wabt_c": 372.44,
+      "scenario_a_derated_hcu_cap_bpd": 30000.0,
+      "scenario_a_h2cont_max_feed_bpd": 25945.1,
+      "scenario_b_lot44_mass_kg": 69170.84,
+      "scenario_b_post_1315_idc_days": 0.002778,
+      "scenario_c_eia_padd3_trough_pct": 60.7,
+      "scenario_c_pymc_median_loss_bpd": 66852.7,
+      "unit_5a_daily_outage_margin_delta_usd": 1979059.4
+    },
+    "month_range": [
+      "2025-07",
+      "2026-06"
+    ],
+    "months_covered": 12
+  }
+}
