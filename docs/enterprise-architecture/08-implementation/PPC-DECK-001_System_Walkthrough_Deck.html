@@ -720,13 +720,13 @@
         <li>Layer 1 (Quint + Apalache): 8 specs up to max-steps=12 (80 reachable crude-switch states) plus 6 registered defect mutants that must emit counterexamples.</li>
 <li>Layer 2 (Z3, Hypothesis, dReal4): SMT tank, H2, HCU, and 2oo3 SIS proofs, 300-example conservation checks, and delta=1e-3 nonlinear Arrhenius/flash proofs.</li>
 <li>Layer 3 (Numerical and Thermo): 60s/10s/1s step and DST parity, IDAS MMS, 243-point Jacobian SVD, 880-cell Peng-Robinson check, and hold-out Equinor switch (&lt;= 8.33e-15 closure).</li>
-<li>Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), 42-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and 5 Chromium Playwright E2E tests.</li>
+<li>Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), 43-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and 5 Chromium Playwright E2E tests.</li>
       </ul>
       <div class="card-grid">
         <div class="stat-card"><div class="stat-val">Quint + Apalache</div><div class="stat-desc">8 specs + 6 failing mutants in parallel CI job</div></div>
 <div class="stat-card"><div class="stat-val">Z3 + dReal4</div><div class="stat-desc">Symbolic SMT + delta=1e-3 nonlinear bounds + mutant</div></div>
 <div class="stat-card"><div class="stat-val">880 VLE + 243 SVD</div><div class="stat-desc">Exhaustive Peng-Robinson and FCC Jacobian conditioning</div></div>
-<div class="stat-card"><div class="stat-val">3 CI jobs</div><div class="stat-desc">42-section scripts/check.sh, quint, and web-e2e Chromium</div></div>
+<div class="stat-card"><div class="stat-val">3 CI jobs</div><div class="stat-desc">43-section scripts/check.sh, quint, and web-e2e Chromium</div></div>
       </div>
     </div>
     <div class="col-right">
@@ -765,7 +765,7 @@
         <li>All 6 of 6 PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with 20 of 21 proof obligations accepted (including 12/12 audited PO-01 to PO-12b in ADR-0078).</li>
 <li>3 of 4 upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).</li>
 <li>One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 (epm adapter), followed by PR-7.7 (PPC-REVIEW-009).</li>
-<li>Planned ontology-free work includes opt-in WP-7C enterprise app profiles (OpenMetadata, Twenty CRM, ERPNext), ECE ingestion and retrieval over the 384-document R2 corpus, and a future multi-reviewer E7 panel.</li>
+<li>All six staged WP-7C apps now have opt-in local Compose profiles (ADR-0077, ADR-0080). Remaining ontology-free work covers live ECE replay over the 384-document R2 corpus and a future multi-reviewer E7 panel.</li>
       </ul>
       <div class="card-grid">
         <div class="stat-card"><div class="stat-val">QUALIFIED_PROVISIONAL</div><div class="stat-desc">6 / 6 PPC-VERIFY-001 families passing today</div></div>
@@ -798,12 +798,12 @@
   </div>
   <aside class="speaker-notes" aria-label="Speaker notes for slide 12">
     <div class="notes-label">Speaker notes</div>
-    <p>To close, here is where PPC stands today. All 6 of 6 PPC-VERIFY-001 qualification families pass, 20 of 21 proof obligations are accepted, and 3 of 4 upstream sibling releases are approved and verified at runtime. One external milestone remains to lift PPC from QUALIFIED_PROVISIONAL to full QUALIFIED: completing and publishing the generalized downstream business-process ontology in EPM. Planned ontology-free tracks include ECE ingestion and retrieval over the 384-document corpus and opt-in WP-7C enterprise app profiles.</p>
+    <p>To close, here is where PPC stands today. All 6 of 6 PPC-VERIFY-001 qualification families pass, 20 of 21 proof obligations are accepted, and 3 of 4 upstream sibling releases are approved and verified at runtime. One external milestone remains to lift PPC from QUALIFIED_PROVISIONAL to full QUALIFIED: completing and publishing the generalized downstream business-process ontology in EPM. Opt-in WP-7C local Compose profiles now cover all six staged apps, leaving live ECE replay over the 384-document corpus and a future multi-reviewer E7 panel.</p>
   </aside>
 </section>
 </main>
 <footer class="footer-meta">
-  <span>Source: PPC-GUIDE-001 (d46018a37fe7) | Status: QUALIFIED_PROVISIONAL</span>
+  <span>Source: PPC-GUIDE-001 (69387e8a0d5f) | Status: QUALIFIED_PROVISIONAL</span>
   <span>Keyboard: Left/Right arrows to navigate, S for notes, G for all-slides view</span>
 </footer>
 <script>
