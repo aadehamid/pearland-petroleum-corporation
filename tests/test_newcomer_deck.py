@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from pptx import Presentation
 
@@ -81,6 +82,12 @@ class TestNewcomerDeck(unittest.TestCase):
                     pptx_path=tampered_pptx,
                 )
             )
+
+        # Positive control: upstream evidence metric drift fails check_deck() closed
+        drifted_metrics = dict(build_newcomer_deck.load_verified_metrics())
+        drifted_metrics["approved_adapters"] = 4
+        with mock.patch.object(build_newcomer_deck, "load_verified_metrics", return_value=drifted_metrics):
+            self.assertFalse(build_newcomer_deck.check_deck())
 
     def test_pptx_byte_determinism_structure_and_speaker_notes(self) -> None:
         metrics = build_newcomer_deck.load_verified_metrics()

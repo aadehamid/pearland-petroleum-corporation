@@ -17,6 +17,7 @@ import hashlib
 import html
 import io
 import json
+import re
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -31,6 +32,13 @@ GUIDE_MD = (
     / "enterprise-architecture"
     / "08-implementation"
     / "PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md"
+)
+REVIEW_004_MD = (
+    PPC_ROOT
+    / "docs"
+    / "enterprise-architecture"
+    / "independent-review"
+    / "PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md"
 )
 DECK_HTML = (
     PPC_ROOT
@@ -87,9 +95,19 @@ def load_verified_metrics() -> dict[str, Any]:
         )
         total_families = len(families)
 
-    upstream = r6.get("upstream_release_gate") or {}
-    approved_adapters = int(upstream.get("approved_count", 3))
-    total_adapters = int(upstream.get("total_adapters", 4))
+    upstream = r6["upstream_release_gate"]
+    adapters = upstream["adapters"]
+    if not isinstance(adapters, dict) or not adapters:
+        raise ValueError("r6_provisional_qualification_evidence.json missing upstream_release_gate.adapters")
+    approved_adapters = sum(
+        1 for entry in adapters.values() if isinstance(entry, dict) and entry.get("approved_for_full_qualified") is True
+    )
+    total_adapters = len(adapters)
+
+    po_text = REVIEW_004_MD.read_text(encoding="utf-8")
+    po_rows = re.findall(r"^\|\s*`PO-[0-9]+[a-z]?`\s*\|.*$", po_text, flags=re.M)
+    po_register_total = len(po_rows)
+    po_accepted_total = sum(1 for row in po_rows if "accepted" in row.lower())
 
     return {
         "guide_sha12": guide_sha,
@@ -98,7 +116,9 @@ def load_verified_metrics() -> dict[str, Any]:
         "r6_families_total": total_families,
         "approved_adapters": approved_adapters,
         "total_adapters": total_adapters,
-        "blocking_adapters": list(upstream.get("blocking_adapters") or ["epm"]),
+        "blocking_adapters": list(upstream["blocking_adapters"]),
+        "po_accepted_total": po_accepted_total,
+        "po_register_total": po_register_total,
         "corpus_docs": int(ppc018["corpus_summary"]["document_count"]),
         "corpus_formats": len(ppc018["corpus_summary"]["by_format"]),
         "corpus_families": len(ppc018["corpus_summary"]["by_family"]),
@@ -316,13 +336,15 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             svg_key="equations_physics",
             speaker_notes=(
-                "Every number in PPC comes from an explicit equation in generators/equations.py or "
-                "the hardening modules. Mass balances run strictly in kilograms and metric tonnes. "
-                "When a tank approaches a limit inside a one-minute step, EQ-02 splits the step "
-                "analytically instead of clipping at the end. EQ-08 computes nonlinear Chevron RVP "
-                "and RT-70 octane so illegal blends stay quarantined. WM-2 solves an index-1 FCC "
-                "DAE with exact rational C, H, and S stoichiometry, and WM-3 tracks preheat fouling "
-                "and catalyst bed temperature aging over 12-month campaigns."
+                "Every physical and economic calculation in PPC traces to an explicit equation, "
+                "physical balance, or versioned scenario input in generators/equations.py and the "
+                "hardening modules, alongside pinned OBSERVED public datasets. Mass balances run "
+                "strictly in kilograms and metric tonnes. When a tank approaches a limit inside a "
+                "one-minute step, EQ-02 splits the step analytically instead of clipping at the "
+                "end. EQ-08 computes nonlinear Chevron RVP and RT-70 octane so illegal blends stay "
+                "quarantined. WM-2 solves an index-1 FCC DAE with exact rational C, H, and S "
+                "stoichiometry, and WM-3 tracks preheat fouling and catalyst bed temperature aging "
+                "over 12-month campaigns."
             ),
         ),
         SlideSpec(
@@ -451,23 +473,25 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, and {m['po_owner_approved']}/{m['po_owner_approved']} audited proof obligations are owner-approved ({m['po_owner_adr']}).",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
-                "Independent ontology-free work continues in parallel: opt-in WP-7C enterprise app profiles (OpenMetadata, Twenty CRM, ERPNext), live ECE replay over the 384-doc R2 corpus, and future multi-reviewer E7 panel.",
+                f"Planned ontology-free work includes opt-in WP-7C enterprise app profiles (OpenMetadata, Twenty CRM, ERPNext), ECE ingestion and retrieval over the {m['corpus_docs']}-document R2 corpus, and a future multi-reviewer E7 panel.",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families passing today"),
                 (f"{m['approved_adapters']} / {m['total_adapters']} upstream", "EDI, ECE, and ICE approved; only EPM pending"),
-                ("20 / 21 POs accepted", f"Owner sign-off recorded in {m['po_owner_adr']}; PO-20 non-triggered"),
+                (f"{m['po_accepted_total']} / {m['po_register_total']} POs accepted", f"Owner sign-off recorded in {m['po_owner_adr']}; PO-20 non-triggered"),
                 ("Next gate: EPM 1.0", "Adopts ds-business-process/1.0 and closes R6 (PPC-REVIEW-009)"),
             ),
             svg_key="roadmap_r6",
             speaker_notes=(
-                "To close, here is where PPC stands today. All six PPC-VERIFY-001 qualification "
-                "families pass, twenty of twenty-one proof obligations are accepted, and three of "
-                "four upstream sibling releases are approved and verified at runtime. One external "
-                "milestone remains to lift PPC from QUALIFIED_PROVISIONAL to full QUALIFIED: "
-                "completing and publishing the generalized downstream business-process ontology in "
-                "EPM. Until then, ontology-free tracks such as live ECE replay on the 384-document "
-                "corpus and opt-in WP-7C enterprise apps keep moving forward cleanly."
+                f"To close, here is where PPC stands today. All {m['r6_families_passed']} of "
+                f"{m['r6_families_total']} PPC-VERIFY-001 qualification families pass, "
+                f"{m['po_accepted_total']} of {m['po_register_total']} proof obligations are "
+                f"accepted, and {m['approved_adapters']} of {m['total_adapters']} upstream sibling "
+                "releases are approved and verified at runtime. One external milestone remains to "
+                f"lift PPC from {m['r6_verdict']} to full QUALIFIED: completing and publishing the "
+                "generalized downstream business-process ontology in EPM. Planned ontology-free "
+                f"tracks include ECE ingestion and retrieval over the {m['corpus_docs']}-document "
+                "corpus and opt-in WP-7C enterprise app profiles."
             ),
         ),
     ]
@@ -736,7 +760,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="30" y="48" font-size="13.5" font-weight="700" fill="#134e4a">Green Today ({m['r6_verdict']})</text>
   <text x="30" y="78" font-size="12" fill="#0f172a">PPC-VERIFY-001: {m['r6_families_passed']} / {m['r6_families_total']} families pass</text>
   <text x="30" y="104" font-size="12" fill="#0f172a">Upstream contracts: {m['approved_adapters']} / {m['total_adapters']} approved</text>
-  <text x="30" y="130" font-size="12" fill="#0f172a">Proof obligations: 20 / 21 accepted</text>
+  <text x="30" y="130" font-size="12" fill="#0f172a">Proof obligations: {m['po_accepted_total']} / {m['po_register_total']} accepted</text>
   <text x="30" y="156" font-size="12" fill="#0f172a">PPC-018 R2 corpus: {m['corpus_docs']} files reconciled</text>
   <text x="30" y="182" font-size="12" fill="#0f172a">CI jobs: checks, quint, web-e2e green</text>
   <rect x="336" y="20" width="290" height="200" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
