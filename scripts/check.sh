@@ -230,10 +230,12 @@ uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with 
   python3 -m unittest tests/test_ppc018_unstructured_corpus.py
 
 echo
-echo "== Living build log (PPC-LOG-001) and World Model Compendium (PPC-REVIEW-008) HTML sync =="
+echo "== Living build log (PPC-LOG-001), World Model Compendium (PPC-REVIEW-008), and Newcomer Deck (PPC-DECK-001) sync =="
 python3 scripts/build_world_model_compendium.py --check
 python3 scripts/build_program_build_log.py --check
 python3 -m unittest tests/test_living_docs_sync.py
+uv run --no-project --with python-pptx python3 scripts/build_newcomer_deck.py --check
+uv run --no-project --with python-pptx python3 -m unittest tests/test_newcomer_deck.py
 
 echo
 echo "== shell syntax =="
