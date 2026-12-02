@@ -760,7 +760,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
 </svg>"""
 
     if svg_key == "verification_pyramid":
-        return """<svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Four-layer verification pyramid">
+        return f"""<svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Four-layer verification pyramid">
   <rect x="130" y="14" width="380" height="44" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.8"/>
   <text x="320" y="34" text-anchor="middle" font-size="12" font-weight="700" fill="#4c1d95">4. Empirical Realism &amp; Anti-Leak</text>
   <text x="320" y="50" text-anchor="middle" font-size="10.5" fill="#334155">MIT FCC spectra, 30.0% Turing test, value leak scan, HTTP 403</text>
@@ -772,7 +772,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3 (PO-01/04/05/14), Hypothesis (300 ex), dReal4 delta=1e-3 (PO-18 + mutant)</text>
   <rect x="16" y="176" width="608" height="48" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="320" y="197" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">1. Discrete Protocol Model Checking &amp; Repo Consistency CI</text>
-  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 6 failing mutants), 42-section scripts/check.sh, 5 Playwright E2E tests</text>
+  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 6 failing mutants), {m['check_sh_sections']}-section scripts/check.sh, 5 Playwright E2E tests</text>
 </svg>"""
 
     # roadmap_r6
