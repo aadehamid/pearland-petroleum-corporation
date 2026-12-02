@@ -92,20 +92,10 @@ def build_crm_customer_payloads(design_basis: dict[str, Any] | None = None) -> l
                     "primaryLinkLabel": str(cust["id"]),
                 },
                 "address": {
+                    "addressStreet1": f"{cust['product']} ({cust['delivery_mode']})",
                     "addressCity": str(cust["primary_terminal"]),
                     "addressState": "TX",
                     "addressCountry": "US",
-                },
-                "annualRecurringRevenue": {
-                    "amountMicros": int(
-                        round(
-                            float(cust["contract_bbl_per_day"])
-                            * float(cust["penalty_usd_per_bbl"])
-                            * 365.0
-                            * 1_000_000
-                        )
-                    ),
-                    "currencyCode": "USD",
                 },
             }
         )

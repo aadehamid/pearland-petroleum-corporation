@@ -44,8 +44,10 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
         self.assertEqual(summary["profile_mem_steady_mb"], {"catalog": 3584, "crm": 1792, "erp": 3328})
         self.assertEqual(summary["profile_mem_peak_mb"], {"catalog": 4352, "crm": 1792, "erp": 4096})
         self.assertEqual(summary["evidence_errors"], [])
-        self.assertTrue(summary["runtime_container_boot_verified"])
-        self.assertTrue(summary["live_connector_ingestion_verified"])
+        self.assertFalse(summary["runtime_container_boot_verified"])
+        self.assertFalse(summary["live_connector_ingestion_verified"])
+        self.assertTrue(summary["recorded_local_boot_verified"])
+        self.assertTrue(summary["recorded_live_api_seeding_verified"])
         self.assertEqual(len(summary["evidence_sha256"]), 64)
         self.assertEqual(
             summary["canonical_observable_source_counts"],
@@ -212,6 +214,7 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
 
         self.assertEqual(len(crm), 12)
         self.assertTrue(all(str(c["name"]).startswith("CUST-") for c in crm))
+        self.assertTrue(all("annualRecurringRevenue" not in c for c in crm))
         self.assertEqual(len(erp["items"]), 3)
         self.assertTrue(all(str(i["item_code"]).startswith("REFA-U5A-") for i in erp["items"]))
         self.assertEqual(len(erp["customers"]), 12)

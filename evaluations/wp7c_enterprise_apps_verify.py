@@ -181,10 +181,15 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
     units = design_basis.get("units", [])
     unit_5a_present = any(str(u.get("id")) == "5A" for u in units)
 
-    # Verify committed live boot & ingestion evidence digest (fail-closed)
+    # Verify committed local-run boot & API-seeding evidence digest (fail-closed).
+    # Static CI verification does not boot containers itself, so `runtime_container_boot_verified`
+    # remains False here while committed local-run evidence is reported separately as
+    # `recorded_local_boot_verified` and `recorded_live_api_seeding_verified`. External connector
+    # ingestion remains False until scheduled connectors run against live sources.
     evidence_errors: list[str] = []
-    runtime_boot_verified = False
-    live_ingestion_verified = False
+    recorded_local_boot_verified = False
+    recorded_live_api_seeding_verified = False
+    live_connector_ingestion_verified = False
     evidence_sha256 = ""
     if EVIDENCE_PATH.is_file():
         ev_doc = json.loads(EVIDENCE_PATH.read_text(encoding="utf-8"))
@@ -194,6 +199,8 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
             evidence_errors.append("evidence_sha256 mismatch")
         if scan_for_hidden_leaks(ev_doc):
             evidence_errors.append("hidden leak in wp7c_enterprise_apps_evidence.json")
+        if ev_doc.get("live_connector_ingestion_verified") is not False:
+            evidence_errors.append("live_connector_ingestion_verified must stay false for REST API seeding")
         if not evidence_errors:
             evidence_sha256 = actual_sha
             profiles_ev = ev_doc.get("profiles", {})
@@ -201,14 +208,18 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
                 bool(profiles_ev.get(p, {}).get("boot_verified"))
                 and bool(profiles_ev.get(p, {}).get("all_services_healthy"))
                 and bool(profiles_ev.get(p, {}).get("teardown_clean"))
+                and bool(profiles_ev.get(p, {}).get("observed_health_response"))
                 for p in ENTERPRISE_PROFILES
             )
-            all_ingest = all(
-                bool(profiles_ev.get(p, {}).get("live_ingestion_verified"))
+            all_seeded = all(
+                bool(profiles_ev.get(p, {}).get("live_api_seeding_verified"))
+                and bool(profiles_ev.get(p, {}).get("read_back_sample_ids"))
                 for p in ENTERPRISE_PROFILES
             )
-            runtime_boot_verified = bool(ev_doc.get("runtime_container_boot_verified")) and all_boot
-            live_ingestion_verified = bool(ev_doc.get("live_connector_ingestion_verified")) and all_ingest
+            recorded_local_boot_verified = bool(ev_doc.get("recorded_local_boot_verified")) and all_boot
+            recorded_live_api_seeding_verified = (
+                bool(ev_doc.get("recorded_live_api_seeding_verified")) and all_seeded
+            )
     else:
         evidence_errors.append("missing wp7c_enterprise_apps_evidence.json")
 
@@ -249,8 +260,10 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         "profile_services": profile_services,
         "profile_mem_steady_mb": profile_mem_steady_mb,
         "profile_mem_peak_mb": profile_mem_peak_mb,
-        "runtime_container_boot_verified": runtime_boot_verified,
-        "live_connector_ingestion_verified": live_ingestion_verified,
+        "runtime_container_boot_verified": False,
+        "live_connector_ingestion_verified": live_connector_ingestion_verified,
+        "recorded_local_boot_verified": recorded_local_boot_verified,
+        "recorded_live_api_seeding_verified": recorded_live_api_seeding_verified,
         "canonical_observable_source_counts": {
             "catalog_frozen_ot_tags": len(ot_tags.get("tags", [])),
             "crm_wholesale_customers": len(customers),
