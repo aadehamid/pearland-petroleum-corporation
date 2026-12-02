@@ -1,27 +1,36 @@
 #!/usr/bin/env python3
 """Formal verification (Z3 SMT + Hypothesis) and FastAPI tests for the PPC-018 Evidence & Reports tab.
 
-Proves fail-closed admission invariants over `api/evidence_service.py`:
-1. Z3 SMT solver proves UNSAT for all 6 leak counterexamples:
+Proves fail-closed admission invariants directly over the shared runtime predicate
+`api.evidence_service.evaluate_admission_formula` and `api.evidence_service.admit_evidence_artifact`:
+1. Z3 SMT solver executes `evaluate_admission_formula` symbolically (same function called by
+   `admit_evidence_artifact` at runtime) and proves UNSAT for all 7 leak counterexamples:
    - Hidden/non-observable access_tier leak
    - Hidden-bucket R2 URI leak
    - Temporal leak on any of the 5 INFO-001/ECE timestamps (authored/recorded/published/delivered/ingested)
-   - Exact 60-second ingestion-lag boundary leak (delivered_at == effective_cutoff, ingested_at == +60s)
-   - Server logical-clock ceiling bypass (requested_cutoff > max_logical_cutoff)
+   - Ingestion-lag violation (`ingested_at - delivered_at < 60s`, including `0s` lag)
+   - Exact 60-second ingestion-lag boundary leak (`delivered_at == effective_cutoff`, `ingested_at == +60s`)
+   - Server logical-clock ceiling bypass (`requested_cutoff > max_logical_cutoff`)
    - Unauthorized RBAC role admission
-2. Hypothesis property-based tests (200 randomized cases) verify Python's `admit_evidence_artifact()`
-   agrees with the formal specification and never admits a hidden, non-monotonic, future,
-   ingestion-lagged, or unauthorized artifact.
-3. FastAPI TestClient integration tests verify `/api/v1/workspace/evidence` and
-   `/api/v1/workspace/evidence/{artifact_id}/preview` across `planner_1` vs `vp_supply_ops`,
-   logical-clock clamping (`13:15Z -> 12:00Z`), exact 60s lag exclusion, nondisclosing `404`,
-   `18` Plotly HTML reports with sandboxed zero-external-URL HTML, and `0` hidden-bucket leaks.
+2. Z3 concrete counterexample cross-check synthesizes concrete violating witnesses for each of the
+   7 classes and verifies Python's `admit_evidence_artifact()` rejects every one (and admits a
+   Z3-synthesized valid witness).
+3. Hypothesis property-based tests (250 randomized cases) verify Python's `admit_evidence_artifact()`
+   and `effective_roles_for_artifact()` enforce artifact-level `allowed_roles`, family-level
+   commercial restrictions, monotonic 5-timestamp order, 60s ingestion lag, and cutoff clamping.
+4. FastAPI TestClient integration tests verify `/api/v1/workspace/evidence`,
+   `/api/v1/workspace/evidence/{artifact_id}/preview`, exact `+59s` vs `+60s` lag boundary,
+   narrow artifact ACLs, nondisclosing `404`, `18` Plotly HTML reports with sandboxed
+   zero-external-URL HTML, and canonical index parity with `0` hidden-bucket leaks.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import gzip
+import json
 from pathlib import Path
 import tempfile
+from typing import Any
 import unittest
 
 from fastapi.testclient import TestClient
@@ -31,24 +40,37 @@ import z3
 from api.app import create_app
 from api.evidence_service import (
     COMMERCIAL_RESTRICTED_FAMILIES,
+    DEFAULT_OBSERVABLE_INDEX_PATH,
     EXECUTIVE_COMMERCIAL_ROLES,
+    MIN_INGESTION_LAG_MICROS,
+    MIN_INGESTION_LAG_SECONDS,
     OBSERVABLE_R2_PREFIX,
     admit_evidence_artifact,
+    effective_roles_for_artifact,
+    evaluate_admission_formula,
     format_utc,
     resolve_effective_cutoff,
 )
 from evaluations.wp7c_enterprise_apps_live_seed import scan_for_hidden_leaks
+from scripts.build_ppc018_observable_index import build_observable_catalog_index_payload
+
+_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _micros_to_iso(micros: int) -> str:
+    dt = _UTC_EPOCH + timedelta(microseconds=micros)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
-    """Formal SMT proofs of the PPC-018 observable evidence admission predicate using Z3."""
+    """Formal SMT proofs directly executing `api.evidence_service.evaluate_admission_formula`."""
 
     @staticmethod
     def _build_z3_admission_model() -> tuple[z3.Solver, dict[str, Any]]:
         s = z3.Solver()
         is_observable = z3.Bool("is_observable")
-        uri_is_observable = z3.Bool("uri_is_observable")
-        role_authorized = z3.Bool("role_authorized")
+        uri_ok = z3.Bool("uri_ok")
+        role_ok = z3.Bool("role_ok")
 
         t_auth = z3.Int("t_auth")
         t_rec = z3.Int("t_rec")
@@ -59,30 +81,25 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
         max_clock = z3.Int("max_clock")
 
         eff_cutoff = z3.If(cutoff_req > max_clock, max_clock, cutoff_req)
-        monotonic = z3.And(
-            t_auth <= t_rec,
-            t_rec <= t_pub,
-            t_pub <= t_deliv,
-            t_deliv <= t_ing,
-        )
-        all_pre_cutoff = z3.And(
-            t_auth <= eff_cutoff,
-            t_rec <= eff_cutoff,
-            t_pub <= eff_cutoff,
-            t_deliv <= eff_cutoff,
-            t_ing <= eff_cutoff,
-        )
-        admitted = z3.And(
-            is_observable,
-            uri_is_observable,
-            monotonic,
-            all_pre_cutoff,
-            role_authorized,
+        admitted = evaluate_admission_formula(
+            is_observable=is_observable,
+            uri_ok=uri_ok,
+            t_auth=t_auth,
+            t_rec=t_rec,
+            t_pub=t_pub,
+            t_deliv=t_deliv,
+            t_ing=t_ing,
+            req_cutoff=cutoff_req,
+            max_clock=max_clock,
+            role_ok=role_ok,
+            and_op=z3.And,
+            min_op=lambda a, b: z3.If(a > b, b, a),
+            min_ingestion_lag_units=MIN_INGESTION_LAG_MICROS,
         )
         return s, {
             "is_observable": is_observable,
-            "uri_is_observable": uri_is_observable,
-            "role_authorized": role_authorized,
+            "uri_ok": uri_ok,
+            "role_ok": role_ok,
             "t_auth": t_auth,
             "t_rec": t_rec,
             "t_pub": t_pub,
@@ -94,7 +111,7 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
             "admitted": admitted,
         }
 
-    def test_z3_proves_six_security_and_temporal_invariants_unsat(self) -> None:
+    def test_z3_proves_seven_security_and_temporal_invariants_unsat_on_runtime_formula(self) -> None:
         # 1. Hidden-tier leak is UNSAT
         s, v = self._build_z3_admission_model()
         s.add(v["admitted"], z3.Not(v["is_observable"]))
@@ -102,7 +119,7 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
 
         # 2. Hidden-bucket URI leak is UNSAT
         s, v = self._build_z3_admission_model()
-        s.add(v["admitted"], z3.Not(v["uri_is_observable"]))
+        s.add(v["admitted"], z3.Not(v["uri_ok"]))
         self.assertEqual(s.check(), z3.unsat)
 
         # 3. Any of the 5 INFO-001/ECE timestamps exceeding effective_cutoff is UNSAT
@@ -119,16 +136,21 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
         )
         self.assertEqual(s.check(), z3.unsat)
 
-        # 4. Exact 60-second ingestion-lag boundary leak (delivered at cutoff, ingested +60s) is UNSAT
+        # 4. Ingestion lag violation (< 60s, including 0s lag where ingested_at == delivered_at) is UNSAT
+        s, v = self._build_z3_admission_model()
+        s.add(v["admitted"], v["t_ing"] - v["t_deliv"] < MIN_INGESTION_LAG_MICROS)
+        self.assertEqual(s.check(), z3.unsat)
+
+        # 5. Exact 60-second ingestion-lag boundary leak (delivered at cutoff, ingested +60s) is UNSAT
         s, v = self._build_z3_admission_model()
         s.add(
             v["t_deliv"] == v["eff_cutoff"],
-            v["t_ing"] == v["t_deliv"] + 60,
+            v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS,
             v["admitted"],
         )
         self.assertEqual(s.check(), z3.unsat)
 
-        # 5. Logical-clock future-cutoff bypass (cutoff_req > max_clock, artifact ingested > max_clock) is UNSAT
+        # 6. Logical-clock future-cutoff bypass (cutoff_req > max_clock, artifact ingested > max_clock) is UNSAT
         s, v = self._build_z3_admission_model()
         s.add(
             v["cutoff_req"] > v["max_clock"],
@@ -137,21 +159,154 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
         )
         self.assertEqual(s.check(), z3.unsat)
 
-        # 6. Unauthorized RBAC role admission is UNSAT
+        # 7. Unauthorized RBAC role admission is UNSAT
         s, v = self._build_z3_admission_model()
-        s.add(v["admitted"], z3.Not(v["role_authorized"]))
+        s.add(v["admitted"], z3.Not(v["role_ok"]))
         self.assertEqual(s.check(), z3.unsat)
 
         # Sanity positive model: a valid observable pre-cutoff authorized artifact IS satisfiable (SAT)
         s, v = self._build_z3_admission_model()
-        s.add(v["admitted"], v["t_ing"] == v["t_deliv"] + 60)
+        s.add(v["admitted"], v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS)
         self.assertEqual(s.check(), z3.sat)
+
+    def test_z3_synthesized_counterexamples_are_rejected_by_python_runtime(self) -> None:
+        """Synthesize concrete violating witnesses with Z3 and execute them on Python `admit_evidence_artifact`."""
+        base_us = 1_781_518_800 * 1_000_000  # 2026-06-15T10:20:00Z
+        horizon_us = 1_781_524_800 * 1_000_000  # 2026-06-15T12:00:00Z
+
+        def run_case(extra_constraints_fn: Any, *, expect_admitted: bool) -> None:
+            s, v = self._build_z3_admission_model()
+            # Keep concrete timestamps in valid 2026 UTC bounds so Python datetime parses them cleanly.
+            for k in ("t_auth", "t_rec", "t_pub", "t_deliv", "t_ing", "cutoff_req", "max_clock"):
+                s.add(v[k] >= base_us - 3_600_000_000, v[k] <= horizon_us + 3_600_000_000)
+            extra_constraints_fn(s, v)
+            self.assertEqual(s.check(), z3.sat)
+            m = s.model()
+
+            is_obs = z3.is_true(m.evaluate(v["is_observable"], model_completion=True))
+            uri_ok = z3.is_true(m.evaluate(v["uri_ok"], model_completion=True))
+            role_ok = z3.is_true(m.evaluate(v["role_ok"], model_completion=True))
+
+            req_dt = _UTC_EPOCH + timedelta(microseconds=m.evaluate(v["cutoff_req"], model_completion=True).as_long())
+            max_dt = _UTC_EPOCH + timedelta(microseconds=m.evaluate(v["max_clock"], model_completion=True).as_long())
+            eff_dt, _ = resolve_effective_cutoff(
+                requested_cutoff_utc=_micros_to_iso(m.evaluate(v["cutoff_req"], model_completion=True).as_long()),
+                max_logical_cutoff_utc=_micros_to_iso(m.evaluate(v["max_clock"], model_completion=True).as_long()),
+            )
+            self.assertEqual(eff_dt, min(req_dt, max_dt))
+
+            artifact = {
+                "artifact_id": "ART-Z3-WITNESS",
+                "artifact_family": "Planning",
+                "access_tier": "observable" if is_obs else "hidden",
+                "r2_uri": (
+                    f"{OBSERVABLE_R2_PREFIX}raw/documents/ppc018/v1.0.0/witness.md"
+                    if uri_ok
+                    else "r2://pearland-petroleum-hidden/evaluation/hidden/witness.json"
+                ),
+                "allowed_roles": ["Auditor"] if not role_ok else ["Planner", "Auditor"],
+                "timestamps": {
+                    "authored_at": _micros_to_iso(m.evaluate(v["t_auth"], model_completion=True).as_long()),
+                    "recorded_at": _micros_to_iso(m.evaluate(v["t_rec"], model_completion=True).as_long()),
+                    "published_at": _micros_to_iso(m.evaluate(v["t_pub"], model_completion=True).as_long()),
+                    "delivered_at": _micros_to_iso(m.evaluate(v["t_deliv"], model_completion=True).as_long()),
+                    "ingested_at": _micros_to_iso(m.evaluate(v["t_ing"], model_completion=True).as_long()),
+                },
+            }
+            admitted, _reason = admit_evidence_artifact(
+                artifact,
+                reader_role="Planner",
+                effective_cutoff=eff_dt,
+            )
+            self.assertEqual(admitted, expect_admitted)
+
+        # Positive valid witness -> Python runtime admits
+        run_case(
+            lambda s, v: s.add(v["admitted"], v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS),
+            expect_admitted=True,
+        )
+        # 1. Hidden tier witness -> Python runtime denies
+        run_case(lambda s, v: s.add(z3.Not(v["is_observable"]), v["uri_ok"], v["role_ok"]), expect_admitted=False)
+        # 2. Hidden URI witness -> Python runtime denies
+        run_case(lambda s, v: s.add(v["is_observable"], z3.Not(v["uri_ok"]), v["role_ok"]), expect_admitted=False)
+        # 3. Zero-lag (ingested_at == delivered_at) witness -> Python runtime denies
+        run_case(
+            lambda s, v: s.add(
+                v["is_observable"],
+                v["uri_ok"],
+                v["role_ok"],
+                v["t_auth"] <= v["t_rec"],
+                v["t_rec"] <= v["t_pub"],
+                v["t_pub"] <= v["t_deliv"],
+                v["t_ing"] == v["t_deliv"],
+                v["t_ing"] <= v["eff_cutoff"],
+            ),
+            expect_admitted=False,
+        )
+        # 4. 59.999999s lag witness -> Python runtime denies
+        run_case(
+            lambda s, v: s.add(
+                v["is_observable"],
+                v["uri_ok"],
+                v["role_ok"],
+                v["t_auth"] <= v["t_rec"],
+                v["t_rec"] <= v["t_pub"],
+                v["t_pub"] <= v["t_deliv"],
+                v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS - 1,
+                v["t_ing"] <= v["eff_cutoff"],
+            ),
+            expect_admitted=False,
+        )
+        # 5. Exact 60s boundary (delivered_at == eff_cutoff, ingested_at == +60s) -> Python runtime denies
+        run_case(
+            lambda s, v: s.add(
+                v["is_observable"],
+                v["uri_ok"],
+                v["role_ok"],
+                v["t_auth"] <= v["t_rec"],
+                v["t_rec"] <= v["t_pub"],
+                v["t_pub"] <= v["t_deliv"],
+                v["t_deliv"] == v["eff_cutoff"],
+                v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS,
+            ),
+            expect_admitted=False,
+        )
+        # 6. Logical-clock bypass (cutoff_req > max_clock, t_ing > max_clock) -> Python runtime denies
+        run_case(
+            lambda s, v: s.add(
+                v["is_observable"],
+                v["uri_ok"],
+                v["role_ok"],
+                v["t_auth"] <= v["t_rec"],
+                v["t_rec"] <= v["t_pub"],
+                v["t_pub"] <= v["t_deliv"],
+                v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS,
+                v["cutoff_req"] > v["max_clock"],
+                v["t_ing"] > v["max_clock"],
+                v["t_ing"] <= v["cutoff_req"],
+            ),
+            expect_admitted=False,
+        )
+        # 7. Narrow artifact ACL (allowed_roles=["Auditor"], reader="Planner") -> Python runtime denies
+        run_case(
+            lambda s, v: s.add(
+                v["is_observable"],
+                v["uri_ok"],
+                z3.Not(v["role_ok"]),
+                v["t_auth"] <= v["t_rec"],
+                v["t_rec"] <= v["t_pub"],
+                v["t_pub"] <= v["t_deliv"],
+                v["t_ing"] == v["t_deliv"] + MIN_INGESTION_LAG_MICROS,
+                v["t_ing"] <= v["eff_cutoff"],
+            ),
+            expect_admitted=False,
+        )
 
 
 class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
-    """Property-based verification of Python's `admit_evidence_artifact` against formal spec."""
+    """Property-based verification of `admit_evidence_artifact` and artifact-level RBAC."""
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=250, deadline=None)
     @given(
         base_sec=st.integers(min_value=1_700_000_000, max_value=1_780_000_000),
         d_rec=st.integers(min_value=-30, max_value=120),
@@ -163,9 +318,20 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
         is_observable=st.booleans(),
         use_hidden_uri=st.booleans(),
         family=st.sampled_from(["Operational", "Planning", "Commercial/Trading", "Finance/O2C"]),
-        reader_role=st.sampled_from(["Planner", "VP Supply and Operations", "Commercial Manager", "UnknownRole"]),
+        allowed_roles=st.sampled_from(
+            [
+                ["Auditor"],
+                ["Planner", "Auditor"],
+                ["Commercial Manager", "Auditor"],
+                ["Commercial Manager", "VCO CI Manager", "Planner", "Auditor"],
+                [],
+            ]
+        ),
+        reader_role=st.sampled_from(
+            ["Planner", "Auditor", "VP Supply and Operations", "Commercial Manager", "UnknownRole"]
+        ),
     )
-    def test_hypothesis_admit_matches_formal_specification(
+    def test_hypothesis_admit_enforces_artifact_acl_family_rbac_lag_and_cutoff(
         self,
         base_sec: int,
         d_rec: int,
@@ -177,6 +343,7 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
         is_observable: bool,
         use_hidden_uri: bool,
         family: str,
+        allowed_roles: list[str],
         reader_role: str,
     ) -> None:
         t0 = datetime.fromtimestamp(base_sec, tz=timezone.utc)
@@ -204,7 +371,7 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
                 if use_hidden_uri
                 else f"{OBSERVABLE_R2_PREFIX}raw/documents/ppc018/v1.0.0/x.md"
             ),
-            "allowed_roles": ["Planner", "Commercial Manager", "Auditor"],
+            "allowed_roles": allowed_roles,
             "timestamps": {
                 "authored_at": format_utc(t_auth),
                 "recorded_at": format_utc(t_rec),
@@ -218,12 +385,32 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
         )
 
         monotonic = t_auth <= t_rec <= t_pub <= t_deliv <= t_ing
+        lag_ok = d_ing >= MIN_INGESTION_LAG_SECONDS
         pre_cutoff = max(t_auth, t_rec, t_pub, t_deliv, t_ing) <= eff_dt
+
+        # Independently compute expected RBAC: artifact-level ACL intersected with family ceiling
+        expanded_acl = set(allowed_roles)
+        if {"Commercial Manager", "VCO CI Manager"}.issubset(expanded_acl):
+            expanded_acl.add("VP Supply and Operations")
         if family in COMMERCIAL_RESTRICTED_FAMILIES:
-            role_ok = reader_role in EXECUTIVE_COMMERCIAL_ROLES
+            allowed_eff = expanded_acl & EXECUTIVE_COMMERCIAL_ROLES
         else:
-            role_ok = reader_role in {"Planner", "VP Supply and Operations", "Commercial Manager"}
-        expected = is_observable and (not use_hidden_uri) and monotonic and pre_cutoff and role_ok
+            allowed_eff = expanded_acl & {
+                "Planner",
+                "Auditor",
+                "VP Supply and Operations",
+                "Commercial Manager",
+            }
+        role_ok = reader_role in allowed_eff
+
+        expected = (
+            is_observable
+            and (not use_hidden_uri)
+            and monotonic
+            and lag_ok
+            and pre_cutoff
+            and role_ok
+        )
         self.assertEqual(admitted, expected)
 
 
@@ -253,6 +440,47 @@ class TestEvidenceWorkspaceApiIntegration(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.text)
         return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+    def test_narrow_artifact_acl_and_sub_60s_lag_rejected_fail_closed(self) -> None:
+        narrow_planning = {
+            "artifact_id": "ART-NARROW-001",
+            "artifact_family": "Planning",
+            "access_tier": "observable",
+            "r2_uri": f"{OBSERVABLE_R2_PREFIX}raw/documents/ppc018/v1.0.0/narrow.md",
+            "allowed_roles": ["Auditor"],
+            "timestamps": {
+                "authored_at": "2026-06-15T09:00:00Z",
+                "recorded_at": "2026-06-15T09:01:00Z",
+                "published_at": "2026-06-15T09:02:00Z",
+                "delivered_at": "2026-06-15T09:03:00Z",
+                "ingested_at": "2026-06-15T09:04:00Z",
+            },
+        }
+        self.assertEqual(effective_roles_for_artifact(narrow_planning), frozenset({"Auditor"}))
+        cutoff = datetime(2026, 6, 15, 10, 30, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            admit_evidence_artifact(narrow_planning, reader_role="Planner", effective_cutoff=cutoff),
+            (False, "RBAC_DENIED"),
+        )
+        self.assertEqual(
+            admit_evidence_artifact(
+                narrow_planning, reader_role="VP Supply and Operations", effective_cutoff=cutoff
+            ),
+            (False, "RBAC_DENIED"),
+        )
+        self.assertEqual(
+            admit_evidence_artifact(narrow_planning, reader_role="Auditor", effective_cutoff=cutoff),
+            (True, "ADMITTED"),
+        )
+
+        # Zero lag (ingested_at == delivered_at) and 59s lag must both fail closed
+        for bad_ing in ("2026-06-15T09:03:00Z", "2026-06-15T09:03:59Z"):
+            bad_lag = dict(narrow_planning)
+            bad_lag["timestamps"] = dict(narrow_planning["timestamps"], ingested_at=bad_ing)
+            self.assertEqual(
+                admit_evidence_artifact(bad_lag, reader_role="Auditor", effective_cutoff=cutoff),
+                (False, "INGESTION_LAG_VIOLATION"),
+            )
 
     def test_cutoff_clamping_rbac_separation_lag_exclusion_and_plotly_preview(self) -> None:
         planner_hdr = self._login("planner_1")
@@ -316,17 +544,24 @@ class TestEvidenceWorkspaceApiIntegration(unittest.TestCase):
             all(it["timestamps"]["ingested_at"] <= "2026-06-15T12:00:00Z" for it in c_body["items"])
         )
 
-        # 5. Exact 60-second ingestion-lag boundary: pick an admitted artifact and query at delivered_at
+        # 5. Exact 60-second ingestion-lag boundary: 404 at delivered_at and +59s, 200 at ingested_at (+60s)
         sample_art = p_body["items"][0]
-        deliv_ts = sample_art["timestamps"]["delivered_at"]
-        ing_ts = sample_art["timestamps"]["ingested_at"]
-        self.assertGreater(ing_ts, deliv_ts)
-        lag_prev = self.client.get(
+        deliv_dt = datetime.fromisoformat(sample_art["timestamps"]["delivered_at"].replace("Z", "+00:00"))
+        ing_dt = datetime.fromisoformat(sample_art["timestamps"]["ingested_at"].replace("Z", "+00:00"))
+        self.assertEqual(int((ing_dt - deliv_dt).total_seconds()), MIN_INGESTION_LAG_SECONDS)
+        for pre_ing_dt in (deliv_dt, deliv_dt + timedelta(seconds=59)):
+            lag_prev = self.client.get(
+                f"/api/v1/workspace/evidence/{sample_art['artifact_id']}/preview",
+                params={"cutoff_utc": format_utc(pre_ing_dt)},
+                headers=planner_hdr,
+            )
+            self.assertEqual(lag_prev.status_code, 404)
+        at_ing_prev = self.client.get(
             f"/api/v1/workspace/evidence/{sample_art['artifact_id']}/preview",
-            params={"cutoff_utc": deliv_ts},
+            params={"cutoff_utc": format_utc(ing_dt)},
             headers=planner_hdr,
         )
-        self.assertEqual(lag_prev.status_code, 404)
+        self.assertEqual(at_ing_prev.status_code, 200, at_ing_prev.text)
 
         # 6. Plotly HTML report preview returns chart_spec + zero-external-URL sandbox_html
         plotly_list = self.client.get(
@@ -352,12 +587,6 @@ class TestEvidenceWorkspaceApiIntegration(unittest.TestCase):
         self.assertNotIn("https://", prev["sandbox_html"])
 
     def test_observable_index_fixture_matches_canonical_catalog_and_fails_closed_without_tier(self) -> None:
-        import gzip
-        import json
-
-        from api.evidence_service import DEFAULT_OBSERVABLE_INDEX_PATH
-        from scripts.build_ppc018_observable_index import build_observable_catalog_index_payload
-
         self.assertTrue(DEFAULT_OBSERVABLE_INDEX_PATH.is_file())
         with gzip.open(DEFAULT_OBSERVABLE_INDEX_PATH, "rt", encoding="utf-8") as fh:
             committed = json.load(fh)

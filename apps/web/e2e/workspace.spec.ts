@@ -268,6 +268,42 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     const vpText = (await admittedCard.textContent()) ?? "";
     const vpCount = parseInt(vpText.split("/")[0].trim(), 10);
     expect(vpCount).toBeGreaterThan(plannerCount);
+
+    // Live browser-originated verification of exact 60s ingestion lag boundary and RBAC 404 denial
+    const boundaryCheck = await page.evaluate(async (pw: string) => {
+      const login = async (username: string) => {
+        const body = new URLSearchParams({ username, password: pw });
+        const r = await fetch("/api/v1/login/access-token", { method: "POST", body });
+        return (await r.json()).access_token as string;
+      };
+      const [plannerTok, vpTok] = await Promise.all([login("planner_1"), login("vp_supply_ops")]);
+      const vpList = await (
+        await fetch("/api/v1/workspace/evidence?cutoff_utc=2026-06-15T10:30:00Z", {
+          headers: { Authorization: `Bearer ${vpTok}` },
+        })
+      ).json();
+      const commItem = vpList.items.find((it: { artifact_family: string }) => it.artifact_family === "Commercial/Trading");
+      const opItem = vpList.items.find((it: { artifact_family: string }) => it.artifact_family === "Operational");
+      const plannerCommStatus = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(commItem.artifact_id)}/preview?cutoff_utc=2026-06-15T10:30:00Z`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      const lagAtDeliveredStatus = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(opItem.timestamps.delivered_at)}`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      const lagAtIngestedStatus = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(opItem.timestamps.ingested_at)}`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      return { plannerCommStatus, lagAtDeliveredStatus, lagAtIngestedStatus };
+    }, E2E_PASSWORD);
+    expect(boundaryCheck.plannerCommStatus).toBe(404);
+    expect(boundaryCheck.lagAtDeliveredStatus).toBe(404);
+    expect(boundaryCheck.lagAtIngestedStatus).toBe(200);
     expect(pageErrors).toEqual([]);
   });
 });

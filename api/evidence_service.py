@@ -15,15 +15,18 @@ Serves strictly observable artifacts from the prebuilt 384-document PPC-018 inde
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import gzip
 import html
 import json
 from pathlib import Path
 import threading
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 OBSERVABLE_R2_PREFIX = "r2://pearland-petroleum-corp/"
+MIN_INGESTION_LAG_SECONDS = 60
+MIN_INGESTION_LAG_MICROS = MIN_INGESTION_LAG_SECONDS * 1_000_000
+_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 DEFAULT_OBSERVABLE_INDEX_PATH = (
     Path(__file__).resolve().parents[1]
     / "fixtures"
@@ -91,8 +94,20 @@ def format_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def to_utc_micros(dt: datetime) -> int:
+    """Convert timezone-aware UTC datetime to exact integer microseconds since Unix epoch."""
+    delta = dt.astimezone(timezone.utc) - _UTC_EPOCH
+    return delta // timedelta(microseconds=1)
+
+
 def effective_roles_for_artifact(artifact: Mapping[str, Any]) -> frozenset[str]:
-    """Derive the authoritative server-side RBAC role set for an observable PPC-018 artifact."""
+    """Derive the authoritative server-side RBAC role set for an observable PPC-018 artifact.
+
+    Enforces artifact-level `allowed_roles` first (never replacing a narrow artifact ACL with
+    family-wide roles), maps workspace oversight aliases only when their corresponding catalog
+    roles are explicitly present in `allowed_roles`, and then intersects with the family ceiling
+    (`EXECUTIVE_COMMERCIAL_ROLES` for `Commercial/Trading` and `Finance/O2C`).
+    """
     family = str(artifact.get("artifact_family", ""))
     raw_allowed = artifact.get("allowed_roles")
     if isinstance(raw_allowed, (str, bytes, bytearray, Mapping)) or not isinstance(
@@ -102,11 +117,52 @@ def effective_roles_for_artifact(artifact: Mapping[str, Any]) -> frozenset[str]:
     base_allowed = {str(r) for r in raw_allowed if isinstance(r, str) and r}
     if not base_allowed:
         return frozenset()
+
+    expanded = set(base_allowed)
+    # Workspace oversight aliases apply ONLY when the artifact already grants the underlying
+    # commercial/operational catalog roles; narrow artifact ACLs (e.g. ["Auditor"]) stay narrow.
+    if {"Commercial Manager", "VCO CI Manager"}.issubset(base_allowed):
+        expanded.add("VP Supply and Operations")
+    if {"Shift Supervisor", "Operator"}.issubset(base_allowed):
+        expanded.add("Refinery Operations Manager")
+
     if family in COMMERCIAL_RESTRICTED_FAMILIES:
-        # Commercial/Finance records are restricted to executive, commercial, risk, and audit roles.
-        return frozenset(EXECUTIVE_COMMERCIAL_ROLES)
-    # Operational/planning/technical/decision records are visible to workspace operational + exec roles.
-    return frozenset(OPERATIONAL_WORKSPACE_ROLES)
+        return frozenset(expanded & EXECUTIVE_COMMERCIAL_ROLES)
+    return frozenset(expanded & OPERATIONAL_WORKSPACE_ROLES)
+
+
+def evaluate_admission_formula(
+    *,
+    is_observable: Any,
+    uri_ok: Any,
+    t_auth: Any,
+    t_rec: Any,
+    t_pub: Any,
+    t_deliv: Any,
+    t_ing: Any,
+    req_cutoff: Any,
+    max_clock: Any,
+    role_ok: Any,
+    and_op: Callable[..., Any],
+    min_op: Callable[[Any, Any], Any],
+    min_ingestion_lag_units: int = MIN_INGESTION_LAG_MICROS,
+) -> Any:
+    """Single canonical admission predicate executed both concretely at runtime and symbolically in Z3."""
+    eff_cutoff = min_op(req_cutoff, max_clock)
+    return and_op(
+        is_observable,
+        uri_ok,
+        t_auth <= t_rec,
+        t_rec <= t_pub,
+        t_pub <= t_deliv,
+        t_deliv + min_ingestion_lag_units <= t_ing,
+        t_auth <= eff_cutoff,
+        t_rec <= eff_cutoff,
+        t_pub <= eff_cutoff,
+        t_deliv <= eff_cutoff,
+        t_ing <= eff_cutoff,
+        role_ok,
+    )
 
 
 def resolve_effective_cutoff(
@@ -182,23 +238,48 @@ def admit_evidence_artifact(
             return False, f"INVALID_TIMESTAMP:{field}"
         parsed_ts[field] = dt
 
-    # Enforce monotonic order fail-closed and require all 5 timestamps <= effective_cutoff.
-    if not (
-        parsed_ts["authored_at"]
-        <= parsed_ts["recorded_at"]
-        <= parsed_ts["published_at"]
-        <= parsed_ts["delivered_at"]
-        <= parsed_ts["ingested_at"]
-    ):
+    # Enforce monotonic order, exact 60-second ingestion lag, and cutoff bound via shared predicate.
+    t_auth = to_utc_micros(parsed_ts["authored_at"])
+    t_rec = to_utc_micros(parsed_ts["recorded_at"])
+    t_pub = to_utc_micros(parsed_ts["published_at"])
+    t_deliv = to_utc_micros(parsed_ts["delivered_at"])
+    t_ing = to_utc_micros(parsed_ts["ingested_at"])
+    eff_micros = to_utc_micros(effective_cutoff)
+
+    if not (t_auth <= t_rec <= t_pub <= t_deliv <= t_ing):
         return False, "NON_MONOTONIC_TIMESTAMPS"
 
+    if t_ing - t_deliv < MIN_INGESTION_LAG_MICROS:
+        return False, "INGESTION_LAG_VIOLATION"
+
     for field in REQUIRED_FIVE_TIMESTAMPS:
-        if parsed_ts[field] > effective_cutoff:
+        if to_utc_micros(parsed_ts[field]) > eff_micros:
             return False, f"POST_CUTOFF:{field}"
 
     authorized_roles = effective_roles_for_artifact(artifact)
-    if reader_role not in authorized_roles:
+    role_ok = reader_role in authorized_roles
+    if not role_ok:
         return False, "RBAC_DENIED"
+
+    admitted = bool(
+        evaluate_admission_formula(
+            is_observable=True,
+            uri_ok=True,
+            t_auth=t_auth,
+            t_rec=t_rec,
+            t_pub=t_pub,
+            t_deliv=t_deliv,
+            t_ing=t_ing,
+            req_cutoff=eff_micros,
+            max_clock=eff_micros,
+            role_ok=role_ok,
+            and_op=lambda *clauses: all(clauses),
+            min_op=min,
+            min_ingestion_lag_units=MIN_INGESTION_LAG_MICROS,
+        )
+    )
+    if not admitted:
+        return False, "ADMISSION_FORMULA_DENIED"
 
     return True, "ADMITTED"
 
