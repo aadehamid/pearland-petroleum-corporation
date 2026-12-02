@@ -3,7 +3,7 @@
 
 Constructs 384 strictly per-document cutoff-scoped native document blueprints across:
 - 12 monthly Refinery A operating and CI cycles (2025-07..2026-06, split strictly into
-  pre-close plan/operating vs post-day-27 month-end realized actuals -> 288 files)
+  pre-close plan/operating days 05..24 vs following-month close realized actuals days 01..02 -> 288 files)
 - Scenario A K-201 hydrocracker derate, H2 contention, and UC-3 backcast (32 files)
 - Scenario B TK-101H LOT-44 crude quality hold and delayed LIMS restatement across 6
   strictly timestamp-isolated milestones aligned with INFO-001 §3 (20 files)
@@ -245,7 +245,7 @@ def build_corpus_catalog(snapshot: dict[str, Any]) -> dict[str, Any]:
     # =========================================================================
     # PART 1: 12 Monthly Operating & CI Cycles (2025-07 .. 2026-06) -> 288 docs
     # Strictly partitioned into PRECLOSE (days 05..24, zero realized actuals)
-    # and CLOSE (days 27..28, realized actuals & backcast available).
+    # and CLOSE (following-month days 01..02, realized actuals & backcast available).
     # =========================================================================
     for m in snapshot["months"]:
         code = m["code"]
@@ -608,8 +608,8 @@ def build_corpus_catalog(snapshot: dict[str, Any]) -> dict[str, Any]:
     # =========================================================================
     # PART 3: Scenario B Deep Cluster (TK-101H LOT-44 Hold & Restatement) -> 20 docs
     # Strictly split across 6 exact timestamp milestones matching snapshot timeline_utc:
-    # S2-M1 (08:05Z) -> S2-P1 (pub 09:20Z, deliv 09:30Z) -> S2-L1 (pub 09:40Z, deliv 09:50Z)
-    # -> S2-P2 (pub 12:50Z, deliv 13:00Z) -> S2-L2 (pub 13:10Z, deliv 13:15Z) -> AUDIT
+    # S2-M1 (08:05Z) -> S2-P1 (pub 09:20Z, deliv 09:30Z) -> S2-L1 (pub 09:45Z, deliv 09:50Z)
+    # -> S2-P2 (pub 12:30Z, deliv 13:00Z) -> S2-L2 (pub 13:10Z, deliv 13:15Z) -> AUDIT
     # =========================================================================
     for did, dtime, dtitle, owners, opts, sel in [
         ("DEC-SCNB-01", "2026-06-15T09:35:00Z", "Quarantine TK-101H LOT-44 Under Failed Assay S2-P1", ["Lab Coordinator", "Shift Supervisor"], ["Release to CDU charge", "Hold LOT-44 in TK-101H under QUALITY_HOLD"], "Hold LOT-44 in TK-101H under QUALITY_HOLD"),
