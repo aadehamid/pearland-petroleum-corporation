@@ -89,6 +89,20 @@ class TestNewcomerDeck(unittest.TestCase):
         with mock.patch.object(build_newcomer_deck, "load_verified_metrics", return_value=drifted_metrics):
             self.assertFalse(build_newcomer_deck.check_deck())
 
+        # Positive control: changing PO-04 status column to planned drops accepted count despite "accepted allocations" text
+        real_po_text = build_newcomer_deck.REVIEW_004_MD.read_text(encoding="utf-8")
+        accepted_before, total_before = build_newcomer_deck._count_po_register_statuses(real_po_text)
+        self.assertEqual((accepted_before, total_before), (20, 21))
+        mutated_lines = []
+        for line in real_po_text.splitlines():
+            if line.startswith("| `PO-04` |"):
+                parts = line.rsplit("|", 2)
+                self.assertEqual(len(parts), 3)
+                line = f"{parts[0]}| **planned** |{parts[2]}"
+            mutated_lines.append(line)
+        accepted_after, total_after = build_newcomer_deck._count_po_register_statuses("\n".join(mutated_lines))
+        self.assertEqual((accepted_after, total_after), (19, 21))
+
     def test_pptx_byte_determinism_structure_and_speaker_notes(self) -> None:
         metrics = build_newcomer_deck.load_verified_metrics()
         slides = build_newcomer_deck.build_slides(metrics)

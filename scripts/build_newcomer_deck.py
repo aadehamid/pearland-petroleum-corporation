@@ -75,6 +75,25 @@ def _load_json(rel_path: str) -> dict[str, Any]:
     return json.loads((PPC_ROOT / rel_path).read_text(encoding="utf-8"))
 
 
+def _count_po_register_statuses(po_text: str) -> tuple[int, int]:
+    """Count (accepted_count, total_count) strictly from the Evidence status column of PPC-REVIEW-004."""
+    total = 0
+    accepted = 0
+    for line in po_text.splitlines():
+        if not re.match(r"^\|\s*`PO-[0-9]+[a-z]?`\s*\|", line):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 8:
+            continue
+        total += 1
+        status_cell = cells[-1]
+        if re.match(r"^\*{0,2}accepted(?:\s+with\s+conditions)?\*{0,2}\b", status_cell, flags=re.I):
+            accepted += 1
+    if total == 0:
+        raise ValueError("No PO rows found in PPC-REVIEW-004 register")
+    return accepted, total
+
+
 def load_verified_metrics() -> dict[str, Any]:
     """Read live verified counts and digests from committed golden evidence files."""
     r6 = _load_json("fixtures/golden/r6_provisional_qualification_evidence.json")
@@ -105,9 +124,7 @@ def load_verified_metrics() -> dict[str, Any]:
     total_adapters = len(adapters)
 
     po_text = REVIEW_004_MD.read_text(encoding="utf-8")
-    po_rows = re.findall(r"^\|\s*`PO-[0-9]+[a-z]?`\s*\|.*$", po_text, flags=re.M)
-    po_register_total = len(po_rows)
-    po_accepted_total = sum(1 for row in po_rows if "accepted" in row.lower())
+    po_accepted_total, po_register_total = _count_po_register_statuses(po_text)
 
     return {
         "guide_sha12": guide_sha,
