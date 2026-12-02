@@ -23,17 +23,20 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
 from typing import Any
 
 import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from evaluations.wp7c_enterprise_apps_live_seed import (
     EVIDENCE_PATH,
     compute_evidence_digest,
     scan_for_hidden_leaks,
 )
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
 INFRA_DIR = REPO_ROOT / "infra"
 BASE_COMPOSE_PATH = INFRA_DIR / "docker-compose.yml"
 WP7C_COMPOSE_PATH = INFRA_DIR / "docker-compose.wp7c.yml"
@@ -106,7 +109,7 @@ def _extract_default_host_ports(compose_doc: dict[str, Any], source_label: str) 
     return found
 
 
-def verify_wp7c_enterprise_compose() -> dict[str, Any]:
+def verify_wp7c_enterprise_compose(*, evidence_path: Path = EVIDENCE_PATH) -> dict[str, Any]:
     """Validate ADR-0080 opt-in enterprise Compose overlay and domain alignment."""
     base_doc = yaml.safe_load(BASE_COMPOSE_PATH.read_text(encoding="utf-8"))
     wp7c_doc = yaml.safe_load(WP7C_COMPOSE_PATH.read_text(encoding="utf-8"))
@@ -191,8 +194,8 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
     recorded_live_api_seeding_verified = False
     live_connector_ingestion_verified = False
     evidence_sha256 = ""
-    if EVIDENCE_PATH.is_file():
-        ev_doc = json.loads(EVIDENCE_PATH.read_text(encoding="utf-8"))
+    if evidence_path.is_file():
+        ev_doc = json.loads(evidence_path.read_text(encoding="utf-8"))
         claimed_sha = str(ev_doc.get("evidence_sha256", ""))
         actual_sha = compute_evidence_digest(ev_doc)
         if not claimed_sha or claimed_sha != actual_sha:
@@ -220,6 +223,10 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
             recorded_live_api_seeding_verified = (
                 bool(ev_doc.get("recorded_live_api_seeding_verified")) and all_seeded
             )
+            if not recorded_local_boot_verified:
+                evidence_errors.append("incomplete recorded local boot evidence")
+            if not recorded_live_api_seeding_verified:
+                evidence_errors.append("incomplete recorded live API seeding evidence")
     else:
         evidence_errors.append("missing wp7c_enterprise_apps_evidence.json")
 
@@ -238,6 +245,8 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         and not port_collisions
         and not forbidden_hits
         and not evidence_errors
+        and recorded_local_boot_verified
+        and recorded_live_api_seeding_verified
         and expected_ok
         and len(ot_tags.get("tags", [])) == 22
         and len(customers) == 12

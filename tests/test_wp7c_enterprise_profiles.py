@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
 import yaml
@@ -229,11 +231,35 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
             scan_for_hidden_leaks({"hidden_truth_key": "ok"}), []
         )
 
-        # Evidence JSON SHA-256 tamper detection
+        # Evidence JSON SHA-256 tamper detection and incomplete-evidence fail-closed rejection
         ev = json.loads(EVIDENCE_PATH.read_text(encoding="utf-8"))
         self.assertEqual(ev["evidence_sha256"], compute_evidence_digest(ev))
         tampered = dict(ev, hidden_bucket_leaks=1)
         self.assertNotEqual(tampered["evidence_sha256"], compute_evidence_digest(tampered))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_ev = json.loads(json.dumps(ev))
+            bad_ev["profiles"]["crm"]["read_back_sample_ids"] = []
+            bad_ev["evidence_sha256"] = compute_evidence_digest(bad_ev)
+            bad_path = Path(tmpdir) / "bad_evidence.json"
+            bad_path.write_text(json.dumps(bad_ev), encoding="utf-8")
+            bad_summary = verify_wp7c_enterprise_compose(evidence_path=bad_path)
+            self.assertFalse(bad_summary["passed"])
+            self.assertFalse(bad_summary["recorded_live_api_seeding_verified"])
+            self.assertIn("incomplete recorded live API seeding evidence", bad_summary["evidence_errors"])
+
+        # Direct script invocation (`python3 -B evaluations/wp7c_enterprise_apps_verify.py --json`)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(REPO_ROOT / "evaluations" / "wp7c_enterprise_apps_verify.py"), "--json"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        cli_summary = json.loads(proc.stdout)
+        self.assertTrue(cli_summary["passed"])
+        self.assertFalse(cli_summary["runtime_container_boot_verified"])
+        self.assertFalse(cli_summary["live_connector_ingestion_verified"])
 
 
 if __name__ == "__main__":
