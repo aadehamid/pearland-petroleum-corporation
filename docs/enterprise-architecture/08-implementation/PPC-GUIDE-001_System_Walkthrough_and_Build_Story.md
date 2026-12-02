@@ -317,7 +317,7 @@ Today, PPC passes every local and CI verification gate across `UC-1` through `UC
 
 One external milestone remains before PPC lifts from `QUALIFIED_PROVISIONAL` to full `QUALIFIED`. That milestone is completing and publishing the owner-built generalized downstream business-process ontology (`ds-business-process/1.0`) in `enterprise-performance-model` (`EPM`). Once `EPM` releases that ontology, `WP-7A` will adopt it in `semantic/adapters/epm.adapter.json`, run full `PPC-017` process-conformance checks, and execute `WP-7D` (`PR-7.7`) to produce the final `R6` qualification report (`PPC-REVIEW-009`).
 
-Several independent tracks can proceed either before or after `R6`. Near-term work includes having `ECE` ingest, parse, index, and retrieve over the published 384-document `PPC-018` native R2 corpus, turning this guide into a full newcomer slide deck, and running a multi-reviewer human `E7` blind panel over a private historian archive when available. Longer-term work includes enabling optional `WP-7C` staged enterprise apps (`OpenMetadata`, `Twenty CRM`, `ERPNext`) and starting post-`R6` higher-fidelity physics or `Refinery B` multi-refinery expansion.
+Several independent tracks can proceed either before or after `R6`. Near-term work includes having `ECE` ingest, parse, index, and retrieve over the published 384-document `PPC-018` native R2 corpus and running a multi-reviewer human `E7` blind panel over a private historian archive when available. Longer-term work includes enabling optional `WP-7C` staged enterprise apps (`OpenMetadata`, `Twenty CRM`, `ERPNext`) and starting post-`R6` higher-fidelity physics or `Refinery B` multi-refinery expansion.
 
 ## 8. Deck outline and standing update rule
 

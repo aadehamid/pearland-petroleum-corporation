@@ -1,5 +1,6 @@
 # Repository checks run via scripts/check.sh (shared with the local pre-push hook);
-# the parallel quint job runs Apalache bounded model checking via scripts/check_quint.sh (ADR-0064).
+# the parallel quint job runs Apalache bounded model checking via scripts/check_quint.sh (ADR-0064);
+# the parallel web-e2e job runs real headless Chromium Playwright tests via scripts/check_web_e2e.sh.
 name: ci
 
 on:

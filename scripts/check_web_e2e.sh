@@ -25,6 +25,10 @@ SERVER_PID=""
 
 cleanup() {
   local rc=$?
+  if [ "$rc" -ne 0 ] && [ -f "$SERVER_LOG" ]; then
+    echo "--- FastAPI backend log (exit $rc) ---" >&2
+    cat "$SERVER_LOG" >&2
+  fi
   if [ -n "$SERVER_PID" ]; then
     pkill -TERM -P "$SERVER_PID" 2>/dev/null || true
     kill -TERM "$SERVER_PID" 2>/dev/null || true
@@ -52,6 +56,8 @@ PPC_WORKSPACE_STATE_DIR="$TMP_STATE/state" \
 PPC_SIGNING_SECRET="$SIGNING_SECRET" \
 PPC_FIXTURE_PASSWORD="$FIXTURE_PASSWORD" \
 PPC_EXPOSE_FIXTURE_ROSTER="0" \
+PPC_POSTGRES_DSN="" \
+PPC_ENABLE_LIVE_LLM="0" \
 uv run --no-project \
   --with fastapi \
   --with uvicorn \
@@ -70,7 +76,6 @@ READY=0
 for _ in $(seq 1 90); do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
     echo "FAIL: FastAPI server exited prematurely:" >&2
-    cat "$SERVER_LOG" >&2
     exit 1
   fi
   if python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT}/api/v1/utils/health-check', timeout=2).read()" >/dev/null 2>&1; then
@@ -82,11 +87,11 @@ done
 
 if [ "$READY" -ne 1 ]; then
   echo "FAIL: FastAPI server did not become healthy within 45s:" >&2
-  cat "$SERVER_LOG" >&2
   exit 1
 fi
 
 echo "== Running Playwright headless Chromium E2E tests =="
 PPC_E2E_BASE_URL="http://127.0.0.1:${PORT}" \
 PPC_E2E_PASSWORD="$FIXTURE_PASSWORD" \
+PPC_E2E_OUTPUT_DIR="$TMP_STATE/pw-out" \
 npm --prefix apps/web run test:e2e

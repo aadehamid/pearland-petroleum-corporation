@@ -50,10 +50,13 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     await signIn(page, "planner_1");
 
+    const readerCard = page.locator(".metric-card", { hasText: "Reader-as-of (INFO-001)" });
+    const probeCard = page.locator(".metric-card", { hasText: "30,001 bbl/day Probe" });
+
     // Default 10:30:00Z Scenario A decision cutoff
-    await expect(page.locator(".kpi-strip")).toContainText("RESOLVED");
-    await expect(page.locator(".kpi-strip")).toContainText("INFEASIBLE");
-    await expect(page.locator(".kpi-strip")).toContainText("30,000");
+    await expect(readerCard.locator(".badge")).toHaveText("RESOLVED");
+    await expect(probeCard.locator(".badge")).toHaveText("INFEASIBLE");
+    await expect(probeCard).toContainText("30,000");
 
     // Plotly renders real SVG charts on the overview tab
     await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
@@ -69,16 +72,31 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-ok")).toContainText("FEASIBLE");
     await expect(page.locator(".panel .alert-ok")).toContainText("28,500");
 
-    // Pre-publication 08:15:00Z cutoff enforces nondisclosing UNRESOLVED across overview and LP probe
+    // Pre-publication 08:15:00Z cutoff enforces exact nondisclosing UNRESOLVED across overview and LP probe
     const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
     await cutoffSelect.selectOption("2026-06-15T08:15:00Z");
-    await expect(page.locator(".kpi-strip")).toContainText("UNRESOLVED");
+    await expect(readerCard.locator(".badge")).toHaveText("UNRESOLVED");
     await page.getByRole("button", { name: "Run LP Feasibility Probe" }).click();
     await expect(page.locator(".panel .alert-error")).toContainText("UNRESOLVED");
 
-    // Post S2-P2 13:15:00Z Scenario B restatement cutoff resolves cleanly
+    // Server logical-clock ceiling (12:00:00Z) clamps future 13:15:00Z requests and excludes ASSAY-S2-P2
+    await cutoffSelect.selectOption("2026-06-15T10:30:00Z");
+    await expect(readerCard.locator(".badge")).toHaveText("RESOLVED");
+    await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
+    await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T10:30:00Z");
+    const allEntitiesBtn = page.getByRole("button", { name: "All authorized entities" });
+    await expect(allEntitiesBtn).toBeEnabled();
+    await allEntitiesBtn.click();
+    await expect(page.locator(".cypher-box table.data-table tbody")).toContainText("CONTRACT-K");
+    await expect(page.locator(".cypher-box table.data-table tbody")).not.toContainText("ASSAY-S2-P2");
+
     await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
-    await expect(page.locator(".kpi-strip")).toContainText("RESOLVED");
+    await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T12:00:00Z");
+    await expect(allEntitiesBtn).toBeEnabled();
+    await allEntitiesBtn.click();
+    await expect(page.locator(".cypher-box table.data-table tbody")).toContainText("CONTRACT-K");
+    await expect(page.locator(".cypher-box table.data-table tbody")).not.toContainText("ASSAY-S2-P2");
+    await expect(page.locator(".cypher-box table.data-table tbody")).not.toContainText("FUTURE_LAB_CORRECTION_1300Z");
     expect(pageErrors).toEqual([]);
   });
 
@@ -98,51 +116,61 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     // Pre-advisory 2017-08-24 cutoff shows PRE-ADVISORY / Nominal Ops
     const harveyCutoff = page.locator("label.control-group", { hasText: "Harvey Cutoff (UTC)" }).locator("select");
     await harveyCutoff.selectOption("2017-08-24T12:00:00Z");
-    await expect(page.locator(".kpi-strip")).toContainText("PRE-ADVISORY");
-    await expect(page.locator(".kpi-strip")).toContainText("Nominal Ops");
+    const policyTierCard = page.locator(".metric-card", { hasText: "Policy Gate Tier" });
+    await expect(policyTierCard.locator(".badge")).toHaveText("PRE-ADVISORY");
+    await expect(policyTierCard.locator(".metric-value")).toHaveText("Nominal Ops");
 
     // Post-trough 2017-09-15 cutoff reveals PyMC attribution and EIA PADD 3 60.7% trough
     await harveyCutoff.selectOption("2017-09-15T12:00:00Z");
     await expect(page.getByRole("heading", { name: /Retrospective Post-Trough PyMC/ })).toBeVisible();
     await expect(page.locator("main")).toContainText("60.7%");
 
-    // OT Telemetry, Alarms & SIS tab renders SDT chart, C4 PASS, ISA-18.2 alarms, SIS 2oo3, and WM-1/WM-2 summary
+    // OT Telemetry, Alarms & SIS tab renders live SDT chart, C4 PASS, alarm rows, SIS 2oo3 rows, and WM-1 PASSED
     await page.getByRole("tab", { name: "OT Telemetry, Alarms & SIS" }).click();
     await expect(page.getByRole("heading", { name: /Swinging Door Historian Trend/ })).toBeVisible();
-    await expect(page.locator(".kpi-strip").first()).toContainText("PASS");
+    const c4Card = page.locator(".metric-card", { hasText: "C4 Bound Check" });
+    await expect(c4Card.locator(".metric-value")).toHaveText("PASS");
     await expect(page.locator("svg.main-svg").first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: /ISA-18\.2 Alarm Console/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Isolated IEC 61511 SIS 2oo3 Status/ })).toBeVisible();
-    await expect(page.locator(".kpi-strip").nth(1)).toContainText("PASSED");
+
+    const alarmSection = page.locator("section.panel", { hasText: "ISA-18.2 Alarm Console" });
+    await expect(alarmSection.locator("tbody tr").first()).toContainText(/REFA\./);
+
+    const sisSection = page.locator("section.panel", { hasText: "Isolated IEC 61511 SIS 2oo3 Status" });
+    await expect(sisSection.locator("tbody tr").first()).toContainText("2oo3");
+
+    const wm1Card = page.locator(".metric-card", { hasText: "WM-1 Level E" });
+    await expect(wm1Card.locator(".metric-value")).toHaveText("PASSED");
     expect(pageErrors).toEqual([]);
   });
 
-  test("Relate WASM browser Web Worker hydrates server-filtered graph, enforces RBAC, and blocks writes", async ({ page }) => {
+  test("Relate WASM browser Web Worker hydrates server-filtered graph, enforces RBAC in WASM, and blocks writes", async ({ page }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    // Planner sees authorized topology (4B, TK-301, CONTRACT-K) and NEVER sees CONTRACT-EXEC-CONFIDENTIAL
+    // Planner sees authorized entities inside live WASM query results and NEVER sees executive confidential records
     await signIn(page, "planner_1");
     await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
     await expect(page.locator(".status-inline")).toContainText(/Hydrated \d+ nodes and \d+ edges in browser WASM/);
-    await expect(page.locator("svg.topology-svg")).toContainText("4B");
-    await expect(page.locator("svg.topology-svg")).toContainText("CONTRACT-K");
-    await expect(page.locator("svg.topology-svg")).not.toContainText("CONTRACT-EXEC-CONFIDENTIAL");
+    await page.getByRole("button", { name: "All authorized entities" }).click();
 
-    // Initial openCypher query populates result rows from browser WASM worker
-    await expect(page.locator(".cypher-box table.data-table tbody tr").first()).toBeVisible();
+    const wasmTable = page.locator(".cypher-box table.data-table tbody");
+    await expect(wasmTable).toContainText("4B");
+    await expect(wasmTable).toContainText("CONTRACT-K");
+    await expect(wasmTable).not.toContainText("CONTRACT-EXEC-CONFIDENTIAL");
+    await expect(wasmTable).not.toContainText("SECRET_VP_COUNTERPARTY_DELTA_999");
 
-    // Write Cypher query fails closed in the browser worker
+    // Write Cypher query fails closed with exact read-only guard message in the browser worker
     await page.locator("#cypher-input").fill("CREATE (x:Rogue {id: 'ROGUE'}) RETURN x");
     await page.getByRole("button", { name: "Run Cypher in Relate WASM" }).click();
-    await expect(page.locator(".cypher-box .alert-error")).toBeVisible();
+    await expect(page.locator(".cypher-box .alert-error")).toContainText("read-only openCypher queries only");
 
-    // VP Supply and Operations receives server-authorized executive contract node
+    // VP Supply and Operations receives server-authorized executive contract inside the live WASM store
     await signOut(page);
     await signIn(page, "vp_supply_ops");
     await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
     await expect(page.locator(".status-inline")).toContainText(/Hydrated \d+ nodes and \d+ edges in browser WASM/);
-    await expect(page.locator("svg.topology-svg")).toContainText("CONTRACT-EXEC-CONFIDENTIAL");
+    await page.getByRole("button", { name: "All authorized entities" }).click();
+    await expect(page.locator(".cypher-box table.data-table tbody")).toContainText("CONTRACT-EXEC-CONFIDENTIAL");
     expect(pageErrors).toEqual([]);
   });
 
@@ -159,7 +187,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-ok")).toContainText("PROHIBITED");
     await expect(page.locator(".panel .alert-ok")).toContainText("DENIED");
 
-    // Submit Tier 1 HCU setpoint as planner_1 and verify self-approval is denied
+    // Submit Tier 1 HCU setpoint as planner_1 and verify exact PROPOSER_CANNOT_APPROVE denial
     await page.getByRole("button", { name: "Submit Tier 1 HCU Setpoint" }).click();
     const submitBanner = page.locator(".panel .alert-ok");
     await expect(submitBanner).toContainText(/Submitted PROP-UI-[A-Z0-9]+/);
@@ -170,7 +198,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     const plannerRow = page.locator("tbody tr", { hasText: proposalId });
     await plannerRow.getByRole("button", { name: "Authorize" }).click();
-    await expect(page.locator(".panel .alert-error")).toContainText("Denied:");
+    await expect(page.locator(".panel .alert-error")).toContainText("Denied: PROPOSER_CANNOT_APPROVE");
 
     // Switch to Shift Supervisor to authorize and execute under dual control
     await signOut(page);
@@ -187,7 +215,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-ok")).toContainText(`Execution result for ${proposalId}: EXECUTED`);
     await expect(supRow).toContainText("EXECUTED");
 
-    // Saved As-Of Investigations: pin current view and transition OPEN -> SAVED
+    // Saved As-Of Investigations: pin current view and verify badge transitions OPEN -> SAVED
     await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
     await page.getByRole("button", { name: "Pin Current View as Investigation" }).click();
     const pinBanner = page.locator(".panel .alert-ok");
@@ -197,10 +225,10 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     const invId = invMatch![0];
 
     const invRow = page.locator("tbody tr", { hasText: invId });
-    await expect(invRow).toContainText("OPEN");
+    await expect(invRow.locator(".badge")).toHaveText("OPEN");
     await invRow.getByRole("button", { name: "SAVED" }).click();
     await expect(page.locator(".panel .alert-ok")).toContainText(`Transitioned ${invId} to SAVED`);
-    await expect(invRow).toContainText("SAVED");
+    await expect(invRow.locator(".badge")).toHaveText("SAVED");
     expect(pageErrors).toEqual([]);
   });
 });
