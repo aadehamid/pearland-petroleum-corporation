@@ -32,10 +32,12 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
         self.assertEqual(summary["unpinned_images"], [])
         self.assertEqual(summary["port_collisions"], {})
         self.assertEqual(summary["forbidden_hidden_hits"], [])
-        self.assertEqual(summary["profile_mem_steady_mb"], {"catalog": 3584, "crm": 1792, "erp": 2304})
-        self.assertEqual(summary["profile_mem_peak_mb"], {"catalog": 4352, "crm": 1792, "erp": 2560})
+        self.assertEqual(summary["profile_mem_steady_mb"], {"catalog": 3584, "crm": 1792, "erp": 3328})
+        self.assertEqual(summary["profile_mem_peak_mb"], {"catalog": 4352, "crm": 1792, "erp": 4096})
+        self.assertFalse(summary["runtime_container_boot_verified"])
+        self.assertFalse(summary["live_connector_ingestion_verified"])
         self.assertEqual(
-            summary["observable_domain_alignment"],
+            summary["canonical_observable_source_counts"],
             {
                 "catalog_frozen_ot_tags": 22,
                 "crm_wholesale_customers": 12,
@@ -68,18 +70,39 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
         self.assertEqual(tw_srv["environment"]["REDIS_URL"], "redis://twenty-redis:6379")
         self.assertEqual(tw_wrk["depends_on"]["twenty-server"]["condition"], "service_healthy")
 
-        # ERPNext profile gates backend + websocket behind one-shot configurator and wires nginx frontend
+        # ERPNext profile gates app processes behind configurator -> create-site and includes queue workers + scheduler
         erp_cfg = services["erpnext-configurator"]
+        erp_site = services["erpnext-create-site"]
         erp_fe = services["erpnext-frontend"]
         self.assertEqual(erp_cfg["restart"], "no")
-        for svc_name in ("erpnext-backend", "erpnext-websocket"):
+        self.assertEqual(erp_site["restart"], "no")
+        self.assertEqual(
+            erp_site["depends_on"]["erpnext-configurator"]["condition"],
+            "service_completed_successfully",
+        )
+        for svc_name in (
+            "erpnext-backend",
+            "erpnext-websocket",
+            "erpnext-queue-short",
+            "erpnext-queue-long",
+            "erpnext-scheduler",
+            "erpnext-frontend",
+        ):
             self.assertEqual(
-                services[svc_name]["depends_on"]["erpnext-configurator"]["condition"],
+                services[svc_name]["depends_on"]["erpnext-create-site"]["condition"],
                 "service_completed_successfully",
+                f"{svc_name} must wait for erpnext-create-site",
             )
+        self.assertEqual(services["erpnext-queue-short"]["command"], ["bench", "worker", "--queue", "short,default"])
+        self.assertEqual(services["erpnext-queue-long"]["command"], ["bench", "worker", "--queue", "long,default,short"])
+        self.assertEqual(services["erpnext-scheduler"]["command"], ["bench", "schedule"])
         self.assertEqual(erp_fe["command"], ["nginx-entrypoint.sh"])
         self.assertEqual(erp_fe["environment"]["BACKEND"], "erpnext-backend:8000")
         self.assertEqual(erp_fe["environment"]["SOCKETIO"], "erpnext-websocket:9000")
+        hc_cmd = " ".join(erp_fe["healthcheck"]["test"])
+        self.assertIn("/api/method/ping", hc_cmd)
+        self.assertIn("grep -q pong", hc_cmd)
+        self.assertNotIn("404", hc_cmd)
 
     def test_docker_compose_renders_all_three_files_without_cross_profile_leakage(self) -> None:
         if not shutil.which("docker"):
@@ -139,6 +162,11 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
                 self.assertIn("$DB_PORT", cmd_text)
                 self.assertRegex(cmd_text, r"redis://\${1,2}REDIS_CACHE")
                 self.assertRegex(cmd_text, r"redis://\${1,2}REDIS_QUEUE")
+                site_cmd = "\n".join(cfg["services"]["erpnext-create-site"]["command"])
+                self.assertIn("$FRAPPE_SITE_NAME", site_cmd)
+                self.assertIn("$DB_ROOT_PASSWORD", site_cmd)
+                self.assertIn("$ADMIN_PASSWORD", site_cmd)
+                self.assertIn("--install-app=erpnext", site_cmd)
 
         # Existing WP-7C observability and bi profiles remain untouched across all three compose files
         bi_cfg = render_profile("bi")

@@ -211,8 +211,8 @@ services:
     mem_limit: 512m
 
   # ---------------------------------------------------------------------------
-  # Profile: erp (ERPNext v15.48.2 + MariaDB 10.6 + Redis cache/queue)
-  # Steady-state memory cap: 2,304 MiB (2,560 MiB peak during configurator)
+  # Profile: erp (ERPNext v15.48.2 + MariaDB 10.6 + Redis cache/queue + workers/scheduler)
+  # Steady-state memory cap: 3,328 MiB (4,096 MiB peak during one-shot configurator/create-site)
   # ---------------------------------------------------------------------------
   erpnext-db:
     image: mariadb:10.6
@@ -292,6 +292,40 @@ services:
       - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
     mem_limit: 256m
 
+  erpnext-create-site:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: "no"
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-configurator:
+        condition: service_completed_successfully
+    environment:
+      FRAPPE_SITE_NAME: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}
+      DB_ROOT_PASSWORD: ${PPC_ERPNEXT_DB_ROOT_PASSWORD:-ppc_erp_root_change_me}
+      ADMIN_PASSWORD: ${PPC_ERPNEXT_ADMIN_PASSWORD:-ppc_erp_admin_change_me}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        if [ ! -f "sites/$$FRAPPE_SITE_NAME/site_config.json" ]; then
+          bench new-site "$$FRAPPE_SITE_NAME" \
+            --mariadb-user-host-login-scope="%" \
+            --db-root-password="$$DB_ROOT_PASSWORD" \
+            --admin-password="$$ADMIN_PASSWORD" \
+            --install-app=erpnext \
+            --set-default
+        fi
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 512m
+
   erpnext-backend:
     image: frappe/erpnext:v15.48.2
     profiles: ["erp"]
@@ -303,7 +337,7 @@ services:
         condition: service_healthy
       erpnext-redis-queue:
         condition: service_healthy
-      erpnext-configurator:
+      erpnext-create-site:
         condition: service_completed_successfully
     environment:
       DB_TYPE: mariadb
@@ -321,23 +355,78 @@ services:
     depends_on:
       erpnext-redis-queue:
         condition: service_healthy
-      erpnext-configurator:
+      erpnext-create-site:
         condition: service_completed_successfully
     volumes:
       - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
       - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
     mem_limit: 256m
 
-  # First-time local site creation after `up -d`:
-  #   docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile erp \
-  #     exec erpnext-backend bench new-site ppc.localhost --mariadb-user-host-login-scope="%" \
-  #     --db-root-password=ppc_erp_root_change_me --admin-password=ppc_erp_admin_change_me --install-app=erpnext
+  erpnext-queue-short:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["bench", "worker", "--queue", "short,default"]
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 384m
+
+  erpnext-queue-long:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["bench", "worker", "--queue", "long,default,short"]
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 384m
+
+  erpnext-scheduler:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["bench", "schedule"]
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 256m
+
   erpnext-frontend:
     image: frappe/erpnext:v15.48.2
     profiles: ["erp"]
     restart: unless-stopped
     command: ["nginx-entrypoint.sh"]
     depends_on:
+      erpnext-create-site:
+        condition: service_completed_successfully
       erpnext-backend:
         condition: service_started
       erpnext-websocket:
@@ -358,7 +447,7 @@ services:
       - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
     mem_limit: 256m
     healthcheck:
-      test: ["CMD-SHELL", "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/method/ping | grep -qE '^(200|404)$$'"]
+      test: ["CMD-SHELL", "curl -fsS -H \"Host: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}\" http://127.0.0.1:8080/api/method/ping | grep -q pong"]
       interval: 20s
       timeout: 10s
       retries: 12

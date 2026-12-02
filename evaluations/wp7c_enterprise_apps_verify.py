@@ -38,7 +38,7 @@ OT_TAGS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_ot_tags.yaml"
 SLICE1_MEMORY_BUDGET_MB = 8192
 PROTECTED_PROFILES = {"all", "stores", "apps", "observability", "bi"}
 ENTERPRISE_PROFILES = ("catalog", "crm", "erp")
-ONE_SHOT_SERVICES = {"openmetadata-migrate", "erpnext-configurator"}
+ONE_SHOT_SERVICES = {"openmetadata-migrate", "erpnext-configurator", "erpnext-create-site"}
 
 EXPECTED_PROFILE_SERVICES: dict[str, set[str]] = {
     "catalog": {
@@ -58,8 +58,12 @@ EXPECTED_PROFILE_SERVICES: dict[str, set[str]] = {
         "erpnext-redis-cache",
         "erpnext-redis-queue",
         "erpnext-configurator",
+        "erpnext-create-site",
         "erpnext-backend",
         "erpnext-websocket",
+        "erpnext-queue-short",
+        "erpnext-queue-long",
+        "erpnext-scheduler",
         "erpnext-frontend",
     },
 }
@@ -205,7 +209,9 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         "profile_services": profile_services,
         "profile_mem_steady_mb": profile_mem_steady_mb,
         "profile_mem_peak_mb": profile_mem_peak_mb,
-        "observable_domain_alignment": {
+        "runtime_container_boot_verified": False,
+        "live_connector_ingestion_verified": False,
+        "canonical_observable_source_counts": {
             "catalog_frozen_ot_tags": len(ot_tags.get("tags", [])),
             "crm_wholesale_customers": len(customers),
             "erp_unit_5a_present": unit_5a_present,

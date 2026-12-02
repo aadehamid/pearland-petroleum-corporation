@@ -25,17 +25,16 @@ On `2026-12-01`/`2026-12-02`, owner Hamid Adesokan authorized systematically imp
    - Add three mutually independent opt-in Compose profiles in `infra/docker-compose.wp7c-enterprise.yml` at `$0` extra cloud spend:
      - `catalog`: OpenMetadata `1.6.0` (`openmetadata-server`, `openmetadata-migrate`), OpenSearch `2.17.1` (`openmetadata-opensearch`), and dedicated MySQL `8.4` (`openmetadata-mysql`) for observable metadata catalog and lineage (`3,584 MiB` steady-state, `4,352 MiB` peak during migration).
      - `crm`: Twenty CRM `v1.0` (`twenty-server`, `twenty-worker`), dedicated PostgreSQL `16-alpine` (`twenty-db`), and dedicated Redis `7-alpine` (`twenty-redis`) for Refinery A commercial account and customer relationship workflows (`1,792 MiB` steady-state).
-     - `erp`: ERPNext `v15.48.2` (`erpnext-configurator`, `erpnext-backend`, `erpnext-websocket`, `erpnext-frontend`), dedicated MariaDB `10.6` (`erpnext-db`), and dedicated Redis cache/queue (`erpnext-redis-cache`, `erpnext-redis-queue`) for order-to-cash, procurement, and maintenance work-order workflows (`2,304 MiB` steady-state, `2,560 MiB` peak during configuration).
+     - `erp`: ERPNext `v15.48.2` (`erpnext-configurator`, `erpnext-create-site`, `erpnext-backend`, `erpnext-websocket`, `erpnext-queue-short`, `erpnext-queue-long`, `erpnext-scheduler`, `erpnext-frontend`), dedicated MariaDB `10.6` (`erpnext-db`), and dedicated Redis cache/queue (`erpnext-redis-cache`, `erpnext-redis-queue`) for order-to-cash, procurement, and maintenance work-order workflows (`3,328 MiB` steady-state, `4,096 MiB` peak during one-shot configuration and site bootstrap).
 
 2. **Portability, loopback isolation, and zero hidden-truth leakage (`ADR-0067`):**
    - Every published host port binds to `127.0.0.1` with an overrideable `PPC_*_PORT` variable and collides with zero host ports across `docker-compose.yml` and `docker-compose.wp7c.yml`: OpenMetadata UI `8585` / admin `8586` / OpenSearch `9200`, Twenty CRM `3002`, and ERPNext frontend `8080`.
    - Zero services appear in `all`, `stores`, `apps`, `observability`, or `bi`.
    - Zero hardcoded `platform:` locks, zero absolute host bind paths, explicit `mem_limit` caps on every service, and non-secret `*_change_me` local-only defaults with zero hidden-bucket (`pearland-petroleum-hidden`) credentials or references.
 
-3. **Observable domain scope only:**
-   - OpenMetadata (`catalog`) indexes only observable Refinery A data products and frozen OT tags (`fixtures/golden/refinery_a_ot_tags.yaml`), never `pearland-petroleum-hidden`.
-   - Twenty CRM (`crm`) models only the `12` fictional Refinery A wholesale customers in `fixtures/golden/refinery_a_design_basis.yaml` (`SYNTHETIC`).
-   - ERPNext (`erp`) models only observable Refinery A commercial and maintenance entities (`SITE-REF-A`, `ADR-0079` Unit `5A` `REFA-U5A-*`, `SYNTHETIC`).
+3. **Observable domain boundary and verification scope:**
+   - When an operator boots a profile locally, OpenMetadata (`catalog`) is restricted to observable Refinery A data products and frozen OT tags (`fixtures/golden/refinery_a_ot_tags.yaml`), Twenty CRM (`crm`) to the `12` fictional Refinery A wholesale customers (`fixtures/golden/refinery_a_design_basis.yaml`, `SYNTHETIC`), and ERPNext (`erp`) to observable Refinery A commercial and maintenance entities (`SITE-REF-A`, `ADR-0079` Unit `5A` `REFA-U5A-*`, `SYNTHETIC`), never `pearland-petroleum-hidden`.
+   - Automated CI verification (`evaluations/wp7c_enterprise_apps_verify.py` and `tests/test_wp7c_enterprise_profiles.py`) checks Compose YAML invariants, `docker compose config` rendering across all six profiles, and canonical PPC observable source counts; live container boot and live connector ingestion (`runtime_container_boot_verified: false`, `live_connector_ingestion_verified: false`) remain opt-in local operations rather than CI gates.
 
 ## Considered options
 

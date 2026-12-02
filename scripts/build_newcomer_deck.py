@@ -493,7 +493,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with {m['po_accepted_total']} of {m['po_register_total']} proof obligations accepted (including {m['po_owner_approved']}/{m['po_owner_approved']} audited PO-01 to PO-12b in {m['po_owner_adr']}).",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
-                f"All six staged WP-7C apps now have opt-in local Compose profiles (ADR-0077, ADR-0080). Remaining ontology-free work covers live ECE replay over the {m['corpus_docs']}-document R2 corpus and a future multi-reviewer E7 panel.",
+                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077 live-verified obs/BI; ADR-0080 config-verified catalog/CRM/ERP). Next ontology-free work covers live ECE replay over the {m['corpus_docs']}-document R2 corpus and a multi-reviewer E7 panel.",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families passing today"),
@@ -510,7 +510,8 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "releases are approved and verified at runtime. One external milestone remains to "
                 f"lift PPC from {m['r6_verdict']} to full QUALIFIED: completing and publishing the "
                 "generalized downstream business-process ontology in EPM. Opt-in WP-7C local "
-                "Compose profiles now cover all six staged apps, leaving live ECE replay over the "
+                "Compose overlays cover all six staged apps (live-verified obs/BI plus config-verified "
+                "OpenMetadata, Twenty CRM, and ERPNext profiles), leaving live ECE replay over the "
                 f"{m['corpus_docs']}-document corpus and a future multi-reviewer E7 panel."
             ),
         ),
