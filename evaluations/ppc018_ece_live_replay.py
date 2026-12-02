@@ -119,6 +119,14 @@ EXPECTED_NEGATIVE_CONTROLS: frozenset[str] = frozenset(
     }
 )
 
+EXPECTED_CUTOFF_DECISION_IDS: frozenset[str] = frozenset(
+    {*(f"DEC-PPC-M{i:02d}" for i in range(1, 13))}
+    | {*(f"DEC-SCNA-{i:02d}" for i in range(1, 6))}
+    | {*(f"DEC-SCNB-{i:02d}" for i in range(1, 5))}
+    | {*(f"DEC-SCNC-{i:02d}" for i in range(1, 6))}
+    | {"DEC-PPC018-FULL-CLOSE"}
+)
+
 MEDIA_TYPE_TO_FORMAT: dict[str, str] = {
     "application/pdf": "pdf",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
@@ -983,7 +991,9 @@ def verify_committed_replay_evidence(
         and r2_ver.get("documents_parsed_with_exact_locator_and_excerpt_sha256") == 384
         and r2_ver.get("total_r2_bytes_verified") == ppc018_ev["corpus_summary"]["total_rendered_bytes"]
         and set((r2_ver.get("by_format") or {}).keys()) == EXPECTED_NATIVE_FORMATS
+        and r2_ver.get("by_format") == ppc018_ev["corpus_summary"]["by_format"]
         and set((r2_ver.get("by_locator_kind") or {}).keys()) == EXPECTED_LOCATOR_KINDS
+        and r2_ver.get("by_locator_kind") == ppc018_ev["corpus_summary"]["by_locator_kind"]
         and sum((r2_ver.get("by_format") or {}).values()) == 384
         and sum((r2_ver.get("by_locator_kind") or {}).values()) == 384
         and int(r2_ver.get("xlsx_variance_formula_count") or 0) >= 480
@@ -995,20 +1005,31 @@ def verify_committed_replay_evidence(
     cutoff_ids = {str(c.get("decision_id") or "") for c in cutoffs if isinstance(c, dict)}
     cutoff_formats = set().union(*(set(c.get("formats_in_bundle") or []) for c in cutoffs if isinstance(c, dict)))
     cutoff_locators = set().union(*(set(c.get("locators_in_bundle") or []) for c in cutoffs if isinstance(c, dict)))
+    cutoff_report_hashes = {str(c.get("ece_report_sha256") or "") for c in cutoffs if isinstance(c, dict)}
+    sum_lag_excluded = sum(
+        int(c.get("ingestion_lag_60s_excluded_count") or 0) for c in cutoffs if isinstance(c, dict)
+    )
+    sum_temporal_leaks = sum(int(c.get("temporal_leak_count") or 0) for c in cutoffs if isinstance(c, dict))
+    sum_hidden_leaks = sum(int(c.get("hidden_truth_leak_count") or 0) for c in cutoffs if isinstance(c, dict))
     cutoffs_ok = (
         replay.get("total_cutoffs_evaluated") == 27
         and len(cutoffs) == 27
-        and len(cutoff_ids) == 27
+        and cutoff_ids == EXPECTED_CUTOFF_DECISION_IDS
+        and len(cutoff_report_hashes) == 27
         and replay.get("decision_dossiers_evaluated") == 26
         and replay.get("end_of_horizon_close_replays") == 1
         and replay.get("unique_corpus_evidence_items_ingested_by_ece") == 384
+        and replay.get("total_ingestion_lag_60s_boundary_items_excluded") == sum_lag_excluded
+        and sum_lag_excluded > 0
         and set(replay.get("formats_ingested_by_ece") or []) == EXPECTED_NATIVE_FORMATS
         and cutoff_formats == EXPECTED_NATIVE_FORMATS
         and set(replay.get("locator_kinds_ingested_by_ece") or []) == EXPECTED_LOCATOR_KINDS
         and cutoff_locators == EXPECTED_LOCATOR_KINDS
         and replay.get("all_cutoffs_passed") is True
         and replay.get("total_temporal_leaks") == 0
+        and sum_temporal_leaks == 0
         and replay.get("total_hidden_truth_leaks") == 0
+        and sum_hidden_leaks == 0
         and all(
             isinstance(c, dict)
             and c.get("passed") is True

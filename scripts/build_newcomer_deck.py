@@ -501,7 +501,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with {m['po_accepted_total']} of {m['po_register_total']} proof obligations accepted (including {m['po_owner_approved']}/{m['po_owner_approved']} audited PO-01 to PO-12b in {m['po_owner_adr']}).",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
-                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified {m['ece_replay_ingested']}/{m['corpus_docs']} R2 files across {m['ece_replay_cutoffs']} cutoffs ({m['ece_replay_negatives']}/{m['ece_replay_negatives']} negative controls rejected). A future multi-reviewer E7 panel remains optional.",
+                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified {m['ece_replay_ingested']}/{m['corpus_docs']} R2 files across {m['ece_replay_cutoffs']} cutoffs ({m['ece_replay_negatives']}/{m['ece_replay_negatives']} negative controls rejected). A multi-reviewer E7 panel remains a preserved condition for full non-provisional WM-3 closure (ADR-0078).",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families passing today"),

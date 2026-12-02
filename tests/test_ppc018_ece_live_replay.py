@@ -101,6 +101,29 @@ class TestPpc018EceLiveReplay(unittest.TestCase):
             m7["status"] = "/Users/example/leak"
             _assert_fails("abs_path_leak", _resign(m7), "no_local_absolute_paths")
 
+            # 8. Re-signed with mismatched ingestion-lag total vs sum of per-cutoff rows fails
+            m8 = copy.deepcopy(original)
+            m8["ece_cutoff_replay_summary"]["total_ingestion_lag_60s_boundary_items_excluded"] = 61
+            _assert_fails("lag_sum_mismatch", _resign(m8), "all_27_ece_cutoffs_and_384_items_passed")
+
+            # 9. Re-signed with a non-canonical decision_id fails canonical 27-ID check
+            m9 = copy.deepcopy(original)
+            m9["ece_cutoff_replay_summary"]["cutoffs"][0]["decision_id"] = "DEC-FAKE-01"
+            _assert_fails("noncanonical_decision_id", _resign(m9), "all_27_ece_cutoffs_and_384_items_passed")
+
+            # 10. Re-signed with duplicated ece_report_sha256 across cutoffs fails distinct-digest check
+            m10 = copy.deepcopy(original)
+            m10["ece_cutoff_replay_summary"]["cutoffs"][1]["ece_report_sha256"] = (
+                m10["ece_cutoff_replay_summary"]["cutoffs"][0]["ece_report_sha256"]
+            )
+            _assert_fails("duplicate_report_hash", _resign(m10), "all_27_ece_cutoffs_and_384_items_passed")
+
+            # 11. Re-signed with drifted by_format count vs ppc018_unstructured_corpus_evidence.json fails
+            m11 = copy.deepcopy(original)
+            m11["r2_live_native_verification"]["by_format"]["pdf"] -= 1
+            m11["r2_live_native_verification"]["by_format"]["txt"] += 1
+            _assert_fails("drifted_format_counts", _resign(m11), "r2_384_native_verification_complete")
+
     def test_uri_and_cutoff_timestamp_guards(self) -> None:
         self.assertEqual(
             _r2_key_from_uri(f"r2://{OBSERVABLE_BUCKET}/raw/documents/ppc018/v1.0.0/a.pdf", OBSERVABLE_BUCKET),
