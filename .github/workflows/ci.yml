@@ -1,5 +1,6 @@
 # Repository checks run via scripts/check.sh (shared with the local pre-push hook);
-# the parallel quint job runs Apalache bounded model checking via scripts/check_quint.sh (ADR-0064).
+# the parallel quint job runs Apalache bounded model checking via scripts/check_quint.sh (ADR-0064);
+# the parallel web-e2e job runs real headless Chromium Playwright tests via scripts/check_web_e2e.sh.
 name: ci
 
 on:
@@ -47,3 +48,23 @@ jobs:
         run: npm install -g "@informalsystems/quint@${PPC_QUINT_VERSION}"
       - name: Run Quint typecheck and Apalache verification
         run: ./scripts/check_quint.sh
+
+  web-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install apps/web dependencies
+        run: npm ci --prefix apps/web
+      - name: Install Playwright Chromium
+        run: npx --prefix apps/web playwright install --with-deps chromium
+      - name: Run real-browser Playwright E2E suite
+        run: ./scripts/check_web_e2e.sh

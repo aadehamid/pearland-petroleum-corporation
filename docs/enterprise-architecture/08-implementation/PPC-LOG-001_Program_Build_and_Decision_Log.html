@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (88029fa2df76)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (2360e6b1dcb4)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (23 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (24 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (23)</button>
+      <button class="filter-btn active" data-filter="all">All (24)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -491,9 +491,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="wp7bc">
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">WP-7B / Context Corpus</span></td>
-          <td class="mono"><code>PPC-018</code> Round 3 validator and test polish (<code>fix/ppc018-round3-polish</code>)</td>
-          <td>Closed the five non-blocking PR <code>#99</code> Round 3 review polish items: upgraded <code>evaluations/ppc018_corpus_validator.py</code> narrative grounding to count distinct numeric values (preventing two renderings of one number from passing), added fail-closed <code>verify_hidden_ledger_artifact_references</code> cross-checking runtime hidden contradictions and golden questions against real catalog artifact IDs in <code>generators/ppc018_kimi_author.py</code> and <code>evaluations/ppc018_corpus_validator.py</code>, updated stale comments and cache-key docstrings in <code>generators/ppc018_corpus_catalog.py</code>, <code>generators/ppc018_kimi_author.py</code>, and <code>evaluations/ppc018_corpus_validator.py</code>, expanded <code>tests/test_ppc018_unstructured_corpus.py</code> (<code>7</code> tests covering <code>PRE</code> fact sets, following-month <code>CLOSE</code> dates, all 8 Scenario C batches, <code>derived_hobby_*</code> fields, prompt-version cache invalidation, distinct-value grounding, and hidden-ledger ID cross-checks), and pruned local pre-squash reflog history.</td>
+          <td class="mono">PR <code>#100</code> (<code>73f0af8</code>), <code>PPC-018</code> Round 3 validator and test polish</td>
+          <td>Closed the five non-blocking PR <code>#99</code> Round 3 review polish items: upgraded <code>evaluations/ppc018_corpus_validator.py</code> narrative grounding to count distinct canonical fact and prose float values with tight numeric boundaries (preventing single-number reformatting, rounded-token overlap, and sign/decimal substring matches from passing), added fail-closed <code>verify_hidden_ledger_artifact_references</code> cross-checking runtime hidden contradictions and golden questions against real catalog artifact IDs in <code>generators/ppc018_kimi_author.py</code> and <code>evaluations/ppc018_corpus_validator.py</code>, normalized Unicode minus (<code>U+2212</code>), updated stale comments and cache-key docstrings across <code>generators/ppc018_corpus_catalog.py</code>, <code>generators/ppc018_kimi_author.py</code>, and <code>evaluations/ppc018_corpus_validator.py</code>, expanded <code>tests/test_ppc018_unstructured_corpus.py</code> (<code>7</code> tests), and pruned local pre-squash reflog history.</td>
           <td><code>tests/test_ppc018_unstructured_corpus.py</code> (7/7), <code>scripts/build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> pass with zero change to committed <code>ppc018_unstructured_corpus_evidence.json</code> or published R2 digests.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-01</td>
+          <td><span class="badge muted-badge">WP-3B / Web E2E</span></td>
+          <td class="mono">Playwright real-browser E2E suite (<code>feat/playwright-web-e2e</code>)</td>
+          <td>Added <code>@playwright/test</code> (<code>apps/web/playwright.config.ts</code>, <code>apps/web/e2e/workspace.spec.ts</code>), scoped Vitest to <code>src</code> (<code>vitest run --dir src</code>), added self-contained loopback harness <code>scripts/check_web_e2e.sh</code> (isolated temp state and Playwright output dirs, per-run random <code>PPC_SIGNING_SECRET</code> and <code>PPC_FIXTURE_PASSWORD</code>, cleared <code>PPC_POSTGRES_DSN</code>/<code>PPC_ENABLE_LIVE_LLM</code>, failure log output, and automatic uvicorn teardown), and added parallel <code>web-e2e</code> GitHub Actions job in <code>.github/workflows/ci.yml</code>. Five headless Chromium tests assert invalid-login denial, server-verified RBAC sign-in/sign-out, exact <code>RESOLVED</code>/<code>UNRESOLVED</code> Scenario A cutoffs (<code>08:15Z</code>, <code>10:30Z</code> LP probe <code>30,001</code> <code>INFEASIBLE</code> vs <code>28,500</code> <code>FEASIBLE</code>), Scenario B logical-clock clamping (<code>13:15Z</code> clamped to <code>12:00Z</code>, excluding future node <code>ASSAY-S2-P2</code> / <code>FUTURE_LAB_CORRECTION_1300Z</code> from live WASM), Scenario C Harvey cutoffs (<code>2017-08-24</code>/<code>08-26</code>/<code>09-15</code> <code>60.7%</code> trough) and UC-4 Plotly bar charts, OT Telemetry SDT <code>C4 PASS</code>, ISA-18.2 alarm rows, SIS <code>2oo3</code> rows, and <code>WM-1 PASSED</code>, live <code>@relate/relate-wasm</code> Web Worker <code>All authorized entities</code> RBAC filtering (<code>CONTRACT-EXEC-CONFIDENTIAL</code> and <code>SECRET_VP_COUNTERPARTY_DELTA_999</code> excluded from <code>planner_1</code> and visible to <code>vp_supply_ops</code>) and exact read-only write-Cypher rejection, Policy Gate <code>PROHIBITED</code> denial, <code>PROPOSER_CANNOT_APPROVE</code> self-approval denial, dual-control <code>shift_supervisor</code> execution, and Saved Investigation badge transitions (<code>OPEN -&gt; SAVED</code>). Updated <code>PPC-GUIDE-001</code>.</td>
+          <td><code>./scripts/check_web_e2e.sh</code> passes <code>5 / 5</code> headless Chromium tests against live FastAPI + built Vite SPA with <code>0</code> page errors and zero dirty working-tree artifacts; <code>apps/web</code> TypeScript typecheck covers <code>e2e/</code> and <code>playwright.config.ts</code>; <code>scripts/check.sh</code> passes.</td>
         </tr></tbody>
       </table>
     </div>
@@ -505,7 +512,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">88029fa2df76</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">2360e6b1dcb4</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
