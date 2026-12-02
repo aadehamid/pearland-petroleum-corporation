@@ -231,4 +231,102 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(invRow.locator(".badge")).toHaveText("SAVED");
     expect(pageErrors).toEqual([]);
   });
+
+  test("Evidence & Reports (PPC-018) tab enforces cutoff clamping, RBAC filtering, and renders Plotly + sandboxed HTML previews", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await signIn(page, "planner_1");
+    await page.getByRole("tab", { name: "Evidence & Reports (PPC-018)" }).click();
+    await expect(page.getByRole("heading", { name: /Observable Evidence & Reports/ })).toBeVisible();
+    await expect(page.locator(".panel .badge-ok", { hasText: "0 HIDDEN LEAKS" })).toBeVisible();
+
+    const admittedCard = page.getByTestId("evidence-admitted-count");
+    await expect(admittedCard).toContainText("/ 384");
+    const plannerText = (await admittedCard.textContent()) ?? "";
+    const plannerCount = parseInt(plannerText.split("/")[0].trim(), 10);
+    expect(plannerCount).toBeGreaterThan(0);
+    // Planner must never see executive-commercial restricted items
+    await expect(page.locator(".explorer-grid")).not.toContainText("EXEC/COMMERCIAL");
+
+    // Pagination reaches all filtered artifacts beyond the first page (no silent row cap)
+    const pageRange = page.getByTestId("evidence-page-range");
+    await expect(pageRange).toContainText(`Showing 1-50 of ${plannerCount}`);
+    await page.getByRole("button", { name: "Next Page" }).click();
+    await expect(pageRange).toContainText(`Showing 51-100 of ${plannerCount}`);
+    const secondPageFirstRow = page.locator(".explorer-grid tbody tr").first();
+    const secondPageId = ((await secondPageFirstRow.locator("strong").textContent()) ?? "").trim();
+    expect(secondPageId.length).toBeGreaterThan(0);
+    await secondPageFirstRow.click();
+    await expect(page.getByTestId("evidence-preview-panel")).toContainText(secondPageId);
+    await expect(page.locator(`iframe[title='Sandboxed preview of ${secondPageId}']`)).toBeVisible();
+
+    // Filter to interactive Plotly reports and verify real SVG chart + sandboxed iframe preview
+    await page.getByRole("button", { name: "Plotly Reports Only" }).click();
+    await expect(page.locator(".explorer-grid svg.main-svg").first()).toBeVisible();
+    await expect(page.locator("iframe[title^='Sandboxed preview of ']")).toBeVisible();
+
+    // Future 13:15:00Z cutoff must clamp to 12:00:00Z
+    const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
+    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await expect(page.locator(".metrics-grid")).toContainText("2026-06-15T12:00:00Z");
+    await expect(page.locator(".metrics-grid")).toContainText("CLAMPED BY LOGICAL CLOCK");
+
+    // Sign out and sign in as vp_supply_ops: must admit strictly more executive/commercial items
+    await signOut(page);
+    await signIn(page, "vp_supply_ops");
+    await page.getByRole("tab", { name: "Evidence & Reports (PPC-018)" }).click();
+    await expect(admittedCard).toContainText("/ 384");
+    const vpText = (await admittedCard.textContent()) ?? "";
+    const vpCount = parseInt(vpText.split("/")[0].trim(), 10);
+    expect(vpCount).toBeGreaterThan(plannerCount);
+
+    // Live browser-originated verification of exact 60s ingestion lag boundary and RBAC 404 denial
+    const boundaryCheck = await page.evaluate(async (pw: string) => {
+      const login = async (username: string) => {
+        const body = new URLSearchParams({ username, password: pw });
+        const r = await fetch("/api/v1/login/access-token", { method: "POST", body });
+        return (await r.json()).access_token as string;
+      };
+      const [plannerTok, vpTok] = await Promise.all([login("planner_1"), login("vp_supply_ops")]);
+      const vpList = await (
+        await fetch("/api/v1/workspace/evidence?cutoff_utc=2026-06-15T10:30:00Z", {
+          headers: { Authorization: `Bearer ${vpTok}` },
+        })
+      ).json();
+      const commItem = vpList.items.find((it: { artifact_family: string }) => it.artifact_family === "Commercial/Trading");
+      const opItem = vpList.items.find((it: { artifact_family: string }) => it.artifact_family === "Operational");
+      const plannerCommStatus = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(commItem.artifact_id)}/preview?cutoff_utc=2026-06-15T10:30:00Z`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      const delivMs = Date.parse(opItem.timestamps.delivered_at);
+      const ingMs = Date.parse(opItem.timestamps.ingested_at);
+      const lagSeconds = Math.round((ingMs - delivMs) / 1000);
+      const atPlus59Iso = new Date(delivMs + 59_000).toISOString().replace(".000Z", "Z");
+      const lagAtDeliveredStatus = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(opItem.timestamps.delivered_at)}`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      const lagAtPlus59Status = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(atPlus59Iso)}`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      const lagAtIngestedStatus = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(opItem.timestamps.ingested_at)}`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      return { plannerCommStatus, lagSeconds, lagAtDeliveredStatus, lagAtPlus59Status, lagAtIngestedStatus };
+    }, E2E_PASSWORD);
+    expect(boundaryCheck.plannerCommStatus).toBe(404);
+    expect(boundaryCheck.lagSeconds).toBe(60);
+    expect(boundaryCheck.lagAtDeliveredStatus).toBe(404);
+    expect(boundaryCheck.lagAtPlus59Status).toBe(404);
+    expect(boundaryCheck.lagAtIngestedStatus).toBe(200);
+    expect(pageErrors).toEqual([]);
+  });
 });

@@ -240,6 +240,11 @@ uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with 
   python3 -m unittest tests/test_ppc018_ece_live_replay.py
 
 echo
+echo "== PPC-018 Web Evidence & Reports Tab (Z3 SMT Proofs, Hypothesis Properties, FastAPI Cutoff/RBAC) =="
+uv run --no-project --with fastapi --with httpx --with argon2-cffi --with python-multipart --with pyyaml --with jsonschema --with pyomo --with highspy --with numpy --with scipy --with z3-solver --with hypothesis \
+  python3 -m unittest tests/test_evidence_tab_formal_verification.py
+
+echo
 echo "== Living build log (PPC-LOG-001), World Model Compendium (PPC-REVIEW-008), and Newcomer Deck (PPC-DECK-001) sync =="
 python3 scripts/build_world_model_compendium.py --check
 python3 scripts/build_program_build_log.py --check

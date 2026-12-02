@@ -432,3 +432,76 @@ export interface ScenarioCResponse {
   } | null;
   provenance_class: string;
 }
+
+export interface EvidenceTimestamps {
+  authored_at: string;
+  effective_from?: string;
+  recorded_at: string;
+  published_at: string;
+  delivered_at: string;
+  ingested_at: string;
+}
+
+export interface EvidenceItemSummary {
+  artifact_id: string;
+  title: string;
+  artifact_family: string;
+  artifact_type: string;
+  file_format: string;
+  media_type: string;
+  locator_kind: string;
+  scenario_id: string;
+  batch_key: string;
+  author_role: string;
+  author_name: string;
+  r2_uri: string;
+  access_tier: "observable";
+  sensitivity: "EXECUTIVE_COMMERCIAL" | "OPERATIONAL_OBSERVABLE";
+  value_provenance_classes: string[];
+  timestamps: EvidenceTimestamps;
+  decision_ids: string[];
+  has_plotly_chart: boolean;
+}
+
+export interface EvidenceListResponse {
+  provenance_class: string;
+  catalog_digest_sha256: string;
+  reader_role: string;
+  requested_cutoff_utc: string;
+  effective_cutoff_utc: string;
+  clamped_by_logical_clock: boolean;
+  total_catalog_count: number;
+  admitted_count: number;
+  filtered_count: number;
+  hidden_tier_count: number;
+  hidden_leaks: number;
+  plotly_report_count: number;
+  format_counts: Record<string, number>;
+  scenario_counts: Record<string, number>;
+  available_scenarios: string[];
+  available_formats: string[];
+  items: EvidenceItemSummary[];
+}
+
+export interface EvidenceChartSpec {
+  chart_title: string;
+  x: string[];
+  y: number[];
+  y_title?: string;
+  series_name?: string;
+}
+
+export interface EvidencePreviewResponse extends EvidenceItemSummary {
+  provenance_class: string;
+  author_dept: string;
+  effective_cutoff_utc: string;
+  clamped_by_logical_clock: boolean;
+  reader_role: string;
+  entity_refs: string[];
+  structured_facts: Record<string, unknown>;
+  table_rows: Array<Record<string, unknown>>;
+  stale_or_disputed_note: string | null;
+  chart_spec: EvidenceChartSpec | null;
+  sandbox_html: string;
+  hidden_leaks: number;
+}

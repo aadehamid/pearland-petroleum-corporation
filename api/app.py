@@ -25,6 +25,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2Pas
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.evidence_service import ObservableEvidenceService
 from api.telemetry_service import ObservableTelemetryService
 from api.workspace_service import DEFAULT_MAX_LOGICAL_CUTOFF_UTC, REPO_ROOT, WorkspaceService
 from automation.openrouter_agent import (
@@ -164,6 +165,8 @@ def create_app(
     telemetry_clock = (lambda: clock().timestamp()) if clock is not None else None
     telemetry_service = ObservableTelemetryService(repo_root=REPO_ROOT, clock_seconds=telemetry_clock)
     app.state.telemetry_service = telemetry_service
+    evidence_service = ObservableEvidenceService(max_logical_cutoff_utc=max_logical_cutoff_utc)
+    app.state.evidence_service = evidence_service
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -531,6 +534,54 @@ def create_app(
             )
         except PermissionError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+    @app.get("/api/v1/workspace/evidence")
+    def workspace_evidence_list(
+        cutoff_utc: str = Query(default="2026-06-15T10:30:00Z"),
+        scenario_id: str | None = Query(default=None),
+        file_format: str | None = Query(default=None),
+        family: str | None = Query(default=None),
+        query: str | None = Query(default=None),
+        role: str | None = Query(default=None),
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            reader_role = service.resolve_reader_role(ctx, role)
+            return evidence_service.list_evidence(
+                reader_role=reader_role,
+                cutoff_utc=cutoff_utc,
+                scenario_id=scenario_id,
+                file_format=file_format,
+                family=family,
+                query=query,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+    @app.get("/api/v1/workspace/evidence/{artifact_id}/preview")
+    def workspace_evidence_preview(
+        artifact_id: str,
+        cutoff_utc: str = Query(default="2026-06-15T10:30:00Z"),
+        role: str | None = Query(default=None),
+        session: tuple[str, dict[str, Any]] = Depends(require_session),
+    ) -> dict[str, Any]:
+        _, ctx = session
+        try:
+            reader_role = service.resolve_reader_role(ctx, role)
+            return evidence_service.get_evidence_preview(
+                artifact_id=artifact_id,
+                reader_role=reader_role,
+                cutoff_utc=cutoff_utc,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.args[0])) from exc
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
