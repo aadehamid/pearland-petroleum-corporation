@@ -447,7 +447,7 @@ services:
       - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
     mem_limit: 256m
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -H \"Host: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}\" http://127.0.0.1:8080/api/method/ping | grep -q pong"]
+      test: ["CMD-SHELL", "code=$$(curl -sS -o /tmp/erp_ping.json -w '%{http_code}' -H \"Host: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}\" http://127.0.0.1:8080/api/method/ping) && [ \"$$code\" = \"200\" ] && grep -q pong /tmp/erp_ping.json"]
       interval: 20s
       timeout: 10s
       retries: 12

@@ -101,6 +101,7 @@ class TestWP7CEnterpriseProfiles(unittest.TestCase):
         self.assertEqual(erp_fe["environment"]["SOCKETIO"], "erpnext-websocket:9000")
         hc_cmd = " ".join(erp_fe["healthcheck"]["test"])
         self.assertIn("/api/method/ping", hc_cmd)
+        self.assertIn('"$$code" = "200"', hc_cmd)
         self.assertIn("grep -q pong", hc_cmd)
         self.assertNotIn("404", hc_cmd)
 
