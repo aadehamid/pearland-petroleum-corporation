@@ -9,10 +9,13 @@ interface EvidencePanelProps {
   onUnauthorized: () => void;
 }
 
+const PAGE_SIZE = 50;
+
 export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePanelProps) {
   const [scenarioId, setScenarioId] = useState<string>("ALL");
   const [fileFormat, setFileFormat] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [pageIndex, setPageIndex] = useState<number>(0);
 
   const [listData, setListData] = useState<EvidenceListResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -37,6 +40,7 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
       });
       if (gen !== listGenRef.current) return;
       setListData(res);
+      setPageIndex(0);
       setSelectedId((prev) => {
         if (prev && res.items.some((item) => item.artifact_id === prev)) {
           return prev;
@@ -110,6 +114,16 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
     }),
     [preview],
   );
+
+  const allItems = listData?.items ?? [];
+  const totalPages = Math.max(1, Math.ceil(allItems.length / PAGE_SIZE));
+  const safePageIndex = Math.min(pageIndex, totalPages - 1);
+  const pageStart = safePageIndex * PAGE_SIZE;
+  const pageItems = allItems.slice(pageStart, pageStart + PAGE_SIZE);
+  const rangeLabel =
+    allItems.length === 0
+      ? "0 of 0"
+      : `${pageStart + 1}-${Math.min(pageStart + PAGE_SIZE, allItems.length)} of ${allItems.length}`;
 
   return (
     <div className="stack-lg">
@@ -227,10 +241,45 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
 
       <section className="explorer-grid">
         <div className="panel" style={{ maxHeight: "680px", overflowY: "auto" }}>
-          <h3>
-            Admitted Artifacts ({listData?.filtered_count ?? 0}){loadingList ? " · Loading..." : ""}
-          </h3>
-          {listData && listData.items.length === 0 ? (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "0.5rem",
+              marginBottom: "0.5rem",
+            }}
+          >
+            <h3 style={{ margin: 0 }}>
+              Admitted Artifacts (<span data-testid="evidence-page-range">Showing {rangeLabel}</span>)
+              {loadingList ? " · Loading..." : ""}
+            </h3>
+            {allItems.length > PAGE_SIZE && (
+              <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={safePageIndex === 0}
+                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                >
+                  Previous Page
+                </button>
+                <span className="muted" style={{ fontSize: "0.85rem" }}>
+                  Page {safePageIndex + 1} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={safePageIndex >= totalPages - 1}
+                  onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+                >
+                  Next Page
+                </button>
+              </div>
+            )}
+          </div>
+          {listData && allItems.length === 0 ? (
             <p className="muted">No observable artifacts admitted for this cutoff and filter.</p>
           ) : (
             <table className="data-table">
@@ -243,7 +292,7 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
                 </tr>
               </thead>
               <tbody>
-                {(listData?.items ?? []).slice(0, 80).map((item) => (
+                {pageItems.map((item) => (
                   <tr
                     key={item.artifact_id}
                     onClick={() => setSelectedId(item.artifact_id)}
@@ -280,7 +329,7 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
           )}
         </div>
 
-        <div className="panel">
+        <div className="panel" data-testid="evidence-preview-panel">
           <h3>Artifact Preview{loadingPreview ? " · Loading..." : ""}</h3>
           {!preview ? (
             <p className="muted">Select an admitted artifact to inspect its provenance and preview.</p>

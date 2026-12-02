@@ -249,6 +249,18 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     // Planner must never see executive-commercial restricted items
     await expect(page.locator(".explorer-grid")).not.toContainText("EXEC/COMMERCIAL");
 
+    // Pagination reaches all filtered artifacts beyond the first page (no silent row cap)
+    const pageRange = page.getByTestId("evidence-page-range");
+    await expect(pageRange).toContainText(`Showing 1-50 of ${plannerCount}`);
+    await page.getByRole("button", { name: "Next Page" }).click();
+    await expect(pageRange).toContainText(`Showing 51-100 of ${plannerCount}`);
+    const secondPageFirstRow = page.locator(".explorer-grid tbody tr").first();
+    const secondPageId = ((await secondPageFirstRow.locator("strong").textContent()) ?? "").trim();
+    expect(secondPageId.length).toBeGreaterThan(0);
+    await secondPageFirstRow.click();
+    await expect(page.getByTestId("evidence-preview-panel")).toContainText(secondPageId);
+    await expect(page.locator(`iframe[title='Sandboxed preview of ${secondPageId}']`)).toBeVisible();
+
     // Filter to interactive Plotly reports and verify real SVG chart + sandboxed iframe preview
     await page.getByRole("button", { name: "Plotly Reports Only" }).click();
     await expect(page.locator(".explorer-grid svg.main-svg").first()).toBeVisible();
