@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5fba6d7c1044)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (775763f548bf)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -298,10 +298,10 @@ a:hover { text-decoration: underline; }
         </tr>
 <tr>
           <td><strong><code>WP-7C</code> (Staged local profiles)</strong></td>
-          <td>Opt-in local Docker Compose profiles in <code>infra/docker-compose.wp7c.yml</code> (<code>observability</code>: Grafana OSS + ClickHouse Langfuse v3 + redacting OTel, <code>bi</code>: Apache Superset UC-4 DuckDB) and <code>infra/docker-compose.wp7c-enterprise.yml</code> (<code>catalog</code>: OpenMetadata <code>1.6.0</code>, <code>crm</code>: Twenty CRM <code>v1.0</code>, <code>erp</code>: ERPNext <code>v15.48.2</code> with workers/scheduler); default Slice 1 kept <code>7,936 MiB &lt;= 8,192 MiB</code></td>
-          <td><span class="badge muted-badge"><code>PROFILED (OBS/BI LIVE-VERIFIED; ENTERPRISE OVERLAY CONFIG-VERIFIED)</code></span></td>
+          <td>Opt-in local Docker Compose profiles in <code>infra/docker-compose.wp7c.yml</code> (<code>observability</code>: Grafana OSS + ClickHouse Langfuse v3 + redacting OTel, <code>bi</code>: Apache Superset UC-4 DuckDB) and <code>infra/docker-compose.wp7c-enterprise.yml</code> (<code>catalog</code>: OpenMetadata <code>1.6.0</code>, <code>crm</code>: Twenty CRM <code>v1.0</code>, <code>erp</code>: ERPNext <code>v15.58.0</code> multi-arch with workers/scheduler); default Slice 1 kept <code>7,936 MiB &lt;= 8,192 MiB</code></td>
+          <td><span class="badge muted-badge"><code>LOCAL BOOT &amp; API-SEEDING RECORDED (5 PROFILES)</code></span></td>
           <td class="mono"><code>ADR-0077</code> (<code>D-13</code>, <code>D-15</code>), <code>ADR-0080</code></td>
-          <td>Enterprise live container boot and connector ingestion are opt-in local runs; Kafka/Debezium stays deferred through <code>R6</code> per <code>D-15</code></td>
+          <td>Local Docker boot, healthchecks, and REST API seeding recorded in <code>wp7c_enterprise_apps_evidence.json</code>; CI remains static (<code>runtime_container_boot_verified: false</code>), scheduled external connector ingestion remains <code>false</code>, and Kafka/Debezium stays deferred through <code>R6</code> per <code>D-15</code></td>
         </tr>
 <tr>
           <td><strong><code>WP-7A</code> (Upstream sibling releases)</strong></td>
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (27 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (28 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (27)</button>
+      <button class="filter-btn active" data-filter="all">All (28)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -519,9 +519,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="wp7bc">
           <td class="mono">2026-12-02</td>
           <td><span class="badge muted-badge">WP-7B / Context Replay</span></td>
-          <td class="mono">Live upstream <code>ECE</code> corpus replay (<code>feat/ppc018-ece-live-replay</code>, pending merge)</td>
+          <td class="mono">PR <code>#104</code> (<code>9a72f03</code>), Live upstream <code>ECE</code> corpus replay</td>
           <td>Added <code>evaluations/ppc018_ece_live_replay.py</code> and <code>tests/test_ppc018_ece_live_replay.py</code> (wired into <code>scripts/check.sh</code>) to fetch all <code>384 / 384</code> published <code>PPC-018</code> native workplace artifacts live from Cloudflare R2 (<code>pearland-petroleum-corp</code>, zero access to <code>pearland-petroleum-hidden</code>), verify exact byte sizes, SHA-256 digests (<code>91,454,215</code> bytes), native round-trip parsing across all <code>12</code> formats (<code>18</code> offline Plotly HTMLs, <code>483</code> Excel formulas / <code>480</code> variance formulas), and exact located <code>excerpt_sha256</code> across all <code>8</code> ECE locator kinds, then replay all <code>26</code> observable decision cutoffs plus <code>1</code> end-of-horizon close replay (<code>27</code> cutoffs, <code>384 / 384</code> unique corpus items) through read-only extracted upstream <code>ECE</code> <code>scripts/run_bundle_eval.py</code> (<code>097d87a</code>) while recording <code>62</code> exact 60-second ingestion-lag boundary items excluded by <code>ECE</code>&#x27;s 5-timestamp cutoff rule and verifying <code>4 / 4</code> fail-closed negative-control probes (<code>future_r2_evidence_citation_rejected</code>, <code>ingestion_lag_boundary_item_rejected</code>, <code>planted_hidden_canary_rejected</code>, <code>tampered_native_r2_binary_sha256_rejected</code>). Updated <code>PPC-GUIDE-001</code> and <code>PPC-DECK-001</code>.</td>
-          <td><code>fixtures/golden/ppc018_ece_live_replay_evidence.json</code> passes all 10 fail-closed checks (<code>384 / 384</code> R2 binaries &amp; locators verified, <code>27 / 27</code> <code>ECE</code> cutoffs passed with <code>1.0</code> claim provenance, <code>0.0</code> unsupported rate, <code>1.0</code> epistemic labeling, <code>0</code> temporal leaks, <code>0</code> hidden-truth leaks, <code>4 / 4</code> negative controls rejected, <code>0</code> observable leaks across <code>27</code> scanned stages, public <code>ECE</code> repo untouched); <code>tests/test_ppc018_ece_live_replay.py</code> and <code>scripts/check.sh</code> pass.</td>
+          <td><code>fixtures/golden/ppc018_ece_live_replay_evidence.json</code> passes all 10 fail-closed checks (<code>384 / 384</code> R2 binaries &amp; locators verified, <code>27 / 27</code> <code>ECE</code> cutoffs passed with <code>1.0</code> claim provenance, <code>0.0</code> unsupported rate, <code>1.0</code> epistemic labeling, <code>0</code> temporal leaks, <code>0</code> hidden-truth leaks, <code>4 / 4</code> negative controls rejected, <code>0</code> observable leaks across <code>27</code> scanned stages, public <code>ECE</code> repo untouched); <code>tests/test_ppc018_ece_live_replay.py</code> and <code>scripts/check.sh</code> pass; merged on <code>main</code> (<code>9a72f03</code>).</td>
+        </tr>
+<tr data-track="wp7bc">
+          <td class="mono">2026-12-02</td>
+          <td><span class="badge muted-badge">WP-7C / Live Enterprise Verification &amp; Ecosystem Sync</span></td>
+          <td class="mono">Live <code>WP-7C</code> enterprise boot (<code>feat/wp7c-live-enterprise-apps-verify</code>); Sibling doc PRs <code>ECE #17</code>, <code>ICE #77</code>, <code>EDI #63</code>, <code>EPG #16</code></td>
+          <td>Completed cross-repository PPC world-model documentation alignment across all four non-EPM sibling repos (<code>ECE</code> PR <code>#17</code> @ <code>ca06894</code>, <code>ICE</code> PR <code>#77</code> @ <code>50a8f37</code>, <code>EDI</code> PR <code>#63</code> @ <code>610dc9d</code>, and <code>enterprise-people-graph</code> PR <code>#16</code> @ <code>1015987</code> aligning <code>LIONG-011</code>/<code>LIONG-012</code>/<code>LIONG-REF-001</code> to verified <code>PPC</code> <code>ADR-0057</code> two-bucket R2 isolation) and executed local Docker Engine <code>29.8.2</code> (<code>16 GiB</code> RAM, one profile at a time with clean teardown) boot, healthcheck, and live REST/GraphQL API seeding across all three <code>ADR-0080</code> profiles in <code>infra/docker-compose.wp7c-enterprise.yml</code>. Fixed three live container issues discovered during boot and updated <code>ADR-0080</code> and <code>docs/adr/README.md</code> to match: set <code>twenty-db</code> <code>POSTGRES_DB=postgres</code> so Twenty CRM <code>v1.0</code> runs TypeORM migrations cleanly (<code>12 / 12</code> wholesale customers seeded and read back via <code>/rest/companies</code>), upgraded <code>frappe/erpnext:v15.48.2</code> (amd64-only) to multi-arch <code>frappe/erpnext:v15.58.0</code> (<code>linux/amd64</code> + <code>linux/arm64</code>, preserving <code>ADR-0067</code> zero <code>platform:</code> locks; <code>3</code> <code>REFA-U5A-*</code> Unit <code>5A</code> items + <code>12 / 12</code> customers seeded and read back via Frappe REST API), and switched <code>openmetadata-server</code> healthcheck from <code>curl</code> to <code>wget</code> (<code>22 / 22</code> frozen Refinery A OT tags seeded and read back via OpenMetadata <code>1.6.0</code> REST API). Added reusable deterministic seeder <code>evaluations/wp7c_enterprise_apps_live_seed.py</code>, SHA-256 verified local-run record <code>fixtures/golden/wp7c_enterprise_apps_evidence.json</code> (<code>9d68fe8f...</code>) with observed health responses and read-back entity IDs, and expanded <code>evaluations/wp7c_enterprise_apps_verify.py</code> and <code>tests/test_wp7c_enterprise_profiles.py</code>.</td>
+          <td><code>wp7c_enterprise_apps_verify.py</code> keeps static CI flags honest (<code>runtime_container_boot_verified: false</code>, <code>live_connector_ingestion_verified: false</code> since REST API seeding is not scheduled external connector ingestion) while verifying <code>recorded_local_boot_verified: true</code>, <code>recorded_live_api_seeding_verified: true</code>, <code>0</code> hidden-bucket leaks, and fail-closed SHA-256 evidence digest integrity (<code>tests/test_wp7c_enterprise_profiles.py</code> 4/4 including nested hidden-canary negative controls); default Slice 1 (<code>7,936 MiB &lt;= 8,192 MiB</code>) and frozen <code>ADR-0069</code> files untouched; <code>adr_graph.py check</code> and <code>scripts/check.sh</code> pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -533,7 +540,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5fba6d7c1044</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">775763f548bf</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

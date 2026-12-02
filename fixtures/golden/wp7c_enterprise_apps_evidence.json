@@ -1,0 +1,125 @@
+{
+  "adr": "ADR-0080",
+  "evidence_sha256": "9d68fe8ffa0008bd6f79f3d5d18838797e07fad9aa599066aaf2d56c517fec19",
+  "hidden_bucket_leaks": 0,
+  "host_runtime": {
+    "docker_engine_version": "29.8.2",
+    "execution_mode": "one_profile_at_a_time_with_clean_teardown",
+    "host_memory_gib": 16
+  },
+  "live_connector_ingestion_verified": false,
+  "profiles": {
+    "catalog": {
+      "all_services_healthy": true,
+      "application": "OpenMetadata 1.6.0",
+      "boot_verified": true,
+      "image": "docker.getcollate.io/openmetadata/server:1.6.0",
+      "live_api_seeding_verified": true,
+      "live_boot_fix_applied": "Replaced curl with wget in openmetadata-server healthcheck because openmetadata/server:1.6.0 ships wget without curl.",
+      "observed_health_response": {
+        "OpenMetadataServerHealthCheck": true,
+        "database": true,
+        "deadlocks": true,
+        "endpoint": "http://127.0.0.1:8586/healthcheck"
+      },
+      "read_back_sample_ids": [
+        "REFA.CDU.FI_1001.PV",
+        "REFA.CDU.TI_1002.PV",
+        "REFA.FCC.FI_4001.PV",
+        "REFA.FCC.TI_4002.PV",
+        "REFA.FCC.TI_4003.PV",
+        "REFA.HCU.FI_4101.PV",
+        "REFA.HCU.TI_4102.PV",
+        "REFA.HCU.PI_4103.PV",
+        "REFA.HCU.K201.SI_4110.PV",
+        "REFA.HCU.K201.FI_4111.PV",
+        "REFA.HCU.K201.VI_4112.PV",
+        "REFA.SMR.FI_6001.PV",
+        "REFA.DHT.FI_5101.PV",
+        "REFA.NHT.FI_5401.PV",
+        "REFA.FDS.FI_5201.PV",
+        "REFA.REF.FI_5301.PV",
+        "REFA.TK101.LI_101.PV",
+        "REFA.TK101H.LI_101H.PV",
+        "REFA.TK102.LI_102.PV",
+        "REFA.TK201.LI_201.PV",
+        "REFA.TK301.LI_301.PV",
+        "REFA.TK303.LI_303.PV"
+      ],
+      "read_back_verified_counts": {
+        "frozen_ot_tags": 22
+      },
+      "seeded_entities": {
+        "frozen_ot_tags": 22
+      },
+      "teardown_clean": true
+    },
+    "crm": {
+      "all_services_healthy": true,
+      "application": "Twenty CRM v1.0",
+      "boot_verified": true,
+      "image": "twentycrm/twenty:v1.0",
+      "live_api_seeding_verified": true,
+      "live_boot_fix_applied": "Set twenty-db POSTGRES_DB=postgres so Twenty entrypoint creates target database 'twenty' and executes setup-db.ts + database:migrate:prod instead of skipping migrations.",
+      "observed_health_response": {
+        "endpoint": "http://127.0.0.1:3002/healthz",
+        "status": "ok"
+      },
+      "read_back_sample_ids": [
+        "CUST-01 - Bayou Fleet Fuels LLC",
+        "CUST-02 - Gulf Corridor Jobbers Inc",
+        "CUST-03 - Sabine Marine Bunkers Co",
+        "CUST-04 - Lone Star Retail Brands",
+        "CUST-05 - Lone Star Premium Supply",
+        "CUST-06 - Coastal Freight Logistics",
+        "CUST-07 - Brazos Valley Distributors",
+        "CUST-08 - Neches Valley Transport",
+        "CUST-09 - Galveston Bay Jobbers",
+        "CUST-10 - Port Arthur Terminal Partners",
+        "CUST-11 - I-10 Energy Marketing",
+        "CUST-12 - Houston Metro Rack Supply"
+      ],
+      "read_back_verified_counts": {
+        "wholesale_customers": 12
+      },
+      "seeded_entities": {
+        "wholesale_customers": 12
+      },
+      "teardown_clean": true
+    },
+    "erp": {
+      "all_services_healthy": true,
+      "application": "ERPNext v15.58.0",
+      "boot_verified": true,
+      "image": "frappe/erpnext:v15.58.0",
+      "live_api_seeding_verified": true,
+      "live_boot_fix_applied": "Upgraded frappe/erpnext:v15.48.2 (amd64-only) to multi-arch frappe/erpnext:v15.58.0 (linux/amd64 + linux/arm64) preserving ADR-0067 zero platform locks.",
+      "observed_health_response": {
+        "endpoint": "http://127.0.0.1:8080/api/method/ping",
+        "host_header": "ppc.localhost",
+        "http_status": 200,
+        "message": "pong"
+      },
+      "read_back_sample_ids": [
+        "REFA-U5A-DHT-FEED",
+        "REFA-U5A-ULSD-PROD",
+        "REFA-U5A-TAR-WORKLIST"
+      ],
+      "read_back_verified_counts": {
+        "unit_5a_items": 3,
+        "wholesale_customers": 12
+      },
+      "seeded_entities": {
+        "unit_5a_items": 3,
+        "wholesale_customers": 12
+      },
+      "teardown_clean": true
+    }
+  },
+  "provenance_class": "SYNTHETIC",
+  "recorded_live_api_seeding_verified": true,
+  "recorded_local_boot_verified": true,
+  "schema_version": "1.0.0",
+  "verification_scope_note": "Records local Docker Engine boot, healthcheck, and live REST/GraphQL API seeding and read-back verification across crm, erp, and catalog profiles. Scheduled external connector ingestion pipelines were not run and remain false.",
+  "verified_utc": "2026-12-02T18:13:06Z"
+}

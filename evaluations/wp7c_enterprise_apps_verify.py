@@ -6,7 +6,7 @@ Validates:
    and `PR-7.4` (`infra/docker-compose.wp7c.yml`, `observability` and `bi`) remain
    untouched and isolated from `infra/docker-compose.wp7c-enterprise.yml`.
 2. Three strictly opt-in enterprise profiles (`catalog`, `crm`, `erp`) covering
-   OpenMetadata 1.6.0, Twenty CRM v1.0, and ERPNext v15.48.2 carry:
+   OpenMetadata 1.6.0, Twenty CRM v1.0, and ERPNext v15.58.0 carry:
    - zero leakage into `all`, `stores`, `apps`, `observability`, or `bi`
    - loopback-only overrideable host port bindings (`127.0.0.1:${PPC_*_PORT:-N}:M`)
    - globally unique default host ports across all three Compose files
@@ -23,11 +23,20 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
 from typing import Any
 
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from evaluations.wp7c_enterprise_apps_live_seed import (
+    EVIDENCE_PATH,
+    compute_evidence_digest,
+    scan_for_hidden_leaks,
+)
 INFRA_DIR = REPO_ROOT / "infra"
 BASE_COMPOSE_PATH = INFRA_DIR / "docker-compose.yml"
 WP7C_COMPOSE_PATH = INFRA_DIR / "docker-compose.wp7c.yml"
@@ -100,7 +109,7 @@ def _extract_default_host_ports(compose_doc: dict[str, Any], source_label: str) 
     return found
 
 
-def verify_wp7c_enterprise_compose() -> dict[str, Any]:
+def verify_wp7c_enterprise_compose(*, evidence_path: Path = EVIDENCE_PATH) -> dict[str, Any]:
     """Validate ADR-0080 opt-in enterprise Compose overlay and domain alignment."""
     base_doc = yaml.safe_load(BASE_COMPOSE_PATH.read_text(encoding="utf-8"))
     wp7c_doc = yaml.safe_load(WP7C_COMPOSE_PATH.read_text(encoding="utf-8"))
@@ -175,6 +184,52 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
     units = design_basis.get("units", [])
     unit_5a_present = any(str(u.get("id")) == "5A" for u in units)
 
+    # Verify committed local-run boot & API-seeding evidence digest (fail-closed).
+    # Static CI verification does not boot containers itself, so `runtime_container_boot_verified`
+    # remains False here while committed local-run evidence is reported separately as
+    # `recorded_local_boot_verified` and `recorded_live_api_seeding_verified`. External connector
+    # ingestion remains False until scheduled connectors run against live sources.
+    evidence_errors: list[str] = []
+    recorded_local_boot_verified = False
+    recorded_live_api_seeding_verified = False
+    live_connector_ingestion_verified = False
+    evidence_sha256 = ""
+    if evidence_path.is_file():
+        ev_doc = json.loads(evidence_path.read_text(encoding="utf-8"))
+        claimed_sha = str(ev_doc.get("evidence_sha256", ""))
+        actual_sha = compute_evidence_digest(ev_doc)
+        if not claimed_sha or claimed_sha != actual_sha:
+            evidence_errors.append("evidence_sha256 mismatch")
+        if scan_for_hidden_leaks(ev_doc):
+            evidence_errors.append("hidden leak in wp7c_enterprise_apps_evidence.json")
+        if ev_doc.get("live_connector_ingestion_verified") is not False:
+            evidence_errors.append("live_connector_ingestion_verified must stay false for REST API seeding")
+        if not evidence_errors:
+            evidence_sha256 = actual_sha
+            profiles_ev = ev_doc.get("profiles", {})
+            all_boot = all(
+                bool(profiles_ev.get(p, {}).get("boot_verified"))
+                and bool(profiles_ev.get(p, {}).get("all_services_healthy"))
+                and bool(profiles_ev.get(p, {}).get("teardown_clean"))
+                and bool(profiles_ev.get(p, {}).get("observed_health_response"))
+                for p in ENTERPRISE_PROFILES
+            )
+            all_seeded = all(
+                bool(profiles_ev.get(p, {}).get("live_api_seeding_verified"))
+                and bool(profiles_ev.get(p, {}).get("read_back_sample_ids"))
+                for p in ENTERPRISE_PROFILES
+            )
+            recorded_local_boot_verified = bool(ev_doc.get("recorded_local_boot_verified")) and all_boot
+            recorded_live_api_seeding_verified = (
+                bool(ev_doc.get("recorded_live_api_seeding_verified")) and all_seeded
+            )
+            if not recorded_local_boot_verified:
+                evidence_errors.append("incomplete recorded local boot evidence")
+            if not recorded_live_api_seeding_verified:
+                evidence_errors.append("incomplete recorded live API seeding evidence")
+    else:
+        evidence_errors.append("missing wp7c_enterprise_apps_evidence.json")
+
     expected_ok = all(
         set(profile_services[p]) == EXPECTED_PROFILE_SERVICES[p]
         for p in ENTERPRISE_PROFILES
@@ -189,6 +244,9 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         and not unpinned_images
         and not port_collisions
         and not forbidden_hits
+        and not evidence_errors
+        and recorded_local_boot_verified
+        and recorded_live_api_seeding_verified
         and expected_ok
         and len(ot_tags.get("tags", [])) == 22
         and len(customers) == 12
@@ -206,11 +264,15 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         "unpinned_images": unpinned_images,
         "port_collisions": port_collisions,
         "forbidden_hidden_hits": forbidden_hits,
+        "evidence_errors": evidence_errors,
+        "evidence_sha256": evidence_sha256,
         "profile_services": profile_services,
         "profile_mem_steady_mb": profile_mem_steady_mb,
         "profile_mem_peak_mb": profile_mem_peak_mb,
         "runtime_container_boot_verified": False,
-        "live_connector_ingestion_verified": False,
+        "live_connector_ingestion_verified": live_connector_ingestion_verified,
+        "recorded_local_boot_verified": recorded_local_boot_verified,
+        "recorded_live_api_seeding_verified": recorded_live_api_seeding_verified,
         "canonical_observable_source_counts": {
             "catalog_frozen_ot_tags": len(ot_tags.get("tags", [])),
             "crm_wholesale_customers": len(customers),
