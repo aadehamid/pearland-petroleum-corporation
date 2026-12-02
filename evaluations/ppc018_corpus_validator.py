@@ -222,7 +222,8 @@ def check_artifact_world_alignment(
             errors.append(f"missing_world_anchor:{label} (expected one of {sorted(variants)[:4]})")
 
     # 2. Narrative content grounding check: prose must cite at least 2 distinct numeric values
-    # from the document's own structured_facts / table_rows (multiple formats of one number count once).
+    # as written in the prose (preventing both "36000" + "36,000" and rounded-token overlap like
+    # "5.3" matching 5.3 and 5.35, and rejecting partial-number / sign-flipped substrings).
     if narrative is not None:
         narr_blob = " ".join(
             [str(narrative.get("summary", ""))]
@@ -230,15 +231,19 @@ def check_artifact_world_alignment(
             + [str(b) for b in (narrative.get("bullet_points") or [])]
         )
         allowed_values = _extract_allowed_fact_values(doc)
-        matched_values = {
-            val
-            for val, variants in allowed_values.items()
-            if any(re.search(rf"(?<![0-9.]){re.escape(tok)}(?![0-9])", narr_blob) for tok in variants)
-        }
+        matched_prose_values: set[float] = set()
+        matched_fact_values: set[float] = set()
+        for val, variants in allowed_values.items():
+            for tok in variants:
+                pat = rf"(?<![0-9-])(?<!\d[.,]){re.escape(tok)}(?![0-9]|[.,][0-9])"
+                if re.search(pat, narr_blob):
+                    matched_fact_values.add(val)
+                    matched_prose_values.add(float(tok.replace(",", "")))
+        distinct_grounded = min(len(matched_prose_values), len(matched_fact_values))
         min_required = 1 if len(allowed_values) < 2 else 2
-        if len(matched_values) < min_required:
+        if distinct_grounded < min_required:
             errors.append(
-                f"narrative_ungrounded: prose cites only {len(matched_values)} distinct fact value(s) (required >={min_required})"
+                f"narrative_ungrounded: prose cites only {distinct_grounded} distinct fact value(s) (required >={min_required})"
             )
 
     # 3. Strict per-document cutoff non-leakage on extracted binary text
@@ -293,25 +298,33 @@ def verify_hidden_ledger_artifact_references(
 ) -> list[str]:
     """Fail-closed check guaranteeing every hidden contradiction and Q&A references real catalog artifact IDs."""
     errors: list[str] = []
-    for item in hidden_ledger.get("contradictions_hidden") or []:
-        cid = item.get("contradiction_id", "<unknown>") if isinstance(item, dict) else "<malformed>"
-        aids = item.get("artifact_ids") if isinstance(item, dict) else None
-        if not isinstance(aids, list) or not aids:
-            errors.append(f"contradiction:{cid}:empty_artifact_ids")
-            continue
-        for aid in aids:
-            if aid not in valid_artifact_ids:
-                errors.append(f"contradiction:{cid}:unknown_artifact_id:{aid}")
+    contradictions = hidden_ledger.get("contradictions_hidden")
+    if not isinstance(contradictions, list) or not contradictions:
+        errors.append("missing_or_empty_contradictions_hidden")
+    else:
+        for item in contradictions:
+            cid = item.get("contradiction_id", "<unknown>") if isinstance(item, dict) else "<malformed>"
+            aids = item.get("artifact_ids") if isinstance(item, dict) else None
+            if not isinstance(aids, list) or not aids:
+                errors.append(f"contradiction:{cid}:empty_artifact_ids")
+                continue
+            for aid in aids:
+                if not isinstance(aid, str) or aid not in valid_artifact_ids:
+                    errors.append(f"contradiction:{cid}:unknown_artifact_id:{aid}")
 
-    for item in hidden_ledger.get("golden_evaluation_questions") or []:
-        qid = item.get("question_id", "<unknown>") if isinstance(item, dict) else "<malformed>"
-        aids = item.get("expected_evidence_artifacts") if isinstance(item, dict) else None
-        if not isinstance(aids, list) or not aids:
-            errors.append(f"question:{qid}:empty_expected_evidence_artifacts")
-            continue
-        for aid in aids:
-            if aid not in valid_artifact_ids:
-                errors.append(f"question:{qid}:unknown_artifact_id:{aid}")
+    questions = hidden_ledger.get("golden_evaluation_questions")
+    if not isinstance(questions, list) or not questions:
+        errors.append("missing_or_empty_golden_evaluation_questions")
+    else:
+        for item in questions:
+            qid = item.get("question_id", "<unknown>") if isinstance(item, dict) else "<malformed>"
+            aids = item.get("expected_evidence_artifacts") if isinstance(item, dict) else None
+            if not isinstance(aids, list) or not aids:
+                errors.append(f"question:{qid}:empty_expected_evidence_artifacts")
+                continue
+            for aid in aids:
+                if not isinstance(aid, str) or aid not in valid_artifact_ids:
+                    errors.append(f"question:{qid}:unknown_artifact_id:{aid}")
 
     return errors
 

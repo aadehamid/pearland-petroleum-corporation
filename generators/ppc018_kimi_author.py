@@ -467,11 +467,11 @@ def author_hidden_evaluation_ledger(
             if valid_artifact_ids:
                 for item in ch:
                     aids = item.get("artifact_ids") if isinstance(item, dict) else None
-                    if not aids or not all(aid in valid_artifact_ids for aid in aids):
+                    if not isinstance(aids, list) or not aids or not all(isinstance(aid, str) and aid in valid_artifact_ids for aid in aids):
                         bad_refs.append(f"contradiction:{item.get('contradiction_id') if isinstance(item, dict) else 'unknown'}")
                 for item in gq:
                     aids = item.get("expected_evidence_artifacts") if isinstance(item, dict) else None
-                    if not aids or not all(aid in valid_artifact_ids for aid in aids):
+                    if not isinstance(aids, list) or not aids or not all(isinstance(aid, str) and aid in valid_artifact_ids for aid in aids):
                         bad_refs.append(f"question:{item.get('question_id') if isinstance(item, dict) else 'unknown'}")
             if got_ids == dec_ids and len(ch) >= 8 and len(gq) >= 5 and not bad_refs:
                 return {

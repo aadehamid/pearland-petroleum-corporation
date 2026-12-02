@@ -320,7 +320,8 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
         with self.assertRaises(ValueError):
             _safe_temp_scratch_dir(str(Path(__file__).resolve().parent))
 
-        # 10. Grounding gate counts distinct numeric values (two renderings of one number must fail)
+        # 10. Grounding gate counts distinct numeric values (two renderings of one number,
+        # rounded-token overlap like 5.3 matching 5.3 & 5.35, and sign/decimal boundary substrings must fail)
         single_val_narr = {
             "summary": "Unit 4B hydrocracker feed target is 36000 bbl/d (36,000 bpd) as of cutoff.",
             "body_paragraphs": ["Repeated rate 36000.0 bbl/d only.", "Confirmed 36,000.00 bpd target."],
@@ -332,6 +333,31 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
             narrative=single_val_narr,
         )
         self.assertTrue(any("narrative_ungrounded" in e for e in errs_single_val), errs_single_val)
+
+        m01_lpbc = docs_by_id["ART-M01-01-LPBC"]
+        overlap_narr = {
+            "summary": "FCC coke yield held at 5.3 wt% as of cutoff.",
+            "body_paragraphs": ["No additional figures reported.", "Holding steady at 5.3 wt%."],
+            "bullet_points": ["Monitor 5.3 wt% coke.", "Await close."],
+        }
+        errs_overlap = check_artifact_world_alignment(
+            m01_lpbc,
+            {"ok": True, "extracted_text": f"{m01_lpbc['artifact_id']} 2025-07-05 180000 180,000 36000 7.8 5.3"},
+            narrative=overlap_narr,
+        )
+        self.assertTrue(any("narrative_ungrounded" in e for e in errs_overlap), errs_overlap)
+
+        boundary_narr = {
+            "summary": "Observed offset -8.00 and instrument drift 285.6200 only.",
+            "body_paragraphs": ["Neither -8.00 nor 285.6200 is a real allowed figure.", "Hold steady."],
+            "bullet_points": ["Check sensor.", "Verify sign."],
+        }
+        errs_boundary = check_artifact_world_alignment(
+            m01_lpbc,
+            {"ok": True, "extracted_text": f"{m01_lpbc['artifact_id']} 2025-07-05 180000 180,000 36000 7.8"},
+            narrative=boundary_narr,
+        )
+        self.assertTrue(any("narrative_ungrounded" in e for e in errs_boundary), errs_boundary)
 
         two_distinct_narr = {
             "summary": "Unit 4B hydrocracker feed target is 36,000 bbl/d with discharge head 5203.3.",
@@ -370,7 +396,7 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
                 loaded_bumped, _ = _load_verified_keyed_cache(cache_dir, [scnb_0805], KIMI_MODEL)
                 self.assertNotIn(scnb_0805["artifact_id"], loaded_bumped)
 
-        # 12. Hidden-ledger artifact references fail closed on unknown or empty catalog IDs
+        # 12. Hidden-ledger artifact references fail closed on unknown, empty, or missing lists (validator + author)
         valid_ids = set(docs_by_id.keys())
         sample_id = next(iter(sorted(valid_ids)))
         self.assertEqual(
@@ -383,6 +409,8 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
             ),
             [],
         )
+        missing_lists_errs = verify_hidden_ledger_artifact_references({}, valid_ids)
+        self.assertEqual(len(missing_lists_errs), 2, missing_lists_errs)
         bad_hidden_errs = verify_hidden_ledger_artifact_references(
             {
                 "contradictions_hidden": [
@@ -398,6 +426,33 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
         )
         self.assertEqual(len(bad_hidden_errs), 4, bad_hidden_errs)
 
+        # Live author path rejects bogus artifact IDs across retries
+        bogus_ledger_json = json.dumps(
+            {
+                "decisions_hidden": [
+                    {"decision_id": d["decision_id"], "scenario_id": d["scenario_id"], "canonical_rationale": "r", "actual_outcome_summary": "o"}
+                    for d in self.obs_catalog["decisions_observable"]
+                ],
+                "contradictions_hidden": [
+                    {"contradiction_id": f"C{i}", "scenario_id": "S", "classification": "temporal", "summary": "s", "artifact_ids": ["ART-BOGUS"], "true_resolution": "t"}
+                    for i in range(8)
+                ],
+                "golden_evaluation_questions": [
+                    {"question_id": f"Q{i}", "as_of_utc": "2026-01-01T00:00:00Z", "question": "q", "expected_answer_summary": "a", "expected_evidence_artifacts": [sample_id]}
+                    for i in range(5)
+                ],
+            }
+        )
+        with mock.patch.object(kimi_author, "_invoke_kimi_cli", return_value=bogus_ledger_json) as mock_cli:
+            with self.assertRaises(RuntimeError):
+                kimi_author.author_hidden_evaluation_ledger(
+                    snapshot=self.snapshot,
+                    decisions_observable=self.obs_catalog["decisions_observable"],
+                    author_mode="kimi_3_1_pro",
+                    valid_artifact_ids=valid_ids,
+                )
+            self.assertEqual(mock_cli.call_count, 3)
+
     def test_pre_close_partition_scenario_c_batches_and_derived_hobby_fields(self) -> None:
         docs = self.obs_catalog["documents"]
         forbidden_pre_fact_keys = {
@@ -406,7 +461,7 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
             "post_close_backcast_usd_per_day",
             "realized_margin_variance_usd_per_day",
         }
-        for idx, m in enumerate(self.snapshot["months"]):
+        for m in self.snapshot["months"]:
             code = m["code"]
             year, month_num = (int(p) for p in m["ym"].split("-"))
             next_ym = f"{year + 1}-01" if month_num == 12 else f"{year}-{month_num + 1:02d}"
@@ -426,23 +481,30 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
                 self.assertEqual(facts.get("phase"), "pre_month_end_close", d["artifact_id"])
                 self.assertTrue(forbidden_pre_fact_keys.isdisjoint(facts.keys()), d["artifact_id"])
                 self.assertFalse(any("actual" in k.lower() for k in facts), f"Actual key in PRE {d['artifact_id']}: {list(facts)}")
+                # Confirm no PRE document embeds its own forbidden future numbers in facts or table rows
+                pre_blob = json.dumps(d["knowledge_state"], sort_keys=True)
+                for fnum in (d.get("validation_guards") or {}).get("forbidden_future_numbers") or []:
+                    self.assertNotIn(f"{float(fnum):.2f}", pre_blob, f"{d['artifact_id']} leaked {fnum} in PRE state")
 
             for d in close_docs:
                 authored_date = d["timestamps"]["authored_at"][:10]
                 self.assertIn(authored_date, {f"{next_ym}-01", f"{next_ym}-02"}, f"{d['artifact_id']}: {authored_date}")
 
-        expected_scnc_batches = {
-            "SCNC_PRE24",
-            "SCNC_LF26_EARLY",
-            "SCNC_LF26_PYMC",
-            "SCNC_POST31_AM",
-            "SCNC_POST31_SEV",
-            "SCNC_POST31_UC4",
-            "SCNC_RETRO_EARLY",
-            "SCNC_RETRO_POSTEIA",
+        expected_scnc_batch_dates = {
+            "SCNC_PRE24": {"2017-08-24"},
+            "SCNC_LF26_EARLY": {"2017-08-26"},
+            "SCNC_LF26_PYMC": {"2017-08-26"},
+            "SCNC_POST31_AM": {"2017-08-31"},
+            "SCNC_POST31_SEV": {"2017-08-31"},
+            "SCNC_POST31_UC4": {"2017-08-31"},
+            "SCNC_RETRO_EARLY": {"2017-09-01", "2017-09-07", "2017-09-12"},
+            "SCNC_RETRO_POSTEIA": {"2017-09-14", "2017-09-20", "2017-09-25"},
         }
         scnc_docs = [d for d in docs if d["scenario_id"] == "SCN-C-HARVEY-2017"]
-        self.assertEqual({d["batch_key"] for d in scnc_docs}, expected_scnc_batches)
+        self.assertEqual({d["batch_key"] for d in scnc_docs}, set(expected_scnc_batch_dates.keys()))
+        for batch_key, expected_dates in expected_scnc_batch_dates.items():
+            bdocs = [d for d in scnc_docs if d["batch_key"] == batch_key]
+            self.assertEqual({d["timestamps"]["authored_at"][:10] for d in bdocs}, expected_dates, batch_key)
 
         hobby_docs = [
             d for d in scnc_docs
