@@ -28,6 +28,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import openpyxl
 
@@ -37,8 +38,10 @@ from evaluations.ppc018_corpus_validator import (
     build_and_validate_ppc018_corpus,
     check_artifact_world_alignment,
     scan_observable_for_leaks,
+    verify_hidden_ledger_artifact_references,
     verify_observable_dossiers_cutoff_compliance,
 )
+from generators import ppc018_kimi_author as kimi_author
 from generators.ppc018_corpus_catalog import (
     ECE_LOCATOR_KINDS,
     FORMAT_MEDIA_TYPES,
@@ -316,6 +319,145 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
         # 9. Unsafe --scratch-dir outside OS temp dir rejected
         with self.assertRaises(ValueError):
             _safe_temp_scratch_dir(str(Path(__file__).resolve().parent))
+
+        # 10. Grounding gate counts distinct numeric values (two renderings of one number must fail)
+        single_val_narr = {
+            "summary": "Unit 4B hydrocracker feed target is 36000 bbl/d (36,000 bpd) as of cutoff.",
+            "body_paragraphs": ["Repeated rate 36000.0 bbl/d only.", "Confirmed 36,000.00 bpd target."],
+            "bullet_points": ["Hold 36000 bbl/d.", "Verify 36,000 bpd."],
+        }
+        errs_single_val = check_artifact_world_alignment(
+            scna_doc,
+            {"ok": True, "extracted_text": f"{scna_doc['artifact_id']} 2026-06-15 36000 5203.3 125"},
+            narrative=single_val_narr,
+        )
+        self.assertTrue(any("narrative_ungrounded" in e for e in errs_single_val), errs_single_val)
+
+        two_distinct_narr = {
+            "summary": "Unit 4B hydrocracker feed target is 36,000 bbl/d with discharge head 5203.3.",
+            "body_paragraphs": ["Feed rate 36,000 bbl/d.", "Polytropic head 5203.3."],
+            "bullet_points": ["Hold 36,000 bbl/d.", "Watch 5203.3 head."],
+        }
+        errs_two_vals = check_artifact_world_alignment(
+            scna_doc,
+            {"ok": True, "extracted_text": f"{scna_doc['artifact_id']} 2026-06-15 36000 5203.3 125"},
+            narrative=two_distinct_narr,
+        )
+        self.assertFalse(any("narrative_ungrounded" in e for e in errs_two_vals), errs_two_vals)
+
+        # 11. Prompt-template version bump invalidates keyed cache entries
+        with tempfile.TemporaryDirectory() as tmpd:
+            cache_dir = Path(tmpd)
+            old_sha = _doc_facts_sha256(scnb_0805)
+            target = _cache_file_path(cache_dir, scnb_0805["artifact_id"], KIMI_MODEL, old_sha)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                json.dumps(
+                    {
+                        "artifact_id": scnb_0805["artifact_id"],
+                        "model": KIMI_MODEL,
+                        "facts_sha256": old_sha,
+                        "narrative": build_deterministic_ci_narrative(scnb_0805),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            loaded_same, _ = _load_verified_keyed_cache(cache_dir, [scnb_0805], KIMI_MODEL)
+            self.assertIn(scnb_0805["artifact_id"], loaded_same)
+            with mock.patch.object(kimi_author, "PROMPT_TEMPLATE_VERSION", "ppc018-kimi-prompt-v9.9-test"):
+                new_sha = _doc_facts_sha256(scnb_0805)
+                self.assertNotEqual(old_sha, new_sha)
+                loaded_bumped, _ = _load_verified_keyed_cache(cache_dir, [scnb_0805], KIMI_MODEL)
+                self.assertNotIn(scnb_0805["artifact_id"], loaded_bumped)
+
+        # 12. Hidden-ledger artifact references fail closed on unknown or empty catalog IDs
+        valid_ids = set(docs_by_id.keys())
+        sample_id = next(iter(sorted(valid_ids)))
+        self.assertEqual(
+            verify_hidden_ledger_artifact_references(
+                {
+                    "contradictions_hidden": [{"contradiction_id": "C1", "artifact_ids": [sample_id]}],
+                    "golden_evaluation_questions": [{"question_id": "Q1", "expected_evidence_artifacts": [sample_id]}],
+                },
+                valid_ids,
+            ),
+            [],
+        )
+        bad_hidden_errs = verify_hidden_ledger_artifact_references(
+            {
+                "contradictions_hidden": [
+                    {"contradiction_id": "C1", "artifact_ids": ["ART-DOES-NOT-EXIST"]},
+                    {"contradiction_id": "C2", "artifact_ids": []},
+                ],
+                "golden_evaluation_questions": [
+                    {"question_id": "Q1", "expected_evidence_artifacts": ["ART-FAKE-999"]},
+                    {"question_id": "Q2", "expected_evidence_artifacts": []},
+                ],
+            },
+            valid_ids,
+        )
+        self.assertEqual(len(bad_hidden_errs), 4, bad_hidden_errs)
+
+    def test_pre_close_partition_scenario_c_batches_and_derived_hobby_fields(self) -> None:
+        docs = self.obs_catalog["documents"]
+        forbidden_pre_fact_keys = {
+            "pi_actual_usd_per_day",
+            "actual_realized_margin_usd_per_day",
+            "post_close_backcast_usd_per_day",
+            "realized_margin_variance_usd_per_day",
+        }
+        for idx, m in enumerate(self.snapshot["months"]):
+            code = m["code"]
+            year, month_num = (int(p) for p in m["ym"].split("-"))
+            next_ym = f"{year + 1}-01" if month_num == 12 else f"{year}-{month_num + 1:02d}"
+
+            pre_docs = [d for d in docs if d["batch_key"] == f"MONTH_{code}_PRE"]
+            close_docs = [d for d in docs if d["batch_key"] == f"MONTH_{code}_CLOSE"]
+            self.assertGreater(len(pre_docs), 0, f"Missing PRE docs for {code}")
+            self.assertGreater(len(close_docs), 0, f"Missing CLOSE docs for {code}")
+
+            for d in pre_docs:
+                authored_date = d["timestamps"]["authored_at"][:10]
+                self.assertTrue(authored_date.startswith(f"{m['ym']}-"), f"{d['artifact_id']}: {authored_date}")
+                day = int(authored_date[-2:])
+                self.assertGreaterEqual(day, 5, d["artifact_id"])
+                self.assertLessEqual(day, 24, d["artifact_id"])
+                facts = d["knowledge_state"]["structured_facts"]
+                self.assertEqual(facts.get("phase"), "pre_month_end_close", d["artifact_id"])
+                self.assertTrue(forbidden_pre_fact_keys.isdisjoint(facts.keys()), d["artifact_id"])
+                self.assertFalse(any("actual" in k.lower() for k in facts), f"Actual key in PRE {d['artifact_id']}: {list(facts)}")
+
+            for d in close_docs:
+                authored_date = d["timestamps"]["authored_at"][:10]
+                self.assertIn(authored_date, {f"{next_ym}-01", f"{next_ym}-02"}, f"{d['artifact_id']}: {authored_date}")
+
+        expected_scnc_batches = {
+            "SCNC_PRE24",
+            "SCNC_LF26_EARLY",
+            "SCNC_LF26_PYMC",
+            "SCNC_POST31_AM",
+            "SCNC_POST31_SEV",
+            "SCNC_POST31_UC4",
+            "SCNC_RETRO_EARLY",
+            "SCNC_RETRO_POSTEIA",
+        }
+        scnc_docs = [d for d in docs if d["scenario_id"] == "SCN-C-HARVEY-2017"]
+        self.assertEqual({d["batch_key"] for d in scnc_docs}, expected_scnc_batches)
+
+        hobby_docs = [
+            d for d in scnc_docs
+            if "derived_hobby_5day_prcp_mm" in d["knowledge_state"]["structured_facts"]
+            or "derived_hobby_peak_wsf2_kt" in d["knowledge_state"]["structured_facts"]
+        ]
+        self.assertGreater(len(hobby_docs), 0, "Expected Scenario C docs carrying derived_hobby_* fields")
+        for d in hobby_docs:
+            self.assertNotIn(d["batch_key"], {"SCNC_PRE24", "SCNC_LF26_EARLY", "SCNC_LF26_PYMC"}, d["artifact_id"])
+            self.assertIn("DERIVED", d["value_provenance_classes"], d["artifact_id"])
+            facts = d["knowledge_state"]["structured_facts"]
+            if "derived_hobby_5day_prcp_mm" in facts:
+                self.assertGreater(float(facts["derived_hobby_5day_prcp_mm"]), 0.0)
+            if "derived_hobby_peak_wsf2_kt" in facts:
+                self.assertGreater(float(facts["derived_hobby_peak_wsf2_kt"]), 0.0)
 
     def test_committed_evidence_file_integrity_and_kimi_r2_proof(self) -> None:
         self.assertTrue(EVIDENCE_PATH.exists(), f"Missing evidence file: {EVIDENCE_PATH}")

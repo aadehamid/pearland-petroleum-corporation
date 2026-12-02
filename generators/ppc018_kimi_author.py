@@ -3,7 +3,7 @@
 
 Invokes Kimi 3.1 Pro (`kimi-code/k3.1-pro`) strictly per cutoff-isolated batch
 without ever exposing post-cutoff future tokens or hidden truth in the prompt,
-caches every validated document keyed by `(artifact_id, model, facts_sha256)`,
+caches every validated document keyed by `(artifact_id, model, prompt_template_version, facts_sha256)`,
 and mechanically validates every authored narrative post-hoc.
 """
 from __future__ import annotations
@@ -271,7 +271,7 @@ def _load_verified_keyed_cache(
     docs: list[dict[str, Any]],
     model: str,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, str]]]:
-    """Loads ONLY cache entries whose `(artifact_id, model, facts_sha256)` match exactly and pass validation."""
+    """Loads ONLY cache entries whose `(artifact_id, model, prompt_template_version, facts_sha256)` match exactly and pass validation."""
     loaded: dict[str, dict[str, Any]] = {}
     provenance: dict[str, dict[str, str]] = {}
     for d in docs:
@@ -380,10 +380,12 @@ def author_hidden_evaluation_ledger(
     decisions_observable: list[dict[str, Any]],
     author_mode: str = "kimi_3_1_pro",
     model: str = KIMI_MODEL,
+    valid_artifact_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Generates hidden canonical evaluation rationales, contradictions, and blind Q&A strictly at runtime (never in Git)."""
     if author_mode == "deterministic_ci_fixture":
         # Purely dummy in-memory CI placeholder (zero real scenario keys or resolutions in Git)
+        sample_aids = sorted(valid_artifact_ids)[:2] if valid_artifact_ids else ["ART-CI-DUMMY-01", "ART-CI-DUMMY-02"]
         return {
             "decisions_hidden": [
                 {
@@ -400,7 +402,7 @@ def author_hidden_evaluation_ledger(
                     "scenario_id": "CI-DUMMY-SCENARIO",
                     "classification": "temporal",
                     "summary": "Ephemeral CI placeholder discrepancy record for unit test validation only.",
-                    "artifact_ids": ["ART-CI-DUMMY-01", "ART-CI-DUMMY-02"],
+                    "artifact_ids": list(sample_aids),
                     "true_resolution": "Ephemeral CI dummy resolution placeholder for offline testing.",
                 }
             ],
@@ -410,7 +412,7 @@ def author_hidden_evaluation_ledger(
                     "as_of_utc": "2026-01-01T00:00:00Z",
                     "question": "Ephemeral CI placeholder evaluation prompt?",
                     "expected_answer_summary": "Ephemeral CI dummy answer placeholder for offline schema testing only.",
-                    "expected_evidence_artifacts": ["ART-CI-DUMMY-01"],
+                    "expected_evidence_artifacts": [sample_aids[0]],
                 }
             ],
         }
@@ -418,6 +420,7 @@ def author_hidden_evaluation_ledger(
     # Live Kimi 3.1 Pro restricted authoring pass -> output is written ONLY to pearland-petroleum-hidden
     summary_context = {
         "decisions": decisions_observable,
+        "valid_artifact_ids": sorted(valid_artifact_ids) if valid_artifact_ids else [],
         "months_close_summary": [
             {
                 "code": m["code"],
@@ -446,8 +449,8 @@ def author_hidden_evaluation_ledger(
         "You are generating a restricted blind-evaluation ledger from the structured simulation timeline below (stored strictly in an isolated hidden bucket, never in observable files).\n"
         "Return ONLY valid JSON with three top-level keys:\n"
         "1. `decisions_hidden`: list of 26 objects matching EVERY decision_id in `decisions`, each with keys `decision_id`, `scenario_id`, `canonical_rationale` (1-2 sentence post-hoc rationale grounded in the exact numbers), and `actual_outcome_summary` (1 sentence post-cutoff outcome).\n"
-        "2. `contradictions_hidden`: list of 10 to 12 factual, temporal, model, data, or role discrepancies evident across the provided timeline. Each object has `contradiction_id`, `scenario_id`, `classification` (one of temporal/model/role/data/metric), `summary`, `artifact_ids`, `true_resolution`.\n"
-        "3. `golden_evaluation_questions`: list of 5 as-of blind evaluation questions testing temporal non-leakage and quantitative grounding across the timeline, each with `question_id`, `as_of_utc`, `question`, `expected_answer_summary`, `expected_evidence_artifacts`.\n"
+        "2. `contradictions_hidden`: list of 10 to 12 factual, temporal, model, data, or role discrepancies evident across the provided timeline. Each object has `contradiction_id`, `scenario_id`, `classification` (one of temporal/model/role/data/metric), `summary`, `artifact_ids` (non-empty list drawn strictly from `valid_artifact_ids`), `true_resolution`.\n"
+        "3. `golden_evaluation_questions`: list of 5 as-of blind evaluation questions testing temporal non-leakage and quantitative grounding across the timeline, each with `question_id`, `as_of_utc`, `question`, `expected_answer_summary`, `expected_evidence_artifacts` (non-empty list drawn strictly from `valid_artifact_ids`).\n"
         "Use plain ASCII punctuation only. Return ONLY valid JSON.\n\n"
         + json.dumps(summary_context, indent=2)
     )
@@ -460,13 +463,26 @@ def author_hidden_evaluation_ledger(
             gq = obj.get("golden_evaluation_questions") or []
             dec_ids = {d["decision_id"] for d in decisions_observable}
             got_ids = {x.get("decision_id") for x in dh if isinstance(x, dict)}
-            if got_ids == dec_ids and len(ch) >= 8 and len(gq) >= 5:
+            bad_refs: list[str] = []
+            if valid_artifact_ids:
+                for item in ch:
+                    aids = item.get("artifact_ids") if isinstance(item, dict) else None
+                    if not aids or not all(aid in valid_artifact_ids for aid in aids):
+                        bad_refs.append(f"contradiction:{item.get('contradiction_id') if isinstance(item, dict) else 'unknown'}")
+                for item in gq:
+                    aids = item.get("expected_evidence_artifacts") if isinstance(item, dict) else None
+                    if not aids or not all(aid in valid_artifact_ids for aid in aids):
+                        bad_refs.append(f"question:{item.get('question_id') if isinstance(item, dict) else 'unknown'}")
+            if got_ids == dec_ids and len(ch) >= 8 and len(gq) >= 5 and not bad_refs:
                 return {
                     "decisions_hidden": dh,
                     "contradictions_hidden": ch,
                     "golden_evaluation_questions": gq,
                 }
-            raise ValueError(f"Incomplete hidden ledger: decisions={len(got_ids)}/{len(dec_ids)}, contradictions={len(ch)}, questions={len(gq)}")
+            raise ValueError(
+                f"Incomplete or unreferenced hidden ledger: decisions={len(got_ids)}/{len(dec_ids)}, "
+                f"contradictions={len(ch)}, questions={len(gq)}, bad_refs={bad_refs[:5]}"
+            )
         except Exception as exc:  # noqa: BLE001
             if attempt == 3:
                 raise RuntimeError(f"Failed Kimi hidden evaluation ledger authoring: {exc}") from exc
@@ -477,11 +493,16 @@ def author_hidden_evaluation_ledger(
 def build_deterministic_ci_narrative(doc: dict[str, Any]) -> dict[str, Any]:
     """Offline deterministic fixture narrative used ONLY by hermetic CI unit tests."""
     facts = doc["knowledge_state"]["structured_facts"]
-    fact_pairs = []
+    numeric_pairs = []
+    other_pairs = []
     for k, v in facts.items():
-        if not isinstance(v, (dict, list)):
-            fact_pairs.append(f"{k}={v}")
-    snippet = ", ".join(fact_pairs[:6])
+        if isinstance(v, bool):
+            other_pairs.append(f"{k}={v}")
+        elif isinstance(v, (int, float)):
+            numeric_pairs.append(f"{k}={v}")
+        elif not isinstance(v, (dict, list)):
+            other_pairs.append(f"{k}={v}")
+    snippet = ", ".join((numeric_pairs[:4] + other_pairs[:2])[:6])
     note = doc["knowledge_state"].get("stale_or_disputed_note")
     p2 = (
         f"Role perspective note as of cutoff: {note}"

@@ -5,7 +5,7 @@ Orchestrates:
 1. Live PPC world-model + structured-data alignment snapshot (`ppc018_world_alignment`)
 2. 384-document strictly per-document cutoff-isolated catalog (`ppc018_corpus_catalog`, zero hidden truth in Git)
 3. Pre-render 256-bit CSPRNG hidden canary + runtime-only hidden evaluation ledger (`author_hidden_evaluation_ledger`)
-4. Kimi 3.1 Pro cutoff-isolated narrative authoring keyed by `(artifact_id, model, facts_sha256)`
+4. Kimi 3.1 Pro cutoff-isolated narrative authoring keyed by `(artifact_id, model, prompt_template_version, facts_sha256)`
 5. Byte-reproducible native rendering (PDF, PPTX, DOCX, XLSX with engineering variance formulas,
    EML, VTT, chat JSON, offline self-contained Plotly HTML, MD, CSV, TXT, JSON) & fail-closed parsing
    with located excerpt SHA-256 hashing
@@ -179,15 +179,18 @@ def _extract_required_world_anchors(doc: dict[str, Any]) -> list[tuple[str, set[
     return anchors
 
 
-def _extract_allowed_fact_numbers(doc: dict[str, Any]) -> set[str]:
-    """Collects formatted numeric tokens allowed from the document's own structured_facts and table_rows."""
-    tokens: set[str] = set()
+def _extract_allowed_fact_values(doc: dict[str, Any]) -> dict[float, set[str]]:
+    """Groups formatted multi-char numeric tokens by canonical float value from structured_facts and table_rows."""
+    by_value: dict[float, set[str]] = {}
 
     def _walk(obj: Any) -> None:
         if isinstance(obj, bool):
             return
         if isinstance(obj, (int, float)):
-            tokens.update(_format_number_variants(float(obj)))
+            val = float(obj)
+            variants = {v for v in _format_number_variants(val) if len(v) >= 3}
+            if variants:
+                by_value.setdefault(val, set()).update(variants)
         elif isinstance(obj, dict):
             for v in obj.values():
                 _walk(v)
@@ -197,7 +200,7 @@ def _extract_allowed_fact_numbers(doc: dict[str, Any]) -> set[str]:
 
     _walk(doc["knowledge_state"]["structured_facts"])
     _walk(doc["knowledge_state"]["table_rows"])
-    return tokens
+    return by_value
 
 
 def check_artifact_world_alignment(
@@ -218,24 +221,24 @@ def check_artifact_world_alignment(
         if not any(v in text for v in variants):
             errors.append(f"missing_world_anchor:{label} (expected one of {sorted(variants)[:4]})")
 
-    # 2. Narrative content grounding check: prose must cite at least 2 distinct multi-char numeric tokens
-    # from the document's own structured_facts / table_rows (never letting a single-digit entity ID pass).
+    # 2. Narrative content grounding check: prose must cite at least 2 distinct numeric values
+    # from the document's own structured_facts / table_rows (multiple formats of one number count once).
     if narrative is not None:
         narr_blob = " ".join(
             [str(narrative.get("summary", ""))]
             + [str(p) for p in (narrative.get("body_paragraphs") or [])]
             + [str(b) for b in (narrative.get("bullet_points") or [])]
         )
-        allowed_nums = _extract_allowed_fact_numbers(doc)
-        matched_nums = {
-            tok
-            for tok in allowed_nums
-            if len(tok) >= 3 and re.search(rf"(?<![0-9.]){re.escape(tok)}(?![0-9])", narr_blob)
+        allowed_values = _extract_allowed_fact_values(doc)
+        matched_values = {
+            val
+            for val, variants in allowed_values.items()
+            if any(re.search(rf"(?<![0-9.]){re.escape(tok)}(?![0-9])", narr_blob) for tok in variants)
         }
-        min_required = 1 if len([t for t in allowed_nums if len(t) >= 3]) < 2 else 2
-        if len(matched_nums) < min_required:
+        min_required = 1 if len(allowed_values) < 2 else 2
+        if len(matched_values) < min_required:
             errors.append(
-                f"narrative_ungrounded: prose cites only {len(matched_nums)} fact number(s) (required >={min_required})"
+                f"narrative_ungrounded: prose cites only {len(matched_values)} distinct fact value(s) (required >={min_required})"
             )
 
     # 3. Strict per-document cutoff non-leakage on extracted binary text
@@ -281,6 +284,35 @@ def verify_observable_dossiers_cutoff_compliance(
                         f"{dos['dossier_id']}: post-cutoff citation {ev_id} "
                         f"(pub={doc['timestamps']['published_at']}, deliv={doc['timestamps']['delivered_at']} > cutoff={dos['cutoff_at']})"
                     )
+    return errors
+
+
+def verify_hidden_ledger_artifact_references(
+    hidden_ledger: dict[str, Any],
+    valid_artifact_ids: set[str],
+) -> list[str]:
+    """Fail-closed check guaranteeing every hidden contradiction and Q&A references real catalog artifact IDs."""
+    errors: list[str] = []
+    for item in hidden_ledger.get("contradictions_hidden") or []:
+        cid = item.get("contradiction_id", "<unknown>") if isinstance(item, dict) else "<malformed>"
+        aids = item.get("artifact_ids") if isinstance(item, dict) else None
+        if not isinstance(aids, list) or not aids:
+            errors.append(f"contradiction:{cid}:empty_artifact_ids")
+            continue
+        for aid in aids:
+            if aid not in valid_artifact_ids:
+                errors.append(f"contradiction:{cid}:unknown_artifact_id:{aid}")
+
+    for item in hidden_ledger.get("golden_evaluation_questions") or []:
+        qid = item.get("question_id", "<unknown>") if isinstance(item, dict) else "<malformed>"
+        aids = item.get("expected_evidence_artifacts") if isinstance(item, dict) else None
+        if not isinstance(aids, list) or not aids:
+            errors.append(f"question:{qid}:empty_expected_evidence_artifacts")
+            continue
+        for aid in aids:
+            if aid not in valid_artifact_ids:
+                errors.append(f"question:{qid}:unknown_artifact_id:{aid}")
+
     return errors
 
 
@@ -611,12 +643,17 @@ def build_and_validate_ppc018_corpus(
     narratives = authored["narratives"]
 
     # 3. Author hidden evaluation ledger strictly at runtime (never in Git!)
+    all_catalog_ids = {d["artifact_id"] for d in obs_catalog["documents"]}
     hidden_core = author_hidden_evaluation_ledger(
         snapshot=snapshot,
         decisions_observable=obs_catalog["decisions_observable"],
         author_mode=author_mode,
         model=model,
+        valid_artifact_ids=all_catalog_ids,
     )
+    hidden_ref_errors = verify_hidden_ledger_artifact_references(hidden_core, all_catalog_ids)
+    if hidden_ref_errors:
+        raise RuntimeError(f"Hidden ledger artifact reference check failed: {hidden_ref_errors[:10]}")
 
     validators = _load_ece_validators()
     artifact_manifests: list[dict[str, Any]] = []
