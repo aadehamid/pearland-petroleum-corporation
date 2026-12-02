@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (69cbe2ba9fec)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (77919b571905)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (21 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (22 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (21)</button>
+      <button class="filter-btn active" data-filter="all">All (22)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -477,9 +477,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="governance">
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">Governance / Quality</span></td>
-          <td class="mono">Review accuracy cleanups (<code>EQ-05</code>, <code>PO-02</code>, <code>WP-7A</code> harness)</td>
+          <td class="mono">PR <code>#98</code> (<code>b3a1f45</code>), Review accuracy cleanups (<code>EQ-05</code>, <code>PO-02</code>, <code>WP-7A</code> harness)</td>
           <td>Added a live GPSA Section 13 equation unit test for <code>hcu_polytropic_head_j_kg</code> in <code>tests/test_world_kernel.py</code> (with hard-coded <code>107,450.2 J/kg</code> check), aligned <code>PO-02</code> (Hypothesis 300-example conservation) and <code>PO-05</code> across <code>PPC-REVIEW-004</code>, <code>evaluations/po01_po12b_audit.py</code>, and <code>scripts/build_world_model_compendium.py</code>, corrected row 42 Neo4j dump load timing (<code>37.959 s</code> inside <code>72.096 s</code> full drill) in <code>PPC-LOG-001</code>, and closed four PR <code>#96</code> harness follow-ups in <code>evaluations/wp7a_sibling_runtime_interop.py</code> (outer runner process-group timeout teardown covering Mosquitto, fail-closed malformed and nested JSON leak scan with unit tests, Scenario B <code>publication_id</code> and <code>LOT-44</code> wording, and <code>observable/cutoffs/</code> path prefix alignment).</td>
           <td>Regenerated <code>po01_po12b_verification_audit.json</code> (<code>b637ef35...</code>), <code>PPC-REVIEW-008</code>, and <code>PPC-LOG-001</code> HTML (<code>wp7a_sibling_runtime_interop_evidence.json</code> stayed byte-identical at <code>ea6cd3e3...</code>); <code>tests/test_world_kernel.py</code>, <code>tests/test_wp7a_sibling_runtime_interop.py</code>, <code>tests/test_pr75_hardening_r6_po_wm3_turing.py</code>, and <code>scripts/check.sh</code> pass.</td>
+        </tr>
+<tr data-track="wp7bc">
+          <td class="mono">2026-12-01</td>
+          <td><span class="badge muted-badge">WP-7B / Context Corpus</span></td>
+          <td class="mono"><code>PPC-018</code> 12-Month Native Unstructured Enterprise Evidence Corpus (<code>v1.0.0</code>)</td>
+          <td>Built and published the 12-month (<code>2025-07</code>..<code>2026-06</code>) Refinery A plus Scenarios A/B/C and Unit <code>5A</code> native unstructured evidence corpus (<code>generators/ppc018_world_alignment.py</code>, <code>generators/ppc018_corpus_catalog.py</code>, <code>generators/ppc018_kimi_author.py</code>, <code>generators/ppc018_native_renderers.py</code>, <code>evaluations/ppc018_corpus_validator.py</code>). All <code>384 / 384</code> observable documents were authored live by Kimi 3.1 Pro (<code>kimi-code/k3.1-pro</code>, <code>138</code> live calls, <code>0</code> cache hits, keyed by <code>(artifact_id, model, prompt_template_version, facts_sha256)</code>) across 44 cutoff-isolated batches (<code>PRE</code> vs following-month <code>CLOSE</code>, 6 canonical Scenario B milestones at <code>09:45Z</code>/<code>12:30Z</code>, 8 Scenario C milestones respecting exact NOAA/EIA dates with <code>OBSERVED</code>/<code>DERIVED</code>/<code>SYNTHETIC</code> provenance tagging, and compliant seasonal BOB/ULSD <code>RELEASE</code> blends). Byte-reproducible renderers produced 12 native workplace formats (<code>PDF</code>, <code>PPTX</code>, <code>DOCX</code>, <code>XLSX</code> with <code>480</code> engineering comparison formulas + <code>3</code> homogeneous entity summary formulas = <code>483</code> total, RFC 5322 <code>EML</code>, WebVTT <code>.vtt</code>, chat <code>.json</code>, 18 offline self-contained Plotly HTML snapshots embedding <code>plotly.js</code>, <code>.md</code>, <code>.csv</code>, <code>.txt</code>, <code>.json</code>) with located excerpt SHA-256 hashes ready for <code>ECE</code> ingestion. Zero hidden rationales, contradiction keys, or Q&amp;A keys are stored in Git; the runtime hidden ledger is authored strictly outside Git. Added <code>raw/documents/</code> and <code>raw/messages/</code> (<code>PPC-018 §19</code>, <code>ADR-0053</code>/<code>ADR-0057</code>) to <code>infra/r2/r2_prefix_map.yaml</code>, wired <code>tests/test_ppc018_unstructured_corpus.py</code> into <code>scripts/check.sh</code>, and updated <code>PPC-GUIDE-001</code>.</td>
+          <td><code>fixtures/golden/ppc018_unstructured_corpus_evidence.json</code> (<code>01cb0354...</code>, catalog <code>a5687a05...</code>, world alignment <code>461e7ba6...</code>, Kimi narratives <code>6cb9145e...</code>): <code>384 / 384</code> binaries round-trip parsed (<code>0</code> parse, alignment, grounding, or observable dossier cutoff failures), <code>384</code> <code>ArtifactManifest</code> / <code>384</code> <code>EvidenceItem</code> / <code>26</code> pre-cutoff <code>observable_as_of</code> + <code>26</code> <code>hidden_canonical</code> <code>DecisionDossier</code> / <code>1</code> <code>DatasetManifest</code> validated against <code>ece-contracts-v1.0.0</code>, <code>0</code> observable leaks across <code>81</code> verbatim hidden-content fingerprints + pre-render canary + depth-guarded nested JSON, <code>9 / 9</code> corpus-backed <code>INFO-001</code> reader-as-of checks and <code>6 / 6</code> positive-control probes passed, <code>384</code> observable artifacts + <code>6</code> scanned observable manifests uploaded to <code>pearland-petroleum-corp</code> (<code>340</code> stale keys pruned, reconciled prefix count <code>= 384</code>, 12-format SHA-256 read-back verified), and runtime hidden ledger (<code>764f9627...</code>) uploaded to <code>pearland-petroleum-hidden</code> with live HTTP <code>403</code> credential-boundary proof (<code>ADR-0068</code> Condition 11).</td>
         </tr></tbody>
       </table>
     </div>
@@ -491,7 +498,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">69cbe2ba9fec</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">77919b571905</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

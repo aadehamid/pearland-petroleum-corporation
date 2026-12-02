@@ -225,6 +225,11 @@ uv run --no-project --with pyyaml --with pyomo --with highspy --with numpy --wit
   python3 -m unittest tests/test_unit5a_turnaround_twin_interface.py
 
 echo
+echo "== PPC-018 12-Month Native Unstructured Evidence Corpus (World-Model Alignment, Native Formats & ECE v1.0.0) =="
+uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator \
+  python3 -m unittest tests/test_ppc018_unstructured_corpus.py
+
+echo
 echo "== Living build log (PPC-LOG-001) and World Model Compendium (PPC-REVIEW-008) HTML sync =="
 python3 scripts/build_world_model_compendium.py --check
 python3 scripts/build_program_build_log.py --check
