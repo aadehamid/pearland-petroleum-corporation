@@ -348,16 +348,43 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
         self.assertTrue(any("narrative_ungrounded" in e for e in errs_overlap), errs_overlap)
 
         boundary_narr = {
-            "summary": "Observed offset -8.00 and instrument drift 285.6200 only.",
-            "body_paragraphs": ["Neither -8.00 nor 285.6200 is a real allowed figure.", "Hold steady."],
-            "bullet_points": ["Check sensor.", "Verify sign."],
+            "summary": "Offset -125.00 and drift 170.4321 only.",
+            "body_paragraphs": ["Ratio .125 and .170 only.", "No valid operating targets listed."],
+            "bullet_points": ["Check -125.00 sensor.", "Verify .170 ratio."],
         }
         errs_boundary = check_artifact_world_alignment(
             m01_lpbc,
-            {"ok": True, "extracted_text": f"{m01_lpbc['artifact_id']} 2025-07-05 180000 180,000 36000 7.8"},
+            {"ok": True, "extracted_text": f"{m01_lpbc['artifact_id']} 2025-08-01 180000 180,000 36000 7.8"},
             narrative=boundary_narr,
         )
         self.assertTrue(any("narrative_ungrounded" in e for e in errs_boundary), errs_boundary)
+
+        # Two precisions of one fact (17383.3 and 17383.28 -> single lp_calibration_effect_usd_per_day) must fail
+        two_precision_one_fact_narr = {
+            "summary": "LP calibration effect printed as 17383.3 (exact 17383.28 USD/day).",
+            "body_paragraphs": ["Single metric 17383.28 only.", "Rounded 17383.3 only."],
+            "bullet_points": ["Track 17383.28.", "Confirm 17383.3."],
+        }
+        errs_two_prec = check_artifact_world_alignment(
+            m01_lpbc,
+            {"ok": True, "extracted_text": f"{m01_lpbc['artifact_id']} 2025-08-01 180000 180,000 36000 7.8"},
+            narrative=two_precision_one_fact_narr,
+        )
+        self.assertTrue(any("narrative_ungrounded" in e for e in errs_two_prec), errs_two_prec)
+
+        # Hyphen range (5.3-7.8) counts both distinct numbers, while Unicode minus normalizes to ASCII hyphen
+        range_narr = {
+            "summary": "Operating window 5.3-7.8 confirmed at close.",
+            "body_paragraphs": ["Bounds stayed within 5.3-7.8.", "No deviations recorded."],
+            "bullet_points": ["Hold 5.3-7.8.", "Archive close."],
+        }
+        errs_range = check_artifact_world_alignment(
+            m01_lpbc,
+            {"ok": True, "extracted_text": f"{m01_lpbc['artifact_id']} 2025-08-01 180000 180,000 36000 7.8"},
+            narrative=range_narr,
+        )
+        self.assertFalse(any("narrative_ungrounded" in e for e in errs_range), errs_range)
+        self.assertEqual(kimi_author._sanitize_ascii_punctuation("\u2212125.00"), "-125.00")
 
         two_distinct_narr = {
             "summary": "Unit 4B hydrocracker feed target is 36,000 bbl/d with discharge head 5203.3.",
@@ -416,6 +443,7 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
                 "contradictions_hidden": [
                     {"contradiction_id": "C1", "artifact_ids": ["ART-DOES-NOT-EXIST"]},
                     {"contradiction_id": "C2", "artifact_ids": []},
+                    {"contradiction_id": "C3", "artifact_ids": [12345]},
                 ],
                 "golden_evaluation_questions": [
                     {"question_id": "Q1", "expected_evidence_artifacts": ["ART-FAKE-999"]},
@@ -424,7 +452,7 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
             },
             valid_ids,
         )
-        self.assertEqual(len(bad_hidden_errs), 4, bad_hidden_errs)
+        self.assertEqual(len(bad_hidden_errs), 5, bad_hidden_errs)
 
         # Live author path rejects bogus artifact IDs across retries
         bogus_ledger_json = json.dumps(
@@ -481,10 +509,28 @@ class TestPPC018UnstructuredCorpus(unittest.TestCase):
                 self.assertEqual(facts.get("phase"), "pre_month_end_close", d["artifact_id"])
                 self.assertTrue(forbidden_pre_fact_keys.isdisjoint(facts.keys()), d["artifact_id"])
                 self.assertFalse(any("actual" in k.lower() for k in facts), f"Actual key in PRE {d['artifact_id']}: {list(facts)}")
-                # Confirm no PRE document embeds its own forbidden future numbers in facts or table rows
-                pre_blob = json.dumps(d["knowledge_state"], sort_keys=True)
+                # Confirm no PRE document embeds its own forbidden future numbers in nested facts or table rows
+                leaf_floats: list[float] = []
+
+                def _collect_floats(obj: object) -> None:
+                    if isinstance(obj, bool):
+                        return
+                    if isinstance(obj, (int, float)):
+                        leaf_floats.append(float(obj))
+                    elif isinstance(obj, dict):
+                        for val in obj.values():
+                            _collect_floats(val)
+                    elif isinstance(obj, list):
+                        for item in obj:
+                            _collect_floats(item)
+
+                _collect_floats(d["knowledge_state"])
                 for fnum in (d.get("validation_guards") or {}).get("forbidden_future_numbers") or []:
-                    self.assertNotIn(f"{float(fnum):.2f}", pre_blob, f"{d['artifact_id']} leaked {fnum} in PRE state")
+                    target_val = float(fnum)
+                    self.assertFalse(
+                        any(abs(lf - target_val) < 0.005 for lf in leaf_floats),
+                        f"{d['artifact_id']} leaked forbidden future number {target_val} in PRE knowledge_state",
+                    )
 
             for d in close_docs:
                 authored_date = d["timestamps"]["authored_at"][:10]

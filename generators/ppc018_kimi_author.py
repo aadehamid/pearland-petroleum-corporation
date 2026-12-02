@@ -67,6 +67,7 @@ def _sanitize_ascii_punctuation(text: str) -> str:
     return (
         text.replace("\u2014", " - ")
         .replace("\u2013", "-")
+        .replace("\u2212", "-")
         .replace("\u2018", "'")
         .replace("\u2019", "'")
         .replace("\u201c", '"')

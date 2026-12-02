@@ -235,7 +235,7 @@ def check_artifact_world_alignment(
         matched_fact_values: set[float] = set()
         for val, variants in allowed_values.items():
             for tok in variants:
-                pat = rf"(?<![0-9-])(?<!\d[.,]){re.escape(tok)}(?![0-9]|[.,][0-9])"
+                pat = rf"(?<![0-9.])(?<!\d,)(?<!(?<![0-9])-){re.escape(tok)}(?![0-9]|[.,][0-9])"
                 if re.search(pat, narr_blob):
                     matched_fact_values.add(val)
                     matched_prose_values.add(float(tok.replace(",", "")))
