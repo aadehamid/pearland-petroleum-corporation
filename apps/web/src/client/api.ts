@@ -1,5 +1,7 @@
 import type {
   AlarmsResponse,
+  EvidenceListResponse,
+  EvidencePreviewResponse,
   FeedProbeResult,
   FixtureAccount,
   GraphPackage,
@@ -315,4 +317,35 @@ export function fetchScenarioC(
     realization,
   });
   return requestJson<ScenarioCResponse>(`/api/v1/workspace/scenario-c?${qs.toString()}`, {}, token);
+}
+
+export function fetchEvidenceList(
+  token: string,
+  opts: {
+    cutoffUtc: string;
+    scenarioId?: string;
+    fileFormat?: string;
+    family?: string;
+    query?: string;
+  },
+): Promise<EvidenceListResponse> {
+  const qs = new URLSearchParams({ cutoff_utc: opts.cutoffUtc });
+  if (opts.scenarioId && opts.scenarioId !== "ALL") qs.set("scenario_id", opts.scenarioId);
+  if (opts.fileFormat && opts.fileFormat !== "ALL") qs.set("file_format", opts.fileFormat);
+  if (opts.family && opts.family !== "ALL") qs.set("family", opts.family);
+  if (opts.query && opts.query.trim()) qs.set("query", opts.query.trim());
+  return requestJson<EvidenceListResponse>(`/api/v1/workspace/evidence?${qs.toString()}`, {}, token);
+}
+
+export function fetchEvidencePreview(
+  token: string,
+  artifactId: string,
+  cutoffUtc: string,
+): Promise<EvidencePreviewResponse> {
+  const qs = new URLSearchParams({ cutoff_utc: cutoffUtc });
+  return requestJson<EvidencePreviewResponse>(
+    `/api/v1/workspace/evidence/${encodeURIComponent(artifactId)}/preview?${qs.toString()}`,
+    {},
+    token,
+  );
 }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Real-browser Playwright E2E suite for apps/web/ against the live FastAPI workspace backend.
 # Starts an ephemeral loopback server with temporary state and per-run random credentials,
-# runs headless Chromium across all 6 workspace tabs (login/RBAC, Scenarios A/B/C, OT/SIS,
-# @relate/relate-wasm Web Worker, Policy Gate dual-control approvals, and Saved Investigations),
+# runs headless Chromium across all 7 workspace tabs (login/RBAC, Scenarios A/B/C, OT/SIS,
+# PPC-018 Evidence & Reports, @relate/relate-wasm Web Worker, Policy Gate dual-control approvals,
+# and Saved Investigations),
 # and cleans up all processes and temporary state on exit.
 #
 # Usage: scripts/check_web_e2e.sh

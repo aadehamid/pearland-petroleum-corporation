@@ -231,4 +231,43 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(invRow.locator(".badge")).toHaveText("SAVED");
     expect(pageErrors).toEqual([]);
   });
+
+  test("Evidence & Reports (PPC-018) tab enforces cutoff clamping, RBAC filtering, and renders Plotly + sandboxed HTML previews", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await signIn(page, "planner_1");
+    await page.getByRole("tab", { name: "Evidence & Reports (PPC-018)" }).click();
+    await expect(page.getByRole("heading", { name: /Observable Evidence & Reports/ })).toBeVisible();
+    await expect(page.locator(".panel .badge-ok", { hasText: "0 HIDDEN LEAKS" })).toBeVisible();
+
+    const admittedCard = page.getByTestId("evidence-admitted-count");
+    await expect(admittedCard).toContainText("/ 384");
+    const plannerText = (await admittedCard.textContent()) ?? "";
+    const plannerCount = parseInt(plannerText.split("/")[0].trim(), 10);
+    expect(plannerCount).toBeGreaterThan(0);
+    // Planner must never see executive-commercial restricted items
+    await expect(page.locator(".explorer-grid")).not.toContainText("EXEC/COMMERCIAL");
+
+    // Filter to interactive Plotly reports and verify real SVG chart + sandboxed iframe preview
+    await page.getByRole("button", { name: "Plotly Reports Only" }).click();
+    await expect(page.locator(".explorer-grid svg.main-svg").first()).toBeVisible();
+    await expect(page.locator("iframe[title^='Sandboxed preview of ']")).toBeVisible();
+
+    // Future 13:15:00Z cutoff must clamp to 12:00:00Z
+    const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
+    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await expect(page.locator(".metrics-grid")).toContainText("2026-06-15T12:00:00Z");
+    await expect(page.locator(".metrics-grid")).toContainText("CLAMPED BY LOGICAL CLOCK");
+
+    // Sign out and sign in as vp_supply_ops: must admit strictly more executive/commercial items
+    await signOut(page);
+    await signIn(page, "vp_supply_ops");
+    await page.getByRole("tab", { name: "Evidence & Reports (PPC-018)" }).click();
+    await expect(admittedCard).toContainText("/ 384");
+    const vpText = (await admittedCard.textContent()) ?? "";
+    const vpCount = parseInt(vpText.split("/")[0].trim(), 10);
+    expect(vpCount).toBeGreaterThan(plannerCount);
+    expect(pageErrors).toEqual([]);
+  });
 });

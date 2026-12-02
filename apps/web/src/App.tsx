@@ -10,6 +10,7 @@ import {
   loginAccessToken,
   probeFeed,
 } from "./client/api";
+import { EvidencePanel } from "./components/EvidencePanel";
 import { InvestigationsPanel } from "./components/InvestigationsPanel";
 import { PlotlyChart } from "./components/PlotlyChart";
 import { PolicyQueue } from "./components/PolicyQueue";
@@ -26,7 +27,7 @@ import type {
   WorkspaceOverview,
 } from "./types/api";
 
-type TabId = "overview" | "scenario-c" | "telemetry" | "explorer" | "policy" | "investigations";
+type TabId = "overview" | "scenario-c" | "telemetry" | "evidence" | "explorer" | "policy" | "investigations";
 
 const CUTOFF_PRESETS = [
   { label: "08:15:00Z (Pre-publication UNRESOLVED)", value: "2026-06-15T08:15:00Z" },
@@ -347,6 +348,7 @@ export function App() {
             ["overview", "Scenario A & Plotly Charts"],
             ["scenario-c", "Scenario C: Harvey & UC-4"],
             ["telemetry", "OT Telemetry, Alarms & SIS"],
+            ["evidence", "Evidence & Reports (PPC-018)"],
             ["explorer", "Relate WASM Context Explorer"],
             ["policy", "Policy Gate & Approvals"],
             ["investigations", "Saved As-Of Investigations"],
@@ -611,6 +613,10 @@ export function App() {
 
         {activeTab === "telemetry" && (
           <TelemetryPanel token={token} onUnauthorized={handleLogout} />
+        )}
+
+        {activeTab === "evidence" && (
+          <EvidencePanel token={token} cutoffUtc={cutoffUtc} onUnauthorized={handleLogout} />
         )}
 
         {activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
