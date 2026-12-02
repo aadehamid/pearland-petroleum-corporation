@@ -127,6 +127,8 @@ EXPECTED_CUTOFF_DECISION_IDS: frozenset[str] = frozenset(
     | {"DEC-PPC018-FULL-CLOSE"}
 )
 
+EXPECTED_INGESTION_LAG_60S_EXCLUDED_TOTAL = 62
+
 MEDIA_TYPE_TO_FORMAT: dict[str, str] = {
     "application/pdf": "pdf",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
@@ -1020,7 +1022,7 @@ def verify_committed_replay_evidence(
         and replay.get("end_of_horizon_close_replays") == 1
         and replay.get("unique_corpus_evidence_items_ingested_by_ece") == 384
         and replay.get("total_ingestion_lag_60s_boundary_items_excluded") == sum_lag_excluded
-        and sum_lag_excluded > 0
+        and sum_lag_excluded == EXPECTED_INGESTION_LAG_60S_EXCLUDED_TOTAL
         and set(replay.get("formats_ingested_by_ece") or []) == EXPECTED_NATIVE_FORMATS
         and cutoff_formats == EXPECTED_NATIVE_FORMATS
         and set(replay.get("locator_kinds_ingested_by_ece") or []) == EXPECTED_LOCATOR_KINDS

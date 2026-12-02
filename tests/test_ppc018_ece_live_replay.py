@@ -106,6 +106,12 @@ class TestPpc018EceLiveReplay(unittest.TestCase):
             m8["ece_cutoff_replay_summary"]["total_ingestion_lag_60s_boundary_items_excluded"] = 61
             _assert_fails("lag_sum_mismatch", _resign(m8), "all_27_ece_cutoffs_and_384_items_passed")
 
+            # 8b. Re-signed with BOTH row count and total shifted together (61 != 62) also fails
+            m8b = copy.deepcopy(original)
+            m8b["ece_cutoff_replay_summary"]["cutoffs"][0]["ingestion_lag_60s_excluded_count"] -= 1
+            m8b["ece_cutoff_replay_summary"]["total_ingestion_lag_60s_boundary_items_excluded"] -= 1
+            _assert_fails("lag_both_shifted_to_61", _resign(m8b), "all_27_ece_cutoffs_and_384_items_passed")
+
             # 9. Re-signed with a non-canonical decision_id fails canonical 27-ID check
             m9 = copy.deepcopy(original)
             m9["ece_cutoff_replay_summary"]["cutoffs"][0]["decision_id"] = "DEC-FAKE-01"
