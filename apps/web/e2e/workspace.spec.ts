@@ -289,8 +289,17 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
           headers: { Authorization: `Bearer ${plannerTok}` },
         })
       ).status;
+      const delivMs = Date.parse(opItem.timestamps.delivered_at);
+      const ingMs = Date.parse(opItem.timestamps.ingested_at);
+      const lagSeconds = Math.round((ingMs - delivMs) / 1000);
+      const atPlus59Iso = new Date(delivMs + 59_000).toISOString().replace(".000Z", "Z");
       const lagAtDeliveredStatus = (
         await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(opItem.timestamps.delivered_at)}`, {
+          headers: { Authorization: `Bearer ${plannerTok}` },
+        })
+      ).status;
+      const lagAtPlus59Status = (
+        await fetch(`/api/v1/workspace/evidence/${encodeURIComponent(opItem.artifact_id)}/preview?cutoff_utc=${encodeURIComponent(atPlus59Iso)}`, {
           headers: { Authorization: `Bearer ${plannerTok}` },
         })
       ).status;
@@ -299,10 +308,12 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
           headers: { Authorization: `Bearer ${plannerTok}` },
         })
       ).status;
-      return { plannerCommStatus, lagAtDeliveredStatus, lagAtIngestedStatus };
+      return { plannerCommStatus, lagSeconds, lagAtDeliveredStatus, lagAtPlus59Status, lagAtIngestedStatus };
     }, E2E_PASSWORD);
     expect(boundaryCheck.plannerCommStatus).toBe(404);
+    expect(boundaryCheck.lagSeconds).toBe(60);
     expect(boundaryCheck.lagAtDeliveredStatus).toBe(404);
+    expect(boundaryCheck.lagAtPlus59Status).toBe(404);
     expect(boundaryCheck.lagAtIngestedStatus).toBe(200);
     expect(pageErrors).toEqual([]);
   });

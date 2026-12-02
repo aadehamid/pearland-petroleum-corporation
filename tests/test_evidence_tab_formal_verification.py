@@ -229,7 +229,22 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
         run_case(lambda s, v: s.add(z3.Not(v["is_observable"]), v["uri_ok"], v["role_ok"]), expect_admitted=False)
         # 2. Hidden URI witness -> Python runtime denies
         run_case(lambda s, v: s.add(v["is_observable"], z3.Not(v["uri_ok"]), v["role_ok"]), expect_admitted=False)
-        # 3. Zero-lag (ingested_at == delivered_at) witness -> Python runtime denies
+        # 3. Direct temporal leak (cutoff_req <= max_clock, valid >=60s lag, t_ing > eff_cutoff) -> Python runtime denies
+        run_case(
+            lambda s, v: s.add(
+                v["is_observable"],
+                v["uri_ok"],
+                v["role_ok"],
+                v["cutoff_req"] <= v["max_clock"],
+                v["t_auth"] <= v["t_rec"],
+                v["t_rec"] <= v["t_pub"],
+                v["t_pub"] <= v["t_deliv"],
+                v["t_ing"] >= v["t_deliv"] + MIN_INGESTION_LAG_MICROS,
+                v["t_ing"] > v["eff_cutoff"],
+            ),
+            expect_admitted=False,
+        )
+        # 4. Zero-lag (ingested_at == delivered_at) witness -> Python runtime denies
         run_case(
             lambda s, v: s.add(
                 v["is_observable"],
