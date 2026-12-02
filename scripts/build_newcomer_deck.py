@@ -283,7 +283,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             bullets=(
                 "Wave 1 locked 13 JSON Schemas, the numeric policy threshold table, dual R2 buckets, check_package.py, adr_graph.py, and physical_graph.py.",
                 "Wave 2 built the Refinery A kernel (EQ-01 to EQ-08) across CDU/VDU, FCC Unit 4A, HCU Unit 4B, DHT Unit 5A, Unit 6 H2, and Unit 9 SRU.",
-                "Wave 3 wired SQLite, Postgres, MySQL, NATS JetStream, Delta on R2, Litestream backup/restore (1.364 s RPO, 72.096 s drill), and Databricks parity.",
+                "Wave 3 wired SQLite, Postgres, MySQL, NATS JetStream, Delta on R2, Litestream backup (1.364 s RPO) within a 72.096 s multi-system restore drill (Neo4j 37.959 s), and Databricks parity.",
                 "Wave 4 added the reduced Pyomo+HiGHS Planning LP, FastAPI with Argon2id RBAC, PostgreSQL ACID approvals, and the React plus Relate WASM workspace.",
             ),
             cards=(
@@ -374,7 +374,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             bullets=(
                 "Planning LP (Pyomo + HiGHS, 1e-7 tolerance) maximizes daily gross margin using linear yield vectors and lagged assays.",
                 "EQ-09 UC-3 backcasting splits total variance cleanly into LP calibration effect, decision-time opportunity, and execution or exogenous residual.",
-                "PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting OBSERVED EIA PADD 3 drops (36.77% util, 38.44% crude).",
+                "PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting DERIVED EIA PADD 3 drops (36.77% util, 38.44% crude) from OBSERVED vintages.",
                 "INFO-001 visibility requires role membership, active ALLOW without DENY, recorded/published/delivered <= cutoff, and active release.",
                 "Blind ECE evaluation requires zero hidden leaks, zero future leaks, valid badges, >= 95% claim provenance, and clean OTel redaction.",
             ),
@@ -435,7 +435,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"Artifacts include PDF, PPTX, DOCX, XLSX ({m['corpus_xlsx_variance']} variance formulas), EML, VTT, chat JSON, and 18 offline Plotly HTML report snapshots stored in R2 ({m['corpus_r2_reconciled']} objects reconciled).",
             ),
             cards=(
-                ("60.7% EIA trough", "OBSERVED PADD 3 utilization drop in week ending 2017-09-08"),
+                ("60.7% EIA trough", "OBSERVED PADD 3 utilization level in week ending 2017-09-08"),
                 (f"{m['corpus_docs']} native files", f"{m['corpus_formats']} workplace formats authored live by Kimi 3.1 Pro"),
                 (f"{m['corpus_batches']} cutoff batches", "PRE vs following-month CLOSE, 6 Scn B, 8 Scn C milestones"),
                 ("0 leaks | HTTP 403", f"Evidence digest {m['corpus_evidence_sha12']} ready for ECE ingestion"),
@@ -487,7 +487,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"PPC holds {m['r6_verdict']} with {m['r6_families_passed']}/{m['r6_families_total']} verification families green."
             ),
             bullets=(
-                f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, and {m['po_owner_approved']}/{m['po_owner_approved']} audited proof obligations are owner-approved ({m['po_owner_adr']}).",
+                f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with {m['po_accepted_total']} of {m['po_register_total']} proof obligations accepted (including {m['po_owner_approved']}/{m['po_owner_approved']} audited PO-01 to PO-12b in {m['po_owner_adr']}).",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
                 f"Planned ontology-free work includes opt-in WP-7C enterprise app profiles (OpenMetadata, Twenty CRM, ERPNext), ECE ingestion and retrieval over the {m['corpus_docs']}-document R2 corpus, and a future multi-reviewer E7 panel.",

@@ -407,7 +407,7 @@
       <ul class="bullet-list">
         <li>Wave 1 locked 13 JSON Schemas, the numeric policy threshold table, dual R2 buckets, check_package.py, adr_graph.py, and physical_graph.py.</li>
 <li>Wave 2 built the Refinery A kernel (EQ-01 to EQ-08) across CDU/VDU, FCC Unit 4A, HCU Unit 4B, DHT Unit 5A, Unit 6 H2, and Unit 9 SRU.</li>
-<li>Wave 3 wired SQLite, Postgres, MySQL, NATS JetStream, Delta on R2, Litestream backup/restore (1.364 s RPO, 72.096 s drill), and Databricks parity.</li>
+<li>Wave 3 wired SQLite, Postgres, MySQL, NATS JetStream, Delta on R2, Litestream backup (1.364 s RPO) within a 72.096 s multi-system restore drill (Neo4j 37.959 s), and Databricks parity.</li>
 <li>Wave 4 added the reduced Pyomo+HiGHS Planning LP, FastAPI with Argon2id RBAC, PostgreSQL ACID approvals, and the React plus Relate WASM workspace.</li>
       </ul>
       <div class="card-grid">
@@ -561,7 +561,7 @@
       <ul class="bullet-list">
         <li>Planning LP (Pyomo + HiGHS, 1e-7 tolerance) maximizes daily gross margin using linear yield vectors and lagged assays.</li>
 <li>EQ-09 UC-3 backcasting splits total variance cleanly into LP calibration effect, decision-time opportunity, and execution or exogenous residual.</li>
-<li>PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting OBSERVED EIA PADD 3 drops (36.77% util, 38.44% crude).</li>
+<li>PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting DERIVED EIA PADD 3 drops (36.77% util, 38.44% crude) from OBSERVED vintages.</li>
 <li>INFO-001 visibility requires role membership, active ALLOW without DENY, recorded/published/delivered &lt;= cutoff, and active release.</li>
 <li>Blind ECE evaluation requires zero hidden leaks, zero future leaks, valid badges, &gt;= 95% claim provenance, and clean OTel redaction.</li>
       </ul>
@@ -669,7 +669,7 @@
 <li>Artifacts include PDF, PPTX, DOCX, XLSX (480 variance formulas), EML, VTT, chat JSON, and 18 offline Plotly HTML report snapshots stored in R2 (384 objects reconciled).</li>
       </ul>
       <div class="card-grid">
-        <div class="stat-card"><div class="stat-val">60.7% EIA trough</div><div class="stat-desc">OBSERVED PADD 3 utilization drop in week ending 2017-09-08</div></div>
+        <div class="stat-card"><div class="stat-val">60.7% EIA trough</div><div class="stat-desc">OBSERVED PADD 3 utilization level in week ending 2017-09-08</div></div>
 <div class="stat-card"><div class="stat-val">384 native files</div><div class="stat-desc">12 workplace formats authored live by Kimi 3.1 Pro</div></div>
 <div class="stat-card"><div class="stat-val">44 cutoff batches</div><div class="stat-desc">PRE vs following-month CLOSE, 6 Scn B, 8 Scn C milestones</div></div>
 <div class="stat-card"><div class="stat-val">0 leaks | HTTP 403</div><div class="stat-desc">Evidence digest 01cb03540611 ready for ECE ingestion</div></div>
@@ -762,7 +762,7 @@
   <div class="slide-body">
     <div class="col-left">
       <ul class="bullet-list">
-        <li>All 6 of 6 PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, and 12/12 audited proof obligations are owner-approved (ADR-0078).</li>
+        <li>All 6 of 6 PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with 20 of 21 proof obligations accepted (including 12/12 audited PO-01 to PO-12b in ADR-0078).</li>
 <li>3 of 4 upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).</li>
 <li>One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 (epm adapter), followed by PR-7.7 (PPC-REVIEW-009).</li>
 <li>Planned ontology-free work includes opt-in WP-7C enterprise app profiles (OpenMetadata, Twenty CRM, ERPNext), ECE ingestion and retrieval over the 384-document R2 corpus, and a future multi-reviewer E7 panel.</li>
