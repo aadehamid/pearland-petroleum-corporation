@@ -98,6 +98,7 @@ def load_verified_metrics() -> dict[str, Any]:
     """Read live verified counts and digests from committed golden evidence files."""
     r6 = _load_json("fixtures/golden/r6_provisional_qualification_evidence.json")
     ppc018 = _load_json("fixtures/golden/ppc018_unstructured_corpus_evidence.json")
+    ece_replay = _load_json("fixtures/golden/ppc018_ece_live_replay_evidence.json")
     interop = _load_json("fixtures/golden/wp7a_sibling_runtime_interop_evidence.json")
     po_audit = _load_json("fixtures/golden/po01_po12b_verification_audit.json")
     guide_sha = hashlib.sha256(GUIDE_MD.read_bytes()).hexdigest()[:12]
@@ -149,6 +150,13 @@ def load_verified_metrics() -> dict[str, Any]:
             ppc018["r2_publication"]["observable_prefix_reconciled_object_count"]
         ),
         "corpus_evidence_sha12": str(ppc018["evidence_sha256"])[:12],
+        "ece_replay_cutoffs": int(ece_replay["ece_cutoff_replay_summary"]["total_cutoffs_evaluated"]),
+        "ece_replay_ingested": int(
+            ece_replay["ece_cutoff_replay_summary"]["unique_corpus_evidence_items_ingested_by_ece"]
+        ),
+        "ece_replay_negatives": sum(
+            1 for v in ece_replay["negative_control_probes"].values() if v is True
+        ),
         "interop_mutants_rejected": int(interop["total_negative_mutations_rejected"]),
         "interop_leaks": int(interop["total_observable_leaks"]),
         "po_owner_approved": int(po_audit["obligation_count"]),
@@ -493,7 +501,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with {m['po_accepted_total']} of {m['po_register_total']} proof obligations accepted (including {m['po_owner_approved']}/{m['po_owner_approved']} audited PO-01 to PO-12b in {m['po_owner_adr']}).",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
-                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077 live-verified obs/BI; ADR-0080 config-verified catalog/CRM/ERP). Next ontology-free work covers live ECE replay over the {m['corpus_docs']}-document R2 corpus and a multi-reviewer E7 panel.",
+                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified {m['ece_replay_ingested']}/{m['corpus_docs']} R2 files across {m['ece_replay_cutoffs']} cutoffs ({m['ece_replay_negatives']}/{m['ece_replay_negatives']} negative controls rejected). A future multi-reviewer E7 panel remains optional.",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families passing today"),
@@ -510,9 +518,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "releases are approved and verified at runtime. One external milestone remains to "
                 f"lift PPC from {m['r6_verdict']} to full QUALIFIED: completing and publishing the "
                 "generalized downstream business-process ontology in EPM. Opt-in WP-7C local "
-                "Compose overlays cover all six staged apps (live-verified obs/BI plus config-verified "
-                "OpenMetadata, Twenty CRM, and ERPNext profiles), leaving live ECE replay over the "
-                f"{m['corpus_docs']}-document corpus and a future multi-reviewer E7 panel."
+                "Compose overlays cover all six staged apps, and live upstream ECE replay verified "
+                f"all {m['ece_replay_ingested']} published R2 files across {m['ece_replay_cutoffs']} "
+                "cutoffs with zero leaks."
             ),
         ),
     ]

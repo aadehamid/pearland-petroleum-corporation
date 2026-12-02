@@ -235,6 +235,11 @@ uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with 
   python3 -m unittest tests/test_ppc018_unstructured_corpus.py
 
 echo
+echo "== PPC-018 Live Upstream ECE Corpus Replay (384 R2 Native Docs, 27 Cutoffs, 4 Negative Controls) =="
+uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator --with deltalake --with pyarrow --with duckdb \
+  python3 -m unittest tests/test_ppc018_ece_live_replay.py
+
+echo
 echo "== Living build log (PPC-LOG-001), World Model Compendium (PPC-REVIEW-008), and Newcomer Deck (PPC-DECK-001) sync =="
 python3 scripts/build_world_model_compendium.py --check
 python3 scripts/build_program_build_log.py --check

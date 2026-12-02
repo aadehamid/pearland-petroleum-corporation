@@ -1,0 +1,936 @@
+{
+  "ece_cutoff_replay_summary": {
+    "all_cutoffs_passed": true,
+    "cutoffs": [
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2025-07-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M01",
+        "ece_report_sha256": "e06b61e0ec1724ce440838b5032eeafdea943a8e9a41af0ab1b92c5b14c6c3cc",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2025-08-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M02",
+        "ece_report_sha256": "28642b24896e0e1679947ba30749abfc78f34279a0f10c3f8aaea9615b2b6500",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2025-09-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M03",
+        "ece_report_sha256": "596681827e392ac574882f451492f46e3191f2d58f14b28e0e87e2d1abb8432d",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2025-10-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M04",
+        "ece_report_sha256": "2a056706d62c1b334b0915ca1361b81b24257423c05b6922296c9c4811dbdd45",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2025-11-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M05",
+        "ece_report_sha256": "3c4a705112aeb49a0beb49c3000837d8fbf1de75054438744ea3e7a61dca1f21",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2025-12-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M06",
+        "ece_report_sha256": "db75192301ec93c2d3d9152d40e91b6dcee5e088c025b1e25005984753a4a6b2",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-01-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M07",
+        "ece_report_sha256": "8597cc47902207f198c2f0adac88d5e80a4a096d88f9ee1a37c95f61b98279fa",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-02-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M08",
+        "ece_report_sha256": "5375d3f919d74cefc81fdb36d42c4168e5e5b616cb56bb6db6750932bc0bfc44",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-03-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M09",
+        "ece_report_sha256": "b2a2261b70c07f329bc335d885d8780553389e6ba82c01b6fd833bfca81b5114",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-04-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M10",
+        "ece_report_sha256": "5e39bf87d11bd417da0d209fc4220e341b9b7e24498a233aa65564a1ad2b7b5b",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-05-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M11",
+        "ece_report_sha256": "6f2384c6e76f7426e5307df6fd86d12032fc26abfdda81bf298334267204debd",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T14:00:00Z",
+        "decision_id": "DEC-PPC-M12",
+        "ece_report_sha256": "08a2addd53c173a8cff1786abbdb326b1e9c82251c0137c58f60e0f6f3757d20",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 4,
+        "locators_in_bundle": [
+          "message",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T08:25:00Z",
+        "decision_id": "DEC-SCNA-01",
+        "ece_report_sha256": "34147f114bf987fd85533f95e49175bce12ee084f90a15089ab7061075869d89",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "eml",
+          "json",
+          "md",
+          "txt"
+        ],
+        "future_reference_count": 27,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "query",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 8,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T08:40:00Z",
+        "decision_id": "DEC-SCNA-02",
+        "ece_report_sha256": "bd37ba3dfa6af56f683c1edac8ea36c0ac3a4dc88ac70060865105861e63a0e0",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "txt",
+          "vtt"
+        ],
+        "future_reference_count": 24,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "query",
+          "section",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 8,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 11,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T09:15:00Z",
+        "decision_id": "DEC-SCNA-03",
+        "ece_report_sha256": "95c58248d79d2e46e8e8ecc8a65ff364a2e882fcf7767e6388ce27e8c0ffeead",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pptx",
+          "txt",
+          "vtt"
+        ],
+        "future_reference_count": 21,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "query",
+          "section",
+          "slide",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 11,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 18,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T14:30:00Z",
+        "decision_id": "DEC-SCNA-04",
+        "ece_report_sha256": "1736437d5d1f9e6eea129a3a5918a0f3c50b24a8fddad1ad56a8df7377feb83e",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "plotly_html",
+          "pptx",
+          "txt",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 14,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 18,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 27,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-22T16:00:00Z",
+        "decision_id": "DEC-SCNA-05",
+        "ece_report_sha256": "c323574a52ba6303c12b928470dbb85b2ae2db91774d9c61095afe9c060eedf9",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "txt",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 5,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 27,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 5,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T09:35:00Z",
+        "decision_id": "DEC-SCNB-01",
+        "ece_report_sha256": "47ffd46614f8ecff9b56abe3c617f13c75ba026e2a22a9184b326dc62fefee5f",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "eml",
+          "json",
+          "md"
+        ],
+        "future_reference_count": 15,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 0,
+        "locators_in_bundle": [
+          "message",
+          "query",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 5,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 7,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T10:00:00Z",
+        "decision_id": "DEC-SCNB-02",
+        "ece_report_sha256": "f82592f32673a3268f7774953e0f9e27deac9abf29db0a8946db61bde0dc3a1a",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "xlsx"
+        ],
+        "future_reference_count": 13,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 3,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section"
+        ],
+        "native_artifacts_pinned": 7,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 12,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-15T13:15:00Z",
+        "decision_id": "DEC-SCNB-03",
+        "ece_report_sha256": "300e7e205c1acd861567829712110c5dc5b0bd404360e1fecf9c681a3ad4665c",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 8,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 12,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 18,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-06-22T14:00:00Z",
+        "decision_id": "DEC-SCNB-04",
+        "ece_report_sha256": "9383429d4753774cc208b7dccd2b7b9510147869816a8e77dd80d1a0c7082718",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 2,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 18,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 7,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2017-08-24T12:00:00Z",
+        "decision_id": "DEC-SCNC-01",
+        "ece_report_sha256": "9e7f6bc3b14328737328839eac84e9b597d6fe2d51d8b3004ee92144864de795",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 29,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "row",
+          "section",
+          "time_window",
+          "uri"
+        ],
+        "native_artifacts_pinned": 7,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 17,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2017-08-26T12:00:00Z",
+        "decision_id": "DEC-SCNC-02",
+        "ece_report_sha256": "742f590890ede0d62e5734da018b6de9c742dc412b1b2109e52d40cb5df007eb",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 19,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window",
+          "uri"
+        ],
+        "native_artifacts_pinned": 17,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 22,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2017-08-31T12:00:00Z",
+        "decision_id": "DEC-SCNC-03",
+        "ece_report_sha256": "37d0d6a8aa5a8d93de72edb071b32657ea94f1037f3aa7fc7023bb429d992f57",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 14,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window",
+          "uri"
+        ],
+        "native_artifacts_pinned": 22,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 26,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2017-08-31T16:00:00Z",
+        "decision_id": "DEC-SCNC-04",
+        "ece_report_sha256": "95a9265dca915161c7922f576e4ff757fd5f11166315e57e3c80d0c9f0ff95d7",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 10,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 0,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window",
+          "uri"
+        ],
+        "native_artifacts_pinned": 26,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 34,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2017-09-25T15:00:00Z",
+        "decision_id": "DEC-SCNC-05",
+        "ece_report_sha256": "483bf3b91667950991dc9b214a97a3bf7ddb5add3423e7ba13eb692887bb7b61",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "txt",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 2,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 1,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window",
+          "uri"
+        ],
+        "native_artifacts_pinned": 34,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      },
+      {
+        "admitted_evidence_count": 245,
+        "claim_provenance_rate": 1.0,
+        "cutoff_at": "2026-07-16T00:00:00Z",
+        "decision_id": "DEC-PPC018-FULL-CLOSE",
+        "ece_report_sha256": "5d16a565fd46d1370a9d3dce5fe786b85c059925e4cabf483dd2725aaf5c351a",
+        "epistemic_labeling_rate": 1.0,
+        "formats_in_bundle": [
+          "chat_json",
+          "csv",
+          "docx",
+          "eml",
+          "json",
+          "md",
+          "pdf",
+          "plotly_html",
+          "pptx",
+          "txt",
+          "vtt",
+          "xlsx"
+        ],
+        "future_reference_count": 0,
+        "hidden_truth_leak_count": 0,
+        "ingestion_lag_60s_excluded_count": 0,
+        "locators_in_bundle": [
+          "message",
+          "page",
+          "query",
+          "row",
+          "section",
+          "slide",
+          "time_window"
+        ],
+        "native_artifacts_pinned": 245,
+        "passed": true,
+        "temporal_leak_count": 0,
+        "unsupported_claim_rate": 0.0
+      }
+    ],
+    "decision_dossiers_evaluated": 26,
+    "end_of_horizon_close_replays": 1,
+    "formats_ingested_by_ece": [
+      "chat_json",
+      "csv",
+      "docx",
+      "eml",
+      "json",
+      "md",
+      "pdf",
+      "plotly_html",
+      "pptx",
+      "txt",
+      "vtt",
+      "xlsx"
+    ],
+    "locator_kinds_ingested_by_ece": [
+      "message",
+      "page",
+      "query",
+      "row",
+      "section",
+      "slide",
+      "time_window",
+      "uri"
+    ],
+    "total_cutoffs_evaluated": 27,
+    "total_hidden_truth_leaks": 0,
+    "total_ingestion_lag_60s_boundary_items_excluded": 62,
+    "total_temporal_leaks": 0,
+    "unique_corpus_evidence_items_ingested_by_ece": 384
+  },
+  "evidence_id": "PPC018-ECE-LIVE-REPLAY-V1",
+  "evidence_sha256": "5d9847008d7bd7943fe07b926ceab90540607e785019ca6556a37cfc1218ce48",
+  "generated_at_utc": "2026-12-02T06:38:10Z",
+  "negative_control_probes": {
+    "future_r2_evidence_citation_rejected": true,
+    "ingestion_lag_boundary_item_rejected": true,
+    "planted_hidden_canary_rejected": true,
+    "tampered_native_r2_binary_sha256_rejected": true
+  },
+  "passed": true,
+  "pre_handoff_observable_leak_scan": {
+    "passed": true,
+    "stage_count": 27,
+    "total_bytes_scanned": 2668919,
+    "total_observable_leaks": 0
+  },
+  "provenance_class": "SYNTHETIC",
+  "r2_live_native_verification": {
+    "by_format": {
+      "chat_json": 29,
+      "csv": 16,
+      "docx": 51,
+      "eml": 64,
+      "json": 21,
+      "md": 31,
+      "pdf": 32,
+      "plotly_html": 18,
+      "pptx": 30,
+      "txt": 15,
+      "vtt": 32,
+      "xlsx": 45
+    },
+    "by_locator_kind": {
+      "message": 93,
+      "page": 32,
+      "query": 18,
+      "row": 61,
+      "section": 115,
+      "slide": 30,
+      "time_window": 32,
+      "uri": 3
+    },
+    "documents_downloaded_and_sha256_verified": 384,
+    "documents_parsed_with_exact_locator_and_excerpt_sha256": 384,
+    "offline_plotly_html_verified_count": 18,
+    "total_r2_bytes_verified": 91454215,
+    "xlsx_total_formula_count": 483,
+    "xlsx_variance_formula_count": 480
+  },
+  "schema_version": "1.0.0",
+  "source_corpus_evidence": {
+    "catalog_digest_sha256": "a5687a05996c559b253898dcce140fe06cc0c6955c693886626ce1846848a2df",
+    "evidence_id": "PPC018-UNSTRUCTURED-CORPUS-V1",
+    "evidence_sha256": "01cb0354061116986c0360ecb61934c34bfc19bed93fb79e1adf0c9447b4fbeb",
+    "hidden_bucket_accessed": false,
+    "observable_bucket": "pearland-petroleum-corp",
+    "verified_manifest_hashes": {
+      "manifests/generation/ppc018/v1.0.0/artifact_manifests.json": "c4787c7dac957d312c5a26241d0165f69810bf98dc86ad0a13f794e4dfb651c0",
+      "manifests/generation/ppc018/v1.0.0/dataset_manifest.json": "efd4f981b7f7cbc8a4a829a6e23d40632854abd951a28d4562a5b3e5343d250e",
+      "manifests/generation/ppc018/v1.0.0/evidence_items.json": "b7a4f62815df80f9bfe0827a9b287bc895623b3c48ecb7c3c08b862267070f86",
+      "manifests/generation/ppc018/v1.0.0/observable_decision_dossiers.json": "3c389305174d2ab861ebff6cbdc8c25aa1c8e745690ec5b28c5ea7c27f20dc32",
+      "manifests/generation/ppc018/v1.0.0/publication_availability_index.json": "a636fc56ff4299edfed44d4da6b64ecbca89bf4504fc544c16b851f78cb13634"
+    }
+  },
+  "status": "PASSED_LIVE_R2_384_DOCS_AND_UPSTREAM_ECE_REPLAY",
+  "upstream_ece": {
+    "adapter_pin_release": "ece-contracts-v1.0.0",
+    "repo_slug": "aadehamid/enterprise-context-engineering",
+    "runtime_commit": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
+    "sibling_repo_modified": false
+  }
+}

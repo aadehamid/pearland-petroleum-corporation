@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5c11bccb5f88)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5fba6d7c1044)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (26 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (27 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (26)</button>
+      <button class="filter-btn active" data-filter="all">All (27)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -512,9 +512,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="wp7bc">
           <td class="mono">2026-12-02</td>
           <td><span class="badge muted-badge">WP-7C / Enterprise Apps</span></td>
-          <td class="mono"><code>ADR-0080</code> (<code>feat/wp7c-enterprise-app-profiles</code>, pending merge)</td>
+          <td class="mono">PR <code>#103</code> (<code>df2ffd7</code>), <code>ADR-0080</code></td>
           <td>Recorded <code>ADR-0080</code> (with verbatim owner authorization in <code>docs/adr/answers/2026-12-01-owner-wp7c-enterprise-apps-and-tracks.md</code>, amending <code>ADR-0047</code> and <code>ADR-0077</code> <code>D-13</code> while keeping <code>ADR-0069</code> byte-identical) and added dedicated opt-in local Docker Compose overlay <code>infra/docker-compose.wp7c-enterprise.yml</code> covering <code>catalog</code> (OpenMetadata <code>1.6.0</code> + OpenSearch <code>2.17.1</code> + MySQL <code>8.4</code>, <code>3,584 MiB</code> steady / <code>4,352 MiB</code> peak), <code>crm</code> (Twenty CRM <code>v1.0</code> + worker + PostgreSQL <code>16</code> + Redis <code>7</code>, <code>1,792 MiB</code>), and <code>erp</code> (ERPNext <code>v15.48.2</code> + MariaDB <code>10.6</code> + Redis cache/queue + configurator, automatic <code>create-site</code>, backend, websocket, <code>queue-short</code>, <code>queue-long</code>, <code>scheduler</code>, and Nginx frontend with HTTP <code>200</code> <code>/api/method/ping</code> check, <code>3,328 MiB</code> steady / <code>4,096 MiB</code> peak) at <code>$0</code> extra cloud spend. Added <code>evaluations/wp7c_enterprise_apps_verify.py</code> (<code>runtime_container_boot_verified: false</code>, <code>live_connector_ingestion_verified: false</code>) and <code>tests/test_wp7c_enterprise_profiles.py</code> into <code>scripts/check.sh</code>, updated <code>infra/.env.example</code>, <code>PPC-GUIDE-001</code>, and <code>PPC-DECK-001</code>.</td>
-          <td><code>tests/test_wp7c_enterprise_profiles.py</code> (3/3) and <code>docker compose config</code> verify all six profiles (<code>all</code>, <code>observability</code>, <code>bi</code>, <code>catalog</code>, <code>crm</code>, <code>erp</code>), zero leakage into Slice 1 (<code>7,936 MiB &lt;= 8,192 MiB</code>), global loopback port uniqueness across all three Compose files (<code>8585</code>/<code>8586</code>/<code>9200</code>, <code>3002</code>, <code>8080</code>), zero <code>platform:</code> locks or absolute host bind paths (<code>ADR-0067</code>), and zero hidden-bucket references; <code>adr_graph.py check</code> and <code>scripts/check.sh</code> pass (live container boot and connector ingestion remain opt-in local runs).</td>
+          <td><code>tests/test_wp7c_enterprise_profiles.py</code> (3/3) and <code>docker compose config</code> verify all six profiles (<code>all</code>, <code>observability</code>, <code>bi</code>, <code>catalog</code>, <code>crm</code>, <code>erp</code>), zero leakage into Slice 1 (<code>7,936 MiB &lt;= 8,192 MiB</code>), global loopback port uniqueness across all three Compose files (<code>8585</code>/<code>8586</code>/<code>9200</code>, <code>3002</code>, <code>8080</code>), zero <code>platform:</code> locks or absolute host bind paths (<code>ADR-0067</code>), and zero hidden-bucket references; <code>adr_graph.py check</code> and <code>scripts/check.sh</code> pass; merged on <code>main</code> (<code>df2ffd7</code>).</td>
+        </tr>
+<tr data-track="wp7bc">
+          <td class="mono">2026-12-02</td>
+          <td><span class="badge muted-badge">WP-7B / Context Replay</span></td>
+          <td class="mono">Live upstream <code>ECE</code> corpus replay (<code>feat/ppc018-ece-live-replay</code>, pending merge)</td>
+          <td>Added <code>evaluations/ppc018_ece_live_replay.py</code> and <code>tests/test_ppc018_ece_live_replay.py</code> (wired into <code>scripts/check.sh</code>) to fetch all <code>384 / 384</code> published <code>PPC-018</code> native workplace artifacts live from Cloudflare R2 (<code>pearland-petroleum-corp</code>, zero access to <code>pearland-petroleum-hidden</code>), verify exact byte sizes, SHA-256 digests (<code>91,454,215</code> bytes), native round-trip parsing across all <code>12</code> formats (<code>18</code> offline Plotly HTMLs, <code>483</code> Excel formulas / <code>480</code> variance formulas), and exact located <code>excerpt_sha256</code> across all <code>8</code> ECE locator kinds, then replay all <code>26</code> observable decision cutoffs plus <code>1</code> end-of-horizon close replay (<code>27</code> cutoffs, <code>384 / 384</code> unique corpus items) through read-only extracted upstream <code>ECE</code> <code>scripts/run_bundle_eval.py</code> (<code>097d87a</code>) while recording <code>62</code> exact 60-second ingestion-lag boundary items excluded by <code>ECE</code>&#x27;s 5-timestamp cutoff rule and verifying <code>4 / 4</code> fail-closed negative-control probes (<code>future_r2_evidence_citation_rejected</code>, <code>ingestion_lag_boundary_item_rejected</code>, <code>planted_hidden_canary_rejected</code>, <code>tampered_native_r2_binary_sha256_rejected</code>). Updated <code>PPC-GUIDE-001</code> and <code>PPC-DECK-001</code>.</td>
+          <td><code>fixtures/golden/ppc018_ece_live_replay_evidence.json</code> passes all 10 fail-closed checks (<code>384 / 384</code> R2 binaries &amp; locators verified, <code>27 / 27</code> <code>ECE</code> cutoffs passed with <code>1.0</code> claim provenance, <code>0.0</code> unsupported rate, <code>1.0</code> epistemic labeling, <code>0</code> temporal leaks, <code>0</code> hidden-truth leaks, <code>4 / 4</code> negative controls rejected, <code>0</code> observable leaks across <code>27</code> scanned stages, public <code>ECE</code> repo untouched); <code>tests/test_ppc018_ece_live_replay.py</code> and <code>scripts/check.sh</code> pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -526,7 +533,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5c11bccb5f88</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5fba6d7c1044</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
