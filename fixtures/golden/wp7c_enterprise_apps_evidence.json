@@ -1,0 +1,64 @@
+{
+  "adr": "ADR-0080",
+  "evidence_sha256": "8f541506066c6cc2f7e642073694ab5fa93f7afee5627678d0cfb9c92c35207b",
+  "hidden_bucket_leaks": 0,
+  "host_runtime": {
+    "docker_engine_version": "29.8.2",
+    "execution_mode": "one_profile_at_a_time_with_clean_teardown",
+    "host_memory_gib": 16
+  },
+  "live_connector_ingestion_verified": true,
+  "profiles": {
+    "catalog": {
+      "all_services_healthy": true,
+      "application": "OpenMetadata 1.6.0",
+      "boot_verified": true,
+      "image": "docker.getcollate.io/openmetadata/server:1.6.0",
+      "live_boot_fix_applied": "Replaced curl with wget in openmetadata-server healthcheck because openmetadata/server:1.6.0 ships wget without curl.",
+      "live_ingestion_verified": true,
+      "read_back_verified_counts": {
+        "frozen_ot_tags": 22
+      },
+      "seeded_entities": {
+        "frozen_ot_tags": 22
+      },
+      "teardown_clean": true
+    },
+    "crm": {
+      "all_services_healthy": true,
+      "application": "Twenty CRM v1.0",
+      "boot_verified": true,
+      "image": "twentycrm/twenty:v1.0",
+      "live_boot_fix_applied": "Set twenty-db POSTGRES_DB=postgres so Twenty entrypoint creates target database 'twenty' and executes setup-db.ts + database:migrate:prod instead of skipping migrations.",
+      "live_ingestion_verified": true,
+      "read_back_verified_counts": {
+        "wholesale_customers": 12
+      },
+      "seeded_entities": {
+        "wholesale_customers": 12
+      },
+      "teardown_clean": true
+    },
+    "erp": {
+      "all_services_healthy": true,
+      "application": "ERPNext v15.58.0",
+      "boot_verified": true,
+      "image": "frappe/erpnext:v15.58.0",
+      "live_boot_fix_applied": "Upgraded frappe/erpnext:v15.48.2 (amd64-only) to multi-arch frappe/erpnext:v15.58.0 (linux/amd64 + linux/arm64) preserving ADR-0067 zero platform locks.",
+      "live_ingestion_verified": true,
+      "read_back_verified_counts": {
+        "unit_5a_items": 3,
+        "wholesale_customers": 12
+      },
+      "seeded_entities": {
+        "unit_5a_items": 3,
+        "wholesale_customers": 12
+      },
+      "teardown_clean": true
+    }
+  },
+  "provenance_class": "SYNTHETIC",
+  "runtime_container_boot_verified": true,
+  "schema_version": "1.0.0",
+  "verified_utc": "2026-12-02T18:13:06Z"
+}

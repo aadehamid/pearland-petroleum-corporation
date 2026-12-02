@@ -4,7 +4,7 @@
 #     docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile catalog up -d
 #   Commercial CRM (Twenty CRM v1.0 + worker + dedicated PostgreSQL 16 + Redis 7):
 #     docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile crm up -d
-#   ERP & Maintenance (ERPNext v15.48.2 + MariaDB 10.6 + Redis cache/queue):
+#   ERP & Maintenance (ERPNext v15.58.0 + MariaDB 10.6 + Redis cache/queue):
 #     docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile erp up -d
 #
 # Hard invariants:
@@ -115,7 +115,7 @@ services:
       - "127.0.0.1:${PPC_OPENMETADATA_ADMIN_PORT:-8586}:8586"
     mem_limit: 1536m
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8586/healthcheck | grep -q healthy"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8586/healthcheck | grep -q '\"healthy\":true'"]
       interval: 20s
       timeout: 10s
       retries: 12
@@ -131,12 +131,12 @@ services:
     environment:
       POSTGRES_USER: ${PPC_TWENTY_PG_USER:-ppc_twenty}
       POSTGRES_PASSWORD: ${PPC_TWENTY_PG_PASSWORD:-ppc_twenty_pg_change_me}
-      POSTGRES_DB: ${PPC_TWENTY_PG_DB:-twenty}
+      POSTGRES_DB: postgres
     volumes:
       - ppc_twenty_pg_data:/var/lib/postgresql/data
     mem_limit: 384m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PPC_TWENTY_PG_USER:-ppc_twenty} -d ${PPC_TWENTY_PG_DB:-twenty}"]
+      test: ["CMD-SHELL", "pg_isready -U ${PPC_TWENTY_PG_USER:-ppc_twenty} -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -211,7 +211,7 @@ services:
     mem_limit: 512m
 
   # ---------------------------------------------------------------------------
-  # Profile: erp (ERPNext v15.48.2 + MariaDB 10.6 + Redis cache/queue + workers/scheduler)
+  # Profile: erp (ERPNext v15.58.0 + MariaDB 10.6 + Redis cache/queue + workers/scheduler)
   # Steady-state memory cap: 3,328 MiB (4,096 MiB peak during one-shot configurator/create-site)
   # ---------------------------------------------------------------------------
   erpnext-db:
@@ -261,7 +261,7 @@ services:
       retries: 8
 
   erpnext-configurator:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: "no"
     depends_on:
@@ -293,7 +293,7 @@ services:
     mem_limit: 256m
 
   erpnext-create-site:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: "no"
     depends_on:
@@ -327,7 +327,7 @@ services:
     mem_limit: 512m
 
   erpnext-backend:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: unless-stopped
     depends_on:
@@ -348,7 +348,7 @@ services:
     mem_limit: 768m
 
   erpnext-websocket:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: unless-stopped
     command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
@@ -363,7 +363,7 @@ services:
     mem_limit: 256m
 
   erpnext-queue-short:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: unless-stopped
     command: ["bench", "worker", "--queue", "short,default"]
@@ -382,7 +382,7 @@ services:
     mem_limit: 384m
 
   erpnext-queue-long:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: unless-stopped
     command: ["bench", "worker", "--queue", "long,default,short"]
@@ -401,7 +401,7 @@ services:
     mem_limit: 384m
 
   erpnext-scheduler:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: unless-stopped
     command: ["bench", "schedule"]
@@ -420,7 +420,7 @@ services:
     mem_limit: 256m
 
   erpnext-frontend:
-    image: frappe/erpnext:v15.48.2
+    image: frappe/erpnext:v15.58.0
     profiles: ["erp"]
     restart: unless-stopped
     command: ["nginx-entrypoint.sh"]

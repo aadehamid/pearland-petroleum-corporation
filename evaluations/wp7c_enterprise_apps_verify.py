@@ -6,7 +6,7 @@ Validates:
    and `PR-7.4` (`infra/docker-compose.wp7c.yml`, `observability` and `bi`) remain
    untouched and isolated from `infra/docker-compose.wp7c-enterprise.yml`.
 2. Three strictly opt-in enterprise profiles (`catalog`, `crm`, `erp`) covering
-   OpenMetadata 1.6.0, Twenty CRM v1.0, and ERPNext v15.48.2 carry:
+   OpenMetadata 1.6.0, Twenty CRM v1.0, and ERPNext v15.58.0 carry:
    - zero leakage into `all`, `stores`, `apps`, `observability`, or `bi`
    - loopback-only overrideable host port bindings (`127.0.0.1:${PPC_*_PORT:-N}:M`)
    - globally unique default host ports across all three Compose files
@@ -26,6 +26,12 @@ import re
 from typing import Any
 
 import yaml
+
+from evaluations.wp7c_enterprise_apps_live_seed import (
+    EVIDENCE_PATH,
+    compute_evidence_digest,
+    scan_for_hidden_leaks,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INFRA_DIR = REPO_ROOT / "infra"
@@ -175,6 +181,37 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
     units = design_basis.get("units", [])
     unit_5a_present = any(str(u.get("id")) == "5A" for u in units)
 
+    # Verify committed live boot & ingestion evidence digest (fail-closed)
+    evidence_errors: list[str] = []
+    runtime_boot_verified = False
+    live_ingestion_verified = False
+    evidence_sha256 = ""
+    if EVIDENCE_PATH.is_file():
+        ev_doc = json.loads(EVIDENCE_PATH.read_text(encoding="utf-8"))
+        claimed_sha = str(ev_doc.get("evidence_sha256", ""))
+        actual_sha = compute_evidence_digest(ev_doc)
+        if not claimed_sha or claimed_sha != actual_sha:
+            evidence_errors.append("evidence_sha256 mismatch")
+        if scan_for_hidden_leaks(ev_doc):
+            evidence_errors.append("hidden leak in wp7c_enterprise_apps_evidence.json")
+        if not evidence_errors:
+            evidence_sha256 = actual_sha
+            profiles_ev = ev_doc.get("profiles", {})
+            all_boot = all(
+                bool(profiles_ev.get(p, {}).get("boot_verified"))
+                and bool(profiles_ev.get(p, {}).get("all_services_healthy"))
+                and bool(profiles_ev.get(p, {}).get("teardown_clean"))
+                for p in ENTERPRISE_PROFILES
+            )
+            all_ingest = all(
+                bool(profiles_ev.get(p, {}).get("live_ingestion_verified"))
+                for p in ENTERPRISE_PROFILES
+            )
+            runtime_boot_verified = bool(ev_doc.get("runtime_container_boot_verified")) and all_boot
+            live_ingestion_verified = bool(ev_doc.get("live_connector_ingestion_verified")) and all_ingest
+    else:
+        evidence_errors.append("missing wp7c_enterprise_apps_evidence.json")
+
     expected_ok = all(
         set(profile_services[p]) == EXPECTED_PROFILE_SERVICES[p]
         for p in ENTERPRISE_PROFILES
@@ -189,6 +226,7 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         and not unpinned_images
         and not port_collisions
         and not forbidden_hits
+        and not evidence_errors
         and expected_ok
         and len(ot_tags.get("tags", [])) == 22
         and len(customers) == 12
@@ -206,11 +244,13 @@ def verify_wp7c_enterprise_compose() -> dict[str, Any]:
         "unpinned_images": unpinned_images,
         "port_collisions": port_collisions,
         "forbidden_hidden_hits": forbidden_hits,
+        "evidence_errors": evidence_errors,
+        "evidence_sha256": evidence_sha256,
         "profile_services": profile_services,
         "profile_mem_steady_mb": profile_mem_steady_mb,
         "profile_mem_peak_mb": profile_mem_peak_mb,
-        "runtime_container_boot_verified": False,
-        "live_connector_ingestion_verified": False,
+        "runtime_container_boot_verified": runtime_boot_verified,
+        "live_connector_ingestion_verified": live_ingestion_verified,
         "canonical_observable_source_counts": {
             "catalog_frozen_ot_tags": len(ot_tags.get("tags", [])),
             "crm_wholesale_customers": len(customers),
