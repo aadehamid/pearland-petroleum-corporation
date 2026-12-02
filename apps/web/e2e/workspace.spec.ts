@@ -1,0 +1,206 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const E2E_PASSWORD = process.env.PPC_E2E_PASSWORD ?? "";
+
+async function signIn(page: Page, username: string, password = E2E_PASSWORD): Promise<void> {
+  if (!password) {
+    throw new Error("PPC_E2E_PASSWORD must be provided by scripts/check_web_e2e.sh");
+  }
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Enterprise Intelligence Workspace" })).toBeVisible();
+  await page.locator("#ppc-user").fill(username);
+  await page.locator("#ppc-pass").fill(password);
+  await page.getByRole("button", { name: "Sign In" }).click();
+  await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
+}
+
+async function signOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await expect(page.getByRole("heading", { name: "Enterprise Intelligence Workspace" })).toBeVisible();
+}
+
+test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
+  test("rejects invalid login and enforces server-verified session RBAC on sign-in and sign-out", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/");
+    await page.locator("#ppc-user").fill("planner_1");
+    await page.locator("#ppc-pass").fill("wrong-password-denied");
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.locator(".alert-error")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+
+    await signIn(page, "planner_1");
+    await expect(page.locator(".session-pill")).toContainText("planner_1");
+    await expect(page.locator(".session-pill")).toContainText("Planner");
+
+    const storedToken = await page.evaluate(() => sessionStorage.getItem("ppc_access_token"));
+    expect(storedToken).toBeTruthy();
+
+    await signOut(page);
+    const clearedToken = await page.evaluate(() => sessionStorage.getItem("ppc_access_token"));
+    expect(clearedToken).toBeNull();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("Scenario A & B cutoffs, Plotly charts, and live Pyomo+HiGHS feasibility probe", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await signIn(page, "planner_1");
+
+    // Default 10:30:00Z Scenario A decision cutoff
+    await expect(page.locator(".kpi-strip")).toContainText("RESOLVED");
+    await expect(page.locator(".kpi-strip")).toContainText("INFEASIBLE");
+    await expect(page.locator(".kpi-strip")).toContainText("30,000");
+
+    // Plotly renders real SVG charts on the overview tab
+    await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
+
+    // Live Pyomo+HiGHS probe: 30,001 bbl/day is INFEASIBLE, 28,500 bbl/day is FEASIBLE
+    await page.getByRole("button", { name: "Run LP Feasibility Probe" }).click();
+    await expect(page.locator(".panel .alert-error")).toContainText("INFEASIBLE");
+    await expect(page.locator(".panel .alert-error")).toContainText("30,001");
+
+    const feedInput = page.locator(".probe-form input[type='number']");
+    await feedInput.fill("28500");
+    await page.getByRole("button", { name: "Run LP Feasibility Probe" }).click();
+    await expect(page.locator(".panel .alert-ok")).toContainText("FEASIBLE");
+    await expect(page.locator(".panel .alert-ok")).toContainText("28,500");
+
+    // Pre-publication 08:15:00Z cutoff enforces nondisclosing UNRESOLVED across overview and LP probe
+    const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
+    await cutoffSelect.selectOption("2026-06-15T08:15:00Z");
+    await expect(page.locator(".kpi-strip")).toContainText("UNRESOLVED");
+    await page.getByRole("button", { name: "Run LP Feasibility Probe" }).click();
+    await expect(page.locator(".panel .alert-error")).toContainText("UNRESOLVED");
+
+    // Post S2-P2 13:15:00Z Scenario B restatement cutoff resolves cleanly
+    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await expect(page.locator(".kpi-strip")).toContainText("RESOLVED");
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("Scenario C Hurricane Harvey cutoffs, UC-4 mode swing, and OT telemetry / SIS tab", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await signIn(page, "planner_1");
+    await page.getByRole("tab", { name: "Scenario C: Harvey & UC-4" }).click();
+    await expect(page.getByRole("heading", { name: /Scenario C: Hurricane Harvey/ })).toBeVisible();
+
+    // Default 2017-08-26T12:00:00Z landfall cutoff shows UC-4 mode chart and hides post-trough EIA card
+    await expect(page.getByRole("heading", { name: "UC-4 Mode-Swing LP Margin Comparison" })).toBeVisible();
+    await expect(page.locator("svg.main-svg").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Retrospective Post-Trough PyMC/ })).toHaveCount(0);
+
+    // Pre-advisory 2017-08-24 cutoff shows PRE-ADVISORY / Nominal Ops
+    const harveyCutoff = page.locator("label.control-group", { hasText: "Harvey Cutoff (UTC)" }).locator("select");
+    await harveyCutoff.selectOption("2017-08-24T12:00:00Z");
+    await expect(page.locator(".kpi-strip")).toContainText("PRE-ADVISORY");
+    await expect(page.locator(".kpi-strip")).toContainText("Nominal Ops");
+
+    // Post-trough 2017-09-15 cutoff reveals PyMC attribution and EIA PADD 3 60.7% trough
+    await harveyCutoff.selectOption("2017-09-15T12:00:00Z");
+    await expect(page.getByRole("heading", { name: /Retrospective Post-Trough PyMC/ })).toBeVisible();
+    await expect(page.locator("main")).toContainText("60.7%");
+
+    // OT Telemetry, Alarms & SIS tab renders SDT chart, C4 PASS, ISA-18.2 alarms, SIS 2oo3, and WM-1/WM-2 summary
+    await page.getByRole("tab", { name: "OT Telemetry, Alarms & SIS" }).click();
+    await expect(page.getByRole("heading", { name: /Swinging Door Historian Trend/ })).toBeVisible();
+    await expect(page.locator(".kpi-strip").first()).toContainText("PASS");
+    await expect(page.locator("svg.main-svg").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /ISA-18\.2 Alarm Console/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Isolated IEC 61511 SIS 2oo3 Status/ })).toBeVisible();
+    await expect(page.locator(".kpi-strip").nth(1)).toContainText("PASSED");
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("Relate WASM browser Web Worker hydrates server-filtered graph, enforces RBAC, and blocks writes", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    // Planner sees authorized topology (4B, TK-301, CONTRACT-K) and NEVER sees CONTRACT-EXEC-CONFIDENTIAL
+    await signIn(page, "planner_1");
+    await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
+    await expect(page.locator(".status-inline")).toContainText(/Hydrated \d+ nodes and \d+ edges in browser WASM/);
+    await expect(page.locator("svg.topology-svg")).toContainText("4B");
+    await expect(page.locator("svg.topology-svg")).toContainText("CONTRACT-K");
+    await expect(page.locator("svg.topology-svg")).not.toContainText("CONTRACT-EXEC-CONFIDENTIAL");
+
+    // Initial openCypher query populates result rows from browser WASM worker
+    await expect(page.locator(".cypher-box table.data-table tbody tr").first()).toBeVisible();
+
+    // Write Cypher query fails closed in the browser worker
+    await page.locator("#cypher-input").fill("CREATE (x:Rogue {id: 'ROGUE'}) RETURN x");
+    await page.getByRole("button", { name: "Run Cypher in Relate WASM" }).click();
+    await expect(page.locator(".cypher-box .alert-error")).toBeVisible();
+
+    // VP Supply and Operations receives server-authorized executive contract node
+    await signOut(page);
+    await signIn(page, "vp_supply_ops");
+    await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
+    await expect(page.locator(".status-inline")).toContainText(/Hydrated \d+ nodes and \d+ edges in browser WASM/);
+    await expect(page.locator("svg.topology-svg")).toContainText("CONTRACT-EXEC-CONFIDENTIAL");
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("Policy gate blocks PROHIBITED and self-approval, executes with dual control, and pins saved investigations", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await signIn(page, "planner_1");
+    await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
+    await expect(page.getByRole("heading", { name: /Consequential Action Policy Gate/ })).toBeVisible();
+
+    // PROHIBITED action is recorded as DENIED
+    await page.getByRole("button", { name: "Test PROHIBITED Action" }).click();
+    await expect(page.locator(".panel .alert-ok")).toContainText("PROHIBITED");
+    await expect(page.locator(".panel .alert-ok")).toContainText("DENIED");
+
+    // Submit Tier 1 HCU setpoint as planner_1 and verify self-approval is denied
+    await page.getByRole("button", { name: "Submit Tier 1 HCU Setpoint" }).click();
+    const submitBanner = page.locator(".panel .alert-ok");
+    await expect(submitBanner).toContainText(/Submitted PROP-UI-[A-Z0-9]+/);
+    const bannerText = (await submitBanner.textContent()) ?? "";
+    const match = bannerText.match(/PROP-UI-[A-Z0-9]+/);
+    expect(match).not.toBeNull();
+    const proposalId = match![0];
+
+    const plannerRow = page.locator("tbody tr", { hasText: proposalId });
+    await plannerRow.getByRole("button", { name: "Authorize" }).click();
+    await expect(page.locator(".panel .alert-error")).toContainText("Denied:");
+
+    // Switch to Shift Supervisor to authorize and execute under dual control
+    await signOut(page);
+    await signIn(page, "shift_supervisor");
+    await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
+
+    const supRow = page.locator("tbody tr", { hasText: proposalId });
+    await expect(supRow).toBeVisible();
+    await supRow.getByRole("button", { name: "Authorize" }).click();
+    await expect(page.locator(".panel .alert-ok")).toContainText(`Authorized ${proposalId}`);
+    await expect(supRow).toContainText("AUTHORIZED (Shift Supervisor)");
+
+    await supRow.getByRole("button", { name: "Execute" }).click();
+    await expect(page.locator(".panel .alert-ok")).toContainText(`Execution result for ${proposalId}: EXECUTED`);
+    await expect(supRow).toContainText("EXECUTED");
+
+    // Saved As-Of Investigations: pin current view and transition OPEN -> SAVED
+    await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    await page.getByRole("button", { name: "Pin Current View as Investigation" }).click();
+    const pinBanner = page.locator(".panel .alert-ok");
+    await expect(pinBanner).toContainText(/Pinned INV-[A-Z0-9]+/);
+    const invMatch = ((await pinBanner.textContent()) ?? "").match(/INV-[A-Z0-9]+/);
+    expect(invMatch).not.toBeNull();
+    const invId = invMatch![0];
+
+    const invRow = page.locator("tbody tr", { hasText: invId });
+    await expect(invRow).toContainText("OPEN");
+    await invRow.getByRole("button", { name: "SAVED" }).click();
+    await expect(page.locator(".panel .alert-ok")).toContainText(`Transitioned ${invId} to SAVED`);
+    await expect(invRow).toContainText("SAVED");
+    expect(pageErrors).toEqual([]);
+  });
+});
