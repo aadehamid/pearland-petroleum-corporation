@@ -125,9 +125,12 @@ def load_verified_metrics() -> dict[str, Any]:
 
     po_text = REVIEW_004_MD.read_text(encoding="utf-8")
     po_accepted_total, po_register_total = _count_po_register_statuses(po_text)
+    check_sh_text = (PPC_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+    check_sh_sections = len(re.findall(r'^echo "== .+ =="', check_sh_text, flags=re.M))
 
     return {
         "guide_sha12": guide_sha,
+        "check_sh_sections": check_sh_sections,
         "r6_verdict": str(r6["qualification_verdict"]),
         "r6_families_passed": passed_families,
         "r6_families_total": total_families,
@@ -461,13 +464,13 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "Layer 1 (Quint + Apalache): 8 specs up to max-steps=12 (80 reachable crude-switch states) plus 6 registered defect mutants that must emit counterexamples.",
                 "Layer 2 (Z3, Hypothesis, dReal4): SMT tank, H2, HCU, and 2oo3 SIS proofs, 300-example conservation checks, and delta=1e-3 nonlinear Arrhenius/flash proofs.",
                 "Layer 3 (Numerical and Thermo): 60s/10s/1s step and DST parity, IDAS MMS, 243-point Jacobian SVD, 880-cell Peng-Robinson check, and hold-out Equinor switch (<= 8.33e-15 closure).",
-                "Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), 42-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and 5 Chromium Playwright E2E tests.",
+                f"Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), {m['check_sh_sections']}-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and 5 Chromium Playwright E2E tests.",
             ),
             cards=(
                 ("Quint + Apalache", "8 specs + 6 failing mutants in parallel CI job"),
                 ("Z3 + dReal4", "Symbolic SMT + delta=1e-3 nonlinear bounds + mutant"),
                 ("880 VLE + 243 SVD", "Exhaustive Peng-Robinson and FCC Jacobian conditioning"),
-                ("3 CI jobs", "42-section scripts/check.sh, quint, and web-e2e Chromium"),
+                ("3 CI jobs", f"{m['check_sh_sections']}-section scripts/check.sh, quint, and web-e2e Chromium"),
             ),
             svg_key="verification_pyramid",
             speaker_notes=(
@@ -490,7 +493,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with {m['po_accepted_total']} of {m['po_register_total']} proof obligations accepted (including {m['po_owner_approved']}/{m['po_owner_approved']} audited PO-01 to PO-12b in {m['po_owner_adr']}).",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
-                f"Planned ontology-free work includes opt-in WP-7C enterprise app profiles (OpenMetadata, Twenty CRM, ERPNext), ECE ingestion and retrieval over the {m['corpus_docs']}-document R2 corpus, and a future multi-reviewer E7 panel.",
+                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077 live-verified obs/BI; ADR-0080 config-verified catalog/CRM/ERP). Next ontology-free work covers live ECE replay over the {m['corpus_docs']}-document R2 corpus and a multi-reviewer E7 panel.",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families passing today"),
@@ -506,9 +509,10 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"accepted, and {m['approved_adapters']} of {m['total_adapters']} upstream sibling "
                 "releases are approved and verified at runtime. One external milestone remains to "
                 f"lift PPC from {m['r6_verdict']} to full QUALIFIED: completing and publishing the "
-                "generalized downstream business-process ontology in EPM. Planned ontology-free "
-                f"tracks include ECE ingestion and retrieval over the {m['corpus_docs']}-document "
-                "corpus and opt-in WP-7C enterprise app profiles."
+                "generalized downstream business-process ontology in EPM. Opt-in WP-7C local "
+                "Compose overlays cover all six staged apps (live-verified obs/BI plus config-verified "
+                "OpenMetadata, Twenty CRM, and ERPNext profiles), leaving live ECE replay over the "
+                f"{m['corpus_docs']}-document corpus and a future multi-reviewer E7 panel."
             ),
         ),
     ]
@@ -756,7 +760,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
 </svg>"""
 
     if svg_key == "verification_pyramid":
-        return """<svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Four-layer verification pyramid">
+        return f"""<svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Four-layer verification pyramid">
   <rect x="130" y="14" width="380" height="44" rx="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.8"/>
   <text x="320" y="34" text-anchor="middle" font-size="12" font-weight="700" fill="#4c1d95">4. Empirical Realism &amp; Anti-Leak</text>
   <text x="320" y="50" text-anchor="middle" font-size="10.5" fill="#334155">MIT FCC spectra, 30.0% Turing test, value leak scan, HTTP 403</text>
@@ -768,7 +772,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3 (PO-01/04/05/14), Hypothesis (300 ex), dReal4 delta=1e-3 (PO-18 + mutant)</text>
   <rect x="16" y="176" width="608" height="48" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="320" y="197" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">1. Discrete Protocol Model Checking &amp; Repo Consistency CI</text>
-  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 6 failing mutants), 42-section scripts/check.sh, 5 Playwright E2E tests</text>
+  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 6 failing mutants), {m['check_sh_sections']}-section scripts/check.sh, 5 Playwright E2E tests</text>
 </svg>"""
 
     # roadmap_r6

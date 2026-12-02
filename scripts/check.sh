@@ -205,6 +205,11 @@ uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --wi
   python3 -m unittest tests/test_wp7c_compose_profiles.py
 
 echo
+echo "== WP-7C Opt-in Local Enterprise App Profiles (OpenMetadata, Twenty CRM, ERPNext; ADR-0080) =="
+uv run --no-project --with pyyaml \
+  python3 -m unittest tests/test_wp7c_enterprise_profiles.py
+
+echo
 echo "== WP-7A Machine-Readable Approved Upstream Contract Validation (EDI, ECE, ICE; EPM provisional) =="
 uv run --no-project --with jsonschema --with referencing --with rfc3339-validator --with pyyaml --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
   python3 -m unittest tests/test_wp7a_v1_contract_validation.py

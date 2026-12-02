@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (a0c7dbb9e443)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5c11bccb5f88)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -298,10 +298,10 @@ a:hover { text-decoration: underline; }
         </tr>
 <tr>
           <td><strong><code>WP-7C</code> (Staged local profiles)</strong></td>
-          <td>Opt-in local Docker Compose profiles for Grafana OSS, Apache Superset (<code>UC-4</code> DuckDB scorecards), and ClickHouse Langfuse v3 with OTLP trace redaction; default Slice 1 kept <code>&lt;= 8,192 MiB</code></td>
-          <td><span class="badge ok"><code>COMPLETE (LEAN LOCAL SUBSET)</code></span></td>
-          <td class="mono"><code>ADR-0077</code> (<code>D-13</code>, <code>D-15</code>)</td>
-          <td>Twenty CRM, ERPNext, OpenMetadata, and Kafka/Debezium stay deferred per <code>D-13</code> and <code>D-15</code></td>
+          <td>Opt-in local Docker Compose profiles in <code>infra/docker-compose.wp7c.yml</code> (<code>observability</code>: Grafana OSS + ClickHouse Langfuse v3 + redacting OTel, <code>bi</code>: Apache Superset UC-4 DuckDB) and <code>infra/docker-compose.wp7c-enterprise.yml</code> (<code>catalog</code>: OpenMetadata <code>1.6.0</code>, <code>crm</code>: Twenty CRM <code>v1.0</code>, <code>erp</code>: ERPNext <code>v15.48.2</code> with workers/scheduler); default Slice 1 kept <code>7,936 MiB &lt;= 8,192 MiB</code></td>
+          <td><span class="badge muted-badge"><code>PROFILED (OBS/BI LIVE-VERIFIED; ENTERPRISE OVERLAY CONFIG-VERIFIED)</code></span></td>
+          <td class="mono"><code>ADR-0077</code> (<code>D-13</code>, <code>D-15</code>), <code>ADR-0080</code></td>
+          <td>Enterprise live container boot and connector ingestion are opt-in local runs; Kafka/Debezium stays deferred through <code>R6</code> per <code>D-15</code></td>
         </tr>
 <tr>
           <td><strong><code>WP-7A</code> (Upstream sibling releases)</strong></td>
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (25 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (26 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (25)</button>
+      <button class="filter-btn active" data-filter="all">All (26)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -505,9 +505,16 @@ a:hover { text-decoration: underline; }
 <tr data-track="governance">
           <td class="mono">2026-12-01</td>
           <td><span class="badge muted-badge">Governance / Docs</span></td>
-          <td class="mono"><code>PPC-DECK-001</code> 12-slide newcomer presentation deck (<code>feat/newcomer-slide-deck</code>)</td>
+          <td class="mono">PR <code>#102</code> (<code>9afa38d</code>), <code>PPC-DECK-001</code> 12-slide newcomer presentation deck</td>
           <td>Added <code>scripts/build_newcomer_deck.py</code> generating two byte-reproducible 12-slide presentation artifacts from <code>PPC-GUIDE-001</code> and committed golden evidence files (<code>r6_provisional_qualification_evidence.json</code>, <code>ppc018_unstructured_corpus_evidence.json</code>, <code>wp7a_sibling_runtime_interop_evidence.json</code>, <code>po01_po12b_verification_audit.json</code>): an offline self-contained interactive HTML deck (<code>PPC-DECK-001_System_Walkthrough_Deck.html</code>) with 12 inline SVG diagrams, keyboard navigation, and speaker notes, plus an editable 16:9 PowerPoint deck (<code>PPC-DECK-001_System_Walkthrough_Deck.pptx</code>) with canonical ZIP timestamps and speaker notes on all 12 slides. Wired <code>scripts/build_newcomer_deck.py --check</code> and <code>tests/test_newcomer_deck.py</code> (enforcing byte determinism, fail-closed drift detection, 12-slide structure, zero external CDN links, and <code>clear-writing</code> AI-tell guards) into <code>scripts/check.sh</code>, and linked both outputs from <code>PPC-GUIDE-001</code>.</td>
-          <td><code>scripts/build_newcomer_deck.py --check</code>, <code>tests/test_newcomer_deck.py</code> (3/3), <code>scripts/build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> pass with byte-reproducible HTML and PPTX outputs.</td>
+          <td><code>scripts/build_newcomer_deck.py --check</code>, <code>tests/test_newcomer_deck.py</code> (3/3), <code>scripts/build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> pass with byte-reproducible HTML and PPTX outputs; merged on <code>main</code> (<code>9afa38d</code>).</td>
+        </tr>
+<tr data-track="wp7bc">
+          <td class="mono">2026-12-02</td>
+          <td><span class="badge muted-badge">WP-7C / Enterprise Apps</span></td>
+          <td class="mono"><code>ADR-0080</code> (<code>feat/wp7c-enterprise-app-profiles</code>, pending merge)</td>
+          <td>Recorded <code>ADR-0080</code> (with verbatim owner authorization in <code>docs/adr/answers/2026-12-01-owner-wp7c-enterprise-apps-and-tracks.md</code>, amending <code>ADR-0047</code> and <code>ADR-0077</code> <code>D-13</code> while keeping <code>ADR-0069</code> byte-identical) and added dedicated opt-in local Docker Compose overlay <code>infra/docker-compose.wp7c-enterprise.yml</code> covering <code>catalog</code> (OpenMetadata <code>1.6.0</code> + OpenSearch <code>2.17.1</code> + MySQL <code>8.4</code>, <code>3,584 MiB</code> steady / <code>4,352 MiB</code> peak), <code>crm</code> (Twenty CRM <code>v1.0</code> + worker + PostgreSQL <code>16</code> + Redis <code>7</code>, <code>1,792 MiB</code>), and <code>erp</code> (ERPNext <code>v15.48.2</code> + MariaDB <code>10.6</code> + Redis cache/queue + configurator, automatic <code>create-site</code>, backend, websocket, <code>queue-short</code>, <code>queue-long</code>, <code>scheduler</code>, and Nginx frontend with HTTP <code>200</code> <code>/api/method/ping</code> check, <code>3,328 MiB</code> steady / <code>4,096 MiB</code> peak) at <code>$0</code> extra cloud spend. Added <code>evaluations/wp7c_enterprise_apps_verify.py</code> (<code>runtime_container_boot_verified: false</code>, <code>live_connector_ingestion_verified: false</code>) and <code>tests/test_wp7c_enterprise_profiles.py</code> into <code>scripts/check.sh</code>, updated <code>infra/.env.example</code>, <code>PPC-GUIDE-001</code>, and <code>PPC-DECK-001</code>.</td>
+          <td><code>tests/test_wp7c_enterprise_profiles.py</code> (3/3) and <code>docker compose config</code> verify all six profiles (<code>all</code>, <code>observability</code>, <code>bi</code>, <code>catalog</code>, <code>crm</code>, <code>erp</code>), zero leakage into Slice 1 (<code>7,936 MiB &lt;= 8,192 MiB</code>), global loopback port uniqueness across all three Compose files (<code>8585</code>/<code>8586</code>/<code>9200</code>, <code>3002</code>, <code>8080</code>), zero <code>platform:</code> locks or absolute host bind paths (<code>ADR-0067</code>), and zero hidden-bucket references; <code>adr_graph.py check</code> and <code>scripts/check.sh</code> pass (live container boot and connector ingestion remain opt-in local runs).</td>
         </tr></tbody>
       </table>
     </div>
@@ -519,7 +526,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">a0c7dbb9e443</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5c11bccb5f88</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

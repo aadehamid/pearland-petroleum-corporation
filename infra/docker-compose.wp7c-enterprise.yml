@@ -1,0 +1,465 @@
+# PPC WP-7C Opt-In Local Enterprise Application Overlay (ADR-0080, amending ADR-0077 D-13)
+# Usage (run one enterprise profile at a time on a 16 GB laptop, or combine on >= 24 GB RAM):
+#   Metadata Catalog (OpenMetadata 1.6.0 + OpenSearch 2.17.1 + dedicated MySQL 8.4):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile catalog up -d
+#   Commercial CRM (Twenty CRM v1.0 + worker + dedicated PostgreSQL 16 + Redis 7):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile crm up -d
+#   ERP & Maintenance (ERPNext v15.48.2 + MariaDB 10.6 + Redis cache/queue):
+#     docker compose -f docker-compose.yml -f docker-compose.wp7c-enterprise.yml --profile erp up -d
+#
+# Hard invariants:
+# - Default Slice 1 profile (`docker-compose.yml --profile all`) stays untouched (7 services, 7,936 MiB <= 8,192 MiB).
+# - Existing WP-7C `observability` and `bi` profiles (`docker-compose.wp7c.yml`) stay untouched.
+# - None of these services appear in `all`, `stores`, `apps`, `observability`, or `bi`.
+# - All host ports stay bound to loopback 127.0.0.1 with unique default ports and PPC_*_PORT overrides.
+# - No hardcoded platform locks, no absolute host bind paths (ADR-0067), and zero hidden-bucket credentials.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Profile: catalog (OpenMetadata 1.6.0 + OpenSearch 2.17.1 + MySQL 8.4)
+  # Steady-state memory cap: 3,584 MiB (4,352 MiB peak during one-shot migrate)
+  # ---------------------------------------------------------------------------
+  openmetadata-mysql:
+    image: mysql:8.4
+    profiles: ["catalog"]
+    restart: unless-stopped
+    command:
+      - --sort-buffer-size=10M
+      - --innodb-buffer-pool-size=256M
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PPC_OPENMETADATA_MYSQL_ROOT_PASSWORD:-ppc_om_root_change_me}
+      MYSQL_USER: ${PPC_OPENMETADATA_DB_USER:-openmetadata_user}
+      MYSQL_PASSWORD: ${PPC_OPENMETADATA_DB_PASSWORD:-ppc_om_db_change_me}
+      MYSQL_DATABASE: ${PPC_OPENMETADATA_DB_NAME:-openmetadata_db}
+    volumes:
+      - ppc_openmetadata_mysql_data:/var/lib/mysql
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p${PPC_OPENMETADATA_MYSQL_ROOT_PASSWORD:-ppc_om_root_change_me} --silent"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  openmetadata-opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    profiles: ["catalog"]
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "127.0.0.1:${PPC_OPENMETADATA_SEARCH_PORT:-9200}:9200"
+    volumes:
+      - ppc_openmetadata_opensearch_data:/usr/share/opensearch/data
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+
+  openmetadata-migrate:
+    image: docker.getcollate.io/openmetadata/server:1.6.0
+    profiles: ["catalog"]
+    restart: "no"
+    command: ["./bootstrap/openmetadata-ops.sh", "migrate"]
+    depends_on:
+      openmetadata-mysql:
+        condition: service_healthy
+      openmetadata-opensearch:
+        condition: service_healthy
+    environment:
+      OPENMETADATA_CLUSTER_NAME: ${PPC_OPENMETADATA_CLUSTER_NAME:-ppc-refinery-a-catalog}
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_SCHEME: mysql
+      DB_HOST: openmetadata-mysql
+      DB_PORT: "3306"
+      DB_USER: ${PPC_OPENMETADATA_DB_USER:-openmetadata_user}
+      DB_USER_PASSWORD: ${PPC_OPENMETADATA_DB_PASSWORD:-ppc_om_db_change_me}
+      OM_DATABASE: ${PPC_OPENMETADATA_DB_NAME:-openmetadata_db}
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: openmetadata-opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+    mem_limit: 768m
+
+  openmetadata-server:
+    image: docker.getcollate.io/openmetadata/server:1.6.0
+    profiles: ["catalog"]
+    restart: unless-stopped
+    depends_on:
+      openmetadata-mysql:
+        condition: service_healthy
+      openmetadata-opensearch:
+        condition: service_healthy
+      openmetadata-migrate:
+        condition: service_completed_successfully
+    environment:
+      OPENMETADATA_CLUSTER_NAME: ${PPC_OPENMETADATA_CLUSTER_NAME:-ppc-refinery-a-catalog}
+      SERVER_PORT: "8585"
+      SERVER_ADMIN_PORT: "8586"
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_SCHEME: mysql
+      DB_HOST: openmetadata-mysql
+      DB_PORT: "3306"
+      DB_USER: ${PPC_OPENMETADATA_DB_USER:-openmetadata_user}
+      DB_USER_PASSWORD: ${PPC_OPENMETADATA_DB_PASSWORD:-ppc_om_db_change_me}
+      OM_DATABASE: ${PPC_OPENMETADATA_DB_NAME:-openmetadata_db}
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: openmetadata-opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+    ports:
+      - "127.0.0.1:${PPC_OPENMETADATA_PORT:-8585}:8585"
+      - "127.0.0.1:${PPC_OPENMETADATA_ADMIN_PORT:-8586}:8586"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8586/healthcheck | grep -q healthy"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+
+  # ---------------------------------------------------------------------------
+  # Profile: crm (Twenty CRM v1.0 + worker + dedicated PostgreSQL 16 + Redis 7)
+  # Steady-state memory cap: 1,792 MiB
+  # ---------------------------------------------------------------------------
+  twenty-db:
+    image: postgres:16-alpine
+    profiles: ["crm"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PPC_TWENTY_PG_USER:-ppc_twenty}
+      POSTGRES_PASSWORD: ${PPC_TWENTY_PG_PASSWORD:-ppc_twenty_pg_change_me}
+      POSTGRES_DB: ${PPC_TWENTY_PG_DB:-twenty}
+    volumes:
+      - ppc_twenty_pg_data:/var/lib/postgresql/data
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PPC_TWENTY_PG_USER:-ppc_twenty} -d ${PPC_TWENTY_PG_DB:-twenty}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  twenty-redis:
+    image: redis:7-alpine
+    profiles: ["crm"]
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - ppc_twenty_redis_data:/data
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  twenty-server:
+    image: twentycrm/twenty:v1.0
+    profiles: ["crm"]
+    restart: unless-stopped
+    depends_on:
+      twenty-db:
+        condition: service_healthy
+      twenty-redis:
+        condition: service_healthy
+    environment:
+      NODE_PORT: "3000"
+      SERVER_URL: http://127.0.0.1:${PPC_TWENTY_PORT:-3002}
+      PG_DATABASE_URL: postgres://${PPC_TWENTY_PG_USER:-ppc_twenty}:${PPC_TWENTY_PG_PASSWORD:-ppc_twenty_pg_change_me}@twenty-db:5432/${PPC_TWENTY_PG_DB:-twenty}
+      REDIS_URL: redis://twenty-redis:6379
+      APP_SECRET: ${PPC_TWENTY_APP_SECRET:-ppc_twenty_app_secret_change_me_local}
+      ENCRYPTION_KEY: ${PPC_TWENTY_ENCRYPTION_KEY:-ppc_twenty_encryption_key_change_me_32}
+      STORAGE_TYPE: local
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${PPC_TWENTY_PORT:-3002}:3000"
+    volumes:
+      - ppc_twenty_storage:/app/packages/twenty-server/.local-storage
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/healthz || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+
+  twenty-worker:
+    image: twentycrm/twenty:v1.0
+    profiles: ["crm"]
+    restart: unless-stopped
+    command: ["yarn", "worker:prod"]
+    depends_on:
+      twenty-db:
+        condition: service_healthy
+      twenty-redis:
+        condition: service_healthy
+      twenty-server:
+        condition: service_healthy
+    environment:
+      SERVER_URL: http://127.0.0.1:${PPC_TWENTY_PORT:-3002}
+      PG_DATABASE_URL: postgres://${PPC_TWENTY_PG_USER:-ppc_twenty}:${PPC_TWENTY_PG_PASSWORD:-ppc_twenty_pg_change_me}@twenty-db:5432/${PPC_TWENTY_PG_DB:-twenty}
+      REDIS_URL: redis://twenty-redis:6379
+      APP_SECRET: ${PPC_TWENTY_APP_SECRET:-ppc_twenty_app_secret_change_me_local}
+      ENCRYPTION_KEY: ${PPC_TWENTY_ENCRYPTION_KEY:-ppc_twenty_encryption_key_change_me_32}
+      STORAGE_TYPE: local
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+      TELEMETRY_ENABLED: "false"
+    volumes:
+      - ppc_twenty_storage:/app/packages/twenty-server/.local-storage
+    mem_limit: 512m
+
+  # ---------------------------------------------------------------------------
+  # Profile: erp (ERPNext v15.48.2 + MariaDB 10.6 + Redis cache/queue + workers/scheduler)
+  # Steady-state memory cap: 3,328 MiB (4,096 MiB peak during one-shot configurator/create-site)
+  # ---------------------------------------------------------------------------
+  erpnext-db:
+    image: mariadb:10.6
+    profiles: ["erp"]
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --skip-innodb-read-only-compressed
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PPC_ERPNEXT_DB_ROOT_PASSWORD:-ppc_erp_root_change_me}
+    volumes:
+      - ppc_erpnext_db_data:/var/lib/mysql
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p${PPC_ERPNEXT_DB_ROOT_PASSWORD:-ppc_erp_root_change_me} --silent"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  erpnext-redis-cache:
+    image: redis:7-alpine
+    profiles: ["erp"]
+    restart: unless-stopped
+    volumes:
+      - ppc_erpnext_redis_cache_data:/data
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  erpnext-redis-queue:
+    image: redis:7-alpine
+    profiles: ["erp"]
+    restart: unless-stopped
+    volumes:
+      - ppc_erpnext_redis_queue_data:/data
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  erpnext-configurator:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: "no"
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+    environment:
+      DB_HOST: erpnext-db
+      DB_PORT: "3306"
+      REDIS_CACHE: erpnext-redis-cache:6379
+      REDIS_QUEUE: erpnext-redis-queue:6379
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        ls -1 apps > sites/apps.txt
+        bench set-config -g db_host "$$DB_HOST"
+        bench set-config -gp db_port "$$DB_PORT"
+        bench set-config -g redis_cache "redis://$$REDIS_CACHE"
+        bench set-config -g redis_queue "redis://$$REDIS_QUEUE"
+        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE"
+        bench set-config -gp socketio_port 9000
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 256m
+
+  erpnext-create-site:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: "no"
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-configurator:
+        condition: service_completed_successfully
+    environment:
+      FRAPPE_SITE_NAME: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}
+      DB_ROOT_PASSWORD: ${PPC_ERPNEXT_DB_ROOT_PASSWORD:-ppc_erp_root_change_me}
+      ADMIN_PASSWORD: ${PPC_ERPNEXT_ADMIN_PASSWORD:-ppc_erp_admin_change_me}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        if [ ! -f "sites/$$FRAPPE_SITE_NAME/site_config.json" ]; then
+          bench new-site "$$FRAPPE_SITE_NAME" \
+            --mariadb-user-host-login-scope="%" \
+            --db-root-password="$$DB_ROOT_PASSWORD" \
+            --admin-password="$$ADMIN_PASSWORD" \
+            --install-app=erpnext \
+            --set-default
+        fi
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 512m
+
+  erpnext-backend:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    environment:
+      DB_TYPE: mariadb
+      DB_HOST: erpnext-db
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 768m
+
+  erpnext-websocket:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    depends_on:
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 256m
+
+  erpnext-queue-short:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["bench", "worker", "--queue", "short,default"]
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 384m
+
+  erpnext-queue-long:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["bench", "worker", "--queue", "long,default,short"]
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 384m
+
+  erpnext-scheduler:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["bench", "schedule"]
+    depends_on:
+      erpnext-db:
+        condition: service_healthy
+      erpnext-redis-cache:
+        condition: service_healthy
+      erpnext-redis-queue:
+        condition: service_healthy
+      erpnext-create-site:
+        condition: service_completed_successfully
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 256m
+
+  erpnext-frontend:
+    image: frappe/erpnext:v15.48.2
+    profiles: ["erp"]
+    restart: unless-stopped
+    command: ["nginx-entrypoint.sh"]
+    depends_on:
+      erpnext-create-site:
+        condition: service_completed_successfully
+      erpnext-backend:
+        condition: service_started
+      erpnext-websocket:
+        condition: service_started
+    environment:
+      BACKEND: erpnext-backend:8000
+      SOCKETIO: erpnext-websocket:9000
+      FRAPPE_SITE_NAME_HEADER: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+    ports:
+      - "127.0.0.1:${PPC_ERPNEXT_PORT:-8080}:8080"
+    volumes:
+      - ppc_erpnext_sites:/home/frappe/frappe-bench/sites
+      - ppc_erpnext_logs:/home/frappe/frappe-bench/logs
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "code=$$(curl -sS -o /tmp/erp_ping.json -w '%{http_code}' -H \"Host: ${PPC_ERPNEXT_SITE_NAME:-ppc.localhost}\" http://127.0.0.1:8080/api/method/ping) && [ \"$$code\" = \"200\" ] && grep -q pong /tmp/erp_ping.json"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+
+volumes:
+  ppc_openmetadata_mysql_data:
+  ppc_openmetadata_opensearch_data:
+  ppc_twenty_pg_data:
+  ppc_twenty_redis_data:
+  ppc_twenty_storage:
+  ppc_erpnext_db_data:
+  ppc_erpnext_redis_cache_data:
+  ppc_erpnext_redis_queue_data:
+  ppc_erpnext_sites:
+  ppc_erpnext_logs:
