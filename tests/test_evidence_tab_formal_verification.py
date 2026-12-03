@@ -343,6 +343,8 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
         cases = [
             ("hidden_tier", {**base, "access_tier": "hidden"}, "Planner", "HIDDEN_OR_NON_OBSERVABLE_TIER", {"is_observable": False}),
             ("hidden_uri", {**base, "r2_uri": "r2://pearland-petroleum-hidden/x.json"}, "Planner", "NON_OBSERVABLE_URI", {"uri_ok": False}),
+            ("forbidden_uri_token", {**base, "r2_uri": f"{OBSERVABLE_R2_PREFIX}raw/../secret.md"}, "Planner", "FORBIDDEN_URI_TOKEN", {"uri_ok": False}),
+            ("non_monotonic", {**base, "timestamps": {**base["timestamps"], "recorded_at": "2026-06-15T08:59:00Z"}}, "Planner", "NON_MONOTONIC_TIMESTAMPS", {}),
             ("sub_60s_lag", {**base, "timestamps": {**base["timestamps"], "ingested_at": "2026-06-15T09:03:59Z"}}, "Planner", "INGESTION_LAG_VIOLATION", {}),
             ("post_cutoff", {**base, "timestamps": {**base["timestamps"], "ingested_at": "2026-06-15T10:31:00Z"}}, "Planner", "POST_CUTOFF:ingested_at", {}),
             ("rbac_denied", {**base, "allowed_roles": ["Auditor"]}, "Planner", "RBAC_DENIED", {"role_ok": False}),
@@ -358,6 +360,27 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
                 self.assertEqual(spy.call_count, 1)
                 for k, v in expected_kwargs.items():
                     self.assertEqual(spy.call_args.kwargs[k], v)
+
+        # Defense-in-depth audit probe: if a hidden-tier doc ever bypassed admission, list_evidence fails closed.
+        svc = ev_mod.ObservableEvidenceService()
+        svc._catalog = [
+            {
+                **base,
+                "title": "Hidden probe",
+                "artifact_type": "memo",
+                "file_format": "md",
+                "media_type": "text/markdown",
+                "locator_kind": "r2",
+                "scenario_id": "A",
+                "batch_key": "probe",
+                "author_role": "Planner",
+                "author_name": "probe",
+                "access_tier": "hidden",
+            }
+        ]
+        with mock.patch.object(ev_mod, "admit_evidence_artifact", return_value=(True, "ADMITTED")):
+            with self.assertRaises(RuntimeError):
+                svc.list_evidence(reader_role="Planner", cutoff_utc="2026-06-15T10:00:00Z")
 
 
 class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):

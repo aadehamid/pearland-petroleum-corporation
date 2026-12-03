@@ -459,7 +459,7 @@ class ObservableEvidenceService:
                     "author_role": doc["author_role"],
                     "author_name": doc["author_name"],
                     "r2_uri": doc["r2_uri"],
-                    "access_tier": "observable",
+                    "access_tier": doc.get("access_tier"),
                     "sensitivity": (
                         "EXECUTIVE_COMMERCIAL"
                         if doc["artifact_family"] in COMMERCIAL_RESTRICTED_FAMILIES
@@ -475,7 +475,7 @@ class ObservableEvidenceService:
         filtered.sort(key=lambda r: (str(r["timestamps"]["ingested_at"]), str(r["artifact_id"])), reverse=True)
 
         hidden_tier_count = sum(
-            1 for item in filtered if item.get("access_tier") != "observable"
+            1 for doc in admitted_all if doc.get("access_tier") != "observable"
         )
         payload = {
             "provenance_class": "SYNTHETIC",
@@ -542,7 +542,7 @@ class ObservableEvidenceService:
             "author_name": doc["author_name"],
             "author_dept": doc["author_dept"],
             "r2_uri": doc["r2_uri"],
-            "access_tier": "observable",
+            "access_tier": doc.get("access_tier"),
             "sensitivity": (
                 "EXECUTIVE_COMMERCIAL"
                 if doc["artifact_family"] in COMMERCIAL_RESTRICTED_FAMILIES
@@ -563,6 +563,6 @@ class ObservableEvidenceService:
         }
         leak_count = _count_forbidden_runtime_tokens(payload)
         payload["hidden_leaks"] = leak_count
-        if leak_count > 0:
+        if doc.get("access_tier") != "observable" or leak_count > 0:
             raise RuntimeError("Forbidden non-observable token detected in evidence preview response")
         return payload
