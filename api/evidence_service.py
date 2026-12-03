@@ -182,19 +182,25 @@ def resolve_effective_cutoff(
     return req_dt, False
 
 
-def _contains_forbidden_runtime_token(obj: Any) -> bool:
-    """Fail-closed recursive scan blocking any non-observable marker in runtime payloads."""
+def _count_forbidden_runtime_tokens(obj: Any) -> int:
+    """Count forbidden non-observable markers recursively in runtime payloads."""
     if isinstance(obj, str):
         low = obj.lower()
-        return any(tok in low for tok in FORBIDDEN_RUNTIME_TOKENS)
+        return sum(1 for tok in FORBIDDEN_RUNTIME_TOKENS if tok in low)
     if isinstance(obj, Mapping):
+        total = 0
         for k, v in obj.items():
-            if _contains_forbidden_runtime_token(str(k)) or _contains_forbidden_runtime_token(v):
-                return True
-        return False
+            total += _count_forbidden_runtime_tokens(str(k))
+            total += _count_forbidden_runtime_tokens(v)
+        return total
     if isinstance(obj, (list, tuple, set, frozenset)):
-        return any(_contains_forbidden_runtime_token(item) for item in obj)
-    return False
+        return sum(_count_forbidden_runtime_tokens(item) for item in obj)
+    return 0
+
+
+def _contains_forbidden_runtime_token(obj: Any) -> bool:
+    """Fail-closed recursive scan blocking any non-observable marker in runtime payloads."""
+    return _count_forbidden_runtime_tokens(obj) > 0
 
 
 def admit_evidence_artifact(
@@ -205,27 +211,19 @@ def admit_evidence_artifact(
 ) -> tuple[bool, str]:
     """Fail-closed formal admission predicate for PPC-018 observable evidence artifacts.
 
-    Admits an artifact IF AND ONLY IF:
+    Validates structural parseability, then gates admission through the single shared
+    `evaluate_admission_formula` (also executed symbolically by Z3) using the real runtime
+    booleans and exact integer-microsecond timestamps:
     1. `access_tier == "observable"` (explicitly required; missing or other tiers fail closed).
     2. `r2_uri` starts with `"r2://pearland-petroleum-corp/"` and contains zero path-traversal or
        forbidden non-observable tokens.
     3. Every timestamp in `REQUIRED_FIVE_TIMESTAMPS` (`authored_at`, `recorded_at`, `published_at`,
-       `delivered_at`, `ingested_at`) parses as timezone-aware UTC, is monotonic, and satisfies
-       `t <= effective_cutoff`.
+       `delivered_at`, `ingested_at`) parses as timezone-aware UTC, is monotonic, satisfies
+       `ingested_at - delivered_at >= 60s`, and satisfies `t <= effective_cutoff`.
     4. `reader_role` is a non-empty string authorized by `effective_roles_for_artifact(artifact)`.
     """
     if not isinstance(reader_role, str) or not reader_role.strip():
         return False, "INVALID_ROLE"
-
-    tier = artifact.get("access_tier")
-    if tier != "observable":
-        return False, "HIDDEN_OR_NON_OBSERVABLE_TIER"
-
-    r2_uri = artifact.get("r2_uri")
-    if not isinstance(r2_uri, str) or not r2_uri.startswith(OBSERVABLE_R2_PREFIX):
-        return False, "NON_OBSERVABLE_URI"
-    if ".." in r2_uri or _contains_forbidden_runtime_token(r2_uri):
-        return False, "FORBIDDEN_URI_TOKEN"
 
     timestamps = artifact.get("timestamps")
     if not isinstance(timestamps, Mapping):
@@ -238,7 +236,17 @@ def admit_evidence_artifact(
             return False, f"INVALID_TIMESTAMP:{field}"
         parsed_ts[field] = dt
 
-    # Enforce monotonic order, exact 60-second ingestion lag, and cutoff bound via shared predicate.
+    tier = artifact.get("access_tier")
+    is_observable = tier == "observable"
+
+    r2_uri = artifact.get("r2_uri")
+    uri_prefix_ok = isinstance(r2_uri, str) and r2_uri.startswith(OBSERVABLE_R2_PREFIX)
+    uri_ok = (
+        uri_prefix_ok
+        and (".." not in r2_uri)
+        and (not _contains_forbidden_runtime_token(r2_uri))
+    )
+
     t_auth = to_utc_micros(parsed_ts["authored_at"])
     t_rec = to_utc_micros(parsed_ts["recorded_at"])
     t_pub = to_utc_micros(parsed_ts["published_at"])
@@ -246,25 +254,14 @@ def admit_evidence_artifact(
     t_ing = to_utc_micros(parsed_ts["ingested_at"])
     eff_micros = to_utc_micros(effective_cutoff)
 
-    if not (t_auth <= t_rec <= t_pub <= t_deliv <= t_ing):
-        return False, "NON_MONOTONIC_TIMESTAMPS"
-
-    if t_ing - t_deliv < MIN_INGESTION_LAG_MICROS:
-        return False, "INGESTION_LAG_VIOLATION"
-
-    for field in REQUIRED_FIVE_TIMESTAMPS:
-        if to_utc_micros(parsed_ts[field]) > eff_micros:
-            return False, f"POST_CUTOFF:{field}"
-
     authorized_roles = effective_roles_for_artifact(artifact)
     role_ok = reader_role in authorized_roles
-    if not role_ok:
-        return False, "RBAC_DENIED"
 
+    # Single runtime admission gate shared with symbolic Z3 verification.
     admitted = bool(
         evaluate_admission_formula(
-            is_observable=True,
-            uri_ok=True,
+            is_observable=is_observable,
+            uri_ok=uri_ok,
             t_auth=t_auth,
             t_rec=t_rec,
             t_pub=t_pub,
@@ -278,10 +275,26 @@ def admit_evidence_artifact(
             min_ingestion_lag_units=MIN_INGESTION_LAG_MICROS,
         )
     )
-    if not admitted:
-        return False, "ADMISSION_FORMULA_DENIED"
+    if admitted:
+        return True, "ADMITTED"
 
-    return True, "ADMITTED"
+    # Diagnostic classification after the shared formula rejects the artifact.
+    if not is_observable:
+        return False, "HIDDEN_OR_NON_OBSERVABLE_TIER"
+    if not uri_prefix_ok:
+        return False, "NON_OBSERVABLE_URI"
+    if not uri_ok:
+        return False, "FORBIDDEN_URI_TOKEN"
+    if not (t_auth <= t_rec <= t_pub <= t_deliv <= t_ing):
+        return False, "NON_MONOTONIC_TIMESTAMPS"
+    if t_ing - t_deliv < MIN_INGESTION_LAG_MICROS:
+        return False, "INGESTION_LAG_VIOLATION"
+    for field in REQUIRED_FIVE_TIMESTAMPS:
+        if to_utc_micros(parsed_ts[field]) > eff_micros:
+            return False, f"POST_CUTOFF:{field}"
+    if not role_ok:
+        return False, "RBAC_DENIED"
+    return False, "ADMISSION_FORMULA_DENIED"
 
 
 def build_sandbox_preview_html(artifact: Mapping[str, Any]) -> str:
@@ -461,6 +474,9 @@ class ObservableEvidenceService:
 
         filtered.sort(key=lambda r: (str(r["timestamps"]["ingested_at"]), str(r["artifact_id"])), reverse=True)
 
+        hidden_tier_count = sum(
+            1 for item in filtered if item.get("access_tier") != "observable"
+        )
         payload = {
             "provenance_class": "SYNTHETIC",
             "catalog_digest_sha256": self._catalog_digest,
@@ -471,8 +487,7 @@ class ObservableEvidenceService:
             "total_catalog_count": len(docs),
             "admitted_count": len(admitted_all),
             "filtered_count": len(filtered),
-            "hidden_tier_count": 0,
-            "hidden_leaks": 0,
+            "hidden_tier_count": hidden_tier_count,
             "plotly_report_count": format_counts.get("plotly_html", 0),
             "format_counts": dict(sorted(format_counts.items())),
             "scenario_counts": dict(sorted(scenario_counts.items())),
@@ -480,7 +495,9 @@ class ObservableEvidenceService:
             "available_formats": sorted(format_counts.keys()),
             "items": filtered,
         }
-        if _contains_forbidden_runtime_token(payload):
+        leak_count = _count_forbidden_runtime_tokens(payload)
+        payload["hidden_leaks"] = leak_count
+        if hidden_tier_count > 0 or leak_count > 0:
             raise RuntimeError("Forbidden non-observable token detected in evidence listing response")
         return payload
 
@@ -543,8 +560,9 @@ class ObservableEvidenceService:
             "stale_or_disputed_note": ks.get("stale_or_disputed_note"),
             "chart_spec": doc.get("chart_spec"),
             "sandbox_html": build_sandbox_preview_html(doc),
-            "hidden_leaks": 0,
         }
-        if _contains_forbidden_runtime_token(payload):
+        leak_count = _count_forbidden_runtime_tokens(payload)
+        payload["hidden_leaks"] = leak_count
+        if leak_count > 0:
             raise RuntimeError("Forbidden non-observable token detected in evidence preview response")
         return payload
