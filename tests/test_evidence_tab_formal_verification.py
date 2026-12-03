@@ -12,12 +12,14 @@ Proves fail-closed admission invariants directly over the shared runtime predica
    - Exact 60-second ingestion-lag boundary leak (`delivered_at == effective_cutoff`, `ingested_at == +60s`)
    - Server logical-clock ceiling bypass (`requested_cutoff > max_logical_cutoff`)
    - Unauthorized RBAC role admission
-2. Z3 concrete counterexample cross-check synthesizes concrete violating witnesses for each of the
-   7 classes and verifies Python's `admit_evidence_artifact()` rejects every one (and admits a
-   Z3-synthesized valid witness).
+2. Z3 concrete witness cross-check synthesizes concrete integer-microsecond temporal witnesses
+   with Z3 (mapping Z3 boolean predicates for tier, URI, and role to representative fixture
+   fields) and verifies Python's `admit_evidence_artifact()` rejects every violating witness
+   (and admits a valid witness) through the live `evaluate_admission_formula` gate.
 3. Hypothesis property-based tests (250 randomized cases) verify Python's `admit_evidence_artifact()`
-   and `effective_roles_for_artifact()` enforce artifact-level `allowed_roles`, family-level
-   commercial restrictions, monotonic 5-timestamp order, 60s ingestion lag, and cutoff clamping.
+   and `effective_roles_for_artifact()` enforce artifact-level `allowed_roles`, workspace oversight
+   aliases (`VP Supply and Operations`, `Refinery Operations Manager`), family-level commercial
+   restrictions, monotonic 5-timestamp order, 60s ingestion lag, and cutoff clamping.
 4. FastAPI TestClient integration tests verify `/api/v1/workspace/evidence`,
    `/api/v1/workspace/evidence/{artifact_id}/preview`, exact `+59s` vs `+60s` lag boundary,
    narrow artifact ACLs, nondisclosing `404`, `18` Plotly HTML reports with sandboxed
@@ -170,7 +172,7 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
         self.assertEqual(s.check(), z3.sat)
 
     def test_z3_synthesized_counterexamples_are_rejected_by_python_runtime(self) -> None:
-        """Synthesize concrete violating witnesses with Z3 and execute them on Python `admit_evidence_artifact`."""
+        """Cross-check Z3-synthesized temporal witnesses (and mapped boolean predicates) on Python runtime."""
         base_us = 1_781_518_800 * 1_000_000  # 2026-06-15T10:20:00Z
         horizon_us = 1_781_524_800 * 1_000_000  # 2026-06-15T12:00:00Z
 
@@ -317,6 +319,69 @@ class TestEvidenceAdmissionZ3FormalProofs(unittest.TestCase):
             expect_admitted=False,
         )
 
+    def test_runtime_admit_gates_all_non_structural_denials_through_shared_formula(self) -> None:
+        """Prove `admit_evidence_artifact` executes `evaluate_admission_formula` with real false inputs."""
+        from unittest import mock
+
+        import api.evidence_service as ev_mod
+
+        base = {
+            "artifact_id": "ART-GATE-001",
+            "artifact_family": "Planning",
+            "access_tier": "observable",
+            "r2_uri": f"{OBSERVABLE_R2_PREFIX}raw/documents/ppc018/v1.0.0/gate.md",
+            "allowed_roles": ["Planner", "Auditor"],
+            "timestamps": {
+                "authored_at": "2026-06-15T09:00:00Z",
+                "recorded_at": "2026-06-15T09:01:00Z",
+                "published_at": "2026-06-15T09:02:00Z",
+                "delivered_at": "2026-06-15T09:03:00Z",
+                "ingested_at": "2026-06-15T09:04:00Z",
+            },
+        }
+        cutoff = datetime(2026, 6, 15, 10, 30, 0, tzinfo=timezone.utc)
+        cases = [
+            ("hidden_tier", {**base, "access_tier": "hidden"}, "Planner", "HIDDEN_OR_NON_OBSERVABLE_TIER", {"is_observable": False}),
+            ("hidden_uri", {**base, "r2_uri": "r2://pearland-petroleum-hidden/x.json"}, "Planner", "NON_OBSERVABLE_URI", {"uri_ok": False}),
+            ("forbidden_uri_token", {**base, "r2_uri": f"{OBSERVABLE_R2_PREFIX}raw/../secret.md"}, "Planner", "FORBIDDEN_URI_TOKEN", {"uri_ok": False}),
+            ("non_monotonic", {**base, "timestamps": {**base["timestamps"], "recorded_at": "2026-06-15T08:59:00Z"}}, "Planner", "NON_MONOTONIC_TIMESTAMPS", {}),
+            ("sub_60s_lag", {**base, "timestamps": {**base["timestamps"], "ingested_at": "2026-06-15T09:03:59Z"}}, "Planner", "INGESTION_LAG_VIOLATION", {}),
+            ("post_cutoff", {**base, "timestamps": {**base["timestamps"], "ingested_at": "2026-06-15T10:31:00Z"}}, "Planner", "POST_CUTOFF:ingested_at", {}),
+            ("rbac_denied", {**base, "allowed_roles": ["Auditor"]}, "Planner", "RBAC_DENIED", {"role_ok": False}),
+        ]
+        for label, art, role, expected_reason, expected_kwargs in cases:
+            with self.subTest(case=label):
+                with mock.patch.object(
+                    ev_mod, "evaluate_admission_formula", wraps=ev_mod.evaluate_admission_formula
+                ) as spy:
+                    admitted, reason = admit_evidence_artifact(art, reader_role=role, effective_cutoff=cutoff)
+                self.assertFalse(admitted)
+                self.assertEqual(reason, expected_reason)
+                self.assertEqual(spy.call_count, 1)
+                for k, v in expected_kwargs.items():
+                    self.assertEqual(spy.call_args.kwargs[k], v)
+
+        # Defense-in-depth audit probe: if a hidden-tier doc ever bypassed admission, list_evidence fails closed.
+        svc = ev_mod.ObservableEvidenceService()
+        svc._catalog = [
+            {
+                **base,
+                "title": "Hidden probe",
+                "artifact_type": "memo",
+                "file_format": "md",
+                "media_type": "text/markdown",
+                "locator_kind": "r2",
+                "scenario_id": "A",
+                "batch_key": "probe",
+                "author_role": "Planner",
+                "author_name": "probe",
+                "access_tier": "hidden",
+            }
+        ]
+        with mock.patch.object(ev_mod, "admit_evidence_artifact", return_value=(True, "ADMITTED")):
+            with self.assertRaises(RuntimeError):
+                svc.list_evidence(reader_role="Planner", cutoff_utc="2026-06-15T10:00:00Z")
+
 
 class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
     """Property-based verification of `admit_evidence_artifact` and artifact-level RBAC."""
@@ -337,13 +402,24 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
             [
                 ["Auditor"],
                 ["Planner", "Auditor"],
+                ["Shift Supervisor", "Auditor"],
+                ["Shift Supervisor", "Operator"],
                 ["Commercial Manager", "Auditor"],
                 ["Commercial Manager", "VCO CI Manager", "Planner", "Auditor"],
                 [],
             ]
         ),
         reader_role=st.sampled_from(
-            ["Planner", "Auditor", "VP Supply and Operations", "Commercial Manager", "UnknownRole"]
+            [
+                "Planner",
+                "Auditor",
+                "VP Supply and Operations",
+                "Commercial Manager",
+                "Refinery Operations Manager",
+                "Shift Supervisor",
+                "Operator",
+                "UnknownRole",
+            ]
         ),
     )
     def test_hypothesis_admit_enforces_artifact_acl_family_rbac_lag_and_cutoff(
@@ -407,6 +483,8 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
         expanded_acl = set(allowed_roles)
         if {"Commercial Manager", "VCO CI Manager"}.issubset(expanded_acl):
             expanded_acl.add("VP Supply and Operations")
+        if {"Shift Supervisor", "Operator"}.issubset(expanded_acl):
+            expanded_acl.add("Refinery Operations Manager")
         if family in COMMERCIAL_RESTRICTED_FAMILIES:
             allowed_eff = expanded_acl & EXECUTIVE_COMMERCIAL_ROLES
         else:
@@ -415,6 +493,9 @@ class TestEvidenceAdmissionHypothesisProperties(unittest.TestCase):
                 "Auditor",
                 "VP Supply and Operations",
                 "Commercial Manager",
+                "Refinery Operations Manager",
+                "Shift Supervisor",
+                "Operator",
             }
         role_ok = reader_role in allowed_eff
 
