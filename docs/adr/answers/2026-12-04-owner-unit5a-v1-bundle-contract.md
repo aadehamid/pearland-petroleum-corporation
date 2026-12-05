@@ -1,6 +1,7 @@
 # Owner Ruling Record: Unit 5A `unit5a-v1/` Bundle Contract and Downstream Flow (`ADR-0081`)
 
-- Date: `2026-12-04` (local `America/Chicago`; `2026-12-05` UTC)
+- Date: `2026-12-04` (local `America/Chicago`, session started `2026-12-04 23:15 CST`; `2026-12-05T05:15Z`)
+- Channel: Direct interactive owner session in Antigravity CLI (`personal-agent-skills` Home Repo)
 - Authority: Owner (Hamid Adesokan)
 - Governing ADR: [ADR-0081](../0081-unit5a-v1-bundle-contract.md)
 
