@@ -150,7 +150,9 @@ EQUIPMENT_TO_ISOLATION_ENVELOPES: dict[str, tuple[str, ...]] = {
 # Pinned SHA-256 digests of the 10 Stage 1 and Stage 3 Unit 5A TAR documents and index.json
 # from public aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b.
 # Pinning prevents unpinned sibling checkout drift and keeps PPC reproducible both before and
-# after TAR Step 5a moves the 10 binaries from data/scenario/documents/ to data/upstream/unit5a-v1/context/documents/.
+# after TAR Step 5a moves the 10 binaries into data/upstream/unit5a-v1/context/documents/
+# (while keeping data/scenario/documents/index.json in place; once vendored, the 10 binaries
+# are PPC's exported copies verified byte-for-byte against these pinned 600a75cf digests).
 PINNED_TAR_DOCUMENTS_INDEX_SHA256 = "6bcfce247525f310f17c01fdd35a338cea3c2c2bc84ea843db4b137da8c77783"
 PINNED_TAR_STAGE1_STAGE3_SHA256: dict[str, str] = {
     "DOC-EML-01": "3c1a5c4d3a3793c09cd23d367ba30876bfa993f1eb7f5be2f647834dd17a119e",
@@ -262,6 +264,7 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "authored_at": "2025-05-15T14:00:00Z",
         "delivered_at": "2025-05-15T15:00:00Z",
         "allowed_roles": ["Planner", "Operator", "Shift Supervisor", "Risk Analyst", "Auditor"],
+        "unit_wide_envelopes": True,
         "isolation_envelopes": ["ENV-510-01", "ENV-510-02", "ENV-510-03", "ENV-510-04", "ENV-510-05", "ENV-510-06"],
         "extra_ot_tags": ["REFA.DHT.FI_5101.PV"],
         "crosswalk_note": "2025 Phase 7 close-out report carrying 8 open temporary repairs (TR-510-01..TR-510-08) into TAR-5A-2028.",
@@ -310,7 +313,7 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "authored_at": "2027-09-17T16:00:00Z",
         "delivered_at": "2027-09-17T17:00:00Z",
         "allowed_roles": ["Planner", "Operator", "Shift Supervisor", "Risk Analyst", "Auditor"],
-        "isolation_envelopes": ["ENV-510-02", "ENV-510-03", "ENV-510-04", "ENV-510-06"],
+        "isolation_envelopes": ["ENV-510-02", "ENV-510-03", "ENV-510-06"],
         "extra_ot_tags": [],
         "crosswalk_note": "Sep 2027 API 510/580-581 RBI brief linking HTHA/NH4HS/Amine SCC scope to D-5102, A-5101, C-5102, D-5105, PSV-5104/5105, and LT-5302.",
     },
@@ -326,7 +329,7 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "authored_at": "2027-10-11T14:18:00Z",
         "delivered_at": "2027-10-11T14:20:00Z",
         "allowed_roles": ["Planner", "Commercial Manager", "Risk Analyst", "Auditor"],
-        "isolation_envelopes": ["ENV-510-02", "ENV-510-03", "ENV-510-06"],
+        "isolation_envelopes": ["ENV-510-02", "ENV-510-06"],
         "extra_ot_tags": [],
         "crosswalk_note": "Oct 2027 T-18 capital gate hold for Tie-In T-10 at D-5102 (WR-5A-0198) missing IFC drawings.",
     },
@@ -412,6 +415,40 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "crosswalk_note": "Mar 2028 post-freeze scope request for Product Stripper C-5101 Nozzle N3 inside ENV-510-06 on 510-PID-005.",
     },
 }
+
+
+def validate_isolation_envelopes_for_equipment(
+    *,
+    doc_id: str,
+    equipment_tags: Sequence[str],
+    declared_envelopes: Sequence[str],
+    unit_wide_envelopes: bool = False,
+) -> None:
+    """Enforce exact two-way equipment-to-isolation-envelope parity (or full 6-envelope coverage for unit-wide docs)."""
+    declared = set(declared_envelopes)
+    all_envelopes = {f"ENV-510-{i:02d}" for i in range(1, 7)}
+    invalid = sorted(declared - all_envelopes)
+    if invalid:
+        raise ValueError(f"{doc_id}: unknown isolation_envelopes {invalid}")
+    required: set[str] = set()
+    for tag in equipment_tags:
+        required.update(EQUIPMENT_TO_ISOLATION_ENVELOPES.get(tag, ()))
+    missing = sorted(required - declared)
+    if missing:
+        raise ValueError(
+            f"{doc_id}: isolation_envelopes {sorted(declared)} missing envelopes {missing} "
+            f"required by equipment_tags {list(equipment_tags)}"
+        )
+    if unit_wide_envelopes:
+        if declared != all_envelopes:
+            raise ValueError(f"{doc_id}: unit-wide doc must declare all 6 envelopes, got {sorted(declared)}")
+    else:
+        extra = sorted(declared - required)
+        if extra:
+            raise ValueError(
+                f"{doc_id}: isolation_envelopes {sorted(declared)} includes extra envelopes {extra} "
+                f"not backed by equipment_tags {list(equipment_tags)}"
+            )
 
 
 def _sha256_bytes(raw: bytes) -> str:
@@ -864,7 +901,12 @@ def write_unit5a_context_slice(
     crosswalk_docs: list[dict[str, Any]] = []
     written_files: dict[str, dict[str, Any]] = {}
 
-    def _validate_pid_bindings(bindings: Mapping[str, list[str]], doc_id: str) -> None:
+    def _validate_pid_bindings(
+        bindings: Mapping[str, list[str]],
+        doc_id: str,
+        *,
+        unit_wide_envelopes: bool = False,
+    ) -> None:
         for sheet in bindings["pid_sheets"]:
             if sheet not in valid_sheets:
                 raise ValueError(f"{doc_id}: invalid P&ID sheet {sheet!r}")
@@ -886,17 +928,12 @@ def write_unit5a_context_slice(
         for ot_tag in bindings["ot_tags"]:
             if ot_tag not in valid_ot_tags:
                 raise ValueError(f"{doc_id}: invalid OT tag {ot_tag!r}")
-        # Fail closed if any cited equipment tag's canonical isolation envelope is missing
-        declared_envs = set(bindings.get("isolation_envelopes") or [])
-        required_envs: set[str] = set()
-        for tag in bindings["equipment_tags"]:
-            required_envs.update(EQUIPMENT_TO_ISOLATION_ENVELOPES.get(tag, ()))
-        missing_envs = sorted(required_envs - declared_envs)
-        if missing_envs:
-            raise ValueError(
-                f"{doc_id}: isolation_envelopes {sorted(declared_envs)} missing envelopes {missing_envs} "
-                f"required by equipment_tags {bindings['equipment_tags']}"
-            )
+        validate_isolation_envelopes_for_equipment(
+            doc_id=doc_id,
+            equipment_tags=bindings["equipment_tags"],
+            declared_envelopes=bindings.get("isolation_envelopes") or [],
+            unit_wide_envelopes=unit_wide_envelopes,
+        )
 
     def _validate_monotonic_timestamps(ts: Mapping[str, str], doc_id: str) -> None:
         authored = _parse_iso_utc(ts["authored_at"])
@@ -973,7 +1010,11 @@ def write_unit5a_context_slice(
             "isolation_envelopes": list(spec["isolation_envelopes"]),
             "ot_tags": sorted(derived_ot),
         }
-        _validate_pid_bindings(pid_bindings, doc_id)
+        _validate_pid_bindings(
+            pid_bindings,
+            doc_id,
+            unit_wide_envelopes=bool(spec.get("unit_wide_envelopes", False)),
+        )
 
         r2_uri = f"r2://{OBSERVABLE_BUCKET}/{UNIT5A_TAR_R2_PREFIX}/{filename}"
         prov = {

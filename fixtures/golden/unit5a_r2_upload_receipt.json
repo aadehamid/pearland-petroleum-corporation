@@ -1,5 +1,5 @@
 {
-  "evidence_sha256": "b1db8a9adbfe7fb52846eb431eb8c6bf98a3b86426cb31cda97fac4ac8835cd0",
+  "evidence_sha256": "fbbf0b45465bca0aaba720edb7d237da6bc7aab2253f179b7c4a8dbcb0f620b4",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -31,10 +31,10 @@
   "r2_bucket": "pearland-petroleum-corp",
   "r2_prefix": "raw/documents/unit5a_tar/v1.0.0/",
   "schema_version": "1.0.0",
-  "step3_evidence_sha256": "c28322632d6ed5dc00d7ca3a7cc05daf5b554930efe9ccccf3d88ca6cbcb0b6d",
+  "step3_evidence_sha256": "8b34ef40a886bdb5a901f4911608fc5e370f8c903a9020952fced74131bcc790",
   "timestamp_basis_note": "uploaded_at_utc is the wall-clock UTC time of R2 publication; logical document dates and cutoffs live in unit5a-v1/context/timeline-crosswalk.json.",
   "total_bytes": 1295030,
-  "uploaded_at_utc": "2026-12-05T09:36:41Z",
+  "uploaded_at_utc": "2026-12-05T09:42:44Z",
   "uploaded_count": 10,
   "uploaded_objects": {
     "raw/documents/unit5a_tar/v1.0.0/brief-api510-inspection-d5102-a5101-c5102.pdf": {

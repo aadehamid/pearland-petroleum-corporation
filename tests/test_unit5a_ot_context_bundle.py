@@ -182,23 +182,39 @@ class TestUnit5AOtContextBundleAndProofs(unittest.TestCase):
         self.assertIn("R-5101", crosswalk["DEC-PPC-M11"]["equipment_tags"])
         self.assertIn("FI-5101", crosswalk["DEC-PPC-M11"]["instrument_tags"])
 
-        # Verify every Stage 2 and Stage 1/3 envelope binding matches EQUIPMENT_TO_ISOLATION_ENVELOPES
+        # Verify exact two-way equipment-to-envelope parity on Stage 2 and negative rejection in CI
         from generators.unit5a_ot_context_bundle import (
-            EQUIPMENT_TO_ISOLATION_ENVELOPES,
             PINNED_TAR_DOCUMENTS_INDEX_SHA256,
             PINNED_TAR_STAGE1_STAGE3_SHA256,
             STAGE2_PID_ENRICHMENT,
             TAR_STAGE1_STAGE3_SPECS,
             resolve_tar_document_file,
+            validate_isolation_envelopes_for_equipment,
         )
 
         self.assertEqual(ev["source_input_digests"]["tar_documents_index_sha256"], PINNED_TAR_DOCUMENTS_INDEX_SHA256)
         self.assertEqual(TAR_STAGE1_STAGE3_SPECS["DOC-EML-02"]["isolation_envelopes"], ["ENV-510-03"])
+        self.assertEqual(TAR_STAGE1_STAGE3_SPECS["DOC-PDF-03"]["isolation_envelopes"], ["ENV-510-02", "ENV-510-03", "ENV-510-06"])
+        self.assertEqual(TAR_STAGE1_STAGE3_SPECS["DOC-EML-04"]["isolation_envelopes"], ["ENV-510-02", "ENV-510-06"])
         for art_id, enrich in STAGE2_PID_ENRICHMENT.items():
-            declared = set(enrich["isolation_envelopes"])
-            for eq_tag in enrich["equipment_tags"]:
-                for req_env in EQUIPMENT_TO_ISOLATION_ENVELOPES.get(eq_tag, ()):
-                    self.assertIn(req_env, declared, f"{art_id} ({eq_tag}) missing envelope {req_env}")
+            validate_isolation_envelopes_for_equipment(
+                doc_id=art_id,
+                equipment_tags=enrich["equipment_tags"],
+                declared_envelopes=enrich["isolation_envelopes"],
+            )
+        # Negative controls: both missing and extra unbacked envelopes must raise ValueError
+        with self.assertRaisesRegex(ValueError, "missing envelopes"):
+            validate_isolation_envelopes_for_equipment(
+                doc_id="DOC-NEG-MISSING",
+                equipment_tags=["K-5101"],
+                declared_envelopes=["ENV-510-04"],
+            )
+        with self.assertRaisesRegex(ValueError, "extra envelopes"):
+            validate_isolation_envelopes_for_equipment(
+                doc_id="DOC-NEG-EXTRA",
+                equipment_tags=["K-5101"],
+                declared_envelopes=["ENV-510-03", "ENV-510-04"],
+            )
 
         # Verify resolve_tar_document_file supports post-Step-5a vendored layout and fails closed when missing
         with tempfile.TemporaryDirectory(prefix="u5a-tar-layout-") as td:
