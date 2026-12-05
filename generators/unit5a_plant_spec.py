@@ -288,23 +288,6 @@ CONTROL_VALVE_SPECS: list[tuple[str, str, str]] = [
     ("FV-5151", "C-5101", "Product stripper reflux flow control valve"),
 ]
 
-PID002_LINE_SPECS: list[tuple[str, str, int, str, str]] = [
-    ('8"-P-5101-15A1', "HC", 8, "E-5101A", "Combined feed inlet to E-5101A"),
-    ('6"-G-5102-15A1', "H2", 6, "E-5101A", "Recycle gas to combined feed"),
-    ('8"-P-5103-15A1', "HC", 8, "E-5101B", "Feed train E-5101A to E-5101B"),
-    ('8"-P-5104-15A1', "HC", 8, "E-5101C", "Feed train E-5101B to E-5101C"),
-    ('8"-P-5105-15A1', "HC", 8, "H-5101", "Feed from E-5101C to H-5101 pass 1"),
-    ('6"-P-5106-15A1', "HC", 6, "H-5101", "Feed branch to H-5101 pass 2"),
-    ('8"-P-5107-15A1', "HC", 8, "R-5101", "Heater outlet to guard reactor R-5101"),
-    ('6"-P-5108-15A1', "HC", 6, "H-5101", "Heater pass 2 outlet to transfer header"),
-    ('10"-P-5109-15A1', "HC", 10, "R-5102", "Guard reactor R-5101 to main reactor R-5102"),
-    ('3"-G-5110-15A1', "H2", 3, "R-5102", "Interbed quench gas to R-5102 nozzle N2"),
-    ('10"-P-5111-15A1', "HC", 10, "E-5101C", "Main reactor R-5102 effluent to E-5101C shell"),
-    ('10"-P-5112-15A1', "HC", 10, "E-5101B", "Effluent E-5101C shell to E-5101B shell"),
-    ('10"-P-5113-15A1', "HC", 10, "E-5101A", "Effluent E-5101B shell to E-5101A shell"),
-    ('10"-P-5114-15A1', "HC", 10, "E-5101A", "Effluent from E-5101A shell to A-5101"),
-]
-
 
 def _load_ot_v2_u5a_tags(ot_tags_v2_path: Path = OT_TAGS_V2_PATH) -> dict[str, dict[str, Any]]:
     doc = yaml.safe_load(ot_tags_v2_path.read_text(encoding="utf-8"))
@@ -565,7 +548,7 @@ def build_unit5a_equipment_master(
     *,
     ot_tags_v2_path: Path = OT_TAGS_V2_PATH,
 ) -> dict[str, Any]:
-    """Build canonical Unit 5A equipment-master.json (32 major, 30 PSVs, 120 valves, 143 instruments, 64 piping)."""
+    """Build canonical Unit 5A equipment-master.json (32 major, 30 PSVs, 120 valves, 143 instruments, 70 piping)."""
     u5a_ot = _load_ot_v2_u5a_tags(ot_tags_v2_path)
     required_ot = {
         "REFA.DHT.FI_5101.PV",
@@ -594,6 +577,8 @@ def build_unit5a_equipment_master(
                 "design_temp_c": t_des,
                 "suction_block_valve": sbv,
                 "discharge_block_valve": dbv,
+                "status": "active",
+                "provenance": "SYNTHETIC",
             }
         )
     major_by_tag = {e["tag"]: e for e in major_equipment}
@@ -619,6 +604,8 @@ def build_unit5a_equipment_master(
                 "set_pressure_barg": p_set,
                 "orifice_letter": orifice,
                 "side_note": note,
+                "status": "active",
+                "provenance": "SYNTHETIC",
             }
         )
 
@@ -636,6 +623,8 @@ def build_unit5a_equipment_master(
                     "sheet": eq["sheet"],
                     "parent_equipment": parent_tag,
                     "functional_location": f"REFA-U5A-{eq['area']}-{vtag}",
+                    "status": "active",
+                    "provenance": "SYNTHETIC",
                 }
             )
     for vtag, parent_tag, desc in CONTROL_VALVE_SPECS:
@@ -650,6 +639,8 @@ def build_unit5a_equipment_master(
                 "sheet": eq["sheet"],
                 "parent_equipment": parent_tag,
                 "functional_location": f"REFA-U5A-{eq['area']}-{vtag}",
+                "status": "active",
+                "provenance": "SYNTHETIC",
             }
         )
 
@@ -672,12 +663,15 @@ def build_unit5a_equipment_master(
                 "sheet": sheet,
                 "functional_location": f"REFA-U5A-{eq['area']}-{tag}",
                 "ot_tags": [],
+                "status": "active",
+                "provenance": "SYNTHETIC",
             }
         )
 
     # Add the 3 PPC OT-backed instruments (FI-5101, AI-5102, AIC-5102) bringing total to 143
     fi_meta = u5a_ot["REFA.DHT.FI_5101.PV"]
     ai_meta = u5a_ot["REFA.DHT.AI_5102.PV"]
+    aic_sp_meta = u5a_ot["REFA.DHT.AIC_5102.SP"]
     aic_op_meta = u5a_ot["REFA.DHT.AIC_5102.OP"]
     ot_backed_specs = [
         (
@@ -688,6 +682,7 @@ def build_unit5a_equipment_master(
             [float(x) for x in fi_meta["eu_range"]],
             "D-5106",
             ["REFA.DHT.FI_5101.PV"],
+            {},
         ),
         (
             "AI-5102",
@@ -697,6 +692,7 @@ def build_unit5a_equipment_master(
             [float(x) for x in ai_meta["eu_range"]],
             "E-5104",
             ["REFA.DHT.AI_5102.PV"],
+            {},
         ),
         (
             "AIC-5102",
@@ -706,27 +702,33 @@ def build_unit5a_equipment_master(
             [float(x) for x in aic_op_meta["eu_range"]],
             "E-5104",
             ["REFA.DHT.AIC_5102.SP", "REFA.DHT.AIC_5102.OP"],
+            {
+                "setpoint_unit": str(aic_sp_meta["native_unit"]),
+                "setpoint_range": [float(x) for x in aic_sp_meta["eu_range"]],
+            },
         ),
     ]
-    for tag, desc, itype, unit, eu_range, parent_tag, ot_tags in ot_backed_specs:
+    for tag, desc, itype, unit, eu_range, parent_tag, ot_tags, extra in ot_backed_specs:
         eq = major_by_tag[parent_tag]
         if unit != INSTRUMENT_UNIT_BY_TYPE[itype]:
             raise ValueError(f"OT unit mismatch for {tag}: {unit!r} != {INSTRUMENT_UNIT_BY_TYPE[itype]!r}")
-        instruments.append(
-            {
-                "tag": tag,
-                "description": desc,
-                "instrument_type": itype,
-                "unit": unit,
-                "range": eu_range,
-                "measures_tag": parent_tag,
-                "parent_tag": parent_tag,
-                "area": eq["area"],
-                "sheet": eq["sheet"],
-                "functional_location": f"REFA-U5A-{eq['area']}-{tag}",
-                "ot_tags": ot_tags,
-            }
-        )
+        row = {
+            "tag": tag,
+            "description": desc,
+            "instrument_type": itype,
+            "unit": unit,
+            "range": eu_range,
+            "measures_tag": parent_tag,
+            "parent_tag": parent_tag,
+            "area": eq["area"],
+            "sheet": eq["sheet"],
+            "functional_location": f"REFA-U5A-{eq['area']}-{tag}",
+            "ot_tags": ot_tags,
+            "status": "active",
+            "provenance": "SYNTHETIC",
+        }
+        row.update(extra)
+        instruments.append(row)
 
     # Explicit unified piping inventory: all 63 DEXPI XML PipingNetworkSystem lines across
     # 510-PID-001..005 plus the 7 TAR work-request inspection/clamp lines (zero length padding).
@@ -743,6 +745,8 @@ def build_unit5a_equipment_master(
                 "area": eq["area"],
                 "sheet": sheet,
                 "parent_equipment": parent,
+                "status": "active",
+                "provenance": "SYNTHETIC",
             }
         )
 
@@ -753,6 +757,7 @@ def build_unit5a_equipment_master(
             "status": "other_unit",
             "description": "Unit 4A FCC slurry feed/effluent exchanger B (neighboring Pearland Refinery A unit)",
             "intended_unit5a_tag": "E-5101B",
+            "provenance": "SYNTHETIC",
         },
         {
             "tag": "K-201",
@@ -760,6 +765,7 @@ def build_unit5a_equipment_master(
             "status": "other_unit",
             "description": "Unit 4B Hydrocracker recycle gas compressor (neighboring Pearland Refinery A unit)",
             "intended_unit5a_tag": "K-5101",
+            "provenance": "SYNTHETIC",
         },
         {
             "tag": "P-5301A",
@@ -767,6 +773,7 @@ def build_unit5a_equipment_master(
             "status": "other_unit",
             "description": "Unit 5C Catalytic Reformer charge pump A (neighboring Pearland Refinery A unit)",
             "intended_unit5a_tag": "P-5101A",
+            "provenance": "SYNTHETIC",
         },
         {
             "tag": "PSV-5099",
@@ -774,6 +781,7 @@ def build_unit5a_equipment_master(
             "status": "retired",
             "description": "Retired legacy relief valve on D-5102 (replaced by PSV-5104)",
             "intended_unit5a_tag": "PSV-5104",
+            "provenance": "SYNTHETIC",
         },
         {
             "tag": "E-5099",
@@ -781,6 +789,7 @@ def build_unit5a_equipment_master(
             "status": "retired",
             "description": "Retired legacy product cooler (replaced by E-5104)",
             "intended_unit5a_tag": "E-5104",
+            "provenance": "SYNTHETIC",
         },
     ]
 

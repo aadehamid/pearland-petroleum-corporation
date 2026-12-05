@@ -137,6 +137,14 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
                 self.assertEqual(inst["measures_tag"], inst["parent_tag"])
                 self.assertIn(inst["parent_tag"], eq_by_tag)
                 self.assertEqual(inst["sheet"], eq_by_tag[inst["parent_tag"]]["sheet"])
+            self.assertEqual(inst_by_tag["AIC-5102"]["setpoint_unit"], "ppmw")
+            self.assertEqual(inst_by_tag["AIC-5102"]["setpoint_range"], [0.0, 30.0])
+            for sec in ("major_equipment", "psvs", "valves", "instruments", "piping_segments"):
+                for row in master[sec]:
+                    self.assertEqual(row.get("status"), "active", f"{sec} row missing status='active'")
+                    self.assertEqual(row.get("provenance"), "SYNTHETIC", f"{sec} row missing provenance='SYNTHETIC'")
+            for row in master["inactive_or_external_tags"]:
+                self.assertEqual(row.get("provenance"), "SYNTHETIC")
 
     def test_zero_cfg0_tag_collisions_and_zero_observable_leaks(self):
         # Enforce ADR-0081 standalone boundary: Unit 5A plant modules must not import ppc018_* generators
@@ -220,6 +228,36 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             inst_tags = {n["tag"] for n in inst_nodes}
             for req in REQUIRED_OT_BACKED_INSTRUMENTS:
                 self.assertIn(req, inst_tags)
+
+            # Verify transitive tee->tee piping resolves cleanly on 510-PID-004 (T401->T402, T404->T402)
+            flow_edges = {(u, v) for u, v in world["edges"]["FLOW"]}
+            cp4opc22_in = {u for u, v in flow_edges if v == "CP4OPC22"}
+            hv5156_out = {v for u, v in flow_edges if u == "VLHV5156"}
+            hv5174_out = {v for u, v in flow_edges if u == "VLHV5174"}
+            hv5176_out = {v for u, v in flow_edges if u == "VLHV5176"}
+            self.assertTrue(cp4opc22_in, "CP4OPC22 must receive FLOW edges across T401->T402 and T404->T402")
+            self.assertIn("CP4OPC22", hv5156_out)
+            self.assertIn("CP4OPC22", hv5174_out)
+            self.assertIn("CP4OPC22", hv5176_out)
+            self.assertIn("VLHV5156", cp4opc22_in)
+            self.assertIn("VLHV5174", cp4opc22_in)
+            self.assertIn("VLHV5176", cp4opc22_in)
+
+            # Fail-closed ASME VIII check: lowering E-5101A Shell side chamber MAWP below PSV-5106 (115.2 barg) must raise
+            pid002_path = p / "dexpi" / "510-PID-002.xml"
+            orig_pid002 = pid002_path.read_text(encoding="utf-8")
+            import re as _re
+
+            shell_pat = _re.compile(
+                r'(<Object id="E_5101A_CH_Shell_side".*?<Data property="UpperLimitDesignPressure">.*?<Double>)120\.0(</Double>)',
+                _re.DOTALL,
+            )
+            tampered_pid002, n_sub = shell_pat.subn(r"\g<1>110.0\2", orig_pid002, count=1)
+            self.assertEqual(n_sub, 1)
+            pid002_path.write_text(tampered_pid002, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "ASME VIII violation"):
+                project_unit5a_plant_to_edi_canonical_world(p)
+            pid002_path.write_text(orig_pid002, encoding="utf-8")
 
             # Fail-closed tamper: mutating parent_tag in equipment-master.json must break XML parity
             master_path = p / "equipment-master.json"

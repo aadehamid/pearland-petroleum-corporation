@@ -860,8 +860,9 @@ def _build_generic_sheet(
 
 def _sheet_definitions() -> dict[str, dict[str, Any]]:
     # Multi-chamber design envelope: max(P_chamber) and max(T_chamber) match equipment-master.json
-    # (for E-5101A/B/C, HP feed tube side governs 120 bar and reactor-effluent shell side governs 430 C).
-    exch_chambers = {"Tube side": (120.0, 400.0), "Shell side": (115.0, 430.0)}
+    # and every chamber MAWP stays >= every protecting PSV set pressure (PSV-5106/5107/5108 set at
+    # 115.2 barg on E-5101A/B/C, so both tube side and shell side carry 120.0 bar design MAWP).
+    exch_chambers = {"Tube side": (120.0, 400.0), "Shell side": (120.0, 430.0)}
     exch_nozzles = {
         "N1": ("tube_in", "Tube side"),
         "N2": ("tube_out", "Tube side"),

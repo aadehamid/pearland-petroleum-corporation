@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5bdc97ab0303)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (e500e78875e3)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (33 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (34 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (33)</button>
+      <button class="filter-btn active" data-filter="all">All (34)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -564,6 +564,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0081</code> Step 3 (<code>feat/unit5a-ot-context-bundle-and-proofs</code>)</td>
           <td>Built standalone <code>generators/unit5a_ot_context_bundle.py</code> and <code>evaluations/unit5a_bundle_proof.py</code> emitting the complete <code>30</code>-file <code>unit5a-v1/</code> bundle (<code>bundle_manifest.json</code> with <code>timestamp_basis: &quot;logical&quot;</code>, <code>ot_unit_projection</code>, honest <code>scan_observable_bytes_v2</code> receipt covering <code>20</code> raw-byte files plus <code>10</code> decompressed PDF/OOXML/HTML containers, and SHA-256 digests across <code>plant/</code>, <code>ot/</code>, and <code>context/</code>). Generated <code>ot/unit5a-ice-mapping.yaml</code> conforming to frozen <code>ice-contracts-v1.2.0</code> across all <code>143</code> P&amp;ID instruments (<code>144</code> OPC-UA bindings with <code>drawing_provenance: &quot;drawing&quot;</code>, <code>144</code> unique retained ISA-95 UNS topics, <code>L71 -&gt; KGS</code>, <code>BAR -&gt; KPA</code>, <code>J62 -&gt; MQH</code>, and PPC pre-ICE helper <code>project_native_observation_for_ice</code> applying <code>* 1e-4</code> across all <code>29</code> <code>ppmw</code> tags including <code>AI_5102.PV</code> and <code>AIC_5102.SP</code> before passing <code>source_unit: &quot;P1&quot;</code> <code>scale: None</code> into ICE while keeping <code>AIC_5102.OP</code> unscaled <code>pct -&gt; P1</code>). Built <code>context/</code> uniting <code>18</code> observable documents (Stage 1 <code>DOC-PDF-04</code>, untouched Stage 2 <code>ART-U5A-01-REL</code>..<code>ART-U5A-08-OTJSON</code>, Stage 3 <code>9</code> TAR-5A-2028 docs with post-freeze <code>DOC-EML-01</code> bound to <code>TAR-5A-2028-POST-FREEZE-CR</code>) with strict <code>ece-contracts-v1.0.0</code> <code>artifact-manifest.json</code> (<code>11</code> fields) and <code>evidence-items.json</code> beside sidecar <code>timeline-crosswalk.json</code> carrying all six monotonic timestamps and decision-to-P&amp;ID and OT bindings.</td>
           <td><code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>8cda7b8533cb...</code>) verified: byte-deterministic across repeated builds, <code>0</code> leaks across <code>30</code> files (<code>20</code> raw-byte v2 + <code>10</code> decompressed container v2 covering non-font PDF <code>FlateDecode</code> streams and OOXML XML text/attributes with planted PDF-stream and base64 DOCX-attribute negative tests), live pinned ICE <code>v1.2.0</code> (<code>5dbb953</code>, <code>144</code> metrics / <code>143</code> P&amp;ID instruments / <code>144</code> retained UNS topics / all <code>29</code> <code>ppmw</code> outputs verified / <code>1/1</code> negative control), live pinned ECE <code>scripts/run_bundle_eval.py</code> (<code>097d87a</code>, June <code>2026</code> <code>DEC-PPC-M11</code> admits <code>9/18</code>, March <code>15</code> <code>2028</code> <code>TAR-5A-2028-FREEZE</code> admits <code>17/18</code> blocking post-freeze <code>DOC-EML-01</code>, March <code>31</code> <code>2028</code> cycle close admits <code>18/18</code>, <code>4/4</code> fail-closed negative controls), CI-safe freshness checks for <code>plant/</code>, <code>ot/</code>, <code>context/</code> metadata, and <code>ppc018_r2_manifest_hashes</code>, and <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>) wired into <code>scripts/check.sh</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-05</td>
+          <td><span class="badge muted-badge">Turnaround Twin / Plant Audit Fix</span></td>
+          <td class="mono"><code>ADR-0081</code> Step 2 audit fix (<code>fix/unit5a-plant-tee-flow-mawp-and-row-fields</code>, fixes PR <code>#109</code>)</td>
+          <td>Resolved four findings from the Group 2 Pi holistic second opinion on PR <code>#109</code>: traced transitive <code>PipeTee -&gt; PipeTee</code> chains (<code>T401 -&gt; T402</code>, <code>T404 -&gt; T402</code> on <code>510-PID-004</code>) via BFS in <code>evaluations/unit5a_edi_proof.py</code> (restoring <code>VLHV5156</code>, <code>VLHV5174</code>, and <code>VLHV5176</code> -&gt; <code>CP4OPC22</code> flow edges, <code>102 -&gt; 105</code> projected <code>FLOW</code> edges), raised <code>E-5101A/B/C</code> XML shell chamber design pressure from <code>115.0</code> to <code>120.0 bar</code> in <code>generators/unit5a_dexpi_builder.py</code> with a fail-closed ASME VIII per-chamber PSV set-pressure check (<code>PSV-5106..5108</code> <code>115.2 &lt;= 120.0</code>), added per-row <code>status: &quot;active&quot;</code> and <code>provenance: &quot;SYNTHETIC&quot;</code> fields plus <code>AIC-5102</code> <code>setpoint_unit</code> (<code>ppmw</code>) / <code>setpoint_range</code> (<code>[0.0, 30.0]</code>) in <code>generators/unit5a_plant_spec.py</code> for TAR schema compatibility, and removed dead <code>PID002_LINE_SPECS</code>.</td>
+          <td>Regenerated <code>fixtures/golden/unit5a_plant_edi_proof_evidence.json</code> (<code>71e6ac50e124...</code>, <code>105</code> <code>FLOW</code> edges, <code>529</code> ingested EDI edges, <code>0</code> <code>SCN-005</code>/<code>SCN-008</code> findings) and <code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>ab4208400313...</code>, <code>30</code> files, <code>0</code> leaks, <code>144</code> ICE UNS topics, <code>9/17/18</code> ECE cutoffs); <code>tests/test_unit5a_plant_bundle.py</code> (<code>5/5</code>) and <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>) pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -575,7 +582,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5bdc97ab0303</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">e500e78875e3</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

@@ -17,7 +17,7 @@ confirming zero `SCN-005` / `SCN-008` mandatory findings plus 3 fail-closed nega
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import defaultdict, deque
 import copy
 import hashlib
 import json
@@ -99,6 +99,7 @@ def project_unit5a_plant_to_edi_canonical_world(
     cross_sheet_edges: set[tuple[str, str]] = set()
 
     xml_eq_tags: dict[str, str] = {}
+    xml_eq_chambers_p: dict[str, dict[str, float]] = {}
     xml_valve_tags: dict[str, str] = {}
     xml_psv_tags: dict[str, dict[str, Any]] = {}
     xml_inst_tags: dict[str, dict[str, Any]] = {}
@@ -144,8 +145,19 @@ def project_unit5a_plant_to_edi_canonical_world(
                 chambers = list(getattr(obj, "chambers", None) or [])
                 if not chambers:
                     raise ValueError(f"XML equipment {tag!r} on {sheet_no} has no Chamber design metadata")
-                max_p = max(float(c.upperLimitDesignPressure.value) for c in chambers if c.upperLimitDesignPressure)
-                max_t = max(float(c.upperLimitDesignTemperature.value) for c in chambers if c.upperLimitDesignTemperature)
+                chamber_p_by_name: dict[str, float] = {}
+                chamber_ts: list[float] = []
+                for idx, c in enumerate(chambers, start=1):
+                    cname_key = str(getattr(c, "subTagName", None) or getattr(c, "name", None) or f"Chamber-{idx}")
+                    if not c.upperLimitDesignPressure or not c.upperLimitDesignTemperature:
+                        raise ValueError(
+                            f"XML equipment {tag!r} chamber {cname_key!r} on {sheet_no} lacks "
+                            "upperLimitDesignPressure or upperLimitDesignTemperature"
+                        )
+                    chamber_p_by_name[cname_key] = float(c.upperLimitDesignPressure.value)
+                    chamber_ts.append(float(c.upperLimitDesignTemperature.value))
+                max_p = max(chamber_p_by_name.values())
+                max_t = max(chamber_ts)
                 if max_p != float(eq_meta["design_pressure_barg"]) or max_t != float(eq_meta["design_temp_c"]):
                     raise ValueError(
                         f"XML equipment {tag!r} chamber envelope ({max_p} bar, {max_t} C) disagrees with "
@@ -153,6 +165,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                     )
                 eq_alias = _alias("EQ", tag)
                 xml_eq_tags[tag] = sheet_no
+                xml_eq_chambers_p[tag] = chamber_p_by_name
                 item_alias[id(obj)] = eq_alias
                 for nz in getattr(obj, "nozzles", None) or []:
                     item_alias[id(nz)] = eq_alias
@@ -254,7 +267,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                     },
                 }
 
-        # Resolve piping FLOW edges through PipeTee junctions transparently
+        # Resolve piping FLOW edges transparently through arbitrary PipeTee chains (including tee->tee)
         raw_links: list[tuple[int, int]] = []
         for obj in objs:
             if type(obj).__name__ == "PipingNetworkSegment":
@@ -262,6 +275,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                     raw_links.append((id(conn.sourceItem), id(conn.targetItem)))
         tee_in: dict[int, list[str]] = defaultdict(list)
         tee_out: dict[int, list[str]] = defaultdict(list)
+        tee_adj: dict[int, set[int]] = defaultdict(set)
         for src_id, dst_id in raw_links:
             src_a = item_alias.get(src_id)
             dst_a = item_alias.get(dst_id)
@@ -271,19 +285,59 @@ def project_unit5a_plant_to_edi_canonical_world(
                 tee_in[dst_id].append(src_a)
             elif src_id in tee_ids and dst_a:
                 tee_out[src_id].append(dst_a)
-        for tid in tee_ids:
-            for src_a in tee_in.get(tid, ()):
-                for dst_a in tee_out.get(tid, ()):
+            elif src_id in tee_ids and dst_id in tee_ids and src_id != dst_id:
+                tee_adj[src_id].add(dst_id)
+        for start_tid, sources in tee_in.items():
+            visited: set[int] = {start_tid}
+            q: deque[int] = deque([start_tid])
+            reachable_outs: set[str] = set()
+            while q:
+                cur_tid = q.popleft()
+                reachable_outs.update(tee_out.get(cur_tid, ()))
+                for nxt_tid in tee_adj.get(cur_tid, ()):
+                    if nxt_tid not in visited:
+                        visited.add(nxt_tid)
+                        q.append(nxt_tid)
+            for src_a in sources:
+                for dst_a in reachable_outs:
                     if src_a != dst_a:
                         flow_edges.add((src_a, dst_a))
 
-    # Verify complete XML <-> equipment-master parity
+    # Verify complete XML <-> equipment-master parity and ASME VIII PSV set-pressure <= chamber MAWP
     if set(xml_eq_tags) != set(eq_master_by_tag):
         raise ValueError(f"Equipment XML/master mismatch: {len(xml_eq_tags)} vs {len(eq_master_by_tag)}")
     if set(xml_inst_tags) != set(inst_master_by_tag):
         raise ValueError(f"Instrument XML/master mismatch: {len(xml_inst_tags)} vs {len(inst_master_by_tag)}")
     if set(xml_psv_tags) != set(psv_master_by_tag):
         raise ValueError(f"PSV XML/master mismatch: {len(xml_psv_tags)} vs {len(psv_master_by_tag)}")
+    for ptag, pinfo in xml_psv_tags.items():
+        protects = str(pinfo["protects_tag"])
+        set_p = float(pinfo["set_pressure_barg"])
+        chambers_p = xml_eq_chambers_p.get(protects, {})
+        if not chambers_p:
+            raise ValueError(f"PSV {ptag!r} protected equipment {protects!r} has no XML chamber design pressure")
+        desc_l = str(psv_master_by_tag[ptag].get("description", "")).lower()
+        target_mawp: float | None = None
+        if len(chambers_p) == 1:
+            target_mawp = next(iter(chambers_p.values()))
+        else:
+            for cname_key, c_mawp in chambers_p.items():
+                ck = cname_key.lower()
+                if (
+                    ("shell" in desc_l and "shell" in ck)
+                    or ("tube" in desc_l and "tube" in ck)
+                    or ("pass 1" in desc_l and "pass 1" in ck)
+                    or ("pass 2" in desc_l and "pass 2" in ck)
+                ):
+                    target_mawp = c_mawp
+                    break
+            if target_mawp is None:
+                target_mawp = min(chambers_p.values())
+        if set_p > target_mawp:
+            raise ValueError(
+                f"ASME VIII violation: PSV {ptag!r} set pressure {set_p} barg exceeds "
+                f"protected equipment {protects!r} XML chamber design pressure {target_mawp} bar ({chambers_p})"
+            )
 
     # Emit INSTRUMENT_PARENT edges for all 143 instruments + build EDI instrumentation register
     instrumentation_register: list[dict[str, Any]] = []
