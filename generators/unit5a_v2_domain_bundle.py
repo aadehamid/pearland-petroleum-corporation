@@ -1,32 +1,12 @@
 #!/usr/bin/env python3
-"""PPC Unit 5A `unit5a-v2/` domain bundle generator (ADR-0082).
+"""PPC Unit 5A `unit5a-v2/` domain bundle generator (ADR-0083, extending ADR-0081/ADR-0082).
 
 Extends the `ADR-0081` `unit5a-v1/` bundle additively without touching any frozen
 `ADR-0069` file, `fixtures/golden/refinery_a_design_basis.yaml`, or `PPC-018` catalog.
 
 Produces four deterministic observable SYNTHETIC slices rooted in PPC physics (`WM-3`),
 ERPNext v15.58.0 (`ADR-0080`), LP economics (`$1,979,059.40/day`), and Unit 5A canonical
-plant topology (`generators/unit5a_plant_spec.py`):
-
-  1. `ot/unit5a-iow-telemetry-t12-t0.json`
-     Monthly T-12 through T-0 telemetry rollups and API RP 584 Integrity Operating Window
-     (IOW) exceedance ledgers grounded in `HydroprocessingWABTAgingModel` (`WM-3`) and
-     HOIS-RP-103 / API 580 Non-Intrusive Inspection (NII) operating context.
-  2. `erp/unit5a-erpnext-projection.json`
-     ERPNext v15.58.0 (`SITE-REF-A`, `REFA-U5A-*`) turnaround items, long-lead POs (including
-     40-50 week items), warehouse receipts, kitting/substitutions, shadow-scope maintenance
-     work orders targeting Unit 5A tags, and `TAR-5A-2025` craft-level actuals (`31-n6` /
-     ISO 14224 failure-mode calibration).
-  3. `schedule/unit5a-p6-baseline.json`
-     Primavera P6-shaped baseline (`BL-TAR-5A-2028-REV1`, 28-day / 56-shift window), shift
-     calendars, 4D logistics objects (cranes, laydown, radiography zones), synthetic
-     Control-of-Work e-PTW / LOTO / PSSR records, and PPC LP outage margin economics.
-  4. `people/unit5a-epg-roles.json`
-     EPG-aligned synthetic site authorities, craft daily headcount caps, and contractor
-     package review lane assignments.
-  5. `bundle_manifest.json`
-     Deterministic SHA-256 digests, byte sizes, `provenance: "SYNTHETIC"`,
-     `timestamp_basis: "logical"`, and `scan_observable_bytes_v2` zero-leak receipt.
+plant topology (`generators/unit5a_plant_spec.py`).
 """
 from __future__ import annotations
 
@@ -44,6 +24,13 @@ from generators.wm3_plantwide_aging import HydroprocessingWABTAgingModel, Hydrop
 UNIT5A_LP_DAILY_MARGIN_USD: float = 1_979_059.40
 UNIT5A_PLANNED_DURATION_DAYS: int = 28
 UNIT5A_V2_SCHEMA_VERSION: str = "2.0.0"
+
+EXPECTED_UNIT5A_V2_FILES: tuple[str, ...] = (
+    "erp/unit5a-erpnext-projection.json",
+    "ot/unit5a-iow-telemetry-t12-t0.json",
+    "people/unit5a-epg-roles.json",
+    "schedule/unit5a-p6-baseline.json",
+)
 
 INTERNAL_ALLOWED_ROLES: list[str] = [
     "Planner",
@@ -99,10 +86,8 @@ def _build_wm3_wabt_trajectory() -> list[float]:
             sulfur_sensitivity=0.20,
         )
     )
-    # Advance through prior 24 months of 36-month run cycle so T-12 starts near 366.5 C
     model.step_hours(17_500.0, feed_sulfur_wt_pct=1.50, lhsv_ratio=1.0)
     values = [round(model.state.wabt_c, 2)]
-    # 12 monthly steps (730 h each) with modest sulfur rise in the final 4 months
     feed_sulfurs = [1.50, 1.52, 1.55, 1.54, 1.58, 1.62, 1.66, 1.70, 1.78, 1.84, 1.90, 1.95]
     for s_wt in feed_sulfurs:
         model.step_hours(730.0, feed_sulfur_wt_pct=s_wt, lhsv_ratio=1.02)
@@ -113,11 +98,12 @@ def _build_wm3_wabt_trajectory() -> list[float]:
 def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
     """Build T-12 to T-0 Unit 5A telemetry rollups and API RP 584 IOW exceedance records."""
     valid_eq = {e["tag"] for e in master["major_equipment"]}
-    valid_inst = {i["tag"] for i in master["instruments"]}
+    inst_by_tag = {i["tag"]: i for i in master["instruments"]}
     r5102_wabt = _build_wm3_wabt_trajectory()
     r5101_wabt = [round(max(335.0, v - 6.8), 2) for v in r5102_wabt]
+    # Heater process coil outlet temp tracks WM-3 WABT + 12.5 C approach + fouling duty drift, strictly <= 450 C
+    h5101_cot = [round(v + 12.5 + 0.45 * idx, 2) for idx, v in enumerate(r5102_wabt)]
 
-    # Define deterministic T-12..T-0 series grounded in Unit 5A canonical instruments
     stream_specs: list[dict[str, Any]] = [
         {
             "stream_id": "IOW-5A-R5102-WABT",
@@ -130,7 +116,7 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 374.0, "standard": 380.0, "critical": 384.0},
             "values": r5102_wabt,
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 6, 18, 42, 86, 134, 196],
-            "nii_eligible_operating_context": False,
+            "intrusive_required_regardless_of_iow": True,
             "nii_rationale": "Catalyst dump/reload and hot-wall HTHA inspection require intrusive entry.",
             "recommended_scope_action": "Retain full catalyst reload and internal ultrasonic shear-wave inspection.",
             "physics_source": "WM-3 HydroprocessingWABTAgingModel (unit_id=5A, EOR=385.0 C)",
@@ -146,39 +132,39 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 366.0, "standard": 372.0, "critical": 378.0},
             "values": r5101_wabt,
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 4, 12, 24, 38, 60, 88, 112],
-            "nii_eligible_operating_context": False,
+            "intrusive_required_regardless_of_iow": True,
             "nii_rationale": "Top-bed crusting and grading replacement require intrusive catalyst unload.",
             "recommended_scope_action": "Keep guard bed catalyst skim/reload in frozen scope.",
             "physics_source": "WM-3 HydroprocessingWABTAgingModel (unit_id=5A offset -6.8 C)",
         },
         {
-            "stream_id": "IOW-5A-H5101-TMT",
+            "stream_id": "IOW-5A-H5101-COT",
             "equipment_tag": "H-5101",
             "instrument_tag": "TT-5216",
-            "metric_name": "Charge Heater Radiant Tube Metal Temp",
+            "metric_name": "Charge Heater Coil Outlet Temperature",
             "unit": "degC",
             "iow_tier": "critical",
-            "damage_mechanism": "API 571 High-Temperature Sulfidation & Coke Creep",
-            "limits": {"informational": 510.0, "standard": 525.0, "critical": 538.0},
-            "values": [496.0, 498.5, 502.0, 505.0, 509.5, 514.0, 519.0, 524.0, 528.5, 533.0, 537.5, 540.2, 543.1],
+            "damage_mechanism": "API 571 High-Temperature Sulfidation & Radiant Coil Coke Creep",
+            "limits": {"informational": 386.0, "standard": 394.0, "critical": 400.0},
+            "values": h5101_cot,
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 4, 10, 18, 34, 58, 92, 148, 210],
-            "nii_eligible_operating_context": False,
-            "nii_rationale": "Critical IOW TMT exceedances require radiant coil smart-pigging and UT thickness.",
+            "intrusive_required_regardless_of_iow": True,
+            "nii_rationale": "Critical coil outlet IOW exceedances require radiant pass smart-pigging and UT thickness.",
             "recommended_scope_action": "Escalate H-5101 radiant pass inspection and reserve P91 return-bend kit.",
-            "physics_source": "WM-3 Unit 5A heater duty scaling with rising WABT",
+            "physics_source": "WM-3 Unit 5A WABT + 12.5 C heater approach and end-of-run firing drift (TT-5216 0-450 C)",
         },
         {
             "stream_id": "IOW-5A-E5101B-DP",
             "equipment_tag": "E-5101B",
             "instrument_tag": "PT-5109",
-            "metric_name": "Feed/Effluent Exchanger Shell Differential Pressure",
+            "metric_name": "Feed/Effluent Exchanger Shell Pressure Drop Proxy",
             "unit": "bar",
             "iow_tier": "critical",
             "damage_mechanism": "API 571 Ammonium Bisulfide (NH4HS) Fouling & Erosion-Corrosion",
             "limits": {"informational": 1.6, "standard": 2.1, "critical": 2.6},
             "values": [1.15, 1.22, 1.31, 1.40, 1.52, 1.68, 1.84, 2.02, 2.20, 2.39, 2.58, 2.74, 2.91],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 8, 16, 30, 52, 84, 128, 174, 238],
-            "nii_eligible_operating_context": False,
+            "intrusive_required_regardless_of_iow": True,
             "nii_rationale": "Severe dP fouling and NH4HS excursion history require full bundle pull and hydroblast.",
             "recommended_scope_action": "Prioritize E-5101B bundle pull; stage replacement tube bundle kit.",
             "physics_source": "Unit 5A NH4HS fouling curve aligned with T-12 to T-0 feed sulfur",
@@ -194,7 +180,7 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 245.0, "standard": 255.0, "critical": 265.0},
             "values": [236.0, 237.5, 239.0, 241.0, 243.0, 245.5, 248.0, 250.5, 253.0, 255.8, 258.1, 260.4, 262.0],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 2, 6, 12, 22, 38, 54, 70, 88],
-            "nii_eligible_operating_context": False,
+            "intrusive_required_regardless_of_iow": True,
             "nii_rationale": "Bundled with E-5101B/C scaffold and isolation envelope ENV-510-02.",
             "recommended_scope_action": "Keep mechanical cleaning in shared E-5101A/B/C bundle cluster.",
             "physics_source": "Unit 5A preheat approach balance",
@@ -207,13 +193,13 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "unit": "ppmw",
             "iow_tier": "standard",
             "damage_mechanism": "API 571 Hydrochloric Acid (HCl) Dew-Point Corrosion",
-            "limits": {"informational": 20.0, "standard": 30.0, "critical": 45.0},
-            "values": [12.0, 13.5, 14.2, 16.0, 17.5, 19.8, 22.4, 25.0, 28.5, 32.0, 35.4, 38.2, 41.5],
-            "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 6, 14, 24, 40, 62, 86, 114],
-            "nii_eligible_operating_context": False,
-            "nii_rationale": "Overhead chloride spikes exceed standard IOW; top-tray visual + UT required.",
+            "limits": {"informational": 14.0, "standard": 20.0, "critical": 25.0},
+            "values": [8.5, 9.2, 10.1, 11.4, 12.6, 14.2, 15.8, 17.5, 19.6, 21.8, 23.7, 25.4, 26.8],
+            "excursion_hours_per_month": [0, 0, 0, 0, 0, 4, 10, 18, 28, 44, 66, 92, 120],
+            "intrusive_required_regardless_of_iow": True,
+            "nii_rationale": "Overhead chloride spikes exceed standard and critical IOW; top-tray visual + UT required.",
             "recommended_scope_action": "Retain top-tray corrosion inspection and E-5103 overhead condenser check.",
-            "physics_source": "Unit 5A stripper overhead wash-water chloride balance",
+            "physics_source": "Unit 5A stripper overhead wash-water chloride balance (AT-5518 0-30 ppmw)",
         },
         {
             "stream_id": "IOW-5A-E5104-SULFUR",
@@ -226,13 +212,13 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 8.0, "standard": 9.5, "critical": 11.0},
             "values": [5.2, 5.4, 5.6, 5.9, 6.2, 6.6, 7.1, 7.6, 8.2, 8.8, 9.3, 9.7, 10.1],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 12, 26, 44, 68, 96],
-            "nii_eligible_operating_context": False,
+            "intrusive_required_regardless_of_iow": True,
             "nii_rationale": "Tracks R-5102 EOR sulfur breakthrough governing turnaround timing.",
             "recommended_scope_action": "Use as operating context confirming TAR-5A-2028 catalyst turnaround date.",
             "physics_source": "Frozen PPC tag REFA.DHT.AI_5102.PV coupled to WM-3 WABT",
         },
         {
-            "stream_id": "IOW-5A-K5101-VIB",
+            "stream_id": "IOW-5A-K5101-TEMP",
             "equipment_tag": "K-5101",
             "instrument_tag": "TT-5224",
             "metric_name": "Recycle Compressor Bearing Temperature Drift",
@@ -242,7 +228,7 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 78.0, "standard": 85.0, "critical": 94.0},
             "values": [71.0, 71.5, 72.2, 73.0, 74.1, 75.5, 77.2, 79.0, 81.4, 83.8, 86.2, 88.5, 90.4],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 8, 16, 28, 48, 72, 104],
-            "nii_eligible_operating_context": False,
+            "intrusive_required_regardless_of_iow": True,
             "nii_rationale": "Bearing temp drift warrants dry gas seal cartridge swap and alignment check.",
             "recommended_scope_action": "Confirm REFA-U5A-MAT-003 dry gas seal cartridge is on site before freeze.",
             "physics_source": "Unit 5A recycle hydrogen loop compressor thermal profile",
@@ -258,7 +244,7 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 64.0, "standard": 67.0, "critical": 70.0},
             "values": [58.1, 58.3, 58.0, 58.2, 58.4, 58.1, 58.2, 58.3, 58.0, 58.2, 58.3, 58.1, 58.2],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            "nii_eligible_operating_context": True,
+            "intrusive_required_regardless_of_iow": False,
             "nii_rationale": "Zero IOW excursions across T-12 to T-0; strong HOIS-RP-103 / API 580 NII candidate to avoid confined-space entry.",
             "recommended_scope_action": "Flag for Lead Inspection Engineer NII review (external PAUT/TOFD in lieu of vessel entry).",
             "physics_source": "Unit 5A clean gas KO drum historian rollup",
@@ -274,7 +260,7 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 68.0, "standard": 74.0, "critical": 82.0},
             "values": [54.2, 54.0, 54.5, 54.3, 54.1, 54.6, 54.4, 54.2, 54.5, 54.3, 54.1, 54.4, 54.2],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            "nii_eligible_operating_context": True,
+            "intrusive_required_regardless_of_iow": False,
             "nii_rationale": "Zero IOW excursions and stable operating window across T-12 to T-0; candidate for HOIS-RP-103 NII screening.",
             "recommended_scope_action": "Flag for Lead Inspection Engineer NII review; keep final inspection method authority with RBI engineer.",
             "physics_source": "Unit 5A stripper overhead drum historian rollup",
@@ -290,7 +276,7 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "limits": {"informational": 55.0, "standard": 62.0, "critical": 70.0},
             "values": [41.0, 41.2, 41.1, 40.9, 41.3, 41.0, 41.2, 41.1, 41.0, 41.2, 41.1, 41.0, 41.2],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            "nii_eligible_operating_context": True,
+            "intrusive_required_regardless_of_iow": False,
             "nii_rationale": "Zero IOW excursions in clean hydrogen service; candidate for HOIS-RP-103 external NII screening.",
             "recommended_scope_action": "Flag for Lead Inspection Engineer NII review to cut confined-space entry risk.",
             "physics_source": "Unit 5A makeup H2 KO drum historian rollup",
@@ -299,15 +285,40 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
 
     asset_streams: list[dict[str, Any]] = []
     for spec in stream_specs:
-        if spec["equipment_tag"] not in valid_eq:
-            raise ValueError(f"Unknown Unit 5A equipment tag in OT slice: {spec['equipment_tag']}")
-        if spec["instrument_tag"] not in valid_inst:
-            raise ValueError(f"Unknown Unit 5A instrument tag in OT slice: {spec['instrument_tag']}")
+        eq_tag = spec["equipment_tag"]
+        inst_tag = spec["instrument_tag"]
+        if eq_tag not in valid_eq:
+            raise ValueError(f"Unknown Unit 5A equipment tag in OT slice: {eq_tag}")
+        inst = inst_by_tag.get(inst_tag)
+        if inst is None:
+            raise ValueError(f"Unknown Unit 5A instrument tag in OT slice: {inst_tag}")
+        if inst.get("parent_tag") != eq_tag:
+            raise ValueError(
+                f"Instrument {inst_tag} parent_tag {inst.get('parent_tag')!r} != stream equipment_tag {eq_tag!r}"
+            )
+        if inst.get("unit") != spec["unit"]:
+            raise ValueError(
+                f"Instrument {inst_tag} unit {inst.get('unit')!r} != stream unit {spec['unit']!r}"
+            )
+        rng = inst.get("range")
+        if not (isinstance(rng, list) and len(rng) == 2):
+            raise ValueError(f"Instrument {inst_tag} missing canonical [low, high] range")
+        r_low, r_high = float(rng[0]), float(rng[1])
+        for lim_name, lim_val in spec["limits"].items():
+            if not (r_low <= float(lim_val) <= r_high):
+                raise ValueError(
+                    f"Stream {spec['stream_id']} limit {lim_name}={lim_val} outside {inst_tag} range [{r_low}, {r_high}]"
+                )
+
         cumulative_hours = 0
         points: list[dict[str, Any]] = []
         for idx, month in enumerate(TIMELINE_MONTHS):
-            val = spec["values"][idx]
-            ex_h = spec["excursion_hours_per_month"][idx]
+            val = float(spec["values"][idx])
+            if not (r_low <= val <= r_high):
+                raise ValueError(
+                    f"Stream {spec['stream_id']} value {val} at {month['label']} outside {inst_tag} range [{r_low}, {r_high}]"
+                )
+            ex_h = int(spec["excursion_hours_per_month"][idx])
             cumulative_hours += ex_h
             limits = spec["limits"]
             if val >= limits["critical"]:
@@ -329,21 +340,25 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
                     "iow_status": status,
                 }
             )
+        nii_eligible = (not spec["intrusive_required_regardless_of_iow"]) and (cumulative_hours == 0)
         asset_streams.append(
             {
                 "stream_id": spec["stream_id"],
-                "equipment_tag": spec["equipment_tag"],
-                "instrument_tag": spec["instrument_tag"],
-                "opc_ua_tag": _opc_tag_for(spec["instrument_tag"]),
+                "equipment_tag": eq_tag,
+                "instrument_tag": inst_tag,
+                "instrument_range": [r_low, r_high],
+                "opc_ua_tag": _opc_tag_for(inst_tag),
                 "metric_name": spec["metric_name"],
                 "unit": spec["unit"],
                 "iow_tier": spec["iow_tier"],
                 "damage_mechanism": spec["damage_mechanism"],
                 "limits": spec["limits"],
+                "intrusive_required_regardless_of_iow": spec["intrusive_required_regardless_of_iow"],
                 "cumulative_excursion_hours_t12_t0": cumulative_hours,
-                "nii_eligible_operating_context": spec["nii_eligible_operating_context"],
+                "nii_eligible_operating_context": nii_eligible,
                 "nii_rationale": spec["nii_rationale"],
                 "recommended_scope_action": spec["recommended_scope_action"],
+                "assessment_published_at_utc": TIMELINE_MONTHS[-1]["timestamp_utc"],
                 "physics_source": spec["physics_source"],
                 "allowed_roles": INTERNAL_ALLOWED_ROLES,
                 "published_at_utc": TIMELINE_MONTHS[0]["timestamp_utc"],
@@ -426,7 +441,6 @@ def build_erp_projection_slice(master: dict[str, Any]) -> dict[str, Any]:
         },
     ]
 
-    # Shadow-scope maintenance WOs / reservations sitting in ERPNext targeting Unit 5A tags outside frozen IMPACT Web
     shadow_work_orders = [
         {
             "erp_wo_id": "MFG-WO-2028-5101",
@@ -482,7 +496,6 @@ def build_erp_projection_slice(master: dict[str, Any]) -> dict[str, Any]:
         },
     ]
 
-    # TAR-5A-2025 craft-level actuals (31-n6) with ISO 14224 failure-mode & Base/Emergent/Discovery breakdown
     actuals_specs = [
         ("ACT-2025-01", "R-5101", "reactor", "Base", "PLU", 620.0, 685.0, 168000.0, 189000.0, "catalyst_crusting_delay", {"boilermaker": 420.0, "pipefitter": 145.0, "inspector": 120.0}, False),
         ("ACT-2025-02", "R-5102", "reactor", "Base", "PLU", 1240.0, 1460.0, 340000.0, 412000.0, "discovery_quench_tray_distortion", {"boilermaker": 880.0, "welder": 240.0, "pipefitter": 190.0, "inspector": 150.0}, False),
@@ -556,7 +569,6 @@ def build_p6_schedule_slice(master: dict[str, Any]) -> dict[str, Any]:
     """Build Primavera P6-shaped baseline schedule, 4D logistics objects, and e-PTW permits."""
     valid_eq = {e["tag"] for e in master["major_equipment"]}
 
-    # Shift index 1..56 (28 days x 2 12-hour shifts: odd=Day, even=Night)
     activities_raw = [
         ("ACT-5A-010", "Unit 5A Hydrocarbon Sweep, Steam-Out & Depressurize", "510-B", ["R-5101", "R-5102"], 1, 4, 1, 4, 0, True, "operator", 14, 0.0, ["confined_space"]),
         ("ACT-5A-020", "Install Isolation Blinds ENV-510-01 Feed Surge", "510-A", ["D-5101", "FL-5101A", "FL-5101B", "P-5101A", "P-5101B"], 3, 6, 3, 6, 24, False, "pipefitter", 12, 3.0, ["loto"]),
@@ -701,7 +713,6 @@ def build_people_roles_slice() -> dict[str, Any]:
                 "assigned_areas": ["510-B", "510-C", "510-D", "510-F", "510-G"],
                 "disciplines": ["inspector", "millwright", "e_and_i"],
                 "review_lane_role": "Contractor Reviewer",
-                "allowed_roles": SHARED_CONTRACTOR_ROLES,
                 "allowed_actions": ["comment", "acknowledge_revision", "flag_field_constraint"],
             },
         ],
@@ -733,7 +744,8 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
     markers = v2_forbidden_observable_markers()
     file_entries: list[dict[str, Any]] = []
     total_leaks = 0
-    for rel_path, payload in sorted(slices.items()):
+    for rel_path in EXPECTED_UNIT5A_V2_FILES:
+        payload = slices[rel_path]
         target = output_dir / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
         raw = _canonical_json(payload).encode("utf-8")
@@ -759,52 +771,94 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
         "timestamp_basis": "logical",
         "unit5a_v1_parent_contract": "ADR-0081",
         "root_world_model_adr": "ADR-0082",
+        "bundle_contract_adr": "ADR-0083",
         "zero_leak_receipt": {
             "scanner": "scan_observable_bytes_v2",
             "leaks": total_leaks,
-            "files_scanned": len(file_entries),
+            "files_scanned": len(file_entries) + 1,
         },
         "files": file_entries,
     }
     manifest_bytes = _canonical_json(manifest).encode("utf-8")
+    manifest_hits = scan_observable_bytes_v2(manifest_bytes, markers=markers)
+    if manifest_hits:
+        raise ValueError(f"Zero-leak scan failed for bundle_manifest.json: {manifest_hits[:3]}")
     (output_dir / "bundle_manifest.json").write_bytes(manifest_bytes)
     return manifest
 
 
-def verify_unit5a_v2_bundle(bundle_dir: Path) -> dict[str, Any]:
-    """Verify every file digest and zero-leak boundary in a `unit5a-v2/` directory."""
+def verify_unit5a_v2_bundle(
+    bundle_dir: Path,
+    *,
+    expected_manifest_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Verify exact file set, SHA-256 digests, zero leaks, and Unit 5A scope; return verified docs."""
     manifest_path = bundle_dir / "bundle_manifest.json"
     if not manifest_path.is_file():
         raise ValueError(f"Missing bundle_manifest.json in {bundle_dir}")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_bytes = manifest_path.read_bytes()
+    manifest_sha256 = _sha256_bytes(manifest_bytes)
+    if expected_manifest_sha256 is not None and manifest_sha256 != expected_manifest_sha256:
+        raise ValueError(
+            f"Manifest SHA-256 mismatch: expected {expected_manifest_sha256}, got {manifest_sha256}"
+        )
+
+    markers = v2_forbidden_observable_markers()
+    manifest_hits = scan_observable_bytes_v2(manifest_bytes, markers=markers)
+    if manifest_hits:
+        raise ValueError(f"Hidden leak marker detected in bundle_manifest.json: {manifest_hits[:3]}")
+
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
     if manifest.get("schema_version") != UNIT5A_V2_SCHEMA_VERSION:
         raise ValueError(f"Unexpected schema_version: {manifest.get('schema_version')!r}")
     if manifest.get("provenance") != "SYNTHETIC":
         raise ValueError(f"Unexpected provenance: {manifest.get('provenance')!r}")
+    if manifest.get("unit_id") != "5A":
+        raise ValueError(f"Unexpected manifest unit_id: {manifest.get('unit_id')!r}")
 
-    markers = v2_forbidden_observable_markers()
-    verified = 0
-    for entry in manifest.get("files", []):
-        target = bundle_dir / entry["path"]
+    entries = manifest.get("files")
+    if not isinstance(entries, list):
+        raise ValueError("Manifest 'files' must be a list")
+    declared_paths = tuple(sorted(str(e.get("path", "")) for e in entries if isinstance(e, dict)))
+    if declared_paths != EXPECTED_UNIT5A_V2_FILES:
+        raise ValueError(
+            f"Manifest file set mismatch: expected {EXPECTED_UNIT5A_V2_FILES}, got {declared_paths}"
+        )
+
+    verified_docs: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        rel_path = str(entry["path"])
+        target = (bundle_dir / rel_path).resolve()
+        if not target.is_relative_to(bundle_dir.resolve()):
+            raise ValueError(f"Path traversal outside bundle_dir: {rel_path}")
         if not target.is_file():
-            raise ValueError(f"Missing declared bundle file: {entry['path']}")
+            raise ValueError(f"Missing declared bundle file: {rel_path}")
         raw = target.read_bytes()
         digest = _sha256_bytes(raw)
         if digest != entry["sha256"]:
             raise ValueError(
-                f"SHA-256 mismatch for {entry['path']}: expected {entry['sha256']}, got {digest}"
+                f"SHA-256 mismatch for {rel_path}: expected {entry['sha256']}, got {digest}"
             )
         if len(raw) != entry["byte_size"]:
-            raise ValueError(f"Byte-size mismatch for {entry['path']}")
+            raise ValueError(f"Byte-size mismatch for {rel_path}")
         hits = scan_observable_bytes_v2(raw, markers=markers)
         if hits:
-            raise ValueError(f"Hidden leak marker detected in {entry['path']}: {hits[:3]}")
-        verified += 1
+            raise ValueError(f"Hidden leak marker detected in {rel_path}: {hits[:3]}")
+        parsed = json.loads(raw.decode("utf-8"))
+        if parsed.get("unit_id") != "5A":
+            raise ValueError(f"Cross-unit payload rejected in {rel_path}: unit_id={parsed.get('unit_id')!r}")
+        if parsed.get("provenance") != "SYNTHETIC":
+            raise ValueError(f"Unexpected payload provenance in {rel_path}: {parsed.get('provenance')!r}")
+        if parsed.get("schema_version") != UNIT5A_V2_SCHEMA_VERSION:
+            raise ValueError(f"Unexpected payload schema_version in {rel_path}")
+        verified_docs[rel_path] = parsed
 
     return {
         "passed": True,
-        "verified_files": verified,
+        "verified_files": len(verified_docs),
         "bundle_id": manifest["bundle_id"],
+        "manifest_sha256": manifest_sha256,
+        "verified_docs": verified_docs,
         "verified_at_utc": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -816,11 +870,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.verify_only:
         res = verify_unit5a_v2_bundle(args.output_dir)
-        print(json.dumps(res, indent=2))
+        summary = {k: v for k, v in res.items() if k != "verified_docs"}
+        print(json.dumps(summary, indent=2))
     else:
         manifest = build_unit5a_v2_bundle(args.output_dir)
         res = verify_unit5a_v2_bundle(args.output_dir)
-        print(json.dumps({"manifest_files": len(manifest["files"]), "verify": res}, indent=2))
+        summary = {k: v for k, v in res.items() if k != "verified_docs"}
+        print(json.dumps({"manifest_files": len(manifest["files"]), "verify": summary}, indent=2))
     return 0
 
 

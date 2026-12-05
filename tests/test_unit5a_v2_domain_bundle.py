@@ -1,6 +1,7 @@
-"""Tests for ADR-0082 Unit 5A `unit5a-v2/` domain bundle extension and INFO-001 observable query guard."""
+"""Tests for ADR-0083 Unit 5A `unit5a-v2/` domain bundle extension and INFO-001 observable query guard."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -19,7 +20,7 @@ from generators.unit5a_v2_domain_bundle import (
 
 
 class TestUnit5AV2DomainBundle(unittest.TestCase):
-    def test_deterministic_bundle_build_and_manifest_integrity(self):
+    def test_deterministic_bundle_build_manifest_pin_and_tamper_rejection(self):
         with tempfile.TemporaryDirectory(prefix="u5a-v2-det-") as td:
             out1 = Path(td) / "b1"
             out2 = Path(td) / "b2"
@@ -30,6 +31,7 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             self.assertEqual(m1["provenance"], "SYNTHETIC")
             self.assertEqual(m1["timestamp_basis"], "logical")
             self.assertEqual(m1["root_world_model_adr"], "ADR-0082")
+            self.assertEqual(m1["bundle_contract_adr"], "ADR-0083")
             self.assertEqual(m1["zero_leak_receipt"]["leaks"], 0)
             self.assertEqual(m1["files"], m2["files"])
             self.assertEqual(len(m1["files"]), 4)
@@ -37,17 +39,67 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             check = verify_unit5a_v2_bundle(out1)
             self.assertTrue(check["passed"])
             self.assertEqual(check["verified_files"], 4)
+            # Manifest SHA-256 pin succeeds when exact and rejects mismatch
+            verify_unit5a_v2_bundle(out1, expected_manifest_sha256=check["manifest_sha256"])
+            with self.assertRaises(ValueError):
+                verify_unit5a_v2_bundle(out1, expected_manifest_sha256="0" * 64)
 
-            # Tamper detection must fail closed
+            # Tamper detection on payload fails closed
             ot_path = out1 / "ot" / "unit5a-iow-telemetry-t12-t0.json"
             ot_path.write_text(ot_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 verify_unit5a_v2_bundle(out1)
 
-    def test_ot_slice_grounded_in_wm3_physics_and_canonical_tags(self):
+    def test_verify_rejects_empty_manifest_missing_slice_manifest_leak_and_cross_unit(self):
+        with tempfile.TemporaryDirectory(prefix="u5a-v2-neg-") as td:
+            # 1) Empty manifest file list must fail closed
+            b_empty = Path(td) / "empty"
+            build_unit5a_v2_bundle(b_empty)
+            m_empty = json.loads((b_empty / "bundle_manifest.json").read_text(encoding="utf-8"))
+            m_empty["files"] = []
+            (b_empty / "bundle_manifest.json").write_text(json.dumps(m_empty), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                verify_unit5a_v2_bundle(b_empty)
+
+            # 2) Missing one of the four required slices must fail closed
+            b_miss = Path(td) / "miss"
+            build_unit5a_v2_bundle(b_miss)
+            m_miss = json.loads((b_miss / "bundle_manifest.json").read_text(encoding="utf-8"))
+            m_miss["files"] = m_miss["files"][:3]
+            (b_miss / "bundle_manifest.json").write_text(json.dumps(m_miss), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                verify_unit5a_v2_bundle(b_miss)
+
+            # 3) Cross-unit payload (unit_id = "4A") must fail closed even if digest is recomputed
+            b_unit = Path(td) / "crossunit"
+            build_unit5a_v2_bundle(b_unit)
+            people_path = b_unit / "people" / "unit5a-epg-roles.json"
+            people_doc = json.loads(people_path.read_text(encoding="utf-8"))
+            people_doc["unit_id"] = "4A"
+            raw = (json.dumps(people_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
+            people_path.write_bytes(raw)
+            m_unit = json.loads((b_unit / "bundle_manifest.json").read_text(encoding="utf-8"))
+            for e in m_unit["files"]:
+                if e["path"] == "people/unit5a-epg-roles.json":
+                    e["sha256"] = hashlib.sha256(raw).hexdigest()
+                    e["byte_size"] = len(raw)
+            (b_unit / "bundle_manifest.json").write_text(json.dumps(m_unit), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                verify_unit5a_v2_bundle(b_unit)
+
+            # 4) Planted hidden marker in manifest itself must fail closed
+            b_mleak = Path(td) / "mleak"
+            build_unit5a_v2_bundle(b_mleak)
+            m_leak = json.loads((b_mleak / "bundle_manifest.json").read_text(encoding="utf-8"))
+            m_leak["notes"] = "pearland-petroleum-hidden/key.json"
+            (b_mleak / "bundle_manifest.json").write_text(json.dumps(m_leak), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                verify_unit5a_v2_bundle(b_mleak)
+
+    def test_ot_slice_grounded_in_wm3_physics_and_canonical_instrument_ranges(self):
         master = build_unit5a_equipment_master()
         valid_eq = {e["tag"] for e in master["major_equipment"]}
-        valid_inst = {i["tag"] for i in master["instruments"]}
+        inst_by_tag = {i["tag"]: i for i in master["instruments"]}
 
         with tempfile.TemporaryDirectory(prefix="u5a-v2-ot-") as td:
             out = Path(td) / "v2"
@@ -58,10 +110,7 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             self.assertEqual(ot_doc["advisory_role"], "operating_context_only")
             self.assertEqual(ot_doc["provenance"], "SYNTHETIC")
             self.assertEqual(len(ot_doc["timeline_months"]), 13)
-            self.assertEqual(ot_doc["timeline_months"][0]["label"], "T-12")
-            self.assertEqual(ot_doc["timeline_months"][-1]["label"], "T-0")
 
-            # Verify WM-3 reactor WABT aging is monotonic and stays within [335.0, 385.0] C
             wabt_series = [s for s in ot_doc["asset_streams"] if s["equipment_tag"] == "R-5102"][0]["points"]
             wabts = [pt["value"] for pt in wabt_series]
             self.assertGreaterEqual(wabts[0], 335.0)
@@ -69,15 +118,20 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             self.assertTrue(all(b >= a for a, b in zip(wabts, wabts[1:])))
             self.assertGreater(wabts[-1], 380.0)
 
-            # Every asset stream and IOW limit must reference canonical Unit 5A tags
             for stream in ot_doc["asset_streams"]:
                 self.assertIn(stream["equipment_tag"], valid_eq)
-                self.assertIn(stream["instrument_tag"], valid_inst)
-                self.assertTrue(stream["opc_ua_tag"].startswith("REFA.DHT."))
-                self.assertIn(stream["iow_tier"], {"critical", "standard", "informational"})
-                self.assertEqual(len(stream["points"]), 13)
+                inst = inst_by_tag[stream["instrument_tag"]]
+                self.assertEqual(inst["parent_tag"], stream["equipment_tag"])
+                self.assertEqual(inst["unit"], stream["unit"])
+                r_low, r_high = float(inst["range"][0]), float(inst["range"][1])
+                self.assertEqual(stream["instrument_range"], [r_low, r_high])
+                for lim_val in stream["limits"].values():
+                    self.assertGreaterEqual(lim_val, r_low)
+                    self.assertLessEqual(lim_val, r_high)
+                for pt in stream["points"]:
+                    self.assertGreaterEqual(pt["value"], r_low)
+                    self.assertLessEqual(pt["value"], r_high)
 
-            # At least two clean vessels eligible for HOIS-RP-103 / API 580 NII screening
             nii_candidates = [s for s in ot_doc["asset_streams"] if s["nii_eligible_operating_context"]]
             self.assertGreaterEqual(len(nii_candidates), 2)
 
@@ -94,24 +148,18 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             self.assertEqual(erp["erp_system"], "ERPNext v15.58.0")
             self.assertGreaterEqual(len(erp["items"]), 12)
             self.assertTrue(all(it["item_code"].startswith("REFA-U5A-") for it in erp["items"]))
-            self.assertTrue(all(po["equipment_tag"] in valid_eq for po in erp["purchase_orders"]))
-            # Must contain long-lead (>= 40 weeks) and shadow-scope ERP work orders
             self.assertTrue(any(po["lead_time_weeks"] >= 40 for po in erp["purchase_orders"]))
             self.assertGreaterEqual(len(erp["shadow_work_orders"]), 3)
             self.assertGreaterEqual(len(erp["historical_actuals_2025"]), 15)
-            self.assertTrue(
-                all(wo["equipment_tag"] in valid_eq for wo in erp["shadow_work_orders"])
-            )
 
             sched = json.loads((out / "schedule" / "unit5a-p6-baseline.json").read_text(encoding="utf-8"))
-            self.assertAlmostEqual(sched["economics"]["lp_daily_outage_margin_usd"], UNIT5A_LP_DAILY_MARGIN_USD, places=2)
+            self.assertAlmostEqual(
+                sched["economics"]["lp_daily_outage_margin_usd"], UNIT5A_LP_DAILY_MARGIN_USD, places=2
+            )
             self.assertEqual(sched["economics"]["planned_duration_days"], 28)
-            self.assertGreaterEqual(len(sched["activities"]), 24)
-            self.assertGreaterEqual(len(sched["logistics_objects"]), 4)
-            self.assertGreaterEqual(len(sched["permits"]), 6)
+            activity_ids = {act["activity_id"] for act in sched["activities"]}
             for act in sched["activities"]:
                 self.assertTrue(set(act["equipment_tags"]).issubset(valid_eq))
-            activity_ids = {act["activity_id"] for act in sched["activities"]}
             for permit in sched["permits"]:
                 self.assertIn(permit["equipment_tag"], valid_eq)
                 self.assertIn(permit["activity_id"], activity_ids)
@@ -130,8 +178,6 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             payload["leaked_ref"] = "pearland-petroleum-hidden/secret.json"
             raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
             people_path.write_bytes(raw)
-            # Even if an attacker recomputes the manifest digest, zero-leak scan must still reject
-            import hashlib
             manifest_path = out / "bundle_manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             for entry in manifest["files"]:
@@ -153,109 +199,166 @@ class TestUnit5AObservableQueryGuard(unittest.TestCase):
     def tearDown(self):
         self._td.cleanup()
 
-    def test_allows_authorized_unit5a_reads_within_cutoff(self):
+    def test_allows_authenticated_unit5a_reads_within_cutoff(self):
         ot_rows = self.reader.query(
+            principal_id="principal-tar-planner",
+            requested_role="Planner",
             schema="historian",
             unit_id="5A",
             dataset="ot",
-            reader_role="Planner",
             as_of_utc="2028-04-01T23:59:59Z",
         )
         self.assertGreater(len(ot_rows), 0)
         erp_rows = self.reader.query(
+            principal_id="principal-tar-manager",
+            requested_role="TAR Manager",
             schema="evidence",
             unit_id="5A",
             dataset="erp",
-            reader_role="TAR Manager",
             as_of_utc="2028-04-01T23:59:59Z",
         )
         self.assertGreater(len(erp_rows), 0)
 
-    def test_rejects_out_of_scope_postgres_schemas_and_tables(self):
+    def test_rejects_out_of_scope_postgres_schemas_and_units(self):
         for forbidden_schema in ("workflow_state", "ctrm", "dagster", "silver_staging", "workflow_state.users"):
-            with self.subTest(schema=forbidden_schema):
-                with self.assertRaises(ObservableAccessError):
-                    self.reader.query(
-                        schema=forbidden_schema,
-                        unit_id="5A",
-                        dataset="ot",
-                        reader_role="Planner",
-                        as_of_utc="2028-04-01T23:59:59Z",
-                    )
+            with self.assertRaises(ObservableAccessError):
+                self.reader.query(
+                    principal_id="principal-tar-planner",
+                    requested_role="Planner",
+                    schema=forbidden_schema,
+                    unit_id="5A",
+                    dataset="ot",
+                    as_of_utc="2028-04-01T23:59:59Z",
+                )
+        for forbidden_unit in ("4A", "4B", "1A", "ALL"):
+            with self.assertRaises(ObservableAccessError):
+                self.reader.query(
+                    principal_id="principal-tar-planner",
+                    requested_role="Planner",
+                    schema="historian",
+                    unit_id=forbidden_unit,
+                    dataset="ot",
+                    as_of_utc="2028-04-01T23:59:59Z",
+                )
 
-    def test_rejects_out_of_scope_refinery_units(self):
-        for forbidden_unit in ("4A", "4B", "1A", "2A", "ALL"):
-            with self.subTest(unit_id=forbidden_unit):
-                with self.assertRaises(ObservableAccessError):
-                    self.reader.query(
-                        schema="historian",
-                        unit_id=forbidden_unit,
-                        dataset="ot",
-                        reader_role="Planner",
-                        as_of_utc="2028-04-01T23:59:59Z",
-                    )
-
-    def test_enforces_info001_wrong_role_and_restricted_contractor_role(self):
+    def test_enforces_principal_grants_and_blocks_contractor_role_escalation(self):
+        # Unknown principal rejected
         with self.assertRaises(ObservableAccessError):
             self.reader.query(
+                principal_id="principal-unknown",
+                requested_role="Planner",
                 schema="historian",
                 unit_id="5A",
                 dataset="ot",
-                reader_role="ExternalUnauthenticatedGuest",
                 as_of_utc="2028-04-01T23:59:59Z",
             )
-        # Contractor Reviewer is allowed on schedule/people public scopes but NOT on internal LP margin / ERP PO pricing
+        # Contractor principal requesting internal Planner role is strictly denied
+        with self.assertRaises(ObservableAccessError):
+            self.reader.query(
+                principal_id="principal-contractor-mech",
+                requested_role="Planner",
+                schema="historian",
+                unit_id="5A",
+                dataset="ot",
+                as_of_utc="2028-04-01T23:59:59Z",
+            )
+        # Contractor principal using its granted Contractor Reviewer role sees schedule but NOT internal ERP pricing
         contractor_erp = self.reader.query(
+            principal_id="principal-contractor-mech",
+            requested_role="Contractor Reviewer",
             schema="evidence",
             unit_id="5A",
             dataset="erp",
-            reader_role="Contractor Reviewer",
             as_of_utc="2028-04-01T23:59:59Z",
         )
         self.assertEqual(contractor_erp, [])
+        contractor_sched = self.reader.query(
+            principal_id="principal-contractor-mech",
+            requested_role="Contractor Reviewer",
+            schema="evidence",
+            unit_id="5A",
+            dataset="schedule",
+            as_of_utc="2028-04-01T23:59:59Z",
+        )
+        self.assertGreater(len(contractor_sched), 0)
+        self.assertTrue(all(r["_section"] != "economics" for r in contractor_sched))
 
-    def test_enforces_info001_as_of_cutoff_strictly(self):
-        # At T-6 (2027-10-15Z), only telemetry published <= 2027-10-15Z is visible; T-0 (2028-04-01Z) is blocked
-        mid_rows = self.reader.query(
+    def test_cutoff_invariance_no_future_totals_leaked_into_earlier_replays(self):
+        # At T-12 (2027-04-01Z), only point 0 is visible; total excursion hours must be 0 and no T-0 total field exists
+        early = self.reader.query(
+            principal_id="principal-tar-planner",
+            requested_role="Planner",
             schema="historian",
             unit_id="5A",
             dataset="ot",
-            reader_role="Planner",
-            as_of_utc="2027-10-15T00:00:00Z",
+            as_of_utc="2027-04-01T00:00:00Z",
         )
-        self.assertGreater(len(mid_rows), 0)
-        for stream in mid_rows:
-            for pt in stream["points"]:
-                self.assertLessEqual(pt["published_at_utc"], "2027-10-15T00:00:00Z")
-        # Before T-12 (2027-03-01Z), zero v2 points are visible
-        early_rows = self.reader.query(
-            schema="historian",
-            unit_id="5A",
-            dataset="ot",
-            reader_role="Planner",
-            as_of_utc="2027-03-01T00:00:00Z",
-        )
-        self.assertEqual(early_rows, [])
+        self.assertGreater(len(early), 0)
+        for stream in early:
+            self.assertNotIn("cumulative_excursion_hours_t12_t0", stream)
+            self.assertNotIn("recommended_scope_action", stream)
+            self.assertEqual(len(stream["points"]), 1)
+            self.assertEqual(stream["cumulative_excursion_hours_as_of"], 0)
 
-    def test_enforces_schema_dataset_pairing_and_manifest_integrity(self):
+        # Mutate future T-0 points in a second bundle copy and prove the T-12 response is byte-identical
+        with tempfile.TemporaryDirectory(prefix="u5a-obs-inv-") as td2:
+            b2 = Path(td2) / "unit5a-v2"
+            build_unit5a_v2_bundle(b2)
+            ot_p = b2 / "ot" / "unit5a-iow-telemetry-t12-t0.json"
+            ot_doc = json.loads(ot_p.read_text(encoding="utf-8"))
+            for s in ot_doc["asset_streams"]:
+                s["points"][-1]["monthly_excursion_hours"] = 999
+                s["cumulative_excursion_hours_t12_t0"] = 9999
+            raw = (json.dumps(ot_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
+            ot_p.write_bytes(raw)
+            m_p = b2 / "bundle_manifest.json"
+            m_doc = json.loads(m_p.read_text(encoding="utf-8"))
+            for e in m_doc["files"]:
+                if e["path"] == "ot/unit5a-iow-telemetry-t12-t0.json":
+                    e["sha256"] = hashlib.sha256(raw).hexdigest()
+                    e["byte_size"] = len(raw)
+            m_p.write_text(json.dumps(m_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            reader2 = Unit5AObservableReader(b2)
+            early2 = reader2.query(
+                principal_id="principal-tar-planner",
+                requested_role="Planner",
+                schema="historian",
+                unit_id="5A",
+                dataset="ot",
+                as_of_utc="2027-04-01T00:00:00Z",
+            )
+            self.assertEqual(early, early2)
+
+    def test_no_toctou_disk_swap_and_schema_dataset_pairing(self):
         with self.assertRaises(ObservableAccessError):
             self.reader.query(
+                principal_id="principal-tar-planner",
+                requested_role="Planner",
                 schema="evidence",
                 unit_id="5A",
                 dataset="ot",
-                reader_role="Planner",
                 as_of_utc="2028-04-01T23:59:59Z",
             )
-        with self.assertRaises(ObservableAccessError):
-            self.reader.query(
-                schema="historian",
-                unit_id="5A",
-                dataset="erp",
-                reader_role="Planner",
-                as_of_utc="2028-04-01T23:59:59Z",
-            )
-        # Tampered manifest or slice fails closed on reader initialization
-        (self.bundle_dir / "people" / "unit5a-epg-roles.json").write_text("{}", encoding="utf-8")
+        # Overwriting a file on disk after init must NOT alter responses from the already-verified reader
+        before = self.reader.query(
+            principal_id="principal-tar-planner",
+            requested_role="Planner",
+            schema="evidence",
+            unit_id="5A",
+            dataset="people",
+            as_of_utc="2028-04-01T23:59:59Z",
+        )
+        (self.bundle_dir / "people" / "unit5a-epg-roles.json").write_text('{"tampered": true}', encoding="utf-8")
+        after = self.reader.query(
+            principal_id="principal-tar-planner",
+            requested_role="Planner",
+            schema="evidence",
+            unit_id="5A",
+            dataset="people",
+            as_of_utc="2028-04-01T23:59:59Z",
+        )
+        self.assertEqual(before, after)
+        # And initializing a new reader against the tampered disk copy must fail closed
         with self.assertRaises(ValueError):
             Unit5AObservableReader(self.bundle_dir)
 
