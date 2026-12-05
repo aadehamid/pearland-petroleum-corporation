@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (939918259e46)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9de49f66c1ff)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (36 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (37 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (36)</button>
+      <button class="filter-btn active" data-filter="all">All (37)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -585,6 +585,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0081</code> Step 2 DEXPI fix (<code>fix/unit5a-dexpi-psv-relief-segments</code>, fixes PR <code>#109</code>)</td>
           <td>Moved each of the <code>30</code> <code>SpringLoadedAngleGlobeSafetyValve</code> elements in <code>generators/unit5a_dexpi_builder.py</code> out of multi-item linear process runs into a single-item <code>PipingNetworkSegment</code> (<code>REL-PSV-5101</code>..<code>REL-PSV-5130</code>, <code>connections=[]</code>, <code>sourceItem=psv</code>, <code>targetItem=psv</code>; no separate relief-header pipe is modeled in DEXPI XML) hosted on a <code>PipingNetworkSystem</code> connected to the protected asset. Clarified <code>ADR-0081</code> Decision 3 and <code>PPC-GUIDE-001</code> so total <code>PipingNetworkSegment</code> elements across the five XML sheets are documented as <code>108</code> (<code>78</code> linear process piping segments plus <code>30</code> single-item PSV segments across the unchanged <code>63</code> <code>PipingNetworkSystem</code> lines and <code>105</code> EDI <code>FLOW</code> edges), eliminating all <code>50</code> <code>pydexpi.validation.validate()</code> <code>Recommended</code> connectivity warnings. Added strict <code>pydexpi_validate(model) == []</code>, <code>isinstance</code>-based host <code>PipingNetworkSystem</code> topology enforcement, and XML <code>setPressureHigh</code> parity against <code>equipment-master.json</code> (with wrong-host and lowered-set-pressure negative tests) in <code>evaluations/unit5a_edi_proof.py</code> and <code>tests/test_unit5a_plant_bundle.py</code>, and split <code>xml_inventory</code> into <code>xml_piping_segments_total</code> (<code>108</code>), <code>xml_process_piping_segments</code> (<code>78</code>), and <code>xml_psv_relief_segments</code> (<code>30</code>).</td>
           <td>Regenerated <code>fixtures/golden/unit5a_plant_edi_proof_evidence.json</code> (<code>ddf320fa7bcc...</code>, <code>108</code> total segments = <code>78</code> process + <code>30</code> single-item PSV segments, <code>105</code> <code>FLOW</code> edges, <code>0</code> <code>SCN-005</code>/<code>SCN-008</code> findings) and <code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>00403ba3e8b1...</code>, <code>30</code> files, <code>0</code> leaks), and idempotently re-published the <code>10</code> unchanged TAR objects to <code>pearland-petroleum-corp</code> via <code>evaluations/unit5a_r2_publish.py --publish</code> to refresh <code>fixtures/golden/unit5a_r2_upload_receipt.json</code> (<code>bf5572d0be1b...</code>) against <code>step3_evidence_sha256</code> with live read-back verified; <code>tests/test_unit5a_plant_bundle.py</code> (<code>5/5</code>), <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>), and <code>tests/test_unit5a_r2_publish.py</code> (<code>3/3</code>) pass.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-05</td>
+          <td><span class="badge muted-badge">Turnaround Twin / Group 3 Audit Fix</span></td>
+          <td class="mono"><code>ADR-0081</code> Step 3 audit fix (<code>fix/unit5a-envelope-crosswalk-and-pinned-tar-docs</code>, fixes PR <code>#110</code>)</td>
+          <td>Closed two Group 3 holistic Pi second-opinion findings before TAR Step 5a vendoring: pinned all <code>10</code> Stage 1 and Stage 3 TAR document SHA-256 digests (<code>PINNED_TAR_STAGE1_STAGE3_SHA256</code>) and <code>index.json</code> SHA-256 (<code>PINNED_TAR_DOCUMENTS_INDEX_SHA256</code>) in <code>generators/unit5a_ot_context_bundle.py</code> and checked <code>tar_documents_index_sha256</code> in <code>evaluations/unit5a_bundle_proof.py</code>; added <code>resolve_tar_document_file</code> across <code>unit5a_ot_context_bundle.py</code> and <code>unit5a_r2_publish.py</code> so PPC resolves the <code>10</code> TAR binaries from either <code>data/scenario/documents/</code> (pre-Step-5a) or <code>data/upstream/unit5a-v1/context/documents/</code> (post-Step-5a, with <code>data/scenario/documents/index.json</code> kept in place); derived <code>EQUIPMENT_TO_ISOLATION_ENVELOPES</code> directly from <code>generators/unit5a_plant_spec.py</code> <code>ENVELOPE_BLOCK_VALVE_SPECS</code>; corrected nine documents&#x27; <code>isolation_envelopes</code> (<code>DOC-PDF-04</code> -&gt; <code>ENV-510-02/03/05/06</code>, <code>DOC-EML-02</code> <code>K-5101</code> -&gt; <code>ENV-510-03</code>, <code>DOC-EML-03</code> <code>A-5101</code> -&gt; <code>+ENV-510-02</code>, <code>DOC-PDF-03</code> -&gt; removed unbacked <code>ENV-510-04</code>, <code>DOC-EML-04</code> -&gt; removed unbacked <code>ENV-510-03</code>, <code>ART-U5A-02-PLOTLY</code> <code>D-5106</code> -&gt; <code>+ENV-510-04</code>, <code>ART-U5A-05-VTT</code> <code>K-5101</code> -&gt; <code>+ENV-510-03</code>, <code>ART-U5A-06-EML</code> and <code>ART-U5A-08-OTJSON</code> <code>E-5104</code> -&gt; <code>+ENV-510-06</code>); and enforced zero-exemption two-way equipment-to-envelope parity via <code>validate_isolation_envelopes_for_equipment</code> (failing closed on unknown tags, missing, or extra envelopes) over committed <code>per_document_envelope_bindings</code> for all <code>18</code> documents in CI.</td>
+          <td>Regenerated <code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>3417b94f49b5...</code>, <code>30</code> files, <code>0</code> leaks, all <code>18</code> documents verified for two-way envelope parity in CI, pinned TAR index and document digests verified) and idempotently re-published the <code>10</code> unchanged TAR objects via <code>evaluations/unit5a_r2_publish.py --publish</code> to refresh <code>fixtures/golden/unit5a_r2_upload_receipt.json</code> (<code>3c03da5973d1...</code>) with live read-back verified; <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>) and <code>tests/test_unit5a_r2_publish.py</code> (<code>3/3</code>) pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -596,7 +603,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">939918259e46</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9de49f66c1ff</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

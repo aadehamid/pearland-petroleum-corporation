@@ -182,6 +182,57 @@ class TestUnit5AOtContextBundleAndProofs(unittest.TestCase):
         self.assertIn("R-5101", crosswalk["DEC-PPC-M11"]["equipment_tags"])
         self.assertIn("FI-5101", crosswalk["DEC-PPC-M11"]["instrument_tags"])
 
+        # Verify exact two-way equipment-to-envelope parity across ALL 18 documents in CI (Stage 1, 2, 3)
+        from generators.unit5a_ot_context_bundle import (
+            PINNED_TAR_DOCUMENTS_INDEX_SHA256,
+            PINNED_TAR_STAGE1_STAGE3_SHA256,
+            resolve_tar_document_file,
+            validate_isolation_envelopes_for_equipment,
+        )
+
+        self.assertEqual(ev["source_input_digests"]["tar_documents_index_sha256"], PINNED_TAR_DOCUMENTS_INDEX_SHA256)
+        per_doc_env = ev["context_summary"]["per_document_envelope_bindings"]
+        self.assertEqual(len(per_doc_env), 18)
+        for doc_id, row in sorted(per_doc_env.items()):
+            validate_isolation_envelopes_for_equipment(
+                doc_id=doc_id,
+                equipment_tags=row["equipment_tags"],
+                declared_envelopes=row["isolation_envelopes"],
+            )
+        # Negative controls: missing envelope, extra unbacked envelope, and unknown/misspelled tag must raise ValueError
+        with self.assertRaisesRegex(ValueError, "missing envelopes"):
+            validate_isolation_envelopes_for_equipment(
+                doc_id="DOC-NEG-MISSING",
+                equipment_tags=["K-5101"],
+                declared_envelopes=["ENV-510-04"],
+            )
+        with self.assertRaisesRegex(ValueError, "extra envelopes"):
+            validate_isolation_envelopes_for_equipment(
+                doc_id="DOC-NEG-EXTRA",
+                equipment_tags=["K-5101"],
+                declared_envelopes=["ENV-510-03", "ENV-510-04"],
+            )
+        with self.assertRaisesRegex(ValueError, "unknown equipment tag"):
+            validate_isolation_envelopes_for_equipment(
+                doc_id="DOC-NEG-UNKNOWN",
+                equipment_tags=["K-5101 "],
+                declared_envelopes=[],
+            )
+
+        # Verify resolve_tar_document_file supports post-Step-5a vendored layout and fails closed when missing
+        with tempfile.TemporaryDirectory(prefix="u5a-tar-layout-") as td:
+            root = Path(td)
+            scen_docs = root / "data" / "scenario" / "documents"
+            up_docs = root / "data" / "upstream" / "unit5a-v1" / "context" / "documents"
+            scen_docs.mkdir(parents=True)
+            up_docs.mkdir(parents=True)
+            sample = up_docs / "email-02-k5101-dry-gas-seal-late-add.eml"
+            sample.write_text("synthetic", encoding="utf-8")
+            self.assertEqual(resolve_tar_document_file(scen_docs, sample.name), sample.resolve())
+            with self.assertRaises(FileNotFoundError):
+                resolve_tar_document_file(scen_docs, "missing.eml")
+        self.assertEqual(len(PINNED_TAR_STAGE1_STAGE3_SHA256), 10)
+
         # Fail-closed tamper check on committed evidence digest
         with tempfile.TemporaryDirectory(prefix="u5a-bad-ev-") as td:
             bad_path = Path(td) / "bad.json"

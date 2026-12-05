@@ -50,6 +50,7 @@ from generators.unit5a_ot_context_bundle import (
     TAR_STAGE1_STAGE3_SPECS,
     UNIT5A_TAR_R2_PREFIX,
     _scan_unit5a_file_for_leaks,
+    resolve_tar_document_file,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -256,9 +257,7 @@ def publish_unit5a_additive_docs_to_r2(
     container_v2_files = 0
     local_payloads: dict[str, bytes] = {}
     for entry in expected_docs:
-        fpath = docs_dir / entry["filename"]
-        if not fpath.is_file():
-            raise FileNotFoundError(f"Missing additive TAR document: {fpath}")
+        fpath = resolve_tar_document_file(docs_dir, entry["filename"])
         raw = fpath.read_bytes()
         sha = _sha256_bytes(raw)
         if len(raw) != entry["expected_bytes"] or sha != entry["expected_sha256"]:
