@@ -261,6 +261,27 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             self.assertIn("VLHV5174", cp4opc22_in)
             self.assertIn("VLHV5176", cp4opc22_in)
 
+            # Fail-closed host-system check: moving PSV-5101 (protects D-5101) onto a
+            # PipingNetworkSystem not connected to D-5101 (L101_sys -> FL-5101A) must raise
+            pid001_path = p / "dexpi" / "510-PID-001.xml"
+            orig_pid001 = pid001_path.read_text(encoding="utf-8")
+            m1 = DexpiXmlSerializer().load(p / "dexpi", "510-PID-001")
+            l101_sys = next(s for s in m1.conceptualModel.pipingNetworkSystems if s.id == "L101_sys")
+            moved_seg = None
+            for sys_obj in m1.conceptualModel.pipingNetworkSystems:
+                for idx, seg_obj in enumerate(list(sys_obj.segments)):
+                    if str(getattr(seg_obj, "segmentNumber", "") or "") == "REL-PSV-5101":
+                        moved_seg = sys_obj.segments.pop(idx)
+                        break
+                if moved_seg is not None:
+                    break
+            self.assertIsNotNone(moved_seg)
+            l101_sys.segments.append(moved_seg)
+            DexpiXmlSerializer().save(m1, p / "dexpi", "510-PID-001")
+            with self.assertRaisesRegex(ValueError, "host PipingNetworkSystem"):
+                project_unit5a_plant_to_edi_canonical_world(p)
+            pid001_path.write_text(orig_pid001, encoding="utf-8")
+
             # Fail-closed ASME VIII check: lowering E-5101A Shell side chamber MAWP below PSV-5106 (115.2 barg) must raise
             pid002_path = p / "dexpi" / "510-PID-002.xml"
             orig_pid002 = pid002_path.read_text(encoding="utf-8")

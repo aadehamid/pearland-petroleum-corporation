@@ -32,7 +32,7 @@
     "snapshot_id": "52e3cebba744a5a4b136a249c3bb9bc156a132bc68c5e454f9430328a1c51667"
   },
   "edi_runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
-  "evidence_sha256": "81805614f8fc5361d81722fee4afe1afec5d7c6ba2547750d55c2e5828d4ebd8",
+  "evidence_sha256": "ddf320fa7bcc8d18f529ca9c0ab9d9208cab91d432e0e5bf9a10b5800def1c8f",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -90,10 +90,11 @@
     "xml_major_equipment": 32,
     "xml_nozzles": 84,
     "xml_off_page_connectors": 27,
-    "xml_piping_segments": 78,
+    "xml_piping_segments_total": 108,
     "xml_primary_valves": 43,
+    "xml_process_piping_segments": 78,
+    "xml_psv_relief_segments": 30,
     "xml_psvs": 30,
-    "xml_relief_branch_segments": 30,
     "xml_sheets": 5
   }
 }

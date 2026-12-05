@@ -6,7 +6,7 @@ Pinned to `pydexpi==2.1.0` matching `tar-twin-frozen-worklist-demo`.
 Emits across the 5 XML sheets:
   - 32 major equipment items (TaggedPlantItem)
   - 84 nozzles (ProcessNozzle)
-  - 78 piping segments (PipingNetworkSegment)
+  - 78 linear process piping segments + 30 single-item PSV segments = 108 PipingNetworkSegment elements (63 PipingNetworkSystem lines)
   - 43 primary process valves (GateValve / GlobeValve)
   - 27 off-page connectors (FlowInPipeOffPageConnector / FlowOutPipeOffPageConnector)
   - 143 instruments (ProcessInstrumentationFunction + ProcessInstrumentationFunctionLabel)
@@ -702,11 +702,12 @@ def _build_generic_sheet(
             if pns not in systems_by_eq.setdefault(eq_tag, []):
                 systems_by_eq[eq_tag].append(pns)
 
-    # Emit PSVs as SpringLoadedAngleGlobeSafetyValve + SafetyValveOrFittingLabel, each on its
-    # own dedicated relief branch PipingNetworkSegment (segmentNumber="REL-<tag>") inside the
-    # protected equipment's host PipingNetworkSystem so process piping segments stay linear
-    # (78 process segments + 30 relief branch segments = 108 total) and pydexpi.validation.validate
-    # reports zero Mandatory or Recommended issues on every sheet.
+    # Emit PSVs as SpringLoadedAngleGlobeSafetyValve + SafetyValveOrFittingLabel, each in its
+    # own single-item PipingNetworkSegment (segmentNumber="REL-<tag>", connections=[],
+    # sourceItem=psv, targetItem=psv; no separate relief-header pipe is modeled in DEXPI XML)
+    # inside a host PipingNetworkSystem connected to the protected equipment. This keeps the
+    # 78 linear process piping segments intact (108 PipingNetworkSegment elements total across
+    # the 63 PipingNetworkSystem lines) and satisfies pydexpi.validation.validate(model) == [].
     psv_shape, _ = symbols["psv"]
     if sheet_psvs:
         track_shape(psv_shape)
