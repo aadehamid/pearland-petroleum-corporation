@@ -282,6 +282,17 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
                 project_unit5a_plant_to_edi_canonical_world(p)
             pid001_path.write_text(orig_pid001, encoding="utf-8")
 
+            # Fail-closed XML PSV setPressureHigh parity check against equipment-master.json
+            m1_sp = DexpiXmlSerializer().load(p / "dexpi", "510-PID-001")
+            for obj in get_all_instances_in_model(m1_sp):
+                if getattr(obj, "positionNumber", None) == "PSV-5101" and obj.setPressureHigh is not None:
+                    obj.setPressureHigh.value = 1.0
+                    break
+            DexpiXmlSerializer().save(m1_sp, p / "dexpi", "510-PID-001")
+            with self.assertRaisesRegex(ValueError, "setPressureHigh"):
+                project_unit5a_plant_to_edi_canonical_world(p)
+            pid001_path.write_text(orig_pid001, encoding="utf-8")
+
             # Fail-closed ASME VIII check: lowering E-5101A Shell side chamber MAWP below PSV-5106 (115.2 barg) must raise
             pid002_path = p / "dexpi" / "510-PID-002.xml"
             orig_pid002 = pid002_path.read_text(encoding="utf-8")

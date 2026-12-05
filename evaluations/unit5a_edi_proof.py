@@ -34,6 +34,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 from jsonschema import Draft202012Validator
 from pydexpi.loaders import DexpiXmlSerializer
+from pydexpi.pydexpi_classes import SpringLoadedAngleGlobeSafetyValve
 from pydexpi.toolkits.model_toolkit import get_all_instances_in_model
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
@@ -198,7 +199,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                     "sheet": sheet_alias,
                     "attributes": {"dexpi_class": cname},
                 }
-            elif cname == "SpringLoadedAngleGlobeSafetyValve":
+            elif isinstance(obj, SpringLoadedAngleGlobeSafetyValve):
                 ptag = str(obj.positionNumber or "")
                 protects = str(obj.locationRegistrationNumber or "")
                 if ptag not in psv_master_by_tag:
@@ -206,8 +207,16 @@ def project_unit5a_plant_to_edi_canonical_world(
                 psv_meta = psv_master_by_tag[ptag]
                 if psv_meta["sheet"] != sheet_no or psv_meta["protects_tag"] != protects:
                     raise ValueError(f"XML PSV {ptag!r} disagrees with equipment-master.json")
+                if obj.setPressureHigh is None:
+                    raise ValueError(f"XML PSV {ptag!r} on {sheet_no} lacks setPressureHigh")
+                set_p = float(obj.setPressureHigh.value)
+                master_set_p = float(psv_meta["set_pressure_barg"])
+                if abs(set_p - master_set_p) > 1e-6:
+                    raise ValueError(
+                        f"XML PSV {ptag!r} setPressureHigh ({set_p} bar) disagrees with "
+                        f"equipment-master.json set_pressure_barg ({master_set_p} barg)"
+                    )
                 rv_alias = _alias("RV", ptag)
-                set_p = float(obj.setPressureHigh.value) if obj.setPressureHigh else float(psv_meta["set_pressure_barg"])
                 xml_psv_tags[ptag] = {"sheet": sheet_no, "protects_tag": protects, "set_pressure_barg": set_p}
                 nodes[rv_alias] = {
                     "class": "valve",
@@ -289,7 +298,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                 if snum.startswith("REL-"):
                     continue
                 for it in getattr(seg, "items", None) or []:
-                    if type(it).__name__ == "SpringLoadedAngleGlobeSafetyValve":
+                    if isinstance(it, SpringLoadedAngleGlobeSafetyValve):
                         raise ValueError(
                             f"Process segment {seg.id!r} on {sheet_no} must not contain PSV {it.positionNumber!r}"
                         )
@@ -305,7 +314,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                 if not snum.startswith("REL-"):
                     continue
                 seg_items = list(getattr(seg, "items", None) or [])
-                if len(seg_items) != 1 or type(seg_items[0]).__name__ != "SpringLoadedAngleGlobeSafetyValve":
+                if len(seg_items) != 1 or not isinstance(seg_items[0], SpringLoadedAngleGlobeSafetyValve):
                     raise ValueError(
                         f"Relief segment {seg.id!r} ({snum}) on {sheet_no} must contain exactly one PSV item"
                     )
