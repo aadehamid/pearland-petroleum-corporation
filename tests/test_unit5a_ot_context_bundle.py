@@ -182,6 +182,38 @@ class TestUnit5AOtContextBundleAndProofs(unittest.TestCase):
         self.assertIn("R-5101", crosswalk["DEC-PPC-M11"]["equipment_tags"])
         self.assertIn("FI-5101", crosswalk["DEC-PPC-M11"]["instrument_tags"])
 
+        # Verify every Stage 2 and Stage 1/3 envelope binding matches EQUIPMENT_TO_ISOLATION_ENVELOPES
+        from generators.unit5a_ot_context_bundle import (
+            EQUIPMENT_TO_ISOLATION_ENVELOPES,
+            PINNED_TAR_DOCUMENTS_INDEX_SHA256,
+            PINNED_TAR_STAGE1_STAGE3_SHA256,
+            STAGE2_PID_ENRICHMENT,
+            TAR_STAGE1_STAGE3_SPECS,
+            resolve_tar_document_file,
+        )
+
+        self.assertEqual(ev["source_input_digests"]["tar_documents_index_sha256"], PINNED_TAR_DOCUMENTS_INDEX_SHA256)
+        self.assertEqual(TAR_STAGE1_STAGE3_SPECS["DOC-EML-02"]["isolation_envelopes"], ["ENV-510-03"])
+        for art_id, enrich in STAGE2_PID_ENRICHMENT.items():
+            declared = set(enrich["isolation_envelopes"])
+            for eq_tag in enrich["equipment_tags"]:
+                for req_env in EQUIPMENT_TO_ISOLATION_ENVELOPES.get(eq_tag, ()):
+                    self.assertIn(req_env, declared, f"{art_id} ({eq_tag}) missing envelope {req_env}")
+
+        # Verify resolve_tar_document_file supports post-Step-5a vendored layout and fails closed when missing
+        with tempfile.TemporaryDirectory(prefix="u5a-tar-layout-") as td:
+            root = Path(td)
+            scen_docs = root / "data" / "scenario" / "documents"
+            up_docs = root / "data" / "upstream" / "unit5a-v1" / "context" / "documents"
+            scen_docs.mkdir(parents=True)
+            up_docs.mkdir(parents=True)
+            sample = up_docs / "email-02-k5101-dry-gas-seal-late-add.eml"
+            sample.write_text("synthetic", encoding="utf-8")
+            self.assertEqual(resolve_tar_document_file(scen_docs, sample.name), sample.resolve())
+            with self.assertRaises(FileNotFoundError):
+                resolve_tar_document_file(scen_docs, "missing.eml")
+        self.assertEqual(len(PINNED_TAR_STAGE1_STAGE3_SHA256), 10)
+
         # Fail-closed tamper check on committed evidence digest
         with tempfile.TemporaryDirectory(prefix="u5a-bad-ev-") as td:
             bad_path = Path(td) / "bad.json"

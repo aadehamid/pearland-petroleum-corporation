@@ -964,7 +964,14 @@ def verify_committed_evidence(evidence_path: Path = DEFAULT_EVIDENCE_PATH) -> di
     if not all(ece["negative_controls"].values()):
         raise ValueError("ECE fail-closed negative controls did not all pass")
 
-    # Unconditionally verify CI-safe context metadata, decision artifact sets, and stage/cutoff counts
+    # Unconditionally verify pinned TAR index SHA-256 plus CI-safe context metadata, decision artifact sets, and stage/cutoff counts
+    from generators.unit5a_ot_context_bundle import PINNED_TAR_DOCUMENTS_INDEX_SHA256
+
+    if ev.get("source_input_digests", {}).get("tar_documents_index_sha256") != PINNED_TAR_DOCUMENTS_INDEX_SHA256:
+        raise ValueError(
+            f"Committed tar_documents_index_sha256 {ev.get('source_input_digests', {}).get('tar_documents_index_sha256')!r} "
+            f"!= pinned {PINNED_TAR_DOCUMENTS_INDEX_SHA256!r}"
+        )
     ci_ctx = compute_ci_context_metadata_summary()
     if ev["context_summary"]["document_count"] != ci_ctx["document_count"]:
         raise ValueError("Committed document_count disagrees with generator metadata")

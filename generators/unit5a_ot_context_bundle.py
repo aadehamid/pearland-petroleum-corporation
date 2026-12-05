@@ -111,6 +111,74 @@ PPC_FROZEN_UNIT5A_OT_BRIDGE: dict[str, dict[str, str]] = {
     },
 }
 
+# Canonical equipment-to-isolation-envelope partition for Unit 5A (matching TAR isolation-envelopes.json;
+# P-5101A/B are split-boundary pumps spanning ENV-510-01 suction and ENV-510-02 discharge).
+EQUIPMENT_TO_ISOLATION_ENVELOPES: dict[str, tuple[str, ...]] = {
+    "FL-5101A": ("ENV-510-01",),
+    "FL-5101B": ("ENV-510-01",),
+    "D-5101": ("ENV-510-01",),
+    "P-5101A": ("ENV-510-01", "ENV-510-02"),
+    "P-5101B": ("ENV-510-01", "ENV-510-02"),
+    "E-5101A": ("ENV-510-02",),
+    "E-5101B": ("ENV-510-02",),
+    "E-5101C": ("ENV-510-02",),
+    "H-5101": ("ENV-510-02",),
+    "R-5101": ("ENV-510-02",),
+    "R-5102": ("ENV-510-02",),
+    "A-5101": ("ENV-510-02",),
+    "E-5102": ("ENV-510-02",),
+    "D-5102": ("ENV-510-02",),
+    "D-5104": ("ENV-510-03",),
+    "C-5102": ("ENV-510-03",),
+    "K-5101": ("ENV-510-03",),
+    "D-5106": ("ENV-510-04",),
+    "K-5102A": ("ENV-510-04",),
+    "K-5102B": ("ENV-510-04",),
+    "D-5103": ("ENV-510-05",),
+    "P-5104A": ("ENV-510-05",),
+    "P-5104B": ("ENV-510-05",),
+    "C-5101": ("ENV-510-06",),
+    "E-5103": ("ENV-510-06",),
+    "D-5105": ("ENV-510-06",),
+    "P-5102A": ("ENV-510-06",),
+    "P-5102B": ("ENV-510-06",),
+    "P-5103A": ("ENV-510-06",),
+    "P-5103B": ("ENV-510-06",),
+    "E-5104": ("ENV-510-06",),
+}
+
+# Pinned SHA-256 digests of the 10 Stage 1 and Stage 3 Unit 5A TAR documents and index.json
+# from public aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b.
+# Pinning prevents unpinned sibling checkout drift and keeps PPC reproducible both before and
+# after TAR Step 5a moves the 10 binaries from data/scenario/documents/ to data/upstream/unit5a-v1/context/documents/.
+PINNED_TAR_DOCUMENTS_INDEX_SHA256 = "6bcfce247525f310f17c01fdd35a338cea3c2c2bc84ea843db4b137da8c77783"
+PINNED_TAR_STAGE1_STAGE3_SHA256: dict[str, str] = {
+    "DOC-EML-01": "3c1a5c4d3a3793c09cd23d367ba30876bfa993f1eb7f5be2f647834dd17a119e",
+    "DOC-EML-02": "ffc21370c58eaf9330669781184dae91bc6a84ed0c4d0e3a6fceb4c3a3618a77",
+    "DOC-EML-03": "5c5d78a15aa3648832d070835fc2959375abfe097b705ab5f7c31418cd017855",
+    "DOC-EML-04": "0c348d8753588783ea0516a13686241c9d14a0ed61b3dbfb5804a3a260cf9243",
+    "DOC-PDF-01": "7f424e57a609e9ada05919d63c9ed9ac36f3eea3e0fb1ae4dd6111b534e38ab3",
+    "DOC-PDF-02": "f1614e55a7bdde2eb5bda89dc1cb942953cbd25ce714ea6db24a463ed6770a9b",
+    "DOC-PDF-03": "522284ba08e85ab7272689a4aa99eb0899c402446b45874efcad6a4bf2e93a52",
+    "DOC-PDF-04": "d62ca179191ba2e3b5033154ebc96c968c40f5acce6d83bf41f216ff96302a9b",
+    "DOC-PDF-05": "177d339f98c35a5c245a245deb1639f148c6222b86f5a57d5a345955b096963d",
+    "DOC-CSV-01": "36d7ebd652259e6ff30b6698de8310cc3f92ca9a21ff63b8d377fb354230c875",
+}
+
+
+def resolve_tar_document_file(tar_documents_dir: Path, filename: str) -> Path:
+    """Resolve a TAR Stage 1/3 document from either pre-Step-5a data/scenario/documents/ or post-Step-5a data/upstream/unit5a-v1/context/documents/."""
+    direct = tar_documents_dir / filename
+    if direct.is_file():
+        return direct
+    vendored = tar_documents_dir.resolve().parent.parent / "upstream" / "unit5a-v1" / "context" / "documents" / filename
+    if vendored.is_file():
+        return vendored
+    raise FileNotFoundError(
+        f"TAR document {filename!r} not found at {direct} or {vendored}"
+    )
+
+
 # Stage 2 PPC-018 artifacts (untouched bytes in observable R2) mapped onto Unit 5A P&ID entities.
 STAGE2_PID_ENRICHMENT: dict[str, dict[str, Any]] = {
     "ART-U5A-01-REL": {
@@ -125,7 +193,7 @@ STAGE2_PID_ENRICHMENT: dict[str, dict[str, Any]] = {
         "pid_sheets": ["510-PID-002", "510-PID-004"],
         "equipment_tags": ["R-5101", "R-5102", "D-5106"],
         "instrument_tags": ["FI-5101", "TT-5221", "TT-5202"],
-        "isolation_envelopes": ["ENV-510-02"],
+        "isolation_envelopes": ["ENV-510-02", "ENV-510-04"],
         "ot_tags": ["REFA.DHT.FI_5101.PV", "REFA.DHT.TT_5221.PV", "REFA.DHT.TT_5202.PV"],
         "crosswalk_note": "Frozen self-contained Plotly WABT progression chart feeding R-5101/R-5102 TAR-5A-2028 catalyst scope.",
     },
@@ -149,7 +217,7 @@ STAGE2_PID_ENRICHMENT: dict[str, dict[str, Any]] = {
         "pid_sheets": ["510-PID-002", "510-PID-004"],
         "equipment_tags": ["R-5101", "R-5102", "K-5101", "D-5106"],
         "instrument_tags": ["FI-5101"],
-        "isolation_envelopes": ["ENV-510-02", "ENV-510-04"],
+        "isolation_envelopes": ["ENV-510-02", "ENV-510-03", "ENV-510-04"],
         "ot_tags": ["REFA.DHT.FI_5101.PV"],
         "crosswalk_note": "Leadership turnaround review transcript validating DEC-PPC-M11 gate criteria for Unit 5A reactors and H2 loop.",
     },
@@ -157,7 +225,7 @@ STAGE2_PID_ENRICHMENT: dict[str, dict[str, Any]] = {
         "pid_sheets": ["510-PID-002", "510-PID-004", "510-PID-005"],
         "equipment_tags": ["R-5101", "R-5102", "E-5104"],
         "instrument_tags": ["FI-5101", "AI-5102", "AIC-5102"],
-        "isolation_envelopes": ["ENV-510-02"],
+        "isolation_envelopes": ["ENV-510-02", "ENV-510-06"],
         "ot_tags": ["REFA.DHT.FI_5101.PV", "REFA.DHT.AI_5102.PV"],
         "crosswalk_note": "Operations and Maintenance sign-off on May 2026 DEC-PPC-M11 gate, feeding the 2027-2028 TAR-5A-2028 freeze workflow.",
     },
@@ -173,7 +241,7 @@ STAGE2_PID_ENRICHMENT: dict[str, dict[str, Any]] = {
         "pid_sheets": ["510-PID-004", "510-PID-002", "510-PID-005"],
         "equipment_tags": ["D-5106", "R-5101", "R-5102", "E-5104"],
         "instrument_tags": ["FI-5101", "AI-5102", "AIC-5102"],
-        "isolation_envelopes": ["ENV-510-04", "ENV-510-02"],
+        "isolation_envelopes": ["ENV-510-02", "ENV-510-04", "ENV-510-06"],
         "ot_tags": ["REFA.DHT.FI_5101.PV", "REFA.DHT.AI_5102.PV", "REFA.DHT.AIC_5102.SP", "REFA.DHT.AIC_5102.OP"],
         "crosswalk_note": "Historian baseline binding REFA.DHT.FI_5101.PV (FI-5101 on 510-PID-004) and Unit 5A WABT/margin metrics.",
     },
@@ -290,7 +358,7 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "authored_at": "2027-11-08T16:26:00Z",
         "delivered_at": "2027-11-08T16:28:00Z",
         "allowed_roles": ["Planner", "Operator", "Shift Supervisor", "Risk Analyst", "Auditor"],
-        "isolation_envelopes": ["ENV-510-01", "ENV-510-03", "ENV-510-04", "ENV-510-05"],
+        "isolation_envelopes": ["ENV-510-01", "ENV-510-02", "ENV-510-03", "ENV-510-04", "ENV-510-05"],
         "extra_ot_tags": [],
         "crosswalk_note": "Nov 2027 DRB Downtime Test rejection screening out 4 online-executable work requests.",
     },
@@ -323,9 +391,9 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "authored_at": "2028-02-15T14:42:00Z",
         "delivered_at": "2028-02-15T14:44:00Z",
         "allowed_roles": ["Planner", "Operator", "Shift Supervisor", "Risk Analyst", "Auditor"],
-        "isolation_envelopes": ["ENV-510-04"],
+        "isolation_envelopes": ["ENV-510-03"],
         "extra_ot_tags": [],
-        "crosswalk_note": "Feb 2028 mandatory T-6 late discovery for K-5101 dry-gas seal cartridge (CR-5A-007) on 510-PID-004.",
+        "crosswalk_note": "Feb 2028 mandatory T-6 late discovery for K-5101 dry-gas seal cartridge (CR-5A-007) inside ENV-510-03 on 510-PID-004.",
     },
     "DOC-EML-01": {
         "stage": 3,
@@ -776,7 +844,14 @@ def write_unit5a_context_slice(
 
     stage2_catalog = _load_stage2_catalog_rows()
 
-    tar_index = json.loads((tar_documents_dir / "index.json").read_text(encoding="utf-8"))
+    tar_index_bytes = (tar_documents_dir / "index.json").read_bytes()
+    tar_index_sha = _sha256_bytes(tar_index_bytes)
+    if tar_index_sha != PINNED_TAR_DOCUMENTS_INDEX_SHA256:
+        raise ValueError(
+            f"TAR documents/index.json SHA-256 ({tar_index_sha}) != pinned "
+            f"{PINNED_TAR_DOCUMENTS_INDEX_SHA256}"
+        )
+    tar_index = json.loads(tar_index_bytes.decode("utf-8"))
     tar_docs_by_id = {str(d["id"]): d for d in tar_index["documents"]}
     if set(tar_docs_by_id.keys()) != set(TAR_STAGE1_STAGE3_SPECS.keys()):
         raise ValueError(
@@ -811,6 +886,17 @@ def write_unit5a_context_slice(
         for ot_tag in bindings["ot_tags"]:
             if ot_tag not in valid_ot_tags:
                 raise ValueError(f"{doc_id}: invalid OT tag {ot_tag!r}")
+        # Fail closed if any cited equipment tag's canonical isolation envelope is missing
+        declared_envs = set(bindings.get("isolation_envelopes") or [])
+        required_envs: set[str] = set()
+        for tag in bindings["equipment_tags"]:
+            required_envs.update(EQUIPMENT_TO_ISOLATION_ENVELOPES.get(tag, ()))
+        missing_envs = sorted(required_envs - declared_envs)
+        if missing_envs:
+            raise ValueError(
+                f"{doc_id}: isolation_envelopes {sorted(declared_envs)} missing envelopes {missing_envs} "
+                f"required by equipment_tags {bindings['equipment_tags']}"
+            )
 
     def _validate_monotonic_timestamps(ts: Mapping[str, str], doc_id: str) -> None:
         authored = _parse_iso_utc(ts["authored_at"])
@@ -833,9 +919,12 @@ def write_unit5a_context_slice(
         spec = TAR_STAGE1_STAGE3_SPECS[doc_id]
         tar_row = tar_docs_by_id[doc_id]
         filename = str(tar_row["filename"])
-        src_path = tar_documents_dir / filename
+        src_path = resolve_tar_document_file(tar_documents_dir, filename)
         raw = src_path.read_bytes()
         sha = _sha256_bytes(raw)
+        pinned_sha = PINNED_TAR_STAGE1_STAGE3_SHA256[doc_id]
+        if sha != pinned_sha:
+            raise ValueError(f"TAR document {doc_id} ({filename}) SHA-256 {sha} != pinned {pinned_sha}")
         if sha != str(tar_row["sha256"]):
             raise ValueError(f"TAR document {doc_id} ({filename}) SHA-256 {sha} != index {tar_row['sha256']}")
 
