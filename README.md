@@ -75,6 +75,8 @@ PPC provides a controlled environment for building and testing that architecture
 
 # PPC and the other repositories
 
+**Ecosystem guiding principle (`ADR-0082`, 2026-12-05):** PPC is the single root world model for every sibling capability repository (`enterprise-performance-model`, `engineering-drawing-intelligence`, `industrial-context-engineering`, `enterprise-context-engineering`, `enterprise-people-graph`, and `tar-twin-frozen-worklist-demo`). Sibling repositories demonstrate specialized capabilities built on top of one shared Refinery A physical and business world rather than authoring competing copies of operational data. Cross-domain data must reinforce one another and obey PPC's world-model physics. For `tar-twin-frozen-worklist-demo`'s `ERPNext` and OT consumption, `ADR-0082` approves scoped read-only live PPC connectors locally alongside PPC and PPC-generated pinned observable projections on the 4 GB TAR VM (preserving `ADR-0081`'s locked `unit5a-v1/` offline contract and `ADR-0042`'s v1 scope).
+
 PPC is the integration and execution environment for two upstream architecture repositories.
 
 ```text

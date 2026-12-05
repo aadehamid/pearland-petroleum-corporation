@@ -200,17 +200,17 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
         ),
         SlideSpec(
             number=2,
-            kicker="Slide 2 of 12 | Five-repo design",
-            title="Five repositories separate reusable tools from company data",
+            kicker="Slide 2 of 12 | Ecosystem design",
+            title="PPC is the root world model for all sibling repositories",
             subtitle=(
-                "Four domain-neutral sibling repositories feed one private PPC integration environment."
+                "Domain-neutral upstream tools feed PPC, and downstream apps consume observable projections without duplicating operational data."
             ),
             bullets=(
                 "EPM (enterprise-performance-model) defines downstream business processes, KPI formulas, and semantic meaning.",
                 "ICE (industrial-context-engineering) maps all 22 Refinery A OT tags into MQTT Sparkplug B and an ISA-95 Unified Namespace.",
                 "EDI (engineering-drawing-intelligence) turns structured DEXPI engineering drawings into a versioned equipment topology graph.",
                 "ECE (enterprise-context-engineering) packages time-bounded evidence into decision dossiers and scores AI answers without leaks.",
-                "PPC runs all four against Refinery A, while tar-twin-frozen-worklist-demo aligns read-only to Unit 5A with zero private PPC data.",
+                "PPC is the root Refinery A world model (ADR-0082), supplying Unit 5A observable bundles (ADR-0081) and scoped ERPNext/OT modes to tar-twin-frozen-worklist-demo while keeping active blind keys in restricted R2.",
             ),
             cards=(
                 ("EPM", "Process ontology and KPI definitions (pending ds-business-process/1.0)"),
@@ -220,12 +220,14 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             svg_key="five_repos",
             speaker_notes=(
-                "PPC splits reusable methods from company data across five repositories. EPM owns "
-                "process and KPI definitions. ICE owns operational technology tag mapping and "
+                "PPC is the single root world model across the downstream capability repositories. "
+                "EPM owns process and KPI definitions. ICE owns operational technology tag mapping and "
                 "Sparkplug B telemetry. EDI owns engineering drawing topology. ECE owns evidence "
-                "dossiers and blind evaluation. PPC is private and brings all four together against "
-                "one synthetic refinery. A separate public demo tracks Unit 5A turnaround readiness "
-                "through a read-only contract without receiving private PPC files."
+                "dossiers and blind evaluation. PPC runs those four disciplines against one synthetic "
+                "refinery so sibling capabilities reinforce the same physics with no competing data copies. "
+                "Downstream, tar-twin-frozen-worklist-demo consumes PPC's Unit 5A observable bundle "
+                "and scoped local or projected ERPNext and OT data while active blind keys stay in "
+                "restricted R2 storage."
             ),
         ),
         SlideSpec(
@@ -570,14 +572,14 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="106" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">ECE (v1.0.0 Approved)</text>
   <text x="106" y="228" text-anchor="middle" font-size="11" fill="#475569">Dossiers, cutoffs, blind rubric</text>
   <rect x="256" y="64" width="176" height="122" rx="12" fill="#0f172a" stroke="#0f766e" stroke-width="2.5"/>
-  <text x="344" y="108" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">PPC (Private)</text>
-  <text x="344" y="130" text-anchor="middle" font-size="12" fill="#cbd5e1">Refinery A executable</text>
-  <text x="344" y="148" text-anchor="middle" font-size="12" fill="#cbd5e1">enterprise laboratory</text>
-  <text x="344" y="170" text-anchor="middle" font-size="11" fill="#5eead4">Zero PPC data in public repos</text>
+  <text x="344" y="108" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">PPC Root World</text>
+  <text x="344" y="130" text-anchor="middle" font-size="12" fill="#cbd5e1">Refinery A physics and</text>
+  <text x="344" y="148" text-anchor="middle" font-size="12" fill="#cbd5e1">shared operational apps</text>
+  <text x="344" y="170" text-anchor="middle" font-size="11" fill="#5eead4">ADR-0082 root authority</text>
   <rect x="476" y="88" width="150" height="74" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.8" stroke-dasharray="5 4"/>
   <text x="551" y="116" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">tar-twin demo</text>
-  <text x="551" y="134" text-anchor="middle" font-size="11" fill="#475569">Public Unit 5A twin</text>
-  <text x="551" y="150" text-anchor="middle" font-size="10" fill="#64748b">Read-only ADR-0079</text>
+  <text x="551" y="134" text-anchor="middle" font-size="11" fill="#475569">Unit 5A turnaround twin</text>
+  <text x="551" y="150" text-anchor="middle" font-size="10" fill="#64748b">ADR-0081 &amp; ADR-0082</text>
   <line x1="196" y1="40" x2="256" y2="95" stroke="#b45309" stroke-width="2"/>
   <line x1="196" y1="98" x2="256" y2="115" stroke="#0f766e" stroke-width="2"/>
   <line x1="196" y1="156" x2="256" y2="138" stroke="#0369a1" stroke-width="2"/>

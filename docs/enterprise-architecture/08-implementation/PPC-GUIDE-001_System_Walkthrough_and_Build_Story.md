@@ -19,18 +19,19 @@ Most analytics demos test one tool at a time against clean, static tables. That 
 
 PPC solves this as an executable synthetic enterprise laboratory. It models a fictional `180,000 bbl/day` Gulf Coast refinery (`SITE-REF-A`, Pearland Refinery A), 13 storage tanks, 3 regional product terminals (`TERM-01` Houston Ship Channel, `TERM-02` Beaumont, and `TERM-03` Pasadena), and 12 commercial customers. Every system in PPC answers one central question from `README.md`. "An event occurred. What changed, what performance is at risk, why, what should PPC do, and what can PPC learn from the outcome?"
 
-PPC connects five repositories so that reusable tools stay separate from company-specific data.
+PPC connects the downstream capability repositories as the single root world model (`ADR-0082`) so reusable tools stay separate from company-specific data while every sibling capability reinforces the same Refinery A physics with zero competing operational data copies.
 
 ```mermaid
 flowchart LR
-    EPM["EPM (enterprise-performance-model)\nBusiness processes, KPIs, ontology"] --> PPC["PPC (pearland-petroleum-corporation)\nPrivate executable enterprise"]
+    EPM["EPM (enterprise-performance-model)\nBusiness processes, KPIs, ontology"] --> PPC["PPC (pearland-petroleum-corporation)\nRoot Refinery A world model and enterprise"]
     ICE["ICE (industrial-context-engineering)\nOT tag mapping, Sparkplug B, UNS"] --> PPC
     EDI["EDI (engineering-drawing-intelligence)\nEngineering drawings, DEXPI graph"] --> PPC
     ECE["ECE (enterprise-context-engineering)\nEvidence, dossiers, blind scoring"] --> PPC
-    PPC -. "Read-only Unit 5A contract" .-> TAR["tar-twin-frozen-worklist-demo\nPublic Unit 5A turnaround twin"]
+    PPC -->|"Unit 5A observable bundle (ADR-0081) and scoped ERPNext/OT modes (ADR-0082)"| TAR["tar-twin-frozen-worklist-demo\nUnit 5A turnaround digital twin"]
+    PPC -. "Excluded from PPC v1 (ADR-0042); sibling capability" .-> EPG["EPG (enterprise-people-graph)\nPeople, roles, contractors"]
 ```
 
-Each sibling repository owns one reusable discipline. `EPM` defines what downstream business processes and KPIs mean. `ICE` maps raw plant tags into standardized operational technology (OT) telemetry over MQTT Sparkplug B and an ISA-95 Unified Namespace (UNS). `EDI` turns structured engineering drawings (`DEXPI`) into a versioned equipment topology graph. `ECE` packages time-bounded evidence into decision dossiers and scores AI answers without leaking future or hidden facts. `PPC` is the private integration environment that runs all four against one coherent synthetic refinery. A separate public demo, `tar-twin-frozen-worklist-demo`, aligns read-only to PPC Refinery A Unit `5A` without receiving private PPC data.
+Each sibling repository owns one reusable discipline. `EPM` defines what downstream business processes and KPIs mean. `ICE` maps raw plant tags into standardized operational technology (OT) telemetry over MQTT Sparkplug B and an ISA-95 Unified Namespace (UNS). `EDI` turns structured engineering drawings (`DEXPI`) into a versioned equipment topology graph. `ECE` packages time-bounded evidence into decision dossiers and scores AI answers without leaking future or hidden facts. `PPC` is the root world model that runs those four upstream disciplines against one coherent synthetic refinery (`EQ-01` through `EQ-08`, `WM-1` through `WM-3`, Pyomo LP economics, and opt-in `ERPNext v15.58.0`, Twenty CRM, and OpenMetadata profiles). `EPG` (`enterprise-people-graph`) remains excluded from PPC v1 per `ADR-0042` and stays a separate sibling capability that can build on PPC data. Downstream apps such as `tar-twin-frozen-worklist-demo` build on PPC's observable Unit `5A` bundle (`ADR-0081`) and scoped local/projected `ERPNext` and OT connections (`ADR-0082`) without forking separate operational data.
 
 ## 2. How the system works end to end
 
