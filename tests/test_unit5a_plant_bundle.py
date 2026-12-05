@@ -93,25 +93,42 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             self.assertEqual(inst_by_tag["AIC-5102"]["unit"], "pct")
             self.assertEqual(inst_by_tag["LT-5302"]["unit"], "pct")
 
-            # Pin 100% parity with TAR's 140 pre-existing instruments (tag, type, measures_tag, sheet)
-            # and 64 piping_segments ported verbatim from tar-twin-frozen-worklist-demo/jobs/scenario/plant_spec.py
+            # Pin 100% parity with TAR's 140 pre-existing instruments in public
+            # aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b
+            # data/scenario/equipment-master.json (git blob 80362add1403e92e752d30652ba463acecb37452).
+            # Both the sorted 4-tuple and ordered 6-tuple (including descriptions and areas) match
+            # TAR's committed equipment-master.json byte for byte.
             import hashlib
 
-            pre_existing_inst = sorted(
-                (i["tag"], i["instrument_type"], i["measures_tag"], i["sheet"])
+            pre_existing_rows = [
+                i
                 for i in master["instruments"]
                 if i["tag"] not in set(REQUIRED_OT_BACKED_INSTRUMENTS)
+            ]
+            pre_existing_inst = sorted(
+                (i["tag"], i["instrument_type"], i["measures_tag"], i["sheet"])
+                for i in pre_existing_rows
             )
+            pre_existing_full = [
+                (i["tag"], i["description"], i["instrument_type"], i["measures_tag"], i["area"], i["sheet"])
+                for i in pre_existing_rows
+            ]
             self.assertEqual(len(pre_existing_inst), 140)
             self.assertEqual(
                 hashlib.sha256(json.dumps(pre_existing_inst).encode()).hexdigest(),
                 "f76da02c29ac317315aa95c0423a4c73a933140ea5de87d36d5c8d461dbe15d4",
             )
+            self.assertEqual(
+                hashlib.sha256(json.dumps(pre_existing_full).encode()).hexdigest(),
+                "54c17cb49108f8e7941d4e4e683d822a4efda7c48eafbfcc0a0e4518d0ee1c43",
+            )
             pipe_lines = [p["line_number"] for p in master["piping_segments"]]
             self.assertEqual(len(pipe_lines), 70)
             self.assertEqual(len(set(pipe_lines)), 70)
-            # Every TAR work-request inspection/clamp line and every XML PipingNetworkSystem line must be present
-            for req_line in ("510-P-0401", "510-P-0402", "510-P-0403", "510-P-0404", "510-P-0405", "510-P-0406", "510-P-0412"):
+            # Every off-sheet TAR work-request inspection/clamp line (WR-5A-0157, WR-5A-0174..0179)
+            # and every XML PipingNetworkSystem line must be present (7 off-sheet + 63 XML = 70)
+            off_sheet_tar_lines = {"510-P-0401", "510-P-0402", "510-P-0403", "510-P-0404", "510-P-0405", "510-P-0406", "510-P-0412"}
+            for req_line in off_sheet_tar_lines:
                 self.assertIn(req_line, pipe_lines)
             for sample_xml_line in ('8"-P-1001-3A1', '8"-P-5101-15A1', '10"-P-3001-15A1', '8"-G-4001-15A1', '8"-P-5001-3A1'):
                 self.assertIn(sample_xml_line, pipe_lines)

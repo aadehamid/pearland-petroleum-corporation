@@ -326,8 +326,14 @@ def _extract_wm3_u5a_wabt_params(wm3_path: Path = WM3_AGING_PATH) -> dict[str, A
     raise ValueError("Could not find unit_id='5A' HydroprocessingWABTConfig in wm3_plantwide_aging.py")
 
 
-# Explicit 140 pre-existing Unit 5A instruments imported verbatim from
-# tar-twin-frozen-worklist-demo/data/scenario/equipment-master.json (zero length padding).
+# Explicit 140 pre-existing Unit 5A instruments imported verbatim from public
+# aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b
+# data/scenario/equipment-master.json (git blob 80362add1403e92e752d30652ba463acecb37452).
+# TAR's original jobs/scenario/plant_spec.py (git blob 5dfff7790d6a23741983e8ef1e279712c92b8970)
+# generated LT-5302 plus these 139 round-robin transmitters across the 32 major equipment items.
+# ADR-0081 Decision 3 preserves all 140 pre-existing TAR instrument tags verbatim (keeping TAR's
+# frozen worklist, answer key, and text-to-Cypher queries such as LT-5302 and PT-5110 compatible)
+# and adds FI-5101, AI-5102, and AIC-5102 (143 instruments total) plus engineering units on every row.
 TAR_EXISTING_140_INSTRUMENTS: tuple[tuple[str, str, str, str, str], ...] = (
     ('LT-5302', 'LT', 'D-5102', '510-PID-003', 'HP separator D-5102 hydrocarbon/water interface level transmitter'),
     ('PT-5101', 'PT', 'FL-5101A', '510-PID-001', 'FL-5101A pressure transmitter'),
@@ -471,16 +477,24 @@ TAR_EXISTING_140_INSTRUMENTS: tuple[tuple[str, str, str, str, str], ...] = (
     ('LT-5330', 'LT', 'E-5102', '510-PID-003', 'E-5102 level transmitter'),
 )
 
-# All 63 DEXPI XML PipingNetworkSystem line numbers across 510-PID-001..005 plus the 7 TAR
-# work-request CUI/clamp inspection lines (510-P-0401..0406, 510-P-0412) = 70 explicit lines.
+# All 63 DEXPI XML PipingNetworkSystem line numbers across 510-PID-001..005 plus the 7 off-sheet
+# TAR work-request inspection/clamp circuits referenced in public
+# aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b
+# data/scenario/work-requests.json (git blob 93c61da6fbe309ba70eca68b79a926919c33cc0b) and
+# data/scenario/answer-key.json (git blob 8c12b99e769bee95508711d226e66c86c0215724):
+#   510-P-0412 -> WR-5A-0157 (2025 lookback clamp TR-510-01 permanent spool replacement)
+#   510-P-0401..510-P-0406 -> WR-5A-0174..WR-5A-0179 (UT thickness survey and CUI strip #16..#21)
+# Those 7 off-sheet isometric/CUI inspection circuits are preserved alongside the 63 DEXPI XML
+# PipingNetworkSystem chains (510-PID-001.xml..005.xml remain locked at 63 systems / 78 segments
+# per ADR-0081 Decision 3) = 70 explicit piping segments total.
 UNIT5A_PIPING_SEGMENT_SPECS: tuple[tuple[str, str, str, int, str, str, str], ...] = (
-    ('510-P-0412', 'HC', '15A1', 10, 'E-5101C', '510-PID-002', 'Reactor effluent high-temperature transfer line near E-5101C'),
-    ('510-P-0401', 'HC', '3A1', 6, 'FL-5101A', '510-PID-001', 'Process piping segment associated with FL-5101A'),
-    ('510-P-0402', 'HC', '3A1', 6, 'FL-5101B', '510-PID-001', 'Process piping segment associated with FL-5101B'),
-    ('510-P-0403', 'HC', '3A1', 6, 'D-5101', '510-PID-001', 'Process piping segment associated with D-5101'),
-    ('510-P-0404', 'HC', '15A1', 8, 'P-5101A', '510-PID-001', 'Process piping segment associated with P-5101A'),
-    ('510-P-0405', 'HC', '15A1', 8, 'P-5101B', '510-PID-001', 'Process piping segment associated with P-5101B'),
-    ('510-P-0406', 'HC', '15A1', 8, 'R-5101', '510-PID-002', 'Process piping segment associated with R-5101'),
+    ('510-P-0412', 'HC', '15A1', 10, 'E-5101C', '510-PID-002', 'Reactor effluent high-temperature transfer line near E-5101C (TAR WR-5A-0157 clamp TR-510-01)'),
+    ('510-P-0401', 'HC', '3A1', 6, 'FL-5101A', '510-PID-001', 'Feed filter FL-5101A piping CUI/UT inspection circuit (TAR WR-5A-0174)'),
+    ('510-P-0402', 'HC', '3A1', 6, 'FL-5101B', '510-PID-001', 'Feed filter FL-5101B piping CUI/UT inspection circuit (TAR WR-5A-0175)'),
+    ('510-P-0403', 'HC', '3A1', 6, 'D-5101', '510-PID-001', 'Feed surge drum D-5101 piping CUI/UT inspection circuit (TAR WR-5A-0176)'),
+    ('510-P-0404', 'HC', '15A1', 8, 'P-5101A', '510-PID-001', 'Charge pump P-5101A discharge piping CUI/UT inspection circuit (TAR WR-5A-0177)'),
+    ('510-P-0405', 'HC', '15A1', 8, 'P-5101B', '510-PID-001', 'Charge pump P-5101B discharge piping CUI/UT inspection circuit (TAR WR-5A-0178)'),
+    ('510-P-0406', 'HC', '15A1', 8, 'R-5101', '510-PID-002', 'Guard reactor R-5101 inlet piping CUI/UT inspection circuit (TAR WR-5A-0179)'),
     ('8"-P-1001-3A1', 'HC', '3A1', 8, 'FL-5101A', '510-PID-001', '510-PID-001 process line 8"-P-1001-3A1 (L101) at FL-5101A'),
     ('8"-P-1002-3A1', 'HC', '3A1', 8, 'FL-5101A', '510-PID-001', '510-PID-001 process line 8"-P-1002-3A1 (L102) at FL-5101A'),
     ('8"-P-1003-3A1', 'HC', '3A1', 8, 'FL-5101B', '510-PID-001', '510-PID-001 process line 8"-P-1003-3A1 (L103) at FL-5101B'),
