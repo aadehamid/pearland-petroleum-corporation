@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (a43ac336f341)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (2ab8688a347e)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (38 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (39 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (38)</button>
+      <button class="filter-btn active" data-filter="all">All (39)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -599,6 +599,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0081</code> Step 3 <code>DOC-EML-02</code> parity fix (<code>fix/unit5a-doc-eml-02-cr-5a-007-parity</code>)</td>
           <td>Updated PPC&#x27;s upstream <code>unit5a-v1/</code> bundle for the Group 4 cross-repo audit finding on <code>DOC-EML-02</code> (downstream TAR <code>data/upstream/unit5a-v1/</code> re-vendoring is pending in the follow-up TAR PR once this PR merges): updated <code>PINNED_TAR_DOCUMENTS_INDEX_SHA256</code> to TAR <code>main @ 5c74bdd</code> (<code>34ec8b0b345e...</code>, after TAR PR <code>#66</code> aligned <code>DOC-EML-02</code> index metadata with <code>CR-5A-007</code>), updated <code>DOC-EML-02</code>&#x27;s <code>crosswalk_note</code> in <code>generators/unit5a_ot_context_bundle.py</code> from stale <code>320 h</code> dry-gas seal cartridge wording to K-5101 dry gas seal secondary vent filter skid (<code>+290 h</code>, <code>$68,150</code>) inside <code>ENV-510-03</code> on <code>510-PID-004</code>, and added CI and live semantic parity assertions in <code>tests/test_unit5a_ot_context_bundle.py</code>.</td>
           <td>Regenerated <code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>cdb7fa977af9...</code>, <code>30</code> files, <code>0</code> leaks, all <code>10</code> Stage 1/3 document binary hashes unchanged) and refreshed <code>fixtures/golden/unit5a_r2_upload_receipt.json</code> (<code>973d28dc931c...</code>, HTTP <code>403/AccessDenied</code> hidden-bucket isolation verified); <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>) and <code>tests/test_unit5a_r2_publish.py</code> (<code>3/3</code>) pass.</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-05</td>
+          <td><span class="badge muted-badge">Governance / Ecosystem Root</span></td>
+          <td class="mono"><code>ADR-0082</code> (<code>docs/adr-0082-ppc-root-world-model</code>)</td>
+          <td>Recorded <code>ADR-0082</code> (with verbatim owner ruling and Plannotator choices in <code>docs/adr/answers/2026-12-05-owner-ppc-root-world-model-and-visibility.md</code>, amending <code>ADR-0079</code> and <code>ADR-0081</code> and extending <code>ADR-0067</code> and <code>ADR-0080</code>) codifying PPC as the single root world model across all sibling capability repositories (<code>EPM</code>, <code>EDI</code>, <code>ICE</code>, <code>ECE</code>, <code>EPG</code>, and <code>tar-twin-frozen-worklist-demo</code>), forbidding competing operational data copies, requiring cross-domain data to reinforce PPC physics, authorizing dual-mode downstream consumption (live local <code>ERPNext v15.58.0</code> and TimescaleDB alongside pinned PPC observable projections for constrained 4 GB VMs), and confirming PPC may be switched to <code>PUBLIC</code> during <code>/goal</code> work after secret scanning while keeping <code>pearland-petroleum-hidden</code> restricted. Updated <code>README.md</code>, <code>PPC-GUIDE-001</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code>.</td>
+          <td><code>scripts/adr_graph.py check</code>, <code>docs/enterprise-architecture/check_package.py</code>, <code>scripts/build_program_build_log.py --check</code>, <code>scripts/build_newcomer_deck.py --check</code>, pre-public secret scan, and <code>scripts/check.sh</code> verified; frozen <code>ADR-0069</code> files and <code>PPC-018</code> catalog stay untouched byte for byte.</td>
         </tr></tbody>
       </table>
     </div>
@@ -610,7 +617,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">a43ac336f341</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">2ab8688a347e</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

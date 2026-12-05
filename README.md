@@ -75,6 +75,8 @@ PPC provides a controlled environment for building and testing that architecture
 
 # PPC and the other repositories
 
+**Ecosystem guiding principle (`ADR-0082`, 2026-12-05):** PPC is the single root world model for every sibling capability repository (`enterprise-performance-model`, `engineering-drawing-intelligence`, `industrial-context-engineering`, `enterprise-context-engineering`, `enterprise-people-graph`, and `tar-twin-frozen-worklist-demo`). Sibling repositories demonstrate specialized capabilities built on top of one shared Refinery A physical and business world rather than authoring competing copies of operational data. Cross-domain data (OT telemetry, ERPNext materials and work orders, engineering drawings, people and contractors, schedules, unstructured evidence, and turnaround scope) must reinforce one another and obey PPC's world-model physics. Locally alongside PPC, downstream capability apps connect directly to PPC's live systems (such as `ERPNext v15.58.0` and TimescaleDB); on resource-constrained deployments, they consume PPC-generated, pinned, read-only observable projections.
+
 PPC is the integration and execution environment for two upstream architecture repositories.
 
 ```text
