@@ -25,6 +25,15 @@ UNIT5A_LP_DAILY_MARGIN_USD: float = 1_979_059.40
 UNIT5A_PLANNED_DURATION_DAYS: int = 28
 UNIT5A_V2_SCHEMA_VERSION: str = "2.0.0"
 
+OBSERVABLE_ONLY_FORBIDDEN_TOKENS: tuple[str, ...] = (
+    "pearland-petroleum-hidden",
+    "r2-hidden",
+    "evaluation/hidden",
+    "hidden_evaluation_ledger",
+    "hidden_truth",
+    "secret_vp_counterparty",
+)
+
 EXPECTED_UNIT5A_V2_FILES: tuple[str, ...] = (
     "erp/unit5a-erpnext-projection.json",
     "ot/unit5a-iow-telemetry-t12-t0.json",
@@ -401,18 +410,52 @@ def build_erp_projection_slice(master: dict[str, Any]) -> dict[str, Any]:
         {"item_code": "REFA-U5A-MAT-012", "item_name": "If-Found Weld-Overlay & Alloy Patch Kit (H-5101/E-5101B)", "item_group": "Unit 5A Discovery Kits", "stock_uom": "kit", "equipment_tag": "E-5101B", "standard_lead_weeks": 20, "unit_cost_usd": 52000.0},
     ]
 
-    purchase_orders = [
-        {"po_number": "PO-REF-A-2027-0101", "item_code": "REFA-U5A-MAT-001", "equipment_tag": "R-5102", "supplier": "Gulf Catalyst Corp (Synthetic)", "ordered_at_utc": "2027-05-12T00:00:00Z", "promised_eta_utc": "2028-04-05T00:00:00Z", "lead_time_weeks": 46, "status": "In Transit", "warehouse": "Laydown Yard 5A - REF-A", "kitting_status": "Partial", "published_at_utc": "2027-05-12T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2027-0104", "item_code": "REFA-U5A-MAT-002", "equipment_tag": "E-5101B", "supplier": "Brazos Heat Transfer Fabrication (Synthetic)", "ordered_at_utc": "2027-06-20T00:00:00Z", "promised_eta_utc": "2028-05-14T00:00:00Z", "lead_time_weeks": 48, "status": "At Risk", "warehouse": "Laydown Yard 5A - REF-A", "kitting_status": "Backordered", "published_at_utc": "2027-06-20T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2027-0108", "item_code": "REFA-U5A-MAT-003", "equipment_tag": "K-5101", "supplier": "Sabine Turbomachinery Seals (Synthetic)", "ordered_at_utc": "2027-06-01T00:00:00Z", "promised_eta_utc": "2028-03-22T00:00:00Z", "lead_time_weeks": 42, "status": "On Hand", "warehouse": "Stores - REF-A", "kitting_status": "Kitted", "published_at_utc": "2027-06-01T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2027-0115", "item_code": "REFA-U5A-MAT-004", "equipment_tag": "H-5101", "supplier": "PADD-3 Alloy Piping Works (Synthetic)", "ordered_at_utc": "2027-08-05T00:00:00Z", "promised_eta_utc": "2028-06-02T00:00:00Z", "lead_time_weeks": 44, "status": "At Risk", "warehouse": "Laydown Yard 5A - REF-A", "kitting_status": "Backordered", "published_at_utc": "2027-08-05T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2027-0122", "item_code": "REFA-U5A-MAT-005", "equipment_tag": "E-5101A", "supplier": "Coastal Flange & Sealing (Synthetic)", "ordered_at_utc": "2027-10-15T00:00:00Z", "promised_eta_utc": "2028-02-10T00:00:00Z", "lead_time_weeks": 16, "status": "On Hand", "warehouse": "Stores - REF-A", "kitting_status": "Kitted", "published_at_utc": "2027-10-15T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2027-0129", "item_code": "REFA-U5A-MAT-006", "equipment_tag": "C-5101", "supplier": "Galveston Mass Transfer Internals (Synthetic)", "ordered_at_utc": "2027-07-18T00:00:00Z", "promised_eta_utc": "2028-03-28T00:00:00Z", "lead_time_weeks": 36, "status": "In Transit", "warehouse": "Laydown Yard 5A - REF-A", "kitting_status": "Substitution Pending", "published_at_utc": "2027-07-18T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2027-0133", "item_code": "REFA-U5A-MAT-007", "equipment_tag": "R-5101", "supplier": "Gulf Catalyst Corp (Synthetic)", "ordered_at_utc": "2027-06-14T00:00:00Z", "promised_eta_utc": "2028-03-18T00:00:00Z", "lead_time_weeks": 40, "status": "On Hand", "warehouse": "Stores - REF-A", "kitting_status": "Kitted", "published_at_utc": "2027-06-14T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2028-0141", "item_code": "REFA-U5A-MAT-008", "equipment_tag": "E-5101C", "supplier": "Texas Fastener Supply (Synthetic)", "ordered_at_utc": "2028-01-04T00:00:00Z", "promised_eta_utc": "2028-03-14T00:00:00Z", "lead_time_weeks": 10, "status": "On Hand", "warehouse": "Stores - REF-A", "kitting_status": "Kitted", "published_at_utc": "2028-01-04T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2028-0145", "item_code": "REFA-U5A-MAT-009", "equipment_tag": "R-5102", "supplier": "PADD-3 Relief Valve Services (Synthetic)", "ordered_at_utc": "2027-12-08T00:00:00Z", "promised_eta_utc": "2028-03-15T00:00:00Z", "lead_time_weeks": 14, "status": "On Hand", "warehouse": "Stores - REF-A", "kitting_status": "Kitted", "published_at_utc": "2027-12-08T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
-        {"po_number": "PO-REF-A-2028-0149", "item_code": "REFA-U5A-MAT-012", "equipment_tag": "E-5101B", "supplier": "Brazos Heat Transfer Fabrication (Synthetic)", "ordered_at_utc": "2027-11-01T00:00:00Z", "promised_eta_utc": "2028-03-20T00:00:00Z", "lead_time_weeks": 20, "status": "On Hand", "warehouse": "Laydown Yard 5A - REF-A", "kitting_status": "Kitted", "published_at_utc": "2027-11-01T00:00:00Z", "allowed_roles": INTERNAL_ALLOWED_ROLES},
+    purchase_orders_raw = [
+        ("PO-REF-A-2027-0101", "REFA-U5A-MAT-001", "R-5102", "Gulf Catalyst Corp (Synthetic)", "2027-05-12T00:00:00Z", "2028-04-05T00:00:00Z", 46, "In Transit", "Laydown Yard 5A - REF-A", "Partial", "2028-02-15T00:00:00Z"),
+        ("PO-REF-A-2027-0104", "REFA-U5A-MAT-002", "E-5101B", "Brazos Heat Transfer Fabrication (Synthetic)", "2027-06-20T00:00:00Z", "2028-05-14T00:00:00Z", 48, "At Risk", "Laydown Yard 5A - REF-A", "Backordered", "2028-02-20T00:00:00Z"),
+        ("PO-REF-A-2027-0108", "REFA-U5A-MAT-003", "K-5101", "Sabine Turbomachinery Seals (Synthetic)", "2027-06-01T00:00:00Z", "2028-03-22T00:00:00Z", 42, "On Hand", "Stores - REF-A", "Kitted", "2028-03-22T00:00:00Z"),
+        ("PO-REF-A-2027-0115", "REFA-U5A-MAT-004", "H-5101", "PADD-3 Alloy Piping Works (Synthetic)", "2027-08-05T00:00:00Z", "2028-06-02T00:00:00Z", 44, "At Risk", "Laydown Yard 5A - REF-A", "Backordered", "2028-02-25T00:00:00Z"),
+        ("PO-REF-A-2027-0122", "REFA-U5A-MAT-005", "E-5101A", "Coastal Flange & Sealing (Synthetic)", "2027-10-15T00:00:00Z", "2028-02-10T00:00:00Z", 16, "On Hand", "Stores - REF-A", "Kitted", "2028-02-10T00:00:00Z"),
+        ("PO-REF-A-2027-0129", "REFA-U5A-MAT-006", "C-5101", "Galveston Mass Transfer Internals (Synthetic)", "2027-07-18T00:00:00Z", "2028-03-28T00:00:00Z", 36, "In Transit", "Laydown Yard 5A - REF-A", "Substitution Pending", "2028-02-25T00:00:00Z"),
+        ("PO-REF-A-2027-0133", "REFA-U5A-MAT-007", "R-5101", "Gulf Catalyst Corp (Synthetic)", "2027-06-14T00:00:00Z", "2028-03-18T00:00:00Z", 40, "On Hand", "Stores - REF-A", "Kitted", "2028-03-18T00:00:00Z"),
+        ("PO-REF-A-2028-0141", "REFA-U5A-MAT-008", "E-5101C", "Texas Fastener Supply (Synthetic)", "2028-01-04T00:00:00Z", "2028-03-14T00:00:00Z", 10, "On Hand", "Stores - REF-A", "Kitted", "2028-03-14T00:00:00Z"),
+        ("PO-REF-A-2028-0145", "REFA-U5A-MAT-009", "R-5102", "PADD-3 Relief Valve Services (Synthetic)", "2027-12-08T00:00:00Z", "2028-03-15T00:00:00Z", 14, "On Hand", "Stores - REF-A", "Kitted", "2028-03-15T00:00:00Z"),
+        ("PO-REF-A-2028-0149", "REFA-U5A-MAT-012", "E-5101B", "Brazos Heat Transfer Fabrication (Synthetic)", "2027-11-01T00:00:00Z", "2028-03-20T00:00:00Z", 20, "On Hand", "Laydown Yard 5A - REF-A", "Kitted", "2028-03-20T00:00:00Z"),
     ]
+    purchase_orders = []
+    for row in purchase_orders_raw:
+        po_num, item_code, eq_tag, supplier, ordered_at, eta_at, lead_w, final_status, wh, final_kit, status_at = row
+        purchase_orders.append(
+            {
+                "po_number": po_num,
+                "item_code": item_code,
+                "equipment_tag": eq_tag,
+                "supplier": supplier,
+                "ordered_at_utc": ordered_at,
+                "promised_eta_utc": eta_at,
+                "lead_time_weeks": lead_w,
+                "status": final_status,
+                "warehouse": wh,
+                "kitting_status": final_kit,
+                "published_at_utc": ordered_at,
+                "status_published_at_utc": status_at,
+                "lifecycle_events": [
+                    {
+                        "event_type": "po_issued",
+                        "status": "Ordered",
+                        "kitting_status": "Not Kitted",
+                        "published_at_utc": ordered_at,
+                    },
+                    {
+                        "event_type": "fulfillment_update",
+                        "status": final_status,
+                        "kitting_status": final_kit,
+                        "published_at_utc": status_at,
+                    },
+                ],
+                "allowed_roles": INTERNAL_ALLOWED_ROLES,
+            }
+        )
 
     substitutions = [
         {
@@ -787,12 +830,25 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
     return manifest
 
 
+def _scan_bytes_for_leaks(raw: bytes, *, scan_hidden_canaries: bool) -> list[str]:
+    if scan_hidden_canaries:
+        return scan_observable_bytes_v2(raw, markers=v2_forbidden_observable_markers())
+    low = raw.decode("utf-8", errors="ignore").lower()
+    return [tok for tok in OBSERVABLE_ONLY_FORBIDDEN_TOKENS if tok in low]
+
+
 def verify_unit5a_v2_bundle(
     bundle_dir: Path,
     *,
     expected_manifest_sha256: str | None = None,
+    scan_hidden_canaries: bool = True,
 ) -> dict[str, Any]:
-    """Verify exact file set, SHA-256 digests, zero leaks, and Unit 5A scope; return verified docs."""
+    """Verify exact file set, SHA-256 digests, zero leaks, and Unit 5A scope; return verified docs.
+
+    Set `scan_hidden_canaries=True` on the PPC producer side to scan against full hidden canaries,
+    or `scan_hidden_canaries=False` on offline downstream consumers (such as TAR) that hold only
+    observable artifacts and pin `expected_manifest_sha256`.
+    """
     manifest_path = bundle_dir / "bundle_manifest.json"
     if not manifest_path.is_file():
         raise ValueError(f"Missing bundle_manifest.json in {bundle_dir}")
@@ -803,8 +859,7 @@ def verify_unit5a_v2_bundle(
             f"Manifest SHA-256 mismatch: expected {expected_manifest_sha256}, got {manifest_sha256}"
         )
 
-    markers = v2_forbidden_observable_markers()
-    manifest_hits = scan_observable_bytes_v2(manifest_bytes, markers=markers)
+    manifest_hits = _scan_bytes_for_leaks(manifest_bytes, scan_hidden_canaries=scan_hidden_canaries)
     if manifest_hits:
         raise ValueError(f"Hidden leak marker detected in bundle_manifest.json: {manifest_hits[:3]}")
 
@@ -841,7 +896,7 @@ def verify_unit5a_v2_bundle(
             )
         if len(raw) != entry["byte_size"]:
             raise ValueError(f"Byte-size mismatch for {rel_path}")
-        hits = scan_observable_bytes_v2(raw, markers=markers)
+        hits = _scan_bytes_for_leaks(raw, scan_hidden_canaries=scan_hidden_canaries)
         if hits:
             raise ValueError(f"Hidden leak marker detected in {rel_path}: {hits[:3]}")
         parsed = json.loads(raw.decode("utf-8"))
@@ -858,6 +913,7 @@ def verify_unit5a_v2_bundle(
         "verified_files": len(verified_docs),
         "bundle_id": manifest["bundle_id"],
         "manifest_sha256": manifest_sha256,
+        "scan_mode": "hidden_canaries_v2" if scan_hidden_canaries else "observable_only_offline",
         "verified_docs": verified_docs,
         "verified_at_utc": datetime.now(timezone.utc).isoformat(),
     }

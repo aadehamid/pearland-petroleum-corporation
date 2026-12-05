@@ -1,8 +1,8 @@
 ---
-status: Decided
+status: Proposed
 date: 2026-12-05
 extends: ADR-0081, ADR-0082
-authority: Owner (Hamid Adesokan)
+authority: Proposed under Owner 2026-12-05 /goal execution (ratification pending)
 source_answers: docs/adr/answers/2026-12-05-owner-ppc-root-world-model-and-visibility.md
 ---
 
@@ -12,7 +12,7 @@ source_answers: docs/adr/answers/2026-12-05-owner-ppc-root-world-model-and-visib
 
 [ADR-0082](0082-ppc-root-world-model-sibling-coherence-and-visibility.md) established Pearland Petroleum Corporation (PPC) as the single root world model across all sibling capability repositories and approved dual-mode consumption for `tar-twin-frozen-worklist-demo`: live scoped PPC connectors locally on the owner's machine paired with PPC-generated pinned observable projections on the 4 GB TAR demo VM. Line 31 of `ADR-0082` noted that any follow-on `unit5a-v2/` bundle schema requires its own explicit contract.
 
-On `2026-12-05`, owner Hamid Adesokan approved the `tar-twin-beyond-workshop` phased execution plan covering the `unit5a-v2/` domain bundle (`ot/`, `erp/`, `schedule/`, `people/`) and authorized end-to-end execution under `/goal`.
+On `2026-12-05`, owner Hamid Adesokan authorized autonomous `/goal` execution of the beyond-workshop TAR evolution plan (`tar-twin-beyond-workshop-plan.md`), which specifies the four-slice `unit5a-v2/` domain bundle (`ot/`, `erp/`, `schedule/`, `people/`). Per `ADR-0082` line 31, this contract stays in `Proposed` status until explicit owner ratification of the final `unit5a-v2/` schema after `/goal` review.
 
 ## Decision
 
