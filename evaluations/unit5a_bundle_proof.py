@@ -8,17 +8,23 @@ referential integrity, and executes:
 
   1. Live pinned upstream ICE (`ice-contracts-v1.2.0` @ `ICE_RUNTIME_COMMIT`):
      - `load_mapping_yaml`, `load_units_yaml`, `HarmonizationPipeline`, and
-       `SparkplugUnsPublisher` across all 144 Unit 5A OPC-UA tags (all 143 P&ID instruments),
-       including exact numeric verification of `L71 -> KGS`, `BAR -> KPA`, `J62 -> MQH`,
-       `ppmw -> P1 * 1e-4` (`AI_5102.PV`, `AIC_5102.SP`), and unscaled `pct -> P1`
+       `SparkplugUnsPublisher` across all 144 Unit 5A OPC-UA tags (all 143 P&ID instruments,
+       144 unique retained ISA-95 UNS topics), including exact numeric verification of
+       `L71 -> KGS`, `BAR -> KPA`, `J62 -> MQH`, all 29 `ppmw -> P1 * 1e-4` bindings
+       (`AI_5102.PV`, `AIC_5102.SP`, and `AT-5501..AT-5527` scaled via
+       `project_native_observation_for_ice` before ICE ingestion), and unscaled `pct -> P1`
        (`AIC_5102.OP`), plus a fail-closed invalid-unit negative control.
   2. Live pinned upstream ECE (`ece-contracts-v1.0.0` @ `ECE_RUNTIME_COMMIT`)
      `scripts/run_bundle_eval.py`:
      - June 2026 (`DEC-PPC-M11`, `2026-06-10T00:00:00Z`) admits Stage 1 + Stage 2 (`9 / 18`)
        and blocks all 9 Stage 3 documents.
-     - March 2028 (`TAR-5A-2028-FREEZE`, `2028-03-31T23:59:59Z`) admits all `18 / 18` documents.
-     - 3 fail-closed negative controls: citing Stage 3 `DOC-PDF-01` at June 2026, citing
-       Stage 3 `DOC-CSV-01` at June 2026, and 1-byte document SHA-256 tampering.
+     - March 15 2028 (`TAR-5A-2028-FREEZE`, `2028-03-15T23:59:59Z`) admits all 17 pre-freeze
+       documents (`17 / 18`) and blocks post-freeze `DOC-EML-01` (`2028-03-27`).
+     - March 31 2028 (`TAR-5A-2028-POST-FREEZE-CR`, `2028-03-31T23:59:59Z`) admits all
+       `18 / 18` documents through cycle close.
+     - 4 fail-closed negative controls: citing Stage 3 `DOC-PDF-01` at June 2026, citing
+       Stage 3 `DOC-CSV-01` at June 2026, citing post-freeze `DOC-EML-01` at the March 15
+       2028 freeze cutoff, and 1-byte document SHA-256 tampering.
 
 Writes digest-verified observable-only evidence to
 `fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json`.

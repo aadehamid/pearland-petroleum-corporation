@@ -32,7 +32,9 @@ sibling contract:
        all 6 monotonic operational timestamps per document (including `delivered_at` with
        `ingested_at >= delivered_at + 60s`), `artifact_family`, `allowed_roles`, per-document
        P&ID/OT bindings, and `decision_to_pid_crosswalk` (`TAR-5A-2025-LOOKBACK`,
-       `DEC-PPC-M11`, `TAR-5A-2028-FREEZE`).
+       `DEC-PPC-M11`, `TAR-5A-2028-FREEZE` at `2028-03-15T23:59:59Z` covering 17 pre-freeze
+       documents, and `TAR-5A-2028-POST-FREEZE-CR` at `2028-03-31T23:59:59Z` covering
+       post-freeze `DOC-EML-01`).
 
   3. `bundle_manifest.json`
      - Root manifest recording schema version, PPC source commit, `provenance: "SYNTHETIC"`,
