@@ -130,12 +130,13 @@ def _build_equipment_to_isolation_envelopes() -> dict[str, tuple[str, ...]]:
 EQUIPMENT_TO_ISOLATION_ENVELOPES: dict[str, tuple[str, ...]] = _build_equipment_to_isolation_envelopes()
 
 # Pinned SHA-256 digests of the 10 Stage 1 and Stage 3 Unit 5A TAR documents and index.json
-# from public aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b.
+# from public aadehamid/tar-twin-frozen-worklist-demo@5c74bdd (PR #66 aligned DOC-EML-02 metadata
+# with CR-5A-007's 290 h / $68,150 K-5101 secondary vent filter skid; the 10 document binaries
+# remain byte-identical to 600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b).
 # Pinning prevents unpinned sibling checkout drift and keeps PPC reproducible both before and
 # after TAR Step 5a moves the 10 binaries into data/upstream/unit5a-v1/context/documents/
-# (while keeping data/scenario/documents/index.json in place; once vendored, the 10 binaries
-# are PPC's exported copies verified byte-for-byte against these pinned 600a75cf digests).
-PINNED_TAR_DOCUMENTS_INDEX_SHA256 = "6bcfce247525f310f17c01fdd35a338cea3c2c2bc84ea843db4b137da8c77783"
+# (while keeping data/scenario/documents/index.json in place).
+PINNED_TAR_DOCUMENTS_INDEX_SHA256 = "34ec8b0b345e5a6c926422212085cb2fd01e9a904b418c8a585fef750bcb31c1"
 PINNED_TAR_STAGE1_STAGE3_SHA256: dict[str, str] = {
     "DOC-EML-01": "3c1a5c4d3a3793c09cd23d367ba30876bfa993f1eb7f5be2f647834dd17a119e",
     "DOC-EML-02": "ffc21370c58eaf9330669781184dae91bc6a84ed0c4d0e3a6fceb4c3a3618a77",
@@ -377,7 +378,7 @@ TAR_STAGE1_STAGE3_SPECS: dict[str, dict[str, Any]] = {
         "allowed_roles": ["Planner", "Operator", "Shift Supervisor", "Risk Analyst", "Auditor"],
         "isolation_envelopes": ["ENV-510-03"],
         "extra_ot_tags": [],
-        "crosswalk_note": "Feb 2028 mandatory T-6 late discovery for K-5101 dry-gas seal cartridge (CR-5A-007) inside ENV-510-03 on 510-PID-004.",
+        "crosswalk_note": "Feb 2028 mandatory T-6 late scope addition for K-5101 dry gas seal secondary vent filter skid (CR-5A-007, +290 h, $68,150) inside ENV-510-03 on 510-PID-004.",
     },
     "DOC-EML-01": {
         "stage": 3,
