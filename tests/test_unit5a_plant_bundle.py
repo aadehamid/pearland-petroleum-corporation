@@ -92,6 +92,27 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             self.assertEqual(inst_by_tag["AI-5102"]["unit"], "ppmw")
             self.assertEqual(inst_by_tag["AIC-5102"]["unit"], "pct")
             self.assertEqual(inst_by_tag["LT-5302"]["unit"], "pct")
+
+            # Pin 100% parity with TAR's 140 pre-existing instruments (tag, type, measures_tag, sheet)
+            # and 64 piping_segments ported verbatim from tar-twin-frozen-worklist-demo/jobs/scenario/plant_spec.py
+            import hashlib
+
+            pre_existing_inst = sorted(
+                (i["tag"], i["instrument_type"], i["measures_tag"], i["sheet"])
+                for i in master["instruments"]
+                if i["tag"] not in set(REQUIRED_OT_BACKED_INSTRUMENTS)
+            )
+            self.assertEqual(len(pre_existing_inst), 140)
+            self.assertEqual(
+                hashlib.sha256(json.dumps(pre_existing_inst).encode()).hexdigest(),
+                "f76da02c29ac317315aa95c0423a4c73a933140ea5de87d36d5c8d461dbe15d4",
+            )
+            pipe_lines = [p["line_number"] for p in master["piping_segments"]]
+            self.assertEqual(len(pipe_lines), 64)
+            self.assertEqual(
+                hashlib.sha256(json.dumps(pipe_lines).encode()).hexdigest(),
+                "393d1c796f8030dd51a892ca512a722cc0344e7c7bf63a97a2ce648066770746",
+            )
             for inst in master["instruments"]:
                 self.assertTrue(isinstance(inst["unit"], str) and inst["unit"].strip())
                 self.assertEqual(inst["measures_tag"], inst["parent_tag"])
@@ -109,6 +130,7 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             coll = _check_zero_cfg0_tag_collisions(p)
             self.assertTrue(coll["zero_collisions"], f"Collisions: {coll['collisions']}")
             self.assertEqual(coll["collisions"], [])
+            self.assertGreaterEqual(coll["xml_line_number_count"], 50)
             leaks = _scan_plant_directory_for_leaks(p)
             self.assertEqual(leaks["scanned_files"], 8)
             self.assertEqual(leaks["leaks"], 0)

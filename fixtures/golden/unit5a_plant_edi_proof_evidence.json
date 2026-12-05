@@ -2,7 +2,8 @@
   "cfg0_collision_check": {
     "cfg0_reserved_tag_count": 38,
     "collisions": [],
-    "unit5a_active_tag_count": 389,
+    "unit5a_active_tag_count": 438,
+    "xml_line_number_count": 63,
     "zero_collisions": true
   },
   "deterministic_build_verified": true,
@@ -31,7 +32,7 @@
     "snapshot_id": "bf8ac2a056c4b123c96ee6bc5f7cb00f8f640adbd8145e5b73b758f0290eb40a"
   },
   "edi_runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
-  "evidence_sha256": "de8d48ad3a222169cf9495b999dd9986ff285d18a0b40a0f25f7e15a58350a3e",
+  "evidence_sha256": "a17898ab9e45499c45113a8fd34739076f24aaddb5ceb340259539a29d61f531",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",

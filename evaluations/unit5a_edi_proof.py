@@ -385,9 +385,24 @@ def _check_zero_cfg0_tag_collisions(plant_dir: Path) -> dict[str, Any]:
     ):
         for row in master[section]:
             u5a_active_tags.add(str(row[key]))
+
+    # Also include every PipingNetworkSystem lineNumber emitted across all 5 DEXPI XML sheets
+    dexpi_dir = plant_dir / "dexpi"
+    serializer = DexpiXmlSerializer()
+    xml_line_numbers: set[str] = set()
+    for sheet_no in UNIT5A_SHEETS:
+        model = serializer.load(dexpi_dir, sheet_no)
+        for obj in get_all_instances_in_model(model):
+            if type(obj).__name__ == "PipingNetworkSystem":
+                line_num = getattr(obj, "lineNumber", None)
+                if line_num:
+                    xml_line_numbers.add(str(line_num))
+    u5a_active_tags.update(xml_line_numbers)
+
     collisions = sorted(u5a_active_tags & reserved)
     return {
         "unit5a_active_tag_count": len(u5a_active_tags),
+        "xml_line_number_count": len(xml_line_numbers),
         "cfg0_reserved_tag_count": len(reserved),
         "collisions": collisions,
         "zero_collisions": len(collisions) == 0,
