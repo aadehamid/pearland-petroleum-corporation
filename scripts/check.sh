@@ -245,6 +245,11 @@ uv run --no-project --with pydexpi==2.1.0 --with boto3 --with pypdf --with pyyam
   python3 -m unittest tests/test_unit5a_r2_publish.py
 
 echo
+echo "== ADR-0082 Unit 5A unit5a-v2/ domain bundle and INFO-001 observable query guard =="
+uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake \
+  python3 -m unittest tests/test_unit5a_v2_domain_bundle.py
+
+echo
 echo "== PPC-018 12-Month Native Unstructured Evidence Corpus (World-Model Alignment, Native Formats & ECE v1.0.0) =="
 uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator \
   python3 -m unittest tests/test_ppc018_unstructured_corpus.py
