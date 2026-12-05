@@ -196,6 +196,32 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             with self.assertRaises(ValueError):
                 project_unit5a_plant_to_edi_canonical_world(p)
 
+            # Fail-closed guard: PSV protecting an equipment item with no piping segment on sheet must raise ValueError
+            from generators.unit5a_dexpi_builder import _build_generic_sheet, _sheet_definitions
+
+            s1 = _sheet_definitions()["510-PID-001"]
+            with self.assertRaises(ValueError):
+                _build_generic_sheet(
+                    sheet_no="510-PID-001",
+                    sheet_idx="1",
+                    title="Feed section",
+                    equipment_defs=s1["equipment_defs"],
+                    valve_defs=s1["valve_defs"],
+                    opc_defs=s1["opc_defs"],
+                    tee_defs={},
+                    tee_nodes={},
+                    line_defs=[],
+                    sheet_instruments=[],
+                    sheet_psvs=[
+                        {
+                            "tag": "PSV-TEST-01",
+                            "protects_tag": "D-5101",
+                            "set_pressure_barg": 10.0,
+                            "sheet": "510-PID-001",
+                        }
+                    ],
+                )
+
     def test_committed_edi_proof_evidence_integrity_and_live_edi_execution(self):
         ev = verify_committed_evidence(DEFAULT_EVIDENCE_PATH)
         self.assertTrue(ev["passed"])
