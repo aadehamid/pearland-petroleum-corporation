@@ -11,7 +11,7 @@
   "edi_controlled_publication_proof": {
     "equipment_node_count": 32,
     "gaps_count": 0,
-    "ingested_edge_count": 526,
+    "ingested_edge_count": 529,
     "ingested_node_count": 280,
     "instrument_node_count": 143,
     "instrument_parent_edge_count": 143,
@@ -29,10 +29,10 @@
       "AIC-5102": true,
       "FI-5101": true
     },
-    "snapshot_id": "bf8ac2a056c4b123c96ee6bc5f7cb00f8f640adbd8145e5b73b758f0290eb40a"
+    "snapshot_id": "52e3cebba744a5a4b136a249c3bb9bc156a132bc68c5e454f9430328a1c51667"
   },
   "edi_runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
-  "evidence_sha256": "152da3f5f9e60bb3bdb86faf2aae146abe907832e461017e504a5108fb3d4d96",
+  "evidence_sha256": "71e6ac50e124650dffa80f59ee99ad4c4e91fbc2571b36f790ceecfe3934a07b",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -55,7 +55,7 @@
     },
     "dexpi/510-PID-002.xml": {
       "byte_size": 612388,
-      "sha256": "13cb27eb612a3c78c9368ddab6038fb637613659edba26be78ae6fce86f4a2e2"
+      "sha256": "46d1c8c619b54197a26b00e767e28286f31403bdff94f5c8d7102684f38c4e21"
     },
     "dexpi/510-PID-003.xml": {
       "byte_size": 599654,
@@ -70,8 +70,8 @@
       "sha256": "188a34fd572af4622b0222f88432e0a3c2873b06fbb3c2cd05a9d680d7a86d58"
     },
     "equipment-master.json": {
-      "byte_size": 139227,
-      "sha256": "c697f455f734d852adff8f0eccc821f38b8d3ef1a665934e26bae63b18234c04"
+      "byte_size": 162789,
+      "sha256": "a5ad42adcd1a8ff4dcdc6390227fe453dc2b0c90cba0ea9b99d9d79e57e347b2"
     },
     "process-basis.json": {
       "byte_size": 4063,
@@ -83,7 +83,7 @@
   "schema_version": "1.0.0",
   "xml_inventory": {
     "projected_cross_sheet_edges": 6,
-    "projected_flow_edges": 102,
+    "projected_flow_edges": 105,
     "projected_instrument_parent_edges": 143,
     "projected_nodes": 280,
     "xml_instruments": 143,
