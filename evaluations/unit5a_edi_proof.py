@@ -105,6 +105,7 @@ def project_unit5a_plant_to_edi_canonical_world(
     xml_inst_tags: dict[str, dict[str, Any]] = {}
     xml_nozzle_count = 0
     xml_segment_count = 0
+    xml_relief_segment_count = 0
     xml_opc_records: list[dict[str, str]] = []
 
     for sheet_idx, sheet_no in enumerate(UNIT5A_SHEETS, start=1):
@@ -132,7 +133,11 @@ def project_unit5a_plant_to_edi_canonical_world(
                         f"{pipe_master_by_line[line_num]['sheet']!r}"
                     )
             elif cname == "PipingNetworkSegment":
-                xml_segment_count += 1
+                seg_num = str(getattr(obj, "segmentNumber", "") or "")
+                if seg_num.startswith("REL-"):
+                    xml_relief_segment_count += 1
+                else:
+                    xml_segment_count += 1
             elif cname == "PipeTee":
                 tee_ids.add(id(obj))
             elif hasattr(obj, "tagName") and obj.tagName:
@@ -408,6 +413,7 @@ def project_unit5a_plant_to_edi_canonical_world(
         "xml_major_equipment": len(xml_eq_tags),
         "xml_nozzles": xml_nozzle_count,
         "xml_piping_segments": xml_segment_count,
+        "xml_relief_branch_segments": xml_relief_segment_count,
         "xml_primary_valves": len(xml_valve_tags),
         "xml_off_page_connectors": len(xml_opc_records),
         "xml_instruments": len(xml_inst_tags),
@@ -722,6 +728,7 @@ def verify_committed_evidence(evidence_path: Path = DEFAULT_EVIDENCE_PATH) -> di
         "xml_major_equipment": 32,
         "xml_nozzles": 84,
         "xml_piping_segments": 78,
+        "xml_relief_branch_segments": 30,
         "xml_primary_valves": 43,
         "xml_off_page_connectors": 27,
         "xml_instruments": 143,

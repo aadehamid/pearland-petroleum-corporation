@@ -432,7 +432,7 @@ def _build_generic_sheet(
     eq_positions: dict[str, tuple[float, float]] = {}
     systems: list = []
     used_shapes: list[Shape] = []
-    segments_by_eq: dict[str, list[PipingNetworkSegment]] = {}
+    systems_by_eq: dict[str, list[PipingNetworkSystem]] = {}
     all_segments: list[PipingNetworkSegment] = []
 
     def track_shape(sh: Shape) -> Shape:
@@ -636,6 +636,7 @@ def _build_generic_sheet(
         nps = lno.split("-")[0].rstrip('"')
         cuts = [0] + [i for i, (end, _) in enumerate(chain) if end[0] == "tee" and 0 < i < len(chain) - 1] + [len(chain) - 1]
         segments, pno = [], 0
+        line_eqs: list[str] = []
         for k, (lo, hi) in enumerate(zip(cuts, cuts[1:])):
             part = chain[lo : hi + 1]
             pipes, seg_items = [], []
@@ -686,21 +687,26 @@ def _build_generic_sheet(
             segments.append(seg)
             all_segments.append(seg)
             for end, _ in part:
-                if end[0] == "eq":
-                    segments_by_eq.setdefault(end[1], []).append(seg)
-        systems.append(
-            PipingNetworkSystem(
-                id=_sid(base, "sys"),
-                lineNumber=lno,
-                fluidCode=fluid,
-                pipingClassCode=pclass,
-                nominalDiameterRepresentation=f'{nps}"',
-                segments=segments,
-            )
+                if end[0] == "eq" and end[1] not in line_eqs:
+                    line_eqs.append(end[1])
+        pns = PipingNetworkSystem(
+            id=_sid(base, "sys"),
+            lineNumber=lno,
+            fluidCode=fluid,
+            pipingClassCode=pclass,
+            nominalDiameterRepresentation=f'{nps}"',
+            segments=segments,
         )
+        systems.append(pns)
+        for eq_tag in line_eqs:
+            if pns not in systems_by_eq.setdefault(eq_tag, []):
+                systems_by_eq[eq_tag].append(pns)
 
-    # Emit PSVs as SpringLoadedAngleGlobeSafetyValve + SafetyValveOrFittingLabel attached to
-    # existing PipingNetworkSegment.items so piping segment count stays strictly 78 across the 5 sheets.
+    # Emit PSVs as SpringLoadedAngleGlobeSafetyValve + SafetyValveOrFittingLabel, each on its
+    # own dedicated relief branch PipingNetworkSegment (segmentNumber="REL-<tag>") inside the
+    # protected equipment's host PipingNetworkSystem so process piping segments stay linear
+    # (78 process segments + 30 relief branch segments = 108 total) and pydexpi.validation.validate
+    # reports zero Mandatory or Recommended issues on every sheet.
     psv_shape, _ = symbols["psv"]
     if sheet_psvs:
         track_shape(psv_shape)
@@ -721,13 +727,25 @@ def _build_generic_sheet(
             locationRegistrationNumber=protects,
             setPressureHigh=PhysicalQuantity(unit=PressureGaugeUnit.BAR, value=p_set),
         )
-        host_segs = segments_by_eq.get(protects)
-        if not host_segs:
+        host_systems = systems_by_eq.get(protects)
+        if not host_systems:
             raise ValueError(
-                f"PSV {ptag} protects {protects!r}, which has no piping segment on sheet {sheet_no}"
+                f"PSV {ptag} protects {protects!r}, which has no piping network system on sheet {sheet_no}"
             )
-        host_seg = host_segs[0]
-        host_seg.items.append(psv_obj)
+        host_sys = host_systems[0]
+        relief_seg = PipingNetworkSegment(
+            id=_sid(base, "seg"),
+            segmentNumber=f"REL-{ptag}",
+            fluidCode=host_sys.fluidCode,
+            pipingClassCode=host_sys.pipingClassCode,
+            nominalDiameterRepresentation=host_sys.nominalDiameterRepresentation,
+            items=[psv_obj],
+            connections=[],
+            sourceItem=psv_obj,
+            targetItem=psv_obj,
+        )
+        host_sys.segments.append(relief_seg)
+        all_segments.append(relief_seg)
         groups.append(
             RepresentationGroup(
                 id=_sid(base, "rg"),

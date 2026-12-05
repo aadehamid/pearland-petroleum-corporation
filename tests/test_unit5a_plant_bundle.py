@@ -14,6 +14,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 from pydexpi.loaders import DexpiXmlSerializer
 from pydexpi.toolkits.model_toolkit import get_all_instances_in_model
+from pydexpi.validation import validate as pydexpi_validate
 
 from evaluations.unit5a_edi_proof import (
     DEFAULT_EVIDENCE_PATH,
@@ -63,14 +64,31 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
 
             ser = DexpiXmlSerializer()
             cls_counts: Counter[str] = Counter()
+            process_seg_count = 0
+            relief_seg_count = 0
             for sheet_no in UNIT5A_SHEETS:
                 model = ser.load(p1 / "dexpi", sheet_no)
+                issues = pydexpi_validate(model)
+                self.assertEqual(
+                    issues,
+                    [],
+                    f"pydexpi.validation.validate({sheet_no}) reported issues: "
+                    f"{[(i.level_of_recommendation, i.short_description) for i in issues]}",
+                )
                 for obj in get_all_instances_in_model(model):
-                    cls_counts[type(obj).__name__] += 1
+                    cname = type(obj).__name__
+                    cls_counts[cname] += 1
+                    if cname == "PipingNetworkSegment":
+                        if str(getattr(obj, "segmentNumber", "") or "").startswith("REL-"):
+                            relief_seg_count += 1
+                        else:
+                            process_seg_count += 1
 
             self.assertEqual(sum(cls_counts[c] for c in MAJOR_DEXPI_CLASSES), 32)
             self.assertEqual(cls_counts["ProcessNozzle"], 84)
-            self.assertEqual(cls_counts["PipingNetworkSegment"], 78)
+            self.assertEqual(process_seg_count, 78)
+            self.assertEqual(relief_seg_count, 30)
+            self.assertEqual(cls_counts["PipingNetworkSegment"], 108)
             self.assertEqual(cls_counts["GateValve"] + cls_counts["GlobeValve"], 43)
             self.assertEqual(
                 cls_counts["FlowInPipeOffPageConnector"] + cls_counts["FlowOutPipeOffPageConnector"],
