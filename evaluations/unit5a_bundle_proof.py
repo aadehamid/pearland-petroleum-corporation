@@ -890,6 +890,13 @@ def run_unit5a_full_bundle_proof(
             },
             "ece_schema_validation": ece_schema_report,
             "decision_to_pid_crosswalk": crosswalk["decision_to_pid_crosswalk"],
+            "per_document_envelope_bindings": {
+                str(d["artifact_id"]): {
+                    "equipment_tags": list(d["pid_bindings"]["equipment_tags"]),
+                    "isolation_envelopes": list(d["pid_bindings"]["isolation_envelopes"]),
+                }
+                for d in crosswalk["documents"]
+            },
         },
         "ice_live_proof": ice_proof,
         "ece_live_proof": ece_proof,
@@ -964,14 +971,40 @@ def verify_committed_evidence(evidence_path: Path = DEFAULT_EVIDENCE_PATH) -> di
     if not all(ece["negative_controls"].values()):
         raise ValueError("ECE fail-closed negative controls did not all pass")
 
-    # Unconditionally verify pinned TAR index SHA-256 plus CI-safe context metadata, decision artifact sets, and stage/cutoff counts
-    from generators.unit5a_ot_context_bundle import PINNED_TAR_DOCUMENTS_INDEX_SHA256
+    # Unconditionally verify pinned TAR index SHA-256 plus CI-safe context metadata, decision artifact sets,
+    # per-document two-way equipment-to-envelope parity across all 18 docs, and stage/cutoff counts
+    from generators.unit5a_ot_context_bundle import (
+        PINNED_TAR_DOCUMENTS_INDEX_SHA256,
+        STAGE2_PID_ENRICHMENT,
+        TAR_STAGE1_STAGE3_SPECS,
+        validate_isolation_envelopes_for_equipment,
+    )
 
     if ev.get("source_input_digests", {}).get("tar_documents_index_sha256") != PINNED_TAR_DOCUMENTS_INDEX_SHA256:
         raise ValueError(
             f"Committed tar_documents_index_sha256 {ev.get('source_input_digests', {}).get('tar_documents_index_sha256')!r} "
             f"!= pinned {PINNED_TAR_DOCUMENTS_INDEX_SHA256!r}"
         )
+    per_doc_env = ev["context_summary"].get("per_document_envelope_bindings")
+    expected_doc_ids = set(STAGE2_PID_ENRICHMENT) | set(TAR_STAGE1_STAGE3_SPECS)
+    if not isinstance(per_doc_env, dict) or set(per_doc_env.keys()) != expected_doc_ids:
+        raise ValueError("Committed per_document_envelope_bindings missing or incomplete across all 18 documents")
+    for doc_id, row in sorted(per_doc_env.items()):
+        validate_isolation_envelopes_for_equipment(
+            doc_id=doc_id,
+            equipment_tags=row["equipment_tags"],
+            declared_envelopes=row["isolation_envelopes"],
+        )
+        expected_envelopes = sorted(
+            STAGE2_PID_ENRICHMENT[doc_id]["isolation_envelopes"]
+            if doc_id in STAGE2_PID_ENRICHMENT
+            else TAR_STAGE1_STAGE3_SPECS[doc_id]["isolation_envelopes"]
+        )
+        if sorted(row["isolation_envelopes"]) != expected_envelopes:
+            raise ValueError(
+                f"Committed isolation_envelopes for {doc_id} ({row['isolation_envelopes']}) "
+                f"!= generator spec ({expected_envelopes})"
+            )
     ci_ctx = compute_ci_context_metadata_summary()
     if ev["context_summary"]["document_count"] != ci_ctx["document_count"]:
         raise ValueError("Committed document_count disagrees with generator metadata")

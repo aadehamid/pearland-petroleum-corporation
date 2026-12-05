@@ -81,8 +81,8 @@
       "sha256": "2bd26ea9f9a2463dfdc2431a343eaf87a41f31c24ce223fd11ccc91d07bae54c"
     },
     "context/timeline-crosswalk.json": {
-      "bytes": 59440,
-      "sha256": "13c42cd781fe1562e10350a23a9a972c76ca67f514e9d36721d8c3dc8d2edcb2"
+      "bytes": 59326,
+      "sha256": "909a78cbbf72c6c2484d21a836c01226d0185da5b16f297c2e79cc5dd016e805"
     },
     "ot/unit5a-ice-mapping.yaml": {
       "bytes": 157140,
@@ -177,7 +177,6 @@
           "TT-5221"
         ],
         "isolation_envelopes": [
-          "ENV-510-01",
           "ENV-510-02",
           "ENV-510-03",
           "ENV-510-04",
@@ -229,10 +228,8 @@
           "FI-5101"
         ],
         "isolation_envelopes": [
-          "ENV-510-01",
           "ENV-510-02",
           "ENV-510-03",
-          "ENV-510-04",
           "ENV-510-05",
           "ENV-510-06"
         ],
@@ -390,6 +387,285 @@
       "evidence_item_count": 18,
       "schema_valid": true
     },
+    "per_document_envelope_bindings": {
+      "ART-U5A-01-REL": {
+        "equipment_tags": [
+          "D-5106",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-04"
+        ]
+      },
+      "ART-U5A-02-PLOTLY": {
+        "equipment_tags": [
+          "D-5106",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-04"
+        ]
+      },
+      "ART-U5A-03-XLSX": {
+        "equipment_tags": [
+          "C-5101",
+          "E-5104",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-06"
+        ]
+      },
+      "ART-U5A-04-DECK": {
+        "equipment_tags": [
+          "C-5101",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-06"
+        ]
+      },
+      "ART-U5A-05-VTT": {
+        "equipment_tags": [
+          "D-5106",
+          "K-5101",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04"
+        ]
+      },
+      "ART-U5A-06-EML": {
+        "equipment_tags": [
+          "E-5104",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-06"
+        ]
+      },
+      "ART-U5A-07-PDF": {
+        "equipment_tags": [
+          "D-5106",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "E-5104",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-04",
+          "ENV-510-06"
+        ]
+      },
+      "ART-U5A-08-OTJSON": {
+        "equipment_tags": [
+          "D-5106",
+          "E-5104",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-04",
+          "ENV-510-06"
+        ]
+      },
+      "DOC-CSV-01": {
+        "equipment_tags": [
+          "A-5101",
+          "C-5101",
+          "C-5102",
+          "D-5101",
+          "D-5102",
+          "D-5103",
+          "D-5104",
+          "D-5105",
+          "D-5106",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "E-5102",
+          "E-5103",
+          "E-5104",
+          "FL-5101A",
+          "FL-5101B",
+          "H-5101",
+          "K-5101",
+          "K-5102A",
+          "K-5102B",
+          "P-5101A",
+          "P-5101B",
+          "P-5102A",
+          "P-5102B",
+          "P-5103A",
+          "P-5103B",
+          "P-5104A",
+          "P-5104B",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-01",
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04",
+          "ENV-510-05",
+          "ENV-510-06"
+        ]
+      },
+      "DOC-EML-01": {
+        "equipment_tags": [
+          "C-5101"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-06"
+        ]
+      },
+      "DOC-EML-02": {
+        "equipment_tags": [
+          "K-5101"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-03"
+        ]
+      },
+      "DOC-EML-03": {
+        "equipment_tags": [
+          "A-5101",
+          "D-5104",
+          "D-5106",
+          "FL-5101B",
+          "P-5104A",
+          "P-5104B"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-01",
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04",
+          "ENV-510-05"
+        ]
+      },
+      "DOC-EML-04": {
+        "equipment_tags": [
+          "C-5101",
+          "D-5102",
+          "E-5101A",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-06"
+        ]
+      },
+      "DOC-PDF-01": {
+        "equipment_tags": [
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02"
+        ]
+      },
+      "DOC-PDF-02": {
+        "equipment_tags": [
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "H-5101"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02"
+        ]
+      },
+      "DOC-PDF-03": {
+        "equipment_tags": [
+          "A-5101",
+          "C-5102",
+          "D-5102",
+          "D-5105",
+          "H-5101",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-06"
+        ]
+      },
+      "DOC-PDF-04": {
+        "equipment_tags": [
+          "A-5101",
+          "C-5101",
+          "C-5102",
+          "D-5102",
+          "D-5103",
+          "D-5104",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "E-5103",
+          "E-5104",
+          "H-5101",
+          "K-5101",
+          "R-5101",
+          "R-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-05",
+          "ENV-510-06"
+        ]
+      },
+      "DOC-PDF-05": {
+        "equipment_tags": [
+          "A-5101",
+          "C-5101",
+          "C-5102",
+          "D-5102",
+          "D-5104",
+          "D-5105",
+          "D-5106",
+          "E-5101B",
+          "E-5102",
+          "E-5103",
+          "E-5104",
+          "FL-5101B",
+          "H-5101",
+          "K-5101",
+          "P-5104B"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-01",
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04",
+          "ENV-510-05",
+          "ENV-510-06"
+        ]
+      }
+    },
     "stage_counts": {
       "stage_1_2025_lookback": 1,
       "stage_2_2026_ppc_gate": 8,
@@ -439,7 +715,7 @@
     }
   },
   "ece_runtime_commit": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
-  "evidence_sha256": "8b34ef40a886bdb5a901f4911608fc5e370f8c903a9020952fced74131bcc790",
+  "evidence_sha256": "3417b94f49b579ec06b2917e062080cfd9561cf45fd511db5a3d78e83570778a",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
