@@ -126,8 +126,19 @@ def project_unit5a_plant_to_edi_canonical_world(
                 tag = str(obj.tagName)
                 if tag not in eq_master_by_tag:
                     raise ValueError(f"XML equipment {tag!r} missing from equipment-master.json")
-                if eq_master_by_tag[tag]["sheet"] != sheet_no:
+                eq_meta = eq_master_by_tag[tag]
+                if eq_meta["sheet"] != sheet_no:
                     raise ValueError(f"XML equipment {tag!r} on {sheet_no} disagrees with master sheet")
+                chambers = list(getattr(obj, "chambers", None) or [])
+                if not chambers:
+                    raise ValueError(f"XML equipment {tag!r} on {sheet_no} has no Chamber design metadata")
+                max_p = max(float(c.upperLimitDesignPressure.value) for c in chambers if c.upperLimitDesignPressure)
+                max_t = max(float(c.upperLimitDesignTemperature.value) for c in chambers if c.upperLimitDesignTemperature)
+                if max_p != float(eq_meta["design_pressure_barg"]) or max_t != float(eq_meta["design_temp_c"]):
+                    raise ValueError(
+                        f"XML equipment {tag!r} chamber envelope ({max_p} bar, {max_t} C) disagrees with "
+                        f"equipment-master.json ({eq_meta['design_pressure_barg']} barg, {eq_meta['design_temp_c']} C)"
+                    )
                 eq_alias = _alias("EQ", tag)
                 xml_eq_tags[tag] = sheet_no
                 item_alias[id(obj)] = eq_alias
@@ -643,6 +654,14 @@ def verify_committed_evidence(evidence_path: Path = DEFAULT_EVIDENCE_PATH) -> di
         raise ValueError("EDI proof must have zero SCN-005/SCN-008 findings and zero gaps")
     if edi["instrument_node_count"] != 143 or edi["relief_valve_node_count"] != 30:
         raise ValueError("EDI proof node counts out of contract")
+    if edi.get("instrument_parent_edge_count") != 143:
+        raise ValueError(
+            f"EDI proof instrument_parent_edge_count={edi.get('instrument_parent_edge_count')!r} != 143"
+        )
+    if xml_inv.get("projected_instrument_parent_edges") != 143:
+        raise ValueError(
+            f"Projected XML instrument_parent_edges={xml_inv.get('projected_instrument_parent_edges')!r} != 143"
+        )
     if not all(edi["required_ot_instruments_present"].get(t) for t in REQUIRED_OT_BACKED_INSTRUMENTS):
         raise ValueError("Required OT-backed instruments missing from EDI graph")
     if not all(edi["negative_controls"].values()):

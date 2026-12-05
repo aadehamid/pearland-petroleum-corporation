@@ -721,7 +721,12 @@ def _build_generic_sheet(
             locationRegistrationNumber=protects,
             setPressureHigh=PhysicalQuantity(unit=PressureGaugeUnit.BAR, value=p_set),
         )
-        host_seg = (segments_by_eq.get(protects) or all_segments)[0]
+        host_segs = segments_by_eq.get(protects)
+        if not host_segs:
+            raise ValueError(
+                f"PSV {ptag} protects {protects!r}, which has no piping segment on sheet {sheet_no}"
+            )
+        host_seg = host_segs[0]
         host_seg.items.append(psv_obj)
         groups.append(
             RepresentationGroup(
@@ -854,6 +859,8 @@ def _build_generic_sheet(
 
 
 def _sheet_definitions() -> dict[str, dict[str, Any]]:
+    # Multi-chamber design envelope: max(P_chamber) and max(T_chamber) match equipment-master.json
+    # (for E-5101A/B/C, HP feed tube side governs 120 bar and reactor-effluent shell side governs 430 C).
     exch_chambers = {"Tube side": (120.0, 400.0), "Shell side": (115.0, 430.0)}
     exch_nozzles = {
         "N1": ("tube_in", "Tube side"),

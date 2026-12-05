@@ -140,6 +140,27 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             self.assertEqual(pb["catalyst_aging"]["current_wabt_c"], 382.1)
             self.assertEqual(pb["lpo_economics"]["ppc_lp_lpo_usd_per_day"], 1_979_059)
 
+            # Verify derived thermal, pump, and EQ-05 polytropic compressor physics
+            self.assertEqual(len(pb["feed_effluent_exchangers"]), 3)
+            for exch in pb["feed_effluent_exchangers"]:
+                self.assertAlmostEqual(exch["duty_mw"], 13.3639, places=4)
+            self.assertAlmostEqual(pb["charge_pump"]["shaft_power_kw"], 955.899, places=3)
+
+            rc = pb["recycle_compressor"]
+            self.assertAlmostEqual(rc["polytropic_head_kj_kg"], 142.7473, places=4)
+            self.assertAlmostEqual(rc["shaft_power_kw"], 903.464, places=3)
+            # Thermodynamic identity (EQ-05 / GPSA §13): H_p = eta_p * delta_h_actual = eta_p * c_p * (T2 - T1)
+            r_specific_kj = 8.314462618 / rc["gas_mw_g_mol"]
+            cp_kj = rc["z_avg"] * r_specific_kj * (rc["gamma_k"] / (rc["gamma_k"] - 1.0))
+            n_exp = (rc["gamma_k"] / (rc["gamma_k"] - 1.0)) * rc["polytropic_efficiency"]
+            t1_k = rc["suction_temp_c"] + 273.15
+            p1_abs = rc["suction_barg"] + 1.01325
+            p2_abs = rc["discharge_barg"] + 1.01325
+            t2_k = t1_k * ((p2_abs / p1_abs) ** (1.0 / n_exp))
+            expected_gas_kw = rc["mass_flow_kg_s"] * cp_kj * (t2_k - t1_k)
+            expected_shaft_kw = expected_gas_kw / rc["mechanical_efficiency"]
+            self.assertAlmostEqual(rc["shaft_power_kw"], expected_shaft_kw, places=2)
+
     def test_edi_canonical_world_projection_schema_and_fail_closed_parity(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "plant"
@@ -161,9 +182,17 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
 
             # Fail-closed tamper: mutating parent_tag in equipment-master.json must break XML parity
             master_path = p / "equipment-master.json"
-            tampered = json.loads(master_path.read_text(encoding="utf-8"))
+            orig_master_text = master_path.read_text(encoding="utf-8")
+            tampered = json.loads(orig_master_text)
             tampered["instruments"][0]["parent_tag"] = "R-5101"
             master_path.write_text(json.dumps(tampered), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                project_unit5a_plant_to_edi_canonical_world(p)
+
+            # Fail-closed tamper: mutating major equipment design envelope must break XML chamber parity
+            tampered_eq = json.loads(orig_master_text)
+            tampered_eq["major_equipment"][0]["design_pressure_barg"] = 999.0
+            master_path.write_text(json.dumps(tampered_eq), encoding="utf-8")
             with self.assertRaises(ValueError):
                 project_unit5a_plant_to_edi_canonical_world(p)
 
@@ -173,6 +202,12 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
         self.assertEqual(ev["edi_controlled_publication_proof"]["mandatory_findings_count"], 0)
         self.assertEqual(ev["edi_controlled_publication_proof"]["instrument_node_count"], 143)
         self.assertEqual(ev["edi_controlled_publication_proof"]["relief_valve_node_count"], 30)
+        self.assertEqual(ev["edi_controlled_publication_proof"]["instrument_parent_edge_count"], 143)
+
+        # Unconditionally verify a fresh plant/ build matches committed plant_file_digests (CI-safe)
+        with tempfile.TemporaryDirectory() as td:
+            fresh_build = build_unit5a_plant_slice(Path(td) / "plant")
+            self.assertEqual(fresh_build["files"], ev["plant_file_digests"])
 
         # Fail-closed tamper check on committed evidence digest
         with tempfile.TemporaryDirectory() as td:
@@ -192,6 +227,7 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             self.assertEqual(live["edi_controlled_publication_proof"]["mandatory_findings_count"], 0)
             self.assertEqual(live["edi_controlled_publication_proof"]["instrument_node_count"], 143)
             self.assertEqual(live["edi_controlled_publication_proof"]["relief_valve_node_count"], 30)
+            self.assertEqual(live["edi_controlled_publication_proof"]["instrument_parent_edge_count"], 143)
             self.assertTrue(all(live["edi_controlled_publication_proof"]["negative_controls"].values()))
 
 

@@ -31,7 +31,7 @@
     "snapshot_id": "bf8ac2a056c4b123c96ee6bc5f7cb00f8f640adbd8145e5b73b758f0290eb40a"
   },
   "edi_runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
-  "evidence_sha256": "9e0f076e873bba723fcde84a94a8f0cb4e6b4c137af833d7d84a65d9db3a411a",
+  "evidence_sha256": "de8d48ad3a222169cf9495b999dd9986ff285d18a0b40a0f25f7e15a58350a3e",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -69,8 +69,8 @@
       "sha256": "188a34fd572af4622b0222f88432e0a3c2873b06fbb3c2cd05a9d680d7a86d58"
     },
     "equipment-master.json": {
-      "byte_size": 136547,
-      "sha256": "6951edaaaf283aa3288d9fa3f09184fa5caf0d9495a5db93e02b1135e0c33f2f"
+      "byte_size": 136560,
+      "sha256": "0e406d1cc830b98629773fd2d669990527f44d4967a7a577b0585ee4438542e7"
     },
     "process-basis.json": {
       "byte_size": 4063,

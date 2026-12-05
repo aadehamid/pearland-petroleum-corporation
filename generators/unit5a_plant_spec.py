@@ -13,6 +13,8 @@ from typing import Any
 
 import yaml
 
+from generators.equations import hcu_polytropic_head_j_kg
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DESIGN_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml"
 OT_TAGS_V2_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_ot_tags_v2.yaml"
@@ -489,7 +491,7 @@ def build_unit5a_equipment_master(
         ),
         (
             "AIC-5102",
-            "Unit 5A ULSD product sulfur analyzer controller (REFA.DHT.AIC_5102.SP / .OP)",
+            "Unit 5A ULSD product sulfur analyzer controller (REFA.DHT.AIC_5102.SP [ppmw] / .OP [pct])",
             "AIC",
             str(aic_op_meta["native_unit"]),
             [float(x) for x in aic_op_meta["eu_range"]],
@@ -850,14 +852,19 @@ def build_unit5a_process_basis(
     z_avg = 1.035
     eta_p = 0.79
     eta_m = 0.97
-    n_exp = (gamma_k / (gamma_k - 1.0)) * eta_p
     p1_abs = k_suct + 1.01325
     p2_abs = k_disch + 1.01325
     t1_k = k_t1_c + 273.15
-    hp_j_kg = (
-        (z_avg * R_UNIVERSAL * t1_k / (k_mw / 1000.0))
-        * n_exp
-        * ((p2_abs / p1_abs) ** (1.0 / n_exp) - 1.0)
+    # Reuse PPC EQ-05 (GPSA §13): H_p = int(v dp) = eta_p * delta_h_actual,
+    # so gas power is m * H_p / eta_p and shaft power is m * H_p / (eta_p * eta_m).
+    hp_j_kg = hcu_polytropic_head_j_kg(
+        p1_bar=p1_abs,
+        p2_bar=p2_abs,
+        t1_k=t1_k,
+        mw_gas_kg_kmol=k_mw,
+        z_avg=z_avg,
+        k_gamma=gamma_k,
+        eta_p=eta_p,
     )
     w_comp_kw = (m_comp * hp_j_kg) / (eta_p * eta_m * 1000.0)
 
