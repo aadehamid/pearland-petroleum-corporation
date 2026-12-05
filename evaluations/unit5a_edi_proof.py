@@ -34,6 +34,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 from jsonschema import Draft202012Validator
 from pydexpi.loaders import DexpiXmlSerializer
+from pydexpi.pydexpi_classes import SpringLoadedAngleGlobeSafetyValve
 from pydexpi.toolkits.model_toolkit import get_all_instances_in_model
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
@@ -104,7 +105,9 @@ def project_unit5a_plant_to_edi_canonical_world(
     xml_psv_tags: dict[str, dict[str, Any]] = {}
     xml_inst_tags: dict[str, dict[str, Any]] = {}
     xml_nozzle_count = 0
-    xml_segment_count = 0
+    xml_process_segment_count = 0
+    xml_psv_relief_segment_count = 0
+    xml_piping_segment_total = 0
     xml_opc_records: list[dict[str, str]] = []
 
     for sheet_idx, sheet_no in enumerate(UNIT5A_SHEETS, start=1):
@@ -132,7 +135,12 @@ def project_unit5a_plant_to_edi_canonical_world(
                         f"{pipe_master_by_line[line_num]['sheet']!r}"
                     )
             elif cname == "PipingNetworkSegment":
-                xml_segment_count += 1
+                xml_piping_segment_total += 1
+                seg_num = str(getattr(obj, "segmentNumber", "") or "")
+                if seg_num.startswith("REL-"):
+                    xml_psv_relief_segment_count += 1
+                else:
+                    xml_process_segment_count += 1
             elif cname == "PipeTee":
                 tee_ids.add(id(obj))
             elif hasattr(obj, "tagName") and obj.tagName:
@@ -191,7 +199,7 @@ def project_unit5a_plant_to_edi_canonical_world(
                     "sheet": sheet_alias,
                     "attributes": {"dexpi_class": cname},
                 }
-            elif cname == "SpringLoadedAngleGlobeSafetyValve":
+            elif isinstance(obj, SpringLoadedAngleGlobeSafetyValve):
                 ptag = str(obj.positionNumber or "")
                 protects = str(obj.locationRegistrationNumber or "")
                 if ptag not in psv_master_by_tag:
@@ -199,8 +207,16 @@ def project_unit5a_plant_to_edi_canonical_world(
                 psv_meta = psv_master_by_tag[ptag]
                 if psv_meta["sheet"] != sheet_no or psv_meta["protects_tag"] != protects:
                     raise ValueError(f"XML PSV {ptag!r} disagrees with equipment-master.json")
+                if obj.setPressureHigh is None:
+                    raise ValueError(f"XML PSV {ptag!r} on {sheet_no} lacks setPressureHigh")
+                set_p = float(obj.setPressureHigh.value)
+                master_set_p = float(psv_meta["set_pressure_barg"])
+                if abs(set_p - master_set_p) > 1e-6:
+                    raise ValueError(
+                        f"XML PSV {ptag!r} setPressureHigh ({set_p} bar) disagrees with "
+                        f"equipment-master.json set_pressure_barg ({master_set_p} barg)"
+                    )
                 rv_alias = _alias("RV", ptag)
-                set_p = float(obj.setPressureHigh.value) if obj.setPressureHigh else float(psv_meta["set_pressure_barg"])
                 xml_psv_tags[ptag] = {"sheet": sheet_no, "protects_tag": protects, "set_pressure_barg": set_p}
                 nodes[rv_alias] = {
                     "class": "valve",
@@ -266,6 +282,58 @@ def project_unit5a_plant_to_edi_canonical_world(
                         "ref_drawing": ref,
                     },
                 }
+
+        # Verify each single-item PSV segment sits inside a host PipingNetworkSystem
+        # whose process segments connect to the PSV's protected equipment, and no process
+        # segment contains an unconnected PSV.
+        nozzle_owner_tag: dict[int, str] = {}
+        for obj in objs:
+            if hasattr(obj, "tagName") and obj.tagName:
+                for nz in getattr(obj, "nozzles", None) or []:
+                    nozzle_owner_tag[id(nz)] = str(obj.tagName)
+        for pns in getattr(model.conceptualModel, "pipingNetworkSystems", None) or []:
+            sys_eq_tags: set[str] = set()
+            for seg in getattr(pns, "segments", None) or []:
+                snum = str(getattr(seg, "segmentNumber", "") or "")
+                if snum.startswith("REL-"):
+                    continue
+                for it in getattr(seg, "items", None) or []:
+                    if isinstance(it, SpringLoadedAngleGlobeSafetyValve):
+                        raise ValueError(
+                            f"Process segment {seg.id!r} on {sheet_no} must not contain PSV {it.positionNumber!r}"
+                        )
+                for end_obj in (getattr(seg, "sourceItem", None), getattr(seg, "targetItem", None)):
+                    if end_obj is not None and id(end_obj) in nozzle_owner_tag:
+                        sys_eq_tags.add(nozzle_owner_tag[id(end_obj)])
+                for conn in getattr(seg, "connections", None) or []:
+                    for end_obj in (getattr(conn, "sourceItem", None), getattr(conn, "targetItem", None)):
+                        if end_obj is not None and id(end_obj) in nozzle_owner_tag:
+                            sys_eq_tags.add(nozzle_owner_tag[id(end_obj)])
+            for seg in getattr(pns, "segments", None) or []:
+                snum = str(getattr(seg, "segmentNumber", "") or "")
+                if not snum.startswith("REL-"):
+                    continue
+                seg_items = list(getattr(seg, "items", None) or [])
+                if len(seg_items) != 1 or not isinstance(seg_items[0], SpringLoadedAngleGlobeSafetyValve):
+                    raise ValueError(
+                        f"Relief segment {seg.id!r} ({snum}) on {sheet_no} must contain exactly one PSV item"
+                    )
+                psv_item = seg_items[0]
+                ptag = str(psv_item.positionNumber or "")
+                protects = str(psv_item.locationRegistrationNumber or "")
+                if snum != f"REL-{ptag}":
+                    raise ValueError(
+                        f"Relief segment {seg.id!r} segmentNumber {snum!r} disagrees with PSV tag {ptag!r}"
+                    )
+                if seg.sourceItem is not psv_item or seg.targetItem is not psv_item:
+                    raise ValueError(
+                        f"Relief segment {seg.id!r} for {ptag!r} must pin sourceItem and targetItem to the PSV"
+                    )
+                if protects not in sys_eq_tags:
+                    raise ValueError(
+                        f"PSV {ptag!r} relief segment {seg.id!r} on {sheet_no} sits in host PipingNetworkSystem "
+                        f"{pns.lineNumber!r} connected to {sorted(sys_eq_tags)}, not protected equipment {protects!r}"
+                    )
 
         # Resolve piping FLOW edges transparently through arbitrary PipeTee chains (including tee->tee)
         raw_links: list[tuple[int, int]] = []
@@ -407,7 +475,9 @@ def project_unit5a_plant_to_edi_canonical_world(
         "xml_sheets": len(UNIT5A_SHEETS),
         "xml_major_equipment": len(xml_eq_tags),
         "xml_nozzles": xml_nozzle_count,
-        "xml_piping_segments": xml_segment_count,
+        "xml_piping_segments_total": xml_piping_segment_total,
+        "xml_process_piping_segments": xml_process_segment_count,
+        "xml_psv_relief_segments": xml_psv_relief_segment_count,
         "xml_primary_valves": len(xml_valve_tags),
         "xml_off_page_connectors": len(xml_opc_records),
         "xml_instruments": len(xml_inst_tags),
@@ -721,7 +791,9 @@ def verify_committed_evidence(evidence_path: Path = DEFAULT_EVIDENCE_PATH) -> di
         "xml_sheets": 5,
         "xml_major_equipment": 32,
         "xml_nozzles": 84,
-        "xml_piping_segments": 78,
+        "xml_piping_segments_total": 108,
+        "xml_process_piping_segments": 78,
+        "xml_psv_relief_segments": 30,
         "xml_primary_valves": 43,
         "xml_off_page_connectors": 27,
         "xml_instruments": 143,

@@ -32,7 +32,7 @@
     "snapshot_id": "52e3cebba744a5a4b136a249c3bb9bc156a132bc68c5e454f9430328a1c51667"
   },
   "edi_runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
-  "evidence_sha256": "71e6ac50e124650dffa80f59ee99ad4c4e91fbc2571b36f790ceecfe3934a07b",
+  "evidence_sha256": "ddf320fa7bcc8d18f529ca9c0ab9d9208cab91d432e0e5bf9a10b5800def1c8f",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -50,24 +50,24 @@
       "sha256": "5bf27dee1fbc88cb6f9ce123fcc82ef3405e74ad8a6e71b87c8484fbaca52307"
     },
     "dexpi/510-PID-001.xml": {
-      "byte_size": 443232,
-      "sha256": "fee3c38eb0232973207a11a9b7bff6333aad466a94a3666136e95778bd2e14a5"
+      "byte_size": 447247,
+      "sha256": "e46a2d427be3de5a4c1c57443674bf5c84d8d33136265543f41338f0c3e5518e"
     },
     "dexpi/510-PID-002.xml": {
-      "byte_size": 612388,
-      "sha256": "46d1c8c619b54197a26b00e767e28286f31403bdff94f5c8d7102684f38c4e21"
+      "byte_size": 619246,
+      "sha256": "428529ed774b4cb17231ed2795b079e66d9e3515bff439d2120a640323030b47"
     },
     "dexpi/510-PID-003.xml": {
-      "byte_size": 599654,
-      "sha256": "7bcdb8246692894ca8c09dac73169eeb2bab5201ee6c9e556a501aca8b1dc644"
+      "byte_size": 603601,
+      "sha256": "82c0ae8513dbf3789009759ff18f452180f11a84cf522980f1e8879c69654579"
     },
     "dexpi/510-PID-004.xml": {
-      "byte_size": 572107,
-      "sha256": "88c3c77b28baca3faa93d98e24157b168a5b6601aabbe97eeba96a2e60324835"
+      "byte_size": 576852,
+      "sha256": "2663af569e5aa5201d3c33a14c500d4a2d1c3ceea062c45d7bc59c3ab9730682"
     },
     "dexpi/510-PID-005.xml": {
-      "byte_size": 719148,
-      "sha256": "188a34fd572af4622b0222f88432e0a3c2873b06fbb3c2cd05a9d680d7a86d58"
+      "byte_size": 722935,
+      "sha256": "03de956da52284f476dfb0ca4d50d525a88af26ee94b46d3544fc7fdabe11a35"
     },
     "equipment-master.json": {
       "byte_size": 162789,
@@ -90,8 +90,10 @@
     "xml_major_equipment": 32,
     "xml_nozzles": 84,
     "xml_off_page_connectors": 27,
-    "xml_piping_segments": 78,
+    "xml_piping_segments_total": 108,
     "xml_primary_valves": 43,
+    "xml_process_piping_segments": 78,
+    "xml_psv_relief_segments": 30,
     "xml_psvs": 30,
     "xml_sheets": 5
   }

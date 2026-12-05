@@ -468,8 +468,8 @@ TAR_EXISTING_140_INSTRUMENTS: tuple[tuple[str, str, str, str, str], ...] = (
 #   510-P-0412 -> WR-5A-0157 (2025 lookback clamp TR-510-01 permanent spool replacement)
 #   510-P-0401..510-P-0406 -> WR-5A-0174..WR-5A-0179 (UT thickness survey and CUI strip #16..#21)
 # Those 7 off-sheet isometric/CUI inspection circuits are preserved alongside the 63 DEXPI XML
-# PipingNetworkSystem chains (510-PID-001.xml..005.xml remain locked at 63 systems / 78 segments
-# per ADR-0081 Decision 3) = 70 explicit piping segments total.
+# PipingNetworkSystem chains (510-PID-001.xml..005.xml emit 63 systems and 108 PipingNetworkSegment
+# elements: 78 linear process piping segments plus 30 single-item PSV segments) = 70 explicit piping segments total.
 UNIT5A_PIPING_SEGMENT_SPECS: tuple[tuple[str, str, str, int, str, str, str], ...] = (
     ('510-P-0412', 'HC', '15A1', 10, 'E-5101C', '510-PID-002', 'Reactor effluent high-temperature transfer line near E-5101C (TAR WR-5A-0157 clamp TR-510-01)'),
     ('510-P-0401', 'HC', '3A1', 6, 'FL-5101A', '510-PID-001', 'Feed filter FL-5101A piping CUI/UT inspection circuit (TAR WR-5A-0174)'),

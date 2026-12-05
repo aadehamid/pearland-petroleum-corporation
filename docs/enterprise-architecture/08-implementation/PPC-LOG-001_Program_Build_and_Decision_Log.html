@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (02cdd59dafe5)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (939918259e46)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (35 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (36 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (35)</button>
+      <button class="filter-btn active" data-filter="all">All (36)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -578,6 +578,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0081</code> Step 4 (<code>feat/unit5a-r2-observable-upload-receipt</code>)</td>
           <td>Added standalone <code>evaluations/unit5a_r2_publish.py</code> and <code>tests/test_unit5a_r2_publish.py</code> (wired into <code>scripts/check.sh</code> as section <code>43</code> of <code>48</code>), pre-scanned all <code>10</code> additive Stage 1 (<code>DOC-PDF-04</code>) and Stage 3 (<code>DOC-PDF-01..03, 05</code>, <code>DOC-EML-01..04</code>, <code>DOC-CSV-01</code>) TAR documents via <code>scan_observable_bytes_v2</code> (<code>0</code> leaks; <code>5</code> raw-byte + <code>5</code> decompressed PDF container scans), published all <code>10</code> objects (<code>1,295,030</code> bytes) to <code>pearland-petroleum-corp</code> under <code>raw/documents/unit5a_tar/v1.0.0/</code> using only <code>~/.config/ppc/r2-standard.env</code> (keeping frozen <code>PPC-018</code> prefixes untouched), reconciled exact <code>10</code>-key prefix membership with explicit <code>delete_objects</code> error checking, verified live read-back byte sizes and SHA-256 digests against Step 3 <code>bundle_files</code>, proved HTTP <code>403</code> isolation (<code>head_bucket</code> <code>403</code>, <code>list_objects_v2</code> <code>AccessDenied</code>, and denied <code>put_object</code> <code>AccessDenied</code> under <code>evaluation/hidden/_probe/</code>) against <code>pearland-petroleum-hidden</code> while keeping <code>--verify-live</code> read-only, bound receipt schema, key sets, ADRs, bucket, prefix, counts, totals, leak-scan split, isolation proof, and per-object metadata/SHA-256 values (plus non-empty ETag and UTC timestamp syntax) in CI verification, and synced <code>PPC-GUIDE-001</code> and <code>PPC-DECK-001</code>.</td>
           <td><code>fixtures/golden/unit5a_r2_upload_receipt.json</code> (<code>44f4ff80b497...</code>) verified: <code>10/10</code> objects uploaded and read back with <code>100%</code> SHA-256 parity against Step 3 <code>ab4208400313...</code>, <code>0</code> observable leaks (<code>5</code> raw + <code>5</code> container), <code>403</code> (<code>403</code> / <code>AccessDenied</code> / <code>AccessDenied</code>) against <code>pearland-petroleum-hidden</code> (<code>hidden_bucket_write_denied_http_403: true</code>), and <code>tests/test_unit5a_r2_publish.py</code> (<code>3/3</code> including digest tamper, swapped-artifact-ID, forged-credential-source, and forged-scan-split negative tests plus read-only live read-back) pass.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-05</td>
+          <td><span class="badge muted-badge">Turnaround Twin / DEXPI PSV Fix</span></td>
+          <td class="mono"><code>ADR-0081</code> Step 2 DEXPI fix (<code>fix/unit5a-dexpi-psv-relief-segments</code>, fixes PR <code>#109</code>)</td>
+          <td>Moved each of the <code>30</code> <code>SpringLoadedAngleGlobeSafetyValve</code> elements in <code>generators/unit5a_dexpi_builder.py</code> out of multi-item linear process runs into a single-item <code>PipingNetworkSegment</code> (<code>REL-PSV-5101</code>..<code>REL-PSV-5130</code>, <code>connections=[]</code>, <code>sourceItem=psv</code>, <code>targetItem=psv</code>; no separate relief-header pipe is modeled in DEXPI XML) hosted on a <code>PipingNetworkSystem</code> connected to the protected asset. Clarified <code>ADR-0081</code> Decision 3 and <code>PPC-GUIDE-001</code> so total <code>PipingNetworkSegment</code> elements across the five XML sheets are documented as <code>108</code> (<code>78</code> linear process piping segments plus <code>30</code> single-item PSV segments across the unchanged <code>63</code> <code>PipingNetworkSystem</code> lines and <code>105</code> EDI <code>FLOW</code> edges), eliminating all <code>50</code> <code>pydexpi.validation.validate()</code> <code>Recommended</code> connectivity warnings. Added strict <code>pydexpi_validate(model) == []</code>, <code>isinstance</code>-based host <code>PipingNetworkSystem</code> topology enforcement, and XML <code>setPressureHigh</code> parity against <code>equipment-master.json</code> (with wrong-host and lowered-set-pressure negative tests) in <code>evaluations/unit5a_edi_proof.py</code> and <code>tests/test_unit5a_plant_bundle.py</code>, and split <code>xml_inventory</code> into <code>xml_piping_segments_total</code> (<code>108</code>), <code>xml_process_piping_segments</code> (<code>78</code>), and <code>xml_psv_relief_segments</code> (<code>30</code>).</td>
+          <td>Regenerated <code>fixtures/golden/unit5a_plant_edi_proof_evidence.json</code> (<code>ddf320fa7bcc...</code>, <code>108</code> total segments = <code>78</code> process + <code>30</code> single-item PSV segments, <code>105</code> <code>FLOW</code> edges, <code>0</code> <code>SCN-005</code>/<code>SCN-008</code> findings) and <code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>00403ba3e8b1...</code>, <code>30</code> files, <code>0</code> leaks), and idempotently re-published the <code>10</code> unchanged TAR objects to <code>pearland-petroleum-corp</code> via <code>evaluations/unit5a_r2_publish.py --publish</code> to refresh <code>fixtures/golden/unit5a_r2_upload_receipt.json</code> (<code>bf5572d0be1b...</code>) against <code>step3_evidence_sha256</code> with live read-back verified; <code>tests/test_unit5a_plant_bundle.py</code> (<code>5/5</code>), <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>), and <code>tests/test_unit5a_r2_publish.py</code> (<code>3/3</code>) pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -589,7 +596,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">02cdd59dafe5</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">939918259e46</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

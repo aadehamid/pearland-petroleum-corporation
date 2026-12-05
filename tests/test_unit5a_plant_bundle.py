@@ -14,6 +14,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 from pydexpi.loaders import DexpiXmlSerializer
 from pydexpi.toolkits.model_toolkit import get_all_instances_in_model
+from pydexpi.validation import validate as pydexpi_validate
 
 from evaluations.unit5a_edi_proof import (
     DEFAULT_EVIDENCE_PATH,
@@ -63,14 +64,31 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
 
             ser = DexpiXmlSerializer()
             cls_counts: Counter[str] = Counter()
+            process_seg_count = 0
+            relief_seg_count = 0
             for sheet_no in UNIT5A_SHEETS:
                 model = ser.load(p1 / "dexpi", sheet_no)
+                issues = pydexpi_validate(model)
+                self.assertEqual(
+                    issues,
+                    [],
+                    f"pydexpi.validation.validate({sheet_no}) reported issues: "
+                    f"{[(i.level_of_recommendation, i.short_description) for i in issues]}",
+                )
                 for obj in get_all_instances_in_model(model):
-                    cls_counts[type(obj).__name__] += 1
+                    cname = type(obj).__name__
+                    cls_counts[cname] += 1
+                    if cname == "PipingNetworkSegment":
+                        if str(getattr(obj, "segmentNumber", "") or "").startswith("REL-"):
+                            relief_seg_count += 1
+                        else:
+                            process_seg_count += 1
 
             self.assertEqual(sum(cls_counts[c] for c in MAJOR_DEXPI_CLASSES), 32)
             self.assertEqual(cls_counts["ProcessNozzle"], 84)
-            self.assertEqual(cls_counts["PipingNetworkSegment"], 78)
+            self.assertEqual(process_seg_count, 78)
+            self.assertEqual(relief_seg_count, 30)
+            self.assertEqual(cls_counts["PipingNetworkSegment"], 108)
             self.assertEqual(cls_counts["GateValve"] + cls_counts["GlobeValve"], 43)
             self.assertEqual(
                 cls_counts["FlowInPipeOffPageConnector"] + cls_counts["FlowOutPipeOffPageConnector"],
@@ -242,6 +260,38 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             self.assertIn("VLHV5156", cp4opc22_in)
             self.assertIn("VLHV5174", cp4opc22_in)
             self.assertIn("VLHV5176", cp4opc22_in)
+
+            # Fail-closed host-system check: moving PSV-5101 (protects D-5101) onto a
+            # PipingNetworkSystem not connected to D-5101 (L101_sys -> FL-5101A) must raise
+            pid001_path = p / "dexpi" / "510-PID-001.xml"
+            orig_pid001 = pid001_path.read_text(encoding="utf-8")
+            m1 = DexpiXmlSerializer().load(p / "dexpi", "510-PID-001")
+            l101_sys = next(s for s in m1.conceptualModel.pipingNetworkSystems if s.id == "L101_sys")
+            moved_seg = None
+            for sys_obj in m1.conceptualModel.pipingNetworkSystems:
+                for idx, seg_obj in enumerate(list(sys_obj.segments)):
+                    if str(getattr(seg_obj, "segmentNumber", "") or "") == "REL-PSV-5101":
+                        moved_seg = sys_obj.segments.pop(idx)
+                        break
+                if moved_seg is not None:
+                    break
+            self.assertIsNotNone(moved_seg)
+            l101_sys.segments.append(moved_seg)
+            DexpiXmlSerializer().save(m1, p / "dexpi", "510-PID-001")
+            with self.assertRaisesRegex(ValueError, "host PipingNetworkSystem"):
+                project_unit5a_plant_to_edi_canonical_world(p)
+            pid001_path.write_text(orig_pid001, encoding="utf-8")
+
+            # Fail-closed XML PSV setPressureHigh parity check against equipment-master.json
+            m1_sp = DexpiXmlSerializer().load(p / "dexpi", "510-PID-001")
+            for obj in get_all_instances_in_model(m1_sp):
+                if getattr(obj, "positionNumber", None) == "PSV-5101" and obj.setPressureHigh is not None:
+                    obj.setPressureHigh.value = 1.0
+                    break
+            DexpiXmlSerializer().save(m1_sp, p / "dexpi", "510-PID-001")
+            with self.assertRaisesRegex(ValueError, "setPressureHigh"):
+                project_unit5a_plant_to_edi_canonical_world(p)
+            pid001_path.write_text(orig_pid001, encoding="utf-8")
 
             # Fail-closed ASME VIII check: lowering E-5101A Shell side chamber MAWP below PSV-5106 (115.2 barg) must raise
             pid002_path = p / "dexpi" / "510-PID-002.xml"
