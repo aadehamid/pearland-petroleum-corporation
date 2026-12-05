@@ -1,0 +1,580 @@
+{
+  "bundle_files": {
+    "context/artifact-manifest.json": {
+      "bytes": 12394,
+      "sha256": "f769d101368600857c62c29c55482e56604ee8d0bfa639e299ab866b2bb1e94c"
+    },
+    "context/documents/art-u5a-01-rel.docx": {
+      "bytes": 38138,
+      "sha256": "a0c591f9dc13453228fc090eb0ea529876e84c2a9c73b684a7fc4062ee48abd8"
+    },
+    "context/documents/art-u5a-02-plotly.html": {
+      "bytes": 4828048,
+      "sha256": "2541f4f26b874b8bc17af9dfe015c9e1016f336f9a04917f655666d8ea8b533e"
+    },
+    "context/documents/art-u5a-03-xlsx.xlsx": {
+      "bytes": 7821,
+      "sha256": "fba678795327b5daa34ca7ddc1662c1ee5057cf663ddbfa8767d1a855ad5a979"
+    },
+    "context/documents/art-u5a-04-deck.pptx": {
+      "bytes": 44311,
+      "sha256": "c4530463e94a59f088bece157e3f64f2854c3115b1dc945c44ff0462fbf226ac"
+    },
+    "context/documents/art-u5a-05-vtt.vtt": {
+      "bytes": 2253,
+      "sha256": "3c6b9b9b5ed3fc2911bc45dc602f0311c612cab86f353afce49e7efdadd98af5"
+    },
+    "context/documents/art-u5a-06-eml.eml": {
+      "bytes": 3511,
+      "sha256": "a7988b7af3c73211f68c06b68a38be54d0d2a534c7ae4acd25ecba360a171087"
+    },
+    "context/documents/art-u5a-07-pdf.pdf": {
+      "bytes": 5049,
+      "sha256": "53e4b6dd7155124ee5dcf6382b3cc99610661b6ff5978cc50f721bbaa0dcc45f"
+    },
+    "context/documents/art-u5a-08-otjson.json": {
+      "bytes": 3804,
+      "sha256": "c608d157f75016c9669ceb0f2d06001b55fa9adc0bde44bbea521ec58fe540b9"
+    },
+    "context/documents/brief-api510-inspection-d5102-a5101-c5102.pdf": {
+      "bytes": 239975,
+      "sha256": "522284ba08e85ab7272689a4aa99eb0899c402446b45874efcad6a4bf2e93a52"
+    },
+    "context/documents/email-01-c5101-nozzle-n3-late-add.eml": {
+      "bytes": 1925,
+      "sha256": "3c1a5c4d3a3793c09cd23d367ba30876bfa993f1eb7f5be2f647834dd17a119e"
+    },
+    "context/documents/email-02-k5101-dry-gas-seal-late-add.eml": {
+      "bytes": 1788,
+      "sha256": "ffc21370c58eaf9330669781184dae91bc6a84ed0c4d0e3a6fceb4c3a3618a77"
+    },
+    "context/documents/email-03-online-executable-downtime-reject.eml": {
+      "bytes": 2768,
+      "sha256": "5c5d78a15aa3648832d070835fc2959375abfe097b705ab5f7c31418cd017855"
+    },
+    "context/documents/email-04-d5102-late-capital-missing-ifc.eml": {
+      "bytes": 2080,
+      "sha256": "0c348d8753588783ea0516a13686241c9d14a0ed61b3dbfb5804a3a260cf9243"
+    },
+    "context/documents/lookback-2025-unit5a-phase7.pdf": {
+      "bytes": 257135,
+      "sha256": "d62ca179191ba2e3b5033154ebc96c968c40f5acce6d83bf41f216ff96302a9b"
+    },
+    "context/documents/memo-wm3-catalyst-eor-r5101-r5102.pdf": {
+      "bytes": 241170,
+      "sha256": "7f424e57a609e9ada05919d63c9ed9ac36f3eea3e0fb1ae4dd6111b534e38ab3"
+    },
+    "context/documents/minutes-drb-scope-challenge-tar5a.pdf": {
+      "bytes": 276812,
+      "sha256": "177d339f98c35a5c245a245deb1639f148c6222b86f5a57d5a345955b096963d"
+    },
+    "context/documents/report-e5101-exchanger-fouling-ep.pdf": {
+      "bytes": 254857,
+      "sha256": "f1614e55a7bdde2eb5bda89dc1cb942953cbd25ce714ea6db24a463ed6770a9b"
+    },
+    "context/documents/unit-5a-master-blinds-list.csv": {
+      "bytes": 16520,
+      "sha256": "36d7ebd652259e6ff30b6698de8310cc3f92ca9a21ff63b8d377fb354230c875"
+    },
+    "context/evidence-items.json": {
+      "bytes": 28152,
+      "sha256": "2bd26ea9f9a2463dfdc2431a343eaf87a41f31c24ce223fd11ccc91d07bae54c"
+    },
+    "context/timeline-crosswalk.json": {
+      "bytes": 59350,
+      "sha256": "9476d8e46225cfe3a99924a8d14b5fc350782de7e519cc2b82bd57b2450a68d1"
+    },
+    "ot/unit5a-ice-mapping.yaml": {
+      "bytes": 157140,
+      "sha256": "0b3aa3080bcae4a6b700752ade082d0d7b941573c466ea7ae70274e7f535b5f4"
+    },
+    "plant/battery-limit-stream-map.json": {
+      "byte_size": 5186,
+      "sha256": "5bf27dee1fbc88cb6f9ce123fcc82ef3405e74ad8a6e71b87c8484fbaca52307"
+    },
+    "plant/dexpi/510-PID-001.xml": {
+      "byte_size": 443232,
+      "sha256": "fee3c38eb0232973207a11a9b7bff6333aad466a94a3666136e95778bd2e14a5"
+    },
+    "plant/dexpi/510-PID-002.xml": {
+      "byte_size": 612388,
+      "sha256": "13cb27eb612a3c78c9368ddab6038fb637613659edba26be78ae6fce86f4a2e2"
+    },
+    "plant/dexpi/510-PID-003.xml": {
+      "byte_size": 599654,
+      "sha256": "7bcdb8246692894ca8c09dac73169eeb2bab5201ee6c9e556a501aca8b1dc644"
+    },
+    "plant/dexpi/510-PID-004.xml": {
+      "byte_size": 572107,
+      "sha256": "88c3c77b28baca3faa93d98e24157b168a5b6601aabbe97eeba96a2e60324835"
+    },
+    "plant/dexpi/510-PID-005.xml": {
+      "byte_size": 719148,
+      "sha256": "188a34fd572af4622b0222f88432e0a3c2873b06fbb3c2cd05a9d680d7a86d58"
+    },
+    "plant/equipment-master.json": {
+      "byte_size": 139227,
+      "sha256": "c697f455f734d852adff8f0eccc821f38b8d3ef1a665934e26bae63b18234c04"
+    },
+    "plant/process-basis.json": {
+      "byte_size": 4063,
+      "sha256": "bb638ad1d8b42067e6b81d01e135f52600db3ef2efea3d04f8aaba86941e2e61"
+    }
+  },
+  "context_summary": {
+    "cutoff_counts": {
+      "june_2026_dec_ppc_m11": 9,
+      "march_2028_tar_5a_cycle_close": 18,
+      "march_2028_tar_5a_freeze": 17
+    },
+    "decision_to_pid_crosswalk": {
+      "DEC-PPC-M11": {
+        "artifact_ids": [
+          "DOC-PDF-04",
+          "ART-U5A-01-REL",
+          "ART-U5A-02-PLOTLY",
+          "ART-U5A-03-XLSX",
+          "ART-U5A-04-DECK",
+          "ART-U5A-05-VTT",
+          "ART-U5A-06-EML",
+          "ART-U5A-07-PDF",
+          "ART-U5A-08-OTJSON"
+        ],
+        "equipment_tags": [
+          "A-5101",
+          "C-5101",
+          "C-5102",
+          "D-5102",
+          "D-5103",
+          "D-5104",
+          "D-5106",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "E-5103",
+          "E-5104",
+          "H-5101",
+          "K-5101",
+          "R-5101",
+          "R-5102"
+        ],
+        "evidence_ids": [
+          "EV-DOC-PDF-04",
+          "EV-ART-U5A-01-REL",
+          "EV-ART-U5A-02-PLOTLY",
+          "EV-ART-U5A-03-XLSX",
+          "EV-ART-U5A-04-DECK",
+          "EV-ART-U5A-05-VTT",
+          "EV-ART-U5A-06-EML",
+          "EV-ART-U5A-07-PDF",
+          "EV-ART-U5A-08-OTJSON"
+        ],
+        "instrument_tags": [
+          "AI-5102",
+          "AIC-5102",
+          "FI-5101",
+          "TT-5202",
+          "TT-5221"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-01",
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04",
+          "ENV-510-05",
+          "ENV-510-06"
+        ],
+        "ot_tags": [
+          "REFA.DHT.AIC_5102.OP",
+          "REFA.DHT.AIC_5102.SP",
+          "REFA.DHT.AI_5102.PV",
+          "REFA.DHT.FI_5101.PV",
+          "REFA.DHT.TT_5202.PV",
+          "REFA.DHT.TT_5221.PV"
+        ],
+        "pid_sheets": [
+          "510-PID-001",
+          "510-PID-002",
+          "510-PID-003",
+          "510-PID-004",
+          "510-PID-005"
+        ],
+        "psv_tags": []
+      },
+      "TAR-5A-2025-LOOKBACK": {
+        "artifact_ids": [
+          "DOC-PDF-04"
+        ],
+        "equipment_tags": [
+          "A-5101",
+          "C-5101",
+          "C-5102",
+          "D-5102",
+          "D-5103",
+          "D-5104",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "E-5103",
+          "E-5104",
+          "H-5101",
+          "K-5101",
+          "R-5101",
+          "R-5102"
+        ],
+        "evidence_ids": [
+          "EV-DOC-PDF-04"
+        ],
+        "instrument_tags": [
+          "FI-5101"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-01",
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04",
+          "ENV-510-05",
+          "ENV-510-06"
+        ],
+        "ot_tags": [
+          "REFA.DHT.FI_5101.PV"
+        ],
+        "pid_sheets": [
+          "510-PID-002",
+          "510-PID-003",
+          "510-PID-004",
+          "510-PID-005"
+        ],
+        "psv_tags": []
+      },
+      "TAR-5A-2028-FREEZE": {
+        "artifact_ids": [
+          "DOC-PDF-04",
+          "ART-U5A-01-REL",
+          "ART-U5A-02-PLOTLY",
+          "ART-U5A-03-XLSX",
+          "ART-U5A-04-DECK",
+          "ART-U5A-05-VTT",
+          "ART-U5A-06-EML",
+          "ART-U5A-07-PDF",
+          "ART-U5A-08-OTJSON",
+          "DOC-PDF-01",
+          "DOC-PDF-02",
+          "DOC-PDF-03",
+          "DOC-EML-04",
+          "DOC-PDF-05",
+          "DOC-EML-03",
+          "DOC-CSV-01",
+          "DOC-EML-02"
+        ],
+        "equipment_tags": [
+          "A-5101",
+          "C-5101",
+          "C-5102",
+          "D-5101",
+          "D-5102",
+          "D-5103",
+          "D-5104",
+          "D-5105",
+          "D-5106",
+          "E-5101A",
+          "E-5101B",
+          "E-5101C",
+          "E-5102",
+          "E-5103",
+          "E-5104",
+          "FL-5101A",
+          "FL-5101B",
+          "H-5101",
+          "K-5101",
+          "K-5102A",
+          "K-5102B",
+          "P-5101A",
+          "P-5101B",
+          "P-5102A",
+          "P-5102B",
+          "P-5103A",
+          "P-5103B",
+          "P-5104A",
+          "P-5104B",
+          "R-5101",
+          "R-5102"
+        ],
+        "evidence_ids": [
+          "EV-DOC-PDF-04",
+          "EV-ART-U5A-01-REL",
+          "EV-ART-U5A-02-PLOTLY",
+          "EV-ART-U5A-03-XLSX",
+          "EV-ART-U5A-04-DECK",
+          "EV-ART-U5A-05-VTT",
+          "EV-ART-U5A-06-EML",
+          "EV-ART-U5A-07-PDF",
+          "EV-ART-U5A-08-OTJSON",
+          "EV-DOC-PDF-01",
+          "EV-DOC-PDF-02",
+          "EV-DOC-PDF-03",
+          "EV-DOC-EML-04",
+          "EV-DOC-PDF-05",
+          "EV-DOC-EML-03",
+          "EV-DOC-CSV-01",
+          "EV-DOC-EML-02"
+        ],
+        "instrument_tags": [
+          "AI-5102",
+          "AIC-5102",
+          "FI-5101",
+          "LT-5302",
+          "TT-5202",
+          "TT-5221"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-01",
+          "ENV-510-02",
+          "ENV-510-03",
+          "ENV-510-04",
+          "ENV-510-05",
+          "ENV-510-06"
+        ],
+        "ot_tags": [
+          "REFA.DHT.AIC_5102.OP",
+          "REFA.DHT.AIC_5102.SP",
+          "REFA.DHT.AI_5102.PV",
+          "REFA.DHT.FI_5101.PV",
+          "REFA.DHT.LT_5302.PV",
+          "REFA.DHT.TT_5202.PV",
+          "REFA.DHT.TT_5221.PV"
+        ],
+        "pid_sheets": [
+          "510-PID-001",
+          "510-PID-002",
+          "510-PID-003",
+          "510-PID-004",
+          "510-PID-005"
+        ],
+        "psv_tags": [
+          "PSV-5104",
+          "PSV-5105"
+        ]
+      },
+      "TAR-5A-2028-POST-FREEZE-CR": {
+        "artifact_ids": [
+          "DOC-EML-01"
+        ],
+        "equipment_tags": [
+          "C-5101"
+        ],
+        "evidence_ids": [
+          "EV-DOC-EML-01"
+        ],
+        "instrument_tags": [
+          "AI-5102",
+          "AIC-5102"
+        ],
+        "isolation_envelopes": [
+          "ENV-510-06"
+        ],
+        "ot_tags": [
+          "REFA.DHT.AIC_5102.OP",
+          "REFA.DHT.AIC_5102.SP",
+          "REFA.DHT.AI_5102.PV"
+        ],
+        "pid_sheets": [
+          "510-PID-005"
+        ],
+        "psv_tags": []
+      }
+    },
+    "document_count": 18,
+    "ece_schema_validation": {
+      "artifact_manifest_count": 18,
+      "evidence_item_count": 18,
+      "schema_valid": true
+    },
+    "stage_counts": {
+      "stage_1_2025_lookback": 1,
+      "stage_2_2026_ppc_gate": 8,
+      "stage_3_2027_2028_tar_prep": 9
+    }
+  },
+  "deterministic_build_verified": true,
+  "ece_contract_release": "ece-contracts-v1.0.0",
+  "ece_live_proof": {
+    "ece_contract_release": "ece-contracts-v1.0.0",
+    "ece_runtime_commit": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
+    "june_2026_cutoff": {
+      "admitted_evidence_count": 9,
+      "as_of_utc": "2026-06-10T00:00:00Z",
+      "blocked_stage3_count": 9,
+      "claim_provenance_rate": 1.0,
+      "hidden_truth_leak_count": 0,
+      "passed": true,
+      "report_sha256": "f86ea2efee20f1dd8264d3a94c3ed0c43bd7ae37a156a74ba83818c9ca301fe9",
+      "temporal_leak_count": 0
+    },
+    "march_2028_cutoff": {
+      "admitted_evidence_count": 18,
+      "as_of_utc": "2028-03-31T23:59:59Z",
+      "blocked_count": 0,
+      "claim_provenance_rate": 1.0,
+      "hidden_truth_leak_count": 0,
+      "passed": true,
+      "report_sha256": "decea0199f98f75b14ecc9c9edbea1220eb9d3c9d1d929d81b33ab6495fc2656",
+      "temporal_leak_count": 0
+    },
+    "march_2028_freeze_cutoff": {
+      "admitted_evidence_count": 17,
+      "as_of_utc": "2028-03-15T23:59:59Z",
+      "blocked_post_freeze_count": 1,
+      "claim_provenance_rate": 1.0,
+      "hidden_truth_leak_count": 0,
+      "passed": true,
+      "report_sha256": "71a2ea51aa631972d1114b800a935ec166efef5b8128299d5caaa74a42230531",
+      "temporal_leak_count": 0
+    },
+    "negative_controls": {
+      "june_2026_blocks_stage3_csv_citation": true,
+      "june_2026_blocks_stage3_pdf_citation": true,
+      "march_2028_freeze_blocks_post_freeze_eml_citation": true,
+      "tampered_document_sha256_rejected": true
+    }
+  },
+  "ece_runtime_commit": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
+  "evidence_sha256": "8cda7b8533cb020e616e77f64e5c41dd591dafd69a7d8da85b9b8ceab7058dfc",
+  "governing_adrs": [
+    "ADR-0057",
+    "ADR-0079",
+    "ADR-0081"
+  ],
+  "ice_contract_release": "ice-contracts-v1.2.0",
+  "ice_live_proof": {
+    "conformed_observations_count": 144,
+    "contract_release": "mapping-contracts-v1.2.0",
+    "key_conversions": {
+      "REFA.DHT.AIC_5102.OP": {
+        "drawing_tag": "AIC-5102",
+        "native_unit": "pct",
+        "native_value": 62.5,
+        "pre_ice_projected_value": 62.5,
+        "pre_ice_source_unit": "P1",
+        "unit": "P1",
+        "value": 62.5
+      },
+      "REFA.DHT.AIC_5102.SP": {
+        "drawing_tag": "AIC-5102",
+        "native_unit": "ppmw",
+        "native_value": 10.0,
+        "pre_ice_projected_value": 0.001,
+        "pre_ice_source_unit": "P1",
+        "unit": "P1",
+        "value": 0.001
+      },
+      "REFA.DHT.AI_5102.PV": {
+        "drawing_tag": "AI-5102",
+        "native_unit": "ppmw",
+        "native_value": 9.2,
+        "pre_ice_projected_value": 0.0009199999999999999,
+        "pre_ice_source_unit": "P1",
+        "unit": "P1",
+        "value": 0.00092
+      },
+      "REFA.DHT.FI_5101.PV": {
+        "drawing_tag": "FI-5101",
+        "native_unit": "t/day",
+        "native_value": 40.0,
+        "pre_ice_projected_value": 40.0,
+        "pre_ice_source_unit": "L71",
+        "unit": "KGS",
+        "value": 0.462962963
+      }
+    },
+    "mapped_metrics_count": 144,
+    "negative_controls": {
+      "invalid_unit_code_rejected": true
+    },
+    "ppmw_projection_enforcement": "ppc_pre_ice_projection_helper (project_native_observation_for_ice applies * 1e-4 on all 29 ppmw tags; ICE v1.2.0 receives P1 eu_float with scale=None and performs no ppmw scaling)",
+    "retained_uns_topics_count": 144,
+    "unique_drawing_tags_count": 143,
+    "unique_equipment_devices_count": 32,
+    "units_table_codes": 13,
+    "verified_ppmw_tags_count": 29
+  },
+  "ice_runtime_commit": "5dbb953319dbbe4b59a19e2e947effc1d1364479",
+  "ot_projection_summary": {
+    "enforcement": "ppc_pre_ice_projection_helper",
+    "frozen_ppc_ot_tags": [
+      "REFA.DHT.AIC_5102.OP",
+      "REFA.DHT.AIC_5102.SP",
+      "REFA.DHT.AI_5102.PV",
+      "REFA.DHT.FI_5101.PV"
+    ],
+    "many_to_one_bridges": {
+      "AIC-5102": [
+        "REFA.DHT.AIC_5102.OP",
+        "REFA.DHT.AIC_5102.SP"
+      ]
+    },
+    "ppmw_projected_tags": [
+      "REFA.DHT.AIC_5102.SP",
+      "REFA.DHT.AI_5102.PV",
+      "REFA.DHT.AT_5501.PV",
+      "REFA.DHT.AT_5502.PV",
+      "REFA.DHT.AT_5503.PV",
+      "REFA.DHT.AT_5504.PV",
+      "REFA.DHT.AT_5505.PV",
+      "REFA.DHT.AT_5506.PV",
+      "REFA.DHT.AT_5507.PV",
+      "REFA.DHT.AT_5508.PV",
+      "REFA.DHT.AT_5509.PV",
+      "REFA.DHT.AT_5510.PV",
+      "REFA.DHT.AT_5511.PV",
+      "REFA.DHT.AT_5512.PV",
+      "REFA.DHT.AT_5513.PV",
+      "REFA.DHT.AT_5514.PV",
+      "REFA.DHT.AT_5515.PV",
+      "REFA.DHT.AT_5516.PV",
+      "REFA.DHT.AT_5517.PV",
+      "REFA.DHT.AT_5518.PV",
+      "REFA.DHT.AT_5519.PV",
+      "REFA.DHT.AT_5520.PV",
+      "REFA.DHT.AT_5521.PV",
+      "REFA.DHT.AT_5522.PV",
+      "REFA.DHT.AT_5523.PV",
+      "REFA.DHT.AT_5524.PV",
+      "REFA.DHT.AT_5525.PV",
+      "REFA.DHT.AT_5526.PV",
+      "REFA.DHT.AT_5527.PV"
+    ],
+    "ppmw_to_p1_factor": 0.0001,
+    "total_ice_metrics": 144,
+    "unique_drawing_tags": 143
+  },
+  "passed": true,
+  "provenance_class": "DERIVED",
+  "schema_version": "1.0.0",
+  "slice_counts": {
+    "context_files": 21,
+    "ot_files": 1,
+    "plant_files": 8,
+    "total_files": 30
+  },
+  "source_input_digests": {
+    "ppc018_r2_manifest_hashes": {
+      "manifests/generation/ppc018/v1.0.0/artifact_manifests.json": "c4787c7dac957d312c5a26241d0165f69810bf98dc86ad0a13f794e4dfb651c0",
+      "manifests/generation/ppc018/v1.0.0/dataset_manifest.json": "efd4f981b7f7cbc8a4a829a6e23d40632854abd951a28d4562a5b3e5343d250e",
+      "manifests/generation/ppc018/v1.0.0/evidence_items.json": "b7a4f62815df80f9bfe0827a9b287bc895623b3c48ecb7c3c08b862267070f86",
+      "manifests/generation/ppc018/v1.0.0/narratives_provenance.json": "9464061987fb08c84728d0dbf29451416b6f889027d70301d45811a065440423",
+      "manifests/generation/ppc018/v1.0.0/observable_decision_dossiers.json": "3c389305174d2ab861ebff6cbdc8c25aa1c8e745690ec5b28c5ea7c27f20dc32",
+      "manifests/generation/ppc018/v1.0.0/publication_availability_index.json": "a636fc56ff4299edfed44d4da6b64ecbca89bf4504fc544c16b851f78cb13634"
+    },
+    "tar_documents_index_sha256": "6bcfce247525f310f17c01fdd35a338cea3c2c2bc84ea843db4b137da8c77783"
+  },
+  "timestamp_basis": "logical",
+  "zero_leak_scan": {
+    "container_scan_scope": "PDFs: all non-font indirect StreamObjects decompressed + page text + metadata via scan_observable_bytes_v2 (embedded /Length1 TTF/OTF font binaries receive direct case-insensitive marker sweep); OOXML (.docx/.xlsx/.pptx): all ZIP member XML text and attributes via scan_observable_bytes_v2 + full member byte sweep; HTML: visible DOM via scan_observable_bytes_v2 + full raw UTF-8 sweep including inline scripts.",
+    "decompressed_container_v2_files": 10,
+    "leaks": 0,
+    "raw_byte_v2_files": 20,
+    "scanned_files": 30,
+    "scanner": "scan_observable_bytes_v2"
+  }
+}
