@@ -1,5 +1,5 @@
 {
-  "evidence_sha256": "805d8350ced2c4e77b1dd799492e22ef773623b74b557648c42b81834e5aa16c",
+  "evidence_sha256": "44f4ff80b497dbe9dff9d03bf903750494fef4a14d5e3afd7167c4ab32235c7b",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -8,10 +8,14 @@
   "hidden_bucket": "pearland-petroleum-hidden",
   "hidden_bucket_isolation_proof": {
     "credential_source": "~/.config/ppc/r2-standard.env",
+    "denied_write_probe_key": "evaluation/hidden/_probe/adr0081_step4_denied_write_check.txt",
+    "head_bucket_error_code": "403",
     "head_bucket_http_status": 403,
     "hidden_bucket": "pearland-petroleum-hidden",
     "hidden_bucket_write_denied_http_403": true,
+    "list_objects_error_code": "AccessDenied",
     "list_objects_http_status": 403,
+    "put_object_error_code": "AccessDenied",
     "put_object_http_status": 403
   },
   "leak_scan": {
@@ -30,7 +34,7 @@
   "step3_evidence_sha256": "ab4208400313a30878c087f0f801287253ce18deb73435aa00553b09df1a450f",
   "timestamp_basis_note": "uploaded_at_utc is the wall-clock UTC time of R2 publication; logical document dates and cutoffs live in unit5a-v1/context/timeline-crosswalk.json.",
   "total_bytes": 1295030,
-  "uploaded_at_utc": "2026-12-05T08:17:11Z",
+  "uploaded_at_utc": "2026-12-05T08:21:43Z",
   "uploaded_count": 10,
   "uploaded_objects": {
     "raw/documents/unit5a_tar/v1.0.0/brief-api510-inspection-d5102-a5101-c5102.pdf": {

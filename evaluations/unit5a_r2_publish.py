@@ -54,12 +54,49 @@ from generators.unit5a_ot_context_bundle import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HIDDEN_BUCKET = "pearland-petroleum-hidden"
+HIDDEN_PROBE_KEY = "evaluation/hidden/_probe/adr0081_step4_denied_write_check.txt"
 DEFAULT_RECEIPT_PATH = REPO_ROOT / "fixtures" / "golden" / "unit5a_r2_upload_receipt.json"
+EXPECTED_SCHEMA_VERSION = "1.0.0"
 EXPECTED_ADDITIVE_DOC_COUNT = 10
 EXPECTED_GOVERNING_ADRS = ["ADR-0057", "ADR-0079", "ADR-0081"]
 EXPECTED_CREDENTIAL_SOURCE = "~/.config/ppc/r2-standard.env"
 EXPECTED_RAW_V2_FILES = 5
 EXPECTED_CONTAINER_V2_FILES = 5
+EXPECTED_TIMESTAMP_BASIS_NOTE = (
+    "uploaded_at_utc is the wall-clock UTC time of R2 publication; logical document "
+    "dates and cutoffs live in unit5a-v1/context/timeline-crosswalk.json."
+)
+EXPECTED_TOP_LEVEL_KEYS = {
+    "schema_version",
+    "provenance_class",
+    "governing_adrs",
+    "r2_bucket",
+    "r2_prefix",
+    "hidden_bucket",
+    "uploaded_at_utc",
+    "timestamp_basis_note",
+    "step3_evidence_sha256",
+    "uploaded_count",
+    "total_bytes",
+    "prefix_reconciled_exact_10_keys",
+    "leak_scan",
+    "hidden_bucket_isolation_proof",
+    "uploaded_objects",
+    "passed",
+    "evidence_sha256",
+}
+EXPECTED_OBJECT_KEYS = {
+    "artifact_id",
+    "stage",
+    "filename",
+    "bundle_relpath",
+    "media_type",
+    "byte_size",
+    "sha256",
+    "readback_sha256",
+    "readback_verified",
+    "etag",
+}
 
 # Explicit 1:1 binding between each additive TAR artifact ID and its filename so CI verification
 # binds key, artifact_id, filename, bundle_relpath, stage, and media_type without needing TAR.
@@ -97,39 +134,49 @@ def _guard_standard_env_only(r2_env_path: Path) -> dict[str, str]:
     return env
 
 
-def _prove_hidden_bucket_denied(std_client: Any) -> dict[str, Any]:
-    """Prove r2-standard.env receives HTTP 403 on head, list, and write probes against pearland-petroleum-hidden."""
-    statuses: dict[str, int] = {}
-    for op_name, fn in (
-        ("head_bucket_http_status", lambda: std_client.head_bucket(Bucket=HIDDEN_BUCKET)),
-        ("list_objects_http_status", lambda: std_client.list_objects_v2(Bucket=HIDDEN_BUCKET, MaxKeys=1)),
-        (
-            "put_object_http_status",
-            lambda: std_client.put_object(
-                Bucket=HIDDEN_BUCKET,
-                Key="_probe/adr0081_step4_denied_write_check.txt",
-                Body=b"denied-write-probe",
-                ContentType="text/plain",
-            ),
-        ),
-    ):
+def _prove_hidden_bucket_denied(std_client: Any, *, include_write_probe: bool = False) -> dict[str, Any]:
+    """Prove r2-standard.env receives HTTP 403 AccessDenied on pearland-petroleum-hidden."""
+    ops: list[tuple[str, str, set[str], Any]] = [
+        ("head_bucket_http_status", "head_bucket_error_code", {"403", "AccessDenied", "Forbidden"}, lambda: std_client.head_bucket(Bucket=HIDDEN_BUCKET)),
+        ("list_objects_http_status", "list_objects_error_code", {"AccessDenied", "403", "Forbidden"}, lambda: std_client.list_objects_v2(Bucket=HIDDEN_BUCKET, MaxKeys=1)),
+    ]
+    if include_write_probe:
+        ops.append(
+            (
+                "put_object_http_status",
+                "put_object_error_code",
+                {"AccessDenied", "403", "Forbidden"},
+                lambda: std_client.put_object(
+                    Bucket=HIDDEN_BUCKET,
+                    Key=HIDDEN_PROBE_KEY,
+                    Body=b"denied-write-probe",
+                    ContentType="text/plain",
+                ),
+            )
+        )
+    out: dict[str, Any] = {
+        "credential_source": EXPECTED_CREDENTIAL_SOURCE,
+        "hidden_bucket": HIDDEN_BUCKET,
+    }
+    for status_key, code_key, allowed_codes, fn in ops:
         try:
             fn()
         except ClientError as exc:
             status = int(exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0))
-            if status != 403:
-                raise RuntimeError(f"Expected HTTP 403 on {HIDDEN_BUCKET} {op_name}, got {status}: {exc}") from exc
-            statuses[op_name] = status
+            err_code = str(exc.response.get("Error", {}).get("Code", ""))
+            if status != 403 or err_code not in allowed_codes:
+                raise RuntimeError(
+                    f"Expected HTTP 403 ({sorted(allowed_codes)}) on {HIDDEN_BUCKET} {status_key}, "
+                    f"got status={status} code={err_code!r}: {exc}"
+                ) from exc
+            out[status_key] = status
+            out[code_key] = err_code
         else:
-            raise RuntimeError(f"SECURITY FAILURE: r2-standard.env unexpectedly succeeded on {HIDDEN_BUCKET} {op_name}")
-    return {
-        "credential_source": EXPECTED_CREDENTIAL_SOURCE,
-        "hidden_bucket": HIDDEN_BUCKET,
-        "head_bucket_http_status": statuses["head_bucket_http_status"],
-        "list_objects_http_status": statuses["list_objects_http_status"],
-        "put_object_http_status": statuses["put_object_http_status"],
-        "hidden_bucket_write_denied_http_403": True,
-    }
+            raise RuntimeError(f"SECURITY FAILURE: r2-standard.env unexpectedly succeeded on {HIDDEN_BUCKET} {status_key}")
+    if include_write_probe:
+        out["denied_write_probe_key"] = HIDDEN_PROBE_KEY
+        out["hidden_bucket_write_denied_http_403"] = True
+    return out
 
 
 def _collect_expected_additive_docs(
@@ -309,20 +356,17 @@ def publish_unit5a_additive_docs_to_r2(
             "etag": etag,
         }
 
-    hidden_proof = _prove_hidden_bucket_denied(std_client)
+    hidden_proof = _prove_hidden_bucket_denied(std_client, include_write_probe=True)
 
     receipt: dict[str, Any] = {
-        "schema_version": "1.0.0",
+        "schema_version": EXPECTED_SCHEMA_VERSION,
         "provenance_class": "DERIVED",
         "governing_adrs": list(EXPECTED_GOVERNING_ADRS),
         "r2_bucket": std_bucket,
         "r2_prefix": prefix_slash,
         "hidden_bucket": HIDDEN_BUCKET,
         "uploaded_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "timestamp_basis_note": (
-            "uploaded_at_utc is the wall-clock UTC time of R2 publication; logical document "
-            "dates and cutoffs live in unit5a-v1/context/timeline-crosswalk.json."
-        ),
+        "timestamp_basis_note": EXPECTED_TIMESTAMP_BASIS_NOTE,
         "step3_evidence_sha256": str(step3_ev["evidence_sha256"]),
         "uploaded_count": len(uploaded_objects),
         "total_bytes": total_bytes,
@@ -373,7 +417,7 @@ def verify_live_r2_readback(
         if len(raw) != int(meta["byte_size"]) or sha != str(meta["sha256"]):
             raise ValueError(f"Live R2 read-back drift on {key}: {len(raw)} bytes / {sha}")
 
-    hidden_proof = _prove_hidden_bucket_denied(std_client)
+    hidden_proof = _prove_hidden_bucket_denied(std_client, include_write_probe=False)
     return {
         "verified_keys": len(expected_keys),
         "total_bytes": int(receipt["total_bytes"]),
@@ -390,6 +434,8 @@ def verify_committed_receipt(
     if not receipt_path.is_file():
         raise FileNotFoundError(f"Missing Step 4 R2 upload receipt: {receipt_path}")
     raw = json.loads(receipt_path.read_text(encoding="utf-8"))
+    if set(raw.keys()) != EXPECTED_TOP_LEVEL_KEYS:
+        raise ValueError(f"Unexpected top-level keys in receipt: {sorted(set(raw.keys()) ^ EXPECTED_TOP_LEVEL_KEYS)}")
     recorded_sha = str(raw.get("evidence_sha256", ""))
     body = {k: v for k, v in raw.items() if k != "evidence_sha256"}
     actual_sha = canonical_json_sha256(body)
@@ -398,6 +444,14 @@ def verify_committed_receipt(
 
     if raw.get("passed") is not True:
         raise ValueError("Step 4 R2 upload receipt has passed != true")
+    if raw.get("schema_version") != EXPECTED_SCHEMA_VERSION:
+        raise ValueError(f"Unexpected schema_version in receipt: {raw.get('schema_version')!r}")
+    if raw.get("timestamp_basis_note") != EXPECTED_TIMESTAMP_BASIS_NOTE:
+        raise ValueError("Unexpected timestamp_basis_note in receipt")
+    try:
+        datetime.strptime(str(raw.get("uploaded_at_utc", "")), "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError as exc:
+        raise ValueError(f"Invalid uploaded_at_utc in receipt: {raw.get('uploaded_at_utc')!r}") from exc
     if raw.get("provenance_class") != "DERIVED":
         raise ValueError(f"Unexpected provenance_class in receipt: {raw.get('provenance_class')!r}")
     if raw.get("governing_adrs") != EXPECTED_GOVERNING_ADRS:
@@ -428,6 +482,10 @@ def verify_committed_receipt(
         or hid.get("head_bucket_http_status") != 403
         or hid.get("list_objects_http_status") != 403
         or hid.get("put_object_http_status") != 403
+        or hid.get("head_bucket_error_code") not in {"403", "AccessDenied", "Forbidden"}
+        or hid.get("list_objects_error_code") not in {"AccessDenied", "403", "Forbidden"}
+        or hid.get("put_object_error_code") not in {"AccessDenied", "403", "Forbidden"}
+        or hid.get("denied_write_probe_key") != HIDDEN_PROBE_KEY
         or hid.get("hidden_bucket_write_denied_http_403") is not True
     ):
         raise ValueError(f"Invalid hidden_bucket_isolation_proof in receipt: {hid}")
@@ -450,6 +508,8 @@ def verify_committed_receipt(
         if key not in objs:
             raise ValueError(f"Missing key {key!r} in Step 4 R2 upload receipt")
         rec = dict(objs[key])
+        if set(rec.keys()) != EXPECTED_OBJECT_KEYS:
+            raise ValueError(f"Unexpected keys on receipt object {key!r}: {sorted(set(rec.keys()) ^ EXPECTED_OBJECT_KEYS)}")
         if (
             str(rec.get("artifact_id", "")) != entry["artifact_id"]
             or str(rec.get("filename", "")) != entry["filename"]

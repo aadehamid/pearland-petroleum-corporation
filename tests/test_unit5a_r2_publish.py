@@ -97,7 +97,7 @@ class TestUnit5AR2PublishReceipt(unittest.TestCase):
         self.assertEqual(res["verified_keys"], 10)
         self.assertEqual(res["hidden_bucket_isolation_proof"]["head_bucket_http_status"], 403)
         self.assertEqual(res["hidden_bucket_isolation_proof"]["list_objects_http_status"], 403)
-        self.assertEqual(res["hidden_bucket_isolation_proof"]["put_object_http_status"], 403)
+        self.assertNotIn("put_object_http_status", res["hidden_bucket_isolation_proof"])
 
 
 if __name__ == "__main__":
