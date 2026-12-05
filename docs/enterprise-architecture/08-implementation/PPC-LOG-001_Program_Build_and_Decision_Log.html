@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (e500e78875e3)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (bcb45f05dea3)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (34 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (35 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (34)</button>
+      <button class="filter-btn active" data-filter="all">All (35)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -571,6 +571,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0081</code> Step 2 audit fix (<code>fix/unit5a-plant-tee-flow-mawp-and-row-fields</code>, fixes PR <code>#109</code>)</td>
           <td>Resolved four findings from the Group 2 Pi holistic second opinion on PR <code>#109</code>: traced transitive <code>PipeTee -&gt; PipeTee</code> chains (<code>T401 -&gt; T402</code>, <code>T404 -&gt; T402</code> on <code>510-PID-004</code>) via BFS in <code>evaluations/unit5a_edi_proof.py</code> (restoring <code>VLHV5156</code>, <code>VLHV5174</code>, and <code>VLHV5176</code> -&gt; <code>CP4OPC22</code> flow edges, <code>102 -&gt; 105</code> projected <code>FLOW</code> edges), raised <code>E-5101A/B/C</code> XML shell chamber design pressure from <code>115.0</code> to <code>120.0 bar</code> in <code>generators/unit5a_dexpi_builder.py</code> with a fail-closed ASME VIII per-chamber PSV set-pressure check (<code>PSV-5106..5108</code> <code>115.2 &lt;= 120.0</code>), added per-row <code>status: &quot;active&quot;</code> and <code>provenance: &quot;SYNTHETIC&quot;</code> fields plus <code>AIC-5102</code> <code>setpoint_unit</code> (<code>ppmw</code>) / <code>setpoint_range</code> (<code>[0.0, 30.0]</code>) in <code>generators/unit5a_plant_spec.py</code> for TAR schema compatibility, and removed dead <code>PID002_LINE_SPECS</code>.</td>
           <td>Regenerated <code>fixtures/golden/unit5a_plant_edi_proof_evidence.json</code> (<code>71e6ac50e124...</code>, <code>105</code> <code>FLOW</code> edges, <code>529</code> ingested EDI edges, <code>0</code> <code>SCN-005</code>/<code>SCN-008</code> findings) and <code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code> (<code>ab4208400313...</code>, <code>30</code> files, <code>0</code> leaks, <code>144</code> ICE UNS topics, <code>9/17/18</code> ECE cutoffs); <code>tests/test_unit5a_plant_bundle.py</code> (<code>5/5</code>) and <code>tests/test_unit5a_ot_context_bundle.py</code> (<code>4/4</code>) pass.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-05</td>
+          <td><span class="badge muted-badge">Turnaround Twin / Observable R2 Publish</span></td>
+          <td class="mono"><code>ADR-0081</code> Step 4 (<code>feat/unit5a-r2-observable-upload-receipt</code>)</td>
+          <td>Added standalone <code>evaluations/unit5a_r2_publish.py</code> and <code>tests/test_unit5a_r2_publish.py</code> (wired into <code>scripts/check.sh</code>, section <code>48</code>), pre-scanned all <code>10</code> additive Stage 1 (<code>DOC-PDF-04</code>) and Stage 3 (<code>DOC-PDF-01..03, 05</code>, <code>DOC-EML-01..04</code>, <code>DOC-CSV-01</code>) TAR documents via <code>scan_observable_bytes_v2</code> (<code>0</code> leaks), published all <code>10</code> objects (<code>1,295,030</code> bytes) to <code>pearland-petroleum-corp</code> under <code>raw/documents/unit5a_tar/v1.0.0/</code> using only <code>~/.config/ppc/r2-standard.env</code> (keeping frozen <code>PPC-018</code> prefixes untouched), reconciled exact <code>10</code>-key prefix membership, verified live read-back byte sizes and SHA-256 digests against Step 3 <code>bundle_files</code>, proved HTTP <code>403</code> isolation on <code>head_bucket</code> and <code>list_objects_v2</code> against <code>pearland-petroleum-hidden</code>, and synced <code>PPC-GUIDE-001</code> and <code>PPC-DECK-001</code>.</td>
+          <td><code>fixtures/golden/unit5a_r2_upload_receipt.json</code> (<code>78a5618d662b...</code>) verified: <code>10/10</code> objects uploaded and read back with <code>100%</code> SHA-256 parity against Step 3 <code>ab4208400313...</code>, <code>0</code> observable leaks, <code>403</code> on <code>pearland-petroleum-hidden</code> (<code>zero_hidden_writes_verified: true</code>), and <code>tests/test_unit5a_r2_publish.py</code> (<code>3/3</code> including tamper rejection, hidden-env guard, and live read-back) pass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -582,7 +589,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">e500e78875e3</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">bcb45f05dea3</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
