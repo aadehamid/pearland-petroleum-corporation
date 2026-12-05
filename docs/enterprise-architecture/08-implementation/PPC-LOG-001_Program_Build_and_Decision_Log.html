@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (1705459fce4a)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (baa173269b56)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (39 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (40 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (39)</button>
+      <button class="filter-btn active" data-filter="all">All (40)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -606,6 +606,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0082</code> (<code>docs/adr-0082-ppc-root-world-model</code>)</td>
           <td>Recorded <code>ADR-0082</code> (with verbatim owner ruling and Plannotator choices in <code>docs/adr/answers/2026-12-05-owner-ppc-root-world-model-and-visibility.md</code>, amending <code>ADR-0079</code> and <code>ADR-0081</code> and extending <code>ADR-0067</code> and <code>ADR-0080</code>) codifying PPC as the single root world model across all sibling capability repositories (<code>EPM</code>, <code>EDI</code>, <code>ICE</code>, <code>ECE</code>, <code>EPG</code>, and <code>tar-twin-frozen-worklist-demo</code>), forbidding competing operational data copies, requiring cross-domain data to reinforce PPC physics, authorizing TAR&#x27;s dual-mode <code>ERPNext</code> and OT consumption (scoped read-only live local PPC connectors enforcing <code>INFO-001</code> role and as-of cutoffs in both identity and API modes, with negative tests for out-of-scope, wrong-role, and post-cutoff Unit <code>5A</code> reads, plus pinned PPC-generated observable projections on the 4 GB TAR VM, preserving <code>ADR-0081</code>&#x27;s locked <code>unit5a-v1/</code> contract and <code>ADR-0042</code>&#x27;s v1 exclusion of <code>EPG</code>), and confirming PPC may be switched to <code>PUBLIC</code> during <code>/goal</code> work after full-history ref scanning while retaining <code>ADR-0067</code>&#x27;s return-to-<code>PRIVATE</code> rule and keeping active blind keys strictly in <code>pearland-petroleum-hidden</code> (documenting legacy tracked <code>evaluation/hidden/wm2_blind_eval_answer_key.json</code> from <code>ADR-0073</code> and <code>refinery_a_realism_priors_v2.yaml</code> honestly). Updated <code>README.md</code>, <code>PPC-GUIDE-001</code>, <code>PPC-LOG-001</code>, and <code>scripts/build_newcomer_deck.py</code> Slide 2 (<code>PPC-DECK-001</code>).</td>
           <td><code>scripts/adr_graph.py check</code>, <code>docs/enterprise-architecture/check_package.py</code>, <code>scripts/build_program_build_log.py --check</code>, <code>scripts/build_newcomer_deck.py --check</code>, <code>tests/test_newcomer_deck.py</code> (<code>python-pptx</code>), full-history <code>git rev-list --all</code> secret and hidden-path audit across all refs, and <code>scripts/check.sh</code> verified; frozen <code>ADR-0069</code> files and <code>PPC-018</code> catalog stay untouched byte for byte.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-05</td>
+          <td><span class="badge muted-badge">Unit 5A Domain Bundle (<code>unit5a-v2/</code>)</span></td>
+          <td class="mono">PR <code>#117</code> (<code>feat/unit5a-v2-domain-bundle</code>), proposed <code>ADR-0083</code></td>
+          <td>Added additive <code>generators/unit5a_v2_domain_bundle.py</code> and <code>generators/unit5a_observable_query.py</code> under proposed <code>ADR-0083</code> (extending <code>ADR-0081</code> and <code>ADR-0082</code>, keeping frozen <code>ADR-0069</code>, <code>PPC-018</code>, and <code>unit5a-v1/</code> untouched): deterministic 4-slice <code>unit5a-v2/</code> observable bundle (<code>ot/</code> T-12 to T-0 IOW series grounded in <code>WM-3</code> and canonical Unit <code>5A</code> operating/design P/T ranges, <code>erp/</code> <code>ERPNext v15.58.0</code> <code>SITE-REF-A</code> items, PO lifecycle events, shadow WOs, and <code>31-n6</code> <code>TAR-5A-2025</code> actuals, <code>schedule/</code> P6 baseline + 4D logistics + permits + <code>$1,979,059.40/day</code> LP economics, <code>people/</code> synthetic authorities and contractor lanes) plus HMAC-authenticated <code>Unit5AObservableReader</code> enforcing schema-to-dataset pairing, <code>unit_id == &quot;5A&quot;</code>, principal grants, zero-TOCTOU in-memory verification, and <code>INFO-001</code> cutoff invariance across OT streams and ERP PO lifecycle events. Wired <code>tests/test_unit5a_v2_domain_bundle.py</code> (<code>11/11</code>) into <code>scripts/check.sh</code> and updated <code>PPC-GUIDE-001</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code>.</td>
+          <td><code>scripts/adr_graph.py check</code>, <code>tests/test_unit5a_v2_domain_bundle.py</code> (<code>11/11</code>), <code>scripts/build_program_build_log.py --check</code>, <code>scripts/build_newcomer_deck.py --check</code>, and full <code>scripts/check.sh</code> pass with zero leaks (<code>scan_observable_bytes_v2</code>).</td>
         </tr></tbody>
       </table>
     </div>
@@ -617,7 +624,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">1705459fce4a</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">baa173269b56</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

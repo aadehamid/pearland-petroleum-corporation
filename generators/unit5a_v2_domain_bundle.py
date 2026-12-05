@@ -163,20 +163,20 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "physics_source": "WM-3 Unit 5A WABT + 12.5 C heater approach and end-of-run firing drift (TT-5216 0-450 C)",
         },
         {
-            "stream_id": "IOW-5A-E5101B-DP",
+            "stream_id": "IOW-5A-E5101B-PRESS",
             "equipment_tag": "E-5101B",
             "instrument_tag": "PT-5109",
-            "metric_name": "Feed/Effluent Exchanger Shell Pressure Drop Proxy",
+            "metric_name": "Feed/Effluent Exchanger Shell Inlet Pressure",
             "unit": "bar",
             "iow_tier": "critical",
             "damage_mechanism": "API 571 Ammonium Bisulfide (NH4HS) Fouling & Erosion-Corrosion",
-            "limits": {"informational": 1.6, "standard": 2.1, "critical": 2.6},
-            "values": [1.15, 1.22, 1.31, 1.40, 1.52, 1.68, 1.84, 2.02, 2.20, 2.39, 2.58, 2.74, 2.91],
+            "limits": {"informational": 98.0, "standard": 103.0, "critical": 107.0},
+            "values": [94.2, 94.8, 95.6, 96.5, 97.4, 98.8, 100.2, 101.8, 103.4, 105.0, 106.5, 108.1, 109.4],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 8, 16, 30, 52, 84, 128, 174, 238],
             "intrusive_required_regardless_of_iow": True,
-            "nii_rationale": "Severe dP fouling and NH4HS excursion history require full bundle pull and hydroblast.",
+            "nii_rationale": "Severe fouling back-pressure rise above 94 barg operating basis requires full bundle pull and hydroblast.",
             "recommended_scope_action": "Prioritize E-5101B bundle pull; stage replacement tube bundle kit.",
-            "physics_source": "Unit 5A NH4HS fouling curve aligned with T-12 to T-0 feed sulfur",
+            "physics_source": "Unit 5A NH4HS fouling back-pressure curve on E-5101B (p_op=94.0 barg, p_des=120.0 barg)",
         },
         {
             "stream_id": "IOW-5A-E5101A-OUT",
@@ -250,13 +250,13 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "unit": "bar",
             "iow_tier": "informational",
             "damage_mechanism": "Low-Corrosion Sweet/Amine-Scrubbed Gas Service",
-            "limits": {"informational": 64.0, "standard": 67.0, "critical": 70.0},
-            "values": [58.1, 58.3, 58.0, 58.2, 58.4, 58.1, 58.2, 58.3, 58.0, 58.2, 58.3, 58.1, 58.2],
+            "limits": {"informational": 82.0, "standard": 86.0, "critical": 91.0},
+            "values": [74.9, 75.1, 74.8, 75.0, 75.2, 74.9, 75.1, 75.3, 74.8, 75.0, 75.2, 74.9, 75.1],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             "intrusive_required_regardless_of_iow": False,
-            "nii_rationale": "Zero IOW excursions across T-12 to T-0; strong HOIS-RP-103 / API 580 NII candidate to avoid confined-space entry.",
+            "nii_rationale": "Zero IOW excursions across T-12 to T-0 around 75.0 barg operating basis; strong HOIS-RP-103 / API 580 NII candidate to avoid confined-space entry.",
             "recommended_scope_action": "Flag for Lead Inspection Engineer NII review (external PAUT/TOFD in lieu of vessel entry).",
-            "physics_source": "Unit 5A clean gas KO drum historian rollup",
+            "physics_source": "Unit 5A clean gas KO drum historian rollup (p_op=75.0 barg, p_des=96.0 barg)",
         },
         {
             "stream_id": "IOW-5A-D5105-CLEAN",
@@ -266,13 +266,13 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "unit": "degC",
             "iow_tier": "informational",
             "damage_mechanism": "Mild Overhead Hydrocarbon Service",
-            "limits": {"informational": 68.0, "standard": 74.0, "critical": 82.0},
-            "values": [54.2, 54.0, 54.5, 54.3, 54.1, 54.6, 54.4, 54.2, 54.5, 54.3, 54.1, 54.4, 54.2],
+            "limits": {"informational": 65.0, "standard": 75.0, "critical": 85.0},
+            "values": [48.1, 47.9, 48.3, 48.0, 47.8, 48.4, 48.2, 48.0, 48.3, 48.1, 47.9, 48.2, 48.0],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             "intrusive_required_regardless_of_iow": False,
-            "nii_rationale": "Zero IOW excursions and stable operating window across T-12 to T-0; candidate for HOIS-RP-103 NII screening.",
+            "nii_rationale": "Zero IOW excursions and stable operating window around 48.0 C across T-12 to T-0; candidate for HOIS-RP-103 NII screening.",
             "recommended_scope_action": "Flag for Lead Inspection Engineer NII review; keep final inspection method authority with RBI engineer.",
-            "physics_source": "Unit 5A stripper overhead drum historian rollup",
+            "physics_source": "Unit 5A stripper overhead drum historian rollup (t_op=48.0 C, t_des=110.0 C)",
         },
         {
             "stream_id": "IOW-5A-D5106-CLEAN",
@@ -282,13 +282,13 @@ def build_ot_iow_slice(master: dict[str, Any]) -> dict[str, Any]:
             "unit": "degC",
             "iow_tier": "informational",
             "damage_mechanism": "Clean Makeup Hydrogen Service",
-            "limits": {"informational": 55.0, "standard": 62.0, "critical": 70.0},
-            "values": [41.0, 41.2, 41.1, 40.9, 41.3, 41.0, 41.2, 41.1, 41.0, 41.2, 41.1, 41.0, 41.2],
+            "limits": {"informational": 55.0, "standard": 65.0, "critical": 75.0},
+            "values": [40.0, 40.2, 40.1, 39.9, 40.3, 40.0, 40.2, 40.1, 40.0, 40.2, 40.1, 39.9, 40.1],
             "excursion_hours_per_month": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             "intrusive_required_regardless_of_iow": False,
-            "nii_rationale": "Zero IOW excursions in clean hydrogen service; candidate for HOIS-RP-103 external NII screening.",
+            "nii_rationale": "Zero IOW excursions around 40.0 C in clean hydrogen service; candidate for HOIS-RP-103 external NII screening.",
             "recommended_scope_action": "Flag for Lead Inspection Engineer NII review to cut confined-space entry risk.",
-            "physics_source": "Unit 5A makeup H2 KO drum historian rollup",
+            "physics_source": "Unit 5A makeup H2 KO drum historian rollup (t_op=40.0 C, t_des=100.0 C)",
         },
     ]
 
@@ -410,17 +410,18 @@ def build_erp_projection_slice(master: dict[str, Any]) -> dict[str, Any]:
         {"item_code": "REFA-U5A-MAT-012", "item_name": "If-Found Weld-Overlay & Alloy Patch Kit (H-5101/E-5101B)", "item_group": "Unit 5A Discovery Kits", "stock_uom": "kit", "equipment_tag": "E-5101B", "standard_lead_weeks": 20, "unit_cost_usd": 52000.0},
     ]
 
+    # Contractual promised_eta_utc is fixed at PO issue and kept independent of later actual receipt timestamp
     purchase_orders_raw = [
         ("PO-REF-A-2027-0101", "REFA-U5A-MAT-001", "R-5102", "Gulf Catalyst Corp (Synthetic)", "2027-05-12T00:00:00Z", "2028-04-05T00:00:00Z", 46, "In Transit", "Laydown Yard 5A - REF-A", "Partial", "2028-02-15T00:00:00Z"),
         ("PO-REF-A-2027-0104", "REFA-U5A-MAT-002", "E-5101B", "Brazos Heat Transfer Fabrication (Synthetic)", "2027-06-20T00:00:00Z", "2028-05-14T00:00:00Z", 48, "At Risk", "Laydown Yard 5A - REF-A", "Backordered", "2028-02-20T00:00:00Z"),
-        ("PO-REF-A-2027-0108", "REFA-U5A-MAT-003", "K-5101", "Sabine Turbomachinery Seals (Synthetic)", "2027-06-01T00:00:00Z", "2028-03-22T00:00:00Z", 42, "On Hand", "Stores - REF-A", "Kitted", "2028-03-22T00:00:00Z"),
+        ("PO-REF-A-2027-0108", "REFA-U5A-MAT-003", "K-5101", "Sabine Turbomachinery Seals (Synthetic)", "2027-06-01T00:00:00Z", "2028-03-19T00:00:00Z", 42, "On Hand", "Stores - REF-A", "Kitted", "2028-03-22T00:00:00Z"),
         ("PO-REF-A-2027-0115", "REFA-U5A-MAT-004", "H-5101", "PADD-3 Alloy Piping Works (Synthetic)", "2027-08-05T00:00:00Z", "2028-06-02T00:00:00Z", 44, "At Risk", "Laydown Yard 5A - REF-A", "Backordered", "2028-02-25T00:00:00Z"),
-        ("PO-REF-A-2027-0122", "REFA-U5A-MAT-005", "E-5101A", "Coastal Flange & Sealing (Synthetic)", "2027-10-15T00:00:00Z", "2028-02-10T00:00:00Z", 16, "On Hand", "Stores - REF-A", "Kitted", "2028-02-10T00:00:00Z"),
+        ("PO-REF-A-2027-0122", "REFA-U5A-MAT-005", "E-5101A", "Coastal Flange & Sealing (Synthetic)", "2027-10-15T00:00:00Z", "2028-02-05T00:00:00Z", 16, "On Hand", "Stores - REF-A", "Kitted", "2028-02-10T00:00:00Z"),
         ("PO-REF-A-2027-0129", "REFA-U5A-MAT-006", "C-5101", "Galveston Mass Transfer Internals (Synthetic)", "2027-07-18T00:00:00Z", "2028-03-28T00:00:00Z", 36, "In Transit", "Laydown Yard 5A - REF-A", "Substitution Pending", "2028-02-25T00:00:00Z"),
-        ("PO-REF-A-2027-0133", "REFA-U5A-MAT-007", "R-5101", "Gulf Catalyst Corp (Synthetic)", "2027-06-14T00:00:00Z", "2028-03-18T00:00:00Z", 40, "On Hand", "Stores - REF-A", "Kitted", "2028-03-18T00:00:00Z"),
-        ("PO-REF-A-2028-0141", "REFA-U5A-MAT-008", "E-5101C", "Texas Fastener Supply (Synthetic)", "2028-01-04T00:00:00Z", "2028-03-14T00:00:00Z", 10, "On Hand", "Stores - REF-A", "Kitted", "2028-03-14T00:00:00Z"),
-        ("PO-REF-A-2028-0145", "REFA-U5A-MAT-009", "R-5102", "PADD-3 Relief Valve Services (Synthetic)", "2027-12-08T00:00:00Z", "2028-03-15T00:00:00Z", 14, "On Hand", "Stores - REF-A", "Kitted", "2028-03-15T00:00:00Z"),
-        ("PO-REF-A-2028-0149", "REFA-U5A-MAT-012", "E-5101B", "Brazos Heat Transfer Fabrication (Synthetic)", "2027-11-01T00:00:00Z", "2028-03-20T00:00:00Z", 20, "On Hand", "Laydown Yard 5A - REF-A", "Kitted", "2028-03-20T00:00:00Z"),
+        ("PO-REF-A-2027-0133", "REFA-U5A-MAT-007", "R-5101", "Gulf Catalyst Corp (Synthetic)", "2027-06-14T00:00:00Z", "2028-03-14T00:00:00Z", 40, "On Hand", "Stores - REF-A", "Kitted", "2028-03-18T00:00:00Z"),
+        ("PO-REF-A-2028-0141", "REFA-U5A-MAT-008", "E-5101C", "Texas Fastener Supply (Synthetic)", "2028-01-04T00:00:00Z", "2028-03-12T00:00:00Z", 10, "On Hand", "Stores - REF-A", "Kitted", "2028-03-14T00:00:00Z"),
+        ("PO-REF-A-2028-0145", "REFA-U5A-MAT-009", "R-5102", "PADD-3 Relief Valve Services (Synthetic)", "2027-12-08T00:00:00Z", "2028-03-13T00:00:00Z", 14, "On Hand", "Stores - REF-A", "Kitted", "2028-03-15T00:00:00Z"),
+        ("PO-REF-A-2028-0149", "REFA-U5A-MAT-012", "E-5101B", "Brazos Heat Transfer Fabrication (Synthetic)", "2027-11-01T00:00:00Z", "2028-03-17T00:00:00Z", 20, "On Hand", "Laydown Yard 5A - REF-A", "Kitted", "2028-03-20T00:00:00Z"),
     ]
     purchase_orders = []
     for row in purchase_orders_raw:
@@ -565,6 +566,7 @@ def build_erp_projection_slice(master: dict[str, Any]) -> dict[str, Any]:
         {
             "actual_id": row[0],
             "cycle_id": "TAR-5A-2025",
+            "requirement_ref": "31-n6",
             "equipment_tag": row[1],
             "equipment_class": row[2],
             "scope_bucket": row[3],
@@ -831,10 +833,8 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
 
 
 def _scan_bytes_for_leaks(raw: bytes, *, scan_hidden_canaries: bool) -> list[str]:
-    if scan_hidden_canaries:
-        return scan_observable_bytes_v2(raw, markers=v2_forbidden_observable_markers())
-    low = raw.decode("utf-8", errors="ignore").lower()
-    return [tok for tok in OBSERVABLE_ONLY_FORBIDDEN_TOKENS if tok in low]
+    markers = v2_forbidden_observable_markers() if scan_hidden_canaries else OBSERVABLE_ONLY_FORBIDDEN_TOKENS
+    return scan_observable_bytes_v2(raw, markers=markers)
 
 
 def verify_unit5a_v2_bundle(
@@ -847,8 +847,11 @@ def verify_unit5a_v2_bundle(
 
     Set `scan_hidden_canaries=True` on the PPC producer side to scan against full hidden canaries,
     or `scan_hidden_canaries=False` on offline downstream consumers (such as TAR) that hold only
-    observable artifacts and pin `expected_manifest_sha256`.
+    observable artifacts; offline mode requires an explicit `expected_manifest_sha256` pin and still
+    runs `scan_observable_bytes_v2` against `OBSERVABLE_ONLY_FORBIDDEN_TOKENS`.
     """
+    if not scan_hidden_canaries and not expected_manifest_sha256:
+        raise ValueError("Offline mode (scan_hidden_canaries=False) requires an explicit expected_manifest_sha256 pin")
     manifest_path = bundle_dir / "bundle_manifest.json"
     if not manifest_path.is_file():
         raise ValueError(f"Missing bundle_manifest.json in {bundle_dir}")

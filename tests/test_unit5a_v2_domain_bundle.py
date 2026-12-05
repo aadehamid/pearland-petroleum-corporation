@@ -45,7 +45,11 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             self.assertEqual(check["verified_files"], 4)
             self.assertEqual(check["scan_mode"], "hidden_canaries_v2")
 
-            # Offline consumer mode (scan_hidden_canaries=False) must NOT require hidden PPC files
+            # Offline consumer mode (scan_hidden_canaries=False) MUST fail closed without a manifest pin
+            with self.assertRaises(ValueError):
+                verify_unit5a_v2_bundle(out1, scan_hidden_canaries=False)
+
+            # Offline consumer mode with manifest pin must NOT require hidden PPC files
             with mock.patch(
                 "generators.unit5a_v2_domain_bundle.v2_forbidden_observable_markers",
                 side_effect=FileNotFoundError("no hidden fixtures on downstream install"),
@@ -111,7 +115,7 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
 
     def test_ot_slice_grounded_in_wm3_physics_and_canonical_instrument_ranges(self):
         master = build_unit5a_equipment_master()
-        valid_eq = {e["tag"] for e in master["major_equipment"]}
+        valid_eq = {e["tag"]: e for e in master["major_equipment"]}
         inst_by_tag = {i["tag"]: i for i in master["instruments"]}
 
         with tempfile.TemporaryDirectory(prefix="u5a-v2-ot-") as td:
@@ -132,6 +136,7 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
 
             for stream in ot_doc["asset_streams"]:
                 self.assertIn(stream["equipment_tag"], valid_eq)
+                eq = valid_eq[stream["equipment_tag"]]
                 inst = inst_by_tag[stream["instrument_tag"]]
                 self.assertEqual(inst["parent_tag"], stream["equipment_tag"])
                 self.assertEqual(inst["unit"], stream["unit"])
@@ -143,6 +148,15 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
                 for pt in stream["points"]:
                     self.assertGreaterEqual(pt["value"], r_low)
                     self.assertLessEqual(pt["value"], r_high)
+                    if stream["unit"] == "bar":
+                        self.assertLessEqual(pt["value"], float(eq["design_pressure_barg"]))
+                    elif stream["unit"] == "degC":
+                        self.assertLessEqual(pt["value"], float(eq["design_temp_c"]))
+                if stream["nii_eligible_operating_context"]:
+                    basis = float(eq["operating_pressure_barg"]) if stream["unit"] == "bar" else float(eq["operating_temp_c"])
+                    for pt in stream["points"]:
+                        self.assertAlmostEqual(pt["value"], basis, delta=max(1.0, basis * 0.05))
+                    self.assertGreater(stream["limits"]["informational"], basis)
 
             nii_candidates = [s for s in ot_doc["asset_streams"] if s["nii_eligible_operating_context"]]
             self.assertGreaterEqual(len(nii_candidates), 2)
@@ -163,6 +177,10 @@ class TestUnit5AV2DomainBundle(unittest.TestCase):
             self.assertTrue(any(po["lead_time_weeks"] >= 40 for po in erp["purchase_orders"]))
             self.assertGreaterEqual(len(erp["shadow_work_orders"]), 3)
             self.assertGreaterEqual(len(erp["historical_actuals_2025"]), 15)
+            self.assertTrue(all(a.get("requirement_ref") == "31-n6" for a in erp["historical_actuals_2025"]))
+            for po in erp["purchase_orders"]:
+                if po["status"] == "On Hand":
+                    self.assertNotEqual(po["promised_eta_utc"], po["lifecycle_events"][-1]["published_at_utc"])
 
             sched = json.loads((out / "schedule" / "unit5a-p6-baseline.json").read_text(encoding="utf-8"))
             self.assertAlmostEqual(
