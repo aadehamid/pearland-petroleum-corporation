@@ -89,6 +89,7 @@ def project_unit5a_plant_to_edi_canonical_world(
     eq_master_by_tag = {str(e["tag"]): e for e in master["major_equipment"]}
     inst_master_by_tag = {str(i["tag"]): i for i in master["instruments"]}
     psv_master_by_tag = {str(p["tag"]): p for p in master["psvs"]}
+    pipe_master_by_line = {str(p["line_number"]): p for p in master["piping_segments"]}
 
     serializer = DexpiXmlSerializer()
 
@@ -118,6 +119,17 @@ def project_unit5a_plant_to_edi_canonical_world(
             cname = type(obj).__name__
             if cname == "ProcessNozzle":
                 xml_nozzle_count += 1
+            elif cname == "PipingNetworkSystem":
+                line_num = str(getattr(obj, "lineNumber", "") or "")
+                if not line_num or line_num not in pipe_master_by_line:
+                    raise ValueError(
+                        f"XML PipingNetworkSystem lineNumber {line_num!r} on {sheet_no} missing from equipment-master.json"
+                    )
+                if pipe_master_by_line[line_num]["sheet"] != sheet_no:
+                    raise ValueError(
+                        f"XML PipingNetworkSystem lineNumber {line_num!r} on {sheet_no} disagrees with master sheet "
+                        f"{pipe_master_by_line[line_num]['sheet']!r}"
+                    )
             elif cname == "PipingNetworkSegment":
                 xml_segment_count += 1
             elif cname == "PipeTee":

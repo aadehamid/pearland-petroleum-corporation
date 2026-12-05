@@ -326,6 +326,227 @@ def _extract_wm3_u5a_wabt_params(wm3_path: Path = WM3_AGING_PATH) -> dict[str, A
     raise ValueError("Could not find unit_id='5A' HydroprocessingWABTConfig in wm3_plantwide_aging.py")
 
 
+# Explicit 140 pre-existing Unit 5A instruments imported verbatim from
+# tar-twin-frozen-worklist-demo/data/scenario/equipment-master.json (zero length padding).
+TAR_EXISTING_140_INSTRUMENTS: tuple[tuple[str, str, str, str, str], ...] = (
+    ('LT-5302', 'LT', 'D-5102', '510-PID-003', 'HP separator D-5102 hydrocarbon/water interface level transmitter'),
+    ('PT-5101', 'PT', 'FL-5101A', '510-PID-001', 'FL-5101A pressure transmitter'),
+    ('TT-5201', 'TT', 'FL-5101B', '510-PID-001', 'FL-5101B temperature transmitter'),
+    ('FT-5401', 'FT', 'D-5101', '510-PID-001', 'D-5101 flow transmitter'),
+    ('LT-5303', 'LT', 'P-5101A', '510-PID-001', 'P-5101A level transmitter'),
+    ('AT-5501', 'AT', 'P-5101B', '510-PID-001', 'P-5101B process analyzer'),
+    ('PT-5102', 'PT', 'R-5101', '510-PID-002', 'R-5101 pressure transmitter'),
+    ('TT-5202', 'TT', 'R-5102', '510-PID-002', 'R-5102 temperature transmitter'),
+    ('FT-5402', 'FT', 'E-5101A', '510-PID-002', 'E-5101A flow transmitter'),
+    ('LT-5304', 'LT', 'E-5101B', '510-PID-002', 'E-5101B level transmitter'),
+    ('AT-5502', 'AT', 'E-5101C', '510-PID-002', 'E-5101C process analyzer'),
+    ('PT-5103', 'PT', 'E-5102', '510-PID-003', 'E-5102 pressure transmitter'),
+    ('TT-5203', 'TT', 'E-5104', '510-PID-005', 'E-5104 temperature transmitter'),
+    ('FT-5403', 'FT', 'H-5101', '510-PID-002', 'H-5101 flow transmitter'),
+    ('LT-5305', 'LT', 'A-5101', '510-PID-003', 'A-5101 level transmitter'),
+    ('AT-5503', 'AT', 'D-5102', '510-PID-003', 'D-5102 process analyzer'),
+    ('PT-5104', 'PT', 'D-5103', '510-PID-003', 'D-5103 pressure transmitter'),
+    ('TT-5204', 'TT', 'P-5104A', '510-PID-003', 'P-5104A temperature transmitter'),
+    ('FT-5404', 'FT', 'P-5104B', '510-PID-003', 'P-5104B flow transmitter'),
+    ('LT-5306', 'LT', 'D-5104', '510-PID-004', 'D-5104 level transmitter'),
+    ('AT-5504', 'AT', 'C-5102', '510-PID-004', 'C-5102 process analyzer'),
+    ('PT-5105', 'PT', 'K-5101', '510-PID-004', 'K-5101 pressure transmitter'),
+    ('TT-5205', 'TT', 'KT-5101', '510-PID-004', 'KT-5101 temperature transmitter'),
+    ('FT-5405', 'FT', 'D-5106', '510-PID-004', 'D-5106 flow transmitter'),
+    ('LT-5307', 'LT', 'K-5102A', '510-PID-004', 'K-5102A level transmitter'),
+    ('AT-5505', 'AT', 'K-5102B', '510-PID-004', 'K-5102B process analyzer'),
+    ('PT-5106', 'PT', 'C-5101', '510-PID-005', 'C-5101 pressure transmitter'),
+    ('TT-5206', 'TT', 'E-5103', '510-PID-005', 'E-5103 temperature transmitter'),
+    ('FT-5406', 'FT', 'D-5105', '510-PID-005', 'D-5105 flow transmitter'),
+    ('LT-5308', 'LT', 'P-5102A', '510-PID-005', 'P-5102A level transmitter'),
+    ('AT-5506', 'AT', 'P-5102B', '510-PID-005', 'P-5102B process analyzer'),
+    ('PT-5107', 'PT', 'P-5103A', '510-PID-005', 'P-5103A pressure transmitter'),
+    ('TT-5207', 'TT', 'P-5103B', '510-PID-005', 'P-5103B temperature transmitter'),
+    ('FT-5407', 'FT', 'FL-5101A', '510-PID-001', 'FL-5101A flow transmitter'),
+    ('LT-5309', 'LT', 'FL-5101B', '510-PID-001', 'FL-5101B level transmitter'),
+    ('AT-5507', 'AT', 'D-5101', '510-PID-001', 'D-5101 process analyzer'),
+    ('PT-5108', 'PT', 'P-5101A', '510-PID-001', 'P-5101A pressure transmitter'),
+    ('TT-5208', 'TT', 'P-5101B', '510-PID-001', 'P-5101B temperature transmitter'),
+    ('FT-5408', 'FT', 'R-5101', '510-PID-002', 'R-5101 flow transmitter'),
+    ('LT-5310', 'LT', 'R-5102', '510-PID-002', 'R-5102 level transmitter'),
+    ('AT-5508', 'AT', 'E-5101A', '510-PID-002', 'E-5101A process analyzer'),
+    ('PT-5109', 'PT', 'E-5101B', '510-PID-002', 'E-5101B pressure transmitter'),
+    ('TT-5209', 'TT', 'E-5101C', '510-PID-002', 'E-5101C temperature transmitter'),
+    ('FT-5409', 'FT', 'E-5102', '510-PID-003', 'E-5102 flow transmitter'),
+    ('LT-5311', 'LT', 'E-5104', '510-PID-005', 'E-5104 level transmitter'),
+    ('AT-5509', 'AT', 'H-5101', '510-PID-002', 'H-5101 process analyzer'),
+    ('PT-5110', 'PT', 'A-5101', '510-PID-003', 'A-5101 pressure transmitter'),
+    ('TT-5210', 'TT', 'D-5102', '510-PID-003', 'D-5102 temperature transmitter'),
+    ('FT-5410', 'FT', 'D-5103', '510-PID-003', 'D-5103 flow transmitter'),
+    ('LT-5312', 'LT', 'P-5104A', '510-PID-003', 'P-5104A level transmitter'),
+    ('AT-5510', 'AT', 'P-5104B', '510-PID-003', 'P-5104B process analyzer'),
+    ('PT-5111', 'PT', 'D-5104', '510-PID-004', 'D-5104 pressure transmitter'),
+    ('TT-5211', 'TT', 'C-5102', '510-PID-004', 'C-5102 temperature transmitter'),
+    ('FT-5411', 'FT', 'K-5101', '510-PID-004', 'K-5101 flow transmitter'),
+    ('LT-5313', 'LT', 'KT-5101', '510-PID-004', 'KT-5101 level transmitter'),
+    ('AT-5511', 'AT', 'D-5106', '510-PID-004', 'D-5106 process analyzer'),
+    ('PT-5112', 'PT', 'K-5102A', '510-PID-004', 'K-5102A pressure transmitter'),
+    ('TT-5212', 'TT', 'K-5102B', '510-PID-004', 'K-5102B temperature transmitter'),
+    ('FT-5412', 'FT', 'C-5101', '510-PID-005', 'C-5101 flow transmitter'),
+    ('LT-5314', 'LT', 'E-5103', '510-PID-005', 'E-5103 level transmitter'),
+    ('AT-5512', 'AT', 'D-5105', '510-PID-005', 'D-5105 process analyzer'),
+    ('PT-5113', 'PT', 'P-5102A', '510-PID-005', 'P-5102A pressure transmitter'),
+    ('TT-5213', 'TT', 'P-5102B', '510-PID-005', 'P-5102B temperature transmitter'),
+    ('FT-5413', 'FT', 'P-5103A', '510-PID-005', 'P-5103A flow transmitter'),
+    ('LT-5315', 'LT', 'P-5103B', '510-PID-005', 'P-5103B level transmitter'),
+    ('AT-5513', 'AT', 'FL-5101A', '510-PID-001', 'FL-5101A process analyzer'),
+    ('PT-5114', 'PT', 'FL-5101B', '510-PID-001', 'FL-5101B pressure transmitter'),
+    ('TT-5214', 'TT', 'D-5101', '510-PID-001', 'D-5101 temperature transmitter'),
+    ('FT-5414', 'FT', 'P-5101A', '510-PID-001', 'P-5101A flow transmitter'),
+    ('LT-5316', 'LT', 'P-5101B', '510-PID-001', 'P-5101B level transmitter'),
+    ('AT-5514', 'AT', 'R-5101', '510-PID-002', 'R-5101 process analyzer'),
+    ('PT-5115', 'PT', 'R-5102', '510-PID-002', 'R-5102 pressure transmitter'),
+    ('TT-5215', 'TT', 'E-5101A', '510-PID-002', 'E-5101A temperature transmitter'),
+    ('FT-5415', 'FT', 'E-5101B', '510-PID-002', 'E-5101B flow transmitter'),
+    ('LT-5317', 'LT', 'E-5101C', '510-PID-002', 'E-5101C level transmitter'),
+    ('AT-5515', 'AT', 'E-5102', '510-PID-003', 'E-5102 process analyzer'),
+    ('PT-5116', 'PT', 'E-5104', '510-PID-005', 'E-5104 pressure transmitter'),
+    ('TT-5216', 'TT', 'H-5101', '510-PID-002', 'H-5101 temperature transmitter'),
+    ('FT-5416', 'FT', 'A-5101', '510-PID-003', 'A-5101 flow transmitter'),
+    ('LT-5318', 'LT', 'D-5102', '510-PID-003', 'D-5102 level transmitter'),
+    ('AT-5516', 'AT', 'D-5103', '510-PID-003', 'D-5103 process analyzer'),
+    ('PT-5117', 'PT', 'P-5104A', '510-PID-003', 'P-5104A pressure transmitter'),
+    ('TT-5217', 'TT', 'P-5104B', '510-PID-003', 'P-5104B temperature transmitter'),
+    ('FT-5417', 'FT', 'D-5104', '510-PID-004', 'D-5104 flow transmitter'),
+    ('LT-5319', 'LT', 'C-5102', '510-PID-004', 'C-5102 level transmitter'),
+    ('AT-5517', 'AT', 'K-5101', '510-PID-004', 'K-5101 process analyzer'),
+    ('PT-5118', 'PT', 'KT-5101', '510-PID-004', 'KT-5101 pressure transmitter'),
+    ('TT-5218', 'TT', 'D-5106', '510-PID-004', 'D-5106 temperature transmitter'),
+    ('FT-5418', 'FT', 'K-5102A', '510-PID-004', 'K-5102A flow transmitter'),
+    ('LT-5320', 'LT', 'K-5102B', '510-PID-004', 'K-5102B level transmitter'),
+    ('AT-5518', 'AT', 'C-5101', '510-PID-005', 'C-5101 process analyzer'),
+    ('PT-5119', 'PT', 'E-5103', '510-PID-005', 'E-5103 pressure transmitter'),
+    ('TT-5219', 'TT', 'D-5105', '510-PID-005', 'D-5105 temperature transmitter'),
+    ('FT-5419', 'FT', 'P-5102A', '510-PID-005', 'P-5102A flow transmitter'),
+    ('LT-5321', 'LT', 'P-5102B', '510-PID-005', 'P-5102B level transmitter'),
+    ('AT-5519', 'AT', 'P-5103A', '510-PID-005', 'P-5103A process analyzer'),
+    ('PT-5120', 'PT', 'P-5103B', '510-PID-005', 'P-5103B pressure transmitter'),
+    ('TT-5220', 'TT', 'FL-5101A', '510-PID-001', 'FL-5101A temperature transmitter'),
+    ('FT-5420', 'FT', 'FL-5101B', '510-PID-001', 'FL-5101B flow transmitter'),
+    ('LT-5322', 'LT', 'D-5101', '510-PID-001', 'D-5101 level transmitter'),
+    ('AT-5520', 'AT', 'P-5101A', '510-PID-001', 'P-5101A process analyzer'),
+    ('PT-5121', 'PT', 'P-5101B', '510-PID-001', 'P-5101B pressure transmitter'),
+    ('TT-5221', 'TT', 'R-5101', '510-PID-002', 'R-5101 temperature transmitter'),
+    ('FT-5421', 'FT', 'R-5102', '510-PID-002', 'R-5102 flow transmitter'),
+    ('LT-5323', 'LT', 'E-5101A', '510-PID-002', 'E-5101A level transmitter'),
+    ('AT-5521', 'AT', 'E-5101B', '510-PID-002', 'E-5101B process analyzer'),
+    ('PT-5122', 'PT', 'E-5101C', '510-PID-002', 'E-5101C pressure transmitter'),
+    ('TT-5222', 'TT', 'E-5102', '510-PID-003', 'E-5102 temperature transmitter'),
+    ('FT-5422', 'FT', 'E-5104', '510-PID-005', 'E-5104 flow transmitter'),
+    ('LT-5324', 'LT', 'H-5101', '510-PID-002', 'H-5101 level transmitter'),
+    ('AT-5522', 'AT', 'A-5101', '510-PID-003', 'A-5101 process analyzer'),
+    ('PT-5123', 'PT', 'D-5102', '510-PID-003', 'D-5102 pressure transmitter'),
+    ('TT-5223', 'TT', 'D-5103', '510-PID-003', 'D-5103 temperature transmitter'),
+    ('FT-5423', 'FT', 'P-5104A', '510-PID-003', 'P-5104A flow transmitter'),
+    ('LT-5325', 'LT', 'P-5104B', '510-PID-003', 'P-5104B level transmitter'),
+    ('AT-5523', 'AT', 'D-5104', '510-PID-004', 'D-5104 process analyzer'),
+    ('PT-5124', 'PT', 'C-5102', '510-PID-004', 'C-5102 pressure transmitter'),
+    ('TT-5224', 'TT', 'K-5101', '510-PID-004', 'K-5101 temperature transmitter'),
+    ('FT-5424', 'FT', 'KT-5101', '510-PID-004', 'KT-5101 flow transmitter'),
+    ('LT-5326', 'LT', 'D-5106', '510-PID-004', 'D-5106 level transmitter'),
+    ('AT-5524', 'AT', 'K-5102A', '510-PID-004', 'K-5102A process analyzer'),
+    ('PT-5125', 'PT', 'K-5102B', '510-PID-004', 'K-5102B pressure transmitter'),
+    ('TT-5225', 'TT', 'C-5101', '510-PID-005', 'C-5101 temperature transmitter'),
+    ('FT-5425', 'FT', 'E-5103', '510-PID-005', 'E-5103 flow transmitter'),
+    ('LT-5327', 'LT', 'D-5105', '510-PID-005', 'D-5105 level transmitter'),
+    ('AT-5525', 'AT', 'P-5102A', '510-PID-005', 'P-5102A process analyzer'),
+    ('PT-5126', 'PT', 'P-5102B', '510-PID-005', 'P-5102B pressure transmitter'),
+    ('TT-5226', 'TT', 'P-5103A', '510-PID-005', 'P-5103A temperature transmitter'),
+    ('FT-5426', 'FT', 'P-5103B', '510-PID-005', 'P-5103B flow transmitter'),
+    ('LT-5328', 'LT', 'FL-5101A', '510-PID-001', 'FL-5101A level transmitter'),
+    ('AT-5526', 'AT', 'FL-5101B', '510-PID-001', 'FL-5101B process analyzer'),
+    ('PT-5127', 'PT', 'D-5101', '510-PID-001', 'D-5101 pressure transmitter'),
+    ('TT-5227', 'TT', 'P-5101A', '510-PID-001', 'P-5101A temperature transmitter'),
+    ('FT-5427', 'FT', 'P-5101B', '510-PID-001', 'P-5101B flow transmitter'),
+    ('LT-5329', 'LT', 'R-5101', '510-PID-002', 'R-5101 level transmitter'),
+    ('AT-5527', 'AT', 'R-5102', '510-PID-002', 'R-5102 process analyzer'),
+    ('PT-5128', 'PT', 'E-5101A', '510-PID-002', 'E-5101A pressure transmitter'),
+    ('TT-5228', 'TT', 'E-5101B', '510-PID-002', 'E-5101B temperature transmitter'),
+    ('FT-5428', 'FT', 'E-5101C', '510-PID-002', 'E-5101C flow transmitter'),
+    ('LT-5330', 'LT', 'E-5102', '510-PID-003', 'E-5102 level transmitter'),
+)
+
+# All 63 DEXPI XML PipingNetworkSystem line numbers across 510-PID-001..005 plus the 7 TAR
+# work-request CUI/clamp inspection lines (510-P-0401..0406, 510-P-0412) = 70 explicit lines.
+UNIT5A_PIPING_SEGMENT_SPECS: tuple[tuple[str, str, str, int, str, str, str], ...] = (
+    ('510-P-0412', 'HC', '15A1', 10, 'E-5101C', '510-PID-002', 'Reactor effluent high-temperature transfer line near E-5101C'),
+    ('510-P-0401', 'HC', '3A1', 6, 'FL-5101A', '510-PID-001', 'Process piping segment associated with FL-5101A'),
+    ('510-P-0402', 'HC', '3A1', 6, 'FL-5101B', '510-PID-001', 'Process piping segment associated with FL-5101B'),
+    ('510-P-0403', 'HC', '3A1', 6, 'D-5101', '510-PID-001', 'Process piping segment associated with D-5101'),
+    ('510-P-0404', 'HC', '15A1', 8, 'P-5101A', '510-PID-001', 'Process piping segment associated with P-5101A'),
+    ('510-P-0405', 'HC', '15A1', 8, 'P-5101B', '510-PID-001', 'Process piping segment associated with P-5101B'),
+    ('510-P-0406', 'HC', '15A1', 8, 'R-5101', '510-PID-002', 'Process piping segment associated with R-5101'),
+    ('8"-P-1001-3A1', 'HC', '3A1', 8, 'FL-5101A', '510-PID-001', '510-PID-001 process line 8"-P-1001-3A1 (L101) at FL-5101A'),
+    ('8"-P-1002-3A1', 'HC', '3A1', 8, 'FL-5101A', '510-PID-001', '510-PID-001 process line 8"-P-1002-3A1 (L102) at FL-5101A'),
+    ('8"-P-1003-3A1', 'HC', '3A1', 8, 'FL-5101B', '510-PID-001', '510-PID-001 process line 8"-P-1003-3A1 (L103) at FL-5101B'),
+    ('8"-P-1004-3A1', 'HC', '3A1', 8, 'FL-5101B', '510-PID-001', '510-PID-001 process line 8"-P-1004-3A1 (L104) at FL-5101B'),
+    ('8"-P-1005-3A1', 'HC', '3A1', 8, 'D-5101', '510-PID-001', '510-PID-001 process line 8"-P-1005-3A1 (L105) at D-5101'),
+    ('8"-P-1007-3A1', 'HC', '3A1', 8, 'P-5101B', '510-PID-001', '510-PID-001 process line 8"-P-1007-3A1 (L107) at P-5101B'),
+    ('8"-P-1006-15A1', 'HC', '15A1', 8, 'P-5101A', '510-PID-001', '510-PID-001 process line 8"-P-1006-15A1 (L106) at P-5101A'),
+    ('8"-P-1008-15A1', 'HC', '15A1', 8, 'P-5101B', '510-PID-001', '510-PID-001 process line 8"-P-1008-15A1 (L108) at P-5101B'),
+    ('8"-P-5101-15A1', 'HC', '15A1', 8, 'E-5101A', '510-PID-002', 'Combined feed inlet to E-5101A'),
+    ('6"-G-5102-15A1', 'H2', '15A1', 6, 'E-5101A', '510-PID-002', 'Recycle gas to combined feed'),
+    ('8"-P-5103-15A1', 'HC', '15A1', 8, 'E-5101B', '510-PID-002', 'Feed train E-5101A to E-5101B'),
+    ('8"-P-5104-15A1', 'HC', '15A1', 8, 'E-5101C', '510-PID-002', 'Feed train E-5101B to E-5101C'),
+    ('8"-P-5105-15A1', 'HC', '15A1', 8, 'H-5101', '510-PID-002', 'Feed from E-5101C to H-5101 pass 1'),
+    ('6"-P-5106-15A1', 'HC', '15A1', 6, 'H-5101', '510-PID-002', 'Feed branch to H-5101 pass 2'),
+    ('8"-P-5107-15A1', 'HC', '15A1', 8, 'R-5101', '510-PID-002', 'Heater outlet to guard reactor R-5101'),
+    ('6"-P-5108-15A1', 'HC', '15A1', 6, 'H-5101', '510-PID-002', 'Heater pass 2 outlet to transfer header'),
+    ('10"-P-5109-15A1', 'HC', '15A1', 10, 'R-5102', '510-PID-002', 'Guard reactor R-5101 to main reactor R-5102'),
+    ('3"-G-5110-15A1', 'H2', '15A1', 3, 'R-5102', '510-PID-002', 'Interbed quench gas to R-5102 nozzle N2'),
+    ('10"-P-5111-15A1', 'HC', '15A1', 10, 'E-5101C', '510-PID-002', 'Main reactor R-5102 effluent to E-5101C shell'),
+    ('10"-P-5112-15A1', 'HC', '15A1', 10, 'E-5101B', '510-PID-002', 'Effluent E-5101C shell to E-5101B shell'),
+    ('10"-P-5113-15A1', 'HC', '15A1', 10, 'E-5101A', '510-PID-002', 'Effluent E-5101B shell to E-5101A shell'),
+    ('10"-P-5114-15A1', 'HC', '15A1', 10, 'E-5101A', '510-PID-002', 'Effluent from E-5101A shell to A-5101'),
+    ('10"-P-3001-15A1', 'HC', '15A1', 10, 'A-5101', '510-PID-003', '510-PID-003 process line 10"-P-3001-15A1 (L301) at A-5101'),
+    ('10"-P-3002-15A1', 'HC', '15A1', 10, 'A-5101', '510-PID-003', '510-PID-003 process line 10"-P-3002-15A1 (L302) at A-5101'),
+    ('10"-P-3003-15A1', 'HC', '15A1', 10, 'E-5102', '510-PID-003', '510-PID-003 process line 10"-P-3003-15A1 (L303) at E-5102'),
+    ('6"-W-3011-1A1', 'CW', '1A1', 6, 'E-5102', '510-PID-003', '510-PID-003 process line 6"-W-3011-1A1 (L311) at E-5102'),
+    ('6"-W-3012-1A1', 'CW', '1A1', 6, 'E-5102', '510-PID-003', '510-PID-003 process line 6"-W-3012-1A1 (L312) at E-5102'),
+    ('8"-G-3004-15A1', 'H2', '15A1', 8, 'D-5102', '510-PID-003', '510-PID-003 process line 8"-G-3004-15A1 (L304) at D-5102'),
+    ('8"-P-3005-3A1', 'HC', '3A1', 8, 'D-5102', '510-PID-003', '510-PID-003 process line 8"-P-3005-3A1 (L305) at D-5102'),
+    ('8"-P-3006-3A1', 'HC', '3A1', 8, 'D-5103', '510-PID-003', '510-PID-003 process line 8"-P-3006-3A1 (L306) at D-5103'),
+    ('3"-W-3007-15A1', 'WW', '15A1', 3, 'P-5104A', '510-PID-003', '510-PID-003 process line 3"-W-3007-15A1 (L307) at P-5104A'),
+    ('3"-W-3009-15A1', 'WW', '15A1', 3, 'P-5104B', '510-PID-003', '510-PID-003 process line 3"-W-3009-15A1 (L309) at P-5104B'),
+    ('3"-W-3008-15A1', 'WW', '15A1', 3, 'P-5104A', '510-PID-003', '510-PID-003 process line 3"-W-3008-15A1 (L308) at P-5104A'),
+    ('3"-W-3010-15A1', 'WW', '15A1', 3, 'P-5104B', '510-PID-003', '510-PID-003 process line 3"-W-3010-15A1 (L310) at P-5104B'),
+    ('8"-G-4001-15A1', 'H2', '15A1', 8, 'C-5102', '510-PID-004', '510-PID-004 process line 8"-G-4001-15A1 (L401) at C-5102'),
+    ('8"-G-4002-15A1', 'H2', '15A1', 8, 'C-5102', '510-PID-004', '510-PID-004 process line 8"-G-4002-15A1 (L402) at C-5102'),
+    ('8"-G-4003-15A1', 'H2', '15A1', 8, 'D-5104', '510-PID-004', '510-PID-004 process line 8"-G-4003-15A1 (L403) at D-5104'),
+    ('8"-G-4004-15A1', 'H2', '15A1', 8, 'K-5101', '510-PID-004', '510-PID-004 process line 8"-G-4004-15A1 (L404) at K-5101'),
+    ('3"-G-4012-15A1', 'H2', '15A1', 3, 'D-5104', '510-PID-004', '510-PID-004 process line 3"-G-4012-15A1 (L412) at D-5104'),
+    ('6"-S-4005-6A1', 'STM', '6A1', 6, 'KT-5101', '510-PID-004', '510-PID-004 process line 6"-S-4005-6A1 (L405) at KT-5101'),
+    ('8"-S-4006-3A1', 'STM', '3A1', 8, 'KT-5101', '510-PID-004', '510-PID-004 process line 8"-S-4006-3A1 (L406) at KT-5101'),
+    ('6"-G-4007-6A1', 'H2', '6A1', 6, 'D-5106', '510-PID-004', '510-PID-004 process line 6"-G-4007-6A1 (L407) at D-5106'),
+    ('6"-G-4008-6A1', 'H2', '6A1', 6, 'D-5106', '510-PID-004', '510-PID-004 process line 6"-G-4008-6A1 (L408) at D-5106'),
+    ('6"-G-4010-6A1', 'H2', '6A1', 6, 'K-5102B', '510-PID-004', '510-PID-004 process line 6"-G-4010-6A1 (L410) at K-5102B'),
+    ('4"-G-4009-15A1', 'H2', '15A1', 4, 'K-5102A', '510-PID-004', '510-PID-004 process line 4"-G-4009-15A1 (L409) at K-5102A'),
+    ('4"-G-4011-15A1', 'H2', '15A1', 4, 'K-5102B', '510-PID-004', '510-PID-004 process line 4"-G-4011-15A1 (L411) at K-5102B'),
+    ('8"-P-5001-3A1', 'HC', '3A1', 8, 'C-5101', '510-PID-005', '510-PID-005 process line 8"-P-5001-3A1 (L501) at C-5101'),
+    ('8"-P-5002-3A1', 'HC', '3A1', 8, 'C-5101', '510-PID-005', '510-PID-005 process line 8"-P-5002-3A1 (L502) at C-5101'),
+    ('8"-P-5003-3A1', 'HC', '3A1', 8, 'E-5103', '510-PID-005', '510-PID-005 process line 8"-P-5003-3A1 (L503) at E-5103'),
+    ('6"-P-5004-3A1', 'HC', '3A1', 6, 'D-5105', '510-PID-005', '510-PID-005 process line 6"-P-5004-3A1 (L504) at D-5105'),
+    ('6"-W-5015-1A1', 'CW', '1A1', 6, 'E-5103', '510-PID-005', '510-PID-005 process line 6"-W-5015-1A1 (L515) at E-5103'),
+    ('6"-W-5016-1A1', 'CW', '1A1', 6, 'E-5103', '510-PID-005', '510-PID-005 process line 6"-W-5016-1A1 (L516) at E-5103'),
+    ('4"-P-5005-3A1', 'HC', '3A1', 4, 'D-5105', '510-PID-005', '510-PID-005 process line 4"-P-5005-3A1 (L505) at D-5105'),
+    ('4"-P-5013-3A1', 'HC', '3A1', 4, 'P-5102B', '510-PID-005', '510-PID-005 process line 4"-P-5013-3A1 (L513) at P-5102B'),
+    ('4"-P-5006-3A1', 'HC', '3A1', 4, 'P-5102A', '510-PID-005', '510-PID-005 process line 4"-P-5006-3A1 (L506) at P-5102A'),
+    ('4"-P-5014-3A1', 'HC', '3A1', 4, 'P-5102B', '510-PID-005', '510-PID-005 process line 4"-P-5014-3A1 (L514) at P-5102B'),
+    ('8"-P-5008-3A1', 'HC', '3A1', 8, 'C-5101', '510-PID-005', '510-PID-005 process line 8"-P-5008-3A1 (L508) at C-5101'),
+    ('8"-P-5010-3A1', 'HC', '3A1', 8, 'P-5103B', '510-PID-005', '510-PID-005 process line 8"-P-5010-3A1 (L510) at P-5103B'),
+    ('8"-P-5009-3A1', 'HC', '3A1', 8, 'P-5103A', '510-PID-005', '510-PID-005 process line 8"-P-5009-3A1 (L509) at P-5103A'),
+    ('8"-P-5011-3A1', 'HC', '3A1', 8, 'P-5103B', '510-PID-005', '510-PID-005 process line 8"-P-5011-3A1 (L511) at P-5103B'),
+    ('8"-P-5012-3A1', 'HC', '3A1', 8, 'E-5104', '510-PID-005', '510-PID-005 process line 8"-P-5012-3A1 (L512) at E-5104'),
+    ('6"-W-5017-1A1', 'CW', '1A1', 6, 'E-5104', '510-PID-005', '510-PID-005 process line 6"-W-5017-1A1 (L517) at E-5104'),
+    ('6"-W-5018-1A1', 'CW', '1A1', 6, 'E-5104', '510-PID-005', '510-PID-005 process line 6"-W-5018-1A1 (L518) at E-5104'),
+)
+
+
 def build_unit5a_equipment_master(
     *,
     ot_tags_v2_path: Path = OT_TAGS_V2_PATH,
@@ -418,53 +639,27 @@ def build_unit5a_equipment_master(
             }
         )
 
-    # Preserve all 140 existing TAR instrument tags first, adding unit and explicit parent_tag
-    instruments: list[dict[str, Any]] = [
-        {
-            "tag": "LT-5302",
-            "description": "HP separator D-5102 hydrocarbon/water interface level transmitter",
-            "instrument_type": "LT",
-            "unit": INSTRUMENT_UNIT_BY_TYPE["LT"],
-            "range": list(INSTRUMENT_DEFAULT_RANGE_BY_TYPE["LT"]),
-            "measures_tag": "D-5102",
-            "parent_tag": "D-5102",
-            "area": "510-E",
-            "sheet": "510-PID-003",
-            "functional_location": "REFA-U5A-510-E-LT-5302",
-            "ot_tags": [],
-        }
-    ]
-    inst_types: list[tuple[str, str]] = [
-        ("PT", "pressure transmitter"),
-        ("TT", "temperature transmitter"),
-        ("FT", "flow transmitter"),
-        ("LT", "level transmitter"),
-        ("AT", "process analyzer"),
-    ]
-    seq_by_type = {"PT": 5101, "TT": 5201, "FT": 5401, "LT": 5303, "AT": 5501}
-    idx = 0
-    while len(instruments) < 140:
-        eq = major_equipment[idx % len(major_equipment)]
-        itype, iname = inst_types[idx % len(inst_types)]
-        num = seq_by_type[itype]
-        seq_by_type[itype] += 1
-        tag = f"{itype}-{num}"
+    # Preserve all 140 existing TAR instrument tags explicitly (zero length padding), adding unit and parent_tag
+    instruments: list[dict[str, Any]] = []
+    for tag, itype, measures_tag, sheet, desc in TAR_EXISTING_140_INSTRUMENTS:
+        eq = major_by_tag[measures_tag]
+        if eq["sheet"] != sheet:
+            raise ValueError(f"Instrument {tag!r} sheet {sheet!r} != parent {measures_tag!r} sheet {eq['sheet']!r}")
         instruments.append(
             {
                 "tag": tag,
-                "description": f"{eq['tag']} {iname}",
+                "description": desc,
                 "instrument_type": itype,
                 "unit": INSTRUMENT_UNIT_BY_TYPE[itype],
                 "range": list(INSTRUMENT_DEFAULT_RANGE_BY_TYPE[itype]),
-                "measures_tag": eq["tag"],
-                "parent_tag": eq["tag"],
+                "measures_tag": measures_tag,
+                "parent_tag": measures_tag,
                 "area": eq["area"],
-                "sheet": eq["sheet"],
+                "sheet": sheet,
                 "functional_location": f"REFA-U5A-{eq['area']}-{tag}",
                 "ot_tags": [],
             }
         )
-        idx += 1
 
     # Add the 3 PPC OT-backed instruments (FI-5101, AI-5102, AIC-5102) bringing total to 143
     fi_meta = u5a_ot["REFA.DHT.FI_5101.PV"]
@@ -519,52 +714,23 @@ def build_unit5a_equipment_master(
             }
         )
 
-    piping_segments: list[dict[str, Any]] = [
-        {
-            "line_number": "510-P-0412",
-            "description": "Reactor effluent high-temperature transfer line near E-5101C",
-            "fluid_code": "HC",
-            "piping_class": "15A1",
-            "size_in": 10,
-            "area": "510-C",
-            "sheet": "510-PID-002",
-            "parent_equipment": "E-5101C",
-        }
-    ]
-    for lno, fluid, sz, parent, desc in PID002_LINE_SPECS:
+    # Explicit unified piping inventory: all 63 DEXPI XML PipingNetworkSystem lines across
+    # 510-PID-001..005 plus the 7 TAR work-request inspection/clamp lines (zero length padding).
+    piping_segments: list[dict[str, Any]] = []
+    for lno, fluid, pclass, sz, parent, sheet, desc in UNIT5A_PIPING_SEGMENT_SPECS:
         eq = major_by_tag[parent]
         piping_segments.append(
             {
                 "line_number": lno,
                 "description": desc,
                 "fluid_code": fluid,
-                "piping_class": "15A1",
+                "piping_class": pclass,
                 "size_in": sz,
                 "area": eq["area"],
-                "sheet": eq["sheet"],
+                "sheet": sheet,
                 "parent_equipment": parent,
             }
         )
-    line_num = 401
-    p_idx = 0
-    while len(piping_segments) < 64:
-        if line_num == 412:
-            line_num += 1
-        eq = major_equipment[p_idx % len(major_equipment)]
-        piping_segments.append(
-            {
-                "line_number": f"510-P-{line_num:04d}",
-                "description": f"Process piping segment associated with {eq['tag']}",
-                "fluid_code": "H2" if eq["area"] == "510-F" else "HC",
-                "piping_class": "15A1" if eq["design_pressure_barg"] >= 90 else "3A1",
-                "size_in": 8 if eq["design_pressure_barg"] >= 90 else 6,
-                "area": eq["area"],
-                "sheet": eq["sheet"],
-                "parent_equipment": eq["tag"],
-            }
-        )
-        line_num += 1
-        p_idx += 1
 
     inactive = [
         {

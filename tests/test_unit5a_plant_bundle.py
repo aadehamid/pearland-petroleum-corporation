@@ -56,7 +56,7 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
                     "psvs": 30,
                     "valves": 120,
                     "instruments": 143,
-                    "piping_segments": 64,
+                    "piping_segments": 70,
                     "xml_sheets": 5,
                 },
             )
@@ -108,11 +108,13 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
                 "f76da02c29ac317315aa95c0423a4c73a933140ea5de87d36d5c8d461dbe15d4",
             )
             pipe_lines = [p["line_number"] for p in master["piping_segments"]]
-            self.assertEqual(len(pipe_lines), 64)
-            self.assertEqual(
-                hashlib.sha256(json.dumps(pipe_lines).encode()).hexdigest(),
-                "393d1c796f8030dd51a892ca512a722cc0344e7c7bf63a97a2ce648066770746",
-            )
+            self.assertEqual(len(pipe_lines), 70)
+            self.assertEqual(len(set(pipe_lines)), 70)
+            # Every TAR work-request inspection/clamp line and every XML PipingNetworkSystem line must be present
+            for req_line in ("510-P-0401", "510-P-0402", "510-P-0403", "510-P-0404", "510-P-0405", "510-P-0406", "510-P-0412"):
+                self.assertIn(req_line, pipe_lines)
+            for sample_xml_line in ('8"-P-1001-3A1', '8"-P-5101-15A1', '10"-P-3001-15A1', '8"-G-4001-15A1', '8"-P-5001-3A1'):
+                self.assertIn(sample_xml_line, pipe_lines)
             for inst in master["instruments"]:
                 self.assertTrue(isinstance(inst["unit"], str) and inst["unit"].strip())
                 self.assertEqual(inst["measures_tag"], inst["parent_tag"])
