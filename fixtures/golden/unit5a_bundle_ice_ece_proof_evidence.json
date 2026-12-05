@@ -77,12 +77,12 @@
       "sha256": "36d7ebd652259e6ff30b6698de8310cc3f92ca9a21ff63b8d377fb354230c875"
     },
     "context/evidence-items.json": {
-      "bytes": 28152,
-      "sha256": "2bd26ea9f9a2463dfdc2431a343eaf87a41f31c24ce223fd11ccc91d07bae54c"
+      "bytes": 28237,
+      "sha256": "767c11d1dce06d7a99d1ad6227bb8966a51e339601b6928738f0e7665c40fa34"
     },
     "context/timeline-crosswalk.json": {
-      "bytes": 59326,
-      "sha256": "909a78cbbf72c6c2484d21a836c01226d0185da5b16f297c2e79cc5dd016e805"
+      "bytes": 59450,
+      "sha256": "7988ce6d7aef31e9d31f894a3410dea31eba81cecfefa1b1d0d62559e913f0d5"
     },
     "ot/unit5a-ice-mapping.yaml": {
       "bytes": 157140,
@@ -694,7 +694,7 @@
       "claim_provenance_rate": 1.0,
       "hidden_truth_leak_count": 0,
       "passed": true,
-      "report_sha256": "decea0199f98f75b14ecc9c9edbea1220eb9d3c9d1d929d81b33ab6495fc2656",
+      "report_sha256": "02ad66f4d65dff36d8291390765511249408bb12908ea6d9b3460ca9ae097c07",
       "temporal_leak_count": 0
     },
     "march_2028_freeze_cutoff": {
@@ -704,7 +704,7 @@
       "claim_provenance_rate": 1.0,
       "hidden_truth_leak_count": 0,
       "passed": true,
-      "report_sha256": "71a2ea51aa631972d1114b800a935ec166efef5b8128299d5caaa74a42230531",
+      "report_sha256": "23f520921c451581ed5a52850bf413c64ee8341f0a340f354f797fc321107c94",
       "temporal_leak_count": 0
     },
     "negative_controls": {
@@ -715,7 +715,7 @@
     }
   },
   "ece_runtime_commit": "097d87a9cc44f865f1ce4c9e9cec628030b98fd9",
-  "evidence_sha256": "3417b94f49b579ec06b2917e062080cfd9561cf45fd511db5a3d78e83570778a",
+  "evidence_sha256": "cdb7fa977af97613e9239e0417a4fd024594b182e0c0fd4e615a859bd947b18b",
   "governing_adrs": [
     "ADR-0057",
     "ADR-0079",
@@ -842,7 +842,7 @@
       "manifests/generation/ppc018/v1.0.0/observable_decision_dossiers.json": "3c389305174d2ab861ebff6cbdc8c25aa1c8e745690ec5b28c5ea7c27f20dc32",
       "manifests/generation/ppc018/v1.0.0/publication_availability_index.json": "a636fc56ff4299edfed44d4da6b64ecbca89bf4504fc544c16b851f78cb13634"
     },
-    "tar_documents_index_sha256": "6bcfce247525f310f17c01fdd35a338cea3c2c2bc84ea843db4b137da8c77783"
+    "tar_documents_index_sha256": "34ec8b0b345e5a6c926422212085cb2fd01e9a904b418c8a585fef750bcb31c1"
   },
   "timestamp_basis": "logical",
   "zero_leak_scan": {

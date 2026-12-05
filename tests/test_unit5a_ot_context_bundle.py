@@ -232,6 +232,13 @@ class TestUnit5AOtContextBundleAndProofs(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 resolve_tar_document_file(scen_docs, "missing.eml")
         self.assertEqual(len(PINNED_TAR_STAGE1_STAGE3_SHA256), 10)
+        from generators.unit5a_ot_context_bundle import TAR_STAGE1_STAGE3_SPECS
+
+        eml02_note = TAR_STAGE1_STAGE3_SPECS["DOC-EML-02"]["crosswalk_note"]
+        self.assertIn("vent filter skid", eml02_note.lower())
+        self.assertIn("290", eml02_note)
+        self.assertIn("68,150", eml02_note)
+        self.assertNotIn("cartridge", eml02_note.lower())
 
         # Fail-closed tamper check on committed evidence digest
         with tempfile.TemporaryDirectory(prefix="u5a-bad-ev-") as td:
@@ -254,20 +261,36 @@ class TestUnit5AOtContextBundleAndProofs(unittest.TestCase):
             self.skipTest("Live Step 3 proof requires sibling ICE/ECE/TAR repos and observable R2 env")
 
         ev = verify_committed_evidence(DEFAULT_EVIDENCE_PATH)
-        live = run_unit5a_full_bundle_proof(
-            ice_repo_dir=found_siblings["ice"],
-            ece_repo_dir=found_siblings["ece"],
-            tar_repo_dir=tar_dir,
-            r2_env_path=STANDARD_R2_ENV_PATH,
-        )
-        self.assertTrue(live["passed"])
-        self.assertEqual(live["bundle_files"], ev["bundle_files"])
-        self.assertEqual(live["zero_leak_scan"]["leaks"], 0)
-        self.assertEqual(live["ice_live_proof"]["mapped_metrics_count"], 144)
-        self.assertEqual(live["ice_live_proof"]["unique_drawing_tags_count"], 143)
-        self.assertEqual(live["ice_live_proof"]["retained_uns_topics_count"], 144)
-        self.assertEqual(live["ece_live_proof"]["june_2026_cutoff"]["admitted_evidence_count"], 9)
-        self.assertEqual(live["ece_live_proof"]["march_2028_cutoff"]["admitted_evidence_count"], 18)
+        with tempfile.TemporaryDirectory(prefix="u5a-cr5a007-") as td:
+            out_dir = Path(td) / "unit5a-v1"
+            live = run_unit5a_full_bundle_proof(
+                ice_repo_dir=found_siblings["ice"],
+                ece_repo_dir=found_siblings["ece"],
+                tar_repo_dir=tar_dir,
+                r2_env_path=STANDARD_R2_ENV_PATH,
+                export_bundle_dir=out_dir,
+            )
+            self.assertTrue(live["passed"])
+            self.assertEqual(live["bundle_files"], ev["bundle_files"])
+            self.assertEqual(live["zero_leak_scan"]["leaks"], 0)
+            self.assertEqual(live["ice_live_proof"]["mapped_metrics_count"], 144)
+            self.assertEqual(live["ice_live_proof"]["unique_drawing_tags_count"], 143)
+            self.assertEqual(live["ice_live_proof"]["retained_uns_topics_count"], 144)
+            self.assertEqual(live["ece_live_proof"]["june_2026_cutoff"]["admitted_evidence_count"], 9)
+            self.assertEqual(live["ece_live_proof"]["march_2028_cutoff"]["admitted_evidence_count"], 18)
+
+            # Verify DOC-EML-02 semantic parity against CR-5A-007 (290 h, $68,150, vent filter skid; no stale 320 h / cartridge)
+            cw = json.loads((out_dir / "context" / "timeline-crosswalk.json").read_text(encoding="utf-8"))
+            ev_items = json.loads((out_dir / "context" / "evidence-items.json").read_text(encoding="utf-8"))
+            eml02_cw = next(d for d in cw["documents"] if d["artifact_id"] == "DOC-EML-02")
+            eml02_ev = next(e for e in ev_items if e["artifact_id"] == "DOC-EML-02")
+            for text in (eml02_cw["title"], eml02_cw["summary"], eml02_cw["crosswalk_note"], eml02_ev["claim_text"]):
+                self.assertIn("vent filter skid", text.lower())
+                self.assertNotIn("cartridge", text.lower())
+                self.assertNotIn("320", text)
+            for text in (eml02_cw["summary"], eml02_cw["crosswalk_note"], eml02_ev["claim_text"]):
+                self.assertIn("290", text)
+                self.assertIn("68,150", text)
 
 
 if __name__ == "__main__":
