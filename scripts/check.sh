@@ -230,6 +230,11 @@ uv run --no-project --with pyyaml --with pyomo --with highspy --with numpy --wit
   python3 -m unittest tests/test_unit5a_turnaround_twin_interface.py
 
 echo
+echo "== ADR-0081 Step 2 Unit 5A plant bundle (pydexpi==2.1.0) and EDI structured-dexpi-v1.0.0 proof =="
+uv run --no-project --with pydexpi==2.1.0 --with pyyaml --with jsonschema --with referencing --with rfc3339-validator --with pydantic --with neo4j --with markdown-it-py --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
+  python3 -m unittest tests/test_unit5a_plant_bundle.py
+
+echo
 echo "== PPC-018 12-Month Native Unstructured Evidence Corpus (World-Model Alignment, Native Formats & ECE v1.0.0) =="
 uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator \
   python3 -m unittest tests/test_ppc018_unstructured_corpus.py

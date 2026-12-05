@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4a2ff50d1669)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (fd9481e99eb1)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -322,9 +322,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (31 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (32 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (31)</button>
+      <button class="filter-btn active" data-filter="all">All (32)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -550,6 +550,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0081</code> (<code>docs/adr-0081-unit5a-v1-bundle-contract</code>; parallel TAR <code>D21</code>)</td>
           <td>Recorded <code>ADR-0081</code> (with verbatim owner authorization in <code>docs/adr/answers/2026-12-04-owner-unit5a-v1-bundle-contract.md</code>, amending <code>ADR-0079</code> and extending <code>ADR-0057</code>) locking the six cross-repository contract decisions for the planned <code>unit5a-v1/</code> bundle: PPC as single Unit <code>5A</code> author and TAR as vendored offline consumer, planned Step 2 <code>pydexpi==2.1.0</code> pin matching TAR, <code>ProcessInstrumentationFunction</code> and <code>SpringLoadedAngleGlobeSafetyValve</code> mapped onto unchanged EDI <code>canonical-world.schema.json</code> (with <code>OPC-11</code>/<code>12</code>/<code>52</code>/<code>53</code> mapped to <code>STR-*</code> and <code>OPC-43</code> mapped by OT tag <code>REFA.DHT.FI_5101.PV</code> with <code>design_basis_stream_id: null</code>), projection-only <code>ppmw -&gt; P1 * 1e-4</code> (plus <code>LT -&gt; pct</code> and <code>drawing_provenance: &quot;drawing&quot;</code>), the many-to-one <code>REFA.DHT.&lt;TAG_UNDERSCORE&gt;.&lt;SUFFIX&gt;</code> to <code>&lt;TAG-HYPHEN&gt;</code> bridge, and additive observable R2 prefix <code>raw/documents/unit5a_tar/v1.0.0/</code> with strict <code>ece-contracts-v1.0.0</code> <code>artifact-manifest.json</code> (<code>11</code> fields) and <code>evidence-items.json</code> beside sidecar <code>timeline-crosswalk.json</code> (<code>delivered_at</code>, <code>artifact_family</code>, <code>allowed_roles</code>, <code>timestamp_basis: &quot;logical&quot;</code>).</td>
           <td><code>scripts/adr_graph.py check</code>, <code>docs/enterprise-architecture/check_package.py</code>, <code>scripts/build_program_build_log.py --check</code>, and <code>scripts/check.sh</code> verified; frozen <code>ADR-0069</code> files, <code>refinery_a_design_basis.yaml</code>, and <code>PPC-018</code> catalog stay unchanged byte for byte.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-04</td>
+          <td><span class="badge muted-badge">Turnaround Twin / EDI</span></td>
+          <td class="mono"><code>ADR-0081</code> Step 2 (<code>feat/unit5a-plant-bundle-and-edi-proof</code>)</td>
+          <td>Pinned <code>pydexpi==2.1.0</code> in <code>scripts/check.sh</code>, built standalone Unit <code>5A</code> plant bundle modules (<code>generators/unit5a_plant_spec.py</code> reusing <code>EQ-05</code> <code>hcu_polytropic_head_j_kg</code>, importing the <code>140</code> pre-existing TAR instruments from public <code>aadehamid/tar-twin-frozen-worklist-demo@600a75cf51c33be71ad3b5b91c8e4bee5a33fa8b:data/scenario/equipment-master.json</code> blob <code>80362add...</code>, and defining unified <code>70</code>-line <code>UNIT5A_PIPING_SEGMENT_SPECS</code> covering all <code>63</code> DEXPI XML lines plus the <code>7</code> off-sheet TAR work-request inspection/clamp circuits <code>510-P-0412</code> (<code>WR-5A-0157</code>) and <code>510-P-0401</code>..<code>510-P-0406</code> (<code>WR-5A-0174</code>..<code>WR-5A-0179</code>) from <code>work-requests.json</code> blob <code>93c61da6...</code>, and <code>generators/unit5a_dexpi_builder.py</code> with fail-closed PSV host-segment guard, outside <code>ppc018_*</code> generators) emitting <code>plant/</code> (<code>510-PID-001.xml</code>..<code>005.xml</code>, <code>equipment-master.json</code> with <code>143</code> instruments carrying <code>unit</code> and <code>measures_tag == parent_tag</code>, <code>30</code> PSVs, <code>120</code> valves, <code>70</code> piping segments, <code>battery-limit-stream-map.json</code>, and <code>process-basis.json</code>), added <code>evaluations/unit5a_edi_proof.py</code> projecting <code>ProcessInstrumentationFunction</code> (<code>143</code> <code>class: &quot;instrument&quot;</code> nodes + <code>143</code> <code>INSTRUMENT_PARENT</code> edges) and <code>SpringLoadedAngleGlobeSafetyValve</code> (<code>30</code> <code>class: &quot;valve&quot;</code> <code>role: &quot;relief_valve&quot;</code> nodes) onto unchanged EDI <code>structured-dexpi-v1.0.0</code> <code>canonical-world.schema.json</code> with fail-closed XML chamber design-envelope and XML <code>PipingNetworkSystem.lineNumber</code> sheet parity checks, and synced <code>PPC-GUIDE-001</code> and <code>PPC-DECK-001</code>.</td>
+          <td><code>fixtures/golden/unit5a_plant_edi_proof_evidence.json</code> (<code>152da3f5f9e6...</code>) verified: byte-deterministic digests across repeated builds (checked unconditionally in CI), pinned 4-tuple (<code>f76da02c...</code>) and 6-tuple (<code>54c17cb4...</code>) SHA-256 parity with TAR&#x27;s committed <code>140</code> pre-existing instruments (<code>aadehamid/tar-twin-frozen-worklist-demo@600a75c</code>), <code>100%</code> parity between all <code>63</code> DEXPI XML line numbers and <code>equipment-master.json</code> (<code>70</code> piping segments = <code>63</code> XML + <code>7</code> off-sheet TAR work-request lines), <code>0</code> CFG-0 tag collisions across all <code>395</code> active Unit <code>5A</code> tags/lines, <code>0</code> leaks via <code>scan_observable_bytes_v2</code>, live EDI <code>scripts/controlled_publication.py</code> (<code>82194bba...</code>) ingestion with <code>0</code> <code>SCN-005</code>/<code>SCN-008</code> findings, <code>143</code> instruments (<code>FI-5101</code>, <code>AI-5102</code>, <code>AIC-5102</code> present), <code>143</code> <code>INSTRUMENT_PARENT</code> edges, <code>30</code> relief valves, and <code>3/3</code> fail-closed negative controls rejected; <code>tests/test_unit5a_plant_bundle.py</code> (<code>5/5</code>) wired into <code>scripts/check.sh</code>.</td>
         </tr></tbody>
       </table>
     </div>
@@ -561,7 +568,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4a2ff50d1669</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">fd9481e99eb1</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

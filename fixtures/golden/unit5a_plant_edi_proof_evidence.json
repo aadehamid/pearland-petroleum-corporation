@@ -1,0 +1,98 @@
+{
+  "cfg0_collision_check": {
+    "cfg0_reserved_tag_count": 38,
+    "collisions": [],
+    "unit5a_active_tag_count": 395,
+    "xml_line_number_count": 63,
+    "zero_collisions": true
+  },
+  "deterministic_build_verified": true,
+  "edi_contract_release": "structured-dexpi-v1.0.0",
+  "edi_controlled_publication_proof": {
+    "equipment_node_count": 32,
+    "gaps_count": 0,
+    "ingested_edge_count": 526,
+    "ingested_node_count": 280,
+    "instrument_node_count": 143,
+    "instrument_parent_edge_count": 143,
+    "mandatory_findings_count": 0,
+    "mandatory_pass": true,
+    "negative_controls": {
+      "scn005_duplicate_tag_rejected": true,
+      "scn005_missing_instrument_unit_rejected": true,
+      "scn008_instrument_parent_conflict_rejected": true
+    },
+    "publication_id": "pub-0001",
+    "relief_valve_node_count": 30,
+    "required_ot_instruments_present": {
+      "AI-5102": true,
+      "AIC-5102": true,
+      "FI-5101": true
+    },
+    "snapshot_id": "bf8ac2a056c4b123c96ee6bc5f7cb00f8f640adbd8145e5b73b758f0290eb40a"
+  },
+  "edi_runtime_commit": "82194bba81984fbbf908a4ba796bb198e2409ba4",
+  "evidence_sha256": "152da3f5f9e60bb3bdb86faf2aae146abe907832e461017e504a5108fb3d4d96",
+  "governing_adrs": [
+    "ADR-0057",
+    "ADR-0079",
+    "ADR-0081"
+  ],
+  "observable_leak_scan": {
+    "leaks": 0,
+    "scanned_files": 8,
+    "scanner": "scan_observable_bytes_v2"
+  },
+  "passed": true,
+  "plant_file_digests": {
+    "battery-limit-stream-map.json": {
+      "byte_size": 5186,
+      "sha256": "5bf27dee1fbc88cb6f9ce123fcc82ef3405e74ad8a6e71b87c8484fbaca52307"
+    },
+    "dexpi/510-PID-001.xml": {
+      "byte_size": 443232,
+      "sha256": "fee3c38eb0232973207a11a9b7bff6333aad466a94a3666136e95778bd2e14a5"
+    },
+    "dexpi/510-PID-002.xml": {
+      "byte_size": 612388,
+      "sha256": "13cb27eb612a3c78c9368ddab6038fb637613659edba26be78ae6fce86f4a2e2"
+    },
+    "dexpi/510-PID-003.xml": {
+      "byte_size": 599654,
+      "sha256": "7bcdb8246692894ca8c09dac73169eeb2bab5201ee6c9e556a501aca8b1dc644"
+    },
+    "dexpi/510-PID-004.xml": {
+      "byte_size": 572107,
+      "sha256": "88c3c77b28baca3faa93d98e24157b168a5b6601aabbe97eeba96a2e60324835"
+    },
+    "dexpi/510-PID-005.xml": {
+      "byte_size": 719148,
+      "sha256": "188a34fd572af4622b0222f88432e0a3c2873b06fbb3c2cd05a9d680d7a86d58"
+    },
+    "equipment-master.json": {
+      "byte_size": 139227,
+      "sha256": "c697f455f734d852adff8f0eccc821f38b8d3ef1a665934e26bae63b18234c04"
+    },
+    "process-basis.json": {
+      "byte_size": 4063,
+      "sha256": "bb638ad1d8b42067e6b81d01e135f52600db3ef2efea3d04f8aaba86941e2e61"
+    }
+  },
+  "provenance_class": "DERIVED",
+  "pydexpi_pin": "pydexpi==2.1.0",
+  "schema_version": "1.0.0",
+  "xml_inventory": {
+    "projected_cross_sheet_edges": 6,
+    "projected_flow_edges": 102,
+    "projected_instrument_parent_edges": 143,
+    "projected_nodes": 280,
+    "xml_instruments": 143,
+    "xml_major_equipment": 32,
+    "xml_nozzles": 84,
+    "xml_off_page_connectors": 27,
+    "xml_piping_segments": 78,
+    "xml_primary_valves": 43,
+    "xml_psvs": 30,
+    "xml_sheets": 5
+  }
+}
