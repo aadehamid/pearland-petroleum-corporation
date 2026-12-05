@@ -5,7 +5,8 @@ Publishes ONLY the 10 additive Stage 1 (2025 lookback `DOC-PDF-04`) and Stage 3 
 `DOC-PDF-01..03, 05`, `DOC-EML-01..04`, `DOC-CSV-01`) observable synthetic documents to
 `raw/documents/unit5a_tar/v1.0.0/<filename>` inside `pearland-petroleum-corp` using ONLY
 `~/.config/ppc/r2-standard.env` (never reading `r2-hidden.env`, never touching frozen `PPC-018`
-prefixes, and never writing to `pearland-petroleum-hidden`).
+prefixes, and proving HTTP 403 denial for reads, lists, and writes against
+`pearland-petroleum-hidden`).
 
 Before uploading any byte:
   1. Verifies every file's byte size and SHA-256 against the committed Step 3 bundle evidence
@@ -14,12 +15,13 @@ Before uploading any byte:
      decompressed non-font PDF streams) and fails closed if any leak is found.
 
 After uploading:
-  3. Reconciles `raw/documents/unit5a_tar/v1.0.0/` so ONLY the exact 10 expected keys exist.
+  3. Reconciles `raw/documents/unit5a_tar/v1.0.0/` so ONLY the exact 10 expected keys exist,
+     checking any `delete_objects` response `Errors` explicitly.
   4. Reads back every object live from `pearland-petroleum-corp` and verifies byte-for-byte
      SHA-256 parity against both the local source file and Step 3 `bundle_files`.
   5. Proves strict two-bucket isolation (ADR-0057) by verifying `r2-standard.env` receives
-     HTTP 403 (`AccessDenied`) on both `head_bucket` and `list_objects_v2` against
-     `pearland-petroleum-hidden`.
+     HTTP 403 (`AccessDenied`) on `head_bucket`, `list_objects_v2`, and a denied `put_object`
+     probe against `pearland-petroleum-hidden`.
 
 Writes the digest-verified receipt to `fixtures/golden/unit5a_r2_upload_receipt.json`.
 """
@@ -54,6 +56,28 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 HIDDEN_BUCKET = "pearland-petroleum-hidden"
 DEFAULT_RECEIPT_PATH = REPO_ROOT / "fixtures" / "golden" / "unit5a_r2_upload_receipt.json"
 EXPECTED_ADDITIVE_DOC_COUNT = 10
+EXPECTED_GOVERNING_ADRS = ["ADR-0057", "ADR-0079", "ADR-0081"]
+EXPECTED_CREDENTIAL_SOURCE = "~/.config/ppc/r2-standard.env"
+EXPECTED_RAW_V2_FILES = 5
+EXPECTED_CONTAINER_V2_FILES = 5
+
+# Explicit 1:1 binding between each additive TAR artifact ID and its filename so CI verification
+# binds key, artifact_id, filename, bundle_relpath, stage, and media_type without needing TAR.
+EXPECTED_FILENAME_BY_ARTIFACT_ID: dict[str, str] = {
+    "DOC-PDF-04": "lookback-2025-unit5a-phase7.pdf",
+    "DOC-PDF-01": "memo-wm3-catalyst-eor-r5101-r5102.pdf",
+    "DOC-PDF-02": "report-e5101-exchanger-fouling-ep.pdf",
+    "DOC-PDF-03": "brief-api510-inspection-d5102-a5101-c5102.pdf",
+    "DOC-PDF-05": "minutes-drb-scope-challenge-tar5a.pdf",
+    "DOC-EML-01": "email-01-c5101-nozzle-n3-late-add.eml",
+    "DOC-EML-02": "email-02-k5101-dry-gas-seal-late-add.eml",
+    "DOC-EML-03": "email-03-online-executable-downtime-reject.eml",
+    "DOC-EML-04": "email-04-d5102-late-capital-missing-ifc.eml",
+    "DOC-CSV-01": "unit-5a-master-blinds-list.csv",
+}
+EXPECTED_ARTIFACT_ID_BY_FILENAME: dict[str, str] = {
+    fname: aid for aid, fname in EXPECTED_FILENAME_BY_ARTIFACT_ID.items()
+}
 
 
 def _sha256_bytes(raw: bytes) -> str:
@@ -74,11 +98,20 @@ def _guard_standard_env_only(r2_env_path: Path) -> dict[str, str]:
 
 
 def _prove_hidden_bucket_denied(std_client: Any) -> dict[str, Any]:
-    """Prove r2-standard.env cannot read or list pearland-petroleum-hidden (HTTP 403)."""
+    """Prove r2-standard.env receives HTTP 403 on head, list, and write probes against pearland-petroleum-hidden."""
     statuses: dict[str, int] = {}
     for op_name, fn in (
         ("head_bucket_http_status", lambda: std_client.head_bucket(Bucket=HIDDEN_BUCKET)),
         ("list_objects_http_status", lambda: std_client.list_objects_v2(Bucket=HIDDEN_BUCKET, MaxKeys=1)),
+        (
+            "put_object_http_status",
+            lambda: std_client.put_object(
+                Bucket=HIDDEN_BUCKET,
+                Key="_probe/adr0081_step4_denied_write_check.txt",
+                Body=b"denied-write-probe",
+                ContentType="text/plain",
+            ),
+        ),
     ):
         try:
             fn()
@@ -90,11 +123,12 @@ def _prove_hidden_bucket_denied(std_client: Any) -> dict[str, Any]:
         else:
             raise RuntimeError(f"SECURITY FAILURE: r2-standard.env unexpectedly succeeded on {HIDDEN_BUCKET} {op_name}")
     return {
-        "credential_source": "~/.config/ppc/r2-standard.env",
+        "credential_source": EXPECTED_CREDENTIAL_SOURCE,
         "hidden_bucket": HIDDEN_BUCKET,
         "head_bucket_http_status": statuses["head_bucket_http_status"],
         "list_objects_http_status": statuses["list_objects_http_status"],
-        "zero_hidden_writes_verified": True,
+        "put_object_http_status": statuses["put_object_http_status"],
+        "hidden_bucket_write_denied_http_403": True,
     }
 
 
@@ -102,7 +136,10 @@ def _collect_expected_additive_docs(
     step3_evidence: dict[str, Any],
     tar_repo_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Return the exact 10 expected Stage 1 + Stage 3 documents bound to Step 3 evidence."""
+    """Return the exact 10 expected Stage 1 + Stage 3 documents bound to Step 3 evidence and TAR_STAGE1_STAGE3_SPECS."""
+    if set(EXPECTED_FILENAME_BY_ARTIFACT_ID.keys()) != set(TAR_STAGE1_STAGE3_SPECS.keys()):
+        raise ValueError("EXPECTED_FILENAME_BY_ARTIFACT_ID disagrees with TAR_STAGE1_STAGE3_SPECS")
+
     bundle_files = dict(step3_evidence.get("bundle_files", {}))
     tar_docs_by_id: dict[str, dict[str, Any]] = {}
     if tar_repo_dir is not None:
@@ -111,6 +148,9 @@ def _collect_expected_additive_docs(
             raise FileNotFoundError(f"Missing TAR documents index: {idx_path}")
         idx_doc = json.loads(idx_path.read_text(encoding="utf-8"))
         tar_docs_by_id = {str(d["id"]): dict(d) for d in idx_doc.get("documents", [])}
+        for aid, expected_fname in EXPECTED_FILENAME_BY_ARTIFACT_ID.items():
+            if aid not in tar_docs_by_id or str(tar_docs_by_id[aid]["filename"]) != expected_fname:
+                raise ValueError(f"TAR index mismatch for {aid}: expected filename {expected_fname!r}")
 
     additive_entries = sorted(
         (rel, meta)
@@ -123,25 +163,20 @@ def _collect_expected_additive_docs(
         )
 
     out: list[dict[str, Any]] = []
-    if tar_docs_by_id:
-        by_filename = {str(d["filename"]): str(doc_id) for doc_id, d in tar_docs_by_id.items()}
-    else:
-        by_filename = {}
-
     for rel, meta in additive_entries:
         filename = Path(rel).name
-        doc_id = by_filename.get(filename)
-        if tar_docs_by_id and doc_id not in TAR_STAGE1_STAGE3_SPECS:
-            raise ValueError(f"Unexpected TAR doc {doc_id!r} for {filename!r}")
-        spec = TAR_STAGE1_STAGE3_SPECS[doc_id] if doc_id else None
+        doc_id = EXPECTED_ARTIFACT_ID_BY_FILENAME.get(filename)
+        if doc_id is None:
+            raise ValueError(f"Unexpected additive TAR filename {filename!r} in Step 3 bundle_files")
+        spec = TAR_STAGE1_STAGE3_SPECS[doc_id]
         out.append(
             {
                 "artifact_id": doc_id,
                 "filename": filename,
                 "bundle_relpath": rel,
                 "r2_key": f"{UNIT5A_TAR_R2_PREFIX}/{filename}",
-                "media_type": str(spec["media_type"]) if spec else None,
-                "stage": int(spec["stage"]) if spec else None,
+                "media_type": str(spec["media_type"]),
+                "stage": int(spec["stage"]),
                 "expected_bytes": int(meta["bytes"]),
                 "expected_sha256": str(meta["sha256"]),
             }
@@ -195,6 +230,12 @@ def publish_unit5a_additive_docs_to_r2(
             raise ValueError(f"Unexpected leak scan mode {mode!r} for {entry['filename']}")
         local_payloads[entry["r2_key"]] = raw
 
+    if raw_v2_files != EXPECTED_RAW_V2_FILES or container_v2_files != EXPECTED_CONTAINER_V2_FILES:
+        raise ValueError(
+            f"Unexpected leak-scan mode split: raw={raw_v2_files}, container={container_v2_files} "
+            f"(expected {EXPECTED_RAW_V2_FILES}/{EXPECTED_CONTAINER_V2_FILES})"
+        )
+
     # Upload all 10 additive objects under raw/documents/unit5a_tar/v1.0.0/ ONLY
     for entry in expected_docs:
         key = entry["r2_key"]
@@ -222,16 +263,21 @@ def publish_unit5a_additive_docs_to_r2(
             existing_keys.add(str(obj["Key"]))
     stale_keys = sorted(existing_keys - expected_keys)
     if stale_keys:
-        std_client.delete_objects(
+        del_resp = std_client.delete_objects(
             Bucket=std_bucket,
             Delete={"Objects": [{"Key": k} for k in stale_keys], "Quiet": True},
         )
+        del_errors = list(del_resp.get("Errors") or [])
+        if del_errors:
+            raise RuntimeError(f"Failed to delete stale keys under {prefix_slash}: {del_errors}")
     final_keys: set[str] = set()
     for page in paginator.paginate(Bucket=std_bucket, Prefix=prefix_slash):
         for obj in page.get("Contents") or []:
             final_keys.add(str(obj["Key"]))
     if final_keys != expected_keys:
-        raise RuntimeError(f"Prefix {prefix_slash} key mismatch after reconcile: {sorted(final_keys)} vs {sorted(expected_keys)}")
+        raise RuntimeError(
+            f"Prefix {prefix_slash} key mismatch after reconcile: {sorted(final_keys)} vs {sorted(expected_keys)}"
+        )
 
     # Live read-back verification of all 10 uploaded objects
     uploaded_objects: dict[str, dict[str, Any]] = {}
@@ -246,6 +292,9 @@ def publish_unit5a_additive_docs_to_r2(
                 f"R2 read-back mismatch on {key}: got {len(rb_bytes)} bytes / {rb_sha}, "
                 f"expected {entry['expected_bytes']} bytes / {entry['expected_sha256']}"
             )
+        etag = str(resp.get("ETag", "")).strip('"')
+        if not etag:
+            raise RuntimeError(f"Empty ETag returned on read-back for {key}")
         total_bytes += len(rb_bytes)
         uploaded_objects[key] = {
             "artifact_id": str(entry["artifact_id"]),
@@ -257,7 +306,7 @@ def publish_unit5a_additive_docs_to_r2(
             "sha256": entry["expected_sha256"],
             "readback_sha256": rb_sha,
             "readback_verified": True,
-            "etag": str(resp.get("ETag", "")).strip('"'),
+            "etag": etag,
         }
 
     hidden_proof = _prove_hidden_bucket_denied(std_client)
@@ -265,7 +314,7 @@ def publish_unit5a_additive_docs_to_r2(
     receipt: dict[str, Any] = {
         "schema_version": "1.0.0",
         "provenance_class": "DERIVED",
-        "governing_adrs": ["ADR-0057", "ADR-0079", "ADR-0081"],
+        "governing_adrs": list(EXPECTED_GOVERNING_ADRS),
         "r2_bucket": std_bucket,
         "r2_prefix": prefix_slash,
         "hidden_bucket": HIDDEN_BUCKET,
@@ -349,6 +398,10 @@ def verify_committed_receipt(
 
     if raw.get("passed") is not True:
         raise ValueError("Step 4 R2 upload receipt has passed != true")
+    if raw.get("provenance_class") != "DERIVED":
+        raise ValueError(f"Unexpected provenance_class in receipt: {raw.get('provenance_class')!r}")
+    if raw.get("governing_adrs") != EXPECTED_GOVERNING_ADRS:
+        raise ValueError(f"Unexpected governing_adrs in receipt: {raw.get('governing_adrs')!r}")
     if raw.get("r2_bucket") != OBSERVABLE_BUCKET:
         raise ValueError(f"Unexpected R2 bucket in receipt: {raw.get('r2_bucket')!r}")
     if raw.get("r2_prefix") != f"{UNIT5A_TAR_R2_PREFIX}/":
@@ -359,15 +412,23 @@ def verify_committed_receipt(
         raise ValueError("Receipt prefix_reconciled_exact_10_keys is not true")
 
     leak_scan = dict(raw.get("leak_scan", {}))
-    if leak_scan.get("leaks") != 0 or leak_scan.get("scanned_files") != EXPECTED_ADDITIVE_DOC_COUNT:
+    if (
+        leak_scan.get("scanner") != "scan_observable_bytes_v2"
+        or leak_scan.get("leaks") != 0
+        or leak_scan.get("scanned_files") != EXPECTED_ADDITIVE_DOC_COUNT
+        or leak_scan.get("raw_byte_v2_files") != EXPECTED_RAW_V2_FILES
+        or leak_scan.get("decompressed_container_v2_files") != EXPECTED_CONTAINER_V2_FILES
+    ):
         raise ValueError(f"Unexpected leak_scan in receipt: {leak_scan}")
 
     hid = dict(raw.get("hidden_bucket_isolation_proof", {}))
     if (
-        hid.get("hidden_bucket") != HIDDEN_BUCKET
+        hid.get("credential_source") != EXPECTED_CREDENTIAL_SOURCE
+        or hid.get("hidden_bucket") != HIDDEN_BUCKET
         or hid.get("head_bucket_http_status") != 403
         or hid.get("list_objects_http_status") != 403
-        or hid.get("zero_hidden_writes_verified") is not True
+        or hid.get("put_object_http_status") != 403
+        or hid.get("hidden_bucket_write_denied_http_403") is not True
     ):
         raise ValueError(f"Invalid hidden_bucket_isolation_proof in receipt: {hid}")
 
@@ -384,27 +445,26 @@ def verify_committed_receipt(
         raise ValueError(f"Receipt uploaded_objects count {len(objs)} != {EXPECTED_ADDITIVE_DOC_COUNT}")
 
     expected_total_bytes = 0
-    seen_artifact_ids: set[str] = set()
     for entry in expected_docs:
         key = entry["r2_key"]
         if key not in objs:
             raise ValueError(f"Missing key {key!r} in Step 4 R2 upload receipt")
         rec = dict(objs[key])
         if (
-            int(rec.get("byte_size", -1)) != entry["expected_bytes"]
+            str(rec.get("artifact_id", "")) != entry["artifact_id"]
+            or str(rec.get("filename", "")) != entry["filename"]
+            or str(rec.get("bundle_relpath", "")) != entry["bundle_relpath"]
+            or str(rec.get("media_type", "")) != entry["media_type"]
+            or int(rec.get("stage", -1)) != entry["stage"]
+            or int(rec.get("byte_size", -1)) != entry["expected_bytes"]
             or str(rec.get("sha256", "")) != entry["expected_sha256"]
             or str(rec.get("readback_sha256", "")) != entry["expected_sha256"]
             or rec.get("readback_verified") is not True
+            or not str(rec.get("etag", "")).strip()
         ):
-            raise ValueError(f"Receipt object {key!r} disagrees with Step 3 bundle_files: {rec}")
-        aid = str(rec.get("artifact_id", ""))
-        if aid not in TAR_STAGE1_STAGE3_SPECS:
-            raise ValueError(f"Unexpected artifact_id {aid!r} in receipt for {key!r}")
-        seen_artifact_ids.add(aid)
+            raise ValueError(f"Receipt object {key!r} disagrees with bound metadata or Step 3 bundle_files: {rec}")
         expected_total_bytes += entry["expected_bytes"]
 
-    if seen_artifact_ids != set(TAR_STAGE1_STAGE3_SPECS.keys()):
-        raise ValueError(f"Receipt artifact_ids {sorted(seen_artifact_ids)} != {sorted(TAR_STAGE1_STAGE3_SPECS.keys())}")
     if int(raw.get("total_bytes", -1)) != expected_total_bytes:
         raise ValueError(f"Receipt total_bytes {raw.get('total_bytes')} != {expected_total_bytes}")
 
