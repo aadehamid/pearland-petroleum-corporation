@@ -292,7 +292,38 @@ class TestNetwork(unittest.TestCase):
         self.assertTrue(any(g["change"] > 0 for g in moved.coverage_gaps))
         for g in moved.coverage_gaps:
             self.assertEqual(g["unfilled"] - g["change"], previous.get((g["day"], g["trade"]), 0))
-            self.assertGreater(g["unfilled"], 0)
+            self.assertGreaterEqual(g["unfilled"], 0)
+
+    def test_covered_work_stays_in_the_isolation_review(self):
+        for change in ({"delay": ("ACT-5A-100", 2)}, {"loss": ("ACT-5A-080", 2, "both")}):
+            trial = simulate(self.doc, self.plan, **change)
+            holds = [h for h in trial.holds if h["id"] == "LOTO-5A-ENV02"]
+            self.assertEqual([(h["activity_id"], h["shifts"], h["reviewer"]) for h in holds],
+                             [("ACT-5A-250", [54, 55], "Area Operations Authority")])
+        trial = simulate(self.doc, self.plan, delay=("ACT-5A-100", 10))
+        self.assertEqual({h["activity_id"] for h in trial.holds if h["id"] == "LOTO-5A-ENV02"},
+                         {"ACT-5A-120", "ACT-5A-240", "ACT-5A-250"})
+
+    def test_staffing_report_retains_cleared_shortages(self):
+        trial = simulate(self.doc, self.plan, delay=("ACT-5A-180", 3))
+        cleared = {g["day"]: (g["demand"], g["unfilled"], g["change"])
+                   for g in trial.coverage_gaps if g["trade"] == "welder" and not g["unfilled"]}
+        self.assertEqual(cleared, {11: (28, 0, -2), 12: (28, 0, -16)})
+        baseline = simulate(self.doc, self.plan, basis="baseline")
+        self.assertFalse(any(g["change"] for g in baseline.coverage_gaps))
+
+    def test_moving_dates_never_closes_a_review(self):
+        for task, slip, record, issued, now in (
+            ("ACT-5A-020", 2, "ACT-5A-010", [3, 4], []),
+            ("ACT-5A-020", 1, "ACT-5A-010", [3, 4], [4]),
+            ("ACT-5A-150", 20, "SIMOPS-5A-01", [24], []),
+        ):
+            with self.subTest(task=task, slip=slip):
+                trial = simulate(self.doc, self.plan, delay=(task, slip))
+                retained = [h for h in trial.holds
+                            if h["id"] == record and h["activity_id"] == task and h["existing"]]
+                self.assertEqual(len(retained), 1)
+                self.assertEqual((retained[0]["issued_shifts"], retained[0]["shifts"]), (issued, now))
 
     def test_issued_overlaps_and_sweep_conflicts_are_holds(self):
         trial = simulate(self.doc, self.plan)

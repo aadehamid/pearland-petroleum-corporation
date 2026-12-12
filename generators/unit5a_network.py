@@ -121,6 +121,11 @@ def build(source: Path) -> dict:
         "provenance": "SYNTHETIC", "classification": "SCENARIO_ASSUMPTION",
         "trial_input_sha256": trial_input_digest(plan),
         "daily_limits": people["craft_daily_caps"],
+        # These are planning checks, never an extension of the underlying permit.
+        "permit_checks": {p["permit_id"]: ([_id(n) for n in
+                           (30, 80, 90, 100, 110, 120, 130, 140, 150, 160, 210, 230, 240, 250)]
+                           if p["permit_id"] == "LOTO-5A-ENV02" else [p["activity_id"]])
+                          for p in plan["permits"]},
         "source_holds": [{"activity_id": _id(n), "prerequisite": _id(10), "reviewer": OPERATIONS,
                           "reason": "Installation starts before the unit sweep finishes. Hold for Operations."}
                          for n in (20, 30, 40)],

@@ -9,7 +9,7 @@ from .unit5a_access import delivered
 from .unit5a_cpm import _reproduce, capacity_gaps, projection, trial_input_digest
 
 SOURCE_SHA256 = "d70af85c778bf8abba2f51b7c24142bec1425535a77472338b44dcda52d8ae51"
-ISSUED_SHA256 = "4d75b3ff6e2c2687fa2866ba792f905d8cf0e9cc1e845bb97088ed5aaf9d300a"
+ISSUED_SHA256 = "aa78c2508db1545fe00763a0f69abe2e3cfee2bcbf0ae0126e993930b11fbd0f"
 
 
 def require_network_access(doc: dict, history: dict, principal: str, role: str, cutoff: datetime) -> None:
@@ -45,6 +45,21 @@ def check_plan(doc: dict, plan: dict, people: dict) -> list[dict]:
     resources = {r["object_id"]: r for r in plan["logistics_objects"]}
     rows = {a["activity_id"]: a for a in plan["activities"]}
     _require(set(rows) == {t["activity_id"] for t in doc["tasks"]}, "activity coverage")
+    permits = {p["permit_id"]: p for p in plan["permits"]}
+    _require(permits.keys() == doc["permit_checks"].keys(), "permit list")
+    for key, checks in doc["permit_checks"].items():
+        permit = permits[key]
+        origin = permit["activity_id"]
+        _require(origin in checks and set(checks) <= rows.keys() and len(checks) == len(set(checks)),
+                 "permit activities")
+        if permit["permit_type"] == "loto_isolation":
+            tags = set(rows[origin]["equipment_tags"])
+            expected = {k for k, row in rows.items() if tags.intersection(row["equipment_tags"])
+                        and row["current_start_shift"] >= permit["start_shift"]
+                        and row["current_finish_shift"] <= permit["end_shift"]}
+            _require(set(checks) == expected, "isolation review through blind removal")
+        else:
+            _require(checks == [origin], "permit activity")
     crews = set()
     for task in doc["tasks"]:
         row = rows[task["activity_id"]]
