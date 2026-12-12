@@ -1,4 +1,4 @@
-import { FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchFixtureRoster,
@@ -24,9 +24,20 @@ import type {
   WorkspaceOverview,
 } from "./types/api";
 
-// Request comparison code only after the server returns the authorized view.
-const ComparisonOverview = lazy(() => import("./components/ComparisonOverview"));
-const PolicyQueue = lazy(() => import("./components/PolicyQueue").then(({ PolicyQueue }) => ({ default: PolicyQueue })));
+// Keep module failures inside the same request boundary as the data.
+class WorkspaceScriptError extends Error {}
+
+function loadScript<T>(script: Promise<T>): Promise<T> {
+  return script.catch(() => { throw new WorkspaceScriptError(); });
+}
+
+async function loadComparisonPanels() {
+  const [view, queue] = await Promise.all([
+    loadScript(import("./components/ComparisonOverview")),
+    loadScript(import("./components/PolicyQueue")),
+  ]);
+  return { Overview: view.default, PolicyQueue: queue.PolicyQueue };
+}
 
 type TabId = "overview" | "scenario-c" | "telemetry" | "evidence" | "explorer" | "policy" | "investigations";
 
@@ -64,7 +75,8 @@ export function App() {
   const [graphPackage, setGraphPackage] = useState<GraphPackage | null>(null);
   const [policyState, setPolicyState] = useState<PolicyState | null>(null);
   const [investigations, setInvestigations] = useState<SavedInvestigation[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [panels, setPanels] = useState<Awaited<ReturnType<typeof loadComparisonPanels>> | null>(null);
+  const [loadError, setLoadError] = useState<"view" | "script" | null>(null);
 
   // Monotonic generation counter + ref to current params ensure stale branch/cutoff,
   // post-mutation refresh closures, or pre-logout responses can NEVER overwrite active state.
@@ -94,6 +106,7 @@ export function App() {
 
   const clearWorkspaceResults = useCallback(() => {
     setOverview(null);
+    setPanels(null);
     setComparisonTimes(null);
     setGraphPackage(null);
     setPolicyState(null);
@@ -132,7 +145,9 @@ export function App() {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       setSession(me);
 
-      const times = isComparison(activeChoice) ? (await import("./comparisonCutoffs")).cutoffs : null;
+      const times = isComparison(activeChoice)
+        ? (await loadScript(import("./comparisonCutoffs"))).cutoffs
+        : null;
       if (gen !== requestGenRef.current) return;
       const activeCutoff = times && isComparison(activeChoice) ? times[activeChoice] : activeChoice;
       const ov = await fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff);
@@ -147,12 +162,14 @@ export function App() {
         if (!times || effective < Date.parse(times.comparison) || !ov.comparison_details?.probe_modes.length) {
           throw new Error("Invalid comparison");
         }
-        const [pkg, pol, inv] = await Promise.all([
+        const [components, pkg, pol, inv] = await Promise.all([
+          loadComparisonPanels(),
           fetchGraphPackage(activeToken, activeBranch, ov.cutoff_utc),
           fetchCurrentPolicyState(activeToken, activeBranch),
           fetchCurrentInvestigations(activeToken),
         ]);
         if (gen !== requestGenRef.current) return;
+        setPanels(components);
         setGraphPackage(pkg);
         setPolicyState(pol);
         setInvestigations(inv.investigations);
@@ -167,9 +184,10 @@ export function App() {
         handleLogout();
         return;
       }
-      setLoadError("This view is unavailable. Try again or choose another cutoff.");
+      clearWorkspaceResults();
+      setLoadError(err instanceof WorkspaceScriptError ? "script" : "view");
     }
-  }, [handleLogout]);
+  }, [clearWorkspaceResults, handleLogout]);
 
   useEffect(() => {
     void refreshWorkspace();
@@ -191,6 +209,28 @@ export function App() {
       setLoggingIn(false);
     }
   };
+
+  // A missing build file can stay cached as a failed import. A fresh page loads
+  // the current build and opens the Planner without restoring comparison data.
+  const unavailable = loadError && (
+    <div className="alert-error action-row" role="alert">
+      {loadError === "script" ? (
+        <>
+          <span>The comparison is unavailable. Reload to return to the planner.</span>
+          <button type="button" className="btn-secondary" onClick={() => window.location.reload()}>
+            Reload workspace
+          </button>
+        </>
+      ) : (
+        <>
+          <span>This view is unavailable. Try again or choose another cutoff.</span>
+          <button type="button" className="btn-secondary" onClick={() => void refreshWorkspace()}>
+            Retry this view
+          </button>
+        </>
+      )}
+    </div>
+  );
 
   if (!token || !session) {
     return (
@@ -231,9 +271,7 @@ export function App() {
                 <option key={p.value} value={p.value}>{p.label}</option>
               ))}
             </select>
-            {(loginError || loadError) && (
-              <div className="alert-error">{loginError ?? loadError}</div>
-            )}
+            {loginError ? <div className="alert-error">{loginError}</div> : unavailable}
             <button type="submit" className="btn-primary" disabled={loggingIn}>
               {loggingIn ? "Signing in..." : "Sign In"}
             </button>
@@ -332,24 +370,22 @@ export function App() {
       </nav>
 
       <main className="main-content">
-        {loadError && <div className="alert-error">{loadError}</div>}
+        {unavailable}
 
         {!overview && !loadError && <p role="status">Loading the selected view…</p>}
         {activeTab === "overview" && overview?.view === "DECISION" && (
           <DecisionPanel key={overview.cutoff_utc} token={token} overview={overview}
             onUnauthorized={handleLogout} openEvidence={() => setActiveTab("evidence")} />
         )}
-        {comparison && details && (
-          <Suspense fallback={<p role="status">Loading the comparison…</p>}>
-            <ComparisonOverview
-              key={overview.branch_id + overview.cutoff_utc}
-              active={activeTab === "overview"}
-              token={token}
-              overview={overview}
-              details={details}
-              onUnauthorized={handleLogout}
-            />
-          </Suspense>
+        {comparison && details && panels && (
+          <panels.Overview
+            key={overview.branch_id + overview.cutoff_utc}
+            active={activeTab === "overview"}
+            token={token}
+            overview={overview}
+            details={details}
+            onUnauthorized={handleLogout}
+          />
         )}
 
         {comparison && activeTab === "scenario-c" && (
@@ -371,19 +407,17 @@ export function App() {
           <p className="muted">Current work. The selected time applies to the scenario snapshot only.</p>
         )}
 
-        {comparison && details && activeTab === "policy" && (
-          <Suspense fallback={<p role="status">Loading the policy queue…</p>}>
-            <PolicyQueue
-              token={token}
-              session={session}
-              branchId={branchId}
-              policyState={policyState}
-              examples={details.examples}
-              exampleLabel={details.tier1_label}
-              onRefresh={refreshWorkspace}
-              onUnauthorized={handleLogout}
-            />
-          </Suspense>
+        {comparison && details && panels && activeTab === "policy" && (
+          <panels.PolicyQueue
+            token={token}
+            session={session}
+            branchId={branchId}
+            policyState={policyState}
+            examples={details.examples}
+            exampleLabel={details.tier1_label}
+            onRefresh={refreshWorkspace}
+            onUnauthorized={handleLogout}
+          />
         )}
 
         {comparison && activeTab === "investigations" && (

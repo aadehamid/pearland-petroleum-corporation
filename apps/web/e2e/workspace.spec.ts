@@ -94,6 +94,47 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     for (const view of views) expect(view.searchParams.get("cutoff_utc")).toBe("2026-06-15T08:16:00Z");
   });
 
+  test("a failed comparison request can be retried without revealing a result", async ({ page }) => {
+    await page.route("**/api/v1/workspace/overview?*", (route) =>
+      route.fulfill({ status: 503, json: { detail: "temporary outage" } }), { times: 1 });
+    await signIn(page, "planner_1");
+    await expect(page.locator("main .alert-error")).toContainText("unavailable");
+    await expect(page.locator(".chart-grid")).toHaveCount(0);
+    await expect(page.getByLabel("Knowledge Cutoff (UTC)")).toBeEnabled();
+    await page.getByRole("button", { name: "Retry this view" }).click({ timeout: 4000 });
+    await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
+    await expect(page.locator("main .alert-error")).toHaveCount(0);
+  });
+
+  for (const asset of ["comparisonCutoffs", "ComparisonOverview", "PolicyQueue"]) {
+    test("the workspace survives a missing " + asset + " script", async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const missing = "**/assets/" + asset + "-*.js";
+      const failed = page.waitForResponse((r) => r.url().includes("/assets/" + asset + "-") && r.status() === 404);
+      await page.route(missing, (route) => route.fulfill({ status: 404, body: "build changed" }), { times: 1 });
+      await signIn(page, "planner_1");
+      // A build may defer the queue until its tab opens.
+      if (asset === "PolicyQueue") {
+        const policy = page.getByRole("tab", { name: "Policy Gate & Approvals" });
+        await Promise.race([failed, policy.waitFor()]);
+        if (await policy.isVisible()) await policy.click();
+      }
+      await failed;
+      await expect(page.locator("main .alert-error")).toContainText("unavailable", { timeout: 4000 });
+      await expect(page.locator(".chart-grid")).toHaveCount(0);
+      await expect(page.getByLabel("Knowledge Cutoff (UTC)")).toBeEnabled();
+      await page.getByRole("button", { name: "Reload workspace" }).click({ timeout: 4000 });
+      await expect(page.locator("main")).toContainText("SCN-A-P1");
+      await expect(page.getByLabel("Knowledge Cutoff (UTC)")).toHaveValue("2026-06-15T08:16:00Z");
+      await page.getByLabel("Knowledge Cutoff (UTC)").selectOption("comparison");
+      await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
+      await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
+      await expect(page.getByRole("button", { name: "Submit Tier 1 HCU Setpoint" })).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+  }
+
   test("switching to a failed earlier read removes the comparison before the response", async ({ page }) => {
     await signIn(page, "planner_1");
     const chart = page.locator(".chart-grid svg.main-svg");
