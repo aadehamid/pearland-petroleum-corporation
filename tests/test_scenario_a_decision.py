@@ -555,6 +555,75 @@ class TestDecisionHTTP(unittest.TestCase):
                 self.assertEqual([r["idempotency_key"] for r in receipts], ["R"])
                 self.assertIsNone(receipts[0]["auth_id"])
 
+    def test_first_policy_request_rechecks_the_empty_store_after_a_competing_write(self):
+        self.login("ppc_agent_1")
+        other = create_app(state_dir=self.root, signing_secret="only-for-this-local-fixture-test",
+                           fixture_password="local-test-fixture", clock=self.service._clock,
+                           seed_demo_proposal=True).state.workspace_service
+        self.addCleanup(other.gate.close)
+        self.addCleanup(other.inv_conn.close)
+        self.addCleanup(other.auth.close)
+        original = self.service._seed_initial_proposal
+
+        def seed_elsewhere():
+            other.list_policy_state(ctx={"user_id": "usr-agent-1", "roles": []})
+            original()
+
+        with patch.object(self.service, "_seed_initial_proposal", side_effect=seed_elsewhere) as overlap:
+            created = self.client.post("/api/v1/proposals", json={
+                "proposal_id": "MINE", "branch_id": BRANCH, "action_type": "raise_alert", "payload": {}, "metrics": {},
+            })
+        overlap.assert_called_once()
+        self.assertEqual(created.status_code, 201)
+        self.assertCountEqual([p["proposal_id"] for p in other.gate.list_proposals()], ["PROP-SCN-A-01", "MINE"])
+
+    def test_demo_never_follows_an_ordinary_first_writer(self):
+        gate = self.service.gate
+        original = self.service._seed_initial_proposal
+
+        def insert_first():
+            gate.submit_proposal(
+                proposal_id="FIRST", branch_id=BRANCH, action_type="raise_alert", proposer_id="usr-agent-1",
+                proposer_is_agent=True, payload={}, metrics={}, now_utc=self.service._clock(),
+            )
+            original()
+
+        with patch.object(self.service, "_seed_initial_proposal", side_effect=insert_first) as overlap:
+            self.assertEqual(self.client.get("/api/v1/proposals").status_code, 200)
+        overlap.assert_called_once()
+        self.assertEqual([p["proposal_id"] for p in gate.list_proposals()], ["FIRST"])
+
+    def test_session_lookup_releases_the_writer_and_a_new_competitor_forces_retry(self):
+        self.login("shift_supervisor")
+        demo = self.client.get("/api/v1/proposals").json()["proposals"][0]
+        path = "/api/v1/proposals/" + demo["proposal_id"] + "/authorize"
+        body = {"auth_id": "A", "branch_id": BRANCH, "payload_digest": demo["payload_digest"]}
+        conn = self.service.gate.conn
+        timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+        authenticate = self.service.auth.authenticate_request
+        calls = []
+        with closing(sqlite3.connect(self.root / "policy.db", timeout=0, check_same_thread=False)) as writer:
+            def pending(*args, **kwargs):
+                calls.append(conn.in_transaction)
+                ctx = authenticate(*args, **kwargs)
+                if len(calls) == 2:
+                    # An independent worker can take the lock during a slow session read.
+                    writer.execute("BEGIN IMMEDIATE")
+                return ctx
+
+            with patch.object(self.service.auth, "authenticate_request", side_effect=pending):
+                res = self.client.post(path, json=body)
+            self.assertEqual(calls, [False, False])
+            self.assertTrue(writer.in_transaction)
+            self.assertEqual(res.status_code, 503)
+            self.assertEqual(res.headers["Retry-After"], "1")
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], timeout)
+            self.assertEqual(self.service.gate.list_authorizations(), [])
+        self.assertEqual(self.client.post(path, json=body).status_code, 200)
+        self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], timeout)
+        self.assertEqual(len(self.service.gate.list_authorizations()), 1)
+
     def post_across_lock(self, conn, path, data, before, after):
         """Advance a monotone server clock while a second connection owns the writer lock."""
         db = conn.execute("PRAGMA database_list").fetchone()[2]

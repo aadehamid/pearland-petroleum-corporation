@@ -755,6 +755,7 @@ class WorkspaceService:
             proposer_id="usr-agent-1",
             proposer_is_agent=True,
             **self._example_proposal(rec_act),
+            seed_if_empty=True,
             now_utc=self._clock,
             expected_source_revision="rev-1",
         )

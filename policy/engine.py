@@ -398,6 +398,7 @@ class PolicyGateService:
         now_utc: DecisionTime,
         decision_id: str | None = None,
         expected_source_revision: str = "rev-0",
+        seed_if_empty: bool = False,
     ) -> dict[str, Any]:
         eff_metrics = _effective_metrics(payload, metrics)
         eff_decision_id = decision_id or f"DEC-{proposal_id}"
@@ -405,6 +406,10 @@ class PolicyGateService:
         cur = self.conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         try:
+            # Another process can initialize the store while the demo is being prepared.
+            if seed_if_empty and cur.execute("SELECT 1 FROM action_proposals LIMIT 1").fetchone():
+                cur.execute("ROLLBACK")
+                return {"status": "SKIPPED", "reason": "STORE_NOT_EMPTY"}
             now = _decision_time(now_utc)
             cls = self.classify_proposal(
                 action_type, eff_metrics, payload, proposer_id=proposer_id, now_utc=now
@@ -470,11 +475,22 @@ class PolicyGateService:
         now_utc: DecisionTime,
     ) -> dict[str, Any]:
         """Authorize a proposal deriving verified approver_id, roles, and is_agent strictly from AuthRBACStore."""
+        # Wait out the current writer before refreshing the session. Release the
+        # lock for the lookup, which may require a remote PostgreSQL round trip.
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
-            ctx = auth_store.authenticate_request(token, headers=headers)
-            if ctx is None:
-                return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
+        ctx = auth_store.authenticate_request(token, headers=headers)
+        if ctx is None:
+            return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
+        with self.conn:
+            # Do not queue again with stale roles. If another writer won,
+            # return the usual SQLite busy response, so a retry must refresh the session.
+            timeout = int(self.conn.execute("PRAGMA busy_timeout").fetchone()[0])
+            try:
+                self.conn.execute("PRAGMA busy_timeout = 0")
+                self.conn.execute("BEGIN IMMEDIATE")
+            finally:
+                self.conn.execute(f"PRAGMA busy_timeout = {timeout}")
             return self._authorize_locked(
                 auth_id=auth_id, proposal_id=proposal_id, branch_id=branch_id,
                 approver_id=ctx["user_id"], approver_roles=ctx["roles"],
