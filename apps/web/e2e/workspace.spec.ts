@@ -240,6 +240,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await signIn(page, "planner_1");
     await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
     await expect(page.getByRole("heading", { name: /Consequential Action Policy Gate/ })).toBeVisible();
+    await expect(page.getByText("Current work.", { exact: false })).toBeVisible();
 
     // PROHIBITED action is recorded as DENIED
     await page.getByRole("button", { name: "Test PROHIBITED Action" }).click();
@@ -276,6 +277,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     // Saved As-Of Investigations: pin current view and verify badge transitions OPEN -> SAVED
     await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    await expect(page.getByText("Current work.", { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "Pin Current View as Investigation" }).click();
     const pinBanner = page.locator(".panel .alert-ok");
     await expect(pinBanner).toContainText(/Pinned INV-[A-Z0-9]+/);

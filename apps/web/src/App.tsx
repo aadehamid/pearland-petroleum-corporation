@@ -3,9 +3,9 @@ import {
   ApiError,
   fetchFixtureRoster,
   fetchGraphPackage,
-  fetchInvestigations,
+  fetchCurrentInvestigations,
   fetchMe,
-  fetchPolicyState,
+  fetchCurrentPolicyState,
   fetchWorkspaceOverview,
   loginAccessToken,
   probeFeed,
@@ -130,8 +130,8 @@ export function App() {
         if (effective < Date.parse(COMPARISON)) throw new Error("Invalid comparison time");
         const [pkg, pol, inv] = await Promise.all([
           fetchGraphPackage(activeToken, activeBranch, ov.cutoff_utc),
-          fetchPolicyState(activeToken, activeBranch, ov.cutoff_utc),
-          fetchInvestigations(activeToken, ov.cutoff_utc),
+          fetchCurrentPolicyState(activeToken, activeBranch),
+          fetchCurrentInvestigations(activeToken),
         ]);
         if (gen !== requestGenRef.current) return;
         setGraphPackage(pkg);
@@ -667,6 +667,10 @@ export function App() {
         )}
 
         {comparison && activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
+
+        {comparison && (activeTab === "policy" || activeTab === "investigations") && (
+          <p className="muted">Current work. The selected time applies to the scenario snapshot only.</p>
+        )}
 
         {comparison && activeTab === "policy" && (
           <PolicyQueue

@@ -1021,16 +1021,32 @@ class WorkspaceService:
         """Return only proposals, authorizations, and receipts visible to the authenticated session."""
         if not self.comparison_available(cutoff_utc):
             return {"policy_version": None, "proposals": [], "authorizations": [], "receipts": []}
+        cutoff = self._clamp_cutoff(cutoff_utc)[0] if cutoff_utc is not None else None
+
+        def recorded_by_cutoff(timestamp: str) -> bool:
+            if cutoff is None:
+                return True
+            try:
+                return _parse_utc(timestamp) <= cutoff
+            except ValueError:
+                return False
+
         with self._lock:
             self._ensure_demo_proposal()
-            all_props = self.gate.list_proposals(branch_id=branch_id)
-            visible_props = [p for p in all_props if self._proposal_visible_to_session(p, ctx)]
+            visible_props = [
+                p for p in self.gate.list_proposals(branch_id=branch_id)
+                if self._proposal_visible_to_session(p, ctx) and recorded_by_cutoff(p["created_at_utc"])
+            ]
             visible_prop_ids = {p["proposal_id"] for p in visible_props}
             visible_auths = [
-                a for a in self.gate.list_authorizations() if a["proposal_id"] in visible_prop_ids
+                a for a in self.gate.list_authorizations()
+                if a["proposal_id"] in visible_prop_ids and recorded_by_cutoff(a["authorized_at_utc"])
             ]
+            approvals = {(a["proposal_id"], a["auth_id"]) for a in visible_auths}
             visible_receipts = [
-                r for r in self.gate.list_receipts(branch_id=branch_id) if r["proposal_id"] in visible_prop_ids
+                r for r in self.gate.list_receipts(branch_id=branch_id)
+                if r["proposal_id"] in visible_prop_ids and recorded_by_cutoff(r["executed_at_utc"])
+                and (r["auth_id"] is None or (r["proposal_id"], r["auth_id"]) in approvals)
             ]
             return {
                 "policy_version": self.gate.policy_version,
@@ -1300,10 +1316,8 @@ class WorkspaceService:
 
     def _status_as_of(self, row: sqlite3.Row, cutoff: datetime) -> sqlite3.Row | dict[str, Any] | None:
         """Choose the last recorded status visible then, without backdating a later save."""
-        if cutoff >= _COMPARISON_DT:
-            return row
         try:
-            if _parse_utc(row["created_at_utc"]) > cutoff:
+            if _parse_utc(row["cutoff_utc"]) > cutoff or _parse_utc(row["created_at_utc"]) > cutoff:
                 return None
             if _parse_utc(row["updated_at_utc"]) <= cutoff:
                 return row
@@ -1335,7 +1349,10 @@ class WorkspaceService:
             args.append(investigation_id)
         with self._lock:
             rows = self.inv_conn.execute(query + " ORDER BY created_at_utc, investigation_id", args).fetchall()
-            versions = [self._status_as_of(row, cutoff) for row in rows]
+            # A workflow with no requested time shows current work. A restricted
+            # server still enforces the early view, including when time is omitted.
+            current = cutoff_utc is None and cutoff >= _COMPARISON_DT
+            versions = rows if current else [self._status_as_of(row, cutoff) for row in rows]
         return [self._row_to_investigation(r) for r in versions
                 if r is not None and self._visible_investigation(r, ctx, cutoff)]
 

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from api.app import create_app
 from api.evidence_service import DEFAULT_OBSERVABLE_INDEX_PATH
-from lakehouse.delta.reader_as_of import ReleaseEvent
+from lakehouse.delta.reader_as_of import AccessGrant, ReleaseEvent, grant_allows
 from lakehouse.delta.scenario_a_decision import decision_view, scenario_a_fixture
 
 CUTOFF = "2026-06-15T08:16:00Z"
@@ -328,6 +328,61 @@ class TestDecisionHTTP(unittest.TestCase):
         self.assertEqual([row["proposal_id"] for row in self.service.gate.list_proposals()], ["PROP-SCN-A-01"])
         self.assertFalse(self.read("proposals").json()["proposals"])
 
+    def test_explicit_workflow_cutoff_and_ceiling_exclude_later_writes(self):
+        # The server ceiling is noon. Setting it does not backdate a current save.
+        self.service._clock = lambda: datetime(2026, 6, 15, 12, 1, tzinfo=timezone.utc)
+        self.login("shift_supervisor")
+        saved = self.client.post("/api/v1/investigations", json={
+            "investigation_id": "TODAY", "request_id": "R", "cutoff_utc": "2026-06-15T10:30:00Z",
+        })
+        self.assertEqual(saved.status_code, 201)
+        for when in ("2026-06-15T10:30:00Z", "2026-06-15T14:00:00Z"):
+            with self.subTest(when=when, route="proposals"):
+                self.assertEqual(self.read("proposals", cutoff=when).json()["proposals"], [])
+            with self.subTest(when=when, route="list"):
+                self.assertEqual(self.read("investigations", cutoff=when).json()["investigations"], [])
+            with self.subTest(when=when, route="record"):
+                result = self.client.get("/api/v1/investigations/TODAY", params={"cutoff_utc": when})
+                self.assertEqual(result.status_code, 404)
+        self.assertTrue(self.client.get("/api/v1/proposals").json()["proposals"])
+        self.assertEqual(self.client.get("/api/v1/investigations/TODAY").json(), saved.json())
+
+    def test_comparison_history_orders_proposal_authorization_receipt_and_saved_versions(self):
+        def at(minute):
+            self.service._clock = lambda: datetime(2026, 6, 15, 10, minute, tzinfo=timezone.utc)
+
+        at(30)
+        self.login("shift_supervisor")
+        proposal = self.client.get("/api/v1/proposals").json()["proposals"][0]
+        self.assertEqual(proposal["proposal_id"], "PROP-SCN-A-01")
+        created = self.client.post("/api/v1/investigations", json={
+            "investigation_id": "COMPARISON", "request_id": "REQ", "cutoff_utc": "2026-06-15T10:30:00Z",
+        })
+        self.assertEqual(created.status_code, 201)
+        at(31)
+        approved = self.client.post("/api/v1/proposals/PROP-SCN-A-01/authorize", json={
+            "auth_id": "AT-31", "branch_id": BRANCH, "payload_digest": proposal["payload_digest"],
+        })
+        self.assertEqual(approved.status_code, 200)
+        at(32)
+        receipt = self.client.post("/api/v1/proposals/PROP-SCN-A-01/execute", json={
+            "auth_id": "AT-31", "idempotency_key": "AT-32", "branch_id": BRANCH,
+            "payload": proposal["payload"], "current_source_revision": "rev-1",
+        })
+        self.assertEqual(receipt.status_code, 200)
+        at(33)
+        transition = self.client.post("/api/v1/investigations/COMPARISON/transition", json={"target_status": "SAVED"})
+        self.assertEqual(transition.status_code, 200)
+        for minute in range(30, 34):
+            cutoff = f"2026-06-15T10:{minute}:00Z"
+            with self.subTest(minute=minute, route="policy"):
+                data = self.read("proposals", cutoff=cutoff).json()
+                self.assertEqual([len(data[k]) for k in ("proposals", "authorizations", "receipts")],
+                                 [1, int(minute >= 31), int(minute >= 32)])
+            with self.subTest(minute=minute, route="investigation"):
+                before = created if minute < 33 else transition
+                self.assertEqual(self.read("investigations/COMPARISON", cutoff=cutoff).content, before.content)
+
     def test_later_state_changes_cannot_affect_decision_bytes(self):
         paths = ("workspace/overview", "graph/package", "proposals", "investigations")
         before = [self.read(path).content for path in paths]
@@ -346,6 +401,16 @@ class TestIssuedDecision(unittest.TestCase):
 
     def read(self, evidence, **overrides):
         return decision_view(evidence, **{**self.params, **overrides})
+
+    def test_shared_reader_honors_undated_denials_only_in_their_own_scope(self):
+        at = datetime(2026, 6, 15, 10, 0, tzinfo=timezone.utc)
+        allow = AccessGrant("PLANNER", "portal", "operations", CUTOFF, recorded_at_utc=CUTOFF)
+        denial = replace(allow, effect="DENY", recorded_at_utc=None)
+        for rule, expected in (
+            (denial, False), (replace(denial, role="OPERATOR"), True),
+            (replace(denial, channel="external"), True), (replace(denial, purpose="audit"), True),
+        ):
+            self.assertEqual(grant_allows([allow, rule], "PLANNER", "portal", "operations", at), expected)
 
     def test_boundary_scope_and_retraction(self):
         issue = self.issue
