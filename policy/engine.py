@@ -44,6 +44,11 @@ REQUIRED_ACTION_METRICS: dict[str, tuple[str, ...]] = {
 }
 
 
+def _event_time(now_utc: datetime) -> str:
+    """Keep the server's precision for dated reads and preserve whole-second fixture bytes."""
+    return now_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def canonical_digest(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -213,7 +218,8 @@ class PolicyGateService:
         )
 
     def _auto_execute_count_last_hour(self, proposer_id: str, now_utc: datetime) -> int:
-        cutoff = (now_utc - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # Keep the inclusive whole-second window. Its prefix sorts before either ".123456Z" or "Z".
+        cutoff = _event_time(now_utc - timedelta(hours=1))[:19]
         row = self.conn.execute(
             """
             SELECT COUNT(*) AS cnt FROM action_receipts
@@ -415,7 +421,7 @@ class PolicyGateService:
                     digest,
                     json.dumps(payload, sort_keys=True, separators=(",", ":")),
                     json.dumps(eff_metrics, sort_keys=True, separators=(",", ":")),
-                    now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    _event_time(now_utc),
                     expires,
                 ),
             )
@@ -521,8 +527,8 @@ class PolicyGateService:
                     approver_role,
                     payload_digest,
                     self.policy_version,
-                    now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    row["expires_at_utc"] or now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    _event_time(now_utc),
+                    row["expires_at_utc"] or _event_time(now_utc),
                 ),
             )
             cur.execute("COMMIT")
@@ -602,15 +608,8 @@ class PolicyGateService:
                         "max_executions_per_agent_per_logical_hour"
                     ]
                 )
-                cutoff_hr = (now_utc - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-                cnt_row = cur.execute(
-                    """
-                    SELECT COUNT(*) AS cnt FROM action_receipts
-                    WHERE proposer_id = ? AND authority_class = 'AUTO_EXECUTE' AND executed_at_utc >= ?
-                    """,
-                    (prop["proposer_id"], cutoff_hr),
-                ).fetchone()
-                if int(cnt_row["cnt"]) >= max_hr:
+                # Use the same connection and window inside this transaction as at classification.
+                if self._auto_execute_count_last_hour(prop["proposer_id"], now_utc) >= max_hr:
                     cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "AUTO_EXECUTE_RATE_LIMIT_EXCEEDED"}
             else:
@@ -654,7 +653,7 @@ class PolicyGateService:
                     prop["authority_class"],
                     digest,
                     eff_rev,
-                    now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    _event_time(now_utc),
                 ),
             )
             cur.execute("COMMIT")
@@ -673,12 +672,12 @@ class PolicyGateService:
     def list_proposals(self, branch_id: str | None = None) -> list[dict[str, Any]]:
         if branch_id is not None:
             rows = self.conn.execute(
-                "SELECT * FROM action_proposals WHERE branch_id = ? ORDER BY created_at_utc, proposal_id",
+                "SELECT * FROM action_proposals WHERE branch_id = ? ORDER BY rtrim(created_at_utc, 'Z'), proposal_id",
                 (branch_id,),
             ).fetchall()
         else:
             rows = self.conn.execute(
-                "SELECT * FROM action_proposals ORDER BY created_at_utc, proposal_id"
+                "SELECT * FROM action_proposals ORDER BY rtrim(created_at_utc, 'Z'), proposal_id"
             ).fetchall()
         result: list[dict[str, Any]] = []
         for r in rows:
@@ -692,24 +691,24 @@ class PolicyGateService:
     def list_authorizations(self, proposal_id: str | None = None) -> list[dict[str, Any]]:
         if proposal_id is not None:
             rows = self.conn.execute(
-                "SELECT * FROM action_authorizations WHERE proposal_id = ? ORDER BY authorized_at_utc, auth_id",
+                "SELECT * FROM action_authorizations WHERE proposal_id = ? ORDER BY rtrim(authorized_at_utc, 'Z'), auth_id",
                 (proposal_id,),
             ).fetchall()
         else:
             rows = self.conn.execute(
-                "SELECT * FROM action_authorizations ORDER BY authorized_at_utc, auth_id"
+                "SELECT * FROM action_authorizations ORDER BY rtrim(authorized_at_utc, 'Z'), auth_id"
             ).fetchall()
         return [dict(r) for r in rows]
 
     def list_receipts(self, branch_id: str | None = None) -> list[dict[str, Any]]:
         if branch_id is not None:
             rows = self.conn.execute(
-                "SELECT * FROM action_receipts WHERE branch_id = ? ORDER BY executed_at_utc, idempotency_key",
+                "SELECT * FROM action_receipts WHERE branch_id = ? ORDER BY rtrim(executed_at_utc, 'Z'), idempotency_key",
                 (branch_id,),
             ).fetchall()
         else:
             rows = self.conn.execute(
-                "SELECT * FROM action_receipts ORDER BY executed_at_utc, idempotency_key"
+                "SELECT * FROM action_receipts ORDER BY rtrim(executed_at_utc, 'Z'), idempotency_key"
             ).fetchall()
         return [dict(r) for r in rows]
 

@@ -1,5 +1,6 @@
 """Both WP-8B decision exports must stay independent of the completed scenario."""
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
+from io import StringIO
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -163,10 +164,11 @@ class TestDraftExports(unittest.TestCase):
 
                 def read(m, files, **mode):
                     return check(projects_root=root, bundle_manifest=m, observable_payloads=files,
-                                 ppc_git_state=("a" * 40, False), **mode)["sister_repos"]["ECE"]["smoke_check"]
+                                 ppc_git_state=("a" * 40, False), **mode)
 
                 manifest, files, *_ = self.drafts[draft]
-                self.assertEqual(read(manifest, files)["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER-DECISION-0816")
+                fresh = read(manifest, files)["sister_repos"]["ECE"]["smoke_check"]
+                self.assertEqual(fresh["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER-DECISION-0816")
                 if draft == SLICE_DRAFT:
                     archive = json.loads((module.REPO_ROOT / "fixtures/golden/wp8b_world_export_bundle_v1_manifest.json").read_bytes())
                     payloads = self.archive_files
@@ -186,9 +188,15 @@ class TestDraftExports(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read(archive, {**payloads, "unlisted": b"extra"}, archived_replay=True)
                 if draft == SLICE_DRAFT:
-                    replay = read(archive, payloads, archived_replay=True)
+                    # Historical verification must not mix current working copies into a prior result.
+                    with patch.object(module, "load_upstream_adapter_manifests", side_effect=AssertionError):
+                        replay = read(archive, payloads, archived_replay=True)
+                    original = json.loads((module.REPO_ROOT / "fixtures/golden/wp8b_sister_repo_smoke_evidence.json").read_bytes())
+                    self.assertEqual(replay["mode"], "OFFLINE_REPLAY")
+                    self.assertEqual(replay["recorded_smoke_sha256"], original["evidence_sha256"])
                     self.assertEqual(replay["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER")
-                    self.assertEqual(replay["check"], "archived_ece_replay")
+                    self.assertNotIn("bundle_qualification_verdict", replay)
+                    self.assertNotIn("all_sister_repo_smoke_checks_passed", replay)
                     bad = dict(payloads)
                     key = archive["observable"]["ece_evidence_dossiers"][0]["path"]
                     bad[key] = b" " + self.completed[1:]
@@ -203,14 +211,58 @@ class TestDraftExports(unittest.TestCase):
         for mod in (wp8b_and_r5_qualification, wp8b_phase2_certification):
             with self.subTest(module=mod.__name__), TemporaryDirectory() as tmp:
                 output = Path(tmp) / "offline.json"
-                self.assertEqual(mod.main(["--reuse-wp8b-artifacts", "--r5-out", str(output)]), 0)
+                with patch.object(mod, "run_scenario_a_walkthrough", side_effect=AssertionError), \
+                        patch.object(mod, "run_scenario_b_walkthrough", side_effect=AssertionError), \
+                        patch.object(mod, "load_upstream_adapter_manifests", side_effect=AssertionError):
+                    self.assertEqual(mod.main(["--reuse-wp8b-artifacts", "--r5-out", str(output)]), 0)
                 result = json.loads(output.read_bytes())
                 self.assertIn("python3 -m " + mod.__name__ + " --reuse-wp8b-artifacts", result["command"])
                 self.assertNotIn("--r2-", result["command"])
                 manifest = (mod.REPO_ROOT / "fixtures/golden/wp8b_world_export_bundle_v1_manifest.json"
                             if mod is wp8b_and_r5_qualification else mod.PHASE2_BUNDLE_MANIFEST_PATH)
-                self.assertEqual(result["upstream_release_pins"], json.loads(manifest.read_bytes())["upstream_adapter_pins"])
+                original = (mod.REPO_ROOT / "fixtures/golden/r5_slice1_run_evidence.json"
+                            if mod is wp8b_and_r5_qualification else mod.PHASE2_R5_EVIDENCE_PATH)
+                self.assertEqual(result["recorded"]["r5_evidence_sha256"], json.loads(original.read_bytes())["evidence_sha256"])
+                self.assertEqual(result["recorded"]["upstream_release_pins"], json.loads(manifest.read_bytes())["upstream_adapter_pins"])
+                self.assertEqual(result["mode"], "OFFLINE_REPLAY")
+                self.assertEqual(result["r5_status"], "NOT_EVALUATED")
                 self.assertFalse(result["r5_gate_closed"])
+                self.assertTrue(result.keys().isdisjoint({"decision", "reviewer", "decision_timestamp_utc",
+                                                         "run_id", "actual_output", "status", "upstream_release_pins"}))
+                digest = result.pop("evidence_sha256")
+                self.assertEqual(digest, mod._canonical_sha256(result))
+
+    def test_unchanged_archive_required_even_when_an_evidence_digest_is_recomputed(self):
+        mod = wp8b_phase2_certification
+        for attr in ("PHASE2_BUNDLE_MANIFEST_PATH", "PHASE2_SMOKE_EVIDENCE_PATH",
+                     "PHASE2_R2_UPLOAD_EVIDENCE_PATH", "PHASE2_R5_EVIDENCE_PATH"):
+            with self.subTest(source=attr), TemporaryDirectory() as tmp:
+                changed = json.loads(getattr(mod, attr).read_bytes())
+                if attr == "PHASE2_BUNDLE_MANIFEST_PATH":
+                    changed["upstream_adapter_pins"][0]["pinned_commit"] = "a" * 40
+                else:
+                    changed.pop("evidence_sha256")
+                    changed["substitution"] = True
+                    changed["evidence_sha256"] = mod._canonical_sha256(changed)
+                fake = Path(tmp) / "substitute.json"
+                fake.write_text(json.dumps(changed), encoding="utf-8")
+                out = Path(tmp) / "receipt.json"
+                with patch.object(mod, attr, fake), self.assertRaisesRegex(ValueError, "Mismatched archived"):
+                    mod.main(["--reuse-wp8b-artifacts", "--r5-out", str(out)])
+                self.assertFalse(out.exists())
+
+    def test_offline_check_cannot_supply_an_approval_a_timestamp_or_a_rescan(self):
+        fields = {"--reviewer-decision": "APPROVED_PROVISIONAL_WITH_CONDITIONS",
+                  "--decision-timestamp-utc": "2026-11-29T02:02:00Z", "--ruling-adr": "ADR-0068",
+                  "--reviewer-record-path": "test", "--fixed-scanner-rescan-json": "{}"}
+        with TemporaryDirectory() as tmp, redirect_stderr(StringIO()):
+            for option, value in fields.items():
+                with self.subTest(option=option):
+                    path = Path(tmp) / (option + ".json")
+                    with self.assertRaises(SystemExit) as error:
+                        wp8b_phase2_certification.main(["--reuse-wp8b-artifacts", option, value, "--r5-out", str(path)])
+                    self.assertEqual(error.exception.code, 2)
+                    self.assertFalse(path.exists())
 
     def test_decision_only_export_never_runs_the_completed_walkthrough(self):
         for draft, module in ((SLICE_DRAFT, wp8b_and_r5_qualification),

@@ -30,7 +30,7 @@ import yaml
 
 from lakehouse.delta.scenario_a_decision import DEFAULT_EVIDENCE, DecisionEvidence
 from evaluations.scenario_a_audit import (
-    SLICE_ARCHIVE, archived_manifest_matches, archived_smoke_dossier_id, verify_replay_inputs,
+    SLICE_ARCHIVE, archived_manifest_matches, archived_smoke_receipt, offline_receipt, verify_replay_inputs,
 )
 from evaluations.scenario_a_dossier import (
     DECISION_NAME, DRAFT_CREATED, SLICE_DRAFT, build_decision_dossier,
@@ -377,16 +377,17 @@ def run_sister_repo_readonly_smoke_checks(
     observable_payloads: Mapping[str, bytes],
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
-    """Execute strictly read-only contract smoke checks against all four local sister repositories."""
+    """Check drafts against local copies or verify the recorded files offline for a complete archive."""
+    if archived_replay:
+        return archived_smoke_receipt(
+            bundle_manifest, observable_payloads, DEFAULT_BUNDLE_ID,
+            REPO_ROOT / "fixtures/golden/wp8b_sister_repo_smoke_evidence.json",
+        )
     adapters = load_upstream_adapter_manifests()
     bundle_id = str(bundle_manifest["bundle_id"])
     obs_prefix = f"exports/world_bundle/observable/{bundle_id}"
-
-    if archived_replay:
-        dossier_id = archived_smoke_dossier_id(bundle_manifest, observable_payloads, DEFAULT_BUNDLE_ID)
-    else:
-        decision = select_scenario_a_decision(bundle_manifest, observable_payloads, expected_bundle=SLICE_DRAFT)
-        dossier_id = decision["dossier_id"]
+    decision = select_scenario_a_decision(bundle_manifest, observable_payloads, expected_bundle=SLICE_DRAFT)
+    dossier_id = decision["dossier_id"]
     pre_audit = audit_observable_for_hidden_leaks(observable_payloads)
     if pre_audit["leak_audit"]["status"] != "PASSED":
         raise RuntimeError("Observable payloads failed hidden-truth leak check before sister-repo smoke load")
@@ -495,7 +496,7 @@ def run_sister_repo_readonly_smoke_checks(
             ):
                 raise RuntimeError("ECE contract smoke check failed")
             smoke_detail = {
-                "check": "archived_ece_replay" if archived_replay else "ece_temporal_cutoff_replay_and_role_scoping",
+                "check": "ece_temporal_cutoff_replay_and_role_scoping",
                 "scenario_a_dossier_id": dossier_id,
                 "scenario_b_dossier_id": d_b["dossier_id"],
                 "scenario_b_replay_exact_match": d_b["replay_exact_match"],
@@ -631,22 +632,21 @@ def build_r5_slice1_run_evidence(
     sister_repo_smoke: Mapping[str, Any] | None,
     scenario_a_evidence: Mapping[str, Any],
     scenario_b_evidence: Mapping[str, Any],
-    run_id: str = "RUN-R5-SLICE1-20261128-001",
+    run_id: str = "LOCAL-REGRESSION-SLICE1",
     decision_timestamp_utc: str | None = None,
     reviewer_name: str = "Claude Fable 5.2 (owner stand-in per ADR-0064; high effort)",
     reviewer_decision: str = "PENDING_CLAUDE_FABLE_5_2_REVIEW",
     reviewer_record_path: str | None = None,
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
-    """Compile formal digest-bearing R5 (WP-5, WP-5B, WP-6) RunEvidence per PPC-VERIFY-001 §1."""
+    """Exercise Slice 1 regression checks locally against the recorded inputs."""
     if not archived_manifest_matches(bundle_manifest, DEFAULT_BUNDLE_ID):
         raise ValueError("R5 replay requires the archived Slice 1 manifest")
     if sister_repo_smoke is not None:
         verify_replay_inputs(bundle_manifest, sister_repo_smoke, DEFAULT_BUNDLE_ID)
     git_sha, git_dirty = ppc_git_state if ppc_git_state is not None else _git_head_state(REPO_ROOT)
     ts = decision_timestamp_utc or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    # Evidence replay must cite the original pins even when the adapters have since advanced.
-    pins = list(bundle_manifest["upstream_adapter_pins"])
+    pins = _adapter_pins_for_bundle(load_upstream_adapter_manifests())
 
     design_basis_doc = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
     po12a = run_eng_v07_mode_benchmark(design_basis_doc)
@@ -879,6 +879,7 @@ def build_r5_slice1_run_evidence(
 
     run_evidence: dict[str, Any] = {
         "schema_version": "1.0.0",
+        "mode": "LOCAL_REGRESSION",
         "run_id": run_id,
         "case_id": "R5-SLICE1-WP5-WP5B-WP6",
         "qualification_envelope": QUALIFICATION_ENVELOPE,
@@ -900,7 +901,7 @@ def build_r5_slice1_run_evidence(
         "command": (
             "uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo "
             "--with highspy --with numpy --with pyyaml --with jsonschema "
-            "python3 -m evaluations.wp8b_and_r5_qualification --reuse-wp8b-artifacts"
+            "--with argon2-cffi python3 -m unittest tests.test_wp8b_r5_qualification"
         ),
         "decision_timestamp_utc": ts,
         "actual_output": actual_output,
@@ -940,7 +941,7 @@ def build_r5_slice1_run_evidence(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build a decision draft or replay archived Slice 1 evidence offline.")
     parser.add_argument("--reuse-wp8b-artifacts", action="store_true")
-    parser.add_argument("--r5-out", type=Path)
+    parser.add_argument("--r5-out", type=Path, help="Save an offline integrity receipt to a new file")
     parser.add_argument("--projects-root", type=Path, default=None)
     parser.add_argument("--bundle-out", type=Path, help="Local multi-scenario manifest only")
     parser.add_argument("--decision-out", type=Path, help="Write only the 08:16 Planner file to a new path")
@@ -951,17 +952,12 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("Use the recorded Slice 1 manifest and smoke checks for offline replay")
         root = REPO_ROOT / "fixtures" / "golden"
         archive = json.loads((root / "wp8b_world_export_bundle_v1_manifest.json").read_bytes())
-        smoke, _ = _verify_committed_evidence_sha256(root / "wp8b_sister_repo_smoke_evidence.json")
-        verify_replay_inputs(archive, smoke, DEFAULT_BUNDLE_ID)
-        replay = build_r5_slice1_run_evidence(
-            bundle_manifest=archive, sister_repo_smoke=smoke,
-            scenario_a_evidence=run_scenario_a_walkthrough(), scenario_b_evidence=run_scenario_b_walkthrough(),
-        )
+        smoke = json.loads((root / "wp8b_sister_repo_smoke_evidence.json").read_bytes())
+        receipt = offline_receipt(archive, smoke, DEFAULT_BUNDLE_ID, root / "r5_slice1_run_evidence.json")
         if args.r5_out:
-            write_local_draft(args.r5_out, _canonical_json_bytes(replay))
-        print(json.dumps({"bundle_id": DEFAULT_BUNDLE_ID, "mode": "OFFLINE_REPLAY",
-                          "r5_status": replay["status"], "r5_gate_closed": replay["r5_gate_closed"]}))
-        return 0 if replay["status"] == "PASSED_INTERNAL_R5_CHECKS" else 1
+            write_local_draft(args.r5_out, _canonical_json_bytes(receipt))
+        print(json.dumps(receipt))
+        return 0
     if args.r5_out:
         parser.error("Use --reuse-wp8b-artifacts for R5 replay")
     if args.decision_out:

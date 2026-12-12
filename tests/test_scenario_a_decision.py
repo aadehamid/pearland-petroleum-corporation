@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import gzip
 import json
 from pathlib import Path
@@ -382,6 +382,49 @@ class TestDecisionHTTP(unittest.TestCase):
             with self.subTest(minute=minute, route="investigation"):
                 before = created if minute < 33 else transition
                 self.assertEqual(self.read("investigations/COMPARISON", cutoff=cutoff).content, before.content)
+
+    def test_policy_events_keep_the_server_fraction_of_a_second(self):
+        self.login("shift_supervisor")
+        start = datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        clock = start + timedelta(microseconds=1)
+        self.service._clock = lambda: clock
+        demo = self.client.get("/api/v1/proposals").json()["proposals"][0]
+        clock += timedelta(microseconds=1)
+        self.assertEqual(self.client.post("/api/v1/proposals/PROP-SCN-A-01/authorize", json={
+            "auth_id": "AUTH", "branch_id": BRANCH, "payload_digest": demo["payload_digest"],
+        }).status_code, 200)
+        clock += timedelta(microseconds=1)
+        self.assertEqual(self.client.post("/api/v1/proposals/PROP-SCN-A-01/execute", json={
+            "auth_id": "AUTH", "idempotency_key": "RECEIPT", "branch_id": BRANCH,
+            "payload": demo["payload"], "current_source_revision": "rev-1",
+        }).status_code, 200)
+        for offset in range(4):
+            with self.subTest(microseconds=offset):
+                at = (start + timedelta(microseconds=offset)).isoformat()
+                data = self.read("proposals", cutoff=at).json()
+                self.assertEqual([len(data[k]) for k in ("proposals", "authorizations", "receipts")],
+                                 [int(offset >= position) for position in (1, 2, 3)])
+
+    def test_old_and_new_policy_times_sort_together_and_preserve_the_hour_limit(self):
+        gate = self.service.gate
+        start = datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        for name, when in (("Z", start), ("A", start + timedelta(microseconds=5))):
+            proposal = gate.submit_proposal(
+                proposal_id=name, branch_id=BRANCH, action_type="raise_alert", proposer_id="fixture",
+                proposer_is_agent=True, payload={"alert": name}, metrics={}, now_utc=when,
+                expected_source_revision="rev-1",
+            )
+            self.assertEqual(proposal["authority_class"], "AUTO_EXECUTE")
+            receipt = gate.execute_authorized_action(
+                idempotency_key=name, proposal_id=name, auth_id=None, branch_id=BRANCH, payload={"alert": name},
+                now_utc=when, current_source_revision="rev-1",
+            )
+            self.assertEqual(receipt["status"], "EXECUTED")
+        for branch in (None, BRANCH):
+            self.assertEqual([p["proposal_id"] for p in gate.list_proposals(branch)], ["Z", "A"])
+            self.assertEqual([r["idempotency_key"] for r in gate.list_receipts(branch)], ["Z", "A"])
+        self.assertEqual(gate._auto_execute_count_last_hour("fixture", start + timedelta(hours=1)), 2)
+        self.assertEqual(gate._auto_execute_count_last_hour("fixture", start + timedelta(hours=1, seconds=1)), 0)
 
     def test_later_state_changes_cannot_affect_decision_bytes(self):
         paths = ("workspace/overview", "graph/package", "proposals", "investigations")
