@@ -256,20 +256,20 @@ $$\max \;\; \Pi_{\text{LP}} = \sum_{p} P_p V_p - \sum_{c} P_c V_c - C_{\text{var
 
 $$\Delta\Pi_{\text{total}}=(\Pi_{\text{recal-plan}}-\Pi_{\text{orig-plan}})+(\Pi_{\text{feasible-alt}}-\Pi_{\text{recal-plan}})+(\Pi_{\text{actual}}-\Pi_{\text{feasible-alt}})$$
 
-**What the [Scenario A example](../../adr/0086-backcast-comparison-and-verification.md) can show.** The original LP requests 58,450 bbl/day of vacuum gas oil. At the nominal cut points, EQ-04 supplies about 58,333 bbl/day. The original yield coefficients omit the effect of column loss. For this replay PPC derives each yield from the design assays, limits the LP feed and checks the entire slate again. A different set of cut points would require another run.
+**What the [Scenario A example](../../adr/0086-backcast-comparison-and-verification.md) can show.** The original LP requests 58,450 bbl/day of vacuum gas oil. At the nominal cut points, EQ-04 supplies about 58,333 bbl/day. The original yield coefficients omit the effect of column loss. For this replay PPC derives all five straight-run balances from the design assays. It checks vacuum gas oil, pooled naphtha, kerosene, atmospheric gas oil and vacuum residue against the solved crude slate. The original plan also overstates the four non-VGO cuts by about 254 bbl/day in total. Conversion yields remain linear estimates. A different set of cut points would require another run.
 
 Both recalibrated cases use the reference prices and costs. PPC applies any proposed price to the fixed candidate flows afterward. It rounds each margin to cents before subtraction. The model shows the following reconciliation in USD per day.
 
 | Change from the original plan | Value | Interpretation |
 |---|---:|---|
-| Recalibration | −25,324.01 | Nominal gas oil supply, hydrocracker diesel yield and blend limit |
+| Recalibration | −48,217.12 | Five straight-run balances, hydrocracker diesel yield and blend limit |
 | Operating difference | 0.00 | All setpoints match at common prices |
-| Unexplained | −99,675.99 | No evidence assigns this amount to execution |
+| Unexplained | −76,782.88 | No evidence assigns this amount to execution |
 | Assumed difference from plan | −125,000.00 | Scenario assumption without a financial close |
 
-The diesel quote adds **107,436.54 USD/day** to the valuation outside this reconciliation. The issued PPC-018 report used the earlier gas oil coefficients and more diesel. Its **107,477.50 USD/day** comparison also comes entirely from the quote. No decision-time opportunity follows from either figure.
+The diesel quote adds **107,294.39 USD/day** to the valuation outside this reconciliation. The issued PPC-018 report used the original cut coefficients and 53,738.75 bbl/day of diesel. Its **107,477.50 USD/day** comparison also comes entirely from the quote. The replay values 53,647.19403 bbl/day at 104 and 106 USD/bbl. It records the input hash for each solve and a separate hash for the fixed flows and quote. No decision-time opportunity follows from either figure.
 
-The [PO-12b criterion](../independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) still requires measurable calibration and zero recommended schedules that violate WP-1 physics. The example recommends no schedule. Both comparison cases must pass the nominal gas oil check, unit bounds, hydrogen and the example's 9 psi vapor pressure limit. If either fails, PPC withholds the operating difference and leaves the remainder after calibration unexplained. The Z3 checks in `verification/z3/test_uc3_backcast.py` cover the arithmetic, the tested LP optima, nominal supply and blend bounds. They cannot establish a full plant schedule, delivery to a particular terminal or an accounting close.
+The [PO-12b criterion](../independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) still requires measurable calibration and zero recommended schedules that violate WP-1 physics. The example recommends no schedule. Both comparison cases must pass the five nominal cut checks, unit bounds, hydrogen and the example's 9 psi vapor pressure limit. If either fails, PPC withholds the operating difference and leaves the remainder after calibration unexplained. The Z3 checks in `verification/z3/test_uc3_backcast.py` cover the arithmetic, the tested LP optima, nominal supply and blend bounds. They cannot establish a full plant schedule, delivery to a particular terminal or an accounting close.
 
 **Hurricane Harvey Bayesian curtailment model (`intelligence/optimization/harvey_disruption_pymc.py`).** Scenario C uses a pinned-seed `PyMC` model (`seed = 20170825`) with equal symmetric priors on the rainfall, local wind, and storm-surge sensitivities (multiplying fixed scale factors `0.35`, `0.20`, and `0.14`) so posterior rainfall dominance reflects the `OBSERVED` August 2017 covariates rather than asymmetric priors.
 

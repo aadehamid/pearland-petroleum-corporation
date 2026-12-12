@@ -31,10 +31,11 @@ ALT = replace(RECAL, case_id="SCN-A-UC3-ALT", branch_id="scn-a-alt", delta_hcu_u
 
 def calibrated_inputs():
     _, rates = bc.nominal_design(DESIGN_BASIS.read_bytes())
-    return replace(RECAL, vgo_yields_vol=rates), replace(ALT, price_ulsd=ORIG.price_ulsd, vgo_yields_vol=rates)
+    return (replace(RECAL, case_id="SCN-A-T125-RECAL-EQ04", cut_yields=rates),
+            replace(ALT, case_id="SCN-A-UC3-ALT-EQ04", price_ulsd=ORIG.price_ulsd, cut_yields=rates))
 
 
-def nominal_vgo_yields():
+def nominal_cut_yields():
     """Reconstruct EQ-04 independently at nominal cut points, without overlap.
 
     The common density and barrel factors cancel. Every cut is an assay knot.
@@ -50,7 +51,14 @@ def nominal_vgo_yields():
         volumes = {c["name"]: end - start for c, start, end in zip(cuts, points[:-1], points[1:], strict=True)}
         sg = Fraction("141.5") / (Fraction("131.5") + Fraction(str(assay["target_api_gravity"])))
         avg = sum(volumes[c["name"]] * Fraction(str(c["sg_60_60"])) for c in cuts)
-        yields[assay["id"]] = sg * (1 - loss) * volumes["VGO"] / avg
+        factor = sg * (1 - loss) / avg
+        yields[assay["id"]] = {
+            "VGO": volumes["VGO"] * factor,
+            "NAPHTHA": (volumes["LSR"] + volumes["HEAVY_NAPHTHA"]) * factor,
+            "KEROSENE": volumes["KEROSENE"] * factor,
+            "AGO": volumes["AGO"] * factor,
+            "VACUUM_RESIDUE": volumes["VACUUM_RESIDUE"] * factor,
+        }
     return yields
 
 
@@ -160,7 +168,7 @@ class BackcastProofs(unittest.TestCase):
         self.assertEqual(s.check(), z3.unsat)
 
     def test_nominal_feed_supply_at_the_optimum(self):
-        rates = nominal_vgo_yields()
+        rates = nominal_cut_yields()
         basis = yaml.safe_load(DESIGN_BASIS.read_bytes())
         recal, candidate = calibrated_inputs()
         for case, covered in (
@@ -172,28 +180,47 @@ class BackcastProofs(unittest.TestCase):
             with self.subTest(case=case):
                 s, objective, q = exact_problem(case)
                 actual = solve_planning_lp(case)
-                # All solutions within half a cent of the reported optimum have
-                # the same supply verdict. Require a witness before proving it.
                 s.add(objective >= z3.RealVal(str(actual["margin_usd_per_day"])) - z3.RealVal("0.005"))
                 self.assertEqual(s.check(), z3.sat)
-                available = sum(z3.RealVal(str(rates[key])) * q[flow] for key, flow in (
-                    ("ASSAY-LIGHT-SWEET", "crude_light_bpd"),
-                    ("ASSAY-MEDIUM-SOUR", "crude_med_bpd"),
-                    ("ASSAY-HEAVY-SOUR", "crude_heavy_bpd"),
-                ))
-                required = q["fcc_feed_bpd"] + q["hcu_feed_bpd"]
-                screen = bc.assay_vgo_balance(actual["setpoints"], basis)
-                self.assertEqual(screen["covered"], covered)
-                self.assertAlmostEqual(screen["required_bpd"], actual["setpoints"]["hcu_feed_bpd"] +
-                                       actual["setpoints"]["fcc_feed_bpd"])
-                s.add((required <= available) != screen["covered"])
-                self.assertEqual(s.check(), z3.unsat)
-        # Verify the actual LP coefficients are conservative for every nonnegative slate.
-        for key, y in zip(("ASSAY-LIGHT-SWEET", "ASSAY-MEDIUM-SOUR", "ASSAY-HEAVY-SOUR"),
-                          recal.vgo_yields_vol, strict=True):
-            gap = rates[key] - Fraction(str(y))
-            self.assertGreaterEqual(gap, 0)
-            self.assertLess(gap, Fraction(1, 10**12))
+                screen = bc.assay_cut_balance(actual["setpoints"], case, basis)
+                self.assertEqual(screen["VGO"]["covered"], covered)
+                # A cap that repairs VGO alone still leaves other cuts short.
+                self.assertEqual(set(screen), {"VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"})
+                for cut, draw in bc.required_cuts(q, case).items():
+                    available = sum(z3.RealVal(str(rates[key][cut])) * q[flow] for key, flow in bc.CRUDE_FEEDS)
+                    self.assertEqual(screen[cut]["covered"], covered if cut == "VGO" else case.cut_yields is not None)
+                    s.push()
+                    s.add((draw <= available) != screen[cut]["covered"])
+                    self.assertEqual(s.check(), z3.unsat, cut)
+                    s.pop()
+
+    def test_no_overdraw_for_any_feasible_slate(self):
+        rates = nominal_cut_yields()
+        for case in calibrated_inputs():
+            s, _, q = exact_problem(case)
+            self.assertEqual(s.check(), z3.sat)
+            # Independent, fixed Scenario A conversion factors, including its diesel recalibration.
+            hcu, fcc = q["hcu_feed_bpd"], q["fcc_feed_bpd"]
+            need = {
+                "VGO": hcu + fcc,
+                "NAPHTHA": q["bob_bpd"] - q["butane_to_bob_bpd"] - .310*hcu - .510*fcc,
+                "KEROSENE": q["jet_bpd"] - .225*hcu,
+                "AGO": q["ulsd_bpd"] - .442*hcu - .175*fcc,
+                "VACUUM_RESIDUE": q["resid_bpd"] - .075*fcc,
+            }
+            for cut, coefficients in vars(case.cut_yields).items():
+                for (key, _), y in zip(bc.CRUDE_FEEDS, coefficients, strict=True):
+                    gap = rates[key][cut] - Fraction(str(y))
+                    self.assertGreaterEqual(gap, 0)
+                    self.assertLess(gap, Fraction(1, 10**12))
+            draws = bc.required_cuts(q, case)
+            self.assertEqual(set(draws), set(need))
+            for cut, quantity in need.items():
+                available = sum(z3.RealVal(str(rates[key][cut])) * q[flow] for key, flow in bc.CRUDE_FEEDS)
+                s.push()
+                s.add(z3.Or(quantity > available, draws[cut] != quantity))
+                self.assertEqual(s.check(), z3.unsat, cut)
+                s.pop()
 
     def test_chevron_blend_limit_with_exact_root_bounds(self):
         # RVP <= 9 iff (1-x)*6.8^(5/4) + x*52^(5/4) <= 9^(5/4).
@@ -239,7 +266,7 @@ class BackcastProofs(unittest.TestCase):
                           fixed_hcu_bpd=24000 if committed else None, fcc_max_bpd=30000 if same else 29500)
             issues = bc._comparison_issues(ref, alt, {"closed_loop_feasible": r_ok},
                 {"closed_loop_feasible": a_ok},
-                {"recal_plan": {"covered": r_feed}, "candidate": {"covered": a_feed}})
+                {"recal_plan": {"VGO": {"covered": r_feed}}, "candidate": {"VGO": {"covered": a_feed}}})
             self.assertEqual(not issues, all(flags))
             result = margin_bridge(1, 2, 3, 4, 5, comparable=not issues)
             self.assertEqual(result["operating_difference"] is not None, all(flags))

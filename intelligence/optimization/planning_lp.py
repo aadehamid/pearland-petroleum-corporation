@@ -29,7 +29,25 @@ ALLOWED_PROVENANCE_CLASSES = frozenset(
 
 BOB_BASE_PSI = 6.80
 BUTANE_PSI = 52.0
-LAGGED_VGO_YIELDS = (0.270, 0.335, 0.3575)
+# Each row has light, medium and heavy coefficients in that order.
+GradeRates = tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class CutYields:
+    VGO: GradeRates
+    NAPHTHA: GradeRates
+    KEROSENE: GradeRates
+    AGO: GradeRates
+    VACUUM_RESIDUE: GradeRates
+
+    def __post_init__(self) -> None:
+        for name, row in vars(self).items():
+            if not isinstance(row, tuple) or len(row) != 3 or any(
+                not 0 <= _require_finite_number(name, value) <= 1 for value in row
+            ):
+                raise ValueError(f"Expected three {name} yield fractions")
+
 
 YIELD_PAIRS = (
     ("delta_hcu_ulsd_yield_vol", "hcu_ulsd_yield_vol"),
@@ -45,6 +63,15 @@ def _require_finite_number(name: str, value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
         raise ValueError(f"{name} must be a finite number, got {value!r}")
     return float(value)
+
+
+LAGGED_CUTS = CutYields(
+    VGO=(0.270, 0.335, 0.3575),
+    NAPHTHA=(0.260, 0.170, 0.085),
+    KEROSENE=(0.130, 0.100, 0.055),
+    AGO=(0.210, 0.170, 0.110),
+    VACUUM_RESIDUE=(0.100, 0.205, 0.3875),
+)
 
 
 @dataclass(frozen=True)
@@ -98,7 +125,7 @@ class PlanningLPInputs:
     demand_ulsd_max_bpd: float = 85000.0
     demand_bob_max_bpd: float = 95000.0
     # Only a recalibration replaces the lagged light, medium and heavy VGO coefficients.
-    vgo_yields_vol: tuple[float, float, float] | None = None
+    cut_yields: CutYields | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.case_id, str) or not self.case_id.strip():
@@ -160,16 +187,13 @@ class PlanningLPInputs:
         if self.fixed_hcu_bpd is not None:
             _require_finite_number("fixed_hcu_bpd", self.fixed_hcu_bpd)
 
-        if self.vgo_yields_vol is not None:
-            if not isinstance(self.vgo_yields_vol, tuple) or len(self.vgo_yields_vol) != 3 or any(
-                not 0 <= _require_finite_number("VGO yield", y) <= 1 for y in self.vgo_yields_vol
-            ):
-                raise ValueError("Expected three VGO yield fractions")
+        if self.cut_yields is not None and not isinstance(self.cut_yields, CutYields):
+            raise ValueError("Supply one complete cut matrix for a calibrated case")
 
     def input_digest(self) -> str:
         record = asdict(self)
-        if self.vgo_yields_vol is None:
-            del record["vgo_yields_vol"]  # The original planning runs predate the optional calibration.
+        if self.cut_yields is None:
+            del record["cut_yields"]  # The original planning runs predate the optional calibration.
         return hashlib.sha256(
             json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         ).hexdigest()
@@ -222,8 +246,12 @@ def planning_problem(inputs: PlanningLPInputs) -> tuple[pyo.ConcreteModel, dict[
     m.c_cdu_min = pyo.Constraint(expr=cdu_total >= inputs.cdu_min_bpd)
     m.c_cdu_max = pyo.Constraint(expr=cdu_total <= inputs.cdu_max_bpd)
 
-    light, medium, heavy = inputs.vgo_yields_vol or LAGGED_VGO_YIELDS
-    vgo_avail = light * m.crude_light + medium * m.crude_med + heavy * m.crude_heavy
+    def volume(row):
+        light, medium, heavy = row
+        return light * m.crude_light + medium * m.crude_med + heavy * m.crude_heavy
+
+    cuts = inputs.cut_yields or LAGGED_CUTS
+    vgo_avail = volume(cuts.VGO)
     m.c_vgo_bal = pyo.Constraint(expr=m.vgo_to_hcu + m.vgo_to_fcc <= vgo_avail)
 
     # Optional fixed HCU feed constraint (for infeasibility testing)
@@ -235,10 +263,10 @@ def planning_problem(inputs: PlanningLPInputs) -> tuple[pyo.ConcreteModel, dict[
     m.c_h2_headroom = pyo.Constraint(expr=h2_used_hcu <= inputs.h2_hcu_headroom_t_per_day)
 
     # Straight-run naphtha, distillate, jet, resid balances
-    sr_naphtha = 0.260 * m.crude_light + 0.170 * m.crude_med + 0.085 * m.crude_heavy
-    sr_kero = 0.130 * m.crude_light + 0.100 * m.crude_med + 0.055 * m.crude_heavy
-    sr_ago = 0.210 * m.crude_light + 0.170 * m.crude_med + 0.110 * m.crude_heavy
-    sr_resid = 0.100 * m.crude_light + 0.205 * m.crude_med + 0.3875 * m.crude_heavy
+    sr_naphtha = volume(cuts.NAPHTHA)
+    sr_kero = volume(cuts.KEROSENE)
+    sr_ago = volume(cuts.AGO)
+    sr_resid = volume(cuts.VACUUM_RESIDUE)
 
     eff_hcu_naphtha = inputs.hcu_naphtha_yield_vol + inputs.delta_hcu_naphtha_yield_vol
     eff_hcu_ulsd = inputs.hcu_ulsd_yield_vol + inputs.delta_hcu_ulsd_yield_vol

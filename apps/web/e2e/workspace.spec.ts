@@ -141,28 +141,31 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(panel).toContainText("operating difference is $0.00 per day");
     await expect(page.getByText("Assumed margin relative to plan")).toBeVisible();
     await expect(panel).toContainText("The candidate repeats every recalibrated setpoint.");
-    await expect(panel).toContainText("Separate price and cost effect · $107,436.54 per day");
-    await expect(panel).toContainText("53,718.27 bbl/day");
+    await expect(panel).toContainText("Separate price and cost effect · $107,294.39 per day");
+    await expect(panel).toContainText("53,647.19403 bbl/day");
     await expect(panel.locator("svg.main-svg").first()).toBeVisible();
     await panel.locator("summary").click();
     await expect(panel).toContainText("NONLINEAR_CHEVRON_RVP_EXCEEDED");
     await expect(panel).toContainText("117.02 more bbl/day of vacuum gas oil");
-    await expect(panel).toContainText("Unexplained -$99,675.99");
+    await expect(panel).toContainText("Unexplained -$76,782.88");
     await expect(panel).toContainText("53,738.75 bbl/day");
     await expect(panel).toContainText("$107,477.50 per day");
-    await expect(panel.locator("code")).toHaveCount(6);
+    await expect(panel.locator("code")).toHaveCount(7);
+    await expect(panel.getByRole("row")).toHaveCount(6);
+    await expect(panel.getByRole("row", { name: /Atmospheric gas oil/ }).getByRole("cell")).toHaveText(["71.08", "0", "0"]);
+    await expect(panel).toContainText("Revalued candidate · SCN-A-UC3-ALT-EQ04");
     const branch = page.getByRole("combobox", { name: "Branch" });
     for (const id of ["scn-a-child-24k", "scn-a-h2cont"]) {
       await branch.selectOption(id);
       await expect(page.getByText("Margin comparison unavailable")).toBeVisible();
-      await expect(page.locator("body")).not.toContainText(/\$107,(477\.50|436\.54)/);
+      await expect(page.locator("body")).not.toContainText(/\$107,(477\.50|294\.39)/);
       await expect(page.locator("body")).not.toContainText("Margin Capture %");
     }
     await branch.selectOption("scn-a-baseline");
     await expect(panel).toBeVisible();
     await page.getByLabel("Knowledge Cutoff (UTC)").selectOption("2026-06-15T08:16:00Z");
     await expect(panel).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText(/\$107,(477\.50|436\.54)/);
+    await expect(page.locator("body")).not.toContainText(/\$107,(477\.50|294\.39)/);
   });
 
   test("switching to a failed earlier read removes the comparison before the response", async ({ page }) => {

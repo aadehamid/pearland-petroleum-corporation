@@ -247,7 +247,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
 
     capacity_loss_bpd = round(36000.0 - max_t125_bpd, 4)
     h2cont_capacity_loss_bpd = round(36000.0 - max_h2cont_bpd, 4)
-    margin_capture_pct = round(100.0 * backcast["pi_actual_usd_per_day"] / backcast["pi_orig_plan_usd_per_day"], 2)
+    margin_capture_pct = round(100.0 * backcast["assumed_outcome_usd_per_day"] / backcast["pi_orig_plan_usd_per_day"], 2)
 
     return {
         "published_utc": PUBLISHED,

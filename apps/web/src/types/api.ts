@@ -517,19 +517,22 @@ interface PhysicsScreen {
 }
 
 export interface Backcast {
-  provenance_class: string;
+  provenance_class: "ESTIMATED";
+  difference_provenance_class: "DERIVED";
   realized_margin_basis: "SCENARIO_ASSUMPTION";
   design_basis_sha256: string;
-  vgo_balance: Record<"orig_plan" | "recal_plan" | "candidate", {
+  quote_basis: { case_id: string; dispatch_input_digest: string; sha256: string };
+  cut_balance: Record<"orig_plan" | "recal_plan" | "candidate", Record<string, {
     available_bpd: number; required_bpd: number; shortfall_bpd: number; covered: boolean;
-  }>;
+  }>>;
   comparison_status: "MODEL_COMPARISON" | "INCOMPARABLE";
   comparison_issues: string[];
   pi_orig_plan_usd_per_day: number;
   pi_recal_plan_usd_per_day: number;
   pi_common_alt_usd_per_day: number | null;
   pi_feasible_alt_usd_per_day: null;
-  pi_actual_usd_per_day: number;
+  pi_actual_usd_per_day: null;
+  assumed_outcome_usd_per_day: number;
   delta_pi_total_usd_per_day: number;
   lp_calibration_effect_usd_per_day: number;
   decision_time_opportunity_usd_per_day: null;

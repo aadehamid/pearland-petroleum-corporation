@@ -1,8 +1,10 @@
 # Backcast scope and verification
 
-Owner messages on December 12, 2026, Central time. The quotes preserve the original spelling.
+The session date was December 12, 2026, Central time. The transcript supplies no individual message times. The quotes preserve the original spelling.
 
 ## Data
+
+The owner limited how the agent may generate data.
 
 > only use kimi for unstructured data. the structured data must have have a way of being generated in PPC already based on physics.
 

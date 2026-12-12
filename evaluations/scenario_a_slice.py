@@ -45,7 +45,7 @@ from generators import equations as eq
 from generators.world_kernel import RefineryWorldKernel, WorldEvent, WorldState
 from integration.edi_adoption import EDIAdoptionRegistry, canonical_cfg0_digest, gate_operation_on_edi_adoption
 from integration.outbox_inbox_service import AtomicStagingInboxService
-from intelligence.optimization.backcasting import run_uc3_three_way_backcast
+from intelligence.optimization.backcasting import replay_slice1_calibration
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
 from lakehouse.delta.publisher import (
     KPIFactRow,
@@ -301,24 +301,8 @@ def run_scenario_a_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                     h2_hcu_headroom_t_per_day=float(h2cont_oracle["expected_hcu_headroom_t_per_day"]),
                 )
             )
-            alt_in = PlanningLPInputs(
-                case_id="SCN-A-UC3-ALT",
-                branch_id="scn-a-alt",
-                hcu_max_bpd=30000.0,
-                hcu_ulsd_yield_vol=0.430,
-                delta_hcu_ulsd_yield_vol=0.012,
-                butane_max_vol_frac=0.034,
-                price_ulsd=106.0,
-            )
-            backcast = run_uc3_three_way_backcast(
-                orig_inputs=lp_t125_in,
-                recalibrated_hcu_ulsd_yield=0.442,
-                recalibrated_butane_max_vol_frac=0.034,
-                decision_alt_inputs=alt_in,
-                actual_realized_margin_usd_per_day=float(lp_t125["margin_usd_per_day"]) - 125000.0,
-                compressor_circ_fraction=float(t125_oracle["compressor_circ_fraction"]),
-                rvp_cap_psi=9.00,
-            )
+            # Keep the sealed Slice 1 report on its issued LP inputs.
+            backcast = replay_slice1_calibration(lp_t125_in, lp_t125, float(t125_oracle["compressor_circ_fraction"]))
 
             # 5. WP-3B: Offline recorded agent + signed RBAC + ACID PolicyGateService (PO-10)
             agent = RecordedResponseAgentAdapter(AGENT_FIXTURE_PATH)
@@ -528,8 +512,7 @@ def run_scenario_a_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                     "h2cont_status": lp_h2cont["feasibility_status"],
                     "h2cont_hcu_feed_bpd": lp_h2cont["setpoints"]["hcu_feed_bpd"],
                     "h2cont_h2_used_t_per_day": lp_h2cont["setpoints"]["h2_used_hcu_t_per_day"],
-                    "po12b_proven": backcast["po12b_nonzero_calibration_proven"],
-                    "backcast_identity_residual": backcast["identity_residual_usd_per_day"],
+                    **backcast,
                 },
                 "agent_and_policy": {
                     "provenance_class": "SYNTHETIC",

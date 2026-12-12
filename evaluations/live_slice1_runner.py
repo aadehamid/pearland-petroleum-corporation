@@ -1547,7 +1547,7 @@ def run_live_slice1_r5_execution(
                         recalibrated_hcu_ulsd_yield=0.442,
                         recalibrated_butane_max_vol_frac=0.034,
                         decision_alt_inputs=alt_in,
-                        actual_realized_margin_usd_per_day=float(lp_t125["margin_usd_per_day"]) - 125000.0,
+                        assumed_delta_usd_per_day=-125000.0,
                         compressor_circ_fraction=live_circ_frac,
                         rvp_cap_psi=9.00,
                     )

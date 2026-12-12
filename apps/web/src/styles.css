@@ -577,3 +577,21 @@ textarea.code-textarea {
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
+
+.backcast-cuts {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.backcast-cuts :is(th, td) {
+  padding: 5px 2px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.backcast-cuts th:first-child {
+  text-align: left;
+}

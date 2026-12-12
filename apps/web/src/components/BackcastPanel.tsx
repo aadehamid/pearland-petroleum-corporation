@@ -2,8 +2,13 @@ import { memo } from "react";
 import type { Backcast } from "../types/api";
 import { PlotlyChart } from "./PlotlyChart";
 
+const cuts = [
+  ["VGO", "Vacuum gas oil"], ["NAPHTHA", "Naphtha"], ["KEROSENE", "Kerosene"],
+  ["AGO", "Atmospheric gas oil"], ["VACUUM_RESIDUE", "Vacuum residue"],
+] as const;
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const qty = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const quoteQty = new Intl.NumberFormat("en-US", { maximumFractionDigits: 5 });
 const compact = new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 0,
 });
@@ -27,8 +32,8 @@ export const BackcastPanel = memo(function BackcastPanel({ backcast: b }: { back
   const labels = ["Calibration", ...(comparable ? ["Operating"] : []), "Unexplained", "Total"];
   const amounts = values.map(usd.format);
   const breakdown = labels.map((label, i) => label + " " + amounts[i]);
-  const supply = b.vgo_balance.candidate;
-  const original = b.vgo_balance.orig_plan;
+  const supply = b.cut_balance.candidate.VGO;
+  const original = b.cut_balance.orig_plan.VGO;
   const runs = [
     ["Original", b.cases.orig_plan, b.orig_closed_loop],
     ["Recalibrated", b.cases.recal_plan, b.recal_closed_loop],
@@ -44,7 +49,7 @@ export const BackcastPanel = memo(function BackcastPanel({ backcast: b }: { back
         <span className="badge badge-exposure">Assumed outcome</span>
       </div>
       <div className="small-meta">
-        Plan {usd.format(b.pi_orig_plan_usd_per_day)} · Assumed {usd.format(b.pi_actual_usd_per_day)} per day
+        Plan {usd.format(b.pi_orig_plan_usd_per_day)} · Assumed {usd.format(b.assumed_outcome_usd_per_day)} per day
       </div>
       <PlotlyChart
         ariaLabel={"Change per day. " + breakdown.join(". ")}
@@ -74,7 +79,7 @@ export const BackcastPanel = memo(function BackcastPanel({ backcast: b }: { back
         {b.rate_changes.map((rate) => (
           <div key={rate.rate}>
             {rate.rate === "price_ulsd" ? "Diesel" : rate.rate} · {rate.sign === -1 ? "−" : ""}
-            {qty.format(rate.quantity)} {rate.unit === "USD/t" ? "t" : "bbl"}/day ×
+            {quoteQty.format(rate.quantity)} {rate.unit === "USD/t" ? "t" : "bbl"}/day ×
             {" "}({usd.format(rate.candidate)} − {usd.format(rate.reference)}) {rate.unit}
           </div>
         ))}
@@ -89,6 +94,25 @@ export const BackcastPanel = memo(function BackcastPanel({ backcast: b }: { back
         {b.comparison_issues.length > 0 && <p>{b.comparison_issues.join(" · ")}</p>}
         <p>{breakdown.join(" · ")} per day.</p>
         <p className="small-meta">The unit and blend screen checks throughput, hydrogen and vapor pressure at the example’s 9 psi limit. It cannot establish a complete schedule or delivery to a particular terminal.</p>
+        <div className="backcast-run">
+          <strong>Nominal distillation shortfalls in bbl/day</strong>
+          <table className="backcast-cuts">
+            <thead><tr><th>Cut</th><th>Plan</th><th>Recal.</th><th>Candidate</th></tr></thead>
+            <tbody>
+              {cuts.map(([cut, name]) => (
+                <tr key={cut}>
+                  <th scope="row">{name}</th>
+                  {(["orig_plan", "recal_plan", "candidate"] as const).map((id) => {
+                    const balance = b.cut_balance[id][cut];
+                    const amount = qty.format(balance.shortfall_bpd);
+                    return <td key={id}>{!balance.covered && amount === "0" ? "<0.01" : amount}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="small-meta">These estimates use the original cut points and simplified downstream yields. They exclude stock movements and terminal checks.</p>
+        </div>
         {runs.map(([label, run, screen]) => (
           <div key={run.case_id} className="backcast-run">
             <strong>{label} · {run.case_id}</strong>
@@ -100,10 +124,16 @@ export const BackcastPanel = memo(function BackcastPanel({ backcast: b }: { back
           </div>
         ))}
         <div className="backcast-run">
+          <strong>Revalued candidate · {b.quote_basis.case_id}</strong>
+          <div className="small-meta">Fixed flows and quoted prices · SHA-256</div>
+          <code>{b.quote_basis.sha256}</code>
+          <p className="small-meta">PPC uses full precision for each quantity and rounds each margin to cents before subtraction.</p>
+        </div>
+        <div className="backcast-run">
           <strong>Why the issued report differs</strong>
           <p>The PPC-018 report used {qty.format(issued.ulsd_bpd)} bbl/day of diesel. The same price change
             added {usd.format(issued.quote_effect_usd_per_day)} per day to those flows. That run used the
-            original gas oil coefficients. This replay includes the column loss.</p>
+            original cut coefficients. This replay includes column loss in all five balances.</p>
           <div className="small-meta">Issued reference and quote · Input SHA-256</div>
           <code>{issued.reference_input_digest}</code>
           <code>{issued.quote_input_digest}</code>

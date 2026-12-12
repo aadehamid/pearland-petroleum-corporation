@@ -1,6 +1,9 @@
 """UC-3 counterexamples. A changed quote, release or capacity is not a dispatch decision."""
 from dataclasses import replace
+from pathlib import Path
 import unittest
+import hashlib
+import json
 from unittest.mock import patch
 
 from intelligence.optimization import backcasting as bc
@@ -16,7 +19,7 @@ class BackcastComparison(unittest.TestCase):
 
     def replay(self, **changes):
         return run_uc3_three_way_backcast(
-            self.plan, .442, .034, replace(self.alt, **changes), 2081572.0,
+            self.plan, .442, .034, replace(self.alt, **changes), assumed_delta_usd_per_day=-125000.,
             compressor_circ_fraction=.75, rvp_cap_psi=9.0,
         )
 
@@ -31,8 +34,30 @@ class BackcastComparison(unittest.TestCase):
                 self.assertEqual(r["comparison_status"], "MODEL_COMPARISON")
                 self.assertEqual(r["operating_difference_usd_per_day"], 0)
                 self.assertAlmostEqual(r["quote_effect_usd_per_day"], (price - 104)*flows["ulsd_bpd"], delta=.010001)
-                self.assertEqual(r["execution_and_exogenous_residual_usd_per_day"], -99675.99)
+                self.assertEqual(r["execution_and_exogenous_residual_usd_per_day"], -76782.88)
                 self.assertEqual(r["identity_residual_usd_per_day"], 0)
+
+    def test_walkthrough_and_log_reuse_the_replay_amounts(self):
+        directory = Path(__file__).resolve().parents[1] / "docs/enterprise-architecture/08-implementation"
+        guide = (directory / "PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md").read_text()
+        log = (directory / "PPC-LOG-001_Program_Build_and_Decision_Log.md").read_text()
+        row = next(line for line in log.splitlines() if "| Scenario A margin comparison |" in line)
+        r = self.replay()
+        before, after = bc.replay_scenario_a_quotes()
+        for title, key in (
+            ("Recalibration", "lp_calibration_effect"),
+            ("Operating difference", "operating_difference"),
+            ("Unexplained", "execution_and_exogenous_residual"),
+            ("Assumed difference from plan", "total_delta"),
+        ):
+            amount = format(r[key + "_usd_per_day"], ",.2f").replace("-", "−")
+            self.assertIn(f"| {title} | {amount} |", guide)
+        issued = after["margin_usd_per_day"] - before["margin_usd_per_day"]
+        comparison = r["quote_effect_usd_per_day"]
+        self.assertIn(f"**{comparison:,.2f} USD/day**", guide)
+        self.assertIn(f"**{issued:,.2f} USD/day**", guide)
+        self.assertIn(f"${issued:,.2f} daily difference in the original report and ${comparison:,.2f}", row)
+        self.assertIn(f'{r["cases"]["candidate"]["setpoints"]["ulsd_bpd"]:,.5f} bbl/day', guide)
 
     def test_issued_quote_retains_the_old_basis(self):
         reference, alt = bc.replay_scenario_a_quotes()
@@ -41,8 +66,29 @@ class BackcastComparison(unittest.TestCase):
         self.assertAlmostEqual(alt["margin_usd_per_day"] - reference["margin_usd_per_day"], 107477.50)
         current = self.replay()
         self.assertNotEqual(reference["input_digest"], current["cases"]["recal_plan"]["input_digest"])
-        self.assertEqual(current["quote_input_digest"], alt["input_digest"])
-        self.assertEqual(current["quote_effect_usd_per_day"], 107436.54)
+        q = dict(current["quote_basis"])
+        digest = q.pop("sha256")
+        self.assertEqual(digest, hashlib.sha256(json.dumps(q, sort_keys=True, separators=(",", ":")).encode()).hexdigest())
+        candidate = current["cases"]["candidate"]
+        self.assertEqual(q["case_id"], candidate["case_id"])
+        self.assertEqual(q["dispatch_input_digest"], candidate["input_digest"])
+        self.assertEqual(q["setpoints"], candidate["setpoints"])
+        quoted = bc.planning_margin(replace(self.plan, **q["rates"]), q["setpoints"])
+        self.assertEqual(round(quoted, 2), current["pi_quoted_alt_usd_per_day"])
+        self.assertNotEqual(candidate["case_id"], alt["case_id"])
+        self.assertNotEqual(current["cases"]["recal_plan"]["case_id"], reference["case_id"])
+        self.assertNotEqual(digest, alt["input_digest"])
+        self.assertNotEqual(digest, self.replay(price_ulsd=105)["quote_basis"]["sha256"])
+        self.assertEqual(current["quote_effect_usd_per_day"], 107294.39)
+
+    def test_slice1_replays_the_issued_calibration_only(self):
+        original = bc.solve_planning_lp(self.plan)
+        with patch.object(bc, "nominal_design", side_effect=AssertionError("live coefficients in archive")):
+            self.assertEqual(bc.replay_slice1_calibration(self.plan, original, .75),
+                             {"po12b_proven": True, "backcast_identity_residual": 0.})
+            self.assertFalse(bc.replay_slice1_calibration(self.plan, original, .6)["po12b_proven"])
+            with self.assertRaises(ValueError):
+                bc.replay_slice1_calibration(self.alt, original, .75)
 
     def test_restricted_schedule_is_revalued_on_the_same_terms(self):
         operating = dict(cdu_min_bpd=190000, fcc_max_bpd=28332)
@@ -82,44 +128,63 @@ class BackcastComparison(unittest.TestCase):
         r = self.replay()
         self.assertIsNone(r["pi_feasible_alt_usd_per_day"])
         self.assertEqual(r["pi_common_alt_usd_per_day"], r["pi_recal_plan_usd_per_day"])
-        self.assertEqual(r["pi_recal_plan_usd_per_day"], 2181247.99)
-        orig = r["vgo_balance"]["orig_plan"]
-        self.assertEqual(orig["required_bpd"], 58450.0)
-        self.assertFalse(orig["covered"])
-        self.assertAlmostEqual(orig["shortfall_bpd"], 117.023950408664)
-        for name in ("recal_plan", "candidate"):
-            check = r["vgo_balance"][name]
-            self.assertAlmostEqual(check["available_bpd"], 58332.976049591336)
-            self.assertTrue(check["covered"])
-            self.assertEqual(check["shortfall_bpd"], 0)
+        self.assertEqual(r["pi_recal_plan_usd_per_day"], 2158354.88)
+        for cut, short in (("VGO", 117.02395041), ("NAPHTHA", 79.08628564), ("KEROSENE", 42.84639403),
+                           ("AGO", 71.07677821), ("VACUUM_RESIDUE", 61.16344803)):
+            orig = r["cut_balance"]["orig_plan"][cut]
+            self.assertFalse(orig["covered"])
+            self.assertAlmostEqual(orig["shortfall_bpd"], short)
+            for name in ("recal_plan", "candidate"):
+                check = r["cut_balance"][name][cut]
+                self.assertAlmostEqual(check["available_bpd"], orig["available_bpd"])
+                self.assertTrue(check["covered"])
+                self.assertEqual(check["shortfall_bpd"], 0)
+        self.assertEqual(r["cut_balance"]["orig_plan"]["VGO"]["required_bpd"], 58450.0)
+        _, rates = bc.nominal_design(bc.DESIGN_BASIS.read_bytes())
         with self.assertRaises(ValueError):
-            self.replay(vgo_yields_vol=(.4, .4, .4))
+            self.replay(cut_yields=replace(rates, VGO=(.4, .4, .4)))
+        with self.assertRaises(ValueError):
+            replace(self.plan, cut_yields=(.4, .4, .4))
         for bad in ((True, 0., 0.), (.4, .3), (.3, .4, float("nan")), (1.1, .1, .2), [.3, .4, .5]):
             with self.assertRaises(ValueError):
-                replace(self.plan, vgo_yields_vol=bad)
+                replace(rates, AGO=bad)
 
     def test_either_feed_failure_blocks_comparison(self):
-        # Inject a supply discrepancy after HiGHS so the independent screen must catch it.
-        original = bc.assay_vgo_balance
-        for fail, label in ((2, "RECALIBRATED"), (3, "CANDIDATE")):
-            indices = iter((1, 2, 3))
-            def reduced_supply(flows, basis):
-                result = original(flows, basis)
-                if next(indices) == fail:
-                    result.update(covered=False, shortfall_bpd=1., available_bpd=result["required_bpd"] - 1.)
-                return result
+        original = bc.assay_cut_balance
+        for cut in ("VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"):
+            for fail, label in ((2, "RECALIBRATED"), (3, "CANDIDATE")):
+                indices = iter((1, 2, 3))
 
-            with patch.object(bc, "assay_vgo_balance", reduced_supply):
-                r = self.replay()
-            self.assertEqual(r["comparison_status"], "INCOMPARABLE")
-            self.assertEqual(r["comparison_issues"], [label + "_VGO_SHORTFALL"])
-            self.assertIsNone(r["operating_difference_usd_per_day"])
-            self.assertIsNone(r["pi_common_alt_usd_per_day"])
-            self.assertIsNone(r["execution_and_exogenous_residual_usd_per_day"])
-            self.assertEqual(r["unattributed_after_calibration_usd_per_day"], -99675.99)
-            self.assertEqual(r["identity_residual_usd_per_day"], 0)
-            if fail == 2:
-                self.assertFalse(r["po12b_nonzero_calibration_proven"])
+                def reduced_supply(flows, inputs, basis):
+                    result = original(flows, inputs, basis)
+                    if next(indices) == fail:
+                        row = result[cut]
+                        row.update(covered=False, shortfall_bpd=1., available_bpd=row["required_bpd"] - 1.)
+                    return result
+
+                with patch.object(bc, "assay_cut_balance", reduced_supply):
+                    r = self.replay()
+                self.assertEqual(r["comparison_status"], "INCOMPARABLE")
+                self.assertEqual(r["comparison_issues"], [f"{label}_{cut}_SHORTFALL"])
+                self.assertIsNone(r["operating_difference_usd_per_day"])
+                self.assertIsNone(r["pi_common_alt_usd_per_day"])
+                self.assertIsNone(r["execution_and_exogenous_residual_usd_per_day"])
+                self.assertEqual(r["unattributed_after_calibration_usd_per_day"], -76782.88)
+                self.assertEqual(r["identity_residual_usd_per_day"], 0)
+                if fail == 2:
+                    self.assertFalse(r["po12b_nonzero_calibration_proven"])
+
+    def test_synthetic_scalar_and_assumption_are_distinct(self):
+        supplied = run_uc3_three_way_backcast(self.plan, .442, .034, self.alt, 2081572.)
+        self.assertEqual(supplied["provenance_class"], "ESTIMATED")
+        self.assertEqual(supplied["realized_margin_basis"], "SYNTHETIC")
+        self.assertEqual(supplied["pi_actual_usd_per_day"], 2081572.)
+        self.assertIsNone(supplied["assumed_outcome_usd_per_day"])
+        self.assertEqual(supplied["case_order"][-1], "supplied_synthetic_outcome")
+        self.assertIsNone(supplied["decision_time_opportunity_usd_per_day"])
+        assumed = self.replay()
+        self.assertIsNone(assumed["pi_actual_usd_per_day"])
+        self.assertEqual(assumed["assumed_outcome_usd_per_day"], 2081572.)
 
     def test_distinct_identifiers_and_retained_commitments(self):
         for case in (self.plan.case_id, self.plan.case_id + "-RECAL"):
