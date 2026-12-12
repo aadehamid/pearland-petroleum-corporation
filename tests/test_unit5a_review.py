@@ -151,13 +151,17 @@ class TestReviewEvidence(unittest.TestCase):
         def record(doc, kind):
             return next(r for r in doc["review_records"] if r["kind"] == kind)
 
-        for prefix, mutate in [
-            ("erp", lambda d: record(d, "work_order")["drawing"].update(sheet="510-PID-999")),
-            ("erp", lambda d: record(d, "materials")["lines"][0].update(staged_qty=9)),
-            ("erp", lambda d: record(d, "assignments")["links"][0].update(activity_id="ACT-5A-200")),
-            ("erp", lambda d: record(d, "board")["allowed_roles"].append("Contractor Reviewer")),
-            ("schedule", lambda d: d["logistics_objects"][2].update(affected_areas=["510-A"])),
-            ("schedule", lambda d: d.update(window_end_utc="2028-05-11T00:00:00Z")),
+        from generators.unit5a_review import validate_review
+        from generators.unit5a_v2_domain_bundle import build_unit5a_equipment_master
+        master = build_unit5a_equipment_master()
+        for prefix, problem, mutate in [
+            ("erp", "drawing", lambda d: record(d, "work_order")["drawing"].update(sheet="510-PID-999")),
+            ("erp", "material status", lambda d: record(d, "materials")["lines"][0].update(staged_qty=9)),
+            ("erp", "activity scope", lambda d: record(d, "assignments")["links"][0].update(activity_id="ACT-5A-200")),
+            ("erp", None, lambda d: record(d, "board")["allowed_roles"].append("Contractor Reviewer")),
+            ("schedule", "exclusion review", lambda d: next(o for o in d["logistics_objects"]
+             if o["object_id"] == "RT-ZONE-5A-01").update(affected_areas=["510-A"])),
+            ("schedule", "calendar", lambda d: d.update(window_end_utc="2028-05-11T00:00:00Z")),
         ]:
             with self.subTest(layer=prefix, mutation=mutate), tempfile.TemporaryDirectory() as td:
                 root = Path(td)
@@ -168,13 +172,17 @@ class TestReviewEvidence(unittest.TestCase):
                     doc = deepcopy(self.raw[entry["path"]])
                     if entry["path"].startswith(prefix + "/"):
                         mutate(doc)
-                    raw = json.dumps(doc).encode()
+                        if problem is not None:
+                            with self.assertRaisesRegex(ValueError, problem):
+                                validate_review(doc if prefix == "erp" else self.erp,
+                                                doc if prefix == "schedule" else self.schedule,
+                                                self.raw["people/unit5a-epg-roles.json"], master)
+                    raw = (json.dumps(doc, sort_keys=True, indent=2) + "\n").encode()
                     path.write_bytes(raw)
                     entry.update(sha256=hashlib.sha256(raw).hexdigest(), byte_size=len(raw))
                 (root / "bundle_manifest.json").write_text(json.dumps(manifest))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "issued evidence revision"):
                     verify_unit5a_v2_bundle(root)
-
 
     def test_planning_allowances_use_hours_not_daily_positions(self):
         estimates = self.evidence()["estimate_basis"]
