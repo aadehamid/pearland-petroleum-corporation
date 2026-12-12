@@ -1,6 +1,6 @@
 # Unit 5A overnight review and implementation, 2026-12-11
 
-The date uses America/Chicago. The quotations below preserve the owner's wording.
+The date uses America/Chicago. The owner instructions and reply preserve the owner's wording. The agent wrote the question, options and brief.
 
 ## Owner instructions
 
@@ -54,3 +54,7 @@ Routine implementation choices follow Hamid's existing instructions. Additional 
 
 Stop the affected action if the evidence cannot settle it or if it would require external publication, deployment, spending, destructive changes, or overriding a failed review. Continue all independent work. Log exceptions, including unavailable infrastructure. Keep evidence under `proof/` and close with a summary in `morning-log.md` next to this brief.
 ```
+
+## Owner follow-up on review assignments, December 12
+
+> you can use kimi k 3.1 Pro for  the pearland engineering review instead of Fable follow by Claude Opus 5.5 if Kimi ran out of usage. For indepdent review use Claude Opus 5.5
