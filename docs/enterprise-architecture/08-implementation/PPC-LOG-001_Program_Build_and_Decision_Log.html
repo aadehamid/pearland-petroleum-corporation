@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4d9ef8753a63)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (711145b0e8b6)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -329,9 +329,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (45 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (46 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (45)</button>
+      <button class="filter-btn active" data-filter="all">All (46)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -655,6 +655,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0085</code>, <code>fix/scenario-a-decision-view</code></td>
           <td>Under the delegation, the agent kept the synthetic 08:15:30 issue and added a separate 08:16 release as a scenario assumption. The planner sees the published limit. A later investigation status leaves the earlier record intact. Requests with a cutoff exclude later proposals, approvals and receipts. New events retain six fractional digits. A dated read withholds an older event with no stored fraction until its second ends. A server limited to the early view rejects workflow writes before checking IDs. An unresolved save on the full server can retain an empty evidence list. The server takes the SQLite write lock before reading the clock for proposals, approvals, executions, saves and status changes. It uses the same time to check expiry and record the event. The server checks for existing proposals under the lock before it adds an example. For approval it releases the lock while it refreshes the session. If another writer takes the lock, the API asks the caller to retry. The hourly limit includes prior commits even if the writer’s clock runs behind. The browser requests the comparison times only after selection. It checks the response before loading the comparison panels. A failed download leaves the workspace available. The user can retry a failed request or reload into the planner after a missing script. If a write succeeds but the next read returns 503, retry keeps the selected branch and entered revision. The page shows the confirmation and withholds the old results. The shared reader treats an undated denial as binding within its role, channel and purpose. The 10:30 comparison shows later outcomes only after the user selects it. Both WP-8B builders can export the issued file alone. Their local drafts bind the decision digest and exclude later results. Offline replay checks the historical manifest, smoke evidence and R5 record. It issues an integrity receipt. Local regressions cannot issue approvals. The owner closure checks the original digests for the live R5 execution evidence and the Phase 2 R5 review record. R6 checks the Phase 2 R5 result and the owner record against their recorded digests. The archive upload entry point rejects all writes. The server image includes the existing PPC-018 observable index for evidence search.</td>
           <td><code>tests/test_scenario_a_decision.py</code>, <code>tests/test_scenario_a_dossier.py</code>, <code>tests/test_scenario_a_audit.py</code> and Chromium cover changes to future inputs, the released input, stored views and failed reads. The audit fixture checks the owner record, manifest, receipt and the 1,905 original bytes. <code>ADR-0069</code> and all prior verdicts stand.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-12</td>
+          <td><span class="badge muted-badge">Scenario A margin comparison</span></td>
+          <td class="mono"><code>ADR-0086</code>, <code>fix/backcast-price-and-choice</code></td>
+          <td>At nominal cut points the original LP lacks about 117 bbl/day of vacuum gas oil. PPC now includes column loss in all five distillation balances of both recalibrated cases. The diesel quote explains the entire $107,477.50 daily difference in the original report and $107,294.39 in the reduced model replay.</td>
+          <td>Z3 checks the identity, objective, blend and nominal feed bounds. The workspace separates the assumed ratio from the released KPI and withholds any recoverable gain. The archived calibration runs only on explicit request. The issued corpus and archived Slice 1 keep their original inputs. The live check now uses the recalibrated balances. No new qualification follows.</td>
         </tr></tbody>
       </table>
     </div>
@@ -666,8 +673,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4d9ef8753a63</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">949d2a68f0ed</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">711145b0e8b6</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">5358b4cea59e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

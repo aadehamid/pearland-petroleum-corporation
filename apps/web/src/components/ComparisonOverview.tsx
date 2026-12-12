@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, probeFeed } from "../client/api";
 import type { ComparisonDetails, FeedProbeResult, WorkspaceOverview } from "../types/api";
+import { BackcastPanel } from "./BackcastPanel";
 import { PlotlyChart } from "./PlotlyChart";
 
 interface Props {
@@ -72,41 +73,13 @@ export default function ComparisonOverview({ active, token, overview, details, o
     [],
   );
 
-  const backcastChartData = useMemo(() => {
-    if (!overview.backcast) return [];
-    const b = overview.backcast;
-    return [
-      {
-        type: "bar",
-        x: ["LP Calibration (EQ-09)", "Decision Opportunity", "Execution / Exogenous", "Total Variance"],
-        y: [
-          b.lp_calibration_effect_usd_per_day,
-          b.decision_time_opportunity_usd_per_day,
-          b.execution_and_exogenous_residual_usd_per_day,
-          b.delta_pi_total_usd_per_day,
-        ],
-        marker: {
-          color: ["#0284c7", "#0f766e", "#d97706", "#334155"],
-        },
-      },
-    ];
-  }, [overview]);
-
-  const backcastChartLayout = useMemo(
-    () => ({
-      yaxis: { title: "Margin Variance (USD/day)" },
-      showlegend: false,
-    }),
-    [],
-  );
-
   // Keep the inputs for this scope across tab changes and workflow refreshes.
   if (!active || !overview.branch_deltas) return null;
   return (
     <div className="overview-stack">
       <div className="panel">
         <h2>Fixed comparison</h2>
-        This illustration uses later calibration and execution data. Return to 08:16 for the planner decision.
+        This illustration uses later calibration and an assumed outcome. Return to 08:16 for the planner decision.
       </div>
       <section className="kpi-strip">
         <div className="metric-card">
@@ -212,25 +185,14 @@ export default function ComparisonOverview({ active, token, overview, details, o
           />
         </div>
 
-        <div className="panel">
-          <h2>UC-3 Three-Way Backcasting Attribution (EQ-09, PO-12b)</h2>
-          {overview.backcast ? (
-            <PlotlyChart
-              ariaLabel="EQ-09 three-way backcasting variance attribution"
-              data={backcastChartData}
-              layout={backcastChartLayout}
-            />
-          ) : (
-            <p className="muted">Backcasting attribution is UNRESOLVED at this cutoff.</p>
-          )}
-        </div>
+        <BackcastPanel backcast={overview.backcast} />
       </section>
 
       <section className="chart-grid">
         <div className="panel">
-          <h2>T100 KPI Decomposition</h2>
+          <h2>T100 margin assumptions</h2>
           {overview.kpi_decomposition.length === 0 && (
-            <p className="muted">No published KPI decomposition at this cutoff.</p>
+            <p className="muted">This branch has no outcome for a margin comparison.</p>
           )}
           {overview.kpi_decomposition.map((kpi) => (
             <div key={kpi.kpi_name}>
@@ -239,7 +201,7 @@ export default function ComparisonOverview({ active, token, overview, details, o
                   {kpi.kpi_name}: {kpi.value}
                   {kpi.unit}
                 </strong>
-                <span className="badge badge-model">{kpi.badge}</span>
+                <span className="badge badge-exposure">Scenario assumption</span>
               </div>
               <table className="data-table">
                 <thead>

@@ -30,13 +30,14 @@ export interface KpiComponent {
 }
 
 export interface KpiDecomposition {
+  outcome_basis: "SCENARIO_ASSUMPTION";
   kpi_name: string;
   measure_class: string;
-  badge: "MODEL_QUANTIFIED";
+  badge: "SCENARIO_ASSUMPTION";
   value: number;
   unit: string;
-  model_run_id: string;
-  release_id: string;
+  model_run_id: null;
+  release_id: null;
   provenance_class: string;
   components: KpiComponent[];
 }
@@ -102,19 +103,7 @@ export interface WorkspaceOverview {
     badge: "MODEL_QUANTIFIED";
     provenance_class: string;
   } | null;
-  backcast: {
-    provenance_class: string;
-    pi_orig_plan_usd_per_day: number;
-    pi_recal_plan_usd_per_day: number;
-    pi_feasible_alt_usd_per_day: number;
-    pi_actual_usd_per_day: number;
-    delta_pi_total_usd_per_day: number;
-    lp_calibration_effect_usd_per_day: number;
-    decision_time_opportunity_usd_per_day: number;
-    execution_and_exogenous_residual_usd_per_day: number;
-    identity_residual_usd_per_day: number;
-    po12b_nonzero_calibration_proven: boolean;
-  } | null;
+  backcast: Backcast | null;
   kpi_decomposition: KpiDecomposition[];
   agent_investigation: {
     adapter_mode: string;
@@ -511,4 +500,58 @@ export interface EvidencePreviewResponse extends EvidenceItemSummary {
   chart_spec: EvidenceChartSpec | null;
   sandbox_html: string;
   hidden_leaks: number;
+}
+
+interface BackcastCase {
+  case_id: string;
+  branch_id: string;
+  input_digest: string;
+  margin_usd_per_day: number;
+  setpoints: Record<string, number>;
+}
+
+interface PhysicsScreen {
+  closed_loop_feasible: boolean;
+  violations: string[];
+  chevron_rvp_psi: number;
+}
+
+export interface Backcast {
+  provenance_class: "ESTIMATED";
+  difference_provenance_class: "DERIVED";
+  realized_margin_basis: "SCENARIO_ASSUMPTION";
+  design_basis_sha256: string;
+  quote_basis: { case_id: string; dispatch_input_digest: string; sha256: string };
+  cut_balance: Record<"orig_plan" | "recal_plan" | "candidate", Record<string, {
+    available_bpd: number; required_bpd: number; shortfall_bpd: number; covered: boolean;
+  }>>;
+  comparison_status: "MODEL_COMPARISON" | "INCOMPARABLE";
+  comparison_issues: string[];
+  pi_orig_plan_usd_per_day: number;
+  pi_recal_plan_usd_per_day: number;
+  pi_common_alt_usd_per_day: number | null;
+  pi_feasible_alt_usd_per_day: null;
+  pi_actual_usd_per_day: null;
+  assumed_outcome_usd_per_day: number;
+  delta_pi_total_usd_per_day: number;
+  lp_calibration_effect_usd_per_day: number;
+  decision_time_opportunity_usd_per_day: null;
+  operating_difference_usd_per_day: number | null;
+  quote_effect_usd_per_day: number;
+  unattributed_after_calibration_usd_per_day: number | null;
+  execution_and_exogenous_residual_usd_per_day: number | null;
+  identity_residual_usd_per_day: number | null;
+  po12b_nonzero_calibration_proven: boolean;
+  cases: Record<"orig_plan" | "recal_plan" | "candidate", BackcastCase>;
+  orig_closed_loop: PhysicsScreen;
+  recal_closed_loop: PhysicsScreen;
+  candidate_closed_loop: PhysicsScreen;
+  rate_changes: Array<{
+    rate: string; reference: number; candidate: number; flow: string; quantity: number;
+    sign: 1 | -1; unit: "USD/t" | "USD/bbl";
+  }>;
+  issued_price_comparison: {
+    ulsd_bpd: number; quote_effect_usd_per_day: number;
+    reference_input_digest: string; quote_input_digest: string;
+  };
 }

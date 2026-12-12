@@ -32,6 +32,7 @@ from automation.openrouter_agent import (
     OpenRouterAgentAdapter,
     PolicyBoundaryError,
 )
+from intelligence.optimization.backcasting import replay_scenario_a_quotes, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
 from intelligence.optimization.scenario_c_model import (
     SCENARIO_C_MODES,
@@ -196,7 +197,6 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         )
 
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
-    lp_t125 = solve_planning_lp(lp_t125_in)
     lp_child_24k = solve_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-CHILD-24K",
@@ -221,54 +221,33 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             h2_hcu_headroom_t_per_day=h2cont_headroom,
         )
     )
-    recal_in = replace(
-        lp_t125_in,
-        case_id=f"{lp_t125_in.case_id}-RECAL",
-        hcu_ulsd_yield_vol=0.442,
-        delta_hcu_ulsd_yield_vol=0.0,
-        butane_max_vol_frac=0.034,
+    # The fixture supplies a difference from plan for the baseline only.
+    backcast = run_uc3_three_way_backcast(
+        orig_inputs=lp_t125_in,
+        recalibrated_hcu_ulsd_yield=0.442,
+        recalibrated_butane_max_vol_frac=0.034,
+        decision_alt_inputs=replace(
+            lp_t125_in, case_id="SCN-A-UC3-ALT", branch_id="scn-a-alt",
+            delta_hcu_ulsd_yield_vol=0.012, butane_max_vol_frac=0.034, price_ulsd=106.0,
+        ),
+        assumed_delta_usd_per_day=-125000.0,
+        compressor_circ_fraction=comp_frac,
     )
-    lp_recal = solve_planning_lp(recal_in)
-    alt_in = PlanningLPInputs(
-        case_id="SCN-A-UC3-ALT",
-        branch_id="scn-a-alt",
-        hcu_max_bpd=max_t125_bpd,
-        hcu_ulsd_yield_vol=0.430,
-        delta_hcu_ulsd_yield_vol=0.012,
-        butane_max_vol_frac=0.034,
-        price_ulsd=106.0,
-    )
-    lp_alt = solve_planning_lp(alt_in)
-
-    # Realized margin benchmark is an explicit SCENARIO_ASSUMPTION exogenous realization (-125k/day)
-    pi_orig = float(lp_t125["margin_usd_per_day"])
-    pi_recal = float(lp_recal["margin_usd_per_day"])
-    pi_alt = float(lp_alt["margin_usd_per_day"])
-    pi_actual = pi_orig - 125000.0
-    lp_cal_effect = pi_recal - pi_orig
-    dec_opp = pi_alt - pi_recal
-    exec_resid = pi_actual - pi_alt
-    delta_total = pi_actual - pi_orig
-    identity_residual = delta_total - (lp_cal_effect + dec_opp + exec_resid)
-
-    backcast = {
-        "provenance_class": "ESTIMATED",
-        "realized_margin_basis": "SCENARIO_ASSUMPTION",
-        "pi_orig_plan_usd_per_day": round(pi_orig, 4),
-        "pi_recal_plan_usd_per_day": round(pi_recal, 4),
-        "pi_feasible_alt_usd_per_day": round(pi_alt, 4),
-        "pi_actual_usd_per_day": round(pi_actual, 4),
-        "delta_pi_total_usd_per_day": round(delta_total, 4),
-        "lp_calibration_effect_usd_per_day": round(lp_cal_effect, 4),
-        "decision_time_opportunity_usd_per_day": round(dec_opp, 4),
-        "execution_and_exogenous_residual_usd_per_day": round(exec_resid, 4),
-        "identity_residual_usd_per_day": identity_residual,
-        "po12b_nonzero_calibration_proven": abs(lp_cal_effect) > 100.0,
+    # Keep the historical quote separate from the recalibrated nominal supply.
+    issued_ref, issued_alt = replay_scenario_a_quotes()
+    backcast["issued_price_comparison"] = {
+        "provenance_class": "DERIVED",
+        "reference_input_digest": issued_ref["input_digest"],
+        "quote_input_digest": issued_alt["input_digest"],
+        "ulsd_bpd": issued_alt["setpoints"]["ulsd_bpd"],
+        "quote_effect_usd_per_day": round(issued_alt["margin_usd_per_day"] - issued_ref["margin_usd_per_day"], 2),
     }
+    lp_t125 = backcast["cases"]["orig_plan"]
+    backcast["delta_pi_total_usd_per_day"] = backcast["total_delta_usd_per_day"]
 
     capacity_loss_bpd = round(36000.0 - max_t125_bpd, 4)
     h2cont_capacity_loss_bpd = round(36000.0 - max_h2cont_bpd, 4)
-    margin_capture_pct = round(100.0 * pi_actual / pi_orig, 2)
+    margin_capture_pct = round(100.0 * backcast["assumed_outcome_usd_per_day"] / backcast["pi_orig_plan_usd_per_day"], 2)
 
     return {
         "published_utc": PUBLISHED,
@@ -305,14 +284,16 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         "backcast": backcast,
         "kpi_decomposition": [
             {
-                "kpi_name": "Margin Capture %",
-                "measure_class": "KPI",
-                "badge": "MODEL_QUANTIFIED",
+                # An assumed ratio has no release and must not inherit the lakehouse KPI identity.
+                "kpi_name": "Assumed margin relative to plan",
+                "outcome_basis": backcast["realized_margin_basis"],
+                "measure_class": "OPERATIONAL_METRIC",
+                "badge": "SCENARIO_ASSUMPTION",
                 "value": margin_capture_pct,
                 "unit": "%",
-                "model_run_id": f"LP-{lp_t125['input_digest'][:12]}",
-                "release_id": "SCN-A-REL-1",
-                "provenance_class": "ESTIMATED",
+                "model_run_id": None,
+                "release_id": None,
+                "provenance_class": "SCENARIO_ASSUMPTION",
                 "components": [
                     {
                         "name": "Unplanned Capacity Loss (SCN-A-T125)",
@@ -331,12 +312,12 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
                     {
                         "name": "ULSD Crack / Product Reference Price",
                         "measure_class": "MARKET_INDICATOR",
-                        "value": 104.0,
+                        "value": lp_t125_in.price_ulsd,
                         "unit": "USD/bbl",
                         "provenance_class": "SCENARIO_ASSUMPTION",
                     },
                     {
-                        "name": "LP Calibration Attribution (EQ-09)",
+                        "name": "Recalibration difference in the reduced LP",
                         "measure_class": "OPERATIONAL_METRIC",
                         "value": round(float(backcast["lp_calibration_effect_usd_per_day"]), 2),
                         "unit": "USD/day",
@@ -910,8 +891,8 @@ class WorkspaceService:
             },
             # Retain the established comparison field for existing API clients.
             "infeasible_probe_30001": reference_probe,
-            "backcast": self.snapshot["backcast"],
-            "kpi_decomposition": self.snapshot["kpi_decomposition"],
+            "backcast": self.snapshot["backcast"] if branch_id == BRANCH else None,
+            "kpi_decomposition": self.snapshot["kpi_decomposition"] if branch_id == BRANCH else [],
             "agent_investigation": {
                 "adapter_mode": self.offline_agent.mode,
                 "live_llm_enabled": self.enable_live_llm,

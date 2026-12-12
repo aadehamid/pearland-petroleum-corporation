@@ -206,7 +206,43 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
             float(t125_oracle["expected_max_hcu_feed_bbl_per_day"]),
         )
         self.assertEqual(data["infeasible_probe_30001"]["feasibility_status"], "INFEASIBLE")
-        self.assertTrue(data["backcast"]["po12b_nonzero_calibration_proven"])
+        b = data["backcast"]
+        self.assertTrue(b["po12b_nonzero_calibration_proven"])
+        self.assertEqual(b["cases"]["orig_plan"]["input_digest"], data["selected_lp_run"]["input_digest"])
+        self.assertEqual(b["realized_margin_basis"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(b["comparison_status"], "MODEL_COMPARISON")
+        self.assertEqual(b["operating_difference_usd_per_day"], 0)
+        self.assertIsNone(b["pi_feasible_alt_usd_per_day"])
+        self.assertEqual(b["provenance_class"], "ESTIMATED")
+        self.assertEqual(b["difference_provenance_class"], "DERIVED")
+        self.assertIsNone(b["pi_actual_usd_per_day"])
+        self.assertEqual(b["assumed_outcome_usd_per_day"], 2081572.)
+        self.assertEqual(b["quote_basis"]["dispatch_input_digest"], b["cases"]["candidate"]["input_digest"])
+        for cut in ("VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"):
+            self.assertFalse(b["cut_balance"]["orig_plan"][cut]["covered"])
+            self.assertTrue(b["cut_balance"]["candidate"][cut]["covered"])
+            self.assertTrue(b["cut_balance"]["recal_plan"][cut]["covered"])
+        self.assertEqual(len(b["design_basis_sha256"]), 64)
+        self.assertEqual(b["quote_effect_usd_per_day"], 107294.39)
+        self.assertEqual(b["issued_price_comparison"]["quote_effect_usd_per_day"], 107477.50)
+        self.assertIsNone(b["decision_time_opportunity_usd_per_day"])
+        self.assertEqual(b["delta_pi_total_usd_per_day"], -125000)
+        assumption = data["kpi_decomposition"][0]
+        self.assertEqual(assumption["kpi_name"], "Assumed margin relative to plan")
+        self.assertIsNone(assumption["release_id"])
+        self.assertIsNone(assumption["model_run_id"])
+        self.assertEqual(assumption["badge"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(assumption["outcome_basis"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(data["kpi_decomposition"][0]["provenance_class"], "SCENARIO_ASSUMPTION")
+        for branch in ("scn-a-child-24k", "scn-a-h2cont"):
+            branch_view = self.client.get(
+                "/api/v1/workspace/overview",
+                params={"branch_id": branch, "cutoff_utc": data["cutoff_utc"]},
+                headers=headers,
+            ).json()
+            self.assertEqual(branch_view["selected_lp_run"]["branch_id"], branch)
+            self.assertIsNone(branch_view["backcast"])
+            self.assertEqual(branch_view["kpi_decomposition"], [])
 
         # Pre-publication feed probe (08:00:00Z) MUST return UNRESOLVED with zero leaked derate bounds
         pre_probe = self.client.post(

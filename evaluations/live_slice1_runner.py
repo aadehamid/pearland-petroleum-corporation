@@ -1547,7 +1547,7 @@ def run_live_slice1_r5_execution(
                         recalibrated_hcu_ulsd_yield=0.442,
                         recalibrated_butane_max_vol_frac=0.034,
                         decision_alt_inputs=alt_in,
-                        actual_realized_margin_usd_per_day=float(lp_t125["margin_usd_per_day"]) - 125000.0,
+                        assumed_delta_usd_per_day=-125000.0,
                         compressor_circ_fraction=live_circ_frac,
                         rvp_cap_psi=9.00,
                     )
@@ -2100,7 +2100,7 @@ def run_live_slice1_r5_execution(
         report: dict[str, Any] = {
             "schema_version": "1.0.0",
             "execution_mode": "LIVE_DOCKER_COMPOSE_END_TO_END_SCENARIOS_AND_PERSISTENT_R2_WP5_DELTA",
-            "governing_adrs": ["ADR-0062", "ADR-0064", "ADR-0066", "ADR-0067"],
+            "governing_adrs": ["ADR-0062", "ADR-0064", "ADR-0066", "ADR-0067", "ADR-0086"],
             "provenance_class": "DERIVED",
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "git_commit": git_sha,

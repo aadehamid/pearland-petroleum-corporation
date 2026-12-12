@@ -544,3 +544,54 @@ textarea.code-textarea {
   flex-direction: column;
   font-size: 11px;
 }
+
+.backcast-panel {
+  min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.backcast-panel .panel-header {
+  margin-bottom: 2px;
+}
+
+.backcast-panel p {
+  margin: 8px 0;
+}
+
+.backcast-quote {
+  margin: 12px 0;
+  padding: 9px 12px;
+  background: var(--bg);
+  border-left: 3px solid var(--accent);
+}
+
+.backcast-panel summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.backcast-run {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.backcast-cuts {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.backcast-cuts :is(th, td) {
+  padding: 5px 2px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.backcast-cuts th:first-child {
+  text-align: left;
+}

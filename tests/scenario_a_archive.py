@@ -10,7 +10,7 @@ from evaluations.wp8b_and_r5_qualification import (
 
 
 def replay_archived_slice1():
-    scn_a = run_scenario_a_walkthrough()
+    scn_a = run_scenario_a_walkthrough(replay_issued_calibration=True)
     ece_scn_a_payload = _canonical_json_bytes(
         {
             "schema_version": "1.0.0",

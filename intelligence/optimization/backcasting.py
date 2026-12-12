@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-"""WP-3A UC-3 Three-Way Fair Backcasting Attribution and Closed-Loop WP-1 Verification (EQ-09, PO-12b).
+"""UC-3 operating comparisons under common prices (EQ-09 and PO-12b).
 
-Decomposes total economic variance identically into:
-  Delta_Pi_total = (Pi_recal_plan - Pi_orig_plan)        [LP calibration effect]
-                 + (Pi_feasible_alt - Pi_recal_plan)     [decision-time opportunity]
-                 + (Pi_actual - Pi_feasible_alt)         [execution and exogenous residual]
+Reprice the candidate flows without solving again. Keep the quoted margin outside
+the bridge. An LP alone cannot establish what a decision maker knew or could do.
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import asdict, replace
+from fractions import Fraction
+from functools import lru_cache
+import hashlib
+import json
 import math
+from pathlib import Path
 from typing import Any
 
+import yaml
+
 from generators import equations as eq
-from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.planning_lp import (
+    BOB_BASE_PSI, BUTANE_PSI, REVENUE, VALUATION_TERMS, YIELD_PAIRS,
+    CutYields, PlanningLPInputs, planning_margin, solve_planning_lp,
+)
 
 _REQUIRED_SETPOINT_KEYS = (
     "hcu_feed_bpd",
@@ -52,7 +60,8 @@ def evaluate_lp_setpoints_in_wp1_physics(
     # Enforce the tighter of caller-supplied allocable H2 and the scenario's pinned headroom cap (SCN-A-H2CONT)
     effective_h2_alloc = min(h2_arg, inputs.h2_hcu_headroom_t_per_day)
     effective_rvp_cap = (
-        inputs.bob_rvp_max_psi if rvp_cap_psi is None else _require_finite("rvp_cap_psi", rvp_cap_psi)
+        inputs.bob_rvp_max_psi if rvp_cap_psi is None
+        else min(inputs.bob_rvp_max_psi, _require_finite("rvp_cap_psi", rvp_cap_psi))
     )
     if effective_rvp_cap <= 0.0:
         raise ValueError(f"rvp_cap_psi must be positive, got {effective_rvp_cap!r}")
@@ -119,7 +128,7 @@ def evaluate_lp_setpoints_in_wp1_physics(
     xb = _require_finite("butane_vol_frac", sp["butane_vol_frac"])
     if not (0.0 <= xb <= 1.0):
         raise ValueError(f"butane_vol_frac must be in [0, 1], got {xb!r}")
-    nonlin_rvp = eq.chevron_rvp_psi([1.0 - xb, xb], [6.80, 52.0])
+    nonlin_rvp = eq.chevron_rvp_psi([1.0 - xb, xb], [BOB_BASE_PSI, BUTANE_PSI])
     rvp_exceeded = nonlin_rvp > effective_rvp_cap + 1e-9
     if rvp_exceeded:
         violations.append(
@@ -143,61 +152,276 @@ def evaluate_lp_setpoints_in_wp1_physics(
     }
 
 
+DESIGN_BASIS = Path(__file__).resolve().parents[2] / "fixtures/golden/refinery_a_design_basis.yaml"
+
+
+CRUDE_FEEDS = (
+    ("ASSAY-LIGHT-SWEET", "crude_light_bpd"),
+    ("ASSAY-MEDIUM-SOUR", "crude_med_bpd"),
+    ("ASSAY-HEAVY-SOUR", "crude_heavy_bpd"),
+)
+
+
+def _nominal_cuts(volumes, basis):
+    assays = {a["id"]: a for a in basis["crude_assays"]}
+    design = basis["crude_slate"]
+    points = design["tbp_cut_points_c"]
+    feeds = {}
+    for grade, bbl in volumes.items():
+        sg = eq.api_to_sg_60_60(float(assays[grade]["target_api_gravity"]))
+        feeds[grade] = eq.volume_bbl_to_mass_kg(bbl, sg) / 1000.0
+    cuts = eq.cdu_vdu_cut_split(
+        feeds, assays, cut_points_c=points, nominal_cut_points_c=points,
+        column_loss_wt_frac=design["column_loss_wt_pct"] / 100,
+    )["cuts"]
+    def volume(key):
+        return float(cuts[key]["volume_bbl_per_day"])
+
+    # The reduced LP pools the two naphtha cuts. It does not sell LPG.
+    return {
+        "VGO": volume("VGO"),
+        "NAPHTHA": volume("LSR") + volume("HEAVY_NAPHTHA"),
+        "KEROSENE": volume("KEROSENE"),
+        "AGO": volume("AGO"),
+        "VACUUM_RESIDUE": volume("VACUUM_RESIDUE"),
+    }
+
+
+@lru_cache(maxsize=1)
+def nominal_design(design_basis: bytes):
+    """Use a single EQ-04 matrix for every modeled straight-run cut. Round down."""
+    basis = yaml.safe_load(design_basis)
+    rows = [_nominal_cuts({grade: 1.0}, basis) for grade, _ in CRUDE_FEEDS]
+    rates = CutYields(**{
+        name: tuple(math.floor(row[name] * 1e12) / 1e12 for row in rows) for name in rows[0]
+    })
+    return basis, rates
+
+
+def required_cuts(q, inputs):
+    """Infer the straight-run draw from products less the LP's linear conversion terms."""
+    def converted(unit, product):
+        key = unit + "_" + product + "_yield_vol"
+        return q[unit + "_feed_bpd"] * (getattr(inputs, key) + getattr(inputs, "delta_" + key))
+
+    return {
+        "VGO": q["hcu_feed_bpd"] + q["fcc_feed_bpd"],
+        "NAPHTHA": (q["bob_bpd"] - q["butane_to_bob_bpd"]
+                    - converted("hcu", "naphtha") - converted("fcc", "naphtha")),
+        "KEROSENE": q["jet_bpd"] - converted("hcu", "jet"),
+        "AGO": q["ulsd_bpd"] - converted("hcu", "ulsd") - converted("fcc", "lco"),
+        "VACUUM_RESIDUE": q["resid_bpd"] - converted("fcc", "slurry"),
+    }
+
+
+def assay_cut_balance(flows, inputs, basis):
+    """Check returned flows for drift from the nominal matrix used to constrain the LP."""
+    available = _nominal_cuts({grade: flows[key] for grade, key in CRUDE_FEEDS}, basis)
+    required = required_cuts(flows, inputs)
+    results = {}
+    for cut, volume in available.items():
+        # The LP permits diesel sales below production, including below conversion output.
+        draw = max(0.0, required[cut])
+        # Include summation noise when reversing product equations at solver tolerance.
+        tolerance = 1e-7 + 16 * math.ulp(max(1., flows["cdu_total_bpd"]))
+        covered = draw <= volume + tolerance
+        results[cut] = {
+            "available_bpd": volume,
+            "required_bpd": draw,
+            "shortfall_bpd": 0.0 if covered else draw - volume,
+            "covered": covered,
+        }
+    return results
+
+
+def _quote_basis(candidate, quoted, flows):
+    """Hash fixed flows and the complete quote. This is a valuation, never another solve."""
+    basis = {
+        "case_id": candidate.case_id,
+        "dispatch_input_digest": candidate.input_digest(),
+        "setpoints": flows,
+        "rates": {key: getattr(quoted, key) for key, _ in VALUATION_TERMS},
+    }
+    digest = hashlib.sha256(json.dumps(basis, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
+    return {**basis, "sha256": digest.hexdigest()}
+
+
+def margin_bridge(plan, recalibrated, common, quoted, outcome, *, comparable):
+    """Subtract levels in integer cents. Z3 runs these same operations on symbolic inputs."""
+    calibration = recalibrated - plan
+    # A blocked dispatch cannot partition the gap left after calibration.
+    operating = common - recalibrated if comparable else None
+    residual = outcome - (common if comparable else recalibrated)
+    total = outcome - plan
+    return {
+        "lp_calibration_effect": calibration,
+        "operating_difference": operating,
+        "execution_and_exogenous_residual": residual if comparable else None,
+        "unattributed_after_calibration": None if comparable else residual,
+        "total_delta": total,
+        "identity_residual": calibration + (operating if comparable else 0) + residual - total,
+        "quote_effect": quoted - common,
+    }
+
+
+def _cents(value: float) -> int:
+    _require_finite("margin", value)
+    return round(Fraction(str(value)) * 100)
+
+
+def _operating_basis(inputs: PlanningLPInputs) -> dict[str, Any]:
+    """Only IDs, valuation terms and the candidate's optional dispatch choice can vary."""
+    basis = asdict(inputs)
+    for name in ("case_id", "branch_id", "fixed_hcu_bpd"):
+        del basis[name]
+    for rate, _ in VALUATION_TERMS:
+        del basis[rate]
+    # The LP sees the sum. 0.430 + 0.012 and 0.442 are the same yield.
+    for delta, base in YIELD_PAIRS:
+        basis[base] += basis.pop(delta)
+    return basis
+
+
+def _comparison_issues(reference, candidate, ref_check, alt_check, supply):
+    issues = []
+    if reference.case_id == candidate.case_id:
+        issues.append("DUPLICATE_CASE_ID")
+    if _operating_basis(reference) != _operating_basis(candidate):
+        issues.append("OPERATING_BASIS_CHANGED")
+    if reference.fixed_hcu_bpd is not None and reference.fixed_hcu_bpd != candidate.fixed_hcu_bpd:
+        issues.append("FIXED_COMMITMENT_CHANGED")
+    if not ref_check["closed_loop_feasible"]:
+        issues.append("RECALIBRATED_WP1_FAILED")
+    if not alt_check["closed_loop_feasible"]:
+        issues.append("CANDIDATE_WP1_FAILED")
+    for key, label in (("recal_plan", "RECALIBRATED"), ("candidate", "CANDIDATE")):
+        for cut, record in supply[key].items():
+            if not record["covered"]:
+                issues.append(f"{label}_{cut}_SHORTFALL")
+    return issues
+
+
+def _issued_inputs():
+    reference = PlanningLPInputs(
+        case_id="SCN-A-T125-RECAL", branch_id="scn-a-baseline", hcu_max_bpd=30000.0,
+        delta_hcu_ulsd_yield_vol=.442 - .430, butane_max_vol_frac=.034,
+    )
+    quoted = replace(reference, case_id="SCN-A-UC3-ALT", branch_id="scn-a-alt",
+                     delta_hcu_ulsd_yield_vol=.012, price_ulsd=106.)
+    return reference, quoted
+
+
+def replay_scenario_a_quotes():
+    """Reproduce the two frozen PPC-018 cases, never eligible for the live bridge."""
+    reference, quoted = _issued_inputs()
+    base, alt = solve_planning_lp(reference), solve_planning_lp(quoted)
+    first, second = base["setpoints"], alt["setpoints"]
+    if (first is None or second is None or first.keys() != second.keys()
+            or any(not math.isclose(value, second[key], rel_tol=0., abs_tol=1e-7)
+                   for key, value in first.items())):
+        raise ValueError("The frozen PPC-018 comparison no longer reproduces flows at solver tolerance")
+    return base, alt
+
+
+def replay_slice1_calibration(inputs, original, circulation):
+    """Reproduce the original Slice 1 benchmark only. Its two fields are part of a sealed digest."""
+    ref, _ = _issued_inputs()
+    if inputs != PlanningLPInputs("SCN-A-T125", "scn-a-baseline", hcu_max_bpd=30000.0):
+        raise ValueError("Expected issued Scenario A inputs")
+    recal, quoted = replay_scenario_a_quotes()
+    before = evaluate_lp_setpoints_in_wp1_physics(original, inputs, circulation, rvp_cap_psi=9.)
+    after = evaluate_lp_setpoints_in_wp1_physics(recal, ref, circulation, rvp_cap_psi=9.)
+    plan = original["margin_usd_per_day"]
+    adjusted = recal["margin_usd_per_day"]
+    alternative = quoted["margin_usd_per_day"]
+    assumed = plan - 125000.
+    world_yield = before["hcu_mechanistic_ulsd_yield_vol"]
+    gap = abs(world_yield - inputs.hcu_ulsd_yield_vol) if world_yield is not None else 0.
+    return {
+        "po12b_proven": (
+            (not before["closed_loop_feasible"] or gap > 1e-4)
+            and after["closed_loop_feasible"]
+            and world_yield is not None and abs(.442 - world_yield) < gap
+            and abs(adjusted - plan) > 1e-6
+        ),
+        "backcast_identity_residual": (
+            (adjusted - plan) + (alternative - adjusted) + (assumed - alternative) - (assumed - plan)
+        ),
+    }
+
+
 def run_uc3_three_way_backcast(
     orig_inputs: PlanningLPInputs,
     recalibrated_hcu_ulsd_yield: float,
     recalibrated_butane_max_vol_frac: float,
     decision_alt_inputs: PlanningLPInputs,
-    actual_realized_margin_usd_per_day: float,
+    actual_realized_margin_usd_per_day: float | None = None,
     *,
+    assumed_delta_usd_per_day: float | None = None,
     compressor_circ_fraction: float = 0.75,
     h2_allocable_t_per_day: float | None = None,
     rvp_cap_psi: float | None = None,
 ) -> dict[str, Any]:
-    """Execute EQ-09 three-way backcasting attribution and ground PO-12b calibration gap against WP-1 physics."""
+    """Compare reduced LP cases. The caller's synthetic outcome cannot certify an accounting close."""
     recal_ulsd = _require_finite("recalibrated_hcu_ulsd_yield", recalibrated_hcu_ulsd_yield)
     recal_butane = _require_finite("recalibrated_butane_max_vol_frac", recalibrated_butane_max_vol_frac)
-    pi_actual = _require_finite("actual_realized_margin_usd_per_day", actual_realized_margin_usd_per_day)
+    if (actual_realized_margin_usd_per_day is None) == (assumed_delta_usd_per_day is None):
+        raise ValueError("Provide one outcome or one assumed difference from plan")
 
+    design_basis = DESIGN_BASIS.read_bytes()
+    basis, yields = nominal_design(design_basis)
+    if decision_alt_inputs.cut_yields not in (None, yields):
+        raise ValueError("Candidate must use the nominal EQ-04 supply basis")
     orig_lp = solve_planning_lp(orig_inputs)
     recal_inputs = replace(
         orig_inputs,
-        case_id=f"{orig_inputs.case_id}-RECAL",
+        case_id=f"{orig_inputs.case_id}-RECAL-EQ04",
         delta_hcu_ulsd_yield_vol=recal_ulsd - orig_inputs.hcu_ulsd_yield_vol,
         butane_max_vol_frac=recal_butane,
+        cut_yields=yields,
     )
+    # A quote cannot select a different vertex. Solve both at the reference
+    # rates, then apply the candidate quote to the resulting fixed quantities.
+    rates = {key: getattr(recal_inputs, key) for key, _ in VALUATION_TERMS}
+    candidate = replace(decision_alt_inputs, case_id=decision_alt_inputs.case_id + "-EQ04",
+                        cut_yields=yields, **rates)
     recal_lp = solve_planning_lp(recal_inputs)
-    alt_lp = solve_planning_lp(decision_alt_inputs)
-
-    if any(r["feasibility_status"] != "FEASIBLE" for r in (orig_lp, recal_lp, alt_lp)):
+    alt_lp = solve_planning_lp(candidate)
+    cases = {"orig_plan": orig_lp, "recal_plan": recal_lp, "candidate": alt_lp}
+    if any(r["feasibility_status"] != "FEASIBLE" for r in cases.values()):
         raise ValueError("All three backcasting cases must be feasible for EQ-09 attribution")
 
-    orig_h2 = orig_inputs.h2_hcu_headroom_t_per_day if h2_allocable_t_per_day is None else h2_allocable_t_per_day
-    recal_h2 = recal_inputs.h2_hcu_headroom_t_per_day if h2_allocable_t_per_day is None else h2_allocable_t_per_day
-    orig_closed_loop = evaluate_lp_setpoints_in_wp1_physics(
-        orig_lp,
-        orig_inputs,
-        compressor_circ_fraction=compressor_circ_fraction,
-        h2_allocable_t_per_day=orig_h2,
-        rvp_cap_psi=rvp_cap_psi,
-    )
-    recal_closed_loop = evaluate_lp_setpoints_in_wp1_physics(
-        recal_lp,
-        recal_inputs,
-        compressor_circ_fraction=compressor_circ_fraction,
-        h2_allocable_t_per_day=recal_h2,
-        rvp_cap_psi=rvp_cap_psi,
-    )
+    def screen(result, inputs):
+        return evaluate_lp_setpoints_in_wp1_physics(
+            result, inputs, compressor_circ_fraction, h2_allocable_t_per_day, rvp_cap_psi,
+        )
 
-    pi_orig = float(orig_lp["margin_usd_per_day"])
-    pi_recal = float(recal_lp["margin_usd_per_day"])
-    pi_alt = float(alt_lp["margin_usd_per_day"])
+    orig_closed_loop = screen(orig_lp, orig_inputs)
+    recal_closed_loop = screen(recal_lp, recal_inputs)
+    candidate_closed_loop = screen(alt_lp, candidate)
+    supply = {
+        key: assay_cut_balance(cases[key]["setpoints"], inputs, basis)
+        for key, inputs in (("orig_plan", orig_inputs), ("recal_plan", recal_inputs), ("candidate", candidate))
+    }
+    issues = _comparison_issues(recal_inputs, candidate, recal_closed_loop, candidate_closed_loop, supply)
+    if orig_inputs.case_id in (decision_alt_inputs.case_id, candidate.case_id):
+        issues.append("DUPLICATE_CASE_ID")
 
-    lp_calibration_effect = pi_recal - pi_orig
-    decision_opportunity = pi_alt - pi_recal
-    execution_residual = pi_actual - pi_alt
-    total_delta = pi_actual - pi_orig
-    identity_residual = (lp_calibration_effect + decision_opportunity + execution_residual) - total_delta
+    # Use one evaluation order on the returned quantities. At a half-cent boundary,
+    # mixing a solver objective with an independently summed value can invent a penny.
+    plan = _cents(planning_margin(orig_inputs, orig_lp["setpoints"]))
+    recal = _cents(planning_margin(recal_inputs, recal_lp["setpoints"]))
+    common = _cents(planning_margin(candidate, alt_lp["setpoints"]))
+    quoted = _cents(planning_margin(decision_alt_inputs, alt_lp["setpoints"]))
+    outcome = plan + _cents(assumed_delta_usd_per_day) if assumed_delta_usd_per_day is not None else _cents(
+        actual_realized_margin_usd_per_day
+    )
+    amounts = margin_bridge(plan, recal, common, quoted, outcome, comparable=not issues)
+    order = ["orig_plan", "recal_plan"]
+    if not issues:
+        order.append("candidate_at_common_prices")
+    assumed = assumed_delta_usd_per_day is not None
+    order.append("assumed_outcome" if assumed else "supplied_synthetic_outcome")
 
     # Ground PO-12b in actual WP-1 mechanistic discrepancy + closed-loop restoration (not an arbitrary scalar nudge):
     # original LP must show a genuine WP-1 physics gap (violation or mechanistic ULSD yield gap),
@@ -214,29 +438,44 @@ def run_uc3_three_way_backcast(
     po12b_world_truth_proven = (
         orig_has_wp1_gap
         and recal_closed_loop["closed_loop_feasible"]
+        and all(cut["covered"] for cut in supply["recal_plan"].values())
         and recal_matches_wp1_yield
-        and abs(lp_calibration_effect) > 1e-6
+        and amounts["lp_calibration_effect"] != 0
     )
 
     return {
-        "provenance_class": "DERIVED",
-        "case_order": ["orig_plan", "recal_plan", "feasible_alt", "actual"],
-        "pi_orig_plan_usd_per_day": pi_orig,
-        "pi_recal_plan_usd_per_day": pi_recal,
-        "pi_feasible_alt_usd_per_day": pi_alt,
-        "pi_actual_usd_per_day": pi_actual,
-        "lp_calibration_effect_usd_per_day": lp_calibration_effect,
-        "decision_time_opportunity_usd_per_day": decision_opportunity,
-        "execution_and_exogenous_residual_usd_per_day": execution_residual,
-        "total_delta_usd_per_day": total_delta,
-        "identity_residual_usd_per_day": identity_residual,
+        "provenance_class": "ESTIMATED",
+        "difference_provenance_class": "DERIVED",
+        "schedule_recommended": False,
+        "quote_basis": _quote_basis(candidate, decision_alt_inputs, alt_lp["setpoints"]),
+        "nominal_cut_yields": asdict(yields),
+        "realized_margin_basis": "SCENARIO_ASSUMPTION" if assumed else "SYNTHETIC",
+        "case_order": order,
+        "comparison_status": "INCOMPARABLE" if issues else "MODEL_COMPARISON",
+        "comparison_issues": issues,
+        "pi_orig_plan_usd_per_day": plan / 100,
+        "pi_recal_plan_usd_per_day": recal / 100,
+        "pi_common_alt_usd_per_day": None if issues else common / 100,
+        "pi_feasible_alt_usd_per_day": None,  # Requires a reconciled, executable schedule.
+        "design_basis_sha256": hashlib.sha256(design_basis).hexdigest(),
+        "cut_balance": supply,
+        "pi_quoted_alt_usd_per_day": quoted / 100,
+        "pi_actual_usd_per_day": None if assumed else outcome / 100,
+        "assumed_outcome_usd_per_day": outcome / 100 if assumed else None,
+        "decision_time_opportunity_usd_per_day": None,
+        "candidate_closed_loop": candidate_closed_loop,
+        "rate_changes": [
+            {"rate": rate, "reference": getattr(recal_inputs, rate), "candidate": getattr(decision_alt_inputs, rate),
+             "flow": qty, "quantity": alt_lp["setpoints"][qty],
+             "sign": 1 if (rate, qty) in REVENUE else -1,
+             "unit": "USD/t" if rate == "cost_h2_per_t" else "USD/bbl"}
+            for rate, qty in VALUATION_TERMS
+            if getattr(recal_inputs, rate) != getattr(decision_alt_inputs, rate)
+        ],
+        **{k + "_usd_per_day": None if v is None else v / 100 for k, v in amounts.items()},
         "wp1_hcu_ulsd_yield_vol": wp1_ulsd_yield,
         "orig_closed_loop": orig_closed_loop,
         "recal_closed_loop": recal_closed_loop,
         "po12b_nonzero_calibration_proven": po12b_world_truth_proven,
-        "cases": {
-            "orig_plan": orig_lp,
-            "recal_plan": recal_lp,
-            "feasible_alt": alt_lp,
-        },
+        "cases": cases,
     }
