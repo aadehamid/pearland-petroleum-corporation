@@ -228,11 +228,11 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
     <div class="brand-tag">PPC-REVIEW-008</div>
     <div>
       <h1>Refinery A World Model Compendium: Equations, Formal Verification, and Empirical Record</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Slice 1 + WM-1 + WM-2 + WM-3 &middot; ADR-0040 through ADR-0078 &middot; 2026-11-30</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Slice 1 + WM-1 + WM-2 + WM-3 &middot; Owner decisions through 2026-11-30 &middot; Current proof changes under ADR-0087</div>
     </div>
   </div>
   <div class="pill-row">
-    <span class="top-pill">PO-01..PO-19: Owner accepted</span>
+    <span class="top-pill">PO-01..PO-19: Historical approvals</span>
     <span class="top-pill">WM-3: Provisional promoted (ADR-0078)</span>
     <span class="top-pill">Blind Turing: 3/10 (30.0%)</span>
   </div>
@@ -265,7 +265,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         <div class="kpi-sub">Measured 4.0&times;10<sup>-15</sup> to 8.3&times;10<sup>-15</sup> in WM-3 C/H/S/N/O</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Proof obligations accepted</div>
+        <div class="kpi-label">Historical approvals</div>
         <div class="kpi-val">20 / 21</div>
         <div class="kpi-sub">PO-01..PO-19 accepted (ADR-0062..0078); PO-20 non-triggered</div>
       </div>
@@ -504,6 +504,12 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         </div>
       </div>
 
+      <div class="eq-box" id="changed-inputs">
+        <strong>Current proof changes await owner review</strong>
+        <p>The table below records historical approvals. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
+        <ul><li><code>tests/test_wp2_integration.py</code> &mdash; archived <code>fd72399e7e41</code>, current <code>631c6161b487</code></li><li><code>verification/quint/po03_idempotency.qnt</code> &mdash; archived <code>2c4fbf03647e</code>, current <code>b22b76439ae3</code></li></ul>
+      </div>
+
       <div class="filter-bar" role="group" aria-label="Filter proof obligations by verification layer">
         <button type="button" class="filter-btn active" data-filter="all">All (21)</button>
         <button type="button" class="filter-btn" data-filter="quint">Quint / Apalache</button>
@@ -516,7 +522,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="table-wrap">
         <table id="po-table">
           <thead>
-            <tr><th>PO ID</th><th>Obligation and verification method</th><th>Status / ADR</th><th>Backing artifact (SHA-256)</th></tr>
+            <tr><th>PO ID</th><th>Obligation and verification method</th><th>Historical status / ADR</th><th>Backing artifact (SHA-256)</th></tr>
           </thead>
           <tbody><tr data-layers="quint z3">
               <td><span class="po-id">PO-01</span></td>
@@ -530,9 +536,9 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
               <td class="mono">test_proof_obligations.py (962f81da24cf)</td>
             </tr><tr data-layers="quint">
               <td><span class="po-id">PO-03</span></td>
-              <td><strong>No duplicate physical or analytical effect on retry or two-stage crash</strong><div class="sub">Quint (po03_idempotency.qnt, 2 mutants) + ordered Delta receipts and payload checks</div></td>
+              <td><strong>No duplicate physical or analytical effect on retry or two-stage crash</strong><div class="sub">Quint (po03_idempotency.qnt) + atomic outbox/inbox &amp; Delta txn</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">po03_idempotency.qnt (b22b76439ae3)</td>
+              <td class="mono">po03_idempotency.qnt (2c4fbf03647e)</td>
             </tr><tr data-layers="z3">
               <td><span class="po-id">PO-04</span></td>
               <td><strong>No double allocation of shared hydrogen or utilities (SCN-A-H2CONT)</strong><div class="sub">Z3 SMT linear invariant + LP infeasibility gate</div></td>

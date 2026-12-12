@@ -5,9 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
+
+from deltalake import DeltaTable
 
 import duckdb
 import pyarrow as pa
@@ -16,6 +19,7 @@ from lakehouse.delta.transactions import DeliveryConflict
 from evaluations.live_slice1_runner import (
     PERSISTENT_WP5_DELTA_SUBPATH,
     _r2_delta_txn_already_committed,
+    _publish_wp5_snapshot,
     _verify_wp5_snapshot,
     _wp5_persistent_kpi_arrow_schema,
     build_wp5_persistent_kpi_rows,
@@ -166,18 +170,44 @@ class TestLiveSlice1R5AndDevR506(unittest.TestCase):
                 s3_v2, bucket="b", delta_subpath="delta/kpi_store/t", txn_app_id="app1", txn_version=1
             )
 
+    def test_paginated_log_checks_every_page(self):
+        client = Mock()
+        client.list_objects_v2.side_effect = [
+            {"IsTruncated": True, "NextContinuationToken": "more", "Contents": []},
+            {"IsTruncated": False, "Contents": [{"Key": "t/_delta_log/00000000000000000002.json"}]},
+        ]
+        client.get_object.return_value = {"Body": Mock(read=lambda: b'{"txn":{"appId":"app1","version":2}}')}
+        self.assertTrue(_r2_delta_txn_already_committed(
+            client, bucket="b", delta_subpath="t", txn_app_id="app1", txn_version=2
+        ))
+        self.assertEqual(client.list_objects_v2.call_args.kwargs["ContinuationToken"], "more")
+
     def test_persistent_publication_requires_the_exact_snapshot_and_all_values(self):
-        table = Mock()
-        table.version.return_value = 2
-        expected = pa.Table.from_pylist([{"quantity": 500}, {"quantity": 1000}])
-        table.to_pyarrow_table.return_value = expected
-        self.assertEqual(_verify_wp5_snapshot(table, 2, expected), 2)
-        for commit in (None, 1):
+        # Real Delta write and readback. Only the listing and log transport are local substitutes.
+        with tempfile.TemporaryDirectory() as tmp:
+            expected = pa.Table.from_pylist([{"quantity": 500}, {"quantity": 1000}])
+            wrong = pa.Table.from_pylist([{"quantity": 999}, {"quantity": 1000}])
+            client = Mock()
+            prefix = PERSISTENT_WP5_DELTA_SUBPATH + "/_delta_log/"
+            key = prefix + "00000000000000000000.json"
+            client.list_objects_v2.side_effect = [
+                {}, {"Contents": [{"Key": key}]}, {"Contents": [{"Key": key}]},
+                {"Contents": [{"Key": key}]}, {},
+            ]
+            client.get_object.side_effect = lambda **kw: {
+                "Body": Mock(read=lambda: (Path(tmp) / "_delta_log" / Path(kw["Key"]).name).read_bytes())
+            }
+            self.assertEqual(_publish_wp5_snapshot(client, "b", tmp, {}, expected), ("COMMITTED", 0))
+            self.assertEqual(_publish_wp5_snapshot(client, "b", tmp, {}, expected), ("IDEMPOTENT_SKIPPED", 0))
             with self.assertRaises(DeliveryConflict):
-                _verify_wp5_snapshot(table, commit, expected)
-        table.to_pyarrow_table.return_value = pa.Table.from_pylist([{"quantity": 999}, {"quantity": 1000}])
-        with self.assertRaises(DeliveryConflict):
-            _verify_wp5_snapshot(table, 2, expected)
+                _publish_wp5_snapshot(client, "b", tmp, {}, wrong)
+            with self.assertRaisesRegex(DeliveryConflict, "Missing persistent"):
+                _publish_wp5_snapshot(client, "b", tmp, {}, expected)
+            table = DeltaTable(tmp)
+            self.assertEqual(table.version(), 0)
+            for commit in (None, 1):
+                with self.assertRaises(DeliveryConflict):
+                    _verify_wp5_snapshot(table, commit, expected)
 
     def test_live_slice1_r5_evidence_integrity_and_zero_secrets(self) -> None:
         raw_text = LIVE_EVIDENCE_PATH.read_text(encoding="utf-8")

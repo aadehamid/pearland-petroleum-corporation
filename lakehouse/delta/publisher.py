@@ -114,10 +114,18 @@ def _project_delivery(
         if record.get("event_id") != staged["event_id"]:
             raise DeliveryConflict("Delta event differs from staging")
         payload = json.loads(staged["payload_json"])
+        if not isinstance(payload, dict):
+            raise DeliveryConflict("Expected an object payload for Delta delivery")
         for name, value in record.items():
             source = staged if name in staged else payload
-            key = "q" if name == "qty" and "q" in payload else name
-            if key not in source or source[key] != value or type(source[key]) is not type(value):
+            # The external movement replay projects its one-field {"q": n} payload as qty.
+            # A named column always takes precedence. Never mask a second quantity.
+            key = "q" if name == "qty" and payload.keys() == {"q"} else name
+            expected = source.get(key)
+            # Existing movement adapters use float(receipt_bbl). Python compares int to
+            # float exactly, so 2**53 + 1 cannot pass as its rounded double. Keep raw JSON.
+            same_type = type(expected) is type(value) or (type(expected) is int and type(value) is float)
+            if key not in source or expected != value or not same_type:
                 raise DeliveryConflict(f"Delta projection differs from staging for {name}")
         output.append(dict(record, payload_json=staged["payload_json"], payload_digest=staged["payload_digest"]))
     return output

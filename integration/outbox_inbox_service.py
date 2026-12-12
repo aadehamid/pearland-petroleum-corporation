@@ -28,6 +28,12 @@ DELIVERY_IDENTITY = ("event_id", "source_system", "branch_id", "partition_key", 
 RECEIPT_FIELDS = ("delivery_key", *DELIVERY_IDENTITY, "source_sequence", "payload_digest")
 
 
+def _position(value: Any) -> int:
+    if type(value) is int or (isinstance(value, str) and value.isascii() and value.isdecimal()):
+        return int(value)
+    raise ValueError("Expected an integer source position")
+
+
 def _digest(payload_json: str) -> str:
     return hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
 
@@ -185,8 +191,8 @@ class AtomicStagingInboxService:
         src = str(event["source_system"])
         branch = str(event["branch_id"])
         part = str(event["partition_key"])
-        seq = int(event["source_sequence"])
-        rev = int(event["source_revision"])
+        seq = _position(event["source_sequence"])
+        rev = _position(event["source_revision"])
         digest = str(event["payload_digest"])
         payload_json = str(event["payload_json"])
         now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -199,7 +205,7 @@ class AtomicStagingInboxService:
             ).fetchone()
             actual = _digest(payload_json)
             same_bytes = existing is not None and digest == existing["payload_digest"] == actual
-            if same_bytes and all(existing[k] == event[k] for k in DELIVERY_IDENTITY):
+            if same_bytes and tuple(existing[k] for k in DELIVERY_IDENTITY) == (eid, src, branch, part, rev):
                 cur.execute("COMMIT")
                 return ConsumeOutcome("IDEMPOTENT_DUPLICATE", dkey, eid, digest)
             if actual != digest or existing is not None:

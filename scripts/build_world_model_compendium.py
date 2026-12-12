@@ -39,21 +39,34 @@ def build_compendium() -> str:
     eq_v = json.loads((PPC_ROOT / "fixtures/golden/equinor_crude_assays_vintage.json").read_text(encoding="utf-8"))
     turing_att = json.loads((PPC_ROOT / "fixtures/golden/wm3_blind_turing_attestation.json").read_text(encoding="utf-8"))
 
+    # The owner decision applies to the historical audit. Later proof inputs have
+    # their own inventory. Never show a working-tree digest beside that approval.
+    archived = {
+        artifact["path"]: artifact["sha256"][:12]
+        for row in po_audit["obligations"]
+        for artifact in row["verified_artifacts"]
+    }
+    changes = json.loads((PPC_ROOT / "verification/changed_proof_inputs.json").read_text(encoding="utf-8"))
+    change_rows = "".join(
+        f"<li><code>{_esc(path)}</code> &mdash; archived <code>{archived[path]}</code>, current <code>{_esc(digest[:12])}</code></li>"
+        for path, digest in sorted(changes.items())
+    )
+
     # Complete PO-01..PO-20 matrix
     po_rows = [
-        ("PO-01", "Continuous tank working bounds (no intermediate overflow/underflow)", "quint z3", "Quint (po01_tank_bounds.qnt) + Z3 QF_LRA + Hypothesis", "accepted", "ADR-0078", f"po01_tank_bounds.qnt ({_sha('verification/quint/po01_tank_bounds.qnt')})"),
-        ("PO-02", "Plant-wide mass, element, and transfer conservation (<= 1e-9 relative)", "numerical empirical", "Hypothesis (300 examples) + analytical balance oracle", "accepted", "ADR-0078", f"test_proof_obligations.py ({_sha('verification/z3/test_proof_obligations.py')})"),
-        ("PO-03", "No duplicate physical or analytical effect on retry or two-stage crash", "quint", "Quint (po03_idempotency.qnt, 2 mutants) + ordered Delta receipts and payload checks", "accepted", "ADR-0078", f"po03_idempotency.qnt ({_sha('verification/quint/po03_idempotency.qnt')})"),
-        ("PO-04", "No double allocation of shared hydrogen or utilities (SCN-A-H2CONT)", "z3", "Z3 SMT linear invariant + LP infeasibility gate", "accepted", "ADR-0078", f"test_proof_obligations.py ({_sha('verification/z3/test_proof_obligations.py')})"),
-        ("PO-05", "HCU compressor, quench, P_H2, and mass-basis monotonicity", "z3 empirical", "Z3 monotonicity proof + GPSA Ch. 13 polytropic head & EQ-05 tests", "accepted", "ADR-0078", f"test_world_kernel.py ({_sha('tests/test_world_kernel.py')})"),
-        ("PO-06", "FCC 4-lump mass/coke/heat closure and air-blower ceiling", "z3 numerical", "Hypothesis positive-CCR closure + RK4 analytical oracle", "accepted", "ADR-0078", f"test_world_kernel.py ({_sha('tests/test_world_kernel.py')})"),
-        ("PO-07", "Blend property validity and quality-hold release gate", "z3 numerical", "Hypothesis Chevron RVP convexity + RT-70/ASTM D975 oracle", "accepted", "ADR-0078", f"test_world_kernel.py ({_sha('tests/test_world_kernel.py')})"),
-        ("PO-08", "Reader-as-of temporal cutoff and zero disclosure", "quint", "Quint non-interference (po08_noninterference.qnt) + INFO-001 suite", "accepted", "ADR-0078", f"po08_noninterference.qnt ({_sha('verification/quint/po08_noninterference.qnt')})"),
-        ("PO-09", "Scenario branch isolation and paired RNG invariance", "quint numerical", "Quint (po09_branch_isolation.qnt) + deterministic replay diff", "accepted", "ADR-0078", f"po09_branch_isolation.qnt ({_sha('verification/quint/po09_branch_isolation.qnt')})"),
-        ("PO-10", "Consequential action exact-payload authorization and idempotency", "quint", "Quint (po10_policy_authorization.qnt) + PolicyGateService battery", "accepted", "ADR-0078", f"po10_policy_authorization.qnt ({_sha('verification/quint/po10_policy_authorization.qnt')})"),
-        ("PO-11", "Numerical convergence (60s/10s/1s) and America/Chicago DST parity", "numerical", "Step-refinement convergence + 23h/25h DST parity check", "accepted", "ADR-0078", f"test_world_kernel.py ({_sha('tests/test_world_kernel.py')})"),
+        ("PO-01", "Continuous tank working bounds (no intermediate overflow/underflow)", "quint z3", "Quint (po01_tank_bounds.qnt) + Z3 QF_LRA + Hypothesis", "accepted", "ADR-0078", f"po01_tank_bounds.qnt ({archived['verification/quint/po01_tank_bounds.qnt']})"),
+        ("PO-02", "Plant-wide mass, element, and transfer conservation (<= 1e-9 relative)", "numerical empirical", "Hypothesis (300 examples) + analytical balance oracle", "accepted", "ADR-0078", f"test_proof_obligations.py ({archived['verification/z3/test_proof_obligations.py']})"),
+        ("PO-03", "No duplicate physical or analytical effect on retry or two-stage crash", "quint", "Quint (po03_idempotency.qnt) + atomic outbox/inbox & Delta txn", "accepted", "ADR-0078", f"po03_idempotency.qnt ({archived['verification/quint/po03_idempotency.qnt']})"),
+        ("PO-04", "No double allocation of shared hydrogen or utilities (SCN-A-H2CONT)", "z3", "Z3 SMT linear invariant + LP infeasibility gate", "accepted", "ADR-0078", f"test_proof_obligations.py ({archived['verification/z3/test_proof_obligations.py']})"),
+        ("PO-05", "HCU compressor, quench, P_H2, and mass-basis monotonicity", "z3 empirical", "Z3 monotonicity proof + GPSA Ch. 13 polytropic head & EQ-05 tests", "accepted", "ADR-0078", f"test_world_kernel.py ({archived['tests/test_world_kernel.py']})"),
+        ("PO-06", "FCC 4-lump mass/coke/heat closure and air-blower ceiling", "z3 numerical", "Hypothesis positive-CCR closure + RK4 analytical oracle", "accepted", "ADR-0078", f"test_world_kernel.py ({archived['tests/test_world_kernel.py']})"),
+        ("PO-07", "Blend property validity and quality-hold release gate", "z3 numerical", "Hypothesis Chevron RVP convexity + RT-70/ASTM D975 oracle", "accepted", "ADR-0078", f"test_world_kernel.py ({archived['tests/test_world_kernel.py']})"),
+        ("PO-08", "Reader-as-of temporal cutoff and zero disclosure", "quint", "Quint non-interference (po08_noninterference.qnt) + INFO-001 suite", "accepted", "ADR-0078", f"po08_noninterference.qnt ({archived['verification/quint/po08_noninterference.qnt']})"),
+        ("PO-09", "Scenario branch isolation and paired RNG invariance", "quint numerical", "Quint (po09_branch_isolation.qnt) + deterministic replay diff", "accepted", "ADR-0078", f"po09_branch_isolation.qnt ({archived['verification/quint/po09_branch_isolation.qnt']})"),
+        ("PO-10", "Consequential action exact-payload authorization and idempotency", "quint", "Quint (po10_policy_authorization.qnt) + PolicyGateService battery", "accepted", "ADR-0078", f"po10_policy_authorization.qnt ({archived['verification/quint/po10_policy_authorization.qnt']})"),
+        ("PO-11", "Numerical convergence (60s/10s/1s) and America/Chicago DST parity", "numerical", "Step-refinement convergence + 23h/25h DST parity check", "accepted", "ADR-0078", f"test_world_kernel.py ({archived['tests/test_world_kernel.py']})"),
         ("PO-12a", "Refinery A empirical plausibility (plant C3+ +2.5%..+4.5%, HCU C5+ +4%..+10%)", "empirical", "EIA PADD 3, Gary-Handwerk, Maples, GPSA benchmark report", "accepted with conditions", "ADR-0062", f"PPC-REVIEW-005 ({_sha('docs/enterprise-architecture/independent-review/PPC-REVIEW-005_PO-12a_Refinery_A_Empirical_Plausibility_Benchmark_Report.md')})"),
-        ("PO-12b", "Measurable UC-3 Planning LP calibration error and closed-loop feasibility", "numerical empirical", "Closed-loop reduced Pyomo+HiGHS LP vs WP-1 WorldKernel", "accepted", "ADR-0078", f"test_wp3a_planning_lp.py ({_sha('tests/test_wp3a_planning_lp.py')})"),
+        ("PO-12b", "Measurable UC-3 Planning LP calibration error and closed-loop feasibility", "numerical empirical", "Closed-loop reduced Pyomo+HiGHS LP vs WP-1 WorldKernel", "accepted", "ADR-0078", f"test_wp3a_planning_lp.py ({archived['tests/test_wp3a_planning_lp.py']})"),
         ("PO-13", "Realism skin leaves canonical truth bit-identical; measured values obey invariants", "z3 numerical", "Derandomized Hypothesis (>=200 examples) + replay digest diff", "accepted with conditions", "ADR-0072 / ADR-0074", f"wm1_level_e_validation ({wm1['evidence_digest_sha256'][:12]})"),
         ("PO-14", "Isolated IEC 61511 SIS 2oo3 voting, Cause & Effect matrix, and latched trips", "quint z3", "Z3 voting truth table + Quint (po14_sis_safety.qnt, 2 mutants)", "accepted with conditions", "ADR-0072 / ADR-0074", f"po14_sis_safety.qnt ({_sha('verification/quint/po14_sis_safety.qnt')})"),
         ("PO-15", "Sparkplug B and OPC UA session order, mod-256 seq, and quality parity", "quint z3", "Quint (po15_sparkplug_lifecycle.qnt, 1 mutant) + asyncua loopback", "accepted with conditions", "ADR-0072 / ADR-0074", f"po15_sparkplug_lifecycle.qnt ({_sha('verification/quint/po15_sparkplug_lifecycle.qnt')})"),
@@ -336,11 +349,11 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
     <div class="brand-tag">PPC-REVIEW-008</div>
     <div>
       <h1>Refinery A World Model Compendium: Equations, Formal Verification, and Empirical Record</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Slice 1 + WM-1 + WM-2 + WM-3 &middot; ADR-0040 through ADR-0078 &middot; 2026-11-30</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Slice 1 + WM-1 + WM-2 + WM-3 &middot; Owner decisions through 2026-11-30 &middot; Current proof changes under ADR-0087</div>
     </div>
   </div>
   <div class="pill-row">
-    <span class="top-pill">PO-01..PO-19: Owner accepted</span>
+    <span class="top-pill">PO-01..PO-19: Historical approvals</span>
     <span class="top-pill">WM-3: Provisional promoted (ADR-0078)</span>
     <span class="top-pill">Blind Turing: 3/10 (30.0%)</span>
   </div>
@@ -373,7 +386,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
         <div class="kpi-sub">Measured 4.0&times;10<sup>-15</sup> to 8.3&times;10<sup>-15</sup> in WM-3 C/H/S/N/O</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Proof obligations accepted</div>
+        <div class="kpi-label">Historical approvals</div>
         <div class="kpi-val">20 / 21</div>
         <div class="kpi-sub">PO-01..PO-19 accepted (ADR-0062..0078); PO-20 non-triggered</div>
       </div>
@@ -612,6 +625,12 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
         </div>
       </div>
 
+      <div class="eq-box" id="changed-inputs">
+        <strong>Current proof changes await owner review</strong>
+        <p>The table below records historical approvals. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
+        <ul>{change_rows}</ul>
+      </div>
+
       <div class="filter-bar" role="group" aria-label="Filter proof obligations by verification layer">
         <button type="button" class="filter-btn active" data-filter="all">All (21)</button>
         <button type="button" class="filter-btn" data-filter="quint">Quint / Apalache</button>
@@ -624,7 +643,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
       <div class="table-wrap">
         <table id="po-table">
           <thead>
-            <tr><th>PO ID</th><th>Obligation and verification method</th><th>Status / ADR</th><th>Backing artifact (SHA-256)</th></tr>
+            <tr><th>PO ID</th><th>Obligation and verification method</th><th>Historical status / ADR</th><th>Backing artifact (SHA-256)</th></tr>
           </thead>
           <tbody>{"".join(po_table_rows)}</tbody>
         </table>

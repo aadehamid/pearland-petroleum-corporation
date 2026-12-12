@@ -305,6 +305,49 @@ def _verify_wp5_snapshot(table: Any, commit: int | None, expected: pa.Table) -> 
     return commit
 
 
+def _publish_wp5_snapshot(
+    s3: Any, r2_bucket: str, r2_delta_uri: str, storage_opts: dict[str, str], pa_tbl: pa.Table
+) -> tuple[str, int]:
+    """Commit or verify exactly the declared WP-5 transaction and full snapshot."""
+    from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
+    from deltalake.exceptions import TableNotFoundError
+
+    target = dict(
+        bucket=r2_bucket,
+        delta_subpath=PERSISTENT_WP5_DELTA_SUBPATH,
+        txn_app_id=PERSISTENT_WP5_TXN_APP_ID,
+        txn_version=PERSISTENT_WP5_TXN_VERSION,
+    )
+    commit = _r2_delta_commit(s3, **target)
+    if commit is not None:
+        delta_publish_status = "IDEMPOTENT_SKIPPED"
+    else:
+        try:
+            prior = DeltaTable(r2_delta_uri, storage_options=storage_opts)
+        except TableNotFoundError:
+            pass
+        else:
+            latest = prior.transaction_version(PERSISTENT_WP5_TXN_APP_ID)
+            if latest is not None and latest >= PERSISTENT_WP5_TXN_VERSION:
+                raise DeliveryConflict("Missing persistent Delta transaction log")
+        write_deltalake(
+            r2_delta_uri,
+            pa_tbl,
+            mode="overwrite",
+            storage_options=storage_opts,
+            commit_properties=CommitProperties(
+                app_transactions=[
+                    Transaction(app_id=PERSISTENT_WP5_TXN_APP_ID, version=PERSISTENT_WP5_TXN_VERSION)
+                ]
+            ),
+        )
+        commit = _r2_delta_commit(s3, **target)
+        delta_publish_status = "COMMITTED"
+    dt = DeltaTable(r2_delta_uri, storage_options=storage_opts)
+    pinned_delta_version = _verify_wp5_snapshot(dt, commit, pa_tbl)
+    return delta_publish_status, pinned_delta_version
+
+
 def run_dev_r5_06_adverse_and_shift_suite(work_dir: str | Path | None = None) -> dict[str, Any]:
     """Execute all five DEV-R5-06 adverse and 6-hour shift cases deterministically (offline and CI-safe)."""
     outbox_mod = _load_module("ppc_live_r5_outbox_store", "source-systems/refinery/outbox_store.py")
@@ -1156,8 +1199,6 @@ def run_live_slice1_r5_execution(
 ) -> dict[str, Any]:
     """Execute Scenario A & B + DEV-R5-06 end to end THROUGH live Compose stores and publish persistent WP-5 Delta."""
     import psycopg
-    from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
-    from deltalake.exceptions import TableNotFoundError
 
     from lakehouse.delta.wp0_probes import load_env_file, make_s3_client, r2_storage_options
 
@@ -1983,39 +2024,9 @@ def run_live_slice1_r5_execution(
         )
         pa_tbl = pa.Table.from_pylist(kpi_input_rows, schema=_wp5_persistent_kpi_arrow_schema())
 
-        target = dict(
-            bucket=r2_bucket,
-            delta_subpath=PERSISTENT_WP5_DELTA_SUBPATH,
-            txn_app_id=PERSISTENT_WP5_TXN_APP_ID,
-            txn_version=PERSISTENT_WP5_TXN_VERSION,
+        delta_publish_status, pinned_delta_version = _publish_wp5_snapshot(
+            s3, r2_bucket, r2_delta_uri, storage_opts, pa_tbl
         )
-        commit = _r2_delta_commit(s3, **target)
-        if commit is not None:
-            delta_publish_status = "IDEMPOTENT_SKIPPED"
-        else:
-            try:
-                prior = DeltaTable(r2_delta_uri, storage_options=storage_opts)
-            except TableNotFoundError:
-                pass
-            else:
-                latest = prior.transaction_version(PERSISTENT_WP5_TXN_APP_ID)
-                if latest is not None and latest >= PERSISTENT_WP5_TXN_VERSION:
-                    raise DeliveryConflict("Missing persistent Delta transaction log")
-            write_deltalake(
-                r2_delta_uri,
-                pa_tbl,
-                mode="overwrite",
-                storage_options=storage_opts,
-                commit_properties=CommitProperties(
-                    app_transactions=[
-                        Transaction(app_id=PERSISTENT_WP5_TXN_APP_ID, version=PERSISTENT_WP5_TXN_VERSION)
-                    ]
-                ),
-            )
-            commit = _r2_delta_commit(s3, **target)
-            delta_publish_status = "COMMITTED"
-        dt = DeltaTable(r2_delta_uri, storage_options=storage_opts)
-        pinned_delta_version = _verify_wp5_snapshot(dt, commit, pa_tbl)
 
         # Read back strictly read-only via DuckDB delta_scan over live R2
         endpoint_host = std_env["R2_ENDPOINT"].removeprefix("https://").removeprefix("http://").rstrip("/")

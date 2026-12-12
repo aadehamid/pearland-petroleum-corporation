@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7b932287c982)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (35d6be451af7)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -668,7 +668,7 @@ a:hover { text-decoration: underline; }
           <td><span class="badge muted-badge">Delivery recovery</span></td>
           <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/125">#125</a>, <code>fix/ordered-delta-recovery</code></td>
           <td>The inbox checks the payload digest before staging or acknowledging a duplicate. It recovers the oldest pinned delivery first and verifies each transaction and its stored rows before recording a receipt. The persistent KPI runner requires the exact current transaction and snapshot.</td>
-          <td>Local restart tests retain the 500 and 1,000 bbl movements in both retry orders. PO-03 models per-version digests and receipt order. Its two new negative controls check the guards separately. The object-store tests use a local substitute. The audit rebuilds the historical inputs from <code>6d10d23</code> and checks the changed proof and test against separate hashes. The archived audit and qualification stay unchanged.</td>
+          <td>Local restart tests retain the 500 and 1,000 bbl movements in both retry orders. PO-03 models per-version digests and receipt order. Its two new negative controls check the guards separately. The object-store tests use a local substitute. The audit rebuilds the historical inputs from <code>6d10d23</code> and checks the changed proof and test against separate hashes. The archived audit and qualification stay unchanged. Use fresh stores or retain every receipt, log and original data file. A legacy ledger without evidence, compaction or missing files can stop the stream. A slow local callback can block another writer until its SQLite timeout.</td>
         </tr></tbody>
       </table>
     </div>
@@ -680,8 +680,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7b932287c982</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">29e093523829</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">35d6be451af7</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">e62a07c8d519</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

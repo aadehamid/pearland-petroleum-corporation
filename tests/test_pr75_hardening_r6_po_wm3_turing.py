@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from scripts.build_world_model_compendium import build_compendium
 from evaluations import po01_po12b_audit as po_audit
 from evaluations import r6_qualification as r6
 from evaluations import wm3_turing_test_pack as wm3_turing
@@ -170,6 +171,23 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
         changes = po_audit.verify_current_inputs(audit)
         self.assertIn("verification/quint/po03_idempotency.qnt", changes)
         self.assertIn("tests/test_wp2_integration.py", changes)
+
+    def test_compendium_separates_owner_approval_from_changed_inputs(self):
+        page = build_compendium()
+        approved = page.split('<table id="po-table">')[1].split('</table>')[0]
+        inputs = json.loads(po_audit.CURRENT_INPUTS.read_text(encoding="utf-8"))
+        archived = json.loads(po_audit.DEFAULT_OUTPUT_PATH.read_text(encoding="utf-8"))
+        for path, digest in inputs.items():
+            self.assertNotIn(digest[:12], approved, path)
+        changed = page.split('id="changed-inputs"')[1].split('</div>')[0]
+        self.assertIn("await owner review", changed)
+        for path, digest in inputs.items():
+            self.assertIn(path, changed)
+            self.assertIn(digest[:12], changed)
+        for row in archived["obligations"]:
+            artifact = row["verified_artifacts"][0]
+            if artifact["path"].endswith(".qnt"):
+                self.assertIn(artifact["sha256"][:12], approved, row["po_id"])
 
     def test_historical_audit_and_current_inputs_reject_independent_drift(self) -> None:
         audit = po_audit.build_po01_po12b_audit()

@@ -158,6 +158,78 @@ class TestConflicts(unittest.TestCase):
         sink.assert_not_called()
         self.assert_pending()
 
+    def test_numeric_revision_is_canonical_before_redelivery(self):
+        incoming = dict(event(1), source_revision="1", source_sequence="1")
+        self.assertEqual(self.db.consume_event(incoming).status, "APPLIED")
+        for retry in (incoming, event(1)):
+            self.assertEqual(self.db.consume_event(retry).status, "IDEMPOTENT_DUPLICATE")
+        for bad in (True, 1.4):
+            with self.assertRaises(ValueError):
+                self.db.consume_event(dict(incoming, source_revision=bad))
+
+    def test_receipt_join_blocks_a_rehashed_staging_edit(self):
+        self.db.consume_event(event(1))
+        changed = event(2)
+        self.db.conn.execute("UPDATE silver_staging SET payload_json = ?, payload_digest = ?",
+                             (changed["payload_json"], changed["payload_digest"]))
+        with self.assertRaisesRegex(DeliveryConflict, "inbox receipt"):
+            publish(self.db, self.root, 1)
+        self.assert_pending()
+
+    def test_cannot_pin_a_late_version_or_adopt_a_legacy_ledger(self):
+        self.db.consume_event(event(1))
+        publish(self.db, self.root, 2)
+        self.db.consume_event(event(2))
+        with self.assertRaisesRegex(DeliveryConflict, "behind"):
+            publish(self.db, self.root, 1)
+        self.db.conn.execute("DELETE FROM delta_publish_evidence")
+        for version in (2, 3):
+            with self.assertRaisesRegex(DeliveryConflict, "evidence"):
+                publish(self.db, self.root, version)
+        self.assertEqual(self.db.watermarks("S", "B")["published_seq"], 1)
+        self.assertEqual(DeltaTable(str(self.table)).version(), 0)
+
+    def test_only_exact_integer_to_float_projection_is_permitted(self):
+        def sink(*, rows, **kwargs):
+            r = rows[0]
+            qty = float(json.loads(r["payload_json"])["receipt_bbl"])
+            return write_delta_table_idempotent(
+                self.table, [dict(delivery_key=r["delivery_key"], event_id=r["event_id"], receipt_bbl=qty)],
+                txn_app_id="A", txn_version=kwargs["txn_version"],
+            )
+
+        for n, qty in enumerate((1000, 2**53 + 1), 1):
+            raw = json.dumps({"receipt_bbl": qty})
+            self.db.consume_event(dict(event(n), payload_json=raw, payload_digest=hashlib.sha256(raw.encode()).hexdigest()))
+            if n == 1:
+                self.assertEqual(publish(self.db, self.root, n, sink_commit_fn=sink)["status"], "PUBLISHED")
+                self.assertEqual(publish(self.db, self.root, n)["status"], "IDEMPOTENT_ALREADY_PUBLISHED")
+            else:
+                with self.assertRaises(DeliveryConflict):
+                    publish(self.db, self.root, n, sink_commit_fn=sink)
+        self.assertEqual(self.db.watermarks("S", "B")["published_seq"], 1)
+        self.assertEqual(DeltaTable(str(self.table)).version(), 0)
+
+    def test_ambiguous_quantity_cannot_mask_a_changed_value(self):
+        raw = '{"q":500,"qty":1000}'
+        self.db.consume_event(dict(event(1), payload_json=raw, payload_digest=hashlib.sha256(raw.encode()).hexdigest()))
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 1)
+        self.assert_pending()
+
+    def test_returned_proof_cannot_disagree_with_writer(self):
+        self.db.consume_event(event(1))
+
+        def sink(*, rows, **kwargs):
+            proof = write_delta_table_idempotent(self.table, [movement(rows[0])], txn_app_id="A", txn_version=1)
+            return dict(proof, delta_version=99)
+
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 1, sink_commit_fn=sink)
+        self.assert_pending()
+        self.assertEqual(publish(self.db, self.root, 1)["status"], "PUBLISHED")
+        self.assertEqual(DeltaTable(str(self.table)).version(), 0)
+
     def test_same_key_different_quantity_or_version(self):
         self.db.consume_event(event(1))
         wrong = dict(movement(event(1)), qty=999)
