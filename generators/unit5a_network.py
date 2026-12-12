@@ -13,6 +13,7 @@ from generators.unit5a_review import (
     CALENDAR,
     DATA_DATE,
     EVENT,
+    OPERATIONS,
     REVISION,
     RT_CALENDAR,
     SCHEDULER,
@@ -25,11 +26,11 @@ from generators.unit5a_v2_domain_bundle import (
 )
 
 # The lead scheduler's scenario. Each link has a reason independent of date order.
-# SS on early work fronts covers preparation only. No link is a field release.
+# Preserve the source dates. Three overlaps require explicit Operations holds.
 _LINKS = (
-    (10, 20, "SS", 2, "Stage the feed surge crew during the unit sweep."),
-    (10, 30, "SS", 3, "Stage reactor and exchanger crews during the last planned sweep shift."),
-    (10, 40, "SS", 3, "Prepare the heater work front during the sweep. Reconcile the boundary."),
+    (10, 20, "SS", 2, "Issued feed surge installation overlaps the sweep. Hold for Operations."),
+    (10, 30, "SS", 3, "Issued reactor installation overlaps the sweep. Hold for Operations."),
+    (10, 40, "SS", 3, "Issued heater installation overlaps the sweep. Hold for Operations and reconcile the boundary."),
     (10, 50, "FS", 0, "Wait for the unit sweep. Reconcile the separator boundary."),
     (10, 60, "FS", 0, "Wait for the unit sweep. Reconcile the compressor boundary."),
     (10, 70, "FS", 0, "Wait for the unit sweep before stripper preparation."),
@@ -119,6 +120,10 @@ def build(source: Path) -> dict:
         "id": "U5A-NET-01", "event_id": EVENT, "baseline_id": BASELINE, "evidence_revision": REVISION,
         "provenance": "SYNTHETIC", "classification": "SCENARIO_ASSUMPTION",
         "trial_input_sha256": trial_input_digest(plan),
+        "daily_limits": people["craft_daily_caps"],
+        "source_holds": [{"activity_id": _id(n), "prerequisite": _id(10), "reviewer": OPERATIONS,
+                          "reason": "Installation starts before the unit sweep finishes. Hold for Operations."}
+                         for n in (20, 30, 40)],
         "source_manifest_sha256": SOURCE_SHA256, "owner_role": SCHEDULER, "release_authority": None,
         "published_at_utc": DATA_DATE, "schedule_at_utc": plan["published_at_utc"],
         "people_at_utc": people["published_at_utc"], "deliveries": {"network": batches}, "allowed_roles": roles,

@@ -6,10 +6,10 @@ from hashlib import sha256
 from pathlib import Path
 
 from .unit5a_access import delivered
-from .unit5a_cpm import capacity_gaps, solve, trial_input_digest
+from .unit5a_cpm import _reproduce, capacity_gaps, projection, trial_input_digest
 
 SOURCE_SHA256 = "d70af85c778bf8abba2f51b7c24142bec1425535a77472338b44dcda52d8ae51"
-ISSUED_SHA256 = "999a8a7fb2049bf771d74b3f68fad86c44794a1e909ebdda4afdc95050724133"
+ISSUED_SHA256 = "4d75b3ff6e2c2687fa2866ba792f905d8cf0e9cc1e845bb97088ed5aaf9d300a"
 
 
 def require_network_access(doc: dict, history: dict, principal: str, role: str, cutoff: datetime) -> None:
@@ -73,12 +73,10 @@ def check_plan(doc: dict, plan: dict, people: dict) -> list[dict]:
         threshold = link.get("required_person_shifts")
         if threshold is not None:
             _require(link["kind"] == "SS" and type(threshold) is int and threshold > 0, "partial handoff")
-    current = solve(doc, plan["activities"])
-    for basis, windows in (("baseline", solve(doc, plan["activities"], basis="baseline")), ("current", current)):
-        for key, slot in windows.items():
-            row = rows[key]
-            _require((slot.first, slot.last) == (row[basis + "_start_shift"], row[basis + "_finish_shift"])
-                     and (slot.float_shifts == 0) == row["is_critical"], f"{basis} {key}")
+    _require(doc["daily_limits"] == people["craft_daily_caps"], "trade limits")
+    current = _reproduce(doc, plan, "current")
+    initial = _reproduce(doc, plan, "baseline")
+    for windows in (initial, current):
         _require(list(windows[review["activity_id"]].load) == review["active_shifts"], "night schedule")
         for task in doc["tasks"]:
             slot = windows[task["activity_id"]]
@@ -103,8 +101,13 @@ def _verified(path: Path, pin: str) -> bytes:
     return raw
 
 
-def read_network(path: Path, *, expected_sha256: str, source: Path, principal: str,
-                 role: str, cutoff: datetime) -> dict:
+def read_offline_network(path: Path, *, expected_sha256: str, source: Path, role: str, cutoff: datetime) -> dict:
+    """Local replay only. The host fixes the role, and the sealed manifest selects the replay principal."""
+    return _read_verified(path, expected_sha256=expected_sha256, source=source, role=role, cutoff=cutoff)
+
+
+def _read_verified(path: Path, *, expected_sha256: str, source: Path, role: str,
+                   cutoff: datetime, session: tuple[str, dict] | None = None) -> dict:
     """Require the consumer pin and the publisher's independent release catalog.
 
     The portable reader checks all four files against a fixed manifest. This
@@ -115,7 +118,14 @@ def read_network(path: Path, *, expected_sha256: str, source: Path, principal: s
         raise ValueError("The consumer must select an issued PPC network")
     doc = json.loads(_verified(path, expected_sha256))
     manifest = json.loads(_verified(source / "bundle_manifest.json", SOURCE_SHA256))
-    require_network_access(doc, manifest["access_history"], principal, role, cutoff)
+    history = manifest["access_history"]
+    if session is None:
+        principal = history["offline_principals"].get(role)
+        if not principal:
+            raise PermissionError("No such offline replay role")
+    else:
+        principal, history = session
+    require_network_access(doc, history, principal, role, cutoff)
     pins = {entry["path"]: entry["sha256"] for entry in manifest["files"]}
     inventory = {f.relative_to(source).as_posix() for f in source.rglob("*") if f.is_symlink() or not f.is_dir()}
     if inventory != {*pins, "bundle_manifest.json"}:
@@ -134,4 +144,4 @@ def read_network(path: Path, *, expected_sha256: str, source: Path, principal: s
                    ("activities", "permits", "logistics_objects", "shift_reviews") for row in plan[k])):
         raise PermissionError("The complete matching plan is unavailable")
     validate(doc, plan, trades)
-    return {k: v for k, v in doc.items() if k not in ("allowed_roles", "deliveries")}
+    return projection(doc)

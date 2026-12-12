@@ -12,7 +12,7 @@ from pathlib import Path
 from generators.unit5a_cpm import simulate, solve
 from generators.unit5a_network import publish
 from generators.unit5a_network_access import (
-    read_network,
+    read_offline_network,
     require_network_access,
     validate,
 )
@@ -36,9 +36,9 @@ class TestNetwork(unittest.TestCase):
         cls.rows = cls.plan["activities"]
         cls.people = json.loads((cls.source / "people/unit5a-epg-roles.json").read_bytes())
 
-    def read(self, path=None, identity=PLANNER, cutoff=CUT):
-        return read_network(path or self.path, expected_sha256=self.pin, source=self.source,
-                            principal=identity[0], role=identity[1], cutoff=cutoff)
+    def read(self, path=None, role="Planner", cutoff=CUT):
+        return read_offline_network(path or self.path, expected_sha256=self.pin, source=self.source,
+                            role=role, cutoff=cutoff)
 
     def test_one_release_and_no_overwrite(self):
         self.assertEqual(sha256(self.path.read_bytes()).hexdigest(), self.pin)
@@ -58,13 +58,13 @@ class TestNetwork(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.read(cutoff=datetime(2028, 3, 14, 23, 59, 59, tzinfo=UTC))
         with self.assertRaises(PermissionError):
-            self.read(identity=(PLANNER[0], "TAR Manager"))
+            self.read(role="unissued")
         for key in ("network", "people", "schedule"):
             doc, history = deepcopy(self.doc), deepcopy(self.history)
             del (doc if key == "network" else history)["deliveries"][key]
             with self.subTest(key=key), self.assertRaises(PermissionError):
                 require_network_access(doc, history, *PLANNER, CUT)
-        visible = self.read(identity=("principal-contractor-mech", "Contractor Reviewer"))
+        visible = self.read(role="Contractor Reviewer")
         self.assertEqual(visible, self.read())
         for name in ("deliveries", "margin", "display_name", "receipt_id", "principal-", "lp_daily"):
             self.assertNotIn(name, json.dumps(visible))
@@ -75,7 +75,7 @@ class TestNetwork(unittest.TestCase):
         self.assertIsNone(network["release_authority"])
         self.assertEqual(len(network["tasks"]), 26)
         for basis in ("baseline", "current"):
-            plan = solve(network, self.rows, basis=basis)
+            plan = solve(network, self.plan, basis=basis)
             self.assertEqual(len(plan), 26)
             for row in self.rows:
                 key = row["activity_id"]
@@ -102,7 +102,7 @@ class TestNetwork(unittest.TestCase):
         night = simulate(self.doc, self.plan, delay=("ACT-5A-210", 1)).windows
         self.assertEqual(list(night["ACT-5A-210"].load), [26, 28, 30])
         with self.assertRaises(ValueError):
-            solve(self.doc, self.rows[:-1])
+            solve(self.doc, {**self.plan, "activities": self.rows[:-1]})
         for delay in (("unissued", 1), ("ACT-5A-100", -1), ("ACT-5A-100", 1.5)):
             with self.assertRaises(ValueError):
                 simulate(self.doc, self.plan, delay=delay)
@@ -163,12 +163,12 @@ class TestNetwork(unittest.TestCase):
                 good = (source / target).read_bytes()
                 (source / target).write_bytes(good + b" ")
                 with self.subTest(target=target), self.assertRaises(ValueError):
-                    read_network(self.path, expected_sha256=self.pin, source=source,
-                                 principal=PLANNER[0], role=PLANNER[1], cutoff=CUT)
+                    read_offline_network(self.path, expected_sha256=self.pin, source=source,
+                                  role=PLANNER[1], cutoff=CUT)
                 (source / target).unlink()
                 with self.subTest(missing=target), self.assertRaises(ValueError):
-                    read_network(self.path, expected_sha256=self.pin, source=source,
-                                 principal=PLANNER[0], role=PLANNER[1], cutoff=CUT)
+                    read_offline_network(self.path, expected_sha256=self.pin, source=source,
+                                  role=PLANNER[1], cutoff=CUT)
                 (source / target).write_bytes(good)
 
     def test_rehash_does_not_authorize_an_alternate_issue(self):
@@ -189,7 +189,7 @@ class TestNetwork(unittest.TestCase):
                 out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
                 pin = sha256(out.read_bytes()).hexdigest()
                 with self.subTest(pin=pin), self.assertRaises(ValueError):
-                    read_network(out, expected_sha256=pin, source=self.source, principal=PLANNER[0],
+                    read_offline_network(out, expected_sha256=pin, source=self.source,
                                  role=PLANNER[1], cutoff=CUT)
 
     def test_new_source_hashes_cannot_substitute_a_different_grant_history(self):
@@ -205,7 +205,7 @@ class TestNetwork(unittest.TestCase):
             path.write_text(json.dumps(doc))
             for changed, pin in ((self.path, self.pin), (path, sha256(path.read_bytes()).hexdigest())):
                 with self.assertRaises(ValueError):
-                    read_network(changed, expected_sha256=pin, source=source, principal="caller",
+                    read_offline_network(changed, expected_sha256=pin, source=source,
                                  role="Planner", cutoff=CUT)
 
     def test_trial_includes_missed_windows_and_operations_reviews(self):
@@ -257,3 +257,67 @@ class TestNetwork(unittest.TestCase):
         link["required_person_shifts"] = 200
         with self.assertRaises(ValueError):
             validate(changed, self.plan, self.people)
+
+    def test_change_is_bound_to_the_issued_network_and_schedule(self):
+        altered = deepcopy(self.plan)
+        altered["activities"][9]["current_finish_shift"] += 4
+        with self.assertRaises(ValueError):
+            solve(self.doc, altered)
+        for field, value in (("area", "510-A"), ("primary_craft", "inspector")):
+            altered = deepcopy(self.plan)
+            altered["activities"][14][field] = value
+            with self.assertRaises(ValueError):
+                simulate(self.doc, altered, delay=("ACT-5A-150", 2))
+        doc = deepcopy(self.doc)
+        doc["links"] = [r for r in doc["links"] if r["successor"] != "ACT-5A-100" or r["kind"] != "SS"]
+        with self.assertRaises(ValueError):
+            simulate(doc, self.plan, loss=("ACT-5A-080", 2, "both"))
+
+    def test_new_area_overlaps_are_visible_even_with_spare_float(self):
+        for task, slip, added in [("ACT-5A-150", 2, [25, 26]), ("ACT-5A-170", 3, [24])]:
+            changed = simulate(self.doc, self.plan, delay=(task, slip))
+            holds = [h for h in changed.holds if h["id"] == "SIMOPS-5A-01" and h["activity_id"] == task
+                     and not h["existing"]]
+            with self.subTest(task=task):
+                self.assertEqual([h["shifts"] for h in holds], [added])
+                self.assertEqual(holds[0]["reviewer"], "Area Operations Authority")
+
+    def test_capacity_comparison_and_late_work_include_all_trades(self):
+        changed = simulate(self.doc, self.plan, delay=("ACT-5A-250", 6))
+        late = {h["activity_id"]: h["shifts"] for h in changed.holds if h["id"] == self.plan["baseline_id"]}
+        self.assertEqual(late["ACT-5A-250"], [57, 58, 59])
+        self.assertEqual(late["ACT-5A-260"], [60, 61, 62])
+        moved = simulate(self.doc, self.plan, delay=("ACT-5A-100", 2))
+        previous = {(r["day"], r["trade"]): r["unfilled"] for r in self.doc["coverage_gaps"]}
+        self.assertTrue(any(g["change"] > 0 for g in moved.coverage_gaps))
+        for g in moved.coverage_gaps:
+            self.assertEqual(g["unfilled"] - g["change"], previous.get((g["day"], g["trade"]), 0))
+            self.assertGreater(g["unfilled"], 0)
+
+    def test_issued_overlaps_and_sweep_conflicts_are_holds(self):
+        trial = simulate(self.doc, self.plan)
+        affected = {h["activity_id"]: h["shifts"] for h in trial.holds if h["id"] == "ACT-5A-010"}
+        self.assertEqual(affected, {"ACT-5A-020": [3, 4], "ACT-5A-030": [4], "ACT-5A-040": [4]})
+        overlaps = {h["activity_id"] for h in trial.holds if h["id"] == "SIMOPS-5A-01"}
+        self.assertEqual(overlaps, {"ACT-5A-140", "ACT-5A-150", "ACT-5A-180"})
+
+    def test_online_query_verifies_the_session_and_grants(self):
+        from generators.unit5a_observable_query import (
+            ObservableAccessError,
+            Unit5AObservableReader,
+            issue_principal_session_token,
+        )
+        identity = PLANNER[0]
+        secret = self.source.parent.name
+        reader = Unit5AObservableReader(self.source, session_secret=secret)
+        valid = issue_principal_session_token(identity, secret=secret)
+        args = {"path": self.path, "expected_sha256": self.pin, "requested_role": "Planner", "as_of_utc": CUT.isoformat()}
+        self.assertEqual(reader.read_network(**args, session_token=valid), self.read())
+        for token in (identity, valid + "0", issue_principal_session_token(identity, secret=secret + "x")):
+            with self.subTest(token=token[-3:]), self.assertRaises(ObservableAccessError):
+                reader.read_network(**args, session_token=token)
+        revoked = Unit5AObservableReader(self.source, session_secret=secret, principal_grants={})
+        with self.assertRaises(ObservableAccessError):
+            revoked.read_network(**args, session_token=valid)
+        with self.assertRaises(ObservableAccessError):
+            reader.read_network(**{**args, "requested_role": "TAR Manager"}, session_token=valid)

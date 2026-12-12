@@ -156,6 +156,8 @@ The 3D world uses metres. Subtract the local origin in `frame.origin_m` and map 
 
 The [owner requested](../../adr/answers/2026-12-12-unit5a-network.md) schedule dependencies and crew assignments in PPC for the Turnaround Twin. The proposed `U5A-NET-01` supplement uses the exact `U5A-REVIEW-01` source that the bay uses. It leaves the four published files intact. The Lead Scheduler owns this fictional planning case. The Twin must check the caller's grant and three delivery receipts for the schedule, people and network.
 
+The sweep ends on shift 4. The issued plan puts blind installation on the feed surge front at shift 3 and on the reactor and heater fronts at shift 4. These are open source conflicts. PPC preserves the dates and requires Operations to resolve them. A successful replay proves date consistency only.
+
 The schedule gives the duration, calendar, trade and number of people. PPC adds explicit links and the reasons for them. A finish-to-start link (FS) starts after the last staffed shift plus any lag. A start-to-start link (SS) counts the lag from the first staffed shift. Lags use elapsed shifts. Work starts on the next eligible shift. Only the night crew covers the radiography review on shifts 24, 26 and 28. The window includes two intervening shifts with no such crew.
 
 The forward calculation reproduces both sets of dates. The backward calculation finds how far each start can move without delaying handback, with all other durations fixed. Keep this result separate from the scheduler's supplied float. For example, `ACT-5A-140` lists 12 hours of float. The proposed logic gives 60 hours before handback moves. A two-shift delay still puts work outside the existing permit window. Operations must review that change. No dependency grants clearance or resolves a conflict in an isolation description.
@@ -166,7 +168,9 @@ Only the shared scaffold has an assumed rate for reduced staffing. Each shift ne
 
 Use a verified source and a new file outside its directory. Record the printed SHA-256 digest separately for the recipient. The consumer pin must match PPC's issue record in `unit5a_network_access.py`. The reader checks all four input files against the sealed manifest, then reads only the schedule and people records for this calculation.
 
-Use `solve` to reproduce the published plan. Use `simulate` for a change. Keep the returned review items beside the times. In the two-crew case, the bundle move now reaches shift 24. That shift overlaps the route review. The trial also moves radiography beyond the original exclusion window. The new dates alone cannot establish that this plan can run.
+The server uses `Unit5AObservableReader.read_network` with a verified session and its current grant history. The local rehearsal uses `read_offline_network` with a fixed host role and the replay identity in the manifest. A chat question cannot select an identity.
+
+Use `solve` to reproduce the published plan. Use `simulate` for a change. Keep the returned review items and daily shortfalls beside the times. The comparison includes existing and new overlaps, and identifies every activity that extends beyond the plan. In the two-crew case, the bundle move now reaches shift 24. That shift overlaps the route review. The trial also moves radiography beyond the original exclusion window. The new dates alone cannot establish that this plan can run.
 
 ```sh
 uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake python3 -m generators.unit5a_network --source /path/to/unit5a-v2 --output /path/to/unit5a-network.json
