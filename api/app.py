@@ -385,11 +385,14 @@ def create_app(
     def execute_proposal(
         proposal_id: str,
         body: ProposalExecuteRequest,
+        request: Request,
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
-        _, ctx = session
+        token, ctx = session
         res = service.execute_proposal(
             ctx=ctx,
+            token=token,
+            headers=dict(request.headers),
             idempotency_key=body.idempotency_key,
             proposal_id=proposal_id,
             auth_id=body.auth_id,

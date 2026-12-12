@@ -471,13 +471,13 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "Every proof suite includes negative mutants that must fail so checks never pass vacuously."
             ),
             bullets=(
-                "Quint and Apalache check 8 specifications up to 12 steps (80 reachable crude-switch states). Each of 8 deliberate defects must produce a counterexample.",
+                "Quint and Apalache check 8 specifications up to 12 steps (80 reachable crude-switch states). Each of 11 deliberate defects must produce a counterexample.",
                 "Layer 2 (Z3, Hypothesis, dReal4): SMT tank, H2, HCU, and 2oo3 SIS proofs, 300-example conservation checks, and delta=1e-3 nonlinear Arrhenius/flash proofs.",
                 "Layer 3 (Numerical and Thermo): 60s/10s/1s step and DST parity, IDAS MMS, 243-point Jacobian SVD, 880-cell Peng-Robinson check, and hold-out Equinor switch (<= 8.33e-15 closure).",
                 f"Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), {m['check_sh_sections']}-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and Playwright tests in Chromium.",
             ),
             cards=(
-                ("Quint + Apalache", "8 specs + 8 failing mutants in parallel CI job"),
+                ("Quint + Apalache", "8 specs + 11 failing mutants in parallel CI job"),
                 ("Z3 + dReal4", "Symbolic SMT + delta=1e-3 nonlinear bounds + mutant"),
                 ("880 VLE + 243 SVD", "Exhaustive Peng-Robinson and FCC Jacobian conditioning"),
                 ("3 CI jobs", f"{m['check_sh_sections']}-section scripts/check.sh, quint, and web-e2e Chromium"),
@@ -782,7 +782,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3 (PO-01/04/05/14), Hypothesis (300 ex), dReal4 delta=1e-3 (PO-18 + mutant)</text>
   <rect x="16" y="176" width="608" height="48" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="320" y="197" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">1. Discrete Protocol Model Checking &amp; Repo Consistency CI</text>
-  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 8 failing mutants), {m['check_sh_sections']}-section scripts/check.sh, Playwright E2E tests</text>
+  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 11 failing mutants), {m['check_sh_sections']}-section scripts/check.sh, Playwright E2E tests</text>
 </svg>"""
 
     # roadmap_r6

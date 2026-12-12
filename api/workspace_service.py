@@ -1127,6 +1127,8 @@ class WorkspaceService:
         self,
         *,
         ctx: Mapping[str, Any],
+        token: str,
+        headers: Mapping[str, str],
         idempotency_key: str,
         proposal_id: str,
         auth_id: str | None,
@@ -1161,6 +1163,7 @@ class WorkspaceService:
                 branch_id=branch_id,
                 payload=payload,
                 now_utc=self._clock,
+                refresh_session=lambda: self.authenticate(token, headers=headers),
                 current_source_revision=current_source_revision,
             )
 

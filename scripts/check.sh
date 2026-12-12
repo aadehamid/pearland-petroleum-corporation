@@ -84,7 +84,7 @@ uv run --no-project --with pyyaml --with numpy --with z3-solver --with hypothesi
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
-uv run --no-project --with pyyaml python3 -m unittest tests/test_wp3b_policy_auth_agent.py
+uv run --no-project --with pyyaml python3 -m unittest tests/test_wp3b_policy_auth_agent.py tests/test_authorized_effects.py
 
 echo
 echo "== WP-3B/WP-5B FastAPI workspace API, RBAC, policy gate, and Relate WASM endpoint =="

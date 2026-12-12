@@ -22,6 +22,8 @@ import hashlib
 import json
 import math
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -47,6 +49,11 @@ REQUIRED_ACTION_METRICS: dict[str, tuple[str, ...]] = {
 # A replay supplies a fixed logical instant. The workspace passes its server
 # clock so a queued writer takes its reading after acquiring the SQLite lock.
 DecisionTime = datetime | Callable[[], datetime]
+SessionLookup = Callable[[], Mapping[str, Any] | None]
+
+
+def _parse_time(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def _decision_time(source: DecisionTime) -> datetime:
@@ -215,6 +222,18 @@ class PolicyGateService:
                 authorized_at_utc TEXT NOT NULL,
                 expires_at_utc TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS action_effects (
+                idempotency_key TEXT PRIMARY KEY,
+                proposal_id TEXT NOT NULL UNIQUE,
+                branch_id TEXT NOT NULL,
+                executor_id TEXT NOT NULL,
+                executor_role TEXT NOT NULL,
+                action_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                source_revision TEXT NOT NULL,
+                scope_digest TEXT NOT NULL,
+                applied_at_utc TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS action_receipts (
                 idempotency_key TEXT PRIMARY KEY,
                 proposal_id TEXT NOT NULL UNIQUE,
@@ -245,6 +264,17 @@ class PolicyGateService:
             (proposer_id, _event_time(cutoff).removesuffix("Z"), legacy_second),
         ).fetchone()
         return int(row["cnt"]) if row else 0
+
+    def _tier_one(self) -> dict[str, Any]:
+        tier = self.thresholds["authority_classes"]["REQUIRE_APPROVAL_TIER_1"]
+        return {
+            "authority_class": "REQUIRE_APPROVAL",
+            "policy_result": "PENDING_APPROVAL",
+            "tier": 1,
+            "required_approver_role": tier["approver_roles"]["default"],
+            "expiry_minutes": int(tier["expiry_logical_minutes"]),
+            "policy_version": self.policy_version,
+        }
 
     def classify_proposal(
         self,
@@ -302,16 +332,7 @@ class PolicyGateService:
                     "policy_version": self.policy_version,
                 }
             if rate_exceeded and not exceeds_auto_limits:
-                t1 = classes["REQUIRE_APPROVAL_TIER_1"]
-                return {
-                    "authority_class": "REQUIRE_APPROVAL",
-                    "policy_result": "PENDING_APPROVAL",
-                    "tier": 1,
-                    "required_approver_role": t1["approver_roles"]["default"],
-                    "expiry_minutes": int(t1["expiry_logical_minutes"]),
-                    "policy_version": self.policy_version,
-                    "rate_limit_escalated": True,
-                }
+                return {**self._tier_one(), "rate_limit_escalated": True}
             # Exceeding AUTO_EXECUTE zero-effect limits falls through to higher-tier evaluation/escalation!
 
         required = REQUIRED_ACTION_METRICS.get(action_type, ("margin_effect_usd",))
@@ -341,14 +362,7 @@ class PolicyGateService:
                 and (vol_bbl is None or abs(float(vol_bbl)) <= lim["max_transfer_volume_bbl_60f"])
             )
             if within_t1:
-                return {
-                    "authority_class": "REQUIRE_APPROVAL",
-                    "policy_result": "PENDING_APPROVAL",
-                    "tier": 1,
-                    "required_approver_role": t1["approver_roles"]["default"],
-                    "expiry_minutes": int(t1["expiry_logical_minutes"]),
-                    "policy_version": self.policy_version,
-                }
+                return self._tier_one()
 
         if not missing_required and (action_type in t2["allowed_actions"] or action_type in t1["allowed_actions"]):
             lim = t2["limits"]
@@ -462,6 +476,28 @@ class PolicyGateService:
             **cls,
         }
 
+    @contextmanager
+    def _policy_writer(self, refresh: SessionLookup | None) -> Iterator[Mapping[str, Any] | None]:
+        """Read roles after a writer wait, outside the lock. Never queue with stale roles."""
+        if refresh is None:
+            # Trusted offline replays have no HTTP session.
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE")
+                yield None
+            return
+
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+        ctx = refresh()
+        with self.conn:
+            timeout = int(self.conn.execute("PRAGMA busy_timeout").fetchone()[0])
+            try:
+                self.conn.execute("PRAGMA busy_timeout = 0")
+                self.conn.execute("BEGIN IMMEDIATE")
+            finally:
+                self.conn.execute(f"PRAGMA busy_timeout = {timeout}")
+            yield ctx
+
     def authorize_proposal_with_session(
         self,
         *,
@@ -475,22 +511,9 @@ class PolicyGateService:
         now_utc: DecisionTime,
     ) -> dict[str, Any]:
         """Authorize a proposal deriving verified approver_id, roles, and is_agent strictly from AuthRBACStore."""
-        # Wait out the current writer before refreshing the session. Release the
-        # lock for the lookup, which may require a remote PostgreSQL round trip.
-        with self.conn:
-            self.conn.execute("BEGIN IMMEDIATE")
-        ctx = auth_store.authenticate_request(token, headers=headers)
-        if ctx is None:
-            return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
-        with self.conn:
-            # Do not queue again with stale roles. If another writer won,
-            # return the usual SQLite busy response, so a retry must refresh the session.
-            timeout = int(self.conn.execute("PRAGMA busy_timeout").fetchone()[0])
-            try:
-                self.conn.execute("PRAGMA busy_timeout = 0")
-                self.conn.execute("BEGIN IMMEDIATE")
-            finally:
-                self.conn.execute(f"PRAGMA busy_timeout = {timeout}")
+        with self._policy_writer(lambda: auth_store.authenticate_request(token, headers=headers)) as ctx:
+            if ctx is None:
+                return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
             return self._authorize_locked(
                 auth_id=auth_id, proposal_id=proposal_id, branch_id=branch_id,
                 approver_id=ctx["user_id"], approver_roles=ctx["roles"],
@@ -553,10 +576,10 @@ class PolicyGateService:
             return {"status": "DENIED", "reason": f"ROLE_MISMATCH (required {required})"}
         approver_role = required or (approver_roles[0] if approver_roles else "")
         now = _decision_time(now_utc)
-        if row["expires_at_utc"]:
-            exp = datetime.fromisoformat(row["expires_at_utc"].replace("Z", "+00:00"))
-            if now > exp:
-                return {"status": "DENIED", "reason": "PROPOSAL_EXPIRED"}
+        if now < _parse_time(row["created_at_utc"]):
+            return {"status": "DENIED", "reason": "PROPOSAL_NOT_YET_CREATED"}
+        if row["expires_at_utc"] and now >= _parse_time(row["expires_at_utc"]):
+            return {"status": "DENIED", "reason": "PROPOSAL_EXPIRED"}
 
         self.conn.execute(
             """
@@ -583,129 +606,159 @@ class PolicyGateService:
         payload: Mapping[str, Any],
         now_utc: DecisionTime,
         current_source_revision: str | None = None,
+        refresh_session: SessionLookup | None = None,
     ) -> dict[str, Any]:
-        """Execute an authorized (or AUTO_EXECUTE) action with exact digest, branch, revision, expiry, and single-use checks."""
+        """Apply one synthetic action or replay its scoped receipt while authority remains valid."""
         digest = canonical_digest(payload)
-        cur = self.conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        try:
-            prior = cur.execute(
-                "SELECT * FROM action_receipts WHERE idempotency_key = ?", (idempotency_key,)
-            ).fetchone()
-            if prior is not None:
-                cur.execute("ROLLBACK")
-                if prior["payload_digest"] == digest and prior["proposal_id"] == proposal_id:
-                    return {"status": "IDEMPOTENT_REPLAY", "idempotency_key": idempotency_key, "proposal_id": proposal_id}
-                return {"status": "DENIED", "reason": "IDEMPOTENCY_KEY_CONFLICT"}
-
-            existing_prop_receipt = cur.execute(
-                "SELECT idempotency_key FROM action_receipts WHERE proposal_id = ?", (proposal_id,)
-            ).fetchone()
-            if existing_prop_receipt is not None:
-                cur.execute("ROLLBACK")
-                return {
-                    "status": "DENIED",
-                    "reason": "PROPOSAL_ALREADY_EXECUTED",
-                    "prior_idempotency_key": existing_prop_receipt["idempotency_key"],
-                }
-
-            prop = cur.execute(
+        with self._policy_writer(refresh_session) as actor:
+            if refresh_session is not None and actor is None:
+                return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
+            prop = self.conn.execute(
                 "SELECT * FROM action_proposals WHERE proposal_id = ?", (proposal_id,)
             ).fetchone()
             if prop is None:
-                cur.execute("ROLLBACK")
                 return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
-            if prop["authority_class"] == "PROHIBITED":
-                cur.execute("ROLLBACK")
+            authority = prop["authority_class"]
+            if authority == "PROHIBITED":
                 return {"status": "DENIED", "reason": "PROHIBITED_ACTION_DENIED"}
-            if prop["authority_class"] == "ESCALATE" or prop["policy_result"] == "ESCALATED":
-                cur.execute("ROLLBACK")
+            if authority == "ESCALATE" or prop["policy_result"] == "ESCALATED":
                 return {"status": "DENIED", "reason": "ESCALATED_PROPOSAL_IS_TERMINAL_REQUIRES_NEW_DECISION_ID"}
             if prop["branch_id"] != branch_id:
-                cur.execute("ROLLBACK")
                 return {"status": "DENIED", "reason": "CROSS_BRANCH_EXECUTION_FORBIDDEN"}
             if prop["payload_digest"] != digest:
-                cur.execute("ROLLBACK")
+                return {"status": "DENIED", "reason": "MUTATED_PAYLOAD_REJECTED"}
+            stored_payload = json.loads(prop["payload_json"])
+            if canonical_digest(stored_payload) != digest:
                 return {"status": "DENIED", "reason": "MUTATED_PAYLOAD_REJECTED"}
             if prop["policy_version"] != self.policy_version:
-                cur.execute("ROLLBACK")
                 return {"status": "DENIED", "reason": "POLICY_VERSION_MISMATCH"}
             if not current_source_revision:
-                cur.execute("ROLLBACK")
                 return {"status": "DENIED", "reason": "MISSING_CURRENT_SOURCE_REVISION"}
-            eff_rev = str(current_source_revision)
-            if eff_rev != prop["expected_source_revision"]:
-                cur.execute("ROLLBACK")
+            if current_source_revision != prop["expected_source_revision"]:
                 return {"status": "DENIED", "reason": "SOURCE_REVISION_STALE"}
 
+            # Re-evaluate the current limits without charging an idempotent read
+            # against the automatic execution quota. New effects check it below.
+            classification = self.classify_proposal(
+                prop["action_type"], json.loads(prop["metrics_json"]), stored_payload
+            )
+            # An alert escalated at the quota remains subject to its stricter
+            # Tier 1 approval even after the original quota window has passed.
+            if authority == "REQUIRE_APPROVAL" and classification["authority_class"] == "AUTO_EXECUTE":
+                classification = self._tier_one()
+            if (classification["authority_class"] != authority
+                    or classification["required_approver_role"] != prop["required_approver_role"]
+                    or classification["tier"] != prop["required_tier"]):
+                return {"status": "DENIED", "reason": "POLICY_CLASSIFICATION_CHANGED"}
+
             now = _decision_time(now_utc)
-            if prop["authority_class"] == "AUTO_EXECUTE":
+            created = _parse_time(prop["created_at_utc"])
+            if now < created:
+                return {"status": "DENIED", "reason": "PROPOSAL_NOT_YET_CREATED"}
+            if authority == "AUTO_EXECUTE":
                 auth_id = None
-                max_hr = int(
-                    self.thresholds["authority_classes"]["AUTO_EXECUTE"]["limits"][
-                        "max_executions_per_agent_per_logical_hour"
-                    ]
-                )
-                # Use the same connection and window inside this transaction as at classification.
-                if self._auto_execute_count_last_hour(prop["proposer_id"], now) >= max_hr:
-                    cur.execute("ROLLBACK")
-                    return {"status": "DENIED", "reason": "AUTO_EXECUTE_RATE_LIMIT_EXCEEDED"}
+                executor, role = prop["proposer_id"], "PROPOSER"
+                if actor is not None and actor["user_id"] != executor:
+                    executor, role = actor["user_id"], "VP Supply and Operations"
+                    if role not in actor["roles"]:
+                        return {"status": "DENIED", "reason": "CALLER_NOT_AUTHORIZED_TO_EXECUTE"}
+                authorization = None
+                valid_from = created
             else:
                 if not auth_id:
-                    cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "MISSING_AUTHORIZATION"}
-                auth = cur.execute(
+                auth = self.conn.execute(
                     "SELECT * FROM action_authorizations WHERE auth_id = ? AND proposal_id = ?",
                     (auth_id, proposal_id),
                 ).fetchone()
                 if auth is None:
-                    cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "INVALID_AUTHORIZATION"}
                 if auth["branch_id"] != branch_id:
-                    cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "CROSS_BRANCH_APPROVAL_REUSE_FORBIDDEN"}
                 if auth["payload_digest"] != digest:
-                    cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "AUTHORIZATION_DIGEST_MISMATCH"}
                 if auth["policy_version"] != self.policy_version:
-                    cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "POLICY_VERSION_MISMATCH"}
-                exp = datetime.fromisoformat(auth["expires_at_utc"].replace("Z", "+00:00"))
-                if now > exp:
-                    cur.execute("ROLLBACK")
+                executor, role = auth["approver_id"], auth["approver_role"]
+                if executor == prop["proposer_id"] or role != prop["required_approver_role"]:
+                    return {"status": "DENIED", "reason": "INVALID_AUTHORIZATION"}
+                if actor is not None and (
+                    actor["is_agent"] or actor["user_id"] != executor or role not in actor["roles"]
+                ):
+                    return {"status": "DENIED", "reason": "CALLER_NOT_AUTHORIZED_TO_EXECUTE"}
+                approved = _parse_time(auth["authorized_at_utc"])
+                if approved < created or now < approved:
+                    return {"status": "DENIED", "reason": "AUTHORIZATION_NOT_YET_VALID"}
+                if now >= min(_parse_time(auth["expires_at_utc"]), _parse_time(prop["expires_at_utc"])):
                     return {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"}
+                authorization = dict(auth)
+                valid_from = approved
 
-            cur.execute(
-                """
-                INSERT INTO action_receipts (
-                    idempotency_key, proposal_id, auth_id, branch_id, proposer_id,
-                    authority_class, payload_digest, source_revision, execution_status, executed_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EXECUTED', ?)
-                """,
-                (
-                    idempotency_key,
-                    proposal_id,
-                    auth_id,
-                    branch_id,
-                    prop["proposer_id"],
-                    prop["authority_class"],
-                    digest,
-                    eff_rev,
-                    recorded_at_utc(now),
-                ),
+            # Include the complete approved request and actual principal. A retry may
+            # use a new session, but may not inherit another user's effect or key.
+            scope = canonical_digest({
+                "proposal": dict(prop), "authorization": authorization,
+                "executor_id": executor, "executor_role": role,
+                "idempotency_key": idempotency_key,
+            })
+            common = dict(idempotency_key=idempotency_key, proposal_id=proposal_id,
+                          branch_id=branch_id, source_revision=current_source_revision)
+            effect = dict(**common, executor_id=executor, executor_role=role, action_type=prop["action_type"],
+                          payload_json=prop["payload_json"], scope_digest=scope)
+            receipt = dict(**common, auth_id=auth_id, proposer_id=prop["proposer_id"],
+                           authority_class=authority, payload_digest=digest, execution_status="EXECUTED")
+            prior = self.conn.execute(
+                "SELECT * FROM action_receipts WHERE idempotency_key = ?", (idempotency_key,)
+            ).fetchone()
+            if prior is not None:
+                applied = self.conn.execute(
+                    "SELECT * FROM action_effects WHERE idempotency_key = ?", (idempotency_key,)
+                ).fetchone()
+                when = prior["executed_at_utc"]
+                if (
+                    applied is None or dict(applied) != {**effect, "applied_at_utc": when}
+                    or dict(prior) != {**receipt, "executed_at_utc": when}
+                    or not valid_from <= _parse_time(when) <= now
+                ):
+                    return {"status": "DENIED", "reason": "IDEMPOTENCY_KEY_CONFLICT"}
+                return {"status": "IDEMPOTENT_REPLAY", "idempotency_key": idempotency_key, "proposal_id": proposal_id}
+
+            if self.conn.execute(
+                "SELECT 1 FROM action_receipts WHERE proposal_id = ?", (proposal_id,)
+            ).fetchone():
+                return {"status": "DENIED", "reason": "PROPOSAL_ALREADY_EXECUTED"}
+            if authority == "AUTO_EXECUTE":
+                limits = self.thresholds["authority_classes"]["AUTO_EXECUTE"]["limits"]
+                maximum = int(limits["max_executions_per_agent_per_logical_hour"])
+                if self._auto_execute_count_last_hour(prop["proposer_id"], now) >= maximum:
+                    return {"status": "DENIED", "reason": "AUTO_EXECUTE_RATE_LIMIT_EXCEEDED"}
+
+            # The effect is the simulation's local action record. There is no live command.
+            recorded = recorded_at_utc(now)
+            self.conn.execute(
+                """INSERT INTO action_effects (
+                       idempotency_key, proposal_id, branch_id, executor_id, executor_role,
+                       action_type, payload_json, source_revision, scope_digest, applied_at_utc
+                   ) VALUES (:idempotency_key, :proposal_id, :branch_id, :executor_id, :executor_role,
+                             :action_type, :payload_json, :source_revision, :scope_digest, :applied_at_utc)""",
+                {**effect, "applied_at_utc": recorded},
             )
-            cur.execute("COMMIT")
+            self.conn.execute(
+                """INSERT INTO action_receipts (
+                       idempotency_key, proposal_id, auth_id, branch_id, proposer_id,
+                       authority_class, payload_digest, source_revision, execution_status, executed_at_utc
+                   ) VALUES (:idempotency_key, :proposal_id, :auth_id, :branch_id, :proposer_id,
+                             :authority_class, :payload_digest, :source_revision, :execution_status, :executed_at_utc)""",
+                {**receipt, "executed_at_utc": recorded},
+            )
             return {
                 "status": "EXECUTED",
                 "idempotency_key": idempotency_key,
                 "proposal_id": proposal_id,
                 "auth_id": auth_id,
                 "payload_digest": digest,
-                "source_revision": eff_rev,
+                "source_revision": current_source_revision,
             }
-        except Exception:
-            cur.execute("ROLLBACK")
-            raise
 
     def list_proposals(self, branch_id: str | None = None) -> list[dict[str, Any]]:
         if branch_id is not None:
