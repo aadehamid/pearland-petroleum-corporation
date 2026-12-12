@@ -233,7 +233,11 @@ class TestWP8BPhase2Certification(unittest.TestCase):
             scenario_a_evidence=scn_a,
             scenario_b_evidence=scn_b,
         )
-        self.assertEqual(baseline["status"], "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS")
+        self.assertEqual(baseline["mode"], "LOCAL_REGRESSION")
+        self.assertEqual(baseline["status"], "PASSED_LOCAL_REGRESSION")
+        self.assertIsNone(baseline["reviewer"])
+        self.assertEqual(baseline["decision"], "NOT_EVALUATED")
+        self.assertFalse(baseline["r5_gate_closed"])
 
         mutations = [
             ("isolation_http_200_with_summary_true", lambda m, s, u: u["cross_bucket_isolation_checks"][0].__setitem__("http_status", 200)),

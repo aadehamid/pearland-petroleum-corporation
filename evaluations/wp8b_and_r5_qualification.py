@@ -634,9 +634,6 @@ def build_r5_slice1_run_evidence(
     scenario_b_evidence: Mapping[str, Any],
     run_id: str = "LOCAL-REGRESSION-SLICE1",
     decision_timestamp_utc: str | None = None,
-    reviewer_name: str = "Claude Fable 5.2 (owner stand-in per ADR-0064; high effort)",
-    reviewer_decision: str = "PENDING_CLAUDE_FABLE_5_2_REVIEW",
-    reviewer_record_path: str | None = None,
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Exercise Slice 1 regression checks locally against the recorded inputs."""
@@ -884,7 +881,7 @@ def build_r5_slice1_run_evidence(
         "case_id": "R5-SLICE1-WP5-WP5B-WP6",
         "qualification_envelope": QUALIFICATION_ENVELOPE,
         "r5_gate_closed": False,
-        "status": "PASSED_INTERNAL_R5_CHECKS" if all_internal_r5_passed else "FAILED",
+        "status": "PASSED_LOCAL_REGRESSION" if all_internal_r5_passed else "FAILED",
         "provenance_class": "DERIVED",
         "fixture_digest": fixture_digest,
         "branch_id": DEFAULT_BRANCH_ID,
@@ -922,17 +919,8 @@ def build_r5_slice1_run_evidence(
             "wp8a_databricks_fixture_parity": f"{wp8a['status']} (wp8a_exit_criterion_met={wp8a_exit_str})",
         },
         "deviations": deviations,
-        "reviewer": {
-            "name": reviewer_name,
-            "authority_adr": "ADR-0064",
-            "ruling_adr": "ADR-0066",
-            "scope": (
-                "R5 (WP-5, WP-5B, WP-6) QUALIFIED_PROVISIONAL RunEvidence review for the in-process plus "
-                "separate live-drills envelope only; R4 sign-off remains with Hamid Adesokan"
-            ),
-            "review_record_path": reviewer_record_path,
-        },
-        "decision": reviewer_decision,
+        "reviewer": None,
+        "decision": "NOT_EVALUATED",
     }
     run_evidence["evidence_sha256"] = _canonical_sha256(run_evidence)
     return run_evidence

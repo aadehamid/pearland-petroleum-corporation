@@ -47,6 +47,11 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
   test("the default planner view never requests a comparison, even on reload", async ({ page }) => {
     const requests: URL[] = [];
+    const scripts: Promise<string>[] = [];
+    page.on("response", (response) => {
+      // A cached 304 on reload has no body. Inspect every actual script download.
+      if (response.ok() && response.request().resourceType() === "script") scripts.push(response.text());
+    });
     page.on("request", (r) => {
       const url = new URL(r.url());
       if (url.pathname.startsWith("/api/v1/")) requests.push(url);
@@ -71,6 +76,14 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await page.reload();
     await expect(page.locator("main")).toContainText("SCN-A-P1");
     await expect(rate).toHaveValue("");
+    expect(scripts.length).toBeGreaterThan(0);
+    const code = (await Promise.all(scripts)).join("\n");
+    expect(code).toContain("Planner decision");
+    const withheld = [
+      /child[-_]24k|08:40|h2cont|infeasible_probe|30,001|30001|scn[-_]a[-_]t125/gi,
+      /CONTRACT-K|CONTRACT-EXEC|LOT-44|TK-301|185000|28500|30k cap/gi,
+    ];
+    for (const pattern of withheld) expect(code.match(pattern)).toBeNull();
     expect(requests.filter((r) => /proposals|investigations|graph|audit/.test(r.pathname))).toEqual([]);
     const views = requests.filter((r) => r.pathname.endsWith("/overview"));
     expect(views.length).toBeGreaterThanOrEqual(2);
@@ -115,6 +128,8 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await expect(probeCard.locator(".badge")).toHaveText("INFEASIBLE");
     await expect(probeCard).toContainText("30,000");
+    await expect(page.locator(".chart-grid").filter({ hasText: "HCU Feed Trajectory" })).toContainText("08:40 fork");
+    await expect(page.getByLabel("Scenario Mode")).toContainText("SCN-A-H2CONT");
 
     // Plotly renders real SVG charts on the overview tab
     await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();

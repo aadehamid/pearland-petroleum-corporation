@@ -8,7 +8,7 @@ from typing import Any, Mapping
 
 from evaluations import r4_r5_owner_closure as closure
 
-OWNER_DIGEST = "e6370286520aeca543caf4f5ab5893bddf3ef74263af2378ab4a67b0d48c6d1c"
+OWNER_DIGEST = closure.OWNER_DIGEST
 SLICE_ARCHIVE = "PPC-BUNDLE-V1-SLICE1-20261128"
 ARCHIVE_BUNDLE = "PPC-BUNDLE-V1-SLICE1-PHASE2-20261129"
 # Canonical SHA-256 digests from the existing records. No new qualification is issued.
@@ -22,7 +22,7 @@ _SMOKE = {
 }
 _R5 = {
     SLICE_ARCHIVE: "e82b1146cff3856e3d60bda8825fc64b8cea8c5113adf6eab13b6e9bd3a1333a",
-    ARCHIVE_BUNDLE: "0eded4bdbe14ce25114569e618b3f47bc1d2d2420cbabb5cf48ad24ca198fb7a",
+    ARCHIVE_BUNDLE: closure.PHASE2_R5_DIGEST,
 }
 _READBACK = "0c4be0c7a5b321d8f9b979086e6eb5b356732eeb97ac3b105fc5b93444a251ad"
 

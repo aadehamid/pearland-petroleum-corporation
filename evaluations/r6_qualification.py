@@ -28,6 +28,9 @@ import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from evaluations.r4_r5_owner_closure import (
+    CLOSURE_OUT_PATH, OWNER_DIGEST, PHASE2_R5_DIGEST, R5_PHASE2_PATH, matches_recorded_evidence,
+)
 from evaluations.wp7c_observability_bi_verify import (
     verify_otlp_langfuse_redaction,
     verify_superset_duckdb_uc4_scorecards,
@@ -122,6 +125,14 @@ def _load_and_verify_json(
     }
 
 
+def _load_approved_evidence(path: Path, expected: str) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Only the reviewed R5 result and its original owner record can support R6."""
+    record, meta = _load_and_verify_json(path, digest_key="evidence_sha256")
+    if record is not None and not matches_recorded_evidence(record, expected):
+        return None, {**meta, "digest_verified": False, "error": "unrecognized_qualification_evidence"}
+    return record, meta
+
+
 def load_upstream_adapters(adapters_dir: Path = ADAPTERS_DIR) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for name in ADAPTER_NAMES:
@@ -207,7 +218,7 @@ def inspect_upstream_release_gate(
 
 
 def _evaluate_world_and_engineering(golden_dir: Path) -> dict[str, Any]:
-    r5, r5_meta = _load_and_verify_json(golden_dir / "r5_phase2_live_stack_run_evidence.json", digest_key="evidence_sha256")
+    r5, r5_meta = _load_approved_evidence(golden_dir / R5_PHASE2_PATH.name, PHASE2_R5_DIGEST)
     wm1, wm1_meta = _load_and_verify_json(golden_dir / "wm1_level_e_validation_evidence.json", digest_key="evidence_digest_sha256")
     wm2, wm2_meta = _load_and_verify_json(
         golden_dir / "wm2_fcc_validation_evidence.json",
@@ -259,7 +270,7 @@ def _evaluate_world_and_engineering(golden_dir: Path) -> dict[str, Any]:
 
 
 def _evaluate_source_integration(golden_dir: Path) -> dict[str, Any]:
-    r5, r5_meta = _load_and_verify_json(golden_dir / "r5_phase2_live_stack_run_evidence.json", digest_key="evidence_sha256")
+    r5, r5_meta = _load_approved_evidence(golden_dir / R5_PHASE2_PATH.name, PHASE2_R5_DIGEST)
     dev06, dev06_meta = _load_and_verify_json(golden_dir / "dev_r5_06_live_compose_evidence.json", digest_key="evidence_digest_sha256")
     harvey, harvey_meta = _load_and_verify_json(
         golden_dir / "harvey_2017_noaa_eia_vintage.json",
@@ -310,7 +321,7 @@ def _evaluate_semantic_and_graph(
     golden_dir: Path,
     adapter_gate: Mapping[str, Any],
 ) -> dict[str, Any]:
-    r5, r5_meta = _load_and_verify_json(golden_dir / "r5_phase2_live_stack_run_evidence.json", digest_key="evidence_sha256")
+    r5, r5_meta = _load_approved_evidence(golden_dir / R5_PHASE2_PATH.name, PHASE2_R5_DIGEST)
     smoke, smoke_meta = _load_and_verify_json(golden_dir / "wp8b_phase2_sister_repo_smoke_evidence.json", digest_key="evidence_sha256")
     v1_contracts, v1_meta = _load_and_verify_json(
         golden_dir / "wp7a_upstream_v1_contract_validation_evidence.json",
@@ -422,7 +433,7 @@ def _evaluate_evidence_and_action(golden_dir: Path) -> dict[str, Any]:
 
 def _evaluate_platform(golden_dir: Path) -> dict[str, Any]:
     wp4b, wp4b_meta = _load_and_verify_json(golden_dir / "wp4b_local_compose_qualification_evidence.json", digest_key="evidence_sha256")
-    r4r5, r4r5_meta = _load_and_verify_json(golden_dir / "r4_r5_owner_closure_record.json", digest_key="evidence_sha256")
+    r4r5, r4r5_meta = _load_approved_evidence(golden_dir / CLOSURE_OUT_PATH.name, OWNER_DIGEST)
     wp7c = verify_wp7c_compose_and_budget()
 
     checks = {

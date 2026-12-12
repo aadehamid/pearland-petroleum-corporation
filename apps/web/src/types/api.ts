@@ -48,7 +48,29 @@ interface DecisionRelease {
   provenance_class: "SCENARIO_ASSUMPTION";
 }
 
+interface ExampleProposal {
+  action_type: string;
+  payload: Record<string, unknown>;
+  metrics: Record<string, unknown>;
+}
+
+export interface ComparisonDetails {
+  trace_labels: Record<string, string>;
+  duration_minutes: number;
+  child_processed_bbl: number;
+  reference_probe: {
+    requested_feed_bpd: number;
+    feasibility_status: string;
+    frozen_cap_bpd: number;
+    binding_constraint: string;
+    provenance_class: string;
+  };
+  probe_modes: Array<{ id: string; max_feed_bbl_per_day: number; h2_headroom_t_per_day: number }>;
+  examples: Record<"tier1" | "prohibited", ExampleProposal>;
+}
+
 export interface WorkspaceOverview {
+  comparison_details?: ComparisonDetails;
   decision_release: DecisionRelease | null;
   view: "DECISION" | "FIXED_COMPARISON";
   branch_id: string;
@@ -63,29 +85,10 @@ export interface WorkspaceOverview {
     published_at_utc?: string;
     payload: { unit: string; max_feed_bbl_per_day: number; binding_constraint: string } | null;
   };
-  trajectories: {
-    baseline: TrajectoryPoint[];
-    selected: TrajectoryPoint[];
-    child_24k?: TrajectoryPoint[];
-  };
+  trajectories: Record<string, TrajectoryPoint[]>;
   branch_deltas: {
     baseline_processed_bbl: number;
-    child_24k_processed_bbl: number;
     delta_bbl: number;
-  } | null;
-  physics_bounds: {
-    scn_a_t125: {
-      max_feed_bbl_per_day: number;
-      max_feed_t_per_day: number;
-      binding_constraint: string;
-      h2_headroom_t_per_day: number;
-    };
-    scn_a_h2cont: {
-      max_feed_bbl_per_day: number;
-      max_feed_t_per_day: number;
-      binding_constraint: string;
-      h2_headroom_t_per_day: number;
-    };
   } | null;
   selected_lp_run: {
     case_id: string;
@@ -96,13 +99,6 @@ export interface WorkspaceOverview {
     h2_used_hcu_t_per_day: number;
     input_digest: string;
     badge: "MODEL_QUANTIFIED";
-    provenance_class: string;
-  } | null;
-  infeasible_probe_30001: {
-    requested_feed_bpd: number;
-    feasibility_status: string;
-    frozen_cap_bpd: number;
-    binding_constraint: string;
     provenance_class: string;
   } | null;
   backcast: {

@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { ApiError, authorizeProposal, executeProposal, submitProposal } from "../client/api";
-import type { ActionProposal, PolicyState, UserSession } from "../types/api";
+import type { ActionProposal, ComparisonDetails, PolicyState, UserSession } from "../types/api";
 
 interface PolicyQueueProps {
   token: string;
   session: UserSession;
   branchId: string;
   policyState: PolicyState | null;
+  examples: ComparisonDetails["examples"];
   onRefresh: () => Promise<void>;
   onUnauthorized: () => void;
 }
@@ -15,6 +16,7 @@ export function PolicyQueue({
   token,
   session,
   branchId,
+  examples,
   policyState,
   onRefresh,
   onUnauthorized,
@@ -44,43 +46,17 @@ export function PolicyQueue({
     setFeedback(null);
     const suffix = Date.now().toString(36).toUpperCase();
     try {
-      if (kind === "tier1") {
-        const res = await submitProposal(token, {
-          proposal_id: `PROP-UI-${suffix}`,
-          branch_id: branchId,
-          action_type: "feed_rate_change_inside_envelope",
-          payload: {
-            unit: "4B",
-            baseline_feed_bbl_per_day: 30000,
-            feed_bbl_per_day: 28500,
-            rate_change_bbl_per_day: 1500,
-            rate_change_pct: 5.0,
-          },
-          metrics: {
-            margin_effect_usd: 185000,
-            rate_change_bbl_per_day: 1500,
-            rate_change_pct: 5.0,
-          },
-          expected_source_revision: sourceRevision.trim() || "rev-1",
-        });
-        setFeedback({
-          kind: "ok",
-          text: `Submitted PROP-UI-${suffix}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
-        });
-      } else {
-        const res = await submitProposal(token, {
-          proposal_id: `PROP-PROHIB-${suffix}`,
-          branch_id: branchId,
-          action_type: "release_lot_from_quality_hold",
-          payload: { lot_id: "LOT-44" },
-          metrics: { margin_effect_usd: 1000 },
-          expected_source_revision: sourceRevision.trim() || "rev-1",
-        });
-        setFeedback({
-          kind: "ok",
-          text: `Submitted PROP-PROHIB-${suffix}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
-        });
-      }
+      const proposalId = (kind === "tier1" ? "PROP-UI-" : "PROP-PROHIB-") + suffix;
+      const res = await submitProposal(token, {
+        ...examples[kind],
+        proposal_id: proposalId,
+        branch_id: branchId,
+        expected_source_revision: sourceRevision.trim() || "rev-1",
+      });
+      setFeedback({
+        kind: "ok",
+        text: `Submitted ${proposalId}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
+      });
       await onRefresh();
     } catch (err) {
       handleApiError(err);

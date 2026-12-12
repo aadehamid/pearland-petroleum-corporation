@@ -14,7 +14,7 @@ Governing authorities:
 
 The local CLI builds decision drafts or checks recorded Phase 2 artifacts offline. It cannot upload.
 Contract checks use only observable files and read the sister repositories at their pinned commits.
-Archived checks verify recorded evidence without querying any sister repository. The original upload path is separate from draft assembly.
+Archived checks verify recorded evidence without querying any sister repository. The original export prefixes are read-only.
 """
 from __future__ import annotations
 
@@ -76,7 +76,6 @@ from generators.world_kernel import run_eng_v07_mode_benchmark
 from lakehouse.delta.databricks_sync import (
     PERSISTENT_WP5_DELTA_SUBPATH,
     _rows_from_cursor,
-    _sanitize_sync_error,
     build_kpi_recompute_sql,
     compute_kpis_local_duckdb,
 )
@@ -777,184 +776,8 @@ def upload_and_verify_wp8b_two_bucket_r2(
     hidden_payloads: Mapping[str, bytes],
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
-    """Upload WP-8B observable/ and hidden_truth/ partitions to separate live R2 buckets and verify HTTP 403 isolation."""
-    if (bundle_manifest.get("bundle_id") != PHASE2_BUNDLE_ID
-            or bundle_manifest.get("qualification_verdict") != "QUALIFIED_PROVISIONAL"
-            or any(DECISION_NAME in path for path in observable_payloads)):
-        raise ValueError("Local decision drafts cannot be published")
-    from botocore.exceptions import ClientError
-
-    from lakehouse.delta.wp0_probes import load_env_file, make_s3_client
-
-    sanitized_err: str | None = None
-    try:
-        std_env = load_env_file(r2_standard_env_path)
-        hid_env = load_env_file(r2_hidden_env_path)
-        std_bucket = std_env["R2_BUCKET"]
-        hid_bucket = hid_env["R2_BUCKET"]
-        if std_bucket == hid_bucket or hid_bucket != "pearland-petroleum-hidden":
-            raise ValueError("Standard and hidden R2 buckets must be distinct (hidden=pearland-petroleum-hidden)")
-
-        std_s3 = make_s3_client(std_env)
-        hid_s3 = make_s3_client(hid_env)
-        bundle_id = str(bundle_manifest["bundle_id"])
-        obs_prefix = f"exports/world_bundle/observable/{bundle_id}"
-        hid_prefix = f"evaluation/hidden/world_bundle/{bundle_id}"
-
-        # 1. Upload and read back every observable payload to pearland-petroleum-corp
-        obs_records: list[dict[str, Any]] = []
-        for key in sorted(observable_payloads.keys()):
-            if not key.startswith(obs_prefix + "/"):
-                raise ValueError(f"Observable key outside bundle prefix: {key!r}")
-            body = observable_payloads[key]
-            expected_sha = hashlib.sha256(body).hexdigest()
-            std_s3.put_object(Bucket=std_bucket, Key=key, Body=body)
-            got = std_s3.get_object(Bucket=std_bucket, Key=key)["Body"].read()
-            got_sha = hashlib.sha256(got).hexdigest()
-            if got_sha != expected_sha or len(got) != len(body):
-                raise RuntimeError(f"Observable R2 readback mismatch for {key}")
-            obs_records.append(
-                {
-                    "key": key,
-                    "size_bytes": len(got),
-                    "sha256": got_sha,
-                    "readback_verified": True,
-                }
-            )
-
-        # 2. Verify exported Delta Lake table on pearland-petroleum-corp directly via read-only DuckDB delta_scan
-        exported_delta_uri = f"s3://{std_bucket}/{obs_prefix}/delta/slice1_gold_kpi_facts"
-        endpoint_host = std_env["R2_ENDPOINT"].removeprefix("https://").removeprefix("http://").rstrip("/")
-        con = duckdb.connect(":memory:")
-        try:
-            con.execute("INSTALL delta; LOAD delta;")
-            con.execute("INSTALL httpfs; LOAD httpfs;")
-            con.execute(
-                """
-                CREATE SECRET r2_wp8b_ro (
-                    TYPE S3,
-                    KEY_ID $key_id,
-                    SECRET $secret,
-                    ENDPOINT $endpoint,
-                    REGION $region,
-                    URL_STYLE 'path'
-                );
-                """,
-                {
-                    "key_id": std_env["R2_ACCESS_KEY_ID"],
-                    "secret": std_env["R2_SECRET_ACCESS_KEY"],
-                    "endpoint": endpoint_host,
-                    "region": std_env.get("R2_REGION", "auto"),
-                },
-            )
-            exported_kpis = _rows_from_cursor(
-                con.execute(build_kpi_recompute_sql(f"delta_scan('{exported_delta_uri}')"))
-            )
-        finally:
-            con.close()
-        exported_kpis_sha = _canonical_sha256(exported_kpis)
-
-        # 3. Upload and read back full hidden payloads to pearland-petroleum-hidden ONLY
-        hid_records: list[dict[str, Any]] = []
-        for key in sorted(hidden_payloads.keys()):
-            if not key.startswith(hid_prefix + "/"):
-                raise ValueError(f"Hidden key outside hidden prefix: {key!r}")
-            body = hidden_payloads[key]
-            expected_sha = hashlib.sha256(body).hexdigest()
-            hid_s3.put_object(Bucket=hid_bucket, Key=key, Body=body)
-            got = hid_s3.get_object(Bucket=hid_bucket, Key=key)["Body"].read()
-            got_sha = hashlib.sha256(got).hexdigest()
-            if got_sha != expected_sha or len(got) != len(body):
-                raise RuntimeError(f"Hidden R2 readback mismatch for {key}")
-            hid_records.append(
-                {
-                    "key": key,
-                    "size_bytes": len(got),
-                    "sha256": got_sha,
-                    "readback_verified": True,
-                }
-            )
-
-        # 4. Prove live HTTP 403 AccessDenied when standard token attempts to read/list hidden bundle keys
-        isolation_checks: list[dict[str, Any]] = []
-        for key in sorted(hidden_payloads.keys()):
-            try:
-                std_s3.get_object(Bucket=hid_bucket, Key=key)
-                raise RuntimeError(f"SECURITY FAILURE: standard token read hidden key {key}")
-            except ClientError as exc:
-                code = str(exc.response.get("Error", {}).get("Code", ""))
-                http_status = int(exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0))
-                if http_status != 403:
-                    raise RuntimeError(f"Expected HTTP 403 on hidden GetObject, got {http_status} ({code})")
-                isolation_checks.append(
-                    {
-                        "operation": "GetObject",
-                        "target_bucket": hid_bucket,
-                        "target_key": key,
-                        "http_status": http_status,
-                        "error_code": code,
-                        "access_denied_verified": True,
-                    }
-                )
-        try:
-            std_s3.list_objects_v2(Bucket=hid_bucket, Prefix=hid_prefix + "/")
-            raise RuntimeError("SECURITY FAILURE: standard token listed hidden bucket prefix")
-        except ClientError as exc:
-            code = str(exc.response.get("Error", {}).get("Code", ""))
-            http_status = int(exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0))
-            if http_status != 403:
-                raise RuntimeError(f"Expected HTTP 403 on hidden ListObjectsV2, got {http_status} ({code})")
-            isolation_checks.append(
-                {
-                    "operation": "ListObjectsV2",
-                    "target_bucket": hid_bucket,
-                    "target_key": hid_prefix + "/",
-                    "http_status": http_status,
-                    "error_code": code,
-                    "access_denied_verified": True,
-                }
-            )
-
-        git_sha, git_dirty = ppc_git_state if ppc_git_state is not None else _git_head_state(REPO_ROOT)
-        report: dict[str, Any] = {
-            "schema_version": "1.0.0",
-            "work_package": "WP-8B",
-            "execution_mode": "LIVE_TWO_BUCKET_CLOUDFLARE_R2_UPLOAD_AND_403_ISOLATION",
-            "provenance_class": "DERIVED",
-            "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "ppc_git_commit": git_sha,
-            "ppc_git_tracked_dirty": git_dirty,
-            "bundle_id": bundle_id,
-            "bundle_manifest_sha256": _canonical_sha256(bundle_manifest),
-            "observable_upload": {
-                "r2_bucket": std_bucket,
-                "r2_prefix": obs_prefix,
-                "uploaded_object_count": len(obs_records),
-                "objects": obs_records,
-                "exported_delta_table_uri": exported_delta_uri,
-                "duckdb_readonly_delta_scan_row_count": len(exported_kpis),
-                "duckdb_readonly_recomputed_kpis_sha256": exported_kpis_sha,
-                "all_readbacks_verified": all(r["readback_verified"] for r in obs_records),
-            },
-            "hidden_upload": {
-                "r2_bucket": hid_bucket,
-                "r2_prefix": hid_prefix,
-                "separate_credential_boundary": True,
-                "uploaded_object_count": len(hid_records),
-                "objects": hid_records,
-                "all_readbacks_verified": all(r["readback_verified"] for r in hid_records),
-            },
-            "cross_bucket_isolation_checks": isolation_checks,
-            "all_isolation_checks_http_403": all(
-                c["http_status"] == 403 and c["access_denied_verified"] for c in isolation_checks
-            ),
-            "status": "PASSED",
-        }
-        report["evidence_sha256"] = _canonical_sha256(report)
-        return report
-    except Exception as exc:
-        sanitized_err = _sanitize_sync_error(f"{type(exc).__name__}: {exc}")
-    raise RuntimeError(sanitized_err)
+    """Keep the legacy entry point fail-closed before loading any storage credentials."""
+    raise ValueError("Local drafts and frozen WP-8B archives cannot be published")
 
 
 def _validate_wp8b_bundle_consistency(
@@ -1079,11 +902,6 @@ def build_phase2_live_r5_run_evidence(
     scenario_b_evidence: Mapping[str, Any],
     run_id: str = "LOCAL-REGRESSION-PHASE2",
     decision_timestamp_utc: str | None = None,
-    reviewer_name: str = "Claude Fable 5.2 (owner stand-in per ADR-0064 & ADR-0067; high effort)",
-    reviewer_decision: str = "PENDING_CLAUDE_FABLE_5_2_REVIEW",
-    reviewer_record_path: str | None = None,
-    ruling_adr: str | None = None,
-    fixed_scanner_r2_rescan: Mapping[str, Any] | None = None,
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Exercise Phase 2 regression checks locally against the recorded inputs."""
@@ -1284,8 +1102,6 @@ def build_phase2_live_r5_run_evidence(
         and len(r2_upload_evidence.get("cross_bucket_isolation_checks") or []) >= 3,
         "r2_upload_evidence_sha256": r2_upload_evidence["evidence_sha256"],
     }
-    if fixed_scanner_r2_rescan is not None:
-        wp8b_out["fixed_parquet_scanner_r2_rescan"] = dict(fixed_scanner_r2_rescan)
 
     actual_output = {
         "wp1_po12a_benchmark": {
@@ -1377,8 +1193,8 @@ def build_phase2_live_r5_run_evidence(
         "case_id": "R5-SLICE1-PHASE2-LIVE-STACK-WP5-WP5B-WP6-WP8A-WP8B",
         "qualification_envelope": PHASE2_QUALIFICATION_ENVELOPE,
         "r5_gate_closed": False,
-        "r5_gate_blocker": "Awaiting Hamid Adesokan owner sign-off on R4 (WP-4B) per ADR-0064 and ADR-0067",
-        "status": "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS" if all_phase2_checks_passed else "FAILED",
+        "r5_gate_blocker": "A local regression has no qualification authority",
+        "status": "PASSED_LOCAL_REGRESSION" if all_phase2_checks_passed else "FAILED",
         "provenance_class": "DERIVED",
         "fixture_digest": fixture_digest,
         "branch_id": PHASE2_BRANCH_ID,
@@ -1410,17 +1226,8 @@ def build_phase2_live_r5_run_evidence(
         },
         "deviations": open_deviations,
         "closed_phase1_deviations": closed_phase1_deviations,
-        "reviewer": {
-            "name": reviewer_name,
-            "authority_adr": "ADR-0064",
-            "ruling_adr": ruling_adr,
-            "scope": (
-                "Phase 2 live-stack R5, closed WP-8A, and two-bucket WP-8B QUALIFIED_PROVISIONAL stand-in "
-                "review; final R4 gate sign-off stays with Hamid Adesokan and WP-7 remains held"
-            ),
-            "review_record_path": reviewer_record_path,
-        },
-        "decision": reviewer_decision,
+        "reviewer": None,
+        "decision": "NOT_EVALUATED",
     }
     run_evidence["evidence_sha256"] = _canonical_sha256(run_evidence)
     return run_evidence

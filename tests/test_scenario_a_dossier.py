@@ -322,6 +322,57 @@ class TestDraftExports(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_decision_dossier({**self.scenario_a, field: "other"})
 
+    def test_resigned_local_evidence_cannot_qualify_any_r6_family(self):
+        from evaluations import r6_qualification as r6
+        from evaluations.r4_r5_owner_closure import CLOSURE_OUT_PATH, R5_PHASE2_PATH, _canonical_sha256
+
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for path in (R5_PHASE2_PATH, CLOSURE_OUT_PATH):
+                data = json.loads(path.read_bytes())
+                del data["evidence_sha256"]
+                data["mode"] = "LOCAL_REGRESSION"
+                data["evidence_sha256"] = _canonical_sha256(data)
+                (folder / path.name).write_text(json.dumps(data))
+            for result, key in (
+                (r6._evaluate_world_and_engineering(folder), "r5_scenario_a_gate"),
+                (r6._evaluate_source_integration(folder), "r5_live_stack_scenarios_passed"),
+                (r6._evaluate_semantic_and_graph(folder, {}), "live_neo4j_vs_relate_wasm_match"),
+                (r6._evaluate_platform(folder), "adr_0069_owner_r4_r5_closure_present"),
+            ):
+                with self.subTest(key=key):
+                    self.assertFalse(result["checks"][key])
+
+    def test_local_regressions_cannot_issue_reviews_or_rescans(self):
+        mod = wp8b_phase2_certification
+        params = {"scenario_a_evidence": self.scenario_a, "scenario_b_evidence": self.scenario_b}
+        archive = mod.PHASE2_BUNDLE_MANIFEST_PATH.with_name("wp8b_world_export_bundle_v1_manifest.json")
+        phase2 = {
+            "bundle_manifest": json.loads(mod.PHASE2_BUNDLE_MANIFEST_PATH.read_bytes()),
+            "sister_repo_smoke": json.loads(mod.PHASE2_SMOKE_EVIDENCE_PATH.read_bytes()),
+            "r2_upload_evidence": json.loads(mod.PHASE2_R2_UPLOAD_EVIDENCE_PATH.read_bytes()),
+        }
+        for builder, options in (
+            (build_r5_slice1_run_evidence, {"bundle_manifest": json.loads(archive.read_bytes()), "sister_repo_smoke": None}),
+            (mod.build_phase2_live_r5_run_evidence, phase2),
+        ):
+            with self.subTest(builder=builder.__name__), self.assertRaisesRegex(TypeError, "reviewer_decision"):
+                builder(**params, **options, reviewer_decision="APPROVED_PROVISIONAL_WITH_CONDITIONS")
+        for column, value in (("ruling_adr", "ADR-0068"), ("fixed_scanner_r2_rescan", {"status": "PASSED"})):
+            with self.subTest(column=column), self.assertRaisesRegex(TypeError, column):
+                mod.build_phase2_live_r5_run_evidence(**params, **phase2, **{column: value})
+
+    def test_archive_prefix_rejects_substituted_bytes_before_loading_credentials(self):
+        manifest = json.loads(wp8b_phase2_certification.PHASE2_BUNDLE_MANIFEST_PATH.read_bytes())
+        key = manifest["observable"]["ece_evidence_dossiers"][0]["path"]
+        with patch("lakehouse.delta.wp0_probes.load_env_file", side_effect=AssertionError("unexpected access")) as env:
+            with self.assertRaisesRegex(ValueError, "cannot be published"):
+                upload_and_verify_wp8b_two_bucket_r2(
+                    r2_standard_env_path="absent", r2_hidden_env_path="absent", bundle_manifest=manifest,
+                    observable_payloads={key: b"changed"}, hidden_payloads={},
+                )
+            env.assert_not_called()
+
     def test_drafts_cannot_reuse_publish_or_overwrite_historical_evidence(self):
         for builder in self.builders.values():
             for archived_id in (DEFAULT_BUNDLE_ID, PHASE2_BUNDLE_ID):

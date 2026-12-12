@@ -26,7 +26,7 @@ export function DecisionPanel({ token, overview, onUnauthorized, openEvidence }:
     setResult(null);
     setError(false);
     try {
-      const check = await probeFeed(token, overview.branch_id, Number(rate), "SCN-A-T125", overview.cutoff_utc);
+      const check = await probeFeed(token, overview.branch_id, Number(rate), undefined, overview.cutoff_utc);
       if (current !== generation.current) return;
       if (check.cutoff_utc !== overview.cutoff_utc || check.branch_id !== overview.branch_id
           || check.decision_release?.release_id !== release?.release_id

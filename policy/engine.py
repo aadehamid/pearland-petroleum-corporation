@@ -218,14 +218,15 @@ class PolicyGateService:
         )
 
     def _auto_execute_count_last_hour(self, proposer_id: str, now_utc: datetime) -> int:
-        # Keep the inclusive whole-second window. Its prefix sorts before either ".123456Z" or "Z".
-        cutoff = _event_time(now_utc - timedelta(hours=1))[:19]
+        # Remove the UTC suffix on both sides so whole seconds sort before their fractions.
+        cutoff = _event_time(now_utc - timedelta(hours=1)).removesuffix("Z")
         row = self.conn.execute(
             """
             SELECT COUNT(*) AS cnt FROM action_receipts
-            WHERE proposer_id = ? AND authority_class = 'AUTO_EXECUTE' AND executed_at_utc >= ?
+            WHERE proposer_id = ? AND authority_class = 'AUTO_EXECUTE'
+              AND rtrim(executed_at_utc, 'Z') BETWEEN ? AND ?
             """,
-            (proposer_id, cutoff),
+            (proposer_id, cutoff, _event_time(now_utc).removesuffix("Z")),
         ).fetchone()
         return int(row["cnt"]) if row else 0
 
@@ -389,7 +390,7 @@ class PolicyGateService:
         eff_decision_id = decision_id or f"DEC-{proposal_id}"
         digest = canonical_digest(payload)
         expires = (
-            (now_utc + timedelta(minutes=cls["expiry_minutes"])).strftime("%Y-%m-%dT%H:%M:%SZ")
+            _event_time(now_utc + timedelta(minutes=cls["expiry_minutes"]))
             if cls["expiry_minutes"] is not None
             else None
         )
@@ -603,6 +604,7 @@ class PolicyGateService:
                 return {"status": "DENIED", "reason": "SOURCE_REVISION_STALE"}
 
             if prop["authority_class"] == "AUTO_EXECUTE":
+                auth_id = None
                 max_hr = int(
                     self.thresholds["authority_classes"]["AUTO_EXECUTE"]["limits"][
                         "max_executions_per_agent_per_logical_hour"
@@ -710,7 +712,8 @@ class PolicyGateService:
             rows = self.conn.execute(
                 "SELECT * FROM action_receipts ORDER BY rtrim(executed_at_utc, 'Z'), idempotency_key"
             ).fetchall()
-        return [dict(r) for r in rows]
+        # Older automatic receipts may contain an unused caller-supplied approval ID.
+        return [{**r, "auth_id": None} if r["authority_class"] == "AUTO_EXECUTE" else dict(r) for r in rows]
 
     def close(self) -> None:
         self.conn.close()

@@ -20,19 +20,23 @@ Enforces strict temporal and authorization non-interference matching `check_pack
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 
 def parse_utc_timestamp(ts: str) -> datetime:
-    """Parse an ISO-8601 timestamp string into a timezone-aware UTC datetime."""
-    if not isinstance(ts, str) or not ts.strip():
-        raise ValueError(f"Expected non-empty ISO-8601 timestamp string, got {ts!r}")
-    dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise ValueError(f"Timestamp must include timezone offset or Z suffix: {ts!r}")
-    return dt.astimezone(timezone.utc)
+    """Reject times that cannot be represented exactly at the reader's microsecond resolution."""
+    if not isinstance(ts, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]{1,6})?)?"
+        r"(?:Z|[+-][0-9]{2}:?[0-5][0-9])", ts.strip()
+    ):
+        raise ValueError("Expected a timezone-aware timestamp with at most six fractional digits")
+    try:
+        return datetime.fromisoformat(ts.strip().replace("Z", "+00:00")).astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("Timestamp outside UTC range") from exc
 
 
 @dataclass(frozen=True)

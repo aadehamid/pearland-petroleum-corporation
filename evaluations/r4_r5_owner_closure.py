@@ -38,11 +38,22 @@ CLOSURE_OUT_PATH = REPO_ROOT / "fixtures" / "golden" / "r4_r5_owner_closure_reco
 
 DEFAULT_DECISION_UTC = "2026-11-29T02:37:40Z"
 
+# Historical values bound by ADR-0069. A new self-digest alone proves no review.
+LIVE_R5_DIGEST = "71600a8662742bec71500e443ddc907d21c535995cf33aefea9d80fa9e53b836"
+PHASE2_R5_DIGEST = "0eded4bdbe14ce25114569e618b3f47bc1d2d2420cbabb5cf48ad24ca198fb7a"
+OWNER_DIGEST = "e6370286520aeca543caf4f5ab5893bddf3ef74263af2378ab4a67b0d48c6d1c"
+
 
 def _canonical_sha256(obj: Any) -> str:
     return hashlib.sha256(
         json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+
+
+def matches_recorded_evidence(record: Mapping[str, Any], expected: str) -> bool:
+    return (record.get("mode") != "LOCAL_REGRESSION"
+            and record.get("evidence_sha256") == expected
+            and _canonical_sha256({k: v for k, v in record.items() if k != "evidence_sha256"}) == expected)
 
 
 def _file_sha256(path: Path) -> str:
@@ -105,7 +116,9 @@ def evaluate_owner_closure_gates(
     )
 
     live_r5_ok = (
-        live_r5.get("status") == "PASSED"
+        live_r5_sha == LIVE_R5_DIGEST
+        and matches_recorded_evidence(live_r5, LIVE_R5_DIGEST)
+        and live_r5.get("status") == "PASSED"
         and (live_r5.get("dev_r5_06_adverse_and_shift_suite") or {}).get("status") == "PASSED"
         and (live_r5.get("persistent_wp5_r2_delta") or {}).get("duckdb_readonly_verified") is True
     )
@@ -134,7 +147,8 @@ def evaluate_owner_closure_gates(
         or {}
     )
     r5_review_ok = (
-        r5_phase2.get("status") == "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS"
+        matches_recorded_evidence(r5_phase2, PHASE2_R5_DIGEST)
+        and r5_phase2.get("status") == "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS"
         and r5_phase2.get("decision") == "APPROVED_PROVISIONAL_WITH_CONDITIONS"
         and (r5_phase2.get("reviewer") or {}).get("ruling_adr") == "ADR-0068"
         and wp8b_rescan.get("status") == "PASSED"

@@ -60,8 +60,8 @@ export function App() {
   const [investigations, setInvestigations] = useState<SavedInvestigation[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [probeFeedVal, setProbeFeedVal] = useState("30001");
-  const [probeMode, setProbeMode] = useState<"SCN-A-T125" | "SCN-A-H2CONT">("SCN-A-T125");
+  const [probeFeedVal, setProbeFeedVal] = useState("");
+  const [probeMode, setProbeMode] = useState("");
   const [probeResult, setProbeResult] = useState<FeedProbeResult | null>(null);
 
   // Monotonic generation counter + ref to current params ensure stale branch/cutoff,
@@ -77,6 +77,8 @@ export function App() {
   }, []);
 
   const comparison = overview?.view === "FIXED_COMPARISON";
+  const details = comparison ? overview.comparison_details : undefined;
+  const reference = details?.reference_probe;
 
   const clearWorkspaceResults = useCallback(() => {
     setOverview(null);
@@ -84,6 +86,8 @@ export function App() {
     setPolicyState(null);
     setInvestigations([]);
     setProbeResult(null);
+    setProbeMode("");
+    setProbeFeedVal("");
     setLoadError(null);
   }, []);
 
@@ -127,13 +131,17 @@ export function App() {
         throw new Error("Workspace scope mismatch");
       }
       if (ov.view === "FIXED_COMPARISON") {
-        if (effective < Date.parse(COMPARISON)) throw new Error("Invalid comparison time");
+        if (effective < Date.parse(COMPARISON) || !ov.comparison_details?.probe_modes.length) {
+          throw new Error("Invalid comparison");
+        }
         const [pkg, pol, inv] = await Promise.all([
           fetchGraphPackage(activeToken, activeBranch, ov.cutoff_utc),
           fetchCurrentPolicyState(activeToken, activeBranch),
           fetchCurrentInvestigations(activeToken),
         ]);
         if (gen !== requestGenRef.current) return;
+        setProbeFeedVal(String(ov.comparison_details.reference_probe.requested_feed_bpd));
+        setProbeMode(ov.comparison_details.probe_modes[0].id);
         setGraphPackage(pkg);
         setPolicyState(pol);
         setInvestigations(inv.investigations);
@@ -193,40 +201,21 @@ export function App() {
   };
 
   const feedChartData = useMemo(() => {
-    if (overview?.view !== "FIXED_COMPARISON" || !overview.trajectories.child_24k) return [];
-    const base = overview.trajectories.baseline;
-    const child = overview.trajectories.child_24k;
-    const sel = overview.trajectories.selected;
-    const traces: Array<Record<string, unknown>> = [
-      {
-        x: base.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: base.map((p) => p.hcu_feed_bbl_per_day),
-        name: "scn-a-baseline (30k cap)",
-        type: "scatter",
-        mode: "lines",
-        line: { color: "#0f766e", width: 2.5 },
-      },
-      {
-        x: child.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: child.map((p) => p.hcu_feed_bbl_per_day),
-        name: "scn-a-child-24k (08:40 fork)",
-        type: "scatter",
-        mode: "lines",
-        line: { color: "#d97706", width: 2, dash: "dash" },
-      },
+    if (!details || !overview) return [];
+    const lines = [
+      { color: "#0f766e", width: 2.5 },
+      { color: "#d97706", width: 2, dash: "dash" },
+      { color: "#dc2626", width: 2.5 },
     ];
-    if (overview.branch_id === "scn-a-h2cont") {
-      traces.push({
-        x: sel.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: sel.map((p) => p.hcu_feed_bbl_per_day),
-        name: "scn-a-h2cont (shared H2 cap)",
-        type: "scatter",
-        mode: "lines",
-        line: { color: "#dc2626", width: 2.5 },
-      });
-    }
-    return traces;
-  }, [overview]);
+    return Object.entries(details.trace_labels).map(([key, name], index) => {
+      const points = overview.trajectories[key];
+      return {
+        x: points.map((p) => p.timestamp_utc.slice(11, 16)),
+        y: points.map((p) => p.hcu_feed_bbl_per_day),
+        name, type: "scatter", mode: "lines", line: lines[index],
+      };
+    });
+  }, [details, overview]);
 
   const feedChartLayout = useMemo(
     () => ({
@@ -412,7 +401,7 @@ export function App() {
           <DecisionPanel key={overview.cutoff_utc} token={token} overview={overview}
             onUnauthorized={handleLogout} openEvidence={() => setActiveTab("evidence")} />
         )}
-        {activeTab === "overview" && comparison && overview.branch_deltas && (
+        {activeTab === "overview" && comparison && details && overview.branch_deltas && (
           <div className="overview-stack">
             <div className="panel">
               <h2>Fixed comparison</h2>
@@ -466,7 +455,7 @@ export function App() {
 
               <div className="metric-card">
                 <div className="metric-top">
-                  <span className="metric-title">70-Min Branch Delta</span>
+                  <span className="metric-title">{details.duration_minutes}-Min Branch Delta</span>
                   <span className="badge badge-neutral">PO-09 ISOLATED</span>
                 </div>
                 <div className="metric-value">
@@ -475,32 +464,32 @@ export function App() {
                 </div>
                 <div className="muted small-meta">
                   Base {overview.branch_deltas.baseline_processed_bbl} vs Child{" "}
-                  {overview.branch_deltas.child_24k_processed_bbl} bbl
+                  {details.child_processed_bbl} bbl
                 </div>
               </div>
 
               <div className="metric-card">
                 <div className="metric-top">
-                  <span className="metric-title">30,001 bbl/day Probe</span>
+                  <span className="metric-title">{reference?.requested_feed_bpd.toLocaleString()} bbl/day Probe</span>
                   <span
                     className={
-                      overview.infeasible_probe_30001
+                      reference
                         ? "badge badge-danger"
                         : "badge badge-status-warn"
                     }
                   >
-                    {overview.infeasible_probe_30001?.feasibility_status ?? "UNRESOLVED"}
+                    {reference?.feasibility_status ?? "UNRESOLVED"}
                   </span>
                 </div>
-                {overview.infeasible_probe_30001 ? (
+                {reference ? (
                   <>
                     <div className="metric-value">
-                      Cap {overview.infeasible_probe_30001.frozen_cap_bpd.toLocaleString()}{" "}
+                      Cap {reference.frozen_cap_bpd.toLocaleString()}{" "}
                       <span className="metric-unit">bbl/day</span>
                     </div>
                     <div className="muted small-meta">
-                      {overview.infeasible_probe_30001.binding_constraint} ·{" "}
-                      {overview.infeasible_probe_30001.provenance_class}
+                      {reference.binding_constraint} ·{" "}
+                      {reference.provenance_class}
                     </div>
                   </>
                 ) : (
@@ -581,40 +570,19 @@ export function App() {
 
               <div className="panel">
                 <h2>Live Pyomo + HiGHS Feed Feasibility Probe</h2>
-                {overview.physics_bounds && overview.selected_lp_run ? (
-                  <p className="muted">
-                    Verify that commands exceeding the active compressor bound (
-                    {overview.physics_bounds.scn_a_t125.max_feed_bbl_per_day.toLocaleString()}{" "}
-                    bbl/day) or shared H2 bound (
-                    {overview.physics_bounds.scn_a_h2cont.max_feed_bbl_per_day.toLocaleString()}{" "}
-                    bbl/day) return INFEASIBLE rather than fabricating a schedule (
-                    {overview.selected_lp_run.provenance_class}).
-                  </p>
-                ) : (
-                  <p className="muted">
-                    Derate bounds are UNRESOLVED at cutoff {overview.cutoff_utc}. Probes at this
-                    cutoff return nondisclosing UNRESOLVED.
-                  </p>
-                )}
+                <p className="muted">
+                  Each model has its own limit. Select a mode to test a proposed rate.
+                </p>
                 <form onSubmit={(e) => void handleProbe(e)} className="probe-form">
                   <label className="control-group">
                     <span>Scenario Mode</span>
-                    <select
-                      value={probeMode}
-                      onChange={(e) => setProbeMode(e.target.value as "SCN-A-T125" | "SCN-A-H2CONT")}
-                    >
-                      <option value="SCN-A-T125">
-                        SCN-A-T125
-                        {overview.physics_bounds
-                          ? ` (${overview.physics_bounds.scn_a_t125.h2_headroom_t_per_day} t/d H2)`
-                          : ""}
-                      </option>
-                      <option value="SCN-A-H2CONT">
-                        SCN-A-H2CONT
-                        {overview.physics_bounds
-                          ? ` (${overview.physics_bounds.scn_a_h2cont.h2_headroom_t_per_day} t/d H2)`
-                          : ""}
-                      </option>
+                    <select value={probeMode} onChange={(e) => setProbeMode(e.target.value)}>
+                      {details.probe_modes.map((mode) => (
+                        <option key={mode.id} value={mode.id}>
+                          {mode.id} ({mode.h2_headroom_t_per_day} t/d H2, up to{" "}
+                          {mode.max_feed_bbl_per_day.toLocaleString()} bbl/day)
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label className="control-group">
@@ -672,12 +640,13 @@ export function App() {
           <p className="muted">Current work. The selected time applies to the scenario snapshot only.</p>
         )}
 
-        {comparison && activeTab === "policy" && (
+        {comparison && details && activeTab === "policy" && (
           <PolicyQueue
             token={token}
             session={session}
             branchId={branchId}
             policyState={policyState}
+            examples={details.examples}
             onRefresh={refreshWorkspace}
             onUnauthorized={handleLogout}
           />

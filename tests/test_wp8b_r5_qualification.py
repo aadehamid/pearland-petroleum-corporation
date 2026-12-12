@@ -160,7 +160,11 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
             scenario_a_evidence=scn_a,
             scenario_b_evidence=scn_b,
         )
-        self.assertEqual(baseline["status"], "PASSED_INTERNAL_R5_CHECKS")
+        self.assertEqual(baseline["mode"], "LOCAL_REGRESSION")
+        self.assertEqual(baseline["status"], "PASSED_LOCAL_REGRESSION")
+        self.assertIsNone(baseline["reviewer"])
+        self.assertEqual(baseline["decision"], "NOT_EVALUATED")
+        self.assertFalse(baseline["r5_gate_closed"])
         self.assertEqual(baseline["logs"]["scenario_a_slice"], "PASSED")
         self.assertEqual(baseline["logs"]["scenario_b_slice"], "PASSED")
 

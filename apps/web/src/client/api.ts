@@ -109,7 +109,7 @@ export function probeFeed(
   token: string,
   branchId: string,
   requestedFeedBpd: number,
-  scenarioMode: "SCN-A-T125" | "SCN-A-H2CONT",
+  scenarioMode: string | undefined,
   cutoffUtc: string,
 ): Promise<FeedProbeResult> {
   return requestJson<FeedProbeResult>(

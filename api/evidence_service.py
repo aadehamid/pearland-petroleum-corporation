@@ -24,6 +24,8 @@ from pathlib import Path
 import threading
 from typing import Any, Callable, Mapping
 
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
 OBSERVABLE_R2_PREFIX = "r2://pearland-petroleum-corp/"
 MIN_INGESTION_LAG_SECONDS = 60
 MIN_INGESTION_LAG_MICROS = MIN_INGESTION_LAG_SECONDS * 1_000_000
@@ -80,19 +82,14 @@ OPERATIONAL_WORKSPACE_ROLES: frozenset[str] = frozenset(
 
 def parse_utc(ts: Any) -> datetime | None:
     """Parse timezone-aware ISO-8601 UTC timestamp; return None fail-closed on any invalid input."""
-    if not isinstance(ts, str) or not ts.strip():
-        return None
     try:
-        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+        return parse_utc_timestamp(ts)
     except ValueError:
         return None
-    if dt.tzinfo is None:
-        return None
-    return dt.astimezone(timezone.utc)
 
 
 def format_utc(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def to_utc_micros(dt: datetime) -> int:
@@ -473,7 +470,9 @@ class ObservableEvidenceService:
 
             filtered.append(item)
 
-        filtered.sort(key=lambda r: (str(r["timestamps"]["ingested_at"]), str(r["artifact_id"])), reverse=True)
+        filtered.sort(
+            key=lambda r: (parse_utc_timestamp(r["timestamps"]["ingested_at"]), str(r["artifact_id"])), reverse=True
+        )
 
         hidden_tier_count = sum(
             1 for doc in admitted_all if doc.get("access_tier") != "observable"

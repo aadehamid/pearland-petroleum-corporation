@@ -116,6 +116,9 @@ class TestAuditDossier(unittest.TestCase):
             replace(config, receipt=replace(self.receipt, recipient_role="Planner")),
             replace(config, receipt=replace(self.receipt, publication_id="SCN-A-P1")),
             replace(config, receipt=replace(self.receipt, delivered_at_utc=DECISION)),
+            replace(config, receipt=replace(self.receipt, delivered_at_utc=DELIVERED[:-1] + ".0000001Z")),
+            replace(config, grants=(replace(g, recorded_at_utc=DELIVERED[:-1] + ".0000001Z"),)),
+            replace(config, grants=(replace(g, valid_from_utc=DELIVERED[:-1] + ".0000001Z"),)),
         ):
             with self.subTest(altered=altered):
                 self.assertIsNone(altered.read(self.ctx, DELIVERED, datetime.fromisoformat(NOW.replace("Z", "+00:00"))))

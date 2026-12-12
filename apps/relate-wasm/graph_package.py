@@ -23,19 +23,16 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
 _SAFE_CYPHER_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _parse_utc(ts: Any) -> datetime | None:
-    if not isinstance(ts, str) or not ts.strip():
-        return None
     try:
-        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+        return parse_utc_timestamp(ts)
     except ValueError:
         return None
-    if dt.tzinfo is None:
-        return None
-    return dt.astimezone(timezone.utc)
 
 
 def _format_utc(dt: datetime) -> str:

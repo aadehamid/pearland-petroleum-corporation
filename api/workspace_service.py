@@ -39,7 +39,7 @@ from intelligence.optimization.scenario_c_model import (
     compute_scenario_c_commercial_impact,
     evaluate_uc4_mode_swing,
 )
-from lakehouse.delta.reader_as_of import select_reader_as_of
+from lakehouse.delta.reader_as_of import parse_utc_timestamp as _parse_utc, select_reader_as_of
 from lakehouse.delta.scenario_a_decision import (
     BRANCH, CAP, COMPARISON, DECISION, DEFAULT_EVIDENCE, PUBLISHED, VIEW_RELEASE,
     decision_release, decision_view, scenario_a_fixture,
@@ -91,18 +91,6 @@ def _load_graph_pkg_module() -> Any:
     sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
     return mod
-
-
-def _parse_utc(ts: str) -> datetime:
-    if not isinstance(ts, str) or not ts.strip():
-        raise ValueError("cutoff_utc must be a non-empty ISO-8601 UTC timestamp")
-    try:
-        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            raise ValueError(f"Timestamp must be timezone-aware UTC: {ts!r}")
-        return dt.astimezone(timezone.utc)
-    except OverflowError as exc:
-        raise ValueError(f"Timestamp out of UTC range: {ts!r}") from exc
 
 
 _COMPARISON_DT = _parse_utc(COMPARISON)
@@ -728,10 +716,8 @@ class WorkspaceService:
             self._seed_initial_proposal()
         self._seed_demo_proposal = False
 
-    def _seed_initial_proposal(self) -> None:
-        rec_act = self.offline_agent.run_investigation(
-            "SCN-A-T125", self.snapshot["published_utc"], "Planner"
-        )["recommended_action"]
+    @staticmethod
+    def _example_proposal(rec_act: Mapping[str, Any]) -> dict[str, Any]:
         payload = {
             "unit": str(rec_act["target_unit"]),
             "baseline_feed_bbl_per_day": 30000.0,
@@ -739,18 +725,26 @@ class WorkspaceService:
             "rate_change_bbl_per_day": float(rec_act["rate_change_bbl_per_day"]),
             "rate_change_pct": float(rec_act["rate_change_pct"]),
         }
-        self.gate.submit_proposal(
-            proposal_id="PROP-SCN-A-01",
-            branch_id="scn-a-baseline",
-            action_type=str(rec_act["action_type"]),
-            proposer_id="usr-agent-1",
-            proposer_is_agent=True,
-            payload=payload,
-            metrics={
+        return {
+            "action_type": str(rec_act["action_type"]),
+            "payload": payload,
+            "metrics": {
                 "margin_effect_usd": float(rec_act["margin_effect_usd"]),
                 "rate_change_bbl_per_day": float(rec_act["rate_change_bbl_per_day"]),
                 "rate_change_pct": float(rec_act["rate_change_pct"]),
             },
+        }
+
+    def _seed_initial_proposal(self) -> None:
+        rec_act = self.offline_agent.run_investigation(
+            "SCN-A-T125", self.snapshot["published_utc"], "Planner"
+        )["recommended_action"]
+        self.gate.submit_proposal(
+            proposal_id="PROP-SCN-A-01",
+            branch_id=BRANCH,
+            proposer_id="usr-agent-1",
+            proposer_is_agent=True,
+            **self._example_proposal(rec_act),
             now_utc=self._clock(),
             expected_source_revision="rev-1",
         )
@@ -840,7 +834,7 @@ class WorkspaceService:
                 "decision_release": decision_release() if reader_view["status"] == "RESOLVED" else None,
                 "trajectories": {"baseline": [], "selected": []},
                 "branch_deltas": None, "physics_bounds": None, "selected_lp_run": None,
-                "infeasible_probe_30001": None, "backcast": None, "kpi_decomposition": [],
+                "backcast": None, "kpi_decomposition": [],
                 "agent_investigation": None,
             }
 
@@ -848,10 +842,38 @@ class WorkspaceService:
         series = self.snapshot["trajectories"]
         agent_out = self.offline_agent.run_investigation("SCN-A-T125", cutoff_norm, reader_role)
         lp_branch = self.snapshot["lp_runs"][branch_id]
+        reference_probe = {
+            "requested_feed_bpd": 30001.0,
+            "feasibility_status": self.snapshot["lp_runs"]["infeasible_30001_probe"]["feasibility_status"],
+            "frozen_cap_bpd": self.snapshot["physics_bounds"]["scn_a_t125"]["max_feed_bbl_per_day"],
+            "binding_constraint": "compressor_circulation_cap",
+            "provenance_class": "ESTIMATED",
+        }
+        labels = {"baseline": "scn-a-baseline (30k cap)", "child_24k": "scn-a-child-24k (08:40 fork)"}
+        if branch_id == "scn-a-h2cont":
+            labels["selected"] = "scn-a-h2cont (shared H2 cap)"
         return {
             "branch_id": branch_id,
             "view": "FIXED_COMPARISON",
             "available_branches": sorted(ALLOWED_BRANCHES),
+            "comparison_details": {
+                "trace_labels": labels,
+                "duration_minutes": len(series[BRANCH]) - 1,
+                "child_processed_bbl": self.snapshot["branch_deltas"]["child_24k_processed_bbl"],
+                "reference_probe": reference_probe,
+                "probe_modes": [
+                    {"id": key.upper().replace("_", "-"), **bounds}
+                    for key, bounds in self.snapshot["physics_bounds"].items()
+                ],
+                "examples": {
+                    "tier1": self._example_proposal(agent_out["recommended_action"]),
+                    "prohibited": {
+                        "action_type": "release_lot_from_quality_hold",
+                        "payload": {"lot_id": "LOT-44"},
+                        "metrics": {"margin_effect_usd": 1000},
+                    },
+                },
+            },
             "reader_role": reader_role,
             "cutoff_utc": cutoff_norm,
             "reader_as_of": self._comparison_restriction(branch_id, reader_role, cutoff_norm),
@@ -874,13 +896,8 @@ class WorkspaceService:
                 "badge": "MODEL_QUANTIFIED",
                 "provenance_class": "ESTIMATED",
             },
-            "infeasible_probe_30001": {
-                "requested_feed_bpd": 30001.0,
-                "feasibility_status": self.snapshot["lp_runs"]["infeasible_30001_probe"]["feasibility_status"],
-                "frozen_cap_bpd": self.snapshot["physics_bounds"]["scn_a_t125"]["max_feed_bbl_per_day"],
-                "binding_constraint": "compressor_circulation_cap",
-                "provenance_class": "ESTIMATED",
-            },
+            # Retain the established comparison field for existing API clients.
+            "infeasible_probe_30001": reference_probe,
             "backcast": self.snapshot["backcast"],
             "kpi_decomposition": self.snapshot["kpi_decomposition"],
             "agent_investigation": {
@@ -1046,7 +1063,7 @@ class WorkspaceService:
             visible_receipts = [
                 r for r in self.gate.list_receipts(branch_id=branch_id)
                 if r["proposal_id"] in visible_prop_ids and recorded_by_cutoff(r["executed_at_utc"])
-                and (r["auth_id"] is None or (r["proposal_id"], r["auth_id"]) in approvals)
+                and (r["authority_class"] == "AUTO_EXECUTE" or (r["proposal_id"], r["auth_id"]) in approvals)
             ]
             return {
                 "policy_version": self.gate.policy_version,
@@ -1066,6 +1083,9 @@ class WorkspaceService:
         metrics: Mapping[str, Any],
         expected_source_revision: str,
     ) -> dict[str, Any]:
+        # A decision-only server cannot safely reveal a conflict with a later ID.
+        if not self.comparison_available():
+            raise ValueError("Decision workspace is read-only")
         # Policy clock comes strictly from the server; clients can never backdate or shift it
         ts = self._clock()
         with self._lock:
@@ -1093,6 +1113,8 @@ class WorkspaceService:
         branch_id: str,
         payload_digest: str,
     ) -> dict[str, Any]:
+        if not self.comparison_available():
+            return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
         ts = self._clock()
         with self._lock:
             self._ensure_demo_proposal()
@@ -1121,6 +1143,8 @@ class WorkspaceService:
         payload: Mapping[str, Any],
         current_source_revision: str | None,
     ) -> dict[str, Any]:
+        if not self.comparison_available():
+            return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
         ts = self._clock()
         caller_roles = set(str(r) for r in ctx.get("roles", []))
         caller_is_agent = bool(ctx.get("is_agent"))
@@ -1220,43 +1244,40 @@ class WorkspaceService:
         cutoff, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         if branch_id != BRANCH and not _allow_comparison(cutoff, reader_role, channel, purpose, branch_id):
             raise ValueError("Branch unavailable")
+        if not self.comparison_available():
+            raise ValueError("Decision workspace is read-only")
         pinned_releases, snapshot_json, snapshot_sha256 = self._investigation_snapshot(
             ctx, branch_id, reader_role, cutoff_norm, channel, purpose
         )
         now_str = _format_utc(self._clock())
 
-        with self._lock:
-            try:
-                self.inv_conn.execute(
-                    """
-                    INSERT INTO saved_investigations (
-                        reader_role, investigation_id, request_id, lifecycle_status, branch_id,
-                        reader_user_id, channel, purpose, subject_scope,
-                        cutoff_utc, pinned_release_ids_json, snapshot_json, snapshot_sha256,
-                        created_at_utc, updated_at_utc
-                    ) VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        reader_role,
-                        investigation_id,
-                        request_id,
-                        branch_id,
-                        str(ctx["user_id"]),
-                        channel,
-                        purpose,
-                        subject_scope,
-                        cutoff_norm,
-                        json.dumps(pinned_releases),
-                        snapshot_json,
-                        snapshot_sha256,
-                        now_str,
-                        now_str,
-                    ),
-                )
-                self.inv_conn.commit()
-            except Exception:
-                self.inv_conn.rollback()
-                raise
+        with self._lock, self.inv_conn:
+            self.inv_conn.execute(
+                """
+                INSERT INTO saved_investigations (
+                    reader_role, investigation_id, request_id, lifecycle_status, branch_id,
+                    reader_user_id, channel, purpose, subject_scope,
+                    cutoff_utc, pinned_release_ids_json, snapshot_json, snapshot_sha256,
+                    created_at_utc, updated_at_utc
+                ) VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    reader_role,
+                    investigation_id,
+                    request_id,
+                    branch_id,
+                    str(ctx["user_id"]),
+                    channel,
+                    purpose,
+                    subject_scope,
+                    cutoff_norm,
+                    json.dumps(pinned_releases),
+                    snapshot_json,
+                    snapshot_sha256,
+                    now_str,
+                    now_str,
+                ),
+            )
             row = self.inv_conn.execute(
                 "SELECT * FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?",
                 (reader_role, investigation_id),
@@ -1301,15 +1322,18 @@ class WorkspaceService:
             updated = _parse_utc(row["updated_at_utc"])
             if not saved <= created <= updated <= cutoff:
                 return False
-            now = self._reader_as_of_derate(
-                branch_id=BRANCH, reader_role="Planner", cutoff_utc=_format_utc(cutoff)
-            )
-            if now["status"] != "RESOLVED":
-                return False
             pins, snapshot, digest = self._investigation_snapshot(
                 ctx, BRANCH, "Planner", _format_utc(saved), "workspace", "operations"
             )
-            return (pins == [now["release_id"], VIEW_RELEASE] and row["pinned_release_ids_json"] == json.dumps(pins)
+            # An exact unresolved snapshot records what was unknown then. A
+            # resolved one also needs authority for its releases at read time.
+            if pins:
+                now = self._reader_as_of_derate(
+                    branch_id=BRANCH, reader_role="Planner", cutoff_utc=_format_utc(cutoff)
+                )
+                if now["status"] != "RESOLVED" or pins != [now["release_id"], VIEW_RELEASE]:
+                    return False
+            return (row["pinned_release_ids_json"] == json.dumps(pins)
                     and row["snapshot_json"] == snapshot and row["snapshot_sha256"] == digest)
         except ValueError:
             return False
@@ -1348,7 +1372,9 @@ class WorkspaceService:
             query += " AND investigation_id = ?"
             args.append(investigation_id)
         with self._lock:
-            rows = self.inv_conn.execute(query + " ORDER BY created_at_utc, investigation_id", args).fetchall()
+            rows = self.inv_conn.execute(
+                query + " ORDER BY rtrim(created_at_utc, 'Z'), investigation_id", args
+            ).fetchall()
             # A workflow with no requested time shows current work. A restricted
             # server still enforces the early view, including when time is omitted.
             current = cutoff_utc is None and cutoff >= _COMPARISON_DT
@@ -1371,10 +1397,12 @@ class WorkspaceService:
         self, *, ctx: Mapping[str, Any], investigation_id: str, target_status: str
     ) -> tuple[str, dict[str, Any] | None]:
         roles = sorted(set(str(r) for r in ctx.get("roles", [])))
-        if not roles:
+        if not roles or not self.comparison_available():
             return ("NOT_FOUND", None)
         placeholders = ",".join("?" for _ in roles)
-        with self._lock:
+        with self._lock, self.inv_conn:
+            # Other processes share the SQLite file but not the Python lock.
+            self.inv_conn.execute("BEGIN IMMEDIATE")
             row = self.inv_conn.execute(
                 f"SELECT * FROM saved_investigations WHERE investigation_id = ? AND reader_role IN ({placeholders})",
                 (investigation_id, *roles),
@@ -1395,19 +1423,18 @@ class WorkspaceService:
                 )
             now_str = _format_utc(self._clock())
             # Append the outgoing status and update the current row atomically.
-            with self.inv_conn:
-                self.inv_conn.execute(
-                    """INSERT INTO investigation_status_history
-                       (reader_role, investigation_id, created_at_utc, snapshot_sha256, lifecycle_status, updated_at_utc)
-                       SELECT reader_role, investigation_id, created_at_utc, snapshot_sha256, lifecycle_status, updated_at_utc
-                       FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?""",
-                    (row["reader_role"], investigation_id),
-                )
-                self.inv_conn.execute(
-                    """UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ?
-                       WHERE reader_role = ? AND investigation_id = ?""",
-                    (target_status, now_str, row["reader_role"], investigation_id),
-                )
+            self.inv_conn.execute(
+                """INSERT INTO investigation_status_history
+                   (reader_role, investigation_id, created_at_utc, snapshot_sha256, lifecycle_status, updated_at_utc)
+                   SELECT reader_role, investigation_id, created_at_utc, snapshot_sha256, lifecycle_status, updated_at_utc
+                   FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?""",
+                (row["reader_role"], investigation_id),
+            )
+            self.inv_conn.execute(
+                """UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ?
+                   WHERE reader_role = ? AND investigation_id = ?""",
+                (target_status, now_str, row["reader_role"], investigation_id),
+            )
             updated = self.inv_conn.execute(
                 "SELECT * FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?",
                 (row["reader_role"], investigation_id),
