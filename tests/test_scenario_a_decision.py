@@ -204,6 +204,27 @@ class TestDecisionHTTP(unittest.TestCase):
         self.assertEqual(final, "DISCARDED" if attempts == ["OK"] else "SAVED")
         self.assertEqual(self.service.inv_conn.execute("SELECT count(*) FROM investigation_status_history").fetchone()[0], 1)
 
+    def test_busy_investigation_store_returns_a_retryable_response(self):
+        path = "/api/v1/investigations"
+        saved = self.client.post(path, json={"investigation_id": "BUSY", "request_id": "R"})
+        self.assertEqual(saved.status_code, 201)
+        self.service.inv_conn.execute("PRAGMA busy_timeout = 0")
+        db = self.service.inv_conn.execute("PRAGMA database_list").fetchone()[2]
+        other = sqlite3.connect(db)
+        self.addCleanup(other.close)
+        other.execute("BEGIN IMMEDIATE")
+        request = path + "/BUSY/transition"
+        payload = {"target_status": "SAVED"}
+        # Exercise the HTTP error surface, including an unhandled server error.
+        client = TestClient(self.app, raise_server_exceptions=False, headers=dict(self.client.headers))
+        self.addCleanup(client.close)
+        busy = client.post(request, json=payload)
+        self.assertEqual(busy.status_code, 503)
+        self.assertEqual(busy.headers["Retry-After"], "1")
+        other.rollback()
+        self.assertEqual(self.client.get(path + "/BUSY").json(), saved.json())
+        self.assertEqual(self.client.post(request, json=payload).status_code, 200)
+
     def test_early_ceiling_denies_writes_before_matching_a_stored_id(self):
         self.login("shift_supervisor")
         later = "2026-06-15T10:30:00Z"
@@ -559,11 +580,32 @@ class TestDecisionHTTP(unittest.TestCase):
             now_utc=start, current_source_revision="rev-1",
         )
         self.assertEqual(result["status"], "EXECUTED")
-        self.assertEqual(gate._auto_execute_count_last_hour("fixture", start - timedelta(microseconds=1)), 0)
+        # A rate guard counts all prior commits even when a waiting writer has an older clock.
+        self.assertEqual(gate._auto_execute_count_last_hour("fixture", start - timedelta(microseconds=1)), 1)
         for offset, count in ((-1, 1), (0, 1), (1, 0)):
             with self.subTest(offset=offset):
                 when = start + timedelta(hours=1, microseconds=offset)
                 self.assertEqual(gate._auto_execute_count_last_hour("fixture", when), count)
+
+    def test_older_request_cannot_take_the_last_automatic_slot_twice(self):
+        gate = self.service.gate
+        now = datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        for i in range(21):
+            proposal = gate.submit_proposal(
+                proposal_id=str(i), branch_id=BRANCH, action_type="raise_alert", proposer_id="fixture",
+                proposer_is_agent=True, payload={}, metrics={}, now_utc=now, expected_source_revision="rev-1",
+            )
+            self.assertEqual(proposal["authority_class"], "AUTO_EXECUTE")
+        # The last two requests read the clock and commit in opposite orders.
+        for i in range(21):
+            result = gate.execute_authorized_action(
+                idempotency_key=str(i), proposal_id=str(i), auth_id=None, branch_id=BRANCH, payload={},
+                now_utc=now + timedelta(milliseconds=int(i == 19)), current_source_revision="rev-1",
+            )
+            if i < 20:
+                self.assertEqual(result["status"], "EXECUTED")
+        self.assertEqual(result, {"status": "DENIED", "reason": "AUTO_EXECUTE_RATE_LIMIT_EXCEEDED"})
+        self.assertEqual(len(gate.list_receipts()), 20)
 
     def test_fractional_saves_and_evidence_are_ordered_by_time(self):
         start = datetime(2026, 6, 15, 8, 16, tzinfo=timezone.utc)
@@ -607,7 +649,12 @@ class TestDecisionHTTP(unittest.TestCase):
             self.assertEqual([p["proposal_id"] for p in gate.list_proposals(branch)], ["Z", "A"])
             self.assertEqual([r["idempotency_key"] for r in gate.list_receipts(branch)], ["Z", "A"])
         self.assertEqual(gate._auto_execute_count_last_hour("fixture", start + timedelta(hours=1)), 2)
-        self.assertEqual(gate._auto_execute_count_last_hour("fixture", start + timedelta(hours=1, seconds=1)), 0)
+        end = start + timedelta(hours=1)
+        self.assertEqual(gate._auto_execute_count_last_hour("fixture", end + timedelta(microseconds=1)), 1)
+        # Legacy writers discarded fractions. Count that second conservatively.
+        gate.conn.execute("UPDATE action_receipts SET executed_at_utc = '2026-06-15T10:30:00Z' WHERE proposal_id = 'Z'")
+        self.assertEqual(gate._auto_execute_count_last_hour("fixture", end + timedelta(microseconds=500000)), 1)
+        self.assertEqual(gate._auto_execute_count_last_hour("fixture", end + timedelta(seconds=1)), 0)
 
     def test_later_state_changes_cannot_affect_decision_bytes(self):
         paths = ("workspace/overview", "graph/package", "proposals", "investigations")

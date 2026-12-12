@@ -44,9 +44,9 @@ REQUIRED_ACTION_METRICS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _event_time(now_utc: datetime) -> str:
+def _event_time(now_utc: datetime, *, timespec: str = "auto") -> str:
     """Keep the server's precision for dated reads and preserve whole-second fixture bytes."""
-    return now_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return now_utc.astimezone(timezone.utc).isoformat(timespec=timespec).replace("+00:00", "Z")
 
 
 def canonical_digest(payload: Mapping[str, Any]) -> str:
@@ -218,15 +218,18 @@ class PolicyGateService:
         )
 
     def _auto_execute_count_last_hour(self, proposer_id: str, now_utc: datetime) -> int:
-        # Remove the UTC suffix on both sides so whole seconds sort before their fractions.
-        cutoff = _event_time(now_utc - timedelta(hours=1)).removesuffix("Z")
+        # This guards a current write. Include every prior commit since the cutoff,
+        # even if another writer read a later clock before taking the lock.
+        cutoff = now_utc - timedelta(hours=1)
+        # Old writers dropped fractions. Keep their entire last second in the window.
+        legacy_second = _event_time(cutoff, timespec="seconds")
         row = self.conn.execute(
             """
             SELECT COUNT(*) AS cnt FROM action_receipts
             WHERE proposer_id = ? AND authority_class = 'AUTO_EXECUTE'
-              AND rtrim(executed_at_utc, 'Z') BETWEEN ? AND ?
+              AND (rtrim(executed_at_utc, 'Z') >= ? OR executed_at_utc = ?)
             """,
-            (proposer_id, cutoff, _event_time(now_utc).removesuffix("Z")),
+            (proposer_id, _event_time(cutoff).removesuffix("Z"), legacy_second),
         ).fetchone()
         return int(row["cnt"]) if row else 0
 
@@ -655,7 +658,8 @@ class PolicyGateService:
                     prop["authority_class"],
                     digest,
                     eff_rev,
-                    _event_time(now_utc),
+                    # An explicit .000000 distinguishes an exact instant from a legacy second.
+                    _event_time(now_utc, timespec="microseconds"),
                 ),
             )
             cur.execute("COMMIT")

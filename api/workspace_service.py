@@ -859,12 +859,13 @@ class WorkspaceService:
             "comparison_details": {
                 "trace_labels": labels,
                 "duration_minutes": len(series[BRANCH]) - 1,
-                "child_processed_bbl": self.snapshot["branch_deltas"]["child_24k_processed_bbl"],
+                "alternative_processed_bbl": self.snapshot["branch_deltas"]["child_24k_processed_bbl"],
                 "reference_probe": reference_probe,
                 "probe_modes": [
                     {"id": key.upper().replace("_", "-"), **bounds}
                     for key, bounds in self.snapshot["physics_bounds"].items()
                 ],
+                "tier1_label": "Submit Tier 1 HCU Setpoint",
                 "examples": {
                     "tier1": self._example_proposal(agent_out["recommended_action"]),
                     "prohibited": {
@@ -1087,9 +1088,9 @@ class WorkspaceService:
         if not self.comparison_available():
             raise ValueError("Decision workspace is read-only")
         # Policy clock comes strictly from the server; clients can never backdate or shift it
-        ts = self._clock()
         with self._lock:
             self._ensure_demo_proposal()
+            ts = self._clock()
             return self.gate.submit_proposal(
                 proposal_id=proposal_id,
                 branch_id=branch_id,
@@ -1115,9 +1116,9 @@ class WorkspaceService:
     ) -> dict[str, Any]:
         if not self.comparison_available():
             return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
-        ts = self._clock()
         with self._lock:
             self._ensure_demo_proposal()
+            ts = self._clock()
             prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
             if not prop_rows or not self._proposal_visible_to_session(prop_rows[0], ctx):
                 return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
@@ -1145,7 +1146,6 @@ class WorkspaceService:
     ) -> dict[str, Any]:
         if not self.comparison_available():
             return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
-        ts = self._clock()
         caller_roles = set(str(r) for r in ctx.get("roles", []))
         caller_is_agent = bool(ctx.get("is_agent"))
         with self._lock:
@@ -1170,7 +1170,7 @@ class WorkspaceService:
                 auth_id=auth_id,
                 branch_id=branch_id,
                 payload=payload,
-                now_utc=ts,
+                now_utc=self._clock(),
                 current_source_revision=current_source_revision,
             )
 

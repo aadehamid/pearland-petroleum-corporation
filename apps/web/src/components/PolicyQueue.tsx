@@ -8,6 +8,7 @@ interface PolicyQueueProps {
   branchId: string;
   policyState: PolicyState | null;
   examples: ComparisonDetails["examples"];
+  exampleLabel: string;
   onRefresh: () => Promise<void>;
   onUnauthorized: () => void;
 }
@@ -17,6 +18,7 @@ export function PolicyQueue({
   session,
   branchId,
   examples,
+  exampleLabel,
   policyState,
   onRefresh,
   onUnauthorized,
@@ -131,7 +133,7 @@ export function PolicyQueue({
             disabled={busy}
             onClick={() => void handleSubmitSample("tier1")}
           >
-            Submit Tier 1 HCU Setpoint
+            {exampleLabel}
           </button>
           <button
             type="button"

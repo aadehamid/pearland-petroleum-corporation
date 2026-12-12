@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchFixtureRoster,
@@ -8,18 +8,14 @@ import {
   fetchCurrentPolicyState,
   fetchWorkspaceOverview,
   loginAccessToken,
-  probeFeed,
 } from "./client/api";
 import { DecisionPanel } from "./components/DecisionPanel";
 import { EvidencePanel } from "./components/EvidencePanel";
 import { InvestigationsPanel } from "./components/InvestigationsPanel";
-import { PlotlyChart } from "./components/PlotlyChart";
-import { PolicyQueue } from "./components/PolicyQueue";
 import { RelateExplorer } from "./components/RelateExplorer";
 import { ScenarioCPanel } from "./components/ScenarioCPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import type {
-  FeedProbeResult,
   FixtureAccount,
   GraphPackage,
   PolicyState,
@@ -28,16 +24,25 @@ import type {
   WorkspaceOverview,
 } from "./types/api";
 
+// Request comparison code only after the server returns the authorized view.
+const ComparisonOverview = lazy(() => import("./components/ComparisonOverview"));
+const PolicyQueue = lazy(() => import("./components/PolicyQueue").then(({ PolicyQueue }) => ({ default: PolicyQueue })));
+
 type TabId = "overview" | "scenario-c" | "telemetry" | "evidence" | "explorer" | "policy" | "investigations";
 
 const BASELINE = "scn-a-baseline";
 const DECISION = "2026-06-15T08:16:00Z";
-const COMPARISON = "2026-06-15T10:30:00Z";
-const CUTOFF_PRESETS = [
+const COMPARISON = "comparison";
+const LATER = "later";
+type ComparisonCutoffs = typeof import("./comparisonCutoffs").cutoffs;
+
+function isComparison(choice: string): choice is keyof ComparisonCutoffs {
+  return choice === COMPARISON || choice === LATER;
+}
+
+const EARLY_CHOICES = [
   { label: "08:15 UTC · Earlier view", value: "2026-06-15T08:15:00Z" },
   { label: "08:16 UTC · Planner decision", value: DECISION },
-  { label: "10:30 UTC · Fixed comparison", value: COMPARISON },
-  { label: "13:15 UTC · Later comparison", value: "2026-06-15T13:15:00Z" },
 ];
 
 export function App() {
@@ -52,7 +57,8 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [branchId, setBranchId] = useState(BASELINE);
-  const [cutoffUtc, setCutoffUtc] = useState(DECISION);
+  const [choice, setChoice] = useState(DECISION);
+  const [comparisonTimes, setComparisonTimes] = useState<ComparisonCutoffs | null>(null);
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
   const [graphPackage, setGraphPackage] = useState<GraphPackage | null>(null);
@@ -60,15 +66,11 @@ export function App() {
   const [investigations, setInvestigations] = useState<SavedInvestigation[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [probeFeedVal, setProbeFeedVal] = useState("");
-  const [probeMode, setProbeMode] = useState("");
-  const [probeResult, setProbeResult] = useState<FeedProbeResult | null>(null);
-
   // Monotonic generation counter + ref to current params ensure stale branch/cutoff,
   // post-mutation refresh closures, or pre-logout responses can NEVER overwrite active state.
   const requestGenRef = useRef(0);
-  const latestParamsRef = useRef({ token, branchId, cutoffUtc });
-  latestParamsRef.current = { token, branchId, cutoffUtc };
+  const latestParamsRef = useRef({ token, branchId, choice });
+  latestParamsRef.current = { token, branchId, choice };
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -78,42 +80,50 @@ export function App() {
 
   const comparison = overview?.view === "FIXED_COMPARISON";
   const details = comparison ? overview.comparison_details : undefined;
-  const reference = details?.reference_probe;
+
+  const requestedTime = comparisonTimes && isComparison(choice) ? comparisonTimes[choice] : choice;
+  const choices = [
+    ...EARLY_CHOICES,
+    { value: COMPARISON, label: comparisonTimes
+      ? comparisonTimes.comparison.slice(11, 16) + " UTC · Fixed comparison" : "Fixed comparison" },
+  ];
+  if (comparisonTimes || choice === LATER) {
+    choices.push({ value: LATER, label: comparisonTimes
+      ? comparisonTimes.later.slice(11, 16) + " UTC · Later comparison" : "Later comparison" });
+  }
 
   const clearWorkspaceResults = useCallback(() => {
     setOverview(null);
+    setComparisonTimes(null);
     setGraphPackage(null);
     setPolicyState(null);
     setInvestigations([]);
-    setProbeResult(null);
-    setProbeMode("");
-    setProbeFeedVal("");
     setLoadError(null);
   }, []);
 
-  function changeScope(nextCutoff: string, nextBranch: string) {
+  function changeScope(nextChoice: string, nextBranch: string) {
     // Invalidate requests and unmount all previous results in the same event.
     requestGenRef.current++;
     clearWorkspaceResults();
     setBranchId(nextBranch);
-    setCutoffUtc(nextCutoff);
-    if (nextCutoff < COMPARISON && activeTab !== "evidence") setActiveTab("overview");
+    setChoice(nextChoice);
+    if (!isComparison(nextChoice) && activeTab !== "evidence") setActiveTab("overview");
   }
 
   const handleLogout = useCallback(() => {
     requestGenRef.current += 1;
-    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, cutoffUtc: latestParamsRef.current.cutoffUtc };
+    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, choice: latestParamsRef.current.choice };
     sessionStorage.removeItem("ppc_access_token");
     setToken(null);
     setActiveTab("overview");
     setBranchId(BASELINE);
-    setCutoffUtc(DECISION);
+    setChoice(DECISION);
     setSession(null);
     clearWorkspaceResults();
   }, [clearWorkspaceResults]);
 
   const refreshWorkspace = useCallback(async () => {
-    const { token: activeToken, branchId: activeBranch, cutoffUtc: activeCutoff } = latestParamsRef.current;
+    const { token: activeToken, branchId: activeBranch, choice: activeChoice } = latestParamsRef.current;
     if (!activeToken) return;
     const gen = ++requestGenRef.current;
     setLoadError(null);
@@ -122,6 +132,9 @@ export function App() {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       setSession(me);
 
+      const times = isComparison(activeChoice) ? (await import("./comparisonCutoffs")).cutoffs : null;
+      if (gen !== requestGenRef.current) return;
+      const activeCutoff = times && isComparison(activeChoice) ? times[activeChoice] : activeChoice;
       const ov = await fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff);
       if (gen !== requestGenRef.current) return;
       const effective = Date.parse(ov.cutoff_utc);
@@ -131,7 +144,7 @@ export function App() {
         throw new Error("Workspace scope mismatch");
       }
       if (ov.view === "FIXED_COMPARISON") {
-        if (effective < Date.parse(COMPARISON) || !ov.comparison_details?.probe_modes.length) {
+        if (!times || effective < Date.parse(times.comparison) || !ov.comparison_details?.probe_modes.length) {
           throw new Error("Invalid comparison");
         }
         const [pkg, pol, inv] = await Promise.all([
@@ -140,14 +153,13 @@ export function App() {
           fetchCurrentInvestigations(activeToken),
         ]);
         if (gen !== requestGenRef.current) return;
-        setProbeFeedVal(String(ov.comparison_details.reference_probe.requested_feed_bpd));
-        setProbeMode(ov.comparison_details.probe_modes[0].id);
         setGraphPackage(pkg);
         setPolicyState(pol);
         setInvestigations(inv.investigations);
       } else {
         setActiveTab((tab) => tab === "evidence" ? tab : "overview");
       }
+      setComparisonTimes(times);
       setOverview(ov);
     } catch (err) {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
@@ -161,7 +173,7 @@ export function App() {
 
   useEffect(() => {
     void refreshWorkspace();
-  }, [token, branchId, cutoffUtc, refreshWorkspace]);
+  }, [token, branchId, choice, refreshWorkspace]);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -179,80 +191,6 @@ export function App() {
       setLoggingIn(false);
     }
   };
-
-  const handleProbe = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!token) return;
-    const val = Number(probeFeedVal);
-    if (!Number.isFinite(val) || val < 0) return;
-    const gen = requestGenRef.current;
-    try {
-      const res = await probeFeed(token, branchId, val, probeMode, cutoffUtc);
-      if (gen !== requestGenRef.current) return;
-      setProbeResult(res);
-    } catch (err) {
-      if (gen !== requestGenRef.current) return;
-      if (err instanceof ApiError && err.status === 401) {
-        handleLogout();
-        return;
-      }
-      setLoadError("This view is unavailable. Try again or choose another cutoff.");
-    }
-  };
-
-  const feedChartData = useMemo(() => {
-    if (!details || !overview) return [];
-    const lines = [
-      { color: "#0f766e", width: 2.5 },
-      { color: "#d97706", width: 2, dash: "dash" },
-      { color: "#dc2626", width: 2.5 },
-    ];
-    return Object.entries(details.trace_labels).map(([key, name], index) => {
-      const points = overview.trajectories[key];
-      return {
-        x: points.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: points.map((p) => p.hcu_feed_bbl_per_day),
-        name, type: "scatter", mode: "lines", line: lines[index],
-      };
-    });
-  }, [details, overview]);
-
-  const feedChartLayout = useMemo(
-    () => ({
-      yaxis: { title: "HCU Feed (bbl/day)", range: [20000, 38000] },
-      xaxis: { title: "Time (UTC)" },
-      legend: { orientation: "h", y: -0.22 },
-    }),
-    [],
-  );
-
-  const backcastChartData = useMemo(() => {
-    if (overview?.view !== "FIXED_COMPARISON" || !overview.backcast) return [];
-    const b = overview.backcast;
-    return [
-      {
-        type: "bar",
-        x: ["LP Calibration (EQ-09)", "Decision Opportunity", "Execution / Exogenous", "Total Variance"],
-        y: [
-          b.lp_calibration_effect_usd_per_day,
-          b.decision_time_opportunity_usd_per_day,
-          b.execution_and_exogenous_residual_usd_per_day,
-          b.delta_pi_total_usd_per_day,
-        ],
-        marker: {
-          color: ["#0284c7", "#0f766e", "#d97706", "#334155"],
-        },
-      },
-    ];
-  }, [overview]);
-
-  const backcastChartLayout = useMemo(
-    () => ({
-      yaxis: { title: "Margin Variance (USD/day)" },
-      showlegend: false,
-    }),
-    [],
-  );
 
   if (!token || !session) {
     return (
@@ -288,8 +226,8 @@ export function App() {
               required
             />
             <label className="field-label" htmlFor="ppc-start">Start in</label>
-            <select id="ppc-start" value={cutoffUtc} onChange={(e) => setCutoffUtc(e.target.value)}>
-              {CUTOFF_PRESETS.filter((p) => p.value === DECISION || p.value === COMPARISON).map((p) => (
+            <select id="ppc-start" value={choice} onChange={(e) => setChoice(e.target.value)}>
+              {choices.filter((p) => p.value === DECISION || p.value === COMPARISON).map((p) => (
                 <option key={p.value} value={p.value}>{p.label}</option>
               ))}
             </select>
@@ -340,7 +278,7 @@ export function App() {
         <div className="topbar-controls">
           <label className="control-group">
             <span>Branch</span>
-            <select value={branchId} disabled={!comparison} onChange={(e) => changeScope(cutoffUtc, e.target.value)}>
+            <select value={branchId} disabled={!comparison} onChange={(e) => changeScope(choice, e.target.value)}>
               {(overview?.available_branches ?? [BASELINE]).map((branch) => (
                 <option key={branch} value={branch}>{branch}</option>
               ))}
@@ -348,10 +286,10 @@ export function App() {
           </label>
           <label className="control-group">
             <span>Knowledge Cutoff (UTC)</span>
-            <select value={cutoffUtc} onChange={(e) => changeScope(
-              e.target.value, e.target.value < COMPARISON ? BASELINE : branchId,
+            <select value={choice} onChange={(e) => changeScope(
+              e.target.value, isComparison(e.target.value) ? branchId : BASELINE,
             )}>
-              {CUTOFF_PRESETS.map((p) => (
+              {choices.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
                 </option>
@@ -401,224 +339,17 @@ export function App() {
           <DecisionPanel key={overview.cutoff_utc} token={token} overview={overview}
             onUnauthorized={handleLogout} openEvidence={() => setActiveTab("evidence")} />
         )}
-        {activeTab === "overview" && comparison && details && overview.branch_deltas && (
-          <div className="overview-stack">
-            <div className="panel">
-              <h2>Fixed comparison</h2>
-              This illustration uses later calibration and execution data. Return to 08:16 for the planner decision.
-            </div>
-            <section className="kpi-strip">
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">Comparison fixture</span>
-                  <span
-                    className={
-                      overview.reader_as_of.status === "RESOLVED"
-                        ? "badge badge-status-ok"
-                        : "badge badge-status-warn"
-                    }
-                  >
-                    {overview.reader_as_of.status}
-                  </span>
-                </div>
-                <div className="metric-value">
-                  {overview.reader_as_of.status === "RESOLVED"
-                    ? String(overview.reader_as_of.publication_id)
-                    : "UNRESOLVED"}
-                </div>
-                <div className="muted small-meta">Example time {overview.cutoff_utc}</div>
-              </div>
-
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">Selected LP Margin</span>
-                  <span className="badge badge-model">MODEL_QUANTIFIED</span>
-                </div>
-                {overview.selected_lp_run ? (
-                  <>
-                    <div className="metric-value">
-                      ${overview.selected_lp_run.margin_usd_per_day.toLocaleString()}{" "}
-                      <span className="metric-unit">/ day</span>
-                    </div>
-                    <div className="muted small-meta">
-                      HCU {overview.selected_lp_run.hcu_feed_bpd.toLocaleString()} bbl/day ·{" "}
-                      {overview.selected_lp_run.provenance_class}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="metric-value">UNRESOLVED</div>
-                    <div className="muted small-meta">No published LP run at this cutoff</div>
-                  </>
-                )}
-              </div>
-
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">{details.duration_minutes}-Min Branch Delta</span>
-                  <span className="badge badge-neutral">PO-09 ISOLATED</span>
-                </div>
-                <div className="metric-value">
-                  {overview.branch_deltas.delta_bbl.toLocaleString()}{" "}
-                  <span className="metric-unit">bbl</span>
-                </div>
-                <div className="muted small-meta">
-                  Base {overview.branch_deltas.baseline_processed_bbl} vs Child{" "}
-                  {details.child_processed_bbl} bbl
-                </div>
-              </div>
-
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">{reference?.requested_feed_bpd.toLocaleString()} bbl/day Probe</span>
-                  <span
-                    className={
-                      reference
-                        ? "badge badge-danger"
-                        : "badge badge-status-warn"
-                    }
-                  >
-                    {reference?.feasibility_status ?? "UNRESOLVED"}
-                  </span>
-                </div>
-                {reference ? (
-                  <>
-                    <div className="metric-value">
-                      Cap {reference.frozen_cap_bpd.toLocaleString()}{" "}
-                      <span className="metric-unit">bbl/day</span>
-                    </div>
-                    <div className="muted small-meta">
-                      {reference.binding_constraint} ·{" "}
-                      {reference.provenance_class}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="metric-value">UNRESOLVED</div>
-                    <div className="muted small-meta">No published constraint at this cutoff</div>
-                  </>
-                )}
-              </div>
-            </section>
-
-            <section className="chart-grid">
-              <div className="panel">
-                <h2>HCU Feed Trajectory: Baseline vs Child Fork (plotly.js)</h2>
-                <PlotlyChart
-                  ariaLabel="Hydrocracker feed rate trajectory across branches"
-                  data={feedChartData}
-                  layout={feedChartLayout}
-                />
-              </div>
-
-              <div className="panel">
-                <h2>UC-3 Three-Way Backcasting Attribution (EQ-09, PO-12b)</h2>
-                {overview.backcast ? (
-                  <PlotlyChart
-                    ariaLabel="EQ-09 three-way backcasting variance attribution"
-                    data={backcastChartData}
-                    layout={backcastChartLayout}
-                  />
-                ) : (
-                  <p className="muted">Backcasting attribution is UNRESOLVED at this cutoff.</p>
-                )}
-              </div>
-            </section>
-
-            <section className="chart-grid">
-              <div className="panel">
-                <h2>T100 KPI Decomposition</h2>
-                {overview.kpi_decomposition.length === 0 && (
-                  <p className="muted">No published KPI decomposition at this cutoff.</p>
-                )}
-                {overview.kpi_decomposition.map((kpi) => (
-                  <div key={kpi.kpi_name}>
-                    <div className="metric-top">
-                      <strong>
-                        {kpi.kpi_name}: {kpi.value}
-                        {kpi.unit}
-                      </strong>
-                      <span className="badge badge-model">{kpi.badge}</span>
-                    </div>
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Component</th>
-                          <th>Measure Class</th>
-                          <th>Value</th>
-                          <th>Provenance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {kpi.components.map((c) => (
-                          <tr key={c.name}>
-                            <td>{c.name}</td>
-                            <td>
-                              <code>{c.measure_class}</code>
-                            </td>
-                            <td>
-                              {c.value.toLocaleString()} {c.unit}
-                            </td>
-                            <td>{c.provenance_class}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-              </div>
-
-              <div className="panel">
-                <h2>Live Pyomo + HiGHS Feed Feasibility Probe</h2>
-                <p className="muted">
-                  Each model has its own limit. Select a mode to test a proposed rate.
-                </p>
-                <form onSubmit={(e) => void handleProbe(e)} className="probe-form">
-                  <label className="control-group">
-                    <span>Scenario Mode</span>
-                    <select value={probeMode} onChange={(e) => setProbeMode(e.target.value)}>
-                      {details.probe_modes.map((mode) => (
-                        <option key={mode.id} value={mode.id}>
-                          {mode.id} ({mode.h2_headroom_t_per_day} t/d H2, up to{" "}
-                          {mode.max_feed_bbl_per_day.toLocaleString()} bbl/day)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="control-group">
-                    <span>Requested Feed (bbl/day)</span>
-                    <input
-                      type="number"
-                      step="1"
-                      min="0"
-                      value={probeFeedVal}
-                      onChange={(e) => setProbeFeedVal(e.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="btn-primary">
-                    Run LP Feasibility Probe
-                  </button>
-                </form>
-
-                {probeResult &&
-                  (probeResult.status === "UNRESOLVED" ? (
-                    <div className="alert-error">
-                      <strong>UNRESOLVED</strong> — No published derate bounds available at cutoff{" "}
-                      <code>{probeResult.cutoff_utc}</code>.
-                    </div>
-                  ) : (
-                    <div className={probeResult.feasible ? "alert-ok" : "alert-error"}>
-                      <strong>{probeResult.feasible ? "FEASIBLE" : "INFEASIBLE"}</strong> —
-                      Requested {probeResult.requested_feed_bbl_per_day.toLocaleString()} bbl/day vs
-                      max {probeResult.max_feed_bbl_per_day?.toLocaleString()} bbl/day (
-                      <code>{probeResult.binding_constraint}</code>, LP status{" "}
-                      <code>{probeResult.lp_feasibility_status}</code>,{" "}
-                      {probeResult.provenance_class}).
-                    </div>
-                  ))}
-              </div>
-            </section>
-          </div>
+        {comparison && details && (
+          <Suspense fallback={<p role="status">Loading the comparison…</p>}>
+            <ComparisonOverview
+              key={overview.branch_id + overview.cutoff_utc}
+              active={activeTab === "overview"}
+              token={token}
+              overview={overview}
+              details={details}
+              onUnauthorized={handleLogout}
+            />
+          </Suspense>
         )}
 
         {comparison && activeTab === "scenario-c" && (
@@ -631,7 +362,7 @@ export function App() {
 
         {activeTab === "evidence" && overview && (
           <EvidencePanel key={overview.cutoff_utc} token={token} cutoffUtc={overview.cutoff_utc}
-            readerRole={overview.reader_role} clamped={overview.cutoff_utc !== cutoffUtc} onUnauthorized={handleLogout} />
+            readerRole={overview.reader_role} clamped={overview.cutoff_utc !== requestedTime} onUnauthorized={handleLogout} />
         )}
 
         {comparison && activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
@@ -641,15 +372,18 @@ export function App() {
         )}
 
         {comparison && details && activeTab === "policy" && (
-          <PolicyQueue
-            token={token}
-            session={session}
-            branchId={branchId}
-            policyState={policyState}
-            examples={details.examples}
-            onRefresh={refreshWorkspace}
-            onUnauthorized={handleLogout}
-          />
+          <Suspense fallback={<p role="status">Loading the policy queue…</p>}>
+            <PolicyQueue
+              token={token}
+              session={session}
+              branchId={branchId}
+              policyState={policyState}
+              examples={details.examples}
+              exampleLabel={details.tier1_label}
+              onRefresh={refreshWorkspace}
+              onUnauthorized={handleLogout}
+            />
+          </Suspense>
         )}
 
         {comparison && activeTab === "investigations" && (

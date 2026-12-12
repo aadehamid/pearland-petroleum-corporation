@@ -10,7 +10,7 @@ async function signIn(page: Page, username: string, password = E2E_PASSWORD): Pr
   await expect(page.getByRole("heading", { name: "Enterprise Intelligence Workspace" })).toBeVisible();
   await page.locator("#ppc-user").fill(username);
   await page.locator("#ppc-pass").fill(password);
-  await page.locator("#ppc-start").selectOption("2026-06-15T10:30:00Z");
+  await page.locator("#ppc-start").selectOption("comparison");
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
 }
@@ -76,11 +76,15 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await page.reload();
     await expect(page.locator("main")).toContainText("SCN-A-P1");
     await expect(rate).toHaveValue("");
+    await expect(page.getByLabel("Knowledge Cutoff (UTC)")).not.toContainText(/10:30|13:15/);
     expect(scripts.length).toBeGreaterThan(0);
     const code = (await Promise.all(scripts)).join("\n");
     expect(code).toContain("Planner decision");
     const withheld = [
       /child[-_]24k|08:40|h2cont|infeasible_probe|30,001|30001|scn[-_]a[-_]t125/gi,
+      /2026-06-15T(?:10:30|13:15):00Z|(?:10:30|13:15) UTC/gi,
+      /LP Calibration|lp_calibration_effect|HCU Feed Trajectory|decision_time_opportunity/gi,
+      /child fork|vs child|child_processed_bbl|submit tier 1 hcu setpoint|\[(?:20000|2e4),(?:38000|38e3)\]/gi,
       /CONTRACT-K|CONTRACT-EXEC|LOT-44|TK-301|185000|28500|30k cap/gi,
     ];
     for (const pattern of withheld) expect(code.match(pattern)).toBeNull();
@@ -127,6 +131,9 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     const comparisonCard = page.locator(".metric-card", { hasText: "Comparison fixture" });
     await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await expect(probeCard.locator(".badge")).toHaveText("INFEASIBLE");
+    const choices = page.getByLabel("Knowledge Cutoff (UTC)");
+    await expect(choices).toContainText("10:30 UTC");
+    await expect(choices).toContainText("13:15 UTC");
     await expect(probeCard).toContainText("30,000");
     await expect(page.locator(".chart-grid").filter({ hasText: "HCU Feed Trajectory" })).toContainText("08:40 fork");
     await expect(page.getByLabel("Scenario Mode")).toContainText("SCN-A-H2CONT");
@@ -145,6 +152,18 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-ok")).toContainText("FEASIBLE");
     await expect(page.locator(".panel .alert-ok")).toContainText("28,500");
 
+    // Pinning a view refreshes the catalog without changing the inputs under the result.
+    await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    const pin = page.getByRole("button", { name: "Pin Current View as Investigation" });
+    await pin.click();
+    await expect(page.locator(".panel .alert-ok")).toContainText("Pinned INV-");
+    await expect(pin).toBeEnabled();
+    await page.getByRole("tab", { name: "Scenario A & Plotly Charts" }).click();
+    await expect(feedInput).toHaveValue("28500");
+    await expect(page.locator(".panel .alert-ok")).toContainText("28,500");
+    await feedInput.fill("28600");
+    await expect(page.locator(".panel .alert-ok")).toHaveCount(0);
+
     // Before the issue time, neither the overview nor a rate check supplies the limit.
     const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
     await cutoffSelect.selectOption("2026-06-15T08:15:00Z");
@@ -154,7 +173,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-error")).toContainText("UNRESOLVED");
 
     // Server logical-clock ceiling (12:00:00Z) clamps future 13:15:00Z requests and excludes ASSAY-S2-P2
-    await cutoffSelect.selectOption("2026-06-15T10:30:00Z");
+    await cutoffSelect.selectOption("comparison");
     await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
     await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T10:30:00Z");
@@ -164,7 +183,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".cypher-box table.data-table tbody")).toContainText("CONTRACT-K");
     await expect(page.locator(".cypher-box table.data-table tbody")).not.toContainText("ASSAY-S2-P2");
 
-    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await cutoffSelect.selectOption("later");
     await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T12:00:00Z");
     await expect(allEntitiesBtn).toBeEnabled();
     await allEntitiesBtn.click();
@@ -344,7 +363,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     // Future 13:15:00Z cutoff must clamp to 12:00:00Z
     const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
-    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await cutoffSelect.selectOption("later");
     await expect(page.locator(".metrics-grid")).toContainText("2026-06-15T12:00:00Z");
     await expect(page.locator(".metrics-grid")).toContainText("CLAMPED BY LOGICAL CLOCK");
 

@@ -171,6 +171,17 @@ def create_app(
     evidence_service = ObservableEvidenceService(max_logical_cutoff_utc=max_logical_cutoff_utc)
     app.state.evidence_service = evidence_service
 
+    @app.exception_handler(sqlite3.OperationalError)
+    async def sqlite_exception_handler(_request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+        # SQLite uses the low byte for the primary code, including extended lock errors.
+        if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise exc
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={"Retry-After": "1"},
+            content={"detail": "Workspace storage is busy. Retry the request."},
+        )
+
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
         # Strip raw `input` so non-finite floats (NaN/Infinity) return 422 cleanly instead of 500 JSON encoding errors

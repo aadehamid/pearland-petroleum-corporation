@@ -57,7 +57,8 @@ interface ExampleProposal {
 export interface ComparisonDetails {
   trace_labels: Record<string, string>;
   duration_minutes: number;
-  child_processed_bbl: number;
+  alternative_processed_bbl: number;
+  tier1_label: string;
   reference_probe: {
     requested_feed_bpd: number;
     feasibility_status: string;
