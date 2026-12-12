@@ -1,5 +1,6 @@
 """Exercise the 08:16 planner boundary on the authenticated workspace."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -8,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Barrier
+from threading import Barrier, Event
 import unittest
 from unittest.mock import patch
 
@@ -553,6 +554,158 @@ class TestDecisionHTTP(unittest.TestCase):
                 receipts = self.client.get(path, params=params).json()["receipts"]
                 self.assertEqual([r["idempotency_key"] for r in receipts], ["R"])
                 self.assertIsNone(receipts[0]["auth_id"])
+
+    def post_across_lock(self, conn, path, data, before, after):
+        """Advance a monotone server clock while a second connection owns the writer lock."""
+        db = conn.execute("PRAGMA database_list").fetchone()[2]
+        attempted = Event()
+        now = before
+        self.service._clock = lambda: now
+        with closing(sqlite3.connect(db)) as other, ThreadPoolExecutor(1) as pool:
+            other.execute("BEGIN IMMEDIATE")
+            conn.set_trace_callback(lambda sql: attempted.set() if sql.startswith("BEGIN") else None)
+            try:
+                future = pool.submit(self.client.post, path, json=data)
+                self.assertTrue(attempted.wait(5), path)
+                now = after
+                other.commit()
+                response = future.result(timeout=10)
+            finally:
+                other.rollback()
+                conn.set_trace_callback(None)
+        self.assertFalse(conn.in_transaction)
+        return response
+
+    def test_waiting_receipt_counts_until_one_hour_after_the_writer_lock(self):
+        self.login("ppc_agent_1")
+        start = datetime(2026, 6, 15, 10, 59, 59, 900000, tzinfo=timezone.utc)
+        admitted = start + timedelta(milliseconds=100)
+        self.service._clock = lambda: start
+        path = "/api/v1/proposals"
+        for i in range(21):
+            proposal = self.client.post(path, json={
+                "proposal_id": str(i), "branch_id": BRANCH, "action_type": "raise_alert", "payload": {}, "metrics": {},
+            })
+            self.assertEqual(proposal.json()["authority_class"], "AUTO_EXECUTE")
+
+        def action(i):
+            return {"branch_id": BRANCH, "payload": {}, "current_source_revision": "rev-1", "idempotency_key": str(i)}
+
+        gate = self.service.gate
+        queued = self.post_across_lock(gate.conn, path + "/0/execute", action(0), start, admitted)
+        self.assertEqual(queued.status_code, 200)
+        for i in range(1, 20):
+            self.assertEqual(self.client.post(f"{path}/{i}/execute", json=action(i)).status_code, 200)
+        self.service._clock = lambda: admitted + timedelta(hours=1) - timedelta(milliseconds=50)
+        last = self.client.post(path + "/20/execute", json=action(20))
+        self.assertEqual(last.status_code, 403)
+        self.assertEqual(last.json()["detail"]["reason"], "AUTO_EXECUTE_RATE_LIMIT_EXCEEDED")
+        self.assertEqual(len(gate.list_receipts()), 20)
+        self.service._clock = lambda: admitted + timedelta(hours=1, microseconds=1)
+        self.assertEqual(self.client.post(path + "/20/execute", json=action(20)).status_code, 200)
+
+    def test_proposal_and_authorization_can_expire_while_waiting_for_a_writer(self):
+        self.login("shift_supervisor")
+        self.service._clock = lambda: datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        demo = self.client.get("/api/v1/proposals").json()["proposals"][0]
+        path = "/api/v1/proposals/" + demo["proposal_id"]
+        approve = {"branch_id": BRANCH, "auth_id": "FIRST", "payload_digest": demo["payload_digest"]}
+        self.assertEqual(self.client.post(path + "/authorize", json=approve).status_code, 200)
+        expiry = datetime.fromisoformat(demo["expires_at_utc"].replace("Z", "+00:00"))
+        tick = timedelta(microseconds=1)
+        for route, data, why in (
+            ("/authorize", {**approve, "auth_id": "SECOND"}, "PROPOSAL_EXPIRED"),
+            ("/execute", {"auth_id": "FIRST", "branch_id": BRANCH, "payload": demo["payload"],
+                          "current_source_revision": "rev-1", "idempotency_key": "A"}, "AUTHORIZATION_EXPIRED"),
+        ):
+            with self.subTest(route=route):
+                res = self.post_across_lock(self.service.gate.conn, path + route, data, expiry - tick, expiry + tick)
+                self.assertEqual(res.status_code, 403)
+                self.assertEqual(res.json()["detail"]["reason"], why)
+        self.assertEqual(len(self.service.gate.list_authorizations()), 1)
+        self.assertEqual(self.service.gate.list_receipts(), [])
+
+    def test_waiting_creations_cannot_appear_at_request_time(self):
+        self.login("ppc_agent_1")
+        # Seed the demo before blocking the two stores.
+        self.assertEqual(self.client.get("/api/v1/proposals").status_code, 200)
+        start = datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        arrived = start + timedelta(microseconds=1)
+        for name, conn, body, field in (
+            ("proposals", self.service.gate.conn,
+             {"proposal_id": "LATE", "branch_id": BRANCH, "action_type": "raise_alert",
+              "payload": {}, "metrics": {}}, "proposal_id"),
+            ("investigations", self.service.inv_conn, {"investigation_id": "LATE", "request_id": "R"},
+             "investigation_id"),
+        ):
+            with self.subTest(name=name):
+                if name == "investigations":
+                    self.login("planner_1")
+                response = self.post_across_lock(conn, "/api/v1/" + name, body, start, arrived)
+                self.assertEqual(response.status_code, 201)
+                for when, expected in ((start, []), (arrived, ["LATE"])):
+                    rows = self.read(name, cutoff=when.isoformat()).json()[name]
+                    self.assertEqual([r[field] for r in rows if r[field] == "LATE"], expected)
+
+    def test_whole_second_legacy_events_wait_for_the_end_of_the_second(self):
+        self.login("shift_supervisor")
+        start = datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        self.service._clock = lambda: start
+        demo = self.client.get("/api/v1/proposals").json()["proposals"][0]
+        path = "/api/v1/proposals/" + demo["proposal_id"]
+        self.assertEqual(self.client.post(path + "/authorize", json={
+            "auth_id": "A", "branch_id": BRANCH, "payload_digest": demo["payload_digest"],
+        }).status_code, 200)
+        self.assertEqual(self.client.post(path + "/execute", json={
+            "auth_id": "A", "branch_id": BRANCH, "payload": demo["payload"],
+            "current_source_revision": "rev-1", "idempotency_key": "X",
+        }).status_code, 200)
+        conn = self.service.gate.conn
+        for second, table, column in (
+            (0, "action_proposals", "created_at_utc"), (1, "action_authorizations", "authorized_at_utc"),
+            (2, "action_receipts", "executed_at_utc"),
+        ):
+            conn.execute(f"UPDATE {table} SET {column} = ?", (f"2026-06-15T10:30:0{second}Z",))
+        for second in range(4):
+            with self.subTest(second=second):
+                at = start + timedelta(seconds=second, microseconds=999999)
+                state = self.read("proposals", cutoff=at.isoformat()).json()
+                self.assertEqual([len(state[k]) for k in ("proposals", "authorizations", "receipts")],
+                                 [int(second > i) for i in range(3)])
+        self.assertEqual(len(self.client.get("/api/v1/proposals").json()["receipts"]), 1)
+
+    def test_legacy_status_is_withheld_in_list_and_detail_until_its_second_ends(self):
+        path = "/api/v1/investigations"
+        start = datetime(2026, 6, 15, 8, 16, tzinfo=timezone.utc)
+        self.assertEqual(self.client.post(path, json={"investigation_id": "OLD", "request_id": "R"}).status_code, 201)
+        conn = self.service.inv_conn
+        with conn:
+            conn.execute("UPDATE saved_investigations SET created_at_utc = ?, updated_at_utc = ?", (CUTOFF, CUTOFF))
+
+        def check(second, status):
+            at = (start + timedelta(seconds=second, microseconds=500000)).isoformat()
+            with self.subTest(second=second, status=status):
+                rows = self.read("investigations", cutoff=at).json()["investigations"]
+                one = self.client.get(path + "/OLD", params={"cutoff_utc": at})
+                self.assertEqual([r["lifecycle_status"] for r in rows], [status] if status else [])
+                self.assertEqual(one.status_code, 200 if status else 404)
+                if status:
+                    self.assertEqual(rows, [one.json()])
+
+        check(0, None)
+        check(1, "OPEN")
+        self.service._clock = lambda: start + timedelta(seconds=2)
+        self.assertEqual(self.client.post(path + "/OLD/transition", json={"target_status": "SAVED"}).status_code, 200)
+        with conn:
+            conn.execute("UPDATE saved_investigations SET updated_at_utc = '2026-06-15T08:16:02Z'")
+        check(2, "OPEN")
+        check(3, "SAVED")
+        self.service._clock = lambda: start + timedelta(seconds=4)
+        self.assertEqual(self.client.post(path + "/OLD/transition", json={"target_status": "CLOSED"}).status_code, 200)
+        check(2, "OPEN")
+        check(3, "SAVED")
+        check(4, "CLOSED")
+        self.assertEqual(self.client.get(path + "/OLD").json()["lifecycle_status"], "CLOSED")
 
     def test_fractional_expiry_and_inclusive_hour_boundary(self):
         start = datetime(2026, 6, 15, 10, 30, 0, 500000, tzinfo=timezone.utc)

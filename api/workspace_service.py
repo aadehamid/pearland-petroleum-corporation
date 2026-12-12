@@ -44,7 +44,7 @@ from lakehouse.delta.scenario_a_decision import (
     BRANCH, CAP, COMPARISON, DECISION, DEFAULT_EVIDENCE, PUBLISHED, VIEW_RELEASE,
     decision_release, decision_view, scenario_a_fixture,
 )
-from policy.engine import PolicyGateService
+from policy.engine import PolicyGateService, recorded_at_utc
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 THRESHOLDS_PATH = REPO_ROOT / "schemas" / "policy_thresholds.yaml"
@@ -109,6 +109,16 @@ def _allow_comparison(cutoff: datetime, role: str, channel: str, purpose: str, b
 
 def _format_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _recorded_by(timestamp: str, cutoff: datetime) -> bool:
+    """Check the time of a stored write. Reader cutoffs and releases keep their original meaning."""
+    recorded = _parse_utc(timestamp)
+    if "." in timestamp or "," in timestamp:
+        return recorded <= cutoff
+    # Earlier versions discarded fractions. The event could have occurred
+    # anywhere in that second. Do not infer an exact time or rewrite the row.
+    return cutoff - recorded >= timedelta(seconds=1)
 
 
 def build_cypher_seed_statements(filtered_pkg: Mapping[str, Any]) -> list[str]:
@@ -745,7 +755,7 @@ class WorkspaceService:
             proposer_id="usr-agent-1",
             proposer_is_agent=True,
             **self._example_proposal(rec_act),
-            now_utc=self._clock(),
+            now_utc=self._clock,
             expected_source_revision="rev-1",
         )
 
@@ -1045,7 +1055,7 @@ class WorkspaceService:
             if cutoff is None:
                 return True
             try:
-                return _parse_utc(timestamp) <= cutoff
+                return _recorded_by(timestamp, cutoff)
             except ValueError:
                 return False
 
@@ -1090,7 +1100,6 @@ class WorkspaceService:
         # Policy clock comes strictly from the server; clients can never backdate or shift it
         with self._lock:
             self._ensure_demo_proposal()
-            ts = self._clock()
             return self.gate.submit_proposal(
                 proposal_id=proposal_id,
                 branch_id=branch_id,
@@ -1099,7 +1108,7 @@ class WorkspaceService:
                 proposer_is_agent=bool(ctx["is_agent"]),
                 payload=payload,
                 metrics=metrics,
-                now_utc=ts,
+                now_utc=self._clock,
                 expected_source_revision=expected_source_revision,
             )
 
@@ -1118,7 +1127,6 @@ class WorkspaceService:
             return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
         with self._lock:
             self._ensure_demo_proposal()
-            ts = self._clock()
             prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
             if not prop_rows or not self._proposal_visible_to_session(prop_rows[0], ctx):
                 return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
@@ -1130,7 +1138,7 @@ class WorkspaceService:
                 proposal_id=proposal_id,
                 branch_id=branch_id,
                 payload_digest=payload_digest,
-                now_utc=ts,
+                now_utc=self._clock,
             )
 
     def execute_proposal(
@@ -1170,7 +1178,7 @@ class WorkspaceService:
                 auth_id=auth_id,
                 branch_id=branch_id,
                 payload=payload,
-                now_utc=self._clock(),
+                now_utc=self._clock,
                 current_source_revision=current_source_revision,
             )
 
@@ -1249,9 +1257,9 @@ class WorkspaceService:
         pinned_releases, snapshot_json, snapshot_sha256 = self._investigation_snapshot(
             ctx, branch_id, reader_role, cutoff_norm, channel, purpose
         )
-        now_str = _format_utc(self._clock())
-
         with self._lock, self.inv_conn:
+            self.inv_conn.execute("BEGIN IMMEDIATE")
+            now_str = recorded_at_utc(self._clock())
             self.inv_conn.execute(
                 """
                 INSERT INTO saved_investigations (
@@ -1341,9 +1349,9 @@ class WorkspaceService:
     def _status_as_of(self, row: sqlite3.Row, cutoff: datetime) -> sqlite3.Row | dict[str, Any] | None:
         """Choose the last recorded status visible then, without backdating a later save."""
         try:
-            if _parse_utc(row["cutoff_utc"]) > cutoff or _parse_utc(row["created_at_utc"]) > cutoff:
+            if _parse_utc(row["cutoff_utc"]) > cutoff or not _recorded_by(row["created_at_utc"], cutoff):
                 return None
-            if _parse_utc(row["updated_at_utc"]) <= cutoff:
+            if _recorded_by(row["updated_at_utc"], cutoff):
                 return row
             prior = self.inv_conn.execute(
                 """SELECT lifecycle_status, updated_at_utc FROM investigation_status_history
@@ -1352,7 +1360,7 @@ class WorkspaceService:
                 (row["reader_role"], row["investigation_id"], row["created_at_utc"], row["snapshot_sha256"]),
             )
             for status in prior:
-                if _parse_utc(status["updated_at_utc"]) <= cutoff:
+                if _recorded_by(status["updated_at_utc"], cutoff):
                     return {**row, **status}
         except ValueError:
             return None
@@ -1421,7 +1429,7 @@ class WorkspaceService:
                         "allowed_next": sorted(allowed),
                     },
                 )
-            now_str = _format_utc(self._clock())
+            now_str = recorded_at_utc(self._clock())
             # Append the outgoing status and update the current row atomically.
             self.inv_conn.execute(
                 """INSERT INTO investigation_status_history

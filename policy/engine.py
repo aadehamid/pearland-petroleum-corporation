@@ -24,7 +24,7 @@ import math
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 import yaml
 
@@ -44,9 +44,22 @@ REQUIRED_ACTION_METRICS: dict[str, tuple[str, ...]] = {
 }
 
 
+# A replay supplies a fixed logical instant. The workspace passes its server
+# clock so a queued writer takes its reading after acquiring the SQLite lock.
+DecisionTime = datetime | Callable[[], datetime]
+
+
+def _decision_time(source: DecisionTime) -> datetime:
+    return source() if callable(source) else source
+
+
 def _event_time(now_utc: datetime, *, timespec: str = "auto") -> str:
-    """Keep the server's precision for dated reads and preserve whole-second fixture bytes."""
     return now_utc.astimezone(timezone.utc).isoformat(timespec=timespec).replace("+00:00", "Z")
+
+
+def recorded_at_utc(instant: datetime) -> str:
+    """An explicit .000000 distinguishes an exact write from an older, truncated second."""
+    return _event_time(instant, timespec="microseconds")
 
 
 def canonical_digest(payload: Mapping[str, Any]) -> str:
@@ -219,7 +232,7 @@ class PolicyGateService:
 
     def _auto_execute_count_last_hour(self, proposer_id: str, now_utc: datetime) -> int:
         # This guards a current write. Include every prior commit since the cutoff,
-        # even if another writer read a later clock before taking the lock.
+        # even if a different writer has a faster clock.
         cutoff = now_utc - timedelta(hours=1)
         # Old writers dropped fractions. Keep their entire last second in the window.
         legacy_second = _event_time(cutoff, timespec="seconds")
@@ -382,24 +395,25 @@ class PolicyGateService:
         proposer_is_agent: bool,
         payload: Mapping[str, Any],
         metrics: Mapping[str, Any],
-        now_utc: datetime,
+        now_utc: DecisionTime,
         decision_id: str | None = None,
         expected_source_revision: str = "rev-0",
     ) -> dict[str, Any]:
         eff_metrics = _effective_metrics(payload, metrics)
-        cls = self.classify_proposal(
-            action_type, eff_metrics, payload, proposer_id=proposer_id, now_utc=now_utc
-        )
         eff_decision_id = decision_id or f"DEC-{proposal_id}"
         digest = canonical_digest(payload)
-        expires = (
-            _event_time(now_utc + timedelta(minutes=cls["expiry_minutes"]))
-            if cls["expiry_minutes"] is not None
-            else None
-        )
         cur = self.conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         try:
+            now = _decision_time(now_utc)
+            cls = self.classify_proposal(
+                action_type, eff_metrics, payload, proposer_id=proposer_id, now_utc=now
+            )
+            expires = (
+                _event_time(now + timedelta(minutes=cls["expiry_minutes"]))
+                if cls["expiry_minutes"] is not None
+                else None
+            )
             cur.execute(
                 """
                 INSERT INTO action_proposals (
@@ -425,7 +439,7 @@ class PolicyGateService:
                     digest,
                     json.dumps(payload, sort_keys=True, separators=(",", ":")),
                     json.dumps(eff_metrics, sort_keys=True, separators=(",", ":")),
-                    _event_time(now_utc),
+                    recorded_at_utc(now),
                     expires,
                 ),
             )
@@ -453,27 +467,19 @@ class PolicyGateService:
         proposal_id: str,
         branch_id: str,
         payload_digest: str,
-        now_utc: datetime,
+        now_utc: DecisionTime,
     ) -> dict[str, Any]:
         """Authorize a proposal deriving verified approver_id, roles, and is_agent strictly from AuthRBACStore."""
-        ctx = auth_store.authenticate_request(token, headers=headers)
-        if ctx is None:
-            return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
-        row = self.conn.execute(
-            "SELECT required_approver_role FROM action_proposals WHERE proposal_id = ?", (proposal_id,)
-        ).fetchone()
-        req_role = row["required_approver_role"] if row else None
-        matched_role = req_role if (req_role and req_role in ctx["roles"]) else (ctx["roles"][0] if ctx["roles"] else "")
-        return self.authorize_proposal(
-            auth_id=auth_id,
-            proposal_id=proposal_id,
-            approver_id=ctx["user_id"],
-            approver_role=matched_role,
-            approver_is_agent=bool(ctx["is_agent"]),
-            branch_id=branch_id,
-            payload_digest=payload_digest,
-            now_utc=now_utc,
-        )
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            ctx = auth_store.authenticate_request(token, headers=headers)
+            if ctx is None:
+                return {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"}
+            return self._authorize_locked(
+                auth_id=auth_id, proposal_id=proposal_id, branch_id=branch_id,
+                approver_id=ctx["user_id"], approver_roles=ctx["roles"],
+                approver_is_agent=bool(ctx["is_agent"]), payload_digest=payload_digest, now_utc=now_utc,
+            )
 
     def authorize_proposal(
         self,
@@ -485,7 +491,27 @@ class PolicyGateService:
         approver_is_agent: bool,
         branch_id: str,
         payload_digest: str,
-        now_utc: datetime,
+        now_utc: DecisionTime,
+    ) -> dict[str, Any]:
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            return self._authorize_locked(
+                auth_id=auth_id, proposal_id=proposal_id, branch_id=branch_id,
+                approver_id=approver_id, approver_roles=(approver_role,),
+                approver_is_agent=approver_is_agent, payload_digest=payload_digest, now_utc=now_utc,
+            )
+
+    def _authorize_locked(
+        self,
+        *,
+        auth_id: str,
+        proposal_id: str,
+        approver_id: str,
+        approver_roles: Sequence[str],
+        approver_is_agent: bool,
+        branch_id: str,
+        payload_digest: str,
+        now_utc: DecisionTime,
     ) -> dict[str, Any]:
         row = self.conn.execute(
             "SELECT * FROM action_proposals WHERE proposal_id = ?", (proposal_id,)
@@ -506,39 +532,29 @@ class PolicyGateService:
             return {"status": "DENIED", "reason": "PAYLOAD_DIGEST_MISMATCH"}
         if row["policy_version"] != self.policy_version:
             return {"status": "DENIED", "reason": "POLICY_VERSION_MISMATCH"}
-        if row["required_approver_role"] and approver_role != row["required_approver_role"]:
-            return {"status": "DENIED", "reason": f"ROLE_MISMATCH (required {row['required_approver_role']})"}
+        required = row["required_approver_role"]
+        if required and required not in approver_roles:
+            return {"status": "DENIED", "reason": f"ROLE_MISMATCH (required {required})"}
+        approver_role = required or (approver_roles[0] if approver_roles else "")
+        now = _decision_time(now_utc)
         if row["expires_at_utc"]:
             exp = datetime.fromisoformat(row["expires_at_utc"].replace("Z", "+00:00"))
-            if now_utc > exp:
+            if now > exp:
                 return {"status": "DENIED", "reason": "PROPOSAL_EXPIRED"}
 
-        cur = self.conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        try:
-            cur.execute(
-                """
-                INSERT INTO action_authorizations (
-                    auth_id, proposal_id, branch_id, approver_id, approver_role,
-                    payload_digest, policy_version, authorized_at_utc, expires_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    auth_id,
-                    proposal_id,
-                    branch_id,
-                    approver_id,
-                    approver_role,
-                    payload_digest,
-                    self.policy_version,
-                    _event_time(now_utc),
-                    row["expires_at_utc"] or _event_time(now_utc),
-                ),
-            )
-            cur.execute("COMMIT")
-        except Exception:
-            cur.execute("ROLLBACK")
-            raise
+        self.conn.execute(
+            """
+            INSERT INTO action_authorizations (
+                auth_id, proposal_id, branch_id, approver_id, approver_role,
+                payload_digest, policy_version, authorized_at_utc, expires_at_utc
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                auth_id, proposal_id, branch_id, approver_id, approver_role,
+                payload_digest, self.policy_version, recorded_at_utc(now),
+                row["expires_at_utc"] or _event_time(now),
+            ),
+        )
         return {"status": "AUTHORIZED", "auth_id": auth_id, "proposal_id": proposal_id}
 
     def execute_authorized_action(
@@ -549,7 +565,7 @@ class PolicyGateService:
         auth_id: str | None,
         branch_id: str,
         payload: Mapping[str, Any],
-        now_utc: datetime,
+        now_utc: DecisionTime,
         current_source_revision: str | None = None,
     ) -> dict[str, Any]:
         """Execute an authorized (or AUTO_EXECUTE) action with exact digest, branch, revision, expiry, and single-use checks."""
@@ -606,6 +622,7 @@ class PolicyGateService:
                 cur.execute("ROLLBACK")
                 return {"status": "DENIED", "reason": "SOURCE_REVISION_STALE"}
 
+            now = _decision_time(now_utc)
             if prop["authority_class"] == "AUTO_EXECUTE":
                 auth_id = None
                 max_hr = int(
@@ -614,7 +631,7 @@ class PolicyGateService:
                     ]
                 )
                 # Use the same connection and window inside this transaction as at classification.
-                if self._auto_execute_count_last_hour(prop["proposer_id"], now_utc) >= max_hr:
+                if self._auto_execute_count_last_hour(prop["proposer_id"], now) >= max_hr:
                     cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "AUTO_EXECUTE_RATE_LIMIT_EXCEEDED"}
             else:
@@ -638,7 +655,7 @@ class PolicyGateService:
                     cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "POLICY_VERSION_MISMATCH"}
                 exp = datetime.fromisoformat(auth["expires_at_utc"].replace("Z", "+00:00"))
-                if now_utc > exp:
+                if now > exp:
                     cur.execute("ROLLBACK")
                     return {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"}
 
@@ -658,8 +675,7 @@ class PolicyGateService:
                     prop["authority_class"],
                     digest,
                     eff_rev,
-                    # An explicit .000000 distinguishes an exact instant from a legacy second.
-                    _event_time(now_utc, timespec="microseconds"),
+                    recorded_at_utc(now),
                 ),
             )
             cur.execute("COMMIT")
