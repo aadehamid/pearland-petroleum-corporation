@@ -111,6 +111,7 @@ class TestAuditDossier(unittest.TestCase):
             replace(config, grants=(replace(g, recorded_at_utc=DECISION),)),
             replace(config, grants=(replace(g, valid_until_utc=NOW),)),
             replace(config, grants=(g, replace(g, effect="DENY", recorded_at_utc=NOW))),
+            replace(config, grants=(g, replace(g, effect="DENY", recorded_at_utc=None))),
             replace(config, receipt=replace(self.receipt, channel="workspace")),
             replace(config, receipt=replace(self.receipt, recipient_role="Planner")),
             replace(config, receipt=replace(self.receipt, publication_id="SCN-A-P1")),

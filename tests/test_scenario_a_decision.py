@@ -22,6 +22,14 @@ CUTOFF = "2026-06-15T08:16:00Z"
 BRANCH = "scn-a-baseline"
 
 
+class TestWorkspaceCatalog(unittest.TestCase):
+    def test_runtime_has_the_same_observable_index_as_the_planner(self):
+        root = Path(__file__).resolve().parents[1]
+        runtime = (root / "infra/Dockerfile.workspace").read_text().split(" AS runtime\n", 1)[1]
+        catalog = DEFAULT_OBSERVABLE_INDEX_PATH.relative_to(root).as_posix()
+        self.assertIn(f"COPY {catalog} ./{catalog}", runtime.splitlines())
+
+
 class TestDecisionHTTP(unittest.TestCase):
     def setUp(self):
         state = TemporaryDirectory()
@@ -161,7 +169,7 @@ class TestDecisionHTTP(unittest.TestCase):
             return answer.json()
 
         safe = save("EARLY", CUTOFF)
-        self.assertEqual(safe["pinned_release_ids"], ["SCN-A-REL-1"])
+        self.assertEqual(safe["pinned_release_ids"], ["SCN-A-REL-1", "SCN-A-VIEW-REL-0816"])
         self.assertEqual(safe["snapshot"]["model_quantified_cards"], [])
         self.assertEqual(self.read("investigations/EARLY").json(), safe)
         expected = [self.read(name).content for name in ("investigations", "proposals")]
@@ -196,6 +204,55 @@ class TestDecisionHTTP(unittest.TestCase):
         self.assertEqual(self.read("investigations").json(), {"investigations": []})
         for path in ("investigations", "investigations/EARLY", "proposals"):
             self.assertEqual(self.client.get("/api/v1/" + path, params={"cutoff_utc": "invalid"}).status_code, 422)
+
+    def test_both_releases_are_visible_only_for_a_resolved_decision(self):
+        early = "2026-06-15T08:15:59Z"
+        self.assertIsNone(self.read(cutoff=early).json()["decision_release"])
+        availability = self.read().json()["decision_release"]
+        self.assertEqual(availability, {
+            "publication_id": "SCN-A-VIEW-0816", "release_id": "SCN-A-VIEW-REL-0816",
+            "published_at_utc": CUTOFF, "provenance_class": "SCENARIO_ASSUMPTION",
+        })
+        feed = self.client.post("/api/v1/workspace/probe-feed", json={"requested_feed_bbl_per_day": 30001})
+        self.assertEqual(feed.json()["decision_release"], availability)
+        self.assertEqual(feed.json()["provenance_class"], "DERIVED")
+        saved = self.client.post("/api/v1/investigations", json={"investigation_id": "DEFAULT", "request_id": "D"})
+        self.assertEqual(saved.json()["cutoff_utc"], CUTOFF)
+        self.assertEqual(saved.json()["snapshot"]["decision_release"], availability)
+        self.assertEqual(saved.json()["pinned_release_ids"], ["SCN-A-REL-1", "SCN-A-VIEW-REL-0816"])
+        self.login("auditor_1")
+        self.assertIsNone(self.read().json()["decision_release"])
+
+    def test_explicit_comparison_keeps_role_and_branch_specific_snapshots(self):
+        later = "2026-06-15T10:30:00Z"
+        for user, branch in (("shift_supervisor", BRANCH), ("planner_1", "scn-a-h2cont"),
+                             ("planner_1", "scn-a-child-24k")):
+            with self.subTest(user=user, branch=branch):
+                self.login(user)
+                self.assertIsNone(self.read(branch_id=branch).json()["reader_as_of"]["payload"])
+                view = self.read(cutoff=later, branch_id=branch).json()
+                self.assertEqual(view["view"], "FIXED_COMPARISON")
+                self.assertEqual(view["reader_as_of"]["status"], "RESOLVED")
+                self.assertIsNone(view["decision_release"])
+                item = self.client.post("/api/v1/investigations", json={
+                    "investigation_id": branch, "request_id": "CMP", "branch_id": branch, "cutoff_utc": later,
+                }).json()
+                self.assertEqual(item["pinned_release_ids"],
+                                 ["SCN-A-REL-1", "LP-" + view["selected_lp_run"]["input_digest"][:12]])
+                self.assertEqual(item["snapshot"]["reader_as_of"], view["reader_as_of"])
+                self.assertTrue(item["snapshot"]["graph_package_sha256"])
+
+    def test_first_policy_operation_sees_the_demo_without_a_prior_list(self):
+        self.login("shift_supervisor")
+        self.assertFalse(self.service.gate.list_proposals())
+        result = self.client.post("/api/v1/proposals/PROP-SCN-A-01/authorize", json={
+            "auth_id": "TEST", "branch_id": BRANCH, "payload_digest": "0" * 64,
+        })
+        self.assertEqual(result.status_code, 403)
+        self.assertEqual(result.json()["detail"]["status"], "DENIED")
+        self.assertEqual(result.json()["detail"]["reason"], "PAYLOAD_DIGEST_MISMATCH")
+        self.assertEqual([row["proposal_id"] for row in self.service.gate.list_proposals()], ["PROP-SCN-A-01"])
+        self.assertFalse(self.read("proposals").json()["proposals"])
 
     def test_later_state_changes_cannot_affect_decision_bytes(self):
         paths = ("workspace/overview", "graph/package", "proposals", "investigations")
@@ -254,7 +311,8 @@ class TestIssuedDecision(unittest.TestCase):
         grant, = issue.grants
         late = "2026-06-15T08:16:01Z"
         for grants in ((), (replace(grant, recorded_at_utc=None),), (replace(grant, recorded_at_utc=late),),
-                       (replace(grant, valid_until_utc=CUTOFF),), (grant, replace(grant, effect="DENY"))):
+                       (replace(grant, valid_until_utc=CUTOFF),), (grant, replace(grant, effect="DENY")),
+                       (grant, replace(grant, effect="DENY", recorded_at_utc=None))):
             self.assertEqual(self.read(replace(issue, grants=grants)), absent)
         for field, changes in (
             ("publications", [{"effective_at_utc": late}, {"effective_end_utc": CUTOFF},

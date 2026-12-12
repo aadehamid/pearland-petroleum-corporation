@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from lakehouse.delta.scenario_a_decision import (
-    BRANCH, DECISION, DEFAULT_EVIDENCE, SOURCE_ID, VIEW_ID, VIEW_RELEASE, DecisionEvidence, decision_view,
+    BRANCH, DECISION, DEFAULT_EVIDENCE, SOURCE_ID, DecisionEvidence, decision_release, decision_view,
 )
 
 SLICE_DRAFT = "PPC-BUNDLE-V1-SLICE1-DECISION-0816-DRAFT"
@@ -25,7 +25,7 @@ def canonical_json_bytes(obj: Any) -> bytes:
     return (json.dumps(obj, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def _decision_bytes(evidence: DecisionEvidence | None) -> bytes:
+def issued_decision_bytes(evidence: DecisionEvidence | None) -> bytes:
     fact = decision_view(evidence, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
     if fact["status"] != "RESOLVED":
         raise ValueError("Scenario A decision unavailable")
@@ -39,10 +39,7 @@ def _decision_bytes(evidence: DecisionEvidence | None) -> bytes:
         "purpose": "operations",
         "reader_cutoff_utc": DECISION,
         "provenance_class": "DERIVED",
-        "decision_release": {
-            "publication_id": VIEW_ID, "release_id": VIEW_RELEASE,
-            "published_at_utc": DECISION, "provenance_class": "SCENARIO_ASSUMPTION",
-        },
+        "decision_release": decision_release(),
         "reader_as_of": fact,
     }
     return canonical_json_bytes(doc)
@@ -59,7 +56,7 @@ def build_decision_dossier(
             or reader.get("reader_0816_publication_id") != SOURCE_ID
             or reader.get("release_manifest_sha256") != "247f3281a910fffdfe54bb3c37928e2d073d3b4d6e61ddb542d1fe6ad02c7995"):
         raise ValueError("Scenario A decision unavailable")
-    return _decision_bytes(evidence)
+    return issued_decision_bytes(evidence)
 
 
 def select_scenario_a_decision(
@@ -95,7 +92,7 @@ def select_scenario_a_decision(
                     raise ValueError("Invalid observable reference")
                 seen.add(path)
         raw = files[f"{prefix}{DECISION_NAME}.json"]
-        if seen != set(files) or raw != _decision_bytes(evidence):
+        if seen != set(files) or raw != issued_decision_bytes(evidence):
             raise ValueError("Invalid decision content")
         return json.loads(raw)
     except (KeyError, TypeError, ValueError, AttributeError) as exc:

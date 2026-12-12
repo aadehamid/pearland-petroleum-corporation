@@ -74,6 +74,14 @@ def scenario_a_fixture(*, published_at: str = PUBLISHED, cap: float = CAP) -> De
 DEFAULT_EVIDENCE = scenario_a_fixture()
 
 
+def decision_release() -> dict[str, str]:
+    """Describe the view's own release after both the source and the view have resolved."""
+    return {
+        "publication_id": VIEW_ID, "release_id": VIEW_RELEASE,
+        "published_at_utc": DECISION, "provenance_class": "SCENARIO_ASSUMPTION",
+    }
+
+
 def decision_view(
     evidence: DecisionEvidence | None, *, branch_id: str, reader_role: str,
     cutoff_utc: str, channel: str = "workspace", purpose: str = "operations",

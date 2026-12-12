@@ -28,6 +28,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+from uuid import NAMESPACE_URL, uuid5
 
 import duckdb
 import jsonschema
@@ -36,7 +37,8 @@ import yaml
 
 from lakehouse.delta.scenario_a_decision import DEFAULT_EVIDENCE, DecisionEvidence
 from evaluations.scenario_a_dossier import (
-    DECISION_NAME, DRAFT_CREATED, PHASE2_DRAFT, build_decision_dossier, select_scenario_a_decision, write_local_draft,
+    DECISION_NAME, DRAFT_CREATED, PHASE2_DRAFT, build_decision_dossier,
+    issued_decision_bytes, select_scenario_a_decision, write_local_draft,
 )
 from evaluations.scenario_a_slice import run_scenario_a_walkthrough
 from evaluations.scenario_b_slice import run_scenario_b_walkthrough
@@ -212,7 +214,33 @@ def _build_offline_delta_snapshot_for_tests(
             if p.is_file():
                 rel = p.relative_to(table_dir).as_posix()
                 rel_files[rel] = p.read_bytes()
-    return rel_files, recomputed
+    return _stable_draft_delta(rel_files), recomputed
+
+
+def _stable_draft_delta(files: Mapping[str, bytes]) -> dict[str, bytes]:
+    """Give only the temporary, one-file offline fixture repeatable Delta metadata.
+
+    A fresh writer supplies a random table and transaction ID, timestamps and a random
+    file name. The local draft uses its own timestamp and the actual Parquet digest.
+    Neither a supplied snapshot nor an existing table passes through this function.
+    """
+    log = "_delta_log/00000000000000000000.json"
+    actions = [json.loads(line) for line in files[log].splitlines()]
+    metadata, = (row["metaData"] for row in actions if "metaData" in row)
+    commit, = (row["commitInfo"] for row in actions if "commitInfo" in row)
+    add, = (row["add"] for row in actions if "add" in row)
+    if set(files) != {log, add["path"]} or len(actions) != 4 or not any("protocol" in row for row in actions):
+        raise ValueError("Unexpected local Delta layout")
+    payload = files[add["path"]]
+    identity = hashlib.sha256(payload).hexdigest()
+    timestamp = int(datetime.fromisoformat(DRAFT_CREATED.replace("Z", "+00:00")).timestamp() * 1000)
+    metadata.update(id=str(uuid5(NAMESPACE_URL, PHASE2_DRAFT + identity)), createdTime=timestamp)
+    commit.clear()
+    commit.update(timestamp=timestamp, operation="WRITE", userMetadata=PHASE2_DRAFT)
+    add.update(path=f"part-{identity}.snappy.parquet", modificationTime=timestamp)
+    add["stats"] = json.dumps(json.loads(add["stats"]), sort_keys=True, separators=(",", ":"))
+    encoded = "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in actions)
+    return {log: encoded.encode(), add["path"]: payload}
 
 
 def _build_split_scenario_b_dossiers(scn_b: Mapping[str, Any]) -> tuple[bytes, bytes]:
@@ -267,7 +295,7 @@ def _build_full_hidden_truth_payloads(
     bundle_id: str,
     world_version: str,
     branch_id: str,
-    scn_a: Mapping[str, Any],
+    decision_payload: bytes,
     scn_b: Mapping[str, Any],
     recomputed_kpis: Sequence[Mapping[str, Any]],
 ) -> tuple[bytes, bytes]:
@@ -290,11 +318,9 @@ def _build_full_hidden_truth_payloads(
         "cfg0_dexpi_topology": cfg0,
         "policy_thresholds": thresholds,
         "po12a_physics_benchmark": po12a,
-        "scenario_a_canonical_state": {
-            "scenario_id": scn_a["scenario_id"],
-            "world_kernel": scn_a["world_kernel"],
-            "planning_lp_and_backcast": scn_a["planning_lp_and_backcast"],
-            "evidence_sha256": scn_a["evidence_sha256"],
+        "scenario_a_decision": {
+            "scenario_id": "SCN-A-T125",
+            "decision_sha256": hashlib.sha256(decision_payload).hexdigest(),
         },
         "scenario_b_canonical_state": {
             "scenario_id": scn_b["scenario_id"],
@@ -363,8 +389,8 @@ def assemble_phase2_world_export_bundle(
 
     Returns `(bundle_manifest, observable_payloads, hidden_payloads, scenario_a_evidence, scenario_b_evidence)`.
     `observable_payloads` holds ONLY observable/ files (real Delta Lake Parquet + _delta_log, cutoff-split
-    Scenario B dossiers, ICE/EDI/EPM artifacts). `hidden_payloads` holds full canonical snapshot and scoring
-    keys strictly for upload to `pearland-petroleum-hidden` (NEVER written to Git or `observable/`).
+    Scenario B dossiers, ICE/EDI/EPM artifacts). Restricted draft payloads stay in memory.
+    Their Scenario A reference binds only the issued decision. No upload is authorized.
     """
     if bundle_id != PHASE2_DRAFT or branch_id != PHASE2_BRANCH_ID:
         raise ValueError("A fresh Scenario A draft requires the decision ID and baseline branch")
@@ -489,7 +515,7 @@ def assemble_phase2_world_export_bundle(
         bundle_id=bundle_id,
         world_version=world_version,
         branch_id=branch_id,
-        scn_a=scn_a,
+        decision_payload=ece_scn_a_payload,
         scn_b=scn_b,
         recomputed_kpis=kpis,
     )
@@ -1406,7 +1432,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--r2-standard-env", type=Path, default=None)
     parser.add_argument("--r2-hidden-env", type=Path, default=None)
     parser.add_argument("--reuse-wp8b-artifacts", action="store_true", default=False)
-    parser.add_argument("--bundle-out", type=Path)
+    parser.add_argument("--bundle-out", type=Path, help="Local multi-scenario manifest only")
+    parser.add_argument("--decision-out", type=Path, help="Write only the 08:16 Planner file to a new path")
     parser.add_argument("--smoke-out", type=Path)
     parser.add_argument("--r2-upload-out", type=Path)
     parser.add_argument("--r5-out", type=Path)
@@ -1416,6 +1443,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--decision-timestamp-utc", default=None)
     parser.add_argument("--fixed-scanner-rescan-json", default=None)
     args = parser.parse_args(argv)
+    if args.decision_out:
+        if any(value != parser.get_default(key) for key, value in vars(args).items() if key != "decision_out"):
+            parser.error("Use --decision-out alone")
+        write_local_draft(args.decision_out, issued_decision_bytes(DEFAULT_EVIDENCE))
+        return 0
 
     ppc_git_state = _git_head_state(REPO_ROOT)
     if args.r2_standard_env or args.r2_hidden_env:

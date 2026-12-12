@@ -421,7 +421,7 @@ export function App() {
             <section className="kpi-strip">
               <div className="metric-card">
                 <div className="metric-top">
-                  <span className="metric-title">Reader-as-of (INFO-001)</span>
+                  <span className="metric-title">Comparison fixture</span>
                   <span
                     className={
                       overview.reader_as_of.status === "RESOLVED"
@@ -437,7 +437,7 @@ export function App() {
                     ? String(overview.reader_as_of.publication_id)
                     : "UNRESOLVED"}
                 </div>
-                <div className="muted small-meta">Cutoff {overview.cutoff_utc}</div>
+                <div className="muted small-meta">Example time {overview.cutoff_utc}</div>
               </div>
 
               <div className="metric-card">

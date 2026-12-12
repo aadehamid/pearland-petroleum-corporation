@@ -39,8 +39,10 @@ from intelligence.optimization.scenario_c_model import (
     compute_scenario_c_commercial_impact,
     evaluate_uc4_mode_swing,
 )
+from lakehouse.delta.reader_as_of import select_reader_as_of
 from lakehouse.delta.scenario_a_decision import (
-    BRANCH, CAP, COMPARISON, DECISION, PUBLISHED, decision_view, scenario_a_fixture,
+    BRANCH, CAP, COMPARISON, DECISION, DEFAULT_EVIDENCE, PUBLISHED, VIEW_RELEASE,
+    decision_release, decision_view, scenario_a_fixture,
 )
 from policy.engine import PolicyGateService
 
@@ -699,6 +701,14 @@ class WorkspaceService:
             )
         self.inv_conn.commit()
 
+    def _ensure_demo_proposal(self) -> None:
+        """Called under the policy lock, even when the first operation is a write."""
+        if not self._seed_demo_proposal or not self.comparison_available():
+            return
+        if not self.gate.list_proposals():
+            self._seed_initial_proposal()
+        self._seed_demo_proposal = False
+
     def _seed_initial_proposal(self) -> None:
         rec_act = self.offline_agent.run_investigation(
             "SCN-A-T125", self.snapshot["published_utc"], "Planner"
@@ -767,6 +777,26 @@ class WorkspaceService:
             cutoff_utc=cutoff_utc, channel=channel, purpose=purpose,
         )
 
+    def _comparison_restriction(self, branch_id: str, role: str, cutoff: str) -> dict[str, Any]:
+        """Keep the legacy teaching fixture scoped to the comparison, never the decision."""
+        variant = "scn_a_h2cont" if branch_id == "scn-a-h2cont" else "scn_a_t125"
+        limit = self.snapshot["physics_bounds"][variant]
+        source = DEFAULT_EVIDENCE.publications[0]
+        demo = replace(
+            source, branch_id=branch_id, allowed_roles=tuple(sorted(COMPARISON_ROLES)),
+            payload={"unit": "4B", "max_feed_bbl_per_day": limit["max_feed_bbl_per_day"],
+                     "binding_constraint": limit["binding_constraint"]},
+        )
+        result = select_reader_as_of(
+            subject_key=demo.subject_key, branch_id=branch_id, reader_role=role,
+            reader_cutoff_utc=cutoff, event_time_utc=cutoff, publications=(demo,),
+            release_events=DEFAULT_EVIDENCE.release_events,
+            receipts=(replace(DEFAULT_EVIDENCE.receipts[0], recipient_role=role),),
+            grants=(replace(DEFAULT_EVIDENCE.grants[0], role=role),),
+            channel="workspace", purpose="operations",
+        )
+        return {**result, "view": "FIXED_COMPARISON"}
+
     def get_workspace_overview(
         self,
         *,
@@ -781,16 +811,16 @@ class WorkspaceService:
             raise ValueError("Unknown branch")
         cutoff, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_role = self.resolve_reader_role(ctx, requested_role)
-        reader_view = self._reader_as_of_derate(
-            branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm,
-            channel=channel, purpose=purpose,
-        )
-
         if not _allow_comparison(cutoff, reader_role, channel, purpose):
+            reader_view = self._reader_as_of_derate(
+                branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm,
+                channel=channel, purpose=purpose,
+            )
             # No trajectory has a decision release, including the model's opening point.
             return {
                 "view": "DECISION", "branch_id": branch_id, "available_branches": [BRANCH],
                 "reader_role": reader_role, "cutoff_utc": cutoff_norm, "reader_as_of": reader_view,
+                "decision_release": decision_release() if reader_view["status"] == "RESOLVED" else None,
                 "trajectories": {"baseline": [], "selected": []},
                 "branch_deltas": None, "physics_bounds": None, "selected_lp_run": None,
                 "infeasible_probe_30001": None, "backcast": None, "kpi_decomposition": [],
@@ -807,7 +837,8 @@ class WorkspaceService:
             "available_branches": sorted(ALLOWED_BRANCHES),
             "reader_role": reader_role,
             "cutoff_utc": cutoff_norm,
-            "reader_as_of": reader_view,
+            "reader_as_of": self._comparison_restriction(branch_id, reader_role, cutoff_norm),
+            "decision_release": None,
             "trajectories": {
                 "baseline": series[BRANCH],
                 "selected": series[branch_id],
@@ -889,7 +920,8 @@ class WorkspaceService:
                 "binding_constraint": fields["binding_constraint"] if fields else None,
                 "h2_headroom_t_per_day": None,
                 "badge": None,
-                "provenance_class": "SYNTHETIC" if fields else None,
+                "provenance_class": "DERIVED" if fields else None,
+                "decision_release": decision_release() if fields else None,
             }
 
         bounds = self.snapshot["physics_bounds"][
@@ -977,10 +1009,8 @@ class WorkspaceService:
         if not self.comparison_available(cutoff_utc):
             return {"policy_version": None, "proposals": [], "authorizations": [], "receipts": []}
         with self._lock:
+            self._ensure_demo_proposal()
             all_props = self.gate.list_proposals(branch_id=branch_id)
-            if self._seed_demo_proposal and not all_props and (branch_id is None or not self.gate.list_proposals()):
-                self._seed_initial_proposal()
-                all_props = self.gate.list_proposals(branch_id=branch_id)
             visible_props = [p for p in all_props if self._proposal_visible_to_session(p, ctx)]
             visible_prop_ids = {p["proposal_id"] for p in visible_props}
             visible_auths = [
@@ -1010,6 +1040,7 @@ class WorkspaceService:
         # Policy clock comes strictly from the server; clients can never backdate or shift it
         ts = self._clock()
         with self._lock:
+            self._ensure_demo_proposal()
             return self.gate.submit_proposal(
                 proposal_id=proposal_id,
                 branch_id=branch_id,
@@ -1035,6 +1066,7 @@ class WorkspaceService:
     ) -> dict[str, Any]:
         ts = self._clock()
         with self._lock:
+            self._ensure_demo_proposal()
             prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
             if not prop_rows or not self._proposal_visible_to_session(prop_rows[0], ctx):
                 return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
@@ -1064,6 +1096,7 @@ class WorkspaceService:
         caller_roles = set(str(r) for r in ctx.get("roles", []))
         caller_is_agent = bool(ctx.get("is_agent"))
         with self._lock:
+            self._ensure_demo_proposal()
             prop_rows = [p for p in self.gate.list_proposals() if p["proposal_id"] == proposal_id]
             if not prop_rows or not self._proposal_visible_to_session(prop_rows[0], ctx):
                 return {"status": "DENIED", "reason": "UNKNOWN_PROPOSAL"}
@@ -1092,20 +1125,23 @@ class WorkspaceService:
         self, ctx: Mapping[str, Any], branch_id: str, reader_role: str,
         cutoff_norm: str, channel: str, purpose: str,
     ) -> tuple[list[str], str, str]:
-        reader_view = self._reader_as_of_derate(
-            branch_id=branch_id,
-            reader_role=reader_role,
-            cutoff_utc=cutoff_norm,
-            channel=channel,
-            purpose=purpose,
-        )
+        comparison = _allow_comparison(_parse_utc(cutoff_norm), reader_role, channel, purpose)
+        if comparison:
+            reader_view = self._comparison_restriction(branch_id, reader_role, cutoff_norm)
+        else:
+            reader_view = self._reader_as_of_derate(
+                branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm,
+                channel=channel, purpose=purpose,
+            )
         if reader_view.get("status") == "RESOLVED":
             graph_pkg = self.get_filtered_graph_package(
                 ctx=ctx, branch_id=branch_id, cutoff_utc=cutoff_norm, requested_role=reader_role
             )
             pinned_releases = [reader_view["release_id"]]
-            if self.comparison_available(cutoff_norm):
+            if comparison:
                 pinned_releases.append(f"LP-{self.snapshot['lp_runs'][branch_id]['input_digest'][:12]}")
+            else:
+                pinned_releases.append(VIEW_RELEASE)
             snapshot_doc = {
                 "branch_id": branch_id,
                 "reader_role": reader_role,
@@ -1114,6 +1150,7 @@ class WorkspaceService:
                 "cutoff_utc": cutoff_norm,
                 "pinned_release_ids": pinned_releases,
                 "reader_as_of": reader_view,
+                "decision_release": None if comparison else decision_release(),
                 "graph_package_sha256": graph_pkg["package_sha256"],
                 "potential_exposure_node_ids": [n["id"] for n in graph_pkg["nodes"]],
                 "model_quantified_cards": graph_pkg["model_quantified_cards"],
@@ -1243,7 +1280,7 @@ class WorkspaceService:
             pins, snapshot, digest = self._investigation_snapshot(
                 ctx, BRANCH, "Planner", _format_utc(saved), "workspace", "operations"
             )
-            return (pins == [now["release_id"]] and row["pinned_release_ids_json"] == json.dumps(pins)
+            return (pins == [now["release_id"], VIEW_RELEASE] and row["pinned_release_ids_json"] == json.dumps(pins)
                     and row["snapshot_json"] == snapshot and row["snapshot_sha256"] == digest)
         except ValueError:
             return False

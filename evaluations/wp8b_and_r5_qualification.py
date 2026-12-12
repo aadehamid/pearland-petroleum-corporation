@@ -31,7 +31,7 @@ import yaml
 from lakehouse.delta.scenario_a_decision import DEFAULT_EVIDENCE, DecisionEvidence
 from evaluations.scenario_a_dossier import (
     DECISION_NAME, DRAFT_CREATED, SLICE_DRAFT, build_decision_dossier,
-    canonical_json_bytes as _canonical_json_bytes, select_scenario_a_decision, write_local_draft,
+    canonical_json_bytes as _canonical_json_bytes, issued_decision_bytes, select_scenario_a_decision, write_local_draft,
 )
 from evaluations.scenario_a_slice import run_scenario_a_walkthrough
 from evaluations.scenario_b_slice import run_scenario_b_walkthrough
@@ -276,12 +276,16 @@ def _assemble_slice1(
 
     # Hidden-truth manifest references point exclusively to the separate restricted R2 bucket;
     # digests bind to deterministic canonical summary descriptors without committing raw truth payloads.
+    scenario_ref = (
+        {"scenario_a_decision_sha256": hashlib.sha256(ece_scn_a_payload).hexdigest()}
+        if bundle_id == SLICE_DRAFT else {"scenario_a_evidence_sha256": scn_a["evidence_sha256"]}
+    )
     world_snap_descriptor = _canonical_json_bytes(
         {
             "world_version": world_version,
             "branch_id": branch_id,
             "scenario_a_oracle_sha256": scn_a["oracle_sha256"],
-            "scenario_a_evidence_sha256": scn_a["evidence_sha256"],
+            **scenario_ref,
             "scenario_b_evidence_sha256": scn_b["evidence_sha256"],
         }
     )
@@ -927,9 +931,15 @@ def build_r5_slice1_run_evidence(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build a local Slice 1 decision draft without publishing or certifying it.")
     parser.add_argument("--projects-root", type=Path, default=None)
-    parser.add_argument("--bundle-out", type=Path)
+    parser.add_argument("--bundle-out", type=Path, help="Local multi-scenario manifest only")
+    parser.add_argument("--decision-out", type=Path, help="Write only the 08:16 Planner file to a new path")
     parser.add_argument("--smoke-out", type=Path)
     args = parser.parse_args(argv)
+    if args.decision_out:
+        if args.bundle_out or args.smoke_out or args.projects_root:
+            parser.error("Use --decision-out alone")
+        write_local_draft(args.decision_out, issued_decision_bytes(DEFAULT_EVIDENCE))
+        return 0
     if args.smoke_out and not args.projects_root:
         parser.error("--smoke-out requires --projects-root")
     bundle, obs, _, _ = assemble_slice1_world_export_bundle()

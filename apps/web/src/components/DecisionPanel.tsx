@@ -11,7 +11,8 @@ interface Props {
 
 export function DecisionPanel({ token, overview, onUnauthorized, openEvidence }: Props) {
   const fact = overview.reader_as_of;
-  const restriction = fact.status === "RESOLVED" ? fact.payload : null;
+  const release = overview.decision_release;
+  const restriction = release && fact.status === "RESOLVED" ? fact.payload : null;
   const [rate, setRate] = useState("");
   const [result, setResult] = useState<FeedProbeResult | null>(null);
   const [error, setError] = useState(false);
@@ -28,6 +29,7 @@ export function DecisionPanel({ token, overview, onUnauthorized, openEvidence }:
       const check = await probeFeed(token, overview.branch_id, Number(rate), "SCN-A-T125", overview.cutoff_utc);
       if (current !== generation.current) return;
       if (check.cutoff_utc !== overview.cutoff_utc || check.branch_id !== overview.branch_id
+          || check.decision_release?.release_id !== release?.release_id
           || check.max_feed_bbl_per_day !== (restriction?.max_feed_bbl_per_day ?? null)) {
         setError(true);
         return;
@@ -57,6 +59,9 @@ export function DecisionPanel({ token, overview, onUnauthorized, openEvidence }:
           </div>
           <div className="metric-value">{fact.publication_id ?? "No release"}</div>
           <div className="muted small-meta">Cutoff {overview.cutoff_utc}</div>
+          {release && (
+            <div className="muted small-meta">Assumed availability · {release.publication_id}</div>
+          )}
         </div>
         {restriction && (
           <div className="metric-card">

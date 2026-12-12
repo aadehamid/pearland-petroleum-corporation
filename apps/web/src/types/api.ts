@@ -41,7 +41,15 @@ export interface KpiDecomposition {
   components: KpiComponent[];
 }
 
+interface DecisionRelease {
+  publication_id: string;
+  release_id: string;
+  published_at_utc: string;
+  provenance_class: "SCENARIO_ASSUMPTION";
+}
+
 export interface WorkspaceOverview {
+  decision_release: DecisionRelease | null;
   view: "DECISION" | "FIXED_COMPARISON";
   branch_id: string;
   available_branches: string[];
@@ -122,6 +130,7 @@ export interface WorkspaceOverview {
 }
 
 export interface FeedProbeResult {
+  decision_release?: DecisionRelease | null;
   status: "RESOLVED" | "UNRESOLVED";
   branch_id: string;
   cutoff_utc: string;

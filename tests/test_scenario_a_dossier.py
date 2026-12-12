@@ -7,6 +7,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from evaluations import scenario_a_slice as walkthrough
+from evaluations import wp8b_and_r5_qualification, wp8b_phase2_certification
 from evaluations.scenario_a_dossier import (
     DECISION_NAME, PHASE2_DRAFT, SLICE_DRAFT, build_decision_dossier, select_scenario_a_decision, write_local_draft,
 )
@@ -63,6 +65,78 @@ class TestDraftExports(unittest.TestCase):
             self.assertEqual(doc["reader_as_of"]["payload"]["max_feed_bbl_per_day"], 29750.0)
             with self.assertRaises(ValueError):
                 select_scenario_a_decision(m, data, expected_bundle=draft)
+
+    def test_whole_drafts_survive_real_execution_and_calibration_changes(self):
+        execute = walkthrough.PolicyGateService.execute_authorized_action
+        calibrate = walkthrough.run_uc3_three_way_backcast
+
+        def stale(gate, **kw):
+            self.assertEqual(kw["now_utc"].isoformat(), "2026-06-15T08:40:00+00:00")
+            self.assertEqual(kw["current_source_revision"], "rev-1")
+            kw["current_source_revision"] = "rev-2"
+            return execute(gate, **kw)
+
+        def different_yield(**kw):
+            self.assertEqual(kw["recalibrated_hcu_ulsd_yield"], 0.442)
+            kw["recalibrated_hcu_ulsd_yield"] = 0.430
+            return calibrate(**kw)
+
+        with patch.object(walkthrough.PolicyGateService, "execute_authorized_action", stale):
+            denied = walkthrough.run_scenario_a_walkthrough()
+        with patch.object(walkthrough, "run_uc3_three_way_backcast", different_yield):
+            revised = walkthrough.run_scenario_a_walkthrough()
+        self.assertEqual(denied["agent_and_policy"]["execution_status"], "DENIED")
+        self.assertFalse(revised["planning_lp_and_backcast"]["po12b_proven"])
+        self.assertEqual(len({x["evidence_sha256"] for x in (self.scenario_a, denied, revised)}), 3)
+        for name, builder in self.builders.items():
+            for case, source in (("same", self.scenario_a), ("08:40", denied), ("calibration", revised)):
+                with self.subTest(draft=name, change=case):
+                    result = builder(scenario_a_evidence=source, scenario_b_evidence=self.scenario_b)
+                    self.assertEqual(result[0], self.drafts[name][0])
+                    self.assertEqual(result[1], self.drafts[name][1])
+                    if name == PHASE2_DRAFT:
+                        self.assertEqual(result[2], self.drafts[name][2])
+
+    def test_offline_delta_draft_still_opens_with_the_expected_values(self):
+        from deltalake import DeltaTable
+        from evaluations.live_slice1_runner import build_wp5_persistent_kpi_rows
+
+        manifest, files, *_ = self.drafts[PHASE2_DRAFT]
+        kernel = self.scenario_a["world_kernel"]
+        expected = build_wp5_persistent_kpi_rows(
+            t125_max_feed_bbl_per_day=kernel["t125_max_feed_bbl_per_day"],
+            h2cont_max_feed_bbl_per_day=kernel["h2cont_max_feed_bbl_per_day"],
+            tk101h_bbl=self.scenario_b["tank_tk101h_bbl"],
+        )
+        with TemporaryDirectory() as tmp:
+            for ref in manifest["observable"]["delta_tables"]:
+                out = Path(tmp) / ref["path"].split("/slice1_gold_kpi_facts/")[1]
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(files[ref["path"]])
+            table = DeltaTable(tmp)
+            self.assertEqual(table.version(), 0)
+            rows = table.to_pyarrow_table()
+            columns = {
+                "release_id", "branch_id", "kpi_name", "measure_class", "effective_at_utc", "unit",
+                "calc_mode", "numerator_val", "denominator_val", "threshold_direction", "green_limit",
+                "amber_limit", "provenance_class",
+            }
+            self.assertEqual(set(rows.column_names), columns)
+            self.assertCountEqual(rows.to_pylist(), [{k: row[k] for k in columns} for row in expected])
+
+    def test_decision_only_export_never_runs_the_completed_walkthrough(self):
+        for draft, module in ((SLICE_DRAFT, wp8b_and_r5_qualification),
+                              (PHASE2_DRAFT, wp8b_phase2_certification)):
+            manifest, files, *_ = self.drafts[draft]
+            ref = manifest["observable"]["ece_evidence_dossiers"][0]
+            with self.subTest(draft=draft), TemporaryDirectory() as tmp:
+                out = Path(tmp) / (DECISION_NAME + ".json")
+                with patch.object(module, "run_scenario_a_walkthrough", side_effect=AssertionError):
+                    self.assertEqual(module.main(["--decision-out", str(out)]), 0)
+                    with self.assertRaises(FileExistsError):
+                        module.main(["--decision-out", str(out)])
+                self.assertEqual(list(Path(tmp).iterdir()), [out])
+                self.assertEqual(out.read_bytes(), files[ref["path"]])
 
     def test_rehashed_substitutions_paths_and_inventories(self):
         for draft, build in self.drafts.items():

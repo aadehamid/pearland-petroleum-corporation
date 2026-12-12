@@ -57,6 +57,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator("#ppc-start")).toHaveValue("2026-06-15T08:16:00Z");
     await page.getByRole("button", { name: "Sign In" }).click();
     await expect(page.locator("main")).toContainText("SCN-A-P1");
+    await expect(page.locator("main")).toContainText("Assumed availability · SCN-A-VIEW-0816");
     await expect(page.locator("main")).toContainText("30,000");
     await expect(page.locator("body")).not.toContainText(/08:40 fork|Execution residual|LP Calibration/i);
     const rate = page.getByLabel("Proposed feed (bbl/day)");
@@ -110,7 +111,8 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     const probeCard = page.locator(".metric-card", { hasText: "30,001 bbl/day Probe" });
 
     // Explicit 10:30 UTC fixed comparison
-    await expect(readerCard.locator(".badge")).toHaveText("RESOLVED");
+    const comparisonCard = page.locator(".metric-card", { hasText: "Comparison fixture" });
+    await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await expect(probeCard.locator(".badge")).toHaveText("INFEASIBLE");
     await expect(probeCard).toContainText("30,000");
 
@@ -138,7 +140,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     // Server logical-clock ceiling (12:00:00Z) clamps future 13:15:00Z requests and excludes ASSAY-S2-P2
     await cutoffSelect.selectOption("2026-06-15T10:30:00Z");
-    await expect(readerCard.locator(".badge")).toHaveText("RESOLVED");
+    await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
     await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T10:30:00Z");
     const allEntitiesBtn = page.getByRole("button", { name: "All authorized entities" });

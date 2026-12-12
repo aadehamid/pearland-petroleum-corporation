@@ -127,8 +127,10 @@ def grant_allows(
             raise ValueError(f"AccessGrant.effect must be 'ALLOW' or 'DENY', got {g.effect!r}")
         if g.role != role or g.channel != channel or g.purpose != purpose:
             continue
-        # Fail closed when grant recording time is absent (INFO-001 §3 forbids inferring historical permission)
+        # Missing recording time cannot establish permission or let an ALLOW override an undated DENY.
         if not g.recorded_at_utc:
+            if g.effect == "DENY":
+                return False
             continue
         rec_at = parse_utc_timestamp(g.recorded_at_utc)
         if rec_at > cutoff:
