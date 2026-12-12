@@ -115,6 +115,80 @@ class TestDecisionHTTP(unittest.TestCase):
         self.login("auditor_1")
         self.assertIsNone(self.read().json()["reader_as_of"]["payload"])
 
+    def test_early_requests_cannot_discover_comparison_branches(self):
+        # Move the cutoff ahead but keep the server ceiling at the decision.
+        self.service.max_logical_cutoff_dt = datetime(2026, 6, 15, 8, 16, tzinfo=timezone.utc)
+        for branch in ("scn-a-child-24k", "scn-a-h2cont", "scn-a-child-25k"):
+            params = {"branch_id": branch, "cutoff_utc": "2026-06-15T10:30:00Z"}
+            with self.subTest(branch=branch, route="overview"):
+                view = self.client.get("/api/v1/workspace/overview", params=params)
+                self.assertEqual(view.status_code, 200)
+                self.assertEqual(view.json()["reader_as_of"]["status"], "UNRESOLVED")
+                self.assertEqual(view.json()["available_branches"], [BRANCH])
+            with self.subTest(branch=branch, route="graph"):
+                graph = self.client.get("/api/v1/graph/package", params=params)
+                self.assertEqual(graph.status_code, 200)
+                self.assertEqual(graph.json()["nodes"], [])
+            with self.subTest(branch=branch, route="probe"):
+                probe = self.client.post("/api/v1/workspace/probe-feed", json={
+                    **params, "requested_feed_bbl_per_day": 30000,
+                })
+                self.assertEqual(probe.status_code, 200)
+                self.assertIsNone(probe.json()["bound_feasible"])
+            with self.subTest(branch=branch, route="save"):
+                saved = self.client.post("/api/v1/investigations", json={
+                    **params, "investigation_id": branch, "request_id": "REQ",
+                })
+                self.assertEqual(saved.status_code, 422)
+                self.assertEqual(saved.json(), {"detail": "Branch unavailable"})
+        self.assertEqual(self.service.inv_conn.execute("SELECT count(*) FROM saved_investigations").fetchone()[0], 0)
+
+    def test_later_transitions_preserve_each_earlier_read_after_reopening(self):
+        path = "/api/v1/investigations"
+        self.assertEqual(self.client.post(path, json={"investigation_id": "EARLY", "request_id": "R"}).status_code, 201)
+
+        def both(cutoff):
+            return [self.read(name, cutoff=cutoff).content for name in ("investigations", "investigations/EARLY")]
+
+        before = both(CUTOFF)
+        for minute, status in ((40, "SAVED"), (45, "CLOSED")):
+            self.service._clock = lambda: datetime(2026, 6, 15, 8, minute, tzinfo=timezone.utc)
+            updated = self.client.post(path + "/EARLY/transition", json={"target_status": status})
+            self.assertEqual(updated.status_code, 200)
+            self.assertEqual(updated.json()["lifecycle_status"], status)
+            if minute == 40:
+                middle = both("2026-06-15T08:40:00Z")
+                self.assertEqual(json.loads(middle[1])["lifecycle_status"], "SAVED")
+        self.assertEqual(self.client.get(path + "/EARLY").json()["lifecycle_status"], "CLOSED")
+        self.app = create_app(
+            state_dir=self.root, signing_secret="only-for-this-local-fixture-test", fixture_password="local-test-fixture",
+        )
+        self.client = self.enterContext(TestClient(self.app))
+        self.login("planner_1")
+        self.assertEqual(both(CUTOFF), before)
+        self.assertEqual(both("2026-06-15T08:40:00Z"), middle)
+        self.assertEqual(json.loads(both("2026-06-15T08:45:00Z")[1])["lifecycle_status"], "CLOSED")
+
+    def test_a_save_after_decision_time_is_current_work_only(self):
+        for ident, when in (("SPLIT", "2026-06-15T08:16:00.000001+00:00"), ("TODAY", "2026-12-12T08:16:00+00:00")):
+            self.service._clock = lambda: datetime.fromisoformat(when)
+            created = self.client.post("/api/v1/investigations", json={"investigation_id": ident, "request_id": "R"})
+            self.assertEqual(created.status_code, 201)
+            self.assertEqual(self.client.get("/api/v1/investigations/" + ident).json(), created.json())
+            self.assertEqual(self.read("investigations").json(), {"investigations": []})
+
+    def test_shift_handover_is_independent_of_the_later_model(self):
+        path = "workspace/evidence/ART-SCNA-01-HANDOVER/preview"
+        self.assertEqual(self.client.get("/api/v1/" + path, params={
+            "cutoff_utc": "2026-06-15T08:14:59Z",
+        }).status_code, 404)
+        preview = self.read(path, cutoff="2026-06-15T08:15:00Z").json()
+        self.assertEqual(preview["structured_facts"]["observed_derate_cap_bpd"], 30000)
+        self.assertEqual(preview["table_rows"][1]["status"], "FEASIBLE_BOUND")
+        self.assertIsNone(self.read(cutoff="2026-06-15T08:15:00Z").json()["decision_release"])
+        self.assertIsNone(self.read().json()["selected_lp_run"])
+        self.assertEqual(self.read(path).json()["table_rows"], preview["table_rows"])
+
     def test_later_evidence_cannot_change_list_or_search_bytes(self):
         with gzip.open(DEFAULT_OBSERVABLE_INDEX_PATH, "rt") as handle:
             source = json.load(handle)

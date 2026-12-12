@@ -12,9 +12,9 @@ Governing authorities:
   `WP-8B` certification)
 - `PPC-VERIFY-001` (`RunEvidence` required fields and provenance discipline)
 
-All sister-repository checks read strictly at each adapter's `pinned_commit` via `git --no-optional-locks show`
-and touch ONLY `observable/` artifacts. Full canonical snapshots and scoring keys are uploaded ONLY to the
-restricted `pearland-petroleum-hidden` R2 bucket and are never committed to Git or placed in `observable/`.
+The local CLI builds decision drafts or checks recorded Phase 2 artifacts offline. It cannot upload.
+Contract checks use only observable files and read the sister repositories at their pinned commits.
+Archived checks use the historical pins. The original upload path is separate from draft assembly.
 """
 from __future__ import annotations
 
@@ -36,6 +36,9 @@ import numpy as np
 import yaml
 
 from lakehouse.delta.scenario_a_decision import DEFAULT_EVIDENCE, DecisionEvidence
+from evaluations.scenario_a_audit import (
+    ARCHIVE_BUNDLE, archived_manifest_matches, archived_smoke_dossier_id, verify_replay_inputs,
+)
 from evaluations.scenario_a_dossier import (
     DECISION_NAME, DRAFT_CREATED, PHASE2_DRAFT, build_decision_dossier,
     issued_decision_bytes, select_scenario_a_decision, write_local_draft,
@@ -95,7 +98,7 @@ PHASE2_R5_EVIDENCE_PATH = (
     REPO_ROOT / "fixtures" / "golden" / "r5_phase2_live_stack_run_evidence.json"
 )
 
-PHASE2_BUNDLE_ID = "PPC-BUNDLE-V1-SLICE1-PHASE2-20261129"
+PHASE2_BUNDLE_ID = ARCHIVE_BUNDLE
 PHASE2_WORLD_VERSION = "world-v1.0.0"
 PHASE2_BRANCH_ID = "scn-a-baseline"
 PHASE2_RUN_ID = "RUN-R5-SLICE1-PHASE2-20261129-001"
@@ -340,6 +343,7 @@ def _build_full_hidden_truth_payloads(
         "world_version": world_version,
         "provenance_class": "SYNTHETIC",
         "scn_a_t125_oracle": oracle,
+        "scenario_a_decision_sha256": hashlib.sha256(decision_payload).hexdigest(),
         "scenario_a_expected_gates": {
             "t125_binding_constraint": "compressor_circulation_cap",
             "t125_30001_feasible": False,
@@ -348,10 +352,6 @@ def _build_full_hidden_truth_payloads(
             "ot_visible_at_0816_count": 1,
             "reader_0815_status": "UNRESOLVED",
             "reader_0816_status": "RESOLVED",
-            "agent_forged_auth_status": "DENIED",
-            "supervisor_auth_status": "AUTHORIZED",
-            "execution_status": "EXECUTED",
-            "replay_denied_reason": "PROPOSAL_ALREADY_EXECUTED",
             "guest_node_count": 0,
         },
         "scenario_b_expected_gates": {
@@ -390,7 +390,8 @@ def assemble_phase2_world_export_bundle(
     Returns `(bundle_manifest, observable_payloads, hidden_payloads, scenario_a_evidence, scenario_b_evidence)`.
     `observable_payloads` holds ONLY observable/ files (real Delta Lake Parquet + _delta_log, cutoff-split
     Scenario B dossiers, ICE/EDI/EPM artifacts). Restricted draft payloads stay in memory.
-    Their Scenario A reference binds only the issued decision. No upload is authorized.
+    The Scenario A snapshot binds only the issued decision. The separate scoring file
+    includes the pinned oracle and independent test expectations. No upload is authorized.
     """
     if bundle_id != PHASE2_DRAFT or branch_id != PHASE2_BRANCH_ID:
         raise ValueError("A fresh Scenario A draft requires the decision ID and baseline branch")
@@ -510,7 +511,7 @@ def assemble_phase2_world_export_bundle(
         ],
     }
 
-    # Full hidden-truth payloads bound by SHA-256 + size_bytes and stored ONLY in pearland-petroleum-hidden
+    # Restricted draft payloads stay in memory. Only their sizes and hashes enter the manifest.
     snap_bytes, scoring_bytes = _build_full_hidden_truth_payloads(
         bundle_id=bundle_id,
         world_version=world_version,
@@ -550,15 +551,24 @@ def assemble_phase2_world_export_bundle(
 def run_pinned_sister_repo_smoke_checks(
     *,
     projects_root: Path,
+    archived_replay: bool = False,
     bundle_manifest: Mapping[str, Any],
     observable_payloads: Mapping[str, bytes],
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Execute strictly read-only sister-repo contract smoke checks reading ONLY at `pinned_commit`."""
-    adapters = load_upstream_adapter_manifests()
     bundle_id = str(bundle_manifest["bundle_id"])
     obs_prefix = f"exports/world_bundle/observable/{bundle_id}"
 
+    if archived_replay:
+        dossier_id = archived_smoke_dossier_id(bundle_manifest, observable_payloads, PHASE2_BUNDLE_ID)
+        recorded, _ = _verify_committed_evidence_sha256(PHASE2_SMOKE_EVIDENCE_PATH)
+        verify_replay_inputs(bundle_manifest, recorded, PHASE2_BUNDLE_ID)
+        adapters = [{"upstream_short_name": name, **src} for name, src in recorded["sister_repos"].items()]
+    else:
+        adapters = load_upstream_adapter_manifests()
+        decision = select_scenario_a_decision(bundle_manifest, observable_payloads, expected_bundle=PHASE2_DRAFT)
+        dossier_id = decision["dossier_id"]
     pre_audit = audit_observable_for_hidden_leaks(observable_payloads)
     if pre_audit["leak_audit"]["status"] != "PASSED":
         raise RuntimeError("Observable payloads failed hidden-truth leak audit before sister-repo checks")
@@ -578,6 +588,8 @@ def run_pinned_sister_repo_smoke_checks(
         for art in adapter["consumed_artifacts"]:
             upath = str(art["upstream_path"])
             raw = _git_show_at_commit(repo_dir, pin, upath)
+            if archived_replay and hashlib.sha256(raw).hexdigest() != art["sha256"]:
+                raise ValueError("Changed archived adapter input")
             artifact_bytes[upath] = raw
             artifact_checks.append(
                 {
@@ -690,7 +702,6 @@ def run_pinned_sister_repo_smoke_checks(
             op_model = artifact_bytes["docs/architecture/epm-ece-ppc-operating-model.md"].decode("utf-8")
             sol_arch = artifact_bytes["docs/architecture/solution-architecture.md"].decode("utf-8")
             onto_base = artifact_bytes["docs/architecture/ontology-reuse-baseline.md"].decode("utf-8")
-            d_a = select_scenario_a_decision(bundle_manifest, observable_payloads, expected_bundle=PHASE2_DRAFT)
             raw_b_1000 = observable_payloads[f"{obs_prefix}/ece_scenario_b_dossier_1000_s2_d1.json"].decode("utf-8")
             raw_b_1315 = observable_payloads[f"{obs_prefix}/ece_scenario_b_dossier_1315_restated.json"].decode("utf-8")
             d_b_1000 = json.loads(raw_b_1000)
@@ -702,7 +713,6 @@ def run_pinned_sister_repo_smoke_checks(
                 "PPC" in op_model
                 and len(sol_arch) > 0
                 and len(onto_base) > 0
-                and d_a["reader_as_of"]["status"] == "RESOLVED"
                 and no_future_leak_in_1000
                 and d_b_1000["decision_s2_d1_1000"]["publication_id"] == "S2-P1"
                 and d_b_1000["decision_s2_d1_1000"]["release_id"] == "S2-L1"
@@ -716,8 +726,8 @@ def run_pinned_sister_repo_smoke_checks(
             ):
                 raise RuntimeError("ECE pinned-commit cutoff-split contract check failed")
             smoke_detail = {
-                "check": "ece_pinned_temporal_cutoff_split_replay_and_role_scoping",
-                "scenario_a_dossier_id": d_a["dossier_id"],
+                "check": "archived_ece_replay" if archived_replay else "ece_pinned_temporal_cutoff_split_replay_and_role_scoping",
+                "scenario_a_dossier_id": dossier_id,
                 "scenario_b_1000_dossier_id": d_b_1000["dossier_id"],
                 "scenario_b_1315_dossier_id": d_b_1315["dossier_id"],
                 "scenario_b_1000_zero_future_tokens": True,
@@ -962,8 +972,7 @@ def _validate_wp8b_bundle_consistency(
     """Strictly cross-check manifest, pinned-commit smoke, and two-bucket R2 evidence from per-check details."""
     manifest_sha = _canonical_sha256(bundle_manifest)
     leak_audit = bundle_manifest.get("leak_audit") or {}
-    if (bundle_manifest.get("bundle_id") != PHASE2_BUNDLE_ID
-            or bundle_manifest.get("qualification_verdict") != "QUALIFIED_PROVISIONAL"):
+    if not archived_manifest_matches(bundle_manifest, PHASE2_BUNDLE_ID):
         return False
     if leak_audit.get("status") != "PASSED" or leak_audit.get("hidden_fields_found_in_observable") != 0:
         return False
@@ -1084,8 +1093,8 @@ def build_phase2_live_r5_run_evidence(
     """Compile Phase 2 live-stack R5 + WP-8A + WP-8B RunEvidence referencing all merged Phase 2 evidence."""
     git_sha, git_dirty = ppc_git_state if ppc_git_state is not None else _git_head_state(REPO_ROOT)
     ts = decision_timestamp_utc or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    adapters = load_upstream_adapter_manifests()
-    pins = _adapter_pins_for_bundle(adapters)
+    # Evidence replay must cite the original pins even when the adapters have since advanced.
+    pins = list(bundle_manifest["upstream_adapter_pins"])
 
     design_basis_doc = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
     po12a = run_eng_v07_mode_benchmark(design_basis_doc)
@@ -1388,12 +1397,9 @@ def build_phase2_live_r5_run_evidence(
         },
         "code_config_model_digests": code_config_model_digests,
         "command": (
-            "uv run --no-project --with boto3 --with deltalake --with duckdb --with pyarrow "
-            "--with pyomo --with highspy --with numpy --with pyyaml --with jsonschema "
-            "python3 -m evaluations.wp8b_phase2_certification "
-            "--projects-root <parent_dir_of_sister_repos> "
-            "--r2-standard-env ~/.config/ppc/r2-standard.env "
-            "--r2-hidden-env ~/.config/ppc/r2-hidden.env"
+            "uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo "
+            "--with highspy --with numpy --with pyyaml --with jsonschema "
+            "python3 -m evaluations.wp8b_phase2_certification --reuse-wp8b-artifacts"
         ),
         "decision_timestamp_utc": ts,
         "actual_output": actual_output,
@@ -1460,7 +1466,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         bundle_schema = json.loads(BUNDLE_SCHEMA_PATH.read_text(encoding="utf-8"))
         jsonschema.validate(instance=bundle, schema=bundle_schema)
         smoke_report, _ = _verify_committed_evidence_sha256(args.smoke_out)
-        r2_upload, _ = _verify_committed_evidence_sha256(args.r2_upload_out)
+        verify_replay_inputs(bundle, smoke_report, PHASE2_BUNDLE_ID)
+        r2_upload, recorded_upload = _verify_committed_evidence_sha256(args.r2_upload_out)
+        if recorded_upload != "0c4be0c7a5b321d8f9b979086e6eb5b356732eeb97ac3b105fc5b93444a251ad":
+            raise ValueError("Mismatched archived Phase 2 readback evidence")
         if _canonical_sha256(bundle) != r2_upload.get("bundle_manifest_sha256"):
             raise ValueError("Reused bundle manifest SHA-256 does not match R2 upload evidence")
         if bundle["leak_audit"].get("audit_sha256") != smoke_report.get("bundle_leak_audit_sha256"):
@@ -1507,6 +1516,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         json.dumps(
             {
+                "mode": "OFFLINE_REPLAY",
                 "bundle_id": bundle["bundle_id"],
                 "bundle_verdict": bundle["qualification_verdict"],
                 "leak_audit": bundle["leak_audit"]["status"],

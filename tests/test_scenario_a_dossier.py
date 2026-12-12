@@ -1,4 +1,5 @@
 """Both WP-8B decision exports must stay independent of the completed scenario."""
+from contextlib import ExitStack
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -26,6 +27,7 @@ class TestDraftExports(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.archive, files, cls.scenario_a, cls.scenario_b = replay_archived_slice1()
+        cls.archive_files = files
         cls.completed = files[cls.archive["observable"]["ece_evidence_dossiers"][0]["path"]]
         cls.builders = {
             SLICE_DRAFT: assemble_slice1_world_export_bundle,
@@ -123,6 +125,92 @@ class TestDraftExports(unittest.TestCase):
             }
             self.assertEqual(set(rows.column_names), columns)
             self.assertCountEqual(rows.to_pylist(), [{k: row[k] for k in columns} for row in expected])
+
+    def test_restricted_draft_has_no_static_execution_result(self):
+        manifest, files, hidden, *_ = self.drafts[PHASE2_DRAFT]
+        decision = files[manifest["observable"]["ece_evidence_dossiers"][0]["path"]]
+        scoring = json.loads(hidden[manifest["hidden_truth"]["evaluation_scoring_keys"][0]["path"]])
+        self.assertFalse(any(k in scoring["scenario_a_expected_gates"] for k in (
+            "execution_status", "replay_denied_reason", "supervisor_auth_status", "agent_forged_auth_status",
+        )))
+        self.assertEqual(scoring["scenario_a_decision_sha256"], sha256(decision).hexdigest())
+
+    def test_smoke_boundary_with_isolated_ece_document_stand_ins(self):
+        paths = ["docs/architecture/" + name + ".md" for name in (
+            "epm-ece-ppc-operating-model", "solution-architecture", "ontology-reuse-baseline",
+        )]
+        adapter = {
+            "upstream_short_name": "ECE", "upstream_repo_slug": "test/ece", "pinned_commit": "a" * 40,
+            "maturity_status": "TEST", "consumed_artifacts": [
+                {"name": path, "status": "CONSUMED_PROVISIONAL", "upstream_path": path} for path in paths
+            ],
+        }
+        for draft, module, check in (
+            (SLICE_DRAFT, wp8b_and_r5_qualification, wp8b_and_r5_qualification.run_sister_repo_readonly_smoke_checks),
+            (PHASE2_DRAFT, wp8b_phase2_certification, wp8b_phase2_certification.run_pinned_sister_repo_smoke_checks),
+        ):
+            with self.subTest(draft=draft), ExitStack() as stack:
+                root = Path(stack.enter_context(TemporaryDirectory()))
+                for path in paths:
+                    doc = root / "ece" / path
+                    doc.parent.mkdir(parents=True, exist_ok=True)
+                    doc.write_text("PPC test document", encoding="utf-8")
+                stack.enter_context(patch.object(module, "load_upstream_adapter_manifests", return_value=[adapter]))
+                if draft == SLICE_DRAFT:
+                    stack.enter_context(patch.object(module, "_git_head_sha_readonly", return_value="a" * 40))
+                else:
+                    stack.enter_context(patch.object(module, "_git_show_at_commit", return_value=b"PPC test document"))
+
+                def read(m, files, **mode):
+                    return check(projects_root=root, bundle_manifest=m, observable_payloads=files,
+                                 ppc_git_state=("a" * 40, False), **mode)["sister_repos"]["ECE"]["smoke_check"]
+
+                manifest, files, *_ = self.drafts[draft]
+                self.assertEqual(read(manifest, files)["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER-DECISION-0816")
+                if draft == SLICE_DRAFT:
+                    archive = json.loads((module.REPO_ROOT / "fixtures/golden/wp8b_world_export_bundle_v1_manifest.json").read_bytes())
+                    payloads = self.archive_files
+                    # A local reconstruction uses current adapter pins under the same ID.
+                    repinned = {**archive, "upstream_adapter_pins": []}
+                    with self.assertRaises(ValueError):
+                        read(repinned, payloads, archived_replay=True)
+                else:
+                    archive = json.loads(module.PHASE2_BUNDLE_MANIFEST_PATH.read_bytes())
+                    payloads = {p.replace(draft, PHASE2_BUNDLE_ID): data for p, data in files.items()
+                                if DECISION_NAME not in p and "/delta/" not in p}
+                    payloads[archive["observable"]["ece_evidence_dossiers"][0]["path"]] = self.completed
+                with self.assertRaises(ValueError):
+                    read(archive, payloads)
+                with self.assertRaises(ValueError):
+                    read(manifest, files, archived_replay=True)
+                with self.assertRaises(ValueError):
+                    read(archive, {**payloads, "unlisted": b"extra"}, archived_replay=True)
+                if draft == SLICE_DRAFT:
+                    replay = read(archive, payloads, archived_replay=True)
+                    self.assertEqual(replay["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER")
+                    self.assertEqual(replay["check"], "archived_ece_replay")
+                    bad = dict(payloads)
+                    key = archive["observable"]["ece_evidence_dossiers"][0]["path"]
+                    bad[key] = b" " + self.completed[1:]
+                    with self.assertRaises(ValueError):
+                        read(archive, bad, archived_replay=True)
+                else:
+                    # Remote historical Delta files are unavailable here. Partial bundles must fail.
+                    with self.assertRaises(ValueError):
+                        read(archive, payloads, archived_replay=True)
+
+    def test_reused_evidence_records_an_offline_replay_command(self):
+        for mod in (wp8b_and_r5_qualification, wp8b_phase2_certification):
+            with self.subTest(module=mod.__name__), TemporaryDirectory() as tmp:
+                output = Path(tmp) / "offline.json"
+                self.assertEqual(mod.main(["--reuse-wp8b-artifacts", "--r5-out", str(output)]), 0)
+                result = json.loads(output.read_bytes())
+                self.assertIn("python3 -m " + mod.__name__ + " --reuse-wp8b-artifacts", result["command"])
+                self.assertNotIn("--r2-", result["command"])
+                manifest = (mod.REPO_ROOT / "fixtures/golden/wp8b_world_export_bundle_v1_manifest.json"
+                            if mod is wp8b_and_r5_qualification else mod.PHASE2_BUNDLE_MANIFEST_PATH)
+                self.assertEqual(result["upstream_release_pins"], json.loads(manifest.read_bytes())["upstream_adapter_pins"])
+                self.assertFalse(result["r5_gate_closed"])
 
     def test_decision_only_export_never_runs_the_completed_walkthrough(self):
         for draft, module in ((SLICE_DRAFT, wp8b_and_r5_qualification),

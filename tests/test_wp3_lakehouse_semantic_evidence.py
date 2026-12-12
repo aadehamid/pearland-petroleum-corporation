@@ -276,6 +276,21 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
         )
         self.assertEqual(denied["status"], "UNRESOLVED")
 
+        # An undated denial takes precedence only in its own role, channel and purpose.
+        for role, channel, purpose, expected in (
+            ("PLANNER", "portal", "operations", "UNRESOLVED"),
+            ("OPERATOR", "portal", "operations", "RESOLVED"),
+            ("PLANNER", "other", "operations", "RESOLVED"),
+            ("PLANNER", "portal", "audit", "RESOLVED"),
+        ):
+            denial = AccessGrant(role, channel, purpose, "2026-06-15T00:00:00Z", effect="DENY")
+            view = select_reader_as_of(
+                subject_key="LOT:CRUDE-2026-009", branch_id="baseline", reader_role="PLANNER",
+                reader_cutoff_utc="2026-06-15T10:00:00Z", publications=pubs,
+                release_events=release_events, receipts=receipts, grants=[*grants, denial],
+            )
+            self.assertEqual(view["status"], expected)
+
         # Omitted grant recorded_at_utc MUST fail closed (never infer historical permission)
         unrecorded_grant = select_reader_as_of(
             subject_key="LOT:CRUDE-2026-009",

@@ -108,9 +108,15 @@ def _parse_utc(ts: str) -> datetime:
 _COMPARISON_DT = _parse_utc(COMPARISON)
 
 
-def _allow_comparison(cutoff: datetime, role: str, channel: str, purpose: str) -> bool:
-    return (cutoff >= _COMPARISON_DT and role in COMPARISON_ROLES
-            and channel == "workspace" and purpose == "operations")
+def _allow_comparison(cutoff: datetime, role: str, channel: str, purpose: str, branch_id: str) -> bool:
+    # The early reader treats every other name as an unresolved request.
+    # Looking it up first would reveal whether the later branch exists.
+    if (cutoff < _COMPARISON_DT or role not in COMPARISON_ROLES
+            or channel != "workspace" or purpose != "operations"):
+        return False
+    if branch_id not in ALLOWED_BRANCHES:
+        raise ValueError("Branch unavailable")
+    return True
 
 
 def _format_utc(dt: datetime) -> str:
@@ -699,6 +705,19 @@ class WorkspaceService:
                 DROP TABLE saved_investigations_legacy;
                 """
             )
+        # Keep only previous status versions. The saved snapshot never changes.
+        self.inv_conn.execute("""
+            CREATE TABLE IF NOT EXISTS investigation_status_history (
+                sequence INTEGER PRIMARY KEY,
+                reader_role TEXT NOT NULL, investigation_id TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL, snapshot_sha256 TEXT NOT NULL,
+                lifecycle_status TEXT NOT NULL, updated_at_utc TEXT NOT NULL
+            )
+        """)
+        self.inv_conn.execute("""
+            CREATE INDEX IF NOT EXISTS investigation_status_by_id
+            ON investigation_status_history (reader_role, investigation_id, sequence)
+        """)
         self.inv_conn.commit()
 
     def _ensure_demo_proposal(self) -> None:
@@ -807,11 +826,9 @@ class WorkspaceService:
         channel: str = "workspace",
         purpose: str = "operations",
     ) -> dict[str, Any]:
-        if branch_id not in ALLOWED_BRANCHES:
-            raise ValueError("Unknown branch")
         cutoff, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_role = self.resolve_reader_role(ctx, requested_role)
-        if not _allow_comparison(cutoff, reader_role, channel, purpose):
+        if not _allow_comparison(cutoff, reader_role, channel, purpose, branch_id):
             reader_view = self._reader_as_of_derate(
                 branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm,
                 channel=channel, purpose=purpose,
@@ -888,16 +905,12 @@ class WorkspaceService:
         channel: str = "workspace",
         purpose: str = "operations",
     ) -> dict[str, Any]:
-        if branch_id not in ALLOWED_BRANCHES:
-            raise ValueError(f"Unknown branch_id {branch_id!r}")
         if not math.isfinite(requested_feed_bbl_per_day) or requested_feed_bbl_per_day < 0.0:
             raise ValueError("requested_feed_bbl_per_day must be a finite non-negative number")
-        if scenario_mode not in ("SCN-A-T125", "SCN-A-H2CONT"):
-            raise ValueError("scenario_mode must be 'SCN-A-T125' or 'SCN-A-H2CONT'")
 
         cutoff, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_role = self.resolve_reader_role(ctx, requested_role)
-        if not _allow_comparison(cutoff, reader_role, channel, purpose):
+        if not _allow_comparison(cutoff, reader_role, channel, purpose, branch_id):
             # This comparison uses the released restriction alone. It cannot establish LP feasibility.
             restriction = self._reader_as_of_derate(
                 branch_id=branch_id, reader_role=reader_role, cutoff_utc=cutoff_norm,
@@ -924,6 +937,8 @@ class WorkspaceService:
                 "decision_release": decision_release() if fields else None,
             }
 
+        if scenario_mode not in ("SCN-A-T125", "SCN-A-H2CONT"):
+            raise ValueError("scenario_mode must be 'SCN-A-T125' or 'SCN-A-H2CONT'")
         bounds = self.snapshot["physics_bounds"][
             "scn_a_h2cont" if scenario_mode == "SCN-A-H2CONT" else "scn_a_t125"
         ]
@@ -971,11 +986,9 @@ class WorkspaceService:
         channel: str = "workspace",
         purpose: str = "operations",
     ) -> dict[str, Any]:
-        if branch_id not in ALLOWED_BRANCHES:
-            raise ValueError(f"Unknown branch_id {branch_id!r}")
         cutoff, cutoff_norm = self._clamp_cutoff(cutoff_utc)
         reader_role = self.resolve_reader_role(ctx, requested_role)
-        allow_demo = _allow_comparison(cutoff, reader_role, channel, purpose)
+        allow_demo = _allow_comparison(cutoff, reader_role, channel, purpose, branch_id)
         fixtures = self.graph_fixtures if allow_demo else {
             "nodes": [], "edges": [], "cards": [],
         }
@@ -1125,7 +1138,7 @@ class WorkspaceService:
         self, ctx: Mapping[str, Any], branch_id: str, reader_role: str,
         cutoff_norm: str, channel: str, purpose: str,
     ) -> tuple[list[str], str, str]:
-        comparison = _allow_comparison(_parse_utc(cutoff_norm), reader_role, channel, purpose)
+        comparison = _allow_comparison(_parse_utc(cutoff_norm), reader_role, channel, purpose, branch_id)
         if comparison:
             reader_view = self._comparison_restriction(branch_id, reader_role, cutoff_norm)
         else:
@@ -1187,14 +1200,14 @@ class WorkspaceService:
         purpose: str = "operations",
         requested_role: str | None = None,
     ) -> dict[str, Any]:
-        if branch_id not in ALLOWED_BRANCHES:
-            raise ValueError(f"Unknown branch_id {branch_id!r}")
         reader_role = self.resolve_reader_role(ctx, requested_role)
-        _, cutoff_norm = self._clamp_cutoff(cutoff_utc)
+        cutoff, cutoff_norm = self._clamp_cutoff(cutoff_utc)
+        if branch_id != BRANCH and not _allow_comparison(cutoff, reader_role, channel, purpose, branch_id):
+            raise ValueError("Branch unavailable")
         pinned_releases, snapshot_json, snapshot_sha256 = self._investigation_snapshot(
             ctx, branch_id, reader_role, cutoff_norm, channel, purpose
         )
-        now_str = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")
+        now_str = _format_utc(self._clock())
 
         with self._lock:
             try:
@@ -1234,7 +1247,7 @@ class WorkspaceService:
             ).fetchone()
         return self._row_to_investigation(row)
 
-    def _row_to_investigation(self, row: sqlite3.Row) -> dict[str, Any]:
+    def _row_to_investigation(self, row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         return {
             "investigation_id": row["investigation_id"],
             "request_id": row["request_id"],
@@ -1254,7 +1267,7 @@ class WorkspaceService:
         }
 
     def _visible_investigation(
-        self, row: sqlite3.Row, ctx: Mapping[str, Any], cutoff: datetime,
+        self, row: sqlite3.Row | dict[str, Any], ctx: Mapping[str, Any], cutoff: datetime,
     ) -> bool:
         if row["reader_role"] not in ctx.get("roles", []):
             return False
@@ -1285,6 +1298,28 @@ class WorkspaceService:
         except ValueError:
             return False
 
+    def _status_as_of(self, row: sqlite3.Row, cutoff: datetime) -> sqlite3.Row | dict[str, Any] | None:
+        """Choose the last recorded status visible then, without backdating a later save."""
+        if cutoff >= _COMPARISON_DT:
+            return row
+        try:
+            if _parse_utc(row["created_at_utc"]) > cutoff:
+                return None
+            if _parse_utc(row["updated_at_utc"]) <= cutoff:
+                return row
+            prior = self.inv_conn.execute(
+                """SELECT lifecycle_status, updated_at_utc FROM investigation_status_history
+                   WHERE reader_role = ? AND investigation_id = ? AND created_at_utc = ? AND snapshot_sha256 = ?
+                   ORDER BY sequence DESC""",
+                (row["reader_role"], row["investigation_id"], row["created_at_utc"], row["snapshot_sha256"]),
+            )
+            for status in prior:
+                if _parse_utc(status["updated_at_utc"]) <= cutoff:
+                    return {**row, **status}
+        except ValueError:
+            return None
+        return None
+
     def _find_investigations(
         self, ctx: Mapping[str, Any], cutoff_utc: str | None, investigation_id: str | None = None,
     ) -> list[dict[str, Any]]:
@@ -1300,7 +1335,9 @@ class WorkspaceService:
             args.append(investigation_id)
         with self._lock:
             rows = self.inv_conn.execute(query + " ORDER BY created_at_utc, investigation_id", args).fetchall()
-        return [self._row_to_investigation(r) for r in rows if self._visible_investigation(r, ctx, cutoff)]
+            versions = [self._status_as_of(row, cutoff) for row in rows]
+        return [self._row_to_investigation(r) for r in versions
+                if r is not None and self._visible_investigation(r, ctx, cutoff)]
 
     def list_investigations(
         self, *, ctx: Mapping[str, Any], cutoff_utc: str | None = None,
@@ -1339,12 +1376,21 @@ class WorkspaceService:
                         "allowed_next": sorted(allowed),
                     },
                 )
-            now_str = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")
-            self.inv_conn.execute(
-                "UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ? WHERE reader_role = ? AND investigation_id = ?",
-                (target_status, now_str, row["reader_role"], investigation_id),
-            )
-            self.inv_conn.commit()
+            now_str = _format_utc(self._clock())
+            # Append the outgoing status and update the current row atomically.
+            with self.inv_conn:
+                self.inv_conn.execute(
+                    """INSERT INTO investigation_status_history
+                       (reader_role, investigation_id, created_at_utc, snapshot_sha256, lifecycle_status, updated_at_utc)
+                       SELECT reader_role, investigation_id, created_at_utc, snapshot_sha256, lifecycle_status, updated_at_utc
+                       FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?""",
+                    (row["reader_role"], investigation_id),
+                )
+                self.inv_conn.execute(
+                    """UPDATE saved_investigations SET lifecycle_status = ?, updated_at_utc = ?
+                       WHERE reader_role = ? AND investigation_id = ?""",
+                    (target_status, now_str, row["reader_role"], investigation_id),
+                )
             updated = self.inv_conn.execute(
                 "SELECT * FROM saved_investigations WHERE reader_role = ? AND investigation_id = ?",
                 (row["reader_role"], investigation_id),

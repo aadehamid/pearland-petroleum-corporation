@@ -152,7 +152,8 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
         self.assertTrue((REPO_ROOT / REVIEW_DOC_REL).is_file())
 
     def test_r5_status_fails_closed_on_any_adverse_regression(self):
-        bundle, _, scn_a, scn_b = replay_archived_slice1()
+        _, _, scn_a, scn_b = replay_archived_slice1()
+        bundle = json.loads(BUNDLE_OUT.read_bytes())
         baseline = build_r5_slice1_run_evidence(
             bundle_manifest=bundle,
             sister_repo_smoke=None,
