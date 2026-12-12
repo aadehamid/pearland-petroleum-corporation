@@ -135,6 +135,23 @@ The proposed `unit5a-v2` contract carries revision `U5A-REVIEW-01` in its existi
 
 A planner can read the review records. The contractor role gets the schedule and shared review, without ERP, costing or internal document records. The reader requires a grant that was both recorded and in force at the cutoff. It checks a separate delivery receipt for the role. An active denial wins. The receipt must fall between publication and the cutoff. `tests/test_unit5a_review.py` and `tests/test_unit5a_access.py` exercise these boundaries.
 
+### Inspect the exchanger bay
+
+The three shell positions in `generators/unit5a_bay.py` reproduce the Unit 5A workshop layout. PPC gives them one local frame and checks the equipment tags, sheet, issue date and schedule against the master and `U5A-REVIEW-01`. The model and line drawing share one profile. The shapes illustrate the three shells for discussion. Their dimensions cannot establish the bundle path, clearance or permission to work.
+
+Start with a verified `unit5a-v2` directory and a new sibling directory for the result. Run these commands at the repository root using an isolated build environment.
+
+```sh
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 python -m unittest tests/test_unit5a_bay.py
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 python -m generators.unit5a_bay --source unit5a-v2 --output-dir unit5a-bay
+```
+
+Keep `bay.glb`, `bay.svg` and `manifest.json` in the separate output directory. Record the SHA-256 digest of the manifest when you issue it. Give the consumer that pin independently. The host authenticates its user and selects the PPC principal. It calls `read_bay` in `generators/unit5a_bay_access.py` for each file. The reader needs the source directory, equipment master, trusted pin, principal, role and observation time. It checks the source, master, shift review, active grant, two delivery receipts and the requested bytes. Keep the files out of public asset directories. A live connection with no matching issue must withhold the study.
+
+PPC issues the bay in its own batch on March 15, 2028. The bay manifest records the immediate receipt for each eligible role. The schedule has a separate receipt in the pinned v2 register. A missing receipt withholds the asset. There is no change to the four v2 files. The sheet comes from the plant master. Work order revisions stay in the restricted ERP records.
+
+The 3D world uses metres. Subtract the local origin in `frame.origin_m` and map plot X, Y and elevation to glTF X, negative Z and Y. The front elevation uses millimetres. Its origin is the middle shell centre, 1.5 m above the ground. Plot X increases to the right and elevation increases up. Divide SVG X by `frame.svg.units_per_m` and add the origin X. Subtract scaled SVG Y from the origin elevation. The middle shell and both neighbours line up in either view. The viewer can load the elevation without WebGL or a CAD library.
+
 ## 4. Governing equations across physics, optimization, risk, and governance
 
 Every quantitative number in PPC traces to an explicit governing equation, physical balance, or versioned scenario input. Conservation balances execute strictly on SI mass (`kg` or metric tonnes `t`). Barrels of streams with different densities are never summed as conserved mass.

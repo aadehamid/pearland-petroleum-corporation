@@ -249,6 +249,10 @@ echo "== ADR-0083 Unit 5A unit5a-v2/ domain bundle and INFO-001 observable query
 uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake \
   python3 -m unittest tests/test_unit5a_v2_domain_bundle.py tests/test_unit5a_review.py tests/test_unit5a_access.py
 
+echo "== Unit 5A bay, isolated rendering and repeatability checks =="
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 \
+  python -m unittest tests/test_unit5a_bay.py
+
 echo
 echo "== PPC-018 12-Month Native Unstructured Evidence Corpus (World-Model Alignment, Native Formats & ECE v1.0.0) =="
 uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator \
