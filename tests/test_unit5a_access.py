@@ -94,8 +94,32 @@ class TestDatedAccess(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = copytree(self.bundle, Path(tmp) / "changed")
             path = target / "bundle_manifest.json"
-            obj = json.loads(path.read_bytes())
-            obj["access_history"]["grants"]["future-planner"] = obj["access_history"]["grants"][PRINCIPAL]
-            path.write_text(json.dumps(obj))
-            with self.assertRaises(ValueError):
-                verify_unit5a_v2_bundle(target)
+            original = path.read_bytes()
+            for field in ("context", "grants", "receipts"):
+                obj = json.loads(original)
+                history = obj["access_history"]
+                if field == "context":
+                    history["context"]["branch"] = "different"
+                elif field == "grants":
+                    history["grants"]["future-planner"] = history["grants"][PRINCIPAL]
+                else:
+                    receipt = history["deliveries"]["schedule"][AT]["receipts"]["Planner"]
+                    receipt["available_at_utc"] = LATER
+                path.write_text(json.dumps(obj))
+                with self.assertRaisesRegex(ValueError, "issued register"):
+                    verify_unit5a_v2_bundle(target)
+
+    def test_old_release_or_malformed_delivery_map_cannot_supply_access(self):
+        history = self.verified["access_history"]
+        for access in ({}, {**history, "deliveries": []}, {**history, "deliveries": {"schedule": None}}):
+            with self.assertRaises(ObservableAccessError):
+                self.read(access=access)
+
+    def test_role_receipt_precedes_the_individual_grant(self):
+        # A role, not a principal, receives the batch. Its current member must
+        # have a known, effective grant at the requested historical cutoff.
+        grant, = self.verified["access_history"]["grants"][PRINCIPAL]
+        grants = {PRINCIPAL: [{**grant, "start_utc": LATER}]}
+        with self.assertRaises(ObservableAccessError):
+            self.read(principal_grants=grants)
+        self.assertEqual(self.read(), self.read(when=LATER, principal_grants=grants))

@@ -31,7 +31,7 @@ On `2026-12-05`, owner Hamid Adesokan authorized autonomous `/goal` execution of
 
 ### Application to the Unit 5A rehearsal
 
-The proposed `U5A-REVIEW-01` register in `bundle_manifest.json` pins a single branch, subject, release, purpose, channel and authorization label for the replay. The source records a batch when it publishes it. Each role receives its own complete batch for one dataset and publication instant. The rehearsal issues an immediate receipt for each eligible role. A receipt has its own ID and time. A role cannot borrow another role's receipt. The reader checks each historical grant's recorded time and half-open effective interval at the same cutoff. A denial takes precedence. An undated role set gives no access.
+The proposed `U5A-REVIEW-01` register in `bundle_manifest.json` pins a single branch, subject, release, purpose, channel and authorization label for the replay. The source records a batch when it publishes it. Each role receives its own complete batch for one dataset and publication instant. The rehearsal issues an immediate receipt for each eligible role. A receipt has its own ID and time. A role cannot borrow another role's receipt. The reader checks each historical grant's recorded time and half-open effective interval at the same cutoff. A role may receive a batch before an individual joins. Test membership at the observation cutoff. A denial takes precedence. An undated role set gives no access.
 
 The projection and the authenticated reader use `generators/unit5a_access.py`. The issuer verifies the register against a separate digest. The consumer pins the entire manifest. This replay has no branching or correction chains. Replaying the older four-file release without a grant history cannot grant historical access.
 
