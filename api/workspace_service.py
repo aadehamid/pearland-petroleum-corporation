@@ -284,14 +284,15 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         "backcast": backcast,
         "kpi_decomposition": [
             {
-                "kpi_name": "Margin Capture %",
+                # An assumed ratio has no release and must not inherit the lakehouse KPI identity.
+                "kpi_name": "Assumed margin relative to plan",
                 "outcome_basis": backcast["realized_margin_basis"],
-                "measure_class": "KPI",
-                "badge": "MODEL_QUANTIFIED",
+                "measure_class": "OPERATIONAL_METRIC",
+                "badge": "SCENARIO_ASSUMPTION",
                 "value": margin_capture_pct,
                 "unit": "%",
-                "model_run_id": f"LP-{lp_t125['input_digest'][:12]}",
-                "release_id": "SCN-A-REL-1",
+                "model_run_id": None,
+                "release_id": None,
                 "provenance_class": "SCENARIO_ASSUMPTION",
                 "components": [
                     {
@@ -316,7 +317,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
                         "provenance_class": "SCENARIO_ASSUMPTION",
                     },
                     {
-                        "name": "LP Calibration Attribution (EQ-09)",
+                        "name": "Recalibration difference in the reduced LP",
                         "measure_class": "OPERATIONAL_METRIC",
                         "value": round(float(backcast["lp_calibration_effect_usd_per_day"]), 2),
                         "unit": "USD/day",

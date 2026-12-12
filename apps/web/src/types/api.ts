@@ -33,11 +33,11 @@ export interface KpiDecomposition {
   outcome_basis: "SCENARIO_ASSUMPTION";
   kpi_name: string;
   measure_class: string;
-  badge: "MODEL_QUANTIFIED";
+  badge: "SCENARIO_ASSUMPTION";
   value: number;
   unit: string;
-  model_run_id: string;
-  release_id: string;
+  model_run_id: null;
+  release_id: null;
   provenance_class: string;
   components: KpiComponent[];
 }

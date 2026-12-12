@@ -159,7 +159,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
       await branch.selectOption(id);
       await expect(page.getByText("Margin comparison unavailable")).toBeVisible();
       await expect(page.locator("body")).not.toContainText(/\$107,(477\.50|294\.39)/);
-      await expect(page.locator("body")).not.toContainText("Margin Capture %");
+      await expect(page.locator("body")).not.toContainText("Assumed margin relative to plan");
     }
     await branch.selectOption("scn-a-baseline");
     await expect(panel).toBeVisible();

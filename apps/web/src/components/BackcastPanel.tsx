@@ -49,7 +49,7 @@ export const BackcastPanel = memo(function BackcastPanel({ backcast: b }: { back
         <span className="badge badge-exposure">Assumed outcome</span>
       </div>
       <div className="small-meta">
-        Plan {usd.format(b.pi_orig_plan_usd_per_day)} · Assumed {usd.format(b.assumed_outcome_usd_per_day)} per day
+        June 22 retrospective · Plan {usd.format(b.pi_orig_plan_usd_per_day)} · Assumed {usd.format(b.assumed_outcome_usd_per_day)} per day
       </div>
       <PlotlyChart
         ariaLabel={"Change per day. " + breakdown.join(". ")}

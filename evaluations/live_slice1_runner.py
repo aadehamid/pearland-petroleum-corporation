@@ -2100,7 +2100,7 @@ def run_live_slice1_r5_execution(
         report: dict[str, Any] = {
             "schema_version": "1.0.0",
             "execution_mode": "LIVE_DOCKER_COMPOSE_END_TO_END_SCENARIOS_AND_PERSISTENT_R2_WP5_DELTA",
-            "governing_adrs": ["ADR-0062", "ADR-0064", "ADR-0066", "ADR-0067"],
+            "governing_adrs": ["ADR-0062", "ADR-0064", "ADR-0066", "ADR-0067", "ADR-0086"],
             "provenance_class": "DERIVED",
             "executed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "git_commit": git_sha,

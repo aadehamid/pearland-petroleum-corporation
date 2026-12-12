@@ -215,18 +215,21 @@ def required_cuts(q, inputs):
 
 
 def assay_cut_balance(flows, inputs, basis):
-    """Rerun nominal EQ-04 for the solved crude slate, independently of the LP matrix."""
+    """Check returned flows for drift from the nominal matrix used to constrain the LP."""
     available = _nominal_cuts({grade: flows[key] for grade, key in CRUDE_FEEDS}, basis)
     required = required_cuts(flows, inputs)
     results = {}
     for cut, volume in available.items():
         # The LP permits diesel sales below production, including below conversion output.
         draw = max(0.0, required[cut])
+        # Include summation noise when reversing product equations at solver tolerance.
+        tolerance = 1e-7 + 16 * math.ulp(max(1., flows["cdu_total_bpd"]))
+        covered = draw <= volume + tolerance
         results[cut] = {
             "available_bpd": volume,
             "required_bpd": draw,
-            "shortfall_bpd": max(0.0, draw - volume),
-            "covered": draw <= volume + 1e-7,
+            "shortfall_bpd": 0.0 if covered else draw - volume,
+            "covered": covered,
         }
     return results
 
@@ -312,8 +315,11 @@ def replay_scenario_a_quotes():
     """Reproduce the two frozen PPC-018 cases, never eligible for the live bridge."""
     reference, quoted = _issued_inputs()
     base, alt = solve_planning_lp(reference), solve_planning_lp(quoted)
-    if base["setpoints"] is None or alt["setpoints"] != base["setpoints"]:
-        raise ValueError("The frozen PPC-018 quote comparison no longer reproduces identical flows")
+    first, second = base["setpoints"], alt["setpoints"]
+    if (first is None or second is None or first.keys() != second.keys()
+            or any(not math.isclose(value, second[key], rel_tol=0., abs_tol=1e-7)
+                   for key, value in first.items())):
+        raise ValueError("The frozen PPC-018 comparison no longer reproduces flows at solver tolerance")
     return base, alt
 
 
@@ -401,9 +407,11 @@ def run_uc3_three_way_backcast(
     if orig_inputs.case_id in (decision_alt_inputs.case_id, candidate.case_id):
         issues.append("DUPLICATE_CASE_ID")
 
-    plan = _cents(orig_lp["margin_usd_per_day"])
-    recal = _cents(recal_lp["margin_usd_per_day"])
-    common = _cents(alt_lp["margin_usd_per_day"])
+    # Use one evaluation order on the returned quantities. At a half-cent boundary,
+    # mixing a solver objective with an independently summed value can invent a penny.
+    plan = _cents(planning_margin(orig_inputs, orig_lp["setpoints"]))
+    recal = _cents(planning_margin(recal_inputs, recal_lp["setpoints"]))
+    common = _cents(planning_margin(candidate, alt_lp["setpoints"]))
     quoted = _cents(planning_margin(decision_alt_inputs, alt_lp["setpoints"]))
     outcome = plan + _cents(assumed_delta_usd_per_day) if assumed_delta_usd_per_day is not None else _cents(
         actual_realized_margin_usd_per_day

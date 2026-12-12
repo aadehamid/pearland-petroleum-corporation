@@ -227,7 +227,12 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(b["issued_price_comparison"]["quote_effect_usd_per_day"], 107477.50)
         self.assertIsNone(b["decision_time_opportunity_usd_per_day"])
         self.assertEqual(b["delta_pi_total_usd_per_day"], -125000)
-        self.assertEqual(data["kpi_decomposition"][0]["outcome_basis"], "SCENARIO_ASSUMPTION")
+        assumption = data["kpi_decomposition"][0]
+        self.assertEqual(assumption["kpi_name"], "Assumed margin relative to plan")
+        self.assertIsNone(assumption["release_id"])
+        self.assertIsNone(assumption["model_run_id"])
+        self.assertEqual(assumption["badge"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(assumption["outcome_basis"], "SCENARIO_ASSUMPTION")
         self.assertEqual(data["kpi_decomposition"][0]["provenance_class"], "SCENARIO_ASSUMPTION")
         for branch in ("scn-a-child-24k", "scn-a-h2cont"):
             branch_view = self.client.get(

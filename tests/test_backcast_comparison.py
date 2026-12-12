@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 import hashlib
 import json
+import math
 from unittest.mock import patch
 
 from intelligence.optimization import backcasting as bc
@@ -37,6 +38,26 @@ class BackcastComparison(unittest.TestCase):
                 self.assertEqual(r["execution_and_exogenous_residual_usd_per_day"], -76782.88)
                 self.assertEqual(r["identity_residual_usd_per_day"], 0)
 
+    def test_unchanged_rates_cannot_create_a_penny(self):
+        # HiGHS 1.16.1 with Pyomo 6.11.0 returns 1775207.645 for this objective.
+        # The same quantities sum to 1775207.6450000003 in Python.
+        plan = replace(self.plan, price_jet=94.0000078861905)
+        alt = replace(self.alt, price_jet=plan.price_jet, price_ulsd=104., fixed_hcu_bpd=20085)
+        r = run_uc3_three_way_backcast(plan, .442, .034, alt, assumed_delta_usd_per_day=-125000.)
+        self.assertEqual(r["rate_changes"], [])
+        self.assertEqual(r["quote_effect_usd_per_day"], 0.)
+        self.assertEqual(r["pi_common_alt_usd_per_day"], r["pi_quoted_alt_usd_per_day"])
+
+    def test_archived_solver_precision_and_genuine_flow_drift(self):
+        ref, alt = bc.replay_scenario_a_quotes()
+        x = ref["setpoints"]["ulsd_bpd"]
+        alt["setpoints"]["ulsd_bpd"] = math.nextafter(x, math.inf)
+        with patch.object(bc, "solve_planning_lp", side_effect=[ref, alt]):
+            bc.replay_scenario_a_quotes()
+        alt["setpoints"]["ulsd_bpd"] = x + .0001
+        with patch.object(bc, "solve_planning_lp", side_effect=[ref, alt]), self.assertRaises(ValueError):
+            bc.replay_scenario_a_quotes()
+
     def test_walkthrough_and_log_reuse_the_replay_amounts(self):
         directory = Path(__file__).resolve().parents[1] / "docs/enterprise-architecture/08-implementation"
         guide = (directory / "PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md").read_text()
@@ -61,7 +82,9 @@ class BackcastComparison(unittest.TestCase):
 
     def test_issued_quote_retains_the_old_basis(self):
         reference, alt = bc.replay_scenario_a_quotes()
-        self.assertEqual(reference["setpoints"], alt["setpoints"])
+        self.assertEqual(reference["setpoints"].keys(), alt["setpoints"].keys())
+        for key, value in reference["setpoints"].items():
+            self.assertAlmostEqual(value, alt["setpoints"][key], delta=1e-7)
         self.assertEqual(alt["setpoints"]["ulsd_bpd"], 53738.75)
         self.assertAlmostEqual(alt["margin_usd_per_day"] - reference["margin_usd_per_day"], 107477.50)
         current = self.replay()
@@ -148,6 +171,21 @@ class BackcastComparison(unittest.TestCase):
         for bad in ((True, 0., 0.), (.4, .3), (.3, .4, float("nan")), (1.1, .1, .2), [.3, .4, .5]):
             with self.assertRaises(ValueError):
                 replace(rates, AGO=bad)
+
+    def test_real_issued_flows_fail_the_nominal_cut_check(self):
+        original, _ = bc.replay_scenario_a_quotes()
+        basis, rates = bc.nominal_design(bc.DESIGN_BASIS.read_bytes())
+        ref = replace(self.alt, cut_yields=rates, price_ulsd=104.)
+        drift = bc.assay_cut_balance(original["setpoints"], ref, basis)
+        self.assertEqual(len(drift), 5)
+        self.assertTrue(all(not row["covered"] for row in drift.values()))
+        # Independently exercise the boundary on a rounded solver output.
+        q = bc.solve_planning_lp(ref)["setpoints"]
+        bound = bc.assay_cut_balance(q, ref, basis)["VGO"]["available_bpd"]
+        q["fcc_feed_bpd"] = math.nextafter(bound + 1e-7 - q["hcu_feed_bpd"], math.inf)
+        self.assertTrue(bc.assay_cut_balance(q, ref, basis)["VGO"]["covered"])
+        q["fcc_feed_bpd"] += 1e-7
+        self.assertFalse(bc.assay_cut_balance(q, ref, basis)["VGO"]["covered"])
 
     def test_either_feed_failure_blocks_comparison(self):
         original = bc.assay_cut_balance

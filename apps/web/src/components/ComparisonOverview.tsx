@@ -190,7 +190,7 @@ export default function ComparisonOverview({ active, token, overview, details, o
 
       <section className="chart-grid">
         <div className="panel">
-          <h2>T100 KPI Decomposition</h2>
+          <h2>T100 margin assumptions</h2>
           {overview.kpi_decomposition.length === 0 && (
             <p className="muted">This branch has no outcome for a margin comparison.</p>
           )}
@@ -201,10 +201,7 @@ export default function ComparisonOverview({ active, token, overview, details, o
                   {kpi.kpi_name}: {kpi.value}
                   {kpi.unit}
                 </strong>
-                <span className="badge badge-model">{kpi.badge}</span>
-                {kpi.outcome_basis === "SCENARIO_ASSUMPTION" && (
-                  <span className="badge badge-exposure">Assumed margin relative to plan</span>
-                )}
+                <span className="badge badge-exposure">Scenario assumption</span>
               </div>
               <table className="data-table">
                 <thead>
