@@ -208,3 +208,88 @@ class TestReviewEvidence(unittest.TestCase):
             self.assertEqual("work_order" in records, month >= 10)
             self.assertEqual("board" in records, month >= 8)
             self.assertEqual("challenge" in records, month >= 6)
+
+    def test_issued_evidence_can_be_verified_without_the_world_model(self):
+        from unittest.mock import patch
+        pin = hashlib.sha256((self.bundle / "bundle_manifest.json").read_bytes()).hexdigest()
+        with patch("generators.unit5a_v2_domain_bundle.build_unit5a_equipment_master",
+                   side_effect=FileNotFoundError("producer only")):
+            offline = verify_unit5a_v2_bundle(
+                self.bundle, expected_manifest_sha256=pin, scan_hidden_canaries=False,
+            )
+            self.assertEqual(offline["verified_docs"], self.raw)
+
+    def test_stripping_evidence_cannot_downgrade_an_issued_projection(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            manifest = json.loads((self.bundle / "bundle_manifest.json").read_text())
+            manifest.pop("evidence_revision")
+            for entry in manifest["files"]:
+                path = root / entry["path"]
+                path.parent.mkdir(exist_ok=True)
+                doc = deepcopy(self.raw[entry["path"]])
+                for key in ("evidence_revision", "review_records", "shift_reviews"):
+                    doc.pop(key, None)
+                if "activities" in doc:
+                    doc["activities"][0]["published_at_utc"] = "2027-01-01T00:00:00Z"
+                raw = json.dumps(doc, indent=2, sort_keys=True).encode() + b"\n"
+                path.write_bytes(raw)
+                entry.update(sha256=hashlib.sha256(raw).hexdigest(), byte_size=len(raw))
+            (root / "bundle_manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaises(ValueError):
+                Unit5AObservableReader(root, session_secret=td)
+
+    def test_planning_authority_spare_and_actual_scope(self):
+        from generators.unit5a_review import validate_review
+        from generators.unit5a_v2_domain_bundle import build_unit5a_equipment_master
+        people = self.raw["people/unit5a-epg-roles.json"]
+        order = self.evidence()["work_order"]
+        approver, = [p for p in people["authorities"] if p.get("can_approve_planning_order")]
+        self.assertEqual(order["approved_by"], approver["display_name"])
+        self.assertEqual(order["approval_role"], "TAR Manager")
+        self.assertLessEqual(people["published_at_utc"], order["approved_at_utc"])
+        self.assertLessEqual(order["approved_at_utc"], order["published_at_utc"])
+        self.assertIsNone(order["release_authority"])
+        requirement = order["spare_requirement"]
+        self.assertEqual(requirement["use"], "availability_only")
+        self.assertIsNone(requirement["installation_disposition_id"])
+        self.assertEqual(requirement["step_id"], "S30")
+        spare = self.evidence()["materials"]["lines"][0]
+        self.assertEqual(spare["basis_id"], requirement["id"])
+        self.assertEqual(spare["item_code"], requirement["item_code"])
+        self.assertEqual(self.evidence()["assignments"]["links"][1]["method_review"]["status"], "unresolved")
+        broken = deepcopy(people)
+        broken["authorities"] = [p for p in people["authorities"] if p != approver]
+        with self.assertRaises(ValueError):
+            validate_review(self.erp, self.schedule, broken, build_unit5a_equipment_master())
+
+    def test_review_and_actual_intersections_are_distinct_from_contingent_transfers(self):
+        from generators.unit5a_review import validate_review
+        from generators.unit5a_v2_domain_bundle import build_unit5a_equipment_master
+        r, = self.schedule["shift_reviews"]
+        self.assertEqual((r["start_shift"], r["end_shift"], r["affected_areas"]), (24, 28, ["510-C", "510-D"]))
+        self.assertEqual(r["calendar_id"], self.schedule["calendar_id"])
+        self.assertEqual(r["activity_calendar_id"], "CAL-5A-NIGHT-RT")
+        self.assertEqual(r["active_shifts"], [24, 26, 28])
+        self.assertEqual([(a["activity_id"], a["start_shift"], a["end_shift"], a["permit_ids"])
+                          for a in r["overlaps"]], [
+            ("ACT-5A-140", 24, 28, ["PTW-5A-001"]), ("ACT-5A-150", 24, 24, []),
+            ("ACT-5A-180", 24, 28, ["PTW-5A-005"]),
+        ])
+        self.assertEqual(r["route"]["overlapping_activity_ids"], [])
+        self.assertEqual(r["route"]["next_transfer_shift"], 33)
+        self.assertEqual(r["expires_at_utc"], "2028-05-15T06:00:00Z")
+        edited = deepcopy(self.schedule)
+        next(a for a in edited["activities"] if a["activity_id"] == "ACT-5A-150")["current_finish_shift"] = 25
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            validate_review(self.erp, edited, self.raw["people/unit5a-epg-roles.json"], build_unit5a_equipment_master())
+
+    def test_independent_workshop_limits_allow_a_craft_overrun(self):
+        basis = self.evidence()["estimate_basis"]
+        self.assertEqual(basis["capacity_basis"], "workshop_stress_test")
+        hours = {craft["craft"]: craft["event_hours"] for craft in basis["crafts"]}
+        self.assertEqual(sum(hours.values()), 50000)
+        self.assertEqual(sum(r["event_hours"] * r["rate_usd_h"] for r in basis["crafts"]), 11802500)
+        setups = self.evidence()["board"]["allocations"]
+        for kind, trade, excess in [("scaffold", "scaffolder", 620), ("access", "crane_rigging", 1440)]:
+            self.assertEqual(sum(a["hours"] for a in setups if a["kind"] == kind) - hours[trade], excess)

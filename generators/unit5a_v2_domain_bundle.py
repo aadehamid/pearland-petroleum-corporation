@@ -20,7 +20,7 @@ from typing import Any
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
 from generators.unit5a_plant_spec import build_unit5a_equipment_master
 from generators.unit5a_review import (
-    CALENDAR, DATA_DATE, REVISION, RT_CALENDAR, SHIFT_HOURS,
+    CALENDAR, DATA_DATE, MANAGER, MANAGER_NAME, REVISION, RT_CALENDAR, SHIFT_HOURS,
     enrich_schedule, review_records, validate_review,
 )
 from generators.wm3_plantwide_aging import HydroprocessingWABTAgingModel, HydroprocessingWABTConfig
@@ -44,6 +44,14 @@ EXPECTED_UNIT5A_V2_FILES: tuple[str, ...] = (
     "people/unit5a-epg-roles.json",
     "schedule/unit5a-p6-baseline.json",
 )
+
+# Published planning inputs. Verify these without the producer's private fixtures.
+_PRE_REVIEW_MANIFEST = "a58b63c9e0a8b6cc836d9f5032b16379c1ea04129691c5bb748c4b239d48df4c"
+_ISSUED_PLANNING_FILES = {
+    "erp/unit5a-erpnext-projection.json": "115885464601acc60048d9bdd964bb4b6b183fb5c5219e56b184ca512f680801",
+    "people/unit5a-epg-roles.json": "b04df3860b3657117a0daded37426bd6d0eee07f330bd36f94acb4e75388337c",
+    "schedule/unit5a-p6-baseline.json": "59b8c56d13595c2c756e2f62a278cc94f45687fb3662753352104b8387540d88"
+}
 
 INTERNAL_ALLOWED_ROLES: list[str] = [
     "Planner",
@@ -731,7 +739,8 @@ def build_people_roles_slice() -> dict[str, Any]:
         "published_at_utc": "2028-01-15T00:00:00Z",
         "allowed_roles": SHARED_CONTRACTOR_ROLES,
         "authorities": [
-            {"role": "TAR Manager", "display_name": "Elena Vance (Synthetic)", "authority_scope": "Frozen list governance, DRB chair, cut-line sign-off"},
+            {"role": MANAGER, "display_name": MANAGER_NAME, "can_approve_planning_order": True,
+             "authority_scope": "Planning order preparation, frozen list governance, DRB chair, cut-line sign-off"},
             {"role": "Area Operations Authority", "display_name": "Marcus Cole (Synthetic)", "authority_scope": "LOTO/blind sign-off, SIMOPS clearance, PSSR startup acceptance"},
             {"role": "Process Safety Lead", "display_name": "Priya Nair (Synthetic)", "authority_scope": "OSHA 1910.119(l) MOC screening, radiography clearance, deferral risk review"},
             {"role": "Lead Inspection Engineer", "display_name": "David Okafor (Synthetic)", "authority_scope": "API 580/584 RBI basis, HOIS-RP-103 NII approval, API 579 FFS disposition"},
@@ -918,18 +927,13 @@ def verify_unit5a_v2_bundle(
             raise ValueError(f"Unexpected payload schema_version in {rel_path}")
         verified_docs[rel_path] = parsed
 
-    # A manifest rehash cannot approve changes to an issued, deterministic projection.
-    erp = verified_docs["erp/unit5a-erpnext-projection.json"]
-    schedule = verified_docs["schedule/unit5a-p6-baseline.json"]
-    if any("evidence_revision" in r for r in (manifest, erp, schedule)) or (
-        "review_records" in erp or "shift_reviews" in schedule
-    ):
-        master = build_unit5a_equipment_master()
-        if manifest.get("evidence_revision") != REVISION or erp != build_erp_projection_slice(master) or (
-            schedule != build_p6_schedule_slice(master)
-        ):
-            raise ValueError("Unit 5A ERP or schedule differs from the issued evidence revision")
-        validate_review(erp, schedule, verified_docs["people/unit5a-epg-roles.json"], master)
+    # The old release predates these records. Only its exact published bytes
+    # may omit the revision. Future OT samples do not change a planning issue.
+    if manifest_sha256 != _PRE_REVIEW_MANIFEST:
+        if (manifest.get("bundle_id") != "unit5a-v2" or manifest.get("evidence_revision") != REVISION
+                or any(entry["sha256"] != _ISSUED_PLANNING_FILES[entry["path"]]
+                       for entry in entries if entry["path"] in _ISSUED_PLANNING_FILES)):
+            raise ValueError("Unit 5A projections differ from the issued evidence revision")
 
     return {
         "passed": True,

@@ -28,6 +28,8 @@ SAFETY = "Process Safety Lead"
 SCHEDULER = "Lead Scheduler"
 MATERIALS = "Materials & Logistics Lead"
 MANAGER = "TAR Manager"
+MANAGER_NAME = "Elena Vance (Synthetic)"
+SPARE = "RSV-5A-0147-01"
 # Intersection of the ERP grants and the supporting document grants.
 DOCUMENT_ROLES = ("Planner", "Operator", "Shift Supervisor", "Risk Analyst", "Auditor")
 
@@ -89,7 +91,7 @@ def _record(kind: str, identifier: str, owner: str, published: str, *,
 def _obligations(master: Row) -> Row:
     lines = {r["line_number"]: r["parent_equipment"] for r in master["piping_segments"]}
     return _record(
-        "repairs", "REG-5A-2025-TR", INSPECTION, "2025-05-15T15:00:00Z",
+        "repairs", "REG-5A-2025-TR", MANAGER, "2025-05-15T15:00:00Z",
         effective="2025-05-15T14:00:00Z", source_id="DOC-PDF-04", prior_event_id="TAR-5A-2025",
         entries=[{
             "repair_id": f"TR-510-{i:02d}", "request_id": _request(number),
@@ -97,7 +99,7 @@ def _obligations(master: Row) -> Row:
             "closure_requirement": action, "page": 1 if i <= 3 else 2,
             "installed_date": None, "closed_by": None, "disposition_id": None,
         } for i, (number, tag, issue, action) in enumerate(_REPAIRS, 1)],
-        disposition_page=2, authority=MANAGER, amendments=[],
+        disposition_page=2, authority=MANAGER, technical_custodian=INSPECTION, amendments=[],
     )
 
 
@@ -150,7 +152,9 @@ def _estimate_basis() -> Row:
     return _record(
         "estimate_basis", "EST-5A-2028-01", MANAGER, "2027-04-01T00:00:00Z",
         authority="planning_only", budget_usd=22000000, currency="USD", calendar_id=CALENDAR,
-        basis="Event craft allowances include direct work and one charge per active setup.",
+        capacity_basis="workshop_stress_test", source="Unit 5A original frozen work list exercise",
+        basis="Test direct hours and one charge per active setup against each craft limit. "
+              "The separate $22 million budget can pass while crafts exceed their limits.",
         productive_hours_per_person=None, crew_commitments=None, financial_approval=None,
         daily_trade_basis="Related trade only. No conversion to productive availability.",
         crafts=[{"craft": name, "rate_usd_h": rate, "event_hours": hours, "daily_trade": daily}
@@ -165,6 +169,14 @@ def _order(master: Row) -> Row:
         equipment_tag=asset["tag"], functional_location=asset["functional_location"],
         revision_id=PACK, request_ids=[_request(147)], relationship="pending_planner_confirmation",
         status="approved_for_planning", release_authority=None,
+        approved_by=MANAGER_NAME, approval_role=MANAGER, approved_at_utc="2028-02-01T00:00:00Z",
+        approval_scope="Prepare this revision and plan spare availability only.",
+        spare_requirement={
+            "id": SPARE, "step_id": "S30", "item_code": "REFA-U5A-MAT-002",
+            "use": "availability_only", "installation_disposition_id": None,
+            "reason": "Have a spare available for reinstatement if inspection finds tube damage. "
+                      "Installation requires a separate inspection disposition and scope approval.",
+        },
         previous_pack_id="WP-5A-E5101B-2025", repair_id="TR-510-02",
         drawing={"sheet": asset["sheet"], "revision": "1"},
         procedure={"id": "PPC-5A-EX-014", "revision": "2", "title": "Exchanger inspection and restoration review"},
@@ -203,7 +215,7 @@ def _materials(orders: list[Row], items: list[Row]) -> Row:
         item = by_code[po["item_code"]]
         lines.append({
             "po_number": number, "item_code": item["item_code"], "name": item["item_name"],
-            "step_id": step, "required": required, "quantity": 1, "unit": item["stock_uom"],
+            "step_id": step, "basis_id": SPARE if required else None, "required": required, "quantity": 1, "unit": item["stock_uom"],
             "reserved_qty": stocked, "received_qty": stocked, "staged_qty": stocked,
             "location": po["warehouse"], "promise_at_utc": po["promised_eta_utc"],
             "need_at_utc": _shift_start(shift), "source": "purchase_order", "substitution_approval": None,
@@ -250,7 +262,10 @@ def review_records(master: Row, orders: list[Row], items: list[Row]) -> list[Row
         _record("assignments", "LINK-5A-0147-01", SCHEDULER, DATA_DATE,
                 order_id=ORDER, revision_id=PACK, baseline_id=BASELINE, links=[
                     {"step_id": "S10", "activity_id": "ACT-5A-130", "purpose": "Bundle pull"},
-                    {"step_id": "S20", "activity_id": "ACT-5A-140", "purpose": "Inspection and disposition"},
+                    {"step_id": "S20", "activity_id": "ACT-5A-140", "purpose": "Inspection and disposition",
+                     "method_review": {"status": "unresolved", "owner_role": INSPECTION,
+                                       "issue": "Reconcile the request for eddy current testing with the "
+                                                "IRIS and weld overlay activity. No overlay is authorized."}},
                     {"step_id": "S30", "activity_id": "ACT-5A-160", "purpose": "Reinstatement"},
                 ]),
         _materials(orders, items), _drills(),
@@ -266,6 +281,22 @@ _AREAS = {
     "RT-ZONE-5A-01": ("510-C", "510-D"), "CR-5A-01": ("510-B", "510-C"),
     "SCF-5A-01": ("510-B", "510-C"),
 }
+
+
+def _intersections(schedule: Row, zone: Row, source: str) -> list[Row]:
+    overlaps = []
+    for activity in schedule["activities"]:
+        aid = activity["activity_id"]
+        if aid == source or activity["area"] not in zone["affected_areas"]:
+            continue
+        start = max(activity["current_start_shift"], zone["active_start_shift"])
+        end = min(activity["current_finish_shift"], zone["active_end_shift"])
+        if start <= end:
+            permits = [p["permit_id"] for p in schedule["permits"]
+                       if p["activity_id"] == aid and p["start_shift"] <= end and p["end_shift"] >= start]
+            overlaps.append({"activity_id": aid, "area": activity["area"], "start_shift": start,
+                             "end_shift": end, "permit_ids": permits})
+    return overlaps
 
 
 def enrich_schedule(schedule: Row, roles: list[str]) -> None:
@@ -284,20 +315,29 @@ def enrich_schedule(schedule: Row, roles: list[str]) -> None:
             }
     zone = next(o for o in schedule["logistics_objects"] if o["type"] == "radiography_exclusion")
     permit = next(p for p in schedule["permits"] if p["permit_type"] == "radiography")
+    start, end = zone["active_start_shift"], zone["active_end_shift"]
+    transfers = ["ACT-5A-130", "ACT-5A-160"]
+    overlaps = _intersections(schedule, zone, permit["activity_id"])
+    next_move = min((a["current_start_shift"] for a in schedule["activities"]
+                     if a["activity_id"] in transfers and a["current_start_shift"] > end), default=None)
     review = _record(
         "shift_review", "SIMOPS-5A-01", OPERATIONS, DATA_DATE,
-        baseline_id=BASELINE, calendar_id=RT_CALENDAR, status="review_required",
+        baseline_id=BASELINE, calendar_id=CALENDAR, status="review_required",
+        start_shift=start, end_shift=end, affected_areas=list(zone["affected_areas"]),
+        activity_calendar_id=RT_CALENDAR, active_shifts=[i for i in range(start, end + 1) if i % 2 == 0],
+        overlaps=overlaps,
         resource_id=zone["object_id"], activity_id=permit["activity_id"], permit_id=permit["permit_id"],
         expires_at_utc=_shift_start(zone["active_end_shift"] + 1),
         reviewers=[OPERATIONS, SAFETY], clearance=None, reviewed_by=None, reviewed_at_utc=None,
         invalidate_on=["baseline", "resource window", "permit", "route"],
         route={
             "route_id": "PATH-5A-01", "from": "CR-5A-01", "to": "LAY-5A-01",
-            "activity_ids": ["ACT-5A-130", "ACT-5A-160"],
+            "activity_ids": transfers, "next_transfer_shift": next_move,
+            "overlapping_activity_ids": [o["activity_id"] for o in overlaps if o["activity_id"] in transfers],
             "subject": "Exchanger bundle transfer", "alternate": None,
             "geometry": {"status": "unverified", "coordinate_system": None, "bundle_length_m": None,
                          "pull_direction": None, "surveyed_obstacles": None, "clearance_envelope": None},
-            "restriction": "Check access with Operations throughout the planned exclusion window.",
+            "restriction": "Recheck access with Operations if either move shifts into the review window.",
         },
     )
     review["allowed_roles"] = list(roles)
@@ -327,7 +367,21 @@ def validate_review(erp: Row, schedule: Row, people: Row, master: Row) -> None:
     require(all(set(a["equipment_tags"]) <= equipment.keys() for a in allocations), "allocation coverage")
     require(sum(a["hours"] for a in allocations) == 15704 and
             sum(a["cost_usd"] for a in allocations) == 3516800, "minutes pp. 2-3")
+    craft = {r["craft"]: r for r in rows["estimate_basis"]["crafts"]}
+    require(sum(r["event_hours"] for r in craft.values()) == 50000 and
+            sum(r["event_hours"] * r["rate_usd_h"] for r in craft.values()) == 11802500, "workshop capacity")
+    for kind, trade, expected in [("scaffold", "scaffolder", 620), ("access", "crane_rigging", 1440)]:
+        demand = sum(s["hours"] for s in allocations if s["kind"] == kind)
+        require(demand - craft[trade]["event_hours"] == expected, "shared work above craft limit")
     order = rows["work_order"]
+    require(any(p["role"] == order["approval_role"] and p["display_name"] == order["approved_by"]
+                and p.get("can_approve_planning_order") is True for p in people["authorities"])
+            and people["published_at_utc"] <= order["approved_at_utc"] <= order["published_at_utc"]
+            and order["release_authority"] is None, "planning authority")
+    spare = order["spare_requirement"]
+    require(spare["use"] == "availability_only" and spare["installation_disposition_id"] is None
+            and any(line["required"] and line["basis_id"] == spare["id"] and line["item_code"] == spare["item_code"]
+                    and line["step_id"] == spare["step_id"] for line in rows["materials"]["lines"]), "spare basis")
     tag = order["equipment_tag"]
     require(equipment[tag]["sheet"] == order["drawing"]["sheet"], "drawing")
     require(any(r["repair_id"] == order["repair_id"] and r["equipment_tag"] == tag
@@ -357,6 +411,18 @@ def validate_review(erp: Row, schedule: Row, people: Row, master: Row) -> None:
     objects = {r["object_id"]: r for r in schedule["logistics_objects"]}
     require({route["from"], route["to"], review["resource_id"]} <= objects.keys(), "transfer route")
     require(set(route["activity_ids"]) <= {a["activity_id"] for a in assigned.values()}, "transfer assignment")
-    require(set(review["reviewers"]) <= authorities, "clearance role")
+    zone = objects[review["resource_id"]]
+    start, end = zone["active_start_shift"], zone["active_end_shift"]
+    require((review["start_shift"], review["end_shift"], review["affected_areas"]) ==
+            (start, end, zone["affected_areas"]) and review["expires_at_utc"] == _shift_start(end + 1)
+            and review["calendar_id"] == CALENDAR and review["activity_calendar_id"] == RT_CALENDAR
+            and review["active_shifts"] == [24, 26, 28], "exclusion review")
+    require(review["overlaps"] == _intersections(schedule, zone, review["activity_id"]), "work overlap")
+    transfers = [activities[key] for key in route["activity_ids"]]
+    require(route["overlapping_activity_ids"] == [a["activity_id"] for a in transfers
+            if a["current_finish_shift"] >= start and a["current_start_shift"] <= end], "route overlap")
+    require(route["next_transfer_shift"] == min((a["current_start_shift"] for a in transfers
+            if a["current_start_shift"] > end), default=None), "next transfer")
+    require(set(review["reviewers"]) <= authorities and review["clearance"] is None, "clearance role")
     require(any(p["permit_id"] == review["permit_id"] and p["activity_id"] == review["activity_id"]
                 for p in schedule["permits"]), "planned permit")
