@@ -13,12 +13,23 @@ Implements INT-001 §2 and ADR-0046 in SQLite ACID transactions:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
+
+from lakehouse.delta.transactions import DeliveryConflict
+
+
+DELIVERY_IDENTITY = ("event_id", "source_system", "branch_id", "partition_key", "source_revision")
+RECEIPT_FIELDS = ("delivery_key", *DELIVERY_IDENTITY, "source_sequence", "payload_digest")
+
+
+def _digest(payload_json: str) -> str:
+    return hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -36,7 +47,7 @@ class AtomicStagingInboxService:
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path), isolation_level=None)
+        self.conn = sqlite3.connect(str(self.db_path), isolation_level=None, timeout=30)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
@@ -123,7 +134,29 @@ class AtomicStagingInboxService:
                 committed_at_utc TEXT NOT NULL,
                 PRIMARY KEY (txn_app_id, txn_version)
             );
+            CREATE TABLE IF NOT EXISTS delta_publish_evidence (
+                txn_app_id TEXT NOT NULL,
+                txn_version INTEGER NOT NULL,
+                proof_json TEXT NOT NULL,
+                PRIMARY KEY (txn_app_id, txn_version)
+            );
+            CREATE INDEX IF NOT EXISTS staging_partition_seq
+                ON silver_staging(source_system, branch_id, partition_key, source_sequence);
+            CREATE INDEX IF NOT EXISTS staging_pin ON silver_staging(pinned_txn_key);
+            CREATE INDEX IF NOT EXISTS publish_source ON delta_publish_batches(source_system, branch_id);
             """
+        )
+
+    def _quarantine(self, row: Mapping[str, Any], reason: str, existing: str | None = None) -> None:
+        self.conn.execute(
+            """
+            INSERT OR IGNORE INTO conflict_quarantine (
+                delivery_key, event_id, branch_id, reason,
+                existing_digest, incoming_digest, incoming_payload_json, quarantined_at_utc
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (row["delivery_key"], row["event_id"], row["branch_id"], reason, existing,
+             row["payload_digest"], row["payload_json"], datetime.now(timezone.utc).isoformat()),
         )
 
     def _upsert_watermark(
@@ -162,35 +195,18 @@ class AtomicStagingInboxService:
         cur.execute("BEGIN IMMEDIATE")
         try:
             existing = cur.execute(
-                "SELECT payload_digest, event_id FROM inbox_receipts WHERE delivery_key = ?",
-                (dkey,),
+                "SELECT * FROM inbox_receipts WHERE delivery_key = ?", (dkey,)
             ).fetchone()
-            if existing is not None:
-                if existing["payload_digest"] == digest:
-                    cur.execute("COMMIT")
-                    return ConsumeOutcome(
-                        status="IDEMPOTENT_DUPLICATE",
-                        delivery_key=dkey,
-                        event_id=eid,
-                        payload_digest=digest,
-                    )
-                cur.execute(
-                    """
-                    INSERT OR IGNORE INTO conflict_quarantine (
-                        delivery_key, event_id, branch_id, reason,
-                        existing_digest, incoming_digest, incoming_payload_json, quarantined_at_utc
-                    ) VALUES (?, ?, ?, 'CONFLICTING_PAYLOAD_DIGEST', ?, ?, ?, ?)
-                    """,
-                    (dkey, eid, branch, existing["payload_digest"], digest, payload_json, now_utc),
-                )
+            actual = _digest(payload_json)
+            same_bytes = existing is not None and digest == existing["payload_digest"] == actual
+            if same_bytes and all(existing[k] == event[k] for k in DELIVERY_IDENTITY):
                 cur.execute("COMMIT")
-                return ConsumeOutcome(
-                    status="CONFLICT_QUARANTINED",
-                    delivery_key=dkey,
-                    event_id=eid,
-                    payload_digest=digest,
-                    reason="CONFLICTING_PAYLOAD_DIGEST",
-                )
+                return ConsumeOutcome("IDEMPOTENT_DUPLICATE", dkey, eid, digest)
+            if actual != digest or existing is not None:
+                reason = "CONFLICTING_DELIVERY_IDENTITY" if same_bytes else "CONFLICTING_PAYLOAD_DIGEST"
+                self._quarantine(event, reason, existing["payload_digest"] if existing else None)
+                cur.execute("COMMIT")
+                return ConsumeOutcome("CONFLICT_QUARANTINED", dkey, eid, digest, reason)
 
             # Server-tracked bidirectional per-partition revision check (INT-001 §2)
             rev_row = cur.execute(
@@ -198,25 +214,18 @@ class AtomicStagingInboxService:
                 (src, branch, part),
             ).fetchone()
             last_rev = int(rev_row["last_applied_revision"]) if rev_row is not None else 0
-            if rev != last_rev + 1:
-                reason = "OUT_OF_ORDER_REVISION" if rev > last_rev + 1 else "STALE_OR_DUPLICATE_REVISION"
-                cur.execute(
-                    """
-                    INSERT OR IGNORE INTO conflict_quarantine (
-                        delivery_key, event_id, branch_id, reason,
-                        existing_digest, incoming_digest, incoming_payload_json, quarantined_at_utc
-                    ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)
-                    """,
-                    (dkey, eid, branch, reason, digest, payload_json, now_utc),
-                )
+            last_seq = cur.execute(
+                """SELECT COALESCE(MAX(source_sequence), 0) FROM silver_staging
+                   WHERE source_system = ? AND branch_id = ? AND partition_key = ?""",
+                (src, branch, part),
+            ).fetchone()[0]
+            if rev != last_rev + 1 or seq != last_seq + 1:
+                reason = "OUT_OF_ORDER_SEQUENCE"
+                if rev != last_rev + 1:
+                    reason = "OUT_OF_ORDER_REVISION" if rev > last_rev + 1 else "STALE_OR_DUPLICATE_REVISION"
+                self._quarantine(event, reason)
                 cur.execute("COMMIT")
-                return ConsumeOutcome(
-                    status="REVISION_QUARANTINED",
-                    delivery_key=dkey,
-                    event_id=eid,
-                    payload_digest=digest,
-                    reason=reason,
-                )
+                return ConsumeOutcome("REVISION_QUARANTINED", dkey, eid, digest, reason)
 
             # Advance captured/durable/applied watermarks ONLY for accepted, in-order events (INT-001 §2)
             self._upsert_watermark(cur, src, branch, "captured_seq", seq)
@@ -283,6 +292,62 @@ class AtomicStagingInboxService:
             payload_digest=digest,
         )
 
+    def _pin_batch(self, app: str, version: int, table: str, source: str, branch: str) -> bool:
+        """Commit the exclusive claim before touching Delta. A retry retains its original IDs."""
+        if not all((app, table, source, branch)) or type(version) is not int or version < 0:
+            raise ValueError("Invalid Delta publication scope or version")
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            # Staging has one destination per source and branch. Neither side may change
+            # its identity to bypass a pending pin or borrow a completed receipt.
+            if self.conn.execute(
+                """SELECT 1 FROM delta_publish_batches
+                   WHERE (txn_app_id = ? OR (source_system = ? AND branch_id = ?))
+                     AND (txn_app_id, table_name, source_system, branch_id) != (?, ?, ?, ?) LIMIT 1""",
+                (app, source, branch, app, table, source, branch),
+            ).fetchone():
+                raise DeliveryConflict("Delta publication scope differs from the pinned stream")
+            if self.conn.execute(
+                "SELECT 1 FROM delta_publish_batches WHERE txn_app_id = ? AND txn_version = ?",
+                (app, version),
+            ).fetchone():
+                return True
+            ids = [r[0] for r in self.conn.execute(
+                """SELECT staging_id FROM silver_staging WHERE source_system = ? AND branch_id = ?
+                   AND delta_published = 0 AND pinned_txn_key IS NULL ORDER BY staging_id""",
+                (source, branch),
+            )]
+            if not ids:
+                return False
+            if self.conn.execute(
+                "SELECT 1 FROM delta_publish_batches WHERE txn_app_id = ? AND txn_version > ?",
+                (app, version),
+            ).fetchone():
+                raise DeliveryConflict("Cannot pin a version behind a later batch")
+            self.conn.executemany(
+                "UPDATE silver_staging SET pinned_txn_key = ? WHERE staging_id = ?",
+                [(f"{app}:{version}", i) for i in ids],
+            )
+            self.conn.execute(
+                """INSERT INTO delta_publish_batches
+                   (txn_app_id, txn_version, table_name, source_system, branch_id, staging_ids_json, pinned_at_utc)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (app, version, table, source, branch, json.dumps(ids), datetime.now(timezone.utc).isoformat()),
+            )
+            return True
+
+    def _validate_pin(self, batch: sqlite3.Row, rows: list[dict[str, Any]]) -> None:
+        if not rows or [r["staging_id"] for r in rows] != json.loads(batch["staging_ids_json"]):
+            raise DeliveryConflict("Staging membership differs from the pinned batch")
+        for row in rows:
+            if (
+                not row.pop("receipt_matches")
+                or row["source_system"] != batch["source_system"] or row["branch_id"] != batch["branch_id"]
+                or _digest(row["payload_json"]) != row["payload_digest"]
+                or row["delta_published"] != int(batch["row_count"] is not None)
+            ):
+                raise DeliveryConflict("Staging differs from the durable inbox receipt")
+
     def publish_staging_to_delta_idempotent(
         self,
         *,
@@ -291,114 +356,87 @@ class AtomicStagingInboxService:
         table_name: str,
         source_system: str,
         branch_id: str,
-        sink_commit_fn: Any,
+        sink_commit_fn: Callable[..., Mapping[str, Any] | None],
         inject_crash_after_pin_before_sink: bool = False,
         inject_crash_after_sink_before_mark: bool = False,
     ) -> dict[str, Any]:
-        """PO-03 Crash Point 2 safe idempotent publisher with exclusive per-row pre-pinned batch ownership.
+        """Drain earlier pins one at a time and acknowledge only an exact, readable commit."""
+        from lakehouse.delta.publisher import commit_delivery, verified_delivery
 
-        Rows are claimed exclusively via `pinned_txn_key` inside an ACID transaction BEFORE calling
-        `sink_commit_fn`, so:
-        - No concurrent or later transaction (txn v2) can claim or double-publish rows pinned by txn v1
-          even if txn v1 crashes between pin and sink commit.
-        - Retrying txn v1 only commits/marks its own pinned rows that are still `delta_published = 0`
-          and never swallows newly arrived staging rows.
-        - The Delta sink is still expected to enforce `(txnAppId, txnVersion)` idempotency on retry.
-        """
-        prior = self.conn.execute(
-            "SELECT row_count FROM delta_publish_ledger WHERE txn_app_id = ? AND txn_version = ?",
-            (txn_app_id, txn_version),
-        ).fetchone()
-        if prior is not None:
-            return {"status": "IDEMPOTENT_ALREADY_PUBLISHED", "row_count": int(prior["row_count"])}
-
-        txn_key = f"{txn_app_id}:{txn_version}"
-        cur = self.conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        try:
-            pinned = cur.execute(
-                "SELECT staging_ids_json FROM delta_publish_batches WHERE txn_app_id = ? AND txn_version = ?",
-                (txn_app_id, txn_version),
-            ).fetchone()
-            if pinned is not None:
-                ids = [int(i) for i in json.loads(pinned["staging_ids_json"])]
-            else:
-                pending_rows = cur.execute(
-                    """
-                    SELECT staging_id FROM silver_staging
-                    WHERE source_system = ? AND branch_id = ? AND delta_published = 0 AND pinned_txn_key IS NULL
-                    ORDER BY staging_id ASC
-                    """,
-                    (source_system, branch_id),
-                ).fetchall()
-                ids = [int(r["staging_id"]) for r in pending_rows]
-                if not ids:
-                    cur.execute("ROLLBACK")
-                    return {"status": "NO_PENDING_ROWS", "row_count": 0}
-                cur.executemany(
-                    "UPDATE silver_staging SET pinned_txn_key = ? WHERE staging_id = ?",
-                    [(txn_key, i) for i in ids],
-                )
-                cur.execute(
-                    """
-                    INSERT INTO delta_publish_batches (
-                        txn_app_id, txn_version, table_name, source_system, branch_id,
-                        staging_ids_json, pinned_at_utc
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        txn_app_id,
-                        txn_version,
-                        table_name,
-                        source_system,
-                        branch_id,
-                        json.dumps(ids),
-                        datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    ),
-                )
-            cur.execute("COMMIT")
-        except Exception:
-            cur.execute("ROLLBACK")
-            raise
-
+        if not self._pin_batch(txn_app_id, txn_version, table_name, source_system, branch_id):
+            return {"status": "NO_PENDING_ROWS", "row_count": 0}
         if inject_crash_after_pin_before_sink:
             raise RuntimeError("INJECTED_CRASH_AFTER_PIN_BEFORE_SINK")
 
-        placeholders = ",".join("?" for _ in ids)
-        rows = [
-            dict(r)
-            for r in self.conn.execute(
-                f"SELECT * FROM silver_staging WHERE staging_id IN ({placeholders}) AND delta_published = 0 ORDER BY staging_id ASC",
-                ids,
-            ).fetchall()
-        ]
-        if not rows:
-            return {"status": "IDEMPOTENT_ALREADY_PUBLISHED", "row_count": 0}
+        while True:
+            # Keep the SQLite writer lock until the verified receipt and flags commit.
+            # A process exit releases the lock and leaves the durable pin for its successor.
+            rows = []
+            try:
+                with self.conn:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    batch = self.conn.execute(
+                        """SELECT b.*, l.row_count, l.table_name AS ledger_table, e.proof_json
+                           FROM delta_publish_batches b
+                           LEFT JOIN delta_publish_ledger l USING (txn_app_id, txn_version)
+                           LEFT JOIN delta_publish_evidence e USING (txn_app_id, txn_version)
+                           WHERE b.txn_app_id = ? AND b.txn_version <= ?
+                             AND (l.row_count IS NULL OR e.proof_json IS NULL OR b.txn_version = ?)
+                           ORDER BY b.txn_version LIMIT 1""",
+                        (txn_app_id, txn_version, txn_version),
+                    ).fetchone()
+                    version = batch["txn_version"]
+                    key = (txn_app_id, version)
+                    rows = [dict(r) for r in self.conn.execute(
+                        f"""SELECT s.*, i.delivery_key IS NOT NULL AS receipt_matches
+                            FROM silver_staging s LEFT JOIN inbox_receipts i USING ({", ".join(RECEIPT_FIELDS)})
+                            WHERE s.pinned_txn_key = ? ORDER BY s.staging_id""",
+                        (f"{txn_app_id}:{version}",),
+                    )]
+                    self._validate_pin(batch, rows)
+                    if batch["row_count"] is not None:
+                        if (batch["row_count"] != len(rows) or batch["ledger_table"] != table_name
+                                or not batch["proof_json"]):
+                            raise DeliveryConflict("Ledger is missing matching Delta evidence")
+                        verified_delivery(json.loads(batch["proof_json"]), rows, *key)
+                        return {"status": "IDEMPOTENT_ALREADY_PUBLISHED", "row_count": len(rows)}
 
-        sink_commit_fn(table_name=table_name, rows=rows, txn_app_id=txn_app_id, txn_version=txn_version)
-
-        if inject_crash_after_sink_before_mark:
-            raise RuntimeError("INJECTED_CRASH_POINT_2_BEFORE_STAGING_MARK")
-
-        now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        max_seq = max(int(r["source_sequence"]) for r in rows)
-        cur = self.conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        try:
-            cur.executemany("UPDATE silver_staging SET delta_published = 1 WHERE staging_id = ?", [(i,) for i in ids])
-            cur.execute(
-                """
-                INSERT INTO delta_publish_ledger (txn_app_id, txn_version, table_name, row_count, committed_at_utc)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (txn_app_id, txn_version, table_name, len(rows), now_utc),
-            )
-            self._upsert_watermark(cur, source_system, branch_id, "published_seq", max_seq)
-            cur.execute("COMMIT")
-        except Exception:
-            cur.execute("ROLLBACK")
-            raise
-        return {"status": "PUBLISHED", "row_count": len(rows), "published_seq": max_seq}
+                    previous = self.conn.execute(
+                        """SELECT proof_json FROM delta_publish_evidence WHERE txn_app_id = ?
+                           ORDER BY txn_version DESC LIMIT 1""",
+                        (txn_app_id,),
+                    ).fetchone()
+                    proof = commit_delivery(
+                        sink_commit_fn, table_name, rows, *key,
+                        previous=json.loads(previous[0]) if previous else None,
+                    )
+                    if inject_crash_after_sink_before_mark:
+                        raise RuntimeError("INJECTED_CRASH_POINT_2_BEFORE_STAGING_MARK")
+                    self.conn.execute(
+                        "UPDATE silver_staging SET delta_published = 1 WHERE pinned_txn_key = ?",
+                        (f"{txn_app_id}:{version}",),
+                    )
+                    self.conn.execute(
+                        """INSERT INTO delta_publish_ledger
+                           (txn_app_id, txn_version, table_name, row_count, committed_at_utc) VALUES (?, ?, ?, ?, ?)""",
+                        (*key, table_name, len(rows), datetime.now(timezone.utc).isoformat()),
+                    )
+                    self.conn.execute(
+                        "INSERT INTO delta_publish_evidence VALUES (?, ?, ?)", (*key, json.dumps(proof))
+                    )
+                    # Source sequences are contiguous within each partition. Pin ownership
+                    # and ordered draining ensure all earlier staging rows have receipts.
+                    seq = max(r["source_sequence"] for r in rows)
+                    self._upsert_watermark(self.conn.cursor(), source_system, branch_id, "published_seq", seq)
+                    if version == txn_version:
+                        return {"status": "PUBLISHED", "row_count": len(rows),
+                                "published_seq": self.watermarks(source_system, branch_id)["published_seq"]}
+            except DeliveryConflict:
+                with self.conn:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    for row in rows:
+                        self._quarantine(row, "DELTA_EVIDENCE_CONFLICT")
+                raise
 
     def watermarks(self, source_system: str, branch_id: str) -> dict[str, int]:
         row = self.conn.execute(

@@ -7,13 +7,16 @@ import json
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import duckdb
 import pyarrow as pa
 
+from lakehouse.delta.transactions import DeliveryConflict
 from evaluations.live_slice1_runner import (
     PERSISTENT_WP5_DELTA_SUBPATH,
     _r2_delta_txn_already_committed,
+    _verify_wp5_snapshot,
     _wp5_persistent_kpi_arrow_schema,
     build_wp5_persistent_kpi_rows,
     run_dev_r5_06_adverse_and_shift_suite,
@@ -157,6 +160,24 @@ class TestLiveSlice1R5AndDevR506(unittest.TestCase):
                 s3_v2, bucket="b", delta_subpath="delta/kpi_store/t", txn_app_id="app1", txn_version=3
             )
         )
+
+        with self.assertRaises(DeliveryConflict):
+            _r2_delta_txn_already_committed(
+                s3_v2, bucket="b", delta_subpath="delta/kpi_store/t", txn_app_id="app1", txn_version=1
+            )
+
+    def test_persistent_publication_requires_the_exact_snapshot_and_all_values(self):
+        table = Mock()
+        table.version.return_value = 2
+        expected = pa.Table.from_pylist([{"quantity": 500}, {"quantity": 1000}])
+        table.to_pyarrow_table.return_value = expected
+        self.assertEqual(_verify_wp5_snapshot(table, 2, expected), 2)
+        for commit in (None, 1):
+            with self.assertRaises(DeliveryConflict):
+                _verify_wp5_snapshot(table, commit, expected)
+        table.to_pyarrow_table.return_value = pa.Table.from_pylist([{"quantity": 999}, {"quantity": 1000}])
+        with self.assertRaises(DeliveryConflict):
+            _verify_wp5_snapshot(table, 2, expected)
 
     def test_live_slice1_r5_evidence_integrity_and_zero_secrets(self) -> None:
         raw_text = LIVE_EVIDENCE_PATH.read_text(encoding="utf-8")

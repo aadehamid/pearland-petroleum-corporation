@@ -24,7 +24,7 @@ fi
 # Format: "path:invariant:min_steps" (ADR-0071 Condition 1.5: min_steps >= longest_sequence + 2 and >= 8)
 SPECS=(
   "verification/quint/po01_tank_bounds.qnt:safety_all:8"
-  "verification/quint/po03_idempotency.qnt:safety_all:8"
+  "verification/quint/po03_idempotency.qnt:safety_all:10"
   "verification/quint/po08_noninterference.qnt:non_interference:8"
   "verification/quint/po09_branch_isolation.qnt:safety_all:8"
   "verification/quint/po10_policy_authorization.qnt:safety_all:8"
@@ -66,7 +66,7 @@ done
 echo "All ${#SPECS[@]} Quint specifications passed typecheck and Apalache verification."
 
 echo
-echo "== PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
+echo "== PO-03, PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
 run_expected_violation() {
   local label="$1"
   local main_mod="$2"
@@ -121,3 +121,12 @@ run_expected_violation "po19_mutant_uncertified_feed" "po19_tank_cert_and_crude_
 sed 's/not(is_switch_active(switch_state)) and active_switches == 0,/true,/' \
   "${REPO_ROOT}/verification/quint/po19_tank_cert_and_crude_switch.qnt" > "${WORK_DIR}/po19_mutant_double_switch.qnt"
 run_expected_violation "po19_mutant_double_switch" "po19_tank_cert_and_crude_switch" "at_most_one_switch_active" "${WORK_DIR}/po19_mutant_double_switch.qnt" 6
+
+# PO-03. A later commit can suppress a pending write. Matching keys alone can hide changed bytes.
+sed 's/^    ledger_txn1_done,$/    true,/' \
+  "${REPO_ROOT}/verification/quint/po03_idempotency.qnt" > "${WORK_DIR}/po03_mutant_order.qnt"
+run_expected_violation "po03_mutant_order" "po03_idempotency" "ordered_delivery" "${WORK_DIR}/po03_mutant_order.qnt" 6
+
+sed 's/^    sink1 == expected1,$/    sink1.keys() == pinned_txn1,/' \
+  "${REPO_ROOT}/verification/quint/po03_idempotency.qnt" > "${WORK_DIR}/po03_mutant_bytes.qnt"
+run_expected_violation "po03_mutant_bytes" "po03_idempotency" "exact_receipts" "${WORK_DIR}/po03_mutant_bytes.qnt" 6

@@ -272,7 +272,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="kpi">
         <div class="kpi-label">Formal verifiers in CI</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (6 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">8 Quint specs (8 mutants), Z3, Hypothesis, dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -488,7 +488,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) plus 6 registered failing <code>[violation]</code> mutants verified in CI.</p>
+          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 8 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including out-of-order delivery and a changed payload.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>
@@ -530,9 +530,9 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
               <td class="mono">test_proof_obligations.py (962f81da24cf)</td>
             </tr><tr data-layers="quint">
               <td><span class="po-id">PO-03</span></td>
-              <td><strong>No duplicate physical or analytical effect on retry or two-stage crash</strong><div class="sub">Quint (po03_idempotency.qnt) + atomic outbox/inbox &amp; Delta txn</div></td>
+              <td><strong>No duplicate physical or analytical effect on retry or two-stage crash</strong><div class="sub">Quint (po03_idempotency.qnt, 2 mutants) + ordered Delta receipts and payload checks</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">po03_idempotency.qnt (2c4fbf03647e)</td>
+              <td class="mono">po03_idempotency.qnt (b22b76439ae3)</td>
             </tr><tr data-layers="z3">
               <td><span class="po-id">PO-04</span></td>
               <td><strong>No double allocation of shared hydrogen or utilities (SCN-A-H2CONT)</strong><div class="sub">Z3 SMT linear invariant + LP infeasibility gate</div></td>

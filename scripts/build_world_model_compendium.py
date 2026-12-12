@@ -43,7 +43,7 @@ def build_compendium() -> str:
     po_rows = [
         ("PO-01", "Continuous tank working bounds (no intermediate overflow/underflow)", "quint z3", "Quint (po01_tank_bounds.qnt) + Z3 QF_LRA + Hypothesis", "accepted", "ADR-0078", f"po01_tank_bounds.qnt ({_sha('verification/quint/po01_tank_bounds.qnt')})"),
         ("PO-02", "Plant-wide mass, element, and transfer conservation (<= 1e-9 relative)", "numerical empirical", "Hypothesis (300 examples) + analytical balance oracle", "accepted", "ADR-0078", f"test_proof_obligations.py ({_sha('verification/z3/test_proof_obligations.py')})"),
-        ("PO-03", "No duplicate physical or analytical effect on retry or two-stage crash", "quint", "Quint (po03_idempotency.qnt) + atomic outbox/inbox & Delta txn", "accepted", "ADR-0078", f"po03_idempotency.qnt ({_sha('verification/quint/po03_idempotency.qnt')})"),
+        ("PO-03", "No duplicate physical or analytical effect on retry or two-stage crash", "quint", "Quint (po03_idempotency.qnt, 2 mutants) + ordered Delta receipts and payload checks", "accepted", "ADR-0078", f"po03_idempotency.qnt ({_sha('verification/quint/po03_idempotency.qnt')})"),
         ("PO-04", "No double allocation of shared hydrogen or utilities (SCN-A-H2CONT)", "z3", "Z3 SMT linear invariant + LP infeasibility gate", "accepted", "ADR-0078", f"test_proof_obligations.py ({_sha('verification/z3/test_proof_obligations.py')})"),
         ("PO-05", "HCU compressor, quench, P_H2, and mass-basis monotonicity", "z3 empirical", "Z3 monotonicity proof + GPSA Ch. 13 polytropic head & EQ-05 tests", "accepted", "ADR-0078", f"test_world_kernel.py ({_sha('tests/test_world_kernel.py')})"),
         ("PO-06", "FCC 4-lump mass/coke/heat closure and air-blower ceiling", "z3 numerical", "Hypothesis positive-CCR closure + RK4 analytical oracle", "accepted", "ADR-0078", f"test_world_kernel.py ({_sha('tests/test_world_kernel.py')})"),
@@ -380,7 +380,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
       <div class="kpi">
         <div class="kpi-label">Formal verifiers in CI</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (6 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">8 Quint specs (8 mutants), Z3, Hypothesis, dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -596,7 +596,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) plus 6 registered failing <code>[violation]</code> mutants verified in CI.</p>
+          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 8 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including out-of-order delivery and a changed payload.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>
