@@ -1,26 +1,21 @@
 #!/usr/bin/env python3
-"""Digest-Verified Audit of PO-01..PO-11 and PO-12b for Owner Morning Sign-Off (PPC-REVIEW-004).
+"""Rebuild the archived proof audit and check current inputs separately.
 
-Compiles an immutable, SHA-256 digest-verified verification audit across every currently-`planned`
-core proof obligation (`PO-01`..`PO-11` and `PO-12b`) by:
-1. Reading `docs/enterprise-architecture/independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md`
-   directly and confirming each row's exact register status (zero self-promotion: `PPC-REVIEW-004`
-   is NEVER edited by this module).
-2. Mapping each obligation to its real Quint `.qnt` specs, Z3/Hypothesis proofs, kernel/LP/runtime
-   tests, and golden evidence artifacts in the repository.
-3. Verifying that every referenced artifact file exists, computing its SHA-256 digest, and verifying
-   via AST/source inspection that every referenced test method or Quint invariant exists verbatim.
-4. Recording `self_promoted: false` and `recommended_owner_action: "AWAITING_OWNER_SIGNOFF_IN_LAVISH"`
-   so Hamid Adesokan can approve, hold, or revise each obligation explicitly on the morning Lavish board.
+ADR-0078 records the owner's November 30 decision. The December 1 archive
+records a later regeneration. Subsequent input changes carry no new sign-off
+or claim of test execution.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
+import subprocess
+import tarfile
 from typing import Any, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +26,8 @@ REVIEW_004_PATH = (
     / "independent-review"
     / "PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md"
 )
+ARCHIVED_REVISION = "6d10d23a5de6245649d8f0a3f47ede8a120b9794"
+CURRENT_INPUTS = REPO_ROOT / "verification" / "changed_proof_inputs.json"
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "fixtures" / "golden" / "po01_po12b_verification_audit.json"
 
 TARGET_PO_IDS: tuple[str, ...] = (
@@ -290,9 +287,8 @@ def canonical_json_sha256(obj: Mapping[str, Any], *, exclude_key: str | None = N
     ).hexdigest()
 
 
-def parse_ppc_review_004_statuses(review_path: Path = REVIEW_004_PATH) -> dict[str, str]:
+def _register_statuses(text: str) -> dict[str, str]:
     """Parse exact Evidence status strings for every PO row in PPC-REVIEW-004."""
-    text = review_path.read_text(encoding="utf-8")
     statuses: dict[str, str] = {}
     row_re = re.compile(r"^\|\s*`(PO-\d+[a-z]?)`\s*\|(.+)\|\s*$")
     for line in text.splitlines():
@@ -306,10 +302,10 @@ def parse_ppc_review_004_statuses(review_path: Path = REVIEW_004_PATH) -> dict[s
     return statuses
 
 
-def _verify_symbols_in_file(path: Path, symbols: Sequence[str]) -> tuple[list[str], list[str]]:
+def _verify_symbols(path: Path, raw: bytes, symbols: Sequence[str]) -> tuple[list[str], list[str]]:
     if not symbols:
         return [], []
-    text = path.read_text(encoding="utf-8")
+    text = raw.decode("utf-8")
     found: list[str] = []
     missing: list[str] = []
     if path.suffix == ".py":
@@ -332,14 +328,10 @@ def _verify_symbols_in_file(path: Path, symbols: Sequence[str]) -> tuple[list[st
     return found, missing
 
 
-def build_po01_po12b_audit(
-    *,
-    repo_root: Path = REPO_ROOT,
-    review_path: Path = REVIEW_004_PATH,
-) -> dict[str, Any]:
-    """Compile a digest-verified audit of PO-01..PO-11 and PO-12b without modifying PPC-REVIEW-004."""
-    register_statuses = parse_ppc_review_004_statuses(review_path)
-    review_sha256 = hashlib.sha256(review_path.read_bytes()).hexdigest()
+def _compile_archived_audit(files: Mapping[Path, bytes]) -> dict[str, Any]:
+    review_path = REVIEW_004_PATH.relative_to(REPO_ROOT)
+    register_statuses = _register_statuses(files[review_path].decode("utf-8"))
+    review_sha256 = hashlib.sha256(files[review_path]).hexdigest()
 
     obligations: list[dict[str, Any]] = []
     missing_artifacts: list[str] = []
@@ -354,12 +346,12 @@ def build_po01_po12b_audit(
         verified_artifacts: list[dict[str, Any]] = []
         for art in entry["artifacts"]:
             rel_path = art["path"]
-            abs_path = repo_root / rel_path
-            if not abs_path.is_file():
+            path = Path(rel_path)
+            if path not in files:
                 missing_artifacts.append(f"{po_id}:{rel_path}")
                 continue
-            raw = abs_path.read_bytes()
-            found_syms, miss_syms = _verify_symbols_in_file(abs_path, art["symbols"])
+            raw = files[path]
+            found_syms, miss_syms = _verify_symbols(path, raw, art["symbols"])
             for sym in miss_syms:
                 missing_symbols.append(f"{po_id}:{rel_path}:{sym}")
             verified_artifacts.append(
@@ -400,7 +392,7 @@ def build_po01_po12b_audit(
         "schema_version": "1.1.0",
         "audit_id": "PPC-PO01-PO12B-OWNER-SIGNOFF-AUDIT-20261130",
         "provenance_class": "DERIVED",
-        "source_register_path": str(review_path.relative_to(repo_root)),
+        "source_register_path": review_path.as_posix(),
         "source_register_sha256": review_sha256,
         "obligation_count": len(obligations),
         "all_artifacts_and_symbols_verified": True,
@@ -413,19 +405,78 @@ def build_po01_po12b_audit(
     return audit
 
 
+def _archived_inputs() -> dict[Path, bytes]:
+    paths = {Path(art["path"]) for row in PO_EVIDENCE_CATALOG for art in row["artifacts"]}
+    paths.update((REVIEW_004_PATH.relative_to(REPO_ROOT), DEFAULT_OUTPUT_PATH.relative_to(REPO_ROOT)))
+    raw = subprocess.check_output(
+        ["git", "--no-replace-objects", "archive", "--format=tar", ARCHIVED_REVISION, "--", *sorted(paths)],
+        cwd=REPO_ROOT, stderr=subprocess.PIPE,
+    )
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+        for path in paths:
+            entry = archive.getmember(path.as_posix())
+            if not entry.isfile():
+                raise ValueError(f"Expected a regular archived input at {path}")
+            files[path] = archive.extractfile(entry).read()
+    return files
+
+
+def build_po01_po12b_audit() -> dict[str, Any]:
+    """Reconstruct the December 1 archive without executing historical code."""
+    files = _archived_inputs()
+    audit = _compile_archived_audit(files)
+    original = files[DEFAULT_OUTPUT_PATH.relative_to(REPO_ROOT)]
+    if DEFAULT_OUTPUT_PATH.read_bytes() != original or json.loads(original) != audit:
+        raise ValueError("Proof audit differs from the archived evidence")
+    return audit
+
+
+def current_input_changes(audit: Mapping[str, Any], *, repo_root: Path = REPO_ROOT) -> dict[str, str]:
+    """Check every live input against the archive and return its changed file hashes."""
+    register = repo_root / audit["source_register_path"]
+    if hashlib.sha256(register.read_bytes()).hexdigest() != audit["source_register_sha256"]:
+        raise ValueError("The proof register differs from its archived version")
+    changes = {}
+    inputs = {}
+    for row in audit["obligations"]:
+        for art in row["verified_artifacts"]:
+            path = repo_root / art["path"]
+            if path not in inputs:
+                raw = path.read_bytes()
+                inputs[path] = raw, hashlib.sha256(raw).hexdigest()
+            raw, digest = inputs[path]
+            if digest != art["sha256"]:
+                _, missing = _verify_symbols(path, raw, art["verified_symbols"])
+                if missing:
+                    raise ValueError(f"Missing proof symbols in {path}: {missing}")
+                changes[art["path"]] = digest
+    return changes
+
+
+def verify_current_inputs(audit: Mapping[str, Any]) -> dict[str, str]:
+    changes = current_input_changes(audit)
+    if changes != json.loads(CURRENT_INPUTS.read_text(encoding="utf-8")):
+        raise ValueError("Current proof inputs differ from the reviewed source changes")
+    return changes
+
+
 def write_po01_po12b_audit(output_path: Path = DEFAULT_OUTPUT_PATH) -> dict[str, Any]:
     audit = build_po01_po12b_audit()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if output_path.resolve() != DEFAULT_OUTPUT_PATH.resolve():
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(DEFAULT_OUTPUT_PATH.read_bytes())
     return audit
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile digest-verified PO-01..PO-11 & PO-12b audit.")
-    parser.add_argument("--write", action="store_true", help="Write fixtures/golden/po01_po12b_verification_audit.json")
+    parser.add_argument("--write", action="store_true", help="Export the archived audit to --output")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
     args = parser.parse_args(argv)
     audit = write_po01_po12b_audit(args.output) if args.write else build_po01_po12b_audit()
+    changes = verify_current_inputs(audit)
+    print(f"Historical audit from {ARCHIVED_REVISION}. Changed current inputs (no new sign-off) {sorted(changes)}")
     print(
         f"PO-01..PO-12b audit compiled: count={audit['obligation_count']} "
         f"self_promoted={audit['self_promoted_count']} digest={audit['audit_digest_sha256']}"

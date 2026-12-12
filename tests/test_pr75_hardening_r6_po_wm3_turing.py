@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import unittest
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 
@@ -165,6 +166,24 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
             po_audit.canonical_json_sha256(committed, exclude_key="audit_digest_sha256"),
         )
         self.assertEqual(committed["audit_digest_sha256"], audit["audit_digest_sha256"])
+
+        changes = po_audit.verify_current_inputs(audit)
+        self.assertIn("verification/quint/po03_idempotency.qnt", changes)
+        self.assertIn("tests/test_wp2_integration.py", changes)
+
+    def test_historical_audit_and_current_inputs_reject_independent_drift(self) -> None:
+        audit = po_audit.build_po01_po12b_audit()
+        with tempfile.TemporaryDirectory() as tmp:
+            forged = Path(tmp) / "changed.json"
+            forged.write_text("{}", encoding="utf-8")
+            with patch.object(po_audit, "CURRENT_INPUTS", forged):
+                with self.assertRaisesRegex(ValueError, "Current proof inputs"):
+                    po_audit.verify_current_inputs(audit)
+            altered = po_audit._archived_inputs()
+            altered[po_audit.DEFAULT_OUTPUT_PATH.relative_to(po_audit.REPO_ROOT)] += b" "
+            with patch.object(po_audit, "_archived_inputs", return_value=altered):
+                with self.assertRaisesRegex(ValueError, "archived evidence"):
+                    po_audit.build_po01_po12b_audit()
 
     def test_wm3_blind_turing_pack_offline_build_leak_guards_and_committed_integrity(self) -> None:
         def fake_sim(*, seed: int, n_steps: int) -> np.ndarray:
