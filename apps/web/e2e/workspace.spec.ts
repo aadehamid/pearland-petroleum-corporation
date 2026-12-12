@@ -308,6 +308,76 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("a failed refresh keeps the confirmed write and the revision used for the next decision", async ({ page }) => {
+    const policy = page.getByRole("tab", { name: "Policy Gate & Approvals" });
+    const retry = page.getByRole("button", { name: "Retry this view" });
+    const revision = page.getByLabel("Current Source Revision");
+    const failRead = () => page.route("**/api/v1/workspace/overview?*", (route) =>
+      route.fulfill({ status: 503, json: { detail: "Store busy" } }), { times: 1 });
+    await signIn(page, "planner_1");
+    await policy.click();
+    await page.getByRole("button", { name: "Submit Tier 1 HCU Setpoint" }).click();
+    const notice = page.locator(".panel .alert-ok");
+    await expect(notice).toContainText("Submitted");
+    const id = (await notice.innerText()).match(/PROP-UI-[A-Z0-9]+/)![0];
+    const row = page.locator("tbody tr", { hasText: id });
+    await expect(row).toContainText("exp rev rev-1");
+    await signOut(page);
+
+    await signIn(page, "shift_supervisor");
+    await policy.click();
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST") writes.push(new URL(r.url()).pathname);
+    });
+    await revision.fill("rev-2");
+    await failRead();
+    await row.getByRole("button", { name: "Authorize" }).click();
+    await expect(retry).toBeVisible();
+    await expect.soft(page.locator("main")).toContainText(`Authorized ${id}`);
+    await expect(row).toHaveCount(0);
+    await retry.click();
+    await expect(row).toContainText("AUTHORIZED");
+    await expect.soft(revision).toHaveValue("rev-2");
+    expect(writes).toEqual([`/api/v1/proposals/${id}/authorize`]);
+
+    const result = page.waitForResponse((r) => r.url().endsWith(`/${id}/execute`));
+    await row.getByRole("button", { name: "Execute" }).click();
+    const response = await result;
+    expect(response.request().postDataJSON().current_source_revision).toBe("rev-2");
+    expect(response.status()).toBe(409);
+    await expect(page.locator(".panel .alert-error")).toContainText("SOURCE_REVISION_STALE");
+
+    await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    await policy.click();
+    await expect(revision).toHaveValue("rev-2");
+    await signOut(page);
+    await signIn(page, "planner_1");
+    await policy.click();
+    await expect(revision).toHaveValue("rev-1");
+  });
+
+  test("retry identifies the selected branch and clears it on return to the decision", async ({ page }) => {
+    await signIn(page, "planner_1");
+    const branch = page.locator(".topbar-controls label").filter({ hasText: "Branch" }).locator("select");
+    const child = "scn-a-child-24k";
+    await expect(branch).toBeEnabled();
+    await page.route("**/api/v1/workspace/overview?*", (route) =>
+      route.fulfill({ status: 503, json: { detail: "Store busy" } }), { times: 1 });
+    await branch.selectOption(child);
+    const retry = page.getByRole("button", { name: "Retry this view" });
+    await expect(retry).toBeVisible();
+    await expect(branch).toBeDisabled();
+    await expect(branch).toHaveValue(child);
+    await retry.click();
+    await expect(branch).toBeEnabled();
+    await expect(branch).toHaveValue(child);
+    await page.getByLabel("Knowledge Cutoff (UTC)").selectOption("2026-06-15T08:16:00Z");
+    await expect(branch).toHaveValue("scn-a-baseline");
+    await expect(page.locator("main")).toContainText("SCN-A-P1");
+    await expect(page.locator("body")).not.toContainText(child);
+  });
+
   test("Policy gate blocks PROHIBITED and self-approval, executes with dual control, and pins saved investigations", async ({ page }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));

@@ -7,7 +7,7 @@ interface InvestigationsPanelProps {
   branchId: string;
   cutoffUtc: string;
   investigations: SavedInvestigation[];
-  onRefresh: () => Promise<void>;
+  onRefresh: (receipt: string) => Promise<void>;
   onUnauthorized: () => void;
 }
 
@@ -49,11 +49,9 @@ export function InvestigationsPanel({
         branch_id: branchId,
         cutoff_utc: cutoffUtc,
       });
-      setMsg({
-        kind: "ok",
-        text: `Pinned ${inv.investigation_id} (SHA-256 ${inv.snapshot_sha256.slice(0, 12)}).`,
-      });
-      await onRefresh();
+      const receipt = `Pinned ${inv.investigation_id} (SHA-256 ${inv.snapshot_sha256.slice(0, 12)}).`;
+      setMsg({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleErr(err);
     } finally {
@@ -66,8 +64,9 @@ export function InvestigationsPanel({
     setMsg(null);
     try {
       await transitionInvestigation(token, id, target);
-      setMsg({ kind: "ok", text: `Transitioned ${id} to ${target}.` });
-      await onRefresh();
+      const receipt = `Transitioned ${id} to ${target}.`;
+      setMsg({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleErr(err);
     } finally {

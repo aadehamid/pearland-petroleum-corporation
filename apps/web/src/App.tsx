@@ -76,7 +76,9 @@ export function App() {
   const [policyState, setPolicyState] = useState<PolicyState | null>(null);
   const [investigations, setInvestigations] = useState<SavedInvestigation[]>([]);
   const [panels, setPanels] = useState<Awaited<ReturnType<typeof loadComparisonPanels>> | null>(null);
-  const [loadError, setLoadError] = useState<"view" | "script" | null>(null);
+  const [loadError, setLoadError] = useState<{ kind: "view" | "script"; receipt?: string } | null>(null);
+  // A retry must never substitute the example revision for the one the user entered.
+  const [sourceRevision, setSourceRevision] = useState<string>();
 
   // Monotonic generation counter + ref to current params ensure stale branch/cutoff,
   // post-mutation refresh closures, or pre-logout responses can NEVER overwrite active state.
@@ -118,6 +120,7 @@ export function App() {
     // Invalidate requests and unmount all previous results in the same event.
     requestGenRef.current++;
     clearWorkspaceResults();
+    setSourceRevision(undefined);
     setBranchId(nextBranch);
     setChoice(nextChoice);
     if (!isComparison(nextChoice) && activeTab !== "evidence") setActiveTab("overview");
@@ -132,10 +135,11 @@ export function App() {
     setBranchId(BASELINE);
     setChoice(DECISION);
     setSession(null);
+    setSourceRevision(undefined);
     clearWorkspaceResults();
   }, [clearWorkspaceResults]);
 
-  const refreshWorkspace = useCallback(async () => {
+  const refreshWorkspace = useCallback(async (receipt?: string) => {
     const { token: activeToken, branchId: activeBranch, choice: activeChoice } = latestParamsRef.current;
     if (!activeToken) return;
     const gen = ++requestGenRef.current;
@@ -185,13 +189,25 @@ export function App() {
         return;
       }
       clearWorkspaceResults();
-      setLoadError(err instanceof WorkspaceScriptError ? "script" : "view");
+      const interrupted = err instanceof TypeError || (err instanceof ApiError && err.status >= 500);
+      setLoadError({
+        kind: err instanceof WorkspaceScriptError ? "script" : "view",
+        receipt: interrupted ? receipt : undefined,
+      });
     }
   }, [clearWorkspaceResults, handleLogout]);
 
   useEffect(() => {
     void refreshWorkspace();
   }, [token, branchId, choice, refreshWorkspace]);
+
+  async function refreshAfterWrite(receipt: string) {
+    // A late write confirmation belongs only to the session and selection that made it.
+    const current = latestParamsRef.current;
+    if (token === current.token && branchId === current.branchId && choice === current.choice) {
+      await refreshWorkspace(receipt);
+    }
+  }
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -214,7 +230,8 @@ export function App() {
   // the current build and opens the Planner without restoring comparison data.
   const unavailable = loadError && (
     <div className="alert-error action-row" role="alert">
-      {loadError === "script" ? (
+      {loadError.receipt && <span>{loadError.receipt}</span>}
+      {loadError.kind === "script" ? (
         <>
           <span>The comparison is unavailable. Reload to return to the planner.</span>
           <button type="button" className="btn-secondary" onClick={() => window.location.reload()}>
@@ -224,7 +241,7 @@ export function App() {
       ) : (
         <>
           <span>This view is unavailable. Try again or choose another cutoff.</span>
-          <button type="button" className="btn-secondary" onClick={() => void refreshWorkspace()}>
+          <button type="button" className="btn-secondary" onClick={() => void refreshWorkspace(loadError.receipt)}>
             Retry this view
           </button>
         </>
@@ -317,7 +334,7 @@ export function App() {
           <label className="control-group">
             <span>Branch</span>
             <select value={branchId} disabled={!comparison} onChange={(e) => changeScope(choice, e.target.value)}>
-              {(overview?.available_branches ?? [BASELINE]).map((branch) => (
+              {(overview?.available_branches ?? [branchId]).map((branch) => (
                 <option key={branch} value={branch}>{branch}</option>
               ))}
             </select>
@@ -415,7 +432,9 @@ export function App() {
             policyState={policyState}
             examples={details.examples}
             exampleLabel={details.tier1_label}
-            onRefresh={refreshWorkspace}
+            sourceRevision={sourceRevision}
+            setSourceRevision={setSourceRevision}
+            onRefresh={refreshAfterWrite}
             onUnauthorized={handleLogout}
           />
         )}
@@ -426,7 +445,7 @@ export function App() {
             branchId={branchId}
             cutoffUtc={overview.cutoff_utc}
             investigations={investigations}
-            onRefresh={refreshWorkspace}
+            onRefresh={refreshAfterWrite}
             onUnauthorized={handleLogout}
           />
         )}

@@ -9,7 +9,9 @@ interface PolicyQueueProps {
   policyState: PolicyState | null;
   examples: ComparisonDetails["examples"];
   exampleLabel: string;
-  onRefresh: () => Promise<void>;
+  sourceRevision?: string;
+  setSourceRevision: (revision: string) => void;
+  onRefresh: (receipt: string) => Promise<void>;
   onUnauthorized: () => void;
 }
 
@@ -19,13 +21,14 @@ export function PolicyQueue({
   branchId,
   examples,
   exampleLabel,
+  sourceRevision = "rev-1",
+  setSourceRevision,
   policyState,
   onRefresh,
   onUnauthorized,
 }: PolicyQueueProps) {
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sourceRevision, setSourceRevision] = useState("rev-1");
 
   const authByProposal = new Map(
     (policyState?.authorizations ?? []).map((a) => [a.proposal_id, a]),
@@ -55,11 +58,9 @@ export function PolicyQueue({
         branch_id: branchId,
         expected_source_revision: sourceRevision.trim() || "rev-1",
       });
-      setFeedback({
-        kind: "ok",
-        text: `Submitted ${proposalId}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
-      });
-      await onRefresh();
+      const receipt = `Submitted ${proposalId}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`;
+      setFeedback({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -77,8 +78,9 @@ export function PolicyQueue({
         branch_id: prop.branch_id,
         payload_digest: prop.payload_digest,
       });
-      setFeedback({ kind: "ok", text: `Authorized ${prop.proposal_id} as ${session.roles.join(", ")}.` });
-      await onRefresh();
+      const receipt = `Authorized ${prop.proposal_id} as ${session.roles.join(", ")}.`;
+      setFeedback({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleApiError(err, "Denied: ");
     } finally {
@@ -98,8 +100,9 @@ export function PolicyQueue({
         payload: prop.payload,
         current_source_revision: sourceRevision.trim(),
       });
-      setFeedback({ kind: "ok", text: `Execution result for ${prop.proposal_id}: ${String(res.status)}.` });
-      await onRefresh();
+      const receipt = `Execution result for ${prop.proposal_id}: ${String(res.status)}.`;
+      setFeedback({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleApiError(err, "Denied: ");
     } finally {
