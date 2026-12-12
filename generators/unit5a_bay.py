@@ -12,13 +12,16 @@ from xml.etree import ElementTree as ET
 
 from generators.unit5a_plant_spec import build_unit5a_equipment_master
 from generators.unit5a_review import BASELINE, DATA_DATE, EVENT, REVISION
-from generators.unit5a_v2_domain_bundle import _canonical_json, _sha256_bytes, verify_unit5a_v2_bundle
+from generators.unit5a_v2_domain_bundle import _canonical_json, _sha256_bytes, record_delivery, verify_unit5a_v2_bundle
 
 SOURCE_SHA256 = "d70af85c778bf8abba2f51b7c24142bec1425535a77472338b44dcda52d8ae51"
 MASTER_SHA256 = "a5ad42adcd1a8ff4dcdc6390227fe453dc2b0c90cba0ea9b99d9d79e57e347b2"
 # Adopt the three workshop plot positions as a local illustrative frame in metres.
 STATIONS = {"E-5101A": 32, "E-5101B": 44, "E-5101C": 56}
 FOOTPRINT_M = (6, 3)
+MM_PER_M = 1000
+OFFSET_Y_M = 54
+CENTER_M = 1.5
 SVG = "http://www.w3.org/2000/svg"
 
 
@@ -30,7 +33,7 @@ def layout(records: list[dict]) -> list[dict]:
             "510-C", "510-PID-002", "exchanger", "active"
         ):
             raise ValueError(f"Unrecognized bay equipment {tag}")
-        result.append({"tag": tag, "area": asset["area"], "center_m": [x, 54, 1.5], "footprint_m": list(FOOTPRINT_M)})
+        result.append({"tag": tag, "area": asset["area"], "center_m": [x, OFFSET_Y_M, CENTER_M], "footprint_m": list(FOOTPRINT_M)})
     return result
 
 
@@ -46,16 +49,23 @@ def study(source: Path) -> dict:
     review, = schedule["shift_reviews"]
     roles = sorted(set(schedule["allowed_roles"]) & set(review["allowed_roles"]))
     if (schedule["evidence_revision"], review["event_id"], review["baseline_id"],
-            review["published_at_utc"]) != (REVISION, EVENT, BASELINE, DATA_DATE):
+            review["published_at_utc"], schedule["published_at_utc"], schedule["baseline_id"]) != (
+                REVISION, EVENT, BASELINE, DATA_DATE, DATA_DATE, BASELINE):
         raise ValueError("Bay requires the issued Unit 5A schedule")
+    batches = {}
+    record_delivery(batches, "bay", DATA_DATE, roles)
+    origin = (STATIONS["E-5101B"], OFFSET_Y_M)
     return {
+        "deliveries": {"bay": batches},
         "id": "U5A-BAY-01", "provenance": "SYNTHETIC", "purpose": "planning_illustration",
         "source_manifest_sha256": SOURCE_SHA256, "event_id": EVENT, "evidence_revision": REVISION,
         "baseline_id": BASELINE, "shift_review_id": review["record_id"], "published_at_utc": DATA_DATE,
         "sheet": "510-PID-002", "master_sha256": MASTER_SHA256, "allowed_roles": roles,
         "route_geometry": review["route"]["geometry"], "clearance": None,
-        "frame": {"unit": "m", "origin_m": [STATIONS["E-5101B"], 54, 0],
-                  "axes": "Local plot X, Y and elevation. glTF maps them to X, -Z and Y."},
+        "frame": {"unit": "m", "origin_m": [*origin, 0],
+                  "axes": "Local plot X, Y and elevation. glTF world coordinates are X, elevation and -Y.",
+                  "svg": {"units_per_m": MM_PER_M, "x": "plot_x", "y": "-elevation",
+                          "origin_m": [*origin, CENTER_M]}},
         "assets": layout(master["major_equipment"]),
     }
 
@@ -150,7 +160,7 @@ def publish(source: Path, output: Path) -> None:
     profile = _illustration(b)
     shells = []
     origin = doc["frame"]["origin_m"][0]
-    stations_mm = {asset["tag"]: (asset["center_m"][0] - origin) * 1000 for asset in doc["assets"]}
+    stations_mm = {asset["tag"]: (asset["center_m"][0] - origin) * MM_PER_M for asset in doc["assets"]}
     for tag, station in stations_mm.items():
         instance = copy(profile)
         instance.label = tag

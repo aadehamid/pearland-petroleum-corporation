@@ -798,6 +798,16 @@ _REPLAY_PRINCIPALS = {
 }
 
 
+def record_delivery(batches: dict, dataset: str, stamp: str, roles: list[str]) -> None:
+    """Record each eligible role's immediate receipt when the replay issues a batch."""
+    batch = batches.setdefault(stamp, {"source_recorded_at_utc": stamp, "receipts": {}})
+    for recipient in roles:
+        if recipient not in batch["receipts"]:
+            batch["receipts"][recipient] = {
+                "receipt_id": receipt_id(dataset, stamp, recipient), "available_at_utc": stamp,
+            }
+
+
 def _access_history(slices: dict[str, dict]) -> dict:
     """Issue the rehearsal's delivery register. Never recreate it in the query path."""
     grants: dict[str, list] = {}
@@ -813,28 +823,18 @@ def _access_history(slices: dict[str, dict]) -> dict:
         dataset = path.split("/")[0]
         deliveries[dataset] = batches = {}
 
-        def issue(stamp: str, roles: list[str]) -> None:
-            batch = batches.setdefault(stamp, {"source_recorded_at_utc": stamp, "receipts": {}})
-            for recipient in roles:
-                if recipient in batch["receipts"]:
-                    continue
-                # The exercise models immediate delivery per authorized role.
-                batch["receipts"][recipient] = {
-                    "receipt_id": receipt_id(dataset, stamp, recipient), "available_at_utc": stamp,
-                }
-
         if dataset in {"people", "schedule"}:
-            issue(doc["published_at_utc"], doc["allowed_roles"])
+            record_delivery(batches, dataset, doc["published_at_utc"], doc["allowed_roles"])
         if dataset == "schedule":
-            issue(doc["economics"]["published_at_utc"], doc["economics"]["allowed_roles"])
+            record_delivery(batches, dataset, doc["economics"]["published_at_utc"], doc["economics"]["allowed_roles"])
         for section in ("asset_streams", "purchase_orders", *ERP_SECTIONS, *SCHEDULE_SECTIONS):
             for record in doc.get(section, []):
                 roles = record["allowed_roles"]
-                issue(record["published_at_utc"], roles)
+                record_delivery(batches, dataset, record["published_at_utc"], roles)
                 if section == "asset_streams":
-                    issue(record["assessment_published_at_utc"], roles)
+                    record_delivery(batches, dataset, record["assessment_published_at_utc"], roles)
                 for event in record.get("points", []) + record.get("lifecycle_events", []):
-                    issue(event["published_at_utc"], roles)
+                    record_delivery(batches, dataset, event["published_at_utc"], roles)
 
     return {"context": dict(CONTEXT), "offline_principals": dict(_REPLAY_PRINCIPALS),
             "grants": grants, "deliveries": deliveries}

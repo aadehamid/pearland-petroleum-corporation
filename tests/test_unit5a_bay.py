@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -26,6 +27,8 @@ class ExchangerBay(unittest.TestCase):
         cls.source = cls.root / "unit5a-v2"
         build_unit5a_v2_bundle(cls.source)
         cls.assets = build_unit5a_equipment_master()["major_equipment"]
+        cls.rendered = cls.root / "first"
+        bay.publish(cls.source, cls.rendered)
 
     def test_registered_layout_and_limits(self):
         doc = bay.study(self.source)
@@ -52,6 +55,91 @@ class ExchangerBay(unittest.TestCase):
         for row in doc["assets"]:
             self.assertEqual(row["footprint_m"], [6, 3])
             self.assertEqual(row["area"], "510-C")
+
+    def test_only_delivered_bay_and_schedule_at_the_cutoff(self):
+        from generators.unit5a_bay_access import require_bay_access
+
+        source = json.loads((self.source / "bundle_manifest.json").read_bytes())
+        policy = source["access_history"]
+        doc = bay.study(self.source)
+        stamp = doc["published_at_utc"]
+        when = datetime(2028, 3, 15, tzinfo=timezone.utc)
+        role = "Contractor Reviewer"
+        principal = "principal-contractor-mech"
+
+        def check(at=when, identity=principal, history=policy, study=doc):
+            require_bay_access(study, history, identity, role, at)
+
+        check()
+        for allowed in doc["allowed_roles"]:
+            require_bay_access(doc, policy, policy["offline_principals"][allowed], allowed, when)
+        with self.assertRaises(PermissionError):
+            check(at=when - timedelta(seconds=1))
+        with self.assertRaises(PermissionError):
+            check(identity="principal-tar-planner")
+        revoked = deepcopy(policy)
+        revoked["grants"][principal].append(dict(revoked["grants"][principal][0], effect="deny"))
+        with self.assertRaises(PermissionError):
+            check(history=revoked)
+        wrong = deepcopy(doc)
+        wrong["allowed_roles"].remove(role)
+        with self.assertRaises(PermissionError):
+            check(study=wrong)
+        for dataset in ("schedule", "bay"):
+            history, study = deepcopy(policy), deepcopy(doc)
+            register = history["deliveries"] if dataset == "schedule" else study["deliveries"]
+            receipts = register[dataset][stamp]["receipts"]
+            self.assertEqual(receipts[role]["receipt_id"], f"U5A-REVIEW-01/{dataset}/{stamp}/{role}")
+            receipts[role]["available_at_utc"] = "2028-03-16T00:00:00Z"
+            with self.assertRaises(PermissionError):
+                check(history=history, study=study)
+            check(when + timedelta(days=1), history=history, study=study)
+            receipts[role] = receipts["Planner"]
+            with self.assertRaises(PermissionError):
+                check(history=history, study=study)
+            del receipts[role]
+            with self.assertRaises(PermissionError):
+                check(history=history, study=study)
+        wrong = deepcopy(doc)
+        wrong["deliveries"]["bay"] = policy["deliveries"]["schedule"]
+        with self.assertRaises(PermissionError):
+            check(study=wrong)
+
+    def test_verified_bytes_only(self):
+        from generators.unit5a_bay_access import read_bay
+
+        out = self.root / "reader"
+        shutil.copytree(self.rendered, out)
+        master = self.root / "equipment-master.json"
+        master.write_bytes((json.dumps(build_unit5a_equipment_master(), indent=2) + "\n").encode())
+        pin = hashlib.sha256((out / "manifest.json").read_bytes()).hexdigest()
+
+        def read(asset="bay.glb", digest=pin, principal="principal-contractor-mech"):
+            return read_bay(out, asset, expected_sha256=digest, source=self.source, master=master,
+                            principal=principal, role="Contractor Reviewer",
+                            cutoff=datetime(2028, 4, 1, tzinfo=timezone.utc))
+
+        for name in ("bay.glb", "bay.svg"):
+            doc, blob = read(name)
+            self.assertEqual(doc["id"], "U5A-BAY-01")
+            self.assertNotIn("deliveries", doc)
+            self.assertNotIn("allowed_roles", doc)
+            self.assertEqual(blob, (out / name).read_bytes())
+        with self.assertRaises(PermissionError):
+            read(principal="principal-tar-manager")
+        with self.assertRaises(ValueError):
+            read(digest="")
+        with self.assertRaises(ValueError):
+            read("../manifest.json")
+        for path in (master, out / "manifest.json", self.source / "bundle_manifest.json",
+                     self.source / "schedule/unit5a-p6-baseline.json", out / "bay.glb"):
+            original = path.read_bytes()
+            try:
+                path.write_bytes(original + b" ")
+                with self.subTest(file=path), self.assertRaises(ValueError):
+                    read()
+            finally:
+                path.write_bytes(original)
 
     def test_wrong_or_duplicate_master_record(self):
         for bad in ({"sheet": "510-PID-001"}, {"area": "510-D"}, {"equipment_class": "pump"},
@@ -85,10 +173,9 @@ class ExchangerBay(unittest.TestCase):
             bay.study(self.source)
 
     def test_rendered_assets_are_repeatable_and_self_contained(self):
-        a = self.root / "first"
+        a = self.rendered
         b = self.root / "second"
-        for out in (a, b):
-            bay.publish(self.source, out)
+        bay.publish(self.source, b)
         self.assertEqual({p.name for p in a.iterdir()}, {"bay.svg", "bay.glb", "manifest.json"})
         files = {p.name: p.read_bytes() for p in a.iterdir()}
         for name, content in files.items():
@@ -122,7 +209,21 @@ class ExchangerBay(unittest.TestCase):
         self.assertGreater(left + width, 15000)
         self.assertLess(top, -1500)
         self.assertGreater(top + height, 1500)
-        for shell, station in zip(shells, (-12000, 0, 12000), strict=True):
+        frame = manifest["frame"]
+        projection = frame["svg"]
+        scale = projection["units_per_m"]
+        self.assertEqual((scale, projection["x"], projection["y"]), (1000, "plot_x", "-elevation"))
+        ox, oy, oz = projection["origin_m"]
+        self.assertEqual((ox, oy, oz), (44, 54, 1.5))
+        for shell, asset in zip(shells, manifest["assets"], strict=True):
+            x, y, z = asset["center_m"]
+            station = (x - ox) * scale
+            self.assertEqual((y, z), (oy, oz))
+            self.assertLess(left / scale + ox, x - asset["footprint_m"][0] / 2)
+            self.assertGreater((left + width) / scale + ox, x + asset["footprint_m"][0] / 2)
+            self.assertEqual(shell.get("translation", [0, 0, 0])[0], station / scale)
+            self.assertLess(oz - (top + height) / scale, 0)
+            self.assertGreater(oz - top / scale, 3)
             group = next(el for el in svg if el.get("id") == shell["name"])
             self.assertEqual(group.get("transform"), f"translate({station} 0)")
         ids = {el.get("id") for el in svg.iter()}
