@@ -210,14 +210,19 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertTrue(b["po12b_nonzero_calibration_proven"])
         self.assertEqual(b["cases"]["orig_plan"]["input_digest"], data["selected_lp_run"]["input_digest"])
         self.assertEqual(b["realized_margin_basis"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(b["comparison_status"], "MODEL_COMPARISON")
         self.assertEqual(b["operating_difference_usd_per_day"], 0)
         self.assertIsNone(b["pi_feasible_alt_usd_per_day"])
-        self.assertFalse(b["vgo_balance"]["candidate"]["covered"])
+        self.assertFalse(b["vgo_balance"]["orig_plan"]["covered"])
+        self.assertTrue(b["vgo_balance"]["candidate"]["covered"])
+        self.assertTrue(b["vgo_balance"]["recal_plan"]["covered"])
         self.assertEqual(len(b["design_basis_sha256"]), 64)
-        self.assertEqual(b["quote_effect_usd_per_day"], 107477.50)
+        self.assertEqual(b["quote_effect_usd_per_day"], 107436.54)
+        self.assertEqual(b["issued_price_comparison"]["quote_effect_usd_per_day"], 107477.50)
         self.assertIsNone(b["decision_time_opportunity_usd_per_day"])
         self.assertEqual(b["delta_pi_total_usd_per_day"], -125000)
-        self.assertTrue(data["kpi_decomposition"])
+        self.assertEqual(data["kpi_decomposition"][0]["outcome_basis"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(data["kpi_decomposition"][0]["provenance_class"], "SCENARIO_ASSUMPTION")
         for branch in ("scn-a-child-24k", "scn-a-h2cont"):
             branch_view = self.client.get(
                 "/api/v1/workspace/overview",

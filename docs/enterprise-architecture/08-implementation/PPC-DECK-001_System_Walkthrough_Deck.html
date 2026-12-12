@@ -560,7 +560,7 @@
     <div class="col-left">
       <ul class="bullet-list">
         <li>Planning LP (Pyomo + HiGHS, 1e-7 tolerance) maximizes daily gross margin using linear yield vectors and lagged assays.</li>
-<li>UC-3 separates calibration, operations at common prices and the remainder. A price change alone earns no operating gain.</li>
+<li>UC-3 corrects the nominal feed shortfall and compares operating choices at common prices. A diesel quote adds no operating gain.</li>
 <li>PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting DERIVED EIA PADD 3 drops (36.77% util, 38.44% crude) from OBSERVED vintages.</li>
 <li>INFO-001 visibility requires role membership, active ALLOW without DENY, recorded/published/delivered &lt;= cutoff, and active release.</li>
 <li>Blind ECE evaluation requires zero hidden leaks, zero future leaks, valid badges, &gt;= 95% claim provenance, and clean OTel redaction.</li>
@@ -590,7 +590,7 @@
   </div>
   <aside class="speaker-notes" aria-label="Speaker notes for slide 8">
     <div class="notes-label">Speaker notes</div>
-    <p>Scenario A compares identical flows. A change in the diesel quote explains the difference. The assays also show too little vacuum gas oil to run this plan without a stock draw or purchase. The model cannot establish lost profit. For Hurricane Harvey, the PyMC model uses symmetric priors so the rainfall flood dominance comes from observed August 2017 covariates rather than prior bias. Finally, INFO-001 and the five-gate ECE rubric enforce exact as-of visibility.</p>
+    <p>Scenario A compares identical flows. The earlier plan requested more vacuum gas oil than the crude assays supplied at nominal cut points. Both recalibrated cases account for the column loss. A quote changes the valuation. The model cannot establish lost profit. For Hurricane Harvey, the PyMC model uses symmetric priors so the rainfall flood dominance comes from observed August 2017 covariates rather than prior bias. Finally, INFO-001 and the five-gate ECE rubric enforce exact as-of visibility.</p>
   </aside>
 </section>
 <section class="slide" data-slide="9" aria-label="Slide 9: Scenarios A and B test physics bounds, approvals, and restatement">
@@ -803,7 +803,7 @@
 </section>
 </main>
 <footer class="footer-meta">
-  <span>Source: PPC-GUIDE-001 (64f8963513fa) | Status: QUALIFIED_PROVISIONAL</span>
+  <span>Source: PPC-GUIDE-001 (cad87266099e) | Status: QUALIFIED_PROVISIONAL</span>
   <span>Keyboard: Left/Right arrows to navigate, S for notes, G for all-slides view</span>
 </footer>
 <script>

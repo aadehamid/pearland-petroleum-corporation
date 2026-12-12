@@ -202,6 +202,9 @@ export default function ComparisonOverview({ active, token, overview, details, o
                   {kpi.unit}
                 </strong>
                 <span className="badge badge-model">{kpi.badge}</span>
+                {kpi.outcome_basis === "SCENARIO_ASSUMPTION" && (
+                  <span className="badge badge-exposure">Assumed margin relative to plan</span>
+                )}
               </div>
               <table className="data-table">
                 <thead>

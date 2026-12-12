@@ -14,6 +14,8 @@ The Scenario A comparison credits a change in the diesel price to the choice of 
 
 ## Decision
 
+Proceed under the owner's condition. Use the existing PPC physical equations and formal tools to separate a quoted price from the operating comparison. Keep the issued comparison reproducible. Withhold any unsupported claim of a feasible schedule, recoverable margin or accounting close.
+
 Hamid Adesokan gave these instructions.
 
 > only use kimi for unstructured data. the structured data must have have a way of being generated in PPC already based on physics.
@@ -28,4 +30,6 @@ The agent offered a separate pilot or a reviewed change in PPC. The owner gave a
 
 ## Evidence and limits
 
-The agent will check the arithmetic in [EQ-09](../enterprise-architecture/independent-review/PPC-REVIEW-002_Governing_Refinery_Equations_and_Balances.md) and test the comparison against the existing physical model. [ADR-0050](0050-formal-verification-and-benchmark-stack.md) gives priority to tools already in PPC. A proof about prices and flows cannot establish that a decision maker saw an offer or that a schedule ran. The comparison must distinguish those questions. The issued records, signed benchmarks, current qualification status and ontology stay unchanged.
+The original 58,450 bbl/day draw exceeds nominal EQ-04 supply by about 117 bbl/day. The implementation recalibrates the reduced yield coefficients from the registered assays and loss. It checks the actual solved flows before it allows an operating comparison. A price quote cannot change those flows. The [formal stack](0050-formal-verification-and-benchmark-stack.md) checks the arithmetic and the relevant LP and physical bounds.
+
+[EQ-09](../enterprise-architecture/independent-review/PPC-REVIEW-002_Governing_Refinery_Equations_and_Balances.md) still requires a feasible alternative and an actual outcome. The synthetic example has neither a demonstrated execution schedule nor a settlement. It shows a model comparison and an explicitly assumed baseline outcome. It issues no schedule recommendation. [PO-12b](../enterprise-architecture/independent-review/PPC-REVIEW-004_Proof_Obligation_and_Validation_Register.md) and the owner's earlier sign-off remain unchanged. This implementation grants no new qualification or ontology authority.

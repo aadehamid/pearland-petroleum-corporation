@@ -386,7 +386,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             bullets=(
                 "Planning LP (Pyomo + HiGHS, 1e-7 tolerance) maximizes daily gross margin using linear yield vectors and lagged assays.",
-                "UC-3 separates calibration, operations at common prices and the remainder. A price change alone earns no operating gain.",
+                "UC-3 corrects the nominal feed shortfall and compares operating choices at common prices. A diesel quote adds no operating gain.",
                 "PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting DERIVED EIA PADD 3 drops (36.77% util, 38.44% crude) from OBSERVED vintages.",
                 "INFO-001 visibility requires role membership, active ALLOW without DENY, recorded/published/delivered <= cutoff, and active release.",
                 "Blind ECE evaluation requires zero hidden leaks, zero future leaks, valid badges, >= 95% claim provenance, and clean OTel redaction.",
@@ -399,9 +399,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             svg_key="equations_opt_risk",
             speaker_notes=(
-                "Scenario A compares identical flows. A change in the diesel quote explains the "
-                "difference. The assays also show too little vacuum gas oil to run this plan "
-                "without a stock draw or purchase. The model cannot establish lost profit. "
+                "Scenario A compares identical flows. The earlier plan requested more vacuum gas oil "
+                "than the crude assays supplied at nominal cut points. Both recalibrated cases account for "
+                "the column loss. A quote changes the valuation. The model cannot establish lost profit. "
                 "For Hurricane Harvey, the PyMC model uses symmetric priors so the rainfall flood "
                 "dominance comes from observed August 2017 covariates rather than prior bias. "
                 "Finally, INFO-001 and the five-gate ECE rubric enforce exact as-of visibility."

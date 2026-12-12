@@ -1,6 +1,9 @@
 """UC-3 counterexamples. A changed quote, release or capacity is not a dispatch decision."""
 from dataclasses import replace
 import unittest
+from unittest.mock import patch
+
+from intelligence.optimization import backcasting as bc
 
 from intelligence.optimization.backcasting import run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs
@@ -18,19 +21,37 @@ class BackcastComparison(unittest.TestCase):
         )
 
     def test_same_dispatch_never_earns_a_price_change(self):
-        for price in (106, 103, 104, 105):
+        for price in (106, 0, 5, 103, 104, 105, 400):
             with self.subTest(price=price):
                 r = self.replay(price_ulsd=price)
                 self.assertIsNone(r["decision_time_opportunity_usd_per_day"])
-                self.assertEqual(r["cases"]["recal_plan"]["setpoints"], r["cases"]["candidate"]["setpoints"])
+                self.assertFalse(r["schedule_recommended"])
+                flows = r["cases"]["candidate"]["setpoints"]
+                self.assertEqual(r["cases"]["recal_plan"]["setpoints"], flows)
                 self.assertEqual(r["comparison_status"], "MODEL_COMPARISON")
                 self.assertEqual(r["operating_difference_usd_per_day"], 0)
-                self.assertEqual(r["quote_effect_usd_per_day"], (price - 104) * 53738.75)
-                self.assertEqual(r["execution_and_exogenous_residual_usd_per_day"], -107856.47)
+                self.assertAlmostEqual(r["quote_effect_usd_per_day"], (price - 104)*flows["ulsd_bpd"], delta=.010001)
+                self.assertEqual(r["execution_and_exogenous_residual_usd_per_day"], -99675.99)
                 self.assertEqual(r["identity_residual_usd_per_day"], 0)
 
+    def test_issued_quote_retains_the_old_basis(self):
+        reference, alt = bc.replay_scenario_a_quotes()
+        self.assertEqual(reference["setpoints"], alt["setpoints"])
+        self.assertEqual(alt["setpoints"]["ulsd_bpd"], 53738.75)
+        self.assertAlmostEqual(alt["margin_usd_per_day"] - reference["margin_usd_per_day"], 107477.50)
+        current = self.replay()
+        self.assertNotEqual(reference["input_digest"], current["cases"]["recal_plan"]["input_digest"])
+        self.assertEqual(current["quote_input_digest"], alt["input_digest"])
+        self.assertEqual(current["quote_effect_usd_per_day"], 107436.54)
+
     def test_restricted_schedule_is_revalued_on_the_same_terms(self):
-        r = self.replay(fixed_hcu_bpd=24000, price_ulsd=106, cost_h2_per_t=1651)
+        operating = dict(cdu_min_bpd=190000, fcc_max_bpd=28332)
+        r = run_uc3_three_way_backcast(
+            replace(self.plan, **operating), .442, .034,
+            replace(self.alt, **operating, fixed_hcu_bpd=24000, price_ulsd=106, cost_h2_per_t=1651),
+            assumed_delta_usd_per_day=0,
+        )
+        self.assertIsNone(r["unattributed_after_calibration_usd_per_day"])
         self.assertEqual(r["comparison_status"], "MODEL_COMPARISON")
         flows = r["cases"]["candidate"]["setpoints"]
         self.assertEqual(flows["hcu_feed_bpd"], 24000)
@@ -49,36 +70,56 @@ class BackcastComparison(unittest.TestCase):
                 self.assertEqual(r["comparison_status"], "INCOMPARABLE")
                 self.assertIsNone(r["operating_difference_usd_per_day"])
                 self.assertIsNone(r["pi_feasible_alt_usd_per_day"])
-                self.assertIsNone(r["identity_residual_usd_per_day"])
+                self.assertEqual(r["identity_residual_usd_per_day"], 0)
+                self.assertEqual(r["case_order"], ["orig_plan", "recal_plan", "assumed_outcome"])
                 self.assertIsNone(r["decision_time_opportunity_usd_per_day"])
                 self.assertTrue(r["comparison_issues"])
                 self.assertIn("candidate", r["cases"])
                 if "hcu_max_bpd" in change or "butane_max_vol_frac" in change:
                     self.assertFalse(r["candidate_closed_loop"]["closed_loop_feasible"])
 
-    def test_reduced_comparison_is_not_a_physical_clearance(self):
+    def test_nominal_supply_recalibration_and_limits(self):
         r = self.replay()
         self.assertIsNone(r["pi_feasible_alt_usd_per_day"])
-        self.assertEqual(r["pi_common_alt_usd_per_day"], 2189428.47)
-        for name in ("orig_plan", "recal_plan", "candidate"):
+        self.assertEqual(r["pi_common_alt_usd_per_day"], r["pi_recal_plan_usd_per_day"])
+        self.assertEqual(r["pi_recal_plan_usd_per_day"], 2181247.99)
+        orig = r["vgo_balance"]["orig_plan"]
+        self.assertEqual(orig["required_bpd"], 58450.0)
+        self.assertFalse(orig["covered"])
+        self.assertAlmostEqual(orig["shortfall_bpd"], 117.023950408664)
+        for name in ("recal_plan", "candidate"):
             check = r["vgo_balance"][name]
-            self.assertEqual(check["required_bpd"], 58450.0)
             self.assertAlmostEqual(check["available_bpd"], 58332.976049591336)
-            self.assertFalse(check["covered"])
-            self.assertAlmostEqual(check["shortfall_bpd"], 117.023950408664)
-        # The solver cuts crude as well if only FCC capacity changes.
-        less_fcc = run_uc3_three_way_backcast(
-            replace(self.plan, fcc_max_bpd=28332.), .442, .034,
-            replace(self.alt, fcc_max_bpd=28332.), assumed_delta_usd_per_day=0,
-        )
-        self.assertFalse(less_fcc["vgo_balance"]["candidate"]["covered"])
-        # Hold the original charge too, then recheck actual gas oil production.
-        inputs = replace(self.plan, cdu_min_bpd=190000., fcc_max_bpd=28332.)
-        candidate = replace(self.alt, cdu_min_bpd=190000., fcc_max_bpd=28332.)
-        trial = run_uc3_three_way_backcast(inputs, .442, .034, candidate, assumed_delta_usd_per_day=0)
-        self.assertTrue(trial["vgo_balance"]["candidate"]["covered"])
-        self.assertEqual(trial["vgo_balance"]["candidate"]["shortfall_bpd"], 0.)
-        self.assertIsNone(trial["decision_time_opportunity_usd_per_day"])
+            self.assertTrue(check["covered"])
+            self.assertEqual(check["shortfall_bpd"], 0)
+        with self.assertRaises(ValueError):
+            self.replay(vgo_yields_vol=(.4, .4, .4))
+        for bad in ((True, 0., 0.), (.4, .3), (.3, .4, float("nan")), (1.1, .1, .2), [.3, .4, .5]):
+            with self.assertRaises(ValueError):
+                replace(self.plan, vgo_yields_vol=bad)
+
+    def test_either_feed_failure_blocks_comparison(self):
+        # Inject a supply discrepancy after HiGHS so the independent screen must catch it.
+        original = bc.assay_vgo_balance
+        for fail, label in ((2, "RECALIBRATED"), (3, "CANDIDATE")):
+            indices = iter((1, 2, 3))
+            def reduced_supply(flows, basis):
+                result = original(flows, basis)
+                if next(indices) == fail:
+                    result.update(covered=False, shortfall_bpd=1., available_bpd=result["required_bpd"] - 1.)
+                return result
+
+            with patch.object(bc, "assay_vgo_balance", reduced_supply):
+                r = self.replay()
+            self.assertEqual(r["comparison_status"], "INCOMPARABLE")
+            self.assertEqual(r["comparison_issues"], [label + "_VGO_SHORTFALL"])
+            self.assertIsNone(r["operating_difference_usd_per_day"])
+            self.assertIsNone(r["pi_common_alt_usd_per_day"])
+            self.assertIsNone(r["execution_and_exogenous_residual_usd_per_day"])
+            self.assertEqual(r["unattributed_after_calibration_usd_per_day"], -99675.99)
+            self.assertEqual(r["identity_residual_usd_per_day"], 0)
+            if fail == 2:
+                self.assertFalse(r["po12b_nonzero_calibration_proven"])
 
     def test_distinct_identifiers_and_retained_commitments(self):
         for case in (self.plan.case_id, self.plan.case_id + "-RECAL"):

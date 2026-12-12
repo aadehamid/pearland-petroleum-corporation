@@ -30,6 +30,7 @@ export interface KpiComponent {
 }
 
 export interface KpiDecomposition {
+  outcome_basis: "SCENARIO_ASSUMPTION";
   kpi_name: string;
   measure_class: string;
   badge: "MODEL_QUANTIFIED";
@@ -533,7 +534,8 @@ export interface Backcast {
   lp_calibration_effect_usd_per_day: number;
   decision_time_opportunity_usd_per_day: null;
   operating_difference_usd_per_day: number | null;
-  quote_effect_usd_per_day: number | null;
+  quote_effect_usd_per_day: number;
+  unattributed_after_calibration_usd_per_day: number | null;
   execution_and_exogenous_residual_usd_per_day: number | null;
   identity_residual_usd_per_day: number | null;
   po12b_nonzero_calibration_proven: boolean;
@@ -541,5 +543,12 @@ export interface Backcast {
   orig_closed_loop: PhysicsScreen;
   recal_closed_loop: PhysicsScreen;
   candidate_closed_loop: PhysicsScreen;
-  rate_changes: Array<{ rate: string; reference: number; candidate: number; flow: string; quantity: number }>;
+  rate_changes: Array<{
+    rate: string; reference: number; candidate: number; flow: string; quantity: number;
+    sign: 1 | -1; unit: "USD/t" | "USD/bbl";
+  }>;
+  issued_price_comparison: {
+    ulsd_bpd: number; quote_effect_usd_per_day: number;
+    reference_input_digest: string; quote_input_digest: string;
+  };
 }

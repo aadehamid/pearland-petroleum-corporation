@@ -148,6 +148,7 @@ export function EvidencePanel({ token, cutoffUtc, readerRole, clamped, onUnautho
             <p className="muted">
               Only reports available to your role by the selected cutoff appear here.
               The server checks all five timestamps before listing a report.
+              Historical reports keep the figures and labels used at issue. A reported opportunity needs an independent check.
             </p>
           </div>
           {listData?.hidden_leaks === 0 && <div className="badge badge-ok">0 HIDDEN LEAKS</div>}

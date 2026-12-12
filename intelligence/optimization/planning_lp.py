@@ -27,6 +27,10 @@ ALLOWED_PROVENANCE_CLASSES = frozenset(
 )
 
 
+BOB_BASE_PSI = 6.80
+BUTANE_PSI = 52.0
+LAGGED_VGO_YIELDS = (0.270, 0.335, 0.3575)
+
 YIELD_PAIRS = (
     ("delta_hcu_ulsd_yield_vol", "hcu_ulsd_yield_vol"),
     ("delta_hcu_jet_yield_vol", "hcu_jet_yield_vol"),
@@ -93,6 +97,8 @@ class PlanningLPInputs:
     # Demand caps (bbl/day)
     demand_ulsd_max_bpd: float = 85000.0
     demand_bob_max_bpd: float = 95000.0
+    # Only a recalibration replaces the lagged light, medium and heavy VGO coefficients.
+    vgo_yields_vol: tuple[float, float, float] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.case_id, str) or not self.case_id.strip():
@@ -154,9 +160,18 @@ class PlanningLPInputs:
         if self.fixed_hcu_bpd is not None:
             _require_finite_number("fixed_hcu_bpd", self.fixed_hcu_bpd)
 
+        if self.vgo_yields_vol is not None:
+            if not isinstance(self.vgo_yields_vol, tuple) or len(self.vgo_yields_vol) != 3 or any(
+                not 0 <= _require_finite_number("VGO yield", y) <= 1 for y in self.vgo_yields_vol
+            ):
+                raise ValueError("Expected three VGO yield fractions")
+
     def input_digest(self) -> str:
+        record = asdict(self)
+        if self.vgo_yields_vol is None:
+            del record["vgo_yields_vol"]  # The original planning runs predate the optional calibration.
         return hashlib.sha256(
-            json.dumps(asdict(self), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         ).hexdigest()
 
 
@@ -207,8 +222,8 @@ def planning_problem(inputs: PlanningLPInputs) -> tuple[pyo.ConcreteModel, dict[
     m.c_cdu_min = pyo.Constraint(expr=cdu_total >= inputs.cdu_min_bpd)
     m.c_cdu_max = pyo.Constraint(expr=cdu_total <= inputs.cdu_max_bpd)
 
-    # Crude slate VGO availability (linearized 27% / 33.5% / 35.75% VGO vol yields)
-    vgo_avail = 0.270 * m.crude_light + 0.335 * m.crude_med + 0.3575 * m.crude_heavy
+    light, medium, heavy = inputs.vgo_yields_vol or LAGGED_VGO_YIELDS
+    vgo_avail = light * m.crude_light + medium * m.crude_med + heavy * m.crude_heavy
     m.c_vgo_bal = pyo.Constraint(expr=m.vgo_to_hcu + m.vgo_to_fcc <= vgo_avail)
 
     # Optional fixed HCU feed constraint (for infeasibility testing)
@@ -238,7 +253,7 @@ def planning_problem(inputs: PlanningLPInputs) -> tuple[pyo.ConcreteModel, dict[
 
     # Deliberately LINEAR RVP blending (6.80 psi base, 52.0 psi n-butane) -> structurally diverges from Chevron RVP^1.25!
     m.c_rvp_linear = pyo.Constraint(
-        expr=6.80 * bob_base + 52.0 * m.butane_to_bob <= inputs.bob_rvp_max_psi * m.bob_prod
+        expr=BOB_BASE_PSI * bob_base + BUTANE_PSI * m.butane_to_bob <= inputs.bob_rvp_max_psi * m.bob_prod
     )
     # Deliberately LINEAR AKI blending (85.45 base, 92.0 butane)
     m.c_aki_linear = pyo.Constraint(
@@ -307,7 +322,7 @@ def solve_planning_lp(inputs: PlanningLPInputs) -> dict[str, Any]:
     bob_v = setpoints["bob_bpd"]
     but_frac = setpoints["butane_to_bob_bpd"] / bob_v if bob_v > 0.0 else 0.0
     setpoints["butane_vol_frac"] = but_frac
-    setpoints["linear_bob_rvp_psi"] = 6.80 * (1.0 - but_frac) + 52.0 * but_frac
+    setpoints["linear_bob_rvp_psi"] = BOB_BASE_PSI * (1.0 - but_frac) + BUTANE_PSI * but_frac
     return {
         "case_id": inputs.case_id,
         "branch_id": inputs.branch_id,

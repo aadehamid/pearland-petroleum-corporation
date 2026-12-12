@@ -5,7 +5,9 @@ link the results to HiGHS at solver tolerance, without claiming floating-point
 equivalence or site-wide feasibility.
 """
 from dataclasses import fields, replace
+from decimal import Decimal, ROUND_HALF_EVEN
 from fractions import Fraction
+from itertools import product
 from types import SimpleNamespace
 import unittest
 
@@ -15,6 +17,8 @@ from pyomo.repn import generate_standard_repn
 import yaml
 import z3
 
+from generators import equations as eq
+from intelligence.optimization import backcasting as bc
 from intelligence.optimization.backcasting import DESIGN_BASIS, margin_bridge, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import (
     PlanningLPInputs, planning_margin, planning_problem, solve_planning_lp,
@@ -23,6 +27,11 @@ from intelligence.optimization.planning_lp import (
 ORIG = PlanningLPInputs("SCN-A-T125", "scn-a-baseline", hcu_max_bpd=30000.0)
 RECAL = replace(ORIG, case_id="SCN-A-T125-RECAL", delta_hcu_ulsd_yield_vol=.442 - .430, butane_max_vol_frac=.034)
 ALT = replace(RECAL, case_id="SCN-A-UC3-ALT", branch_id="scn-a-alt", delta_hcu_ulsd_yield_vol=.012, price_ulsd=106.)
+
+
+def calibrated_inputs():
+    _, rates = bc.nominal_design(DESIGN_BASIS.read_bytes())
+    return replace(RECAL, vgo_yields_vol=rates), replace(ALT, price_ulsd=ORIG.price_ulsd, vgo_yields_vol=rates)
 
 
 def nominal_vgo_yields():
@@ -84,7 +93,11 @@ def exact_problem(inputs):
 class BackcastProofs(unittest.TestCase):
     def test_exact_cent_identity_and_price_separation(self):
         plan, recal, common, quote, outcome = z3.Ints("plan recal common quote outcome")
-        b = margin_bridge(plan, recal, common, quote, outcome)
+        b = margin_bridge(plan, recal, common, quote, outcome, comparable=True)
+        blocked = margin_bridge(plan, recal, common, quote, outcome, comparable=False)
+        self.assertIsNone(blocked["operating_difference"])
+        self.assertIsNone(blocked["execution_and_exogenous_residual"])
+        self.assertIsNone(b["unattributed_after_calibration"])
         s = z3.Solver()
         s.add(z3.Or(
             b["lp_calibration_effect"] != recal - plan,
@@ -93,6 +106,9 @@ class BackcastProofs(unittest.TestCase):
             b["execution_and_exogenous_residual"] != outcome - common,
             b["total_delta"] != outcome - plan,
             b["identity_residual"] != 0,
+            blocked["identity_residual"] != 0,
+            blocked["unattributed_after_calibration"] != outcome - recal,
+            blocked["quote_effect"] != quote - common,
             z3.And(common == recal, b["operating_difference"] != 0),
             b["operating_difference"] + b["quote_effect"] != quote - recal,
         ))
@@ -120,7 +136,12 @@ class BackcastProofs(unittest.TestCase):
         self.assertEqual(s.check(), z3.unsat)
 
     def test_exact_bounds_on_scenario_a_solves(self):
-        for case in (ORIG, RECAL, ALT, replace(RECAL, fixed_hcu_bpd=24000),
+        recal, candidate = calibrated_inputs()
+        live = run_uc3_three_way_backcast(ORIG, .442, .034, ALT, assumed_delta_usd_per_day=-125000)
+        for key, case in (("orig_plan", ORIG), ("recal_plan", recal), ("candidate", candidate)):
+            self.assertEqual(live["cases"][key], solve_planning_lp(case))
+        self.assertEqual(bc.replay_scenario_a_quotes(), (solve_planning_lp(RECAL), solve_planning_lp(ALT)))
+        for case in (ORIG, RECAL, ALT, recal, candidate, replace(candidate, fixed_hcu_bpd=24000),
                      replace(ORIG, h2_hcu_headroom_t_per_day=75)):
             with self.subTest(case=case):
                 s, margin, flows = exact_problem(case)
@@ -140,7 +161,10 @@ class BackcastProofs(unittest.TestCase):
 
     def test_nominal_feed_supply_at_the_optimum(self):
         rates = nominal_vgo_yields()
+        basis = yaml.safe_load(DESIGN_BASIS.read_bytes())
+        recal, candidate = calibrated_inputs()
         for case, covered in (
+            (recal, True), (candidate, True), (ORIG, False),
             (RECAL, False), (ALT, False),
             (replace(ALT, fcc_max_bpd=28332), False),
             (replace(ALT, fcc_max_bpd=28332, cdu_min_bpd=190000), True),
@@ -158,8 +182,18 @@ class BackcastProofs(unittest.TestCase):
                     ("ASSAY-HEAVY-SOUR", "crude_heavy_bpd"),
                 ))
                 required = q["fcc_feed_bpd"] + q["hcu_feed_bpd"]
-                s.add((required <= available) != covered)
+                screen = bc.assay_vgo_balance(actual["setpoints"], basis)
+                self.assertEqual(screen["covered"], covered)
+                self.assertAlmostEqual(screen["required_bpd"], actual["setpoints"]["hcu_feed_bpd"] +
+                                       actual["setpoints"]["fcc_feed_bpd"])
+                s.add((required <= available) != screen["covered"])
                 self.assertEqual(s.check(), z3.unsat)
+        # Verify the actual LP coefficients are conservative for every nonnegative slate.
+        for key, y in zip(("ASSAY-LIGHT-SWEET", "ASSAY-MEDIUM-SOUR", "ASSAY-HEAVY-SOUR"),
+                          recal.vgo_yields_vol, strict=True):
+            gap = rates[key] - Fraction(str(y))
+            self.assertGreaterEqual(gap, 0)
+            self.assertLess(gap, Fraction(1, 10**12))
 
     def test_chevron_blend_limit_with_exact_root_bounds(self):
         # RVP <= 9 iff (1-x)*6.8^(5/4) + x*52^(5/4) <= 9^(5/4).
@@ -167,7 +201,9 @@ class BackcastProofs(unittest.TestCase):
         # prove the worst ends still separate the corrected and original LPs.
         roots = []
         bounds = []
-        for pressure, name in (("6.8", "base"), ("52", "butane"), ("9", "cap")):
+        self.assertEqual((bc.BOB_BASE_PSI, bc.BUTANE_PSI, RECAL.bob_rvp_max_psi), (6.8, 52., 9.))
+        for pressure, name in ((str(bc.BOB_BASE_PSI), "base"), (str(bc.BUTANE_PSI), "butane"),
+                               (str(RECAL.bob_rvp_max_psi), "cap")):
             p = Fraction(pressure)
             n = int(float(p)**1.25 * 10**6)
             lo, hi = Fraction(n, 10**6), Fraction(n+1, 10**6)
@@ -185,8 +221,43 @@ class BackcastProofs(unittest.TestCase):
         s.add(z3.Or(z3.And(x <= z3.RealVal("0.034000001"), index > cap),
                     z3.And(x >= z3.RealVal("0.0486"), index <= cap)))
         self.assertEqual(s.check(), z3.unsat)
-        self.assertGreaterEqual(solve_planning_lp(ORIG)["setpoints"]["butane_vol_frac"], .0486)
-        self.assertLessEqual(solve_planning_lp(RECAL)["setpoints"]["butane_vol_frac"], .034000001)
+        for case, valid in ((ORIG, False), (calibrated_inputs()[0], True), (calibrated_inputs()[1], True)):
+            solution = solve_planning_lp(case)
+            xb = solution["setpoints"]["butane_vol_frac"]
+            screen = bc.evaluate_lp_setpoints_in_wp1_physics(solution, case, .75)
+            self.assertTrue(xb <= .034000001 if valid else xb >= .0486)
+            self.assertEqual(screen["closed_loop_feasible"], valid)
+            self.assertEqual(screen["chevron_rvp_psi"], eq.chevron_rvp_psi([1-xb, xb], [6.8, 52.]))
+            self.assertEqual(screen["chevron_rvp_psi"] <= case.bob_rvp_max_psi, valid)
+
+    def test_all_screen_combinations_and_operating_inputs(self):
+        # Exhaust the live gate over independent truth values, including mixed failures.
+        for flags in product((False, True), repeat=7):
+            unique, same, committed, r_ok, a_ok, r_feed, a_feed = flags
+            ref = replace(RECAL, fixed_hcu_bpd=24000)
+            alt = replace(ALT, case_id=ALT.case_id if unique else ref.case_id,
+                          fixed_hcu_bpd=24000 if committed else None, fcc_max_bpd=30000 if same else 29500)
+            issues = bc._comparison_issues(ref, alt, {"closed_loop_feasible": r_ok},
+                {"closed_loop_feasible": a_ok},
+                {"recal_plan": {"covered": r_feed}, "candidate": {"covered": a_feed}})
+            self.assertEqual(not issues, all(flags))
+            result = margin_bridge(1, 2, 3, 4, 5, comparable=not issues)
+            self.assertEqual(result["operating_difference"] is not None, all(flags))
+            self.assertEqual(result["identity_residual"], 0)
+        for field in fields(RECAL):
+            name = field.name
+            old = getattr(RECAL, name)
+            if not isinstance(old, float):
+                continue
+            other = replace(RECAL, **{name: old + .00001})
+            self.assertEqual(bc._operating_basis(RECAL) == bc._operating_basis(other),
+                             name.startswith(("price_", "cost_")), name)
+
+    @settings(max_examples=240, deadline=None, derandomize=True)
+    @given(mills=st.integers(-10**12, 10**12))
+    def test_signed_cent_rounding(self, mills):
+        expected = (Decimal(mills) / 10).to_integral_value(rounding=ROUND_HALF_EVEN)
+        self.assertEqual(bc._cents(mills / 1000), expected)
 
     @settings(max_examples=20, deadline=None, derandomize=True)
     @given(price=st.integers(9700, 11200), hcu=st.integers(18000, 30000))

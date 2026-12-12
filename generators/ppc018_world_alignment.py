@@ -27,7 +27,7 @@ from generators.wm3_plantwide_aging import (
     HydroprocessingWABTAgingModel,
     HydroprocessingWABTConfig,
 )
-from intelligence.optimization.backcasting import run_uc3_three_way_backcast
+from intelligence.optimization.backcasting import replay_scenario_a_quotes
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
 from intelligence.optimization.scenario_c_model import (
     HARVEY_HURRICANE_PRICES_USD_PER_BBL,
@@ -300,29 +300,14 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
             }
         )
 
-    # Live Scenario A UC-3 backcast & HCU/H2CONT equations (matching evaluations/scenario_a_slice.py)
+    # Reproduce the issued PPC-018 v1 comparison exactly, including the historical labels.
+    # No live comparison reads this archive as a decision opportunity.
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
-    alt_in = PlanningLPInputs(
-        case_id="SCN-A-UC3-ALT",
-        branch_id="scn-a-alt",
-        hcu_max_bpd=30000.0,
-        hcu_ulsd_yield_vol=0.430,
-        delta_hcu_ulsd_yield_vol=0.012,
-        butane_max_vol_frac=0.034,
-        price_ulsd=106.0,
-    )
-    scn_a_backcast = run_uc3_three_way_backcast(
-        orig_inputs=lp_t125_in,
-        recalibrated_hcu_ulsd_yield=0.442,
-        recalibrated_butane_max_vol_frac=0.034,
-        decision_alt_inputs=alt_in,
-        assumed_delta_usd_per_day=-125000.0,
-        compressor_circ_fraction=0.75,
-        rvp_cap_psi=9.00,
-    )
-    # Reproduce the issued PPC-018 v1 comparison at its original quoted prices.
-    # Its historical labels stay in this archive. The live workspace uses common prices.
-    legacy_alt = scn_a_backcast["pi_quoted_alt_usd_per_day"]
+    original = solve_planning_lp(lp_t125_in)["margin_usd_per_day"]
+    recal_run, quoted_run = replay_scenario_a_quotes()
+    legacy_recal = recal_run["margin_usd_per_day"]
+    legacy_alt = quoted_run["margin_usd_per_day"]
+    assumed = original - 125000.0
     scn_a_hcu = eq.hcu_evaluate(
         requested_feed_bbl_per_day=30000.0,
         compressor_circ_fraction=0.75,
@@ -356,15 +341,13 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
         "h2cont_max_feed_t_per_day": round(float(scn_a_h2cont["max_feed_t_per_day"]), 2),
         "h2cont_max_feed_bpd": round(float(scn_a_h2cont["max_feed_bbl_per_day"]), 1),
         "uc3_backcast": {
-            "pi_orig_plan_usd_per_day": round(float(scn_a_backcast["pi_orig_plan_usd_per_day"]), 2),
-            "pi_recal_plan_usd_per_day": round(float(scn_a_backcast["pi_recal_plan_usd_per_day"]), 2),
+            "pi_orig_plan_usd_per_day": round(original, 2),
+            "pi_recal_plan_usd_per_day": round(legacy_recal, 2),
             "pi_feasible_alt_usd_per_day": round(legacy_alt, 2),
-            "pi_actual_usd_per_day": round(float(scn_a_backcast["pi_actual_usd_per_day"]), 2),
-            "lp_calibration_effect_usd_per_day": round(float(scn_a_backcast["lp_calibration_effect_usd_per_day"]), 2),
-            "decision_time_opportunity_usd_per_day": round(legacy_alt - scn_a_backcast["pi_recal_plan_usd_per_day"], 2),
-            "execution_and_exogenous_residual_usd_per_day": round(
-                scn_a_backcast["pi_actual_usd_per_day"] - legacy_alt, 2
-            ),
+            "pi_actual_usd_per_day": round(assumed, 2),
+            "lp_calibration_effect_usd_per_day": round(legacy_recal - original, 2),
+            "decision_time_opportunity_usd_per_day": round(legacy_alt - legacy_recal, 2),
+            "execution_and_exogenous_residual_usd_per_day": round(assumed - legacy_alt, 2),
         },
         "market_context": scn_a_oracle["pinned_market_context_vintage_2026_11_28"],
     }

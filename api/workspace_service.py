@@ -32,7 +32,7 @@ from automation.openrouter_agent import (
     OpenRouterAgentAdapter,
     PolicyBoundaryError,
 )
-from intelligence.optimization.backcasting import run_uc3_three_way_backcast
+from intelligence.optimization.backcasting import replay_scenario_a_quotes, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
 from intelligence.optimization.scenario_c_model import (
     SCENARIO_C_MODES,
@@ -233,6 +233,15 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         assumed_delta_usd_per_day=-125000.0,
         compressor_circ_fraction=comp_frac,
     )
+    # Keep the historical quote separate from the recalibrated nominal supply.
+    issued_ref, issued_alt = replay_scenario_a_quotes()
+    backcast["issued_price_comparison"] = {
+        "provenance_class": "DERIVED",
+        "reference_input_digest": issued_ref["input_digest"],
+        "quote_input_digest": issued_alt["input_digest"],
+        "ulsd_bpd": issued_alt["setpoints"]["ulsd_bpd"],
+        "quote_effect_usd_per_day": round(issued_alt["margin_usd_per_day"] - issued_ref["margin_usd_per_day"], 2),
+    }
     lp_t125 = backcast["cases"]["orig_plan"]
     backcast["delta_pi_total_usd_per_day"] = backcast["total_delta_usd_per_day"]
 
@@ -276,13 +285,14 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         "kpi_decomposition": [
             {
                 "kpi_name": "Margin Capture %",
+                "outcome_basis": backcast["realized_margin_basis"],
                 "measure_class": "KPI",
                 "badge": "MODEL_QUANTIFIED",
                 "value": margin_capture_pct,
                 "unit": "%",
                 "model_run_id": f"LP-{lp_t125['input_digest'][:12]}",
                 "release_id": "SCN-A-REL-1",
-                "provenance_class": "ESTIMATED",
+                "provenance_class": "SCENARIO_ASSUMPTION",
                 "components": [
                     {
                         "name": "Unplanned Capacity Loss (SCN-A-T125)",
@@ -301,7 +311,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
                     {
                         "name": "ULSD Crack / Product Reference Price",
                         "measure_class": "MARKET_INDICATOR",
-                        "value": 104.0,
+                        "value": lp_t125_in.price_ulsd,
                         "unit": "USD/bbl",
                         "provenance_class": "SCENARIO_ASSUMPTION",
                     },
