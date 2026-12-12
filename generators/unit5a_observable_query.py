@@ -21,12 +21,13 @@ Enforces the five mandatory security and information boundaries when sibling con
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
 import hashlib
 import hmac
 from pathlib import Path
 from typing import Any, Mapping
 
+from generators.unit5a_access import ERP_SECTIONS, SCHEDULE_SECTIONS, delivered, instant
+from generators.unit5a_review import HEADER_FIELDS
 from generators.unit5a_v2_domain_bundle import verify_unit5a_v2_bundle
 
 ALLOWED_OBSERVABLE_SCHEMAS: frozenset[str] = frozenset({"historian", "evidence"})
@@ -43,14 +44,6 @@ KNOWN_ROLES: frozenset[str] = frozenset(
         "Contractor Reviewer",
     }
 )
-
-DEFAULT_PRINCIPAL_GRANTS: dict[str, frozenset[str]] = {
-    "principal-tar-planner": frozenset({"Planner"}),
-    "principal-tar-manager": frozenset({"TAR Manager", "Planner"}),
-    "principal-ops-authority": frozenset({"Operator", "Shift Supervisor"}),
-    "principal-risk-auditor": frozenset({"Risk Analyst", "Auditor"}),
-    "principal-contractor-mech": frozenset({"Contractor Reviewer"}),
-}
 
 _DATASET_REL_PATHS: dict[str, str] = {
     "ot": "ot/unit5a-iow-telemetry-t12-t0.json",
@@ -85,20 +78,18 @@ def verify_principal_session_token(session_token: str, *, secret: str) -> str:
     return principal_id
 
 
-def _parse_iso_utc(ts: str) -> datetime:
-    cleaned = ts.strip()
-    if cleaned.endswith("Z"):
-        cleaned = cleaned[:-1] + "+00:00"
-    dt = datetime.fromisoformat(cleaned)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
-
-
 def _role_allowed(reader_role: str, allowed_roles: Any) -> bool:
     if not isinstance(allowed_roles, list):
         return False
     return any(isinstance(r, str) and r == reader_role for r in allowed_roles)
+
+
+def _visible_sections(doc: dict[str, Any], role: str, issues: frozenset[str], *sections: str) -> list[dict[str, Any]]:
+    return [
+        {**copy.deepcopy(row), "_section": section}
+        for section in sections for row in doc.get(section, [])
+        if _role_allowed(role, row.get("allowed_roles")) and row["published_at_utc"] in issues
+    ]
 
 
 class Unit5AObservableReader:
@@ -109,7 +100,7 @@ class Unit5AObservableReader:
         bundle_dir: Path,
         *,
         session_secret: str,
-        principal_grants: Mapping[str, frozenset[str]] | None = None,
+        principal_grants: Mapping[str, list[dict[str, Any]]] | None = None,
         expected_manifest_sha256: str | None = None,
         scan_hidden_canaries: bool = True,
     ) -> None:
@@ -124,24 +115,11 @@ class Unit5AObservableReader:
         )
         self.manifest_sha256: str = str(verification["manifest_sha256"])
         self._verified_docs: dict[str, dict[str, Any]] = copy.deepcopy(verification["verified_docs"])
-        grants = DEFAULT_PRINCIPAL_GRANTS if principal_grants is None else principal_grants
-        self._principal_grants: dict[str, frozenset[str]] = {
-            str(pid): frozenset(roles) for pid, roles in grants.items()
-        }
-
-    def _authenticate_and_authorize(self, session_token: str, requested_role: str) -> str:
-        principal_id = verify_principal_session_token(session_token, secret=self._session_secret)
-        granted_roles = self._principal_grants.get(principal_id)
-        if not granted_roles:
-            raise ObservableAccessError(f"Authenticated principal {principal_id!r} holds no Unit 5A grants")
-        if requested_role not in KNOWN_ROLES:
-            raise ObservableAccessError(f"Unknown reader role {requested_role!r}")
-        if requested_role not in granted_roles:
-            raise ObservableAccessError(
-                f"Principal {principal_id!r} is not granted role {requested_role!r} "
-                f"(granted: {sorted(granted_roles)})"
-            )
-        return requested_role
+        self._history = copy.deepcopy(verification["access_history"])
+        if principal_grants is not None:
+            # Server-supplied history inherits the single fixed issue context.
+            # An old, undated collection of role names authorizes nothing.
+            self._history["grants"] = copy.deepcopy(dict(principal_grants))
 
     def query(
         self,
@@ -167,7 +145,6 @@ class Unit5AObservableReader:
             raise ObservableAccessError(
                 f"Dataset {dataset!r} is not an allowlisted Unit 5A dataset {sorted(ALLOWED_DATASETS)}"
             )
-        effective_role = self._authenticate_and_authorize(session_token, requested_role)
 
         if dataset == "ot":
             if schema != "historian":
@@ -177,7 +154,13 @@ class Unit5AObservableReader:
                 f"Dataset {dataset!r} must be queried via the 'evidence' observable schema"
             )
 
-        cutoff = _parse_iso_utc(as_of_utc)
+        principal = verify_principal_session_token(session_token, secret=self._session_secret)
+        if requested_role not in KNOWN_ROLES:
+            raise ObservableAccessError("Unit 5A access unavailable")
+        try:
+            issues = delivered(self._history, principal, requested_role, dataset, instant(as_of_utc))
+        except (PermissionError, ValueError, OverflowError, KeyError, TypeError):
+            raise ObservableAccessError("Unit 5A access unavailable") from None
         doc = self._verified_docs[_DATASET_REL_PATHS[dataset]]
         if doc.get("unit_id") != unit_id:
             raise ObservableAccessError("Stored payload unit_id does not match requested unit_id")
@@ -185,12 +168,12 @@ class Unit5AObservableReader:
         if dataset == "ot":
             out: list[dict[str, Any]] = []
             for stream in doc.get("asset_streams", []):
-                if not _role_allowed(effective_role, stream.get("allowed_roles")):
+                if not _role_allowed(requested_role, stream.get("allowed_roles")):
                     continue
                 visible_points = [
                     copy.deepcopy(pt)
                     for pt in stream.get("points", [])
-                    if _parse_iso_utc(pt["published_at_utc"]) <= cutoff
+                    if pt["published_at_utc"] in issues
                 ]
                 if not visible_points:
                     continue
@@ -216,7 +199,7 @@ class Unit5AObservableReader:
                     "points": visible_points,
                 }
                 assess_ts = stream.get("assessment_published_at_utc")
-                if isinstance(assess_ts, str) and _parse_iso_utc(assess_ts) <= cutoff:
+                if isinstance(assess_ts, str) and assess_ts in issues:
                     record["nii_rationale"] = stream["nii_rationale"]
                     record["recommended_scope_action"] = stream["recommended_scope_action"]
                 out.append(record)
@@ -225,16 +208,16 @@ class Unit5AObservableReader:
         if dataset == "erp":
             records: list[dict[str, Any]] = []
             for rec in doc.get("purchase_orders", []):
-                if not _role_allowed(effective_role, rec.get("allowed_roles")):
+                if not _role_allowed(requested_role, rec.get("allowed_roles")):
                     continue
                 visible_events = [
                     copy.deepcopy(ev)
                     for ev in rec.get("lifecycle_events", [])
-                    if _parse_iso_utc(ev["published_at_utc"]) <= cutoff
+                    if ev["published_at_utc"] in issues
                 ]
                 if not visible_events:
                     continue
-                latest_ev = sorted(visible_events, key=lambda e: _parse_iso_utc(e["published_at_utc"]))[-1]
+                latest_ev = max(reversed(visible_events), key=lambda e: instant(e["published_at_utc"]))
                 records.append(
                     {
                         "_section": "purchase_orders",
@@ -252,31 +235,21 @@ class Unit5AObservableReader:
                         "lifecycle_events": visible_events,
                     }
                 )
-            for section in ("substitutions", "shadow_work_orders", "historical_actuals_2025"):
-                for rec in doc.get(section, []):
-                    if not _role_allowed(effective_role, rec.get("allowed_roles")):
-                        continue
-                    if _parse_iso_utc(rec["published_at_utc"]) <= cutoff:
-                        enriched = copy.deepcopy(rec)
-                        enriched["_section"] = section
-                        records.append(enriched)
+            records.extend(_visible_sections(doc, requested_role, issues, *ERP_SECTIONS))
             return records
 
         if dataset == "schedule":
             records = []
-            for section in ("activities", "logistics_objects", "permits"):
-                for rec in doc.get(section, []):
-                    if not _role_allowed(effective_role, rec.get("allowed_roles")):
-                        continue
-                    if _parse_iso_utc(rec["published_at_utc"]) <= cutoff:
-                        enriched = copy.deepcopy(rec)
-                        enriched["_section"] = section
-                        records.append(enriched)
+            if (doc.get("evidence_revision") and _role_allowed(requested_role, doc["allowed_roles"])
+                    and doc["published_at_utc"] in issues):
+                header = {key: copy.deepcopy(doc[key]) for key in HEADER_FIELDS}
+                records.append({**header, "_section": "header"})
+            records.extend(_visible_sections(doc, requested_role, issues, *SCHEDULE_SECTIONS))
             econ = doc.get("economics")
             if (
                 isinstance(econ, dict)
-                and _role_allowed(effective_role, econ.get("allowed_roles"))
-                and _parse_iso_utc(econ["published_at_utc"]) <= cutoff
+                and _role_allowed(requested_role, econ.get("allowed_roles"))
+                and econ["published_at_utc"] in issues
             ):
                 enriched_econ = copy.deepcopy(econ)
                 enriched_econ["_section"] = "economics"
@@ -284,8 +257,8 @@ class Unit5AObservableReader:
             return records
 
         # dataset == "people"
-        if not _role_allowed(effective_role, doc.get("allowed_roles")):
+        if not _role_allowed(requested_role, doc.get("allowed_roles")):
             return []
-        if _parse_iso_utc(doc["published_at_utc"]) > cutoff:
+        if doc["published_at_utc"] not in issues:
             return []
         return [copy.deepcopy(doc)]
