@@ -9,9 +9,13 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
-from generators.unit5a_cpm import solve
-from generators.unit5a_network import publish, validate
-from generators.unit5a_network_access import read_network, require_network_access
+from generators.unit5a_cpm import simulate, solve
+from generators.unit5a_network import publish
+from generators.unit5a_network_access import (
+    read_network,
+    require_network_access,
+    validate,
+)
 from generators.unit5a_v2_domain_bundle import build_unit5a_v2_bundle
 
 PLANNER = ("principal-tar-planner", "Planner")
@@ -82,7 +86,7 @@ class TestNetwork(unittest.TestCase):
                 self.assertEqual(slot.float_shifts == 0, row["is_critical"], key)
                 # A forward-only perturbation tests the backward pass, including nights.
                 for increment in (0, 1):
-                    trial = solve(network, self.rows, basis=basis, delay=(key, slot.float_shifts + increment))
+                    trial = simulate(network, self.plan, basis=basis, delay=(key, slot.float_shifts + increment)).windows
                     self.assertEqual(trial["ACT-5A-260"].last > 56, bool(increment), key)
             self.assertEqual(list(plan["ACT-5A-210"].load), [24, 26, 28])
             if basis == "current":
@@ -90,23 +94,23 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual(next(r for r in self.rows if r["activity_id"] == "ACT-5A-140")["total_float_hours"], 12)
 
     def test_conditional_delays(self):
-        absorbed = solve(self.doc, self.rows, delay=("ACT-5A-140", 2))
+        absorbed = simulate(self.doc, self.plan, delay=("ACT-5A-140", 2)).windows
         self.assertEqual(absorbed["ACT-5A-160"].last, 42)
         self.assertEqual(absorbed["ACT-5A-260"].last, 56)
-        moved = solve(self.doc, self.rows, delay=("ACT-5A-100", 2))
+        moved = simulate(self.doc, self.plan, delay=("ACT-5A-100", 2)).windows
         self.assertEqual(moved["ACT-5A-260"].last, 58)
-        night = solve(self.doc, self.rows, delay=("ACT-5A-210", 1))
+        night = simulate(self.doc, self.plan, delay=("ACT-5A-210", 1)).windows
         self.assertEqual(list(night["ACT-5A-210"].load), [26, 28, 30])
         with self.assertRaises(ValueError):
             solve(self.doc, self.rows[:-1])
         for delay in (("unissued", 1), ("ACT-5A-100", -1), ("ACT-5A-100", 1.5)):
             with self.assertRaises(ValueError):
-                solve(self.doc, self.rows, delay=delay)
+                simulate(self.doc, self.plan, delay=delay)
 
     def test_reduced_coverage_moves_partial_and_full_handoffs(self):
         key = "ACT-5A-080"
         for rotation, finish in (("day", 57), ("night", 57), ("both", 58)):
-            trial = solve(self.doc, self.rows, loss=(key, 2, rotation))
+            trial = simulate(self.doc, self.plan, loss=(key, 2, rotation)).windows
             self.assertEqual(sum(trial[key].load.values()), 80)
             self.assertEqual(trial["ACT-5A-260"].last, finish)
             if rotation == "both":
@@ -116,7 +120,7 @@ class TestNetwork(unittest.TestCase):
         for case in ((key, 4, "both"), (key, 6, "day"), (key, -1, "both"),
                      (key, 1, "all"), ("ACT-5A-100", 1, "both")):
             with self.assertRaises(ValueError):
-                solve(self.doc, self.rows, loss=case)
+                simulate(self.doc, self.plan, loss=case)
 
     def test_invalid_authored_inputs_fail_before_publication(self):
         def edits(doc):
@@ -154,13 +158,72 @@ class TestNetwork(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             source = copytree(self.source, Path(td) / "plan")
             for target in ("bundle_manifest.json", "schedule/unit5a-p6-baseline.json",
+                           "erp/unit5a-erpnext-projection.json", "ot/unit5a-iow-telemetry-t12-t0.json",
                            "people/unit5a-epg-roles.json"):
                 good = (source / target).read_bytes()
                 (source / target).write_bytes(good + b" ")
                 with self.subTest(target=target), self.assertRaises(ValueError):
                     read_network(self.path, expected_sha256=self.pin, source=source,
                                  principal=PLANNER[0], role=PLANNER[1], cutoff=CUT)
+                (source / target).unlink()
+                with self.subTest(missing=target), self.assertRaises(ValueError):
+                    read_network(self.path, expected_sha256=self.pin, source=source,
+                                 principal=PLANNER[0], role=PLANNER[1], cutoff=CUT)
                 (source / target).write_bytes(good)
+
+    def test_rehash_does_not_authorize_an_alternate_issue(self):
+        def wrong_crew(d):
+            d["tasks"][20]["assignments"][0]["rotation"] = "day"
+
+        def forged_receipt(d):
+            entry = d["deliveries"]["network"][d["published_at_utc"]]["receipts"]["Planner"]
+            entry["available_at_utc"] = "2028-03-14T00:00:00Z"
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "other.json"
+            for mutate in (wrong_crew, forged_receipt, lambda d: d["links"].pop(),
+                           lambda d: d["tasks"].pop(), lambda d: d["coverage_gaps"].clear(),
+                           lambda d: d.update(id="OTHER"), lambda d: d.update(release_authority="auto")):
+                doc = deepcopy(self.doc)
+                mutate(doc)
+                out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+                pin = sha256(out.read_bytes()).hexdigest()
+                with self.subTest(pin=pin), self.assertRaises(ValueError):
+                    read_network(out, expected_sha256=pin, source=self.source, principal=PLANNER[0],
+                                 role=PLANNER[1], cutoff=CUT)
+
+    def test_new_source_hashes_cannot_substitute_a_different_grant_history(self):
+        from shutil import copytree
+        with tempfile.TemporaryDirectory() as td:
+            source = copytree(self.source, Path(td) / "replacement")
+            manifest = source / "bundle_manifest.json"
+            data = json.loads(manifest.read_bytes())
+            data["access_history"]["grants"]["caller"] = data["access_history"]["grants"][PLANNER[0]]
+            manifest.write_text(json.dumps(data))
+            doc = {**self.doc, "source_manifest_sha256": sha256(manifest.read_bytes()).hexdigest()}
+            path = Path(td) / "replacement.json"
+            path.write_text(json.dumps(doc))
+            for changed, pin in ((self.path, self.pin), (path, sha256(path.read_bytes()).hexdigest())):
+                with self.assertRaises(ValueError):
+                    read_network(changed, expected_sha256=pin, source=source, principal="caller",
+                                 role="Planner", cutoff=CUT)
+
+    def test_trial_includes_missed_windows_and_operations_reviews(self):
+        trial = simulate(self.doc, self.plan, loss=("ACT-5A-080", 2, "both"))
+        conflicts = {(r["id"], r["activity_id"]): r["shifts"] for r in trial.holds}
+        self.assertEqual(conflicts["PTW-5A-004", "ACT-5A-100"], [23, 24])
+        self.assertEqual(conflicts["PTW-5A-003", "ACT-5A-130"], [20, 21, 22, 23, 24])
+        self.assertEqual(conflicts["PATH-5A-01", "ACT-5A-130"], [24])
+        self.assertEqual(conflicts["CR-5A-01", "ACT-5A-160"], [45])
+        self.assertEqual(conflicts["LAY-5A-01", "ACT-5A-160"], [43, 44, 45])
+        for identifier in ("PTW-5A-002", "RT-ZONE-5A-01", "SIMOPS-5A-01"):
+            self.assertEqual(conflicts[identifier, "ACT-5A-210"], [30, 32, 34])
+        night = simulate(self.doc, self.plan, delay=("ACT-5A-210", 1))
+        self.assertTrue(any(h["id"] == "SIMOPS-5A-01" and h["shifts"] == [30]
+                            and "2028-05-15" in h["reason"] for h in night.holds))
+        self.assertTrue(all(h["reviewer"] for h in trial.holds))
+        with self.assertRaises(ValueError):
+            simulate(self.doc, {**self.plan, "permits": []}, delay=("ACT-5A-210", 1))
 
     def test_staffing_gaps_are_visible_without_postulating_more_people(self):
         from generators.unit5a_cpm import capacity_gaps
@@ -177,7 +240,7 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual({(r["day"], r["trade"]): r["unfilled"] for r in published}, expected)
         self.assertTrue(expected)
         self.assertEqual(len(published), len(expected))
-        trial = solve(self.doc, self.rows, delay=("ACT-5A-100", 2))
+        trial = simulate(self.doc, self.plan, delay=("ACT-5A-100", 2)).windows
         self.assertTrue(all(row["day"] <= 28 for row in capacity_gaps(trial, self.rows, caps, 56)))
         changed = deepcopy(self.doc)
         changed["coverage_gaps"] = []
@@ -186,7 +249,7 @@ class TestNetwork(unittest.TestCase):
 
     def test_no_artificial_shift_on_the_other_rotation(self):
         key = "ACT-5A-080"
-        result = solve(self.doc, self.rows, loss=(key, 4, "night"))
+        result = simulate(self.doc, self.plan, loss=(key, 4, "night")).windows
         self.assertEqual(list(result[key].load), [7, 9, 11, 13, 15])
         self.assertEqual(result["ACT-5A-100"].first, 10)
         changed = deepcopy(self.doc)

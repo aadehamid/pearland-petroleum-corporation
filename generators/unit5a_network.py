@@ -6,7 +6,8 @@ import argparse
 from pathlib import Path
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2
-from generators.unit5a_cpm import capacity_gaps, solve
+from generators.unit5a_cpm import trial_input_digest
+from generators.unit5a_network_access import SOURCE_SHA256, check_plan
 from generators.unit5a_review import (
     BASELINE,
     CALENDAR,
@@ -22,8 +23,6 @@ from generators.unit5a_v2_domain_bundle import (
     record_delivery,
     verify_unit5a_v2_bundle,
 )
-
-SOURCE_SHA256 = "d70af85c778bf8abba2f51b7c24142bec1425535a77472338b44dcda52d8ae51"
 
 # The lead scheduler's scenario. Each link has a reason independent of date order.
 # SS on early work fronts covers preparation only. No link is a field release.
@@ -106,89 +105,20 @@ def _task(activity, night_id):
     return task
 
 
-def _require(valid, reason):
-    if not valid:
-        raise ValueError(f"Invalid Unit 5A network: {reason}")
-
-
-def _check_plan(doc: dict, plan: dict, people: dict) -> list[dict]:
-    """Prove both schedules, including shift parity, assignments and inherited constraints."""
-    _require(doc["source_manifest_sha256"] == SOURCE_SHA256 and doc["baseline_id"] == plan["baseline_id"] == BASELINE
-             and doc["event_id"] == plan["event_id"] == EVENT
-             and doc["evidence_revision"] == plan["evidence_revision"] == REVISION
-             and doc["published_at_utc"] == doc["schedule_at_utc"] == plan["published_at_utc"] == DATA_DATE
-             and doc["people_at_utc"] == people["published_at_utc"] <= DATA_DATE, "source issue")
-    _require(doc["owner_role"] == SCHEDULER and any(r["role"] == SCHEDULER for r in people["authorities"])
-             and doc["release_authority"] is None, "planning authority")
-    _require(doc["start_activity"] == _id(10) and doc["handback_activity"] == _id(260)
-             and doc["classification"] == "SCENARIO_ASSUMPTION" and doc["provenance"] == "SYNTHETIC",
-             "purpose and endpoints")
-    _require(doc["calendar_steps"] == {c["calendar_id"]: 2 // c["shifts_per_day"] for c in plan["calendars"]},
-             "calendars")
-    review, = plan["shift_reviews"]
-    resources = {r["object_id"]: r for r in plan["logistics_objects"]}
-    rows = {a["activity_id"]: a for a in plan["activities"]}
-    _require(set(rows) == {t["activity_id"] for t in doc["tasks"]}, "activity coverage")
-    crews = set()
-    for task in doc["tasks"]:
-        row = rows[task["activity_id"]]
-        _require(type(task["not_before_shift"]) is int and task["not_before_shift"] >= 1
-                 and (task["not_before_shift"] == 1 or task.get("constraint")), "start constraint")
-        _require(task["calendar_id"] == (review["activity_calendar_id"] if row["activity_id"] == review["activity_id"]
-                                         else plan["calendar_id"]), "activity calendar")
-        _require(all(r in resources and row["area"] in resources[r]["affected_areas"] for r in task["resources"]),
-                 "resource area")
-        totals = {"day": 0, "night": 0}
-        for a in task["assignments"]:
-            _require(a["crew_id"] not in crews and a["rotation"] in totals and type(a["people"]) is int
-                     and a["people"] > 0 and a["trade"] == row["primary_craft"]
-                     and a["trade"] in people["craft_daily_caps"], "crew identity, role or size")
-            crews.add(a["crew_id"])
-            totals[a["rotation"]] += a["people"]
-        n = row["headcount_per_shift"]
-        _require(totals == {"day": 0 if task["calendar_id"] == RT_CALENDAR else n, "night": n}, "shift coverage")
-        rule = task.get("reduced_coverage")
-        if rule:
-            _require(rule["crews_per_shift"] * rule["people_per_crew"] == n
-                     and all(a["people"] == rule["people_per_crew"] for a in task["assignments"]),
-                     "productivity basis")
-
-    for link in doc["links"]:
-        threshold = link.get("required_person_shifts")
-        if threshold is not None:
-            _require(link["kind"] == "SS" and type(threshold) is int and threshold > 0, "partial handoff")
-    current = solve(doc, plan["activities"])
-    for basis, windows in (("baseline", solve(doc, plan["activities"], basis="baseline")), ("current", current)):
-        for key, slot in windows.items():
-            row = rows[key]
-            _require((slot.first, slot.last) == (row[basis + "_start_shift"], row[basis + "_finish_shift"])
-                     and (slot.float_shifts == 0) == row["is_critical"], f"{basis} {key}")
-        _require(list(windows[review["activity_id"]].load) == review["active_shifts"], "night schedule")
-        for task in doc["tasks"]:
-            slot = windows[task["activity_id"]]
-            for resource in task["resources"]:
-                r = resources[resource]
-                _require(r["active_start_shift"] <= slot.first <= slot.last <= r["active_end_shift"], "resource dates")
-    return capacity_gaps(current, plan["activities"], people["craft_daily_caps"], plan["total_shifts"])
-
-
-def validate(doc: dict, plan: dict, people: dict) -> None:
-    _require(doc["coverage_gaps"] == _check_plan(doc, plan, people), "unfilled person-shifts")
-
-
 def build(source: Path) -> dict:
     docs = verify_unit5a_v2_bundle(source, expected_manifest_sha256=SOURCE_SHA256,
-                                  scan_hidden_canaries=False)["verified_docs"]
+                                  scan_hidden_canaries=True)["verified_docs"]
     plan = docs["schedule/unit5a-p6-baseline.json"]
     people = docs["people/unit5a-epg-roles.json"]
     review, = plan["shift_reviews"]
     roles = sorted(set.intersection(*(set(row["allowed_roles"]) for row in
-                     (people, plan, review, *plan["activities"], *plan["logistics_objects"]))))
+                     (people, plan, review, *plan["activities"], *plan["permits"], *plan["logistics_objects"]))))
     batches = {}
     record_delivery(batches, "network", DATA_DATE, roles)
     doc = {
         "id": "U5A-NET-01", "event_id": EVENT, "baseline_id": BASELINE, "evidence_revision": REVISION,
         "provenance": "SYNTHETIC", "classification": "SCENARIO_ASSUMPTION",
+        "trial_input_sha256": trial_input_digest(plan),
         "source_manifest_sha256": SOURCE_SHA256, "owner_role": SCHEDULER, "release_authority": None,
         "published_at_utc": DATA_DATE, "schedule_at_utc": plan["published_at_utc"],
         "people_at_utc": people["published_at_utc"], "deliveries": {"network": batches}, "allowed_roles": roles,
@@ -199,7 +129,7 @@ def build(source: Path) -> dict:
         "links": [_link(*link) for link in _LINKS],
         "tasks": [_task(a, review["activity_id"]) for a in plan["activities"]],
     }
-    doc["coverage_gaps"] = _check_plan(doc, plan, people)
+    doc["coverage_gaps"] = check_plan(doc, plan, people)
     return doc
 
 

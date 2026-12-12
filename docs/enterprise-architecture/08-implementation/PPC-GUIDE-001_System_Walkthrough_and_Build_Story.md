@@ -164,7 +164,9 @@ A crew ID identifies planned coverage on one rotation. It assigns no employee. P
 
 Only the shared scaffold has an assumed rate for reduced staffing. Each shift needs four crews of four. The trial holds effort at 80 person-shifts and the first handoff at 32 person-shifts. It assumes equal output per crew. With two crews missing on each rotation, that handoff takes four shifts instead of two. The dependent reactor work then moves handback two shifts. Zero coverage needs a recovery date. The model cannot forecast a finish in that case.
 
-Use a verified source and a new file outside its directory. Record the printed SHA-256 digest separately for the recipient.
+Use a verified source and a new file outside its directory. Record the printed SHA-256 digest separately for the recipient. The consumer pin must match PPC's issue record in `unit5a_network_access.py`. The reader checks all four input files against the sealed manifest, then reads only the schedule and people records for this calculation.
+
+Use `solve` to reproduce the published plan. Use `simulate` for a change. Keep the returned review items beside the times. In the two-crew case, the bundle move now reaches shift 24. That shift overlaps the route review. The trial also moves radiography beyond the original exclusion window. The new dates alone cannot establish that this plan can run.
 
 ```sh
 uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake python3 -m generators.unit5a_network --source /path/to/unit5a-v2 --output /path/to/unit5a-network.json

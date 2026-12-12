@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from dataclasses import dataclass
+from datetime import timedelta
 from graphlib import TopologicalSorter
+from hashlib import sha256
+
+from .unit5a_access import instant
 
 
 @dataclass
@@ -78,7 +83,7 @@ def _staffing_trial(task, start, effort, lost, pattern):
     raise ValueError("No feasible coverage for the remaining work")
 
 
-def solve(network: dict, activities: list[dict], *, basis: str = "current",
+def _calculate(network: dict, activities: list[dict], *, basis: str = "current",
           delay: tuple[str, int] | None = None,
           loss: tuple[str, int, str] | None = None) -> dict[str, Window]:
     """Use only durations from the issue. Rebuild every start from explicit constraints.
@@ -136,6 +141,11 @@ def solve(network: dict, activities: list[dict], *, basis: str = "current",
     return plan
 
 
+def solve(network: dict, activities: list[dict], *, basis: str = "current") -> dict[str, Window]:
+    """Reconstruct the unmodified issue. Use simulate for a change with its required reviews."""
+    return _calculate(network, activities, basis=basis)
+
+
 def capacity_gaps(plan: dict[str, Window], activities: list[dict], caps: dict[str, int],
                   total_shifts: int) -> list[dict]:
     """Count uncovered person-shifts against each day's two-rotation cap within the issue."""
@@ -146,3 +156,69 @@ def capacity_gaps(plan: dict[str, Window], activities: list[dict], caps: dict[st
                 demand[(shift + 1) // 2, row["primary_craft"]] += people
     return [{"day": day, "trade": trade, "demand": n, "cap": caps[trade], "unfilled": n - caps[trade]}
             for (day, trade), n in sorted(demand.items()) if n > caps[trade]]
+
+
+def trial_input_digest(plan: dict) -> str:
+    """Bind the trial to the same activities, permits, logistics and dated review as the issue."""
+    columns = ("activity_id", "baseline_start_shift", "baseline_finish_shift", "current_start_shift",
+               "current_finish_shift", "primary_craft", "headcount_per_shift", "boundary_review")
+    inputs = {k: plan[k] for k in ("baseline_id", "window_start_utc", "shift_hours", "total_shifts",
+                                   "logistics_objects", "permits", "shift_reviews")}
+    inputs["activities"] = [{k: a.get(k) for k in columns} for a in plan["activities"]]
+    return sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
+@dataclass
+class Trial:
+    windows: dict[str, Window]
+    holds: list[dict]
+
+
+def simulate(network: dict, schedule: dict, *, basis: str = "current",
+             delay: tuple[str, int] | None = None, loss: tuple[str, int, str] | None = None) -> Trial:
+    """Move work, never permits or clearances. Always return the reviews alongside the times."""
+    if trial_input_digest(schedule) != network["trial_input_sha256"]:
+        raise ValueError("The activity, permit, resource and review issue must match")
+    windows = _calculate(network, schedule["activities"], basis=basis, delay=delay, loss=loss)
+    resources = {r["object_id"]: r for r in schedule["logistics_objects"]}
+    holds = []
+
+    def flag(record, activity, shifts, reason, reviewer):
+        if shifts:
+            holds.append({"id": record, "activity_id": activity, "shifts": shifts,
+                          "reason": reason, "reviewer": reviewer})
+
+    def outside(key, start, end):
+        return [s for s in windows[key].load if not start <= s <= end]
+
+    for permit in schedule["permits"]:
+        key = permit["activity_id"]
+        flag(permit["permit_id"], key, outside(key, permit["start_shift"], permit["end_shift"]),
+             "Outside the permit window", permit["issuer_role"])
+    for task in network["tasks"]:
+        key = task["activity_id"]
+        for name in task["resources"]:
+            r = resources[name]
+            flag(name, key, outside(key, r["active_start_shift"], r["active_end_shift"]),
+                 "Outside the resource window", network["owner_role"])
+    start = instant(schedule["window_start_utc"])
+    for review in schedule["shift_reviews"]:
+        key, route = review["activity_id"], review["route"]
+        expiry = instant(review["expires_at_utc"])
+        expired = [s for s in windows[key].load if s not in review["active_shifts"]
+                   or start + timedelta(hours=s * schedule["shift_hours"]) > expiry]
+        flag(review["record_id"], key, expired, f"Outside reviewed shifts. Review expires {review['expires_at_utc']}.",
+             review["owner_role"])
+        for activity in route["activity_ids"]:
+            overlap = [s for s in windows[activity].load if review["start_shift"] <= s <= review["end_shift"]]
+            flag(route["route_id"], activity, overlap, route["restriction"], review["owner_role"])
+    for row in schedule["activities"]:
+        issue = row.get("boundary_review")
+        if issue:
+            key = row["activity_id"]
+            flag(issue["envelope_id"], key, list(windows[key].load), "Reconcile the existing boundary discrepancy",
+                 issue["owner_role"])
+    finish = network["handback_activity"]
+    flag(network["baseline_id"], finish, [s for s in windows[finish].load if s > schedule["total_shifts"]],
+         "Beyond the outage window. Confirm staffing and handback.", network["owner_role"])
+    return Trial(windows, holds)
