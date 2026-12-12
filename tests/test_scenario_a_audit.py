@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from api.app import create_app
 from api.scenario_a_audit import ARCHIVE_DIGEST, ARCHIVE_ID, AuditArchive
 from evaluations import r4_r5_owner_closure as closure
+from evaluations.scenario_a_audit import verified_archive_reference
 from lakehouse.delta.reader_as_of import AccessGrant, DeliveryReceipt
 from lakehouse.delta.scenario_a_decision import DECISION
 from tests.scenario_a_archive import replay_archived_slice1
@@ -40,7 +41,9 @@ class TestAuditDossier(unittest.TestCase):
         self.path.write_bytes(self.original)
         self.grant = AccessGrant("Auditor", "audit", "retrospective", GRANTED, recorded_at_utc=GRANTED)
         self.receipt = DeliveryReceipt(ARCHIVE_ID, "Auditor", "audit", DELIVERED)
-        self.binding = AuditArchive("usr-auditor", self.path, (self.grant,), self.receipt, NOW)
+        self.binding = AuditArchive(
+            "usr-auditor", self.path, (self.grant,), self.receipt, NOW, verified_archive_reference,
+        )
         self.client = self.connect(self.binding)
         self.ctx = {"user_id": "usr-auditor", "is_agent": False, "roles": ["Auditor"]}
 
@@ -97,6 +100,10 @@ class TestAuditDossier(unittest.TestCase):
         g = self.grant
         for altered in (
             replace(config, user_id="other"), replace(config, grants=()),
+            replace(config, verify_reference=lambda: None),
+            replace(config, verify_reference=lambda: (GRANTED, ARCHIVE_DIGEST, 1905)),
+            replace(config, verify_reference=lambda: ("2026-11-29T02:37:40Z", "0" * 64, 1905)),
+            replace(config, verify_reference=lambda: ("2026-11-29T02:37:40Z", ARCHIVE_DIGEST, 1906)),
             replace(config, receipt=None), replace(config, max_audit_utc=GRANTED),
             replace(config, grants=(replace(g, purpose="operations"),)),
             replace(config, grants=(replace(g, recorded_at_utc=None),)),

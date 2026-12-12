@@ -235,6 +235,19 @@ class TestIssuedDecision(unittest.TestCase):
             self.assertEqual(self.read(revoked), self.read(issue))
             self.assertEqual(self.read(revoked, cutoff_utc=later), self.read(None, cutoff_utc=later))
 
+    def test_reusing_a_publication_id_cannot_revive_a_retracted_release(self):
+        issue = self.issue
+        for record, event in zip(issue.publications, issue.release_events):
+            with self.subTest(publication=record.publication_id):
+                alias = replace(record, release_id="DIFFERENT")
+                revoked = replace(event, status="RETRACTED")
+                alternate = replace(event, release_id=alias.release_id)
+                changed = replace(
+                    issue, publications=(*issue.publications, alias),
+                    release_events=(*issue.release_events, revoked, alternate),
+                )
+                self.assertEqual(self.read(changed), self.read(None))
+
     def test_each_issue_needs_its_own_complete_support(self):
         issue = self.issue
         absent = self.read(None)

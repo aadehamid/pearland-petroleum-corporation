@@ -101,7 +101,8 @@ def decision_view(
         # A later denial, expiry or eligible successor must also suppress the old view.
         source = read(SUBJECT, DECISION)
         gate = read(VIEW_SUBJECT, DECISION)
-        if (source.get("publication_id") != SOURCE_ID or gate.get("publication_id") != VIEW_ID
+        if (source.get("publication_id") != SOURCE_ID or source.get("release_id") != SOURCE_RELEASE
+                or gate.get("publication_id") != VIEW_ID or gate.get("release_id") != VIEW_RELEASE
                 or gate["payload"] != {"publication_id": SOURCE_ID, "release_id": SOURCE_RELEASE}):
             return withheld
         if cutoff_utc != DECISION and (read(SUBJECT, cutoff_utc) != {**source, "reader_cutoff_utc": cutoff_utc}
