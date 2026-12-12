@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import shutil
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 from generators.unit5a_plant_spec import build_unit5a_equipment_master
@@ -34,7 +34,10 @@ class ExchangerBay(unittest.TestCase):
         self.assertEqual(doc["published_at_utc"], "2028-03-15T00:00:00Z")
         self.assertEqual(doc["baseline_id"], "BL-TAR-5A-2028-REV1")
         self.assertEqual(doc["shift_review_id"], "SIMOPS-5A-01")
-        self.assertEqual(doc["drawing"], {"sheet": "510-PID-002", "revision": "1"})
+        self.assertEqual(doc["sheet"], "510-PID-002")
+        self.assertNotIn("drawing", doc)
+        self.assertIn("Contractor Reviewer", doc["allowed_roles"])
+        self.assertEqual(doc["master_sha256"], "a5ad42adcd1a8ff4dcdc6390227fe453dc2b0c90cba0ea9b99d9d79e57e347b2")
         self.assertEqual(doc["provenance"], "SYNTHETIC")
         self.assertEqual(doc["purpose"], "planning_illustration")
         self.assertIsNone(doc["clearance"])
@@ -73,7 +76,14 @@ class ExchangerBay(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bay.study(source)
 
-    @unittest.skipUnless(importlib.util.find_spec("build123d"), "optional CAD toolchain")
+    def test_issue_and_master_checked_even_when_bundle_verification_passes(self):
+        with patch.object(bay, "DATA_DATE", "2028-01-01T00:00:00Z"), self.assertRaisesRegex(ValueError, "issued"):
+            bay.study(self.source)
+        master = build_unit5a_equipment_master()
+        master["major_equipment"][0]["description"] += " future revision"
+        with patch.object(bay, "build_unit5a_equipment_master", return_value=master), self.assertRaisesRegex(ValueError, "master"):
+            bay.study(self.source)
+
     def test_rendered_assets_are_repeatable_and_self_contained(self):
         a = self.root / "first"
         b = self.root / "second"
@@ -105,7 +115,16 @@ class ExchangerBay(unittest.TestCase):
                          [[-12, 0, 0], [0, 0, 0], [12, 0, 0]])
         for shell in shells:
             self.assertGreater(len(shell["children"]), 6)
+        self.assertLess(len(files["bay.svg"]), 100_000)
         svg = ElementTree.fromstring(files["bay.svg"])
+        left, top, width, height = map(float, svg.attrib["viewBox"].split())
+        self.assertLess(left, -15000)
+        self.assertGreater(left + width, 15000)
+        self.assertLess(top, -1500)
+        self.assertGreater(top + height, 1500)
+        for shell, station in zip(shells, (-12000, 0, 12000), strict=True):
+            group = next(el for el in svg if el.get("id") == shell["name"])
+            self.assertEqual(group.get("transform"), f"translate({station} 0)")
         ids = {el.get("id") for el in svg.iter()}
         for shell in shells:
             self.assertIn(shell["name"], ids)

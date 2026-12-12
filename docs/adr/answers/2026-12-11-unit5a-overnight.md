@@ -58,3 +58,11 @@ Stop the affected action if the evidence cannot settle it or if it would require
 ## Owner follow-up on review assignments, December 12
 
 > you can use kimi k 3.1 Pro for  the pearland engineering review instead of Fable follow by Claude Opus 5.5 if Kimi ran out of usage. For indepdent review use Claude Opus 5.5
+
+## Owner follow-up on exchanger visualization, December 12
+
+> is this https://github.com/build123d/build123d useful here
+
+> should https://github.com/build123d/build123d be used from PPC and cosumed by TAR? or are you thinking about this?
+
+> 3D will be greate. Also what about https://github.com/QwenLM/Qwen-SVG

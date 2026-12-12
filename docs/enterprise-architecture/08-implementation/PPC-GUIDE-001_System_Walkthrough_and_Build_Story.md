@@ -142,11 +142,11 @@ The three shell positions in `generators/unit5a_bay.py` reproduce the Unit 5A wo
 Start with a verified `unit5a-v2` directory and a new sibling directory for the result. Run these commands at the repository root using an isolated build environment.
 
 ```sh
-uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with build123d==0.14.0 python -m unittest tests/test_unit5a_bay.py
-uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with build123d==0.14.0 python -m generators.unit5a_bay --source unit5a-v2 --output-dir unit5a-bay
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 python -m unittest tests/test_unit5a_bay.py
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 python -m generators.unit5a_bay --source unit5a-v2 --output-dir unit5a-bay
 ```
 
-Keep `bay.glb`, `bay.svg` and `manifest.json` together in the separate output directory. A viewer must check the source manifest, both asset digests and the issued shift review before display. It can load the line drawing without a graphics context. The normal reader needs no CAD library.
+Keep `bay.glb`, `bay.svg` and `manifest.json` together in the separate output directory. A viewer must check the equipment master and source manifest, both asset digests, the authorized role and the dated shift review before display. The front elevation preserves plot X. The sheet number comes from the plant master. A work order revision stays in the restricted ERP records. It can load the line drawing without a graphics context. The normal reader needs no CAD library.
 
 ## 4. Governing equations across physics, optimization, risk, and governance
 

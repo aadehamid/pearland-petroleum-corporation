@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from copy import copy
+import json
 from math import cos, sin, tau
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,6 +15,7 @@ from generators.unit5a_review import BASELINE, DATA_DATE, EVENT, REVISION
 from generators.unit5a_v2_domain_bundle import _canonical_json, _sha256_bytes, verify_unit5a_v2_bundle
 
 SOURCE_SHA256 = "a9fe9a803065dc7ef7077e604c10db3e5a76a89162508518ccf2217c95b918d7"
+MASTER_SHA256 = "a5ad42adcd1a8ff4dcdc6390227fe453dc2b0c90cba0ea9b99d9d79e57e347b2"
 # Adopt the three workshop plot positions as a local illustrative frame in metres.
 STATIONS = {"E-5101A": 32, "E-5101B": 44, "E-5101C": 56}
 FOOTPRINT_M = (6, 3)
@@ -37,9 +39,12 @@ def study(source: Path) -> dict:
         source, expected_manifest_sha256=SOURCE_SHA256, scan_hidden_canaries=False,
     )["verified_docs"]
     schedule = docs["schedule/unit5a-p6-baseline.json"]
-    records = docs["erp/unit5a-erpnext-projection.json"]["review_records"]
+    master = build_unit5a_equipment_master()
+    # ADR-0081 preserves the plant writer's field order in equipment-master.json.
+    if _sha256_bytes((json.dumps(master, indent=2) + "\n").encode()) != MASTER_SHA256:
+        raise ValueError("Bay requires the issued equipment master")
     review, = schedule["shift_reviews"]
-    order, = (r for r in records if r["kind"] == "work_order" and r["equipment_tag"] == "E-5101B")
+    roles = sorted(set(schedule["allowed_roles"]) & set(review["allowed_roles"]))
     if (schedule["evidence_revision"], review["event_id"], review["baseline_id"],
             review["published_at_utc"]) != (REVISION, EVENT, BASELINE, DATA_DATE):
         raise ValueError("Bay requires the issued Unit 5A schedule")
@@ -47,10 +52,11 @@ def study(source: Path) -> dict:
         "id": "U5A-BAY-01", "provenance": "SYNTHETIC", "purpose": "planning_illustration",
         "source_manifest_sha256": SOURCE_SHA256, "event_id": EVENT, "evidence_revision": REVISION,
         "baseline_id": BASELINE, "shift_review_id": review["record_id"], "published_at_utc": DATA_DATE,
-        "drawing": order["drawing"], "route_geometry": review["route"]["geometry"], "clearance": None,
+        "sheet": "510-PID-002", "master_sha256": MASTER_SHA256, "allowed_roles": roles,
+        "route_geometry": review["route"]["geometry"], "clearance": None,
         "frame": {"unit": "m", "origin_m": [STATIONS["E-5101B"], 54, 0],
                   "axes": "Local plot X, Y and elevation. glTF maps them to X, -Z and Y."},
-        "assets": layout(build_unit5a_equipment_master()["major_equipment"]),
+        "assets": layout(master["major_equipment"]),
     }
 
 
@@ -108,14 +114,18 @@ def _illustration(b):
 
 
 def _write_svg(b, shell, path: Path, stations_mm: dict[str, int]) -> None:
-    # Reuse the same hidden-line projection for all three stations.
-    view = shell.drawing_view((7200, -15000, 8600), look_at=(0, 0, 1500))
+    # Front elevation preserves the plot X axis, including each station offset.
+    view = shell.drawing_view((0, -15000, 1500), look_at=(0, 0, 1500))
     svg = b.ExportSVG(line_weight=18, precision=2)
     svg.add_shape(view.visible)
     svg.write(path)
     profile = ET.parse(path).getroot()
     ET.register_namespace("", SVG)
-    root = ET.Element(f"{{{SVG}}}svg", {"viewBox": "-16300 -2950 32600 5900", "fill": "none"})
+    x, y, width, height = map(float, profile.attrib["viewBox"].split())
+    left = x + min(stations_mm.values()) - 420
+    span = width + max(stations_mm.values()) - min(stations_mm.values()) + 840
+    view_box = f"{left:g} {y - 420:g} {span:g} {height + 840:g}"
+    root = ET.Element(f"{{{SVG}}}svg", {"viewBox": view_box, "fill": "none"})
     ET.SubElement(root, f"{{{SVG}}}title").text = "Unit 5A exchanger bay. Synthetic planning illustration."
     definitions = ET.SubElement(root, f"{{{SVG}}}defs")
     symbol = ET.SubElement(definitions, f"{{{SVG}}}g", {"id": "shell"})
