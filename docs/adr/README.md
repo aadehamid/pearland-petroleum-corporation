@@ -49,3 +49,4 @@ Baseline decisions `ADR-001` through `ADR-039` are preserved verbatim in [PPC-RE
 | [ADR-0082](0082-ppc-root-world-model-sibling-coherence-and-visibility.md) | PPC as the root world model across all sibling capability repositories, TAR dual-mode ERPNext/OT consumption, and visibility during goal runs | Decided (extended by ADR-0083) | 2026-12-05 | Amends ADR-0079, ADR-0081; extends ADR-0067, ADR-0080 |
 | [ADR-0083](0083-unit5a-v2-domain-bundle-and-observable-query-contract.md) | Unit 5A `unit5a-v2/` domain bundle schema and `INFO-001` principal-grant observable query contract | Proposed | 2026-12-05 | Extends ADR-0081, ADR-0082 |
 | [ADR-0084](0084-unit5a-overnight-review-delegation.md) | Authority for the December 11 Unit 5A run | Decided | 2026-12-11 | Clarifies ADR-0063 |
+| [ADR-0085](0085-scenario-a-overnight-delegation.md) | Authority for the December 12 Scenario A run | Decided | 2026-12-12 | None |
