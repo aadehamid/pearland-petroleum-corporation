@@ -75,7 +75,7 @@ uv run --no-project --with pyyaml python3 -m unittest tests/test_wp1b_design_bas
 echo
 echo "== WP-3 Delta Lake KPI store, EPM bindings, Neo4j RDF projection, and INFO-001 reader-as-of =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml --with rdflib --with pyshacl \
-  python3 -m unittest tests/test_wp3_lakehouse_semantic_evidence.py
+  python3 -m unittest tests/test_wp3_lakehouse_semantic_evidence.py tests/test_delivery_recovery.py
 
 echo
 echo "== WP-1c/1d Refinery A world kernel, EQ-01..EQ-08, Z3/Hypothesis proof obligations =="
@@ -93,7 +93,8 @@ uv run --no-project --with argon2-cffi --with "psycopg[binary]" --with fastapi -
 
 echo
 echo "== WP-2 source outbox, Sparkplug B OT/ICE, EDI CFG-0, and atomic inbox (PO-03) =="
-uv run --no-project --with pyyaml python3 -m unittest tests/test_wp2_integration.py
+uv run --no-project --with pyyaml --with deltalake --with duckdb --with pyarrow \
+  python3 -m unittest tests/test_wp2_integration.py
 
 echo
 echo "== WP-5B Relate WASM server-filtered graph package =="

@@ -228,11 +228,11 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
     <div class="brand-tag">PPC-REVIEW-008</div>
     <div>
       <h1>Refinery A World Model Compendium: Equations, Formal Verification, and Empirical Record</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Slice 1 + WM-1 + WM-2 + WM-3 &middot; ADR-0040 through ADR-0078 &middot; 2026-11-30</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Slice 1 + WM-1 + WM-2 + WM-3 &middot; Owner decisions through 2026-11-30 &middot; Current proof changes under ADR-0087</div>
     </div>
   </div>
   <div class="pill-row">
-    <span class="top-pill">PO-01..PO-19: Owner accepted</span>
+    <span class="top-pill">PO-01..PO-19: Historical approvals</span>
     <span class="top-pill">WM-3: Provisional promoted (ADR-0078)</span>
     <span class="top-pill">Blind Turing: 3/10 (30.0%)</span>
   </div>
@@ -265,14 +265,14 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         <div class="kpi-sub">Measured 4.0&times;10<sup>-15</sup> to 8.3&times;10<sup>-15</sup> in WM-3 C/H/S/N/O</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Proof obligations accepted</div>
+        <div class="kpi-label">Historical approvals</div>
         <div class="kpi-val">20 / 21</div>
         <div class="kpi-sub">PO-01..PO-19 accepted (ADR-0062..0078); PO-20 non-triggered</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Formal verifiers in CI</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (6 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">8 Quint specs (8 mutants), Z3, Hypothesis, dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -488,7 +488,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) plus 6 registered failing <code>[violation]</code> mutants verified in CI.</p>
+          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 8 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including out-of-order delivery and a changed payload.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>
@@ -504,6 +504,12 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         </div>
       </div>
 
+      <div class="eq-box" id="changed-inputs">
+        <strong>Current proof changes await owner review</strong>
+        <p>The table below records historical approvals. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
+        <ul><li><code>tests/test_wp2_integration.py</code> &mdash; archived <code>fd72399e7e41</code>, current <code>631c6161b487</code></li><li><code>verification/quint/po03_idempotency.qnt</code> &mdash; archived <code>2c4fbf03647e</code>, current <code>b22b76439ae3</code></li></ul>
+      </div>
+
       <div class="filter-bar" role="group" aria-label="Filter proof obligations by verification layer">
         <button type="button" class="filter-btn active" data-filter="all">All (21)</button>
         <button type="button" class="filter-btn" data-filter="quint">Quint / Apalache</button>
@@ -516,7 +522,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="table-wrap">
         <table id="po-table">
           <thead>
-            <tr><th>PO ID</th><th>Obligation and verification method</th><th>Status / ADR</th><th>Backing artifact (SHA-256)</th></tr>
+            <tr><th>PO ID</th><th>Obligation and verification method</th><th>Historical status / ADR</th><th>Backing artifact (SHA-256)</th></tr>
           </thead>
           <tbody><tr data-layers="quint z3">
               <td><span class="po-id">PO-01</span></td>

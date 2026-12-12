@@ -82,6 +82,7 @@ from lakehouse.delta.publisher import (
     query_delta_readonly_duckdb,
     write_delta_table_idempotent,
 )
+from lakehouse.delta.transactions import DeliveryConflict, commit_number, find_transaction, require_same_rows
 from lakehouse.delta.reader_as_of import (
     AccessGrant,
     DeliveryReceipt,
@@ -263,41 +264,88 @@ try {
     return [{"id": str(r["id"]), "badge": str(r["badge"])} for r in json.loads(proc.stdout.strip())]
 
 
-def _r2_delta_txn_already_committed(
+def _r2_delta_commit(
     s3_client: Any,
     *,
     bucket: str,
     delta_subpath: str,
     txn_app_id: str,
     txn_version: int,
-) -> bool:
-    """Scan R2 `_delta_log/*.json` entries to enforce idempotent `(txnAppId, txnVersion)` publishing."""
+) -> int | None:
+    """Read every page of the transaction log before deciding whether a write is safe."""
     prefix = f"{delta_subpath.strip('/')}/_delta_log/"
-    token: str | None = None
-    json_keys: list[str] = []
+    keys = []
+    kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
     while True:
-        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
-        if token is not None:
-            kwargs["ContinuationToken"] = token
-        resp = s3_client.list_objects_v2(**kwargs)
-        for item in resp.get("Contents", []):
-            key = str(item.get("Key", ""))
-            if key.endswith(".json") and "/_delta_log/" in key:
-                json_keys.append(key)
-        if not resp.get("IsTruncated"):
+        page = s3_client.list_objects_v2(**kwargs)
+        for item in page.get("Contents", []):
+            key = item["Key"]
+            if key.startswith(prefix) and (number := commit_number(key[len(prefix):])) is not None:
+                keys.append((number, key))
+        if not page.get("IsTruncated"):
             break
-        token = resp.get("NextContinuationToken")
+        kwargs["ContinuationToken"] = page["NextContinuationToken"]
 
-    for key in sorted(json_keys):
-        raw = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
-        for line in raw.splitlines():
-            if not line.strip():
-                continue
-            rec = json.loads(line)
-            txn = rec.get("txn")
-            if txn and txn.get("appId") == txn_app_id and int(txn.get("version", -1)) >= txn_version:
-                return True
-    return False
+    logs = (
+        (number, s3_client.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8"))
+        for number, key in sorted(keys)
+    )
+    return find_transaction(logs, txn_app_id, txn_version)
+
+
+def _r2_delta_txn_already_committed(s3_client: Any, **kwargs: Any) -> bool:
+    return _r2_delta_commit(s3_client, **kwargs) is not None
+
+
+def _verify_wp5_snapshot(table: Any, commit: int | None, expected: pa.Table) -> int:
+    """An overwrite publishes the entire WP-5 snapshot at exactly this commit."""
+    if commit is None or commit != table.version():
+        raise DeliveryConflict("The current persistent snapshot is not the requested transaction")
+    require_same_rows(table.to_pyarrow_table(engine="datafusion").to_pylist(), expected.to_pylist())
+    return commit
+
+
+def _publish_wp5_snapshot(
+    s3: Any, r2_bucket: str, r2_delta_uri: str, storage_opts: dict[str, str], pa_tbl: pa.Table
+) -> tuple[str, int]:
+    """Commit or verify exactly the declared WP-5 transaction and full snapshot."""
+    from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
+    from deltalake.exceptions import TableNotFoundError
+
+    target = dict(
+        bucket=r2_bucket,
+        delta_subpath=PERSISTENT_WP5_DELTA_SUBPATH,
+        txn_app_id=PERSISTENT_WP5_TXN_APP_ID,
+        txn_version=PERSISTENT_WP5_TXN_VERSION,
+    )
+    commit = _r2_delta_commit(s3, **target)
+    if commit is not None:
+        delta_publish_status = "IDEMPOTENT_SKIPPED"
+    else:
+        try:
+            prior = DeltaTable(r2_delta_uri, storage_options=storage_opts)
+        except TableNotFoundError:
+            pass
+        else:
+            latest = prior.transaction_version(PERSISTENT_WP5_TXN_APP_ID)
+            if latest is not None and latest >= PERSISTENT_WP5_TXN_VERSION:
+                raise DeliveryConflict("Missing persistent Delta transaction log")
+        write_deltalake(
+            r2_delta_uri,
+            pa_tbl,
+            mode="overwrite",
+            storage_options=storage_opts,
+            commit_properties=CommitProperties(
+                app_transactions=[
+                    Transaction(app_id=PERSISTENT_WP5_TXN_APP_ID, version=PERSISTENT_WP5_TXN_VERSION)
+                ]
+            ),
+        )
+        commit = _r2_delta_commit(s3, **target)
+        delta_publish_status = "COMMITTED"
+    dt = DeltaTable(r2_delta_uri, storage_options=storage_opts)
+    pinned_delta_version = _verify_wp5_snapshot(dt, commit, pa_tbl)
+    return delta_publish_status, pinned_delta_version
 
 
 def run_dev_r5_06_adverse_and_shift_suite(work_dir: str | Path | None = None) -> dict[str, Any]:
@@ -1151,7 +1199,6 @@ def run_live_slice1_r5_execution(
 ) -> dict[str, Any]:
     """Execute Scenario A & B + DEV-R5-06 end to end THROUGH live Compose stores and publish persistent WP-5 Delta."""
     import psycopg
-    from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
 
     from lakehouse.delta.wp0_probes import load_env_file, make_s3_client, r2_storage_options
 
@@ -1977,30 +2024,9 @@ def run_live_slice1_r5_execution(
         )
         pa_tbl = pa.Table.from_pylist(kpi_input_rows, schema=_wp5_persistent_kpi_arrow_schema())
 
-        already_committed = _r2_delta_txn_already_committed(
-            s3,
-            bucket=r2_bucket,
-            delta_subpath=PERSISTENT_WP5_DELTA_SUBPATH,
-            txn_app_id=PERSISTENT_WP5_TXN_APP_ID,
-            txn_version=PERSISTENT_WP5_TXN_VERSION,
+        delta_publish_status, pinned_delta_version = _publish_wp5_snapshot(
+            s3, r2_bucket, r2_delta_uri, storage_opts, pa_tbl
         )
-        if already_committed:
-            delta_publish_status = "IDEMPOTENT_SKIPPED"
-        else:
-            write_deltalake(
-                r2_delta_uri,
-                pa_tbl,
-                mode="overwrite",
-                storage_options=storage_opts,
-                commit_properties=CommitProperties(
-                    app_transactions=[
-                        Transaction(app_id=PERSISTENT_WP5_TXN_APP_ID, version=PERSISTENT_WP5_TXN_VERSION)
-                    ]
-                ),
-            )
-            delta_publish_status = "COMMITTED"
-        dt = DeltaTable(r2_delta_uri, storage_options=storage_opts)
-        pinned_delta_version = int(dt.version())
 
         # Read back strictly read-only via DuckDB delta_scan over live R2
         endpoint_host = std_env["R2_ENDPOINT"].removeprefix("https://").removeprefix("http://").rstrip("/")

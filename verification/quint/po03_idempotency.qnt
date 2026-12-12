@@ -5,6 +5,8 @@
 // - disjoint_pins: exclusive per-row batch claims prevent two transactions from pinning the same staging key
 // - no_silent_drop: delta_published is always a subset of sink_committed_keys (Crash Point 2 retry never marks
 //   rows arrived during the crash window as published without committing them to the sink)
+// - exact_receipts: each ledger entry requires all the pinned keys and digests in its own version
+// - ordered_delivery: the second sink effect waits for the first verified receipt
 module po03_idempotency {
   type DeliveryKey = str
   type Digest = str
@@ -15,10 +17,16 @@ module po03_idempotency {
   var worker_crashed_cp1: bool
   var pinned_txn1: Set[DeliveryKey]
   var pinned_txn2: Set[DeliveryKey]
-  var sink_committed_keys: Set[DeliveryKey]
+  var sink1: DeliveryKey -> Digest
+  var sink2: DeliveryKey -> Digest
   var delta_published: Set[DeliveryKey]
   var ledger_txn1_done: bool
   var ledger_txn2_done: bool
+
+  val sink_committed_keys = sink1.keys().union(sink2.keys())
+  val expected1 = pinned_txn1.mapBy(k => receipts.get(k))
+  val expected2 = pinned_txn2.mapBy(k => receipts.get(k))
+  action keep_sink = all { sink1' = sink1, sink2' = sink2 }
 
   action init = all {
     receipts' = Map(),
@@ -27,7 +35,8 @@ module po03_idempotency {
     worker_crashed_cp1' = false,
     pinned_txn1' = Set(),
     pinned_txn2' = Set(),
-    sink_committed_keys' = Set(),
+    sink1' = Map(),
+    sink2' = Map(),
     delta_published' = Set(),
     ledger_txn1_done' = false,
     ledger_txn2_done' = false,
@@ -43,7 +52,7 @@ module po03_idempotency {
         worker_crashed_cp1' = false,
         pinned_txn1' = pinned_txn1,
         pinned_txn2' = pinned_txn2,
-        sink_committed_keys' = sink_committed_keys,
+        keep_sink,
         delta_published' = delta_published,
         ledger_txn1_done' = ledger_txn1_done,
         ledger_txn2_done' = ledger_txn2_done,
@@ -54,7 +63,7 @@ module po03_idempotency {
         worker_crashed_cp1' = false,
         pinned_txn1' = pinned_txn1,
         pinned_txn2' = pinned_txn2,
-        sink_committed_keys' = sink_committed_keys,
+        keep_sink,
         delta_published' = delta_published,
         ledger_txn1_done' = ledger_txn1_done,
         ledger_txn2_done' = ledger_txn2_done,
@@ -66,7 +75,7 @@ module po03_idempotency {
       worker_crashed_cp1' = crash_before_ack,
       pinned_txn1' = pinned_txn1,
       pinned_txn2' = pinned_txn2,
-      sink_committed_keys' = sink_committed_keys,
+      keep_sink,
       delta_published' = delta_published,
       ledger_txn1_done' = ledger_txn1_done,
       ledger_txn2_done' = ledger_txn2_done,
@@ -85,7 +94,7 @@ module po03_idempotency {
       staging_keys' = staging_keys,
       quarantined' = quarantined,
       worker_crashed_cp1' = worker_crashed_cp1,
-      sink_committed_keys' = sink_committed_keys,
+      keep_sink,
       delta_published' = delta_published,
       ledger_txn1_done' = ledger_txn1_done,
       ledger_txn2_done' = ledger_txn2_done,
@@ -95,6 +104,7 @@ module po03_idempotency {
   action pin_txn2 = {
     val claimable = staging_keys.exclude(delta_published).exclude(pinned_txn1)
     all {
+      pinned_txn1 != Set(),
       pinned_txn2 == Set(),
       not(ledger_txn2_done),
       claimable != Set(),
@@ -104,18 +114,24 @@ module po03_idempotency {
       staging_keys' = staging_keys,
       quarantined' = quarantined,
       worker_crashed_cp1' = worker_crashed_cp1,
-      sink_committed_keys' = sink_committed_keys,
+      keep_sink,
       delta_published' = delta_published,
       ledger_txn1_done' = ledger_txn1_done,
       ledger_txn2_done' = ledger_txn2_done,
     }
   }
 
+  // A pre-existing conflicting commit cannot be repaired by a retry.
+  pure def write_once(current: DeliveryKey -> Digest, batch: DeliveryKey -> Digest, exact: bool): DeliveryKey -> Digest =
+    if (current.keys() != Set()) current
+    else if (exact) batch else batch.keys().mapBy(k => "WRONG")
+
   // Phase 2b: commit txn1 or txn2 pinned set to Delta sink (may crash immediately after before ledger mark)
-  action sink_commit_txn1 = all {
+  action sink_commit_txn1(exact: bool): bool = all {
     pinned_txn1 != Set(),
     not(ledger_txn1_done),
-    sink_committed_keys' = sink_committed_keys.union(pinned_txn1),
+    sink1' = write_once(sink1, expected1, exact),
+    sink2' = sink2,
     pinned_txn1' = pinned_txn1,
     pinned_txn2' = pinned_txn2,
     receipts' = receipts,
@@ -127,10 +143,12 @@ module po03_idempotency {
     ledger_txn2_done' = ledger_txn2_done,
   }
 
-  action sink_commit_txn2 = all {
+  action sink_commit_txn2(exact: bool): bool = all {
+    ledger_txn1_done,
     pinned_txn2 != Set(),
     not(ledger_txn2_done),
-    sink_committed_keys' = sink_committed_keys.union(pinned_txn2),
+    sink2' = write_once(sink2, expected2, exact),
+    sink1' = sink1,
     pinned_txn1' = pinned_txn1,
     pinned_txn2' = pinned_txn2,
     receipts' = receipts,
@@ -146,7 +164,7 @@ module po03_idempotency {
   action complete_ledger_txn1 = all {
     pinned_txn1 != Set(),
     not(ledger_txn1_done),
-    pinned_txn1.subseteq(sink_committed_keys),
+    sink1 == expected1,
     delta_published' = delta_published.union(pinned_txn1),
     ledger_txn1_done' = true,
     ledger_txn2_done' = ledger_txn2_done,
@@ -156,13 +174,13 @@ module po03_idempotency {
     staging_keys' = staging_keys,
     quarantined' = quarantined,
     worker_crashed_cp1' = worker_crashed_cp1,
-    sink_committed_keys' = sink_committed_keys,
+    keep_sink,
   }
 
   action complete_ledger_txn2 = all {
     pinned_txn2 != Set(),
     not(ledger_txn2_done),
-    pinned_txn2.subseteq(sink_committed_keys),
+    sink2 == expected2,
     delta_published' = delta_published.union(pinned_txn2),
     ledger_txn2_done' = true,
     ledger_txn1_done' = ledger_txn1_done,
@@ -172,7 +190,7 @@ module po03_idempotency {
     staging_keys' = staging_keys,
     quarantined' = quarantined,
     worker_crashed_cp1' = worker_crashed_cp1,
-    sink_committed_keys' = sink_committed_keys,
+    keep_sink,
   }
 
   action step = any {
@@ -182,8 +200,10 @@ module po03_idempotency {
     deliver_event("DK2", "D2", false),
     pin_txn1,
     pin_txn2,
-    sink_commit_txn1,
-    sink_commit_txn2,
+    sink_commit_txn1(true),
+    sink_commit_txn1(false),
+    sink_commit_txn2(true),
+    sink_commit_txn2(false),
     complete_ledger_txn1,
     complete_ledger_txn2,
   }
@@ -191,5 +211,9 @@ module po03_idempotency {
   val no_silent_drop = delta_published.subseteq(sink_committed_keys)
   val disjoint_pins = pinned_txn1.intersect(pinned_txn2) == Set()
   val receipts_match_staging = receipts.keys() == staging_keys
+  val exact_receipts = (not(ledger_txn1_done) or sink1 == expected1)
+                    and (not(ledger_txn2_done) or sink2 == expected2)
+  val ordered_delivery = (sink2.keys() == Set() and not(ledger_txn2_done)) or ledger_txn1_done
   val safety_all = disjoint_pins and no_silent_drop and receipts_match_staging
+                and exact_receipts and ordered_delivery
 }

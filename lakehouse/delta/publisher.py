@@ -12,16 +12,22 @@ Implements:
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
+import os
 import json
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import duckdb
 import pyarrow as pa
+import pyarrow.parquet as pq
 from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
+
+from lakehouse.delta.transactions import DeliveryConflict, commit_number, find_transaction, require_same_rows
 
 
 LEGAL_MEASURE_CLASSES = ("KPI", "OPERATIONAL_METRIC", "MARKET_INDICATOR")
@@ -34,6 +40,116 @@ def canonical_digest(obj: Any) -> str:
     ).hexdigest()
 
 
+def _local_commit(path: Path, app: str, version: int) -> int | None:
+    logs = (
+        (number, log.read_text(encoding="utf-8"))
+        for log in sorted((path / "_delta_log").glob("*.json"))
+        if (number := commit_number(log.name)) is not None
+    )
+    commit = find_transaction(logs, app, version)
+    if commit is None and (path / "_delta_log").exists():
+        latest = DeltaTable(str(path)).transaction_version(app)
+        if latest is not None and latest >= version:
+            raise DeliveryConflict("Missing Delta transaction log for an existing version")
+    return commit
+
+
+def _active_deliveries(table: DeltaTable, keys: set[str], *, keys_only: bool = False) -> list[dict[str, Any]]:
+    return table.to_pyarrow_table(
+        engine="datafusion", filters=[("delivery_key", "in", sorted(keys))],
+        columns=["delivery_key"] if keys_only else None,
+    ).to_pylist()
+
+
+def _committed_rows(path: Path, commit: int) -> list[dict[str, Any]]:
+    """Read only the files added by this transaction in PPC's unpartitioned local tables."""
+    table = DeltaTable(str(path))
+    active = {Path(uri).resolve() for uri in table.file_uris()}
+    raw = (path / "_delta_log" / f"{commit:020d}.json").read_text(encoding="utf-8")
+    rows = []
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        add = json.loads(line).get("add")
+        if add is None:
+            continue
+        file = (path / add["path"]).resolve()
+        if file not in active or file.parent != path.resolve():
+            raise DeliveryConflict("Delta commit references a missing or inactive data file")
+        rows.extend(pq.ParquetFile(file).read().to_pylist())
+    if not rows:
+        raise DeliveryConflict("Delta transaction has no data files")
+    if "delivery_key" in rows[0]:
+        keys = {r["delivery_key"] for r in rows}
+        if len(keys) != len(rows):
+            raise DeliveryConflict("Duplicate delivery key in Delta transaction")
+        require_same_rows(_active_deliveries(table, keys), rows)
+    return rows
+
+
+@dataclass
+class _Delivery:
+    rows: Sequence[Mapping[str, Any]]
+    app: str
+    version: int
+    path: str | None
+    proof: dict[str, Any] | None = None
+
+
+# Existing synchronous sink adapters project rows and discard the writer return.
+# Capture the underlying writer's own proof within this call, isolated across workers.
+_delivery: ContextVar[_Delivery | None] = ContextVar("delta_delivery", default=None)
+
+
+def _project_delivery(
+    records: Sequence[Mapping[str, Any]], staged_rows: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Carry the original bytes through every adapter and reject conflicting projections."""
+    by_key = {row["delivery_key"]: row for row in staged_rows}
+    if len(records) != len(staged_rows) or {r.get("delivery_key") for r in records} != by_key.keys():
+        raise DeliveryConflict("Delta delivery keys do not match the pin")
+    output = []
+    for record in records:
+        staged = by_key[record["delivery_key"]]
+        if record.get("event_id") != staged["event_id"]:
+            raise DeliveryConflict("Delta event differs from staging")
+        payload = json.loads(staged["payload_json"])
+        if not isinstance(payload, dict):
+            raise DeliveryConflict("Expected an object payload for Delta delivery")
+        for name, value in record.items():
+            source = staged if name in staged else payload
+            # The external movement replay projects its one-field {"q": n} payload as qty.
+            # A named column always takes precedence. Never mask a second quantity.
+            key = "q" if name == "qty" and payload.keys() == {"q"} else name
+            expected = source.get(key)
+            # Existing movement adapters use float(receipt_bbl). Python compares int to
+            # float exactly, so 2**53 + 1 cannot pass as its rounded double. Keep raw JSON.
+            same_type = type(expected) is type(value) or (type(expected) is int and type(value) is float)
+            if key not in source or expected != value or not same_type:
+                raise DeliveryConflict(f"Delta projection differs from staging for {name}")
+        output.append(dict(record, payload_json=staged["payload_json"], payload_digest=staged["payload_digest"]))
+    return output
+
+
+def commit_delivery(
+    sink: Callable[..., Mapping[str, Any] | None], table: str, rows: Sequence[Mapping[str, Any]],
+    app: str, version: int, *, previous: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    if previous:
+        _receipt_rows(previous, app, previous["txn_version"])
+    delivery = _Delivery(rows, app, version, previous["table_path"] if previous else None)
+    token = _delivery.set(delivery)
+    try:
+        result = sink(table_name=table, rows=[dict(r) for r in rows], txn_app_id=app, txn_version=version)
+    finally:
+        _delivery.reset(token)
+    if delivery.proof is None or (result is not None and result != delivery.proof):
+        raise DeliveryConflict("Missing or mismatched Delta commit proof")
+    # The callback can perform additional work after the writer returns.
+    verified_delivery(delivery.proof, rows, app, version)
+    return delivery.proof
+
+
 def write_delta_table_idempotent(
     table_path: str | Path,
     rows: Sequence[Mapping[str, Any]],
@@ -42,42 +158,79 @@ def write_delta_table_idempotent(
     txn_version: int,
     mode: str = "append",
 ) -> dict[str, Any]:
-    """Write rows to a Delta Lake table idempotently using delta-rs (txnAppId, txnVersion)."""
-    path = Path(table_path)
-    path.mkdir(parents=True, exist_ok=True)
-    if (path / "_delta_log").exists():
-        dt = DeltaTable(str(path))
-        # Scan committed _delta_log JSON entries for (appId, version) idempotency under single-writer serialization
-        for log_file in sorted((path / "_delta_log").glob("*.json")):
-            for line in log_file.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                rec = json.loads(line)
-                txn = rec.get("txn")
-                if txn and txn.get("appId") == txn_app_id and int(txn.get("version", -1)) >= txn_version:
-                    return {
-                        "status": "IDEMPOTENT_SKIPPED",
-                        "table_path": str(path),
-                        "txn_app_id": txn_app_id,
-                        "txn_version": txn_version,
-                        "delta_version": dt.version(),
-                    }
-
+    """Serialize the read, conditional write and readback across local PPC writers."""
     if not rows:
         raise ValueError("Cannot write an empty batch to Delta table")
+    path = Path(table_path).resolve()
+    delivery = _delivery.get()
+    if delivery is not None:
+        if (delivery.proof is not None or (txn_app_id, txn_version) != (delivery.app, delivery.version)
+                or (delivery.path is not None and delivery.path != str(path))):
+            raise DeliveryConflict("Writer differs from the requested Delta transaction or path")
+        rows = _project_delivery(rows, delivery.rows)
+    path.mkdir(parents=True, exist_ok=True)
+    directory = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        commit = _local_commit(path, txn_app_id, txn_version)
+        status = "IDEMPOTENT_SKIPPED"
+        if commit is None:
+            if "delivery_key" in rows[0]:
+                keys = {r["delivery_key"] for r in rows}
+                if mode != "append" or len(keys) != len(rows):
+                    raise DeliveryConflict("Deliveries require a unique append-only batch")
+                if (path / "_delta_log").exists() and _active_deliveries(DeltaTable(str(path)), keys, keys_only=True):
+                    raise DeliveryConflict("Delivery key already committed under another transaction")
+            batch = pa.Table.from_pylist([dict(r) for r in rows])
+            require_same_rows(batch.to_pylist(), rows)
+            props = CommitProperties(app_transactions=[Transaction(app_id=txn_app_id, version=txn_version)])
+            write_deltalake(str(path), batch, mode=mode, commit_properties=props)
+            commit = _local_commit(path, txn_app_id, txn_version)
+            if commit is None:
+                raise DeliveryConflict("Missing transaction marker after Delta write")
+            status = "COMMITTED"
+        require_same_rows(_committed_rows(path, commit), rows)
+        proof = {
+            "status": status,
+            "table_path": str(path),
+            "txn_app_id": txn_app_id,
+            "txn_version": txn_version,
+            "delta_version": commit,
+            "row_count": len(rows),
+        }
+        if delivery is not None:
+            proof["rows_sha256"] = canonical_digest(sorted(rows, key=lambda r: r["delivery_key"]))
+            delivery.proof = proof.copy()
+        return proof
+    finally:
+        os.close(directory)
 
-    pa_table = pa.Table.from_pylist([dict(r) for r in rows])
-    props = CommitProperties(app_transactions=[Transaction(app_id=txn_app_id, version=txn_version)])
-    write_deltalake(str(path), pa_table, mode=mode, commit_properties=props)
-    dt_after = DeltaTable(str(path))
-    return {
-        "status": "COMMITTED",
-        "table_path": str(path),
-        "txn_app_id": txn_app_id,
-        "txn_version": txn_version,
-        "delta_version": dt_after.version(),
-        "row_count": len(rows),
-    }
+
+def _receipt_rows(proof: Mapping[str, Any], app: str, version: int) -> list[dict[str, Any]]:
+    """Require the original transaction, data files and projected bytes to remain active."""
+    if (
+        not isinstance(proof, Mapping)
+        or proof.get("status") not in ("COMMITTED", "IDEMPOTENT_SKIPPED")
+        or proof.get("txn_app_id") != app or proof.get("txn_version") != version
+        or not proof.get("table_path")
+    ):
+        raise DeliveryConflict("Missing or mismatched Delta commit proof")
+    path = Path(proof["table_path"])
+    commit = _local_commit(path, app, version)
+    if commit is None or proof.get("delta_version") != commit:
+        raise DeliveryConflict("No exact Delta commit for the claimed proof")
+    committed = _committed_rows(path, commit)
+    if (proof.get("row_count") != len(committed) or
+            proof.get("rows_sha256") != canonical_digest(sorted(committed, key=lambda r: r["delivery_key"]))):
+        raise DeliveryConflict("Delta evidence differs from the original receipt")
+    return committed
+
+
+def verified_delivery(
+    proof: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], app: str, version: int
+) -> None:
+    committed = _receipt_rows(proof, app, version)
+    require_same_rows(committed, _project_delivery(committed, rows))
 
 
 def query_delta_readonly_duckdb(table_path: str | Path, sql_where: str = "1=1") -> list[dict[str, Any]]:

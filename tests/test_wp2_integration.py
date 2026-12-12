@@ -29,6 +29,7 @@ import yaml
 
 from integration.edi_adoption import EDIAdoptionRegistry, canonical_cfg0_digest
 from integration.outbox_inbox_service import AtomicStagingInboxService
+from lakehouse.delta.publisher import query_delta_readonly_duckdb, write_delta_table_idempotent
 from ot.sparkplug_ice_pipeline import AmbiguousTagError, SparkplugOTPublisher, filter_visible_ot_events
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -152,14 +153,14 @@ class TestWP2SourcesOTIntegration(unittest.TestCase):
 
                 # 6. PO-03 Crash Point 2a (crash AFTER pin BEFORE sink):
                 # txn v1 pins row 1 and crashes before calling sink -> txn v2 MUST NOT claim row 1!
-                committed_batches: dict[tuple[str, int], list[dict]] = {}
-                committed_delivery_keys: list[str] = []
+                attempts = []
 
                 def idempotent_delta_sink(*, table_name, rows, txn_app_id, txn_version):
-                    key = (txn_app_id, txn_version)
-                    if key not in committed_batches:
-                        committed_batches[key] = list(rows)
-                        committed_delivery_keys.extend(r["delivery_key"] for r in rows)
+                    attempts.append(txn_version)
+                    return write_delta_table_idempotent(
+                        Path(tmp) / table_name, [{"delivery_key": r["delivery_key"], "event_id": r["event_id"]} for r in rows],
+                        txn_app_id=txn_app_id, txn_version=txn_version,
+                    )
 
                 with self.assertRaises(RuntimeError):
                     inbox.publish_staging_to_delta_idempotent(
@@ -181,7 +182,7 @@ class TestWP2SourcesOTIntegration(unittest.TestCase):
                     sink_commit_fn=idempotent_delta_sink,
                 )
                 self.assertEqual(steal_attempt["status"], "NO_PENDING_ROWS")
-                self.assertEqual(committed_delivery_keys, [])
+                self.assertEqual(attempts, [])
 
                 # 7. PO-03 Crash Point 2b (crash AFTER sink BEFORE mark):
                 # txn v1 retries, commits row 1, crashes before mark -> row 2 arrives -> retry v1 marks ONLY row 1!
@@ -228,8 +229,10 @@ class TestWP2SourcesOTIntegration(unittest.TestCase):
                 self.assertEqual(pub2["status"], "PUBLISHED")
                 self.assertEqual(pub2["row_count"], 1)
                 self.assertEqual(inbox.unpublished_count(), 0)
-                self.assertEqual(
-                    committed_delivery_keys,
+                self.assertEqual(attempts, [1, 1, 2])
+                actual = query_delta_readonly_duckdb(Path(tmp) / "silver_refinery_events")
+                self.assertCountEqual(
+                    [r["delivery_key"] for r in actual],
                     ["refinery_sqlite:baseline:unit:4B:rev1", "refinery_sqlite:baseline:unit:4B:rev2"],
                 )
             finally:

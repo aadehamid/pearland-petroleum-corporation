@@ -51,3 +51,4 @@ Baseline decisions `ADR-001` through `ADR-039` are preserved verbatim in [PPC-RE
 | [ADR-0084](0084-unit5a-overnight-review-delegation.md) | Authority for the December 11 Unit 5A run | Decided | 2026-12-11 | Clarifies ADR-0063 |
 | [ADR-0085](0085-scenario-a-overnight-delegation.md) | Authority for the December 12 Scenario A run | Decided | 2026-12-12 | None |
 | [ADR-0086](0086-backcast-comparison-and-verification.md) | Backcast comparison and verification | Decided | 2026-12-12 | None |
+| [ADR-0087](0087-five-ppc-improvements.md) | Five PPC improvements | Decided | 2026-12-12 | None |
