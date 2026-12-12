@@ -210,7 +210,7 @@ class TestNetwork(unittest.TestCase):
 
     def test_trial_includes_missed_windows_and_operations_reviews(self):
         trial = simulate(self.doc, self.plan, loss=("ACT-5A-080", 2, "both"))
-        conflicts = {(r["id"], r["activity_id"]): r["shifts"] for r in trial.holds}
+        conflicts = {(r["id"], r["activity_id"]): r["shifts"] for r in trial.holds if not r["existing"]}
         self.assertEqual(conflicts["PTW-5A-004", "ACT-5A-100"], [23, 24])
         self.assertEqual(conflicts["PTW-5A-003", "ACT-5A-130"], [20, 21, 22, 23, 24])
         self.assertEqual(conflicts["PATH-5A-01", "ACT-5A-130"], [24])
@@ -330,7 +330,28 @@ class TestNetwork(unittest.TestCase):
         affected = {h["activity_id"]: h["shifts"] for h in trial.holds if h["id"] == "ACT-5A-010"}
         self.assertEqual(affected, {"ACT-5A-020": [3, 4], "ACT-5A-030": [4], "ACT-5A-040": [4]})
         overlaps = {h["activity_id"] for h in trial.holds if h["id"] == "SIMOPS-5A-01"}
-        self.assertEqual(overlaps, {"ACT-5A-140", "ACT-5A-150", "ACT-5A-180"})
+        self.assertEqual(overlaps, {"ACT-5A-140", "ACT-5A-150", "ACT-5A-180", "ACT-5A-210"})
+
+    def test_radiography_owners_and_issued_review_survive_an_expiry(self):
+        key = "ACT-5A-210"
+        expected = ["Area Operations Authority", "Process Safety Lead"]
+        for trial, scheduled, expired in (
+            (simulate(self.doc, self.plan), [24, 26, 28], []),
+            (simulate(self.doc, self.plan, delay=(key, 1)), [26, 28], [30]),
+            (simulate(self.doc, self.plan, loss=("ACT-5A-080", 2, "both")), [], [30, 32, 34]),
+        ):
+            with self.subTest(expired=expired):
+                pending = [h for h in trial.holds if h["id"] == "SIMOPS-5A-01"]
+                own = [h for h in pending if h["activity_id"] == key]
+                existing, = [h for h in own if h["existing"]]
+                self.assertEqual(existing["issued_shifts"], [24, 26, 28])
+                self.assertEqual(existing["shifts"], scheduled)
+                self.assertIn("24 to 28", existing["reason"])
+                self.assertIn("no clearance", existing["reason"].lower())
+                self.assertEqual([h["shifts"] for h in own if not h["existing"]], [expired] if expired else [])
+                for item in pending:
+                    self.assertEqual(item["reviewers"], expected)
+                    self.assertEqual(item["reviewer"], "Area Operations Authority")
 
     def test_online_query_verifies_the_session_and_grants(self):
         from generators.unit5a_observable_query import (
