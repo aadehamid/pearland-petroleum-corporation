@@ -1,0 +1,265 @@
+"""Exercise the 08:16 planner boundary on the authenticated workspace."""
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import replace
+from datetime import datetime, timezone
+import gzip
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from api.app import create_app
+from api.evidence_service import DEFAULT_OBSERVABLE_INDEX_PATH
+from lakehouse.delta.reader_as_of import ReleaseEvent
+from lakehouse.delta.scenario_a_decision import decision_view, scenario_a_fixture
+
+CUTOFF = "2026-06-15T08:16:00Z"
+BRANCH = "scn-a-baseline"
+
+
+class TestDecisionHTTP(unittest.TestCase):
+    def setUp(self):
+        state = TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        self.root = Path(state.name)
+        self.app = create_app(
+            state_dir=self.root,
+            signing_secret="only-for-this-local-fixture-test",
+            fixture_password="local-test-fixture",
+            clock=lambda: datetime(2026, 6, 15, 8, 16, tzinfo=timezone.utc),
+            seed_demo_proposal=True,
+        )
+        self.service = self.app.state.workspace_service
+        self.client = self.enterContext(TestClient(self.app))
+        self.login("planner_1")
+
+    def login(self, user):
+        auth = self.client.post(
+            "/api/v1/login/access-token", data={"username": user, "password": "local-test-fixture"}
+        )
+        self.assertEqual(auth.status_code, 200)
+        self.client.headers["Authorization"] = "Bearer " + auth.json()["access_token"]
+
+    def read(self, path="workspace/overview", cutoff=CUTOFF, **query):
+        response = self.client.get("/api/v1/" + path, params={"cutoff_utc": cutoff, **query})
+        self.assertEqual(response.status_code, 200, path)
+        return response
+
+    def test_decision_excludes_other_outputs_and_later_branches(self):
+        agent_service = self.service.offline_agent
+        with patch.object(agent_service, "run_investigation", wraps=agent_service.run_investigation) as agent:
+            with patch("api.workspace_service.solve_planning_lp") as solver:
+                data = self.read().json()
+                self.assertEqual(data["available_branches"], [BRANCH])
+                self.assertEqual(data["reader_as_of"]["publication_id"], "SCN-A-P1")
+                self.assertEqual(data["reader_as_of"]["payload"]["max_feed_bbl_per_day"], 30000.0)
+                for name in ("selected_lp_run", "physics_bounds", "backcast", "agent_investigation",
+                             "infeasible_probe_30001", "branch_deltas"):
+                    self.assertIsNone(data[name], name)
+                self.assertEqual(data["kpi_decomposition"], [])
+                self.assertFalse(any(data["trajectories"].values()))
+                graph = self.read("graph/package").json()
+                for name in ("nodes", "edges", "model_quantified_cards", "cypher_seed_statements"):
+                    self.assertEqual(graph[name], [])
+                probe = self.client.post("/api/v1/workspace/probe-feed", json={
+                    "cutoff_utc": CUTOFF, "branch_id": BRANCH, "requested_feed_bbl_per_day": 30001.0,
+                })
+                self.assertEqual(probe.status_code, 200)
+                self.assertIsNone(probe.json()["feasible"])
+                self.assertIs(probe.json()["bound_feasible"], False)
+                self.assertIsNone(probe.json()["badge"])
+                solver.assert_not_called()
+                agent.assert_not_called()
+
+    def test_scope_mismatch_withholds_source_and_comparison(self):
+        for scope in ({"channel": "external"}, {"purpose": "audit"}):
+            for cutoff in (CUTOFF, "2026-06-15T10:30:00Z"):
+                with self.subTest(scope=scope, cutoff=cutoff):
+                    view = self.read(cutoff=cutoff, **scope).json()
+                    self.assertIsNone(view["reader_as_of"]["payload"])
+                    self.assertIsNone(view["backcast"])
+                    graph = self.read("graph/package", cutoff=cutoff, **scope).json()
+                    self.assertEqual(graph["nodes"], [])
+
+    def test_concurrent_first_comparison_shares_one_snapshot(self):
+        ready = Barrier(4)
+
+        def read_snapshot():
+            ready.wait(timeout=10)
+            return self.service.snapshot
+
+        with patch("api.workspace_service._compute_scenario_a_snapshot", return_value={}) as compute:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                requests = [pool.submit(read_snapshot) for _ in range(4)]
+                for request in requests:
+                    self.assertIs(request.result(), compute.return_value)
+            compute.assert_called_once_with()
+
+    def test_no_borrowed_publication(self):
+        for branch in ("scn-a-child-24k", "scn-a-h2cont"):
+            with self.subTest(branch=branch):
+                self.assertIsNone(self.read(branch_id=branch).json()["reader_as_of"]["payload"])
+        self.login("auditor_1")
+        self.assertIsNone(self.read().json()["reader_as_of"]["payload"])
+
+    def test_later_evidence_cannot_change_list_or_search_bytes(self):
+        with gzip.open(DEFAULT_OBSERVABLE_INDEX_PATH, "rt") as handle:
+            source = json.load(handle)
+        def read_with(index):
+            service = self.app.state.evidence_service
+            service._catalog = None
+            service._index_path = self.root / "test.gz"
+            with gzip.open(service._index_path, "wt") as handle:
+                json.dump(index, handle)
+            return [self.read("workspace/evidence", **query).content for query in (
+                {}, {"query": "Changed result"}, {"file_format": "plotly_html"},
+                {"scenario_id": "SCN-A-T125"},
+            )]
+        before = read_with(source)
+        for key in ("ART-SCNA-09-MEMO", "ART-SCNA-27-BC-PLOTLY"):
+            with self.subTest(key=key):
+                changed = deepcopy(source)
+                doc = next(d for d in changed["documents"] if d["artifact_id"] == key)
+                changed["documents"].remove(doc)
+                changed["catalog_digest_sha256"] = "1" * 64
+                self.assertEqual(before, read_with(changed))
+        plan = next(d for d in source["documents"] if d["artifact_id"] == "ART-SCNA-07-PLAN")
+        plan["title"] = "Changed result"
+        after = read_with(source)
+        self.assertEqual(json.loads(after[1])["filtered_count"], 1)
+        self.assertNotEqual(json.loads(before[0])["catalog_digest_sha256"],
+                            json.loads(after[0])["catalog_digest_sha256"])
+
+    def test_default_uses_issued_input_and_never_runs_or_loads_the_comparison(self):
+        first = self.client.get("/api/v1/workspace/overview")
+        self.assertEqual(first.content, self.read().content)
+        self.assertEqual(first.json()["view"], "DECISION")
+        self.assertEqual(first.content, self.read(cutoff="2026-06-15T03:16:00-05:00").content)
+        self.service.decision_evidence = scenario_a_fixture(cap=29750.0)
+        revised = self.read().json()
+        self.assertEqual(revised["reader_as_of"]["payload"]["max_feed_bbl_per_day"], 29750)
+        for requested, expected in ((29750, True), (29751, False)):
+            probe = self.client.post("/api/v1/workspace/probe-feed", json={"requested_feed_bbl_per_day": requested})
+            self.assertIs(probe.json()["bound_feasible"], expected)
+            self.assertIsNone(probe.json()["feasible"])
+        self.assertEqual(self.read("proposals").json()["proposals"], [])
+        self.assertEqual(self.service.gate.list_proposals(), [])
+        for attribute in ("snapshot", "graph_fixtures", "offline_agent"):
+            self.assertNotIn(attribute, vars(self.service))
+
+    def test_saved_reader_rejects_old_or_later_snapshots_and_honors_ceiling(self):
+        def save(name, cutoff):
+            answer = self.client.post("/api/v1/investigations", json={
+                "investigation_id": name, "request_id": "REQ", "cutoff_utc": cutoff,
+            })
+            self.assertEqual(answer.status_code, 201)
+            return answer.json()
+
+        safe = save("EARLY", CUTOFF)
+        self.assertEqual(safe["pinned_release_ids"], ["SCN-A-REL-1"])
+        self.assertEqual(safe["snapshot"]["model_quantified_cards"], [])
+        self.assertEqual(self.read("investigations/EARLY").json(), safe)
+        expected = [self.read(name).content for name in ("investigations", "proposals")]
+        later = "2026-06-15T10:30:00Z"
+        save("LATER", later)
+        self.login("shift_supervisor")
+        self.assertTrue(self.read("proposals", cutoff=later).json()["proposals"])
+        self.assertEqual(self.read("proposals").json()["proposals"], [])
+        self.login("planner_1")
+        self.assertEqual(self.read("investigations/LATER", cutoff=later).json()["investigation_id"], "LATER")
+        self.service.max_logical_cutoff_dt = datetime(2026, 6, 15, 8, 16, tzinfo=timezone.utc)
+        for params in ({}, {"cutoff_utc": later}, {"cutoff_utc": CUTOFF}):
+            self.assertEqual([self.client.get("/api/v1/" + name, params=params).content
+                              for name in ("investigations", "proposals")], expected)
+            self.assertEqual(self.client.get("/api/v1/investigations/LATER", params=params).status_code, 404)
+        self.assertEqual(self.client.post("/api/v1/investigations/LATER/transition",
+                                          json={"target_status": "SAVED"}).status_code, 404)
+        db = self.service.inv_conn
+        for column, value in (
+            ("snapshot_json", '{"legacy_lp":"after"}'), ("snapshot_sha256", "1"*64),
+            ("pinned_release_ids_json", '["SCN-A-REL-1","late"]'), ("reader_user_id", "someone-else"),
+            ("purpose", "audit"), ("channel", "export"), ("branch_id", "scn-a-child-24k"),
+            ("created_at_utc", later), ("updated_at_utc", later), ("cutoff_utc", "invalid"),
+        ):
+            with self.subTest(column=column):
+                db.execute(f"UPDATE saved_investigations SET {column} = ? WHERE investigation_id = 'EARLY'", (value,))
+                self.assertEqual(self.read("investigations").json(), {"investigations": []})
+                self.assertEqual(self.client.get("/api/v1/investigations/EARLY").status_code, 404)
+                db.rollback()
+        self.assertEqual(self.read("investigations/EARLY").json(), safe)
+        self.service.decision_evidence = None
+        self.assertEqual(self.read("investigations").json(), {"investigations": []})
+        for path in ("investigations", "investigations/EARLY", "proposals"):
+            self.assertEqual(self.client.get("/api/v1/" + path, params={"cutoff_utc": "invalid"}).status_code, 422)
+
+    def test_later_state_changes_cannot_affect_decision_bytes(self):
+        paths = ("workspace/overview", "graph/package", "proposals", "investigations")
+        before = [self.read(path).content for path in paths]
+        demo = self.service.snapshot
+        demo["backcast"]["lp_calibration_effect_usd_per_day"] = 1234567.0
+        demo["lp_runs"][BRANCH]["input_digest"] = "1" * 64
+        demo["trajectories"]["scn-a-child-24k"][0]["hcu_feed_bbl_per_day"] = 999
+        demo["physics_bounds"]["scn_a_t125"]["max_feed_bbl_per_day"] = 29750
+        self.assertEqual(before, [self.read(path).content for path in paths])
+
+
+class TestIssuedDecision(unittest.TestCase):
+    def setUp(self):
+        self.issue = scenario_a_fixture()
+        self.params = dict(branch_id=BRANCH, reader_role="Planner", cutoff_utc=CUTOFF)
+
+    def read(self, evidence, **overrides):
+        return decision_view(evidence, **{**self.params, **overrides})
+
+    def test_boundary_scope_and_retraction(self):
+        issue = self.issue
+        for time in ("08:15:00", "08:15:29", "08:15:30", "08:15:45", "08:15:59.999999", "08:16:00"):
+            cutoff = "2026-06-15T" + time + "Z"
+            for scope in ({}, {"branch_id": "scn-a-child-24k"}, {"reader_role": "Auditor"},
+                          {"purpose": "audit"}, {"channel": "portal"}):
+                with self.subTest(cutoff=cutoff, scope=scope):
+                    answer = self.read(issue, cutoff_utc=cutoff, **scope)
+                    if not scope and cutoff == CUTOFF:
+                        self.assertEqual(answer["publication_id"], "SCN-A-P1")
+                    else:
+                        self.assertEqual(answer, self.read(None, cutoff_utc=cutoff, **scope))
+        later = "2026-06-15T08:40:00Z"
+        for event in issue.release_events:
+            retract = ReleaseEvent(event.release_id, "RETRACTED", later, later, later)
+            revoked = replace(issue, release_events=(*issue.release_events, retract))
+            self.assertEqual(self.read(revoked), self.read(issue))
+            self.assertEqual(self.read(revoked, cutoff_utc=later), self.read(None, cutoff_utc=later))
+
+    def test_each_issue_needs_its_own_complete_support(self):
+        issue = self.issue
+        absent = self.read(None)
+        grant, = issue.grants
+        late = "2026-06-15T08:16:01Z"
+        for grants in ((), (replace(grant, recorded_at_utc=None),), (replace(grant, recorded_at_utc=late),),
+                       (replace(grant, valid_until_utc=CUTOFF),), (grant, replace(grant, effect="DENY"))):
+            self.assertEqual(self.read(replace(issue, grants=grants)), absent)
+        for field, changes in (
+            ("publications", [{"effective_at_utc": late}, {"effective_end_utc": CUTOFF},
+                              {"recorded_at_utc": late}, {"published_at_utc": late}, {"payload": {}},
+                              {"release_id": "unknown"}, {"allowed_roles": ("Auditor",)}]),
+            ("release_events", [{"authorized_at_utc": late}, {"delivered_at_utc": late},
+                                {"published_at_utc": late}, {"status": "RETRACTED"}]),
+            ("receipts", [{"delivered_at_utc": late}, {"channel": "other"}, {"recipient_role": "Agent"}]),
+        ):
+            for i in (0, 1):
+                items = getattr(issue, field)
+                self.assertEqual(self.read(replace(issue, **{field: (items[1-i],)})), absent)
+                for patch_fields in changes:
+                    with self.subTest(field=field, record=i, change=patch_fields):
+                        broken = list(items)
+                        broken[i] = replace(broken[i], **patch_fields)
+                        self.assertEqual(self.read(replace(issue, **{field: tuple(broken)})), absent)
+        for bad in (None, True, -1, float("inf"), float("nan"), "30000"):
+            self.assertEqual(self.read(scenario_a_fixture(cap=bad)), absent)
+        duplicate = replace(issue, publications=issue.publications + issue.publications)
+        self.assertEqual(self.read(duplicate), absent)

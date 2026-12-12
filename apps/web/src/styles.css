@@ -92,6 +92,7 @@ textarea.code-textarea {
 
 .control-group select,
 .control-group input,
+.form-stack select,
 .form-stack input {
   padding: 6px 10px;
   border-radius: 6px;
@@ -146,6 +147,34 @@ textarea.code-textarea {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.decision-panel {
+  max-width: 1020px;
+  margin: 18px auto;
+}
+
+.decision-panel h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.decision-panel p {
+  margin: 8px 0 12px;
+  line-height: 1.5;
+}
+
+.decision-panel .metric-card {
+  padding: 20px;
+}
+
+.decision-panel .metric-value {
+  font-size: 26px;
+  margin: 10px 0;
+}
+
+.decision-panel .chart-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
 }
 
 .kpi-strip {

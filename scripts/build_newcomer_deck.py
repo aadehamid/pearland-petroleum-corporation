@@ -326,13 +326,13 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "Wave 5 added WM-1 (sensor noise, stiction, SDT historian, ISA-18.2 alarms, 2oo3 SIS), WM-2 (dynamic CasADi+IDAS FCC DAE), and WM-3 (aging, Peng-Robinson VLE, Equinor assays).",
                 "Wave 6 ingested 7 OBSERVED August 2017 Hurricane Harvey NOAA and EIA sources, built the PyMC curtailment model, added blind ECE scoring, and staged opt-in Grafana, Superset, and Langfuse v3.",
                 "Wave 7 adopted EDI v1.0.0, ECE v1.0.0, and ICE v1.2.0, ran live Mosquitto, ECE CLI, and EDI M2 interop, and aligned Unit 5A to the public turnaround twin (ADR-0079).",
-                f"Wave 7 also published {m['corpus_docs']} Kimi 3.1 Pro native workplace files across {m['corpus_formats']} formats to R2 and added a 5-test Playwright Chromium E2E CI job.",
+                f"Wave 7 also published {m['corpus_docs']} Kimi 3.1 Pro native workplace files across {m['corpus_formats']} formats to R2 and added a Playwright CI job in Chromium.",
             ),
             cards=(
                 ("Wave 5 (WM-1 to WM-3)", "Realism skin, 2oo3 SIS, dynamic FCC DAE, aging, Equinor assays"),
                 ("Wave 6 (WP-7B/C)", "Harvey PyMC risk, blind ECE eval, opt-in Grafana/Superset/Langfuse"),
                 ("Wave 7 (Interop)", f"Live ICE/ECE/EDI runtimes ({m['interop_mutants_rejected']}/10 mutants caught), Unit 5A twin"),
-                ("Wave 7 (Corpus/E2E)", f"{m['corpus_docs']} native R2 files + 5 Playwright Chromium E2E tests"),
+                ("Wave 7 (Corpus/E2E)", f"{m['corpus_docs']} native R2 files + Playwright tests in Chromium"),
             ),
             svg_key="waves_5_7",
             speaker_notes=(
@@ -413,23 +413,23 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             title="Scenarios A and B test physics bounds, approvals, and restatement",
             subtitle="Two concrete operational timelines show the full enterprise loop in action.",
             bullets=(
-                "Scenario A (08:10 UTC): HCU Unit 4B compressor K-201 derates to 30,000 bbl/day against a 36,000 bbl/day plan (6,000 bbl/day shortfall).",
-                "ICE publishes OT telemetry, EDI links K-201 to downstream ULSD tanks, Neo4j flags exposed contracts, LP rejects a 30,001 bbl/day probe, and the policy gate requires dual-control approval.",
+                "Scenario A on June 15, 2026. At 08:10 UTC, Unit 4B capacity drops from the planned 36,000 to 30,000 bbl/day. PPC publishes SCN-A-P1 at 08:15:30.",
+                "At 08:16 the Planner can check the cap. The separate 10:30 example shows a model run, approvals and a backcast that uses later information.",
                 "Scenario B (2026-06-15): 500 bbl crude lot LOT-44 arrives in TK-101H (S2-M1). Failed assay S2-P1 (09:30Z) triggers QUALITY_HOLD and S2-L1 reports 0.0 days cover.",
                 "At 10:00Z the planner logs decision S2-D1. At 13:00Z corrected assay S2-P2 releases LOT-44 and S2-L2 restates cover, while replaying 10:00Z never leaks the 13:00Z fix.",
             ),
             cards=(
-                ("Scenario A cap", "30,000 bbl/day derated HCU; 30,001 probe returns INFEASIBLE"),
-                ("Scenario A policy", "Proposer cannot approve own proposal; shift supervisor executes"),
+                ("Scenario A decision", "30,001 bbl/day exceeds the cap. Feasibility remains unknown."),
+                ("Scenario A comparison", "The person who proposes an action cannot approve it."),
                 ("Scenario B idempotency", "Duplicate S2-M1 receipt never double-counts 500 bbl"),
                 ("Scenario B cutoff", "10:00Z replay sees S2-P1/S2-L1 only; zero 13:00Z leakage"),
             ),
             svg_key="scenarios_ab",
             speaker_notes=(
-                "Scenarios A and B make the architecture concrete. In Scenario A, compressor K-201 "
-                "drops Unit 4B capacity from 36,000 to 30,000 barrels per day. Trying to command "
-                "30,001 barrels per day fails closed as infeasible, and the policy gate blocks "
-                "self-approval. In Scenario B, a failed lab sample holds 500 barrels in tank TK-101H "
+                "Ask the Planner whether 30,001 barrels per day fits the new cap. At 08:16 "
+                "the Planner can see that it exceeds the cap by one barrel per day. PPC withholds "
+                "the model result. Select the fixed comparison to see the later execution and "
+                "backcast. In Scenario B, a failed lab sample holds 500 barrels in tank TK-101H "
                 "until a corrected assay arrives three hours later. Replaying the 10:00 decision "
                 "later still sees zero cover and never leaks the 13:00 correction."
             ),
@@ -474,7 +474,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "Layer 1 (Quint + Apalache): 8 specs up to max-steps=12 (80 reachable crude-switch states) plus 6 registered defect mutants that must emit counterexamples.",
                 "Layer 2 (Z3, Hypothesis, dReal4): SMT tank, H2, HCU, and 2oo3 SIS proofs, 300-example conservation checks, and delta=1e-3 nonlinear Arrhenius/flash proofs.",
                 "Layer 3 (Numerical and Thermo): 60s/10s/1s step and DST parity, IDAS MMS, 243-point Jacobian SVD, 880-cell Peng-Robinson check, and hold-out Equinor switch (<= 8.33e-15 closure).",
-                f"Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), {m['check_sh_sections']}-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and 5 Chromium Playwright E2E tests.",
+                f"Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), {m['check_sh_sections']}-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and Playwright tests in Chromium.",
             ),
             cards=(
                 ("Quint + Apalache", "8 specs + 6 failing mutants in parallel CI job"),
@@ -672,7 +672,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="529" y="80" text-anchor="middle" font-size="11.5" fill="#1e293b">Live ICE, ECE, EDI runtimes</text>
   <text x="529" y="104" text-anchor="middle" font-size="11.5" fill="#1e293b">Unit 5A turnaround contract</text>
   <text x="529" y="128" text-anchor="middle" font-size="11.5" fill="#1e293b">{m['corpus_docs']} Kimi 3.1 Pro R2 files</text>
-  <text x="529" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#6d28d9">5 Chromium Playwright tests</text>
+  <text x="529" y="160" text-anchor="middle" font-size="11" font-weight="700" fill="#6d28d9">Playwright in Chromium</text>
 </svg>"""
 
     if svg_key == "equations_physics":
@@ -720,14 +720,14 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="94" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">08:10Z Derate</text>
   <text x="94" y="88" text-anchor="middle" font-size="10.5" fill="#334155">36k to 30k bbl/d</text>
   <rect x="180" y="52" width="136" height="46" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
-  <text x="248" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">ICE + EDI + Neo4j</text>
-  <text x="248" y="88" text-anchor="middle" font-size="10.5" fill="#334155">Expose CONTRACT-K</text>
+  <text x="248" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">08:15:30Z Release</text>
+  <text x="248" y="88" text-anchor="middle" font-size="10.5" fill="#334155">SCN-A-P1</text>
   <rect x="334" y="52" width="136" height="46" rx="6" fill="#fee2e2" stroke="#b91c1c"/>
-  <text x="402" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">30,001 Probe</text>
-  <text x="402" y="88" text-anchor="middle" font-size="10.5" fill="#334155">INFEASIBLE</text>
+  <text x="402" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">08:16Z Decision</text>
+  <text x="402" y="88" text-anchor="middle" font-size="10.5" fill="#334155">Check cap only</text>
   <rect x="488" y="52" width="126" height="46" rx="6" fill="#fef3c7" stroke="#b45309"/>
-  <text x="551" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">ACID Approval</text>
-  <text x="551" y="88" text-anchor="middle" font-size="10.5" fill="#334155">Dual control + EQ-09</text>
+  <text x="551" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">10:30Z Example</text>
+  <text x="551" y="88" text-anchor="middle" font-size="10.5" fill="#334155">Later backcast</text>
   <rect x="12" y="128" width="616" height="100" rx="10" fill="#f8fafc" stroke="#6d28d9" stroke-width="1.8"/>
   <text x="26" y="152" font-size="13" font-weight="700" fill="#4c1d95">Scenario B: TK-101H LOT-44 Quality Hold and Restatement (UC-2)</text>
   <rect x="26" y="166" width="136" height="46" rx="6" fill="#ede9fe" stroke="#6d28d9"/>
@@ -782,7 +782,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3 (PO-01/04/05/14), Hypothesis (300 ex), dReal4 delta=1e-3 (PO-18 + mutant)</text>
   <rect x="16" y="176" width="608" height="48" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="320" y="197" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">1. Discrete Protocol Model Checking &amp; Repo Consistency CI</text>
-  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 6 failing mutants), {m['check_sh_sections']}-section scripts/check.sh, 5 Playwright E2E tests</text>
+  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + 6 failing mutants), {m['check_sh_sections']}-section scripts/check.sh, Playwright E2E tests</text>
 </svg>"""
 
     # roadmap_r6

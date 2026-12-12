@@ -89,7 +89,7 @@ uv run --no-project --with pyyaml python3 -m unittest tests/test_wp3b_policy_aut
 echo
 echo "== WP-3B/WP-5B FastAPI workspace API, RBAC, policy gate, and Relate WASM endpoint =="
 uv run --no-project --with argon2-cffi --with "psycopg[binary]" --with fastapi --with httpx --with python-multipart --with pyyaml --with jsonschema --with pyomo --with highspy --with numpy \
-  python3 -m unittest tests/test_fastapi_workspace.py tests/test_b14_postgres_argon2_auth.py tests/test_wm_telemetry_api.py
+  python3 -m unittest tests/test_fastapi_workspace.py tests/test_scenario_a_decision.py tests/test_b14_postgres_argon2_auth.py tests/test_wm_telemetry_api.py
 
 echo
 echo "== WP-2 source outbox, Sparkplug B OT/ICE, EDI CFG-0, and atomic inbox (PO-03) =="
@@ -133,7 +133,8 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo -
 echo
 echo "== Phase 2 WP-8B two-bucket R2 certification, pinned-commit smoke, and live-stack R5 RunEvidence =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyomo --with highspy --with numpy --with pyyaml --with jsonschema --with argon2-cffi \
-  python3 -m unittest tests/test_wp8b_phase2_certification.py
+  --with fastapi --with httpx --with python-multipart \
+  python3 -m unittest tests/test_wp8b_phase2_certification.py tests/test_scenario_a_audit.py tests/test_scenario_a_dossier.py
 
 echo
 echo "== Owner R4 (WP-4B) and R5 (Slice 1) QUALIFIED_PROVISIONAL closure attestation (ADR-0069) =="

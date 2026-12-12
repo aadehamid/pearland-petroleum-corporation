@@ -114,7 +114,7 @@ def _validate_supersession_chain(pubs: Sequence[PublicationRecord]) -> str | Non
     return None
 
 
-def _grant_allows(
+def grant_allows(
     grants: Sequence[AccessGrant],
     role: str,
     channel: str,
@@ -208,7 +208,7 @@ def select_reader_as_of(
         }
 
     # Check grant eligibility at cutoff FIRST so unauthorized readers never learn chain/fork metadata (PO-08)
-    if not _grant_allows(grants, reader_role, channel, purpose, cutoff):
+    if not grant_allows(grants, reader_role, channel, purpose, cutoff):
         return {
             "status": "UNRESOLVED",
             "subject_key": subject_key,

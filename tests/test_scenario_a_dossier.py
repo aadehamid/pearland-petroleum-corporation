@@ -1,0 +1,138 @@
+"""Both WP-8B decision exports must stay independent of the completed scenario."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from evaluations.scenario_a_dossier import (
+    DECISION_NAME, PHASE2_DRAFT, SLICE_DRAFT, build_decision_dossier, select_scenario_a_decision, write_local_draft,
+)
+from evaluations.wp8b_and_r5_qualification import (
+    DEFAULT_BUNDLE_ID, assemble_slice1_world_export_bundle, build_r5_slice1_run_evidence,
+)
+from evaluations.wp8b_phase2_certification import (
+    PHASE2_BUNDLE_ID, assemble_phase2_world_export_bundle, upload_and_verify_wp8b_two_bucket_r2,
+)
+from lakehouse.delta.scenario_a_decision import scenario_a_fixture
+from tests.scenario_a_archive import replay_archived_slice1
+
+
+class TestDraftExports(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.archive, files, cls.scenario_a, cls.scenario_b = replay_archived_slice1()
+        cls.completed = files[cls.archive["observable"]["ece_evidence_dossiers"][0]["path"]]
+        cls.builders = {
+            SLICE_DRAFT: assemble_slice1_world_export_bundle,
+            PHASE2_DRAFT: assemble_phase2_world_export_bundle,
+        }
+        cls.drafts = {key: builder(scenario_a_evidence=cls.scenario_a, scenario_b_evidence=cls.scenario_b)
+                      for key, builder in cls.builders.items()}
+
+    def test_byte_identity_and_an_earlier_positive_control(self):
+        for draft, builder in self.builders.items():
+            manifest, files, *_ = self.drafts[draft]
+            ref = manifest["observable"]["ece_evidence_dossiers"][0]
+            self.assertEqual(ref["name"], DECISION_NAME)
+            self.assertEqual(manifest["qualification_verdict"], "DRAFT")
+            self.assertEqual(manifest["leak_audit"]["status"], "PASSED")
+            before = files[ref["path"]]
+            self.assertNotIn(self.completed, files.values())
+            doc = select_scenario_a_decision(manifest, files, expected_bundle=draft)
+            self.assertEqual(doc["reader_cutoff_utc"], "2026-06-15T08:16:00Z")
+            self.assertEqual(doc["reader_as_of"]["publication_id"], "SCN-A-P1")
+            self.assertEqual(doc["reader_as_of"]["payload"]["max_feed_bbl_per_day"], 30000.0)
+            self.assertFalse({"planning_lp_summary", "policy_gate_summary", "relate_wasm_explorer"} & doc.keys())
+            for group, key, value in (("agent_and_policy", "execution_status", "DENIED"),
+                                      ("planning_lp_and_backcast", "po12b_proven", False)):
+                with self.subTest(draft=draft, changed=key):
+                    altered = deepcopy(self.scenario_a)
+                    self.assertNotEqual(altered[group][key], value)
+                    altered[group][key] = value
+                    m, data, *_ = builder(scenario_a_evidence=altered, scenario_b_evidence=self.scenario_b)
+                    self.assertEqual(m["observable"]["ece_evidence_dossiers"][0], ref)
+                    self.assertEqual(data[ref["path"]], before)
+            earlier = scenario_a_fixture(cap=29750.0)
+            m, data, *_ = builder(scenario_a_evidence=self.scenario_a, scenario_b_evidence=self.scenario_b,
+                                  decision_evidence=earlier)
+            self.assertNotEqual(data[ref["path"]], before)
+            doc = select_scenario_a_decision(m, data, expected_bundle=draft, evidence=earlier)
+            self.assertEqual(doc["reader_as_of"]["payload"]["max_feed_bbl_per_day"], 29750.0)
+            with self.assertRaises(ValueError):
+                select_scenario_a_decision(m, data, expected_bundle=draft)
+
+    def test_rehashed_substitutions_paths_and_inventories(self):
+        for draft, build in self.drafts.items():
+            for case in ("archive", "rehash", "missing", "duplicate", "alias", "unlisted", "role", "size", "byte"):
+                with self.subTest(draft=draft, case=case):
+                    m = deepcopy(build[0])
+                    files = dict(build[1])
+                    refs = m["observable"]["ece_evidence_dossiers"]
+                    ref = refs[0]
+                    path = ref["path"]
+                    if case == "missing":
+                        refs.pop(0)
+                        del files[path]
+                    elif case == "duplicate":
+                        refs.append(ref)
+                    elif case == "alias":
+                        ref["path"] = path.replace("/ece_", "/./ece_")
+                        files[ref["path"]] = files.pop(path)
+                    elif case == "unlisted":
+                        files[path + ".extra"] = self.completed
+                    elif case == "size":
+                        ref["size_bytes"] += 1
+                    elif case == "byte":
+                        files[path] = b"!" + files[path][1:]
+                    else:
+                        doc = json.loads(files[path])
+                        doc.update({"reader_role": "Auditor"} if case == "role" else {"outcome": "EXECUTED"})
+                        files[path] = (self.completed if case == "archive" else
+                                       (json.dumps(doc, sort_keys=True, indent=2) + "\n").encode())
+                        ref.update(sha256=sha256(files[path]).hexdigest(), size_bytes=len(files[path]))
+                    with self.assertRaises(ValueError):
+                        select_scenario_a_decision(m, files, expected_bundle=draft)
+
+    def test_missing_evidence_and_inconsistent_walkthrough_fail_closed(self):
+        with self.assertRaises(ValueError):
+            build_decision_dossier(self.scenario_a, None)
+        for name in ("reader_0815_status", "reader_0816_status", "reader_0816_publication_id", "release_manifest_sha256"):
+            changed = deepcopy(self.scenario_a)
+            del changed["lakehouse_and_reader"][name]
+            with self.assertRaises(ValueError):
+                build_decision_dossier(changed)
+        for field in ("scenario_id", "branch_id"):
+            with self.assertRaises(ValueError):
+                build_decision_dossier({**self.scenario_a, field: "other"})
+
+    def test_drafts_cannot_reuse_publish_or_overwrite_historical_evidence(self):
+        for builder in self.builders.values():
+            for archived_id in (DEFAULT_BUNDLE_ID, PHASE2_BUNDLE_ID):
+                with self.assertRaises(ValueError):
+                    builder(bundle_id=archived_id)
+        m, obs, hidden, *_ = self.drafts[PHASE2_DRAFT]
+        with self.assertRaisesRegex(ValueError, "cannot be published"):
+            upload_and_verify_wp8b_two_bucket_r2(
+                r2_standard_env_path="absent", r2_hidden_env_path="absent", bundle_manifest=m,
+                observable_payloads=obs, hidden_payloads=hidden,
+            )
+        with self.assertRaises(ValueError):
+            build_r5_slice1_run_evidence(bundle_manifest=self.drafts[SLICE_DRAFT][0], sister_repo_smoke=None,
+                                         scenario_a_evidence=self.scenario_a, scenario_b_evidence=self.scenario_b)
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "draft.json"
+            write_local_draft(out, b"first")
+            with self.assertRaises(FileExistsError):
+                write_local_draft(out, b"second")
+            self.assertEqual(out.read_bytes(), b"first")
+            historical = Path(tmp) / "fixtures" / "golden"
+            historical.mkdir(parents=True)
+            alias = Path(tmp) / "alias"
+            alias.symlink_to(historical, target_is_directory=True)
+            with patch("evaluations.scenario_a_dossier.__file__", str(Path(tmp) / "evaluations/demo.py")):
+                with self.assertRaises(ValueError):
+                    write_local_draft(alias / "manifest.json", b"refuse")
+            self.assertEqual(list(historical.iterdir()), [])

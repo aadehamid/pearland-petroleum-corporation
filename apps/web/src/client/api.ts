@@ -137,9 +137,9 @@ export function fetchGraphPackage(
   return requestJson<GraphPackage>(`/api/v1/graph/package?${qs.toString()}`, {}, token);
 }
 
-export function fetchPolicyState(token: string, branchId?: string): Promise<PolicyState> {
-  const qs = branchId ? `?${new URLSearchParams({ branch_id: branchId }).toString()}` : "";
-  return requestJson<PolicyState>(`/api/v1/proposals${qs}`, {}, token);
+export function fetchPolicyState(token: string, branchId: string, cutoffUtc: string): Promise<PolicyState> {
+  const qs = new URLSearchParams({ branch_id: branchId, cutoff_utc: cutoffUtc });
+  return requestJson<PolicyState>("/api/v1/proposals?" + qs, {}, token);
 }
 
 export function submitProposal(
@@ -204,8 +204,9 @@ export function executeProposal(
   );
 }
 
-export function fetchInvestigations(token: string): Promise<{ investigations: SavedInvestigation[] }> {
-  return requestJson<{ investigations: SavedInvestigation[] }>("/api/v1/investigations", {}, token);
+export function fetchInvestigations(token: string, cutoffUtc: string): Promise<{ investigations: SavedInvestigation[] }> {
+  const qs = new URLSearchParams({ cutoff_utc: cutoffUtc });
+  return requestJson<{ investigations: SavedInvestigation[] }>("/api/v1/investigations?" + qs, {}, token);
 }
 
 export function createInvestigation(

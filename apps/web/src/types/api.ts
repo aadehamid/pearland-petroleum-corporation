@@ -42,28 +42,29 @@ export interface KpiDecomposition {
 }
 
 export interface WorkspaceOverview {
+  view: "DECISION" | "FIXED_COMPARISON";
   branch_id: string;
   available_branches: string[];
   reader_role: string;
   cutoff_utc: string;
-  oracle_id: string;
-  oracle_sha256: string;
   reader_as_of: {
     status: "RESOLVED" | "UNRESOLVED";
-    publication_id?: string;
+    publication_id: string | null;
     release_id?: string;
-    payload?: Record<string, unknown>;
+    effective_at_utc?: string;
+    published_at_utc?: string;
+    payload: { unit: string; max_feed_bbl_per_day: number; binding_constraint: string } | null;
   };
   trajectories: {
     baseline: TrajectoryPoint[];
     selected: TrajectoryPoint[];
-    child_24k: TrajectoryPoint[];
+    child_24k?: TrajectoryPoint[];
   };
   branch_deltas: {
     baseline_processed_bbl: number;
     child_24k_processed_bbl: number;
     delta_bbl: number;
-  };
+  } | null;
   physics_bounds: {
     scn_a_t125: {
       max_feed_bbl_per_day: number;
@@ -132,8 +133,8 @@ export interface FeedProbeResult {
   max_feed_bbl_per_day: number | null;
   binding_constraint: string | null;
   h2_headroom_t_per_day: number | null;
-  badge: "MODEL_QUANTIFIED";
-  provenance_class: string;
+  badge: "MODEL_QUANTIFIED" | null;
+  provenance_class: string | null;
 }
 
 export interface GraphNode {

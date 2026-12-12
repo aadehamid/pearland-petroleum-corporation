@@ -10,6 +10,7 @@ import {
   loginAccessToken,
   probeFeed,
 } from "./client/api";
+import { DecisionPanel } from "./components/DecisionPanel";
 import { EvidencePanel } from "./components/EvidencePanel";
 import { InvestigationsPanel } from "./components/InvestigationsPanel";
 import { PlotlyChart } from "./components/PlotlyChart";
@@ -29,11 +30,14 @@ import type {
 
 type TabId = "overview" | "scenario-c" | "telemetry" | "evidence" | "explorer" | "policy" | "investigations";
 
+const BASELINE = "scn-a-baseline";
+const DECISION = "2026-06-15T08:16:00Z";
+const COMPARISON = "2026-06-15T10:30:00Z";
 const CUTOFF_PRESETS = [
-  { label: "08:15:00Z (Pre-publication UNRESOLVED)", value: "2026-06-15T08:15:00Z" },
-  { label: "08:16:00Z (Post OT-DELAY-01)", value: "2026-06-15T08:16:00Z" },
-  { label: "10:30:00Z (Scenario A Decision Point)", value: "2026-06-15T10:30:00Z" },
-  { label: "13:15:00Z (Post S2-P2 Correction)", value: "2026-06-15T13:15:00Z" },
+  { label: "08:15 UTC · Earlier view", value: "2026-06-15T08:15:00Z" },
+  { label: "08:16 UTC · Planner decision", value: DECISION },
+  { label: "10:30 UTC · Fixed comparison", value: COMPARISON },
+  { label: "13:15 UTC · Later comparison", value: "2026-06-15T13:15:00Z" },
 ];
 
 export function App() {
@@ -47,8 +51,8 @@ export function App() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
-  const [branchId, setBranchId] = useState("scn-a-baseline");
-  const [cutoffUtc, setCutoffUtc] = useState("2026-06-15T10:30:00Z");
+  const [branchId, setBranchId] = useState(BASELINE);
+  const [cutoffUtc, setCutoffUtc] = useState(DECISION);
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
   const [graphPackage, setGraphPackage] = useState<GraphPackage | null>(null);
@@ -72,17 +76,9 @@ export function App() {
     }
   }, []);
 
-  useEffect(() => {
-    // Clear prior feed probe results whenever branch or cutoff changes
-    setProbeResult(null);
-  }, [branchId, cutoffUtc]);
+  const comparison = overview?.view === "FIXED_COMPARISON";
 
-  const handleLogout = useCallback(() => {
-    requestGenRef.current += 1;
-    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, cutoffUtc: latestParamsRef.current.cutoffUtc };
-    sessionStorage.removeItem("ppc_access_token");
-    setToken(null);
-    setSession(null);
+  const clearWorkspaceResults = useCallback(() => {
     setOverview(null);
     setGraphPackage(null);
     setPolicyState(null);
@@ -90,6 +86,27 @@ export function App() {
     setProbeResult(null);
     setLoadError(null);
   }, []);
+
+  function changeScope(nextCutoff: string, nextBranch: string) {
+    // Invalidate requests and unmount all previous results in the same event.
+    requestGenRef.current++;
+    clearWorkspaceResults();
+    setBranchId(nextBranch);
+    setCutoffUtc(nextCutoff);
+    if (nextCutoff < COMPARISON && activeTab !== "evidence") setActiveTab("overview");
+  }
+
+  const handleLogout = useCallback(() => {
+    requestGenRef.current += 1;
+    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, cutoffUtc: latestParamsRef.current.cutoffUtc };
+    sessionStorage.removeItem("ppc_access_token");
+    setToken(null);
+    setActiveTab("overview");
+    setBranchId(BASELINE);
+    setCutoffUtc(DECISION);
+    setSession(null);
+    clearWorkspaceResults();
+  }, [clearWorkspaceResults]);
 
   const refreshWorkspace = useCallback(async () => {
     const { token: activeToken, branchId: activeBranch, cutoffUtc: activeCutoff } = latestParamsRef.current;
@@ -101,24 +118,36 @@ export function App() {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       setSession(me);
 
-      const [ov, pkg, pol, inv] = await Promise.all([
-        fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff),
-        fetchGraphPackage(activeToken, activeBranch, activeCutoff),
-        fetchPolicyState(activeToken, activeBranch),
-        fetchInvestigations(activeToken),
-      ]);
-      if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
+      const ov = await fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff);
+      if (gen !== requestGenRef.current) return;
+      const effective = Date.parse(ov.cutoff_utc);
+      if (!Number.isFinite(effective) || effective > Date.parse(activeCutoff)
+          || ov.branch_id !== activeBranch || !me.roles.includes(ov.reader_role)
+          || (ov.view !== "DECISION" && ov.view !== "FIXED_COMPARISON")) {
+        throw new Error("Workspace scope mismatch");
+      }
+      if (ov.view === "FIXED_COMPARISON") {
+        if (effective < Date.parse(COMPARISON)) throw new Error("Invalid comparison time");
+        const [pkg, pol, inv] = await Promise.all([
+          fetchGraphPackage(activeToken, activeBranch, ov.cutoff_utc),
+          fetchPolicyState(activeToken, activeBranch, ov.cutoff_utc),
+          fetchInvestigations(activeToken, ov.cutoff_utc),
+        ]);
+        if (gen !== requestGenRef.current) return;
+        setGraphPackage(pkg);
+        setPolicyState(pol);
+        setInvestigations(inv.investigations);
+      } else {
+        setActiveTab((tab) => tab === "evidence" ? tab : "overview");
+      }
       setOverview(ov);
-      setGraphPackage(pkg);
-      setPolicyState(pol);
-      setInvestigations(inv.investigations);
     } catch (err) {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       if (err instanceof ApiError && err.status === 401) {
         handleLogout();
         return;
       }
-      setLoadError(err instanceof Error ? err.message : String(err));
+      setLoadError("This view is unavailable. Try again or choose another cutoff.");
     }
   }, [handleLogout]);
 
@@ -159,12 +188,12 @@ export function App() {
         handleLogout();
         return;
       }
-      setLoadError(err instanceof Error ? err.message : String(err));
+      setLoadError("This view is unavailable. Try again or choose another cutoff.");
     }
   };
 
   const feedChartData = useMemo(() => {
-    if (!overview) return [];
+    if (overview?.view !== "FIXED_COMPARISON" || !overview.trajectories.child_24k) return [];
     const base = overview.trajectories.baseline;
     const child = overview.trajectories.child_24k;
     const sel = overview.trajectories.selected;
@@ -209,7 +238,7 @@ export function App() {
   );
 
   const backcastChartData = useMemo(() => {
-    if (!overview || !overview.backcast) return [];
+    if (overview?.view !== "FIXED_COMPARISON" || !overview.backcast) return [];
     const b = overview.backcast;
     return [
       {
@@ -243,8 +272,8 @@ export function App() {
           <div className="brand-kicker">PEARLAND PETROLEUM CORPORATION</div>
           <h1>Enterprise Intelligence Workspace</h1>
           <p className="muted">
-            Sign in with a server-verified session. Roles come strictly from PostgreSQL / SQLite{" "}
-            <code>role_assignments</code> and never from client headers.
+            Choose the planner view to decide with the evidence available at 08:16 UTC.
+            The comparison includes later outcomes.
           </p>
           <form onSubmit={(e) => void handleLogin(e)} className="form-stack">
             <label className="field-label" htmlFor="ppc-user">
@@ -269,6 +298,12 @@ export function App() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <label className="field-label" htmlFor="ppc-start">Start in</label>
+            <select id="ppc-start" value={cutoffUtc} onChange={(e) => setCutoffUtc(e.target.value)}>
+              {CUTOFF_PRESETS.filter((p) => p.value === DECISION || p.value === COMPARISON).map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
             {(loginError || loadError) && (
               <div className="alert-error">{loginError ?? loadError}</div>
             )}
@@ -308,7 +343,7 @@ export function App() {
           <div>
             <div className="topbar-title">Refinery A Enterprise Intelligence Workspace</div>
             <div className="topbar-sub">
-              FastAPI Full-Stack · plotly.js · @relate/relate-wasm · ADR-0063
+              {comparison ? "Fixed comparison · Includes later outcomes" : "Scenario A · June 15, 2026"}
             </div>
           </div>
         </div>
@@ -316,15 +351,17 @@ export function App() {
         <div className="topbar-controls">
           <label className="control-group">
             <span>Branch</span>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="scn-a-baseline">scn-a-baseline (SCN-A-T125)</option>
-              <option value="scn-a-child-24k">scn-a-child-24k (08:40 fork)</option>
-              <option value="scn-a-h2cont">scn-a-h2cont (75 t/d H2 cap)</option>
+            <select value={branchId} disabled={!comparison} onChange={(e) => changeScope(cutoffUtc, e.target.value)}>
+              {(overview?.available_branches ?? [BASELINE]).map((branch) => (
+                <option key={branch} value={branch}>{branch}</option>
+              ))}
             </select>
           </label>
           <label className="control-group">
             <span>Knowledge Cutoff (UTC)</span>
-            <select value={cutoffUtc} onChange={(e) => setCutoffUtc(e.target.value)}>
+            <select value={cutoffUtc} onChange={(e) => changeScope(
+              e.target.value, e.target.value < COMPARISON ? BASELINE : branchId,
+            )}>
               {CUTOFF_PRESETS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -345,7 +382,7 @@ export function App() {
       <nav className="tabbar" role="tablist" aria-label="Workspace sections">
         {(
           [
-            ["overview", "Scenario A & Plotly Charts"],
+            ["overview", comparison ? "Scenario A & Plotly Charts" : "Scenario A decision"],
             ["scenario-c", "Scenario C: Harvey & UC-4"],
             ["telemetry", "OT Telemetry, Alarms & SIS"],
             ["evidence", "Evidence & Reports (PPC-018)"],
@@ -353,7 +390,7 @@ export function App() {
             ["policy", "Policy Gate & Approvals"],
             ["investigations", "Saved As-Of Investigations"],
           ] as Array<[TabId, string]>
-        ).map(([id, label]) => (
+        ).filter(([id]) => comparison || id === "overview" || id === "evidence").map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -370,8 +407,17 @@ export function App() {
       <main className="main-content">
         {loadError && <div className="alert-error">{loadError}</div>}
 
-        {activeTab === "overview" && overview && (
+        {!overview && !loadError && <p role="status">Loading the selected view…</p>}
+        {activeTab === "overview" && overview?.view === "DECISION" && (
+          <DecisionPanel key={overview.cutoff_utc} token={token} overview={overview}
+            onUnauthorized={handleLogout} openEvidence={() => setActiveTab("evidence")} />
+        )}
+        {activeTab === "overview" && comparison && overview.branch_deltas && (
           <div className="overview-stack">
+            <div className="panel">
+              <h2>Fixed comparison</h2>
+              This illustration uses later calibration and execution data. Return to 08:16 for the planner decision.
+            </div>
             <section className="kpi-strip">
               <div className="metric-card">
                 <div className="metric-top">
@@ -607,21 +653,22 @@ export function App() {
           </div>
         )}
 
-        {activeTab === "scenario-c" && (
+        {comparison && activeTab === "scenario-c" && (
           <ScenarioCPanel token={token} onUnauthorized={handleLogout} />
         )}
 
-        {activeTab === "telemetry" && (
+        {comparison && activeTab === "telemetry" && (
           <TelemetryPanel token={token} onUnauthorized={handleLogout} />
         )}
 
-        {activeTab === "evidence" && (
-          <EvidencePanel token={token} cutoffUtc={cutoffUtc} onUnauthorized={handleLogout} />
+        {activeTab === "evidence" && overview && (
+          <EvidencePanel key={overview.cutoff_utc} token={token} cutoffUtc={overview.cutoff_utc}
+            readerRole={overview.reader_role} clamped={overview.cutoff_utc !== cutoffUtc} onUnauthorized={handleLogout} />
         )}
 
-        {activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
+        {comparison && activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
 
-        {activeTab === "policy" && (
+        {comparison && activeTab === "policy" && (
           <PolicyQueue
             token={token}
             session={session}
@@ -632,11 +679,11 @@ export function App() {
           />
         )}
 
-        {activeTab === "investigations" && (
+        {comparison && activeTab === "investigations" && (
           <InvestigationsPanel
             token={token}
             branchId={branchId}
-            cutoffUtc={cutoffUtc}
+            cutoffUtc={overview.cutoff_utc}
             investigations={investigations}
             onRefresh={refreshWorkspace}
             onUnauthorized={handleLogout}

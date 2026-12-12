@@ -34,6 +34,10 @@ import jsonschema
 import numpy as np
 import yaml
 
+from lakehouse.delta.scenario_a_decision import DEFAULT_EVIDENCE, DecisionEvidence
+from evaluations.scenario_a_dossier import (
+    DECISION_NAME, DRAFT_CREATED, PHASE2_DRAFT, build_decision_dossier, select_scenario_a_decision, write_local_draft,
+)
 from evaluations.scenario_a_slice import run_scenario_a_walkthrough
 from evaluations.scenario_b_slice import run_scenario_b_walkthrough
 from evaluations.world_export_bundle_v1 import (
@@ -343,11 +347,12 @@ def _build_full_hidden_truth_payloads(
 
 def assemble_phase2_world_export_bundle(
     *,
-    bundle_id: str = PHASE2_BUNDLE_ID,
+    bundle_id: str = PHASE2_DRAFT,
     world_version: str = PHASE2_WORLD_VERSION,
     branch_id: str = PHASE2_BRANCH_ID,
     root_seed: int = 42,
-    created_at_utc: str = PHASE2_CREATED_AT_UTC,
+    created_at_utc: str = DRAFT_CREATED,
+    decision_evidence: DecisionEvidence | None = DEFAULT_EVIDENCE,
     r2_standard_env_path: str | Path | None = None,
     delta_snapshot_files: Mapping[str, bytes] | None = None,
     recomputed_kpis: Sequence[Mapping[str, Any]] | None = None,
@@ -361,6 +366,8 @@ def assemble_phase2_world_export_bundle(
     Scenario B dossiers, ICE/EDI/EPM artifacts). `hidden_payloads` holds full canonical snapshot and scoring
     keys strictly for upload to `pearland-petroleum-hidden` (NEVER written to Git or `observable/`).
     """
+    if bundle_id != PHASE2_DRAFT or branch_id != PHASE2_BRANCH_ID:
+        raise ValueError("A fresh Scenario A draft requires the decision ID and baseline branch")
     scn_a = dict(scenario_a_evidence) if scenario_a_evidence is not None else run_scenario_a_walkthrough()
     scn_b = dict(scenario_b_evidence) if scenario_b_evidence is not None else run_scenario_b_walkthrough()
 
@@ -429,24 +436,7 @@ def assemble_phase2_world_export_bundle(
     )
 
     # 5. Observable ECE role-scoped dossiers with Scenario B strictly split by cutoff (10:00 vs 13:15)
-    ece_scn_a_payload = _canonical_json_bytes(
-        {
-            "schema_version": "1.0.0",
-            "dossier_id": "DOSSIER-SCN-A-T125-PLANNER",
-            "scenario_id": scn_a["scenario_id"],
-            "branch_id": scn_a["branch_id"],
-            "reader_role": "Planner",
-            "reader_cutoff_utc": "2026-06-15T08:16:00Z",
-            "provenance_class": "DERIVED",
-            "release_manifest_sha256": scn_a["lakehouse_and_reader"]["release_manifest_sha256"],
-            "reader_0815_status": scn_a["lakehouse_and_reader"]["reader_0815_status"],
-            "reader_0816_status": scn_a["lakehouse_and_reader"]["reader_0816_status"],
-            "reader_0816_publication_id": scn_a["lakehouse_and_reader"]["reader_0816_publication_id"],
-            "planning_lp_summary": scn_a["planning_lp_and_backcast"],
-            "policy_gate_summary": scn_a["agent_and_policy"],
-            "relate_wasm_explorer": scn_a["relate_wasm_explorer"],
-        }
-    )
+    ece_scn_a_payload = build_decision_dossier(scn_a, decision_evidence)
     ece_scn_b_1000_payload, ece_scn_b_1315_payload = _build_split_scenario_b_dossiers(scn_b)
 
     observable_payloads.update(
@@ -456,7 +446,7 @@ def assemble_phase2_world_export_bundle(
             f"{obs_prefix}/cfg0_dexpi_topology.json": cfg0_bytes,
             f"{obs_prefix}/epm_kpi_bindings.yaml": epm_bindings_bytes,
             f"{obs_prefix}/epm_slice1_kpi_fixtures.json": epm_kpi_fixture_payload,
-            f"{obs_prefix}/ece_scenario_a_dossier.json": ece_scn_a_payload,
+            f"{obs_prefix}/{DECISION_NAME}.json": ece_scn_a_payload,
             f"{obs_prefix}/ece_scenario_b_dossier_1000_s2_d1.json": ece_scn_b_1000_payload,
             f"{obs_prefix}/ece_scenario_b_dossier_1315_restated.json": ece_scn_b_1315_payload,
         }
@@ -480,7 +470,7 @@ def assemble_phase2_world_export_bundle(
             ),
         ],
         "ece_evidence_dossiers": [
-            _artifact_ref("ece_scenario_a_dossier", f"{obs_prefix}/ece_scenario_a_dossier.json", ece_scn_a_payload),
+            _artifact_ref(DECISION_NAME, f"{obs_prefix}/{DECISION_NAME}.json", ece_scn_a_payload),
             _artifact_ref(
                 "ece_scenario_b_dossier_1000_s2_d1",
                 f"{obs_prefix}/ece_scenario_b_dossier_1000_s2_d1.json",
@@ -527,6 +517,7 @@ def assemble_phase2_world_export_bundle(
         created_at_utc=created_at_utc,
         prng_version=f"numpy=={np.__version__}",
     )
+    bundle["qualification_verdict"] = "DRAFT"
     return bundle, observable_payloads, hidden_payloads, scn_a, scn_b
 
 
@@ -673,7 +664,7 @@ def run_pinned_sister_repo_smoke_checks(
             op_model = artifact_bytes["docs/architecture/epm-ece-ppc-operating-model.md"].decode("utf-8")
             sol_arch = artifact_bytes["docs/architecture/solution-architecture.md"].decode("utf-8")
             onto_base = artifact_bytes["docs/architecture/ontology-reuse-baseline.md"].decode("utf-8")
-            d_a = json.loads(observable_payloads[f"{obs_prefix}/ece_scenario_a_dossier.json"].decode("utf-8"))
+            d_a = select_scenario_a_decision(bundle_manifest, observable_payloads, expected_bundle=PHASE2_DRAFT)
             raw_b_1000 = observable_payloads[f"{obs_prefix}/ece_scenario_b_dossier_1000_s2_d1.json"].decode("utf-8")
             raw_b_1315 = observable_payloads[f"{obs_prefix}/ece_scenario_b_dossier_1315_restated.json"].decode("utf-8")
             d_b_1000 = json.loads(raw_b_1000)
@@ -685,8 +676,7 @@ def run_pinned_sister_repo_smoke_checks(
                 "PPC" in op_model
                 and len(sol_arch) > 0
                 and len(onto_base) > 0
-                and d_a["reader_0815_status"] == "UNRESOLVED"
-                and d_a["reader_0816_status"] == "RESOLVED"
+                and d_a["reader_as_of"]["status"] == "RESOLVED"
                 and no_future_leak_in_1000
                 and d_b_1000["decision_s2_d1_1000"]["publication_id"] == "S2-P1"
                 and d_b_1000["decision_s2_d1_1000"]["release_id"] == "S2-L1"
@@ -756,6 +746,10 @@ def upload_and_verify_wp8b_two_bucket_r2(
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Upload WP-8B observable/ and hidden_truth/ partitions to separate live R2 buckets and verify HTTP 403 isolation."""
+    if (bundle_manifest.get("bundle_id") != PHASE2_BUNDLE_ID
+            or bundle_manifest.get("qualification_verdict") != "QUALIFIED_PROVISIONAL"
+            or any(DECISION_NAME in path for path in observable_payloads)):
+        raise ValueError("Local decision drafts cannot be published")
     from botocore.exceptions import ClientError
 
     from lakehouse.delta.wp0_probes import load_env_file, make_s3_client
@@ -942,7 +936,8 @@ def _validate_wp8b_bundle_consistency(
     """Strictly cross-check manifest, pinned-commit smoke, and two-bucket R2 evidence from per-check details."""
     manifest_sha = _canonical_sha256(bundle_manifest)
     leak_audit = bundle_manifest.get("leak_audit") or {}
-    if bundle_manifest.get("qualification_verdict") != "QUALIFIED_PROVISIONAL":
+    if (bundle_manifest.get("bundle_id") != PHASE2_BUNDLE_ID
+            or bundle_manifest.get("qualification_verdict") != "QUALIFIED_PROVISIONAL"):
         return False
     if leak_audit.get("status") != "PASSED" or leak_audit.get("hidden_fields_found_in_observable") != 0:
         return False
@@ -1405,16 +1400,16 @@ def build_phase2_live_r5_run_evidence(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Assemble, upload to two-bucket R2, smoke-test at pinned commits, and build Phase 2 R5 RunEvidence."
+        description="Build a local decision draft or replay archived Phase 2 evidence offline."
     )
     parser.add_argument("--projects-root", type=Path, default=None)
     parser.add_argument("--r2-standard-env", type=Path, default=None)
     parser.add_argument("--r2-hidden-env", type=Path, default=None)
     parser.add_argument("--reuse-wp8b-artifacts", action="store_true", default=False)
-    parser.add_argument("--bundle-out", type=Path, default=PHASE2_BUNDLE_MANIFEST_PATH)
-    parser.add_argument("--smoke-out", type=Path, default=PHASE2_SMOKE_EVIDENCE_PATH)
-    parser.add_argument("--r2-upload-out", type=Path, default=PHASE2_R2_UPLOAD_EVIDENCE_PATH)
-    parser.add_argument("--r5-out", type=Path, default=PHASE2_R5_EVIDENCE_PATH)
+    parser.add_argument("--bundle-out", type=Path)
+    parser.add_argument("--smoke-out", type=Path)
+    parser.add_argument("--r2-upload-out", type=Path)
+    parser.add_argument("--r5-out", type=Path)
     parser.add_argument("--reviewer-decision", default="PENDING_CLAUDE_FABLE_5_2_REVIEW")
     parser.add_argument("--reviewer-record-path", default=None)
     parser.add_argument("--ruling-adr", default=None)
@@ -1423,7 +1418,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     ppc_git_state = _git_head_state(REPO_ROOT)
+    if args.r2_standard_env or args.r2_hidden_env:
+        parser.error("Decision drafts are local only")
     if args.reuse_wp8b_artifacts:
+        args.bundle_out = args.bundle_out or PHASE2_BUNDLE_MANIFEST_PATH
+        args.smoke_out = args.smoke_out or PHASE2_SMOKE_EVIDENCE_PATH
+        args.r2_upload_out = args.r2_upload_out or PHASE2_R2_UPLOAD_EVIDENCE_PATH
         bundle = json.loads(args.bundle_out.read_text(encoding="utf-8"))
         bundle_schema = json.loads(BUNDLE_SCHEMA_PATH.read_text(encoding="utf-8"))
         jsonschema.validate(instance=bundle, schema=bundle_schema)
@@ -1436,35 +1436,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         scn_a = run_scenario_a_walkthrough()
         scn_b = run_scenario_b_walkthrough()
     else:
-        if args.projects_root is None or args.r2_standard_env is None or args.r2_hidden_env is None:
-            raise ValueError(
-                "Provide --projects-root, --r2-standard-env, and --r2-hidden-env unless --reuse-wp8b-artifacts is set"
+        if args.r5_out or args.r2_upload_out or (args.smoke_out and not args.projects_root):
+            parser.error("Use --projects-root for smoke checks and --reuse-wp8b-artifacts for R5 replay")
+        bundle, obs, _, _, _ = assemble_phase2_world_export_bundle()
+        select_scenario_a_decision(bundle, obs, expected_bundle=PHASE2_DRAFT)
+        if args.projects_root:
+            report = run_pinned_sister_repo_smoke_checks(
+                projects_root=args.projects_root.resolve(), bundle_manifest=bundle, observable_payloads=obs,
+                ppc_git_state=ppc_git_state,
             )
-        bundle, obs_payloads, hid_payloads, scn_a, scn_b = assemble_phase2_world_export_bundle(
-            r2_standard_env_path=args.r2_standard_env,
-        )
-        args.bundle_out.parent.mkdir(parents=True, exist_ok=True)
-        args.bundle_out.write_bytes(_canonical_json_bytes(bundle))
-
-        smoke_report = run_pinned_sister_repo_smoke_checks(
-            projects_root=args.projects_root.resolve(),
-            bundle_manifest=bundle,
-            observable_payloads=obs_payloads,
-            ppc_git_state=ppc_git_state,
-        )
-        args.smoke_out.parent.mkdir(parents=True, exist_ok=True)
-        args.smoke_out.write_bytes(_canonical_json_bytes(smoke_report))
-
-        r2_upload = upload_and_verify_wp8b_two_bucket_r2(
-            r2_standard_env_path=args.r2_standard_env,
-            r2_hidden_env_path=args.r2_hidden_env,
-            bundle_manifest=bundle,
-            observable_payloads=obs_payloads,
-            hidden_payloads=hid_payloads,
-            ppc_git_state=ppc_git_state,
-        )
-        args.r2_upload_out.parent.mkdir(parents=True, exist_ok=True)
-        args.r2_upload_out.write_bytes(_canonical_json_bytes(r2_upload))
+            if args.smoke_out:
+                write_local_draft(args.smoke_out, _canonical_json_bytes(report))
+            if not report["all_sister_repo_smoke_checks_passed"]:
+                return 1
+        if args.bundle_out:
+            write_local_draft(args.bundle_out, _canonical_json_bytes(bundle))
+        print(json.dumps({"bundle_id": bundle["bundle_id"], "bundle_verdict": bundle["qualification_verdict"],
+                          "leak_audit": bundle["leak_audit"]["status"]}))
+        return 0
 
     fixed_rescan = json.loads(args.fixed_scanner_rescan_json) if args.fixed_scanner_rescan_json else None
     r5_evidence = build_phase2_live_r5_run_evidence(
@@ -1480,8 +1469,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         fixed_scanner_r2_rescan=fixed_rescan,
         ppc_git_state=ppc_git_state,
     )
-    args.r5_out.parent.mkdir(parents=True, exist_ok=True)
-    args.r5_out.write_bytes(_canonical_json_bytes(r5_evidence))
+    if args.r5_out:
+        write_local_draft(args.r5_out, _canonical_json_bytes(r5_evidence))
 
     print(
         json.dumps(

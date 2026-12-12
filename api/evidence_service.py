@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import gzip
+import hashlib
 import html
 import json
 from pathlib import Path
@@ -373,8 +374,6 @@ class ObservableEvidenceService:
         self._index_path = index_path or DEFAULT_OBSERVABLE_INDEX_PATH
         self._lock = threading.Lock()
         self._catalog: list[dict[str, Any]] | None = None
-        self._by_id: dict[str, dict[str, Any]] = {}
-        self._catalog_digest: str = ""
 
     def _ensure_loaded(self) -> list[dict[str, Any]]:
         if self._catalog is not None:
@@ -390,12 +389,22 @@ class ObservableEvidenceService:
             if not isinstance(raw_docs, list):
                 raise RuntimeError("Observable PPC-018 catalog index missing documents list")
             docs = [dict(d) for d in raw_docs if isinstance(d, Mapping)]
-            if _contains_forbidden_runtime_token(docs):
-                raise RuntimeError("Forbidden non-observable token detected in observable PPC-018 index")
             self._catalog = docs
-            self._by_id = {str(d["artifact_id"]): d for d in docs}
-            self._catalog_digest = str(index_data.get("catalog_digest_sha256", ""))
-            return self._catalog
+            return docs
+
+    def _admitted(self, reader_role: str, cutoff: datetime) -> list[dict[str, Any]]:
+        # A later version of the same ID must not shadow an earlier, visible document.
+        visible = []
+        seen = set()
+        for doc in self._ensure_loaded():
+            if not admit_evidence_artifact(doc, reader_role=reader_role, effective_cutoff=cutoff)[0]:
+                continue
+            key = doc.get("artifact_id")
+            if not isinstance(key, str) or not key or key in seen or _contains_forbidden_runtime_token(doc):
+                raise RuntimeError("Invalid or ambiguous admitted evidence")
+            seen.add(key)
+            visible.append(doc)
+        return visible
 
     def list_evidence(
         self,
@@ -407,7 +416,6 @@ class ObservableEvidenceService:
         family: str | None = None,
         query: str | None = None,
     ) -> dict[str, Any]:
-        docs = self._ensure_loaded()
         eff_dt, clamped = resolve_effective_cutoff(
             requested_cutoff_utc=cutoff_utc,
             max_logical_cutoff_utc=self._max_logical_cutoff_utc,
@@ -415,25 +423,43 @@ class ObservableEvidenceService:
         eff_iso = format_utc(eff_dt)
 
         q_low = query.strip().lower() if isinstance(query, str) and query.strip() else None
-        admitted_all: list[dict[str, Any]] = []
+        admitted_all = self._admitted(reader_role, eff_dt)
+        catalog_items = []
         filtered: list[dict[str, Any]] = []
         format_counts: dict[str, int] = {}
         scenario_counts: dict[str, int] = {}
 
-        for doc in docs:
-            ok, _reason = admit_evidence_artifact(
-                doc,
-                reader_role=reader_role,
-                effective_cutoff=eff_dt,
-            )
-            if not ok:
-                continue
-            admitted_all.append(doc)
+        for doc in admitted_all:
             fmt = str(doc["file_format"])
             scn = str(doc["scenario_id"])
             format_counts[fmt] = format_counts.get(fmt, 0) + 1
             scenario_counts[scn] = scenario_counts.get(scn, 0) + 1
 
+            item = {
+                "artifact_id": doc["artifact_id"],
+                "title": doc["title"],
+                "artifact_family": doc["artifact_family"],
+                "artifact_type": doc["artifact_type"],
+                "file_format": fmt,
+                "media_type": doc["media_type"],
+                "locator_kind": doc["locator_kind"],
+                "scenario_id": scn,
+                "batch_key": doc["batch_key"],
+                "author_role": doc["author_role"],
+                "author_name": doc["author_name"],
+                "r2_uri": doc["r2_uri"],
+                "access_tier": doc.get("access_tier"),
+                "sensitivity": (
+                    "EXECUTIVE_COMMERCIAL"
+                    if doc["artifact_family"] in COMMERCIAL_RESTRICTED_FAMILIES
+                    else "OPERATIONAL_OBSERVABLE"
+                ),
+                "value_provenance_classes": list(doc.get("value_provenance_classes") or ["SYNTHETIC"]),
+                "timestamps": dict(doc["timestamps"]),
+                "decision_ids": list(doc.get("decision_ids") or []),
+                "has_plotly_chart": bool(doc.get("chart_spec")),
+            }
+            catalog_items.append(item)
             if scenario_id and scenario_id != "ALL" and scn != scenario_id:
                 continue
             if file_format and file_format != "ALL" and fmt != file_format:
@@ -445,32 +471,7 @@ class ObservableEvidenceService:
                 if q_low not in hay:
                     continue
 
-            filtered.append(
-                {
-                    "artifact_id": doc["artifact_id"],
-                    "title": doc["title"],
-                    "artifact_family": doc["artifact_family"],
-                    "artifact_type": doc["artifact_type"],
-                    "file_format": fmt,
-                    "media_type": doc["media_type"],
-                    "locator_kind": doc["locator_kind"],
-                    "scenario_id": scn,
-                    "batch_key": doc["batch_key"],
-                    "author_role": doc["author_role"],
-                    "author_name": doc["author_name"],
-                    "r2_uri": doc["r2_uri"],
-                    "access_tier": doc.get("access_tier"),
-                    "sensitivity": (
-                        "EXECUTIVE_COMMERCIAL"
-                        if doc["artifact_family"] in COMMERCIAL_RESTRICTED_FAMILIES
-                        else "OPERATIONAL_OBSERVABLE"
-                    ),
-                    "value_provenance_classes": list(doc.get("value_provenance_classes") or ["SYNTHETIC"]),
-                    "timestamps": dict(doc["timestamps"]),
-                    "decision_ids": list(doc.get("decision_ids") or []),
-                    "has_plotly_chart": bool(doc.get("chart_spec")),
-                }
-            )
+            filtered.append(item)
 
         filtered.sort(key=lambda r: (str(r["timestamps"]["ingested_at"]), str(r["artifact_id"])), reverse=True)
 
@@ -479,12 +480,16 @@ class ObservableEvidenceService:
         )
         payload = {
             "provenance_class": "SYNTHETIC",
-            "catalog_digest_sha256": self._catalog_digest,
+            # Bind the directory the role can browse, independently of the current search.
+            "catalog_digest_sha256": hashlib.sha256(json.dumps(
+                sorted(catalog_items, key=lambda row: row["artifact_id"]),
+                sort_keys=True, separators=(",", ":"),
+            ).encode()).hexdigest(),
             "reader_role": reader_role,
             "requested_cutoff_utc": cutoff_utc,
             "effective_cutoff_utc": eff_iso,
             "clamped_by_logical_clock": clamped,
-            "total_catalog_count": len(docs),
+            "total_catalog_count": len(admitted_all),
             "admitted_count": len(admitted_all),
             "filtered_count": len(filtered),
             "hidden_tier_count": hidden_tier_count,
@@ -508,22 +513,12 @@ class ObservableEvidenceService:
         reader_role: str,
         cutoff_utc: str,
     ) -> dict[str, Any]:
-        self._ensure_loaded()
         eff_dt, clamped = resolve_effective_cutoff(
             requested_cutoff_utc=cutoff_utc,
             max_logical_cutoff_utc=self._max_logical_cutoff_utc,
         )
-        doc = self._by_id.get(artifact_id)
+        doc = next((d for d in self._admitted(reader_role, eff_dt) if d["artifact_id"] == artifact_id), None)
         if doc is None:
-            raise KeyError(f"Evidence artifact not available at cutoff: {artifact_id}")
-
-        ok, _reason = admit_evidence_artifact(
-            doc,
-            reader_role=reader_role,
-            effective_cutoff=eff_dt,
-        )
-        if not ok:
-            # Nondisclosing fail-closed denial: never reveal whether an artifact exists post-cutoff or under another role.
             raise KeyError(f"Evidence artifact not available at cutoff: {artifact_id}")
 
         ks = doc.get("knowledge_state") or {}

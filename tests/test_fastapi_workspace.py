@@ -161,8 +161,8 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(pre.status_code, 200, pre.text)
         pre_data = pre.json()
         self.assertEqual(pre_data["reader_as_of"]["status"], "UNRESOLVED")
-        self.assertEqual(len(pre_data["trajectories"]["baseline"]), 1)
-        self.assertEqual(pre_data["trajectories"]["baseline"][0]["timestamp_utc"], "2026-06-15T08:00:00Z")
+        # The simulated opening point has no independent publication or delivery receipt.
+        self.assertEqual(pre_data["trajectories"], {"baseline": [], "selected": []})
         self.assertIsNone(pre_data["physics_bounds"])
         self.assertIsNone(pre_data["selected_lp_run"])
         self.assertIsNone(pre_data["agent_investigation"])
@@ -175,7 +175,7 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         )
         self.assertEqual(mid.status_code, 200)
         self.assertEqual(mid.json()["reader_as_of"]["status"], "UNRESOLVED")
-        self.assertTrue(all(pt["hcu_feed_bbl_per_day"] == 36000.0 for pt in mid.json()["trajectories"]["baseline"]))
+        self.assertEqual(mid.json()["trajectories"]["baseline"], [])
 
         # Overflow UTC timestamp returns 422 (never 500)
         overflow_ts = self.client.get(
@@ -255,7 +255,8 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         def _run_probe(feed_val: float) -> tuple[int, bool]:
             r = self.client.post(
                 "/api/v1/workspace/probe-feed",
-                json={"branch_id": "scn-a-baseline", "requested_feed_bbl_per_day": feed_val, "scenario_mode": "SCN-A-T125"},
+                json={"branch_id": "scn-a-baseline", "requested_feed_bbl_per_day": feed_val,
+                      "scenario_mode": "SCN-A-T125", "cutoff_utc": "2026-06-15T10:30:00Z"},
                 headers=headers,
             )
             return r.status_code, bool(r.json().get("feasible"))
