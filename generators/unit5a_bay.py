@@ -14,7 +14,7 @@ from generators.unit5a_plant_spec import build_unit5a_equipment_master
 from generators.unit5a_review import BASELINE, DATA_DATE, EVENT, REVISION
 from generators.unit5a_v2_domain_bundle import _canonical_json, _sha256_bytes, verify_unit5a_v2_bundle
 
-SOURCE_SHA256 = "a9fe9a803065dc7ef7077e604c10db3e5a76a89162508518ccf2217c95b918d7"
+SOURCE_SHA256 = "d70af85c778bf8abba2f51b7c24142bec1425535a77472338b44dcda52d8ae51"
 MASTER_SHA256 = "a5ad42adcd1a8ff4dcdc6390227fe453dc2b0c90cba0ea9b99d9d79e57e347b2"
 # Adopt the three workshop plot positions as a local illustrative frame in metres.
 STATIONS = {"E-5101A": 32, "E-5101B": 44, "E-5101C": 56}
