@@ -303,7 +303,7 @@ for role in ("Planner", "VP Supply and Operations"):
     out[role] = pkg
 print(json.dumps(out))
 `;
-    const raw = execFileSync("python3", ["-c", pyScript], { encoding: "utf-8" });
+    const raw = execFileSync("python3", ["-c", pyScript], { encoding: "utf-8", cwd: repoRoot });
     const pkgs = JSON.parse(raw) as Record<string, GraphPackage>;
 
     const db = new RelateDb();

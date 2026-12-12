@@ -109,7 +109,7 @@ export function probeFeed(
   token: string,
   branchId: string,
   requestedFeedBpd: number,
-  scenarioMode: "SCN-A-T125" | "SCN-A-H2CONT",
+  scenarioMode: string | undefined,
   cutoffUtc: string,
 ): Promise<FeedProbeResult> {
   return requestJson<FeedProbeResult>(
@@ -137,9 +137,9 @@ export function fetchGraphPackage(
   return requestJson<GraphPackage>(`/api/v1/graph/package?${qs.toString()}`, {}, token);
 }
 
-export function fetchPolicyState(token: string, branchId?: string): Promise<PolicyState> {
-  const qs = branchId ? `?${new URLSearchParams({ branch_id: branchId }).toString()}` : "";
-  return requestJson<PolicyState>(`/api/v1/proposals${qs}`, {}, token);
+export function fetchCurrentPolicyState(token: string, branchId: string): Promise<PolicyState> {
+  const qs = new URLSearchParams({ branch_id: branchId });
+  return requestJson<PolicyState>("/api/v1/proposals?" + qs, {}, token);
 }
 
 export function submitProposal(
@@ -204,7 +204,7 @@ export function executeProposal(
   );
 }
 
-export function fetchInvestigations(token: string): Promise<{ investigations: SavedInvestigation[] }> {
+export function fetchCurrentInvestigations(token: string): Promise<{ investigations: SavedInvestigation[] }> {
   return requestJson<{ investigations: SavedInvestigation[] }>("/api/v1/investigations", {}, token);
 }
 

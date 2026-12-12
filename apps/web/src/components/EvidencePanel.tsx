@@ -6,12 +6,14 @@ import { PlotlyChart } from "./PlotlyChart";
 interface EvidencePanelProps {
   token: string;
   cutoffUtc: string;
+  readerRole: string;
+  clamped: boolean;
   onUnauthorized: () => void;
 }
 
 const PAGE_SIZE = 50;
 
-export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePanelProps) {
+export function EvidencePanel({ token, cutoffUtc, readerRole, clamped, onUnauthorized }: EvidencePanelProps) {
   const [scenarioId, setScenarioId] = useState<string>("ALL");
   const [fileFormat, setFileFormat] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -39,6 +41,9 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
         query: searchQuery,
       });
       if (gen !== listGenRef.current) return;
+      if (res.effective_cutoff_utc !== cutoffUtc || res.reader_role !== readerRole) {
+        throw new Error("Evidence scope mismatch");
+      }
       setListData(res);
       setPageIndex(0);
       setSelectedId((prev) => {
@@ -53,21 +58,26 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
         onUnauthorized();
         return;
       }
-      setError(err instanceof Error ? err.message : String(err));
+      setListData(null);
+      setSelectedId(null);
+      setPreview(null);
+      setError("Evidence is unavailable at this cutoff.");
     } finally {
       if (gen === listGenRef.current) {
         setLoadingList(false);
       }
     }
-  }, [token, cutoffUtc, scenarioId, fileFormat, searchQuery, onUnauthorized]);
+  }, [token, cutoffUtc, readerRole, scenarioId, fileFormat, searchQuery, onUnauthorized]);
 
   useEffect(() => {
     void loadList();
+    return () => { listGenRef.current++; };
   }, [loadList]);
 
   useEffect(() => {
+    setPreview(null);
     if (!selectedId) {
-      setPreview(null);
+      setLoadingPreview(false);
       return;
     }
     const gen = ++previewGenRef.current;
@@ -75,6 +85,9 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
     void fetchEvidencePreview(token, selectedId, cutoffUtc)
       .then((res) => {
         if (gen !== previewGenRef.current) return;
+        if (res.effective_cutoff_utc !== cutoffUtc || res.reader_role !== readerRole || res.artifact_id !== selectedId) {
+          throw new Error("Preview scope mismatch");
+        }
         setPreview(res);
       })
       .catch((err) => {
@@ -84,14 +97,15 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
           return;
         }
         setPreview(null);
-        setError(err instanceof Error ? err.message : String(err));
+        setError("Preview is unavailable at this cutoff.");
       })
       .finally(() => {
         if (gen === previewGenRef.current) {
           setLoadingPreview(false);
         }
       });
-  }, [token, selectedId, cutoffUtc, onUnauthorized]);
+    return () => { previewGenRef.current++; };
+  }, [token, selectedId, cutoffUtc, readerRole, onUnauthorized]);
 
   const plotlyData = useMemo(() => {
     if (!preview?.chart_spec) return [];
@@ -132,13 +146,11 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
           <div>
             <h2>Observable Evidence &amp; Reports (PPC-018)</h2>
             <p className="muted">
-              Cutoff-scoped, RBAC-filtered browser over published observable Refinery A workplace
-              artifacts (<code>r2://pearland-petroleum-corp/</code>; zero access to restricted
-              evaluation storage). All five timestamps must satisfy{" "}
-              <code>t &lt;= effective_cutoff_utc</code>.
+              Only reports available to your role by the selected cutoff appear here.
+              The server checks all five timestamps before listing a report.
             </p>
           </div>
-          <div className="badge badge-ok">0 HIDDEN LEAKS</div>
+          {listData?.hidden_leaks === 0 && <div className="badge badge-ok">0 HIDDEN LEAKS</div>}
         </div>
 
         <div className="metrics-grid">
@@ -148,7 +160,7 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
               {listData?.effective_cutoff_utc ?? cutoffUtc}
             </div>
             <div className="metric-sub">
-              {listData?.clamped_by_logical_clock ? (
+              {clamped || listData?.clamped_by_logical_clock ? (
                 <span className="badge badge-warn">CLAMPED BY LOGICAL CLOCK</span>
               ) : (
                 <span className="badge badge-ok">EXACT CUTOFF</span>
@@ -159,7 +171,7 @@ export function EvidencePanel({ token, cutoffUtc, onUnauthorized }: EvidencePane
           <div className="metric-card">
             <div className="metric-label">Admitted Observable Artifacts</div>
             <div className="metric-value" data-testid="evidence-admitted-count">
-              {listData ? `${listData.admitted_count} / ${listData.total_catalog_count}` : "—"}
+              {listData?.admitted_count ?? "—"}
             </div>
             <div className="metric-sub">
               Showing {listData?.filtered_count ?? 0} matching filters

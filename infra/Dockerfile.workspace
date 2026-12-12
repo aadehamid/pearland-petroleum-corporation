@@ -38,6 +38,7 @@ COPY fixtures/golden/refinery_a_ot_tags_v2.yaml ./fixtures/golden/refinery_a_ot_
 COPY fixtures/golden/wm1_level_e_validation_evidence.json ./fixtures/golden/wm1_level_e_validation_evidence.json
 COPY fixtures/golden/wm2_fcc_validation_evidence.json ./fixtures/golden/wm2_fcc_validation_evidence.json
 COPY fixtures/golden/agent_recorded_responses ./fixtures/golden/agent_recorded_responses
+COPY fixtures/golden/ppc018_observable_catalog_index.json.gz ./fixtures/golden/ppc018_observable_catalog_index.json.gz
 COPY generators ./generators
 COPY intelligence ./intelligence
 COPY lakehouse ./lakehouse

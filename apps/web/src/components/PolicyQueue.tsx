@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { ApiError, authorizeProposal, executeProposal, submitProposal } from "../client/api";
-import type { ActionProposal, PolicyState, UserSession } from "../types/api";
+import type { ActionProposal, ComparisonDetails, PolicyState, UserSession } from "../types/api";
 
 interface PolicyQueueProps {
   token: string;
   session: UserSession;
   branchId: string;
   policyState: PolicyState | null;
-  onRefresh: () => Promise<void>;
+  examples: ComparisonDetails["examples"];
+  exampleLabel: string;
+  sourceRevision?: string;
+  setSourceRevision: (revision: string) => void;
+  onRefresh: (receipt: string) => Promise<void>;
   onUnauthorized: () => void;
 }
 
@@ -15,13 +19,16 @@ export function PolicyQueue({
   token,
   session,
   branchId,
+  examples,
+  exampleLabel,
+  sourceRevision = "rev-1",
+  setSourceRevision,
   policyState,
   onRefresh,
   onUnauthorized,
 }: PolicyQueueProps) {
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sourceRevision, setSourceRevision] = useState("rev-1");
 
   const authByProposal = new Map(
     (policyState?.authorizations ?? []).map((a) => [a.proposal_id, a]),
@@ -44,44 +51,16 @@ export function PolicyQueue({
     setFeedback(null);
     const suffix = Date.now().toString(36).toUpperCase();
     try {
-      if (kind === "tier1") {
-        const res = await submitProposal(token, {
-          proposal_id: `PROP-UI-${suffix}`,
-          branch_id: branchId,
-          action_type: "feed_rate_change_inside_envelope",
-          payload: {
-            unit: "4B",
-            baseline_feed_bbl_per_day: 30000,
-            feed_bbl_per_day: 28500,
-            rate_change_bbl_per_day: 1500,
-            rate_change_pct: 5.0,
-          },
-          metrics: {
-            margin_effect_usd: 185000,
-            rate_change_bbl_per_day: 1500,
-            rate_change_pct: 5.0,
-          },
-          expected_source_revision: sourceRevision.trim() || "rev-1",
-        });
-        setFeedback({
-          kind: "ok",
-          text: `Submitted PROP-UI-${suffix}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
-        });
-      } else {
-        const res = await submitProposal(token, {
-          proposal_id: `PROP-PROHIB-${suffix}`,
-          branch_id: branchId,
-          action_type: "release_lot_from_quality_hold",
-          payload: { lot_id: "LOT-44" },
-          metrics: { margin_effect_usd: 1000 },
-          expected_source_revision: sourceRevision.trim() || "rev-1",
-        });
-        setFeedback({
-          kind: "ok",
-          text: `Submitted PROP-PROHIB-${suffix}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`,
-        });
-      }
-      await onRefresh();
+      const proposalId = (kind === "tier1" ? "PROP-UI-" : "PROP-PROHIB-") + suffix;
+      const res = await submitProposal(token, {
+        ...examples[kind],
+        proposal_id: proposalId,
+        branch_id: branchId,
+        expected_source_revision: sourceRevision.trim() || "rev-1",
+      });
+      const receipt = `Submitted ${proposalId}: authority ${String(res.authority_class)}, result ${String(res.policy_result)}.`;
+      setFeedback({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -99,8 +78,9 @@ export function PolicyQueue({
         branch_id: prop.branch_id,
         payload_digest: prop.payload_digest,
       });
-      setFeedback({ kind: "ok", text: `Authorized ${prop.proposal_id} as ${session.roles.join(", ")}.` });
-      await onRefresh();
+      const receipt = `Authorized ${prop.proposal_id} as ${session.roles.join(", ")}.`;
+      setFeedback({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleApiError(err, "Denied: ");
     } finally {
@@ -120,8 +100,9 @@ export function PolicyQueue({
         payload: prop.payload,
         current_source_revision: sourceRevision.trim(),
       });
-      setFeedback({ kind: "ok", text: `Execution result for ${prop.proposal_id}: ${String(res.status)}.` });
-      await onRefresh();
+      const receipt = `Execution result for ${prop.proposal_id}: ${String(res.status)}.`;
+      setFeedback({ kind: "ok", text: receipt });
+      await onRefresh(receipt);
     } catch (err) {
       handleApiError(err, "Denied: ");
     } finally {
@@ -155,7 +136,7 @@ export function PolicyQueue({
             disabled={busy}
             onClick={() => void handleSubmitSample("tier1")}
           >
-            Submit Tier 1 HCU Setpoint
+            {exampleLabel}
           </button>
           <button
             type="button"

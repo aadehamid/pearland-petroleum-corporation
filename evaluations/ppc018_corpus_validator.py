@@ -789,9 +789,10 @@ def build_and_validate_ppc018_corpus(
         if not linked_docs:
             continue
         cutoff_dt = parse_utc_timestamp(dec["decision_time_utc"])
+        by_delivery = sorted(linked_docs, key=lambda d: parse_utc_timestamp(d["timestamps"]["delivered_at"]))
         pre_cutoff_ev = [
             f"EV-{d['artifact_id']}"
-            for d in sorted(linked_docs, key=lambda x: x["timestamps"]["delivered_at"])
+            for d in by_delivery
             if parse_utc_timestamp(d["timestamps"]["published_at"]) <= cutoff_dt
             and parse_utc_timestamp(d["timestamps"]["delivered_at"]) <= cutoff_dt
         ]
@@ -799,7 +800,7 @@ def build_and_validate_ppc018_corpus(
             if subset_docs is not None:
                 continue
             raise RuntimeError(f"Decision {did} ({dec['decision_time_utc']}) has zero pre-cutoff supporting evidence")
-        all_ev = [f"EV-{d['artifact_id']}" for d in sorted(linked_docs, key=lambda x: x["timestamps"]["delivered_at"])]
+        all_ev = [f"EV-{d['artifact_id']}" for d in by_delivery]
 
         opts = [
             {

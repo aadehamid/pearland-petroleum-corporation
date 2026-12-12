@@ -229,7 +229,7 @@ export const PRESET_CYPHER_QUERIES: ReadonlyArray<{ label: string; cypher: strin
       'MATCH (u:ProcessUnit {id: "4B"})-[*1..]->(d) RETURN DISTINCT d.id AS id, d.name AS name, d.badge AS badge ORDER BY id',
   },
   {
-    label: "H2 supply path into HCU 4B",
+    label: "Upstream exposure to HCU 4B",
     cypher:
       'MATCH (s)-[*1..]->(u:ProcessUnit {id: "4B"}) RETURN DISTINCT s.id AS id, s.name AS name, s.badge AS badge ORDER BY id',
   },

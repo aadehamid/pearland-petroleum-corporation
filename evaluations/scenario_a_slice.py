@@ -53,13 +53,8 @@ from lakehouse.delta.publisher import (
     query_delta_readonly_duckdb,
     write_delta_table_idempotent,
 )
-from lakehouse.delta.reader_as_of import (
-    AccessGrant,
-    DeliveryReceipt,
-    PublicationRecord,
-    ReleaseEvent,
-    select_reader_as_of,
-)
+from lakehouse.delta.reader_as_of import select_reader_as_of
+from lakehouse.delta.scenario_a_decision import scenario_a_fixture
 from ot.sparkplug_ice_pipeline import SparkplugOTPublisher, filter_visible_ot_events
 from policy.engine import PolicyGateService
 
@@ -267,66 +262,25 @@ def run_scenario_a_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                 kpi_rows=kpi_rows,
             )
 
-            grants = [
-                AccessGrant(
-                    role="Planner",
+            # Preserve the original raw selector replay and its qualification digest.
+            source = scenario_a_fixture(published_at=str(t125_oracle["ot_delay_event_published_utc"]))
+
+            def read_source(cutoff: str) -> dict[str, Any]:
+                return select_reader_as_of(
+                    subject_key="unit:4B:derate",
+                    branch_id="scn-a-baseline",
+                    reader_role="Planner",
+                    reader_cutoff_utc=cutoff,
+                    publications=source.publications,
+                    release_events=source.release_events,
+                    receipts=source.receipts,
+                    grants=source.grants,
                     channel="workspace",
                     purpose="operations",
-                    valid_from_utc="2026-06-15T08:00:00Z",
-                    recorded_at_utc="2026-06-15T08:00:00Z",
-                    effect="ALLOW",
                 )
-            ]
-            pub_derate = PublicationRecord(
-                publication_id="SCN-A-P1",
-                subject_key="unit:4B:derate",
-                branch_id="scn-a-baseline",
-                release_id="SCN-A-REL-1",
-                supersession_ordinal=1,
-                effective_at_utc="2026-06-15T08:10:00Z",
-                recorded_at_utc="2026-06-15T08:10:05Z",
-                published_at_utc=str(t125_oracle["ot_delay_event_published_utc"]),
-                allowed_roles=("Planner",),
-                supersedes_publication_id=None,
-                payload={"unit": "4B", "max_feed_bbl_per_day": 30000.0, "binding_constraint": "compressor_circulation_cap"},
-            )
-            receipt_derate = DeliveryReceipt(
-                publication_id="SCN-A-P1",
-                recipient_role="Planner",
-                channel="workspace",
-                delivered_at_utc=str(t125_oracle["ot_delay_event_published_utc"]),
-            )
-            rel_event = ReleaseEvent(
-                release_id="SCN-A-REL-1",
-                status="PUBLISHED",
-                published_at_utc=str(t125_oracle["ot_delay_event_published_utc"]),
-                delivered_at_utc=str(t125_oracle["ot_delay_event_published_utc"]),
-                authorized_at_utc=str(t125_oracle["ot_delay_event_published_utc"]),
-            )
-            reader_0815 = select_reader_as_of(
-                subject_key="unit:4B:derate",
-                branch_id="scn-a-baseline",
-                reader_role="Planner",
-                reader_cutoff_utc=str(t125_oracle["ot_delay_invisible_cutoff_utc"]),
-                publications=[pub_derate],
-                release_events=[rel_event],
-                receipts=[receipt_derate],
-                grants=grants,
-                channel="workspace",
-                purpose="operations",
-            )
-            reader_0816 = select_reader_as_of(
-                subject_key="unit:4B:derate",
-                branch_id="scn-a-baseline",
-                reader_role="Planner",
-                reader_cutoff_utc=str(t125_oracle["ot_delay_visible_cutoff_utc"]),
-                publications=[pub_derate],
-                release_events=[rel_event],
-                receipts=[receipt_derate],
-                grants=grants,
-                channel="workspace",
-                purpose="operations",
-            )
+
+            reader_0815 = read_source(str(t125_oracle["ot_delay_invisible_cutoff_utc"]))
+            reader_0816 = read_source(str(t125_oracle["ot_delay_visible_cutoff_utc"]))
 
             # 4. WP-3A: Pyomo+HiGHS Planning LP (SCN-A-T125, 30,001 infeasible, SCN-A-H2CONT) + UC-3 backcasting
             lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)

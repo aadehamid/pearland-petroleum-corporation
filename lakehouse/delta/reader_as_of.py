@@ -20,19 +20,23 @@ Enforces strict temporal and authorization non-interference matching `check_pack
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 
 def parse_utc_timestamp(ts: str) -> datetime:
-    """Parse an ISO-8601 timestamp string into a timezone-aware UTC datetime."""
-    if not isinstance(ts, str) or not ts.strip():
-        raise ValueError(f"Expected non-empty ISO-8601 timestamp string, got {ts!r}")
-    dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
-    if dt.tzinfo is None:
-        raise ValueError(f"Timestamp must include timezone offset or Z suffix: {ts!r}")
-    return dt.astimezone(timezone.utc)
+    """Reject times that cannot be represented exactly at the reader's microsecond resolution."""
+    if not isinstance(ts, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]{1,6})?)?"
+        r"(?:Z|[+-][0-9]{2}:?[0-5][0-9])", ts.strip()
+    ):
+        raise ValueError("Expected a timezone-aware timestamp with at most six fractional digits")
+    try:
+        return datetime.fromisoformat(ts.strip().replace("Z", "+00:00")).astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("Timestamp outside UTC range") from exc
 
 
 @dataclass(frozen=True)
@@ -114,7 +118,7 @@ def _validate_supersession_chain(pubs: Sequence[PublicationRecord]) -> str | Non
     return None
 
 
-def _grant_allows(
+def grant_allows(
     grants: Sequence[AccessGrant],
     role: str,
     channel: str,
@@ -127,8 +131,10 @@ def _grant_allows(
             raise ValueError(f"AccessGrant.effect must be 'ALLOW' or 'DENY', got {g.effect!r}")
         if g.role != role or g.channel != channel or g.purpose != purpose:
             continue
-        # Fail closed when grant recording time is absent (INFO-001 §3 forbids inferring historical permission)
+        # Missing recording time cannot establish permission or let an ALLOW override an undated DENY.
         if not g.recorded_at_utc:
+            if g.effect == "DENY":
+                return False
             continue
         rec_at = parse_utc_timestamp(g.recorded_at_utc)
         if rec_at > cutoff:
@@ -208,7 +214,7 @@ def select_reader_as_of(
         }
 
     # Check grant eligibility at cutoff FIRST so unauthorized readers never learn chain/fork metadata (PO-08)
-    if not _grant_allows(grants, reader_role, channel, purpose, cutoff):
+    if not grant_allows(grants, reader_role, channel, purpose, cutoff):
         return {
             "status": "UNRESOLVED",
             "subject_key": subject_key,

@@ -26,16 +26,6 @@ interface PendingEntry {
 
 const WORKER_TIMEOUT_MS = 15_000;
 
-const NODE_POSITIONS: Record<string, { x: number; y: number }> = {
-  "SMR-1": { x: 80, y: 80 },
-  "H2-HDR": { x: 230, y: 80 },
-  "4B": { x: 380, y: 80 },
-  "TK-301": { x: 530, y: 80 },
-  "TERM-01": { x: 680, y: 80 },
-  "CONTRACT-K": { x: 830, y: 50 },
-  "CONTRACT-EXEC-CONFIDENTIAL": { x: 830, y: 125 },
-};
-
 export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const workerRef = useRef<Worker | null>(null);
   const reqIdRef = useRef(0);
@@ -226,14 +216,20 @@ export function RelateExplorer({ graphPackage }: RelateExplorerProps) {
   const nodeCoordMap = useMemo(() => {
     const map = new Map<string, { x: number; y: number }>();
     if (!graphPackage) return map;
-    graphPackage.nodes.forEach((n, idx) => {
-      const preset = NODE_POSITIONS[n.id];
-      if (preset) {
-        map.set(n.id, preset);
-      } else {
-        map.set(n.id, { x: 90 + (idx % 5) * 165, y: 175 + Math.floor(idx / 5) * 70 });
-      }
-    });
+    // Build columns from the authorized edges. No asset identifiers belong in the client.
+    const pending = new Set(graphPackage.nodes.map((node) => node.id));
+    let column = 0;
+    while (pending.size) {
+      const ready = [...pending].filter((id) =>
+        !graphPackage.edges.some((edge) => edge.target === id && pending.has(edge.source)),
+      );
+      const group = ready.length ? ready : [...pending];
+      group.forEach((id, index) => {
+        map.set(id, { x: 80 + 150 * column, y: (210 * (index + 1)) / (group.length + 1) });
+        pending.delete(id);
+      });
+      column++;
+    }
     return map;
   }, [graphPackage]);
 

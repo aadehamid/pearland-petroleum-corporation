@@ -15,10 +15,10 @@ from evaluations.wp8b_and_r5_qualification import (
     BUNDLE_SCHEMA_PATH,
     CFG0_PATH,
     QUALIFICATION_ENVELOPE,
-    assemble_slice1_world_export_bundle,
     build_r5_slice1_run_evidence,
     project_cfg0_to_edi_canonical_world,
 )
+from tests.scenario_a_archive import replay_archived_slice1
 from evaluations.world_export_bundle_v1 import audit_observable_for_hidden_leaks
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -38,8 +38,8 @@ def _canonical_sha256(obj: object) -> str:
 
 
 class TestWP8BAndR5Qualification(unittest.TestCase):
-    def test_wp8b_live_assembly_matches_committed_manifest_with_zero_leaks(self):
-        bundle, obs_payloads, _, _ = assemble_slice1_world_export_bundle()
+    def test_wp8b_archival_replay_matches_committed_manifest_with_zero_leaks(self):
+        bundle, obs_payloads, _, _ = replay_archived_slice1()
         schema = json.loads(BUNDLE_SCHEMA_PATH.read_text(encoding="utf-8"))
         jsonschema.validate(instance=bundle, schema=schema)
         self.assertEqual(bundle["qualification_verdict"], "QUALIFIED_PROVISIONAL")
@@ -152,14 +152,19 @@ class TestWP8BAndR5Qualification(unittest.TestCase):
         self.assertTrue((REPO_ROOT / REVIEW_DOC_REL).is_file())
 
     def test_r5_status_fails_closed_on_any_adverse_regression(self):
-        bundle, _, scn_a, scn_b = assemble_slice1_world_export_bundle()
+        _, _, scn_a, scn_b = replay_archived_slice1()
+        bundle = json.loads(BUNDLE_OUT.read_bytes())
         baseline = build_r5_slice1_run_evidence(
             bundle_manifest=bundle,
             sister_repo_smoke=None,
             scenario_a_evidence=scn_a,
             scenario_b_evidence=scn_b,
         )
-        self.assertEqual(baseline["status"], "PASSED_INTERNAL_R5_CHECKS")
+        self.assertEqual(baseline["mode"], "LOCAL_REGRESSION")
+        self.assertEqual(baseline["status"], "PASSED_LOCAL_REGRESSION")
+        self.assertIsNone(baseline["reviewer"])
+        self.assertEqual(baseline["decision"], "NOT_EVALUATED")
+        self.assertFalse(baseline["r5_gate_closed"])
         self.assertEqual(baseline["logs"]["scenario_a_slice"], "PASSED")
         self.assertEqual(baseline["logs"]["scenario_b_slice"], "PASSED")
 

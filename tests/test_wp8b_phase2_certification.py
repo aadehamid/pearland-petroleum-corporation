@@ -11,6 +11,7 @@ from pathlib import Path
 
 import jsonschema
 
+from evaluations.scenario_a_dossier import PHASE2_DRAFT
 from evaluations.world_export_bundle_v1 import audit_observable_for_hidden_leaks
 from evaluations.wp8b_and_r5_qualification import BUNDLE_SCHEMA_PATH
 from evaluations.wp8b_phase2_certification import (
@@ -58,8 +59,8 @@ class TestWP8BPhase2Certification(unittest.TestCase):
         bundle, obs_payloads, hid_payloads, _, scn_b = assemble_phase2_world_export_bundle()
         schema = json.loads(BUNDLE_SCHEMA_PATH.read_text(encoding="utf-8"))
         jsonschema.validate(instance=bundle, schema=schema)
-        self.assertEqual(bundle["bundle_id"], PHASE2_BUNDLE_ID)
-        self.assertEqual(bundle["qualification_verdict"], "QUALIFIED_PROVISIONAL")
+        self.assertEqual(bundle["bundle_id"], PHASE2_DRAFT)
+        self.assertEqual(bundle["qualification_verdict"], "DRAFT")
         self.assertEqual(bundle["leak_audit"]["status"], "PASSED")
         self.assertEqual(bundle["leak_audit"]["hidden_fields_found_in_observable"], 0)
 
@@ -70,7 +71,7 @@ class TestWP8BPhase2Certification(unittest.TestCase):
         self.assertFalse(any(p.endswith("delta_kpi_facts.json") for p in delta_paths))
 
         # Scenario B dossiers MUST be split strictly by cutoff (10:00 vs 13:15)
-        obs_prefix = f"exports/world_bundle/observable/{PHASE2_BUNDLE_ID}"
+        obs_prefix = f"exports/world_bundle/observable/{PHASE2_DRAFT}"
         text_1000 = obs_payloads[f"{obs_prefix}/ece_scenario_b_dossier_1000_s2_d1.json"].decode("utf-8")
         text_1315 = obs_payloads[f"{obs_prefix}/ece_scenario_b_dossier_1315_restated.json"].decode("utf-8")
         for forbidden_future in ("S2-P2", "S2-L2", "13:05", "13:12", "13:15"):
@@ -89,7 +90,7 @@ class TestWP8BPhase2Certification(unittest.TestCase):
         # Full hidden-truth payloads MUST be substantive (> 5 KB each) and disjoint from observable/
         self.assertEqual(len(hid_payloads), 2)
         for k, raw in hid_payloads.items():
-            self.assertTrue(k.startswith(f"evaluation/hidden/world_bundle/{PHASE2_BUNDLE_ID}/"))
+            self.assertTrue(k.startswith(f"evaluation/hidden/world_bundle/{PHASE2_DRAFT}/"))
             self.assertNotIn(k, obs_payloads)
             self.assertGreater(len(raw), 5000, k)
 
@@ -232,7 +233,11 @@ class TestWP8BPhase2Certification(unittest.TestCase):
             scenario_a_evidence=scn_a,
             scenario_b_evidence=scn_b,
         )
-        self.assertEqual(baseline["status"], "PASSED_PHASE2_LIVE_R5_WP8A_WP8B_CHECKS")
+        self.assertEqual(baseline["mode"], "LOCAL_REGRESSION")
+        self.assertEqual(baseline["status"], "PASSED_LOCAL_REGRESSION")
+        self.assertIsNone(baseline["reviewer"])
+        self.assertEqual(baseline["decision"], "NOT_EVALUATED")
+        self.assertFalse(baseline["r5_gate_closed"])
 
         mutations = [
             ("isolation_http_200_with_summary_true", lambda m, s, u: u["cross_bucket_isolation_checks"][0].__setitem__("http_status", 200)),

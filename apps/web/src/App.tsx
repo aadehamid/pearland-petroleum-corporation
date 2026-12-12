@@ -1,24 +1,21 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchFixtureRoster,
   fetchGraphPackage,
-  fetchInvestigations,
+  fetchCurrentInvestigations,
   fetchMe,
-  fetchPolicyState,
+  fetchCurrentPolicyState,
   fetchWorkspaceOverview,
   loginAccessToken,
-  probeFeed,
 } from "./client/api";
+import { DecisionPanel } from "./components/DecisionPanel";
 import { EvidencePanel } from "./components/EvidencePanel";
 import { InvestigationsPanel } from "./components/InvestigationsPanel";
-import { PlotlyChart } from "./components/PlotlyChart";
-import { PolicyQueue } from "./components/PolicyQueue";
 import { RelateExplorer } from "./components/RelateExplorer";
 import { ScenarioCPanel } from "./components/ScenarioCPanel";
 import { TelemetryPanel } from "./components/TelemetryPanel";
 import type {
-  FeedProbeResult,
   FixtureAccount,
   GraphPackage,
   PolicyState,
@@ -27,13 +24,36 @@ import type {
   WorkspaceOverview,
 } from "./types/api";
 
+// Keep module failures inside the same request boundary as the data.
+class WorkspaceScriptError extends Error {}
+
+function loadScript<T>(script: Promise<T>): Promise<T> {
+  return script.catch(() => { throw new WorkspaceScriptError(); });
+}
+
+async function loadComparisonPanels() {
+  const [view, queue] = await Promise.all([
+    loadScript(import("./components/ComparisonOverview")),
+    loadScript(import("./components/PolicyQueue")),
+  ]);
+  return { Overview: view.default, PolicyQueue: queue.PolicyQueue };
+}
+
 type TabId = "overview" | "scenario-c" | "telemetry" | "evidence" | "explorer" | "policy" | "investigations";
 
-const CUTOFF_PRESETS = [
-  { label: "08:15:00Z (Pre-publication UNRESOLVED)", value: "2026-06-15T08:15:00Z" },
-  { label: "08:16:00Z (Post OT-DELAY-01)", value: "2026-06-15T08:16:00Z" },
-  { label: "10:30:00Z (Scenario A Decision Point)", value: "2026-06-15T10:30:00Z" },
-  { label: "13:15:00Z (Post S2-P2 Correction)", value: "2026-06-15T13:15:00Z" },
+const BASELINE = "scn-a-baseline";
+const DECISION = "2026-06-15T08:16:00Z";
+const COMPARISON = "comparison";
+const LATER = "later";
+type ComparisonCutoffs = typeof import("./comparisonCutoffs").cutoffs;
+
+function isComparison(choice: string): choice is keyof ComparisonCutoffs {
+  return choice === COMPARISON || choice === LATER;
+}
+
+const EARLY_CHOICES = [
+  { label: "08:15 UTC · Earlier view", value: "2026-06-15T08:15:00Z" },
+  { label: "08:16 UTC · Planner decision", value: DECISION },
 ];
 
 export function App() {
@@ -47,24 +67,24 @@ export function App() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
-  const [branchId, setBranchId] = useState("scn-a-baseline");
-  const [cutoffUtc, setCutoffUtc] = useState("2026-06-15T10:30:00Z");
+  const [branchId, setBranchId] = useState(BASELINE);
+  const [choice, setChoice] = useState(DECISION);
+  const [comparisonTimes, setComparisonTimes] = useState<ComparisonCutoffs | null>(null);
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
   const [graphPackage, setGraphPackage] = useState<GraphPackage | null>(null);
   const [policyState, setPolicyState] = useState<PolicyState | null>(null);
   const [investigations, setInvestigations] = useState<SavedInvestigation[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const [probeFeedVal, setProbeFeedVal] = useState("30001");
-  const [probeMode, setProbeMode] = useState<"SCN-A-T125" | "SCN-A-H2CONT">("SCN-A-T125");
-  const [probeResult, setProbeResult] = useState<FeedProbeResult | null>(null);
+  const [panels, setPanels] = useState<Awaited<ReturnType<typeof loadComparisonPanels>> | null>(null);
+  const [loadError, setLoadError] = useState<{ kind: "view" | "script"; receipt?: string } | null>(null);
+  // A retry must never substitute the example revision for the one the user entered.
+  const [sourceRevision, setSourceRevision] = useState<string>();
 
   // Monotonic generation counter + ref to current params ensure stale branch/cutoff,
   // post-mutation refresh closures, or pre-logout responses can NEVER overwrite active state.
   const requestGenRef = useRef(0);
-  const latestParamsRef = useRef({ token, branchId, cutoffUtc });
-  latestParamsRef.current = { token, branchId, cutoffUtc };
+  const latestParamsRef = useRef({ token, branchId, choice });
+  latestParamsRef.current = { token, branchId, choice };
 
   useEffect(() => {
     if (import.meta.env.DEV) {
@@ -72,27 +92,55 @@ export function App() {
     }
   }, []);
 
-  useEffect(() => {
-    // Clear prior feed probe results whenever branch or cutoff changes
-    setProbeResult(null);
-  }, [branchId, cutoffUtc]);
+  const comparison = overview?.view === "FIXED_COMPARISON";
+  const details = comparison ? overview.comparison_details : undefined;
 
-  const handleLogout = useCallback(() => {
-    requestGenRef.current += 1;
-    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, cutoffUtc: latestParamsRef.current.cutoffUtc };
-    sessionStorage.removeItem("ppc_access_token");
-    setToken(null);
-    setSession(null);
+  const requestedTime = comparisonTimes && isComparison(choice) ? comparisonTimes[choice] : choice;
+  const choices = [
+    ...EARLY_CHOICES,
+    { value: COMPARISON, label: comparisonTimes
+      ? comparisonTimes.comparison.slice(11, 16) + " UTC · Fixed comparison" : "Fixed comparison" },
+  ];
+  if (comparisonTimes || choice === LATER) {
+    choices.push({ value: LATER, label: comparisonTimes
+      ? comparisonTimes.later.slice(11, 16) + " UTC · Later comparison" : "Later comparison" });
+  }
+
+  const clearWorkspaceResults = useCallback(() => {
     setOverview(null);
+    setPanels(null);
+    setComparisonTimes(null);
     setGraphPackage(null);
     setPolicyState(null);
     setInvestigations([]);
-    setProbeResult(null);
     setLoadError(null);
   }, []);
 
-  const refreshWorkspace = useCallback(async () => {
-    const { token: activeToken, branchId: activeBranch, cutoffUtc: activeCutoff } = latestParamsRef.current;
+  function changeScope(nextChoice: string, nextBranch: string) {
+    // Invalidate requests and unmount all previous results in the same event.
+    requestGenRef.current++;
+    clearWorkspaceResults();
+    setSourceRevision(undefined);
+    setBranchId(nextBranch);
+    setChoice(nextChoice);
+    if (!isComparison(nextChoice) && activeTab !== "evidence") setActiveTab("overview");
+  }
+
+  const handleLogout = useCallback(() => {
+    requestGenRef.current += 1;
+    latestParamsRef.current = { token: null, branchId: latestParamsRef.current.branchId, choice: latestParamsRef.current.choice };
+    sessionStorage.removeItem("ppc_access_token");
+    setToken(null);
+    setActiveTab("overview");
+    setBranchId(BASELINE);
+    setChoice(DECISION);
+    setSession(null);
+    setSourceRevision(undefined);
+    clearWorkspaceResults();
+  }, [clearWorkspaceResults]);
+
+  const refreshWorkspace = useCallback(async (receipt?: string) => {
+    const { token: activeToken, branchId: activeBranch, choice: activeChoice } = latestParamsRef.current;
     if (!activeToken) return;
     const gen = ++requestGenRef.current;
     setLoadError(null);
@@ -101,30 +149,65 @@ export function App() {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       setSession(me);
 
-      const [ov, pkg, pol, inv] = await Promise.all([
-        fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff),
-        fetchGraphPackage(activeToken, activeBranch, activeCutoff),
-        fetchPolicyState(activeToken, activeBranch),
-        fetchInvestigations(activeToken),
-      ]);
-      if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
+      const times = isComparison(activeChoice)
+        ? (await loadScript(import("./comparisonCutoffs"))).cutoffs
+        : null;
+      if (gen !== requestGenRef.current) return;
+      const activeCutoff = times && isComparison(activeChoice) ? times[activeChoice] : activeChoice;
+      const ov = await fetchWorkspaceOverview(activeToken, activeBranch, activeCutoff);
+      if (gen !== requestGenRef.current) return;
+      const effective = Date.parse(ov.cutoff_utc);
+      if (!Number.isFinite(effective) || effective > Date.parse(activeCutoff)
+          || ov.branch_id !== activeBranch || !me.roles.includes(ov.reader_role)
+          || (ov.view !== "DECISION" && ov.view !== "FIXED_COMPARISON")) {
+        throw new Error("Workspace scope mismatch");
+      }
+      if (ov.view === "FIXED_COMPARISON") {
+        if (!times || effective < Date.parse(times.comparison) || !ov.comparison_details?.probe_modes.length) {
+          throw new Error("Invalid comparison");
+        }
+        const [components, pkg, pol, inv] = await Promise.all([
+          loadComparisonPanels(),
+          fetchGraphPackage(activeToken, activeBranch, ov.cutoff_utc),
+          fetchCurrentPolicyState(activeToken, activeBranch),
+          fetchCurrentInvestigations(activeToken),
+        ]);
+        if (gen !== requestGenRef.current) return;
+        setPanels(components);
+        setGraphPackage(pkg);
+        setPolicyState(pol);
+        setInvestigations(inv.investigations);
+      } else {
+        setActiveTab((tab) => tab === "evidence" ? tab : "overview");
+      }
+      setComparisonTimes(times);
       setOverview(ov);
-      setGraphPackage(pkg);
-      setPolicyState(pol);
-      setInvestigations(inv.investigations);
     } catch (err) {
       if (gen !== requestGenRef.current || latestParamsRef.current.token !== activeToken) return;
       if (err instanceof ApiError && err.status === 401) {
         handleLogout();
         return;
       }
-      setLoadError(err instanceof Error ? err.message : String(err));
+      clearWorkspaceResults();
+      const interrupted = err instanceof TypeError || (err instanceof ApiError && err.status >= 500);
+      setLoadError({
+        kind: err instanceof WorkspaceScriptError ? "script" : "view",
+        receipt: interrupted ? receipt : undefined,
+      });
     }
-  }, [handleLogout]);
+  }, [clearWorkspaceResults, handleLogout]);
 
   useEffect(() => {
     void refreshWorkspace();
-  }, [token, branchId, cutoffUtc, refreshWorkspace]);
+  }, [token, branchId, choice, refreshWorkspace]);
+
+  async function refreshAfterWrite(receipt: string) {
+    // A late write confirmation belongs only to the session and selection that made it.
+    const current = latestParamsRef.current;
+    if (token === current.token && branchId === current.branchId && choice === current.choice) {
+      await refreshWorkspace(receipt);
+    }
+  }
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -143,97 +226,27 @@ export function App() {
     }
   };
 
-  const handleProbe = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!token) return;
-    const val = Number(probeFeedVal);
-    if (!Number.isFinite(val) || val < 0) return;
-    const gen = requestGenRef.current;
-    try {
-      const res = await probeFeed(token, branchId, val, probeMode, cutoffUtc);
-      if (gen !== requestGenRef.current) return;
-      setProbeResult(res);
-    } catch (err) {
-      if (gen !== requestGenRef.current) return;
-      if (err instanceof ApiError && err.status === 401) {
-        handleLogout();
-        return;
-      }
-      setLoadError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const feedChartData = useMemo(() => {
-    if (!overview) return [];
-    const base = overview.trajectories.baseline;
-    const child = overview.trajectories.child_24k;
-    const sel = overview.trajectories.selected;
-    const traces: Array<Record<string, unknown>> = [
-      {
-        x: base.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: base.map((p) => p.hcu_feed_bbl_per_day),
-        name: "scn-a-baseline (30k cap)",
-        type: "scatter",
-        mode: "lines",
-        line: { color: "#0f766e", width: 2.5 },
-      },
-      {
-        x: child.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: child.map((p) => p.hcu_feed_bbl_per_day),
-        name: "scn-a-child-24k (08:40 fork)",
-        type: "scatter",
-        mode: "lines",
-        line: { color: "#d97706", width: 2, dash: "dash" },
-      },
-    ];
-    if (overview.branch_id === "scn-a-h2cont") {
-      traces.push({
-        x: sel.map((p) => p.timestamp_utc.slice(11, 16)),
-        y: sel.map((p) => p.hcu_feed_bbl_per_day),
-        name: "scn-a-h2cont (shared H2 cap)",
-        type: "scatter",
-        mode: "lines",
-        line: { color: "#dc2626", width: 2.5 },
-      });
-    }
-    return traces;
-  }, [overview]);
-
-  const feedChartLayout = useMemo(
-    () => ({
-      yaxis: { title: "HCU Feed (bbl/day)", range: [20000, 38000] },
-      xaxis: { title: "Time (UTC)" },
-      legend: { orientation: "h", y: -0.22 },
-    }),
-    [],
-  );
-
-  const backcastChartData = useMemo(() => {
-    if (!overview || !overview.backcast) return [];
-    const b = overview.backcast;
-    return [
-      {
-        type: "bar",
-        x: ["LP Calibration (EQ-09)", "Decision Opportunity", "Execution / Exogenous", "Total Variance"],
-        y: [
-          b.lp_calibration_effect_usd_per_day,
-          b.decision_time_opportunity_usd_per_day,
-          b.execution_and_exogenous_residual_usd_per_day,
-          b.delta_pi_total_usd_per_day,
-        ],
-        marker: {
-          color: ["#0284c7", "#0f766e", "#d97706", "#334155"],
-        },
-      },
-    ];
-  }, [overview]);
-
-  const backcastChartLayout = useMemo(
-    () => ({
-      yaxis: { title: "Margin Variance (USD/day)" },
-      showlegend: false,
-    }),
-    [],
+  // A missing build file can stay cached as a failed import. A fresh page loads
+  // the current build and opens the Planner without restoring comparison data.
+  const unavailable = loadError && (
+    <div className="alert-error action-row" role="alert">
+      {loadError.receipt && <span>{loadError.receipt}</span>}
+      {loadError.kind === "script" ? (
+        <>
+          <span>The comparison is unavailable. Reload to return to the planner.</span>
+          <button type="button" className="btn-secondary" onClick={() => window.location.reload()}>
+            Reload workspace
+          </button>
+        </>
+      ) : (
+        <>
+          <span>This view is unavailable. Try again or choose another cutoff.</span>
+          <button type="button" className="btn-secondary" onClick={() => void refreshWorkspace(loadError.receipt)}>
+            Retry this view
+          </button>
+        </>
+      )}
+    </div>
   );
 
   if (!token || !session) {
@@ -243,8 +256,8 @@ export function App() {
           <div className="brand-kicker">PEARLAND PETROLEUM CORPORATION</div>
           <h1>Enterprise Intelligence Workspace</h1>
           <p className="muted">
-            Sign in with a server-verified session. Roles come strictly from PostgreSQL / SQLite{" "}
-            <code>role_assignments</code> and never from client headers.
+            Choose the planner view to decide with the evidence available at 08:16 UTC.
+            The comparison includes later outcomes.
           </p>
           <form onSubmit={(e) => void handleLogin(e)} className="form-stack">
             <label className="field-label" htmlFor="ppc-user">
@@ -269,9 +282,13 @@ export function App() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-            {(loginError || loadError) && (
-              <div className="alert-error">{loginError ?? loadError}</div>
-            )}
+            <label className="field-label" htmlFor="ppc-start">Start in</label>
+            <select id="ppc-start" value={choice} onChange={(e) => setChoice(e.target.value)}>
+              {choices.filter((p) => p.value === DECISION || p.value === COMPARISON).map((p) => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
+            {loginError ? <div className="alert-error">{loginError}</div> : unavailable}
             <button type="submit" className="btn-primary" disabled={loggingIn}>
               {loggingIn ? "Signing in..." : "Sign In"}
             </button>
@@ -308,7 +325,7 @@ export function App() {
           <div>
             <div className="topbar-title">Refinery A Enterprise Intelligence Workspace</div>
             <div className="topbar-sub">
-              FastAPI Full-Stack · plotly.js · @relate/relate-wasm · ADR-0063
+              {comparison ? "Fixed comparison · Includes later outcomes" : "Scenario A · June 15, 2026"}
             </div>
           </div>
         </div>
@@ -316,16 +333,18 @@ export function App() {
         <div className="topbar-controls">
           <label className="control-group">
             <span>Branch</span>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              <option value="scn-a-baseline">scn-a-baseline (SCN-A-T125)</option>
-              <option value="scn-a-child-24k">scn-a-child-24k (08:40 fork)</option>
-              <option value="scn-a-h2cont">scn-a-h2cont (75 t/d H2 cap)</option>
+            <select value={branchId} disabled={!comparison} onChange={(e) => changeScope(choice, e.target.value)}>
+              {(overview?.available_branches ?? [branchId]).map((branch) => (
+                <option key={branch} value={branch}>{branch}</option>
+              ))}
             </select>
           </label>
           <label className="control-group">
             <span>Knowledge Cutoff (UTC)</span>
-            <select value={cutoffUtc} onChange={(e) => setCutoffUtc(e.target.value)}>
-              {CUTOFF_PRESETS.map((p) => (
+            <select value={choice} onChange={(e) => changeScope(
+              e.target.value, isComparison(e.target.value) ? branchId : BASELINE,
+            )}>
+              {choices.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
                 </option>
@@ -345,7 +364,7 @@ export function App() {
       <nav className="tabbar" role="tablist" aria-label="Workspace sections">
         {(
           [
-            ["overview", "Scenario A & Plotly Charts"],
+            ["overview", comparison ? "Scenario A & Plotly Charts" : "Scenario A decision"],
             ["scenario-c", "Scenario C: Harvey & UC-4"],
             ["telemetry", "OT Telemetry, Alarms & SIS"],
             ["evidence", "Evidence & Reports (PPC-018)"],
@@ -353,7 +372,7 @@ export function App() {
             ["policy", "Policy Gate & Approvals"],
             ["investigations", "Saved As-Of Investigations"],
           ] as Array<[TabId, string]>
-        ).map(([id, label]) => (
+        ).filter(([id]) => comparison || id === "overview" || id === "evidence").map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -368,277 +387,65 @@ export function App() {
       </nav>
 
       <main className="main-content">
-        {loadError && <div className="alert-error">{loadError}</div>}
+        {unavailable}
 
-        {activeTab === "overview" && overview && (
-          <div className="overview-stack">
-            <section className="kpi-strip">
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">Reader-as-of (INFO-001)</span>
-                  <span
-                    className={
-                      overview.reader_as_of.status === "RESOLVED"
-                        ? "badge badge-status-ok"
-                        : "badge badge-status-warn"
-                    }
-                  >
-                    {overview.reader_as_of.status}
-                  </span>
-                </div>
-                <div className="metric-value">
-                  {overview.reader_as_of.status === "RESOLVED"
-                    ? String(overview.reader_as_of.publication_id)
-                    : "UNRESOLVED"}
-                </div>
-                <div className="muted small-meta">Cutoff {overview.cutoff_utc}</div>
-              </div>
-
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">Selected LP Margin</span>
-                  <span className="badge badge-model">MODEL_QUANTIFIED</span>
-                </div>
-                {overview.selected_lp_run ? (
-                  <>
-                    <div className="metric-value">
-                      ${overview.selected_lp_run.margin_usd_per_day.toLocaleString()}{" "}
-                      <span className="metric-unit">/ day</span>
-                    </div>
-                    <div className="muted small-meta">
-                      HCU {overview.selected_lp_run.hcu_feed_bpd.toLocaleString()} bbl/day ·{" "}
-                      {overview.selected_lp_run.provenance_class}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="metric-value">UNRESOLVED</div>
-                    <div className="muted small-meta">No published LP run at this cutoff</div>
-                  </>
-                )}
-              </div>
-
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">70-Min Branch Delta</span>
-                  <span className="badge badge-neutral">PO-09 ISOLATED</span>
-                </div>
-                <div className="metric-value">
-                  {overview.branch_deltas.delta_bbl.toLocaleString()}{" "}
-                  <span className="metric-unit">bbl</span>
-                </div>
-                <div className="muted small-meta">
-                  Base {overview.branch_deltas.baseline_processed_bbl} vs Child{" "}
-                  {overview.branch_deltas.child_24k_processed_bbl} bbl
-                </div>
-              </div>
-
-              <div className="metric-card">
-                <div className="metric-top">
-                  <span className="metric-title">30,001 bbl/day Probe</span>
-                  <span
-                    className={
-                      overview.infeasible_probe_30001
-                        ? "badge badge-danger"
-                        : "badge badge-status-warn"
-                    }
-                  >
-                    {overview.infeasible_probe_30001?.feasibility_status ?? "UNRESOLVED"}
-                  </span>
-                </div>
-                {overview.infeasible_probe_30001 ? (
-                  <>
-                    <div className="metric-value">
-                      Cap {overview.infeasible_probe_30001.frozen_cap_bpd.toLocaleString()}{" "}
-                      <span className="metric-unit">bbl/day</span>
-                    </div>
-                    <div className="muted small-meta">
-                      {overview.infeasible_probe_30001.binding_constraint} ·{" "}
-                      {overview.infeasible_probe_30001.provenance_class}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="metric-value">UNRESOLVED</div>
-                    <div className="muted small-meta">No published constraint at this cutoff</div>
-                  </>
-                )}
-              </div>
-            </section>
-
-            <section className="chart-grid">
-              <div className="panel">
-                <h2>HCU Feed Trajectory: Baseline vs Child Fork (plotly.js)</h2>
-                <PlotlyChart
-                  ariaLabel="Hydrocracker feed rate trajectory across branches"
-                  data={feedChartData}
-                  layout={feedChartLayout}
-                />
-              </div>
-
-              <div className="panel">
-                <h2>UC-3 Three-Way Backcasting Attribution (EQ-09, PO-12b)</h2>
-                {overview.backcast ? (
-                  <PlotlyChart
-                    ariaLabel="EQ-09 three-way backcasting variance attribution"
-                    data={backcastChartData}
-                    layout={backcastChartLayout}
-                  />
-                ) : (
-                  <p className="muted">Backcasting attribution is UNRESOLVED at this cutoff.</p>
-                )}
-              </div>
-            </section>
-
-            <section className="chart-grid">
-              <div className="panel">
-                <h2>T100 KPI Decomposition</h2>
-                {overview.kpi_decomposition.length === 0 && (
-                  <p className="muted">No published KPI decomposition at this cutoff.</p>
-                )}
-                {overview.kpi_decomposition.map((kpi) => (
-                  <div key={kpi.kpi_name}>
-                    <div className="metric-top">
-                      <strong>
-                        {kpi.kpi_name}: {kpi.value}
-                        {kpi.unit}
-                      </strong>
-                      <span className="badge badge-model">{kpi.badge}</span>
-                    </div>
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Component</th>
-                          <th>Measure Class</th>
-                          <th>Value</th>
-                          <th>Provenance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {kpi.components.map((c) => (
-                          <tr key={c.name}>
-                            <td>{c.name}</td>
-                            <td>
-                              <code>{c.measure_class}</code>
-                            </td>
-                            <td>
-                              {c.value.toLocaleString()} {c.unit}
-                            </td>
-                            <td>{c.provenance_class}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-              </div>
-
-              <div className="panel">
-                <h2>Live Pyomo + HiGHS Feed Feasibility Probe</h2>
-                {overview.physics_bounds && overview.selected_lp_run ? (
-                  <p className="muted">
-                    Verify that commands exceeding the active compressor bound (
-                    {overview.physics_bounds.scn_a_t125.max_feed_bbl_per_day.toLocaleString()}{" "}
-                    bbl/day) or shared H2 bound (
-                    {overview.physics_bounds.scn_a_h2cont.max_feed_bbl_per_day.toLocaleString()}{" "}
-                    bbl/day) return INFEASIBLE rather than fabricating a schedule (
-                    {overview.selected_lp_run.provenance_class}).
-                  </p>
-                ) : (
-                  <p className="muted">
-                    Derate bounds are UNRESOLVED at cutoff {overview.cutoff_utc}. Probes at this
-                    cutoff return nondisclosing UNRESOLVED.
-                  </p>
-                )}
-                <form onSubmit={(e) => void handleProbe(e)} className="probe-form">
-                  <label className="control-group">
-                    <span>Scenario Mode</span>
-                    <select
-                      value={probeMode}
-                      onChange={(e) => setProbeMode(e.target.value as "SCN-A-T125" | "SCN-A-H2CONT")}
-                    >
-                      <option value="SCN-A-T125">
-                        SCN-A-T125
-                        {overview.physics_bounds
-                          ? ` (${overview.physics_bounds.scn_a_t125.h2_headroom_t_per_day} t/d H2)`
-                          : ""}
-                      </option>
-                      <option value="SCN-A-H2CONT">
-                        SCN-A-H2CONT
-                        {overview.physics_bounds
-                          ? ` (${overview.physics_bounds.scn_a_h2cont.h2_headroom_t_per_day} t/d H2)`
-                          : ""}
-                      </option>
-                    </select>
-                  </label>
-                  <label className="control-group">
-                    <span>Requested Feed (bbl/day)</span>
-                    <input
-                      type="number"
-                      step="1"
-                      min="0"
-                      value={probeFeedVal}
-                      onChange={(e) => setProbeFeedVal(e.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="btn-primary">
-                    Run LP Feasibility Probe
-                  </button>
-                </form>
-
-                {probeResult &&
-                  (probeResult.status === "UNRESOLVED" ? (
-                    <div className="alert-error">
-                      <strong>UNRESOLVED</strong> — No published derate bounds available at cutoff{" "}
-                      <code>{probeResult.cutoff_utc}</code>.
-                    </div>
-                  ) : (
-                    <div className={probeResult.feasible ? "alert-ok" : "alert-error"}>
-                      <strong>{probeResult.feasible ? "FEASIBLE" : "INFEASIBLE"}</strong> —
-                      Requested {probeResult.requested_feed_bbl_per_day.toLocaleString()} bbl/day vs
-                      max {probeResult.max_feed_bbl_per_day?.toLocaleString()} bbl/day (
-                      <code>{probeResult.binding_constraint}</code>, LP status{" "}
-                      <code>{probeResult.lp_feasibility_status}</code>,{" "}
-                      {probeResult.provenance_class}).
-                    </div>
-                  ))}
-              </div>
-            </section>
-          </div>
+        {!overview && !loadError && <p role="status">Loading the selected view…</p>}
+        {activeTab === "overview" && overview?.view === "DECISION" && (
+          <DecisionPanel key={overview.cutoff_utc} token={token} overview={overview}
+            onUnauthorized={handleLogout} openEvidence={() => setActiveTab("evidence")} />
         )}
-
-        {activeTab === "scenario-c" && (
-          <ScenarioCPanel token={token} onUnauthorized={handleLogout} />
-        )}
-
-        {activeTab === "telemetry" && (
-          <TelemetryPanel token={token} onUnauthorized={handleLogout} />
-        )}
-
-        {activeTab === "evidence" && (
-          <EvidencePanel token={token} cutoffUtc={cutoffUtc} onUnauthorized={handleLogout} />
-        )}
-
-        {activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
-
-        {activeTab === "policy" && (
-          <PolicyQueue
+        {comparison && details && panels && (
+          <panels.Overview
+            key={overview.branch_id + overview.cutoff_utc}
+            active={activeTab === "overview"}
             token={token}
-            session={session}
-            branchId={branchId}
-            policyState={policyState}
-            onRefresh={refreshWorkspace}
+            overview={overview}
+            details={details}
             onUnauthorized={handleLogout}
           />
         )}
 
-        {activeTab === "investigations" && (
+        {comparison && activeTab === "scenario-c" && (
+          <ScenarioCPanel token={token} onUnauthorized={handleLogout} />
+        )}
+
+        {comparison && activeTab === "telemetry" && (
+          <TelemetryPanel token={token} onUnauthorized={handleLogout} />
+        )}
+
+        {activeTab === "evidence" && overview && (
+          <EvidencePanel key={overview.cutoff_utc} token={token} cutoffUtc={overview.cutoff_utc}
+            readerRole={overview.reader_role} clamped={overview.cutoff_utc !== requestedTime} onUnauthorized={handleLogout} />
+        )}
+
+        {comparison && activeTab === "explorer" && <RelateExplorer graphPackage={graphPackage} />}
+
+        {comparison && (activeTab === "policy" || activeTab === "investigations") && (
+          <p className="muted">Current work. The selected time applies to the scenario snapshot only.</p>
+        )}
+
+        {comparison && details && panels && activeTab === "policy" && (
+          <panels.PolicyQueue
+            token={token}
+            session={session}
+            branchId={branchId}
+            policyState={policyState}
+            examples={details.examples}
+            exampleLabel={details.tier1_label}
+            sourceRevision={sourceRevision}
+            setSourceRevision={setSourceRevision}
+            onRefresh={refreshAfterWrite}
+            onUnauthorized={handleLogout}
+          />
+        )}
+
+        {comparison && activeTab === "investigations" && (
           <InvestigationsPanel
             token={token}
             branchId={branchId}
-            cutoffUtc={cutoffUtc}
+            cutoffUtc={overview.cutoff_utc}
             investigations={investigations}
-            onRefresh={refreshWorkspace}
+            onRefresh={refreshAfterWrite}
             onUnauthorized={handleLogout}
           />
         )}

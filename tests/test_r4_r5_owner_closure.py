@@ -125,6 +125,17 @@ class TestOwnerR4R5Closure(unittest.TestCase):
         self.assertTrue(ok["r5_gate_closed"])
         self.assertTrue(ok["wp7_held"])
 
+        # Copying the original review fields and recomputing a local digest cannot confer authority.
+        for override in ({"mode": "LOCAL_REGRESSION"}, {"run_id": "unreviewed"}):
+            alt = {**r5, **override}
+            for resign in (False, True):
+                if resign:
+                    alt["evidence_sha256"] = _canonical_sha256({k: v for k, v in alt.items() if k != "evidence_sha256"})
+                with self.subTest(override=override, resign=resign):
+                    gates = evaluate_owner_closure_gates(**{**base_kwargs, "r5_phase2": alt})
+                    self.assertFalse(gates["r5_standin_review_ok"])
+                    self.assertFalse(gates["r5_gate_closed"])
+
         # Holding R4 MUST keep BOTH R4 and R5 open
         hold_r4 = evaluate_owner_closure_gates(**{**base_kwargs, "r4_signoff": "HOLD_R4_REQUEST_CHANGES"})
         self.assertFalse(hold_r4["r4_gate_closed"])

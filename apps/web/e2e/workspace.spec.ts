@@ -10,6 +10,7 @@ async function signIn(page: Page, username: string, password = E2E_PASSWORD): Pr
   await expect(page.getByRole("heading", { name: "Enterprise Intelligence Workspace" })).toBeVisible();
   await page.locator("#ppc-user").fill(username);
   await page.locator("#ppc-pass").fill(password);
+  await page.locator("#ppc-start").selectOption("comparison");
   await page.getByRole("button", { name: "Sign In" }).click();
   await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
 }
@@ -44,6 +45,120 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("the default planner view never requests a comparison, even on reload", async ({ page }) => {
+    const requests: URL[] = [];
+    const scripts: Promise<string>[] = [];
+    page.on("response", (response) => {
+      // A cached 304 on reload has no body. Inspect every actual script download.
+      if (response.ok() && response.request().resourceType() === "script") scripts.push(response.text());
+    });
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (url.pathname.startsWith("/api/v1/")) requests.push(url);
+    });
+    await page.goto("/");
+    await page.locator("#ppc-user").fill("planner_1");
+    await page.locator("#ppc-pass").fill(E2E_PASSWORD);
+    await expect(page.locator("#ppc-start")).toHaveValue("2026-06-15T08:16:00Z");
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.locator("main")).toContainText("SCN-A-P1");
+    await expect(page.locator("main")).toContainText("Assumed availability · SCN-A-VIEW-0816");
+    await expect(page.locator("main")).toContainText("30,000");
+    await expect(page.locator("body")).not.toContainText(/08:40 fork|Execution residual|LP Calibration/i);
+    const rate = page.getByLabel("Proposed feed (bbl/day)");
+    await rate.fill("30001");
+    await page.getByRole("button", { name: "Check published limit" }).click();
+    await expect(page.getByRole("status")).toHaveText("Above the published limit.");
+    await rate.fill("30000");
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await page.getByRole("button", { name: "Check published limit" }).click();
+    await expect(page.getByRole("status")).toHaveText("Within the published limit.");
+    await page.reload();
+    await expect(page.locator("main")).toContainText("SCN-A-P1");
+    await expect(rate).toHaveValue("");
+    await expect(page.getByLabel("Knowledge Cutoff (UTC)")).not.toContainText(/10:30|13:15/);
+    expect(scripts.length).toBeGreaterThan(0);
+    const code = (await Promise.all(scripts)).join("\n");
+    expect(code).toContain("Planner decision");
+    const withheld = [
+      /child[-_]24k|08:40|h2cont|infeasible_probe|30,001|30001|scn[-_]a[-_]t125/gi,
+      /2026-06-15T(?:10:30|13:15):00Z|(?:10:30|13:15) UTC/gi,
+      /LP Calibration|lp_calibration_effect|HCU Feed Trajectory|decision_time_opportunity/gi,
+      /child fork|vs child|child_processed_bbl|submit tier 1 hcu setpoint|\[(?:20000|2e4),(?:38000|38e3)\]/gi,
+      /CONTRACT-K|CONTRACT-EXEC|LOT-44|TK-301|185000|28500|30k cap/gi,
+    ];
+    for (const pattern of withheld) expect(code.match(pattern)).toBeNull();
+    expect(requests.filter((r) => /proposals|investigations|graph|audit/.test(r.pathname))).toEqual([]);
+    const views = requests.filter((r) => r.pathname.endsWith("/overview"));
+    expect(views.length).toBeGreaterThanOrEqual(2);
+    for (const view of views) expect(view.searchParams.get("cutoff_utc")).toBe("2026-06-15T08:16:00Z");
+  });
+
+  test("a failed comparison request can be retried without revealing a result", async ({ page }) => {
+    await page.route("**/api/v1/workspace/overview?*", (route) =>
+      route.fulfill({ status: 503, json: { detail: "temporary outage" } }), { times: 1 });
+    await signIn(page, "planner_1");
+    await expect(page.locator("main .alert-error")).toContainText("unavailable");
+    await expect(page.locator(".chart-grid")).toHaveCount(0);
+    await expect(page.getByLabel("Knowledge Cutoff (UTC)")).toBeEnabled();
+    await page.getByRole("button", { name: "Retry this view" }).click({ timeout: 4000 });
+    await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
+    await expect(page.locator("main .alert-error")).toHaveCount(0);
+  });
+
+  for (const asset of ["comparisonCutoffs", "ComparisonOverview", "PolicyQueue"]) {
+    test("the workspace survives a missing " + asset + " script", async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const missing = "**/assets/" + asset + "-*.js";
+      const failed = page.waitForResponse((r) => r.url().includes("/assets/" + asset + "-") && r.status() === 404);
+      await page.route(missing, (route) => route.fulfill({ status: 404, body: "build changed" }), { times: 1 });
+      await signIn(page, "planner_1");
+      // A build may defer the queue until its tab opens.
+      if (asset === "PolicyQueue") {
+        const policy = page.getByRole("tab", { name: "Policy Gate & Approvals" });
+        await Promise.race([failed, policy.waitFor()]);
+        if (await policy.isVisible()) await policy.click();
+      }
+      await failed;
+      await expect(page.locator("main .alert-error")).toContainText("unavailable", { timeout: 4000 });
+      await expect(page.locator(".chart-grid")).toHaveCount(0);
+      await expect(page.getByLabel("Knowledge Cutoff (UTC)")).toBeEnabled();
+      await page.getByRole("button", { name: "Reload workspace" }).click({ timeout: 4000 });
+      await expect(page.locator("main")).toContainText("SCN-A-P1");
+      await expect(page.getByLabel("Knowledge Cutoff (UTC)")).toHaveValue("2026-06-15T08:16:00Z");
+      await page.getByLabel("Knowledge Cutoff (UTC)").selectOption("comparison");
+      await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
+      await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
+      await expect(page.getByRole("button", { name: "Submit Tier 1 HCU Setpoint" })).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("switching to a failed earlier read removes the comparison before the response", async ({ page }) => {
+    await signIn(page, "planner_1");
+    const chart = page.locator(".chart-grid svg.main-svg");
+    await expect(chart.first()).toBeVisible();
+    const cutoff = page.getByLabel("Knowledge Cutoff (UTC)");
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/workspace/overview?*", async (route) => {
+      await pending;
+      await route.fulfill({ status: 503, json: { detail: "temporary outage" } });
+    });
+    try {
+      await cutoff.selectOption("2026-06-15T08:16:00Z");
+      await expect(page.getByRole("status")).toContainText("Loading");
+      await expect(chart).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText(/08:40 fork|Execution residual|LP Calibration/i);
+    } finally {
+      release();
+    }
+    await expect(page.locator(".alert-error")).toContainText("unavailable");
+    await expect(chart).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("2026-06-15T10:30:00Z");
+  });
+
   test("Scenario A & B cutoffs, Plotly charts, and live Pyomo+HiGHS feasibility probe", async ({ page }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -53,10 +168,16 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     const readerCard = page.locator(".metric-card", { hasText: "Reader-as-of (INFO-001)" });
     const probeCard = page.locator(".metric-card", { hasText: "30,001 bbl/day Probe" });
 
-    // Default 10:30:00Z Scenario A decision cutoff
-    await expect(readerCard.locator(".badge")).toHaveText("RESOLVED");
+    // Explicit 10:30 UTC fixed comparison
+    const comparisonCard = page.locator(".metric-card", { hasText: "Comparison fixture" });
+    await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await expect(probeCard.locator(".badge")).toHaveText("INFEASIBLE");
+    const choices = page.getByLabel("Knowledge Cutoff (UTC)");
+    await expect(choices).toContainText("10:30 UTC");
+    await expect(choices).toContainText("13:15 UTC");
     await expect(probeCard).toContainText("30,000");
+    await expect(page.locator(".chart-grid").filter({ hasText: "HCU Feed Trajectory" })).toContainText("08:40 fork");
+    await expect(page.getByLabel("Scenario Mode")).toContainText("SCN-A-H2CONT");
 
     // Plotly renders real SVG charts on the overview tab
     await expect(page.locator(".chart-grid svg.main-svg").first()).toBeVisible();
@@ -72,16 +193,29 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-ok")).toContainText("FEASIBLE");
     await expect(page.locator(".panel .alert-ok")).toContainText("28,500");
 
-    // Pre-publication 08:15:00Z cutoff enforces exact nondisclosing UNRESOLVED across overview and LP probe
+    // Pinning a view refreshes the catalog without changing the inputs under the result.
+    await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    const pin = page.getByRole("button", { name: "Pin Current View as Investigation" });
+    await pin.click();
+    await expect(page.locator(".panel .alert-ok")).toContainText("Pinned INV-");
+    await expect(pin).toBeEnabled();
+    await page.getByRole("tab", { name: "Scenario A & Plotly Charts" }).click();
+    await expect(feedInput).toHaveValue("28500");
+    await expect(page.locator(".panel .alert-ok")).toContainText("28,500");
+    await feedInput.fill("28600");
+    await expect(page.locator(".panel .alert-ok")).toHaveCount(0);
+
+    // Before the issue time, neither the overview nor a rate check supplies the limit.
     const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
     await cutoffSelect.selectOption("2026-06-15T08:15:00Z");
     await expect(readerCard.locator(".badge")).toHaveText("UNRESOLVED");
-    await page.getByRole("button", { name: "Run LP Feasibility Probe" }).click();
+    await page.getByLabel("Proposed feed (bbl/day)").fill("30001");
+    await page.getByRole("button", { name: "Check published limit" }).click();
     await expect(page.locator(".panel .alert-error")).toContainText("UNRESOLVED");
 
     // Server logical-clock ceiling (12:00:00Z) clamps future 13:15:00Z requests and excludes ASSAY-S2-P2
-    await cutoffSelect.selectOption("2026-06-15T10:30:00Z");
-    await expect(readerCard.locator(".badge")).toHaveText("RESOLVED");
+    await cutoffSelect.selectOption("comparison");
+    await expect(comparisonCard.locator(".badge")).toHaveText("RESOLVED");
     await page.getByRole("tab", { name: "Relate WASM Context Explorer" }).click();
     await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T10:30:00Z");
     const allEntitiesBtn = page.getByRole("button", { name: "All authorized entities" });
@@ -90,7 +224,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".cypher-box table.data-table tbody")).toContainText("CONTRACT-K");
     await expect(page.locator(".cypher-box table.data-table tbody")).not.toContainText("ASSAY-S2-P2");
 
-    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await cutoffSelect.selectOption("later");
     await expect(page.locator(".explorer-grid")).toContainText("2026-06-15T12:00:00Z");
     await expect(allEntitiesBtn).toBeEnabled();
     await allEntitiesBtn.click();
@@ -174,6 +308,76 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("a failed refresh keeps the confirmed write and the revision used for the next decision", async ({ page }) => {
+    const policy = page.getByRole("tab", { name: "Policy Gate & Approvals" });
+    const retry = page.getByRole("button", { name: "Retry this view" });
+    const revision = page.getByLabel("Current Source Revision");
+    const failRead = () => page.route("**/api/v1/workspace/overview?*", (route) =>
+      route.fulfill({ status: 503, json: { detail: "Store busy" } }), { times: 1 });
+    await signIn(page, "planner_1");
+    await policy.click();
+    await page.getByRole("button", { name: "Submit Tier 1 HCU Setpoint" }).click();
+    const notice = page.locator(".panel .alert-ok");
+    await expect(notice).toContainText("Submitted");
+    const id = (await notice.innerText()).match(/PROP-UI-[A-Z0-9]+/)![0];
+    const row = page.locator("tbody tr", { hasText: id });
+    await expect(row).toContainText("exp rev rev-1");
+    await signOut(page);
+
+    await signIn(page, "shift_supervisor");
+    await policy.click();
+    const writes: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST") writes.push(new URL(r.url()).pathname);
+    });
+    await revision.fill("rev-2");
+    await failRead();
+    await row.getByRole("button", { name: "Authorize" }).click();
+    await expect(retry).toBeVisible();
+    await expect.soft(page.locator("main")).toContainText(`Authorized ${id}`);
+    await expect(row).toHaveCount(0);
+    await retry.click();
+    await expect(row).toContainText("AUTHORIZED");
+    await expect.soft(revision).toHaveValue("rev-2");
+    expect(writes).toEqual([`/api/v1/proposals/${id}/authorize`]);
+
+    const result = page.waitForResponse((r) => r.url().endsWith(`/${id}/execute`));
+    await row.getByRole("button", { name: "Execute" }).click();
+    const response = await result;
+    expect(response.request().postDataJSON().current_source_revision).toBe("rev-2");
+    expect(response.status()).toBe(409);
+    await expect(page.locator(".panel .alert-error")).toContainText("SOURCE_REVISION_STALE");
+
+    await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    await policy.click();
+    await expect(revision).toHaveValue("rev-2");
+    await signOut(page);
+    await signIn(page, "planner_1");
+    await policy.click();
+    await expect(revision).toHaveValue("rev-1");
+  });
+
+  test("retry identifies the selected branch and clears it on return to the decision", async ({ page }) => {
+    await signIn(page, "planner_1");
+    const branch = page.locator(".topbar-controls label").filter({ hasText: "Branch" }).locator("select");
+    const child = "scn-a-child-24k";
+    await expect(branch).toBeEnabled();
+    await page.route("**/api/v1/workspace/overview?*", (route) =>
+      route.fulfill({ status: 503, json: { detail: "Store busy" } }), { times: 1 });
+    await branch.selectOption(child);
+    const retry = page.getByRole("button", { name: "Retry this view" });
+    await expect(retry).toBeVisible();
+    await expect(branch).toBeDisabled();
+    await expect(branch).toHaveValue(child);
+    await retry.click();
+    await expect(branch).toBeEnabled();
+    await expect(branch).toHaveValue(child);
+    await page.getByLabel("Knowledge Cutoff (UTC)").selectOption("2026-06-15T08:16:00Z");
+    await expect(branch).toHaveValue("scn-a-baseline");
+    await expect(page.locator("main")).toContainText("SCN-A-P1");
+    await expect(page.locator("body")).not.toContainText(child);
+  });
+
   test("Policy gate blocks PROHIBITED and self-approval, executes with dual control, and pins saved investigations", async ({ page }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -181,6 +385,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await signIn(page, "planner_1");
     await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
     await expect(page.getByRole("heading", { name: /Consequential Action Policy Gate/ })).toBeVisible();
+    await expect(page.getByText("Current work.", { exact: false })).toBeVisible();
 
     // PROHIBITED action is recorded as DENIED
     await page.getByRole("button", { name: "Test PROHIBITED Action" }).click();
@@ -217,6 +422,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     // Saved As-Of Investigations: pin current view and verify badge transitions OPEN -> SAVED
     await page.getByRole("tab", { name: "Saved As-Of Investigations" }).click();
+    await expect(page.getByText("Current work.", { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "Pin Current View as Investigation" }).click();
     const pinBanner = page.locator(".panel .alert-ok");
     await expect(pinBanner).toContainText(/Pinned INV-[A-Z0-9]+/);
@@ -242,9 +448,9 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .badge-ok", { hasText: "0 HIDDEN LEAKS" })).toBeVisible();
 
     const admittedCard = page.getByTestId("evidence-admitted-count");
-    await expect(admittedCard).toContainText("/ 384");
+    await expect(admittedCard).toHaveText(/^\d+$/);
     const plannerText = (await admittedCard.textContent()) ?? "";
-    const plannerCount = parseInt(plannerText.split("/")[0].trim(), 10);
+    const plannerCount = Number(plannerText);
     expect(plannerCount).toBeGreaterThan(0);
     // Planner must never see executive-commercial restricted items
     await expect(page.locator(".explorer-grid")).not.toContainText("EXEC/COMMERCIAL");
@@ -268,7 +474,7 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
 
     // Future 13:15:00Z cutoff must clamp to 12:00:00Z
     const cutoffSelect = page.locator("label.control-group", { hasText: "Knowledge Cutoff (UTC)" }).locator("select");
-    await cutoffSelect.selectOption("2026-06-15T13:15:00Z");
+    await cutoffSelect.selectOption("later");
     await expect(page.locator(".metrics-grid")).toContainText("2026-06-15T12:00:00Z");
     await expect(page.locator(".metrics-grid")).toContainText("CLAMPED BY LOGICAL CLOCK");
 
@@ -276,9 +482,9 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await signOut(page);
     await signIn(page, "vp_supply_ops");
     await page.getByRole("tab", { name: "Evidence & Reports (PPC-018)" }).click();
-    await expect(admittedCard).toContainText("/ 384");
+    await expect(admittedCard).toHaveText(/^\d+$/);
     const vpText = (await admittedCard.textContent()) ?? "";
-    const vpCount = parseInt(vpText.split("/")[0].trim(), 10);
+    const vpCount = Number(vpText);
     expect(vpCount).toBeGreaterThan(plannerCount);
 
     // Live browser-originated verification of exact 60s ingestion lag boundary and RBAC 404 denial
