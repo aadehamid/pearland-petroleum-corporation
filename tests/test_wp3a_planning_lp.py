@@ -100,7 +100,7 @@ class TestWP3APlanningLPAndBackcasting(unittest.TestCase):
         self.assertGreater(orig_cl["rvp_nonlinearity_gap_psi"], 0.4)
 
         # Recalibrated LP tightens butane cap to 3.4% (Chevron RVP <= 9.00) and applies base+delta HCU ULSD yield to 0.442
-        # Decision alternative swings FCC/crude mix under higher ULSD margin
+        # Only the diesel quote changes in this example.
         alt = PlanningLPInputs(
             case_id="UC3-ALT",
             branch_id="scn-a-alt",

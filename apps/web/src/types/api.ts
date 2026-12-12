@@ -102,19 +102,7 @@ export interface WorkspaceOverview {
     badge: "MODEL_QUANTIFIED";
     provenance_class: string;
   } | null;
-  backcast: {
-    provenance_class: string;
-    pi_orig_plan_usd_per_day: number;
-    pi_recal_plan_usd_per_day: number;
-    pi_feasible_alt_usd_per_day: number;
-    pi_actual_usd_per_day: number;
-    delta_pi_total_usd_per_day: number;
-    lp_calibration_effect_usd_per_day: number;
-    decision_time_opportunity_usd_per_day: number;
-    execution_and_exogenous_residual_usd_per_day: number;
-    identity_residual_usd_per_day: number;
-    po12b_nonzero_calibration_proven: boolean;
-  } | null;
+  backcast: Backcast | null;
   kpi_decomposition: KpiDecomposition[];
   agent_investigation: {
     adapter_mode: string;
@@ -511,4 +499,47 @@ export interface EvidencePreviewResponse extends EvidenceItemSummary {
   chart_spec: EvidenceChartSpec | null;
   sandbox_html: string;
   hidden_leaks: number;
+}
+
+interface BackcastCase {
+  case_id: string;
+  branch_id: string;
+  input_digest: string;
+  margin_usd_per_day: number;
+  setpoints: Record<string, number>;
+}
+
+interface PhysicsScreen {
+  closed_loop_feasible: boolean;
+  violations: string[];
+  chevron_rvp_psi: number;
+}
+
+export interface Backcast {
+  provenance_class: string;
+  realized_margin_basis: "SCENARIO_ASSUMPTION";
+  design_basis_sha256: string;
+  vgo_balance: Record<"orig_plan" | "recal_plan" | "candidate", {
+    available_bpd: number; required_bpd: number; shortfall_bpd: number; covered: boolean;
+  }>;
+  comparison_status: "MODEL_COMPARISON" | "INCOMPARABLE";
+  comparison_issues: string[];
+  pi_orig_plan_usd_per_day: number;
+  pi_recal_plan_usd_per_day: number;
+  pi_common_alt_usd_per_day: number | null;
+  pi_feasible_alt_usd_per_day: null;
+  pi_actual_usd_per_day: number;
+  delta_pi_total_usd_per_day: number;
+  lp_calibration_effect_usd_per_day: number;
+  decision_time_opportunity_usd_per_day: null;
+  operating_difference_usd_per_day: number | null;
+  quote_effect_usd_per_day: number | null;
+  execution_and_exogenous_residual_usd_per_day: number | null;
+  identity_residual_usd_per_day: number | null;
+  po12b_nonzero_calibration_proven: boolean;
+  cases: Record<"orig_plan" | "recal_plan" | "candidate", BackcastCase>;
+  orig_closed_loop: PhysicsScreen;
+  recal_closed_loop: PhysicsScreen;
+  candidate_closed_loop: PhysicsScreen;
+  rate_changes: Array<{ rate: string; reference: number; candidate: number; flow: string; quantity: number }>;
 }

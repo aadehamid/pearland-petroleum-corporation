@@ -401,7 +401,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         <div class="eq-box">
           <div class="eq-head"><strong>Structurally reduced Planning LP</strong><span class="eq-id">EQ-09</span></div>
           <div class="formula">max &Sigma;<sub>p</sub> c<sub>p</sub> q<sub>p</sub> &minus; &Sigma;<sub>f</sub> c<sub>f</sub> f<sub>f</sub> &nbsp; s.t. linear &Delta;-base yields, linear blend indices, unit caps</div>
-          <p class="eq-note">Pyomo + HiGHS LP intentionally linearized relative to the nonlinear World Kernel so UC-3 backcasting produces nonzero measurable LP calibration error (&Pi;<sub>recal</sub> &minus; &Pi;<sub>orig</sub>) with zero physically infeasible schedules (PO-12b).</p>
+          <p class="eq-note">The UC-3 example separates calibration, operating differences at common prices and an unexplained remainder. Z3 checks the arithmetic and LP bounds. The recalibrated case passes the PO-12b unit and blend checks. EQ-04 finds a vacuum gas oil shortfall of about 117 bbl/day. PPC withholds any claim of recoverable margin.</p>
         </div>
       </div>
     </section>
@@ -582,7 +582,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
               <td><span class="po-id">PO-12b</span></td>
               <td><strong>Measurable UC-3 Planning LP calibration error and closed-loop feasibility</strong><div class="sub">Closed-loop reduced Pyomo+HiGHS LP vs WP-1 WorldKernel</div></td>
               <td><span class="badge ok">accepted</span><div class="sub mono">ADR-0078</div></td>
-              <td class="mono">test_wp3a_planning_lp.py (63aa4ddf196f)</td>
+              <td class="mono">test_wp3a_planning_lp.py (8d7945ef2444)</td>
             </tr><tr data-layers="z3 numerical">
               <td><span class="po-id">PO-13</span></td>
               <td><strong>Realism skin leaves canonical truth bit-identical; measured values obey invariants</strong><div class="sub">Derandomized Hypothesis (&gt;=200 examples) + replay digest diff</div></td>

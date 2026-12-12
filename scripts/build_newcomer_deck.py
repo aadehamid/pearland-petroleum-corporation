@@ -386,22 +386,22 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             bullets=(
                 "Planning LP (Pyomo + HiGHS, 1e-7 tolerance) maximizes daily gross margin using linear yield vectors and lagged assays.",
-                "EQ-09 UC-3 backcasting splits total variance cleanly into LP calibration effect, decision-time opportunity, and execution or exogenous residual.",
+                "UC-3 separates calibration, operations at common prices and the remainder. A price change alone earns no operating gain.",
                 "PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting DERIVED EIA PADD 3 drops (36.77% util, 38.44% crude) from OBSERVED vintages.",
                 "INFO-001 visibility requires role membership, active ALLOW without DENY, recorded/published/delivered <= cutoff, and active release.",
                 "Blind ECE evaluation requires zero hidden leaks, zero future leaks, valid badges, >= 95% claim provenance, and clean OTel redaction.",
             ),
             cards=(
-                ("EQ-09 backcasting", "Delta_Pi = (recal - orig) + (alt - recal) + (actual - alt)"),
+                ("EQ-09 backcasting", "Delta = (recal - plan) + (common - recal) + (assumed - common)"),
                 ("PyMC curtailment", "Q_eff = max(105,000, 180,000 * (1 - f_curt)), median 37.14%"),
                 ("INFO-001 predicate", "Unique max supersession_ordinal, opaque UNRESOLVED if none"),
                 ("ECE 5-gate rubric", "0 hidden leaks, 0 future leaks, >= 95% provenance, clean OTel"),
             ),
             svg_key="equations_opt_risk",
             speaker_notes=(
-                "Real refinery planners optimize with a linear approximation, not an exact copy of "
-                "the plant. Keeping our Pyomo and HiGHS Planning LP linear lets EQ-09 separate "
-                "model calibration error from operator execution variance with zero double counting. "
+                "Scenario A compares identical flows. A change in the diesel quote explains the "
+                "difference. The assays also show too little vacuum gas oil to run this plan "
+                "without a stock draw or purchase. The model cannot establish lost profit. "
                 "For Hurricane Harvey, the PyMC model uses symmetric priors so the rainfall flood "
                 "dominance comes from observed August 2017 covariates rather than prior bias. "
                 "Finally, INFO-001 and the five-gate ECE rubric enforce exact as-of visibility."
@@ -703,7 +703,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
         return """<svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Optimization, PyMC, and visibility equations">
   <rect x="12" y="16" width="616" height="62" rx="8" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.8"/>
   <text x="26" y="39" font-size="12.5" font-weight="700" fill="#134e4a">EQ-09 Three-Way UC-3 Backcasting Attribution (Zero Double Counting)</text>
-  <text x="26" y="62" font-size="12" font-family="monospace" fill="#0f172a">Delta_Pi = (Pi_recal - Pi_orig) + (Pi_alt - Pi_recal) + (Pi_actual - Pi_alt)</text>
+  <text x="26" y="62" font-size="12" font-family="monospace" fill="#0f172a">Delta = (recal - plan) + (common - recal) + (assumed - common)</text>
   <rect x="12" y="92" width="616" height="62" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="26" y="115" font-size="12.5" font-weight="700" fill="#78350f">Scenario C PyMC Hurricane Harvey Curtailment (Seed 20170825)</text>
   <text x="26" y="138" font-size="12" font-family="monospace" fill="#0f172a">mu_curt = 0.05 + 0.35*w_rain*I_rain + 0.20*w_wind*I_wind + 0.14*w_surge*I_surge</text>

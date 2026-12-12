@@ -560,13 +560,13 @@
     <div class="col-left">
       <ul class="bullet-list">
         <li>Planning LP (Pyomo + HiGHS, 1e-7 tolerance) maximizes daily gross margin using linear yield vectors and lagged assays.</li>
-<li>EQ-09 UC-3 backcasting splits total variance cleanly into LP calibration effect, decision-time opportunity, and execution or exogenous residual.</li>
+<li>UC-3 separates calibration, operations at common prices and the remainder. A price change alone earns no operating gain.</li>
 <li>PyMC Harvey model (seed 20170825) places equal Beta(2.5, 2.5) priors on rainfall, wind, and surge, fitting DERIVED EIA PADD 3 drops (36.77% util, 38.44% crude) from OBSERVED vintages.</li>
 <li>INFO-001 visibility requires role membership, active ALLOW without DENY, recorded/published/delivered &lt;= cutoff, and active release.</li>
 <li>Blind ECE evaluation requires zero hidden leaks, zero future leaks, valid badges, &gt;= 95% claim provenance, and clean OTel redaction.</li>
       </ul>
       <div class="card-grid">
-        <div class="stat-card"><div class="stat-val">EQ-09 backcasting</div><div class="stat-desc">Delta_Pi = (recal - orig) + (alt - recal) + (actual - alt)</div></div>
+        <div class="stat-card"><div class="stat-val">EQ-09 backcasting</div><div class="stat-desc">Delta = (recal - plan) + (common - recal) + (assumed - common)</div></div>
 <div class="stat-card"><div class="stat-val">PyMC curtailment</div><div class="stat-desc">Q_eff = max(105,000, 180,000 * (1 - f_curt)), median 37.14%</div></div>
 <div class="stat-card"><div class="stat-val">INFO-001 predicate</div><div class="stat-desc">Unique max supersession_ordinal, opaque UNRESOLVED if none</div></div>
 <div class="stat-card"><div class="stat-val">ECE 5-gate rubric</div><div class="stat-desc">0 hidden leaks, 0 future leaks, &gt;= 95% provenance, clean OTel</div></div>
@@ -577,7 +577,7 @@
         <svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Optimization, PyMC, and visibility equations">
   <rect x="12" y="16" width="616" height="62" rx="8" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.8"/>
   <text x="26" y="39" font-size="12.5" font-weight="700" fill="#134e4a">EQ-09 Three-Way UC-3 Backcasting Attribution (Zero Double Counting)</text>
-  <text x="26" y="62" font-size="12" font-family="monospace" fill="#0f172a">Delta_Pi = (Pi_recal - Pi_orig) + (Pi_alt - Pi_recal) + (Pi_actual - Pi_alt)</text>
+  <text x="26" y="62" font-size="12" font-family="monospace" fill="#0f172a">Delta = (recal - plan) + (common - recal) + (assumed - common)</text>
   <rect x="12" y="92" width="616" height="62" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="26" y="115" font-size="12.5" font-weight="700" fill="#78350f">Scenario C PyMC Hurricane Harvey Curtailment (Seed 20170825)</text>
   <text x="26" y="138" font-size="12" font-family="monospace" fill="#0f172a">mu_curt = 0.05 + 0.35*w_rain*I_rain + 0.20*w_wind*I_wind + 0.14*w_surge*I_surge</text>
@@ -590,7 +590,7 @@
   </div>
   <aside class="speaker-notes" aria-label="Speaker notes for slide 8">
     <div class="notes-label">Speaker notes</div>
-    <p>Real refinery planners optimize with a linear approximation, not an exact copy of the plant. Keeping our Pyomo and HiGHS Planning LP linear lets EQ-09 separate model calibration error from operator execution variance with zero double counting. For Hurricane Harvey, the PyMC model uses symmetric priors so the rainfall flood dominance comes from observed August 2017 covariates rather than prior bias. Finally, INFO-001 and the five-gate ECE rubric enforce exact as-of visibility.</p>
+    <p>Scenario A compares identical flows. A change in the diesel quote explains the difference. The assays also show too little vacuum gas oil to run this plan without a stock draw or purchase. The model cannot establish lost profit. For Hurricane Harvey, the PyMC model uses symmetric priors so the rainfall flood dominance comes from observed August 2017 covariates rather than prior bias. Finally, INFO-001 and the five-gate ECE rubric enforce exact as-of visibility.</p>
   </aside>
 </section>
 <section class="slide" data-slide="9" aria-label="Slide 9: Scenarios A and B test physics bounds, approvals, and restatement">
@@ -803,7 +803,7 @@
 </section>
 </main>
 <footer class="footer-meta">
-  <span>Source: PPC-GUIDE-001 (3370925b5d11) | Status: QUALIFIED_PROVISIONAL</span>
+  <span>Source: PPC-GUIDE-001 (64f8963513fa) | Status: QUALIFIED_PROVISIONAL</span>
   <span>Keyboard: Left/Right arrows to navigate, S for notes, G for all-slides view</span>
 </footer>
 <script>

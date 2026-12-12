@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""WP-3A UC-3 Three-Way Fair Backcasting Attribution and Closed-Loop WP-1 Verification (EQ-09, PO-12b).
+"""UC-3 operating comparisons under common prices (EQ-09 and PO-12b).
 
-Decomposes total economic variance identically into:
-  Delta_Pi_total = (Pi_recal_plan - Pi_orig_plan)        [LP calibration effect]
-                 + (Pi_feasible_alt - Pi_recal_plan)     [decision-time opportunity]
-                 + (Pi_actual - Pi_feasible_alt)         [execution and exogenous residual]
+Reprice the candidate flows without solving again. Keep the quoted margin outside
+the bridge. An LP alone cannot establish what a decision maker knew or could do.
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import asdict, replace
+from decimal import Decimal
+from functools import lru_cache
+import hashlib
 import math
+from pathlib import Path
 from typing import Any
 
+import yaml
+
 from generators import equations as eq
-from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.planning_lp import (
+    VALUATION_TERMS, YIELD_PAIRS, PlanningLPInputs, planning_margin, solve_planning_lp,
+)
 
 _REQUIRED_SETPOINT_KEYS = (
     "hcu_feed_bpd",
@@ -52,7 +58,8 @@ def evaluate_lp_setpoints_in_wp1_physics(
     # Enforce the tighter of caller-supplied allocable H2 and the scenario's pinned headroom cap (SCN-A-H2CONT)
     effective_h2_alloc = min(h2_arg, inputs.h2_hcu_headroom_t_per_day)
     effective_rvp_cap = (
-        inputs.bob_rvp_max_psi if rvp_cap_psi is None else _require_finite("rvp_cap_psi", rvp_cap_psi)
+        inputs.bob_rvp_max_psi if rvp_cap_psi is None
+        else min(inputs.bob_rvp_max_psi, _require_finite("rvp_cap_psi", rvp_cap_psi))
     )
     if effective_rvp_cap <= 0.0:
         raise ValueError(f"rvp_cap_psi must be positive, got {effective_rvp_cap!r}")
@@ -143,13 +150,95 @@ def evaluate_lp_setpoints_in_wp1_physics(
     }
 
 
+DESIGN_BASIS = Path(__file__).resolve().parents[2] / "fixtures/golden/refinery_a_design_basis.yaml"
+
+
+@lru_cache(maxsize=1)
+def _assays(design_basis: bytes):
+    return {a["id"]: a for a in yaml.safe_load(design_basis)["crude_assays"]}
+
+
+def assay_vgo_balance(flows, assays):
+    """Compare EQ-04 vacuum gas oil from this crude slate with the two planned draws.
+
+    A shortfall needs a documented import or inventory movement. The reduced
+    LP has neither. Keep this test separate from the original PO-12b screen.
+    """
+    feeds = {}
+    for grade, quantity in (
+        ("ASSAY-LIGHT-SWEET", "crude_light_bpd"),
+        ("ASSAY-MEDIUM-SOUR", "crude_med_bpd"),
+        ("ASSAY-HEAVY-SOUR", "crude_heavy_bpd"),
+    ):
+        sg = eq.api_to_sg_60_60(float(assays[grade]["target_api_gravity"]))
+        feeds[grade] = eq.volume_bbl_to_mass_kg(flows[quantity], sg) / 1000.0
+    cuts = eq.cdu_vdu_cut_split(feeds, assays)["cuts"]
+    available = cuts["VGO"]["volume_bbl_per_day"]
+    required = flows["hcu_feed_bpd"] + flows["fcc_feed_bpd"]
+    return {
+        "available_bpd": available,
+        "required_bpd": required,
+        "shortfall_bpd": max(0.0, required - available),
+        "covered": required <= available + 1e-7,
+    }
+
+
+def margin_bridge(plan, recalibrated, common, quoted, outcome):
+    """Subtract levels in integer cents. Z3 runs these same operations on symbolic inputs."""
+    calibration = recalibrated - plan
+    operating = common - recalibrated
+    residual = outcome - common
+    total = outcome - plan
+    return {
+        "lp_calibration_effect": calibration,
+        "operating_difference": operating,
+        "execution_and_exogenous_residual": residual,
+        "total_delta": total,
+        "identity_residual": calibration + operating + residual - total,
+        "quote_effect": quoted - common,
+    }
+
+
+def _cents(value: float) -> int:
+    return round(Decimal(str(_require_finite("margin", value))) * 100)
+
+
+def _operating_basis(inputs: PlanningLPInputs) -> dict[str, Any]:
+    """Only IDs, valuation terms and the candidate's optional dispatch choice can vary."""
+    basis = asdict(inputs)
+    for name in ("case_id", "branch_id", "fixed_hcu_bpd"):
+        del basis[name]
+    for rate, _ in VALUATION_TERMS:
+        del basis[rate]
+    # The LP sees the sum. 0.430 + 0.012 and 0.442 are the same yield.
+    for delta, base in YIELD_PAIRS:
+        basis[base] += basis.pop(delta)
+    return basis
+
+
+def _comparison_issues(reference, candidate, ref_check, alt_check):
+    issues = []
+    if reference.case_id == candidate.case_id:
+        issues.append("DUPLICATE_CASE_ID")
+    if _operating_basis(reference) != _operating_basis(candidate):
+        issues.append("OPERATING_BASIS_CHANGED")
+    if reference.fixed_hcu_bpd is not None and reference.fixed_hcu_bpd != candidate.fixed_hcu_bpd:
+        issues.append("FIXED_COMMITMENT_CHANGED")
+    if not ref_check["closed_loop_feasible"]:
+        issues.append("RECALIBRATED_WP1_FAILED")
+    if not alt_check["closed_loop_feasible"]:
+        issues.append("CANDIDATE_WP1_FAILED")
+    return issues
+
+
 def run_uc3_three_way_backcast(
     orig_inputs: PlanningLPInputs,
     recalibrated_hcu_ulsd_yield: float,
     recalibrated_butane_max_vol_frac: float,
     decision_alt_inputs: PlanningLPInputs,
-    actual_realized_margin_usd_per_day: float,
+    actual_realized_margin_usd_per_day: float | None = None,
     *,
+    assumed_delta_usd_per_day: float | None = None,
     compressor_circ_fraction: float = 0.75,
     h2_allocable_t_per_day: float | None = None,
     rvp_cap_psi: float | None = None,
@@ -157,7 +246,8 @@ def run_uc3_three_way_backcast(
     """Execute EQ-09 three-way backcasting attribution and ground PO-12b calibration gap against WP-1 physics."""
     recal_ulsd = _require_finite("recalibrated_hcu_ulsd_yield", recalibrated_hcu_ulsd_yield)
     recal_butane = _require_finite("recalibrated_butane_max_vol_frac", recalibrated_butane_max_vol_frac)
-    pi_actual = _require_finite("actual_realized_margin_usd_per_day", actual_realized_margin_usd_per_day)
+    if (actual_realized_margin_usd_per_day is None) == (assumed_delta_usd_per_day is None):
+        raise ValueError("Provide one outcome or one assumed difference from plan")
 
     orig_lp = solve_planning_lp(orig_inputs)
     recal_inputs = replace(
@@ -169,35 +259,38 @@ def run_uc3_three_way_backcast(
     recal_lp = solve_planning_lp(recal_inputs)
     alt_lp = solve_planning_lp(decision_alt_inputs)
 
-    if any(r["feasibility_status"] != "FEASIBLE" for r in (orig_lp, recal_lp, alt_lp)):
+    cases = {"orig_plan": orig_lp, "recal_plan": recal_lp, "candidate": alt_lp}
+    if any(r["feasibility_status"] != "FEASIBLE" for r in cases.values()):
         raise ValueError("All three backcasting cases must be feasible for EQ-09 attribution")
 
-    orig_h2 = orig_inputs.h2_hcu_headroom_t_per_day if h2_allocable_t_per_day is None else h2_allocable_t_per_day
-    recal_h2 = recal_inputs.h2_hcu_headroom_t_per_day if h2_allocable_t_per_day is None else h2_allocable_t_per_day
-    orig_closed_loop = evaluate_lp_setpoints_in_wp1_physics(
-        orig_lp,
-        orig_inputs,
-        compressor_circ_fraction=compressor_circ_fraction,
-        h2_allocable_t_per_day=orig_h2,
-        rvp_cap_psi=rvp_cap_psi,
-    )
-    recal_closed_loop = evaluate_lp_setpoints_in_wp1_physics(
-        recal_lp,
-        recal_inputs,
-        compressor_circ_fraction=compressor_circ_fraction,
-        h2_allocable_t_per_day=recal_h2,
-        rvp_cap_psi=rvp_cap_psi,
-    )
+    design_basis = DESIGN_BASIS.read_bytes()
+    assays = _assays(design_basis)
 
-    pi_orig = float(orig_lp["margin_usd_per_day"])
-    pi_recal = float(recal_lp["margin_usd_per_day"])
-    pi_alt = float(alt_lp["margin_usd_per_day"])
+    def screen(result, inputs):
+        return evaluate_lp_setpoints_in_wp1_physics(
+            result, inputs, compressor_circ_fraction, h2_allocable_t_per_day, rvp_cap_psi,
+        )
 
-    lp_calibration_effect = pi_recal - pi_orig
-    decision_opportunity = pi_alt - pi_recal
-    execution_residual = pi_actual - pi_alt
-    total_delta = pi_actual - pi_orig
-    identity_residual = (lp_calibration_effect + decision_opportunity + execution_residual) - total_delta
+    orig_closed_loop = screen(orig_lp, orig_inputs)
+    recal_closed_loop = screen(recal_lp, recal_inputs)
+    candidate_closed_loop = screen(alt_lp, decision_alt_inputs)
+    issues = _comparison_issues(recal_inputs, decision_alt_inputs, recal_closed_loop, candidate_closed_loop)
+    if orig_inputs.case_id == decision_alt_inputs.case_id:
+        issues.append("DUPLICATE_CASE_ID")
+
+    plan = _cents(orig_lp["margin_usd_per_day"])
+    recal = _cents(recal_lp["margin_usd_per_day"])
+    quoted = _cents(alt_lp["margin_usd_per_day"])
+    common = _cents(planning_margin(recal_inputs, alt_lp["setpoints"]))
+    outcome = plan + _cents(assumed_delta_usd_per_day) if assumed_delta_usd_per_day is not None else _cents(
+        actual_realized_margin_usd_per_day
+    )
+    amounts = margin_bridge(plan, recal, common, quoted, outcome)
+    # A failed comparison leaves the plan and calibration available for diagnosis.
+    bridge = {
+        name + "_usd_per_day": value / 100 if not issues or name in ("total_delta", "lp_calibration_effect") else None
+        for name, value in amounts.items()
+    }
 
     # Ground PO-12b in actual WP-1 mechanistic discrepancy + closed-loop restoration (not an arbitrary scalar nudge):
     # original LP must show a genuine WP-1 physics gap (violation or mechanistic ULSD yield gap),
@@ -215,28 +308,35 @@ def run_uc3_three_way_backcast(
         orig_has_wp1_gap
         and recal_closed_loop["closed_loop_feasible"]
         and recal_matches_wp1_yield
-        and abs(lp_calibration_effect) > 1e-6
+        and amounts["lp_calibration_effect"] != 0
     )
 
     return {
         "provenance_class": "DERIVED",
-        "case_order": ["orig_plan", "recal_plan", "feasible_alt", "actual"],
-        "pi_orig_plan_usd_per_day": pi_orig,
-        "pi_recal_plan_usd_per_day": pi_recal,
-        "pi_feasible_alt_usd_per_day": pi_alt,
-        "pi_actual_usd_per_day": pi_actual,
-        "lp_calibration_effect_usd_per_day": lp_calibration_effect,
-        "decision_time_opportunity_usd_per_day": decision_opportunity,
-        "execution_and_exogenous_residual_usd_per_day": execution_residual,
-        "total_delta_usd_per_day": total_delta,
-        "identity_residual_usd_per_day": identity_residual,
+        "realized_margin_basis": "SCENARIO_ASSUMPTION",
+        "case_order": ["orig_plan", "recal_plan", "candidate_at_common_prices", "assumed_outcome"] if not issues else None,
+        "comparison_status": "INCOMPARABLE" if issues else "MODEL_COMPARISON",
+        "comparison_issues": issues,
+        "pi_orig_plan_usd_per_day": plan / 100,
+        "pi_recal_plan_usd_per_day": recal / 100,
+        "pi_common_alt_usd_per_day": None if issues else common / 100,
+        "pi_feasible_alt_usd_per_day": None,  # Requires a reconciled, executable schedule.
+        "design_basis_sha256": hashlib.sha256(design_basis).hexdigest(),
+        "vgo_balance": {k: assay_vgo_balance(v["setpoints"], assays) for k, v in cases.items()},
+        "pi_quoted_alt_usd_per_day": quoted / 100,
+        "pi_actual_usd_per_day": outcome / 100,
+        "decision_time_opportunity_usd_per_day": None,
+        "candidate_closed_loop": candidate_closed_loop,
+        "rate_changes": [
+            {"rate": rate, "reference": getattr(recal_inputs, rate), "candidate": getattr(decision_alt_inputs, rate),
+             "flow": qty, "quantity": alt_lp["setpoints"][qty]}
+            for rate, qty in VALUATION_TERMS
+            if getattr(recal_inputs, rate) != getattr(decision_alt_inputs, rate)
+        ],
+        **bridge,
         "wp1_hcu_ulsd_yield_vol": wp1_ulsd_yield,
         "orig_closed_loop": orig_closed_loop,
         "recal_closed_loop": recal_closed_loop,
         "po12b_nonzero_calibration_proven": po12b_world_truth_proven,
-        "cases": {
-            "orig_plan": orig_lp,
-            "recal_plan": recal_lp,
-            "feasible_alt": alt_lp,
-        },
+        "cases": cases,
     }

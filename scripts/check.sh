@@ -113,8 +113,8 @@ fi
 
 echo
 echo "== WP-3A reduced Pyomo+HiGHS Planning LP, UC-3 backcasting (PO-12b), and closed-loop WP-1 checks =="
-uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml \
-  python3 -m unittest tests/test_wp3a_planning_lp.py
+uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --with z3-solver --with hypothesis \
+  python3 -m unittest tests/test_wp3a_planning_lp.py tests/test_backcast_comparison.py verification/z3/test_uc3_backcast.py
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="

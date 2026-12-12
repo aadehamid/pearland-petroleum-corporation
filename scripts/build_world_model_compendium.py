@@ -509,7 +509,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
         <div class="eq-box">
           <div class="eq-head"><strong>Structurally reduced Planning LP</strong><span class="eq-id">EQ-09</span></div>
           <div class="formula">max &Sigma;<sub>p</sub> c<sub>p</sub> q<sub>p</sub> &minus; &Sigma;<sub>f</sub> c<sub>f</sub> f<sub>f</sub> &nbsp; s.t. linear &Delta;-base yields, linear blend indices, unit caps</div>
-          <p class="eq-note">Pyomo + HiGHS LP intentionally linearized relative to the nonlinear World Kernel so UC-3 backcasting produces nonzero measurable LP calibration error (&Pi;<sub>recal</sub> &minus; &Pi;<sub>orig</sub>) with zero physically infeasible schedules (PO-12b).</p>
+          <p class="eq-note">The UC-3 example separates calibration, operating differences at common prices and an unexplained remainder. Z3 checks the arithmetic and LP bounds. The recalibrated case passes the PO-12b unit and blend checks. EQ-04 finds a vacuum gas oil shortfall of about 117 bbl/day. PPC withholds any claim of recoverable margin.</p>
         </div>
       </div>
     </section>

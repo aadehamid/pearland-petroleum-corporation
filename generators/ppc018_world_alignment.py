@@ -302,7 +302,6 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
 
     # Live Scenario A UC-3 backcast & HCU/H2CONT equations (matching evaluations/scenario_a_slice.py)
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
-    lp_t125 = solve_planning_lp(lp_t125_in)
     alt_in = PlanningLPInputs(
         case_id="SCN-A-UC3-ALT",
         branch_id="scn-a-alt",
@@ -317,10 +316,13 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
         recalibrated_hcu_ulsd_yield=0.442,
         recalibrated_butane_max_vol_frac=0.034,
         decision_alt_inputs=alt_in,
-        actual_realized_margin_usd_per_day=float(lp_t125["margin_usd_per_day"]) - 125000.0,
+        assumed_delta_usd_per_day=-125000.0,
         compressor_circ_fraction=0.75,
         rvp_cap_psi=9.00,
     )
+    # Reproduce the issued PPC-018 v1 comparison at its original quoted prices.
+    # Its historical labels stay in this archive. The live workspace uses common prices.
+    legacy_alt = scn_a_backcast["pi_quoted_alt_usd_per_day"]
     scn_a_hcu = eq.hcu_evaluate(
         requested_feed_bbl_per_day=30000.0,
         compressor_circ_fraction=0.75,
@@ -356,12 +358,12 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
         "uc3_backcast": {
             "pi_orig_plan_usd_per_day": round(float(scn_a_backcast["pi_orig_plan_usd_per_day"]), 2),
             "pi_recal_plan_usd_per_day": round(float(scn_a_backcast["pi_recal_plan_usd_per_day"]), 2),
-            "pi_feasible_alt_usd_per_day": round(float(scn_a_backcast["pi_feasible_alt_usd_per_day"]), 2),
+            "pi_feasible_alt_usd_per_day": round(legacy_alt, 2),
             "pi_actual_usd_per_day": round(float(scn_a_backcast["pi_actual_usd_per_day"]), 2),
             "lp_calibration_effect_usd_per_day": round(float(scn_a_backcast["lp_calibration_effect_usd_per_day"]), 2),
-            "decision_time_opportunity_usd_per_day": round(float(scn_a_backcast["decision_time_opportunity_usd_per_day"]), 2),
+            "decision_time_opportunity_usd_per_day": round(legacy_alt - scn_a_backcast["pi_recal_plan_usd_per_day"], 2),
             "execution_and_exogenous_residual_usd_per_day": round(
-                float(scn_a_backcast["execution_and_exogenous_residual_usd_per_day"]), 2
+                scn_a_backcast["pi_actual_usd_per_day"] - legacy_alt, 2
             ),
         },
         "market_context": scn_a_oracle["pinned_market_context_vintage_2026_11_28"],

@@ -206,7 +206,27 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
             float(t125_oracle["expected_max_hcu_feed_bbl_per_day"]),
         )
         self.assertEqual(data["infeasible_probe_30001"]["feasibility_status"], "INFEASIBLE")
-        self.assertTrue(data["backcast"]["po12b_nonzero_calibration_proven"])
+        b = data["backcast"]
+        self.assertTrue(b["po12b_nonzero_calibration_proven"])
+        self.assertEqual(b["cases"]["orig_plan"]["input_digest"], data["selected_lp_run"]["input_digest"])
+        self.assertEqual(b["realized_margin_basis"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(b["operating_difference_usd_per_day"], 0)
+        self.assertIsNone(b["pi_feasible_alt_usd_per_day"])
+        self.assertFalse(b["vgo_balance"]["candidate"]["covered"])
+        self.assertEqual(len(b["design_basis_sha256"]), 64)
+        self.assertEqual(b["quote_effect_usd_per_day"], 107477.50)
+        self.assertIsNone(b["decision_time_opportunity_usd_per_day"])
+        self.assertEqual(b["delta_pi_total_usd_per_day"], -125000)
+        self.assertTrue(data["kpi_decomposition"])
+        for branch in ("scn-a-child-24k", "scn-a-h2cont"):
+            branch_view = self.client.get(
+                "/api/v1/workspace/overview",
+                params={"branch_id": branch, "cutoff_utc": data["cutoff_utc"]},
+                headers=headers,
+            ).json()
+            self.assertEqual(branch_view["selected_lp_run"]["branch_id"], branch)
+            self.assertIsNone(branch_view["backcast"])
+            self.assertEqual(branch_view["kpi_decomposition"], [])
 
         # Pre-publication feed probe (08:00:00Z) MUST return UNRESOLVED with zero leaked derate bounds
         pre_probe = self.client.post(

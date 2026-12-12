@@ -1,0 +1,202 @@
+"""UC-3 proofs use the live bridge, objective and generated Pyomo constraints.
+
+Z3 reasons over exact decimal coefficients and integer cents. The point checks
+link the results to HiGHS at solver tolerance, without claiming floating-point
+equivalence or site-wide feasibility.
+"""
+from dataclasses import fields, replace
+from fractions import Fraction
+from types import SimpleNamespace
+import unittest
+
+from hypothesis import given, settings, strategies as st
+import pyomo.environ as pyo
+from pyomo.repn import generate_standard_repn
+import yaml
+import z3
+
+from intelligence.optimization.backcasting import DESIGN_BASIS, margin_bridge, run_uc3_three_way_backcast
+from intelligence.optimization.planning_lp import (
+    PlanningLPInputs, planning_margin, planning_problem, solve_planning_lp,
+)
+
+ORIG = PlanningLPInputs("SCN-A-T125", "scn-a-baseline", hcu_max_bpd=30000.0)
+RECAL = replace(ORIG, case_id="SCN-A-T125-RECAL", delta_hcu_ulsd_yield_vol=.442 - .430, butane_max_vol_frac=.034)
+ALT = replace(RECAL, case_id="SCN-A-UC3-ALT", branch_id="scn-a-alt", delta_hcu_ulsd_yield_vol=.012, price_ulsd=106.)
+
+
+def nominal_vgo_yields():
+    """Reconstruct EQ-04 independently at nominal cut points, without overlap.
+
+    The common density and barrel factors cancel. Every cut is an assay knot.
+    """
+    basis = yaml.safe_load(DESIGN_BASIS.read_bytes())
+    design = basis["crude_slate"]
+    loss = Fraction(str(design["column_loss_wt_pct"])) / 100
+    yields = {}
+    for assay in basis["crude_assays"]:
+        raw = {t: Fraction(str(volume)) / 100 for volume, t in assay["tbp_points_vol_pct_c"]}
+        points = [0] + [raw[t] for t in design["tbp_cut_points_c"]] + [1]
+        cuts = assay["cuts"]
+        volumes = {c["name"]: end - start for c, start, end in zip(cuts, points[:-1], points[1:], strict=True)}
+        sg = Fraction("141.5") / (Fraction("131.5") + Fraction(str(assay["target_api_gravity"])))
+        avg = sum(volumes[c["name"]] * Fraction(str(c["sg_60_60"])) for c in cuts)
+        yields[assay["id"]] = sg * (1 - loss) * volumes["VGO"] / avg
+    return yields
+
+
+def exact_problem(inputs):
+    """Translate each active row. Reject any non-continuous variable or nonlinear term."""
+    m, flows = planning_problem(inputs)
+    s = z3.SolverFor("QF_LRA")
+    variables = {}
+
+    def number(n):
+        return z3.RealVal(str(pyo.value(n)))
+
+    def expression(expr):
+        repn = generate_standard_repn(expr)
+        if not repn.is_linear():
+            raise ValueError("nonlinear planning model")
+        return number(repn.constant) + sum(
+            number(c) * variables[v.name] for v, c in zip(repn.linear_vars, repn.linear_coefs, strict=True)
+        )
+
+    for v in m.component_data_objects(pyo.Var, active=True):
+        if not v.is_continuous() or v.fixed:
+            raise ValueError(v.name)
+        variables[v.name] = x = z3.Real(v.name)
+        if v.lb is not None:
+            s.add(x >= number(v.lb))
+        if v.ub is not None:
+            s.add(x <= number(v.ub))
+    for row in m.component_data_objects(pyo.Constraint, active=True):
+        body = expression(row.body)
+        if row.lower is not None:
+            s.add(body >= number(row.lower))
+        if row.upper is not None:
+            s.add(body <= number(row.upper))
+    if not m.obj.active or m.obj.sense != pyo.maximize:
+        raise ValueError("expected a maximization")
+    return s, expression(m.obj.expr), {k: expression(v) for k, v in flows.items()}
+
+
+class BackcastProofs(unittest.TestCase):
+    def test_exact_cent_identity_and_price_separation(self):
+        plan, recal, common, quote, outcome = z3.Ints("plan recal common quote outcome")
+        b = margin_bridge(plan, recal, common, quote, outcome)
+        s = z3.Solver()
+        s.add(z3.Or(
+            b["lp_calibration_effect"] != recal - plan,
+            b["operating_difference"] != common - recal,
+            b["quote_effect"] != quote - common,
+            b["execution_and_exogenous_residual"] != outcome - common,
+            b["total_delta"] != outcome - plan,
+            b["identity_residual"] != 0,
+            z3.And(common == recal, b["operating_difference"] != 0),
+            b["operating_difference"] + b["quote_effect"] != quote - recal,
+        ))
+        self.assertEqual(s.check(), z3.unsat)
+
+    def test_symbolic_objective_and_repricing(self):
+        # Independent signs and units. A swapped quantity or omitted cost must break the proof.
+        rates = {f.name: z3.Real(f.name) for f in fields(ORIG) if f.name.startswith(("price_", "cost_"))}
+        r = SimpleNamespace(**rates)
+        _, keys = planning_problem(ORIG)
+        q = {k: z3.Real(k) for k in keys}
+        total = planning_margin(r, q)
+        expected = (
+            r.price_bob*q["bob_bpd"] + r.price_jet*q["jet_bpd"]
+            + r.price_ulsd*q["ulsd_bpd"] + r.price_resid*q["resid_bpd"]
+            - r.price_crude_med*q["crude_med_bpd"] - r.price_crude_light*q["crude_light_bpd"]
+            - r.price_crude_heavy*q["crude_heavy_bpd"] - r.price_butane*q["butane_to_bob_bpd"]
+            - r.cost_var_cdu_per_bbl*q["cdu_total_bpd"] - r.cost_var_fcc_per_bbl*q["fcc_feed_bpd"]
+            - r.cost_var_hcu_per_bbl*q["hcu_feed_bpd"] - r.cost_h2_per_t*q["h2_used_hcu_t_per_day"]
+        )
+        premium = z3.Real("premium")
+        changed = SimpleNamespace(**{**rates, "price_ulsd": r.price_ulsd + premium})
+        s = z3.SolverFor("QF_NRA")
+        s.add(z3.Or(total != expected, planning_margin(changed, q) - total != premium*q["ulsd_bpd"]))
+        self.assertEqual(s.check(), z3.unsat)
+
+    def test_exact_bounds_on_scenario_a_solves(self):
+        for case in (ORIG, RECAL, ALT, replace(RECAL, fixed_hcu_bpd=24000),
+                     replace(ORIG, h2_hcu_headroom_t_per_day=75)):
+            with self.subTest(case=case):
+                s, margin, flows = exact_problem(case)
+                solution = solve_planning_lp(case)
+                target = z3.RealVal(str(solution["margin_usd_per_day"]))
+                half_cent = z3.RealVal("0.005")
+                s.push()
+                for k, flow in flows.items():
+                    s.add(z3.Abs(flow - z3.RealVal(str(solution["setpoints"][k]))) <= z3.RealVal("0.0000001"))
+                s.add(z3.Abs(margin - target) < half_cent)
+                self.assertEqual(s.check(), z3.sat)
+                s.pop()
+                s.add(margin >= target + half_cent)
+                self.assertEqual(s.check(), z3.unsat)
+        s, _, _ = exact_problem(replace(ORIG, fixed_hcu_bpd=30001))
+        self.assertEqual(s.check(), z3.unsat)
+
+    def test_nominal_feed_supply_at_the_optimum(self):
+        rates = nominal_vgo_yields()
+        for case, covered in (
+            (RECAL, False), (ALT, False),
+            (replace(ALT, fcc_max_bpd=28332), False),
+            (replace(ALT, fcc_max_bpd=28332, cdu_min_bpd=190000), True),
+        ):
+            with self.subTest(case=case):
+                s, objective, q = exact_problem(case)
+                actual = solve_planning_lp(case)
+                # All solutions within half a cent of the reported optimum have
+                # the same supply verdict. Require a witness before proving it.
+                s.add(objective >= z3.RealVal(str(actual["margin_usd_per_day"])) - z3.RealVal("0.005"))
+                self.assertEqual(s.check(), z3.sat)
+                available = sum(z3.RealVal(str(rates[key])) * q[flow] for key, flow in (
+                    ("ASSAY-LIGHT-SWEET", "crude_light_bpd"),
+                    ("ASSAY-MEDIUM-SOUR", "crude_med_bpd"),
+                    ("ASSAY-HEAVY-SOUR", "crude_heavy_bpd"),
+                ))
+                required = q["fcc_feed_bpd"] + q["hcu_feed_bpd"]
+                s.add((required <= available) != covered)
+                self.assertEqual(s.check(), z3.unsat)
+
+    def test_chevron_blend_limit_with_exact_root_bounds(self):
+        # RVP <= 9 iff (1-x)*6.8^(5/4) + x*52^(5/4) <= 9^(5/4).
+        # Bracket the three positive roots with rational intervals, then
+        # prove the worst ends still separate the corrected and original LPs.
+        roots = []
+        bounds = []
+        for pressure, name in (("6.8", "base"), ("52", "butane"), ("9", "cap")):
+            p = Fraction(pressure)
+            n = int(float(p)**1.25 * 10**6)
+            lo, hi = Fraction(n, 10**6), Fraction(n+1, 10**6)
+            self.assertLessEqual(lo**4, p**5)
+            self.assertGreater(hi**4, p**5)
+            root = z3.Real(name)
+            bounds.extend([root >= z3.RealVal(str(lo)), root <= z3.RealVal(str(hi))])
+            roots.append(root)
+        base, butane, cap = roots
+        x = z3.Real("fraction")
+        index = (1-x)*base + x*butane
+        s = z3.SolverFor("QF_NRA")
+        s.add(*bounds, x >= 0, x <= 1)
+        self.assertEqual(s.check(), z3.sat)
+        s.add(z3.Or(z3.And(x <= z3.RealVal("0.034000001"), index > cap),
+                    z3.And(x >= z3.RealVal("0.0486"), index <= cap)))
+        self.assertEqual(s.check(), z3.unsat)
+        self.assertGreaterEqual(solve_planning_lp(ORIG)["setpoints"]["butane_vol_frac"], .0486)
+        self.assertLessEqual(solve_planning_lp(RECAL)["setpoints"]["butane_vol_frac"], .034000001)
+
+    @settings(max_examples=20, deadline=None, derandomize=True)
+    @given(price=st.integers(9700, 11200), hcu=st.integers(18000, 30000))
+    def test_runtime_against_fixed_dispatch(self, price, hcu):
+        alt = replace(ALT, fixed_hcu_bpd=hcu, price_ulsd=price/100)
+        b = run_uc3_three_way_backcast(ORIG, .442, .034, alt, assumed_delta_usd_per_day=-125000)
+        self.assertEqual(b["comparison_status"], "MODEL_COMPARISON")
+        q = b["cases"]["candidate"]["setpoints"]
+        self.assertAlmostEqual(b["quote_effect_usd_per_day"], (price/100-104)*q["ulsd_bpd"], delta=.010001)
+        self.assertAlmostEqual(b["pi_common_alt_usd_per_day"], planning_margin(RECAL, q), delta=.005001)
+        self.assertLessEqual(b["operating_difference_usd_per_day"], 0)
+        self.assertIsNone(b["decision_time_opportunity_usd_per_day"])
+        self.assertEqual(b["identity_residual_usd_per_day"], 0)
