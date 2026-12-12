@@ -124,6 +124,17 @@ Deterministic Python renderers converted each narrative and its structured facts
 
 All `384` observable native artifacts (with stale prefix objects pruned so the bucket holds exactly `384` corpus files) and `6` leak-scanned observable manifests live in Cloudflare R2 (`pearland-petroleum-corp`) ready for `ECE` ingestion, parsing, and retrieval. Hidden canonical rationales, contradiction keys, and blind Q&A keys are generated only at runtime (never committed in Git) and stored in `pearland-petroleum-hidden`, where standard R2 credentials receive HTTP `403` proving the credential boundary (`fixtures/golden/ppc018_unstructured_corpus_evidence.json`).
 
+### How a planner can trace the exchanger decision
+
+The proposed `unit5a-v2` contract carries revision `U5A-REVIEW-01` in its existing ERP and schedule projections. The fictional record set uses the Unit 5A master and the locked document timeline. It leaves the v1 delivery, the original intake and the four v2 file paths intact. The generator in `generators/unit5a_review.py` owns these records. Query them through `Unit5AObservableReader` with an authorized role and an observation time.
+
+1. Start on January 1, 2028. The May 1 to May 29 calendar supersedes the October premise. The March 15 freeze target carries no actual freeze. Read the 2025 report on pages 1 and 2, the exchanger report on page 3 and the November minutes on pages 2 to 4. The eight repairs require evidence of closure. The nine candidate pairs and 16 shared allowances support a scope review. The N3 entry is a worked example.
+2. At February 1 the planning order connects request `WR-5A-0147` to the middle exchanger, drawing revision 1, a procedure and an inspection hold point. A planner still needs to confirm the tag. The 2025 finding changed step S20. A comparable outcome is unknown.
+3. The baseline and its assignments appear on March 15 at 00:00 UTC. At March 20 a required bundle is backordered and an optional kit is staged. April 1 is the first monthly observation with both the schedule and the kit review. Daily trade positions cannot establish event labor availability. Productive hours and crew commitments are unknown.
+4. Compare shifts 24 and 25. Activity 150 ends. The area review on C and D continues through shift 28. Night work and the wider review window are distinct. Neither a draft permit nor the map establishes clearance. The transfer route has no surveyed envelope. Operations must reconcile three activity descriptions with the valve register before relying on them.
+
+A planner can read the review records. The contractor role gets the schedule and shared review, without ERP, costing or internal document records. `tests/test_unit5a_review.py` exercises the dates, roles, source totals and reference checks.
+
 ## 4. Governing equations across physics, optimization, risk, and governance
 
 Every quantitative number in PPC traces to an explicit governing equation, physical balance, or versioned scenario input. Conservation balances execute strictly on SI mass (`kg` or metric tonnes `t`). Barrels of streams with different densities are never summed as conserved mass.

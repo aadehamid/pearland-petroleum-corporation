@@ -27,6 +27,7 @@ import hmac
 from pathlib import Path
 from typing import Any, Mapping
 
+from generators.unit5a_review import HEADER_FIELDS
 from generators.unit5a_v2_domain_bundle import verify_unit5a_v2_bundle
 
 ALLOWED_OBSERVABLE_SCHEMAS: frozenset[str] = frozenset({"historian", "evidence"})
@@ -99,6 +100,14 @@ def _role_allowed(reader_role: str, allowed_roles: Any) -> bool:
     if not isinstance(allowed_roles, list):
         return False
     return any(isinstance(r, str) and r == reader_role for r in allowed_roles)
+
+
+def _visible_sections(doc: dict[str, Any], role: str, cutoff: datetime, *sections: str) -> list[dict[str, Any]]:
+    return [
+        {**copy.deepcopy(row), "_section": section}
+        for section in sections for row in doc.get(section, [])
+        if _role_allowed(role, row.get("allowed_roles")) and _parse_iso_utc(row["published_at_utc"]) <= cutoff
+    ]
 
 
 class Unit5AObservableReader:
@@ -252,26 +261,20 @@ class Unit5AObservableReader:
                         "lifecycle_events": visible_events,
                     }
                 )
-            for section in ("substitutions", "shadow_work_orders", "historical_actuals_2025"):
-                for rec in doc.get(section, []):
-                    if not _role_allowed(effective_role, rec.get("allowed_roles")):
-                        continue
-                    if _parse_iso_utc(rec["published_at_utc"]) <= cutoff:
-                        enriched = copy.deepcopy(rec)
-                        enriched["_section"] = section
-                        records.append(enriched)
+            records.extend(_visible_sections(
+                doc, effective_role, cutoff, "substitutions", "shadow_work_orders", "historical_actuals_2025", "review_records",
+            ))
             return records
 
         if dataset == "schedule":
             records = []
-            for section in ("activities", "logistics_objects", "permits"):
-                for rec in doc.get(section, []):
-                    if not _role_allowed(effective_role, rec.get("allowed_roles")):
-                        continue
-                    if _parse_iso_utc(rec["published_at_utc"]) <= cutoff:
-                        enriched = copy.deepcopy(rec)
-                        enriched["_section"] = section
-                        records.append(enriched)
+            if (doc.get("evidence_revision") and _role_allowed(effective_role, doc["allowed_roles"])
+                    and _parse_iso_utc(doc["published_at_utc"]) <= cutoff):
+                header = {key: copy.deepcopy(doc[key]) for key in HEADER_FIELDS}
+                records.append({**header, "_section": "header"})
+            records.extend(_visible_sections(
+                doc, effective_role, cutoff, "activities", "logistics_objects", "permits", "shift_reviews",
+            ))
             econ = doc.get("economics")
             if (
                 isinstance(econ, dict)

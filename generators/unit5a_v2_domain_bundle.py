@@ -19,6 +19,10 @@ from typing import Any
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
 from generators.unit5a_plant_spec import build_unit5a_equipment_master
+from generators.unit5a_review import (
+    CALENDAR, DATA_DATE, REVISION, RT_CALENDAR, SHIFT_HOURS,
+    enrich_schedule, review_records, validate_review,
+)
 from generators.wm3_plantwide_aging import HydroprocessingWABTAgingModel, HydroprocessingWABTConfig
 
 UNIT5A_LP_DAILY_MARGIN_USD: float = 1_979_059.40
@@ -607,6 +611,8 @@ def build_erp_projection_slice(master: dict[str, Any]) -> dict[str, Any]:
         "substitutions": substitutions,
         "shadow_work_orders": shadow_work_orders,
         "historical_actuals_2025": historical_actuals_2025,
+        "evidence_revision": REVISION,
+        "review_records": review_records(master, purchase_orders, items),
     }
 
 
@@ -663,44 +669,40 @@ def build_p6_schedule_slice(master: dict[str, Any]) -> dict[str, Any]:
                 "headcount_per_shift": row[11],
                 "elevation_m": row[12],
                 "hazard_flags": row[13],
-                "published_at_utc": "2028-03-15T00:00:00Z",
+                "published_at_utc": DATA_DATE,
                 "allowed_roles": SHARED_CONTRACTOR_ROLES,
             }
         )
 
     logistics_objects = [
-        {"object_id": "CR-5A-01", "type": "crane", "name": "300T Mobile Lattice Crane (Area 510-B/C)", "area": "510-C", "x": 380, "y": 290, "radius_m": 28.0, "active_start_shift": 11, "active_end_shift": 44, "hazard_type": "heavy_lift", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"object_id": "CR-5A-02", "type": "crane", "name": "150T Hydraulic Crane (Area 510-G Stripper)", "area": "510-G", "x": 760, "y": 240, "radius_m": 22.0, "active_start_shift": 12, "active_end_shift": 34, "hazard_type": "heavy_lift", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"object_id": "RT-ZONE-5A-01", "type": "radiography_exclusion", "name": "Gamma Radiography Exclusion Perimeter 510-C/D", "area": "510-C", "x": 420, "y": 360, "radius_m": 35.0, "active_start_shift": 24, "active_end_shift": 28, "hazard_type": "radiography", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"object_id": "LAY-5A-01", "type": "laydown", "name": "Exchanger Bundle Cleaning & Staging Pad", "area": "510-C", "x": 310, "y": 410, "radius_m": 20.0, "active_start_shift": 10, "active_end_shift": 42, "hazard_type": "congestion", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"object_id": "SCF-5A-01", "type": "scaffold", "name": "Multi-Level Scaffold Deck Area 510-B/C", "area": "510-C", "x": 365, "y": 270, "radius_m": 16.0, "active_start_shift": 6, "active_end_shift": 48, "hazard_type": "work_at_height", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
+        {"object_id": "CR-5A-01", "type": "crane", "name": "300T Mobile Lattice Crane (Area 510-B/C)", "area": "510-C", "x": 380, "y": 290, "radius_m": 28.0, "active_start_shift": 11, "active_end_shift": 44, "hazard_type": "heavy_lift", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"object_id": "CR-5A-02", "type": "crane", "name": "150T Hydraulic Crane (Area 510-G Stripper)", "area": "510-G", "x": 760, "y": 240, "radius_m": 22.0, "active_start_shift": 12, "active_end_shift": 34, "hazard_type": "heavy_lift", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"object_id": "RT-ZONE-5A-01", "type": "radiography_exclusion", "name": "Gamma Radiography Exclusion Perimeter 510-C/D", "area": "510-C", "x": 420, "y": 360, "radius_m": 35.0, "active_start_shift": 24, "active_end_shift": 28, "hazard_type": "radiography", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"object_id": "LAY-5A-01", "type": "laydown", "name": "Exchanger Bundle Cleaning & Staging Pad", "area": "510-C", "x": 310, "y": 410, "radius_m": 20.0, "active_start_shift": 10, "active_end_shift": 42, "hazard_type": "congestion", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"object_id": "SCF-5A-01", "type": "scaffold", "name": "Multi-Level Scaffold Deck Area 510-B/C", "area": "510-C", "x": 365, "y": 270, "radius_m": 16.0, "active_start_shift": 6, "active_end_shift": 48, "hazard_type": "work_at_height", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
     ]
 
     permits = [
-        {"permit_id": "PTW-5A-001", "permit_type": "hot_work", "activity_id": "ACT-5A-140", "area": "510-C", "equipment_tag": "E-5101B", "start_shift": 20, "end_shift": 32, "elevation_m": 2.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"permit_id": "PTW-5A-002", "permit_type": "radiography", "activity_id": "ACT-5A-210", "area": "510-C", "equipment_tag": "E-5101B", "start_shift": 24, "end_shift": 28, "elevation_m": 6.0, "status": "draft_planned", "issuer_role": "Process Safety Lead", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"permit_id": "PTW-5A-003", "permit_type": "heavy_lift", "activity_id": "ACT-5A-130", "area": "510-C", "equipment_tag": "E-5101B", "start_shift": 11, "end_shift": 19, "elevation_m": 10.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"permit_id": "PTW-5A-004", "permit_type": "confined_space", "activity_id": "ACT-5A-100", "area": "510-B", "equipment_tag": "R-5102", "start_shift": 8, "end_shift": 22, "elevation_m": 18.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"permit_id": "PTW-5A-005", "permit_type": "hot_work", "activity_id": "ACT-5A-180", "area": "510-D", "equipment_tag": "H-5101", "start_shift": 22, "end_shift": 35, "elevation_m": 8.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"permit_id": "PTW-5A-006", "permit_type": "confined_space", "activity_id": "ACT-5A-200", "area": "510-G", "equipment_tag": "C-5101", "start_shift": 12, "end_shift": 33, "elevation_m": 20.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
-        {"permit_id": "LOTO-5A-ENV02", "permit_type": "loto_isolation", "activity_id": "ACT-5A-030", "area": "510-B", "equipment_tag": "R-5102", "start_shift": 4, "end_shift": 53, "elevation_m": 6.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": "2028-03-15T00:00:00Z"},
+        {"permit_id": "PTW-5A-001", "permit_type": "hot_work", "activity_id": "ACT-5A-140", "area": "510-C", "equipment_tag": "E-5101B", "start_shift": 20, "end_shift": 32, "elevation_m": 2.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"permit_id": "PTW-5A-002", "permit_type": "radiography", "activity_id": "ACT-5A-210", "area": "510-C", "equipment_tag": "E-5101B", "start_shift": 24, "end_shift": 28, "elevation_m": 6.0, "status": "draft_planned", "issuer_role": "Process Safety Lead", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"permit_id": "PTW-5A-003", "permit_type": "heavy_lift", "activity_id": "ACT-5A-130", "area": "510-C", "equipment_tag": "E-5101B", "start_shift": 11, "end_shift": 19, "elevation_m": 10.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"permit_id": "PTW-5A-004", "permit_type": "confined_space", "activity_id": "ACT-5A-100", "area": "510-B", "equipment_tag": "R-5102", "start_shift": 8, "end_shift": 22, "elevation_m": 18.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"permit_id": "PTW-5A-005", "permit_type": "hot_work", "activity_id": "ACT-5A-180", "area": "510-D", "equipment_tag": "H-5101", "start_shift": 22, "end_shift": 35, "elevation_m": 8.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"permit_id": "PTW-5A-006", "permit_type": "confined_space", "activity_id": "ACT-5A-200", "area": "510-G", "equipment_tag": "C-5101", "start_shift": 12, "end_shift": 33, "elevation_m": 20.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
+        {"permit_id": "LOTO-5A-ENV02", "permit_type": "loto_isolation", "activity_id": "ACT-5A-030", "area": "510-B", "equipment_tag": "R-5102", "start_shift": 4, "end_shift": 53, "elevation_m": 6.0, "status": "draft_planned", "issuer_role": "Area Operations Authority", "allowed_roles": SHARED_CONTRACTOR_ROLES, "published_at_utc": DATA_DATE},
     ]
 
-    return {
+    schedule = {
         "schema_version": UNIT5A_V2_SCHEMA_VERSION,
         "unit_id": "5A",
         "site_code": "SITE-REF-A",
-        "baseline_id": "BL-TAR-5A-2028-REV1",
-        "data_date_utc": "2028-03-15T00:00:00Z",
-        "window_start_utc": "2028-05-01T06:00:00Z",
-        "window_end_utc": "2028-05-29T06:00:00Z",
         "total_shifts": 56,
-        "shift_hours": 12,
+        "shift_hours": SHIFT_HOURS,
         "provenance": "SYNTHETIC",
         "timestamp_basis": "logical",
         "calendars": [
-            {"calendar_id": "CAL-5A-24X7", "description": "24/7 turnaround 2x12h shift calendar", "shifts_per_day": 2},
-            {"calendar_id": "CAL-5A-NIGHT-RT", "description": "Night-shift radiography clearance window (18:00-06:00)", "shifts_per_day": 1},
+            {"calendar_id": CALENDAR, "description": "24/7 turnaround 2x12h shift calendar", "shifts_per_day": 2},
+            {"calendar_id": RT_CALENDAR, "description": "Night-shift radiography clearance window (18:00-06:00)", "shifts_per_day": 1},
         ],
         "economics": {
             "lp_daily_outage_margin_usd": UNIT5A_LP_DAILY_MARGIN_USD,
@@ -714,6 +716,8 @@ def build_p6_schedule_slice(master: dict[str, Any]) -> dict[str, Any]:
         "logistics_objects": logistics_objects,
         "permits": permits,
     }
+    enrich_schedule(schedule, SHARED_CONTRACTOR_ROLES)
+    return schedule
 
 
 def build_people_roles_slice() -> dict[str, Any]:
@@ -786,6 +790,8 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
         "people/unit5a-epg-roles.json": build_people_roles_slice(),
     }
 
+    validate_review(slices["erp/unit5a-erpnext-projection.json"], slices["schedule/unit5a-p6-baseline.json"],
+                    slices["people/unit5a-epg-roles.json"], master)
     markers = v2_forbidden_observable_markers()
     file_entries: list[dict[str, Any]] = []
     total_leaks = 0
@@ -810,6 +816,7 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
     manifest = {
         "schema_version": UNIT5A_V2_SCHEMA_VERSION,
         "bundle_id": "unit5a-v2",
+        "evidence_revision": REVISION,
         "unit_id": "5A",
         "site_code": "SITE-REF-A",
         "provenance": "SYNTHETIC",
@@ -910,6 +917,19 @@ def verify_unit5a_v2_bundle(
         if parsed.get("schema_version") != UNIT5A_V2_SCHEMA_VERSION:
             raise ValueError(f"Unexpected payload schema_version in {rel_path}")
         verified_docs[rel_path] = parsed
+
+    # A manifest rehash cannot approve changes to an issued, deterministic projection.
+    erp = verified_docs["erp/unit5a-erpnext-projection.json"]
+    schedule = verified_docs["schedule/unit5a-p6-baseline.json"]
+    if any("evidence_revision" in r for r in (manifest, erp, schedule)) or (
+        "review_records" in erp or "shift_reviews" in schedule
+    ):
+        master = build_unit5a_equipment_master()
+        if manifest.get("evidence_revision") != REVISION or erp != build_erp_projection_slice(master) or (
+            schedule != build_p6_schedule_slice(master)
+        ):
+            raise ValueError("Unit 5A ERP or schedule differs from the issued evidence revision")
+        validate_review(erp, schedule, verified_docs["people/unit5a-epg-roles.json"], master)
 
     return {
         "passed": True,
