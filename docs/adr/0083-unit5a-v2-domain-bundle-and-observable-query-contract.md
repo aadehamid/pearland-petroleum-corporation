@@ -35,6 +35,10 @@ The proposed `U5A-REVIEW-01` register in `bundle_manifest.json` pins a single br
 
 The projection and the authenticated reader use `generators/unit5a_access.py`. The issuer verifies the register against a separate digest. The consumer pins the entire manifest. This replay has no branching or correction chains. Replaying the older four-file release without a grant history cannot grant historical access.
 
+### Proposed planning supplement, 12 December 2026
+
+The [owner requested PPC dependencies and crews](answers/2026-12-12-unit5a-network.md) for the Twin. The proposed `U5A-NET-01` file sits outside `unit5a-v2/`. It pins the original manifest and carries its own dated receipt. A consumer needs the exact schedule, people and network issues. No file, schema version or role in the earlier release changes. The supplement labels the authored logic and coverage as scenario assumptions. See the [replay and limits](../enterprise-architecture/08-implementation/PPC-GUIDE-001_System_Walkthrough_and_Build_Story.md). The parent contract remains proposed.
+
 ## Consequences
 
 - `tar-twin-frozen-worklist-demo` may vendor and verify a pinned read-only copy of PPC-generated `unit5a-v2/` under `data/upstream/unit5a-v2/` for offline 4 GB VM execution while using the same `INFO-001` principal-grant and cutoff rules when reading live PPC data locally.

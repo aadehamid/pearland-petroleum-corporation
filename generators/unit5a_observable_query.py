@@ -121,6 +121,21 @@ class Unit5AObservableReader:
             # An old, undated collection of role names authorizes nothing.
             self._history["grants"] = copy.deepcopy(dict(principal_grants))
 
+    def read_network(
+        self, *, path: Path, expected_sha256: str, session_token: str, requested_role: str, as_of_utc: str,
+    ) -> dict:
+        """The server selects the supplement. Use the same verified session and server grants as query."""
+        from generators.unit5a_network_access import _read_verified
+
+        principal = verify_principal_session_token(session_token, secret=self._session_secret)
+        if requested_role not in KNOWN_ROLES:
+            raise ObservableAccessError("Unit 5A access unavailable")
+        try:
+            return _read_verified(path, expected_sha256=expected_sha256, source=self.bundle_dir,
+                                  role=requested_role, cutoff=instant(as_of_utc), session=(principal, self._history))
+        except (PermissionError, ValueError, OverflowError, KeyError, TypeError, OSError):
+            raise ObservableAccessError("Unit 5A network unavailable") from None
+
     def query(
         self,
         *,

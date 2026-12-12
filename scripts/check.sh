@@ -248,7 +248,7 @@ uv run --no-project --with pydexpi==2.1.0 --with boto3 --with pypdf --with pyyam
 echo
 echo "== ADR-0083 Unit 5A unit5a-v2/ domain bundle and INFO-001 observable query guard =="
 uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake \
-  python3 -m unittest tests/test_unit5a_v2_domain_bundle.py tests/test_unit5a_review.py tests/test_unit5a_access.py
+  python3 -m unittest tests/test_unit5a_v2_domain_bundle.py tests/test_unit5a_review.py tests/test_unit5a_access.py tests/test_unit5a_network.py
 
 echo "== Unit 5A bay, isolated rendering and repeatability checks =="
 uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 \
