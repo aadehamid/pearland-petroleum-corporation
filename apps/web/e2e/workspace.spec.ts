@@ -435,6 +435,8 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     const proposalId = match![0];
 
     const plannerRow = page.locator("tbody tr", { hasText: proposalId });
+    await expect(plannerRow).toBeVisible();
+    await expect(plannerRow.getByRole("button", { name: "Execute" })).toHaveCount(0);
     await plannerRow.getByRole("button", { name: "Authorize" }).click();
     await expect(page.locator(".panel .alert-error")).toContainText("Denied: PROPOSER_CANNOT_APPROVE");
 
@@ -449,7 +451,39 @@ test.describe("PPC Refinery A Enterprise Intelligence Workspace E2E", () => {
     await expect(page.locator(".panel .alert-ok")).toContainText(`Authorized ${proposalId}`);
     await expect(supRow).toContainText("AUTHORIZED (Shift Supervisor)");
 
+    await signOut(page);
+    await signIn(page, "planner_1");
+    await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
+    await expect(plannerRow).toContainText("AUTHORIZED (Shift Supervisor)");
+    await expect(plannerRow.getByRole("button", { name: "Execute" })).toHaveCount(0);
+    await signOut(page);
+
+    // Simulate a second supervisor on reads. The real service still validates every write.
+    let myGrant = "";
+    const seeOtherApproval = async (includeMine: boolean) => {
+      await page.route("**/api/v1/proposals?*", async (route) => {
+        const response = await route.fetch();
+        const state = await response.json();
+        const grant = state.authorizations.find((a: { proposal_id: string }) => a.proposal_id === proposalId);
+        expect(grant).toBeDefined();
+        myGrant = grant.auth_id;
+        const other = { ...grant, auth_id: "OTHER-GRANT", approver_id: "OTHER-SUPERVISOR" };
+        if (includeMine) state.authorizations.push(other);
+        else Object.assign(grant, other);
+        await route.fulfill({ response, json: state });
+      }, { times: 1 });
+      await signIn(page, "shift_supervisor");
+      await page.getByRole("tab", { name: "Policy Gate & Approvals" }).click();
+      await expect(supRow).toContainText("AUTHORIZED (Shift Supervisor)");
+    };
+    await seeOtherApproval(false);
+    await expect(supRow.getByRole("button", { name: "Execute" })).toHaveCount(0);
+    await signOut(page);
+
+    await seeOtherApproval(true);
+    const execution = page.waitForRequest((r) => r.url().endsWith("/" + proposalId + "/execute"));
     await supRow.getByRole("button", { name: "Execute" }).click();
+    expect((await execution).postDataJSON().auth_id).toBe(myGrant);
     await expect(page.locator(".panel .alert-ok")).toContainText(`Execution result for ${proposalId}: EXECUTED`);
     await expect(supRow).toContainText("EXECUTED");
 

@@ -608,7 +608,11 @@ class PolicyGateService:
         current_source_revision: str | None = None,
         refresh_session: SessionLookup | None = None,
     ) -> dict[str, Any]:
-        """Apply one synthetic action or replay its scoped receipt while authority remains valid."""
+        """Apply one synthetic action or replay its scoped receipt while authority remains valid.
+
+        Workspace requests must supply a session lookup. Only trusted offline
+        evaluations may omit it and act as the recorded principal.
+        """
         digest = canonical_digest(payload)
         with self._policy_writer(refresh_session) as actor:
             if refresh_session is not None and actor is None:

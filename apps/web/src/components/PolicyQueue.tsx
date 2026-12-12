@@ -30,8 +30,10 @@ export function PolicyQueue({
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const authByProposal = new Map(
-    (policyState?.authorizations ?? []).map((a) => [a.proposal_id, a]),
+  const approvals = policyState?.authorizations ?? [];
+  const authByProposal = new Map(approvals.map((a) => [a.proposal_id, a]));
+  const myApprovals = new Map(
+    approvals.filter((a) => a.approver_id === session.user_id).map((a) => [a.proposal_id, a]),
   );
   const receiptByProposal = new Map(
     (policyState?.receipts ?? []).map((r) => [r.proposal_id, r]),
@@ -170,6 +172,11 @@ export function PolicyQueue({
             {(policyState?.proposals ?? []).map((p) => {
               const auth = authByProposal.get(p.proposal_id);
               const receipt = receiptByProposal.get(p.proposal_id);
+              const mine = p.authority_class === "REQUIRE_APPROVAL" ? myApprovals.get(p.proposal_id) : undefined;
+              const canExecute = p.authority_class === "AUTO_EXECUTE"
+                ? session.user_id === p.proposer_id || session.roles.includes("VP Supply and Operations")
+                : mine && !session.is_agent && session.user_id !== p.proposer_id &&
+                  mine.approver_role === p.required_approver_role && session.roles.includes(mine.approver_role);
               const badgeCls =
                 p.authority_class === "PROHIBITED"
                   ? "badge-danger"
@@ -215,12 +222,12 @@ export function PolicyQueue({
                           Authorize
                         </button>
                       )}
-                      {!receipt && (
+                      {!receipt && canExecute && (
                         <button
                           type="button"
                           className="btn-primary"
                           disabled={busy}
-                          onClick={() => void handleExecute(p, auth?.auth_id ?? null)}
+                          onClick={() => void handleExecute(p, mine?.auth_id ?? null)}
                         >
                           Execute
                         </button>

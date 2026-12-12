@@ -723,6 +723,55 @@ class TestDecisionHTTP(unittest.TestCase):
             "payload": proposal["payload"], "current_source_revision": "rev-1",
         }, now
 
+    def test_session_expiry_while_waiting_requires_sign_in_for_approval_execution_and_replay(self):
+        issued = datetime(2026, 12, 12, 8, tzinfo=timezone.utc)
+        with patch("api.auth_and_context.datetime", wraps=datetime) as wall_clock:
+            wall_clock.now.return_value = issued
+            path, body, start = self.approved_action()
+        gate = self.service.gate
+        approval = {"auth_id": "B", "branch_id": BRANCH, "payload_digest": gate.list_proposals()[0]["payload_digest"]}
+        for action, url, data in (
+            ("approval", path.removesuffix("execute") + "authorize", approval),
+            ("execution", path, body),
+            ("replay", path, body),
+        ):
+            with self.subTest(action=action), patch("api.auth_and_context.datetime", wraps=datetime) as wall_clock:
+                # The token expires on the authentication clock, independent of scenario time.
+                expiry = issued + timedelta(hours=1)
+                wall_clock.now.return_value = expiry - timedelta(microseconds=1)
+                if action == "replay":
+                    self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+
+                def expire():
+                    wall_clock.now.return_value = expiry
+
+                response = self.post_across_lock(gate.conn, url, data, start, start, during_wait=expire)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json()["detail"], {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"})
+                self.assertEqual(len(gate.list_authorizations()), 1)
+                self.assertEqual(len(gate.list_receipts()), int(action == "replay"))
+                self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0],
+                                 int(action == "replay"))
+
+    def test_automatic_alert_replay_belongs_to_the_executing_delegate(self):
+        path = "/api/v1/proposals"
+        self.login("ppc_agent_1")
+        proposal = self.client.post(path, json={
+            "proposal_id": "ALERT", "branch_id": BRANCH, "action_type": "raise_alert", "payload": {}, "metrics": {},
+        })
+        self.assertEqual(proposal.json()["authority_class"], "AUTO_EXECUTE")
+        body = {"branch_id": BRANCH, "payload": {}, "current_source_revision": "rev-1", "idempotency_key": "ALERT-K"}
+        self.login("vp_supply_ops")
+        for expected in ("EXECUTED", "IDEMPOTENT_REPLAY"):
+            self.assertEqual(self.client.post(path + "/ALERT/execute", json=body).json()["status"], expected)
+        self.login("ppc_agent_1")
+        replay = self.client.post(path + "/ALERT/execute", json=body)
+        self.assertEqual(replay.status_code, 409)
+        self.assertEqual(replay.json()["detail"], {"status": "DENIED", "reason": "IDEMPOTENCY_KEY_CONFLICT"})
+        self.assertEqual(len(self.service.gate.list_receipts()), 1)
+        rows = self.service.gate.conn.execute("SELECT executor_id, executor_role FROM action_effects")
+        self.assertEqual([tuple(row) for row in rows], [("usr-vp-ops", "VP Supply and Operations")])
+
     def check_revocation_during_wait(self, prior):
         path, body, start = self.approved_action()
         gate = self.service.gate
