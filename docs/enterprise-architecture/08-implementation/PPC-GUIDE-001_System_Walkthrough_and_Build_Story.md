@@ -135,6 +135,19 @@ The proposed `unit5a-v2` contract carries revision `U5A-REVIEW-01` in its existi
 
 A planner can read the review records. The contractor role gets the schedule and shared review, without ERP, costing or internal document records. `tests/test_unit5a_review.py` exercises the dates, roles, source totals and reference checks.
 
+### Inspect the exchanger bay
+
+The three shell positions in `generators/unit5a_bay.py` reproduce the Unit 5A workshop layout. PPC gives them one local frame and checks the equipment tags, sheet, issue date and schedule against the master and `U5A-REVIEW-01`. The model and line drawing share one profile. The shapes illustrate the three shells for discussion. Their dimensions cannot establish the bundle path, clearance or permission to work.
+
+Start with a verified `unit5a-v2` directory and a new sibling directory for the result. Run these commands at the repository root using an isolated build environment.
+
+```sh
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with build123d==0.14.0 python -m unittest tests/test_unit5a_bay.py
+uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with build123d==0.14.0 python -m generators.unit5a_bay --source unit5a-v2 --output-dir unit5a-bay
+```
+
+Keep `bay.glb`, `bay.svg` and `manifest.json` together in the separate output directory. A viewer must check the source manifest, both asset digests and the issued shift review before display. It can load the line drawing without a graphics context. The normal reader needs no CAD library.
+
 ## 4. Governing equations across physics, optimization, risk, and governance
 
 Every quantitative number in PPC traces to an explicit governing equation, physical balance, or versioned scenario input. Conservation balances execute strictly on SI mass (`kg` or metric tonnes `t`). Barrels of streams with different densities are never summed as conserved mass.

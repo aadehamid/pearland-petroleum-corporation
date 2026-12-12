@@ -1,0 +1,167 @@
+"""Publish a synthetic exchanger bay illustration. CAD is an offline, optional tool."""
+
+from __future__ import annotations
+
+import argparse
+from copy import copy
+from math import cos, sin, tau
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+
+from generators.unit5a_plant_spec import build_unit5a_equipment_master
+from generators.unit5a_review import BASELINE, DATA_DATE, EVENT, REVISION
+from generators.unit5a_v2_domain_bundle import _canonical_json, _sha256_bytes, verify_unit5a_v2_bundle
+
+SOURCE_SHA256 = "a9fe9a803065dc7ef7077e604c10db3e5a76a89162508518ccf2217c95b918d7"
+# Adopt the three workshop plot positions as a local illustrative frame in metres.
+STATIONS = {"E-5101A": 32, "E-5101B": 44, "E-5101C": 56}
+FOOTPRINT_M = (6, 3)
+SVG = "http://www.w3.org/2000/svg"
+
+
+def layout(records: list[dict]) -> list[dict]:
+    result = []
+    for tag, x in STATIONS.items():
+        asset, = (a for a in records if a["tag"] == tag)
+        if (asset["area"], asset["sheet"], asset["equipment_class"], asset["status"]) != (
+            "510-C", "510-PID-002", "exchanger", "active"
+        ):
+            raise ValueError(f"Unrecognized bay equipment {tag}")
+        result.append({"tag": tag, "area": asset["area"], "center_m": [x, 54, 1.5], "footprint_m": list(FOOTPRINT_M)})
+    return result
+
+
+def study(source: Path) -> dict:
+    docs = verify_unit5a_v2_bundle(
+        source, expected_manifest_sha256=SOURCE_SHA256, scan_hidden_canaries=False,
+    )["verified_docs"]
+    schedule = docs["schedule/unit5a-p6-baseline.json"]
+    records = docs["erp/unit5a-erpnext-projection.json"]["review_records"]
+    review, = schedule["shift_reviews"]
+    order, = (r for r in records if r["kind"] == "work_order" and r["equipment_tag"] == "E-5101B")
+    if (schedule["evidence_revision"], review["event_id"], review["baseline_id"],
+            review["published_at_utc"]) != (REVISION, EVENT, BASELINE, DATA_DATE):
+        raise ValueError("Bay requires the issued Unit 5A schedule")
+    return {
+        "id": "U5A-BAY-01", "provenance": "SYNTHETIC", "purpose": "planning_illustration",
+        "source_manifest_sha256": SOURCE_SHA256, "event_id": EVENT, "evidence_revision": REVISION,
+        "baseline_id": BASELINE, "shift_review_id": review["record_id"], "published_at_utc": DATA_DATE,
+        "drawing": order["drawing"], "route_geometry": review["route"]["geometry"], "clearance": None,
+        "frame": {"unit": "m", "origin_m": [STATIONS["E-5101B"], 54, 0],
+                  "axes": "Local plot X, Y and elevation. glTF maps them to X, -Z and Y."},
+        "assets": layout(build_unit5a_equipment_master()["major_equipment"]),
+    }
+
+
+def _illustration(b):
+    """Construct one legible silhouette in mm. Only the plot footprint comes from the layout."""
+    steel, bright, graphite, concrete = "#8b9da5", "#b8c6cb", "#425864", "#b0afa9"
+    pieces = []
+
+    def part(shape, name, color):
+        shape.label = name
+        shape.color = b.Color(color)
+        pieces.append(shape)
+
+    def tube(name, x, radius, length, color=steel, y=0, z=1500):
+        axis = b.Plane(origin=(x, y, z), z_dir=(1, 0, 0))
+        part(b.Solid.make_cylinder(radius, length, axis), name, color)
+
+    def box(name, center, size, color):
+        origin = [c - s / 2 for c, s in zip(center, size)]
+        part(b.Solid.make_box(*size, b.Plane(origin=origin)), name, color)
+
+    tube("Shell", -1750, 765, 3500)
+    for side in (-1, 1):
+        at = side * 2060
+        tube("Channel", min(side * 1750, at), 765, 310)
+        axis = b.Plane(origin=(at, 0, 1500), z_dir=(side, 0, 0))
+        part(b.Solid.make_sphere(765, axis, angle1=0), "Head", steel)
+        for offset in (-66, 66):
+            tube("Joint", side * 1750 + offset - 58, 895, 116, bright)
+        tube("Seam", side * 1750 - 8, 870, 16, graphite)
+        for i in range(16):
+            angle = tau * i / 16
+            tube("Stud", side * 1750 - 167, 38, 334, graphite,
+                 832 * cos(angle), 1500 + 832 * sin(angle))
+        x = side * 1170
+        box("Plinth", (x, 0, 125), (660, 1830, 250), concrete)
+        box("Foot", (x, 0, 293), (500, 1680, 86), graphite)
+        box("Saddle", (x, 0, 565), (310, 1100, 470), graphite)
+        tube("Band", x - 100, 797, 200, graphite)
+        for y in (-485, 485):
+            box("Gusset", (x, y, 659), (176, 115, 650), graphite)
+        for name, z, radius, height, color in (
+            ("Nozzle", 2230, 150, 460, steel), ("Rim", 2690, 245, 97, bright), ("Opening", 2787, 135, 2, graphite)
+        ):
+            plane = b.Plane(origin=(side * 640, 0, z))
+            part(b.Solid.make_cylinder(radius, height, plane), name, color)
+    shell = b.Compound(children=pieces, label="Feed effluent exchanger")
+    bounds = shell.bounding_box()
+    half_width, half_depth = (d * 1000 / 2 for d in FOOTPRINT_M)
+    if (bounds.min.Z < -0.001 or bounds.max.Z > 3000 or
+            max(abs(bounds.min.X), abs(bounds.max.X)) > half_width or
+            max(abs(bounds.min.Y), abs(bounds.max.Y)) > half_depth):
+        raise ValueError("Illustration exceeds the workshop plot footprint")
+    return shell
+
+
+def _write_svg(b, shell, path: Path, stations_mm: dict[str, int]) -> None:
+    # Reuse the same hidden-line projection for all three stations.
+    view = shell.drawing_view((7200, -15000, 8600), look_at=(0, 0, 1500))
+    svg = b.ExportSVG(line_weight=18, precision=2)
+    svg.add_shape(view.visible)
+    svg.write(path)
+    profile = ET.parse(path).getroot()
+    ET.register_namespace("", SVG)
+    root = ET.Element(f"{{{SVG}}}svg", {"viewBox": "-16300 -2950 32600 5900", "fill": "none"})
+    ET.SubElement(root, f"{{{SVG}}}title").text = "Unit 5A exchanger bay. Synthetic planning illustration."
+    definitions = ET.SubElement(root, f"{{{SVG}}}defs")
+    symbol = ET.SubElement(definitions, f"{{{SVG}}}g", {"id": "shell"})
+    for layer in profile:
+        for item in layer.iter():
+            if "stroke" in item.attrib:
+                item.set("stroke", "currentColor")
+        symbol.append(layer)
+    for tag, x in stations_mm.items():
+        group = ET.SubElement(root, f"{{{SVG}}}g", {"id": tag, "transform": f"translate({x} 0)"})
+        ET.SubElement(group, f"{{{SVG}}}use", {"href": "#shell"})
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+def publish(source: Path, output: Path) -> None:
+    source = source.resolve()
+    if output.resolve().is_relative_to(source) or output.exists():
+        raise ValueError("Use a new directory outside the issued source bundle")
+    doc = study(source)
+    import build123d as b
+
+    profile = _illustration(b)
+    shells = []
+    origin = doc["frame"]["origin_m"][0]
+    stations_mm = {asset["tag"]: (asset["center_m"][0] - origin) * 1000 for asset in doc["assets"]}
+    for tag, station in stations_mm.items():
+        instance = copy(profile)
+        instance.label = tag
+        instance.location = b.Location((station, 0, 0))
+        shells.append(instance)
+    group = b.Compound(children=shells, label=doc["id"])
+    with TemporaryDirectory(dir=output.parent) as staging:
+        path = Path(staging) / "bay"
+        path.mkdir()
+        _write_svg(b, profile, path / "bay.svg", stations_mm)
+        if not b.export_gltf(group, path / "bay.glb", binary=True, linear_deflection=1, angular_deflection=0.23):
+            raise ValueError("CAD export failed")
+        doc["sha256"] = {name: _sha256_bytes((path / name).read_bytes())
+                         for name in ("bay.svg", "bay.glb")}
+        (path / "manifest.json").write_bytes(_canonical_json(doc).encode())
+        path.rename(output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", required=True, type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    args = parser.parse_args()
+    publish(args.source, args.output_dir)
