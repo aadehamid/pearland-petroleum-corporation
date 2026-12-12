@@ -29,6 +29,12 @@ On `2026-12-05`, owner Hamid Adesokan authorized autonomous `/goal` execution of
    - `verify_unit5a_v2_bundle` verifies an optional caller-pinned `expected_manifest_sha256`, scans `bundle_manifest.json` and all four required slices with `scan_observable_bytes_v2`, checks exact path completeness (no empty lists, missing slices, or extra entries), validates `unit_id == "5A"` and `provenance == "SYNTHETIC"`, and returns verified in-memory payloads so callers do not re-read unverified disk bytes.
    - `generators/unit5a_observable_query.py` (`Unit5AObservableReader`) binds every read to an authenticated `principal_id` checked against PPC-owned `principal_grants`, restricts queries to allowlisted schemas (`historian` for `ot`; `evidence` for `erp`, `schedule`, `people`) and `unit_id == "5A"`, and enforces `INFO-001` `as_of_utc` cutoffs without exposing post-cutoff totals or summaries.
 
+### Application to the Unit 5A rehearsal
+
+The proposed `U5A-REVIEW-01` register in `bundle_manifest.json` pins a single branch, subject, release, purpose, channel and authorization label for the replay. The source records a batch when it publishes it. Each role receives its own complete batch for one dataset and publication instant. The rehearsal issues an immediate receipt for each eligible role. A receipt has its own ID and time. A role cannot borrow another role's receipt. The reader checks each historical grant's recorded time and half-open effective interval at the same cutoff. A role may receive a batch before an individual joins. Test membership at the observation cutoff. A denial takes precedence. An undated role set gives no access.
+
+The projection and the authenticated reader use `generators/unit5a_access.py`. The issuer verifies the register against a separate digest. The consumer pins the entire manifest. This replay has no branching or correction chains. Replaying the older four-file release without a grant history cannot grant historical access.
+
 ## Consequences
 
 - `tar-twin-frozen-worklist-demo` may vendor and verify a pinned read-only copy of PPC-generated `unit5a-v2/` under `data/upstream/unit5a-v2/` for offline 4 GB VM execution while using the same `INFO-001` principal-grant and cutoff rules when reading live PPC data locally.

@@ -19,6 +19,7 @@ from typing import Any
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
 from generators.unit5a_plant_spec import build_unit5a_equipment_master
+from generators.unit5a_access import CONTEXT, ERP_SECTIONS, SCHEDULE_SECTIONS, receipt_id
 from generators.unit5a_review import (
     CALENDAR, DATA_DATE, MANAGER, MANAGER_NAME, REVISION, RT_CALENDAR, SHIFT_HOURS,
     enrich_schedule, review_records, validate_review,
@@ -47,6 +48,7 @@ EXPECTED_UNIT5A_V2_FILES: tuple[str, ...] = (
 
 # Published planning inputs. Verify these without the producer's private fixtures.
 _PRE_REVIEW_MANIFEST = "a58b63c9e0a8b6cc836d9f5032b16379c1ea04129691c5bb748c4b239d48df4c"
+_ISSUED_HISTORY = "46e4024202e6faf976d808fea0bcc92eaf64e6a420a633e47e86ef6a2f183f28"
 _ISSUED_PLANNING_FILES = {
     "erp/unit5a-erpnext-projection.json": "115885464601acc60048d9bdd964bb4b6b183fb5c5219e56b184ca512f680801",
     "people/unit5a-epg-roles.json": "b04df3860b3657117a0daded37426bd6d0eee07f330bd36f94acb4e75388337c",
@@ -787,6 +789,58 @@ def build_people_roles_slice() -> dict[str, Any]:
     }
 
 
+# Replay identities belong to this synthetic release. They convey no plant access.
+_REPLAY_PRINCIPALS = {
+    "Planner": "principal-tar-planner", "TAR Manager": "principal-tar-manager",
+    "Operator": "principal-ops-authority", "Shift Supervisor": "principal-ops-authority",
+    "Risk Analyst": "principal-risk-auditor", "Auditor": "principal-risk-auditor",
+    "Contractor Reviewer": "principal-contractor-mech",
+}
+
+
+def _access_history(slices: dict[str, dict]) -> dict:
+    """Issue the rehearsal's delivery register. Never recreate it in the query path."""
+    grants: dict[str, list] = {}
+    # The synthetic replay opens at midnight on the date of the first recorded lesson.
+    start = "2025-05-15T00:00:00Z"
+    for role, principal in _REPLAY_PRINCIPALS.items():
+        grants.setdefault(principal, []).append({
+            "role": role, "recorded_at_utc": start, "start_utc": start, "end_utc": None, "effect": "allow",
+        })
+    grants["principal-tar-manager"].append(dict(grants["principal-tar-planner"][0]))
+    deliveries: dict[str, dict] = {}
+    for path, doc in slices.items():
+        dataset = path.split("/")[0]
+        deliveries[dataset] = batches = {}
+
+        def issue(stamp: str, roles: list[str]) -> None:
+            batch = batches.setdefault(stamp, {"source_recorded_at_utc": stamp, "receipts": {}})
+            for recipient in roles:
+                if recipient in batch["receipts"]:
+                    continue
+                # The exercise models immediate delivery per authorized role.
+                batch["receipts"][recipient] = {
+                    "receipt_id": receipt_id(dataset, stamp, recipient), "available_at_utc": stamp,
+                }
+
+        if dataset in {"people", "schedule"}:
+            issue(doc["published_at_utc"], doc["allowed_roles"])
+        if dataset == "schedule":
+            issue(doc["economics"]["published_at_utc"], doc["economics"]["allowed_roles"])
+        for section in ("asset_streams", "purchase_orders", *ERP_SECTIONS, *SCHEDULE_SECTIONS):
+            for record in doc.get(section, []):
+                roles = record["allowed_roles"]
+                issue(record["published_at_utc"], roles)
+                if section == "asset_streams":
+                    issue(record["assessment_published_at_utc"], roles)
+                for event in record.get("points", []) + record.get("lifecycle_events", []):
+                    issue(event["published_at_utc"], roles)
+
+    return {"context": dict(CONTEXT), "offline_principals": dict(_REPLAY_PRINCIPALS),
+            "grants": grants, "deliveries": deliveries}
+
+
+
 def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
     """Write all `unit5a-v2/` domain slices and `bundle_manifest.json`, with zero-leak scan."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -838,6 +892,7 @@ def build_unit5a_v2_bundle(output_dir: Path) -> dict[str, Any]:
             "leaks": total_leaks,
             "files_scanned": len(file_entries) + 1,
         },
+        "access_history": _access_history(slices),
         "files": file_entries,
     }
     manifest_bytes = _canonical_json(manifest).encode("utf-8")
@@ -934,6 +989,9 @@ def verify_unit5a_v2_bundle(
                 or any(entry["sha256"] != _ISSUED_PLANNING_FILES[entry["path"]]
                        for entry in entries if entry["path"] in _ISSUED_PLANNING_FILES)):
             raise ValueError("Unit 5A projections differ from the issued evidence revision")
+        history = manifest.get("access_history")
+        if _sha256_bytes(_canonical_json(history).encode()) != _ISSUED_HISTORY:
+            raise ValueError("Unit 5A delivery or grant history differs from the issued register")
 
     return {
         "passed": True,
@@ -942,6 +1000,7 @@ def verify_unit5a_v2_bundle(
         "manifest_sha256": manifest_sha256,
         "scan_mode": "hidden_canaries_v2" if scan_hidden_canaries else "observable_only_offline",
         "verified_docs": verified_docs,
+        "access_history": manifest.get("access_history", {}),
         "verified_at_utc": datetime.now(timezone.utc).isoformat(),
     }
 

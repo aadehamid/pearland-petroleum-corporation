@@ -8,10 +8,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+from generators.unit5a_access import REVISION
 from generators.unit5a_plant_spec import ENVELOPE_BLOCK_VALVE_SPECS
 
 Row = dict[str, Any]
-REVISION = "U5A-REVIEW-01"
 EVENT = "TAR-5A-2028"
 CALENDAR = "CAL-5A-24X7"
 RT_CALENDAR = "CAL-5A-NIGHT-RT"
