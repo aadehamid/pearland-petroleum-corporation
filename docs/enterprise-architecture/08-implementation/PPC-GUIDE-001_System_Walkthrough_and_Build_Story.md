@@ -182,6 +182,21 @@ PPC checks the named activity on each draft permit. For `LOTO-5A-ENV02` it also 
 uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake python3 -m generators.unit5a_network --source /path/to/unit5a-v2 --output /path/to/unit5a-network.json
 ```
 
+### Compare staffing options with OR-Tools
+
+Use the [PPC optimization guide](../../../intelligence/optimization/README.md) to compare start shifts in the sealed Unit 5A example. The offline Planner sees only the issue available at the cutoff. Run the command from the PPC root.
+
+```sh
+uv run --no-project --python 3.12 --with 'ortools==9.15.6755' \
+  --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow \
+  --with duckdb --with deltalake python3 -B -m intelligence.optimization.unit5a_schedule \
+  --demo --cutoff 2028-03-15T00:00:00Z
+```
+
+The issued schedule leaves 722 person-shifts uncovered. One person-shift is one position on a 12-hour shift. OR-Tools CP-SAT first checks whether every trade can stay within its daily limit. The fixed work alone exceeds the operator limit on day one by four. The solver then finds the smallest shortfall without making any trade worse on any day.
+
+Moving the starts of `ACT-5A-160` and `ACT-5A-220` to shifts 35 and 23 leaves 628 person-shifts uncovered. PPC replays the pair against its schedule, calendars and holds. Handback stays at shift 56. All ten reviews remain open. The proposal needs human review. It changes no schedule, permits or crew assignments.
+
 ## 4. Governing equations across physics, optimization, risk, and governance
 
 Every quantitative number in PPC traces to an explicit governing equation, physical balance, or versioned scenario input. Conservation balances execute strictly on SI mass (`kg` or metric tonnes `t`). Barrels of streams with different densities are never summed as conserved mass.

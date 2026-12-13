@@ -263,6 +263,12 @@ echo "== ADR-0083 Unit 5A unit5a-v2/ domain bundle and INFO-001 observable query
 uv run --no-project --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow --with duckdb --with deltalake \
   python3 -m unittest tests/test_unit5a_v2_domain_bundle.py tests/test_unit5a_review.py tests/test_unit5a_access.py tests/test_unit5a_network.py
 
+echo "== ADR-0088 Unit 5A staffing, replay and independent objective bounds =="
+uv run --no-project --python 3.12 --with 'ortools==9.15.6755' --with z3-solver \
+  --with pyyaml --with numpy --with scipy --with jsonschema --with pyarrow \
+  --with duckdb --with deltalake python3 -m scripts.verify_tests unit5a-schedule
+
+echo
 echo "== Unit 5A bay, isolated rendering and repeatability checks =="
 uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy --with scipy --with build123d==0.14.0 \
   python -m unittest tests/test_unit5a_bay.py
