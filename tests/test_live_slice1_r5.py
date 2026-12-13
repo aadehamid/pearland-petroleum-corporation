@@ -72,6 +72,31 @@ class TestLiveSlice1R5AndDevR506(unittest.TestCase):
                 else:
                     self.assertEqual(len(writes), 2 if status == "APPLIED" else 0)
 
+    def test_pg_uses_only_the_received_identity_for_conflict_retries(self) -> None:
+        row = dict(delivery_key="A", event_id="E1", branch_id="B", payload={"receipt_bbl": 500},
+                   payload_digest="0" * 64)
+        for key in (None, "", "   ", 1, False, [], {}):
+            conn = MagicMock()
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                _pg_atomic_consume(conn, dict(row, delivery_key=key))
+            conn.transaction.assert_not_called()
+        identities = []
+        for value in (1, "1", {"id": 1}):
+            before_and_after = []
+            for prior in (None, ("E1", "B", _canonical_sha256(row["payload"]))):
+                conn = MagicMock()
+                cur = conn.cursor.return_value.__enter__.return_value
+                cur.fetchone.return_value = prior
+                self.assertEqual(_pg_atomic_consume(conn, dict(row, branch_id=value)), "CONFLICT_QUARANTINED")
+                sql, args = cur.execute.call_args.args
+                self.assertIn("ON CONFLICT (identity_sha256, incoming_digest) DO NOTHING", sql)
+                self.assertEqual(json.loads(args[3])["branch_id"], value)
+                self.assertEqual(hashlib.sha256(args[3].encode()).hexdigest(), args[4])
+                before_and_after.append((args[2], args[4]))
+            self.assertEqual(*before_and_after)
+            identities.append(before_and_after[0])
+        self.assertEqual(len(set(identities)), 3)
+
     def test_dev_r5_06_all_five_adverse_and_shift_cases_pass_offline(self) -> None:
         report = run_dev_r5_06_adverse_and_shift_suite()
         self.assertEqual(report["status"], "PASSED", json.dumps(report, indent=2))

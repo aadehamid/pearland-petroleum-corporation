@@ -38,6 +38,28 @@ def _digest(payload_json: str) -> str:
     return hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
 
 
+def valid_delivery_label(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def delivery_key(event: Mapping[str, Any]) -> str:
+    """An invalid key cannot identify a receipt, a conflict or a writer lock."""
+    key = event.get("delivery_key")
+    if not valid_delivery_label(key):
+        raise ValueError("Expected a nonblank delivery key")
+    return key
+
+
+def received_identity_json(event: Mapping[str, Any]) -> str:
+    """Preserve JSON types and absent fields. Never include the current ledger state."""
+    identity = {k: event[k] for k in RECEIPT_FIELDS if k in event}
+    for k in ("source_revision", "source_sequence"):
+        value = identity.get(k)
+        if isinstance(value, str) and value.isascii() and value.isdecimal():
+            identity[k] = int(value)
+    return json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
 @dataclass(frozen=True)
 class ConsumeOutcome:
     status: str  # APPLIED | IDEMPOTENT_DUPLICATE | CONFLICT_QUARANTINED | REVISION_QUARANTINED
@@ -184,12 +206,6 @@ class AtomicStagingInboxService:
                 self.conn.execute("DROP TABLE prior_quarantine")
 
     def _quarantine(self, row: Mapping[str, Any], reason: str, existing: str | None = None) -> None:
-        # Include the entire delivery identity, source position and received
-        # claim. A retry may cross the first valid application for this key.
-        identity = {k: row[k] for k in RECEIPT_FIELDS}
-        for k in ("source_revision", "source_sequence"):
-            if isinstance(identity[k], str) and identity[k].isascii() and identity[k].isdecimal():
-                identity[k] = int(identity[k])
         payload = str(row["payload_json"])
         self.conn.execute(
             """
@@ -199,9 +215,9 @@ class AtomicStagingInboxService:
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(delivery_key, reason, incoming_digest, identity_json) DO NOTHING
             """,
-            (str(row["delivery_key"]), str(row["event_id"]), str(row["branch_id"]), reason, existing,
-             _digest(payload), str(row["payload_digest"]), payload, datetime.now(timezone.utc).isoformat(),
-             json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False)),
+            (str(row["delivery_key"]), str(row.get("event_id")), str(row.get("branch_id")), reason, existing,
+             _digest(payload), str(row.get("payload_digest")), payload, datetime.now(timezone.utc).isoformat(),
+             received_identity_json(row)),
         )
 
     def _upsert_watermark(
@@ -225,15 +241,15 @@ class AtomicStagingInboxService:
         inject_crash_after_staging_before_ack: bool = False,
     ) -> ConsumeOutcome:
         """Apply one event atomically to Silver staging + InboxReceipt with server-tracked revision checks."""
-        dkey = str(event["delivery_key"])
-        eid = str(event["event_id"])
-        src = str(event["source_system"])
-        branch = str(event["branch_id"])
-        part = str(event["partition_key"])
+        dkey = delivery_key(event)
+        eid, src, branch, part = (event.get(name) for name in DELIVERY_IDENTITY[:-1])
+        valid_identity = all(valid_delivery_label(value) for value in (eid, src, branch, part))
         seq = _position(event["source_sequence"])
         rev = _position(event["source_revision"])
-        digest = str(event["payload_digest"])
-        payload_json = str(event["payload_json"])
+        digest = event.get("payload_digest")
+        payload_json = event["payload_json"]
+        if not isinstance(payload_json, str):
+            raise ValueError("Expected a JSON string for the payload")
         now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         cur = self.conn.cursor()
@@ -244,14 +260,15 @@ class AtomicStagingInboxService:
             ).fetchone()
             actual = _digest(payload_json)
             same_bytes = existing is not None and digest == existing["payload_digest"] == actual
-            if same_bytes and tuple(existing[k] for k in DELIVERY_IDENTITY) == (eid, src, branch, part, rev):
+            if valid_identity and same_bytes and tuple(existing[k] for k in DELIVERY_IDENTITY) == (eid, src, branch, part, rev):
                 cur.execute("COMMIT")
                 return ConsumeOutcome("IDEMPOTENT_DUPLICATE", dkey, eid, digest)
-            if actual != digest or existing is not None:
-                reason = "CONFLICTING_DELIVERY_IDENTITY" if same_bytes else "CONFLICTING_PAYLOAD_DIGEST"
+            if not valid_identity or actual != digest or existing is not None:
+                reason = ("CONFLICTING_DELIVERY_IDENTITY" if not valid_identity or same_bytes
+                          else "CONFLICTING_PAYLOAD_DIGEST")
                 self._quarantine(event, reason, existing["payload_digest"] if existing else None)
                 cur.execute("COMMIT")
-                return ConsumeOutcome("CONFLICT_QUARANTINED", dkey, eid, actual, reason)
+                return ConsumeOutcome("CONFLICT_QUARANTINED", dkey, str(eid), actual, reason)
 
             # Server-tracked bidirectional per-partition revision check (INT-001 §2)
             rev_row = cur.execute(

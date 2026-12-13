@@ -401,6 +401,23 @@ class TestConflicts(unittest.TestCase):
         ).fetchone()
         self.assertEqual(tuple(saved), (event(1)["payload_digest"], event(1)["payload_digest"], "0" * 64))
 
+    def test_invalid_keys_never_enter_the_inbox_and_typed_identity_is_retained(self):
+        for key in (None, "", "  ", 1, False, [], {}):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.db.consume_event(dict(event(1), delivery_key=key))
+        self.assertEqual(self.db.staging_count(), 0)
+        for field in ("event_id", "branch_id", "source_system", "partition_key"):
+            for value in (None, 1, {"id": 1}, ""):
+                row = dict(event(1), **{field: value})
+                for _ in range(2):
+                    self.assertEqual(self.db.consume_event(row).status, "CONFLICT_QUARANTINED")
+        self.assertEqual(self.db.staging_count(), 0)
+        self.assertEqual(self.db.quarantine_count(), 16)
+        self.assertEqual(self.db.consume_event(event(1)).status, "APPLIED")
+        for value in (1, "1"):
+            self.assertEqual(self.db.consume_event(dict(event(1), event_id=value)).status, "CONFLICT_QUARANTINED")
+        self.assertEqual(self.db.quarantine_count(), 17)
+
     def test_new_claims_and_delivery_identities_survive_exact_conflict_retries(self):
         self.db.consume_event(event(1))
         attempts = [dict(event(1), **delta) for delta in (
