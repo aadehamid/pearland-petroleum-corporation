@@ -22,7 +22,7 @@ source_answers: docs/adr/answers/2026-12-12-ppc-code-review.md
 
 For new PPC changes, use Gemini 4 Neon High for independent review before push. Use the Cursor bot to review the pull request. Keep local Qwen out of the review process. Record the commit and the outcome for each review.
 
-The implementing agent verified the model name on December 12, 2026, Central time. The command `agy models` listed `gemini-4-neon-high` as Gemini 4 Neon (High). It listed XHigh separately. The Cursor bot reviewed [PR 157](https://github.com/aadehamid/pearland-petroleum-corporation/pull/157) and [PR 158](https://github.com/aadehamid/pearland-petroleum-corporation/pull/158). Cursor gave a merge verdict on each final commit after CI passed.
+The implementing agent verified the model name on December 12, 2026, Central time. The command `agy models` listed `gemini-4-neon-high` as Gemini 4 Neon (High). It listed XHigh separately. On [PR 157](https://github.com/aadehamid/pearland-petroleum-corporation/pull/157#pullrequestreview-6316769266) and [PR 158](https://github.com/aadehamid/pearland-petroleum-corporation/pull/158#pullrequestreview-6316988071), Cursor issued its merge verdict after all three GitHub jobs passed on the final commit of each pull request.
 
 ## Considered options and limits
 
