@@ -125,11 +125,11 @@ class TestCheckpointRecovery(unittest.TestCase):
             conflicts = [
                 feed(value=value + 1),
                 feed(at=T0 + 2 * MINUTE, value=value),
-                replace(original, provenance_class="OTHER"),
+                replace(original, provenance_class="SYNTHETIC"),
                 WorldEvent("feed", original.effective_at_utc, "SMR_TURNDOWN", {"smr_h2_t_per_day": 90.0}),
             ]
             for event in conflicts:
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "Conflicting reuse of a pending event ID"):
                     k.schedule_event(event)
             [receipt] = k.advance_to(T0 + 2 * MINUTE)
             self.assertEqual(receipt["status"], expected)
@@ -141,7 +141,7 @@ class TestCheckpointRecovery(unittest.TestCase):
             self.assertEqual(retry["status"], expected)
             retry["status"] = "EDITED"
             for event in conflicts:
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "Conflicting reuse of a committed event ID"):
                     restored.schedule_event(event)
             self.assertEqual(restored.checkpoint(), saved)
             with self.assertRaises(ValueError):
@@ -355,6 +355,11 @@ sys.stdout.buffer.write(k.checkpoint_bytes())
         scenario = RefineryWorldKernel.from_checkpoint(earlier, "branch")
         cut = scenario.checkpoint()
         scenario.advance_to(T0 + 4 * MINUTE)
+        for old in ("v2", "parent"):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                scenario.restate(cut, original_id="two", superseded_release=old,
+                                 new_release="v3", correction=feed("two-new", T0 + 3 * MINUTE, 24000),
+                                 reason="Correct the scenario input")
         revised = scenario.restate(cut, original_id="two", superseded_release="scenario-release",
                                     new_release="v3", correction=feed("two-new", T0 + 3 * MINUTE, 24000),
                                     reason="Correct the scenario input")
@@ -379,6 +384,51 @@ sys.stdout.buffer.write(k.checkpoint_bytes())
         with self.assertRaises(ValueError):
             k.schedule_event(feed("test-" + other))
         self.assertEqual(k.checkpoint_bytes(), data)
+
+    def test_rejected_event_keys_cannot_change_type_or_unicode_form_on_restore(self):
+        for key, alias in (("test-\U0001f600", "test-\ud83d\ude00"), ("1", 1), ("true", True), ("null", None)):
+            with self.subTest(key=key):
+                k = world()
+                k.schedule_event(feed(key, T0, 50000))
+                [rejected] = k.advance_to(T0)
+                self.assertEqual(rejected["status"], "INFEASIBLE")
+                after = RefineryWorldKernel.from_checkpoint_bytes(k.checkpoint_bytes())
+                with self.assertRaisesRegex(ValueError, "Conflicting reuse"):
+                    after.schedule_event(feed(key, value=24000))
+                ckpt = k.checkpoint()
+                failures = ckpt["state"].rejected_events
+                failures[alias] = failures.pop(key)
+                with self.assertRaises(ValueError):
+                    RefineryWorldKernel.from_checkpoint(ckpt)
+
+    def test_history_and_top_level_branch_are_also_unicode_identities(self):
+        k = world()
+        k.state.branch_id = "\U0001f600"
+        k.schedule_event(feed(at=T0))
+        k.advance_to(T0)
+        for part in ("branch", "request"):
+            with self.subTest(part=part):
+                ckpt = k.checkpoint()
+                target = ckpt if part == "branch" else ckpt["state"].history[0]["request"]
+                target["branch_id"] = "\ud83d\ude00"
+                with self.assertRaises(ValueError):
+                    RefineryWorldKernel.from_checkpoint(ckpt)
+
+    def test_extra_fields_cannot_enter_committed_history_or_lineage(self):
+        k = world()
+        k.schedule_event(feed())
+        initial = k.checkpoint()
+        k.advance_to(T0 + 2 * MINUTE)
+        v2 = k.restate(initial, original_id="feed", superseded_release="v1", new_release="v2",
+                       correction=feed("new", value=21000), reason="Revised input")
+        for part in ("history", "link", "correction"):
+            with self.subTest(part=part):
+                branch = RefineryWorldKernel.from_checkpoint_bytes(v2.checkpoint_bytes())
+                link = branch.state.lineage[0]
+                row = {"history": branch.state.history[0], "link": link, "correction": link["restatement"]}[part]
+                row["unregistered"] = "unexpected"
+                with self.assertRaises(ValueError):
+                    branch.checkpoint_bytes()
 
     def test_exact_tank_contact_is_a_valid_recovery_boundary(self):
         k = world()

@@ -18,7 +18,7 @@ from generators.equations import require_quantity as quantity
 
 def canonical(value: Any) -> bytes:
     """Keep the shortest round-tripping decimal for each finite Python float."""
-    return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 def digest(value: Any) -> str:
@@ -177,8 +177,12 @@ class WorldState:
         maps = (self.stream_positions, self.tanks, self.applied_events, self.rejected_events)
         if type(self.history) is not list or type(self.lineage) is not list or any(type(m) is not dict for m in maps):
             raise ValueError("Invalid state collections")
-        for key, position in self.stream_positions.items():
-            identity(key)
+        # JSON turns keys such as 1 and True into strings. Validate keys
+        # before hashing so a rejected ID still blocks its next use.
+        for mapping in maps:
+            for key in mapping:
+                identity(key)
+        for position in self.stream_positions.values():
             if type(position) is not int or not 0 <= position < 2**128:
                 raise ValueError("Invalid PCG64 stream position")
         if type(self.root_seed) is not int or self.root_seed < 0 or type(self.state_revision) is not int:
@@ -198,7 +202,7 @@ class WorldState:
         ):
             quantity(value)
         for key, tank in self.tanks.items():
-            if type(tank) is not TankState or identity(key) != tank.tank_id:
+            if type(tank) is not TankState or key != identity(tank.tank_id):
                 raise ValueError("Tank key and identity differ")
             for value in (tank.min_bbl, tank.max_bbl, tank.sg_60_60, tank.mass_kg,
                           tank.inflow_kg_s, tank.outflow_kg_s, tank.loss_kg_s):
@@ -234,12 +238,19 @@ class WorldState:
             branch = identity(link["branch"])
             child = self.lineage[index + 1]["branch"] if index + 1 < len(self.lineage) else self.branch_id
             length = link["history_length"]
-            if (type(link) is not dict or branch in branches or not re.fullmatch("[0-9a-f]{64}", link["checkpoint"])
+            if type(link) is not dict or link.keys() - {"branch", "checkpoint", "history_length", "history_digest", "restatement"}:
+                raise ValueError("Unexpected checkpoint lineage field")
+            if (branch in branches or not re.fullmatch("[0-9a-f]{64}", link["checkpoint"])
                     or type(length) is not int or not len(origins) <= length <= len(self.history)
                     or link["history_digest"] != digest(self.history[:length])):
                 raise ValueError("Invalid parent checkpoint or inherited history")
             if "restatement" in link:
                 note = link["restatement"]
+                if type(note) is not dict or note.keys() != {
+                    "original_id", "correction_id", "effective_from", "through", "reason",
+                    "superseded_checkpoint", "superseded_release", "release",
+                }:
+                    raise ValueError("Unexpected restatement fields")
                 key = identity(note["correction_id"])
                 start, end = (datetime.fromisoformat(note[k]) for k in ("effective_from", "through"))
                 utc(start)
@@ -247,7 +258,7 @@ class WorldState:
                 identity(note["reason"])
                 old = identity(note["superseded_release"])
                 if (not start < end <= self.current_time_utc or identity(note["original_id"]) == key
-                        or key in corrections or note["release"] != child or old in superseded
+                        or key in corrections or note["release"] != child or old in superseded or old in branches
                         or (prior_release is not None and old != prior_release)
                         or not re.fullmatch("[0-9a-f]{64}", note["superseded_checkpoint"])):
                     raise ValueError("Invalid restatement")
@@ -263,6 +274,7 @@ class WorldState:
             origins.extend([branch] * (length - len(origins)))
         origins.extend([self.branch_id] * (len(self.history) - len(origins)))
 
+        outcome_fields = {"request", "event_id", "effective_at_utc", "event_type", "status"}
         applied, rejected = {}, {}
         last = None
         for result, origin in zip(self.history, origins, strict=True):
@@ -282,10 +294,16 @@ class WorldState:
                 raise ValueError("Unordered history")
             last = key
             if result["status"] == "APPLIED":
+                if result.keys() != outcome_fields | {"state_revision"}:
+                    raise ValueError("Unexpected applied event fields")
                 applied[event.event_id] = digest(request)
                 if type(result["state_revision"]) is not int or result["state_revision"] != len(applied):
                     raise ValueError("Unexpected revision in history")
             elif result["status"] == "INFEASIBLE":
+                if result.keys() != outcome_fields | {
+                    "requested_bbl_per_day", "max_permitted_bbl_per_day", "binding_constraint",
+                }:
+                    raise ValueError("Unexpected rejected event fields")
                 rate = quantity(result["requested_bbl_per_day"])
                 cap = quantity(result["max_permitted_bbl_per_day"])
                 if (event.event_type != "HCU_FEED_SETPOINT" or rate != event.payload["requested_feed_bbl_per_day"]
