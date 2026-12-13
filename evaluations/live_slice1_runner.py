@@ -993,6 +993,47 @@ def _wp5_persistent_kpi_arrow_schema() -> pa.Schema:
     )
 
 
+def _pg_atomic_consume(conn: Any, event: Mapping[str, Any]) -> str:
+    """Verify the pulled envelope before staging or acknowledging a redelivery."""
+    key = event["delivery_key"]
+    identity = (event["event_id"], event["branch_id"])
+    raw = json.dumps(event["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
+    actual = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    claimed = event.get("payload_digest")
+    with conn.transaction(), conn.cursor() as cur:
+        # Serialize duplicate and first-delivery checks for this key across connections.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
+        cur.execute(
+            """SELECT event_id, branch_id, payload_digest
+               FROM silver_staging.live_r5_inbox_receipts WHERE delivery_key = %s""", (key,),
+        )
+        prior = cur.fetchone()
+        if claimed == actual and prior == (*identity, actual):
+            return "IDEMPOTENT_DUPLICATE"
+        if claimed != actual or prior is not None:
+            expected = prior[2] if prior is not None else str(claimed or "")
+            cur.execute(
+                """INSERT INTO silver_staging.live_r5_quarantine
+                       (delivery_key, expected_digest, incoming_digest, event_id, branch_id, claimed_digest, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, 'PENDING_IDENTITY_STEWARD')
+                   ON CONFLICT DO NOTHING""",
+                (key, expected, actual, *identity, str(claimed or "")),
+            )
+            return "CONFLICT_QUARANTINED"
+        cur.execute(
+            """INSERT INTO silver_staging.live_r5_inbox_receipts
+                       (delivery_key, event_id, branch_id, payload_digest, status)
+               VALUES (%s, %s, %s, %s, 'APPLIED')""",
+            (key, *identity, actual),
+        )
+        cur.execute(
+            """INSERT INTO silver_staging.live_r5_staging_events (delivery_key, event_id, branch_id, payload_json)
+               VALUES (%s, %s, %s, %s::jsonb)""",
+            (key, *identity, raw),
+        )
+        return "APPLIED"
+
+
 async def _exercise_live_nats_jetstream(
     nats_port: int,
     scn_a_envelope: Mapping[str, Any],
@@ -1383,6 +1424,7 @@ def run_live_slice1_r5_execution(
                 "compressor_circ_fraction": round(live_k201_speed_pct / 100.0, 6),
             },
         }
+        scn_a_pub_env["payload_digest"] = _canonical_sha256(scn_a_pub_env["payload"])
         scn_b_pub_env = {
             "delivery_key": mysql_outbox_row[0],
             "event_id": mysql_outbox_row[1],
@@ -1447,77 +1489,25 @@ def run_live_slice1_r5_execution(
                                  silver_staging.live_r5_staging_events,
                                  silver_staging.live_r5_quarantine,
                                  workflow_state.live_r5_action_receipts;
+                        ALTER TABLE silver_staging.live_r5_quarantine
+                            ADD COLUMN IF NOT EXISTS event_id TEXT,
+                            ADD COLUMN IF NOT EXISTS branch_id TEXT,
+                            ADD COLUMN IF NOT EXISTS claimed_digest TEXT;
+                        CREATE UNIQUE INDEX IF NOT EXISTS live_r5_conflict_identity
+                            ON silver_staging.live_r5_quarantine
+                               (delivery_key, event_id, branch_id, expected_digest, incoming_digest, claimed_digest);
                         """
                     )
                     pg_conn.commit()
 
-                    def _pg_atomic_consume(dkey: str, ev_id: str, br_id: str, payload_obj: Mapping[str, Any]) -> str:
-                        p_json = json.dumps(payload_obj, sort_keys=True, separators=(",", ":"))
-                        p_dig = hashlib.sha256(p_json.encode("utf-8")).hexdigest()
-                        cur.execute(
-                            "SELECT payload_digest FROM silver_staging.live_r5_inbox_receipts WHERE delivery_key = %s",
-                            (dkey,),
-                        )
-                        existing = cur.fetchone()
-                        if existing is not None:
-                            if str(existing[0]) == p_dig:
-                                return "IDEMPOTENT_DUPLICATE"
-                            cur.execute(
-                                """
-                                INSERT INTO silver_staging.live_r5_quarantine (delivery_key, expected_digest, incoming_digest, status)
-                                VALUES (%s, %s, %s, 'PENDING_IDENTITY_STEWARD')
-                                """,
-                                (dkey, str(existing[0]), p_dig),
-                            )
-                            pg_conn.commit()
-                            return "CONFLICT_QUARANTINED"
-                        cur.execute(
-                            """
-                            INSERT INTO silver_staging.live_r5_inbox_receipts (delivery_key, event_id, branch_id, payload_digest, status)
-                            VALUES (%s, %s, %s, %s, 'APPLIED')
-                            """,
-                            (dkey, ev_id, br_id, p_dig),
-                        )
-                        cur.execute(
-                            """
-                            INSERT INTO silver_staging.live_r5_staging_events (delivery_key, event_id, branch_id, payload_json)
-                            VALUES (%s, %s, %s, %s::jsonb)
-                            """,
-                            (dkey, ev_id, br_id, p_json),
-                        )
-                        pg_conn.commit()
-                        return "APPLIED"
-
-                    pg_scn_a_first = _pg_atomic_consume(
-                        pulled_scn_a["delivery_key"],
-                        pulled_scn_a["event_id"],
-                        pulled_scn_a["branch_id"],
-                        pulled_scn_a["payload"],
-                    )
-                    pg_scn_a_dup = _pg_atomic_consume(
-                        pulled_scn_a["delivery_key"],
-                        pulled_scn_a["event_id"],
-                        pulled_scn_a["branch_id"],
-                        pulled_scn_a["payload"],
-                    )
-                    pg_scn_b_first = _pg_atomic_consume(
-                        pulled_scn_b["delivery_key"],
-                        pulled_scn_b["event_id"],
-                        pulled_scn_b["branch_id"],
-                        pulled_scn_b["payload"],
-                    )
-                    pg_scn_b_dup = _pg_atomic_consume(
-                        pulled_scn_b["delivery_key"],
-                        pulled_scn_b["event_id"],
-                        pulled_scn_b["branch_id"],
-                        pulled_scn_b["payload"],
-                    )
-                    pg_scn_b_conflict = _pg_atomic_consume(
-                        pulled_scn_b["delivery_key"],
-                        pulled_scn_b["event_id"],
-                        pulled_scn_b["branch_id"],
-                        {"movement_id": "S2-M1", "tank_id": "TK-101H", "receipt_bbl": 999.0},
-                    )
+                    pg_scn_a_first = _pg_atomic_consume(pg_conn, pulled_scn_a)
+                    pg_scn_a_dup = _pg_atomic_consume(pg_conn, pulled_scn_a)
+                    pg_scn_b_first = _pg_atomic_consume(pg_conn, pulled_scn_b)
+                    pg_scn_b_dup = _pg_atomic_consume(pg_conn, pulled_scn_b)
+                    pg_scn_b_conflict = _pg_atomic_consume(pg_conn, {
+                        **pulled_scn_b,
+                        "payload": {"movement_id": "S2-M1", "tank_id": "TK-101H", "receipt_bbl": 999.0},
+                    })
 
                     # Read back LIVE staged values from PostgreSQL to drive downstream Scenario A & B models!
                     cur.execute(

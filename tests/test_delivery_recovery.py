@@ -15,7 +15,7 @@ from threading import Barrier
 from unittest.mock import Mock
 
 import pyarrow as pa
-from deltalake import DeltaTable, write_deltalake
+from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
 
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from lakehouse.delta.publisher import write_delta_table_idempotent
@@ -286,6 +286,149 @@ class TestConflicts(unittest.TestCase):
         with self.assertRaises(DeliveryConflict):
             publish(self.db, self.root, 1, sink_commit_fn=replace_table)
         self.assert_pending()
+
+    def test_quarantine_records_distinct_incoming_bytes_instead_of_the_claim(self):
+        row = event(1)
+        self.db.consume_event(row)
+        raw1, raw2 = '{"q":3000}', '{"q":4000}'
+        results = [self.db.consume_event(dict(row, payload_json=raw)) for raw in (raw1, raw2, raw1)]
+        evidence = list(self.db.conn.execute(
+            "SELECT existing_digest, incoming_digest, incoming_payload_json FROM conflict_quarantine ORDER BY quarantine_id"
+        ))
+        self.assertEqual(len(evidence), 2)
+        for result, saved, raw in zip(results, evidence, (raw1, raw2)):
+            digest = hashlib.sha256(raw.encode()).hexdigest()
+            self.assertEqual(tuple(saved), (row["payload_digest"], digest, raw))
+            self.assertEqual(result.payload_digest, digest)
+        self.assertEqual(self.db.staging_count(), 1)
+
+    def test_post_write_append_cannot_supply_or_hide_a_second_movement(self):
+        for marker in (None, Transaction(app_id="A", version=2)):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                path = root / "movements"
+
+                def with_extra(**kwargs):
+                    proof = write_delta_table_idempotent(path, [movement(event(1))], txn_app_id="A", txn_version=1)
+                    props = CommitProperties(app_transactions=[marker]) if marker else None
+                    write_deltalake(str(path), pa.Table.from_pylist([movement(event(2))]), mode="append",
+                                    commit_properties=props)
+                    return proof
+
+                with closing(AtomicStagingInboxService(root / "inbox.db")) as db:
+                    db.consume_event(event(1))
+                    with self.assertRaises(DeliveryConflict):
+                        publish(db, root, 1, sink_commit_fn=with_extra)
+                    with self.assertRaises(DeliveryConflict):
+                        publish(db, root, 1)
+                    self.assertEqual(db.watermarks("S", "B")["published_seq"], 0)
+                    self.assertEqual(db.unpublished_count(), 1)
+                    self.assertEqual(db.quarantine_count(), 1)
+                    self.assertEqual(DeltaTable(str(path)).version(), 1)
+
+    def test_bad_delivery_keys_fail_before_any_commit(self):
+        for keys in ((None,), (False,), ("",), ("   ",), ("DK1", "DK1"), ("DK1", None), (None, "DK1")):
+            with self.subTest(keys=keys), tempfile.TemporaryDirectory() as tmp:
+                rows = [dict(other=n, delivery_key=key) for n, key in enumerate(keys)]
+                if len(keys) > 1 and None in keys:
+                    del rows[keys.index(None)]["delivery_key"]
+                with self.assertRaises(DeliveryConflict):
+                    write_delta_table_idempotent(tmp, rows, txn_app_id="A", txn_version=1)
+                self.assertFalse((Path(tmp) / "_delta_log").exists())
+
+    def test_internal_staging_fields_do_not_become_movement_data(self):
+        self.db.consume_event(event(1))
+        for name in ("staging_id", "pinned_txn_key", "delta_published"):
+            def sink(*, rows, **kwargs):
+                projected = dict(movement(rows[0]), **{name: rows[0][name]})
+                return write_delta_table_idempotent(self.table, [projected], txn_app_id="A", txn_version=1)
+            with self.subTest(name=name), self.assertRaises(DeliveryConflict):
+                publish(self.db, self.root, 1, sink_commit_fn=sink)
+        self.assertFalse(self.table.exists())
+        self.assert_pending()
+
+    def test_nested_boolean_cannot_replace_an_integer_in_the_payload(self):
+        raw = '{"q":500,"audit":{"codes":[1]}}'
+        self.db.consume_event(dict(event(1), payload_json=raw, payload_digest=hashlib.sha256(raw.encode()).hexdigest()))
+
+        def project(*, rows, **kwargs):
+            projected = dict(delivery_key="DK1", event_id="E1", audit={"codes": [True]})
+            return write_delta_table_idempotent(self.table, [projected], txn_app_id="A", txn_version=1)
+
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 1, sink_commit_fn=project)
+        self.assertFalse(self.table.exists())
+        self.assert_pending()
+
+    def test_missing_base_log_enters_quarantine_after_sink_crash(self):
+        self.db.consume_event(event(1))
+        with self.assertRaisesRegex(RuntimeError, "CRASH_POINT_2"):
+            publish(self.db, self.root, 1, inject_crash_after_sink_before_mark=True)
+        base = self.table / "_delta_log" / "00000000000000000000.json"
+        base.rename(self.root / "missing.json")
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 1)
+        self.assert_pending()
+        self.assertFalse(base.exists())
+
+    def test_same_table_accepts_receipted_branches_but_rejects_an_unclaimed_append(self):
+        self.db.consume_event(event(1))
+        publish(self.db, self.root, 1)
+        other = dict(event(2), branch_id="OTHER", source_revision=1, source_sequence=1)
+        self.assertEqual(self.db.consume_event(other).status, "APPLIED")
+        kwargs = dict(txn_app_id="other", branch_id="OTHER")
+        self.assertEqual(publish(self.db, self.root, 1, **kwargs)["status"], "PUBLISHED")
+        for scope in ({}, kwargs):
+            self.assertEqual(publish(self.db, self.root, 1, **scope)["status"], "IDEMPOTENT_ALREADY_PUBLISHED")
+
+        write_deltalake(str(self.table), pa.Table.from_pylist([movement(event(4))]), mode="append")
+        for scope in ({}, kwargs):
+            with self.assertRaises(DeliveryConflict):
+                publish(self.db, self.root, 1, **scope)
+        self.db.consume_event(dict(event(3), source_revision=2, source_sequence=2))
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 2)
+        self.assertEqual(DeltaTable(str(self.table)).version(), 2)
+        self.assertEqual(self.db.unpublished_count(), 1)
+        self.assertEqual(self.db.watermarks("S", "B")["published_seq"], 1)
+
+    def test_quarantine_preserves_bad_claim_even_when_actual_bytes_match(self):
+        self.db.consume_event(event(1))
+        self.db.consume_event(dict(event(1), payload_digest="0" * 64))
+        saved = self.db.conn.execute(
+            "SELECT existing_digest, incoming_digest, claimed_digest FROM conflict_quarantine"
+        ).fetchone()
+        self.assertEqual(tuple(saved), (event(1)["payload_digest"], event(1)["payload_digest"], "0" * 64))
+
+    def test_opening_an_older_inbox_preserves_the_original_quarantine_entry(self):
+        # Model an existing row with the old, untrusted digest column.
+        self.db.consume_event(dict(event(1), payload_json='{"q":3000}'))
+        with self.db.conn:
+            self.db.conn.execute("UPDATE conflict_quarantine SET incoming_digest = claimed_digest")
+            self.db.conn.execute("ALTER TABLE conflict_quarantine DROP COLUMN claimed_digest")
+        with closing(AtomicStagingInboxService(self.root / "inbox.db")) as reopened:
+            reopened.consume_event(dict(event(1), payload_json='{"q":4000}'))
+            rows = list(reopened.conn.execute(
+                "SELECT incoming_payload_json, claimed_digest FROM conflict_quarantine ORDER BY quarantine_id"
+            ))
+            self.assertEqual([tuple(r) for r in rows], [
+                ('{"q":3000}', None), ('{"q":4000}', event(1)["payload_digest"])
+            ])
+
+    def test_invalid_earlier_receipt_blocks_new_publication_and_enters_quarantine(self):
+        self.db.consume_event(event(1))
+        publish(self.db, self.root, 1)
+        self.db.consume_event(event(2))
+        sink = Mock()
+        for raw in ("not JSON", "null", "{}", '{"delta_version":"x"}'):
+            self.db.conn.execute("UPDATE delta_publish_evidence SET proof_json = ?", (raw,))
+            with self.subTest(raw=raw), self.assertRaises(DeliveryConflict):
+                publish(self.db, self.root, 2, sink_commit_fn=sink)
+        sink.assert_not_called()
+        self.assertEqual(self.db.quarantine_count(), 1)
+        self.assertEqual(self.db.watermarks("S", "B")["published_seq"], 1)
+        self.assertEqual(self.db.unpublished_count(), 1)
+        self.assertEqual(DeltaTable(str(self.table)).version(), 0)
 
     def test_missing_predecessor_blocks_next_receipt(self):
         self.db.consume_event(event(1))

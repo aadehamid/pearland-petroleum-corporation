@@ -101,6 +101,7 @@ class AtomicStagingInboxService:
                 reason TEXT NOT NULL,
                 existing_digest TEXT,
                 incoming_digest TEXT NOT NULL,
+                claimed_digest TEXT,
                 incoming_payload_json TEXT NOT NULL,
                 resolution_status TEXT NOT NULL DEFAULT 'PENDING_IDENTITY_STEWARD',
                 quarantined_at_utc TEXT NOT NULL,
@@ -153,16 +154,28 @@ class AtomicStagingInboxService:
             """
         )
 
+        # Earlier stores recorded the claim in incoming_digest. Preserve these
+        # records as received. A NULL claim identifies the older format.
+        def has_claim() -> bool:
+            return any(r["name"] == "claimed_digest" for r in self.conn.execute("PRAGMA table_info(conflict_quarantine)"))
+
+        if not has_claim():
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE")
+                if not has_claim():
+                    self.conn.execute("ALTER TABLE conflict_quarantine ADD COLUMN claimed_digest TEXT")
+
     def _quarantine(self, row: Mapping[str, Any], reason: str, existing: str | None = None) -> None:
         self.conn.execute(
             """
             INSERT OR IGNORE INTO conflict_quarantine (
                 delivery_key, event_id, branch_id, reason,
-                existing_digest, incoming_digest, incoming_payload_json, quarantined_at_utc
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                existing_digest, incoming_digest, claimed_digest, incoming_payload_json, quarantined_at_utc
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (row["delivery_key"], row["event_id"], row["branch_id"], reason, existing,
-             row["payload_digest"], row["payload_json"], datetime.now(timezone.utc).isoformat()),
+             _digest(row["payload_json"]), str(row["payload_digest"]), row["payload_json"],
+             datetime.now(timezone.utc).isoformat()),
         )
 
     def _upsert_watermark(
@@ -212,7 +225,7 @@ class AtomicStagingInboxService:
                 reason = "CONFLICTING_DELIVERY_IDENTITY" if same_bytes else "CONFLICTING_PAYLOAD_DIGEST"
                 self._quarantine(event, reason, existing["payload_digest"] if existing else None)
                 cur.execute("COMMIT")
-                return ConsumeOutcome("CONFLICT_QUARANTINED", dkey, eid, digest, reason)
+                return ConsumeOutcome("CONFLICT_QUARANTINED", dkey, eid, actual, reason)
 
             # Server-tracked bidirectional per-partition revision check (INT-001 §2)
             rev_row = cur.execute(
@@ -354,6 +367,29 @@ class AtomicStagingInboxService:
             ):
                 raise DeliveryConflict("Staging differs from the durable inbox receipt")
 
+    def _delivery_history(self, table: str) -> dict[tuple[str, int], dict[str, Any]]:
+        """Include other applications writing this logical table from the same ledger."""
+        history = {}
+        for row in self.conn.execute(
+            """SELECT l.txn_app_id, l.txn_version, l.row_count, e.proof_json FROM delta_publish_ledger l
+               LEFT JOIN delta_publish_evidence e USING (txn_app_id, txn_version)
+               WHERE l.table_name = ?""", (table,),
+        ):
+            try:
+                proof = json.loads(row["proof_json"] or "")
+            except json.JSONDecodeError as exc:
+                raise DeliveryConflict("Missing or unreadable Delta receipt evidence") from exc
+            key = row["txn_app_id"], row["txn_version"]
+            if (not isinstance(proof, dict) or proof.get("status") not in ("COMMITTED", "IDEMPOTENT_SKIPPED")
+                    or (proof.get("txn_app_id"), proof.get("txn_version")) != key
+                    or type(proof.get("txn_version")) is not int or type(proof.get("delta_version")) is not int
+                    or proof["delta_version"] < 0 or type(proof.get("row_count")) is not int
+                    or proof["row_count"] != row["row_count"] or not proof.get("rows_sha256")
+                    or not isinstance(proof.get("table_path"), str) or not proof["table_path"]):
+                raise DeliveryConflict("Delta evidence differs from the ledger")
+            history[key] = proof
+        return history
+
     def publish_staging_to_delta_idempotent(
         self,
         *,
@@ -400,22 +436,15 @@ class AtomicStagingInboxService:
                         (f"{txn_app_id}:{version}",),
                     )]
                     self._validate_pin(batch, rows)
+                    history = self._delivery_history(table_name)
                     if batch["row_count"] is not None:
                         if (batch["row_count"] != len(rows) or batch["ledger_table"] != table_name
                                 or not batch["proof_json"]):
                             raise DeliveryConflict("Ledger is missing matching Delta evidence")
-                        verified_delivery(json.loads(batch["proof_json"]), rows, *key)
+                        verified_delivery(history[key], rows, *key, history=history)
                         return {"status": "IDEMPOTENT_ALREADY_PUBLISHED", "row_count": len(rows)}
 
-                    previous = self.conn.execute(
-                        """SELECT proof_json FROM delta_publish_evidence WHERE txn_app_id = ?
-                           ORDER BY txn_version DESC LIMIT 1""",
-                        (txn_app_id,),
-                    ).fetchone()
-                    proof = commit_delivery(
-                        sink_commit_fn, table_name, rows, *key,
-                        previous=json.loads(previous[0]) if previous else None,
-                    )
+                    proof = commit_delivery(sink_commit_fn, table_name, rows, *key, history=history)
                     if inject_crash_after_sink_before_mark:
                         raise RuntimeError("INJECTED_CRASH_POINT_2_BEFORE_STAGING_MARK")
                     self.conn.execute(

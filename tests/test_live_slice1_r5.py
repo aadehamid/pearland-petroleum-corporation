@@ -8,7 +8,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 from deltalake import DeltaTable
 
@@ -20,6 +20,7 @@ from evaluations.live_slice1_runner import (
     PERSISTENT_WP5_DELTA_SUBPATH,
     _r2_delta_txn_already_committed,
     _publish_wp5_snapshot,
+    _pg_atomic_consume,
     _verify_wp5_snapshot,
     _wp5_persistent_kpi_arrow_schema,
     build_wp5_persistent_kpi_rows,
@@ -40,6 +41,35 @@ def _canonical_sha256(obj: object) -> str:
 
 
 class TestLiveSlice1R5AndDevR506(unittest.TestCase):
+    def test_pg_consumer_checks_claimed_digest_and_identity_before_duplicate(self) -> None:
+        payload = {"receipt_bbl": 500}
+        digest = _canonical_sha256(payload)
+        event = dict(delivery_key="A", event_id="E1", branch_id="B", payload=payload, payload_digest=digest)
+        accepted = ("E1", "B", digest)
+        for prior, fields, status in (
+            (None, {}, "APPLIED"),
+            (accepted, {}, "IDEMPOTENT_DUPLICATE"),
+            (None, {"payload": {"receipt_bbl": 3000}}, "CONFLICT_QUARANTINED"),
+            (None, {"payload_digest": None}, "CONFLICT_QUARANTINED"),
+            (accepted, {"payload_digest": "0" * 64}, "CONFLICT_QUARANTINED"),
+            (accepted, {"branch_id": "other"}, "CONFLICT_QUARANTINED"),
+            (accepted, {"event_id": "other"}, "CONFLICT_QUARANTINED"),
+        ):
+            with self.subTest(prior=prior, fields=fields):
+                conn = MagicMock()
+                cur = conn.cursor.return_value.__enter__.return_value
+                cur.fetchone.return_value = prior
+                incoming = {**event, **fields}
+                self.assertEqual(_pg_atomic_consume(conn, incoming), status)
+                writes = [call.args for call in cur.execute.call_args_list if "INSERT INTO" in call.args[0]]
+                if status == "CONFLICT_QUARANTINED":
+                    self.assertEqual(len(writes), 1)
+                    sql, values = writes[0]
+                    self.assertIn("live_r5_quarantine", sql)
+                    self.assertEqual(values[2], _canonical_sha256(incoming["payload"]))
+                else:
+                    self.assertEqual(len(writes), 2 if status == "APPLIED" else 0)
+
     def test_dev_r5_06_all_five_adverse_and_shift_cases_pass_offline(self) -> None:
         report = run_dev_r5_06_adverse_and_shift_suite()
         self.assertEqual(report["status"], "PASSED", json.dumps(report, indent=2))
