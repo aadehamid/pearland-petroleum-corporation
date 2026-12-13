@@ -11,10 +11,9 @@ Implements:
 """
 from __future__ import annotations
 
+from bisect import insort_right
 import copy
 import hashlib
-import json
-from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo
@@ -22,6 +21,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 from generators import equations as eq
+from generators import world_checkpoint as cut
+from generators.world_checkpoint import EVENT_ORDER_PRIORITY, TankState, WorldEvent, WorldState
 
 CHICAGO_TZ = ZoneInfo("America/Chicago")
 
@@ -42,220 +43,145 @@ def local_business_day_elapsed_hours(date_iso: str, start_hour_local: int = 6) -
     return (end_local.astimezone(timezone.utc) - start_local.astimezone(timezone.utc)).total_seconds() / 3600.0
 
 
-@dataclass
-class TankState:
-    tank_id: str
-    min_bbl: float
-    max_bbl: float
-    sg_60_60: float
-    mass_kg: float
-    inflow_kg_s: float = 0.0
-    outflow_kg_s: float = 0.0
-    loss_kg_s: float = 0.0
-
-    @property
-    def min_mass_kg(self) -> float:
-        return eq.volume_bbl_to_mass_kg(self.min_bbl, self.sg_60_60)
-
-    @property
-    def max_mass_kg(self) -> float:
-        return eq.volume_bbl_to_mass_kg(self.max_bbl, self.sg_60_60)
-
-    @property
-    def volume_bbl(self) -> float:
-        return eq.mass_kg_to_volume_bbl(self.mass_kg, self.sg_60_60)
-
-
-# W2-02 (WORLD-002 §3.2): physical restrictions always execute before discretionary requests at the same instant
-EVENT_ORDER_PRIORITY: dict[str, int] = {
-    "HCU_COMPRESSOR_DERATE": 0,
-    "SMR_TURNDOWN": 0,
-    "TANK_FLOW_SCHEDULE": 0,
-    "HCU_FEED_SETPOINT": 1,
-}
-
-
-@dataclass
-class WorldEvent:
-    event_id: str
-    effective_at_utc: datetime
-    event_type: str
-    payload: dict[str, Any]
-    provenance_class: str = "SCENARIO_ASSUMPTION"
-
-    def payload_digest(self) -> str:
-        return hashlib.sha256(json.dumps(self.payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-@dataclass
-class WorldState:
-    world_version: str
-    branch_id: str
-    root_seed: int
-    current_time_utc: datetime
-    state_revision: int = 0
-    hcu_planned_feed_bbl_per_day: float = 36000.0
-    hcu_mech_cap_bbl_per_day: float = 40000.0
-    hcu_compressor_circ_fraction: float = 1.0
-    hcu_condition: str = "NORMAL"
-    hcu_running: bool = True
-    smr_h2_t_per_day: float = 107.0
-    smr_target_h2_t_per_day: float | None = None
-    reformer_h2_t_per_day: float = 73.0
-    nht_h2_draw_t_per_day: float = 5.0
-    fcc_hds_h2_draw_t_per_day: float = 5.0
-    h2_header_loss_t_per_day: float = 5.0
-    dht_committed_h2_t_per_day: float = 40.0
-    hcu_cumulative_processed_bbl: float = 0.0
-    hcu_cumulative_processed_t: float = 0.0
-    tanks: dict[str, TankState] = field(default_factory=dict)
-    applied_events: dict[str, str] = field(default_factory=dict)  # event_id -> payload_digest
-    rejected_events: dict[str, dict[str, Any]] = field(default_factory=dict)  # event_id -> rejection detail
-    history: list[dict[str, Any]] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        if self.smr_target_h2_t_per_day is None:
-            self.smr_target_h2_t_per_day = self.smr_h2_t_per_day
-
-    def digest(self) -> str:
-        """Deterministic SHA-256 state digest covering ALL mutable state fields (excluding branch_id)."""
-        canonical = {
-            "world_version": self.world_version,
-            "root_seed": self.root_seed,
-            "current_time_utc": self.current_time_utc.isoformat(),
-            "state_revision": self.state_revision,
-            "hcu_planned_feed_bbl_per_day": round(self.hcu_planned_feed_bbl_per_day, 9),
-            "hcu_mech_cap_bbl_per_day": round(self.hcu_mech_cap_bbl_per_day, 9),
-            "hcu_compressor_circ_fraction": round(self.hcu_compressor_circ_fraction, 9),
-            "hcu_condition": self.hcu_condition,
-            "hcu_running": self.hcu_running,
-            "smr_h2_t_per_day": round(self.smr_h2_t_per_day, 9),
-            "smr_target_h2_t_per_day": round(float(self.smr_target_h2_t_per_day), 9),
-            "reformer_h2_t_per_day": round(self.reformer_h2_t_per_day, 9),
-            "nht_h2_draw_t_per_day": round(self.nht_h2_draw_t_per_day, 9),
-            "fcc_hds_h2_draw_t_per_day": round(self.fcc_hds_h2_draw_t_per_day, 9),
-            "h2_header_loss_t_per_day": round(self.h2_header_loss_t_per_day, 9),
-            "dht_committed_h2_t_per_day": round(self.dht_committed_h2_t_per_day, 9),
-            "hcu_cumulative_processed_bbl": round(self.hcu_cumulative_processed_bbl, 9),
-            "hcu_cumulative_processed_t": round(self.hcu_cumulative_processed_t, 9),
-            "tanks": {
-                tid: {
-                    "min_bbl": round(t.min_bbl, 9),
-                    "max_bbl": round(t.max_bbl, 9),
-                    "sg_60_60": round(t.sg_60_60, 9),
-                    "mass_kg": round(t.mass_kg, 6),
-                    "inflow_kg_s": round(t.inflow_kg_s, 9),
-                    "outflow_kg_s": round(t.outflow_kg_s, 9),
-                    "loss_kg_s": round(t.loss_kg_s, 9),
-                }
-                for tid, t in sorted(self.tanks.items())
-            },
-            "applied_events": dict(sorted(self.applied_events.items())),
-            "rejected_events": dict(sorted(self.rejected_events.items())),
-            "history": self.history,
-        }
-        return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
 class RefineryWorldKernel:
     """Deterministic Refinery A v1 canonical world simulator (1-minute canonical steps + exact splits)."""
 
     def __init__(self, state: WorldState, step_seconds: int = 60, fixture_mode: bool = True):
-        if step_seconds <= 0:
-            raise ValueError("step_seconds must be positive")
+        cut.validate_config(step_seconds, fixture_mode)
+        state.validate()
         self.state = state
         self.step_seconds = step_seconds
         self.fixture_mode = fixture_mode
         self._scheduled: list[WorldEvent] = []
 
-    def schedule_event(self, event: WorldEvent) -> None:
-        self._scheduled.append(event)
-        self._scheduled.sort(
-            key=lambda e: (e.effective_at_utc, EVENT_ORDER_PRIORITY.get(e.event_type, 1), e.event_id)
-        )
+    def draw_uniform(self, stream_key: str) -> float:
+        """Consume exactly one PCG64 output. Other streams keep their own position."""
+        key = cut.identity(stream_key)
+        index = self.state.stream_positions.get(key, 0)
+        if index >= 2**128 - 1:
+            raise ValueError("Random stream exhausted")
+        rng = paired_rng(self.state.root_seed, key)
+        rng.bit_generator.advance(index)
+        value = rng.random()
+        self.state.stream_positions[key] = index + 1
+        return value
 
-    @staticmethod
-    def _scheduled_digest(events: list[WorldEvent]) -> str:
-        canonical = [
-            {
-                "event_id": e.event_id,
-                "effective_at_utc": e.effective_at_utc.isoformat(),
-                "event_type": e.event_type,
-                "payload_digest": e.payload_digest(),
-                "provenance_class": e.provenance_class,
-            }
-            for e in events
-        ]
-        return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    def schedule_event(self, event: WorldEvent) -> dict[str, Any] | None:
+        """Return the committed outcome on redelivery. Pending duplicates stay queued once."""
+        event = copy.deepcopy(event)
+        event.validate(self.state.tanks)
+        key = event.event_id
+        branch = self.state.branch_id
+        if key in self.state.applied_events or key in self.state.rejected_events:
+            receipt = next(r for r in self.state.history if r["event_id"] == key)
+            if cut.digest(receipt["request"]) != cut.digest(event.request(branch)):
+                raise ValueError("Conflicting reuse of a committed event ID")
+            return copy.deepcopy(receipt)
+        for pending in self._scheduled:
+            if pending.event_id == key:
+                if cut.digest(pending.request(branch)) != cut.digest(event.request(branch)):
+                    raise ValueError("Conflicting reuse of a pending event ID")
+                return None
+        if event.effective_at_utc < self.state.current_time_utc:
+            raise ValueError("Late driving input requires a versioned restatement")
+        if self.state.history:
+            last = cut.event_from_wire(self.state.history[-1]["request"])
+            if self.state.order_key(event) <= self.state.order_key(last):
+                raise ValueError("Event would reorder committed history. Use a versioned restatement")
+        insort_right(self._scheduled, event, key=self.state.order_key)
+        return None
 
-    @staticmethod
-    def _checkpoint_digest(
-        state_digest: str, scheduled_digest: str, step_seconds: int, fixture_mode: bool
-    ) -> str:
-        envelope = {
-            "state_digest": state_digest,
-            "scheduled_digest": scheduled_digest,
-            "step_seconds": int(step_seconds),
-            "fixture_mode": bool(fixture_mode),
-        }
-        return hashlib.sha256(json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    def _cut(self) -> dict[str, Any]:
+        metadata = cut.checkpoint_metadata(self.state, self._scheduled, self.step_seconds, self.fixture_mode)
+        return {"state": self.state, "scheduled": self._scheduled, **metadata}
 
     def checkpoint(self) -> dict[str, Any]:
-        """Return an immutable deep-copied checkpoint with SHA-256 state, schedule, and config digests."""
-        snap = copy.deepcopy(self.state)
-        sched = copy.deepcopy(self._scheduled)
-        s_dig = snap.digest()
-        sch_dig = self._scheduled_digest(sched)
-        return {
-            "state": snap,
-            "scheduled": sched,
-            "state_digest": s_dig,
-            "scheduled_digest": sch_dig,
-            "checkpoint_digest": self._checkpoint_digest(s_dig, sch_dig, self.step_seconds, self.fixture_mode),
-            "step_seconds": self.step_seconds,
-            "fixture_mode": self.fixture_mode,
-            "provenance_class": "SYNTHETIC",
-        }
+        """Freeze state, queue, ordering and execution policy at this committed frontier."""
+        return copy.deepcopy(self._cut())
+
+    def checkpoint_bytes(self) -> bytes:
+        return cut.encode(self._cut())
+
+    @classmethod
+    def from_checkpoint_bytes(cls, data: bytes, branch_id: str | None = None) -> "RefineryWorldKernel":
+        return cls._restore(cut.decode(data), branch_id)
 
     @classmethod
     def from_checkpoint(cls, ckpt: Mapping[str, Any], branch_id: str | None = None) -> "RefineryWorldKernel":
-        """Restore a kernel from checkpoint after verifying SHA-256 integrity of state, schedule, and config (W2-07)."""
-        restored_state: WorldState = copy.deepcopy(ckpt["state"])
-        actual_digest = restored_state.digest()
-        if str(ckpt.get("state_digest", "")) != actual_digest:
-            raise ValueError(
-                f"Checkpoint integrity violation (W2-07): recorded digest {ckpt.get('state_digest')!r} != actual {actual_digest!r}"
-            )
-        restored_sched: list[WorldEvent] = copy.deepcopy(ckpt["scheduled"])
-        actual_sched_digest = cls._scheduled_digest(restored_sched)
-        if str(ckpt.get("scheduled_digest", "")) != actual_sched_digest:
-            raise ValueError(
-                f"Checkpoint schedule integrity violation (W2-07): recorded digest {ckpt.get('scheduled_digest')!r} != actual {actual_sched_digest!r}"
-            )
-        step_s = int(ckpt["step_seconds"])
-        fix_mode = bool(ckpt["fixture_mode"])
-        actual_ckpt_digest = cls._checkpoint_digest(actual_digest, actual_sched_digest, step_s, fix_mode)
-        if str(ckpt.get("checkpoint_digest", "")) != actual_ckpt_digest:
-            raise ValueError(
-                f"Checkpoint envelope integrity violation (W2-07): recorded digest {ckpt.get('checkpoint_digest')!r} != actual {actual_ckpt_digest!r}"
-            )
+        return cls._restore(copy.deepcopy(dict(ckpt)), branch_id)
+
+    @classmethod
+    def _restore(cls, record: dict[str, Any], branch_id: str | None) -> "RefineryWorldKernel":
+        """Verify the saved identity before allowing a fork. Older unbound cuts cannot resume."""
+        try:
+            state, pending = record.pop("state"), record.pop("scheduled")
+            if type(state) is not WorldState or type(pending) is not list:
+                raise ValueError("Invalid state or queue")
+            expected = cut.checkpoint_metadata(state, pending, record["step_seconds"], record["fixture_mode"])
+            if cut.canonical(record) != cut.canonical(expected):
+                raise ValueError("Checkpoint integrity violation (W2-07)")
+        except (TypeError, KeyError, AttributeError, OverflowError) as exc:
+            raise ValueError("Malformed checkpoint") from exc
         if branch_id is not None:
-            restored_state.branch_id = branch_id
-        kernel = cls(
-            restored_state,
-            step_seconds=step_s,
-            fixture_mode=fix_mode,
-        )
-        kernel._scheduled = restored_sched
+            if branch_id == state.branch_id or any(link["branch"] == branch_id for link in state.lineage):
+                raise ValueError("A fork needs a distinct branch")
+            state.lineage.append({
+                "branch": state.branch_id, "checkpoint": record["checkpoint_digest"],
+                "history_length": len(state.history), "history_digest": cut.digest(state.history),
+            })
+            state.branch_id = cut.identity(branch_id)
+        kernel = cls(state, record["step_seconds"], record["fixture_mode"])
+        kernel._scheduled = pending
         return kernel
 
-    def _apply_event(self, ev: WorldEvent) -> dict[str, Any]:
-        pdig = ev.payload_digest()
-        if ev.event_id in self.state.applied_events:
-            if self.state.applied_events[ev.event_id] == pdig:
-                return {"status": "IDEMPOTENT_DUPLICATE", "event_id": ev.event_id}
-            raise ValueError(f"CONFLICT: event_id {ev.event_id!r} reused with different payload")
+    def restate(
+        self, earlier: Mapping[str, Any], *, superseded_release: str, new_release: str,
+        original_id: str, correction: WorldEvent, reason: str,
+    ) -> "RefineryWorldKernel":
+        """Replay one corrected physical input through this horizon on a separate branch.
 
+        The earlier cut must contain the original queued input and reproduce this
+        run exactly. Unavailable intervening inputs require a different replay cut.
+        """
+        cut.identity(superseded_release)
+        cut.identity(new_release)
+        cut.identity(original_id)
+        cut.identity(reason)
+        source = self.from_checkpoint(earlier)
+        event = next((e for e in source._scheduled if e.event_id == original_id), None)
+        start = correction.effective_at_utc
+        end = self.state.current_time_utc
+        cut.utc(start)
+        if (not event or event.effective_at_utc != start or event.event_type != correction.event_type
+                or correction.event_id == original_id or new_release == superseded_release
+                or not source.state.current_time_utc < start < end):
+            raise ValueError("Restatement requires a new ID and a cut before the corrected input")
+        source.advance_to(end)
+        superseded = self._cut()
+        if source.checkpoint_bytes() != cut.encode(superseded):
+            raise ValueError("Earlier cut cannot reproduce the superseded release")
+        branch = self.from_checkpoint(earlier, branch_id=new_release)
+        if (correction.event_id in self.state.applied_events or correction.event_id in self.state.rejected_events
+                or any(e.event_id == correction.event_id for e in self._scheduled)):
+            raise ValueError("Correction requires a fresh event ID")
+        branch._scheduled.remove(event)
+        branch.state.lineage[-1]["restatement"] = {
+            "superseded_release": superseded_release, "release": new_release,
+            "original_id": original_id, "correction_id": correction.event_id,
+            "effective_from": start.isoformat(), "through": end.isoformat(), "reason": reason,
+            "superseded_checkpoint": superseded["checkpoint_digest"],
+        }
+        branch.schedule_event(correction)
+        branch.advance_to(end)
+        branch.state.validate()
+        return branch
+
+    def _apply_event(self, ev: WorldEvent) -> dict[str, Any]:
+        request = ev.request(self.state.branch_id)
+        receipt = {
+            "event_id": ev.event_id, "event_type": ev.event_type,
+            "effective_at_utc": ev.effective_at_utc.isoformat(), "request": request,
+        }
         if ev.event_type == "HCU_COMPRESSOR_DERATE":
             circ = float(ev.payload["compressor_circ_fraction"])
             if not (0.0 < circ <= 1.0):
@@ -283,16 +209,14 @@ class RefineryWorldKernel:
             if not chk["feasible"]:
                 rej = {
                     "status": "INFEASIBLE",
-                    "event_id": ev.event_id,
-                    "event_type": ev.event_type,
-                    "effective_at_utc": ev.effective_at_utc.isoformat(),
+                    **receipt,
                     "requested_bbl_per_day": req_bbl,
                     "max_permitted_bbl_per_day": chk["max_feed_bbl_per_day"],
                     "binding_constraint": chk["binding_constraint"],
                 }
-                self.state.rejected_events[ev.event_id] = rej
+                self.state.rejected_events[ev.event_id] = copy.deepcopy(rej)
                 self.state.history.append(rej)
-                return rej
+                return copy.deepcopy(rej)
             self.state.hcu_planned_feed_bbl_per_day = req_bbl
         elif ev.event_type == "SMR_TURNDOWN":
             smr_h2 = float(ev.payload["smr_h2_t_per_day"])
@@ -313,17 +237,11 @@ class RefineryWorldKernel:
         else:
             raise ValueError(f"Unknown event_type: {ev.event_type!r}")
 
-        self.state.applied_events[ev.event_id] = pdig
+        self.state.applied_events[ev.event_id] = cut.digest(request)
         self.state.state_revision += 1
-        rec = {
-            "status": "APPLIED",
-            "event_id": ev.event_id,
-            "event_type": ev.event_type,
-            "effective_at_utc": ev.effective_at_utc.isoformat(),
-            "state_revision": self.state.state_revision,
-        }
-        self.state.history.append(rec)
-        return rec
+        receipt.update(status="APPLIED", state_revision=self.state.state_revision)
+        self.state.history.append(receipt)
+        return copy.deepcopy(receipt)
 
     def _step_interval(self, dt_s: float) -> dict[str, Any]:
         # Enforce SMR 2%/min ramp toward smr_target_h2_t_per_day inside every step (EQ-07)
@@ -342,7 +260,6 @@ class RefineryWorldKernel:
             prev_smr_h2_t_per_day=self.state.smr_h2_t_per_day,
             dt_minutes=dt_s / 60.0,
         )
-        self.state.smr_h2_t_per_day = float(h2["smr_effective_t_per_day"])
         hcu_res = eq.hcu_evaluate(
             requested_feed_bbl_per_day=self.state.hcu_planned_feed_bbl_per_day,
             mech_cap_bbl_per_day=self.state.hcu_mech_cap_bbl_per_day,
@@ -351,9 +268,11 @@ class RefineryWorldKernel:
             fixture_mode=self.fixture_mode,
         )
         day_frac = dt_s / 86400.0
-        self.state.hcu_cumulative_processed_bbl += hcu_res["actual_feed_bbl_per_day"] * day_frac
-        self.state.hcu_cumulative_processed_t += hcu_res["actual_feed_t_per_day"] * day_frac
-
+        total_bbl = self.state.hcu_cumulative_processed_bbl + hcu_res["actual_feed_bbl_per_day"] * day_frac
+        total_t = self.state.hcu_cumulative_processed_t + hcu_res["actual_feed_t_per_day"] * day_frac
+        eq.require_quantity(total_bbl)
+        eq.require_quantity(total_t)
+        masses = {}
         # Step every active tank in WorldState via EQ-02 exact intra-step t* bound crossing split
         for tid in sorted(self.state.tanks):
             tk = self.state.tanks[tid]
@@ -367,37 +286,42 @@ class RefineryWorldKernel:
                     dt_s=dt_s,
                     loss_rate_kg_s=tk.loss_kg_s,
                 )
-                tk.mass_kg = float(tres.closing_mass_kg)
+                for value in (tres.accepted_inflow_kg, tres.accepted_outflow_kg, tres.loss_kg,
+                              tres.diverted_or_blocked_kg, tres.closing_mass_kg):
+                    eq.require_quantity(value)
+                if not tk.min_mass_kg <= tres.closing_mass_kg <= tk.max_mass_kg:
+                    raise eq.OutOfEnvelopeError("Step left the tank working bounds")
+                masses[tid] = tres.closing_mass_kg
+
+        # Commit only once every candidate can be checkpointed.
+        self.state.smr_h2_t_per_day = float(h2["smr_effective_t_per_day"])
+        self.state.hcu_cumulative_processed_bbl = total_bbl
+        self.state.hcu_cumulative_processed_t = total_t
+        for tid, mass in masses.items():
+            self.state.tanks[tid].mass_kg = mass
         return hcu_res
 
     def advance_to(self, target_time_utc: datetime) -> list[dict[str, Any]]:
         """Advance simulation deterministically to target_time_utc, splitting exactly at event times."""
+        cut.utc(target_time_utc)
         if target_time_utc < self.state.current_time_utc:
             raise ValueError("Cannot advance backwards in simulation time")
         event_outcomes: list[dict[str, Any]] = []
-        while self.state.current_time_utc < target_time_utc:
-            # Apply any events due at exact current_time_utc
-            while self._scheduled and self._scheduled[0].effective_at_utc <= self.state.current_time_utc:
-                ev = self._scheduled.pop(0)
-                event_outcomes.append(self._apply_event(ev))
+        while True:
+            now = self.state.current_time_utc
+            while self._scheduled and self._scheduled[0].effective_at_utc <= now:
+                event_outcomes.append(self._apply_event(self._scheduled[0]))
+                self._scheduled.pop(0)
+            if now == target_time_utc:
+                return event_outcomes
 
-            next_step = min(
-                target_time_utc,
-                self.state.current_time_utc + timedelta(seconds=self.step_seconds),
-            )
-            if self._scheduled and self._scheduled[0].effective_at_utc < next_step:
-                next_step = self._scheduled[0].effective_at_utc
-
-            dt_s = (next_step - self.state.current_time_utc).total_seconds()
-            if dt_s > 0.0:
-                self._step_interval(dt_s)
-                self.state.current_time_utc = next_step
-
-        # Apply events due exactly at target_time_utc
-        while self._scheduled and self._scheduled[0].effective_at_utc <= self.state.current_time_utc:
-            ev = self._scheduled.pop(0)
-            event_outcomes.append(self._apply_event(ev))
-        return event_outcomes
+            next_step = target_time_utc
+            if self._scheduled:
+                next_step = min(next_step, self._scheduled[0].effective_at_utc)
+            if self.step_seconds < (next_step - now).total_seconds():
+                next_step = now + timedelta(seconds=self.step_seconds)
+            self._step_interval((next_step - now).total_seconds())
+            self.state.current_time_utc = next_step
 
 
 def evaluate_refinery_plant_snapshot(

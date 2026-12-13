@@ -125,7 +125,7 @@ class TestNewcomerDeck(unittest.TestCase):
             self.assertGreaterEqual(len(notes), 120, f"Short speaker notes on PPTX slide {idx}")
 
     def test_verification_slide_and_both_note_formats_match_the_registered_controls(self) -> None:
-        count = 11
+        count = 15
         page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
         notes = page.split('aria-label="Speaker notes for slide 11">', 1)[1].split("</aside>", 1)[0]
         slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[10]

@@ -26,7 +26,7 @@ SPECS=(
   "verification/quint/po01_tank_bounds.qnt:safety_all:8"
   "verification/quint/po03_idempotency.qnt:safety_all:10"
   "verification/quint/po08_noninterference.qnt:non_interference:8"
-  "verification/quint/po09_branch_isolation.qnt:safety_all:8"
+  "verification/quint/po09_branch_isolation.qnt:safety_all:10"
   "verification/quint/po10_policy_authorization.qnt:safety_all:8"
   "verification/quint/po14_sis_safety.qnt:safety_all:10"
   "verification/quint/po15_sparkplug_lifecycle.qnt:safety_all:10"
@@ -66,7 +66,7 @@ done
 echo "All ${#SPECS[@]} Quint specifications passed typecheck and Apalache verification."
 
 echo
-echo "== PO-03, PO-10, PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
+echo "== PO-03, PO-09, PO-10, PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
 run_expected_violation() {
   local label="$1"
   local main_mod="$2"
@@ -143,3 +143,21 @@ run_expected_violation "po10_mutant_replay" "po10_policy_authorization" "scoped_
 sed 's/if (replay) effects else effects + 1/effects + 1/' \
   "$REPO_ROOT/verification/quint/po10_policy_authorization.qnt" > "$WORK_DIR/po10_mutant_duplicate.qnt"
 run_expected_violation "po10_mutant_duplicate" "po10_policy_authorization" "one_effect" "$WORK_DIR/po10_mutant_duplicate.qnt"
+
+# PO-09. The parent, the frozen cut, the paired stream and grandchild origin are distinct checks.
+src="$REPO_ROOT/verification/quint/po09_branch_isolation.qnt"
+sed "s/^    parent' = parent,$/    parent' = advance(grandchild, 20),/" "$src" > "$WORK_DIR/po09_mutant_parent.qnt"
+run_expected_violation "po09_mutant_parent" "po09_branch_isolation" "inv_parent_unmutated" "$WORK_DIR/po09_mutant_parent.qnt"
+
+sed "s/^    saved' = saved,$/    saved' = advance(grandchild, 20),/" "$src" > "$WORK_DIR/po09_mutant_checkpoint.qnt"
+run_expected_violation "po09_mutant_checkpoint" "po09_branch_isolation" "inv_checkpoint_monotonic" "$WORK_DIR/po09_mutant_checkpoint.qnt"
+
+sed 's/grandchild.with("extra", grandchild.extra + 1)/grandchild.with("weather", grandchild.weather + 1)/' "$src" > "$WORK_DIR/po09_mutant_stream.qnt"
+run_expected_violation "po09_mutant_stream" "po09_branch_isolation" "inv_paired" "$WORK_DIR/po09_mutant_stream.qnt"
+
+sed "s/grandchild' = left,/grandchild' = right,/" "$src" > "$WORK_DIR/po09_mutant_origin.qnt"
+run_expected_violation "po09_mutant_origin" "po09_branch_isolation" "inv_grandchild_origin" "$WORK_DIR/po09_mutant_origin.qnt"
+
+# The model and the simulator must also agree on the reachable branch traces.
+echo "== PO-09 Quint trace comparison with the Python world kernel =="
+uv run --no-project --with numpy python3 -B -m verification.quint.po09_trace "${QUINT_CMD[@]}"

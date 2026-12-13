@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4cbbda5e17a6)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (40d8fdd312a2)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -329,9 +329,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (50 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (51 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (50)</button>
+      <button class="filter-btn active" data-filter="all">All (51)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -690,6 +690,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/125">#125</a>, <code>fix/delivery-proof-and-quarantine</code></td>
           <td>A post-merge review of <a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/155">PR 155</a> found that a callback could append a second movement without a receipt. Before acknowledging a local delivery, PPC checks every active file against the receipts for that table and the proposed commit. An unexpected append requires reconciliation. PPC leaves the data intact and holds the receipt and watermark. The local publisher checks the file digests outside the SQLite write transaction and rechecks the pinned rows and receipts before it records success. It decodes older files when the receipt covers only the rows. SQLite keeps the delivery identity, claimed digest and digest of the received bytes. A null identity marks an older entry. Both inboxes reject blank keys. They record the identity and claim as received, separately from the current receipt. A valid delivery between two identical conflicts leaves one conflict on record.</td>
           <td>Tests used temporary local stores. Earlier records remain intact. No live stack or release changed.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-12</td>
+          <td><span class="badge muted-badge">Checkpoint recovery</span></td>
+          <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/132">#132</a>, <code>fix/checkpoint-identity-and-replay</code></td>
+          <td>The local kernel checks tank identity, numeric bounds, exact values, branch, queue, history and random stream positions before restore. It records accepted and rejected requests and routes late physical corrections to a new run. A tank that reaches its limit under throttle or diversion stays at the analytical contact mass.</td>
+          <td>A clean interpreter reproduces the next transition. Two children and a grandchild leave the parent equal to an independent run. PO-09 checks ten steps with four separate negative controls. The Quint job also replays 32 generated traces against Python and compares each of 320 transitions. Restore requires the same model and runtime pins. Earlier unbound snapshots cannot resume. The historical proof audit stays unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -701,8 +708,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4cbbda5e17a6</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">0910d21d76af</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">40d8fdd312a2</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">b885df421c4a</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
