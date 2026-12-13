@@ -8,7 +8,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 from deltalake import DeltaTable
 
@@ -20,6 +20,7 @@ from evaluations.live_slice1_runner import (
     PERSISTENT_WP5_DELTA_SUBPATH,
     _r2_delta_txn_already_committed,
     _publish_wp5_snapshot,
+    _pg_atomic_consume,
     _verify_wp5_snapshot,
     _wp5_persistent_kpi_arrow_schema,
     build_wp5_persistent_kpi_rows,
@@ -40,6 +41,62 @@ def _canonical_sha256(obj: object) -> str:
 
 
 class TestLiveSlice1R5AndDevR506(unittest.TestCase):
+    def test_pg_consumer_checks_claimed_digest_and_identity_before_duplicate(self) -> None:
+        payload = {"receipt_bbl": 500}
+        digest = _canonical_sha256(payload)
+        event = dict(delivery_key="A", event_id="E1", branch_id="B", payload=payload, payload_digest=digest)
+        accepted = ("E1", "B", digest)
+        for prior, fields, status in (
+            (None, {}, "APPLIED"),
+            (accepted, {}, "IDEMPOTENT_DUPLICATE"),
+            (None, {"payload": {"receipt_bbl": 3000}}, "CONFLICT_QUARANTINED"),
+            (None, {"payload_digest": None}, "CONFLICT_QUARANTINED"),
+            (accepted, {"payload_digest": "0" * 64}, "CONFLICT_QUARANTINED"),
+            (None, {"event_id": None}, "CONFLICT_QUARANTINED"),
+            (None, {"branch_id": None}, "CONFLICT_QUARANTINED"),
+            (accepted, {"branch_id": "other"}, "CONFLICT_QUARANTINED"),
+            (accepted, {"event_id": "other"}, "CONFLICT_QUARANTINED"),
+        ):
+            with self.subTest(prior=prior, fields=fields):
+                conn = MagicMock()
+                cur = conn.cursor.return_value.__enter__.return_value
+                cur.fetchone.return_value = prior
+                incoming = {**event, **fields}
+                self.assertEqual(_pg_atomic_consume(conn, incoming), status)
+                writes = [call.args for call in cur.execute.call_args_list if "INSERT INTO" in call.args[0]]
+                if status == "CONFLICT_QUARANTINED":
+                    self.assertEqual(len(writes), 1)
+                    sql, values = writes[0]
+                    self.assertIn("live_r5_quarantine", sql)
+                    self.assertEqual(values[2], _canonical_sha256(incoming["payload"]))
+                else:
+                    self.assertEqual(len(writes), 2 if status == "APPLIED" else 0)
+
+    def test_pg_uses_only_the_received_identity_for_conflict_retries(self) -> None:
+        row = dict(delivery_key="A", event_id="E1", branch_id="B", payload={"receipt_bbl": 500},
+                   payload_digest="0" * 64)
+        for key in (None, "", "   ", 1, False, [], {}):
+            conn = MagicMock()
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                _pg_atomic_consume(conn, dict(row, delivery_key=key))
+            conn.transaction.assert_not_called()
+        identities = []
+        for value in (1, "1", {"id": 1}):
+            before_and_after = []
+            for prior in (None, ("E1", "B", _canonical_sha256(row["payload"]))):
+                conn = MagicMock()
+                cur = conn.cursor.return_value.__enter__.return_value
+                cur.fetchone.return_value = prior
+                self.assertEqual(_pg_atomic_consume(conn, dict(row, branch_id=value)), "CONFLICT_QUARANTINED")
+                sql, args = cur.execute.call_args.args
+                self.assertIn("ON CONFLICT (identity_sha256, incoming_digest) DO NOTHING", sql)
+                self.assertEqual(json.loads(args[3])["branch_id"], value)
+                self.assertEqual(hashlib.sha256(args[3].encode()).hexdigest(), args[4])
+                before_and_after.append((args[2], args[4]))
+            self.assertEqual(*before_and_after)
+            identities.append(before_and_after[0])
+        self.assertEqual(len(set(identities)), 3)
+
     def test_dev_r5_06_all_five_adverse_and_shift_cases_pass_offline(self) -> None:
         report = run_dev_r5_06_adverse_and_shift_suite()
         self.assertEqual(report["status"], "PASSED", json.dumps(report, indent=2))

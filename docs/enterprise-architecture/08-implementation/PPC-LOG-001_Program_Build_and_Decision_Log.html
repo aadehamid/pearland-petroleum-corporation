@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (853f23640075)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4cbbda5e17a6)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -329,9 +329,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (49 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (50 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (49)</button>
+      <button class="filter-btn active" data-filter="all">All (50)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -683,6 +683,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/127">#127</a>, <code>fix/authorization-receipt-scope</code></td>
           <td>For actions that require approval, only the person who approved can execute or retry while still holding the role. After a writer wait, PPC refreshes the session outside the write lock. It takes the lock again without waiting and reads the server clock. An expired session requires sign-in (401) even if a competing writer takes the lock during refresh. Losing the role denies execution (403). Execution can start at approval. The earlier of the proposal and approval expiries blocks both the first attempt and any retry. Tests shorten each window independently and change the stored payload while keeping its digest. The local policy store commits the synthetic action and receipt together.</td>
           <td>Tests cover exact clock boundaries, concurrent requests, revoked and substituted users, a quota escalation, changed inputs, rollback and retry. PO-10 checks the time window, scoped replay and one effect. Earlier receipts remain visible as history. A missing effect or a clock earlier than the recorded effect blocks replay. A role change after the session read can race the policy write because the two stores commit separately. No live command was issued.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-12</td>
+          <td><span class="badge muted-badge">Delivery receipts and quarantine</span></td>
+          <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/125">#125</a>, <code>fix/delivery-proof-and-quarantine</code></td>
+          <td>A post-merge review of <a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/155">PR 155</a> found that a callback could append a second movement without a receipt. Before acknowledging a local delivery, PPC checks every active file against the receipts for that table and the proposed commit. An unexpected append requires reconciliation. PPC leaves the data intact and holds the receipt and watermark. The local publisher checks the file digests outside the SQLite write transaction and rechecks the pinned rows and receipts before it records success. It decodes older files when the receipt covers only the rows. SQLite keeps the delivery identity, claimed digest and digest of the received bytes. A null identity marks an older entry. Both inboxes reject blank keys. They record the identity and claim as received, separately from the current receipt. A valid delivery between two identical conflicts leaves one conflict on record.</td>
+          <td>Tests used temporary local stores. Earlier records remain intact. No live stack or release changed.</td>
         </tr></tbody>
       </table>
     </div>
@@ -694,7 +701,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">853f23640075</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4cbbda5e17a6</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">0910d21d76af</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
