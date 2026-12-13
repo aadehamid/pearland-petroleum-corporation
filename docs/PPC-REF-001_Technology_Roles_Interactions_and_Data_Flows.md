@@ -215,6 +215,8 @@ and resulting margin-at-risk.
 
 ## OR-Tools
 
+> **Tool update, December 12, 2026.** [ADR-0088](adr/0088-or-tools-for-discrete-scheduling.md) adds the [offline Unit 5A scheduling comparison](../intelligence/optimization/README.md). Use Pyomo with HiGHS for the refinery LP. The earlier examples below record the original design.
+
 **Role:** constrained optimization.\
 **Receives:** feasible alternatives, costs, capacities, priorities and
 policies.\
