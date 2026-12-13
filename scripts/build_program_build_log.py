@@ -122,6 +122,16 @@ def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
     return data_rows
 
 
+def r6_record(rows: list[list[str]] | None = None) -> str:
+    """Reuse the WP-7D decision in every report, independently of adapter labels."""
+    if rows is None:
+        rows = _parse_markdown_table(LOG_MD.read_text(encoding="utf-8"), "## 2. Current program snapshot")
+    matches = [row for row in rows if row and row[0].startswith("`WP-7D`")]
+    if len(matches) != 1 or len(matches[0]) != 5 or not matches[0][4].strip():
+        raise ValueError("Expected one WP-7D snapshot row with a qualification condition")
+    return matches[0][4].strip()
+
+
 def _track_tag(track: str) -> str:
     lower = track.lower()
     if "world model" in lower or "wm-" in lower:
@@ -432,9 +442,9 @@ a:hover {{ text-decoration: underline; }}
     </div>
   </div>
   <div class="pill-row">
-    <span class="top-pill">R6: {_esc(r6['qualification_verdict'])}</span>
+    <span class="top-pill">Recorded R6: {_esc(r6['qualification_verdict'])}</span>
     <span class="top-pill">WM-3: {_esc(wm3['wm3_gate_status'])}</span>
-    <span class="top-pill">WP-7A Adapters: {approved_count} / {len(adapters)} Approved</span>
+    <span class="top-pill">WP-7A declared approvals: {approved_count} / {len(adapters)}</span>
   </div>
 </header>
 
@@ -443,12 +453,12 @@ a:hover {{ text-decoration: underline; }}
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
       <div class="kpi-val">{_esc(r6['qualification_verdict'])}</div>
-      <div class="kpi-sub">{passed_families} / {total_families} PPC-VERIFY-001 families pass; Condition 11 {_esc(cond11)}, Condition 12 {_esc(cond12)}</div>
+      <div class="kpi-sub">{passed_families} / {total_families} PPC-VERIFY-001 families passed in the archived run. Condition 11 {_esc(cond11)}, Condition 12 {_esc(cond12)}</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
-      <div class="kpi-val">{po_accepted_batch} / {po_total_batch} Accepted</div>
-      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json ({_esc(po_audit['audit_digest_sha256'][:12])}); PO-20 non-triggered</div>
+      <div class="kpi-label">Historical PO-01 to PO-12b audit</div>
+      <div class="kpi-val">{po_accepted_batch} / {po_total_batch} accepted at audit</div>
+      <div class="kpi-sub">Changed inputs await review. Archived audit ({_esc(po_audit['audit_digest_sha256'][:12])}); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
@@ -463,8 +473,8 @@ a:hover {{ text-decoration: underline; }}
   </section>
 
   <section class="card">
-    <h2>1. Live WP-7A upstream adapter gate (from semantic/adapters/*.adapter.json)</h2>
-    <p class="lead">R6 automatically lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> when all four upstream repositories carry <code>APPROVED_UPSTREAM_RELEASE</code>.</p>
+    <h2>1. Local WP-7A adapter declarations</h2>
+    <p class="lead">{_esc(r6_record(snapshot_rows))}</p>
     <div class="adapter-grid">{adapter_cards_html}</div>
   </section>
 
@@ -497,7 +507,8 @@ a:hover {{ text-decoration: underline; }}
   </section>
 
   <section class="card">
-    <h2>4. Live evidence digest anchor</h2>
+    <h2>4. Document hashes and archived evidence</h2>
+    <p class="lead">The first two rows identify the documents used for this build. The five JSON records come from earlier runs. Rebuilding this page does not repeat those checks.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>

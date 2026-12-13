@@ -215,6 +215,33 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
   overflow-x: auto;
 }
 .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+#scope-filter {
+  width: 21rem;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+}
+#scope-filter:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+#scope-count { color: var(--muted); font-size: 13px; }
+#scope-table { overflow-wrap: anywhere; }
+#scope-table td:first-child { color: var(--accent-dark); font-weight: 700; }
+@media (max-width: 760px) {
+  #scope-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  #scope-table tr:not([hidden]), #scope-table td { display: block; }
+  #scope-table tr { padding: 8px 0; border-top: 1px solid var(--border); }
+  #scope-table td { border: 0; padding: 2px; }
+  #scope-table td:nth-child(3) { color: var(--muted); }
+}
+@media (max-width: 540px) {
+  body { overflow-wrap: anywhere; }
+  .topbar, .layout, .card { padding: 14px; }
+  .brand-row { flex-wrap: wrap; }
+  .eq-grid, .two-col { grid-template-columns: minmax(0, 1fr); }
+}
 @media print {
   .toc, .filter-bar { display: none; }
   .layout { display: block; padding: 0; }
@@ -247,6 +274,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
     <a href="#wm2-eq">4. WM-2 dynamic FCC DAE</a>
     <a href="#wm3-eq">5. WM-3 aging, thermo, and assays</a>
     <a href="#formal">6. Four-layer formal verification</a>
+    <a href="#verification-scope">6.1 Current checks and source files</a>
     <a href="#empirical">7. Empirical benchmarks (A to E)</a>
     <a href="#turing">8. Blind WM-3 Turing test (30.0%)</a>
     <a href="#digests">9. Frozen evidence ledger</a>
@@ -270,9 +298,9 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         <div class="kpi-sub">PO-01..PO-19 accepted (ADR-0062..0078); PO-20 non-triggered</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Formal verifiers in CI</div>
+        <div class="kpi-label">Verification methods</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (15 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">8 Quint specs (15 mutants), Z3, Hypothesis and optional local dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -299,8 +327,8 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
           <!-- Tier boxes -->
           <rect x="16" y="20" width="195" height="118" rx="8" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.6"/>
           <text x="28" y="42" font-size="12" font-weight="700" fill="#065f46">Tier 0: Slice 1 Kernel</text>
-          <text x="28" y="61" font-size="11" fill="#0f172a">EQ-01..EQ-08 exact balances</text>
-          <text x="28" y="77" font-size="11" fill="#0f172a">Exact t* tank crossing splits</text>
+          <text x="28" y="61" font-size="11" fill="#0f172a">EQ-01..EQ-08 physical models</text>
+          <text x="28" y="77" font-size="11" fill="#0f172a">Analytical tank crossing time</text>
           <text x="28" y="93" font-size="11" fill="#0f172a">CDU, HCU, FCC 4-lump, Blend</text>
           <text x="28" y="109" font-size="11" fill="#475569">EQ-09 reduced Pyomo+HiGHS LP</text>
           <text x="28" y="126" font-size="10.5" fill="#065f46">Canonical mass/element truth</text>
@@ -359,24 +387,24 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <p class="lead">Implemented in <span class="mono">generators/equations.py</span>, <span class="mono">generators/world_kernel.py</span>, and <span class="mono">intelligence/optimization/planning_lp.py</span>; derived from <span class="mono">PPC-REVIEW-002</span> and <span class="mono">ADR-0054</span>/<span class="mono">ADR-0056</span>.</p>
       <div class="eq-grid">
         <div class="eq-box">
-          <div class="eq-head"><strong>Component and control-volume mass balance</strong><span class="eq-id">EQ-01</span></div>
-          <div class="formula">&Sigma; m&#775;<sub>in,c</sub> &minus; &Sigma; m&#775;<sub>out,c</sub> &minus; dM<sub>c</sub>/dt &minus; m&#775;<sub>loss,c</sub> = r<sub>M</sub>, &nbsp; |r<sub>M</sub>| &le; 10<sup>&minus;9</sup> &middot; max(1 kg, M<sub>thru</sub>)</div>
-          <p class="eq-note">Exact SI mass basis across every unit, tank, and transfer line. Internal transfers cancel symbolically; unmatched transfers raise UNMATCHED_TRANSFER.</p>
+          <div class="eq-head"><strong>Reference volume, density and API gravity</strong><span class="eq-id">EQ-01</span></div>
+          <div class="formula">SG<sub>60/60</sub> = 141.5 / (API + 131.5) &nbsp; &rho;<sub>ref</sub> = SG<sub>60/60</sub> &middot; &rho;<sub>water,60&deg;F</sub></div>
+          <p class="eq-note"><code>volume_bbl_to_mass_kg</code> converts standard barrels to cubic metres and multiplies by the reference density. The inverse conversion recovers standard barrels.</p>
         </div>
         <div class="eq-box">
-          <div class="eq-head"><strong>Continuous tank bounds and exact split time</strong><span class="eq-id">EQ-02</span></div>
-          <div class="formula">&forall; t &isin; [t<sub>0</sub>, t<sub>1</sub>]: M<sub>min</sub> &le; M<sub>k</sub>(t) &le; M<sub>max</sub>, &nbsp; t* = (M<sub>bound</sub> &minus; M<sub>0</sub>) / (m&#775;<sub>in</sub> &minus; m&#775;<sub>out</sub> &minus; m&#775;<sub>loss</sub>)</div>
-          <p class="eq-note">Detects and splits intra-step bound crossings at exact analytical t* (&le; 10<sup>&minus;6</sup> s), preventing legal closing balances from masking intermediate overflow or underflow (PO-01).</p>
+          <div class="eq-head"><strong>Transient mass balance and tank limits</strong><span class="eq-id">EQ-02</span></div>
+          <div class="formula">r = m&#775;<sub>in</sub> &minus; m&#775;<sub>out</sub> &minus; m&#775;<sub>loss</sub> &nbsp; M(t) = M<sub>0</sub> + rt &nbsp; t* = (M<sub>bound</sub> &minus; M<sub>0</sub>) / r</div>
+          <p class="eq-note">For constant nonzero net flow, <code>step_tank_with_exact_crossing</code> splits a step at the first bound. PO-01 checks a tank. Pairing all transfers across a plant needs separate evidence.</p>
         </div>
         <div class="eq-box">
-          <div class="eq-head"><strong>Pipeline friction (all-regime continuous)</strong><span class="eq-id">EQ-03</span></div>
-          <div class="formula">&Delta;P = f(Re, &epsilon;/D) &middot; (L / D) &middot; (&rho; v<sup>2</sup> / 2), &nbsp; f<sub>Churchill</sub> continuous across laminar/turbulent</div>
-          <p class="eq-note">Uses Churchill (1977) explicit friction factor so hydraulic pressure drops remain smooth across Reynolds regime transitions.</p>
+          <div class="eq-head"><strong>Pipe friction and pump head</strong><span class="eq-id">EQ-03</span></div>
+          <div class="formula">&Delta;P = f(Re, &epsilon;/D) &middot; (L / D) &middot; (&rho; v<sup>2</sup> / 2)</div>
+          <p class="eq-note"><code>darcy_friction_factor</code> uses 64/Re through Re = 2,100, Churchill for 2,100 &lt; Re &lt; 4,000 and Colebrook–White at Re &ge; 4,000. The transfer check compares required head with the pump curve.</p>
         </div>
         <div class="eq-box">
-          <div class="eq-head"><strong>CDU/VDU 7-cut crude distillation split</strong><span class="eq-id">EQ-04</span></div>
-          <div class="formula">m&#775;<sub>cut,j</sub> = w<sub>j</sub>(assay) &middot; m&#775;<sub>crude</sub>, &nbsp; &Sigma;<sub>j=1..7</sub> w<sub>j</sub> = 1.0</div>
-          <p class="eq-note">Zero-loss mass aggregation into Refinery A's 7 cuts (LPG, LSR, Heavy Naphtha, Kerosene, AGO, VGO, Vacuum Residue) with exact sulfur and density accounting.</p>
+          <div class="eq-head"><strong>CDU/VDU seven-cut distillation split</strong><span class="eq-id">EQ-04</span></div>
+          <div class="formula">&Sigma;<sub>j=1..7</sub> m&#775;<sub>cut,j</sub> + m&#775;<sub>loss</sub> = m&#775;<sub>crude</sub></div>
+          <p class="eq-note"><code>cdu_vdu_cut_split</code> uses six cut points and seven product cuts. The default column loss is 0.2% by mass. The balance includes loss and transfers between adjacent cuts.</p>
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>HCU compressor, quench, and P<sub>H2</sub> cap</strong><span class="eq-id">EQ-05</span></div>
@@ -385,8 +413,8 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>FCC 4-lump conservative kinetics</strong><span class="eq-id">EQ-06</span></div>
-          <div class="formula">dy<sub>A</sub>/d&tau; = &minus;(k<sub>1</sub>+k<sub>2</sub>+k<sub>3</sub>)y<sub>A</sub><sup>2</sup>, &nbsp; y<sub>D</sub>(0) = f<sub>add</sub> w<sub>CCR</sub>, &nbsp; d(&Sigma;y<sub>i</sub>)/d&tau; = 0</div>
-          <p class="eq-note">Lee, Chen, Huang &amp; Pan (1989) 4-lump ODE integrated at rtol = 10<sup>&minus;10</sup> with positive-CCR inlet coke split and 7.0 wt% air-blower coke cap (PO-06).</p>
+          <div class="formula">dy<sub>A</sub>/d&tau; = &minus;&phi;(k<sub>1</sub>+k<sub>3</sub>+k<sub>4</sub>)y<sub>A</sub><sup>2</sup>, &nbsp; &phi; = exp(&minus;&alpha;<sub>d</sub>&tau;), &nbsp; y<sub>D</sub>(0) = f<sub>add</sub> w<sub>CCR</sub></div>
+          <p class="eq-note">The Slice 1 model calls <code>fcc_4lump_integrate</code> with 400 fixed RK4 steps by default. The four yields sum to one. The k<sub>2</sub> term consumes gasoline. The coke burn limit is 7% of the maximum feed mass per day (PO-06).</p>
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>Option A shared plant H<sub>2</sub> header</strong><span class="eq-id">EQ-07</span></div>
@@ -484,15 +512,33 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 
     <section class="card" id="formal">
       <h2>6. Four-layer formal verification stack (PO-01 through PO-20)</h2>
-      <p class="lead">Per <span class="mono">ADR-0050</span>, no single tool proves everything. PPC combines four non-substitutable assurance layers, enforced in <span class="mono">scripts/check.sh</span> and <span class="mono">scripts/check_quint.sh</span>:</p>
+      <p class="lead">The table lists the checks PPC requests under ADR-0050. Read the report for a specific run to see which tools and inputs it actually used.</p>
+      <details id="verification-scope">
+        <summary><strong>Current checks, proof limits and source files</strong></summary>
+        <p><code>scripts/check.sh</code> runs the Python suites locally, on a normal push and in CI.
+          <code>scripts/check_quint.sh</code> runs the bounded models and their controls separately. The PO-09 trace comparison records sampled agreement with Python in its own row.
+          The third CI job runs the Chromium tests. Each job has its own outcome.</p>
+        <label for="scope-filter">Find a report key, tool or file</label>
+        <input id="scope-filter" type="search" aria-controls="scope-table">
+        <span id="scope-count" role="status"></span>
+        <div class="table-wrap">
+          <table id="scope-table"><thead><tr><th>Report key</th><th>Scope</th><th>Tools</th><th>Executable input</th></tr></thead>
+            <tbody><tr><td><code>delivery</code></td><td>PO-03 and PO-08 · Delta recovery and reader cutoffs</td><td>Python, deltalake, duckdb, pyarrow</td><td><code>tests/test_wp3_lakehouse_semantic_evidence.py</code><br><code>tests/test_delivery_recovery.py</code></td></tr><tr><td><code>kernel</code></td><td>PO-01, 02, 04–07, 09, 11 and 12a · equations, bounds, replay and benchmarks</td><td>Python, z3-solver, hypothesis, numpy</td><td><code>tests/test_world_kernel.py</code><br><code>tests/test_checkpoint_recovery.py</code><br><code>verification/z3/test_proof_obligations.py</code></td></tr><tr><td><code>policy</code></td><td>PO-10 · approval and retry</td><td>Python, pyyaml</td><td><code>tests/test_wp3b_policy_auth_agent.py</code><br><code>tests/test_authorized_effects.py</code></td></tr><tr><td><code>workspace</code></td><td>PO-08 and PO-10 · browser authorization</td><td>Python, fastapi, httpx, argon2-cffi, psycopg</td><td><code>tests/test_fastapi_workspace.py</code><br><code>tests/test_scenario_a_decision.py</code><br><code>tests/test_b14_postgres_argon2_auth.py</code><br><code>tests/test_wm_telemetry_api.py</code></td></tr><tr><td><code>inbox</code></td><td>PO-03 · atomic staging</td><td>Python, deltalake, duckdb, pyarrow</td><td><code>tests/test_wp2_integration.py</code></td></tr><tr><td><code>planning</code></td><td>PO-04 and PO-12b · reduced LP, calibration and replay limits</td><td>Python, z3-solver, pyomo, highspy</td><td><code>tests/test_wp3a_planning_lp.py</code><br><code>tests/test_backcast_comparison.py</code><br><code>verification/z3/test_uc3_backcast.py</code></td></tr><tr><td><code>sensors</code></td><td>PO-13 · sensor invariants</td><td>Python, hypothesis</td><td><code>tests/test_wm1b_realism_skin_and_bpcs.py</code></td></tr><tr><td><code>alarms</code></td><td>PO-15 · alarm and message quality</td><td>Python, hypothesis, asyncua</td><td><code>tests/test_wm1c_sdt_alarms_lims_ot.py</code></td></tr><tr><td><code>wm1</code></td><td>PO-13 to PO-15 · voting logic and WM-1 validation</td><td>Python, z3-solver</td><td><code>verification/z3/test_sis_safety_z3.py</code><br><code>tests/test_wm1d_sis_and_wm1_validation.py</code></td></tr><tr><td><code>wm2</code></td><td>PO-16 to PO-18 · convergence, Jacobian and dReal evidence</td><td>Python, casadi, scipy, scikit-learn</td><td><code>tests/test_wm2_fcc_dynamic_dae.py</code><br><code>tests/test_po18_dreal4.py</code><br><code>tests/test_e7_blind_panel_pack.py</code></td></tr><tr><td><code>wm3</code></td><td>PO-19 and PO-20 · crude switching and surrogate trigger</td><td>Python, thermo, chemicals</td><td><code>tests/test_wm3_formal_prep.py</code><br><code>tests/test_equinor_assay_ingest.py</code><br><code>tests/test_wm3_plantwide_aging.py</code></td></tr><tr><td><code>compose</code></td><td>WP-7C · observability and BI profiles</td><td>Python, duckdb, pyyaml</td><td><code>tests/test_wp7c_compose_profiles.py</code></td></tr><tr><td><code>enterprise</code></td><td>WP-7C · enterprise profiles</td><td>Python, pyyaml</td><td><code>tests/test_wp7c_enterprise_profiles.py</code></td></tr><tr><td><code>siblings</code></td><td>WP-7A · sibling runtime checks</td><td>Python, paho-mqtt, neo4j</td><td><code>tests/test_wp7a_sibling_runtime_interop.py</code></td></tr><tr><td><code>unit5a-plant</code></td><td>Unit 5A · plant and EDI</td><td>Python, pydexpi</td><td><code>tests/test_unit5a_plant_bundle.py</code></td></tr><tr><td><code>unit5a-context</code></td><td>Unit 5A · ICE and ECE</td><td>Python, pydexpi, boto3</td><td><code>tests/test_unit5a_ot_context_bundle.py</code></td></tr><tr><td><code>unit5a-r2</code></td><td>Unit 5A · publication receipt and read-back</td><td>Python, boto3</td><td><code>tests/test_unit5a_r2_publish.py</code></td></tr><tr><td><code>audit</code></td><td>R6, signed audit and blind review records</td><td>Python</td><td><code>tests/test_pr75_hardening_r6_po_wm3_turing.py</code></td></tr><tr><td><code>ece</code></td><td>ECE archive and opt-in replay</td><td>Python</td><td><code>tests/test_ppc018_ece_live_replay.py</code></td></tr><tr><td><code>evidence</code></td><td>PO-08 · evidence visibility</td><td>Python, z3-solver, hypothesis</td><td><code>tests/test_evidence_tab_formal_verification.py</code></td></tr><tr><td><code>po18-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_po18_dreal4.py</code><br><code>test_committed_po18_dreal4_evidence_digest_and_formula_pins</code><br><code>fixtures/golden/po18_dreal4_verification_evidence.json</code></td></tr><tr><td><code>po-audit-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_pr75_hardening_r6_po_wm3_turing.py</code><br><code>test_po01_po12b_audit_verified_and_owner_signed_off_adr0078</code><br><code>fixtures/golden/po01_po12b_verification_audit.json</code></td></tr><tr><td><code>ece-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_ppc018_ece_live_replay.py</code><br><code>test_committed_replay_evidence_hermetic_verification_passes</code><br><code>fixtures/golden/ppc018_ece_live_replay_evidence.json</code></td></tr><tr><td><code>sibling-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_wp7a_sibling_runtime_interop.py</code><br><code>test_committed_evidence_hermetic_verification_passes</code><br><code>fixtures/golden/wp7a_sibling_runtime_interop_evidence.json</code></td></tr><tr><td><code>unit5a-edi-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_unit5a_plant_bundle.py</code><br><code>test_committed_edi_proof_evidence_integrity</code><br><code>fixtures/golden/unit5a_plant_edi_proof_evidence.json</code></td></tr><tr><td><code>unit5a-context-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_unit5a_ot_context_bundle.py</code><br><code>test_committed_step3_evidence_integrity_crosswalk_and_tamper_rejection</code><br><code>fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json</code></td></tr><tr><td><code>unit5a-r2-archive</code></td><td>Archived evidence</td><td>Python</td><td><code>tests/test_unit5a_r2_publish.py</code><br><code>test_committed_receipt_integrity_and_step3_parity</code><br><code>fixtures/golden/unit5a_r2_upload_receipt.json</code></td></tr><tr><td><code>dreal</code></td><td>Optional execution</td><td>Python, Docker and dReal</td><td><code>tests/test_po18_dreal4.py</code><br><code>test_live_dreal4_container_execution_when_available</code></td></tr><tr><td><code>ece-live</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_ppc018_ece_live_replay.py</code><br><code>test_optional_live_r2_and_ece_replay</code></td></tr><tr><td><code>sibling-live</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_wp7a_sibling_runtime_interop.py</code><br><code>test_live_sibling_runtimes_when_local_repos_present</code></td></tr><tr><td><code>unit5a-edi-live</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_unit5a_plant_bundle.py</code><br><code>test_live_edi_execution_when_sibling_available</code></td></tr><tr><td><code>unit5a-context-live</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_unit5a_ot_context_bundle.py</code><br><code>test_live_full_bundle_ice_and_ece_when_siblings_and_r2_available</code></td></tr><tr><td><code>unit5a-r2-live</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_unit5a_r2_publish.py</code><br><code>test_live_r2_readback_and_hidden_403_when_standard_env_present</code></td></tr><tr><td><code>compose-overlay</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_wp7c_compose_profiles.py</code><br><code>test_docker_compose_renders_overlay_profiles_without_polluting_default_all</code></td></tr><tr><td><code>compose-enterprise</code></td><td>Optional execution</td><td>Python</td><td><code>tests/test_wp7c_enterprise_profiles.py</code><br><code>test_docker_compose_renders_all_three_files_without_cross_profile_leakage</code></td></tr><tr><td><code>quint-cli</code></td><td>CLI version</td><td>Quint</td><td><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po01_tank_bounds</code></td><td>safety_all, at least 8 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po01_tank_bounds.qnt</code></td></tr><tr><td><code>po03_idempotency</code></td><td>safety_all, at least 10 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po03_idempotency.qnt</code></td></tr><tr><td><code>po08_noninterference</code></td><td>non_interference, at least 8 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po08_noninterference.qnt</code></td></tr><tr><td><code>po09_branch_isolation</code></td><td>safety_all, at least 10 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po09_branch_isolation.qnt</code></td></tr><tr><td><code>po10_policy_authorization</code></td><td>safety_all, at least 8 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po10_policy_authorization.qnt</code></td></tr><tr><td><code>po14_sis_safety</code></td><td>safety_all, at least 10 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po14_sis_safety.qnt</code></td></tr><tr><td><code>po15_sparkplug_lifecycle</code></td><td>safety_all, at least 10 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po15_sparkplug_lifecycle.qnt</code></td></tr><tr><td><code>po19_tank_cert_and_crude_switch</code></td><td>safety_all, at least 12 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po19_tank_cert_and_crude_switch.qnt</code></td></tr><tr><td><code>po03_mutant_order</code></td><td>Control for ordered_delivery, up to 6 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po03_idempotency.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po03_mutant_bytes</code></td><td>Control for exact_receipts, up to 6 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po03_idempotency.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po09_mutant_parent</code></td><td>Control for inv_parent_unmutated, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po09_branch_isolation.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po09_mutant_checkpoint</code></td><td>Control for inv_checkpoint_monotonic, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po09_branch_isolation.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po09_mutant_stream</code></td><td>Control for inv_paired, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po09_branch_isolation.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po09_mutant_origin</code></td><td>Control for inv_grandchild_origin, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po09_branch_isolation.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po10_mutant_expiry</code></td><td>Control for in_window, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po10_policy_authorization.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po10_mutant_replay</code></td><td>Control for scoped_grant, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po10_policy_authorization.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po10_mutant_duplicate</code></td><td>Control for one_effect, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po10_policy_authorization.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po14_mutant_1oo3</code></td><td>Control for voter_single_channel_nuisance_immunity, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po14_sis_safety.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po14_mutant_nolatch</code></td><td>Control for latch_persists_without_authorized_reset, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po14_sis_safety.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po15_mutant_nowrap</code></td><td>Control for seq_in_byte_range, up to 4 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po15_sparkplug_lifecycle.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po19_mutant_close_before_open</code></td><td>Control for cdu_always_has_open_feed_tank, up to 6 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po19_tank_cert_and_crude_switch.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po19_mutant_uncertified_feed</code></td><td>Control for no_uncertified_tank_feeds_or_dispatches, up to 6 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po19_tank_cert_and_crude_switch.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po19_mutant_double_switch</code></td><td>Control for at_most_one_switch_active, up to 6 steps</td><td>Quint and Apalache</td><td><code>verification/quint/po19_tank_cert_and_crude_switch.qnt</code><br><code>scripts/quint_checks.py</code></td></tr><tr><td><code>po09-traces</code></td><td>Sampled simulator comparison</td><td>Quint, Python and NumPy</td><td><code>verification/quint/po09_trace.py</code><br><code>verification/quint/po09_branch_isolation.qnt</code></td></tr></tbody>
+          </table>
+        </div>
+        <p>Each gate prints the path to <code>run.json</code>. CI also keeps the two reports as artifacts.
+          Read the optional checks separately. A suite can pass when the local solver, Compose, sibling or remote checks did not run.
+          Only a live solver result reports the executed container digest, precision and five queries.
+          Archived results, including the signed audit, describe earlier runs.</p>
+      </details>
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 15 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including a changed delivery payload, a duplicate action and a grandchild copied from the wrong parent.</p>
+          <p class="eq-note" style="margin-top:6px;">8 specifications with minimum depths of 8, 10, 12 steps and 15 deliberate defects. Each defect must produce a solver-confirmed counterexample, including a changed delivery payload, a duplicate action and a grandchild copied from the wrong parent.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>
-          <p class="eq-note" style="margin-top:6px;">Symbolic linear/algebraic proofs for tank crossing splits, shared H<sub>2</sub>, HCU monotonicity, and 2oo3 SIS truth tables; derandomized Hypothesis properties; and <code>dReal v4.21.06.1</code> &delta;-complete proofs (&delta; = 10<sup>&minus;3</sup>) for nonlinear Arrhenius &amp; Rachford-Rice uniqueness plus a <code>delta-sat</code> mutant.</p>
+          <p class="eq-note" style="margin-top:6px;">Z3 checks tank splits, hydrogen allocation, HCU monotonicity and voting. Hypothesis samples properties. With the pinned local image, <code>dReal v4.21.06.1</code> checks five nonlinear queries at &delta; = 10<sup>&minus;3</sup>, including a <code>delta-sat</code> control.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 3: Numerical convergence and symbolic Jacobian</strong>
@@ -506,7 +552,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 
       <div class="eq-box" id="changed-inputs">
         <strong>Current proof changes await owner review</strong>
-        <p>The table below records historical approvals. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
+        <p>The table below records historical approvals. The PO-12a, PO-14, PO-15 and PO-19 references identify files at <code>6d10d23</code>, outside the twelve signed audit rows. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
         <ul><li><code>tests/test_wp2_integration.py</code> &mdash; archived <code>fd72399e7e41</code>, current <code>631c6161b487</code></li><li><code>verification/quint/po03_idempotency.qnt</code> &mdash; archived <code>2c4fbf03647e</code>, current <code>b22b76439ae3</code></li><li><code>verification/quint/po09_branch_isolation.qnt</code> &mdash; archived <code>42944f19a850</code>, current <code>a006e65962e4</code></li><li><code>verification/quint/po10_policy_authorization.qnt</code> &mdash; archived <code>56727fd7c0ae</code>, current <code>168ea4ba4139</code></li></ul>
       </div>
 
@@ -674,8 +720,8 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
             <tr>
               <td><strong>R6 Harness</strong></td>
               <td>All 6 PPC-VERIFY-001 families across UC-1 through UC-6</td>
-              <td>6 / 6 families passed; ADR-0068 Conditions 11 &amp; 12 CLOSED</td>
-              <td>Mechanically capped at <code>QUALIFIED_PROVISIONAL</code> until WP-7A sibling releases</td>
+              <td>The archive records closure of ADR-0068 Conditions 11 and 12</td>
+              <td>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</td>
               <td><span class="badge warn">QUALIFIED_PROVISIONAL</span></td>
             </tr>
           </tbody>
@@ -788,7 +834,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 
     <section class="card" id="digests">
       <h2>9. Evidence and cryptographic digest ledger</h2>
-      <p class="lead">Every figure above traces to immutable SHA-256-digested artifacts in the repository or restricted R2 storage:</p>
+      <p class="lead">These digests identify the recorded evidence. The owner review and the remote access test are historical results.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Artifact</th><th>Purpose</th><th>SHA-256 digest</th></tr></thead>
@@ -798,7 +844,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
             <tr><td class="mono">fixtures/golden/po18_dreal4_verification_evidence.json</td><td>PO-18 dReal v4.21.06.1 &delta;=10<sup>&minus;3</sup> proof</td><td class="mono">3d8d77e3c6aaf9aea393ed5d2765daffa18710bc1b751dadc0cad54049d370a9</td></tr>
             <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td>WM-3 aging, C7/C8, ADR-0078 provisional promotion</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
             <tr><td class="mono">fixtures/golden/wm3_blind_turing_observable_pack.json</td><td>Unlabeled 10-episode blind Turing pack (0 leaks)</td><td class="mono">cae5deaaa7276ed0c0cc515e4531eee65886c0d72ba58c118982dc686c1f3f5e</td></tr>
-            <tr><td class="mono">pearland-petroleum-hidden/.../wm3_blind_turing_answer_key.json</td><td>Unsealed R2 answer key (live 403 verified)</td><td class="mono">c700f7011250961f792ba4fd62a788c325eabec9cb4b905b89dbaebf9cfe78c6</td></tr>
+            <tr><td class="mono">pearland-petroleum-hidden/.../wm3_blind_turing_answer_key.json</td><td>R2 answer key (historical HTTP 403 check)</td><td class="mono">c700f7011250961f792ba4fd62a788c325eabec9cb4b905b89dbaebf9cfe78c6</td></tr>
             <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td>Post-ADR-0078 PO-01..PO-12b audit (12/12 accepted)</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
             <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td>Fail-closed R6 harness (6/6 families, provisional cap)</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           </tbody>
@@ -809,6 +855,22 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 </div>
 
 <script>
+const field = document.getElementById('scope-filter');
+const checks = document.querySelectorAll('#scope-table tbody tr');
+field.addEventListener('input', () => {
+  const term = field.value.trim().toLowerCase();
+  let count = 0;
+  for (const row of checks) {
+    row.hidden = !row.textContent.toLowerCase().includes(term);
+    if (!row.hidden) count++;
+  }
+  document.getElementById('scope-count').textContent = count + ' of ' + checks.length + ' checks';
+});
+function showVerificationScope() {
+  if (location.hash === '#verification-scope') document.getElementById('verification-scope').open = true;
+}
+showVerificationScope();
+window.addEventListener('hashchange', showVerificationScope);
 const buttons = document.querySelectorAll('.filter-btn');
 const rows = document.querySelectorAll('#po-table tbody tr');
 buttons.forEach(btn => {

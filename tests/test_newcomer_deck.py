@@ -14,7 +14,7 @@ from unittest import mock
 
 from pptx import Presentation
 
-from scripts import build_newcomer_deck
+from scripts import build_newcomer_deck, build_program_build_log
 
 PPC_ROOT = Path(__file__).resolve().parent.parent
 
@@ -124,6 +124,47 @@ class TestNewcomerDeck(unittest.TestCase):
             notes = slide.notes_slide.notes_text_frame.text.strip()
             self.assertGreaterEqual(len(notes), 120, f"Short speaker notes on PPTX slide {idx}")
 
+    def test_status_slide_distinguishes_archived_approval_from_changed_inputs(self) -> None:
+        slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[11]
+        words = " ".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame)
+        page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
+        note = build_program_build_log.r6_record()
+        html_notes = page.split('aria-label="Speaker notes for slide 12">', 1)[1].split("</aside>", 1)[0]
+        self.assertIn(note, html_notes)
+        self.assertIn(note, page.split('aria-label="Speaker notes for slide 12">', 1)[0])
+        for text in (words, slide.notes_slide.notes_text_frame.text, page):
+            self.assertIn(note, text)
+            self.assertNotIn("lifts R6", text)
+            self.assertNotIn("closes R6", text)
+            self.assertIn("historical register", text)
+            self.assertIn("Changed inputs await review", text)
+            self.assertNotIn("POs accepted", text)
+            self.assertNotIn("Green Today", text)
+
+    def test_archived_ece_replay_is_opt_in_on_both_status_slides_and_in_their_notes(self) -> None:
+        html = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
+        heading = html.split('data-slide="12" aria-label="Slide 12:', 1)[1]
+        visible, notes = heading.split('aria-label="Speaker notes for slide 12">', 1)
+        slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[11]
+        views = {
+            "HTML slide": visible,
+            "HTML notes": notes.split("</aside>", 1)[0],
+            "PowerPoint slide": " ".join(shape.text for shape in slide.shapes if shape.has_text_frame),
+            "PowerPoint notes": slide.notes_slide.notes_text_frame.text,
+        }
+        for name, text in views.items():
+            with self.subTest(view=name):
+                self.assertIn("The archived ECE replay on 2026-12-02 covered 384 R2 files across 27 cutoffs.", text)
+                self.assertIn("scripts/check.sh skips this network replay by default.", text)
+                self.assertNotIn("live ECE replay", text)
+                self.assertNotIn("live upstream ECE replay", text)
+
+        # One failed control cannot lower the displayed total alongside the pass count.
+        metrics = build_newcomer_deck.load_verified_metrics()
+        self.assertEqual(metrics["ece_replay_controls"], 4)
+        changed = build_newcomer_deck.build_slides({**metrics, "ece_replay_negatives": 3})[11]
+        self.assertIn("3 of 4 negative controls", changed.speaker_notes)
+
     def test_verification_slide_and_both_note_formats_match_the_registered_controls(self) -> None:
         count = 15
         page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
@@ -133,6 +174,11 @@ class TestNewcomerDeck(unittest.TestCase):
         for text in (notes, slide.notes_slide.notes_text_frame.text):
             with self.subTest(surface=text[:50]):
                 self.assertIn(f"all {count} registered faults", text)
+                self.assertIn("optional dReal test", text)
+                self.assertIn("PO-18 nonlinear", text)
+                self.assertIn("inside scripts/check.sh", text)
+                self.assertNotIn("dReal job", text)
+        self.assertIn("optional local dReal4", page)
         for text in (page, words):
             self.assertIn(f"Each of {count} deliberate defects", text)
             self.assertIn(f"8 specs + {count} failing mutants", text)

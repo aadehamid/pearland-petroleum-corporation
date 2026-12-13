@@ -1,0 +1,191 @@
+"""Record the specific verification suites run by check.sh, including optional omissions."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
+import os
+from pathlib import Path
+import platform
+import sys
+import time
+import unittest
+
+from scripts import verification_report as evidence
+
+
+@dataclass(frozen=True)
+class Suite:
+    """One invocation in check.sh and the corresponding row in the compendium."""
+    claims: str
+    tests: tuple[str, ...]
+    packages: tuple[str, ...]
+    inputs: tuple[str, ...]
+
+
+SUITES = {
+    "delivery": Suite("PO-03 and PO-08 · Delta recovery and reader cutoffs",
+                      ("tests/test_wp3_lakehouse_semantic_evidence.py", "tests/test_delivery_recovery.py"),
+                      ("deltalake", "duckdb", "pyarrow"),
+                      ("lakehouse/delta/publisher.py", "lakehouse/delta/transactions.py", "lakehouse/delta/reader_as_of.py")),
+    "kernel": Suite("PO-01, 02, 04–07, 09, 11 and 12a · equations, bounds, replay and benchmarks",
+                    ("tests/test_world_kernel.py", "tests/test_checkpoint_recovery.py", "verification/z3/test_proof_obligations.py"),
+                    ("z3-solver", "hypothesis", "numpy"),
+                    ("generators/world_kernel.py", "generators/world_checkpoint.py", "generators/equations.py",
+                     "verification/quint/po09_trace.py")),
+    "policy": Suite("PO-10 · approval and retry",
+                    ("tests/test_wp3b_policy_auth_agent.py", "tests/test_authorized_effects.py"),
+                    ("pyyaml",), ("policy/engine.py", "schemas/policy_thresholds.yaml")),
+    "workspace": Suite("PO-08 and PO-10 · browser authorization",
+                       ("tests/test_fastapi_workspace.py", "tests/test_scenario_a_decision.py",
+                        "tests/test_b14_postgres_argon2_auth.py", "tests/test_wm_telemetry_api.py"),
+                       ("fastapi", "httpx", "argon2-cffi", "psycopg"),
+                       ("api/app.py", "api/workspace_service.py", "api/auth_and_context.py",
+                        "policy/engine.py", "schemas/policy_thresholds.yaml")),
+    "inbox": Suite("PO-03 · atomic staging",
+                   ("tests/test_wp2_integration.py",), ("deltalake", "duckdb", "pyarrow"),
+                   ("integration/outbox_inbox_service.py",)),
+    "planning": Suite("PO-04 and PO-12b · reduced LP, calibration and replay limits",
+                      ("tests/test_wp3a_planning_lp.py", "tests/test_backcast_comparison.py", "verification/z3/test_uc3_backcast.py"),
+                      ("z3-solver", "pyomo", "highspy"), ("intelligence/optimization/planning_lp.py",)),
+    "sensors": Suite("PO-13 · sensor invariants", ("tests/test_wm1b_realism_skin_and_bpcs.py",),
+                     ("hypothesis",), ("generators/realism_skin.py",)),
+    "alarms": Suite("PO-15 · alarm and message quality",
+                    ("tests/test_wm1c_sdt_alarms_lims_ot.py",), ("hypothesis", "asyncua"),
+                    ("generators/lims_and_ops.py", "ot/alarm_manager.py", "ot/opcua_sparkplug_v2.py", "ot/sdt_historian.py")),
+    "wm1": Suite("PO-13 to PO-15 · voting logic and WM-1 validation",
+                 ("verification/z3/test_sis_safety_z3.py", "tests/test_wm1d_sis_and_wm1_validation.py"),
+                 ("z3-solver",), ("ot/sis_safety.py", "evaluations/wm1_validation.py")),
+    "wm2": Suite("PO-16 to PO-18 · convergence, Jacobian and dReal evidence",
+                 ("tests/test_wm2_fcc_dynamic_dae.py", "tests/test_po18_dreal4.py", "tests/test_e7_blind_panel_pack.py"),
+                 ("casadi", "scipy", "scikit-learn"),
+                 ("generators/fcc_dynamic_dae.py", "evaluations/wm2_fcc_validation.py", "verification/dreal4/verify_po18_dreal4.py")),
+    "wm3": Suite("PO-19 and PO-20 · crude switching and surrogate trigger",
+                 ("tests/test_wm3_formal_prep.py", "tests/test_equinor_assay_ingest.py", "tests/test_wm3_plantwide_aging.py"),
+                 ("thermo", "chemicals"), ("generators/wm3_plantwide_aging.py", "evaluations/wm3_validation.py")),
+    "compose": Suite("WP-7C · observability and BI profiles", ("tests/test_wp7c_compose_profiles.py",),
+                     ("duckdb", "pyyaml"), ("evaluations/wp7c_observability_bi_verify.py",)),
+    "enterprise": Suite("WP-7C · enterprise profiles", ("tests/test_wp7c_enterprise_profiles.py",), ("pyyaml",),
+                        ("evaluations/wp7c_enterprise_apps_live_seed.py", "evaluations/wp7c_enterprise_apps_verify.py")),
+    "siblings": Suite("WP-7A · sibling runtime checks", ("tests/test_wp7a_sibling_runtime_interop.py",),
+                      ("paho-mqtt", "neo4j"), ("evaluations/wp7a_sibling_runtime_interop.py",)),
+    "unit5a-plant": Suite("Unit 5A · plant and EDI", ("tests/test_unit5a_plant_bundle.py",), ("pydexpi",),
+                          ("generators/unit5a_dexpi_builder.py", "evaluations/unit5a_edi_proof.py")),
+    "unit5a-context": Suite("Unit 5A · ICE and ECE", ("tests/test_unit5a_ot_context_bundle.py",), ("pydexpi", "boto3"),
+                            ("generators/unit5a_ot_context_bundle.py", "evaluations/unit5a_bundle_proof.py")),
+    "unit5a-r2": Suite("Unit 5A · publication receipt and read-back", ("tests/test_unit5a_r2_publish.py",),
+                       ("boto3",), ("evaluations/unit5a_r2_publish.py",)),
+    "audit": Suite("R6, signed audit and blind review records",
+                   ("tests/test_pr75_hardening_r6_po_wm3_turing.py",), (),
+                   ("evaluations/po01_po12b_audit.py", "verification/changed_proof_inputs.json", "evaluations/r6_qualification.py")),
+    "ece": Suite("ECE archive and opt-in replay", ("tests/test_ppc018_ece_live_replay.py",), (),
+                 ("evaluations/ppc018_ece_live_replay.py",)),
+    "evidence": Suite("PO-08 · evidence visibility", ("tests/test_evidence_tab_formal_verification.py",),
+                      ("z3-solver", "hypothesis"), ("api/evidence_service.py",)),
+}
+EXPECTED = [*SUITES, *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
+
+
+def module_path(name: str) -> str:
+    return str(Path(sys.modules[name].__file__).resolve().relative_to(evidence.ROOT))
+
+
+class Results(unittest.TextTestResult):
+    """Take outcomes from unittest itself, never from a line of test output."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.completed = []
+        self.modules = set()
+
+    def startTest(self, test):
+        self.started = time.monotonic_ns()
+        self.succeeded = False
+        super().startTest(test)
+
+    def addSuccess(self, test):
+        self.completed.append(test.id())
+        self.modules.add(type(test).__module__)
+        self.succeeded = True
+        super().addSuccess(test)
+
+    def stopTest(self, test):
+        super().stopTest(test)
+        name = test.id()
+        if name not in evidence.OPTIONAL and name not in evidence.ARCHIVES:
+            return
+        reason = next((message for case, message in self.skipped if case is test), "")
+        status = "passed" if self.succeeded else "failed"
+        details = {"case": name, "executable": sys.executable}
+        tool, release = "Python", platform.python_version()
+        paths = [module_path(type(test).__module__)]
+        if name in evidence.ARCHIVES:
+            key, filename = evidence.ARCHIVES[name]
+            paths.append(f"fixtures/golden/{filename}")
+            if status == "passed":
+                status, reason = "cached", "Verified the archived evidence"
+        else:
+            key = evidence.OPTIONAL[name]
+            if reason:
+                status = "unavailable" if key == "dreal" else "skipped"
+            if key == "dreal":
+                tool, release = "dReal", None
+                checks = getattr(test, "live_probes", [])
+                details.update(version_checks=checks, invocations=getattr(test, "live_commands", []))
+                if checks:
+                    release = checks[-1].get("version")
+                paths.extend(["verification/dreal4/verify_po18_dreal4.py",
+                              f"fixtures/golden/{evidence.DREAL_ARCHIVE}"])
+                if hasattr(test, "live_evidence"):
+                    run = test.live_evidence
+                    release = run["solver_version"]
+                    details.update(image=run["solver_image_digest"], delta=run["precision_delta"],
+                                   queries=run["checks"])
+        if status == "failed" and not reason:
+            reason = "Test failed. See the recorded test ID and gate output."
+        evidence.record(Path(os.environ["PPC_CHECK_REPORT"]), key, status=status, tool=tool, version=release,
+                        command=sys.orig_argv, inputs=evidence.input_hashes(paths), started_ns=self.started,
+                        reason=reason, **details)
+
+
+def run(group: str) -> int:
+    path = Path(os.environ["PPC_CHECK_REPORT"])
+    started = time.monotonic_ns()
+    suite = SUITES[group]
+    tests = suite.tests
+    dependencies = {}
+    extra = {"claims": suite.claims, "tests": tests}
+    status, reason = "failed", ""
+    digests = {}
+    try:
+        digests = evidence.input_hashes([*suite.inputs, *tests, "scripts/check.sh", "scripts/verify_tests.py"])
+        for package in suite.packages:
+            dependencies[package] = version(package)
+        runner = unittest.TextTestRunner(resultclass=Results)
+        result = unittest.main(module=None, argv=["unittest", *tests], testRunner=runner, exit=False).result
+        unexpected = [(case.id(), msg) for case, msg in result.skipped if case.id() not in evidence.OPTIONAL]
+        omitted = set(tests) - {module_path(module) for module in result.modules}
+        failures = [case.id() for case, _ in (*result.failures, *result.errors, *result.expectedFailures)]
+        failures.extend(case.id() for case in result.unexpectedSuccesses)
+        extra.update(tests_run=result.testsRun, completed=result.completed, failures=failures,
+                     skips={case.id(): msg for case, msg in result.skipped})
+        if not result.wasSuccessful() or not result.testsRun or failures or unexpected or omitted:
+            reason = f"Failed {failures}, missing files {sorted(omitted)}, unexpected skips {unexpected}"
+        elif evidence.input_hashes(digests) != digests:
+            status, reason = "stale", "A suite input changed during execution"
+        else:
+            status = "passed"
+    except (PackageNotFoundError, FileNotFoundError) as exc:
+        status, reason = "unavailable", str(exc)
+    evidence.record(path, group, status=status, tool="Python", version=platform.python_version(),
+                    command=sys.orig_argv, executable=sys.executable, packages=dependencies,
+                    inputs=digests, started_ns=started, reason=reason, **extra)
+    return int(status != "passed")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "start":
+        print(evidence.start("checks", EXPECTED, tree=sys.argv[2]))
+    elif len(sys.argv) == 2:
+        sys.exit(run(sys.argv[1]))
+    else:
+        sys.exit("Pass one registered suite name")

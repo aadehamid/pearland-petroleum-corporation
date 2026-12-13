@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import html
 import json
 import sys
@@ -11,6 +10,14 @@ from pathlib import Path
 from typing import Any
 
 PPC_ROOT = Path(__file__).resolve().parent.parent
+if __package__ in (None, ""):
+    sys.path.insert(0, str(PPC_ROOT))
+
+from scripts.build_program_build_log import r6_record
+from scripts.quint_checks import MODELS, MUTANTS
+from scripts.verification_report import ARCHIVES, OPTIONAL
+from scripts.verify_tests import SUITES
+
 OUT_REPO = (
     PPC_ROOT
     / "docs"
@@ -24,9 +31,49 @@ def _esc(val: Any) -> str:
     return html.escape(str(val), quote=True)
 
 
-def _sha(rel_path: str) -> str:
-    p = PPC_ROOT / rel_path
-    return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.is_file() else "missing"
+# Historical reference bytes at the audit snapshot (6d10d23). These four
+# files are outside its signed twelve-row inventory. Verify their pins in CI.
+REFERENCE_SHA256 = {
+    "docs/enterprise-architecture/independent-review/PPC-REVIEW-005_PO-12a_Refinery_A_Empirical_Plausibility_Benchmark_Report.md":
+        "d729d0c4f008e9113407fe7d0849f103c9dcc913aea31cb8aca727ed5cbd3283",
+    "verification/quint/po14_sis_safety.qnt":
+        "4be771ffbcdec57249b58bb97341be350e5e58c0c07e8b4eb27325e1771b2a44",
+    "verification/quint/po15_sparkplug_lifecycle.qnt":
+        "ad77f6fd840e5c88b04225162365bc28618dce922ab33d103612dfd551e01c26",
+    "verification/quint/po19_tank_cert_and_crude_switch.qnt":
+        "16feb1d621595169c6b931decaa2eb2e42ecfec6fc72ce154a89f08184be5ee3",
+}
+
+
+def _scope_rows() -> str:
+    """Map each possible report key to its test, model or generated control."""
+    rows = []
+
+    def add(key, claim, tools, files):
+        source = "<br>".join(f"<code>{_esc(item)}</code>" for item in files)
+        rows.append(f"<tr><td><code>{_esc(key)}</code></td><td>{_esc(claim)}</td>"
+                    f"<td>{_esc(tools)}</td><td>{source}</td></tr>")
+
+    def case_path(case):
+        module, test = case.rsplit(".", 1)
+        return module.rsplit(".", 1)[0].replace(".", "/") + ".py", test
+
+    for key, suite in SUITES.items():
+        add(key, suite.claims, ", ".join(["Python", *suite.packages]), suite.tests)
+    for case, (key, filename) in ARCHIVES.items():
+        add(key, "Archived evidence", "Python", (*case_path(case), f"fixtures/golden/{filename}"))
+    for case, key in OPTIONAL.items():
+        tools = "Python, Docker and dReal" if key == "dreal" else "Python"
+        add(key, "Optional execution", tools, case_path(case))
+    add("quint-cli", "CLI version", "Quint", ["scripts/quint_checks.py"])
+    for key, (invariant, steps) in MODELS.items():
+        add(key, f"{invariant}, at least {steps} steps", "Quint and Apalache", [f"verification/quint/{key}.qnt"])
+    for key, (model, invariant, limit, _) in MUTANTS.items():
+        add(key, f"Control for {invariant}, up to {limit} steps", "Quint and Apalache",
+            [f"verification/quint/{model}.qnt", "scripts/quint_checks.py"])
+    add("po09-traces", "Sampled simulator comparison", "Quint, Python and NumPy",
+        ["verification/quint/po09_trace.py", "verification/quint/po09_branch_isolation.qnt"])
+    return "".join(rows)
 
 
 def build_compendium() -> str:
@@ -65,15 +112,15 @@ def build_compendium() -> str:
         ("PO-09", "Scenario branch isolation and paired RNG invariance", "quint numerical", "Quint (po09_branch_isolation.qnt) + deterministic replay diff", "accepted", "ADR-0078", f"po09_branch_isolation.qnt ({archived['verification/quint/po09_branch_isolation.qnt']})"),
         ("PO-10", "Consequential action exact-payload authorization and idempotency", "quint", "Quint (po10_policy_authorization.qnt) + PolicyGateService battery", "accepted", "ADR-0078", f"po10_policy_authorization.qnt ({archived['verification/quint/po10_policy_authorization.qnt']})"),
         ("PO-11", "Numerical convergence (60s/10s/1s) and America/Chicago DST parity", "numerical", "Step-refinement convergence + 23h/25h DST parity check", "accepted", "ADR-0078", f"test_world_kernel.py ({archived['tests/test_world_kernel.py']})"),
-        ("PO-12a", "Refinery A empirical plausibility (plant C3+ +2.5%..+4.5%, HCU C5+ +4%..+10%)", "empirical", "EIA PADD 3, Gary-Handwerk, Maples, GPSA benchmark report", "accepted with conditions", "ADR-0062", f"PPC-REVIEW-005 ({_sha('docs/enterprise-architecture/independent-review/PPC-REVIEW-005_PO-12a_Refinery_A_Empirical_Plausibility_Benchmark_Report.md')})"),
+        ("PO-12a", "Refinery A empirical plausibility (plant C3+ +2.5%..+4.5%, HCU C5+ +4%..+10%)", "empirical", "EIA PADD 3, Gary-Handwerk, Maples, GPSA benchmark report", "accepted with conditions", "ADR-0062", f"PPC-REVIEW-005 ({REFERENCE_SHA256['docs/enterprise-architecture/independent-review/PPC-REVIEW-005_PO-12a_Refinery_A_Empirical_Plausibility_Benchmark_Report.md'][:12]})"),
         ("PO-12b", "Measurable UC-3 Planning LP calibration error and closed-loop feasibility", "numerical empirical", "Closed-loop reduced Pyomo+HiGHS LP vs WP-1 WorldKernel", "accepted", "ADR-0078", f"test_wp3a_planning_lp.py ({archived['tests/test_wp3a_planning_lp.py']})"),
         ("PO-13", "Realism skin leaves canonical truth bit-identical; measured values obey invariants", "z3 numerical", "Derandomized Hypothesis (>=200 examples) + replay digest diff", "accepted with conditions", "ADR-0072 / ADR-0074", f"wm1_level_e_validation ({wm1['evidence_digest_sha256'][:12]})"),
-        ("PO-14", "Isolated IEC 61511 SIS 2oo3 voting, Cause & Effect matrix, and latched trips", "quint z3", "Z3 voting truth table + Quint (po14_sis_safety.qnt, 2 mutants)", "accepted with conditions", "ADR-0072 / ADR-0074", f"po14_sis_safety.qnt ({_sha('verification/quint/po14_sis_safety.qnt')})"),
-        ("PO-15", "Sparkplug B and OPC UA session order, mod-256 seq, and quality parity", "quint z3", "Quint (po15_sparkplug_lifecycle.qnt, 1 mutant) + asyncua loopback", "accepted with conditions", "ADR-0072 / ADR-0074", f"po15_sparkplug_lifecycle.qnt ({_sha('verification/quint/po15_sparkplug_lifecycle.qnt')})"),
+        ("PO-14", "Isolated IEC 61511 SIS 2oo3 voting, Cause & Effect matrix, and latched trips", "quint z3", "Z3 voting truth table + Quint (po14_sis_safety.qnt, 2 mutants)", "accepted with conditions", "ADR-0072 / ADR-0074", f"po14_sis_safety.qnt ({REFERENCE_SHA256['verification/quint/po14_sis_safety.qnt'][:12]})"),
+        ("PO-15", "Sparkplug B and OPC UA session order, mod-256 seq, and quality parity", "quint z3", "Quint (po15_sparkplug_lifecycle.qnt, 1 mutant) + asyncua loopback", "accepted with conditions", "ADR-0072 / ADR-0074", f"po15_sparkplug_lifecycle.qnt ({REFERENCE_SHA256['verification/quint/po15_sparkplug_lifecycle.qnt'][:12]})"),
         ("PO-16", "Method of Manufactured Solutions (IDAS tolerance refinement) for lumped FCC DAE", "numerical", "Production-DAE MMS across rtol in {1e-4, 1e-6, 1e-8} + wrong-source mutant", "accepted with conditions", "ADR-0074 / ADR-0075", f"wm2_fcc_validation ({wm2['evidence_digest_sha256'][:12]})"),
         ("PO-17", "FCC DAE index 1 across 243-point operating grid and all 481 C5 trajectory samples", "numerical", "CasADi symbolic Jacobian sprank + scaled 2-norm SVD (<= 1e8)", "accepted with conditions", "ADR-0073 / ADR-0074", f"wm2_fcc_validation ({wm2['evidence_digest_sha256'][:12]})"),
         ("PO-18", "Nonlinear Arrhenius monotonicity, 4-lump simplex faces, and Rachford-Rice root uniqueness", "dreal4", "dReal v4.21.06.1 delta-complete SMT at delta=1e-3 + delta-sat mutant", "accepted with conditions", "ADR-0076", f"po18_dreal4_evidence ({po18['evidence_digest_sha256'][:12]})"),
-        ("PO-19", "Tank certification and make-before-break crude-switch safety and liveness", "quint", "Quint Apalache max-steps=12 (80 states, 3 mutants) + 308-edge BFS parity", "accepted with conditions", "ADR-0076", f"po19_tank_cert...qnt ({_sha('verification/quint/po19_tank_cert_and_crude_switch.qnt')})"),
+        ("PO-19", "Tank certification and make-before-break crude-switch safety and liveness", "quint", "Quint Apalache max-steps=12 (80 states, 3 mutants) + 308-edge BFS parity", "accepted with conditions", "ADR-0076", f"po19_tank_cert...qnt ({REFERENCE_SHA256['verification/quint/po19_tank_cert_and_crude_switch.qnt'][:12]})"),
         ("PO-20", "Output bounds on optional fast surrogate (non-triggered; PR table used instead)", "numerical", "Validated non-triggered exit report (surrogate_shipped=false)", "planned (not triggered)", "ADR-0071", f"wm3_plantwide_validation ({wm3['evidence_digest_sha256'][:12]})"),
     ]
 
@@ -336,6 +383,33 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
   overflow-x: auto;
 }}
 .two-col {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }}
+#scope-filter {{
+  width: 21rem;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+}}
+#scope-filter:focus {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
+#scope-count {{ color: var(--muted); font-size: 13px; }}
+#scope-table {{ overflow-wrap: anywhere; }}
+#scope-table td:first-child {{ color: var(--accent-dark); font-weight: 700; }}
+@media (max-width: 760px) {{
+  #scope-table thead {{ position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }}
+  #scope-table tr:not([hidden]), #scope-table td {{ display: block; }}
+  #scope-table tr {{ padding: 8px 0; border-top: 1px solid var(--border); }}
+  #scope-table td {{ border: 0; padding: 2px; }}
+  #scope-table td:nth-child(3) {{ color: var(--muted); }}
+}}
+@media (max-width: 540px) {{
+  body {{ overflow-wrap: anywhere; }}
+  .topbar, .layout, .card {{ padding: 14px; }}
+  .brand-row {{ flex-wrap: wrap; }}
+  .eq-grid, .two-col {{ grid-template-columns: minmax(0, 1fr); }}
+}}
 @media print {{
   .toc, .filter-bar {{ display: none; }}
   .layout {{ display: block; padding: 0; }}
@@ -368,6 +442,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
     <a href="#wm2-eq">4. WM-2 dynamic FCC DAE</a>
     <a href="#wm3-eq">5. WM-3 aging, thermo, and assays</a>
     <a href="#formal">6. Four-layer formal verification</a>
+    <a href="#verification-scope">6.1 Current checks and source files</a>
     <a href="#empirical">7. Empirical benchmarks (A to E)</a>
     <a href="#turing">8. Blind WM-3 Turing test (30.0%)</a>
     <a href="#digests">9. Frozen evidence ledger</a>
@@ -391,9 +466,9 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
         <div class="kpi-sub">PO-01..PO-19 accepted (ADR-0062..0078); PO-20 non-triggered</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Formal verifiers in CI</div>
+        <div class="kpi-label">Verification methods</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (15 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">{len(MODELS)} Quint specs ({len(MUTANTS)} mutants), Z3, Hypothesis and optional local dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -420,8 +495,8 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
           <!-- Tier boxes -->
           <rect x="16" y="20" width="195" height="118" rx="8" fill="#ecfdf5" stroke="#0f766e" stroke-width="1.6"/>
           <text x="28" y="42" font-size="12" font-weight="700" fill="#065f46">Tier 0: Slice 1 Kernel</text>
-          <text x="28" y="61" font-size="11" fill="#0f172a">EQ-01..EQ-08 exact balances</text>
-          <text x="28" y="77" font-size="11" fill="#0f172a">Exact t* tank crossing splits</text>
+          <text x="28" y="61" font-size="11" fill="#0f172a">EQ-01..EQ-08 physical models</text>
+          <text x="28" y="77" font-size="11" fill="#0f172a">Analytical tank crossing time</text>
           <text x="28" y="93" font-size="11" fill="#0f172a">CDU, HCU, FCC 4-lump, Blend</text>
           <text x="28" y="109" font-size="11" fill="#475569">EQ-09 reduced Pyomo+HiGHS LP</text>
           <text x="28" y="126" font-size="10.5" fill="#065f46">Canonical mass/element truth</text>
@@ -480,24 +555,24 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
       <p class="lead">Implemented in <span class="mono">generators/equations.py</span>, <span class="mono">generators/world_kernel.py</span>, and <span class="mono">intelligence/optimization/planning_lp.py</span>; derived from <span class="mono">PPC-REVIEW-002</span> and <span class="mono">ADR-0054</span>/<span class="mono">ADR-0056</span>.</p>
       <div class="eq-grid">
         <div class="eq-box">
-          <div class="eq-head"><strong>Component and control-volume mass balance</strong><span class="eq-id">EQ-01</span></div>
-          <div class="formula">&Sigma; m&#775;<sub>in,c</sub> &minus; &Sigma; m&#775;<sub>out,c</sub> &minus; dM<sub>c</sub>/dt &minus; m&#775;<sub>loss,c</sub> = r<sub>M</sub>, &nbsp; |r<sub>M</sub>| &le; 10<sup>&minus;9</sup> &middot; max(1 kg, M<sub>thru</sub>)</div>
-          <p class="eq-note">Exact SI mass basis across every unit, tank, and transfer line. Internal transfers cancel symbolically; unmatched transfers raise UNMATCHED_TRANSFER.</p>
+          <div class="eq-head"><strong>Reference volume, density and API gravity</strong><span class="eq-id">EQ-01</span></div>
+          <div class="formula">SG<sub>60/60</sub> = 141.5 / (API + 131.5) &nbsp; &rho;<sub>ref</sub> = SG<sub>60/60</sub> &middot; &rho;<sub>water,60&deg;F</sub></div>
+          <p class="eq-note"><code>volume_bbl_to_mass_kg</code> converts standard barrels to cubic metres and multiplies by the reference density. The inverse conversion recovers standard barrels.</p>
         </div>
         <div class="eq-box">
-          <div class="eq-head"><strong>Continuous tank bounds and exact split time</strong><span class="eq-id">EQ-02</span></div>
-          <div class="formula">&forall; t &isin; [t<sub>0</sub>, t<sub>1</sub>]: M<sub>min</sub> &le; M<sub>k</sub>(t) &le; M<sub>max</sub>, &nbsp; t* = (M<sub>bound</sub> &minus; M<sub>0</sub>) / (m&#775;<sub>in</sub> &minus; m&#775;<sub>out</sub> &minus; m&#775;<sub>loss</sub>)</div>
-          <p class="eq-note">Detects and splits intra-step bound crossings at exact analytical t* (&le; 10<sup>&minus;6</sup> s), preventing legal closing balances from masking intermediate overflow or underflow (PO-01).</p>
+          <div class="eq-head"><strong>Transient mass balance and tank limits</strong><span class="eq-id">EQ-02</span></div>
+          <div class="formula">r = m&#775;<sub>in</sub> &minus; m&#775;<sub>out</sub> &minus; m&#775;<sub>loss</sub> &nbsp; M(t) = M<sub>0</sub> + rt &nbsp; t* = (M<sub>bound</sub> &minus; M<sub>0</sub>) / r</div>
+          <p class="eq-note">For constant nonzero net flow, <code>step_tank_with_exact_crossing</code> splits a step at the first bound. PO-01 checks a tank. Pairing all transfers across a plant needs separate evidence.</p>
         </div>
         <div class="eq-box">
-          <div class="eq-head"><strong>Pipeline friction (all-regime continuous)</strong><span class="eq-id">EQ-03</span></div>
-          <div class="formula">&Delta;P = f(Re, &epsilon;/D) &middot; (L / D) &middot; (&rho; v<sup>2</sup> / 2), &nbsp; f<sub>Churchill</sub> continuous across laminar/turbulent</div>
-          <p class="eq-note">Uses Churchill (1977) explicit friction factor so hydraulic pressure drops remain smooth across Reynolds regime transitions.</p>
+          <div class="eq-head"><strong>Pipe friction and pump head</strong><span class="eq-id">EQ-03</span></div>
+          <div class="formula">&Delta;P = f(Re, &epsilon;/D) &middot; (L / D) &middot; (&rho; v<sup>2</sup> / 2)</div>
+          <p class="eq-note"><code>darcy_friction_factor</code> uses 64/Re through Re = 2,100, Churchill for 2,100 &lt; Re &lt; 4,000 and Colebrook–White at Re &ge; 4,000. The transfer check compares required head with the pump curve.</p>
         </div>
         <div class="eq-box">
-          <div class="eq-head"><strong>CDU/VDU 7-cut crude distillation split</strong><span class="eq-id">EQ-04</span></div>
-          <div class="formula">m&#775;<sub>cut,j</sub> = w<sub>j</sub>(assay) &middot; m&#775;<sub>crude</sub>, &nbsp; &Sigma;<sub>j=1..7</sub> w<sub>j</sub> = 1.0</div>
-          <p class="eq-note">Zero-loss mass aggregation into Refinery A's 7 cuts (LPG, LSR, Heavy Naphtha, Kerosene, AGO, VGO, Vacuum Residue) with exact sulfur and density accounting.</p>
+          <div class="eq-head"><strong>CDU/VDU seven-cut distillation split</strong><span class="eq-id">EQ-04</span></div>
+          <div class="formula">&Sigma;<sub>j=1..7</sub> m&#775;<sub>cut,j</sub> + m&#775;<sub>loss</sub> = m&#775;<sub>crude</sub></div>
+          <p class="eq-note"><code>cdu_vdu_cut_split</code> uses six cut points and seven product cuts. The default column loss is 0.2% by mass. The balance includes loss and transfers between adjacent cuts.</p>
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>HCU compressor, quench, and P<sub>H2</sub> cap</strong><span class="eq-id">EQ-05</span></div>
@@ -506,8 +581,8 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>FCC 4-lump conservative kinetics</strong><span class="eq-id">EQ-06</span></div>
-          <div class="formula">dy<sub>A</sub>/d&tau; = &minus;(k<sub>1</sub>+k<sub>2</sub>+k<sub>3</sub>)y<sub>A</sub><sup>2</sup>, &nbsp; y<sub>D</sub>(0) = f<sub>add</sub> w<sub>CCR</sub>, &nbsp; d(&Sigma;y<sub>i</sub>)/d&tau; = 0</div>
-          <p class="eq-note">Lee, Chen, Huang &amp; Pan (1989) 4-lump ODE integrated at rtol = 10<sup>&minus;10</sup> with positive-CCR inlet coke split and 7.0 wt% air-blower coke cap (PO-06).</p>
+          <div class="formula">dy<sub>A</sub>/d&tau; = &minus;&phi;(k<sub>1</sub>+k<sub>3</sub>+k<sub>4</sub>)y<sub>A</sub><sup>2</sup>, &nbsp; &phi; = exp(&minus;&alpha;<sub>d</sub>&tau;), &nbsp; y<sub>D</sub>(0) = f<sub>add</sub> w<sub>CCR</sub></div>
+          <p class="eq-note">The Slice 1 model calls <code>fcc_4lump_integrate</code> with 400 fixed RK4 steps by default. The four yields sum to one. The k<sub>2</sub> term consumes gasoline. The coke burn limit is 7% of the maximum feed mass per day (PO-06).</p>
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>Option A shared plant H<sub>2</sub> header</strong><span class="eq-id">EQ-07</span></div>
@@ -605,15 +680,33 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
 
     <section class="card" id="formal">
       <h2>6. Four-layer formal verification stack (PO-01 through PO-20)</h2>
-      <p class="lead">Per <span class="mono">ADR-0050</span>, no single tool proves everything. PPC combines four non-substitutable assurance layers, enforced in <span class="mono">scripts/check.sh</span> and <span class="mono">scripts/check_quint.sh</span>:</p>
+      <p class="lead">The table lists the checks PPC requests under ADR-0050. Read the report for a specific run to see which tools and inputs it actually used.</p>
+      <details id="verification-scope">
+        <summary><strong>Current checks, proof limits and source files</strong></summary>
+        <p><code>scripts/check.sh</code> runs the Python suites locally, on a normal push and in CI.
+          <code>scripts/check_quint.sh</code> runs the bounded models and their controls separately. The PO-09 trace comparison records sampled agreement with Python in its own row.
+          The third CI job runs the Chromium tests. Each job has its own outcome.</p>
+        <label for="scope-filter">Find a report key, tool or file</label>
+        <input id="scope-filter" type="search" aria-controls="scope-table">
+        <span id="scope-count" role="status"></span>
+        <div class="table-wrap">
+          <table id="scope-table"><thead><tr><th>Report key</th><th>Scope</th><th>Tools</th><th>Executable input</th></tr></thead>
+            <tbody>{_scope_rows()}</tbody>
+          </table>
+        </div>
+        <p>Each gate prints the path to <code>run.json</code>. CI also keeps the two reports as artifacts.
+          Read the optional checks separately. A suite can pass when the local solver, Compose, sibling or remote checks did not run.
+          Only a live solver result reports the executed container digest, precision and five queries.
+          Archived results, including the signed audit, describe earlier runs.</p>
+      </details>
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 15 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including a changed delivery payload, a duplicate action and a grandchild copied from the wrong parent.</p>
+          <p class="eq-note" style="margin-top:6px;">{len(MODELS)} specifications with minimum depths of {', '.join(str(n) for n in sorted({steps for _, steps in MODELS.values()}))} steps and {len(MUTANTS)} deliberate defects. Each defect must produce a solver-confirmed counterexample, including a changed delivery payload, a duplicate action and a grandchild copied from the wrong parent.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>
-          <p class="eq-note" style="margin-top:6px;">Symbolic linear/algebraic proofs for tank crossing splits, shared H<sub>2</sub>, HCU monotonicity, and 2oo3 SIS truth tables; derandomized Hypothesis properties; and <code>dReal v4.21.06.1</code> &delta;-complete proofs (&delta; = 10<sup>&minus;3</sup>) for nonlinear Arrhenius &amp; Rachford-Rice uniqueness plus a <code>delta-sat</code> mutant.</p>
+          <p class="eq-note" style="margin-top:6px;">Z3 checks tank splits, hydrogen allocation, HCU monotonicity and voting. Hypothesis samples properties. With the pinned local image, <code>dReal v4.21.06.1</code> checks five nonlinear queries at &delta; = 10<sup>&minus;3</sup>, including a <code>delta-sat</code> control.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 3: Numerical convergence and symbolic Jacobian</strong>
@@ -627,7 +720,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
 
       <div class="eq-box" id="changed-inputs">
         <strong>Current proof changes await owner review</strong>
-        <p>The table below records historical approvals. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
+        <p>The table below records historical approvals. The PO-12a, PO-14, PO-15 and PO-19 references identify files at <code>6d10d23</code>, outside the twelve signed audit rows. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
         <ul>{change_rows}</ul>
       </div>
 
@@ -690,8 +783,8 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
             <tr>
               <td><strong>R6 Harness</strong></td>
               <td>All 6 PPC-VERIFY-001 families across UC-1 through UC-6</td>
-              <td>6 / 6 families passed; ADR-0068 Conditions 11 &amp; 12 CLOSED</td>
-              <td>Mechanically capped at <code>QUALIFIED_PROVISIONAL</code> until WP-7A sibling releases</td>
+              <td>The archive records closure of ADR-0068 Conditions 11 and 12</td>
+              <td>{_esc(r6_record())}</td>
               <td><span class="badge warn">{_esc(r6['qualification_verdict'])}</span></td>
             </tr>
           </tbody>
@@ -735,7 +828,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
 
     <section class="card" id="digests">
       <h2>9. Evidence and cryptographic digest ledger</h2>
-      <p class="lead">Every figure above traces to immutable SHA-256-digested artifacts in the repository or restricted R2 storage:</p>
+      <p class="lead">These digests identify the recorded evidence. The owner review and the remote access test are historical results.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Artifact</th><th>Purpose</th><th>SHA-256 digest</th></tr></thead>
@@ -745,7 +838,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
             <tr><td class="mono">fixtures/golden/po18_dreal4_verification_evidence.json</td><td>PO-18 dReal v4.21.06.1 &delta;=10<sup>&minus;3</sup> proof</td><td class="mono">{_esc(po18['evidence_digest_sha256'])}</td></tr>
             <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td>WM-3 aging, C7/C8, ADR-0078 provisional promotion</td><td class="mono">{_esc(wm3['evidence_digest_sha256'])}</td></tr>
             <tr><td class="mono">fixtures/golden/wm3_blind_turing_observable_pack.json</td><td>Unlabeled 10-episode blind Turing pack (0 leaks)</td><td class="mono">{_esc(turing_att['observable_pack_sha256'])}</td></tr>
-            <tr><td class="mono">pearland-petroleum-hidden/.../wm3_blind_turing_answer_key.json</td><td>Unsealed R2 answer key (live 403 verified)</td><td class="mono">{_esc(turing_att['hidden_answer_key_r2_receipt']['sha256'])}</td></tr>
+            <tr><td class="mono">pearland-petroleum-hidden/.../wm3_blind_turing_answer_key.json</td><td>R2 answer key (historical HTTP 403 check)</td><td class="mono">{_esc(turing_att['hidden_answer_key_r2_receipt']['sha256'])}</td></tr>
             <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td>Post-ADR-0078 PO-01..PO-12b audit (12/12 accepted)</td><td class="mono">{_esc(po_audit['audit_digest_sha256'])}</td></tr>
             <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td>Fail-closed R6 harness (6/6 families, provisional cap)</td><td class="mono">{_esc(r6['evidence_digest_sha256'])}</td></tr>
           </tbody>
@@ -756,6 +849,22 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
 </div>
 
 <script>
+const field = document.getElementById('scope-filter');
+const checks = document.querySelectorAll('#scope-table tbody tr');
+field.addEventListener('input', () => {{
+  const term = field.value.trim().toLowerCase();
+  let count = 0;
+  for (const row of checks) {{
+    row.hidden = !row.textContent.toLowerCase().includes(term);
+    if (!row.hidden) count++;
+  }}
+  document.getElementById('scope-count').textContent = count + ' of ' + checks.length + ' checks';
+}});
+function showVerificationScope() {{
+  if (location.hash === '#verification-scope') document.getElementById('verification-scope').open = true;
+}}
+showVerificationScope();
+window.addEventListener('hashchange', showVerificationScope);
 const buttons = document.querySelectorAll('.filter-btn');
 const rows = document.querySelectorAll('#po-table tbody tr');
 buttons.forEach(btn => {{

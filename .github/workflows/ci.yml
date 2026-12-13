@@ -31,6 +31,13 @@ jobs:
         run: npm ci --prefix apps/web
       - name: Run repository checks
         run: ./scripts/check.sh
+      - name: Keep the verification report for this run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppc-checks-verification
+          path: ${{ runner.temp }}/ppc-checks.json
+          if-no-files-found: error
 
   quint:
     runs-on: ubuntu-latest
@@ -49,6 +56,13 @@ jobs:
         run: npm install -g "@informalsystems/quint@${PPC_QUINT_VERSION}"
       - name: Run Quint typecheck, Apalache verification and PO-09 trace comparison
         run: ./scripts/check_quint.sh
+      - name: Keep the verification report for this run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppc-quint-verification
+          path: ${{ runner.temp }}/ppc-quint.json
+          if-no-files-found: error
 
   web-e2e:
     runs-on: ubuntu-latest

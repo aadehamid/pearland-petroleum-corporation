@@ -188,13 +188,13 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (40d8fdd312a2)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (b86980e1c3ed)</div>
     </div>
   </div>
   <div class="pill-row">
-    <span class="top-pill">R6: QUALIFIED_PROVISIONAL</span>
+    <span class="top-pill">Recorded R6: QUALIFIED_PROVISIONAL</span>
     <span class="top-pill">WM-3: PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)</span>
-    <span class="top-pill">WP-7A Adapters: 3 / 4 Approved</span>
+    <span class="top-pill">WP-7A declared approvals: 3 / 4</span>
   </div>
 </header>
 
@@ -203,12 +203,12 @@ a:hover { text-decoration: underline; }
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
       <div class="kpi-val">QUALIFIED_PROVISIONAL</div>
-      <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families pass; Condition 11 CLOSED, Condition 12 CLOSED</div>
+      <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families passed in the archived run. Condition 11 CLOSED, Condition 12 CLOSED</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
-      <div class="kpi-val">12 / 12 Accepted</div>
-      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json (b637ef35519b); PO-20 non-triggered</div>
+      <div class="kpi-label">Historical PO-01 to PO-12b audit</div>
+      <div class="kpi-val">12 / 12 accepted at audit</div>
+      <div class="kpi-sub">Changed inputs await review. Archived audit (b637ef35519b); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
@@ -223,8 +223,8 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>1. Live WP-7A upstream adapter gate (from semantic/adapters/*.adapter.json)</h2>
-    <p class="lead">R6 automatically lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> when all four upstream repositories carry <code>APPROVED_UPSTREAM_RELEASE</code>.</p>
+    <h2>1. Local WP-7A adapter declarations</h2>
+    <p class="lead">The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</p>
     <div class="adapter-grid"><div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">EPM</span>
@@ -291,7 +291,7 @@ a:hover { text-decoration: underline; }
         </tr>
 <tr>
           <td><strong>World Model Hardening (<code>WM-1</code>, <code>WM-2</code>, <code>WM-3</code>)</strong></td>
-          <td>Realism skin, SDT historian, IEC 61511 SIS (<code>WM-1</code>), dynamic CasADi+IDAS FCC DAE (<code>WM-2</code>), plantwide aging, tabulated Peng-Robinson thermo, Equinor <code>OBSERVED</code> assays (<code>WM-3</code>), <code>PO-01</code>..<code>PO-19</code> accepted (<code>20 / 21</code>), <code>30.0%</code> owner blind Turing test</td>
+          <td>Realism skin, SDT historian, IEC 61511 SIS (<code>WM-1</code>), dynamic CasADi+IDAS FCC DAE (<code>WM-2</code>), plantwide aging, tabulated Peng-Robinson thermo, Equinor <code>OBSERVED</code> assays (<code>WM-3</code>), historical acceptance of <code>PO-01</code> through <code>PO-19</code> (<code>20 / 21</code>, some with conditions). Changed inputs await review, <code>30.0%</code> owner blind Turing test</td>
           <td><span class="badge ok"><code>PROMOTED_PROVISIONAL</code> (<code>WM-1</code>/<code>WM-2</code> promoted; <code>WM-3</code> provisionally promoted)</span></td>
           <td class="mono"><code>ADR-0070</code>..<code>ADR-0076</code>, <code>ADR-0078</code></td>
           <td>Full non-provisional <code>E7</code> requires a private non-public historian archive and a <code>&gt;= 3</code>-reviewer blind panel; <code>PO-20</code> is non-triggered (<code>planned</code>)</td>
@@ -301,7 +301,7 @@ a:hover { text-decoration: underline; }
           <td>Pinned Hurricane Harvey August 2017 <code>OBSERVED</code> NOAA/EIA vintage, pinned-seed PyMC loss model, <code>UC-5</code>/<code>UC-4</code> workspace API &amp; UI, blind <code>PPC-016</code> eval closing <code>ADR-0068</code> Conditions 11 and 12</td>
           <td><span class="badge ok"><code>COMPLETE (QUALIFIED_PROVISIONAL)</code></span></td>
           <td class="mono"><code>ADR-0077</code></td>
-          <td>Capped at <code>QUALIFIED_PROVISIONAL</code> until <code>WP-7A</code> lands</td>
+          <td>Full qualification depends on the WP-7D decision below.</td>
         </tr>
 <tr>
           <td><strong><code>WP-7C</code> (Staged local profiles)</strong></td>
@@ -320,18 +320,18 @@ a:hover { text-decoration: underline; }
 <tr>
           <td><strong><code>WP-7D</code> (<code>R6</code> full qualification)</strong></td>
           <td>Fail-closed 6-family <code>PPC-VERIFY-001</code> harness (<code>evaluations/r6_qualification.py</code>) across <code>UC-1</code>..<code>UC-6</code></td>
-          <td><span class="badge warn"><code>READY FOR PROVISIONAL; BLOCKED ONLY ON EPM</code></span></td>
-          <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code></td>
-          <td>All 6 families pass today; verdict lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> once <code>EPM</code> publishes <code>ds-business-process/1.0</code></td>
+          <td><span class="badge muted-badge"><code>QUALIFIED_PROVISIONAL</code></span></td>
+          <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code>, <code>ADR-0087</code></td>
+          <td>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</td>
         </tr></tbody>
       </table>
     </div>
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (51 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (52 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (51)</button>
+      <button class="filter-btn active" data-filter="all">All (52)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -697,19 +697,27 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/132">#132</a>, <code>fix/checkpoint-identity-and-replay</code></td>
           <td>The local kernel checks tank identity, numeric bounds, exact values, branch, queue, history and random stream positions before restore. It records accepted and rejected requests and routes late physical corrections to a new run. A tank that reaches its limit under throttle or diversion stays at the analytical contact mass.</td>
           <td>A clean interpreter reproduces the next transition. Two children and a grandchild leave the parent equal to an independent run. PO-09 checks ten steps with four separate negative controls. The Quint job also replays 32 generated traces against Python and compares each of 320 transitions. Restore requires the same model and runtime pins. Earlier unbound snapshots cannot resume. The historical proof audit stays unchanged.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-12</td>
+          <td><span class="badge muted-badge">Verification reports</span></td>
+          <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/126">#126</a>, <code>feat/verification-run-evidence</code></td>
+          <td>Each invocation of the repository check and the separate Quint check records its revision, inputs, tools and outcomes. Only observed solver depths and executed counterexamples satisfy the bounded checks. The compendium maps obligations to the commands that test them and distinguishes the historical approvals.</td>
+          <td>A local dReal run requires the pinned image. A missing image and an unrequested network replay appear as omissions. Saved reports cannot count as fresh work. Historical evidence stays unchanged.</td>
         </tr></tbody>
       </table>
     </div>
   </section>
 
   <section class="card">
-    <h2>4. Live evidence digest anchor</h2>
+    <h2>4. Document hashes and archived evidence</h2>
+    <p class="lead">The first two rows identify the documents used for this build. The five JSON records come from earlier runs. Rebuilding this page does not repeat those checks.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">40d8fdd312a2</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">b885df421c4a</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">b86980e1c3ed</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">cd9496474ae5</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

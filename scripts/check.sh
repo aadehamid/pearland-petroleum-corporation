@@ -18,6 +18,16 @@ tree_state() {
 before="$(tree_state)"
 
 export PYTHONDONTWRITEBYTECODE=1
+PPC_CHECK_REPORT="$(python3 -m scripts.verify_tests start "$before")"
+export PPC_CHECK_REPORT
+# Preserve the first failure. A zero exit also requires a complete report for this tree.
+finish_verification() {
+  local code=$?
+  trap - EXIT
+  python3 scripts/verification_report.py finish "$PPC_CHECK_REPORT" "$code" || exit $?
+  echo "Repository check completed. See the verification summary above for omissions."
+}
+trap finish_verification EXIT
 
 echo "== architecture package =="
 python3 docs/enterprise-architecture/check_package.py
@@ -26,8 +36,10 @@ python3 docs/enterprise-architecture/check_package.py
 echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook)
+python3 -m unittest tests/test_verification_reports.py
 
 echo
+command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip."
 echo "== ADR graph =="
 (cd scripts && python3 -m unittest -q test_adr_graph)
 python3 scripts/adr_graph.py check
@@ -41,7 +53,6 @@ uv run --no-project --with pyyaml python3 scripts/physical_graph.py summary
 
 echo
 echo "== project memory =="
-command -v relate >/dev/null 2>&1 || echo "  skip  relate not installed; the memory tests that need it skip, the rest run"
 (cd scripts && python3 -m unittest test_memory)
 
 echo
@@ -63,9 +74,10 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml 
   python3 -m unittest -q tests/test_wp4b_live_chaos_drill.py
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-  (cd infra && docker compose --profile all config -q) && echo "  ok  infra/docker-compose.yml parses"
+  (cd infra && docker compose --profile all config -q)
+  echo "  ok  infra/docker-compose.yml parses"
 else
-  echo "  skip  docker compose not available; YAML structure tests above still read docker-compose.yml"
+  python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" compose-config "Docker Compose is unavailable. The YAML checks still run."
 fi
 
 echo
@@ -75,26 +87,26 @@ uv run --no-project --with pyyaml python3 -m unittest tests/test_wp1b_design_bas
 echo
 echo "== WP-3 Delta Lake KPI store, EPM bindings, Neo4j RDF projection, and INFO-001 reader-as-of =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml --with rdflib --with pyshacl \
-  python3 -m unittest tests/test_wp3_lakehouse_semantic_evidence.py tests/test_delivery_recovery.py
+  python3 -m scripts.verify_tests delivery
 
 echo
 echo "== WP-1c/1d Refinery A world kernel, EQ-01..EQ-08, Z3/Hypothesis proof obligations =="
 uv run --no-project --with pyyaml --with numpy --with z3-solver --with hypothesis \
-  python3 -m unittest tests/test_world_kernel.py tests/test_checkpoint_recovery.py verification/z3/test_proof_obligations.py
+  python3 -m scripts.verify_tests kernel
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
-uv run --no-project --with pyyaml python3 -m unittest tests/test_wp3b_policy_auth_agent.py tests/test_authorized_effects.py
+uv run --no-project --with pyyaml python3 -m scripts.verify_tests policy
 
 echo
 echo "== WP-3B/WP-5B FastAPI workspace API, RBAC, policy gate, and Relate WASM endpoint =="
 uv run --no-project --with argon2-cffi --with "psycopg[binary]" --with fastapi --with httpx --with python-multipart --with pyyaml --with jsonschema --with pyomo --with highspy --with numpy \
-  python3 -m unittest tests/test_fastapi_workspace.py tests/test_scenario_a_decision.py tests/test_b14_postgres_argon2_auth.py tests/test_wm_telemetry_api.py
+  python3 -m scripts.verify_tests workspace
 
 echo
 echo "== WP-2 source outbox, Sparkplug B OT/ICE, EDI CFG-0, and atomic inbox (PO-03) =="
 uv run --no-project --with pyyaml --with deltalake --with duckdb --with pyarrow \
-  python3 -m unittest tests/test_wp2_integration.py
+  python3 -m scripts.verify_tests inbox
 
 echo
 echo "== WP-5B Relate WASM server-filtered graph package =="
@@ -109,13 +121,13 @@ elif [ -f apps/web/package.json ]; then
     echo "FAIL: apps/web/node_modules missing in CI; run 'npm ci --prefix apps/web' before scripts/check.sh" >&2
     exit 1
   fi
-  echo "  skip  apps/web/node_modules not installed; run 'npm ci --prefix apps/web' to enable frontend checks"
+  python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" web-build "Install npm and run npm ci --prefix apps/web to enable frontend checks."
 fi
 
 echo
 echo "== WP-3A reduced Pyomo+HiGHS Planning LP, UC-3 backcasting (PO-12b), and closed-loop WP-1 checks =="
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --with z3-solver --with hypothesis \
-  python3 -m unittest tests/test_wp3a_planning_lp.py tests/test_backcast_comparison.py verification/z3/test_uc3_backcast.py
+  python3 -m scripts.verify_tests planning
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="
@@ -154,27 +166,27 @@ uv run --no-project --with pyyaml --with jsonschema --with pyarrow \
 echo
 echo "== WM-1b L3-L4 realism skin, valve stiction, velocity PID, E1/E5, and PO-13/A7 invariants =="
 uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothesis --with pyarrow \
-  python3 -m unittest tests/test_wm1b_realism_skin_and_bpcs.py
+  python3 -m scripts.verify_tests sensors
 
 echo
 echo "== WM-1c SDT historian (C4), ISA-18.2 alarms (E2-E4), ASTM LIMS (E6), Sparkplug B & OPC UA (PO-15) =="
 uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothesis --with pyarrow --with asyncua \
-  python3 -m unittest tests/test_wm1c_sdt_alarms_lims_ot.py
+  python3 -m scripts.verify_tests alarms
 
 echo
 echo "== WM-1d isolated IEC 61511 SIS (PO-14 Z3/Quint) and 30-day x 5-seed WM-1 Level E validation =="
 uv run --no-project --with z3-solver --with pyyaml --with jsonschema --with numpy --with pyarrow \
-  python3 -m unittest verification/z3/test_sis_safety_z3.py tests/test_wm1d_sis_and_wm1_validation.py
+  python3 -m scripts.verify_tests wm1
 
 echo
 echo "== WM-2 dynamic CasADi+IDAS FCC DAE (PO-16..PO-18, Levels A-D, MIT CEP-FCC-Benchmark, E7 R2 pack) =="
 uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarrow --with pyyaml --with jsonschema --with numpy \
-  python3 -m unittest tests/test_wm2_fcc_dynamic_dae.py tests/test_po18_dreal4.py tests/test_e7_blind_panel_pack.py
+  python3 -m scripts.verify_tests wm2
 
 echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
 uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
-  python3 -m unittest tests/test_wm3_formal_prep.py tests/test_equinor_assay_ingest.py tests/test_wm3_plantwide_aging.py
+  python3 -m scripts.verify_tests wm3
 
 echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
@@ -204,12 +216,12 @@ uv run --no-project --with numpy --with pyyaml --with deltalake --with pyarrow -
 echo
 echo "== WP-7C Opt-in Local Compose Profiles (Grafana, Superset UC-4 DuckDB, ClickHouse Langfuse v3 & OTLP Redaction) =="
 uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --with jsonschema --with pyomo --with highspy --with deltalake \
-  python3 -m unittest tests/test_wp7c_compose_profiles.py
+  python3 -m scripts.verify_tests compose
 
 echo
 echo "== WP-7C Opt-in Local Enterprise App Profiles (OpenMetadata, Twenty CRM, ERPNext; ADR-0080) =="
 uv run --no-project --with pyyaml \
-  python3 -m unittest tests/test_wp7c_enterprise_profiles.py
+  python3 -m scripts.verify_tests enterprise
 
 echo
 echo "== WP-7A Machine-Readable Approved Upstream Contract Validation (EDI, ECE, ICE; EPM provisional) =="
@@ -219,12 +231,12 @@ uv run --no-project --with jsonschema --with referencing --with rfc3339-validato
 echo
 echo "== WP-7A Live Sibling Runtime Interoperability (ICE + Mosquitto, ECE CLI, EDI M2; EPM untouched) =="
 uv run --no-project --with pydantic --with paho-mqtt --with neo4j --with markdown-it-py --with jsonschema --with referencing --with rfc3339-validator --with pyyaml --with pyarrow --with deltalake --with numpy --with pyomo --with highspy --with duckdb \
-  python3 -m unittest tests/test_wp7a_sibling_runtime_interop.py
+  python3 -m scripts.verify_tests siblings
 
 echo
 echo "== PR-7.5 Fail-Closed R6 Qualification Harness, PO-01..PO-12b Audit, and WM-3 Blind Turing Pack =="
 uv run --no-project --with duckdb --with pyarrow --with pyyaml --with numpy --with jsonschema --with pyomo --with highspy --with deltalake --with casadi --with scipy --with scikit-learn --with thermo --with chemicals --with openpyxl \
-  python3 -m unittest tests/test_pr75_hardening_r6_po_wm3_turing.py
+  python3 -m scripts.verify_tests audit
 
 echo
 echo "== ADR-0079 Unit 5A Turnaround Digital Twin interface contract =="
@@ -234,17 +246,17 @@ uv run --no-project --with pyyaml --with pyomo --with highspy --with numpy --wit
 echo
 echo "== ADR-0081 Step 2 Unit 5A plant bundle (pydexpi==2.1.0) and EDI structured-dexpi-v1.0.0 proof =="
 uv run --no-project --with pydexpi==2.1.0 --with pyyaml --with jsonschema --with referencing --with rfc3339-validator --with pydantic --with neo4j --with markdown-it-py --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
-  python3 -m unittest tests/test_unit5a_plant_bundle.py
+  python3 -m scripts.verify_tests unit5a-plant
 
 echo
 echo "== ADR-0081 Step 3 Unit 5A ot/, context/, bundle_manifest, ICE v1.2.0, and ECE v1.0.0 proofs =="
 uv run --no-project --with pydexpi==2.1.0 --with boto3 --with pypdf --with pyyaml --with jsonschema --with referencing --with rfc3339-validator --with pydantic --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
-  python3 -m unittest tests/test_unit5a_ot_context_bundle.py
+  python3 -m scripts.verify_tests unit5a-context
 
 echo
 echo "== ADR-0081 Step 4 Unit 5A additive observable R2 publication receipt and live read-back =="
 uv run --no-project --with pydexpi==2.1.0 --with boto3 --with pypdf --with pyyaml --with jsonschema --with referencing --with rfc3339-validator --with pydantic --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
-  python3 -m unittest tests/test_unit5a_r2_publish.py
+  python3 -m scripts.verify_tests unit5a-r2
 
 echo
 echo "== ADR-0083 Unit 5A unit5a-v2/ domain bundle and INFO-001 observable query guard =="
@@ -263,12 +275,12 @@ uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with 
 echo
 echo "== PPC-018 Live Upstream ECE Corpus Replay (384 R2 Native Docs, 27 Cutoffs, 4 Negative Controls) =="
 uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator --with deltalake --with pyarrow --with duckdb \
-  python3 -m unittest tests/test_ppc018_ece_live_replay.py
+  python3 -m scripts.verify_tests ece
 
 echo
 echo "== PPC-018 Web Evidence & Reports Tab (Z3 SMT Proofs, Hypothesis Properties, FastAPI Cutoff/RBAC) =="
 uv run --no-project --with fastapi --with httpx --with argon2-cffi --with python-multipart --with pyyaml --with jsonschema --with pyomo --with highspy --with numpy --with scipy --with z3-solver --with hypothesis \
-  python3 -m unittest tests/test_evidence_tab_formal_verification.py
+  python3 -m scripts.verify_tests evidence
 
 echo
 echo "== Living build log (PPC-LOG-001), World Model Compendium (PPC-REVIEW-008), and Newcomer Deck (PPC-DECK-001) sync =="
@@ -298,6 +310,3 @@ if [ "$before" != "$after" ]; then
   git status --short >&2
   exit 1
 fi
-
-echo
-echo "All checks passed."

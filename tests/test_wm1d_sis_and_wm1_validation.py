@@ -166,11 +166,12 @@ class TestWM1dSisAndValidationEvidence(unittest.TestCase):
             self.assertEqual(k_off.checkpoint()["checkpoint_digest"], k_on.checkpoint()["checkpoint_digest"])
 
     def test_check_quint_registers_po14_and_po15_at_required_depth_with_mutants(self):
-        text = (REPO_ROOT / "scripts" / "check_quint.sh").read_text(encoding="utf-8")
-        self.assertIn("verification/quint/po14_sis_safety.qnt:safety_all:10", text)
-        self.assertIn("verification/quint/po15_sparkplug_lifecycle.qnt:safety_all:10", text)
-        self.assertIn("po14_mutant_1oo3.qnt", text)
-        self.assertIn("po14_mutant_nolatch.qnt", text)
+        from scripts.quint_checks import MODELS, MUTANTS
+        for name in ("po14_sis_safety", "po15_sparkplug_lifecycle"):
+            self.assertEqual(MODELS[name], ("safety_all", 10))
+        self.assertEqual({key for key, (name, *_) in MUTANTS.items() if name == "po14_sis_safety"},
+                         {"po14_mutant_1oo3", "po14_mutant_nolatch"})
+        self.assertEqual(MUTANTS["po15_mutant_nowrap"][0], "po15_sparkplug_lifecycle")
 
     def test_wm1_level_e_validation_evidence_matches_fresh_run_body_and_digest(self):
         self.assertTrue(DEFAULT_EVIDENCE_PATH.is_file(), "WM-1 validation evidence JSON missing")
