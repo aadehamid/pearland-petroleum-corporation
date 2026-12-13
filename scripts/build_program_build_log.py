@@ -443,12 +443,12 @@ a:hover {{ text-decoration: underline; }}
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
       <div class="kpi-val">{_esc(r6['qualification_verdict'])}</div>
-      <div class="kpi-sub">{passed_families} / {total_families} PPC-VERIFY-001 families pass; Condition 11 {_esc(cond11)}, Condition 12 {_esc(cond12)}</div>
+      <div class="kpi-sub">{passed_families} / {total_families} PPC-VERIFY-001 families passed in the archived run. Condition 11 {_esc(cond11)}, Condition 12 {_esc(cond12)}</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
-      <div class="kpi-val">{po_accepted_batch} / {po_total_batch} Accepted</div>
-      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json ({_esc(po_audit['audit_digest_sha256'][:12])}); PO-20 non-triggered</div>
+      <div class="kpi-label">Historical PO-01 to PO-12b audit</div>
+      <div class="kpi-val">{po_accepted_batch} / {po_total_batch} accepted at audit</div>
+      <div class="kpi-sub">Changed inputs await review. Archived audit ({_esc(po_audit['audit_digest_sha256'][:12])}); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>

@@ -19,4 +19,5 @@ if [ "$refs" -gt 0 ] && [ "$refs" -eq "$deletes" ]; then
   exit 0
 fi
 
+export PPC_CHECK_CONTEXT=pre-push
 exec "$(git rev-parse --show-toplevel)/scripts/check.sh"

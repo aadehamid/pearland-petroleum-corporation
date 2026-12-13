@@ -47,7 +47,9 @@ class CheckScriptGuards(unittest.TestCase):
 
     def test_a_bare_repository_after_the_checks_fails_them(self):
         self.assertIn('if [ "$(git config --get core.bare || true)" = "true" ]; then', self.text)
-        self.assertLess(self.text.index("core.bare || true"), self.text.index("All checks passed."))
+        self.assertIn("trap finish_verification EXIT", self.text)
+        self.assertIn('finish "$PPC_CHECK_REPORT" "$code" || exit $?', self.text)
+        self.assertLess(self.text.index("core.bare || true"), self.text.index('after="$(tree_state)"'))
 
 
 class PrePushHook(unittest.TestCase):

@@ -124,6 +124,16 @@ class TestNewcomerDeck(unittest.TestCase):
             notes = slide.notes_slide.notes_text_frame.text.strip()
             self.assertGreaterEqual(len(notes), 120, f"Short speaker notes on PPTX slide {idx}")
 
+    def test_status_slide_distinguishes_archived_approval_from_changed_inputs(self) -> None:
+        slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[11]
+        words = " ".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame)
+        page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
+        for text in (words, slide.notes_slide.notes_text_frame.text, page):
+            self.assertIn("historical register", text)
+            self.assertIn("Changed inputs await review", text)
+            self.assertNotIn("POs accepted", text)
+            self.assertNotIn("Green Today", text)
+
     def test_verification_slide_and_both_note_formats_match_the_registered_controls(self) -> None:
         count = 15
         page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")

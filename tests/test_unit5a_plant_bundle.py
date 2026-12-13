@@ -351,7 +351,7 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
                     ],
                 )
 
-    def test_committed_edi_proof_evidence_integrity_and_live_edi_execution(self):
+    def test_committed_edi_proof_evidence_integrity(self):
         ev = verify_committed_evidence(DEFAULT_EVIDENCE_PATH)
         self.assertTrue(ev["passed"])
         self.assertEqual(ev["edi_controlled_publication_proof"]["mandatory_findings_count"], 0)
@@ -373,17 +373,19 @@ class TestUnit5APlantBundleAndEDIProof(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_committed_evidence(bad_path)
 
-        # Run live EDI controlled_publication proof whenever sibling EDI repo is present locally
+    def test_live_edi_execution_when_sibling_available(self):
         found_siblings, _unavail = discover_sibling_repos()
-        if "edi" in found_siblings:
-            live = run_unit5a_plant_and_edi_proof(edi_repo_dir=found_siblings["edi"])
-            self.assertTrue(live["passed"])
-            self.assertEqual(live["plant_file_digests"], ev["plant_file_digests"])
-            self.assertEqual(live["edi_controlled_publication_proof"]["mandatory_findings_count"], 0)
-            self.assertEqual(live["edi_controlled_publication_proof"]["instrument_node_count"], 143)
-            self.assertEqual(live["edi_controlled_publication_proof"]["relief_valve_node_count"], 30)
-            self.assertEqual(live["edi_controlled_publication_proof"]["instrument_parent_edge_count"], 143)
-            self.assertTrue(all(live["edi_controlled_publication_proof"]["negative_controls"].values()))
+        if "edi" not in found_siblings:
+            self.skipTest("The local EDI repository is unavailable")
+        ev = verify_committed_evidence(DEFAULT_EVIDENCE_PATH)
+        live = run_unit5a_plant_and_edi_proof(edi_repo_dir=found_siblings["edi"])
+        self.assertTrue(live["passed"])
+        self.assertEqual(live["plant_file_digests"], ev["plant_file_digests"])
+        self.assertEqual(live["edi_controlled_publication_proof"]["mandatory_findings_count"], 0)
+        self.assertEqual(live["edi_controlled_publication_proof"]["instrument_node_count"], 143)
+        self.assertEqual(live["edi_controlled_publication_proof"]["relief_valve_node_count"], 30)
+        self.assertEqual(live["edi_controlled_publication_proof"]["instrument_parent_edge_count"], 143)
+        self.assertTrue(all(live["edi_controlled_publication_proof"]["negative_controls"].values()))
 
 
 if __name__ == "__main__":

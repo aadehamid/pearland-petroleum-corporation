@@ -63,14 +63,13 @@ class TestWM3FormalPrep(unittest.TestCase):
         self.assertEqual(wm2_ev["wm2_gate_status"], "PROMOTED (ADR-0075)")
         self.assertTrue(wm2_ev["level_e_operational_realism"]["passed"])
 
-        # Verify PO-19 Quint spec and all 3 registered PO-19 mutants in check_quint.sh
-        qnt = REPO_ROOT / "verification" / "quint" / "po19_tank_cert_and_crude_switch.qnt"
-        self.assertTrue(qnt.exists())
-        check_qnt = (REPO_ROOT / "scripts" / "check_quint.sh").read_text(encoding="utf-8")
-        self.assertIn("verification/quint/po19_tank_cert_and_crude_switch.qnt:safety_all:12", check_qnt)
-        self.assertIn("po19_mutant_close_before_open", check_qnt)
-        self.assertIn("po19_mutant_uncertified_feed", check_qnt)
-        self.assertIn("po19_mutant_double_switch", check_qnt)
+        from scripts.quint_checks import MODELS, MUTANTS
+        model = "po19_tank_cert_and_crude_switch"
+        self.assertTrue((REPO_ROOT / "verification" / "quint" / f"{model}.qnt").is_file())
+        self.assertEqual(MODELS[model], ("safety_all", 12))
+        self.assertEqual({key for key, (name, *_) in MUTANTS.items() if name == model}, {
+            "po19_mutant_close_before_open", "po19_mutant_uncertified_feed", "po19_mutant_double_switch",
+        })
 
     def test_e7_clopper_pearson_exact_and_fail_closed_protocol(self) -> None:
         # Exact Clopper-Pearson formula check: upper bound for k=0, n=60, alpha=0.05 equals 1 - 0.025**(1/60)

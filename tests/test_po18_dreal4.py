@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +24,9 @@ from generators.fcc_dynamic_dae import (
 )
 from verification.dreal4.verify_po18_dreal4 import (
     DEFAULT_EVIDENCE_PATH,
+    DREAL_DIGEST,
+    DREAL_VERSION,
+    DRealUnavailable,
     _dreal_docker_available,
     build_po18_smt2_queries,
     eval_po18_simplex_python_mirror,
@@ -113,11 +118,45 @@ class TestPO18DReal4Verification(unittest.TestCase):
         self.assertTrue(0.001 <= k_gas <= 20.0)
         self.assertTrue(0.001 <= k_coke <= 10.0)
 
+    def test_unavailable_or_substituted_solver_is_never_a_pass(self):
+        probes = []
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError):
+            self.assertFalse(_dreal_docker_available(probes=probes)[0])
+            self.assertEqual(probes[0]["error"], "FileNotFoundError")
+            self.assertNotIn("exit_code", probes[0])
+            with self.assertRaises(RuntimeError):
+                run_po18_dreal4_suite()
+        wrong = subprocess.CompletedProcess([], 0, "dreal/dreal4@sha256:" + "0" * 64)
+        with patch.object(subprocess, "run", return_value=wrong) as call, self.assertRaises(ValueError):
+            _dreal_docker_available()
+        call.assert_called_once()
+        inspected = subprocess.CompletedProcess([], 0, DREAL_DIGEST)
+        with patch.object(subprocess, "run", side_effect=[inspected, wrong]), self.assertRaises(ValueError):
+            _dreal_docker_available(probes=probes)
+        self.assertTrue(probes[-2]["matched"])
+        self.assertEqual(probes[-1]["version"], wrong.stdout)
+
+    def test_solver_digest_may_be_one_of_several_local_names(self):
+        alias = "example.invalid/mirror@sha256:" + DREAL_DIGEST.split("sha256:")[1]
+        inspected = subprocess.CompletedProcess([], 0, f"{alias}\n{DREAL_DIGEST}\n")
+        version = subprocess.CompletedProcess([], 0, DREAL_VERSION)
+        with patch.object(subprocess, "run", side_effect=[inspected, version]) as call:
+            self.assertEqual(_dreal_docker_available(), (True, DREAL_DIGEST, DREAL_VERSION))
+        cmd = call.call_args.args[0]
+        self.assertIn("--pull=never", cmd)
+        self.assertIn(DREAL_DIGEST, cmd)
+        self.assertNotIn(alias, cmd)
+
     def test_live_dreal4_container_execution_when_available(self) -> None:
-        ok, _digest, _ver = _dreal_docker_available()
-        if not ok:
-            self.skipTest("dreal/dreal4:latest Docker image not installed in this environment")
-        live = run_po18_dreal4_suite(delta=1e-3)
+        self.live_commands, self.live_probes = [], []
+        try:
+            live = run_po18_dreal4_suite(delta=1e-3, commands=self.live_commands, probes=self.live_probes)
+        except DRealUnavailable as exc:
+            self.skipTest(str(exc))
+        self.live_evidence = live
+        self.assertEqual([row["exit_code"] for row in self.live_probes], [0, 0])
+        self.assertEqual(self.live_probes[1]["version"], live["solver_version"])
+        self.assertEqual({row["query"] for row in self.live_commands}, set(build_po18_smt2_queries()))
         self.assertTrue(live["all_checks_passed"], live)
         self.assertEqual(live["po18_register_status"], "accepted with conditions")
         committed = json.loads(DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8"))

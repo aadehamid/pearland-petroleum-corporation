@@ -32,6 +32,7 @@ import json
 import math
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,10 @@ from generators.fcc_dynamic_dae import FCC_STOICH, FccModelParameters
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_EVIDENCE_PATH = REPO_ROOT / "fixtures" / "golden" / "po18_dreal4_verification_evidence.json"
 DREAL_IMAGE = "dreal/dreal4:latest"
+# The release label and recorded digest stay unchanged. Execute only the
+# approved local image, even if a tag moves between inspection and launch.
+DREAL_DIGEST = "dreal/dreal4@sha256:6ec1d55b0eb5262dc9efb9f20e910ef997cee308ecad9d32a9a98ee0098b57d4"
+DREAL_VERSION = "dReal v4.21.06.1 (Release Build)"
 DREAL_DELTA = 1e-3
 
 # Shared reference & reaction-extent constants verified against `build_fcc_casadi_dae()["alg_eval_fn"]`
@@ -258,44 +263,67 @@ def build_po18_smt2_queries(params: FccModelParameters | None = None) -> dict[st
     }
 
 
-def _dreal_docker_available(image: str = DREAL_IMAGE) -> tuple[bool, str, str]:
-    """Check whether Docker and the local `dreal/dreal4:latest` image are runnable."""
+def _dreal_docker_available(
+    image: str = DREAL_IMAGE, *, probes: list[dict[str, Any]] | None = None,
+) -> tuple[bool, str, str]:
+    """Inspect the local image and execute the version command by approved digest."""
+    def probe(args: list[str]) -> subprocess.CompletedProcess:
+        row: dict[str, Any] = {"command": args}
+        if probes is not None:
+            probes.append(row)
+        start = time.monotonic_ns()
+        try:
+            result = subprocess.run(args, capture_output=True, text=True, check=False, timeout=30)
+            row["exit_code"] = result.returncode
+            return result
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            row["error"] = type(exc).__name__
+            raise
+        finally:
+            row["duration_ms"] = (time.monotonic_ns() - start) // 1_000_000
+
     try:
-        inspect = subprocess.run(
-            ["docker", "image", "inspect", image, "--format", "{{index .RepoDigests 0}}"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
+        inspect = probe(["docker", "image", "inspect", image, "--format", "{{range .RepoDigests}}{{println .}}{{end}}"])
         if inspect.returncode != 0:
             return False, "", ""
-        digest = inspect.stdout.strip()
-        ver = subprocess.run(
-            ["docker", "run", "--rm", "--platform", "linux/amd64", image, "dreal", "--version"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
+        # A locally mirrored image can have several names. Only the approved
+        # repository and digest together are sufficient.
+        match = DREAL_DIGEST in inspect.stdout.splitlines()
+        if probes is not None:
+            probes[-1].update(required_image=DREAL_DIGEST, matched=match)
+        if not match:
+            raise ValueError("Local dReal image differs from the signed PO-18 digest")
+        ver = probe(["docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64",
+                     DREAL_DIGEST, "dreal", "--version"])
         if ver.returncode != 0:
-            return False, digest, ""
-        return True, digest, ver.stdout.strip()
+            return False, DREAL_DIGEST, ""
+        version = ver.stdout.strip()
+        if probes is not None:
+            probes[-1]["version"] = version
+        if version != DREAL_VERSION:
+            raise ValueError("Local dReal version differs from the signed PO-18 version")
+        return True, DREAL_DIGEST, version
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False, "", ""
+
+
+class DRealUnavailable(RuntimeError):
+    """The optional local solver cannot start. A mismatched pin stays an error."""
 
 
 def run_po18_dreal4_suite(
     *,
     delta: float = DREAL_DELTA,
     image: str = DREAL_IMAGE,
+    commands: list[dict[str, Any]] | None = None,
+    probes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run all five PO-18 SMT-LIB2 queries inside `dreal/dreal4:latest` and return structured evidence."""
     if not (0.0 < delta <= 1e-3):
         raise ValueError(f"PO-18 requires 0 < delta <= 1e-3; got {delta}")
-    ok, image_digest, version_str = _dreal_docker_available(image)
+    ok, image_digest, version_str = _dreal_docker_available(image, probes=probes)
     if not ok:
-        raise RuntimeError(f"Docker image {image!r} is not available locally")
+        raise DRealUnavailable("Docker or the approved local dReal image is unavailable")
 
     queries = build_po18_smt2_queries()
     results: dict[str, dict[str, Any]] = {}
@@ -309,22 +337,14 @@ def run_po18_dreal4_suite(
             smt_path = tdir / f"{name}.smt2"
             smt_path.write_text(smt_text, encoding="utf-8")
 
+            command = [
+                "docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64",
+                "-v", f"{tdir}:/work:ro", image_digest, "dreal", "--precision", f"{delta:g}", f"/work/{name}.smt2",
+            ]
+            started = time.monotonic_ns()
             try:
                 proc = subprocess.run(
-                    [
-                        "docker",
-                        "run",
-                        "--rm",
-                        "--platform",
-                        "linux/amd64",
-                        "-v",
-                        f"{tdir}:/work:ro",
-                        image,
-                        "dreal",
-                        "--precision",
-                        f"{delta:g}",
-                        f"/work/{name}.smt2",
-                    ],
+                    command,
                     capture_output=True,
                     text=True,
                     check=False,
@@ -343,6 +363,9 @@ def run_po18_dreal4_suite(
                 verdict = "timeout"
                 exit_code = -1
 
+            if commands is not None:
+                commands.append({"query": name, "command": command, "smt2_sha256": smt_sha,
+                                 "duration_ms": (time.monotonic_ns() - started) // 1_000_000})
             expected = str(spec["expected"])
             passed = (exit_code == 0) and (verdict == expected)
             if not passed:

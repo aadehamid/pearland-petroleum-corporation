@@ -53,8 +53,11 @@ class TestLivingDocsSync(unittest.TestCase):
             self.assertFalse(build_program_build_log.check_program_log(tampered))
 
         rendered = build_program_build_log.LOG_HTML.read_text(encoding="utf-8")
-        self.assertIn("6 / 6 PPC-VERIFY-001 families pass", rendered)
-        self.assertIn("12 / 12 Accepted", rendered)
+        self.assertIn("6 / 6 PPC-VERIFY-001 families passed in the archived run", rendered)
+        self.assertIn("12 / 12 accepted at audit", rendered)
+        self.assertIn("Historical PO-01 to PO-12b audit", rendered)
+        self.assertIn("Changed inputs await review", rendered)
+        self.assertNotIn("12 / 12 Accepted", rendered)
         self.assertIsNone(build_program_build_log._safe_href("javascript:alert(1)"))
         self.assertEqual(
             build_program_build_log._safe_href("../independent-review/PPC-REVIEW-008.html"),

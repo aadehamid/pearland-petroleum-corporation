@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (40d8fdd312a2)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (12ea5c9788e8)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -203,12 +203,12 @@ a:hover { text-decoration: underline; }
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
       <div class="kpi-val">QUALIFIED_PROVISIONAL</div>
-      <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families pass; Condition 11 CLOSED, Condition 12 CLOSED</div>
+      <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families passed in the archived run. Condition 11 CLOSED, Condition 12 CLOSED</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">PO-01..PO-12b Sign-Off Batch</div>
-      <div class="kpi-val">12 / 12 Accepted</div>
-      <div class="kpi-sub">Verified in po01_po12b_verification_audit.json (b637ef35519b); PO-20 non-triggered</div>
+      <div class="kpi-label">Historical PO-01 to PO-12b audit</div>
+      <div class="kpi-val">12 / 12 accepted at audit</div>
+      <div class="kpi-sub">Changed inputs await review. Archived audit (b637ef35519b); PO-20 non-triggered</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
@@ -291,7 +291,7 @@ a:hover { text-decoration: underline; }
         </tr>
 <tr>
           <td><strong>World Model Hardening (<code>WM-1</code>, <code>WM-2</code>, <code>WM-3</code>)</strong></td>
-          <td>Realism skin, SDT historian, IEC 61511 SIS (<code>WM-1</code>), dynamic CasADi+IDAS FCC DAE (<code>WM-2</code>), plantwide aging, tabulated Peng-Robinson thermo, Equinor <code>OBSERVED</code> assays (<code>WM-3</code>), <code>PO-01</code>..<code>PO-19</code> accepted (<code>20 / 21</code>), <code>30.0%</code> owner blind Turing test</td>
+          <td>Realism skin, SDT historian, IEC 61511 SIS (<code>WM-1</code>), dynamic CasADi+IDAS FCC DAE (<code>WM-2</code>), plantwide aging, tabulated Peng-Robinson thermo, Equinor <code>OBSERVED</code> assays (<code>WM-3</code>), historical acceptance of <code>PO-01</code> through <code>PO-19</code> (<code>20 / 21</code>, some with conditions). Changed inputs await review, <code>30.0%</code> owner blind Turing test</td>
           <td><span class="badge ok"><code>PROMOTED_PROVISIONAL</code> (<code>WM-1</code>/<code>WM-2</code> promoted; <code>WM-3</code> provisionally promoted)</span></td>
           <td class="mono"><code>ADR-0070</code>..<code>ADR-0076</code>, <code>ADR-0078</code></td>
           <td>Full non-provisional <code>E7</code> requires a private non-public historian archive and a <code>&gt;= 3</code>-reviewer blind panel; <code>PO-20</code> is non-triggered (<code>planned</code>)</td>
@@ -329,9 +329,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (51 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (52 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (51)</button>
+      <button class="filter-btn active" data-filter="all">All (52)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -697,6 +697,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/132">#132</a>, <code>fix/checkpoint-identity-and-replay</code></td>
           <td>The local kernel checks tank identity, numeric bounds, exact values, branch, queue, history and random stream positions before restore. It records accepted and rejected requests and routes late physical corrections to a new run. A tank that reaches its limit under throttle or diversion stays at the analytical contact mass.</td>
           <td>A clean interpreter reproduces the next transition. Two children and a grandchild leave the parent equal to an independent run. PO-09 checks ten steps with four separate negative controls. The Quint job also replays 32 generated traces against Python and compares each of 320 transitions. Restore requires the same model and runtime pins. Earlier unbound snapshots cannot resume. The historical proof audit stays unchanged.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-12</td>
+          <td><span class="badge muted-badge">Verification reports</span></td>
+          <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/126">#126</a>, <code>feat/verification-run-evidence</code></td>
+          <td>Each invocation of the repository check and the separate Quint check records its revision, inputs, tools and outcomes. Only observed solver depths and executed counterexamples satisfy the bounded checks. The compendium maps obligations to the commands that test them and distinguishes the historical approvals.</td>
+          <td>A local dReal run requires the pinned image. A missing image and an unrequested network replay appear as omissions. Saved reports cannot count as fresh work. Historical evidence stays unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -708,8 +715,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">40d8fdd312a2</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">b885df421c4a</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">12ea5c9788e8</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">db7a274fad63</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

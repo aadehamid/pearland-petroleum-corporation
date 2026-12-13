@@ -26,6 +26,10 @@ from pathlib import Path
 from typing import Any
 
 PPC_ROOT = Path(__file__).resolve().parent.parent
+if __package__ in (None, ""):
+    sys.path.insert(0, str(PPC_ROOT))
+from scripts.quint_checks import MUTANTS
+
 GUIDE_MD = (
     PPC_ROOT
     / "docs"
@@ -129,10 +133,7 @@ def load_verified_metrics() -> dict[str, Any]:
     check_sh_text = (PPC_ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
     check_sh_sections = len(re.findall(r'^echo "== .+ =="', check_sh_text, flags=re.M))
 
-    quint_text = (PPC_ROOT / "scripts/check_quint.sh").read_text(encoding="utf-8")
-    controls = re.findall(r'^run_expected_violation "([^"]+)" ', quint_text, flags=re.M)
-    if not controls or len(set(controls)) != len(controls):
-        raise ValueError("Each Quint negative control needs a unique name")
+    controls = MUTANTS
 
     return {
         "guide_sha12": guide_sha,
@@ -474,17 +475,17 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             kicker="Slide 11 of 12 | Assurance",
             title="Four formal verification layers and automated consistency gates",
             subtitle=(
-                "The Quint job must verify each model and expose every registered fault."
+                "Each report shows which checks ran and which used archived evidence."
             ),
             bullets=(
-                f"Quint and Apalache check 8 specifications up to 12 steps (80 reachable crude-switch states). Each of {m['quint_controls']} deliberate defects must produce a counterexample.",
-                "Layer 2 (Z3, Hypothesis, dReal4): SMT tank, H2, HCU, and 2oo3 SIS proofs, 300-example conservation checks, and delta=1e-3 nonlinear Arrhenius/flash proofs.",
+                f"Quint and Apalache check 8 specifications with minimum depths of 8, 10 or 12. Each of {m['quint_controls']} deliberate defects must produce a counterexample.",
+                "Z3 checks tank, H2, HCU and voting rules. Hypothesis tests conservation. The live dReal check needs the pinned Docker image.",
                 "Layer 3 (Numerical and Thermo): 60s/10s/1s step and DST parity, IDAS MMS, 243-point Jacobian SVD, 880-cell Peng-Robinson check, and hold-out Equinor switch (<= 8.33e-15 closure).",
                 f"Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), {m['check_sh_sections']}-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and Playwright tests in Chromium.",
             ),
             cards=(
                 ("Quint + Apalache", f"8 specs + {m['quint_controls']} failing mutants in parallel CI job"),
-                ("Z3 + dReal4", "Symbolic SMT + delta=1e-3 nonlinear bounds + mutant"),
+                ("Z3 + dReal4", "SMT checks and optional local nonlinear solver"),
                 ("880 VLE + 243 SVD", "Exhaustive Peng-Robinson and FCC Jacobian conditioning"),
                 ("3 CI jobs", f"{m['check_sh_sections']}-section scripts/check.sh, quint, and web-e2e Chromium"),
             ),
@@ -492,7 +493,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             speaker_notes=(
                 "We verify PPC with four independent assurance layers plus repository consistency "
                 "graphs. Quint and Apalache model-check eight discrete protocols and verify that "
-                f"all {m['quint_controls']} registered faults produce counterexamples. Z3, Hypothesis, and dReal4 verify "
+                f"all {m['quint_controls']} registered faults produce counterexamples. The dReal job needs a local image. Z3 and Hypothesis check "
                 "algebraic and nonlinear bounds. Numerical suites check step convergence, Jacobian "
                 "conditioning, and 880 Peng-Robinson cells. On every pull request, GitHub Actions "
                 "runs scripts/check.sh, Quint model checking, and headless Chromium Playwright E2E tests."
@@ -503,26 +504,26 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             kicker="Slide 12 of 12 | Status and next steps",
             title="Current qualification status and road to full R6",
             subtitle=(
-                f"PPC holds {m['r6_verdict']} with {m['r6_families_passed']}/{m['r6_families_total']} verification families green."
+                f"The recorded R6 result is {m['r6_verdict']}. The review covered the files in that release."
             ),
             bullets=(
-                f"All {m['r6_families_passed']} of {m['r6_families_total']} PPC-VERIFY-001 qualification families pass across UC-1 through UC-6, with {m['po_accepted_total']} of {m['po_register_total']} proof obligations accepted (including {m['po_owner_approved']}/{m['po_owner_approved']} audited PO-01 to PO-12b in {m['po_owner_adr']}).",
+                f"The historical register records acceptance for {m['po_accepted_total']} of {m['po_register_total']} proof obligations, some with conditions. {m['po_owner_adr']} covers {m['po_owner_approved']} audited obligations. Changed inputs await review.",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
                 f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified {m['ece_replay_ingested']}/{m['corpus_docs']} R2 files across {m['ece_replay_cutoffs']} cutoffs ({m['ece_replay_negatives']}/{m['ece_replay_negatives']} negative controls rejected). A multi-reviewer E7 panel remains a preserved condition for full non-provisional WM-3 closure (ADR-0078).",
             ),
             cards=(
-                (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families passing today"),
+                (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families in the recorded run"),
                 (f"{m['approved_adapters']} / {m['total_adapters']} upstream", "EDI, ECE, and ICE approved; only EPM pending"),
-                (f"{m['po_accepted_total']} / {m['po_register_total']} POs accepted", f"Owner sign-off recorded in {m['po_owner_adr']}; PO-20 non-triggered"),
+                (f"{m['po_accepted_total']} / {m['po_register_total']} in register", f"Historical approvals. {m['po_owner_adr']} covers the archived audit."),
                 ("Next gate: EPM 1.0", "Adopts ds-business-process/1.0 and closes R6 (PPC-REVIEW-009)"),
             ),
             svg_key="roadmap_r6",
             speaker_notes=(
-                f"To close, here is where PPC stands today. All {m['r6_families_passed']} of "
-                f"{m['r6_families_total']} PPC-VERIFY-001 qualification families pass, "
-                f"{m['po_accepted_total']} of {m['po_register_total']} proof obligations are "
-                f"accepted, and {m['approved_adapters']} of {m['total_adapters']} upstream sibling "
+                f"The archived run passed {m['r6_families_passed']} of {m['r6_families_total']} qualification families. "
+                f"The historical register records {m['po_accepted_total']} of {m['po_register_total']} obligations as accepted. "
+                "Changed inputs await review. "
+                f"Of the upstream contracts, {m['approved_adapters']} of {m['total_adapters']} sibling "
                 "releases are approved and verified at runtime. One external milestone remains to "
                 f"lift PPC from {m['r6_verdict']} to full QUALIFIED: completing and publishing the "
                 "generalized downstream business-process ontology in EPM. Opt-in WP-7C local "
@@ -794,12 +795,12 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
     # roadmap_r6
     return f"""<svg viewBox="0 0 640 240" class="diagram-svg" role="img" aria-label="Qualification scorecard and path to R6">
   <rect x="14" y="20" width="290" height="200" rx="10" fill="#ecfdf5" stroke="#0f766e" stroke-width="2"/>
-  <text x="30" y="48" font-size="13.5" font-weight="700" fill="#134e4a">Green Today ({m['r6_verdict']})</text>
-  <text x="30" y="78" font-size="12" fill="#0f172a">PPC-VERIFY-001: {m['r6_families_passed']} / {m['r6_families_total']} families pass</text>
+  <text x="30" y="48" font-size="12" font-weight="700" fill="#134e4a">Recorded R6 ({m['r6_verdict']})</text>
+  <text x="30" y="78" font-size="12" fill="#0f172a">PPC-VERIFY-001: {m['r6_families_passed']} / {m['r6_families_total']} families passed</text>
   <text x="30" y="104" font-size="12" fill="#0f172a">Upstream contracts: {m['approved_adapters']} / {m['total_adapters']} approved</text>
-  <text x="30" y="130" font-size="12" fill="#0f172a">Proof obligations: {m['po_accepted_total']} / {m['po_register_total']} accepted</text>
+  <text x="30" y="130" font-size="12" fill="#0f172a">Past approvals: {m['po_accepted_total']} / {m['po_register_total']} accepted</text>
   <text x="30" y="156" font-size="12" fill="#0f172a">PPC-018 R2 corpus: {m['corpus_docs']} files reconciled</text>
-  <text x="30" y="182" font-size="12" fill="#0f172a">CI jobs: checks, quint, web-e2e green</text>
+  <text x="30" y="182" font-size="12" fill="#0f172a">CI jobs: checks, quint, web-e2e</text>
   <rect x="336" y="20" width="290" height="200" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
   <text x="352" y="48" font-size="13.5" font-weight="700" fill="#78350f">Remaining Gate for Full R6</text>
   <text x="352" y="80" font-size="12" font-weight="700" fill="#0f172a">1. Owner publishes EPM 1.0</text>
@@ -1017,7 +1018,13 @@ def render_html_deck(slides: list[SlideSpec], metrics: dict[str, Any]) -> str:
     justify-content: space-between;
   }}
   @media (max-width: 960px) {{
-    .slide-body {{ grid-template-columns: 1fr; }}
+    .slide-body {{ grid-template-columns: minmax(0, 1fr); }}
+    .toolbar, .toolbar-left, .toolbar-right {{ flex-wrap: wrap; gap: 8px; }}
+  }}
+  @media (max-width: 540px) {{
+    .slide, .toolbar {{ padding: 14px; overflow-wrap: anywhere; }}
+    .card-grid {{ grid-template-columns: minmax(0, 1fr); }}
+    .footer-meta {{ flex-direction: column; }}
   }}
   @media print {{
     .toolbar, .footer-meta {{ display: none; }}
