@@ -108,18 +108,52 @@ class TestScheduleTool(unittest.TestCase):
         self.assertEqual(tool.compare(self.source, self.path, cutoff=central), result)
 
     def test_replay_rejects_new_scaffold_sharing_even_when_the_holds_match(self):
-        starts = self.starts() | {"ACT-5A-090": 9}
+        # All daily gaps pass and the total improves. Only a new scaffold overlap blocks this choice.
+        starts = self.starts() | {"ACT-5A-090": 9, "ACT-5A-160": 35, "ACT-5A-220": 23}
         trial = simulate(self.network, self.plan, starts=starts)
         self.assertEqual(trial.holds, self.issued.holds)
+        self.assertTrue(all(row["change"] <= 0 for row in trial.coverage_gaps))
+        self.assertEqual(sum(row["unfilled"] for row in trial.coverage_gaps), 646)
         added = tool._shared_resources(self.network, trial) - tool._shared_resources(
             self.network, self.issued
         )
-        self.assertIn(("SCF-5A-01", 20, "ACT-5A-090"), added)
+        self.assertEqual(added, {("SCF-5A-01", 20, "ACT-5A-090")})
         with (
-            patch.object(tool, "_select", side_effect=[None, (starts, 722)]),
+            patch.object(tool, "_select", side_effect=[None, (starts, 646)]),
             self.assertRaisesRegex(ValueError, "shared resource"),
         ):
             tool.compare(self.source, self.path, cutoff=CUTOFF)
+
+    def test_replay_rejects_a_lower_total_when_one_daily_gap_increases(self):
+        starts = self.starts() | {"ACT-5A-220": 23}
+        trial = simulate(self.network, self.plan, starts=starts)
+        self.assertEqual(trial.holds, self.issued.holds)
+        self.assertFalse(
+            tool._shared_resources(self.network, trial) - tool._shared_resources(self.network, self.issued)
+        )
+        self.assertEqual(sum(row["unfilled"] for row in trial.coverage_gaps), 652)
+        increases = [
+            (row["trade"], row["day"], row["change"], row["unfilled"])
+            for row in trial.coverage_gaps if row["change"] > 0
+        ]
+        self.assertEqual(increases, [("boilermaker", 17, 20, 24)])
+        with (
+            patch.object(tool, "_select", side_effect=[None, (starts, 652)]),
+            self.assertRaisesRegex(ValueError, "shortfall"),
+        ):
+            tool.compare(self.source, self.path, cutoff=CUTOFF, max_moves=1)
+
+    def test_fewer_changes_take_priority_over_shorter_delay(self):
+        # Move x by six shifts or both y and z by two each. Both plans cover the work.
+        choices = {
+            key: {s: Window({s: n}, ()) for s in (1, later)}
+            for key, n, later in (("x", 2, 7), ("y", 1, 3), ("z", 1, 3))
+        }
+        plan = tool._select(
+            choices, dict.fromkeys(choices, "crew"), {"crew": 2}, [], 2,
+            {k: [] for k in choices}, hard_caps=True,
+        )
+        self.assertEqual(plan, ({"x": 7, "y": 1, "z": 1}, 0))
 
     def test_solver_skips_the_first_open_day_if_it_would_add_a_resource_conflict(self):
         # x and z overload day one. y uses the same lift as x on day two.
@@ -183,16 +217,17 @@ class TestScheduleTool(unittest.TestCase):
                 simulate(self.network, self.plan, starts=starts, **option)
 
     def test_solver_output_must_pass_the_full_replay(self):
-        for proposed, score in (
-            (self.starts(), 0),
-            (self.starts() | {"ACT-5A-210": 26}, 722),
-            (self.starts() | {"ACT-5A-220": 20}, 662),
+        for proposed, score, limit, reason in (
+            (self.starts(), 721, 0, "shortfall"),
+            (self.starts() | {"ACT-5A-210": 26}, 722, 1, "unavailable shift"),
+            (self.starts() | {"ACT-5A-220": 20}, 662, 0, "permitted number of changes"),
         ):
             with (
+                self.subTest(reason=reason),
                 patch.object(tool, "_select", side_effect=[None, (proposed, score)]),
-                self.assertRaises(ValueError),
+                self.assertRaisesRegex(ValueError, reason),
             ):
-                tool.compare(self.source, self.path, cutoff=CUTOFF, max_moves=0)
+                tool.compare(self.source, self.path, cutoff=CUTOFF, max_moves=limit)
 
     def test_inconsistent_coverage_status_is_an_error(self):
         for responses in ([(self.starts(), 722)], [None, None]):
@@ -211,6 +246,17 @@ class TestScheduleTool(unittest.TestCase):
                 self.assertRaises(RuntimeError),
             ):
                 tool._select(*args, hard_caps=False)
+
+    def test_demo_matches_sealed_inputs_and_forwards_the_move_limit(self):
+        for limit in (None, 1):
+            argv = ["schedule", "--demo", "--cutoff", "2028-03-15T00:00:00Z"]
+            if limit is not None:
+                argv.extend(["--max-moves", str(limit)])
+            out = StringIO()
+            with self.subTest(limit=limit), patch("sys.argv", argv), redirect_stdout(out):
+                tool.main()
+                expected = tool.compare(self.source, self.path, cutoff=CUTOFF, max_moves=limit)
+                self.assertEqual(json.loads(out.getvalue()), expected)
 
     def test_cli_can_read_only_a_sealed_issue(self):
         argv = ["schedule", "--source", str(self.source), "--network", str(self.path)]
@@ -286,23 +332,23 @@ class TestScheduleTool(unittest.TestCase):
                 test.add(excess <= prior.get((day, trade), 0))
                 gaps.append(z3.If(excess > 0, excess, 0))
         total = z3.Sum(gaps)
-        winner = self.report["candidate_uncovered_person_shifts"]
-        fixed = self.starts() | {m["activity_id"]: m["candidate_shifts"][0] for m in self.report["changes"]}
-        self.assertEqual(
-            test.check(total == winner, *[t == fixed[k] for k, t in starts.items()]),
-            z3.sat,
-        )
-        self.assertEqual(test.check(total < winner), z3.unsat)
         original = self.starts()
         moves = z3.Sum([z3.If(t == original[k], 0, 1) for k, t in starts.items()])
         delay = z3.Sum([t - original[k] for k, t in starts.items()])
-        n = len(self.report["changes"])
-        elapsed = self.report["total_start_delay_shifts"]
-        self.assertEqual((n, elapsed), (2, 11))
-        self.assertEqual(test.check(total == winner, moves < n), z3.unsat)
-        self.assertEqual(test.check(total == winner, moves == n, delay < elapsed), z3.unsat)
-        different = z3.Or([t != fixed[k] for k, t in starts.items()])
-        self.assertEqual(
-            test.check(total == winner, moves == n, delay == elapsed, different),
-            z3.unsat,
-        )
+        # The unrestricted optimum uses two moves. It also covers every limit of two or more.
+        for limit, expected_rank in ((0, (722, 0, 0)), (1, (662, 1, 6)), (None, (628, 2, 11))):
+            with self.subTest(limit=limit):
+                report = tool.compare(self.source, self.path, cutoff=CUTOFF, max_moves=limit)
+                gap = report["candidate_uncovered_person_shifts"]
+                count = len(report["changes"])
+                elapsed = report["total_start_delay_shifts"]
+                self.assertEqual((gap, count, elapsed), expected_rank)
+                fixed = original | {m["activity_id"]: m["candidate_shifts"][0] for m in report["changes"]}
+                budget = moves <= (len(starts) if limit is None else limit)
+                same = z3.And([t == fixed[k] for k, t in starts.items()])
+                rank = z3.And(total == gap, moves == count, delay == elapsed)
+                self.assertEqual(test.check(budget, rank, same), z3.sat)
+                self.assertEqual(test.check(budget, total < gap), z3.unsat)
+                self.assertEqual(test.check(budget, total == gap, moves < count), z3.unsat)
+                self.assertEqual(test.check(budget, total == gap, moves == count, delay < elapsed), z3.unsat)
+                self.assertEqual(test.check(budget, rank, z3.Not(same)), z3.unsat)

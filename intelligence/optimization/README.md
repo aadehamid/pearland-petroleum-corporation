@@ -33,6 +33,8 @@ One person-shift is one crew position for a 12-hour shift. PPC adds the position
 | 1 | `ACT-5A-220` at 20 | 662 |
 | 2 or unrestricted | `ACT-5A-160` at 35 and `ACT-5A-220` at 23 | 628 |
 
+Moving `ACT-5A-220` to 23 on its own reduces the total to 652, but the day 17 boilermaker gap rises from 4 to 24. Moving `ACT-5A-160` to 35 as well clears that day's gap.
+
 The best pair moves the two starts from 33 and 14. The pair reduces uncovered boilermaker work by 94 person-shifts. It preserves 3,644 planned person-shifts, handback at shift 56 and all ten open reviews. The 94 measures a reduction in the staffing gap. The same work remains in the plan.
 
 - `full_coverage_in_scope` is `INFEASIBLE`. Moving these activities cannot cover all work. With the default choices, fixed work alone leaves 466 person-shifts uncovered. On day one it needs 28 operator positions against a daily limit of 24. See `gaps_from_fixed_work_alone` for that lower bound by day and trade.
@@ -45,7 +47,7 @@ PPC keeps the original starts. It also tests later starts within the available f
 
 For example, a one-shift delay to `ACT-5A-090` would add work to the shared scaffold at shift 20 even though the review list stays unchanged. PPC replays every proposed start together. It checks the 41 links, including partial handoffs, plus calendars, workload, resource windows, new sharing, permits, holds and handback. A failed replay stops the comparison.
 
-The [Z3 tests](../../tests/test_unit5a_schedule.py) rebuild daily demand from the issued work, check the candidate and rule out a better staffing count or tie-break even in the larger finite set that omits the sharing limit. A separate replay checks that the winner respects the sharing rule. These checks do not establish an optimum over earlier starts, changes to dependent jobs, crew reassignment or a longer outage.
+The [Z3 tests](../../tests/test_unit5a_schedule.py) rebuild daily demand from the issued work for zero changes, at most one change and the unrestricted case. For each budget they check the selected schedule and rule out a better staffing count or tie-break even in the larger finite set that omits the sharing limit. PPC checks the winner against the sharing rule. The unrestricted winner uses two moves, so it also wins for any allowed limit of two or more. These checks do not establish an optimum over earlier starts, changes to dependent jobs, crew reassignment or a longer outage.
 
 The input is `SYNTHETIC`. Proposed starts are a `SCENARIO_ASSUMPTION`. The counts are `DERIVED`. Keep the JSON with the PPC revision if you need to repeat the comparison. The output includes the cutoff, issue and file digests, allowable starts, solver version and settings, objectives, reviews and result digest. This is an offline diagnostic. It creates no released `ModelRun`, work order or approval.
 
