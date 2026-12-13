@@ -8,6 +8,8 @@ source_answers: docs/adr/answers/2026-11-28-owner-fullstack-decider-and-reviewer
 
 # ADR-0063: Full-stack FastAPI template with `plotly.js` and `@relate/relate-wasm`, optional `perplexity/pplx-decider-v1.3:free` triage helper, and Claude Fable 5.2 high-effort reviewer rule
 
+> **Amended on December 12, 2026.** [ADR-0089](0089-ppc-code-review.md) changes the code review assignment. The provisions for delegated decisions and owner approvals remain in effect.
+
 ## Context
 
 After [ADR-0062](0062-po12a-signoff-openrouter-endpoint-and-local-hosting.md) closed `PO-12a` conditional sign-off, locked OpenRouter `"thinkingmachines/inkling-small"` for `WP-3B`, and selected local Docker Compose hosting for Slice 1 qualification, the owner raised three follow-up engineering and architecture directions on 2026-11-28:

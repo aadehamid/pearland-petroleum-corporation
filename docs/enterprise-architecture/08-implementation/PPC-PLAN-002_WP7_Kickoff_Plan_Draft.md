@@ -109,7 +109,7 @@ flowchart LR
 
 ## 4. Phased pull request sequence
 
-Every pull request follows `way-of-working` full path (`scripts/check.sh`, `scripts/check_quint.sh` when state machines change, independent Claude Fable 5.2 pre-push review, CI + Cursor Automation review, and zero edits to frozen Slice 1 files).
+Use the full `way-of-working` process for every pull request. Run `scripts/check.sh` and, when a state machine changes, `scripts/check_quint.sh`. Follow [ADR-0089](../../adr/0089-ppc-code-review.md) for independent review before push and for pull request review. Check the CI results and leave the frozen Slice 1 files unchanged.
 
 | Phase PR | Track | Deliverable | Gate / verification |
 |---|---|---|---|
