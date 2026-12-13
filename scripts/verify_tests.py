@@ -133,7 +133,8 @@ class Results(unittest.TextTestResult):
                 details.update(version_checks=checks, invocations=getattr(test, "live_commands", []))
                 if checks:
                     release = checks[-1].get("version")
-                paths.append("verification/dreal4/verify_po18_dreal4.py")
+                paths.extend(["verification/dreal4/verify_po18_dreal4.py",
+                              f"fixtures/golden/{evidence.DREAL_ARCHIVE}"])
                 if hasattr(test, "live_evidence"):
                     run = test.live_evidence
                     release = run["solver_version"]

@@ -493,8 +493,10 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             speaker_notes=(
                 "We verify PPC with four independent assurance layers plus repository consistency "
                 "graphs. Quint and Apalache model-check eight discrete protocols and verify that "
-                f"all {m['quint_controls']} registered faults produce counterexamples. The dReal job needs a local image. Z3 and Hypothesis check "
-                "algebraic and nonlinear bounds. Numerical suites check step convergence, Jacobian "
+                f"all {m['quint_controls']} registered faults produce counterexamples. Z3 checks algebraic "
+                "invariants and Hypothesis tests conservation. The optional dReal test runs "
+                "inside scripts/check.sh and checks PO-18 nonlinear bounds when the pinned "
+                "local image is available. Numerical suites check step convergence, Jacobian "
                 "conditioning, and 880 Peng-Robinson cells. On every pull request, GitHub Actions "
                 "runs scripts/check.sh, Quint model checking, and headless Chromium Playwright E2E tests."
             ),
@@ -786,7 +788,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="320" y="104" text-anchor="middle" font-size="10.5" fill="#334155">60s/10s/1s steps, IDAS MMS, 243-pt SVD, 880 PR VLE cells, Databricks parity</text>
   <rect x="54" y="122" width="532" height="44" rx="8" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.8"/>
   <text x="320" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#134e4a">2. Symbolic SMT, Property &amp; Nonlinear Proofs</text>
-  <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3 (PO-01/04/05/14), Hypothesis (300 ex), dReal4 delta=1e-3 (PO-18 + mutant)</text>
+  <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3, Hypothesis and optional local dReal4 (PO-18, delta=1e-3)</text>
   <rect x="16" y="176" width="608" height="48" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="320" y="197" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">1. Discrete Protocol Model Checking &amp; Repo Consistency CI</text>
   <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + {m['quint_controls']} failing mutants), {m['check_sh_sections']}-section scripts/check.sh, Playwright E2E tests</text>

@@ -14,10 +14,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "ppc-verification/1"
+DREAL_ARCHIVE = "po18_dreal4_verification_evidence.json"
 # Only these cases can satisfy a requirement with an archived or omitted run.
 ARCHIVES = {
     "tests.test_po18_dreal4.TestPO18DReal4Verification.test_committed_po18_dreal4_evidence_digest_and_formula_pins":
-        ("po18-archive", "po18_dreal4_verification_evidence.json"),
+        ("po18-archive", DREAL_ARCHIVE),
     "tests.test_pr75_hardening_r6_po_wm3_turing.TestPR75R6POAuditAndWM3Turing.test_po01_po12b_audit_verified_and_owner_signed_off_adr0078":
         ("po-audit-archive", "po01_po12b_verification_audit.json"),
     "tests.test_ppc018_ece_live_replay.TestPpc018EceLiveReplay.test_committed_replay_evidence_hermetic_verification_passes":
@@ -89,23 +90,38 @@ def start(gate: str, expected: list[str], *, tree: str | None = None) -> Path:
 
 
 def complete_dreal(version: str | None, details: dict) -> bool:
-    """A version check alone cannot establish that the five PO-18 queries ran."""
+    """Match both probes and all five solver calls to the signed PO-18 inputs."""
+    pin = json.loads((ROOT / "fixtures/golden" / DREAL_ARCHIVE).read_bytes())
+    image = pin["solver_image_digest"]
+    delta = pin["precision_delta"]
     probes = details.get("version_checks", [])
-    image = details.get("image")
-    queries = details.get("queries", {})
     calls = details.get("invocations", [])
+    docker = ["docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64"]
+    inspect = ["docker", "image", "inspect", pin["solver_image"], "--format",
+               "{{range .RepoDigests}}{{println .}}{{end}}"]
     if (len(probes) != 2 or any(p.get("exit_code") != 0 for p in probes)
-            or not image or probes[0].get("required_image") != image or probes[0].get("matched") is not True
-            or not version or probes[1].get("version") != version
-            or len(queries) != 5 or len(calls) != 5 or {c.get("query") for c in calls} != queries.keys()):
+            or probes[0].get("command") != inspect
+            or probes[0].get("required_image") != image or probes[0].get("matched") is not True
+            or probes[1].get("command") != [*docker, image, "dreal", "--version"]
+            or probes[1].get("version") != version or version != pin["solver_version"]
+            or details.get("image") != image or details.get("delta") != delta):
+        return False
+    queries = pin["checks"]
+    if (details.get("queries") != queries or len(calls) != 5
+            or {call.get("query") for call in calls} != queries.keys()):
         return False
     for call in calls:
         name = call["query"]
-        result = queries[name]
+        result = details["queries"][name]
         command = call.get("command", [])
-        if (result.get("passed") is not True or result.get("exit_code") != 0
-                or not call.get("smt2_sha256") or result.get("smt2_sha256") != call["smt2_sha256"]
-                or image not in command or "--pull=never" not in command or command[-1] != f"/work/{name}.smt2"):
+        if (result["passed"] is not True or result["exit_code"] != 0
+                or result["smt2_sha256"] != call.get("smt2_sha256")
+                or not isinstance(command, list) or len(command) <= len(docker) + 1):
+            return False
+        mount = command[len(docker) + 1]
+        if not isinstance(mount, str) or not mount.endswith(":/work:ro"):
+            return False
+        if command != [*docker, "-v", mount, image, "dreal", "--precision", f"{delta:g}", f"/work/{name}.smt2"]:
             return False
     return True
 
@@ -115,7 +131,8 @@ def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
     data = json.loads(path.read_text(encoding="utf-8"))
     if key not in data["expected"] or key in data["results"] or data["status"] != "incomplete":
         raise ValueError(f"Unexpected or duplicate result for {key}")
-    if data["gate"] == "checks" and key == "dreal" and status == "passed" and not complete_dreal(version, details):
+    if (data["gate"] == "checks" and key == "dreal" and status == "passed"
+            and (tool != "dReal" or not complete_dreal(version, details))):
         status, reason = "failed", "Live dReal evidence is incomplete"
     if status in {"passed", "counterexample", "cached"} and not (tool and version and command and inputs):
         raise ValueError(f"Missing execution evidence for {key}")
@@ -139,6 +156,8 @@ def omit(path: Path, key: str, reason: str) -> None:
 
 
 def stale(data: dict) -> bool:
+    if data["status"] == "stale" or any(row["status"] == "stale" for row in data["results"].values()):
+        return True
     if data["revision"] != git("rev-parse", "HEAD") or data["tree_sha256"] != tree_digest():
         return True
     rows = data["results"].values()
@@ -208,7 +227,7 @@ def finish(path: Path, exit_code: int) -> int:
         raise ValueError("This run is already closed")
     missing = set(data["expected"]) - rows.keys()
     failed = any(not accepted(data["gate"], key, row) for key, row in rows.items())
-    if any(r["status"] == "stale" for r in rows.values()) or stale(data):
+    if stale(data):
         status = "stale"
         mark_saved(data, status)
     elif exit_code or failed or missing:
@@ -237,7 +256,7 @@ def read_saved(path: Path) -> dict:
     if data.get("schema") != SCHEMA:
         raise ValueError("Unknown report format")
     data["recorded_status"] = data["status"]
-    return mark_saved(data, "stale" if data["status"] == "stale" or stale(data) else "cached")
+    return mark_saved(data, "stale" if stale(data) else "cached")
 
 
 if __name__ == "__main__":

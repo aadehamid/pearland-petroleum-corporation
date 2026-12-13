@@ -88,12 +88,18 @@ class TestSolverEvidence(unittest.TestCase):
         skipped = set()
         for source in (report.ROOT / "tests").glob("test_*.py"):
             text = source.read_text(encoding="utf-8")
-            if "skipTest" not in text:
+            if "skip" not in text.lower():
                 continue
-            for cls in (c for c in ast.parse(text).body if isinstance(c, ast.ClassDef)):
+            names = {"skipTest", "skip", "skipIf", "skipUnless", "SkipTest"}
+            tree = ast.parse(text)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module == "unittest":
+                    names.update(a.asname or a.name for a in node.names if a.name in names)
+            for cls in (c for c in tree.body if isinstance(c, ast.ClassDef)):
                 for test in (m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name.startswith("test_")):
-                    if any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                           and node.func.attr == "skipTest" for node in ast.walk(test)):
+                    nodes = [*ast.walk(test), *(n for d in cls.decorator_list for n in ast.walk(d))]
+                    if any(isinstance(n, ast.Attribute) and n.attr in names or
+                           isinstance(n, ast.Name) and n.id in names for n in nodes):
                         skipped.add(f"tests.{source.stem}.{cls.name}.{test.name}")
         self.assertEqual(skipped, set(report.OPTIONAL))
         self.assertIn("unit5a-edi-live", report.OPTIONAL.values())
@@ -119,6 +125,14 @@ class TestSolverEvidence(unittest.TestCase):
         for fn in ("volume_bbl_to_mass_kg", "step_tank_with_exact_crossing", "darcy_friction_factor", "cdu_vdu_cut_split"):
             self.assertIn(f"<code>{fn}</code>", html)
         self.assertNotIn("Zero-loss mass aggregation", html)
+
+    def test_eq06_uses_the_slice_one_rate_law_and_default_integrator(self):
+        from scripts import build_world_model_compendium as compendium
+        text = compendium.build_compendium().split(">EQ-06</span>", 1)[1].split('class="eq-box"', 1)[0]
+        self.assertIn("&minus;&phi;(k<sub>1</sub>+k<sub>3</sub>+k<sub>4</sub>)", text)
+        self.assertIn("&phi; = exp(&minus;&alpha;<sub>d</sub>&tau;)", text)
+        self.assertIn("400 fixed RK4 steps", text)
+        self.assertNotIn("rtol", text)
 
     def test_missing_or_wrong_cli_is_unavailable(self):
         with patch.dict(os.environ, {"PPC_QUINT_VERSION": "0.01"}), self.assertRaises(ValueError):
@@ -195,28 +209,56 @@ class TestRunEvidence(unittest.TestCase):
         self.assertIn("No Docker image", report.summary(result))
         self.assertNotIn("| passed |", report.summary(result))
 
+    def test_stale_row_survives_an_interruption_and_restored_input(self):
+        path = self.store("stale", reason="A suite input changed during execution")
+        # Even if the checkout matches again, the earlier measurement is stale.
+        for pending in (True, False):
+            with self.subTest(pending=pending):
+                if not pending:
+                    self.assertNotEqual(report.finish(path, 0), 0)
+                saved = report.read_saved(path)
+                self.assertEqual(saved["recorded_status"], "incomplete" if pending else "stale")
+                self.assertEqual(saved["status"], "stale")
+                self.assertEqual(saved["results"]["case"]["status"], "stale")
+
     def test_version_probes_cannot_stand_in_for_solver_runs(self):
-        image = "approved@sha256:" + "a" * 64
-        details = {
-            "tool": "dReal", "version": "4.21", "image": image,
-            "version_checks": [{"required_image": image, "matched": True, "exit_code": 0},
-                               {"version": "4.21", "exit_code": 0}],
-            "queries": {str(i): {"smt2_sha256": str(i) * 64, "passed": True, "exit_code": 0} for i in range(5)},
-            "invocations": [{"query": str(i), "smt2_sha256": str(i) * 64,
-                             "command": ["docker", "run", "--pull=never", image, "dreal", f"/work/{i}.smt2"]}
-                            for i in range(5)],
-        }
+        relative = Path("fixtures/golden/po18_dreal4_verification_evidence.json")
+        archived = (Path(__file__).resolve().parents[1] / relative).read_bytes()
+        (self.root / relative).parent.mkdir(parents=True)
+        (self.root / relative).write_bytes(archived)
+        pin = json.loads(archived)
+        image, version = pin["solver_image_digest"], pin["solver_version"]
+        inspect = ["docker", "image", "inspect", pin["solver_image"], "--format",
+                   "{{range .RepoDigests}}{{println .}}{{end}}"]
+        docker = ["docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64"]
+        probe = [*docker, image, "dreal", "--version"]
+        checks = [{"command": inspect, "required_image": image, "matched": True, "exit_code": 0},
+                  {"command": probe, "version": version, "exit_code": 0}]
+        queries = pin["checks"]
+        calls = [{"query": name, "smt2_sha256": result["smt2_sha256"], "command": [
+            *docker, "-v", "/tmp/test:/work:ro", image, "dreal", "--precision", "0.001", f"/work/{name}.smt2",
+        ]} for name, result in queries.items()]
+        details = dict(tool="dReal", version=version, image=image, version_checks=checks, queries=queries,
+                       delta=pin["precision_delta"], invocations=calls)
         self.assertEqual(report.finish(self.store(key="dreal", **details), 0), 0)
+        name = calls[0]["query"]
         for change in (
             {"queries": {}}, {"version_checks": []}, {"invocations": []},
-            {"invocations": details["invocations"][1:]}, {"invocations": [details["invocations"][0]] * 5},
-            {"queries": {**details["queries"], "3": {**details["queries"]["3"], "passed": False}}},
-            {"version": "other"}, {"image": "wrong"},
-            {"invocations": [{**item, "command": ["docker", "--pull=never", image, "dreal", "--version"]}
-                             for item in details["invocations"]]},
-            {"queries": {**details["queries"], "3": details["queries"]["4"]}},
+            {"invocations": calls[1:]}, {"invocations": [calls[0]] * 5},
+            {"queries": {**queries, name: {**queries[name], "passed": False}}},
+            {"tool": "Python"}, {"version": "other"}, {"image": "wrong"},
+            {"invocations": [{**item, "command": probe} for item in calls]},
+            {"queries": {**queries, name: queries[calls[1]["query"]]}},
+            {"version_checks": [{**checks[0], "command": []}, checks[1]]},
+            {"version_checks": [checks[0], {**checks[1], "command": []}]},
+            {"version_checks": [checks[0], {**checks[1], "command": probe[:2] + probe[3:]}]},
+            {"version_checks": [checks[0], {**checks[1], "command": [*docker, pin["solver_image"], "dreal", "--version"]}]},
+            {"version_checks": [checks[0], {**checks[1], "command": probe[:-1]}]},
+            {"invocations": [{**item, "command": item["command"][:2] + item["command"][3:]} for item in calls]},
+            {"invocations": [{**item, "command": item["command"][:-2] + ["1", item["command"][-1]]} for item in calls]},
+            {"delta": 1.0},
         ):
-            with self.subTest(change=change):
+            with self.subTest(field=next(iter(change))):
                 path = self.store(key="dreal", **{**details, **change})
                 self.assertNotEqual(report.finish(path, 0), 0)
                 row = json.loads(path.read_bytes())["results"]["dreal"]

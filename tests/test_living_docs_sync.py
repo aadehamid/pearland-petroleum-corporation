@@ -58,6 +58,8 @@ class TestLivingDocsSync(unittest.TestCase):
         self.assertIn("Historical PO-01 to PO-12b audit", rendered)
         self.assertIn("Changed inputs await review", rendered)
         self.assertNotIn("12 / 12 Accepted", rendered)
+        self.assertNotIn("All 6 families pass today", rendered)
+        self.assertIn("The recorded run passed all six families", rendered)
         self.assertIsNone(build_program_build_log._safe_href("javascript:alert(1)"))
         self.assertEqual(
             build_program_build_log._safe_href("../independent-review/PPC-REVIEW-008.html"),

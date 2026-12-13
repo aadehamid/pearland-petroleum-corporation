@@ -143,6 +143,11 @@ class TestNewcomerDeck(unittest.TestCase):
         for text in (notes, slide.notes_slide.notes_text_frame.text):
             with self.subTest(surface=text[:50]):
                 self.assertIn(f"all {count} registered faults", text)
+                self.assertIn("optional dReal test", text)
+                self.assertIn("PO-18 nonlinear", text)
+                self.assertIn("inside scripts/check.sh", text)
+                self.assertNotIn("dReal job", text)
+        self.assertIn("optional local dReal4", page)
         for text in (page, words):
             self.assertIn(f"Each of {count} deliberate defects", text)
             self.assertIn(f"8 specs + {count} failing mutants", text)

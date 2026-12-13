@@ -580,8 +580,8 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>FCC 4-lump conservative kinetics</strong><span class="eq-id">EQ-06</span></div>
-          <div class="formula">dy<sub>A</sub>/d&tau; = &minus;(k<sub>1</sub>+k<sub>2</sub>+k<sub>3</sub>)y<sub>A</sub><sup>2</sup>, &nbsp; y<sub>D</sub>(0) = f<sub>add</sub> w<sub>CCR</sub>, &nbsp; d(&Sigma;y<sub>i</sub>)/d&tau; = 0</div>
-          <p class="eq-note">Lee, Chen, Huang &amp; Pan (1989) 4-lump ODE integrated at rtol = 10<sup>&minus;10</sup> with positive-CCR inlet coke split and 7.0 wt% air-blower coke cap (PO-06).</p>
+          <div class="formula">dy<sub>A</sub>/d&tau; = &minus;&phi;(k<sub>1</sub>+k<sub>3</sub>+k<sub>4</sub>)y<sub>A</sub><sup>2</sup>, &nbsp; &phi; = exp(&minus;&alpha;<sub>d</sub>&tau;), &nbsp; y<sub>D</sub>(0) = f<sub>add</sub> w<sub>CCR</sub></div>
+          <p class="eq-note">The Slice 1 model calls <code>fcc_4lump_integrate</code> with 400 fixed RK4 steps by default. The four yields sum to one. The k<sub>2</sub> term consumes gasoline. The coke burn limit is 7% of the maximum feed mass per day (PO-06).</p>
         </div>
         <div class="eq-box">
           <div class="eq-head"><strong>Option A shared plant H<sub>2</sub> header</strong><span class="eq-id">EQ-07</span></div>

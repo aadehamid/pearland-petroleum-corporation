@@ -188,7 +188,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (12ea5c9788e8)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (62c87502a4d6)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -320,9 +320,9 @@ a:hover { text-decoration: underline; }
 <tr>
           <td><strong><code>WP-7D</code> (<code>R6</code> full qualification)</strong></td>
           <td>Fail-closed 6-family <code>PPC-VERIFY-001</code> harness (<code>evaluations/r6_qualification.py</code>) across <code>UC-1</code>..<code>UC-6</code></td>
-          <td><span class="badge warn"><code>READY FOR PROVISIONAL; BLOCKED ONLY ON EPM</code></span></td>
-          <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code></td>
-          <td>All 6 families pass today; verdict lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> once <code>EPM</code> publishes <code>ds-business-process/1.0</code></td>
+          <td><span class="badge muted-badge"><code>QUALIFIED_PROVISIONAL</code></span></td>
+          <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code>, <code>ADR-0087</code></td>
+          <td>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</td>
         </tr></tbody>
       </table>
     </div>
@@ -715,8 +715,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">12ea5c9788e8</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">db7a274fad63</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">62c87502a4d6</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">03e13f831669</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
