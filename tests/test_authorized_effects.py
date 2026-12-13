@@ -73,6 +73,38 @@ class TestAuthorizedEffects(unittest.TestCase):
         self.assertEqual(self.execute(now_utc=EXPIRES - TICK)["status"], "IDEMPOTENT_REPLAY")
         self.assert_counts(1)
 
+    def check_earlier_cutoff(self, update):
+        # The normal grant copies the proposal expiry. Shorten just one window.
+        cutoff = APPROVED + timedelta(minutes=1)
+        self.assertLess(cutoff, EXPIRES)
+        with self.gate.conn:
+            self.assertEqual(self.gate.conn.execute(update, (cutoff.isoformat(),)).rowcount, 1)
+        denied = {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"}
+        self.assertEqual(self.execute(now_utc=cutoff), denied)
+        self.assert_counts(0)
+        self.assertEqual(self.execute(now_utc=cutoff - TICK)["status"], "EXECUTED")
+        self.assertEqual(self.execute(now_utc=cutoff - TICK)["status"], "IDEMPOTENT_REPLAY")
+        self.assertEqual(self.execute(now_utc=cutoff), denied)
+        self.assert_counts(1)
+
+    def test_expiring_proposal_blocks_a_longer_grant(self):
+        self.check_earlier_cutoff("UPDATE action_proposals SET expires_at_utc = ? WHERE proposal_id = 'PROPOSAL'")
+
+    def test_expiring_grant_blocks_a_longer_proposal(self):
+        self.check_earlier_cutoff("UPDATE action_authorizations SET expires_at_utc = ? WHERE auth_id = 'A'")
+
+    def test_stored_payload_must_match_the_request_even_with_the_original_digest(self):
+        # The request and both stored digests agree. Only the proposal body changed.
+        with self.gate.conn:
+            self.gate.conn.execute(
+                "UPDATE action_proposals SET payload_json = ? WHERE proposal_id = 'PROPOSAL'",
+                (json.dumps({**PAYLOAD, "feed_bbl_per_day": 27000}),),
+            )
+        row = self.gate.conn.execute("SELECT payload_digest FROM action_proposals").fetchone()
+        self.assertEqual(row["payload_digest"], self.proposal["payload_digest"])
+        self.assertEqual(self.execute(), {"status": "DENIED", "reason": "MUTATED_PAYLOAD_REJECTED"})
+        self.assert_counts(0)
+
     def test_first_execution_is_allowed_at_the_last_tick(self):
         self.assertEqual(self.execute(now_utc=EXPIRES - TICK)["status"], "EXECUTED")
         self.assert_denied(self.execute(now_utc=APPROVED))
