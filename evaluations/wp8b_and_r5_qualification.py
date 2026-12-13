@@ -38,10 +38,8 @@ from evaluations.scenario_a_dossier import (
 )
 from evaluations.scenario_a_slice import run_scenario_a_walkthrough
 from evaluations.scenario_b_slice import run_scenario_b_walkthrough
-from evaluations.world_export_bundle_v1 import (
-    assemble_world_export_bundle_v1,
-    audit_observable_for_hidden_leaks,
-)
+from evaluations.current_world_export import assemble_world_export_bundle_v1
+from evaluations.world_export_bundle_v1 import audit_observable_for_hidden_leaks
 from generators.world_kernel import run_eng_v07_mode_benchmark
 from lakehouse.delta.databricks_sync import compute_kpis_local_duckdb
 

@@ -13,10 +13,10 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from evaluations.world_export_bundle_v1 import (
-    assemble_world_export_bundle_v1,
-    audit_observable_for_hidden_leaks,
-)
+import jsonschema
+
+from evaluations.current_world_export import assemble_world_export_bundle_v1
+from evaluations.world_export_bundle_v1 import audit_observable_for_hidden_leaks
 from integration.dagster.wp8a_databricks_assets import (
     WP8A_ASSET_TAGS,
     WP8A_JOB_NAME,
@@ -448,6 +448,14 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
             ("queued_run_coordinator_enqueued", True),
         )
 
+    def test_archived_v1_assembler_matches_the_frozen_revision(self):
+        # ADR-0077 and ADR-0079 preserve the historical assembler byte for byte.
+        source = REPO_ROOT / "evaluations" / "world_export_bundle_v1.py"
+        self.assertEqual(
+            hashlib.sha256(source.read_bytes()).hexdigest(),
+            "c77c0a72ee27229e42c33067fc91e8c8b0f8d618d0971d60095492e46aca53f0",
+        )
+
     def test_wp8b_certified_world_export_bundle_schema_and_leak_audit(self):
         pins = [
             {"upstream_repo": "aadehamid/enterprise-performance-model", "pinned_commit": "511a9e8", "adapter_version": "0.1.0", "maturity_status": "PROVISIONAL_COMMIT_PIN"},
@@ -476,21 +484,43 @@ class TestWP8ParityAndWorldBundle(unittest.TestCase):
             "dossiers": clean_bytes,
         }
 
-        bundle = assemble_world_export_bundle_v1(
+        clean_bundle = dict(
             bundle_id="PPC-BUNDLE-V1-20261128",
             world_version="world-v1.0.0",
             branch_id="baseline",
             root_seed=42,
-            adapter_pins=pins,
             observable_artifacts=obs_artifacts,
             hidden_artifacts=hid_artifacts,
             observable_payloads_for_audit=full_clean_payloads,
             schema_path=BUNDLE_SCHEMA,
+            created_at_utc="2026-11-28T01:00:00Z",
         )
+        bundle = assemble_world_export_bundle_v1(adapter_pins=pins, **clean_bundle)
         self.assertEqual(bundle["qualification_verdict"], "QUALIFIED_PROVISIONAL")
         self.assertEqual(bundle["leak_audit"]["status"], "PASSED")
         self.assertEqual(bundle["leak_audit"]["hidden_fields_found_in_observable"], 0)
         self.assertEqual(bundle["seed_policy"]["prng_version"], "numpy==2.2.6")
+
+        # A bundle can pass its leak audit without gaining authority to promote a release.
+        labels = [{**p, "maturity_status": "APPROVED_UPSTREAM_RELEASE"} for p in pins]
+        relabelled = assemble_world_export_bundle_v1(adapter_pins=labels, **clean_bundle)
+        self.assertEqual(relabelled["qualification_verdict"], "QUALIFIED_PROVISIONAL")
+        self.assertEqual(relabelled["observable"], bundle["observable"])
+        self.assertEqual(relabelled["leak_audit"], bundle["leak_audit"])
+        for change in ({"preview": {"approved": True}}, {"pinned_commit": ""}, {"adapter_version": "preview"}):
+            invalid = [{**labels[0], **change}, *labels[1:]]
+            with self.assertRaises(jsonschema.ValidationError):
+                assemble_world_export_bundle_v1(adapter_pins=invalid, **clean_bundle)
+        for zero in ("0" * 7, "0" * 40):
+            empty_pin = [{**labels[0], "pinned_commit": zero}, *labels[1:]]
+            draft = assemble_world_export_bundle_v1(adapter_pins=empty_pin, **clean_bundle)
+            self.assertEqual(draft["leak_audit"]["status"], "PASSED")
+            self.assertEqual(draft["qualification_verdict"], "DRAFT")
+        for repo in (" ", labels[1]["upstream_repo"], labels[1]["upstream_repo"].upper()):
+            renamed = [{**labels[0], "upstream_repo": repo}, *labels[1:]]
+            draft = assemble_world_export_bundle_v1(adapter_pins=renamed, **clean_bundle)
+            self.assertEqual(draft["leak_audit"]["status"], "PASSED")
+            self.assertEqual(draft["qualification_verdict"], "DRAFT")
 
         # Missing observable artifact bodies MUST fail audit and drop verdict to DRAFT
         missing_bodies = assemble_world_export_bundle_v1(

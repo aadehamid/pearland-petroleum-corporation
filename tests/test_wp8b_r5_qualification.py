@@ -8,6 +8,7 @@ import json
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import jsonschema
 
@@ -38,6 +39,23 @@ def _canonical_sha256(obj: object) -> str:
 
 
 class TestWP8BAndR5Qualification(unittest.TestCase):
+    def test_replay_cannot_promote_synthetic_approval_labels(self):
+        claims = [
+            {
+                "upstream_repo_slug": f"example/{name}",
+                "pinned_commit": "1" * 40,
+                "adapter_version": "1.0.0",
+                "maturity_status": "APPROVED_UPSTREAM_RELEASE",
+            }
+            for name in ("epm", "ice", "edi", "ece")
+        ]
+        with patch("evaluations.wp8b_and_r5_qualification.load_upstream_adapter_manifests", return_value=claims):
+            bundle, *_ = replay_archived_slice1()
+        self.assertEqual(bundle["leak_audit"]["status"], "PASSED")
+        self.assertEqual(bundle["qualification_verdict"], "QUALIFIED_PROVISIONAL")
+        self.assertEqual([p["upstream_repo"] for p in bundle["upstream_adapter_pins"]],
+                         [c["upstream_repo_slug"] for c in claims])
+
     def test_wp8b_archival_replay_matches_committed_manifest_with_zero_leaks(self):
         bundle, obs_payloads, _, _ = replay_archived_slice1()
         schema = json.loads(BUNDLE_SCHEMA_PATH.read_text(encoding="utf-8"))

@@ -12,6 +12,11 @@ from pathlib import Path
 from typing import Any
 
 PPC_ROOT = Path(__file__).resolve().parent.parent
+if __package__ in (None, ""):
+    sys.path.insert(0, str(PPC_ROOT))
+
+from evaluations.qualification_policy import ADAPTER_NAMES, CURRENT_CEILING, inspect_upstream_release_gate
+
 LOG_MD = (
     PPC_ROOT
     / "docs"
@@ -180,23 +185,12 @@ def build_program_log_html() -> str:
         (PPC_ROOT / "fixtures/golden/wp7b_blind_ece_eval_evidence.json").read_text(encoding="utf-8")
     )
 
-    adapters: list[dict[str, Any]] = []
-    for short in ("epm", "ice", "edi", "ece"):
-        path = PPC_ROOT / "semantic" / "adapters" / f"{short}.adapter.json"
-        data = json.loads(path.read_text(encoding="utf-8"))
-        adapters.append(
-            {
-                "short": short.upper(),
-                "repo": data.get("upstream_repo_slug", short),
-                "maturity": data.get("maturity_status", "UNKNOWN"),
-                "release": data.get("approved_upstream_release") or "none",
-                "pin": str(data.get("pinned_commit", ""))[:10],
-                "cap": data.get("qualification_cap", "UNKNOWN"),
-                "deps": data.get("pending_upstream_dependencies", []),
-            }
-        )
-
-    approved_count = sum(1 for a in adapters if a["maturity"] == "APPROVED_UPSTREAM_RELEASE")
+    manifests = {
+        name: json.loads((PPC_ROOT / "semantic" / "adapters" / f"{name}.adapter.json").read_text(encoding="utf-8"))
+        for name in ADAPTER_NAMES
+    }
+    adapters = inspect_upstream_release_gate(manifests)["adapters"]
+    approved_count = sum(a["approved_for_full_qualified"] for a in adapters.values())
     source_md_sha = hashlib.sha256(md_text.encode("utf-8")).hexdigest()[:12]
     verify_families = r6.get("verify_001_families", {})
     passed_families = sum(1 for v in verify_families.values() if isinstance(v, dict) and v.get("passed"))
@@ -238,14 +232,14 @@ def build_program_log_html() -> str:
     adapter_cards_html = "\n".join(
         f"""<div class="adapter-card">
           <div class="adapter-head">
-            <span class="po-id">{_esc(a['short'])}</span>
-            <span class="badge {'ok' if a['maturity'] == 'APPROVED_UPSTREAM_RELEASE' else 'warn'}">{_esc(a['maturity'])}</span>
+            <span class="po-id">{_esc(short.upper())}</span>
+            <span class="badge {'ok' if a['approved_for_full_qualified'] else 'warn'}">{'Approved' if a['approved_for_full_qualified'] else 'Blocked'}</span>
           </div>
-          <div class="mono sub">{_esc(a['repo'])} &middot; pin {_esc(a['pin'])}</div>
-          <div class="sub"><strong>Release:</strong> <code>{_esc(a['release'])}</code> &middot; <strong>Cap:</strong> <code>{_esc(a['cap'])}</code></div>
-          <div class="sub"><strong>Pending:</strong> {_esc('; '.join(a['deps']) if a['deps'] else 'None')}</div>
+          <div class="mono sub">{_esc(a.get('upstream_repo_slug', short))} &middot; pin {_esc(str(a.get('pinned_commit') or '')[:10])}</div>
+          <div class="sub"><strong>Declared release</strong> <code>{_esc(a.get('approved_upstream_release') or 'none')}</code></div>
+          <div class="sub"><strong>Blocking conditions</strong> {_esc(', '.join(a['blocking_reasons']) or 'None')}</div>
         </div>"""
-        for a in adapters
+        for short, a in adapters.items()
     )
 
     html_doc = f"""<!doctype html>
@@ -444,7 +438,7 @@ a:hover {{ text-decoration: underline; }}
   <div class="pill-row">
     <span class="top-pill">Recorded R6: {_esc(r6['qualification_verdict'])}</span>
     <span class="top-pill">WM-3: {_esc(wm3['wm3_gate_status'])}</span>
-    <span class="top-pill">WP-7A declared approvals: {approved_count} / {len(adapters)}</span>
+    <span class="top-pill">WP-7A Adapters: {approved_count} / {len(adapters)} Approved</span>
   </div>
 </header>
 
@@ -473,8 +467,9 @@ a:hover {{ text-decoration: underline; }}
   </section>
 
   <section class="card">
-    <h2>1. Local WP-7A adapter declarations</h2>
+    <h2>1. Local WP-7A adapter checks</h2>
     <p class="lead">{_esc(r6_record(snapshot_rows))}</p>
+    <p>The highest permitted R6 verdict is <code>{_esc(CURRENT_CEILING)}</code>. The adapter checks use local declarations.</p>
     <div class="adapter-grid">{adapter_cards_html}</div>
   </section>
 
