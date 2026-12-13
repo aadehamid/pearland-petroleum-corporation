@@ -614,7 +614,20 @@ class TestDecisionHTTP(unittest.TestCase):
         self.assertEqual(len(gate.list_receipts()), 1)
         self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0], 1)
 
-    def assert_busy_during_session_refresh(self, path, body):
+    def test_expired_session_requires_sign_in_even_when_a_writer_races_refresh(self):
+        path, body, _ = self.approved_action()
+        gate = self.service.gate
+        other = {"auth_id": "B", "branch_id": BRANCH, "payload_digest": gate.list_proposals()[0]["payload_digest"]}
+        self.assert_busy_during_session_refresh(path.removesuffix("execute") + "authorize", other, expired=True)
+        self.assertEqual(len(gate.list_authorizations()), 1)
+        for count in (0, 1):
+            self.assert_busy_during_session_refresh(path, body, expired=True)
+            self.assertEqual(len(gate.list_receipts()), count)
+            self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0], count)
+            if count == 0:
+                self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+
+    def assert_busy_during_session_refresh(self, path, body, *, expired=False):
         conn = self.service.gate.conn
         timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
         authenticate = self.service.auth.authenticate_request
@@ -626,15 +639,21 @@ class TestDecisionHTTP(unittest.TestCase):
                 if len(calls) == 2:
                     # An independent worker can take the lock during a slow session read.
                     writer.execute("BEGIN IMMEDIATE")
+                    if expired:
+                        return None
                 return ctx
 
             with patch.object(self.service.auth, "authenticate_request", side_effect=pending):
                 res = self.client.post(path, json=body)
             self.assertEqual(calls, [False, False])
             self.assertTrue(writer.in_transaction)
-            self.assertEqual(res.status_code, 503)
-            self.assertEqual(res.headers["Retry-After"], "1")
-            self.assertEqual(res.json(), {"detail": "Workspace storage is busy. Retry the request."})
+            if expired:
+                self.assertEqual(res.status_code, 401)
+                self.assertEqual(res.json()["detail"], {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"})
+            else:
+                self.assertEqual(res.status_code, 503)
+                self.assertEqual(res.headers["Retry-After"], "1")
+                self.assertEqual(res.json(), {"detail": "Workspace storage is busy. Retry the request."})
             self.assertFalse(conn.in_transaction)
             self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], timeout)
 

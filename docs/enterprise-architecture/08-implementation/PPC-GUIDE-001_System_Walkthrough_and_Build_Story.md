@@ -396,7 +396,7 @@ flowchart LR
 
 ### 6.2 Cross-system consistency gates run on every push (`scripts/check.sh`)
 
-Formal physics proofs cannot catch a YAML file, JSON Schema, ADR, engineering graph, or HTML report that drifts out of sync. Both the tracked local pre-push hook (`scripts/hooks/pre-push`) and GitHub Actions CI run `scripts/check.sh`, whose 48 check sections enforce seven repository-wide consistency themes.
+Formal physics proofs cannot catch a YAML file, JSON Schema, ADR, engineering graph, or HTML report that drifts out of sync. Both the tracked local pre-push hook (`scripts/hooks/pre-push`) and GitHub Actions CI run `scripts/check.sh`, which checks seven areas.
 
 1. **Architecture package check (`docs/enterprise-architecture/check_package.py`).** Verifies all 19 specification routing statements, 12 draft register crosswalks, `T1` through `T145` coverage, CSV destination paths, local markdown links and anchors, and `INFO-001` publication fixtures.
 2. **Decision lineage graph (`scripts/adr_graph.py check`).** Validates index links, status annotations, and `AMENDS`, `EXTENDS`, `CLARIFIES`, and `STAGES` edges across all 39 baseline and 42 indexed ADRs so superseded rulings cannot pass as active rules.

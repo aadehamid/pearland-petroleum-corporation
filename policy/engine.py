@@ -489,6 +489,10 @@ class PolicyGateService:
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
         ctx = refresh()
+        if ctx is None:
+            # A revoked or expired session cannot write, even if another writer wins the lock.
+            yield None
+            return
         with self.conn:
             timeout = int(self.conn.execute("PRAGMA busy_timeout").fetchone()[0])
             try:

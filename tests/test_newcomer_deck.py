@@ -124,6 +124,20 @@ class TestNewcomerDeck(unittest.TestCase):
             notes = slide.notes_slide.notes_text_frame.text.strip()
             self.assertGreaterEqual(len(notes), 120, f"Short speaker notes on PPTX slide {idx}")
 
+    def test_verification_slide_and_both_note_formats_match_the_registered_controls(self) -> None:
+        count = 11
+        page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
+        notes = page.split('aria-label="Speaker notes for slide 11">', 1)[1].split("</aside>", 1)[0]
+        slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[10]
+        words = " ".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame)
+        for text in (notes, slide.notes_slide.notes_text_frame.text):
+            with self.subTest(surface=text[:50]):
+                self.assertIn(f"all {count} registered faults", text)
+        for text in (page, words):
+            self.assertIn(f"Each of {count} deliberate defects", text)
+            self.assertIn(f"8 specs + {count} failing mutants", text)
+        self.assertEqual(build_newcomer_deck.load_verified_metrics()["quint_controls"], count)
+
     def test_html_self_contained_12_slides_and_clear_writing_guard(self) -> None:
         html_text = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r'<section class="slide', html_text)), 12)
