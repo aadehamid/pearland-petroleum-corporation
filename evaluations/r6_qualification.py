@@ -8,13 +8,8 @@ governed DuckDB UC-4 scorecard, and Compose memory-budget checks.
 Hard fail-closed governance rules:
 1. If ANY of the 6 verification families fails or ANY required evidence artifact is missing or
    digest-tampered, the verdict is unconditionally `FAILED`.
-2. Even when all 6 verification families pass, full `QUALIFIED` is mechanically blocked and capped
-   at `QUALIFIED_PROVISIONAL` until EVERY ONE of the four upstream adapters in
-   `semantic/adapters/{epm,ice,edi,ece}.adapter.json` carries:
-   - `maturity_status == "APPROVED_UPSTREAM_RELEASE"`
-   - `qualification_cap == "QUALIFIED"`
-   - non-empty string `approved_upstream_release`
-   - empty `pending_upstream_dependencies`
+2. ADR-0087 keeps the ceiling at QUALIFIED_PROVISIONAL. The four local adapter manifests
+   supply pin and release diagnostics. No combination of those fields authorizes promotion.
 3. Verifies `WM-3` mechanistic checks and provisional promotion status under `ADR-0078`
    (`PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)`, `wm3_promoted: true`), while noting
    that full non-provisional multi-reviewer private-historian `E7` remains an open future condition.
@@ -28,6 +23,9 @@ import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from evaluations.qualification_policy import (
+    ADAPTER_NAMES, CURRENT_CEILING, EPM_OWNER_RELEASE_REQUIRED, inspect_upstream_release_gate,
+)
 from evaluations.r4_r5_owner_closure import (
     CLOSURE_OUT_PATH, OWNER_DIGEST, PHASE2_R5_DIGEST, R5_PHASE2_PATH, matches_recorded_evidence,
 )
@@ -42,7 +40,6 @@ GOLDEN_DIR = REPO_ROOT / "fixtures" / "golden"
 ADAPTERS_DIR = REPO_ROOT / "semantic" / "adapters"
 DEFAULT_OUTPUT_PATH = GOLDEN_DIR / "r6_provisional_qualification_evidence.json"
 
-ADAPTER_NAMES: tuple[str, ...] = ("epm", "ice", "edi", "ece")
 REQUIRED_VERIFY_FAMILIES: tuple[str, ...] = (
     "world_and_engineering",
     "source_integration",
@@ -141,80 +138,6 @@ def load_upstream_adapters(adapters_dir: Path = ADAPTERS_DIR) -> dict[str, dict[
             raise FileNotFoundError(f"Missing required upstream adapter manifest: {path}")
         out[name] = json.loads(path.read_text(encoding="utf-8"))
     return out
-
-
-def inspect_upstream_release_gate(
-    adapters: Mapping[str, Mapping[str, Any]],
-) -> dict[str, Any]:
-    """Check whether all 4 upstream adapters have graduated to APPROVED_UPSTREAM_RELEASE."""
-    adapter_rows: dict[str, dict[str, Any]] = {}
-    blocking_adapters: list[str] = []
-    missing_adapters: list[str] = [n for n in ADAPTER_NAMES if n not in adapters]
-
-    for name in ADAPTER_NAMES:
-        manifest = adapters.get(name)
-        if manifest is None:
-            blocking_adapters.append(name)
-            adapter_rows[name] = {
-                "present": False,
-                "approved_for_full_qualified": False,
-                "blocking_reasons": ["missing_adapter_manifest"],
-            }
-            continue
-        maturity = str(manifest.get("maturity_status") or "")
-        cap = str(manifest.get("qualification_cap") or "")
-        approved_rel = manifest.get("approved_upstream_release")
-        pending_deps = list(manifest.get("pending_upstream_dependencies") or [])
-        pinned_commit = str(manifest.get("pinned_commit") or "")
-        pin_valid = len(pinned_commit) == 40 and all(c in "0123456789abcdef" for c in pinned_commit.lower())
-
-        reasons: list[str] = []
-        if not pin_valid:
-            reasons.append("invalid_pinned_commit")
-        if maturity != "APPROVED_UPSTREAM_RELEASE":
-            reasons.append(f"maturity_status={maturity or 'MISSING'}")
-        if cap != "QUALIFIED":
-            reasons.append(f"qualification_cap={cap or 'MISSING'}")
-        if not isinstance(approved_rel, str) or not approved_rel.strip():
-            reasons.append("approved_upstream_release=null")
-        if pending_deps:
-            reasons.append(f"pending_upstream_dependencies={len(pending_deps)}")
-
-        approved_full = len(reasons) == 0
-        if not approved_full:
-            blocking_adapters.append(name)
-
-        adapter_rows[name] = {
-            "present": True,
-            "upstream_short_name": manifest.get("upstream_short_name"),
-            "upstream_repo_slug": manifest.get("upstream_repo_slug"),
-            "pinned_commit": pinned_commit,
-            "pinned_commit_valid": pin_valid,
-            "maturity_status": maturity,
-            "qualification_cap": cap,
-            "approved_upstream_release": approved_rel,
-            "pending_upstream_dependencies": pending_deps,
-            "approved_for_full_qualified": approved_full,
-            "blocking_reasons": reasons,
-        }
-
-    all_pins_valid = (
-        not missing_adapters
-        and all(
-            row.get("present") and row.get("pinned_commit_valid")
-            for row in adapter_rows.values()
-        )
-    )
-    full_qualified_allowed = len(blocking_adapters) == 0 and not missing_adapters
-    return {
-        "required_adapters": list(ADAPTER_NAMES),
-        "missing_adapters": missing_adapters,
-        "all_provisional_pins_valid": all_pins_valid,
-        "full_qualified_allowed": full_qualified_allowed,
-        "mechanical_verdict_cap": "QUALIFIED" if full_qualified_allowed else "QUALIFIED_PROVISIONAL",
-        "blocking_adapters": blocking_adapters,
-        "adapters": adapter_rows,
-    }
 
 
 def _evaluate_world_and_engineering(golden_dir: Path) -> dict[str, Any]:
@@ -479,27 +402,30 @@ def evaluate_r6_qualification(
     }
     if families_override:
         for fam, override_val in families_override.items():
-            families[fam] = dict(override_val)
+            # Failure injection may lower a result. It cannot erase missing evidence.
+            if fam in families and override_val.get("passed") is False and families[fam]["passed"]:
+                families[fam] = {**families[fam], **copy.deepcopy(override_val)}
 
-    failing_families = [f for f in REQUIRED_VERIFY_FAMILIES if not families.get(f, {}).get("passed")]
+    failing_families = [f for f in REQUIRED_VERIFY_FAMILIES if families.get(f, {}).get("passed") is not True]
     all_families_passed = len(failing_families) == 0
 
     if not all_families_passed:
         verdict = "FAILED"
         verdict_reason = f"Failed VERIFY-001 families: {', '.join(failing_families)}"
-    elif adapter_gate["full_qualified_allowed"]:
-        verdict = "QUALIFIED"
-        verdict_reason = (
-            "All 6 PPC-VERIFY-001 families passed and all 4 upstream adapters carry "
-            "APPROVED_UPSTREAM_RELEASE with QUALIFIED cap."
-        )
     else:
-        verdict = "QUALIFIED_PROVISIONAL"
+        verdict = CURRENT_CEILING
+        # Retain the original report text and digest for existing provisional pins.
         verdict_reason = (
             "All 6 PPC-VERIFY-001 families passed across UC-1..UC-6, but full QUALIFIED is "
             "mechanically capped at QUALIFIED_PROVISIONAL until WP-7A publishes approved upstream "
             f"releases for: {', '.join(adapter_gate['blocking_adapters'])}."
         )
+
+        if EPM_OWNER_RELEASE_REQUIRED in adapter_gate["adapters"]["epm"]["blocking_reasons"]:
+            verdict_reason = (
+                "All 6 PPC-VERIFY-001 families passed. ADR-0087 keeps qualification provisional. "
+                "Adapter labels do not establish an owner-approved EPM release."
+            )
 
     wm3_path = golden_dir / "wm3_plantwide_validation_evidence.json"
     wm3_doc = json.loads(wm3_path.read_text(encoding="utf-8")) if wm3_path.is_file() else {}
@@ -545,7 +471,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"blocking_adapters={report['upstream_release_gate']['blocking_adapters']} "
         f"digest={report['evidence_digest_sha256']}"
     )
-    return 0 if report["qualification_verdict"] in ("QUALIFIED_PROVISIONAL", "QUALIFIED") else 1
+    return 0 if report["qualification_verdict"] == CURRENT_CEILING else 1
 
 
 if __name__ == "__main__":

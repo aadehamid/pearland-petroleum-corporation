@@ -70,6 +70,10 @@ body {
   flex-direction: column;
   gap: 20px;
 }
+.kpi, .top-pill, .adapter-card, .card p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -134,7 +138,7 @@ th {
 .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .adapter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 .adapter-card {
@@ -188,13 +192,13 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (b86980e1c3ed)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9771dad308ea)</div>
     </div>
   </div>
   <div class="pill-row">
     <span class="top-pill">Recorded R6: QUALIFIED_PROVISIONAL</span>
     <span class="top-pill">WM-3: PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078)</span>
-    <span class="top-pill">WP-7A declared approvals: 3 / 4</span>
+    <span class="top-pill">WP-7A Adapters: 3 / 4 Approved</span>
   </div>
 </header>
 
@@ -202,7 +206,7 @@ a:hover { text-decoration: underline; }
   <section class="kpi-grid">
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
-      <div class="kpi-val">QUALIFIED_PROVISIONAL</div>
+      <div class="kpi-val">QUALIFIED_<wbr>PROVISIONAL</div>
       <div class="kpi-sub">6 / 6 PPC-VERIFY-001 families passed in the archived run. Condition 11 CLOSED, Condition 12 CLOSED</div>
     </div>
     <div class="kpi">
@@ -213,7 +217,7 @@ a:hover { text-decoration: underline; }
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
       <div class="kpi-val">Promoted (Provisional)</div>
-      <div class="kpi-sub">PROMOTED_PROVISIONAL_SINGLE_REVIEWER_TURING (ADR-0078) (digest c328eac2a8ee)</div>
+      <div class="kpi-sub">PROMOTED_<wbr>PROVISIONAL_<wbr>SINGLE_<wbr>REVIEWER_<wbr>TURING (ADR-0078) (digest c328eac2a8ee)</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Compendium &amp; Log Sync</div>
@@ -223,43 +227,44 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>1. Local WP-7A adapter declarations</h2>
+    <h2>1. Local WP-7A adapter checks</h2>
     <p class="lead">The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</p>
+    <p>The highest permitted R6 verdict is <code>QUALIFIED_PROVISIONAL</code>. The adapter checks use local declarations.</p>
     <div class="adapter-grid"><div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">EPM</span>
-            <span class="badge warn">PROVISIONAL_COMMIT_PIN</span>
+            <span class="badge warn">Blocked</span>
           </div>
           <div class="mono sub">aadehamid/enterprise-performance-model &middot; pin 511a9e8db4</div>
-          <div class="sub"><strong>Release:</strong> <code>none</code> &middot; <strong>Cap:</strong> <code>QUALIFIED_PROVISIONAL</code></div>
-          <div class="sub"><strong>Pending:</strong> ds-business-process/1.0 generalized downstream process ontology release (separate upstream track from kpi-store/1.2)</div>
+          <div class="sub"><strong>Declared release</strong> <code>none</code></div>
+          <div class="sub"><strong>Blocking conditions</strong> maturity_status=PROVISIONAL_COMMIT_PIN, qualification_cap=QUALIFIED_PROVISIONAL, approved_upstream_release=null, pending_upstream_dependencies=1</div>
         </div>
 <div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">ICE</span>
-            <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
+            <span class="badge ok">Approved</span>
           </div>
           <div class="mono sub">aadehamid/industrial-context-engineering &middot; pin 5dbb953319</div>
-          <div class="sub"><strong>Release:</strong> <code>ice-contracts-v1.2.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
-          <div class="sub"><strong>Pending:</strong> None</div>
+          <div class="sub"><strong>Declared release</strong> <code>ice-contracts-v1.2.0</code></div>
+          <div class="sub"><strong>Blocking conditions</strong> None</div>
         </div>
 <div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">EDI</span>
-            <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
+            <span class="badge ok">Approved</span>
           </div>
           <div class="mono sub">aadehamid/engineering-drawing-intelligence &middot; pin 7a017c0746</div>
-          <div class="sub"><strong>Release:</strong> <code>structured-dexpi-v1.0.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
-          <div class="sub"><strong>Pending:</strong> None</div>
+          <div class="sub"><strong>Declared release</strong> <code>structured-dexpi-v1.0.0</code></div>
+          <div class="sub"><strong>Blocking conditions</strong> None</div>
         </div>
 <div class="adapter-card">
           <div class="adapter-head">
             <span class="po-id">ECE</span>
-            <span class="badge ok">APPROVED_UPSTREAM_RELEASE</span>
+            <span class="badge ok">Approved</span>
           </div>
           <div class="mono sub">aadehamid/enterprise-context-engineering &middot; pin 3724441217</div>
-          <div class="sub"><strong>Release:</strong> <code>ece-contracts-v1.0.0</code> &middot; <strong>Cap:</strong> <code>QUALIFIED</code></div>
-          <div class="sub"><strong>Pending:</strong> None</div>
+          <div class="sub"><strong>Declared release</strong> <code>ece-contracts-v1.0.0</code></div>
+          <div class="sub"><strong>Blocking conditions</strong> None</div>
         </div></div>
   </section>
 
@@ -329,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (52 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (53 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (52)</button>
+      <button class="filter-btn active" data-filter="all">All (53)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -704,6 +709,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/126">#126</a>, <code>feat/verification-run-evidence</code></td>
           <td>Each invocation of the repository check and the separate Quint check records its revision, inputs, tools and outcomes. Only observed solver depths and executed counterexamples satisfy the bounded checks. The compendium maps obligations to the commands that test them and distinguishes the historical approvals.</td>
           <td>A local dReal run requires the pinned image. A missing image and an unrequested network replay appear as omissions. Saved reports cannot count as fresh work. Historical evidence stays unchanged.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-12</td>
+          <td><span class="badge muted-badge">Provisional qualification</span></td>
+          <td class="mono"><code>ADR-0087</code>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/145">#145</a>, <code>fix/provisional-qualification-limit</code></td>
+          <td>R6 and current v1 exports share the provisional limit. The original v1 assembler stays byte-identical. The local checks require distinct repositories and validate commit and version formats. Even four approval claims cannot confer authority. The program log uses the same adapter checks.</td>
+          <td>Tests vary invented metadata and all six family outcomes. Preview fields cannot affect operations or enter the bundle. No ontology, manifest, release pin, signed evidence or qualification changed.</td>
         </tr></tbody>
       </table>
     </div>
@@ -716,8 +728,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">b86980e1c3ed</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">cd9496474ae5</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9771dad308ea</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">bac43559bc8d</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

@@ -18,6 +18,7 @@ from evaluations import po01_po12b_audit as po_audit
 from evaluations import r6_qualification as r6
 from evaluations import wm3_turing_test_pack as wm3_turing
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2
+from tests.test_provisional_qualification import synthetic_adapters
 
 
 class _FakeS3Body:
@@ -84,34 +85,24 @@ class TestPR75R6POAuditAndWM3Turing(unittest.TestCase):
         self.assertEqual(committed["qualification_verdict"], "QUALIFIED_PROVISIONAL")
         self.assertEqual(committed["evidence_digest_sha256"], report["evidence_digest_sha256"])
 
-        # Mutation 1: downgrading ECE while upgrading EPM (still 3 of 4 approved) STILL caps at QUALIFIED_PROVISIONAL
-        adapters = r6.load_upstream_adapters()
-        adapters["epm"] = {
-            **adapters["epm"],
-            "maturity_status": "APPROVED_UPSTREAM_RELEASE",
-            "qualification_cap": "QUALIFIED",
-            "approved_upstream_release": "ds-business-process/1.0",
-            "pending_upstream_dependencies": [],
-        }
-        adapters["ece"] = {
+        # The real committed snapshot above stays intact. Vary only invented metadata.
+        adapters = synthetic_adapters()
+        ece = {
             **adapters["ece"],
             "maturity_status": "PROVISIONAL_COMMIT_PIN",
             "qualification_cap": "QUALIFIED_PROVISIONAL",
             "approved_upstream_release": None,
             "pending_upstream_dependencies": ["injected provisional pin"],
         }
-        partial = r6.evaluate_r6_qualification(adapters_override=adapters)
+        partial = r6.evaluate_r6_qualification(adapters_override={**adapters, "ece": ece})
         self.assertEqual(partial["qualification_verdict"], "QUALIFIED_PROVISIONAL")
-        self.assertEqual(partial["upstream_release_gate"]["blocking_adapters"], ["ece"])
+        self.assertEqual(partial["upstream_release_gate"]["blocking_adapters"], ["epm", "ece"])
 
-        # Mutation 2: upgrading ALL 4 adapters unlocks full QUALIFIED
-        adapters["ece"] = r6.load_upstream_adapters()["ece"]
-        full = r6.evaluate_r6_qualification(adapters_override=adapters)
-        self.assertEqual(full["qualification_verdict"], "QUALIFIED")
-        self.assertTrue(full["upstream_release_gate"]["full_qualified_allowed"])
-        self.assertEqual(full["upstream_release_gate"]["blocking_adapters"], [])
+        claimed = r6.evaluate_r6_qualification(adapters_override=adapters)
+        self.assertEqual(claimed["qualification_verdict"], "QUALIFIED_PROVISIONAL")
+        self.assertFalse(claimed["upstream_release_gate"]["full_qualified_allowed"])
+        self.assertEqual(claimed["upstream_release_gate"]["blocking_adapters"], ["epm"])
 
-        # Mutation 3: failing ANY single VERIFY-001 family drops verdict to FAILED even with all 4 adapters approved
         failed_fam = r6.evaluate_r6_qualification(
             adapters_override=adapters,
             families_override={"platform": {"family": "platform", "passed": False, "checks": {"injected_fail": False}}},
