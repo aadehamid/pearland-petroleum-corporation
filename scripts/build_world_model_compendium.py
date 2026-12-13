@@ -13,6 +13,7 @@ PPC_ROOT = Path(__file__).resolve().parent.parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(PPC_ROOT))
 
+from scripts.build_program_build_log import r6_record
 from scripts.quint_checks import MODELS, MUTANTS
 from scripts.verification_report import ARCHIVES, OPTIONAL
 from scripts.verify_tests import SUITES
@@ -782,8 +783,8 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
             <tr>
               <td><strong>R6 Harness</strong></td>
               <td>All 6 PPC-VERIFY-001 families across UC-1 through UC-6</td>
-              <td>6 / 6 families passed; ADR-0068 Conditions 11 &amp; 12 CLOSED</td>
-              <td>Mechanically capped at <code>QUALIFIED_PROVISIONAL</code> until WP-7A sibling releases</td>
+              <td>The archive records closure of ADR-0068 Conditions 11 and 12</td>
+              <td>{_esc(r6_record())}</td>
               <td><span class="badge warn">{_esc(r6['qualification_verdict'])}</span></td>
             </tr>
           </tbody>

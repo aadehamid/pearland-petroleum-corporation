@@ -769,15 +769,15 @@
     <div class="col-left">
       <ul class="bullet-list">
         <li>The historical register records acceptance for 20 of 21 proof obligations, some with conditions. ADR-0078 covers 12 audited obligations. Changed inputs await review.</li>
-<li>3 of 4 upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).</li>
-<li>One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 (epm adapter), followed by PR-7.7 (PPC-REVIEW-009).</li>
+<li>3 of 4 upstream releases have recorded approvals and runtime checks (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).</li>
+<li>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</li>
 <li>Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified 384/384 R2 files across 27 cutoffs (4/4 negative controls rejected). A multi-reviewer E7 panel remains a preserved condition for full non-provisional WM-3 closure (ADR-0078).</li>
       </ul>
       <div class="card-grid">
         <div class="stat-card"><div class="stat-val">QUALIFIED_PROVISIONAL</div><div class="stat-desc">6 / 6 PPC-VERIFY-001 families in the recorded run</div></div>
 <div class="stat-card"><div class="stat-val">3 / 4 upstream</div><div class="stat-desc">EDI, ECE, and ICE approved; only EPM pending</div></div>
 <div class="stat-card"><div class="stat-val">20 / 21 in register</div><div class="stat-desc">Historical approvals. ADR-0078 covers the archived audit.</div></div>
-<div class="stat-card"><div class="stat-val">Next gate: EPM 1.0</div><div class="stat-desc">Adopts ds-business-process/1.0 and closes R6 (PPC-REVIEW-009)</div></div>
+<div class="stat-card"><div class="stat-val">Next decisions</div><div class="stat-desc">EPM adoption and independent R6 review (PPC-REVIEW-009)</div></div>
       </div>
     </div>
     <div class="col-right">
@@ -791,25 +791,25 @@
   <text x="30" y="156" font-size="12" fill="#0f172a">PPC-018 R2 corpus: 384 files reconciled</text>
   <text x="30" y="182" font-size="12" fill="#0f172a">CI jobs: checks, quint, web-e2e</text>
   <rect x="336" y="20" width="290" height="200" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
-  <text x="352" y="48" font-size="13.5" font-weight="700" fill="#78350f">Remaining Gate for Full R6</text>
-  <text x="352" y="80" font-size="12" font-weight="700" fill="#0f172a">1. Owner publishes EPM 1.0</text>
+  <text x="352" y="48" font-size="13.5" font-weight="700" fill="#78350f">Conditions for full R6</text>
+  <text x="352" y="80" font-size="12" font-weight="700" fill="#0f172a">1. Owner authorizes adoption</text>
   <text x="352" y="100" font-size="11.5" fill="#334155">ds-business-process/1.0 ontology release</text>
-  <text x="352" y="130" font-size="12" font-weight="700" fill="#0f172a">2. Adopt EPM &amp; run PPC-017</text>
-  <text x="352" y="150" font-size="11.5" fill="#334155">Promote epm.adapter.json to APPROVED</text>
+  <text x="352" y="130" font-size="12" font-weight="700" fill="#0f172a">2. Review EPM under PPC-017</text>
+  <text x="352" y="150" font-size="11.5" fill="#334155">Check release evidence and conformance</text>
   <text x="352" y="180" font-size="12" font-weight="700" fill="#0f172a">3. Execute WP-7D (PR-7.7)</text>
-  <text x="352" y="200" font-size="11.5" fill="#334155">Lift verdict to QUALIFIED (PPC-REVIEW-009)</text>
+  <text x="352" y="200" font-size="11.5" fill="#334155">Independent review (PPC-REVIEW-009)</text>
 </svg>
       </div>
     </div>
   </div>
   <aside class="speaker-notes" aria-label="Speaker notes for slide 12">
     <div class="notes-label">Speaker notes</div>
-    <p>The archived run passed 6 of 6 qualification families. The historical register records 20 of 21 obligations as accepted. Changed inputs await review. Of the upstream contracts, 3 of 4 sibling releases are approved and verified at runtime. One external milestone remains to lift PPC from QUALIFIED_PROVISIONAL to full QUALIFIED: completing and publishing the generalized downstream business-process ontology in EPM. Opt-in WP-7C local Compose overlays cover all six staged apps, and live upstream ECE replay verified all 384 published R2 files across 27 cutoffs with zero leaks.</p>
+    <p>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review. The historical register records 20 of 21 obligations as accepted. Changed inputs await review. Of the upstream contracts, 3 of 4 sibling releases have recorded runtime checks. The unfinished ontology stays outside PPC. Opt-in WP-7C local Compose overlays cover all six staged apps, and live upstream ECE replay verified all 384 published R2 files across 27 cutoffs with zero leaks.</p>
   </aside>
 </section>
 </main>
 <footer class="footer-meta">
-  <span>Source: PPC-GUIDE-001 (510475d2ae7b) | Status: QUALIFIED_PROVISIONAL</span>
+  <span>Source: PPC-GUIDE-001 (c1d186bcff7f) | Status: QUALIFIED_PROVISIONAL</span>
   <span>Keyboard: Left/Right arrows to navigate, S for notes, G for all-slides view</span>
 </footer>
 <script>

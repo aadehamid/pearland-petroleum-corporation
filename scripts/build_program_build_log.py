@@ -122,6 +122,16 @@ def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
     return data_rows
 
 
+def r6_record(rows: list[list[str]] | None = None) -> str:
+    """Reuse the WP-7D decision in every report, independently of adapter labels."""
+    if rows is None:
+        rows = _parse_markdown_table(LOG_MD.read_text(encoding="utf-8"), "## 2. Current program snapshot")
+    matches = [row for row in rows if row and row[0].startswith("`WP-7D`")]
+    if len(matches) != 1 or len(matches[0]) != 5 or not matches[0][4].strip():
+        raise ValueError("Expected one WP-7D snapshot row with a qualification condition")
+    return matches[0][4].strip()
+
+
 def _track_tag(track: str) -> str:
     lower = track.lower()
     if "world model" in lower or "wm-" in lower:
@@ -432,9 +442,9 @@ a:hover {{ text-decoration: underline; }}
     </div>
   </div>
   <div class="pill-row">
-    <span class="top-pill">R6: {_esc(r6['qualification_verdict'])}</span>
+    <span class="top-pill">Recorded R6: {_esc(r6['qualification_verdict'])}</span>
     <span class="top-pill">WM-3: {_esc(wm3['wm3_gate_status'])}</span>
-    <span class="top-pill">WP-7A Adapters: {approved_count} / {len(adapters)} Approved</span>
+    <span class="top-pill">WP-7A declared approvals: {approved_count} / {len(adapters)}</span>
   </div>
 </header>
 
@@ -463,8 +473,8 @@ a:hover {{ text-decoration: underline; }}
   </section>
 
   <section class="card">
-    <h2>1. Live WP-7A upstream adapter gate (from semantic/adapters/*.adapter.json)</h2>
-    <p class="lead">R6 automatically lifts from <code>QUALIFIED_PROVISIONAL</code> to <code>QUALIFIED</code> when all four upstream repositories carry <code>APPROVED_UPSTREAM_RELEASE</code>.</p>
+    <h2>1. Local WP-7A adapter declarations</h2>
+    <p class="lead">{_esc(r6_record(snapshot_rows))}</p>
     <div class="adapter-grid">{adapter_cards_html}</div>
   </section>
 

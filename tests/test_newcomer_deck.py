@@ -14,7 +14,7 @@ from unittest import mock
 
 from pptx import Presentation
 
-from scripts import build_newcomer_deck
+from scripts import build_newcomer_deck, build_program_build_log
 
 PPC_ROOT = Path(__file__).resolve().parent.parent
 
@@ -128,7 +128,14 @@ class TestNewcomerDeck(unittest.TestCase):
         slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[11]
         words = " ".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame)
         page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
+        note = build_program_build_log.r6_record()
+        html_notes = page.split('aria-label="Speaker notes for slide 12">', 1)[1].split("</aside>", 1)[0]
+        self.assertIn(note, html_notes)
+        self.assertIn(note, page.split('aria-label="Speaker notes for slide 12">', 1)[0])
         for text in (words, slide.notes_slide.notes_text_frame.text, page):
+            self.assertIn(note, text)
+            self.assertNotIn("lifts R6", text)
+            self.assertNotIn("closes R6", text)
             self.assertIn("historical register", text)
             self.assertIn("Changed inputs await review", text)
             self.assertNotIn("POs accepted", text)

@@ -13,6 +13,24 @@ PPC_ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestLivingDocsSync(unittest.TestCase):
+    def test_r6_record_requires_one_explicit_decision_in_the_program_snapshot(self) -> None:
+        log = build_program_build_log
+        rows = log._parse_markdown_table(log.LOG_MD.read_text(), "## 2. Current program snapshot")
+        row, = [item for item in rows if item[0].startswith("`WP-7D`")]
+        for bad in ([], [row, row], [row[:-1]], [row[:-1] + [" "]]):
+            with self.subTest(rows=bad), self.assertRaises(ValueError):
+                log.r6_record(bad)
+        note = log.r6_record(rows)
+        self.assertIn("The recorded run passed all six families.", note)
+        self.assertIn("The owner must authorize EPM adoption separately.", note)
+        self.assertIn("verify conformance and obtain an independent qualification review", note)
+        # Test the displayed statements, including the adapter summary above the table.
+        summary = log.build_program_log_html().split('<div class="adapter-grid">', 1)[0]
+        for view in (summary, build_world_model_compendium.build_compendium()):
+            with self.subTest(view=view[0:45]):
+                self.assertIn(note, view)
+                self.assertNotIn("automatically lifts", view)
+
     def test_world_model_compendium_in_sync_and_drift_fails_closed(self) -> None:
         self.assertTrue(build_world_model_compendium.check_compendium())
         proc = subprocess.run(

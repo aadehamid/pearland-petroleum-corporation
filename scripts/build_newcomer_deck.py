@@ -28,6 +28,7 @@ from typing import Any
 PPC_ROOT = Path(__file__).resolve().parent.parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(PPC_ROOT))
+from scripts.build_program_build_log import r6_record
 from scripts.quint_checks import MUTANTS
 
 GUIDE_MD = (
@@ -173,6 +174,7 @@ def load_verified_metrics() -> dict[str, Any]:
 
 def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
     """Build all 12 slides aligned to Section 8 of PPC-GUIDE-001 in plain active prose."""
+    qualification = r6_record()
     return [
         SlideSpec(
             number=1,
@@ -510,25 +512,24 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             bullets=(
                 f"The historical register records acceptance for {m['po_accepted_total']} of {m['po_register_total']} proof obligations, some with conditions. {m['po_owner_adr']} covers {m['po_owner_approved']} audited obligations. Changed inputs await review.",
-                f"{m['approved_adapters']} of {m['total_adapters']} upstream sibling releases are approved and runtime-verified (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
-                f"One external blocker lifts R6 to full QUALIFIED: owner-built EPM ds-business-process/1.0 ({', '.join(m['blocking_adapters'])} adapter), followed by PR-7.7 (PPC-REVIEW-009).",
+                f"{m['approved_adapters']} of {m['total_adapters']} upstream releases have recorded approvals and runtime checks (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
+                qualification,
                 f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified {m['ece_replay_ingested']}/{m['corpus_docs']} R2 files across {m['ece_replay_cutoffs']} cutoffs ({m['ece_replay_negatives']}/{m['ece_replay_negatives']} negative controls rejected). A multi-reviewer E7 panel remains a preserved condition for full non-provisional WM-3 closure (ADR-0078).",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families in the recorded run"),
                 (f"{m['approved_adapters']} / {m['total_adapters']} upstream", "EDI, ECE, and ICE approved; only EPM pending"),
                 (f"{m['po_accepted_total']} / {m['po_register_total']} in register", f"Historical approvals. {m['po_owner_adr']} covers the archived audit."),
-                ("Next gate: EPM 1.0", "Adopts ds-business-process/1.0 and closes R6 (PPC-REVIEW-009)"),
+                ("Next decisions", "EPM adoption and independent R6 review (PPC-REVIEW-009)"),
             ),
             svg_key="roadmap_r6",
             speaker_notes=(
-                f"The archived run passed {m['r6_families_passed']} of {m['r6_families_total']} qualification families. "
+                f"{qualification} "
                 f"The historical register records {m['po_accepted_total']} of {m['po_register_total']} obligations as accepted. "
                 "Changed inputs await review. "
                 f"Of the upstream contracts, {m['approved_adapters']} of {m['total_adapters']} sibling "
-                "releases are approved and verified at runtime. One external milestone remains to "
-                f"lift PPC from {m['r6_verdict']} to full QUALIFIED: completing and publishing the "
-                "generalized downstream business-process ontology in EPM. Opt-in WP-7C local "
+                "releases have recorded runtime checks. The unfinished ontology stays outside PPC. "
+                "Opt-in WP-7C local "
                 "Compose overlays cover all six staged apps, and live upstream ECE replay verified "
                 f"all {m['ece_replay_ingested']} published R2 files across {m['ece_replay_cutoffs']} "
                 "cutoffs with zero leaks."
@@ -804,13 +805,13 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="30" y="156" font-size="12" fill="#0f172a">PPC-018 R2 corpus: {m['corpus_docs']} files reconciled</text>
   <text x="30" y="182" font-size="12" fill="#0f172a">CI jobs: checks, quint, web-e2e</text>
   <rect x="336" y="20" width="290" height="200" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
-  <text x="352" y="48" font-size="13.5" font-weight="700" fill="#78350f">Remaining Gate for Full R6</text>
-  <text x="352" y="80" font-size="12" font-weight="700" fill="#0f172a">1. Owner publishes EPM 1.0</text>
+  <text x="352" y="48" font-size="13.5" font-weight="700" fill="#78350f">Conditions for full R6</text>
+  <text x="352" y="80" font-size="12" font-weight="700" fill="#0f172a">1. Owner authorizes adoption</text>
   <text x="352" y="100" font-size="11.5" fill="#334155">ds-business-process/1.0 ontology release</text>
-  <text x="352" y="130" font-size="12" font-weight="700" fill="#0f172a">2. Adopt EPM &amp; run PPC-017</text>
-  <text x="352" y="150" font-size="11.5" fill="#334155">Promote epm.adapter.json to APPROVED</text>
+  <text x="352" y="130" font-size="12" font-weight="700" fill="#0f172a">2. Review EPM under PPC-017</text>
+  <text x="352" y="150" font-size="11.5" fill="#334155">Check release evidence and conformance</text>
   <text x="352" y="180" font-size="12" font-weight="700" fill="#0f172a">3. Execute WP-7D (PR-7.7)</text>
-  <text x="352" y="200" font-size="11.5" fill="#334155">Lift verdict to QUALIFIED (PPC-REVIEW-009)</text>
+  <text x="352" y="200" font-size="11.5" fill="#334155">Independent review (PPC-REVIEW-009)</text>
 </svg>"""
 
 
