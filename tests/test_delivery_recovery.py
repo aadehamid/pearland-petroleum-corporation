@@ -12,9 +12,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from threading import Barrier
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 from deltalake import CommitProperties, DeltaTable, Transaction, write_deltalake
 
 from integration.outbox_inbox_service import AtomicStagingInboxService
@@ -400,20 +401,108 @@ class TestConflicts(unittest.TestCase):
         ).fetchone()
         self.assertEqual(tuple(saved), (event(1)["payload_digest"], event(1)["payload_digest"], "0" * 64))
 
-    def test_opening_an_older_inbox_preserves_the_original_quarantine_entry(self):
-        # Model an existing row with the old, untrusted digest column.
-        self.db.consume_event(dict(event(1), payload_json='{"q":3000}'))
+    def test_new_claims_and_delivery_identities_survive_exact_conflict_retries(self):
+        self.db.consume_event(event(1))
+        attempts = [dict(event(1), **delta) for delta in (
+            {"payload_digest": "0" * 64}, {"payload_digest": "1" * 64},
+            {"branch_id": "other"}, {"event_id": "other"}, {"source_system": "other"},
+            {"partition_key": "other"}, {"source_revision": 2},
+        )]
+        for row in attempts * 2:
+            self.assertEqual(self.db.consume_event(row).status, "CONFLICT_QUARANTINED")
+        self.assertEqual(self.db.quarantine_count(), len(attempts))
+        self.assertEqual(self.db.staging_count(), 1)
+
+    def test_opening_an_older_inbox_preserves_the_claim_without_masking_received_bytes(self):
+        # Recreate the old three-column uniqueness rule and the original untrusted digest.
         with self.db.conn:
-            self.db.conn.execute("UPDATE conflict_quarantine SET incoming_digest = claimed_digest")
-            self.db.conn.execute("ALTER TABLE conflict_quarantine DROP COLUMN claimed_digest")
-        with closing(AtomicStagingInboxService(self.root / "inbox.db")) as reopened:
-            reopened.consume_event(dict(event(1), payload_json='{"q":4000}'))
-            rows = list(reopened.conn.execute(
-                "SELECT incoming_payload_json, claimed_digest FROM conflict_quarantine ORDER BY quarantine_id"
-            ))
-            self.assertEqual([tuple(r) for r in rows], [
-                ('{"q":3000}', None), ('{"q":4000}', event(1)["payload_digest"])
-            ])
+            self.db.conn.execute("DROP TABLE conflict_quarantine")
+            self.db.conn.execute("""
+                CREATE TABLE conflict_quarantine (
+                    quarantine_id INTEGER PRIMARY KEY AUTOINCREMENT, delivery_key TEXT NOT NULL,
+                    event_id TEXT NOT NULL, branch_id TEXT NOT NULL, reason TEXT NOT NULL,
+                    existing_digest TEXT, incoming_digest TEXT NOT NULL, incoming_payload_json TEXT NOT NULL,
+                    resolution_status TEXT NOT NULL DEFAULT 'PENDING_IDENTITY_STEWARD', quarantined_at_utc TEXT NOT NULL,
+                    UNIQUE(delivery_key, reason, incoming_digest))
+            """)
+            self.db.conn.execute("""
+                INSERT INTO conflict_quarantine
+                VALUES (49, 'DK1', 'E1', 'B', 'CONFLICTING_PAYLOAD_DIGEST', NULL, ?, ?, 'REVIEWED', 'then')
+            """, (event(1)["payload_digest"], '{"q":3000}'))
+        for _ in range(2):
+            with closing(AtomicStagingInboxService(self.root / "inbox.db")) as reopened:
+                reopened.consume_event(dict(event(1), payload_digest="0" * 64))
+                reopened.consume_event(dict(event(1), payload_json='{"q":4000}'))
+                rows = list(reopened.conn.execute(
+                    "SELECT * FROM conflict_quarantine ORDER BY quarantine_id"
+                ))
+                self.assertEqual(len(rows), 3)
+                self.assertEqual((rows[0]["quarantine_id"], rows[0]["resolution_status"],
+                                  rows[0]["quarantined_at_utc"]), (49, "REVIEWED", "then"))
+                self.assertEqual(rows[0]["incoming_digest"], event(1)["payload_digest"])
+                self.assertEqual([(r["incoming_payload_json"], r["claimed_digest"]) for r in rows], [
+                    ('{"q":3000}', None), ('{"q":500}', "0" * 64), ('{"q":4000}', event(1)["payload_digest"])
+                ])
+
+    def test_inbox_remains_available_during_the_sink_write(self):
+        self.db.consume_event(event(1))
+
+        def sink(*, rows, **kwargs):
+            with closing(AtomicStagingInboxService(self.root / "inbox.db")) as other:
+                other.conn.execute("PRAGMA busy_timeout=250")
+                self.assertEqual(other.consume_event(event(2)).status, "APPLIED")
+            return write_delta_table_idempotent(
+                self.table, [movement(rows[0])], txn_app_id="A", txn_version=1,
+            )
+
+        self.assertEqual(publish(self.db, self.root, 1, sink_commit_fn=sink)["row_count"], 1)
+        self.assertEqual(self.db.unpublished_count(), 1)
+        self.assertEqual(self.db.watermarks("S", "B")["published_seq"], 1)
+        self.assertEqual(publish(self.db, self.root, 2)["row_count"], 1)
+
+    def test_changed_pin_during_the_sink_write_blocks_the_receipt(self):
+        self.db.consume_event(event(1))
+
+        def sink(*, rows, **kwargs):
+            proof = write_delta_table_idempotent(self.table, [movement(rows[0])], txn_app_id="A", txn_version=1)
+            with closing(AtomicStagingInboxService(self.root / "inbox.db")) as other:
+                other.conn.execute("UPDATE silver_staging SET access_label = 'changed'")
+            return proof
+
+        with self.assertRaisesRegex(DeliveryConflict, "changed during publication"):
+            publish(self.db, self.root, 1, sink_commit_fn=sink)
+        self.assert_pending()
+
+    def test_earlier_row_only_proof_still_checks_the_old_movement(self):
+        self.db.consume_event(event(1))
+        publish(self.db, self.root, 1)
+        old = json.loads(self.db.conn.execute("SELECT proof_json FROM delta_publish_evidence").fetchone()[0])
+        del old["files_sha256"]
+        self.db.conn.execute("UPDATE delta_publish_evidence SET proof_json = ?", (json.dumps(old),))
+        self.db.consume_event(event(2))
+        publish(self.db, self.root, 2)
+        first, = DeltaTable(str(self.table), version=0).file_uris()
+        pq.write_table(pa.Table.from_pylist([movement(event(30))]), first)
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 2)
+
+    def test_replay_checks_older_files_without_decoding_the_full_history(self):
+        with patch("lakehouse.delta.publisher.pq.ParquetFile", wraps=pq.ParquetFile) as decode:
+            for n in range(1, 9):
+                self.db.consume_event(event(n))
+                publish(self.db, self.root, n)
+            self.assertLessEqual(decode.call_count, 4 * 8)
+            decode.reset_mock()
+            publish(self.db, self.root, 8)
+            self.assertLessEqual(decode.call_count, 2)
+        first, = DeltaTable(str(self.table), version=0).file_uris()
+        stamp = Path(first).stat()
+        # Same path, unchanged modification time. An unrelated, older movement changed.
+        pq.write_table(pa.Table.from_pylist([movement(event(30))]), first)
+        os.utime(first, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        with self.assertRaises(DeliveryConflict):
+            publish(self.db, self.root, 8)
+        self.assertEqual(self.db.quarantine_count(), 1)
 
     def test_invalid_earlier_receipt_blocks_new_publication_and_enters_quarantine(self):
         self.db.consume_event(event(1))

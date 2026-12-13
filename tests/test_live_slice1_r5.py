@@ -52,6 +52,8 @@ class TestLiveSlice1R5AndDevR506(unittest.TestCase):
             (None, {"payload": {"receipt_bbl": 3000}}, "CONFLICT_QUARANTINED"),
             (None, {"payload_digest": None}, "CONFLICT_QUARANTINED"),
             (accepted, {"payload_digest": "0" * 64}, "CONFLICT_QUARANTINED"),
+            (None, {"event_id": None}, "CONFLICT_QUARANTINED"),
+            (None, {"branch_id": None}, "CONFLICT_QUARANTINED"),
             (accepted, {"branch_id": "other"}, "CONFLICT_QUARANTINED"),
             (accepted, {"event_id": "other"}, "CONFLICT_QUARANTINED"),
         ):

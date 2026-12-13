@@ -19,7 +19,6 @@ import json
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -86,12 +85,14 @@ def _active_deliveries(table: DeltaTable, keys: set[str], *, keys_only: bool = F
     ).to_pylist()
 
 
-def _added_rows(path: Path, commit: int, active: set[Path], *, marker: tuple[str, int] | None = None) -> list[dict[str, Any]]:
+def _added_files(
+    path: Path, commit: int, active: set[Path], *, marker: tuple[str, int] | None = None,
+) -> list[Path]:
     """Each file in these unpartitioned tables belongs to exactly one append."""
     raw = (path / "_delta_log" / f"{commit:020d}.json").read_text(encoding="utf-8")
     if marker is not None and find_transaction([(commit, raw)], *marker) != commit:
         raise DeliveryConflict("Delta commit lacks the recorded transaction marker")
-    rows = []
+    files = []
     for line in raw.splitlines():
         if not line.strip():
             continue
@@ -102,21 +103,35 @@ def _added_rows(path: Path, commit: int, active: set[Path], *, marker: tuple[str
         if file not in active or file.parent != path.resolve():
             raise DeliveryConflict("Delta commit references a missing or inactive data file")
         active.remove(file)
-        rows.extend(pq.ParquetFile(file).read().to_pylist())
-    if not rows:
+        files.append(file)
+    if not files:
         raise DeliveryConflict("Delta transaction has no data files")
-    return rows
+    return files
+
+
+def _read_rows(files: Sequence[Path]) -> list[dict[str, Any]]:
+    return [row for file in files for row in pq.ParquetFile(file).read().to_pylist()]
+
+
+def _file_evidence(files: Sequence[Path], proof: Mapping[str, Any]) -> str:
+    """Bind the verified rows to the exact file bytes. Never trust size or modification time."""
+    digests = {}
+    for file in files:
+        with file.open("rb") as source:
+            digests[file.name] = hashlib.file_digest(source, "sha256").hexdigest()
+    return canonical_digest((proof["row_count"], proof["rows_sha256"], digests))
 
 
 @_read_evidence()
-def _committed_rows(path: Path, commit: int) -> list[dict[str, Any]]:
+def _committed_rows(path: Path, commit: int) -> tuple[list[dict[str, Any]], list[Path]]:
     table = DeltaTable(str(path))
     active = {Path(uri).resolve() for uri in table.file_uris()}
-    rows = _added_rows(path, commit, active)
+    files = _added_files(path, commit, active)
+    rows = _read_rows(files)
     keys = _delivery_keys(rows)
     if keys:
         require_same_rows(_active_deliveries(table, keys), rows)
-    return rows
+    return rows, files
 
 
 @dataclass
@@ -229,7 +244,8 @@ def write_delta_table_idempotent(
             if commit is None:
                 raise DeliveryConflict("Missing transaction marker after Delta write")
             status = "COMMITTED"
-        require_same_rows(_committed_rows(path, commit), rows)
+        committed, files = _committed_rows(path, commit)
+        require_same_rows(committed, rows)
         proof = {
             "status": status,
             "table_path": str(path),
@@ -240,6 +256,8 @@ def write_delta_table_idempotent(
         }
         if delivery is not None:
             proof["rows_sha256"] = canonical_digest(sorted(rows, key=lambda r: r["delivery_key"]))
+            with _read_evidence():
+                proof["files_sha256"] = _file_evidence(files, proof)
             delivery.proof = proof.copy()
         return proof
     finally:
@@ -259,7 +277,7 @@ def _receipt_rows(proof: Mapping[str, Any], app: str, version: int) -> list[dict
     commit = _local_commit(path, app, version)
     if commit is None or proof.get("delta_version") != commit:
         raise DeliveryConflict("No exact Delta commit for the claimed proof")
-    committed = _committed_rows(path, commit)
+    committed, _ = _committed_rows(path, commit)
     _check_receipt_bytes(proof, committed)
     return committed
 
@@ -281,8 +299,12 @@ def _verify_snapshot(path: Path, history: _History) -> None:
         raise DeliveryConflict("Unacknowledged or missing Delta commit")
     active = {Path(uri).resolve() for uri in table.file_uris()}
     for key, proof in receipts:
-        rows = _added_rows(path, proof["delta_version"], active, marker=key)
-        _check_receipt_bytes(proof, rows)
+        files = _added_files(path, proof["delta_version"], active, marker=key)
+        if "files_sha256" not in proof:
+            # Earlier receipts bind projected rows only. Keep checking those rows.
+            _check_receipt_bytes(proof, _read_rows(files))
+        elif proof["files_sha256"] != _file_evidence(files, proof):
+            raise DeliveryConflict("Delta files differ from the verified receipt")
     if active:
         raise DeliveryConflict("Unacknowledged active files in Delta")
 

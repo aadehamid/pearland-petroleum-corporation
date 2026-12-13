@@ -996,7 +996,8 @@ def _wp5_persistent_kpi_arrow_schema() -> pa.Schema:
 def _pg_atomic_consume(conn: Any, event: Mapping[str, Any]) -> str:
     """Verify the pulled envelope before staging or acknowledging a redelivery."""
     key = event["delivery_key"]
-    identity = (event["event_id"], event["branch_id"])
+    identity = (event.get("event_id"), event.get("branch_id"))
+    valid_identity = all(isinstance(value, str) and value.strip() for value in identity)
     raw = json.dumps(event["payload"], sort_keys=True, separators=(",", ":"), allow_nan=False)
     actual = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     claimed = event.get("payload_digest")
@@ -1008,16 +1009,20 @@ def _pg_atomic_consume(conn: Any, event: Mapping[str, Any]) -> str:
                FROM silver_staging.live_r5_inbox_receipts WHERE delivery_key = %s""", (key,),
         )
         prior = cur.fetchone()
-        if claimed == actual and prior == (*identity, actual):
+        if valid_identity and claimed == actual and prior == (*identity, actual):
             return "IDEMPOTENT_DUPLICATE"
-        if claimed != actual or prior is not None:
-            expected = prior[2] if prior is not None else str(claimed or "")
+        if not valid_identity or claimed != actual or prior is not None:
+            # Keep malformed claims distinct, including 0, false, null and the empty string.
+            claim = claimed
+            if not isinstance(claimed, str) or not re.fullmatch("[0-9a-f]{64}", claimed):
+                claim = json.dumps(claimed, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            expected = prior[2] if prior is not None else claim
             cur.execute(
                 """INSERT INTO silver_staging.live_r5_quarantine
                        (delivery_key, expected_digest, incoming_digest, event_id, branch_id, claimed_digest, status)
                    VALUES (%s, %s, %s, %s, %s, %s, 'PENDING_IDENTITY_STEWARD')
                    ON CONFLICT DO NOTHING""",
-                (key, expected, actual, *identity, str(claimed or "")),
+                (key, expected, actual, *identity, claim),
             )
             return "CONFLICT_QUARANTINED"
         cur.execute(
@@ -1493,9 +1498,10 @@ def run_live_slice1_r5_execution(
                             ADD COLUMN IF NOT EXISTS event_id TEXT,
                             ADD COLUMN IF NOT EXISTS branch_id TEXT,
                             ADD COLUMN IF NOT EXISTS claimed_digest TEXT;
-                        CREATE UNIQUE INDEX IF NOT EXISTS live_r5_conflict_identity
+                        CREATE UNIQUE INDEX IF NOT EXISTS live_r5_conflict_identity_v2
                             ON silver_staging.live_r5_quarantine
-                               (delivery_key, event_id, branch_id, expected_digest, incoming_digest, claimed_digest);
+                               (delivery_key, event_id, branch_id, expected_digest, incoming_digest, claimed_digest)
+                               NULLS NOT DISTINCT;
                         """
                     )
                     pg_conn.commit()
