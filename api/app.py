@@ -40,6 +40,17 @@ from automation.openrouter_agent import (
 _BEARER = HTTPBearer(auto_error=False)
 
 
+def _policy_denial(result: dict[str, Any]) -> HTTPException:
+    reason = result.get("reason")
+    if reason == "UNAUTHENTICATED_SESSION":
+        code = status.HTTP_401_UNAUTHORIZED
+    elif reason in ("PROPOSAL_ALREADY_EXECUTED", "IDEMPOTENCY_KEY_CONFLICT", "SOURCE_REVISION_STALE"):
+        code = status.HTTP_409_CONFLICT
+    else:
+        code = status.HTTP_403_FORBIDDEN
+    return HTTPException(status_code=code, detail=result)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -378,18 +389,21 @@ def create_app(
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Authorization ID already exists") from exc
         if res.get("status") != "AUTHORIZED":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=res)
+            raise _policy_denial(res)
         return res
 
     @app.post("/api/v1/proposals/{proposal_id}/execute")
     def execute_proposal(
         proposal_id: str,
         body: ProposalExecuteRequest,
+        request: Request,
         session: tuple[str, dict[str, Any]] = Depends(require_session),
     ) -> dict[str, Any]:
-        _, ctx = session
+        token, ctx = session
         res = service.execute_proposal(
             ctx=ctx,
+            token=token,
+            headers=dict(request.headers),
             idempotency_key=body.idempotency_key,
             proposal_id=proposal_id,
             auth_id=body.auth_id,
@@ -398,13 +412,7 @@ def create_app(
             current_source_revision=body.current_source_revision,
         )
         if res.get("status") not in ("EXECUTED", "IDEMPOTENT_REPLAY"):
-            reason = str(res.get("reason", ""))
-            code = (
-                status.HTTP_409_CONFLICT
-                if reason in ("PROPOSAL_ALREADY_EXECUTED", "IDEMPOTENCY_KEY_CONFLICT", "SOURCE_REVISION_STALE")
-                else status.HTTP_403_FORBIDDEN
-            )
-            raise HTTPException(status_code=code, detail=res)
+            raise _policy_denial(res)
         return res
 
     @app.get("/api/v1/investigations")

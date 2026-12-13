@@ -393,7 +393,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
       <div class="kpi">
         <div class="kpi-label">Formal verifiers in CI</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (8 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">8 Quint specs (11 mutants), Z3, Hypothesis, dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -609,7 +609,7 @@ th {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color:
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 8 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including out-of-order delivery and a changed payload.</p>
+          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 11 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including a changed delivery payload, an unchecked retry and a duplicate action.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>

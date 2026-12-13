@@ -122,7 +122,7 @@ def _verify_signed_token(signing_secret: bytes, token: str) -> str | None:
         exp = int(payload["exp"])
     except (TypeError, ValueError):
         return None
-    if exp < int(datetime.now(timezone.utc).timestamp()):
+    if exp <= int(datetime.now(timezone.utc).timestamp()):
         return None
     return str(payload["sub"])
 

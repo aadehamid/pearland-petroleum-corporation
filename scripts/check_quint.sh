@@ -66,7 +66,7 @@ done
 echo "All ${#SPECS[@]} Quint specifications passed typecheck and Apalache verification."
 
 echo
-echo "== PO-03, PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
+echo "== PO-03, PO-10, PO-14, PO-15 & PO-19 registered Quint mutant counterexample checks (must produce Apalache [violation]) =="
 run_expected_violation() {
   local label="$1"
   local main_mod="$2"
@@ -130,3 +130,16 @@ run_expected_violation "po03_mutant_order" "po03_idempotency" "ordered_delivery"
 sed 's/^    sink1 == expected1,$/    sink1.keys() == pinned_txn1,/' \
   "${REPO_ROOT}/verification/quint/po03_idempotency.qnt" > "${WORK_DIR}/po03_mutant_bytes.qnt"
 run_expected_violation "po03_mutant_bytes" "po03_idempotency" "exact_receipts" "${WORK_DIR}/po03_mutant_bytes.qnt" 6
+
+# PO-10. Require counterexamples for inclusive expiry, an unchecked retry and a double effect.
+sed 's/req.tick < 3/req.tick <= 3/' \
+  "$REPO_ROOT/verification/quint/po10_policy_authorization.qnt" > "$WORK_DIR/po10_mutant_expiry.qnt"
+run_expected_violation "po10_mutant_expiry" "po10_policy_authorization" "in_window" "$WORK_DIR/po10_mutant_expiry.qnt"
+
+sed 's/^    if (allowed) all {/    if (allowed or replay) all {/' \
+  "$REPO_ROOT/verification/quint/po10_policy_authorization.qnt" > "$WORK_DIR/po10_mutant_replay.qnt"
+run_expected_violation "po10_mutant_replay" "po10_policy_authorization" "scoped_grant" "$WORK_DIR/po10_mutant_replay.qnt"
+
+sed 's/if (replay) effects else effects + 1/effects + 1/' \
+  "$REPO_ROOT/verification/quint/po10_policy_authorization.qnt" > "$WORK_DIR/po10_mutant_duplicate.qnt"
+run_expected_violation "po10_mutant_duplicate" "po10_policy_authorization" "one_effect" "$WORK_DIR/po10_mutant_duplicate.qnt"

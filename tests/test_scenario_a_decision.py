@@ -598,6 +598,36 @@ class TestDecisionHTTP(unittest.TestCase):
         demo = self.client.get("/api/v1/proposals").json()["proposals"][0]
         path = "/api/v1/proposals/" + demo["proposal_id"] + "/authorize"
         body = {"auth_id": "A", "branch_id": BRANCH, "payload_digest": demo["payload_digest"]}
+        self.assert_busy_during_session_refresh(path, body)
+        self.assertEqual(self.service.gate.list_authorizations(), [])
+        self.assertEqual(self.client.post(path, json=body).status_code, 200)
+        self.assertEqual(len(self.service.gate.list_authorizations()), 1)
+
+    def test_competitor_during_execution_or_retry_exposes_no_receipt(self):
+        path, body, _ = self.approved_action()
+        gate = self.service.gate
+        for count, expected in enumerate(("EXECUTED", "IDEMPOTENT_REPLAY")):
+            self.assert_busy_during_session_refresh(path, body)
+            self.assertEqual(len(gate.list_receipts()), count)
+            self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0], count)
+            self.assertEqual(self.client.post(path, json=body).json()["status"], expected)
+        self.assertEqual(len(gate.list_receipts()), 1)
+        self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0], 1)
+
+    def test_expired_session_requires_sign_in_even_when_a_writer_races_refresh(self):
+        path, body, _ = self.approved_action()
+        gate = self.service.gate
+        other = {"auth_id": "B", "branch_id": BRANCH, "payload_digest": gate.list_proposals()[0]["payload_digest"]}
+        self.assert_busy_during_session_refresh(path.removesuffix("execute") + "authorize", other, expired=True)
+        self.assertEqual(len(gate.list_authorizations()), 1)
+        for count in (0, 1):
+            self.assert_busy_during_session_refresh(path, body, expired=True)
+            self.assertEqual(len(gate.list_receipts()), count)
+            self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0], count)
+            if count == 0:
+                self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+
+    def assert_busy_during_session_refresh(self, path, body, *, expired=False):
         conn = self.service.gate.conn
         timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
         authenticate = self.service.auth.authenticate_request
@@ -609,22 +639,25 @@ class TestDecisionHTTP(unittest.TestCase):
                 if len(calls) == 2:
                     # An independent worker can take the lock during a slow session read.
                     writer.execute("BEGIN IMMEDIATE")
+                    if expired:
+                        return None
                 return ctx
 
             with patch.object(self.service.auth, "authenticate_request", side_effect=pending):
                 res = self.client.post(path, json=body)
             self.assertEqual(calls, [False, False])
             self.assertTrue(writer.in_transaction)
-            self.assertEqual(res.status_code, 503)
-            self.assertEqual(res.headers["Retry-After"], "1")
+            if expired:
+                self.assertEqual(res.status_code, 401)
+                self.assertEqual(res.json()["detail"], {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"})
+            else:
+                self.assertEqual(res.status_code, 503)
+                self.assertEqual(res.headers["Retry-After"], "1")
+                self.assertEqual(res.json(), {"detail": "Workspace storage is busy. Retry the request."})
             self.assertFalse(conn.in_transaction)
             self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], timeout)
-            self.assertEqual(self.service.gate.list_authorizations(), [])
-        self.assertEqual(self.client.post(path, json=body).status_code, 200)
-        self.assertEqual(conn.execute("PRAGMA busy_timeout").fetchone()[0], timeout)
-        self.assertEqual(len(self.service.gate.list_authorizations()), 1)
 
-    def post_across_lock(self, conn, path, data, before, after):
+    def post_across_lock(self, conn, path, data, before, after, during_wait=None):
         """Advance a monotone server clock while a second connection owns the writer lock."""
         db = conn.execute("PRAGMA database_list").fetchone()[2]
         attempted = Event()
@@ -637,6 +670,8 @@ class TestDecisionHTTP(unittest.TestCase):
                 future = pool.submit(self.client.post, path, json=data)
                 self.assertTrue(attempted.wait(5), path)
                 now = after
+                if during_wait:
+                    during_wait()
                 other.commit()
                 response = future.result(timeout=10)
             finally:
@@ -693,6 +728,113 @@ class TestDecisionHTTP(unittest.TestCase):
                 self.assertEqual(res.json()["detail"]["reason"], why)
         self.assertEqual(len(self.service.gate.list_authorizations()), 1)
         self.assertEqual(self.service.gate.list_receipts(), [])
+
+    def approved_action(self):
+        self.login("shift_supervisor")
+        now = datetime(2026, 6, 15, 10, 30, tzinfo=timezone.utc)
+        self.service._clock = lambda: now
+        proposal = self.client.get("/api/v1/proposals").json()["proposals"][0]
+        path = "/api/v1/proposals/" + proposal["proposal_id"]
+        approval = {"auth_id": "A", "branch_id": BRANCH, "payload_digest": proposal["payload_digest"]}
+        self.assertEqual(self.client.post(path + "/authorize", json=approval).status_code, 200)
+        return path + "/execute", {
+            "idempotency_key": "K", "auth_id": "A", "branch_id": BRANCH,
+            "payload": proposal["payload"], "current_source_revision": "rev-1",
+        }, now
+
+    def test_session_expiry_while_waiting_requires_sign_in_for_approval_execution_and_replay(self):
+        issued = datetime(2026, 12, 12, 8, tzinfo=timezone.utc)
+        with patch("api.auth_and_context.datetime", wraps=datetime) as wall_clock:
+            wall_clock.now.return_value = issued
+            path, body, start = self.approved_action()
+        gate = self.service.gate
+        approval = {"auth_id": "B", "branch_id": BRANCH, "payload_digest": gate.list_proposals()[0]["payload_digest"]}
+        for action, url, data in (
+            ("approval", path.removesuffix("execute") + "authorize", approval),
+            ("execution", path, body),
+            ("replay", path, body),
+        ):
+            with self.subTest(action=action), patch("api.auth_and_context.datetime", wraps=datetime) as wall_clock:
+                # The token expires on the authentication clock, independent of scenario time.
+                expiry = issued + timedelta(hours=1)
+                wall_clock.now.return_value = expiry - timedelta(microseconds=1)
+                if action == "replay":
+                    self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+
+                def expire():
+                    wall_clock.now.return_value = expiry
+
+                response = self.post_across_lock(gate.conn, url, data, start, start, during_wait=expire)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json()["detail"], {"status": "DENIED", "reason": "UNAUTHENTICATED_SESSION"})
+                self.assertEqual(len(gate.list_authorizations()), 1)
+                self.assertEqual(len(gate.list_receipts()), int(action == "replay"))
+                self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0],
+                                 int(action == "replay"))
+
+    def test_automatic_alert_replay_belongs_to_the_executing_delegate(self):
+        path = "/api/v1/proposals"
+        self.login("ppc_agent_1")
+        proposal = self.client.post(path, json={
+            "proposal_id": "ALERT", "branch_id": BRANCH, "action_type": "raise_alert", "payload": {}, "metrics": {},
+        })
+        self.assertEqual(proposal.json()["authority_class"], "AUTO_EXECUTE")
+        body = {"branch_id": BRANCH, "payload": {}, "current_source_revision": "rev-1", "idempotency_key": "ALERT-K"}
+        self.login("vp_supply_ops")
+        for expected in ("EXECUTED", "IDEMPOTENT_REPLAY"):
+            self.assertEqual(self.client.post(path + "/ALERT/execute", json=body).json()["status"], expected)
+        self.login("ppc_agent_1")
+        replay = self.client.post(path + "/ALERT/execute", json=body)
+        self.assertEqual(replay.status_code, 409)
+        self.assertEqual(replay.json()["detail"], {"status": "DENIED", "reason": "IDEMPOTENCY_KEY_CONFLICT"})
+        self.assertEqual(len(self.service.gate.list_receipts()), 1)
+        rows = self.service.gate.conn.execute("SELECT executor_id, executor_role FROM action_effects")
+        self.assertEqual([tuple(row) for row in rows], [("usr-vp-ops", "VP Supply and Operations")])
+
+    def check_revocation_during_wait(self, prior):
+        path, body, start = self.approved_action()
+        gate = self.service.gate
+
+        def revoke():
+            with self.service.auth.conn as auth:
+                auth.execute("DELETE FROM role_assignments WHERE user_id = 'usr-shift-sup'")
+
+        if prior:
+            self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+        response = self.post_across_lock(
+            gate.conn, path, body, start, start + timedelta(seconds=1), during_wait=revoke
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(set(response.json()["detail"]), {"status", "reason"})
+        self.assertEqual(len(gate.list_receipts()), int(prior))
+        self.assertEqual(gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0], int(prior))
+
+    def test_execution_rechecks_revoked_role_after_writer_wait(self):
+        self.check_revocation_during_wait(False)
+
+    def test_replay_rechecks_revoked_role_after_writer_wait(self):
+        self.check_revocation_during_wait(True)
+
+    def test_replay_binds_approver_even_when_another_user_holds_the_same_role(self):
+        path, body, _ = self.approved_action()
+        self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+        with self.service.auth.conn as auth:
+            auth.execute("INSERT INTO role_assignments VALUES ('usr-planner', 'Shift Supervisor')")
+        self.login("planner_1")
+        result = self.client.post(path, json=body)
+        self.assertEqual(result.status_code, 403)
+        self.assertEqual(set(result.json()["detail"]), {"status", "reason"})
+        self.assertEqual(len(self.service.gate.list_receipts()), 1)
+
+    def test_replay_rechecks_exact_expiry_after_writer_wait(self):
+        path, body, start = self.approved_action()
+        self.assertEqual(self.client.post(path, json=body).json()["status"], "EXECUTED")
+        self.assertEqual(self.client.post(path, json=body).json()["status"], "IDEMPOTENT_REPLAY")
+        expiry = start + timedelta(minutes=30)
+        res = self.post_across_lock(self.service.gate.conn, path, body, expiry - timedelta(microseconds=1), expiry)
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json()["detail"], {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"})
+        self.assertEqual(len(self.service.gate.list_receipts()), 1)
 
     def test_waiting_creations_cannot_appear_at_request_time(self):
         self.login("ppc_agent_1")
@@ -783,14 +925,14 @@ class TestDecisionHTTP(unittest.TestCase):
         demo = self.client.get("/api/v1/proposals").json()["proposals"][0]
         with self.subTest(expiry=True):
             self.assertEqual(demo["expires_at_utc"], "2026-06-15T11:00:00.500000Z")
-        for offset, expected in ((0, 200), (1, 403)):
+        for offset, expected in ((-1, 200), (0, 403), (1, 403)):
             at = start + timedelta(minutes=30, microseconds=offset)
             self.service._clock = lambda: at
             auth = self.client.post("/api/v1/proposals/PROP-SCN-A-01/authorize", json={
                 "branch_id": BRANCH, "auth_id": str(offset), "payload_digest": demo["payload_digest"],
             })
             self.assertEqual(auth.status_code, expected)
-            if offset:
+            if offset >= 0:
                 self.assertEqual(auth.json()["detail"]["reason"], "PROPOSAL_EXPIRED")
         gate = self.service.gate
         gate.submit_proposal(
