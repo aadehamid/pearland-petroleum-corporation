@@ -37,6 +37,11 @@ def _esc(val: Any) -> str:
     return html.escape(str(val), quote=True)
 
 
+def _status_text(value: str) -> str:
+    """Allow a line break between words without changing the status code."""
+    return _esc(value).replace("_", "_<wbr>")
+
+
 def _safe_href(raw_href: str) -> str | None:
     candidate = raw_href.strip()
     if not candidate:
@@ -314,6 +319,10 @@ body {{
   flex-direction: column;
   gap: 20px;
 }}
+.kpi, .top-pill, .adapter-card, .card p {{
+  min-width: 0;
+  overflow-wrap: anywhere;
+}}
 .kpi-grid {{
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -378,7 +387,7 @@ th {{
 .sub {{ font-size: 12px; color: var(--muted); margin-top: 4px; }}
 .adapter-grid {{
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }}
 .adapter-card {{
@@ -446,7 +455,7 @@ a:hover {{ text-decoration: underline; }}
   <section class="kpi-grid">
     <div class="kpi">
       <div class="kpi-label">R6 Qualification Harness</div>
-      <div class="kpi-val">{_esc(r6['qualification_verdict'])}</div>
+      <div class="kpi-val">{_status_text(r6['qualification_verdict'])}</div>
       <div class="kpi-sub">{passed_families} / {total_families} PPC-VERIFY-001 families passed in the archived run. Condition 11 {_esc(cond11)}, Condition 12 {_esc(cond12)}</div>
     </div>
     <div class="kpi">
@@ -457,7 +466,7 @@ a:hover {{ text-decoration: underline; }}
     <div class="kpi">
       <div class="kpi-label">WM-3 Gate Status</div>
       <div class="kpi-val">{'Promoted (Provisional)' if wm3_promoted_flag else 'Held'}</div>
-      <div class="kpi-sub">{_esc(wm3_gate_label)} (digest {_esc(wm3['evidence_digest_sha256'][:12])})</div>
+      <div class="kpi-sub">{_status_text(wm3_gate_label)} (digest {_esc(wm3['evidence_digest_sha256'][:12])})</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Compendium &amp; Log Sync</div>
