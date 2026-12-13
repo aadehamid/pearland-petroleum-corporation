@@ -158,6 +158,8 @@ def load_verified_metrics() -> dict[str, Any]:
             ppc018["r2_publication"]["observable_prefix_reconciled_object_count"]
         ),
         "corpus_evidence_sha12": str(ppc018["evidence_sha256"])[:12],
+        "ece_replay_date": datetime.fromisoformat(ece_replay["generated_at_utc"]).date().isoformat(),
+        "ece_replay_controls": len(ece_replay["negative_control_probes"]),
         "ece_replay_cutoffs": int(ece_replay["ece_cutoff_replay_summary"]["total_cutoffs_evaluated"]),
         "ece_replay_ingested": int(
             ece_replay["ece_cutoff_replay_summary"]["unique_corpus_evidence_items_ingested_by_ece"]
@@ -175,6 +177,10 @@ def load_verified_metrics() -> dict[str, Any]:
 def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
     """Build all 12 slides aligned to Section 8 of PPC-GUIDE-001 in plain active prose."""
     qualification = r6_record()
+    replay = (
+        f"The archived ECE replay on {m['ece_replay_date']} covered {m['ece_replay_ingested']} R2 files "
+        f"across {m['ece_replay_cutoffs']} cutoffs. scripts/check.sh skips this network replay by default."
+    )
     return [
         SlideSpec(
             number=1,
@@ -458,9 +464,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             cards=(
                 ("60.7% EIA trough", "OBSERVED PADD 3 utilization level in week ending 2017-09-08"),
-                (f"{m['corpus_docs']} native files", f"{m['corpus_formats']} workplace formats authored live by Kimi 3.1 Pro"),
+                (f"{m['corpus_docs']} native files", f"{m['corpus_formats']} workplace formats written by Kimi 3.1 Pro"),
                 (f"{m['corpus_batches']} cutoff batches", "PRE vs following-month CLOSE, 6 Scn B, 8 Scn C milestones"),
-                ("0 leaks | HTTP 403", f"Evidence digest {m['corpus_evidence_sha12']} ready for ECE ingestion"),
+                ("0 leaks | HTTP 403", f"Archived evidence digest {m['corpus_evidence_sha12']}"),
             ),
             svg_key="scenario_c_corpus",
             speaker_notes=(
@@ -468,8 +474,8 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "advisories and EIA Gulf Coast refinery utilization data. On top of the structured "
                 "tables, our PPC-018 pipeline generated 384 realistic day-to-day workplace files "
                 "using Kimi 3.1 Pro across 12 native formats, including Excel workbooks with real "
-                "formulas and 18 offline Plotly HTML reports. All 384 files live in Cloudflare R2, "
-                "cutoff-isolated and ready for ECE to parse and evaluate."
+                "formulas and 18 offline Plotly HTML reports. The archived R2 publication "
+                f"record lists {m['corpus_r2_reconciled']} reconciled objects."
             ),
         ),
         SlideSpec(
@@ -514,7 +520,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"The historical register records acceptance for {m['po_accepted_total']} of {m['po_register_total']} proof obligations, some with conditions. {m['po_owner_adr']} covers {m['po_owner_approved']} audited obligations. Changed inputs await review.",
                 f"{m['approved_adapters']} of {m['total_adapters']} upstream releases have recorded approvals and runtime checks (EDI v1.0.0, ECE v1.0.0, ICE v1.2.0).",
                 qualification,
-                f"Opt-in local Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080), and live ECE replay verified {m['ece_replay_ingested']}/{m['corpus_docs']} R2 files across {m['ece_replay_cutoffs']} cutoffs ({m['ece_replay_negatives']}/{m['ece_replay_negatives']} negative controls rejected). A multi-reviewer E7 panel remains a preserved condition for full non-provisional WM-3 closure (ADR-0078).",
+                f"{replay} The E7 panel remains a condition for full WM-3 closure (ADR-0078).",
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families in the recorded run"),
@@ -529,10 +535,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "Changed inputs await review. "
                 f"Of the upstream contracts, {m['approved_adapters']} of {m['total_adapters']} sibling "
                 "releases have recorded runtime checks. The unfinished ontology stays outside PPC. "
-                "Opt-in WP-7C local "
-                "Compose overlays cover all six staged apps, and live upstream ECE replay verified "
-                f"all {m['ece_replay_ingested']} published R2 files across {m['ece_replay_cutoffs']} "
-                "cutoffs with zero leaks."
+                "Opt-in Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080). "
+                f"{replay} The archived run rejected {m['ece_replay_negatives']} of "
+                f"{m['ece_replay_controls']} negative controls."
             ),
         ),
     ]
@@ -802,7 +807,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="30" y="78" font-size="12" fill="#0f172a">PPC-VERIFY-001: {m['r6_families_passed']} / {m['r6_families_total']} families passed</text>
   <text x="30" y="104" font-size="12" fill="#0f172a">Upstream contracts: {m['approved_adapters']} / {m['total_adapters']} approved</text>
   <text x="30" y="130" font-size="12" fill="#0f172a">Past approvals: {m['po_accepted_total']} / {m['po_register_total']} accepted</text>
-  <text x="30" y="156" font-size="12" fill="#0f172a">PPC-018 R2 corpus: {m['corpus_docs']} files reconciled</text>
+  <text x="30" y="156" font-size="12" fill="#0f172a">Archived PPC-018 record: {m['corpus_r2_reconciled']} R2 objects</text>
   <text x="30" y="182" font-size="12" fill="#0f172a">CI jobs: checks, quint, web-e2e</text>
   <rect x="336" y="20" width="290" height="200" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
   <text x="352" y="48" font-size="13.5" font-weight="700" fill="#78350f">Conditions for full R6</text>
