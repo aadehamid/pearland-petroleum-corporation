@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate and verify the 12-slide PPC-DECK-001 newcomer presentation deck (HTML + PPTX).
 
-Reads live verified metrics from committed golden evidence files and PPC-GUIDE-001 so slide
+Reads recorded metrics from committed evidence files and PPC-GUIDE-001 so slide
 numbers stay synchronized with the repository. Produces two byte-reproducible deliverables:
   - docs/enterprise-architecture/08-implementation/PPC-DECK-001_System_Walkthrough_Deck.html
   - docs/enterprise-architecture/08-implementation/PPC-DECK-001_System_Walkthrough_Deck.pptx
@@ -100,7 +100,7 @@ def _count_po_register_statuses(po_text: str) -> tuple[int, int]:
 
 
 def load_verified_metrics() -> dict[str, Any]:
-    """Read live verified counts and digests from committed golden evidence files."""
+    """Read recorded counts and digests from the archived evidence files."""
     r6 = _load_json("fixtures/golden/r6_provisional_qualification_evidence.json")
     ppc018 = _load_json("fixtures/golden/ppc018_unstructured_corpus_evidence.json")
     ece_replay = _load_json("fixtures/golden/ppc018_ece_live_replay_evidence.json")

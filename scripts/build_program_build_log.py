@@ -507,7 +507,8 @@ a:hover {{ text-decoration: underline; }}
   </section>
 
   <section class="card">
-    <h2>4. Live evidence digest anchor</h2>
+    <h2>4. Document hashes and archived evidence</h2>
+    <p class="lead">The first two rows identify the documents used for this build. The five JSON records come from earlier runs. Rebuilding this page does not repeat those checks.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
