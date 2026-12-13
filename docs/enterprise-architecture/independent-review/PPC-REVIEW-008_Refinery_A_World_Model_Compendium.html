@@ -272,7 +272,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="kpi">
         <div class="kpi-label">Formal verifiers in CI</div>
         <div class="kpi-val">4 layers</div>
-        <div class="kpi-sub">8 Quint specs (11 mutants), Z3, Hypothesis, dReal4</div>
+        <div class="kpi-sub">8 Quint specs (15 mutants), Z3, Hypothesis, dReal4</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Owner blind Turing score</div>
@@ -488,7 +488,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="two-col">
         <div class="eq-box">
           <strong>Layer 1: Quint (Apalache bounded model checker)</strong>
-          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 11 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including a changed delivery payload, an unchecked retry and a duplicate action.</p>
+          <p class="eq-note" style="margin-top:6px;">8 specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code> up to <code>max-steps=12</code> covering all 80 PO-19 states) and 15 deliberate defects. CI requires an Apalache <code>[violation]</code> for each defect, including a changed delivery payload, a duplicate action and a grandchild copied from the wrong parent.</p>
         </div>
         <div class="eq-box">
           <strong>Layer 2: Z3 QF_LRA, Hypothesis, and dReal4</strong>
@@ -507,7 +507,7 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: 
       <div class="eq-box" id="changed-inputs">
         <strong>Current proof changes await owner review</strong>
         <p>The table below records historical approvals. ADR-0087 authorizes implementation. The changed files have separate SHA-256 hashes and carry no new approval.</p>
-        <ul><li><code>tests/test_wp2_integration.py</code> &mdash; archived <code>fd72399e7e41</code>, current <code>631c6161b487</code></li><li><code>verification/quint/po03_idempotency.qnt</code> &mdash; archived <code>2c4fbf03647e</code>, current <code>b22b76439ae3</code></li><li><code>verification/quint/po10_policy_authorization.qnt</code> &mdash; archived <code>56727fd7c0ae</code>, current <code>168ea4ba4139</code></li></ul>
+        <ul><li><code>tests/test_wp2_integration.py</code> &mdash; archived <code>fd72399e7e41</code>, current <code>631c6161b487</code></li><li><code>verification/quint/po03_idempotency.qnt</code> &mdash; archived <code>2c4fbf03647e</code>, current <code>b22b76439ae3</code></li><li><code>verification/quint/po09_branch_isolation.qnt</code> &mdash; archived <code>42944f19a850</code>, current <code>a006e65962e4</code></li><li><code>verification/quint/po10_policy_authorization.qnt</code> &mdash; archived <code>56727fd7c0ae</code>, current <code>168ea4ba4139</code></li></ul>
       </div>
 
       <div class="filter-bar" role="group" aria-label="Filter proof obligations by verification layer">

@@ -14,6 +14,7 @@ Governing specifications:
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Mapping, Sequence
@@ -191,7 +192,7 @@ def step_tank_with_exact_crossing(
         acc_in = inflow_rate_kg_s * dt_s
         acc_out = outflow_rate_kg_s * dt_s
         loss = loss_rate_kg_s * dt_s
-        closing = opening_mass_kg + acc_in - acc_out - loss
+        closing = unconstrained_end
         residual = closing - (opening_mass_kg + acc_in - acc_out - loss)
         return TankStepResult(
             opening_mass_kg=opening_mass_kg,
@@ -249,7 +250,12 @@ def step_tank_with_exact_crossing(
     acc_in = in_1 + in_2
     acc_out = out_1 + out_2
     loss = loss_1 + loss_2
-    closing = opening_mass_kg + acc_in - acc_out - loss
+    # Throttle and divert maintain zero net flow after the analytical
+    # contact. Re-summing large throughputs can move a point off that bound.
+    if rule == "block":
+        closing = opening_mass_kg + acc_in - acc_out - loss
+    else:
+        closing = max_mass_kg if crossing_bound == "MAX" else min_mass_kg
     residual = closing - (opening_mass_kg + acc_in - acc_out - loss)
     return TankStepResult(
         opening_mass_kg=opening_mass_kg,
@@ -496,6 +502,14 @@ def hcu_polytropic_head_j_kg(
     return z_avg * r_specific * t1_k * n_over_nm1 * ((p2_bar / p1_bar) ** (1.0 / n_over_nm1) - 1.0)
 
 
+def require_quantity(value: float, name: str = "quantity") -> float:
+    if type(value) not in (float, int) or not 0 <= value <= sys.float_info.max:
+        raise OutOfEnvelopeError(f"Expected a finite nonnegative {name}")
+    if type(value) is int and float(value) != value:
+        raise OutOfEnvelopeError(f"Converting {name} to a float would lose precision")
+    return value
+
+
 def hcu_evaluate(
     requested_feed_bbl_per_day: float,
     feed_sg_60_60: float = 0.910,
@@ -515,6 +529,7 @@ def hcu_evaluate(
     purge_dissolved_wt_frac: float = 0.001,
 ) -> dict[str, Any]:
     """Evaluate EQ-05 HCU unified SI mass-rate feed cap, H2 uptake, heat release, and sulfur/mass slate."""
+    require_quantity(requested_feed_bbl_per_day, "feed rate")
     if not (80.0 <= p_h2_bar <= 180.0):
         raise OutOfEnvelopeError(f"OUT_OF_ENVELOPE: P_H2 {p_h2_bar} bar outside [80, 180]")
     if not (360.0 <= t_rxr_c <= 430.0):

@@ -80,7 +80,7 @@ uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml 
 echo
 echo "== WP-1c/1d Refinery A world kernel, EQ-01..EQ-08, Z3/Hypothesis proof obligations =="
 uv run --no-project --with pyyaml --with numpy --with z3-solver --with hypothesis \
-  python3 -m unittest tests/test_world_kernel.py verification/z3/test_proof_obligations.py
+  python3 -m unittest tests/test_world_kernel.py tests/test_checkpoint_recovery.py verification/z3/test_proof_obligations.py
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
