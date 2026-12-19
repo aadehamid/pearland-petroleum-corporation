@@ -38,12 +38,22 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertTrue(is_feed_within_cap(30000.0, 30000.0))
         self.assertFalse(is_feed_within_cap(30001.0, 30000.0))
         self.assertFalse(is_feed_within_cap(float("nan"), 30000.0))
+        self.assertFalse(is_feed_within_cap(float("inf"), 30000.0))
         self.assertFalse(is_feed_within_cap(True, 30000.0))  # type: ignore[arg-type]
 
     def test_pure_conservation_d02_and_cutoff_bytes(self) -> None:
         self.assertTrue(pair_mass_residual_ok(1000.0, 900.0, 80.0, 20.0))
+        # Negative transit_delta_kg is valid when transit drains
+        self.assertTrue(pair_mass_residual_ok(50.0, 100.0, -50.0, 0.0))
+        # Negative loss/debit/credit must fail closed (no mass fabrication)
+        self.assertFalse(pair_mass_residual_ok(100.0, 200.0, 0.0, -100.0))
+        self.assertFalse(pair_mass_residual_ok(-1000.0, -900.0, -80.0, -20.0))
+        # throughput <= 1.0 regime (floor tolerance = 1e-9)
+        self.assertTrue(pair_mass_residual_ok(0.5, 0.5, 0.0, 0.0))
+        self.assertFalse(pair_mass_residual_ok(0.5, 0.5 + 1e-8, 0.0, 0.0))
         self.assertFalse(pair_mass_residual_ok(1000.0, 900.0, 80.0, 19.9))
         self.assertFalse(pair_mass_residual_ok(1e308, 1e308, 0.0, 0.0))
+
         self.assertTrue(compare_cutoff_views_byte_identical(b"abc", b"abc"))
         self.assertFalse(compare_cutoff_views_byte_identical(b"abc", b"abd"))
         self.assertFalse(compare_cutoff_views_byte_identical("abc", b"abc"))  # type: ignore[arg-type]
@@ -75,10 +85,13 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(d02_record_is_complete(missing))
         bad_range = {**valid_d02, "calibrated_range": [100.0, 100.0]}
         self.assertFalse(d02_record_is_complete(bad_range))
+        # Reject invalid, naive, and 7-digit fractional UTC timestamps
+        for bad_ts in ("not-a-date", "2026-06-15T08:25:00", "2026-06-15T08:25:00.1234567Z"):
+            self.assertFalse(d02_record_is_complete({**valid_d02, "work_order_at_utc": bad_ts}))
+            self.assertFalse(d02_record_is_complete({**valid_d02, "handover_ack_at_utc": bad_ts}))
 
     def test_end_to_end_j17_trace(self) -> None:
         trace = run_j17_scenario_a_trace()
-        # Agent-consumable JSON round-trip
         round_trip = json.loads(json.dumps(trace))
         self.assertEqual(round_trip["trace_digest"], trace["trace_digest"])
         self.assertEqual(trace["event_id"], "EVT-SCNA-HCU-001")
@@ -92,18 +105,27 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(s1["work_order_0825_visible_at_0816"])
 
         s2 = st["stage2_cutoff_views"]
+        self.assertEqual(s2["baseline_view_status"], "RESOLVED")
+        self.assertEqual(s2["pre_cutoff_view_status"], "RESOLVED")
+        self.assertEqual(s2["pre_cutoff_cap_in_view"], 29750.0)
         self.assertTrue(s2["pre_cutoff_changed_view"])
         self.assertTrue(s2["post_cutoff_view_byte_identical"])
 
         s3 = st["stage3_historical_totals"]
-        self.assertEqual(s3["baseline_0910_feed_bbl"], 1500.0)
-        self.assertEqual(s3["child_0910_feed_bbl"], 1375.0)
-        self.assertEqual(s3["feed_delta_bbl"], 125.0)
+        self.assertEqual(s3["oracle_provenance_class"], "SYNTHETIC")
+        self.assertEqual(s3["yield_ulsd_provenance_class"], "SCENARIO_ASSUMPTION")
+        self.assertAlmostEqual(s3["baseline_0910_feed_bbl"], s3["oracle_baseline_bbl"], places=9)
+        self.assertAlmostEqual(s3["child_0910_feed_bbl"], s3["oracle_child_bbl"], places=9)
+        self.assertAlmostEqual(s3["feed_delta_bbl"], s3["oracle_delta_bbl"], places=9)
+        self.assertAlmostEqual(s3["baseline_0910_feed_bbl"], 1500.0, places=9)
+        self.assertAlmostEqual(s3["child_0910_feed_bbl"], 1375.0, places=9)
+        self.assertAlmostEqual(s3["feed_delta_bbl"], 125.0, places=9)
         self.assertAlmostEqual(s3["tank_delta_bbl"], 55.25, places=9)
 
         s4 = st["stage4_v11_parent_isolation"]
-        self.assertTrue(s4["parent_unchanged"])
-        self.assertTrue(s4["matches_independent_run"])
+        self.assertTrue(s4["parent_unchanged_during_forks"])
+        self.assertTrue(s4["child_a_unchanged_after_grandchild"])
+        self.assertTrue(s4["child_b_unchanged_after_grandchild"])
         self.assertTrue(s4["child_a_distinct"])
         self.assertTrue(s4["child_b_distinct"])
         self.assertTrue(s4["grandchild_distinct"])
@@ -112,27 +134,43 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         s5 = st["stage5_cap_bounds_j16"]
         self.assertTrue(s5["proposed_within_cap"])
         self.assertFalse(s5["probe_within_cap"])
-        self.assertTrue(s5["tightening_monotonic"])
+        self.assertFalse(s5["j16_probe_feasible"])
+        self.assertTrue(s5["j16_strictly_tightened"])
+        self.assertGreater(s5["j16_max_feed_t_per_day"], 4000.0)
+        self.assertEqual(s5["j16_tightened_max_feed_t_per_day"], 2500.0)
 
         s6 = st["stage6_v05_paired_transfers"]
         self.assertTrue(s6["r_norm_reconciled"])
         self.assertTrue(s6["r_delay_reconciled"])
-        self.assertTrue(s6["pair_mass_residual_ok"])
+        self.assertTrue(s6["r_norm_pair_mass_ok"])
+        self.assertTrue(s6["r_delay_pair_mass_ok"])
         self.assertEqual(s6["second_leg_failure_reason"], "DESTINATION_FULL")
         self.assertTrue(s6["second_leg_atomic_rollback"])
         self.assertTrue(s6["j14_constant_rate_parity_ok"])
 
         s7 = st["stage7_v04_authorized_effects"]
-        self.assertTrue(s7["early_denied"])
-        self.assertTrue(s7["late_denied"])
-        self.assertTrue(s7["revision_mismatch_denied"])
-        self.assertTrue(s7["branch_mismatch_denied"])
-        self.assertTrue(s7["quantity_mutation_denied"])
+        self.assertEqual(s7["early_reason"], "AUTHORIZATION_NOT_YET_VALID")
+        self.assertEqual(s7["late_reason"], "AUTHORIZATION_EXPIRED")
+        self.assertEqual(s7["revision_reason"], "SOURCE_REVISION_STALE")
+        self.assertEqual(s7["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
+        self.assertEqual(s7["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
+        self.assertEqual(s7["cap_exceeded_reason"], "PHYSICAL_CAP_EXCEEDED")
+        self.assertTrue(s7["early_no_receipt_leak"])
+        self.assertTrue(s7["late_no_receipt_leak"])
         self.assertTrue(s7["zero_effects_before_valid_exec"])
         self.assertEqual(s7["race_statuses"], ["EXECUTED", "IDEMPOTENT_REPLAY"])
-        self.assertTrue(s7["single_effect_after_race"])
+        self.assertEqual(s7["effects_after_race"], 1)
+        self.assertEqual(s7["receipts_after_race"], 1)
         self.assertEqual(s7["replay_at_expiry_minus_1us"], "IDEMPOTENT_REPLAY")
         self.assertTrue(s7["execution_cap_recheck_passed"])
+
+    def test_infeasible_proposed_feed_blocked_before_commit(self) -> None:
+        trace = run_j17_scenario_a_trace(proposed_feed_bpd=30001.0)
+        s7 = trace["stages"]["stage7_v04_authorized_effects"]
+        self.assertFalse(s7["execution_cap_recheck_passed"])
+        self.assertEqual(s7["race_statuses"], ["DENIED", "DENIED"])
+        self.assertEqual(s7["effects_after_race"], 0)
+        self.assertEqual(s7["receipts_after_race"], 0)
 
 
 if __name__ == "__main__":

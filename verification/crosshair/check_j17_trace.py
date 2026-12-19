@@ -11,12 +11,38 @@ from __future__ import annotations
 import math
 
 from evaluations.j17_scenario_a_trace import (
+    _is_strict_utc_iso,
     compare_cutoff_views_byte_identical,
+    d02_record_is_complete,
     effective_cap_at_execution,
     is_execution_window_open,
     is_feed_within_cap,
     pair_mass_residual_ok,
 )
+
+
+def _valid_d02() -> dict:
+    return {
+        "event_id": "EVT-1",
+        "unit_id": "4B",
+        "revision": "rev-42",
+        "receipt_id": "RCP-1",
+        "rate_before_bpd": 30000.0,
+        "rate_after_bpd": 27000.0,
+        "setpoint_bpd": 28500.0,
+        "observed_value": 75.0,
+        "quality": "Good",
+        "sample_age_s": 15.0,
+        "calibrated_range": [0.0, 100.0],
+        "cap_reason": "DERATE",
+        "destination": "TERM-01",
+        "cumulative_accepted_mass_kg": 180000.0,
+        "work_order_id": "WO-1",
+        "work_order_revision": "r1",
+        "work_order_at_utc": "2026-06-15T08:25:00Z",
+        "handover_ack_id": "ACK-1",
+        "handover_ack_at_utc": "2026-06-15T08:14:00Z",
+    }
 
 
 def prop_execution_window_half_open(now_us: int) -> bool:
@@ -43,6 +69,15 @@ def prop_feed_cap_strict_rejection(requested_bpd: float) -> bool:
     return is_feed_within_cap(requested_bpd, 30000.0) == (0.0 <= requested_bpd <= 30000.0)
 
 
+def prop_feed_cap_rejects_nonfinite(choice: int) -> bool:
+    """
+    pre: 0 <= choice < 3
+    post: __return__
+    """
+    bad = (float("nan"), float("inf"), float("-inf"))[choice]
+    return is_feed_within_cap(bad, 30000.0) is False
+
+
 def prop_effective_cap_speed_independent(observed_speed_pct: float) -> bool:
     """
     pre: math.isfinite(observed_speed_pct) and 0.0 <= observed_speed_pct <= 120.0
@@ -61,12 +96,19 @@ def prop_effective_cap_tightening_monotonic(tight_cap: float) -> bool:
     return tight <= base
 
 
+def prop_pair_mass_rejects_negative_loss(loss_kg: float) -> bool:
+    """
+    pre: math.isfinite(loss_kg) and -100.0 <= loss_kg <= 0.0
+    post: __return__
+    """
+    return pair_mass_residual_ok(100.0, 100.0 - loss_kg, 0.0, loss_kg) == (loss_kg == 0.0)
+
+
 def prop_pair_mass_conservation(debit_kg: float) -> bool:
     """
     pre: math.isfinite(debit_kg) and 990.0 <= debit_kg <= 1010.0
     post: __return__
     """
-    # credit + transit_delta + loss == 1000.0; throughput = debit + 1000.0
     if debit_kg == 1000.0:
         return pair_mass_residual_ok(debit_kg, 900.0, 80.0, 20.0) is True
     if debit_kg <= 999.9 or debit_kg >= 1000.1:
@@ -74,6 +116,34 @@ def prop_pair_mass_conservation(debit_kg: float) -> bool:
     rhs = 900.0 + 80.0 + 20.0
     tol = 1e-9 * (debit_kg + rhs)
     return pair_mass_residual_ok(debit_kg, 900.0, 80.0, 20.0) == (abs(debit_kg - rhs) <= tol)
+
+
+def prop_pair_mass_small_throughput_floor(debit_kg: float) -> bool:
+    """
+    pre: math.isfinite(debit_kg) and 0.0 <= debit_kg <= 0.5
+    post: __return__
+    """
+    # When throughput <= 1.0, tolerance floors at 1e-9
+    if abs(debit_kg - 0.25) > 1e-8:
+        return pair_mass_residual_ok(debit_kg, 0.25, 0.0, 0.0) is False
+    return True
+
+
+def prop_d02_rejects_bad_utc(choice: int) -> bool:
+    """
+    pre: 0 <= choice < 5
+    post: __return__
+    """
+    ts = (
+        "2026-06-15T08:25:00Z",
+        "not-a-date",
+        "2026-06-15T08:25:00",
+        "2026-06-15T08:25:00.1234567Z",
+        "2026-02-30T08:25:00Z",
+    )[choice]
+    rec = _valid_d02()
+    rec["work_order_at_utc"] = ts
+    return d02_record_is_complete(rec) == (choice == 0) and _is_strict_utc_iso(ts) == (choice == 0)
 
 
 def prop_cutoff_view_noninterference(flag: bool) -> bool:

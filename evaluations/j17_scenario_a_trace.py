@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """J17 (#138): Trace one Scenario A capacity change from source to applied branch.
 
-Composes the existing Scenario A, J06/PR 122, J09, J13, J14, and J16 interfaces
-without modifying any frozen kernel, proof, or archived evidence files.
+Composes Scenario A, J06/PR 122, J09, J12, J13, J14, and J16 interfaces without
+modifying any frozen kernel, proof, or archived evidence files.
+
+NOTE: Requires J13 (`generators/paired_transfer.py`), J14
+(`generators/time_grid_integrator.py`), and J16
+(`intelligence/optimization/resource_constraints.py`) to be present at runtime.
 
 Top-level imports stay strictly pure Python stdlib so CrossHair symbolic checks
 import and prove the pure contract helpers with zero numpy/sqlite3/pyomo overhead.
@@ -14,6 +18,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import tempfile
 from typing import Any, Mapping
 
@@ -46,9 +51,17 @@ D02_ALL_KEYS = frozenset(
     D02_REQUIRED_STRING_KEYS + D02_REQUIRED_NUMERIC_KEYS + ("calibrated_range",)
 )
 
+# Pre-pinned SHA-256 digest of the synthetic J17 mini CFG-0 fixture topology
+# (distinct from `PINNED_WP1B_CFG0_DIGEST` for the full Refinery A topology).
+_J17_PINNED_CFG0_DIGEST = "83c04b5b2163bc302e5c04ae72f7edd79149616e28ad0d551a5c302ec0fe459f"
+
+_STRICT_UTC_ISO_RE = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|\+00:00)$"
+)
+
 
 # ---------------------------------------------------------------------------
-# Pure stdlib contract helpers (CrossHair-checked)
+# Pure stdlib contract helpers (all CrossHair-checked)
 # ---------------------------------------------------------------------------
 
 def _is_finite_real(value: Any) -> bool:
@@ -67,6 +80,21 @@ def _is_strict_int(value: Any) -> bool:
 
 def _is_nonblank_str(value: Any) -> bool:
     return type(value) is str and len(value) > 0 and value == value.strip()
+
+
+def _is_strict_utc_iso(value: Any) -> bool:
+    """Return True iff value is an unambiguous UTC ISO-8601 string (<= 6 fractional digits)."""
+    if type(value) is not str:
+        return False
+    m = _STRICT_UTC_ISO_RE.fullmatch(value)
+    if m is None:
+        return False
+    year, month, day, hour, minute, second = (int(m.group(i)) for i in range(1, 7))
+    try:
+        datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
+    except ValueError:
+        return False
+    return True
 
 
 def is_execution_window_open(auth_at_us: int, now_us: int, expiry_us: int) -> bool:
@@ -132,7 +160,11 @@ def pair_mass_residual_ok(
     transit_delta_kg: float,
     loss_kg: float,
 ) -> bool:
-    """Check `|debit - (credit + transit_delta + loss)| <= 1e-9 * max(1.0, throughput)`."""
+    """Check nonnegative flows and `|debit - (credit + transit_delta + loss)| <= 1e-9 * max(1.0, throughput)`.
+
+    `transit_delta_kg` may be negative when transit inventory drains; `debit_kg`,
+    `credit_kg`, and `loss_kg` must be non-negative so negative loss cannot fabricate mass.
+    """
     if not (
         _is_finite_real(debit_kg)
         and _is_finite_real(credit_kg)
@@ -144,9 +176,11 @@ def pair_mass_residual_ok(
     c = float(credit_kg)
     td = float(transit_delta_kg)
     ls = float(loss_kg)
+    if d < 0.0 or c < 0.0 or ls < 0.0:
+        return False
     rhs = c + td + ls
     residual = d - rhs
-    throughput = abs(d) + abs(c) + abs(td) + abs(ls)
+    throughput = d + c + abs(td) + ls
     tol = 1e-9 * (throughput if throughput > 1.0 else 1.0)
     if (
         not math.isfinite(rhs)
@@ -159,7 +193,7 @@ def pair_mass_residual_ok(
 
 
 def d02_record_is_complete(record: Mapping[str, Any]) -> bool:
-    """Validate that a linked D02 record has every required non-blank/finite field."""
+    """Validate that a linked D02 record has every required non-blank, finite, strict-UTC field."""
     if not isinstance(record, Mapping):
         return False
     if set(record.keys()) != D02_ALL_KEYS:
@@ -167,6 +201,10 @@ def d02_record_is_complete(record: Mapping[str, Any]) -> bool:
     for key in D02_REQUIRED_STRING_KEYS:
         if not _is_nonblank_str(record[key]):
             return False
+    if not _is_strict_utc_iso(record["work_order_at_utc"]):
+        return False
+    if not _is_strict_utc_iso(record["handover_ack_at_utc"]):
+        return False
     for key in D02_REQUIRED_NUMERIC_KEYS:
         val = record[key]
         if not _is_finite_real(val) or float(val) < 0.0:
@@ -196,6 +234,12 @@ def _canonical_json_bytes(obj: Any) -> bytes:
 
 def _sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _dt_to_us(dt: datetime) -> int:
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    delta = dt.astimezone(timezone.utc) - epoch
+    return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
 
 
 # ---------------------------------------------------------------------------
@@ -261,9 +305,11 @@ def _build_j08_kwargs(
     }
 
 
-def _adopt_cfg0(reg: Any, tmp_dir: Path, *, world_id: str, branch_id: str, edges: list[tuple[str, str]]) -> None:
+def _adopt_j17_fixture_cfg0(reg: Any, tmp_dir: Path, *, world_id: str, branch_id: str) -> None:
+    """Adopt the synthetic J17 mini CFG-0 fixture using a pre-pinned static digest."""
     from integration.edi_adoption import canonical_cfg0_digest
 
+    edges = sorted([("TK-SRC", "TERM-01"), ("TERM-01", "TK-DIV"), ("TK-SRC", "TERM-02")])
     nodes = sorted({n for edge in edges for n in edge})
     topo = {
         "configuration_id": "CFG-0",
@@ -274,6 +320,8 @@ def _adopt_cfg0(reg: Any, tmp_dir: Path, *, world_id: str, branch_id: str, edges
             for idx, (s, d) in enumerate(edges, start=1)
         ],
     }
+    if canonical_cfg0_digest(topo) != _J17_PINNED_CFG0_DIGEST:
+        raise ValueError("J17 fixture CFG-0 digest drifted from static pin")
     cfg_path = tmp_dir / f"cfg0_{branch_id}.json"
     cfg_path.write_text(json.dumps(topo, sort_keys=True), encoding="utf-8")
     res = reg.adopt_cfg0_topology(
@@ -282,7 +330,7 @@ def _adopt_cfg0(reg: Any, tmp_dir: Path, *, world_id: str, branch_id: str, edges
         world_id=world_id,
         branch_id=branch_id,
         authorized_actor="usr-ops",
-        expected_cfg0_digest=canonical_cfg0_digest(topo),
+        expected_cfg0_digest=_J17_PINNED_CFG0_DIGEST,
         effective_at_utc="2026-06-15T00:00:00Z",
         known_at_utc="2026-06-15T00:00:00Z",
         pin_source="pinned_manifest",
@@ -299,21 +347,22 @@ def _run_stage1_source_and_d02(
     from evaluations.j09_lot44_timeline import is_document_visible_as_of
 
     cutoff_utc = "2026-06-15T08:16:00Z"
+    # Canonical PPC-018 catalog timing: ART-SCNA-01-HANDOVER at 08:14:00Z with 60 s ingest lag (08:15:00Z)
     handover_doc = {
         "doc_id": "ART-SCNA-01-HANDOVER",
         "effective_at_utc": "2026-06-15T08:14:00Z",
         "recorded_at_utc": "2026-06-15T08:14:00Z",
-        "published_at_utc": "2026-06-15T08:14:15Z",
-        "delivered_at_utc": "2026-06-15T08:14:30Z",
-        "indexed_at_utc": "2026-06-15T08:14:45Z",
+        "published_at_utc": "2026-06-15T08:14:00Z",
+        "delivered_at_utc": "2026-06-15T08:15:00Z",
+        "indexed_at_utc": "2026-06-15T08:15:00Z",
     }
     work_order_doc = {
         "doc_id": "ART-SCNA-05-MAINT",
         "effective_at_utc": "2026-06-15T08:25:00Z",
         "recorded_at_utc": "2026-06-15T08:25:00Z",
-        "published_at_utc": "2026-06-15T08:25:15Z",
-        "delivered_at_utc": "2026-06-15T08:25:30Z",
-        "indexed_at_utc": "2026-06-15T08:25:45Z",
+        "published_at_utc": "2026-06-15T08:25:00Z",
+        "delivered_at_utc": "2026-06-15T08:26:00Z",
+        "indexed_at_utc": "2026-06-15T08:26:00Z",
     }
     d02 = {
         "event_id": "EVT-SCNA-HCU-001",
@@ -339,6 +388,11 @@ def _run_stage1_source_and_d02(
     if not d02_record_is_complete(d02):
         raise ValueError("D02 record failed completeness validation")
 
+    # Dynamically verify observed speed does not scale assumed_cap_bpd
+    cap_at_75 = effective_cap_at_execution(75.0, cap_before_cutoff_bpd, 40000.0, 43241.8)
+    cap_at_10 = effective_cap_at_execution(10.0, cap_before_cutoff_bpd, 40000.0, 43241.8)
+    speed_independent = cap_at_75 == cap_at_10 == cap_before_cutoff_bpd
+
     handover_visible = is_document_visible_as_of(
         handover_doc, cutoff_utc, require_indexed=True, has_receipt=True, authorized=True
     )
@@ -350,10 +404,11 @@ def _run_stage1_source_and_d02(
         "decision_cutoff_utc": cutoff_utc,
         "observed_speed_pct": 75.0,
         "assumed_capacity_fraction": 0.75,
-        "speed_separate_from_capacity_fraction": True,
+        "speed_separate_from_capacity_fraction": speed_independent,
         "cap_before_cutoff_bpd": cap_before_cutoff_bpd,
         "d02_record": d02,
         "d02_complete": True,
+        "post_cutoff_context_fields": ["work_order_id", "work_order_revision", "work_order_at_utc"],
         "handover_visible_at_0816": handover_visible,
         "work_order_0825_visible_at_0816": wo_visible,
     }
@@ -364,66 +419,134 @@ def _run_stage2_cutoff_views(
     cap_before_cutoff_bpd: float,
     cap_after_cutoff_bpd: float,
 ) -> dict[str, Any]:
-    from lakehouse.delta.scenario_a_decision import DECISION, BRANCH, decision_view, scenario_a_fixture
+    from types import MappingProxyType
+    from lakehouse.delta.reader_as_of import DeliveryReceipt, PublicationRecord, ReleaseEvent
+    from lakehouse.delta.scenario_a_decision import (
+        BRANCH,
+        DECISION,
+        DecisionEvidence,
+        SOURCE_ID,
+        SUBJECT,
+        decision_view,
+        scenario_a_fixture,
+    )
 
     ev_baseline = scenario_a_fixture(cap=30000.0)
     ev_pre_changed = scenario_a_fixture(cap=cap_before_cutoff_bpd)
-    view_base_bytes = _canonical_json_bytes(
-        decision_view(ev_baseline, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+    view_base = decision_view(ev_baseline, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+    view_pre = decision_view(ev_pre_changed, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+
+    # Actually inject a post-cutoff publication, release, and receipt into DecisionEvidence
+    post_pub_time = "2026-06-15T08:40:00Z"
+    post_pub = PublicationRecord(
+        publication_id="SCN-A-P2-POST",
+        release_id="SCN-A-REL-2-POST",
+        subject_key=SUBJECT,
+        branch_id=BRANCH,
+        allowed_roles=("Planner",),
+        supersession_ordinal=2,
+        supersedes_publication_id=SOURCE_ID,
+        effective_at_utc=post_pub_time,
+        recorded_at_utc=post_pub_time,
+        published_at_utc=post_pub_time,
+        provenance_class="SCENARIO_ASSUMPTION",
+        payload=MappingProxyType({
+            "unit": "4B",
+            "max_feed_bbl_per_day": cap_after_cutoff_bpd,
+            "binding_constraint": "post_cutoff_revision",
+        }),
     )
-    view_pre_bytes = _canonical_json_bytes(
-        decision_view(ev_pre_changed, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+    ev_with_post_outcome = DecisionEvidence(
+        publications=(*ev_pre_changed.publications, post_pub),
+        release_events=(
+            *ev_pre_changed.release_events,
+            ReleaseEvent("SCN-A-REL-2-POST", "PUBLISHED", post_pub_time, post_pub_time, post_pub_time),
+        ),
+        receipts=(
+            *ev_pre_changed.receipts,
+            DeliveryReceipt("SCN-A-P2-POST", "Planner", "workspace", post_pub_time),
+        ),
+        grants=ev_pre_changed.grants,
     )
-    # Post-cutoff outcome change leaves the 08:16 decision evidence untouched -> byte-identical
-    post_outcome_a = {"effective_cap_after_cutoff_bpd": cap_before_cutoff_bpd, "outcome_rev": "rev-1"}
-    post_outcome_b = {"effective_cap_after_cutoff_bpd": cap_after_cutoff_bpd, "outcome_rev": "rev-2"}
-    view_after_outcome_change_bytes = _canonical_json_bytes(
-        decision_view(ev_pre_changed, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
-    )
-    identical_on_post_change = compare_cutoff_views_byte_identical(
-        view_pre_bytes, view_after_outcome_change_bytes
-    )
+    view_after = decision_view(ev_with_post_outcome, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+
+    view_base_bytes = _canonical_json_bytes(view_base)
+    view_pre_bytes = _canonical_json_bytes(view_pre)
+    view_after_bytes = _canonical_json_bytes(view_after)
+    identical_on_post_change = compare_cutoff_views_byte_identical(view_pre_bytes, view_after_bytes)
+
     return {
         "provenance_class": "DERIVED",
         "cutoff_utc": DECISION,
+        "baseline_view_status": view_base["status"],
+        "pre_cutoff_view_status": view_pre["status"],
+        "pre_cutoff_cap_in_view": (view_pre["payload"] or {}).get("max_feed_bbl_per_day"),
         "baseline_view_sha256": _sha256_hex(view_base_bytes),
         "pre_cutoff_view_sha256": _sha256_hex(view_pre_bytes),
-        "post_cutoff_recheck_view_sha256": _sha256_hex(view_after_outcome_change_bytes),
+        "post_cutoff_recheck_view_sha256": _sha256_hex(view_after_bytes),
         "pre_cutoff_changed_view": view_base_bytes != view_pre_bytes,
         "post_cutoff_view_byte_identical": identical_on_post_change,
-        "post_outcome_a": post_outcome_a,
-        "post_outcome_b": post_outcome_b,
+        "post_cutoff_publication_injected": post_pub.publication_id,
     }
 
 
 def _run_stage3_historical_totals() -> dict[str, Any]:
+    from generators.world_checkpoint import WorldEvent, WorldState
+    from generators.world_kernel import RefineryWorldKernel
+
     oracle_path = Path(__file__).resolve().parents[1] / "fixtures" / "golden" / "scn_a_t125_oracle.json"
     oracle = json.loads(oracle_path.read_text(encoding="utf-8"))
     scn = oracle["scenarios"]["SCN-A-T125"]
-    base_bbl = float(scn["shift_70min_baseline_processed_bbl"])
-    child_bbl = float(scn["shift_70min_child_24k_processed_bbl"])
+
+    t0 = datetime(2026, 6, 15, 8, 0, tzinfo=timezone.utc)
+    t_derate = datetime(2026, 6, 15, 8, 10, tzinfo=timezone.utc)
+    t_fork = datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)
+    t_end = datetime(2026, 6, 15, 9, 10, tzinfo=timezone.utc)
+
+    base = RefineryWorldKernel(WorldState("world-v1.0.0", "scn-a-baseline", 42, t0), step_seconds=60, fixture_mode=True)
+    base.schedule_event(
+        WorldEvent(
+            "EVT-DERATE-K201",
+            t_derate,
+            "HCU_COMPRESSOR_DERATE",
+            {"compressor_circ_fraction": float(scn["compressor_circ_fraction"])},
+        )
+    )
+    base.advance_to(t_fork)
+    ckpt = base.checkpoint()
+    child = RefineryWorldKernel.from_checkpoint(ckpt, branch_id="scn-a-child-24k")
+    child.schedule_event(WorldEvent("EVT-SET-24K", t_fork, "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": 24000.0}))
+    base.advance_to(t_end)
+    child.advance_to(t_end)
+
+    base_bbl = float(base.state.hcu_cumulative_processed_bbl)
+    child_bbl = float(child.state.hcu_cumulative_processed_bbl)
     feed_delta_bbl = base_bbl - child_bbl
-    oracle_delta_bbl = float(scn["shift_70min_branch_delta_bbl"])
-    if feed_delta_bbl != oracle_delta_bbl:
-        raise ValueError(f"Oracle delta mismatch: {feed_delta_bbl} != {oracle_delta_bbl}")
     yield_ulsd = 0.442
     tank_delta_bbl = feed_delta_bbl * yield_ulsd
+
     return {
         "provenance_class": "DERIVED",
         "oracle_id": oracle["oracle_id"],
+        "oracle_provenance_class": oracle.get("provenance_class", "SYNTHETIC"),
         "baseline_0910_feed_bbl": base_bbl,
         "child_0910_feed_bbl": child_bbl,
         "feed_delta_bbl": feed_delta_bbl,
+        "oracle_baseline_bbl": float(scn["shift_70min_baseline_processed_bbl"]),
+        "oracle_child_bbl": float(scn["shift_70min_child_24k_processed_bbl"]),
+        "oracle_delta_bbl": float(scn["shift_70min_branch_delta_bbl"]),
         "tank_delta_bbl": tank_delta_bbl,
         "yield_ulsd_assumed": yield_ulsd,
+        "yield_ulsd_provenance_class": "SCENARIO_ASSUMPTION",
     }
 
 
 def _run_stage4_v11_parent_isolation() -> dict[str, Any]:
-    from generators.world_checkpoint import TankState, WorldState
+    from generators.world_checkpoint import TankState, WorldEvent, WorldState
     from generators.world_kernel import RefineryWorldKernel
 
     t0 = datetime(2026, 6, 15, 8, 16, 0, tzinfo=timezone.utc)
+    minute = timedelta(minutes=1)
     ws = WorldState(
         world_version="v1",
         branch_id="baseline",
@@ -431,42 +554,58 @@ def _run_stage4_v11_parent_isolation() -> dict[str, Any]:
         current_time_utc=t0,
         tanks={"TK-101": TankState(tank_id="TK-101", min_bbl=0.0, max_bbl=10000.0, sg_60_60=0.84, mass_kg=5000.0)},
     )
-    parent = RefineryWorldKernel(ws)
+    parent = RefineryWorldKernel(ws, step_seconds=60, fixture_mode=True)
+    control = RefineryWorldKernel.from_checkpoint_bytes(parent.checkpoint_bytes())
+    for k in (parent, control):
+        k.draw_uniform("weather")
+    saved = parent.checkpoint()
     parent_cp_before = parent.checkpoint_bytes()
 
-    # Independent reference run of parent
-    indep_parent = RefineryWorldKernel.from_checkpoint_bytes(parent_cp_before)
-
-    # Two children + one grandchild with mutated identifiers/state/draw order
-    child_a = RefineryWorldKernel.from_checkpoint_bytes(parent_cp_before, branch_id="scn-a-child-a")
-    child_b = RefineryWorldKernel.from_checkpoint_bytes(parent_cp_before, branch_id="scn-a-child-b")
-    child_a.state.tanks["TK-101"].mass_kg += 250.0
-    child_b.state.tanks["TK-101"].mass_kg -= 125.0
+    # Two children forked via dict `from_checkpoint` with mutated events, draw order, and IDs
+    child_a = RefineryWorldKernel.from_checkpoint(saved, branch_id="scn-a-child-a")
+    child_b = RefineryWorldKernel.from_checkpoint(saved, branch_id="scn-a-child-b")
+    child_a.schedule_event(WorldEvent("EVT-CA", t0 + 2 * minute, "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": 24000.0}))
+    child_b.schedule_event(WorldEvent("EVT-CB", t0 + 2 * minute, "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": 26000.0}))
+    child_a.draw_uniform("maintenance")
+    child_b.draw_uniform("turnaround")
+    child_a.advance_to(t0 + minute)
+    child_b.advance_to(t0 + minute)
     child_a_cp = child_a.checkpoint_bytes()
+    child_b_cp = child_b.checkpoint_bytes()
 
+    # Grandchild forked from child_a bytes
     grandchild = RefineryWorldKernel.from_checkpoint_bytes(child_a_cp, branch_id="scn-a-grandchild-a1")
+    grandchild.schedule_event(WorldEvent("EVT-GC", t0 + 3 * minute, "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": 25000.0}))
+    grandchild.draw_uniform("weather")
     grandchild.state.tanks["TK-101"].mass_kg += 50.0
-    grandchild.checkpoint_bytes()
+    grandchild.advance_to(t0 + 2 * minute)
+    grandchild_cp = grandchild.checkpoint_bytes()
 
+    # Advance parent and control identically after child/grandchild mutations
+    parent.advance_to(t0 + minute)
+    control.advance_to(t0 + minute)
+    parent_draw = parent.draw_uniform("weather")
+    control_draw = control.draw_uniform("weather")
     parent_cp_after = parent.checkpoint_bytes()
-    indep_cp_after = indep_parent.checkpoint_bytes()
+    control_cp_after = control.checkpoint_bytes()
 
-    # Corrupt payload/identity must be rejected
+    # Corrupt payload/identity must raise ValueError specifically
     tampered = bytearray(parent_cp_before)
     tampered[-2] = ord("0") if tampered[-2] != ord("0") else ord("1")
     corrupt_rejected = False
     try:
         RefineryWorldKernel.from_checkpoint_bytes(bytes(tampered))
-    except Exception:
+    except ValueError:
         corrupt_rejected = True
 
     return {
         "provenance_class": "DERIVED",
-        "parent_unchanged": parent_cp_before == parent_cp_after,
-        "matches_independent_run": parent_cp_after == indep_cp_after,
+        "parent_unchanged_during_forks": parent_draw == control_draw and parent_cp_after == control_cp_after,
+        "child_a_unchanged_after_grandchild": child_a.checkpoint_bytes() == child_a_cp,
+        "child_b_unchanged_after_grandchild": child_b.checkpoint_bytes() == child_b_cp,
         "child_a_distinct": child_a_cp != parent_cp_before,
-        "child_b_distinct": child_b.checkpoint_bytes() != parent_cp_before,
-        "grandchild_distinct": grandchild.checkpoint_bytes() != child_a_cp,
+        "child_b_distinct": child_b_cp != parent_cp_before,
+        "grandchild_distinct": grandchild_cp != child_a_cp,
         "corrupt_checkpoint_rejected": corrupt_rejected,
         "parent_checkpoint_sha256": _sha256_hex(parent_cp_after),
     }
@@ -478,37 +617,53 @@ def _run_stage5_cap_bounds_j16(
     proposed_feed_bpd: float,
     probe_feed_bpd: float,
 ) -> dict[str, Any]:
+    from generators import equations as eq
     from intelligence.optimization.resource_constraints import evaluate_hcu_independent_bounds
 
+    feed_sg = 0.910
     base_bounds = evaluate_hcu_independent_bounds(
         requested_feed_bbl_per_day=proposed_feed_bpd,
+        feed_sg_60_60=feed_sg,
+        compressor_circ_fraction=0.75,
+        h2_allocable_t_per_day=125.0,
+        fixture_mode=True,
+    )
+    probe_bounds = evaluate_hcu_independent_bounds(
+        requested_feed_bbl_per_day=probe_feed_bpd,
+        feed_sg_60_60=feed_sg,
         compressor_circ_fraction=0.75,
         h2_allocable_t_per_day=125.0,
         fixture_mode=True,
     )
     tightened_bounds = evaluate_hcu_independent_bounds(
         requested_feed_bbl_per_day=proposed_feed_bpd,
+        feed_sg_60_60=feed_sg,
         compressor_circ_fraction=0.75,
         h2_allocable_t_per_day=125.0,
         extra_bounds_t_per_day={"downstream_quench": 2500.0},
         fixture_mode=True,
     )
-    eff_cap_base = effective_cap_at_execution(75.0, cap_after_cutoff_bpd, 40000.0, 35000.0)
-    eff_cap_tight_bpd = min(eff_cap_base, 29000.0)
-    tightening_monotonic = (
-        float(tightened_bounds["max_feed_t_per_day"]) <= float(base_bounds["max_feed_t_per_day"])
-        and eff_cap_tight_bpd <= eff_cap_base
-    )
+    # Derive mechanical and H2 caps directly from J16's returned bounds (no fabricated constants)
+    bt = base_bounds["bounds_t_per_day"]
+    mech_bpd = eq.mass_kg_to_volume_bbl(float(bt["mechanical_cap"]) * 1000.0, feed_sg)
+    h2_bpd = eq.mass_kg_to_volume_bbl(float(bt["shared_h2_cap"]) * 1000.0, feed_sg)
+    eff_cap_bpd = effective_cap_at_execution(75.0, cap_after_cutoff_bpd, mech_bpd, h2_bpd)
+
+    base_max_t = float(base_bounds["max_feed_t_per_day"])
+    tight_max_t = float(tightened_bounds["max_feed_t_per_day"])
     return {
         "provenance_class": "DERIVED",
         "proposed_feed_bpd": proposed_feed_bpd,
-        "effective_cap_bpd": eff_cap_base,
+        "effective_cap_bpd": eff_cap_bpd,
         "probe_feed_bpd": probe_feed_bpd,
-        "proposed_within_cap": is_feed_within_cap(proposed_feed_bpd, eff_cap_base),
-        "probe_within_cap": is_feed_within_cap(probe_feed_bpd, eff_cap_base),
-        "tightening_monotonic": tightening_monotonic,
-        "j16_max_feed_t_per_day": base_bounds["max_feed_t_per_day"],
-        "j16_tightened_max_feed_t_per_day": tightened_bounds["max_feed_t_per_day"],
+        "proposed_within_cap": is_feed_within_cap(proposed_feed_bpd, eff_cap_bpd),
+        "probe_within_cap": is_feed_within_cap(probe_feed_bpd, eff_cap_bpd),
+        "j16_probe_feasible": bool(probe_bounds["feasible"]),
+        "j16_max_feed_t_per_day": base_max_t,
+        "j16_tightened_max_feed_t_per_day": tight_max_t,
+        "j16_strictly_tightened": 0.0 < tight_max_t < base_max_t,
+        "j16_mech_cap_bpd": mech_bpd,
+        "j16_h2_cap_bpd": h2_bpd,
     }
 
 
@@ -554,14 +709,7 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
 
     reg = EDIAdoptionRegistry(db_path=work_dir / "j17_edi.sqlite")
     try:
-        _adopt_cfg0(
-            reg,
-            work_dir,
-            world_id=world_id,
-            branch_id="baseline",
-            edges=[("TK-SRC", "TERM-01"), ("TERM-01", "TK-DIV"), ("TK-SRC", "TERM-02")],
-        )
-        # Normal + diverted + delayed + sulfur shift legs
+        _adopt_j17_fixture_cfg0(reg, work_dir, world_id=world_id, branch_id="baseline")
         leg_norm = TransferLeg(
             "M-J17-1", "R-NORM", 5.0, 60.0, 0.005, sg,
             crossing_rule="divert", certification_passed=True,
@@ -603,12 +751,21 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
 
         rec_norm = reconcile_route(state, "R-NORM")
         rec_delay = reconcile_route(state, "R-DELAY")
-        mass_ok = pair_mass_residual_ok(
+        r_norm_mass_ok = pair_mass_residual_ok(
             state.route_ledgers["R-NORM"]["source"].issues.mass_kg,
             state.route_ledgers["R-NORM"]["destination"].receipts.mass_kg
             + state.route_ledgers["R-NORM"]["diversion"].receipts.mass_kg,
-            state.route_ledgers["R-NORM"]["transit"].closing.mass_kg,
+            state.route_ledgers["R-NORM"]["transit"].closing.mass_kg
+            - state.route_ledgers["R-NORM"]["transit"].opening.mass_kg,
             state.route_ledgers["R-NORM"]["loss"].closing.mass_kg,
+        )
+        r_delay_mass_ok = pair_mass_residual_ok(
+            state.route_ledgers["R-DELAY"]["source"].issues.mass_kg,
+            state.route_ledgers["R-DELAY"]["destination"].receipts.mass_kg
+            + state.route_ledgers["R-DELAY"]["diversion"].receipts.mass_kg,
+            state.route_ledgers["R-DELAY"]["transit"].closing.mass_kg
+            - state.route_ledgers["R-DELAY"]["transit"].opening.mass_kg,
+            state.route_ledgers["R-DELAY"]["loss"].closing.mass_kg,
         )
 
         # Failing second leg inside a batch rolls back byte-identically
@@ -649,13 +806,47 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
             "provenance_class": "DERIVED",
             "r_norm_reconciled": bool(rec_norm["ok"]),
             "r_delay_reconciled": bool(rec_delay["ok"]),
-            "pair_mass_residual_ok": mass_ok,
+            "r_norm_pair_mass_ok": r_norm_mass_ok,
+            "r_delay_pair_mass_ok": r_delay_mass_ok,
             "second_leg_failure_reason": res_fail["reason"],
             "second_leg_atomic_rollback": rollback_ok,
             "j14_constant_rate_parity_ok": parity_ok,
         }
     finally:
         reg.close()
+
+
+def execute_with_cap_recheck(
+    gate: Any,
+    *,
+    idempotency_key: str,
+    proposal_id: str,
+    auth_id: str | None,
+    branch_id: str,
+    payload: Mapping[str, Any],
+    auth_at_utc: datetime,
+    now_utc: datetime,
+    expiry_utc: datetime,
+    current_source_revision: str | None,
+    effective_cap_bpd: float,
+) -> dict[str, Any]:
+    """Enforce half-open window and physical cap recheck BEFORE calling PolicyGateService."""
+    if not is_execution_window_open(_dt_to_us(auth_at_utc), _dt_to_us(now_utc), _dt_to_us(expiry_utc)):
+        if _dt_to_us(now_utc) < _dt_to_us(auth_at_utc):
+            return {"status": "DENIED", "reason": "AUTHORIZATION_NOT_YET_VALID"}
+        return {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"}
+    req_feed = payload.get("feed_bbl_per_day")
+    if not is_feed_within_cap(req_feed, effective_cap_bpd):
+        return {"status": "DENIED", "reason": "PHYSICAL_CAP_EXCEEDED"}
+    return gate.execute_authorized_action(
+        idempotency_key=idempotency_key,
+        proposal_id=proposal_id,
+        auth_id=auth_id,
+        branch_id=branch_id,
+        payload=payload,
+        now_utc=now_utc,
+        current_source_revision=current_source_revision,
+    )
 
 
 def _run_stage7_v04_authorized_effects(
@@ -714,65 +905,81 @@ def _run_stage7_v04_authorized_effects(
         if auth["status"] != "AUTHORIZED":
             raise RuntimeError(f"J17 authorization failed: {auth!r}")
 
-        early_denied = gate.execute_authorized_action(
-            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=approved - tick, current_source_revision="rev-42",
+        early_denied = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved - tick,
+            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
-        late_denied = gate.execute_authorized_action(
-            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=expires, current_source_revision="rev-42",
+        late_denied = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=expires,
+            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
-        rev_denied = gate.execute_authorized_action(
-            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=approved, current_source_revision="rev-99",
+        rev_denied = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=expires, current_source_revision="rev-99", effective_cap_bpd=effective_cap_bpd,
         )
-        branch_denied = gate.execute_authorized_action(
-            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="other-branch", payload=payload, now_utc=approved, current_source_revision="rev-42",
+        branch_denied = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="other-branch", payload=payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
-        mutated_qty = {**payload, "feed_bbl_per_day": effective_cap_bpd + 1.0}
-        qty_denied = gate.execute_authorized_action(
-            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=mutated_qty, now_utc=approved, current_source_revision="rev-42",
+        mutated_qty = {**payload, "feed_bbl_per_day": effective_cap_bpd - 500.0}
+        qty_denied = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=mutated_qty, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+        )
+        cap_exceeded_payload = {**payload, "feed_bbl_per_day": effective_cap_bpd + 1.0}
+        cap_exceeded_denied = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17-OVER", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=cap_exceeded_payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
         effects_before = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
         receipts_before = len(gate.list_receipts())
 
-        # Concurrent 2-writer race with separate SQLite connections
+        # Concurrent 2-writer race with separate SQLite connections (cap checked BEFORE commit)
         barrier = Barrier(2)
 
         def _race_worker(_: int) -> str:
             with closing(PolicyGateService(thresholds, db_path)) as worker_gate:
                 barrier.wait(timeout=5.0)
-                r = worker_gate.execute_authorized_action(
-                    idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-                    branch_id="baseline", payload=payload, now_utc=approved, current_source_revision="rev-42",
+                r = execute_with_cap_recheck(
+                    worker_gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+                    branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved,
+                    expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
                 )
                 return str(r["status"])
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             race_statuses = sorted(pool.map(_race_worker, (0, 1)))
 
-        replay_at_edge = gate.execute_authorized_action(
-            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=expires - tick, current_source_revision="rev-42",
+        replay_at_edge = execute_with_cap_recheck(
+            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=expires - tick,
+            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
         effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
         receipts_after = len(gate.list_receipts())
-        cap_recheck_passed = is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd)
 
     return {
         "provenance_class": "DERIVED",
-        "early_denied": early_denied["status"] == "DENIED" and set(early_denied) == {"status", "reason"},
-        "late_denied": late_denied["status"] == "DENIED" and set(late_denied) == {"status", "reason"},
-        "revision_mismatch_denied": rev_denied["status"] == "DENIED",
-        "branch_mismatch_denied": branch_denied["status"] == "DENIED",
-        "quantity_mutation_denied": qty_denied["status"] == "DENIED",
+        "early_reason": early_denied.get("reason"),
+        "late_reason": late_denied.get("reason"),
+        "revision_reason": rev_denied.get("reason"),
+        "branch_reason": branch_denied.get("reason"),
+        "quantity_reason": qty_denied.get("reason"),
+        "cap_exceeded_reason": cap_exceeded_denied.get("reason"),
+        "early_no_receipt_leak": set(early_denied) == {"status", "reason"},
+        "late_no_receipt_leak": set(late_denied) == {"status", "reason"},
         "zero_effects_before_valid_exec": effects_before == 0 and receipts_before == 0,
         "race_statuses": race_statuses,
-        "single_effect_after_race": effects_after == 1 and receipts_after == 1,
+        "effects_after_race": effects_after,
+        "receipts_after_race": receipts_after,
         "replay_at_expiry_minus_1us": replay_at_edge["status"],
-        "execution_cap_recheck_passed": cap_recheck_passed,
+        "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
     }
 
 
