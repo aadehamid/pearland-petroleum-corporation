@@ -819,7 +819,7 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
             bad_no_bulk["cuts"][0][field] = bad_val
             with self.assertRaises(ValueError):
                 eq.cdu_vdu_cut_split({"NO-BULK": 1000.0}, {"NO-BULK": bad_no_bulk})
-        # Zero-slack overlap bound catches +1e-12 excess over pre-overlap cut mass.
+        # Zero-slack overlap bound catches +5e-13 excess strictly inside the old 1e-12 slack window.
         heavy = eq.cdu_vdu_cut_split(
             {"ASSAY-HEAVY-SOUR": 1000.0},
             assays_by_id,
@@ -831,8 +831,37 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
                 {"ASSAY-HEAVY-SOUR": 1000.0},
                 assays_by_id,
                 cut_points_c=(40.0, 85.0, 175.0, 240.0, 360.0, 565.0),
-                overlap_shifts=(avail_1 + 1e-12, -avail_1, -1e-12, 0.0, 0.0, 0.0, 0.0),
+                overlap_shifts=(avail_1 + 5e-13, -avail_1, -5e-13, 0.0, 0.0, 0.0, 0.0),
             )
+        # NaN in cut_points_c, nominal_cut_points_c, column_loss_wt_frac, or overlap_shifts fails closed.
+        with self.assertRaises(ValueError):
+            eq.cdu_vdu_cut_split(
+                {"ASSAY-MEDIUM-SOUR": 1000.0},
+                assays_by_id,
+                cut_points_c=(float("nan"), 85.0, 175.0, 240.0, 360.0, 565.0),
+            )
+        with self.assertRaises(ValueError):
+            eq.cdu_vdu_cut_split(
+                {"ASSAY-MEDIUM-SOUR": 1000.0},
+                assays_by_id,
+                overlap_shifts=(float("nan"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+            )
+        # Cut 6 (VACUUM_RESIDUE) stays bounded in [0, 100] wt% sulfur even when sum(deltas) == -4.99e-13.
+        thin_vr = copy.deepcopy(no_bulk)
+        thin_vr["tbp_points_vol_pct_c"] = [
+            [0.0, -40.0], [5.0, 30.0], [15.0, 85.0], [30.0, 175.0],
+            [45.0, 240.0], [70.0, 360.0], [99.5, 565.0], [100.0, 700.0],
+        ]
+        thin_vr["cuts"][6]["sulfur_wt_pct"] = 4.0
+        vr_nom = eq.cdu_vdu_cut_split({"THIN-VR": 1000.0}, {"THIN-VR": thin_vr})
+        avail_6 = vr_nom["cuts"]["VACUUM_RESIDUE"]["mass_t_per_day"] / 1000.0
+        vr_shift = eq.cdu_vdu_cut_split(
+            {"THIN-VR": 1000.0},
+            {"THIN-VR": thin_vr},
+            overlap_shifts=(0.0, 0.0, 0.0, 0.0, 0.0, avail_6 - 5e-13, -avail_6 + 1e-15),
+        )
+        self.assertLessEqual(vr_shift["cuts"]["VACUUM_RESIDUE"]["sulfur_wt_pct"], 4.0 + 1e-9)
+        self.assertGreaterEqual(vr_shift["cuts"]["VACUUM_RESIDUE"]["sulfur_wt_pct"], 0.0)
         bad_role = copy.deepcopy(assays_by_id)
         bad_role["ASSAY-MEDIUM-SOUR"]["split_role"] = ""
         with self.assertRaises(ValueError):

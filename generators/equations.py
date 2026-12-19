@@ -365,8 +365,24 @@ def cdu_vdu_cut_split(
     overlap_shifts: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """Evaluate EQ-04 CDU/VDU TBP cut-point split with exact mass and sulfur conservation."""
+    def _require_eq04_num(value: Any, name: str) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
+        try:
+            num = float(value)
+        except OverflowError as exc:
+            raise ValueError(f"{name} overflows float64: {value!r}") from exc
+        if not math.isfinite(num):
+            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
+        return num
+
     if len(cut_points_c) != 6 or len(nominal_cut_points_c) != 6:
         raise ValueError("Expected 6 TBP cut points defining 7 cuts")
+    cut_points_c = tuple(_require_eq04_num(tc, f"cut_points_c[{i}]") for i, tc in enumerate(cut_points_c))
+    nominal_cut_points_c = tuple(
+        _require_eq04_num(tnom, f"nominal_cut_points_c[{i}]") for i, tnom in enumerate(nominal_cut_points_c)
+    )
+    column_loss_wt_frac = _require_eq04_num(column_loss_wt_frac, "column_loss_wt_frac")
     for tc, tnom in zip(cut_points_c, nominal_cut_points_c):
         if abs(tc - tnom) > 15.0 + 1e-9:
             raise OutOfEnvelopeError(f"OUT_OF_ENVELOPE: cut shift {tc - tnom:+.2f} C exceeds +/-15 C")
@@ -374,8 +390,13 @@ def cdu_vdu_cut_split(
         raise OutOfEnvelopeError(f"OUT_OF_ENVELOPE: column loss {column_loss_wt_frac} outside [0, 0.005]")
 
     cut_names = ("LPG", "LSR", "HEAVY_NAPHTHA", "KEROSENE", "AGO", "VGO", "VACUUM_RESIDUE")
-    deltas = list(overlap_shifts) if overlap_shifts is not None else [0.0] * 7
-    if len(deltas) != 7 or abs(sum(deltas)) > 1e-12:
+    if overlap_shifts is None:
+        deltas = [0.0] * 7
+    else:
+        if len(overlap_shifts) != 7:
+            raise ValueError("Per-crude fractionation overlap deltas must have length 7 and sum strictly to 0")
+        deltas = [_require_eq04_num(d, f"overlap_shifts[{i}]") for i, d in enumerate(overlap_shifts)]
+    if abs(sum(deltas)) > 1e-12:
         raise ValueError("Per-crude fractionation overlap deltas must have length 7 and sum strictly to 0")
     for idx, d in enumerate(deltas):
         if abs(d) > 0.02 + 1e-12:
@@ -404,17 +425,6 @@ def cdu_vdu_cut_split(
     all_have_measured_bulk_s = True
     frozen_assay_digests: dict[str, str] = {}
     assay_reconciliation: dict[str, dict[str, Any]] = {}
-
-    def _require_eq04_num(value: Any, name: str) -> float:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
-        try:
-            num = float(value)
-        except OverflowError as exc:
-            raise ValueError(f"{name} overflows float64: {value!r}") from exc
-        if not math.isfinite(num):
-            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
-        return num
 
     for assay_id, feed_t_raw in crude_feeds_t_per_day.items():
         feed_t = _require_eq04_num(feed_t_raw, f"feed_t[{assay_id!r}]")
@@ -504,16 +514,13 @@ def cdu_vdu_cut_split(
         cum_v = [0.0] + [_interp_tbp_vol_frac(pts, t) for t in cut_points_c] + [1.0]
         vol_fracs = [max(0.0, cum_v[i + 1] - cum_v[i]) for i in range(7)]
 
-        # Convert volume partition to mass partition using cut SGs
+        # Convert volume partition to mass partition using cut SGs, then derive both y_cuts
+        # and per_crude_s from the exact same conserved flux partition (so cut 6 VACUUM_RESIDUE
+        # never diverges from fluxes[5] by sum(deltas), and rem_i is guaranteed >= 0 in IEEE-754).
         raw_m = [vf * sg for vf, sg in zip(vol_fracs, sgs)]
         tot_raw_m = sum(raw_m)
         base_y = [m / tot_raw_m for m in raw_m]
-        y_cuts = [(1.0 - column_loss_wt_frac) * y + d for y, d in zip(base_y, deltas)]
-        if any(y < 0.0 for y in y_cuts):
-            raise OutOfEnvelopeError(f"Negative cut mass yield produced for assay {assay_id}")
-
-        # Strictly bound every cut's outgoing overlap flux by its own pre-overlap mass (zero slack)
-        # so every cut sulfur balance is a non-negative convex combination of neighbor sulfur fractions.
+        y_cuts: list[float] = []
         per_crude_s: list[float] = []
         for i in range(7):
             out_right = max(0.0, fluxes[i]) if i < 6 else 0.0
@@ -521,12 +528,14 @@ def cdu_vdu_cut_split(
             in_left = max(0.0, fluxes[i - 1]) if i > 0 else 0.0
             in_right = max(0.0, -fluxes[i]) if i < 6 else 0.0
             avail_i = (1.0 - column_loss_wt_frac) * base_y[i]
-            if out_right + out_left > avail_i:
+            out_total = out_right + out_left
+            if out_total > avail_i:
                 raise OutOfEnvelopeError(
-                    f"OUT_OF_ENVELOPE: overlap export {out_right + out_left:.15g} exceeds cut "
+                    f"OUT_OF_ENVELOPE: overlap export {out_total:.15g} exceeds cut "
                     f"{cut_names[i]} pre-overlap mass {avail_i:.15g} for assay {assay_id}"
                 )
-            rem_i = avail_i - out_right - out_left
+            rem_i = avail_i - out_total
+            y_cuts.append(rem_i + in_left + in_right)
             s_i = feed_t * (
                 rem_i * s_wt_fracs[i]
                 + (in_left * s_wt_fracs[i - 1] if i > 0 else 0.0)
