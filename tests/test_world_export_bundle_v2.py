@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from decimal import Decimal
+import base64
+import gzip
 import hashlib
 import io
 import json
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -16,6 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from evaluations import phase2_v2_r2_publisher as p2_pub
+from evaluations.v2_boundary_audit import scan_observable_bytes_v2
 from evaluations.world_export_bundle_v2 import (
     benchmark_43k_row_leak_detector,
     build_canonical_scenario_b_observable_records,
@@ -23,6 +27,7 @@ from evaluations.world_export_bundle_v2 import (
     export_cutoff_scoped_delta_bundle,
     export_cutoff_scoped_observable_bundle,
     generate_salted_hidden_eval_context,
+    planted_token_detected,
     verify_cutoff_scoped_delivery,
     verify_cutoff_scoped_delta_delivery,
     verify_salted_hidden_eval_commitment,
@@ -51,6 +56,100 @@ def _rehash_manifest(cutoff_dir: Path) -> None:
 
 
 class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
+    def test_positive_control_must_match_the_marker_in_the_planted_file(self) -> None:
+        scan = {"passed": False, "findings": [
+            {"kind": "SECRET_TOKEN_OR_MARKER_LEAK", "observable_path": "plant.json",
+             "matched_markers": ["DECODE_DEPTH_EXCEEDED_UNSCANNED"]},
+            {"kind": "SECRET_TOKEN_OR_MARKER_LEAK", "observable_path": "other.json",
+             "matched_markers": ["synthetic-probe"]},
+        ]}
+        self.assertFalse(planted_token_detected(scan, "plant.json", "synthetic-probe"))
+        self.assertTrue(planted_token_detected(scan, "other.json", "synthetic-probe"))
+
+    def test_clean_metadata_does_not_exhaust_decode_depth(self) -> None:
+        # Synthetic identifier and inventory field, not an evaluation secret.
+        metadata = {"sha256": "0275ced0dcedf4e1a567a5b19724241be382659a152c3b22ebfb8a914819a3cd"}
+        for field in ("sha256", "other"):
+            payload = json.dumps({field: metadata["sha256"]}).encode()
+            scan = detect_value_and_series_leaks({"cutoff_manifest.json": payload})
+            self.assertTrue(scan["passed"], scan["findings"])
+        self.assertEqual(scan_observable_bytes_v2("a5b20fb2-34f3-41cf-b099-f08b2906e32c"), [])
+        metadata["note"] = base64.b64encode(gzip.compress(b"hidden_truth", mtime=0)).decode()
+        scan = detect_value_and_series_leaks({"cutoff_manifest.json": json.dumps(metadata).encode()})
+        self.assertIn("hidden_truth", scan["findings"][0]["matched_markers"])
+
+    def test_complete_layers_still_fail_closed_at_limit(self) -> None:
+        for encode in (base64.b64encode, lambda x: gzip.compress(x, mtime=0)):
+            payload = b"ordinary synthetic metadata"
+            for _ in range(9):
+                payload = encode(payload)
+            self.assertIn("DECODE_DEPTH_EXCEEDED_UNSCANNED", scan_observable_bytes_v2(payload))
+
+    def test_recovered_members_still_expose_split_marker_and_corruption(self) -> None:
+        from evaluations.v2_boundary_audit import _partial_outputs
+        complete = gzip.compress(b"hidden_", mtime=0) + gzip.compress(b"truth", mtime=0)
+        self.assertNotIn(b"hidden_truth", _partial_outputs(complete))
+        for joined in (complete, zlib.compress(b"hidden_") + zlib.compress(b"truth")):
+            with self.subTest(header=joined[:2]):
+                self.assertNotIn(b"hidden_truth", _partial_outputs(joined + b"trailing"))
+        truncated = complete[:-3]
+        self.assertIn(b"hidden_truth", _partial_outputs(truncated))
+        self.assertIn(b"hidden_truth", _partial_outputs(b"\x03\x00" + truncated))
+        raw = zlib.compress(b"hidden_")[2:-4] + zlib.compress(b"truth")[2:-4]
+        self.assertNotIn(b"hidden_truth", _partial_outputs(raw + b"trailing"))
+        hits = scan_observable_bytes_v2(truncated)
+        self.assertIn("hidden_truth", hits)
+        self.assertIn("DECOMPRESSION_ERROR_UNSCANNED", hits)
+
+    def test_recovery_work_is_bounded(self) -> None:
+        # A partial inflate produces a long run of ASCII digits with many distinct decodings.
+        payload = json.dumps({
+            "sha256": "54be6025c4a674d372204a435c112c4a88b5744f3945d6a98311daff35973f88",
+            "id": "ccd02822-0aec-4718-a36f-33488e7ca9c0",
+        })
+        with mock.patch("evaluations.v2_boundary_audit._MAX_SCAN_BUFFERS", 1):
+            self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", scan_observable_bytes_v2(payload))
+        self.assertEqual(scan_observable_bytes_v2(payload), [])
+
+    def test_scan_budget_stops_before_decoding_the_next_buffer(self) -> None:
+        from evaluations import v2_boundary_audit as audit
+        payload = base64.b64encode(b"ordinary synthetic metadata")
+        for limit, value in (("_MAX_SCAN_BYTES", len(payload)), ("_MAX_SCAN_BUFFERS", 1)):
+            with self.subTest(limit=limit), mock.patch.object(audit, limit, value), \
+                    mock.patch.object(audit, "_decode_one_layer", wraps=audit._decode_one_layer) as decode:
+                self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", scan_observable_bytes_v2(payload))
+                self.assertEqual(decode.call_count, 1)
+
+    def test_recovered_path_can_reach_shared_content_at_a_shallower_depth(self) -> None:
+        from evaluations import v2_boundary_audit as audit
+        # Both paths reach the same content. The longer path consists of fragments.
+        edges = {b"root": [b"one", b"frag1"], b"one": [b"shared"],
+                 b"frag1": [b"frag2"], b"frag2": [b"shared"], b"shared": [b"end"]}
+        fragments = {b"root": {b"frag1"}, b"frag1": {b"frag2"}, b"frag2": {b"shared"}}
+
+        def decode(buf, *, speculative):
+            return [(child, True) for child in edges.get(buf, [])], False, False
+
+        with mock.patch.object(audit, "_MAX_LAYERS", 2), \
+                mock.patch.object(audit, "_decode_one_layer", side_effect=decode), \
+                mock.patch.object(audit, "_partial_outputs", side_effect=lambda b: fragments.get(b, set())):
+            self.assertEqual(scan_observable_bytes_v2(b"root", markers=("end",)), ["end"])
+
+    def test_depth_limit_does_not_depend_on_sibling_order(self) -> None:
+        from evaluations import v2_boundary_audit as audit
+        edges = {b"one": [b"end"], b"two": [b"frag"], b"frag": [b"end"]}
+        fragments = {b"two": {b"frag"}, b"frag": {b"end"}}
+
+        def decode(buf, *, speculative):
+            return [(child, True) for child in edges.get(buf, [])], False, False
+
+        with mock.patch.object(audit, "_MAX_LAYERS", 1), \
+                mock.patch.object(audit, "_decode_one_layer", side_effect=decode), \
+                mock.patch.object(audit, "_partial_outputs", side_effect=lambda b: fragments.get(b, set())):
+            for order in ([b"one", b"two"], [b"two", b"one"]):
+                edges[b"root"] = order
+                self.assertEqual(scan_observable_bytes_v2(b"root", markers=("end",)), ["end"])
+
     def test_v1_bundle_markers_untouched(self) -> None:
         from evaluations.world_export_bundle_v1 import FORBIDDEN_OBSERVABLE_MARKERS
 

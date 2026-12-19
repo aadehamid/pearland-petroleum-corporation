@@ -5,9 +5,11 @@ import hashlib
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 
 from automation.openrouter_agent import OpenRouterAgentAdapter
 from evaluations.wp7b_blind_ece_eval import (
+    _run_positive_control_leak_probes,
     DEFAULT_EVIDENCE_PATH,
     RECORDED_FIXTURE_PATH,
     _upload_hidden_key_and_prove_403,
@@ -17,6 +19,25 @@ from evaluations.wp7b_blind_ece_eval import (
 
 
 class TestWP7BBlindECEEval(unittest.TestCase):
+    def test_unrelated_scan_failure_cannot_satisfy_planted_controls(self) -> None:
+        failure = {"passed": False, "findings": [{
+            "kind": "SECRET_TOKEN_OR_MARKER_LEAK", "observable_path": "cutoff_manifest.json",
+            "matched_markers": ["DECODE_DEPTH_EXCEEDED_UNSCANNED"],
+        }]}
+        with mock.patch("evaluations.wp7b_blind_ece_eval.detect_value_and_series_leaks", return_value=failure), \
+                mock.patch("evaluations.wp7b_blind_ece_eval.score_blind_agent_output", return_value={
+                    "passed": False, "temporal_future_hits": [
+                        "post_cutoff_timestamp:2017-08-26T03:00:00Z", "future_token:advisory 23",
+                        "future_value:130", "future_value:60.7", "future_value:66600",
+                    ]}):
+            controls = _run_positive_control_leak_probes(
+                obs_payloads={}, hidden_secret_record={"secret_scoring_key_token": "synthetic-probe"},
+                hidden_rubric_series=list(range(12)), allowed_pre_ids=set(), pre_future_specs={},
+            )
+        self.assertFalse(controls["planted_secret_token_caught"])
+        self.assertFalse(controls["planted_affine_series_caught"])
+        self.assertFalse(controls["all_positive_controls_passed"])
+
     def test_committed_evidence_digest_condition_11_closed_and_secret_free(self) -> None:
         raw_text = DEFAULT_EVIDENCE_PATH.read_text(encoding="utf-8")
         rec_text = RECORDED_FIXTURE_PATH.read_text(encoding="utf-8")
@@ -116,6 +137,9 @@ class TestWP7BBlindECEEval(unittest.TestCase):
             hidden_put_get_fn=lambda _b, _k, raw: (hashlib.sha256(raw).hexdigest(), len(raw)),
             standard_get_probe_fn=lambda _b, _k: (403, "AccessDenied"),
         )
+        self.assertTrue(ev["observable_bundle_leak_scan"]["passed"], ev["observable_bundle_leak_scan"])
+        self.assertTrue(ev["positive_control_leak_probes"]["all_positive_controls_passed"],
+                        ev["positive_control_leak_probes"])
         self.assertTrue(ev["all_checks_passed"])
         self.assertEqual(ev["condition_11_closure"]["status"], "MOCKED_VERIFIED")
         self.assertFalse(ev["condition_11_closure"]["live_r2_probe_verified"])

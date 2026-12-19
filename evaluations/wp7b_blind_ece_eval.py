@@ -42,6 +42,7 @@ from evaluations.world_export_bundle_v2 import (
     export_cutoff_scoped_delta_bundle,
     generate_salted_hidden_eval_context,
     parse_utc_iso,
+    planted_token_detected,
     verify_cutoff_scoped_delta_delivery,
     verify_salted_hidden_eval_commitment,
 )
@@ -473,15 +474,18 @@ def _run_positive_control_leak_probes(
         and "future_value:66600" in hits_set
     )
 
+    token_caught = planted_token_detected(tok_scan, "planted_token.json", hidden_secret_record["secret_scoring_key_token"])
+    series_caught = not ser_scan["passed"] and any(
+        finding.get("kind") == "AFFINE_RESCALED_SERIES_LEAK"
+        and finding.get("observable_series") == "planted_series.json.series[]"
+        and finding.get("hidden_series") == "hidden_scoring_rubric_weights"
+        for finding in ser_scan["findings"]
+    )
     return {
-        "planted_secret_token_caught": (not tok_scan["passed"]) and len(tok_scan["findings"]) > 0,
-        "planted_affine_series_caught": (not ser_scan["passed"]) and len(ser_scan["findings"]) > 0,
+        "planted_secret_token_caught": token_caught,
+        "planted_affine_series_caught": series_caught,
         "planted_future_prose_date_value_caught": all_planted_future_caught,
-        "all_positive_controls_passed": (
-            (not tok_scan["passed"])
-            and (not ser_scan["passed"])
-            and all_planted_future_caught
-        ),
+        "all_positive_controls_passed": token_caught and series_caught and all_planted_future_caught,
     }
 
 

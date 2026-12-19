@@ -736,6 +736,16 @@ def _sorted_zscore_match(a: np.ndarray, b: np.ndarray, tol: float = 1e-4) -> boo
     return min(pos_diff, neg_diff) <= tol
 
 
+def planted_token_detected(scan: Mapping[str, Any], path: str, token: str) -> bool:
+    """Only credit the planted token itself, not an unrelated scan failure."""
+    return not scan["passed"] and any(
+        finding.get("kind") == "SECRET_TOKEN_OR_MARKER_LEAK"
+        and finding.get("observable_path") == path
+        and token in finding.get("matched_markers", ())
+        for finding in scan["findings"]
+    )
+
+
 def detect_value_and_series_leaks(
     observable_payloads: Mapping[str, bytes],
     *,
