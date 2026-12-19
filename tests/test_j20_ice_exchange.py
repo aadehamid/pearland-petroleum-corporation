@@ -1,0 +1,301 @@
+"""Hermetic verification tests for J20 (#140): 22-tag PPC -> ICE exchange crosswalk and rules."""
+from __future__ import annotations
+
+import ast
+import math
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+from evaluations.j20_ice_exchange_verification import run_j20_verification
+from ot.j20_ice_crosswalk import (
+    ICE_DYNAMIC_ALIAS_NOTE,
+    LatestSampleStore,
+    LatestSampleStoreError,
+    NATIVE_UNIT_FAMILIES,
+    PPC_V1_SEQ_WRAP_NOTE,
+    build_refinery_a_crosswalk,
+    compare_raw_and_severity,
+    convert_tag_value,
+    map_raw_status_to_severity,
+    next_bd_seq,
+    next_sparkplug_seq,
+    verify_sparkplug_session_frames,
+)
+from ot.sparkplug_ice_pipeline import SparkplugOTPublisher
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestJ20IceCrosswalk(unittest.TestCase):
+    def test_crosswalk_22_tags_7_units_and_cadences(self) -> None:
+        rows = build_refinery_a_crosswalk()
+        self.assertEqual(len(rows), 22)
+        self.assertEqual([r["destination_alias"] for r in rows], list(range(1, 23)))
+        self.assertEqual(len({r["source_id"] for r in rows}), 22)
+        self.assertEqual(len({r["uns_topic"] for r in rows}), 22)
+
+        unit_pairs = {(r["source_unit"], r["canonical_unit"]) for r in rows}
+        expected_pairs = {(src, canon) for _n, src, canon, _f in NATIVE_UNIT_FAMILIES}
+        self.assertEqual(unit_pairs, expected_pairs)
+        self.assertEqual(len(unit_pairs), 7)
+
+        cadence_1s = [r for r in rows if r["sample_seconds"] == 1]
+        cadence_60s = [r for r in rows if r["sample_seconds"] == 60]
+        self.assertEqual(len(cadence_1s), 3)
+        self.assertEqual(len(cadence_60s), 19)
+
+        expected_factors = {src: factor for _n, src, _c, factor in NATIVE_UNIT_FAMILIES}
+        for row in rows:
+            self.assertEqual(row["datatype"], "Double")
+            self.assertEqual(len(row["uns_topic"].split("/")), 7)
+            self.assertEqual(
+                row["quality_map"],
+                {"0x00000000": "Good", "0x40000000": "Uncertain", "0x80000000": "Bad"},
+            )
+            self.assertAlmostEqual(row["factor"], expected_factors[row["source_unit"]], places=15)
+            lo, hi = row["eu_range"]
+            self.assertAlmostEqual(row["deadband_eu"], (hi - lo) * row["deadband_pct"] / 100.0, places=12)
+            self.assertEqual(row["ice_dynamic_alias_note"], ICE_DYNAMIC_ALIAS_NOTE)
+
+    def test_convert_tag_value_validation(self) -> None:
+        self.assertAlmostEqual(convert_tag_value(140.0, 100.0), 14000.0, places=9)
+        for bad_val in (True, False, float("nan"), float("inf"), "12"):
+            with self.assertRaises(ValueError):
+                convert_tag_value(bad_val, 1.0)  # type: ignore[arg-type]
+        for bad_factor in (True, 0.0, -1.0, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                convert_tag_value(1.0, bad_factor)  # type: ignore[arg-type]
+
+    def test_seq_and_bd_seq_wrap_vs_ppc_v1_discrepancy(self) -> None:
+        self.assertEqual(next_sparkplug_seq(254), 255)
+        self.assertEqual(next_sparkplug_seq(255), 0)
+        self.assertEqual(next_sparkplug_seq(0), 1)
+        self.assertEqual(next_bd_seq(0), 1)
+        self.assertEqual(next_bd_seq(255), 0)
+        for bad in (True, False, -1, 256, 1.0):
+            with self.assertRaises(ValueError):
+                next_sparkplug_seq(bad)  # type: ignore[arg-type]
+            with self.assertRaises(ValueError):
+                next_bd_seq(bad)  # type: ignore[arg-type]
+
+        # Document and prove PPC v1 ot/sparkplug_ice_pipeline.py wraps 255 -> 1 instead of 255 -> 0.
+        pub = SparkplugOTPublisher({"site_id": "SITE-REF-A", "tags": []})
+        pub.seq = 255
+        v1_next = pub._next_data_seq()
+        self.assertEqual(v1_next, 1)
+        self.assertNotEqual(v1_next, next_sparkplug_seq(255))
+        self.assertIn("1..255", PPC_V1_SEQ_WRAP_NOTE)
+
+    def test_latest_sample_store_reload_history_and_corruption(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store_path = Path(td) / "store.json"
+            s1 = LatestSampleStore(store_path)
+            ok = s1.record(
+                tag_id="REFA.HCU.PI_4103.PV",
+                value=14000.0,
+                unit="KPA",
+                raw_status="0x00000000",
+                recorded_at_utc="2026-12-19T00:00:00Z",
+                published_at_utc="2026-12-19T00:00:01Z",
+                seq=1,
+                bd_seq=0,
+                is_historical=False,
+            )
+            self.assertTrue(ok)
+
+            # Historical sample must never overwrite live state.
+            hist_ok = s1.record(
+                tag_id="REFA.HCU.PI_4103.PV",
+                value=9999.0,
+                unit="KPA",
+                raw_status="0x80000000",
+                recorded_at_utc="2026-12-18T00:00:00Z",
+                published_at_utc="2026-12-19T00:00:02Z",
+                seq=2,
+                bd_seq=0,
+                is_historical=True,
+            )
+            self.assertFalse(hist_ok)
+
+            # Fresh instance reloads identical live state.
+            s2 = LatestSampleStore(store_path)
+            loaded = s2.get("REFA.HCU.PI_4103.PV")
+            self.assertIsNotNone(loaded)
+            assert loaded is not None
+            self.assertEqual(loaded["value"], 14000.0)
+            self.assertEqual(loaded["raw_status"], "0x00000000")
+            self.assertEqual(loaded["severity"], "Good")
+
+            # Corrupt JSON fails closed.
+            corrupt_path = Path(td) / "corrupt.json"
+            corrupt_path.write_text("{not valid json", encoding="utf-8")
+            with self.assertRaises(LatestSampleStoreError):
+                LatestSampleStore(corrupt_path)
+
+            # Severity mismatch fails closed.
+            bad_sev_path = Path(td) / "bad_sev.json"
+            bad_sev_path.write_text(
+                '{"schema_version":"1.0.0","samples":{"T":{"value":1.0,"unit":"KPA",'
+                '"raw_status":"0x80000000","severity":"Good",'
+                '"recorded_at_utc":"2026-12-19T00:00:00Z","published_at_utc":"2026-12-19T00:00:01Z",'
+                '"seq":1,"bd_seq":0}}}',
+                encoding="utf-8",
+            )
+            with self.assertRaises(LatestSampleStoreError):
+                LatestSampleStore(bad_sev_path)
+
+    def test_raw_code_vs_severity_divergence_and_transitions(self) -> None:
+        self.assertEqual(map_raw_status_to_severity("0x00000000"), "Good")
+        self.assertEqual(map_raw_status_to_severity("0x40000000"), "Uncertain")
+        self.assertEqual(map_raw_status_to_severity("0x80000000"), "Bad")
+        self.assertEqual(map_raw_status_to_severity("0x80010000"), "Bad")
+        self.assertEqual(map_raw_status_to_severity("not-a-code"), "Bad")
+
+        ref = [(0.0, 100.0, "0x00000000"), (60.0, 100.0, "0x80000000"), (120.0, 100.0, "0x00000000")]
+        obs_subcode = [(0.0, 100.0, "0x00000000"), (60.0, 100.0, "0x80010000"), (120.0, 100.0, "0x00000000")]
+        subcode_res = compare_raw_and_severity(ref, obs_subcode)
+        self.assertEqual(subcode_res["raw_quality_mismatch_count"], 1)
+        self.assertEqual(subcode_res["severity_quality_mismatch_count"], 0)
+        self.assertTrue(subcode_res["raw_subcode_loss_detected"])
+
+        obs_dropped = [(0.0, 100.0, "0x00000000"), (60.0, 100.0, "0x00000000"), (120.0, 100.0, "0x00000000")]
+        dropped_res = compare_raw_and_severity(ref, obs_dropped)
+        self.assertEqual(dropped_res["raw_quality_mismatch_count"], 1)
+        self.assertEqual(dropped_res["severity_quality_mismatch_count"], 1)
+        self.assertFalse(dropped_res["raw_subcode_loss_detected"])
+
+    def test_session_verifier_negative_controls(self) -> None:
+        base = "spBv1.0/pearland-petroleum:refinery_a"
+        uns = "pearland-petroleum/refinery_a/area-hcu/hcu-4b/reactor/4B/h2-partial-pressure"
+
+        # 1. Skip NBIRTH before DBIRTH/DDATA.
+        r_no_nbirth = verify_sparkplug_session_frames(
+            [{"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B"}]
+        )
+        self.assertFalse(r_no_nbirth["passed"])
+
+        # 2. DDATA before DBIRTH.
+        r_no_dbirth = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": 1, "device_id": "4B"},
+            ]
+        )
+        self.assertFalse(r_no_dbirth["passed"])
+
+        # 3. retain=True on DDATA.
+        r_retain_ddata = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B"},
+                {"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": True, "seq": 2, "device_id": "4B"},
+            ]
+        )
+        self.assertFalse(r_retain_ddata["passed"])
+
+        # 4. Mismatched NDEATH bd_seq.
+        r_bad_ndeath = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "NDEATH", "topic": f"{base}/NDEATH/edge", "retain": False, "bd_seq": 5},
+            ]
+        )
+        self.assertFalse(r_bad_ndeath["passed"])
+
+        # 5. Re-birthing an already-born device without DDEATH.
+        r_rebirth_no_ddeath = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B", "metrics": ["4B/a"]},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 2, "device_id": "4B", "metrics": ["4B/a", "4B/b"]},
+            ]
+        )
+        self.assertFalse(r_rebirth_no_ddeath["passed"])
+
+        # 6. Historical sample published onto retained UNS topic.
+        r_hist_uns = verify_sparkplug_session_frames(
+            [{"frame_type": "UNS", "topic": uns, "retain": True, "is_historical": True, "value": 123.0}]
+        )
+        self.assertFalse(r_hist_uns["passed"])
+
+        # 7. Wrong seq wrap (255 -> 1 instead of 255 -> 0).
+        frames = [
+            {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+            {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B"},
+        ]
+        for s in range(2, 256):
+            frames.append({"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": s, "device_id": "4B"})
+        frames.append({"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": 1, "device_id": "4B"})
+        r_wrong_wrap = verify_sparkplug_session_frames(frames)
+        self.assertFalse(r_wrong_wrap["passed"])
+
+    def test_evaluation_report_sections_and_honest_untested_states(self) -> None:
+        report = run_j20_verification(capture_path=None, run_live_ice=False)
+        self.assertEqual(set(report.keys()), {"schema_version", "issue", "json_transport_smoke", "site_wire_capture"})
+
+        smoke = report["json_transport_smoke"]
+        self.assertEqual(smoke["status"], "PASSED")
+        self.assertEqual(smoke["tag_count"], 22)
+        self.assertEqual(smoke["cadence_counts"], {"1s": 3, "60s": 19})
+        self.assertTrue(smoke["all_values_within_eu_range"])
+        self.assertEqual(smoke["tk101_raw_value"], 6500.0)
+        self.assertEqual(len(smoke["unit_family_checks"]), 7)
+        self.assertTrue(all(smoke["unit_family_checks"].values()))
+        self.assertTrue(smoke["persistence_reload_ok"])
+        self.assertTrue(smoke["seq_wrap_ok"])
+        self.assertTrue(smoke["bd_seq_wrap_ok"])
+        self.assertEqual(smoke["bad_subcode_distinction_check"]["raw_quality_mismatch_count"], 1)
+        self.assertEqual(smoke["bad_subcode_distinction_check"]["severity_quality_mismatch_count"], 0)
+        self.assertTrue(smoke["bad_subcode_distinction_check"]["raw_subcode_loss_detected"])
+        self.assertEqual(smoke["leak_check"]["finding_count"], 0)
+        self.assertEqual(smoke["live_ice_probe"]["status"], "UNTESTED_BROKER_UNAVAILABLE")
+
+        capture = report["site_wire_capture"]
+        self.assertEqual(capture["status"], "UNTESTED_CAPTURE_UNAVAILABLE")
+        self.assertFalse(capture["wire_compatibility_claimed"])
+
+    def test_optional_live_ice_reports_untested_when_repo_or_broker_missing(self) -> None:
+        with mock.patch(
+            "evaluations.wp7a_sibling_runtime_interop.discover_sibling_repos",
+            return_value=({}, {"ice": "directory_not_found:industrial-context-engineering"}),
+        ):
+            r_no_repo = run_j20_verification(run_live_ice=True)
+            self.assertEqual(
+                r_no_repo["json_transport_smoke"]["live_ice_probe"]["status"],
+                "UNTESTED_SIBLING_REPO_UNAVAILABLE",
+            )
+
+        with (
+            mock.patch(
+                "evaluations.wp7a_sibling_runtime_interop.discover_sibling_repos",
+                return_value=({"ice": Path("/nonexistent/ice")}, {}),
+            ),
+            mock.patch(
+                "evaluations.wp7a_sibling_runtime_interop.find_mosquitto_binary",
+                return_value=None,
+            ),
+        ):
+            r_no_broker = run_j20_verification(run_live_ice=True)
+            self.assertEqual(
+                r_no_broker["json_transport_smoke"]["live_ice_probe"]["status"],
+                "UNTESTED_BROKER_UNAVAILABLE",
+            )
+
+    def test_ast_no_forbidden_imports_in_j20_crosswalk(self) -> None:
+        forbidden = ("generators", "world_kernel", "evaluation", "hidden")
+        py_file = REPO_ROOT / "ot" / "j20_ice_crosswalk.py"
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    for tok in forbidden:
+                        self.assertNotIn(tok, alias.name.lower())
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                for tok in forbidden:
+                    self.assertNotIn(tok, node.module.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
