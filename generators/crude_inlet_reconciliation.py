@@ -8,6 +8,7 @@ preserves D03 reporting-limit and missingness metadata.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -21,25 +22,59 @@ VALID_PROVENANCE_CLASSES: frozenset[str] = frozenset(
     {"OBSERVED", "DERIVED", "ESTIMATED", "SYNTHETIC", "SCENARIO_ASSUMPTION"}
 )
 TRACKED_ELEMENTS: tuple[str, ...] = ("C", "H", "S", "N", "O")
+_TRACKED_ELEMENT_SET: frozenset[str] = frozenset(TRACKED_ELEMENTS)
 D03_CUT_PROPERTIES: tuple[str, ...] = ("sulphur_wt_pct", "nitrogen_ppm", "hydrogen_wt_pct")
+_D03_PROPERTY_BOUNDS: dict[str, tuple[float, float]] = {
+    "sulphur_wt_pct": (0.0, 100.0),
+    "nitrogen_ppm": (0.0, 1_000_000.0),
+    "hydrogen_wt_pct": (0.0, 100.0),
+}
 
-_BELOW_LIMIT_RE = re.compile(r"^<\s*([0-9]+(?:\.[0-9]+)?)$")
+_BELOW_LIMIT_RE = re.compile(
+    r"^<\s*((?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)$"
+)
+_STRICT_UTC_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]{1,6})?)?"
+    r"(?:Z|[+-][0-9]{2}:?[0-5][0-9])"
+)
 _ENDPOINT_RANKS: dict[str, tuple[int, float]] = {
     "IBP": (0, 0.0),
     "C4": (1, 0.0),
     "C5": (2, 0.0),
     "FBP": (4, 0.0),
 }
-_WATER_DENSITY_KG_M3 = 1000.0
+# Exact reference water densities matching PPC EQ-01 / WM-3:
+#   - 999.016 kg/m^3 at 60 degF for API MPMS specific gravity (sg_60_60)
+#   - 1000.0 kg/m^3 for density expressed in g/cc (density_15c_g_cc)
+_WATER_DENSITY_60F_KG_M3 = 999.016
+_DENSITY_15C_G_CC_TO_KG_M3 = 1000.0
+_ELEMENT_SUM_SLACK = 1e-12
 
 
 def _require_non_bool_number(value: Any, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite real number, got {value!r}")
-    out = float(value)
+    try:
+        out = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} exceeds finite IEEE-754 float64 range: {value!r}") from exc
     if not math.isfinite(out):
         raise ValueError(f"{name} must be finite, got {value!r}")
     return out
+
+
+def _require_finite_result(value: float, name: str) -> float:
+    if not math.isfinite(value):
+        raise ValueError(f"{name} overflowed or became non-finite: {value!r}")
+    return value
+
+
+def _safe_fsum(values: Sequence[float] | Any, name: str) -> float:
+    try:
+        total = math.fsum(values)
+    except OverflowError as exc:
+        raise ValueError(f"{name} overflowed finite float64 range") from exc
+    return _require_finite_result(total, name)
 
 
 def _require_non_empty_str(value: Any, name: str) -> str:
@@ -48,13 +83,37 @@ def _require_non_empty_str(value: Any, name: str) -> str:
     return value.strip()
 
 
+def _validate_optional_non_empty_str(value: Any, name: str) -> str | None:
+    if value is None:
+        return None
+    return _require_non_empty_str(value, name)
+
+
+def _validate_optional_utc_timestamp(value: Any, name: str) -> str | None:
+    """Validate optional UTC/timezone-aware ISO-8601 timestamps matching repo convention."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be an ISO-8601 UTC timestamp string, got {value!r}")
+    text = value.strip()
+    if not _STRICT_UTC_RE.fullmatch(text):
+        raise ValueError(
+            f"{name} must be a timezone-aware ISO-8601 timestamp with at most six fractional digits, "
+            f"got {value!r}"
+        )
+    normalized = text.replace("Z", "+00:00").replace(",", ".")
+    try:
+        datetime.fromisoformat(normalized).astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} is not a valid UTC timestamp: {value!r}") from exc
+    return text
+
+
 def _parse_cut_endpoint(raw: Any) -> tuple[int, float]:
     if isinstance(raw, bool):
         raise ValueError(f"Cut endpoint cannot be bool: {raw!r}")
     if isinstance(raw, (int, float)):
-        num = float(raw)
-        if not math.isfinite(num):
-            raise ValueError(f"Cut endpoint must be finite: {raw!r}")
+        num = _require_non_bool_number(raw, "cut_endpoint")
         return (3, num)
     token = _require_non_empty_str(raw, "cut_endpoint").upper()
     if token in _ENDPOINT_RANKS:
@@ -68,16 +127,77 @@ def _parse_cut_endpoint(raw: Any) -> tuple[int, float]:
     return (3, num)
 
 
-def _freeze_mapping(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
-    return MappingProxyType({str(k): v for k, v in mapping.items()})
+def _normalize_element_map(
+    mapping: Mapping[str, Any],
+    name: str,
+    *,
+    allowed_elements: frozenset[str] | None = None,
+    check_unit_sum: bool = False,
+    non_negative_only: bool = False,
+) -> dict[str, float]:
+    if not isinstance(mapping, Mapping):
+        raise ValueError(f"{name} must be a mapping, got {type(mapping).__name__}")
+    out: dict[str, float] = {}
+    raw_by_norm: dict[str, Any] = {}
+    for raw_k, raw_v in mapping.items():
+        el = _require_non_empty_str(raw_k, f"{name} key").upper()
+        if el in out:
+            raise ValueError(f"{name} contains colliding element keys {raw_by_norm[el]!r} and {raw_k!r}")
+        if allowed_elements is not None and el not in allowed_elements:
+            raise ValueError(
+                f"{name} element {el!r} is not in allowed elements {sorted(allowed_elements)}"
+            )
+        val = _require_non_bool_number(raw_v, f"{name}[{el!r}]")
+        if non_negative_only:
+            if val < 0.0:
+                raise ValueError(f"{name}[{el!r}] must be non-negative, got {val}")
+        elif val < 0.0 or val > 1.0:
+            raise ValueError(f"{name}[{el!r}] must lie in [0, 1], got {val}")
+        out[el] = val
+        raw_by_norm[el] = raw_k
+    if check_unit_sum and out:
+        total = _safe_fsum(out.values(), f"{name} sum")
+        if total > 1.0 + _ELEMENT_SUM_SLACK:
+            raise ValueError(f"{name} element fractions sum to {total}, exceeding 1.0")
+    return out
 
 
-def _freeze_json_value(value: Any) -> Any:
+def _freeze_mapping_strict(mapping: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    if not isinstance(mapping, Mapping):
+        raise ValueError(f"{name} must be a mapping, got {type(mapping).__name__}")
+    out: dict[str, Any] = {}
+    raw_by_norm: dict[str, Any] = {}
+    for raw_k, v in mapping.items():
+        key = _require_non_empty_str(raw_k, f"{name} key")
+        if key in out:
+            raise ValueError(f"{name} contains colliding keys {raw_by_norm[key]!r} and {raw_k!r}")
+        out[key] = v
+        raw_by_norm[key] = raw_k
+    return MappingProxyType(out)
+
+
+def _freeze_json_value(value: Any, name: str = "value") -> Any:
+    if value is None or isinstance(value, (bool, str, int)):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{name} must be finite JSON number, got {value!r}")
+        return value
     if isinstance(value, Mapping):
-        return MappingProxyType({str(k): _freeze_json_value(v) for k, v in value.items()})
+        out: dict[str, Any] = {}
+        raw_by_norm: dict[str, Any] = {}
+        for raw_k, v in value.items():
+            key = _require_non_empty_str(raw_k, f"{name} key")
+            if key in out:
+                raise ValueError(
+                    f"{name} contains colliding keys {raw_by_norm[key]!r} and {raw_k!r}"
+                )
+            out[key] = _freeze_json_value(v, f"{name}[{key!r}]")
+            raw_by_norm[key] = raw_k
+        return MappingProxyType(out)
     if isinstance(value, (list, tuple)):
-        return tuple(_freeze_json_value(v) for v in value)
-    return value
+        return tuple(_freeze_json_value(v, f"{name}[{idx}]") for idx, v in enumerate(value))
+    raise ValueError(f"{name} contains unsupported non-JSON type {type(value).__name__}")
 
 
 def _thaw_for_digest(value: Any) -> Any:
@@ -89,7 +209,12 @@ def _thaw_for_digest(value: Any) -> Any:
 
 
 def _canonical_sha256(payload: Mapping[str, Any]) -> str:
-    encoded = json.dumps(_thaw_for_digest(payload), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(
+        _thaw_for_digest(payload),
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
@@ -107,12 +232,16 @@ def _validate_provenance_label(field_name: str, label: Any) -> str:
 def _validate_non_overlapping_intervals(
     native_intervals: Sequence[tuple[str, str, str]],
 ) -> tuple[tuple[str, str, str], ...]:
+    if isinstance(native_intervals, (str, bytes, bytearray, Mapping)) or not isinstance(
+        native_intervals, Sequence
+    ):
+        raise ValueError("native_intervals must be a sequence of (label, start, end) triples")
     if not native_intervals:
         raise ValueError("native_intervals must be non-empty")
     seen_labels: set[str] = set()
     parsed: list[tuple[tuple[int, float], tuple[int, float], str, str, str]] = []
     for item in native_intervals:
-        if len(item) != 3:
+        if isinstance(item, (str, bytes, bytearray, Mapping)) or not isinstance(item, Sequence) or len(item) != 3:
             raise ValueError(f"Each native interval must be (label, start, end), got {item!r}")
         label = _require_non_empty_str(item[0], "cut_label")
         start_s = _require_non_empty_str(str(item[1]), f"{label}.start_c")
@@ -132,6 +261,216 @@ def _validate_non_overlapping_intervals(
         if cur_lo < nxt_hi and nxt_lo < cur_hi:
             raise ValueError(f"Overlapping native cut intervals: {cur_lbl!r} and {nxt_lbl!r}")
     return tuple((lbl, start_s, end_s) for _, _, lbl, start_s, end_s in parsed)
+
+
+def _validate_and_freeze_snapshot_fields(
+    *,
+    assay_id: str,
+    assay_version: str,
+    split_role: str,
+    mass_basis: str,
+    bulk_measured: Mapping[str, float],
+    native_intervals: Sequence[tuple[str, str, str]],
+    cut_rows: Sequence[Mapping[str, Any]],
+    field_provenance: Mapping[str, str],
+    method_by_property: Mapping[str, str] | None,
+    reporting_limits: Mapping[str, Any] | None,
+    uncertainty: Mapping[str, Any] | None,
+    sample_time_utc: str | None,
+    assay_time_utc: str | None,
+    issue_time_utc: str | None,
+    received_at_utc: str | None,
+    custody: str | None,
+    retest_reason: str | None,
+    missingness_records: Sequence[Mapping[str, Any]] | None,
+    coverage_wt_pct: Mapping[str, float] | None,
+) -> tuple[dict[str, Any], str]:
+    clean_id = _require_non_empty_str(assay_id, "assay_id")
+    clean_ver = _require_non_empty_str(assay_version, "assay_version")
+    clean_role = _require_non_empty_str(split_role, "split_role").upper()
+    if clean_role not in VALID_SPLIT_ROLES:
+        raise ValueError(f"split_role must be one of {sorted(VALID_SPLIT_ROLES)}, got {split_role!r}")
+    if mass_basis != REQUIRED_MASS_BASIS:
+        raise ValueError(f"mass_basis must be {REQUIRED_MASS_BASIS!r}, got {mass_basis!r}")
+    if not isinstance(bulk_measured, Mapping) or not bulk_measured:
+        raise ValueError("bulk_measured must be a non-empty mapping")
+
+    frozen_bulk_dict: dict[str, float] = {}
+    bulk_raw_keys: dict[str, Any] = {}
+    for raw_k, v in bulk_measured.items():
+        key = _require_non_empty_str(raw_k, "bulk_measured key")
+        if key in frozen_bulk_dict:
+            raise ValueError(
+                f"bulk_measured contains colliding keys {bulk_raw_keys[key]!r} and {raw_k!r}"
+            )
+        frozen_bulk_dict[key] = _require_non_bool_number(v, f"bulk_measured[{key!r}]")
+        bulk_raw_keys[key] = raw_k
+    frozen_bulk = _freeze_mapping_strict(frozen_bulk_dict, "bulk_measured")
+
+    frozen_intervals = _validate_non_overlapping_intervals(native_intervals)
+    interval_by_label = {lbl: (idx, _parse_cut_endpoint(s), _parse_cut_endpoint(e)) for idx, (lbl, s, e) in enumerate(frozen_intervals)}
+
+    if isinstance(cut_rows, (str, bytes, bytearray, Mapping)) or not isinstance(cut_rows, Sequence) or not cut_rows:
+        raise ValueError("cut_rows must be a non-empty sequence of mappings")
+    cuts_by_label: dict[str, Mapping[str, Any]] = {}
+    for idx, row in enumerate(cut_rows):
+        if not isinstance(row, Mapping):
+            raise ValueError(f"cut_rows[{idx}] must be a mapping")
+        lbl = _require_non_empty_str(row.get("cut_label"), f"cut_rows[{idx}].cut_label")
+        if lbl in cuts_by_label:
+            raise ValueError(f"Duplicate cut row label: {lbl!r}")
+        if lbl not in interval_by_label:
+            raise ValueError(f"cut_rows label {lbl!r} not found in native_intervals")
+        _, expected_lo, expected_hi = interval_by_label[lbl]
+        if "start_c" in row:
+            if row["start_c"] is None:
+                raise ValueError(f"cut_rows[{lbl!r}].start_c cannot be None")
+            row_lo = _parse_cut_endpoint(row["start_c"])
+            if row_lo != expected_lo:
+                raise ValueError(
+                    f"cut_rows[{lbl!r}].start_c ({row['start_c']!r}) does not match "
+                    f"native_intervals start ({expected_lo!r})"
+                )
+        if "end_c" in row:
+            if row["end_c"] is None:
+                raise ValueError(f"cut_rows[{lbl!r}].end_c cannot be None")
+            row_hi = _parse_cut_endpoint(row["end_c"])
+            if row_hi != expected_hi:
+                raise ValueError(
+                    f"cut_rows[{lbl!r}].end_c ({row['end_c']!r}) does not match "
+                    f"native_intervals end ({expected_hi!r})"
+                )
+        copied: dict[str, Any] = {}
+        raw_row_keys: dict[str, Any] = {}
+        for rk, rv in row.items():
+            key = _require_non_empty_str(rk, f"cut_rows[{lbl!r}] key")
+            if key in copied:
+                raise ValueError(
+                    f"cut_rows[{lbl!r}] contains colliding keys {raw_row_keys[key]!r} and {rk!r}"
+                )
+            if key == "element_wt_frac" and rv is not None:
+                norm_el = _normalize_element_map(
+                    rv,
+                    f"cut_rows[{lbl!r}].element_wt_frac",
+                    check_unit_sum=True,
+                )
+                copied[key] = MappingProxyType(norm_el)
+            elif key == "cut_label":
+                copied[key] = lbl
+            elif rv is None or isinstance(rv, str):
+                copied[key] = rv
+            else:
+                copied[key] = _require_non_bool_number(rv, f"cut_rows[{lbl!r}][{key!r}]")
+            raw_row_keys[key] = rk
+        cuts_by_label[lbl] = MappingProxyType(copied)
+
+    interval_labels = set(interval_by_label.keys())
+    cut_labels = set(cuts_by_label.keys())
+    if cut_labels != interval_labels:
+        raise ValueError(
+            f"cut_rows labels ({sorted(cut_labels)}) must match native_intervals ({sorted(interval_labels)})"
+        )
+    frozen_cuts = tuple(cuts_by_label[lbl] for lbl, _, _ in frozen_intervals)
+
+    if not isinstance(field_provenance, Mapping) or not field_provenance:
+        raise ValueError("field_provenance must be a non-empty mapping")
+    prov_dict: dict[str, str] = {}
+    prov_raw_keys: dict[str, Any] = {}
+    for raw_k, v in field_provenance.items():
+        key = _require_non_empty_str(raw_k, "field_provenance key")
+        if key in prov_dict:
+            raise ValueError(
+                f"field_provenance contains colliding keys {prov_raw_keys[key]!r} and {raw_k!r}"
+            )
+        prov_dict[key] = _validate_provenance_label(key, v)
+        prov_raw_keys[key] = raw_k
+    missing_prov = sorted(set(frozen_bulk_dict.keys()) - set(prov_dict.keys()))
+    if missing_prov:
+        raise ValueError(f"field_provenance missing entries for bulk_measured keys: {missing_prov}")
+    frozen_prov = MappingProxyType(prov_dict)
+
+    methods_input = {} if method_by_property is None else method_by_property
+    if not isinstance(methods_input, Mapping):
+        raise ValueError("method_by_property must be a mapping")
+    methods_dict: dict[str, str] = {}
+    methods_raw_keys: dict[str, Any] = {}
+    for raw_k, v in methods_input.items():
+        key = _require_non_empty_str(raw_k, "method_by_property key")
+        if key in methods_dict:
+            raise ValueError(
+                f"method_by_property contains colliding keys {methods_raw_keys[key]!r} and {raw_k!r}"
+            )
+        methods_dict[key] = _require_non_empty_str(v, f"method_by_property[{key!r}]")
+        methods_raw_keys[key] = raw_k
+    frozen_methods = MappingProxyType(methods_dict)
+
+    limits_input = {} if reporting_limits is None else reporting_limits
+    if not isinstance(limits_input, Mapping):
+        raise ValueError("reporting_limits must be a mapping")
+    frozen_limits = _freeze_json_value(limits_input, "reporting_limits")
+
+    unc_input = {} if uncertainty is None else uncertainty
+    if not isinstance(unc_input, Mapping):
+        raise ValueError("uncertainty must be a mapping")
+    frozen_unc = _freeze_json_value(unc_input, "uncertainty")
+
+    miss_input = () if missingness_records is None else missingness_records
+    if isinstance(miss_input, (str, bytes, bytearray, Mapping)) or not isinstance(miss_input, Sequence):
+        raise ValueError("missingness_records must be a sequence of mappings")
+    frozen_miss_list: list[Mapping[str, Any]] = []
+    for idx, rec in enumerate(miss_input):
+        if not isinstance(rec, Mapping):
+            raise ValueError(f"missingness_records[{idx}] must be a mapping")
+        frozen_miss_list.append(_freeze_json_value(rec, f"missingness_records[{idx}]"))
+    frozen_miss = tuple(frozen_miss_list)
+
+    cov_input = {} if coverage_wt_pct is None else coverage_wt_pct
+    if not isinstance(cov_input, Mapping):
+        raise ValueError("coverage_wt_pct must be a mapping")
+    frozen_cov_dict: dict[str, float] = {}
+    cov_raw_keys: dict[str, Any] = {}
+    for raw_k, cv in cov_input.items():
+        key = _require_non_empty_str(raw_k, "coverage_wt_pct key")
+        if key in frozen_cov_dict:
+            raise ValueError(
+                f"coverage_wt_pct contains colliding keys {cov_raw_keys[key]!r} and {raw_k!r}"
+            )
+        pct = _require_non_bool_number(cv, f"coverage_wt_pct[{key!r}]")
+        if pct < 0.0 or pct > 100.0:
+            raise ValueError(f"coverage_wt_pct[{key!r}]={pct} outside [0, 100]")
+        frozen_cov_dict[key] = pct
+        cov_raw_keys[key] = raw_k
+    frozen_cov = MappingProxyType(frozen_cov_dict)
+
+    clean_sample_utc = _validate_optional_utc_timestamp(sample_time_utc, "sample_time_utc")
+    clean_assay_utc = _validate_optional_utc_timestamp(assay_time_utc, "assay_time_utc")
+    clean_issue_utc = _validate_optional_utc_timestamp(issue_time_utc, "issue_time_utc")
+    clean_received_utc = _validate_optional_utc_timestamp(received_at_utc, "received_at_utc")
+    clean_custody = _validate_optional_non_empty_str(custody, "custody")
+    clean_retest = _validate_optional_non_empty_str(retest_reason, "retest_reason")
+
+    fields: dict[str, Any] = {
+        "assay_id": clean_id,
+        "assay_version": clean_ver,
+        "split_role": clean_role,
+        "mass_basis": REQUIRED_MASS_BASIS,
+        "bulk_measured": frozen_bulk,
+        "native_intervals": frozen_intervals,
+        "cut_rows": frozen_cuts,
+        "field_provenance": frozen_prov,
+        "method_by_property": frozen_methods,
+        "reporting_limits": frozen_limits,
+        "uncertainty": frozen_unc,
+        "sample_time_utc": clean_sample_utc,
+        "assay_time_utc": clean_assay_utc,
+        "issue_time_utc": clean_issue_utc,
+        "received_at_utc": clean_received_utc,
+        "custody": clean_custody,
+        "retest_reason": clean_retest,
+        "missingness_records": frozen_miss,
+        "coverage_wt_pct": frozen_cov,
+    }
+    return fields, _canonical_sha256(fields)
 
 
 @dataclass(frozen=True)
@@ -159,6 +498,35 @@ class FrozenCrudeAssaySnapshot:
     missingness_records: tuple[Mapping[str, Any], ...]
     coverage_wt_pct: Mapping[str, float]
 
+    def __post_init__(self) -> None:
+        fields, digest = _validate_and_freeze_snapshot_fields(
+            assay_id=self.assay_id,
+            assay_version=self.assay_version,
+            split_role=self.split_role,
+            mass_basis=self.mass_basis,
+            bulk_measured=self.bulk_measured,
+            native_intervals=self.native_intervals,
+            cut_rows=self.cut_rows,
+            field_provenance=self.field_provenance,
+            method_by_property=self.method_by_property,
+            reporting_limits=self.reporting_limits,
+            uncertainty=self.uncertainty,
+            sample_time_utc=self.sample_time_utc,
+            assay_time_utc=self.assay_time_utc,
+            issue_time_utc=self.issue_time_utc,
+            received_at_utc=self.received_at_utc,
+            custody=self.custody,
+            retest_reason=self.retest_reason,
+            missingness_records=self.missingness_records,
+            coverage_wt_pct=self.coverage_wt_pct,
+        )
+        provided = _require_non_empty_str(self.content_sha256, "content_sha256")
+        if provided != digest:
+            raise ValueError(f"Snapshot SHA-256 mismatch: expected {provided}, computed {digest}")
+        for attr, val in fields.items():
+            object.__setattr__(self, attr, val)
+        object.__setattr__(self, "content_sha256", digest)
+
 
 def freeze_crude_assay_snapshot(
     *,
@@ -184,113 +552,30 @@ def freeze_crude_assay_snapshot(
     expected_sha256: str | None = None,
 ) -> FrozenCrudeAssaySnapshot:
     """Validate and freeze an assay snapshot with a SHA-256 digest before any cut shifting."""
-    clean_id = _require_non_empty_str(assay_id, "assay_id")
-    clean_ver = _require_non_empty_str(assay_version, "assay_version")
-    clean_role = _require_non_empty_str(split_role, "split_role").upper()
-    if clean_role not in VALID_SPLIT_ROLES:
-        raise ValueError(f"split_role must be one of {sorted(VALID_SPLIT_ROLES)}, got {split_role!r}")
-    if mass_basis != REQUIRED_MASS_BASIS:
-        raise ValueError(f"mass_basis must be {REQUIRED_MASS_BASIS!r}, got {mass_basis!r}")
-    if not isinstance(bulk_measured, Mapping) or not bulk_measured:
-        raise ValueError("bulk_measured must be a non-empty mapping")
-
-    frozen_bulk: dict[str, float] = {}
-    for k, v in bulk_measured.items():
-        key = _require_non_empty_str(k, "bulk_measured key")
-        frozen_bulk[key] = _require_non_bool_number(v, f"bulk_measured[{key!r}]")
-
-    frozen_intervals = _validate_non_overlapping_intervals(native_intervals)
-
-    if not cut_rows:
-        raise ValueError("cut_rows must be non-empty")
-    frozen_cuts: list[Mapping[str, Any]] = []
-    cut_labels: set[str] = set()
-    for idx, row in enumerate(cut_rows):
-        if not isinstance(row, Mapping):
-            raise ValueError(f"cut_rows[{idx}] must be a mapping")
-        lbl = _require_non_empty_str(row.get("cut_label"), f"cut_rows[{idx}].cut_label")
-        if lbl in cut_labels:
-            raise ValueError(f"Duplicate cut row label: {lbl!r}")
-        cut_labels.add(lbl)
-        copied: dict[str, Any] = {}
-        for rk, rv in row.items():
-            if rv is None or isinstance(rv, str):
-                copied[str(rk)] = rv
-            else:
-                copied[str(rk)] = _require_non_bool_number(rv, f"cut_rows[{lbl!r}][{rk!r}]")
-        frozen_cuts.append(_freeze_mapping(copied))
-
-    interval_labels = {item[0] for item in frozen_intervals}
-    if cut_labels != interval_labels:
-        raise ValueError(
-            f"cut_rows labels ({sorted(cut_labels)}) must match native_intervals ({sorted(interval_labels)})"
-        )
-
-    if not isinstance(field_provenance, Mapping) or not field_provenance:
-        raise ValueError("field_provenance must be a non-empty mapping")
-    frozen_prov = _freeze_mapping(
-        {str(k): _validate_provenance_label(str(k), v) for k, v in field_provenance.items()}
-    )
-
-    frozen_methods = _freeze_mapping(method_by_property or {})
-    frozen_limits = _freeze_json_value(reporting_limits or {})
-    frozen_unc = _freeze_json_value(uncertainty or {})
-    frozen_miss = tuple(_freeze_json_value(rec) for rec in (missingness_records or ()))
-    frozen_cov_dict: dict[str, float] = {}
-    for ck, cv in (coverage_wt_pct or {}).items():
-        pct = _require_non_bool_number(cv, f"coverage_wt_pct[{ck!r}]")
-        if pct < 0.0 or pct > 100.0:
-            raise ValueError(f"coverage_wt_pct[{ck!r}]={pct} outside [0, 100]")
-        frozen_cov_dict[str(ck)] = pct
-    frozen_cov = _freeze_mapping(frozen_cov_dict)
-
-    digest_payload = {
-        "assay_id": clean_id,
-        "assay_version": clean_ver,
-        "split_role": clean_role,
-        "mass_basis": REQUIRED_MASS_BASIS,
-        "bulk_measured": frozen_bulk,
-        "native_intervals": frozen_intervals,
-        "cut_rows": tuple(frozen_cuts),
-        "field_provenance": frozen_prov,
-        "method_by_property": frozen_methods,
-        "reporting_limits": frozen_limits,
-        "uncertainty": frozen_unc,
-        "sample_time_utc": sample_time_utc,
-        "assay_time_utc": assay_time_utc,
-        "issue_time_utc": issue_time_utc,
-        "received_at_utc": received_at_utc,
-        "custody": custody,
-        "retest_reason": retest_reason,
-        "missingness_records": frozen_miss,
-        "coverage_wt_pct": frozen_cov,
-    }
-    digest = _canonical_sha256(digest_payload)
-    if expected_sha256 is not None and digest != expected_sha256:
-        raise ValueError(f"Snapshot SHA-256 mismatch: expected {expected_sha256}, computed {digest}")
-
-    return FrozenCrudeAssaySnapshot(
-        assay_id=clean_id,
-        assay_version=clean_ver,
-        content_sha256=digest,
-        split_role=clean_role,
-        mass_basis=REQUIRED_MASS_BASIS,
-        bulk_measured=_freeze_mapping(frozen_bulk),
-        native_intervals=frozen_intervals,
-        cut_rows=tuple(frozen_cuts),
-        field_provenance=frozen_prov,
-        method_by_property=frozen_methods,
-        reporting_limits=frozen_limits,
-        uncertainty=frozen_unc,
+    fields, digest = _validate_and_freeze_snapshot_fields(
+        assay_id=assay_id,
+        assay_version=assay_version,
+        split_role=split_role,
+        mass_basis=mass_basis,
+        bulk_measured=bulk_measured,
+        native_intervals=native_intervals,
+        cut_rows=cut_rows,
+        field_provenance=field_provenance,
+        method_by_property=method_by_property,
+        reporting_limits=reporting_limits,
+        uncertainty=uncertainty,
         sample_time_utc=sample_time_utc,
         assay_time_utc=assay_time_utc,
         issue_time_utc=issue_time_utc,
         received_at_utc=received_at_utc,
         custody=custody,
         retest_reason=retest_reason,
-        missingness_records=frozen_miss,
-        coverage_wt_pct=frozen_cov,
+        missingness_records=missingness_records,
+        coverage_wt_pct=coverage_wt_pct,
     )
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise ValueError(f"Snapshot SHA-256 mismatch: expected {expected_sha256}, computed {digest}")
+    return FrozenCrudeAssaySnapshot(content_sha256=digest, **fields)
 
 
 def validate_donor_transfer(donor_inlet_kg: float, transfer_kg: float) -> bool:
@@ -311,13 +596,19 @@ def transfer_donor_mass_and_elements(
     donor_elements: Mapping[str, float],
     transfer_kg: float,
     *,
-    donor_sg: float | None = None,
+    donor_sg_60_60: float | None = None,
+    donor_density_15c_g_cc: float | None = None,
     donor_inlet_limit_kg: float | None = None,
 ) -> dict[str, Any]:
-    """Move mass and all present elements together from donor to receiver.
+    """Move mass and tracked elements together from donor to receiver.
 
-    `donor_inlet_limit_kg` bounds the outgoing transfer to the donor's actual inlet mass
-    to prevent chained receive-then-over-export transfers.
+    `donor_inlet_limit_kg` bounds the outgoing transfer to the donor's remaining inlet mass
+    to prevent chained receive-then-over-export transfers. Callers chaining sequential exports
+    from the same inlet leg must pass the returned `remaining_donor_inlet_limit_kg` into the
+    next call.
+
+    Volume conversion keeps API MPMS `sg_60_60` (`999.016 kg/m^3`, matching PPC `EQ-01`/`WM-3`)
+    separate from `density_15c_g_cc` (`1000.0 kg/m^3`).
     """
     mass = _require_non_bool_number(donor_mass_kg, "donor_mass_kg")
     xfer = _require_non_bool_number(transfer_kg, "transfer_kg")
@@ -327,19 +618,22 @@ def transfer_donor_mass_and_elements(
     validate_donor_transfer(mass, xfer)
     validate_donor_transfer(limit, xfer)
 
+    if donor_sg_60_60 is not None and donor_density_15c_g_cc is not None:
+        raise ValueError("Pass at most one of donor_sg_60_60 or donor_density_15c_g_cc")
+
     if not isinstance(donor_elements, Mapping) or not donor_elements:
         raise ValueError("donor_elements must be a non-empty mapping")
 
-    cleaned_elements: dict[str, float] = {}
-    for el, val in donor_elements.items():
-        el_key = _require_non_empty_str(el, "element").upper()
-        el_mass = _require_non_bool_number(val, f"donor_elements[{el_key!r}]")
-        if el_mass < 0.0:
-            raise ValueError(f"donor_elements[{el_key!r}] must be non-negative, got {el_mass}")
-        cleaned_elements[el_key] = el_mass
+    cleaned_elements = _normalize_element_map(
+        donor_elements,
+        "donor_elements",
+        allowed_elements=_TRACKED_ELEMENT_SET,
+        non_negative_only=True,
+    )
 
-    element_sum = sum(cleaned_elements.values())
-    if element_sum > mass + 1e-9 * max(1.0, mass):
+    element_sum = _safe_fsum(cleaned_elements.values(), "donor_elements sum")
+    tol = _require_finite_result(1e-9 * max(1.0, mass), "donor element tolerance")
+    if element_sum > mass and _require_finite_result(element_sum - mass, "donor element excess") > tol:
         raise ValueError(
             f"Sum of donor element masses ({element_sum}) exceeds donor_mass_kg ({mass})"
         )
@@ -348,22 +642,31 @@ def transfer_donor_mass_and_elements(
     transferred_elements: dict[str, float] = {}
     remaining_elements: dict[str, float] = {}
     for el_key, el_mass in cleaned_elements.items():
-        moved = el_mass * frac
+        moved = _require_finite_result(el_mass * frac, f"transferred_elements[{el_key!r}]")
+        rem = _require_finite_result(el_mass - moved, f"remaining_donor_elements[{el_key!r}]")
         transferred_elements[el_key] = moved
-        remaining_elements[el_key] = el_mass - moved
+        remaining_elements[el_key] = rem
 
     volume_m3: float | None = None
-    if donor_sg is not None:
-        sg = _require_non_bool_number(donor_sg, "donor_sg")
+    if donor_sg_60_60 is not None:
+        sg = _require_non_bool_number(donor_sg_60_60, "donor_sg_60_60")
         if sg <= 0.0:
-            raise ValueError(f"donor_sg must be positive, got {sg}")
-        volume_m3 = xfer / (sg * _WATER_DENSITY_KG_M3)
+            raise ValueError(f"donor_sg_60_60 must be positive, got {sg}")
+        rho_kg_m3 = _require_finite_result(sg * _WATER_DENSITY_60F_KG_M3, "donor density kg/m3")
+        volume_m3 = _require_finite_result(xfer / rho_kg_m3, "transfer_volume_m3")
+    elif donor_density_15c_g_cc is not None:
+        rho_g_cc = _require_non_bool_number(donor_density_15c_g_cc, "donor_density_15c_g_cc")
+        if rho_g_cc <= 0.0:
+            raise ValueError(f"donor_density_15c_g_cc must be positive, got {rho_g_cc}")
+        rho_kg_m3 = _require_finite_result(rho_g_cc * _DENSITY_15C_G_CC_TO_KG_M3, "donor density kg/m3")
+        volume_m3 = _require_finite_result(xfer / rho_kg_m3, "transfer_volume_m3")
 
     return {
         "transfer_kg": xfer,
         "transfer_frac": frac,
         "remaining_donor_mass_kg": mass - xfer,
         "donor_inlet_limit_kg": limit,
+        "remaining_donor_inlet_limit_kg": limit - xfer,
         "transferred_elements_kg": transferred_elements,
         "remaining_donor_elements_kg": remaining_elements,
         "transfer_volume_m3": volume_m3,
@@ -401,38 +704,87 @@ def reconcile_bulk_sulfur_delta(
 
 
 def _cut_mass_kg(cut: Mapping[str, Any], inlet_mass_kg: float) -> float:
+    present: list[tuple[str, float]] = []
     if "mass_kg" in cut and cut["mass_kg"] is not None:
-        m = _require_non_bool_number(cut["mass_kg"], "cut.mass_kg")
-    elif "yield_wt_frac" in cut and cut["yield_wt_frac"] is not None:
-        m = _require_non_bool_number(cut["yield_wt_frac"], "cut.yield_wt_frac") * inlet_mass_kg
-    elif "yield_wt_pct" in cut and cut["yield_wt_pct"] is not None:
-        m = (_require_non_bool_number(cut["yield_wt_pct"], "cut.yield_wt_pct") / 100.0) * inlet_mass_kg
-    else:
+        present.append(("mass_kg", _require_non_bool_number(cut["mass_kg"], "cut.mass_kg")))
+    if "yield_wt_frac" in cut and cut["yield_wt_frac"] is not None:
+        yf = _require_non_bool_number(cut["yield_wt_frac"], "cut.yield_wt_frac")
+        present.append(("yield_wt_frac", _require_finite_result(yf * inlet_mass_kg, "cut mass from yield_wt_frac")))
+    if "yield_wt_pct" in cut and cut["yield_wt_pct"] is not None:
+        yp = _require_non_bool_number(cut["yield_wt_pct"], "cut.yield_wt_pct")
+        present.append(("yield_wt_pct", _require_finite_result((yp / 100.0) * inlet_mass_kg, "cut mass from yield_wt_pct")))
+    if not present:
         raise ValueError(f"Cut row missing mass_kg/yield_wt_frac/yield_wt_pct: {cut!r}")
+    if len(present) > 1:
+        keys = [k for k, _ in present]
+        raise ValueError(f"Cut row has conflicting mass/yield keys: {keys}")
+    m = present[0][1]
     if m < 0.0:
         raise ValueError(f"Cut mass must be non-negative, got {m}")
     return m
 
 
+def _extract_cut_element_fractions(
+    cut: Mapping[str, Any],
+    *,
+    required_elements: Sequence[str] = (),
+) -> dict[str, float]:
+    """Extract and validate all element mass fractions present on a cut row."""
+    found: dict[str, list[tuple[str, float]]] = {}
+
+    def _record(el: str, source: str, raw_val: Any, divisor: float = 1.0) -> None:
+        num = _require_non_bool_number(raw_val, f"cut.{source}")
+        frac = _require_finite_result(num / divisor, f"cut.{source} fraction")
+        if frac < 0.0 or frac > 1.0:
+            raise ValueError(
+                f"cut.{source} converts to mass fraction {frac}, outside [0, 1]"
+            )
+        found.setdefault(el, []).append((source, frac))
+
+    raw_elem_map = cut.get("element_wt_frac")
+    if raw_elem_map is not None:
+        norm_map = _normalize_element_map(raw_elem_map, "cut.element_wt_frac", check_unit_sum=True)
+        for el, frac in norm_map.items():
+            found.setdefault(el, []).append((f"element_wt_frac[{el!r}]", frac))
+
+    candidate_elements = set(TRACKED_ELEMENTS) | set(required_elements)
+    for el in sorted(candidate_elements):
+        frac_key = f"{el.lower()}_wt_frac"
+        if frac_key in cut and cut[frac_key] is not None:
+            _record(el, frac_key, cut[frac_key], 1.0)
+        if el == "S":
+            for pct_key in ("sulfur_wt_pct", "sulphur_wt_pct"):
+                if pct_key in cut and cut[pct_key] is not None:
+                    _record("S", pct_key, cut[pct_key], 100.0)
+        elif el == "N":
+            for ppm_key in ("nitrogen_ppm", "n_ppmw"):
+                if ppm_key in cut and cut[ppm_key] is not None:
+                    _record("N", ppm_key, cut[ppm_key], 1_000_000.0)
+        elif el == "H" and "hydrogen_wt_pct" in cut and cut["hydrogen_wt_pct"] is not None:
+            _record("H", "hydrogen_wt_pct", cut["hydrogen_wt_pct"], 100.0)
+
+    resolved: dict[str, float] = {}
+    for el, entries in found.items():
+        if len(entries) > 1:
+            sources = [src for src, _ in entries]
+            raise ValueError(f"Cut row has conflicting keys for element {el!r}: {sources}")
+        resolved[el] = entries[0][1]
+
+    if resolved:
+        total = _safe_fsum(resolved.values(), "cut element fraction sum")
+        if total > 1.0 + _ELEMENT_SUM_SLACK:
+            raise ValueError(f"Cut element fractions sum to {total}, exceeding 1.0: {resolved!r}")
+
+    for el in required_elements:
+        if el not in resolved:
+            raise ValueError(f"Cut row missing element fraction for {el!r}: {cut!r}")
+
+    return resolved
+
+
 def _cut_element_wt_frac(cut: Mapping[str, Any], element: str) -> float:
-    elem_map = cut.get("element_wt_frac")
-    if isinstance(elem_map, Mapping) and element in elem_map and elem_map[element] is not None:
-        return _require_non_bool_number(elem_map[element], f"cut.element_wt_frac[{element!r}]")
-    lower = element.lower()
-    frac_key = f"{lower}_wt_frac"
-    if frac_key in cut and cut[frac_key] is not None:
-        return _require_non_bool_number(cut[frac_key], f"cut.{frac_key}")
-    if element == "S":
-        for pct_key in ("sulfur_wt_pct", "sulphur_wt_pct"):
-            if pct_key in cut and cut[pct_key] is not None:
-                return _require_non_bool_number(cut[pct_key], f"cut.{pct_key}") / 100.0
-    if element == "N":
-        for ppm_key in ("nitrogen_ppm", "n_ppmw"):
-            if ppm_key in cut and cut[ppm_key] is not None:
-                return _require_non_bool_number(cut[ppm_key], f"cut.{ppm_key}") / 1_000_000.0
-    if element == "H" and "hydrogen_wt_pct" in cut and cut["hydrogen_wt_pct"] is not None:
-        return _require_non_bool_number(cut["hydrogen_wt_pct"], "cut.hydrogen_wt_pct") / 100.0
-    raise ValueError(f"Cut row missing element fraction for {element!r}: {cut!r}")
+    el = _require_non_empty_str(element, "element").upper()
+    return _extract_cut_element_fractions(cut, required_elements=(el,))[el]
 
 
 def reconcile_crude_inlet_vs_cuts(
@@ -460,17 +812,42 @@ def reconcile_crude_inlet_vs_cuts(
         raise ValueError("Tolerances must be non-negative")
     if not isinstance(bulk_element_wt_frac, Mapping) or not bulk_element_wt_frac:
         raise ValueError("bulk_element_wt_frac must be a non-empty mapping")
-    if not cut_rows:
-        raise ValueError("cut_rows must be non-empty")
+    if isinstance(cut_rows, (str, bytes, bytearray, Mapping)) or not isinstance(cut_rows, Sequence) or not cut_rows:
+        raise ValueError("cut_rows must be a non-empty sequence of mappings")
 
-    cut_masses = [_cut_mass_kg(row, inlet) for row in cut_rows]
-    cuts_total_kg = sum(cut_masses)
-    total_out_kg = cuts_total_kg + loss
-    mass_residual_kg = total_out_kg - inlet
+    bulk_fracs = _normalize_element_map(
+        bulk_element_wt_frac,
+        "bulk_element_wt_frac",
+        check_unit_sum=True,
+    )
+    loss_fracs = (
+        {}
+        if loss_element_wt_frac is None
+        else _normalize_element_map(
+            loss_element_wt_frac,
+            "loss_element_wt_frac",
+            check_unit_sum=True,
+        )
+    )
+
+    required_els = tuple(bulk_fracs.keys())
+    cut_masses: list[float] = []
+    cut_els: list[dict[str, float]] = []
+    for idx, row in enumerate(cut_rows):
+        if not isinstance(row, Mapping):
+            raise ValueError(f"cut_rows[{idx}] must be a mapping")
+        cut_masses.append(_cut_mass_kg(row, inlet))
+        cut_els.append(_extract_cut_element_fractions(row, required_elements=required_els))
+
+    cuts_total_kg = _safe_fsum(cut_masses, "cuts_total_kg")
+    total_out_kg = _require_finite_result(cuts_total_kg + loss, "total_out_kg")
+    mass_residual_kg = _require_finite_result(total_out_kg - inlet, "mass_residual_kg")
+    mass_tol_kg = _require_finite_result(m_tol * inlet, "mass_tol_kg")
+
     discrepancy_reasons: list[str] = []
-    if abs(mass_residual_kg) > m_tol * inlet:
+    if abs(mass_residual_kg) > mass_tol_kg:
         discrepancy_reasons.append(
-            f"mass_residual_kg={mass_residual_kg:.6f} exceeds tol={m_tol * inlet:.6f}"
+            f"mass_residual_kg={mass_residual_kg:.6f} exceeds tol={mass_tol_kg:.6f}"
         )
 
     bulk_el_kg: dict[str, float] = {}
@@ -479,21 +856,19 @@ def reconcile_crude_inlet_vs_cuts(
     el_residuals_kg: dict[str, float] = {}
     el_delta_wt_frac: dict[str, float] = {}
 
-    loss_fracs = {str(k).upper(): v for k, v in (loss_element_wt_frac or {}).items()}
-    for raw_el, raw_frac in bulk_element_wt_frac.items():
-        el = _require_non_empty_str(raw_el, "element").upper()
-        b_frac = _require_non_bool_number(raw_frac, f"bulk_element_wt_frac[{el!r}]")
-        if b_frac < 0.0 or b_frac > 1.0:
-            raise ValueError(f"bulk_element_wt_frac[{el!r}] must lie in [0, 1], got {b_frac}")
-        b_kg = inlet * b_frac
-        c_kg = sum(m * _cut_element_wt_frac(row, el) for m, row in zip(cut_masses, cut_rows))
-        l_frac = _require_non_bool_number(loss_fracs.get(el, 0.0), f"loss_element_wt_frac[{el!r}]")
-        if l_frac < 0.0 or l_frac > 1.0:
-            raise ValueError(f"loss_element_wt_frac[{el!r}] must lie in [0, 1], got {l_frac}")
-        l_kg = loss * l_frac
-        res_kg = (c_kg + l_kg) - b_kg
-        out_frac = (c_kg + l_kg) / inlet
-        delta_frac = out_frac - b_frac
+    for el, b_frac in bulk_fracs.items():
+        b_kg = _require_finite_result(inlet * b_frac, f"bulk_element_kg[{el!r}]")
+        c_terms = [
+            _require_finite_result(m * els[el], f"cut_element_kg[{el!r}]")
+            for m, els in zip(cut_masses, cut_els)
+        ]
+        c_kg = _safe_fsum(c_terms, f"cuts_element_kg[{el!r}]")
+        l_frac = loss_fracs.get(el, 0.0)
+        l_kg = _require_finite_result(loss * l_frac, f"loss_element_kg[{el!r}]")
+        out_el_kg = _require_finite_result(c_kg + l_kg, f"out_element_kg[{el!r}]")
+        res_kg = _require_finite_result(out_el_kg - b_kg, f"element_residuals_kg[{el!r}]")
+        out_frac = _require_finite_result(out_el_kg / inlet, f"out_element_wt_frac[{el!r}]")
+        delta_frac = _require_finite_result(out_frac - b_frac, f"element_delta_wt_frac[{el!r}]")
 
         bulk_el_kg[el] = b_kg
         cuts_el_kg[el] = c_kg
@@ -530,23 +905,41 @@ def assert_no_holdout_in_calibration(
     assays: Sequence[FrozenCrudeAssaySnapshot | Mapping[str, Any] | str],
     holdout_ids: Collection[str],
 ) -> None:
-    """Reject any calibration set that contains a holdout assay ID or HOLDOUT split_role."""
-    blocked = {_require_non_empty_str(hid, "holdout_id") for hid in holdout_ids}
+    """Reject any calibration set containing a holdout assay ID or non-CALIBRATION split_role."""
+    if isinstance(holdout_ids, (str, bytes, bytearray, Mapping)) or not isinstance(
+        holdout_ids, Collection
+    ):
+        raise ValueError("holdout_ids must be a collection of assay ID strings, not str/bytes/Mapping")
+    if isinstance(assays, (str, bytes, bytearray, Mapping)) or not isinstance(assays, Sequence):
+        raise ValueError("assays must be a sequence of snapshots, mappings, or ID strings, not str/bytes/Mapping")
+
+    blocked = {_require_non_empty_str(hid, "holdout_id").casefold() for hid in holdout_ids}
     offenders: list[str] = []
     for item in assays:
         if isinstance(item, FrozenCrudeAssaySnapshot):
-            aid = item.assay_id
-            role = item.split_role
+            aid = _require_non_empty_str(item.assay_id, "assay_id")
+            role = _require_non_empty_str(item.split_role, "split_role").upper()
         elif isinstance(item, Mapping):
             aid = _require_non_empty_str(item.get("assay_id"), "assay_id")
-            role = str(item.get("split_role", "CALIBRATION")).strip().upper()
-        else:
+            if "split_role" in item:
+                raw_role = item["split_role"]
+                if not isinstance(raw_role, str):
+                    raise ValueError(
+                        f"split_role must be the string 'CALIBRATION', got {raw_role!r}"
+                    )
+                role = raw_role.strip().upper()
+            else:
+                role = "CALIBRATION"
+        elif isinstance(item, str):
             aid = _require_non_empty_str(item, "assay_id")
             role = "CALIBRATION"
-        if aid in blocked or role == "HOLDOUT":
-            offenders.append(aid)
+        else:
+            raise ValueError(f"Unsupported assay entry type: {type(item).__name__}")
+
+        if aid.casefold() in blocked or role != "CALIBRATION":
+            offenders.append(f"{aid} (split_role={role!r})")
     if offenders:
-        raise ValueError(f"Holdout assay(s) forbidden in calibration set: {sorted(set(offenders))}")
+        raise ValueError(f"Holdout or non-calibration assay(s) forbidden in calibration set: {sorted(set(offenders))}")
 
 
 def classify_missing_token(raw: Any) -> str:
@@ -556,8 +949,7 @@ def classify_missing_token(raw: Any) -> str:
     if isinstance(raw, bool):
         raise ValueError(f"Boolean is not a valid assay value token: {raw!r}")
     if isinstance(raw, (int, float)):
-        if not math.isfinite(float(raw)):
-            raise ValueError(f"Non-finite numeric assay token: {raw!r}")
+        _require_non_bool_number(raw, "assay token")
         return "PRESENT_NUMERIC"
     if not isinstance(raw, str):
         raise ValueError(f"Unsupported assay value token type: {type(raw).__name__}")
@@ -585,7 +977,10 @@ def _parse_reporting_limit(raw: Any) -> float | None:
     match = _BELOW_LIMIT_RE.match(raw.strip())
     if not match:
         return None
-    val = float(match.group(1))
+    try:
+        val = float(match.group(1))
+    except OverflowError:
+        return None
     return val if math.isfinite(val) else None
 
 
@@ -606,20 +1001,26 @@ def build_d03_coverage_and_missingness(
     raw_tokens: Mapping[tuple[str, str], Any] | Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compute D03 S/N/H yield-weighted coverage percentages and explicit missingness records."""
-    if not cuts:
-        raise ValueError("cuts must be non-empty")
+    if isinstance(cuts, (str, bytes, bytearray, Mapping)) or not isinstance(cuts, Sequence) or not cuts:
+        raise ValueError("cuts must be a non-empty sequence of mappings")
 
     yields: list[float] = []
     labels: list[str] = []
+    seen_labels: set[str] = set()
     for idx, cut in enumerate(cuts):
+        if not isinstance(cut, Mapping):
+            raise ValueError(f"cuts[{idx}] must be a mapping")
         lbl = _require_non_empty_str(cut.get("cut_label"), f"cuts[{idx}].cut_label")
+        if lbl in seen_labels:
+            raise ValueError(f"Duplicate cut_label in cuts: {lbl!r}")
+        seen_labels.add(lbl)
         y = _require_non_bool_number(cut.get("yield_wt_pct"), f"cuts[{lbl!r}].yield_wt_pct")
         if y < 0.0:
             raise ValueError(f"cuts[{lbl!r}].yield_wt_pct must be non-negative, got {y}")
         labels.append(lbl)
         yields.append(y)
 
-    total_yield = sum(yields)
+    total_yield = _safe_fsum(yields, "total_yield")
     if total_yield <= 0.0:
         raise ValueError(f"Total cut yield must be positive, got {total_yield}")
 
@@ -636,12 +1037,17 @@ def build_d03_coverage_and_missingness(
     coverage_wt_pct: dict[str, float] = {}
     missingness_records: list[dict[str, Any]] = []
     for prop in D03_CUT_PROPERTIES:
-        covered_yield = 0.0
+        lo, hi = _D03_PROPERTY_BOUNDS[prop]
+        covered_yields: list[float] = []
         for lbl, y, cut in zip(labels, yields, cuts):
             val = cut.get(prop)
             if val is not None:
-                _require_non_bool_number(val, f"cuts[{lbl!r}].{prop}")
-                covered_yield += y
+                num = _require_non_bool_number(val, f"cuts[{lbl!r}].{prop}")
+                if num < lo or num > hi:
+                    raise ValueError(
+                        f"cuts[{lbl!r}].{prop}={num} outside physical range [{lo}, {hi}]"
+                    )
+                covered_yields.append(y)
             else:
                 raw_tok = _lookup_raw(lbl, prop)
                 kind = classify_missing_token(raw_tok)
@@ -659,6 +1065,7 @@ def build_d03_coverage_and_missingness(
                         "yield_wt_pct": y,
                     }
                 )
+        covered_yield = _safe_fsum(covered_yields, f"covered_yield[{prop!r}]")
         coverage_wt_pct[prop] = compute_weighted_coverage_pct(total_yield, covered_yield)
 
     return {

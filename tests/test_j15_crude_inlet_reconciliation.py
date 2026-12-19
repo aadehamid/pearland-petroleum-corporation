@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import FrozenInstanceError
 import json
 from pathlib import Path
+import sys
 import unittest
 
 import yaml
@@ -14,6 +15,24 @@ from generators import crude_inlet_reconciliation as j15
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EQUINOR_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crude_assays_vintage.json"
 DESIGN_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml"
+
+_EQUINOR_DATES_UTC: dict[str, tuple[str, str, str]] = {
+    "EQUINOR-OBSERVED-BAKKEN202207": (
+        "2022-07-15T00:00:00Z",
+        "2022-07-27T00:00:00Z",
+        "2022-10-25T00:00:00Z",
+    ),
+    "EQUINOR-OBSERVED-MARS202503": (
+        "2025-03-24T00:00:00Z",
+        "2025-04-17T00:00:00Z",
+        "2025-04-28T00:00:00Z",
+    ),
+    "EQUINOR-OBSERVED-SOUTHERNGREENCANYON202508": (
+        "2025-08-08T00:00:00Z",
+        "2025-09-11T00:00:00Z",
+        "2025-09-11T00:00:00Z",
+    ),
+}
 
 
 def _load_vintage() -> dict:
@@ -35,6 +54,7 @@ def _snapshot_from_equinor_entry(
     cuts = entry["observed_tbp_cuts"]
     intervals = [(c["cut_label"], str(c["start_c"]), str(c["end_c"])) for c in cuts]
     d03 = j15.build_d03_coverage_and_missingness(cuts, raw_tokens=raw_tokens)
+    sample_utc, assay_utc, issue_utc = _EQUINOR_DATES_UTC[entry["assay_id"]]
     return j15.freeze_crude_assay_snapshot(
         assay_id=entry["assay_id"],
         assay_version=assay_version,
@@ -60,9 +80,9 @@ def _snapshot_from_equinor_entry(
         },
         reporting_limits={"hydrogen_wt_pct": 0.1, "nitrogen_ppm": 0.5, "sulphur_wt_pct": 0.0005},
         uncertainty={"s_wt_frac_rel": 0.02, "n_wt_frac_rel": 0.05, "h_wt_frac_abs_wt_pct": 0.15},
-        sample_time_utc=entry["metadata"]["sample_date"],
-        assay_time_utc=entry["metadata"]["assay_date"],
-        issue_time_utc=entry["metadata"]["issue_date"],
+        sample_time_utc=sample_utc,
+        assay_time_utc=assay_utc,
+        issue_time_utc=issue_utc,
         received_at_utc=received_at_utc,
         custody=custody,
         retest_reason=retest_reason,
@@ -101,6 +121,25 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         orig_sha = snap.content_sha256
         orig_bulk_s = snap.bulk_measured["s_wt_frac"]
         orig_cut_y = snap.cut_rows[0]["yield_wt_pct"]
+
+        # Shuffled cut_rows produce the exact same canonical SHA-256
+        snap_reversed = j15.freeze_crude_assay_snapshot(
+            assay_id=mars["assay_id"],
+            assay_version="2026-11-29",
+            split_role="CALIBRATION",
+            mass_basis="MASS_WT_FRAC",
+            bulk_measured=dict(bulk),
+            native_intervals=list(reversed(intervals)),
+            cut_rows=list(reversed(cuts)),
+            field_provenance=dict(prov),
+            sample_time_utc="2025-03-24T00:00:00Z",
+            assay_time_utc="2025-04-17T00:00:00Z",
+            issue_time_utc="2025-04-28T00:00:00Z",
+            received_at_utc="2026-11-29T23:11:28Z",
+            custody="Equinor public assay archive",
+            retest_reason="initial receipt",
+        )
+        self.assertEqual(snap_reversed.content_sha256, orig_sha)
 
         # Mutate caller's dicts/lists (simulating downstream cut shifting)
         bulk["s_wt_frac"] = 0.99
@@ -161,13 +200,121 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
                 field_provenance={"s_wt_frac": "OBSERVED"},
             )
 
+    def test_snapshot_direct_init_provenance_utc_json_and_intervals(self) -> None:
+        nested_els = {"s": 0.02, "c": 0.85}
+        cut_rows = [{"cut_label": "A", "start_c": 65, "end_c": 100, "element_wt_frac": nested_els}]
+        bulk = {"s_wt_frac": 0.02}
+        prov = {"s_wt_frac": "OBSERVED"}
+        methods = {"s_wt_frac": "ASTM D4294"}
+        snap = j15.freeze_crude_assay_snapshot(
+            assay_id="DIRECT-OK",
+            assay_version="1",
+            split_role="CALIBRATION",
+            mass_basis="MASS_WT_FRAC",
+            bulk_measured=bulk,
+            native_intervals=[("A", "65", "100")],
+            cut_rows=cut_rows,
+            field_provenance=prov,
+            method_by_property=methods,
+            reporting_limits={"s_wt_frac": 0.0005},
+            uncertainty={"s_wt_frac": 0.001},
+        )
+        # Nested element_wt_frac is supported, case-normalized, and deep-frozen
+        self.assertEqual(snap.cut_rows[0]["element_wt_frac"]["S"], 0.02)
+        with self.assertRaises(TypeError):
+            snap.cut_rows[0]["element_wt_frac"]["S"] = 0.5  # type: ignore[index]
+
+        # Direct instantiation deep-freezes mutable inputs and enforces content_sha256
+        mutable_bulk = {"s_wt_frac": 0.02}
+        mutable_cuts = [{"cut_label": "A", "start_c": 65, "end_c": 100, "element_wt_frac": {"s": 0.02, "c": 0.85}}]
+        direct = j15.FrozenCrudeAssaySnapshot(
+            assay_id="DIRECT-OK",
+            assay_version="1",
+            content_sha256=snap.content_sha256,
+            split_role="CALIBRATION",
+            mass_basis="MASS_WT_FRAC",
+            bulk_measured=mutable_bulk,
+            native_intervals=(("A", "65", "100"),),
+            cut_rows=tuple(mutable_cuts),
+            field_provenance={"s_wt_frac": "OBSERVED"},
+            method_by_property={"s_wt_frac": "ASTM D4294"},
+            reporting_limits={"s_wt_frac": 0.0005},
+            uncertainty={"s_wt_frac": 0.001},
+            sample_time_utc=None,
+            assay_time_utc=None,
+            issue_time_utc=None,
+            received_at_utc=None,
+            custody=None,
+            retest_reason=None,
+            missingness_records=(),
+            coverage_wt_pct={},
+        )
+        mutable_bulk["s_wt_frac"] = 0.99
+        mutable_cuts[0]["element_wt_frac"]["s"] = 0.99
+        self.assertEqual(direct.bulk_measured["s_wt_frac"], 0.02)
+        self.assertEqual(direct.cut_rows[0]["element_wt_frac"]["S"], 0.02)
+
+        with self.assertRaises(ValueError):
+            j15.FrozenCrudeAssaySnapshot(
+                assay_id="DIRECT-OK",
+                assay_version="1",
+                content_sha256="0" * 64,
+                split_role="CALIBRATION",
+                mass_basis="MASS_WT_FRAC",
+                bulk_measured={"s_wt_frac": 0.02},
+                native_intervals=(("A", "65", "100"),),
+                cut_rows=({"cut_label": "A", "start_c": 65, "end_c": 100},),
+                field_provenance={"s_wt_frac": "OBSERVED"},
+                method_by_property={},
+                reporting_limits={},
+                uncertainty={},
+                sample_time_utc=None,
+                assay_time_utc=None,
+                issue_time_utc=None,
+                received_at_utc=None,
+                custody=None,
+                retest_reason=None,
+                missingness_records=(),
+                coverage_wt_pct={},
+            )
+
+        # Reject non-UTC locale strings, missing provenance, bad method_by_property,
+        # non-finite JSON, mismatched endpoints, and key collisions
+        base = dict(
+            assay_id="BAD",
+            assay_version="1",
+            split_role="CALIBRATION",
+            mass_basis="MASS_WT_FRAC",
+            bulk_measured={"s_wt_frac": 0.02},
+            native_intervals=[("A", "65", "100")],
+            cut_rows=[{"cut_label": "A", "start_c": 65, "end_c": 100}],
+            field_provenance={"s_wt_frac": "OBSERVED"},
+        )
+        for bad_kwargs in (
+            {"sample_time_utc": "15 juli 2022"},
+            {"assay_time_utc": "2025-04-17"},
+            {"issue_time_utc": "2025-04-28T00:00:00"},  # naive
+            {"received_at_utc": 12345},
+            {"field_provenance": {"api_gravity": "OBSERVED"}},  # missing s_wt_frac
+            {"method_by_property": {"s_wt_frac": 42}},  # non-string
+            {"method_by_property": {"s_wt_frac": "A", " s_wt_frac ": "B"}},  # strip collision
+            {"reporting_limits": {"s_wt_frac": float("nan")}},
+            {"uncertainty": {"s_wt_frac": float("inf")}},
+            {"missingness_records": [{"cut_label": "A", "reporting_limit": float("inf")}]},
+            {"cut_rows": [{"cut_label": "A", "start_c": 70, "end_c": 100}]},  # endpoint mismatch
+            {"bulk_measured": {"s_wt_frac": 0.02, " s_wt_frac": 0.03}},  # strip collision
+            {"bulk_measured": {"s_wt_frac": 10**400}},  # huge int -> ValueError, not OverflowError
+        ):
+            with self.subTest(bad_kwargs=bad_kwargs):
+                with self.assertRaises(ValueError):
+                    j15.freeze_crude_assay_snapshot(**{**base, **bad_kwargs})
+
     def test_bulk_sulfur_perturbation_with_fixed_cuts_flags_discrepancy(self) -> None:
         inlet_kg = 1_000_000.0
         cuts = [
             {"cut_label": "LIGHT", "yield_wt_frac": 0.40, "s_wt_frac": 0.005},
             {"cut_label": "HEAVY", "yield_wt_frac": 0.60, "s_wt_frac": 0.030},
         ]
-        # True cut-weighted S = 0.4*0.005 + 0.6*0.030 = 0.020 (20,000 kg)
         matched = j15.reconcile_crude_inlet_vs_cuts(
             inlet_mass_kg=inlet_kg,
             bulk_element_wt_frac={"S": 0.020},
@@ -178,7 +325,6 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         self.assertFalse(matched["bulk_vs_cuts_discrepancy"])
         self.assertAlmostEqual(matched["sulfur_residual_kg"], 0.0, places=9)
 
-        # Perturb bulk sulfur to 0.025 (25,000 kg) while holding cut shares fixed
         perturbed = j15.reconcile_crude_inlet_vs_cuts(
             inlet_mass_kg=inlet_kg,
             bulk_element_wt_frac={"S": 0.025},
@@ -195,11 +341,106 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         self.assertTrue(delta["bulk_vs_cuts_discrepancy"])
         self.assertAlmostEqual(delta["delta_wt_frac"], -0.005, places=9)
 
+    def test_reconcile_rejects_impossible_cuts_sums_collisions_and_overflow(self) -> None:
+        # Negative + high cut sulfur canceling in sum must fail
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[
+                    {"cut_label": "A", "yield_wt_frac": 0.5, "s_wt_frac": -0.5},
+                    {"cut_label": "B", "yield_wt_frac": 0.5, "s_wt_frac": 0.54},
+                ],
+            )
+
+        # Cut sulfur_wt_pct > 100% must fail
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[
+                    {"cut_label": "A", "yield_wt_frac": 0.5, "sulfur_wt_pct": 150.0},
+                    {"cut_label": "B", "yield_wt_frac": 0.5, "sulfur_wt_pct": -146.0},
+                ],
+            )
+
+        # Bulk / loss / cut element sums > 1.0 must fail
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"C": 0.9, "H": 0.9, "S": 0.9},
+                cut_rows=[{"cut_label": "A", "yield_wt_frac": 1.0, "c_wt_frac": 0.9, "h_wt_frac": 0.9, "s_wt_frac": 0.9}],
+            )
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[{"cut_label": "A", "yield_wt_frac": 1.0, "element_wt_frac": {"c": 0.7, "h": 0.4, "s": 0.02}}],
+            )
+
+        # Case-colliding keys rejected in bulk, loss, and cut element_wt_frac
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"s": 0.01, "S": 0.02},
+                cut_rows=[{"cut_label": "A", "yield_wt_frac": 1.0, "s_wt_frac": 0.02}],
+            )
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                loss_element_wt_frac={"s": 0.01, "S": 0.02},
+                cut_rows=[{"cut_label": "A", "yield_wt_frac": 1.0, "s_wt_frac": 0.02}],
+            )
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[{"cut_label": "A", "yield_wt_frac": 1.0, "element_wt_frac": {"s": 0.01, "S": 0.02}}],
+            )
+
+        # Conflicting mass/yield and sulfur keys on same cut row rejected
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[{"cut_label": "A", "mass_kg": 100.0, "yield_wt_frac": 1.0, "s_wt_frac": 0.02}],
+            )
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[{"cut_label": "A", "mass_kg": 100.0, "s_wt_frac": 0.02, "sulfur_wt_pct": 2.0}],
+            )
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[{"cut_label": "A", "mass_kg": 100.0, "sulfur_wt_pct": 2.0, "sulphur_wt_pct": 2.0}],
+            )
+
+        # Overflowed mass tolerance or cut sum raises ValueError
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=1e300,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[{"cut_label": "A", "yield_wt_frac": 0.5, "s_wt_frac": 0.02}],
+                mass_tol_frac=1e20,
+            )
+        with self.assertRaises(ValueError):
+            j15.reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=100.0,
+                bulk_element_wt_frac={"S": 0.02},
+                cut_rows=[
+                    {"cut_label": "A", "mass_kg": sys.float_info.max, "s_wt_frac": 0.02},
+                    {"cut_label": "B", "mass_kg": sys.float_info.max, "s_wt_frac": 0.02},
+                ],
+            )
+
     def test_real_design_basis_medium_sour_sulfur_discrepancy(self) -> None:
         design_basis = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
         medium = next(a for a in design_basis["crude_assays"] if a["id"] == "ASSAY-MEDIUM-SOUR")
 
-        # Convert volumetric cuts to mass-weighted cuts using sg_60_60
         cut_masses = [c["vol_pct"] * c["sg_60_60"] for c in medium["cuts"]]
         total_mass = sum(cut_masses)
         cut_rows = [
@@ -215,7 +456,7 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
             inlet_mass_kg=total_mass,
             bulk_element_wt_frac={"S": medium["target_sulfur_wt_pct"] / 100.0},
             cut_rows=cut_rows,
-            sulfur_tol_wt_frac=1e-6,  # 1e-4 wt% = 1e-6 wt frac
+            sulfur_tol_wt_frac=1e-6,
         )
         cut_weighted_s_wt_pct = (res["cuts_element_kg"]["S"] / total_mass) * 100.0
         self.assertAlmostEqual(medium["target_sulfur_wt_pct"], 1.60, places=6)
@@ -230,8 +471,9 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         sgc = vintage["assays"]["southern_green_canyon"]
         mars_wm = mars["derived_wm3_assay"]
         sgc_wm = sgc["derived_wm3_assay"]
+        mars_rho_g_cc = mars["observed_properties"]["density_15c_g_cc"]
+        sgc_rho_g_cc = sgc["observed_properties"]["density_15c_g_cc"]
 
-        # Distinct measured bulk loads for two similar Gulf Coast sour crudes
         self.assertNotEqual(mars_wm["api_gravity"], sgc_wm["api_gravity"])
         self.assertNotEqual(mars_wm["s_wt_frac"], sgc_wm["s_wt_frac"])
         self.assertNotEqual(mars_wm["n_wt_frac"], sgc_wm["n_wt_frac"])
@@ -259,35 +501,55 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
             mars_mass,
             mars_els,
             250_000.0,
-            donor_sg=mars["observed_properties"]["density_15c_g_cc"],
+            donor_density_15c_g_cc=mars_rho_g_cc,
         )
         self.assertAlmostEqual(
             leg1["transfer_kg"] + leg1["remaining_donor_mass_kg"],
             mars_mass,
             delta=1e-12,
         )
-        for el in ("C", "H", "S", "N", "O"):
+        for el in j15.TRACKED_ELEMENTS:
             self.assertAlmostEqual(
                 leg1["transferred_elements_kg"][el] + leg1["remaining_donor_elements_kg"][el],
                 mars_els[el],
                 delta=1e-12,
             )
-        expected_vol = 250_000.0 / (mars["observed_properties"]["density_15c_g_cc"] * 1000.0)
+        expected_vol = 250_000.0 / (mars_rho_g_cc * 1000.0)
         self.assertAlmostEqual(leg1["transfer_volume_m3"], expected_vol, places=9)
+
+        # Verify sg_60_60 uses PPC EQ-01 / WM-3 999.016 kg/m^3 basis
+        sg_60_60 = 141.5 / (mars["observed_properties"]["api_gravity"] + 131.5)
+        sg_leg = j15.transfer_donor_mass_and_elements(
+            mars_mass,
+            mars_els,
+            250_000.0,
+            donor_sg_60_60=sg_60_60,
+        )
+        self.assertAlmostEqual(sg_leg["transfer_volume_m3"], 250_000.0 / (sg_60_60 * 999.016), places=9)
+
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(
+                mars_mass,
+                mars_els,
+                100.0,
+                donor_sg_60_60=sg_60_60,
+                donor_density_15c_g_cc=mars_rho_g_cc,
+            )
 
         # Step 2: Receive into SGC tank, then reject over-export beyond actual donor inlet mass
         combined_mass = sgc_mass + leg1["transfer_kg"]
-        combined_els = {el: sgc_els[el] + leg1["transferred_elements_kg"][el] for el in ("C", "H", "S", "N", "O")}
+        combined_els = {el: sgc_els[el] + leg1["transferred_elements_kg"][el] for el in j15.TRACKED_ELEMENTS}
+        blend_vol_m3 = (sgc_mass / (sgc_rho_g_cc * 1000.0)) + (leg1["transfer_kg"] / (mars_rho_g_cc * 1000.0))
+        blend_rho_g_cc = (combined_mass / blend_vol_m3) / 1000.0
 
         with self.assertRaises(ValueError):
             j15.transfer_donor_mass_and_elements(
                 combined_mass,
                 combined_els,
                 combined_mass + 1.0,
-                donor_sg=sgc["observed_properties"]["density_15c_g_cc"],
+                donor_density_15c_g_cc=blend_rho_g_cc,
             )
 
-        # Chained receive-then-over-export bound by actual Mars inlet leg (250,000 kg)
         with self.assertRaises(ValueError):
             j15.transfer_donor_mass_and_elements(
                 combined_mass,
@@ -296,19 +558,41 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
                 donor_inlet_limit_kg=leg1["transfer_kg"],
             )
 
-        # Valid bounded export within inlet limit conserves all 5 elements
+        # Sequential exports decrement remaining_donor_inlet_limit_kg so two 200k exports from 250k fail on leg 2
         leg2 = j15.transfer_donor_mass_and_elements(
             combined_mass,
             combined_els,
             200_000.0,
             donor_inlet_limit_kg=leg1["transfer_kg"],
-            donor_sg=sgc["observed_properties"]["density_15c_g_cc"],
+            donor_density_15c_g_cc=blend_rho_g_cc,
         )
-        for el in ("C", "H", "S", "N", "O"):
+        self.assertAlmostEqual(leg2["remaining_donor_inlet_limit_kg"], 50_000.0, places=9)
+        self.assertAlmostEqual(leg2["transfer_volume_m3"], 200_000.0 / (blend_rho_g_cc * 1000.0), places=9)
+        for el in j15.TRACKED_ELEMENTS:
             self.assertAlmostEqual(
                 leg2["transferred_elements_kg"][el] + leg2["remaining_donor_elements_kg"][el],
                 combined_els[el],
                 delta=1e-12,
+            )
+
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(
+                leg2["remaining_donor_mass_kg"],
+                leg2["remaining_donor_elements_kg"],
+                200_000.0,
+                donor_inlet_limit_kg=leg2["remaining_donor_inlet_limit_kg"],
+            )
+
+        # Reject case-colliding element keys, unknown elements, and overflowed element sum
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(1000.0, {"s": 10.0, "S": 20.0}, 100.0)
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(1000.0, {"Fe": 10.0}, 100.0)
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(
+                sys.float_info.max,
+                {"C": sys.float_info.max, "H": sys.float_info.max},
+                1.0,
             )
 
     def test_explicit_provenance_for_estimated_o_vr_h_and_residual_c(self) -> None:
@@ -322,27 +606,50 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         self.assertTrue(snap.field_provenance["c_wt_frac"].startswith("DERIVED"))
         self.assertIn("elemental closure", snap.field_provenance["c_wt_frac"])
 
-    def test_holdout_exclusion_rejects_sgc_in_calibration(self) -> None:
+    def test_holdout_exclusion_rejects_sgc_in_calibration_and_all_bypasses(self) -> None:
         vintage = _load_vintage()
         bakken_snap = _snapshot_from_equinor_entry(vintage["assays"]["bakken"], split_role="CALIBRATION")
         mars_snap = _snapshot_from_equinor_entry(vintage["assays"]["mars"], split_role="CALIBRATION")
         sgc_snap = _snapshot_from_equinor_entry(vintage["assays"]["southern_green_canyon"], split_role="HOLDOUT")
         sgc_id = "EQUINOR-OBSERVED-SOUTHERNGREENCANYON202508"
 
-        # Clean calibration set passes
         j15.assert_no_holdout_in_calibration([bakken_snap, mars_snap], {sgc_id})
 
-        # Holdout snapshot rejected
         with self.assertRaises(ValueError):
             j15.assert_no_holdout_in_calibration([bakken_snap, mars_snap, sgc_snap], {sgc_id})
 
-        # Even if labeled CALIBRATION, matching holdout ID is rejected
         sgc_mislabelled = _snapshot_from_equinor_entry(
             vintage["assays"]["southern_green_canyon"],
             split_role="CALIBRATION",
         )
         with self.assertRaises(ValueError):
             j15.assert_no_holdout_in_calibration([bakken_snap, sgc_mislabelled], {sgc_id})
+
+        # Bypass 1: str / bytes / Mapping passed as holdout_ids or assays
+        with self.assertRaises(ValueError):
+            j15.assert_no_holdout_in_calibration([sgc_id], sgc_id)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            j15.assert_no_holdout_in_calibration(sgc_id, {sgc_id})  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            j15.assert_no_holdout_in_calibration([bakken_snap], {sgc_id: True})  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            j15.assert_no_holdout_in_calibration({"assay_id": sgc_id}, {sgc_id})  # type: ignore[arg-type]
+
+        # Bypass 2: Case-variant assay ID
+        with self.assertRaises(ValueError):
+            j15.assert_no_holdout_in_calibration(
+                [{"assay_id": sgc_id.lower(), "split_role": "CALIBRATION"}],
+                {sgc_id},
+            )
+
+        # Bypass 3: Unrecognized / missing-value split_role values on Mapping inputs
+        for bad_role in ("HOLD_OUT", "HOLD-OUT", "TEST", "VALIDATION", "", None, 123):
+            with self.subTest(bad_role=bad_role):
+                with self.assertRaises(ValueError):
+                    j15.assert_no_holdout_in_calibration(
+                        [{"assay_id": "EQUINOR-OBSERVED-MARS202503", "split_role": bad_role}],
+                        {sgc_id},
+                    )
 
     def test_d03_coverage_missingness_tokens_and_metadata(self) -> None:
         vintage = _load_vintage()
@@ -359,22 +666,59 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
             self.assertAlmostEqual(cov["nitrogen_ppm"], exp_n, places=2)
             self.assertAlmostEqual(cov["hydrogen_wt_pct"], exp_h, places=2)
 
-        # Missing token classification preserves reporting limits and missingness kinds
+        # Python 3.12 fsum parity check: [1.0, 1.5e-16, 1.5e-16] must give 100% without ValueError
+        fsum_cuts = [
+            {"cut_label": "A", "yield_wt_pct": 1.0, "sulphur_wt_pct": 1.0, "nitrogen_ppm": 10.0, "hydrogen_wt_pct": 12.0},
+            {"cut_label": "B", "yield_wt_pct": 1.5e-16, "sulphur_wt_pct": 1.0, "nitrogen_ppm": 10.0, "hydrogen_wt_pct": 12.0},
+            {"cut_label": "C", "yield_wt_pct": 1.5e-16, "sulphur_wt_pct": 1.0, "nitrogen_ppm": 10.0, "hydrogen_wt_pct": 12.0},
+        ]
+        fsum_res = j15.build_d03_coverage_and_missingness(fsum_cuts)
+        for prop in j15.D03_CUT_PROPERTIES:
+            self.assertEqual(fsum_res["coverage_wt_pct"][prop], 100.0)
+
+        # Duplicate cut_label and out-of-range cut property values rejected
+        with self.assertRaises(ValueError):
+            j15.build_d03_coverage_and_missingness([
+                {"cut_label": "DUP", "yield_wt_pct": 50.0, "sulphur_wt_pct": 1.0},
+                {"cut_label": "DUP", "yield_wt_pct": 50.0, "sulphur_wt_pct": 1.0},
+            ])
+        for bad_cut in (
+            {"cut_label": "NEG-S", "yield_wt_pct": 10.0, "sulphur_wt_pct": -0.1},
+            {"cut_label": "HI-S", "yield_wt_pct": 10.0, "sulphur_wt_pct": 101.0},
+            {"cut_label": "HI-H", "yield_wt_pct": 10.0, "hydrogen_wt_pct": 120.0},
+            {"cut_label": "NEG-N", "yield_wt_pct": 10.0, "nitrogen_ppm": -1.0},
+            {"cut_label": "HI-N", "yield_wt_pct": 10.0, "nitrogen_ppm": 1_000_001.0},
+        ):
+            with self.subTest(bad_cut=bad_cut):
+                with self.assertRaises(ValueError):
+                    j15.build_d03_coverage_and_missingness([bad_cut])
+
+        # Huge int raises ValueError (not OverflowError)
+        with self.assertRaises(ValueError):
+            j15.compute_weighted_coverage_pct(10**400, 1.0)
+
+        # Missing token classification incl. leading-decimal and scientific notation
         self.assertEqual(j15.classify_missing_token("<0.1"), "BELOW_REPORTING_LIMIT")
+        self.assertEqual(j15.classify_missing_token("<.1"), "BELOW_REPORTING_LIMIT")
+        self.assertEqual(j15.classify_missing_token("<1e-3"), "BELOW_REPORTING_LIMIT")
+        self.assertEqual(j15.classify_missing_token("<2.5E+02"), "BELOW_REPORTING_LIMIT")
         self.assertEqual(j15.classify_missing_token("-"), "NOT_REPORTED_DASH")
         self.assertEqual(j15.classify_missing_token("N/A"), "NOT_AVAILABLE")
         self.assertEqual(j15.classify_missing_token(""), "MISSING_EMPTY")
         self.assertEqual(j15.classify_missing_token(None), "MISSING_EMPTY")
         self.assertEqual(j15.classify_missing_token(1.23), "PRESENT_NUMERIC")
-        with self.assertRaises(ValueError):
-            j15.classify_missing_token(True)
+        for bad_tok in (True, "<", "<.", "<-1", "<1e", "nan", "inf"):
+            with self.subTest(bad_tok=bad_tok):
+                with self.assertRaises(ValueError):
+                    j15.classify_missing_token(bad_tok)
 
-        # D03 missingness records retain <0.1 reporting limit, receipt time, custody, and retest reason
+        # D03 missingness records retain <1e-3 / <0.1 reporting limit, receipt time, custody, and retest reason
         mars_entry = vintage["assays"]["mars"]
         raw_tokens = {
-            ("IBP-C4", "sulphur_wt_pct"): "<0.1",
+            ("IBP-C4", "sulphur_wt_pct"): "<.1",
             ("IBP-C4", "nitrogen_ppm"): "-",
             ("550-FBP", "hydrogen_wt_pct"): "N/A",
+            ("C5-65", "nitrogen_ppm"): "<1e-3",
         }
         snap = _snapshot_from_equinor_entry(
             mars_entry,
@@ -390,11 +734,12 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
 
         miss_by_key = {(r["cut_label"], r["property"]): r for r in snap.missingness_records}
         self.assertEqual(miss_by_key[("IBP-C4", "sulphur_wt_pct")]["classification"], "BELOW_REPORTING_LIMIT")
-        self.assertEqual(miss_by_key[("IBP-C4", "sulphur_wt_pct")]["raw_token"], "<0.1")
+        self.assertEqual(miss_by_key[("IBP-C4", "sulphur_wt_pct")]["raw_token"], "<.1")
         self.assertAlmostEqual(miss_by_key[("IBP-C4", "sulphur_wt_pct")]["reporting_limit"], 0.1, places=12)
         self.assertEqual(miss_by_key[("IBP-C4", "nitrogen_ppm")]["classification"], "NOT_REPORTED_DASH")
         self.assertEqual(miss_by_key[("550-FBP", "hydrogen_wt_pct")]["classification"], "NOT_AVAILABLE")
-        self.assertEqual(miss_by_key[("C5-65", "nitrogen_ppm")]["classification"], "MISSING_EMPTY")
+        self.assertEqual(miss_by_key[("C5-65", "nitrogen_ppm")]["classification"], "BELOW_REPORTING_LIMIT")
+        self.assertAlmostEqual(miss_by_key[("C5-65", "nitrogen_ppm")]["reporting_limit"], 1e-3, places=12)
 
 
 if __name__ == "__main__":
