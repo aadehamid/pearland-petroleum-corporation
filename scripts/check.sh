@@ -93,6 +93,8 @@ echo
 echo "== WP-1c/1d Refinery A world kernel, EQ-01..EQ-08, Z3/Hypothesis proof obligations =="
 uv run --no-project --with pyyaml --with numpy --with z3-solver --with hypothesis \
   python3 -m scripts.verify_tests kernel
+uv run --no-project --with pyyaml --with numpy \
+  python3 -m unittest tests/test_j13_paired_transfers.py
 
 echo
 echo "== CrossHair symbolic contract checks (ADR-0090) =="
@@ -106,7 +108,8 @@ for ch_mod in \
   verification.crosshair.check_j12_edi_adoption \
   verification.crosshair.check_j15_assay \
   verification.crosshair.check_j19_ot \
-  verification.crosshair.check_j10_source_cells; do
+  verification.crosshair.check_j10_source_cells \
+  verification.crosshair.check_j13_paired_transfers; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
