@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4fbdfcf8ec72)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (47b908f5cd6c)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (73 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (74 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (73)</button>
+      <button class="filter-btn active" data-filter="all">All (74)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -856,6 +856,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/141">#141</a>, <code>feat/j21-fcc-coke-balance</code></td>
           <td>Added pure-Python contracts (rejecting <code>bool</code>, <code>NaN</code>, <code>Inf</code>, and <code>abs(int) &gt; 2^53</code>) and V12/V15/V23 verifiers in <code>generators/fcc_coke_stock_balance.py</code> plus 8 non-vacuous CrossHair properties in <code>verification/crosshair/check_j21_fcc_balance.py</code>. V12 couples dynamic <code>W_strip(t)</code> and <code>F_cat_sc(t)</code> via the product rule, enforces peak instantaneous flux mismatch <code>&lt;= 1e-12</code>, and wraps domain/flux failures in <code>CokeBalanceError</code>. V15 checks algebraic residuals across all <code>481</code> C5 samples and <code>243</code> grid points, requires <code>&gt;= 3</code> C6 runs matching <code>c5[:121]</code>, and verifies <code>121</code>-sample prefixes. V23 independently recomputes EQ-06 heat balances across all <code>108</code> cases (including heat deficits) on full-capacity (<code>4,336.08 t/day</code>) and nominal-feed (<code>3,121.98 t/day</code>) sweeps using NaN-propagating maxima. Leaves <code>generators/fcc_dynamic_dae.py</code>, <code>scripts/verify_tests.py</code>, and frozen golden files unchanged; keeps <code>supported_production_boundary = &quot;riser_product_stoichiometry_and_converter_energy&quot;</code> and <code>owner_decision_status = &quot;OPEN_STRIPPER_STATE_INTERPRETATION&quot;</code>.</td>
           <td><code>tests/test_j21_fcc_coke_balance.py</code> (<code>4/4</code>), <code>tests/test_wm2_fcc_dynamic_dae.py</code> (<code>7/7</code>), <code>tests/test_po18_dreal4.py</code> (<code>5/6</code>, <code>1</code> dReal container skip), <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>), and CrossHair <code>check_j21_fcc_balance</code> (<code>0</code> counterexamples across <code>8</code> properties: <code>4</code> confirmed, <code>4</code> not confirmed; <code>3</code> float-contract mutants exited <code>1</code>). <code>scripts/check.sh</code> keeps <code>52</code> headers and fails closed on <code>&quot;contain no checkable functions&quot;</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">PO-12a / E7 empirical readiness</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/154">#154</a>, <code>feat/j36-empirical-readiness</code></td>
+          <td>Added <code>evaluations/j36_empirical_readiness.py</code>, <code>tests/test_j36_empirical_readiness.py</code>, and <code>verification/crosshair/check_j36_readiness.py</code> to prepare the five PO-12a benchmark cases, restated <code>ADR-0062</code> rules, the single narrow <code>22.09 wt%</code> (<code>21.94-22.24 wt%</code>) FCC gas exception, read-only Equinor D03 cut-level null and metadata audits, D09 claim-label rules, missing primary reference notes (<code>Gary-Handwerk</code>, <code>Maples</code>, <code>GPSA</code>, glossary-only <code>EIA PADD 3</code>, AI reviewer note), legacy tracked file flag (<code>ADR-0082:48</code>, contents unread), and separation of staging public pack (<code>PPC-E7-PANEL-WM2-20261129</code>) and single-reviewer Turing (<code>PPC-WM3-TURING-20261129</code>) from formal private multi-reviewer E7. Package status stays <code>PREPARED_FOR_INDEPENDENT_REVIEW</code> with no self-promotion. Wired <code>tests/test_j36_empirical_readiness.py</code> and a separate strict AST-matched completeness verifier for <code>check_j36_readiness</code> into <code>scripts/check.sh</code> (<code>52</code> headers unchanged).</td>
+          <td><code>tests/test_j36_empirical_readiness.py</code> (<code>8/8</code>) passes with zero forbidden holdout markers. CrossHair confirms <code>5/5</code> J36 properties over all paths under <code>--report_all --per_condition_timeout=10</code>, and <code>6/6</code> deliberate mutants (denominator tolerance, generalized gas exception, <code>2</code>-reviewer formal E7, extra D09 label, public archive formal E7, exclusive gas-exception upper bound) exit <code>1</code> with counterexamples. Open gaps stay explicit: no live <code>&gt;= 3</code>-reviewer private-historian blind panel, no live R2 check, unpinned textbook editions, and missing Equinor D03 metadata fields.</td>
         </tr></tbody>
       </table>
     </div>
@@ -868,7 +875,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4fbdfcf8ec72</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">47b908f5cd6c</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

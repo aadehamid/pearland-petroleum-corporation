@@ -36,7 +36,7 @@ python3 docs/enterprise-architecture/check_package.py
 echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook)
-python3 -m unittest tests/test_verification_reports.py
+python3 -m unittest tests/test_verification_reports.py tests/test_j36_empirical_readiness.py
 
 echo
 command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip."
@@ -125,6 +125,53 @@ for ch_mod in \
   fi
 done
 rm -f "$crosshair_out"
+j36_crosshair_out="$(mktemp)"
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j36_readiness \
+  >"$j36_crosshair_out" 2>&1 || { cat "$j36_crosshair_out" >&2; rm -f "$j36_crosshair_out"; exit 1; }
+cat "$j36_crosshair_out"
+python3 - "$j36_crosshair_out" <<'PY' || { rm -f "$j36_crosshair_out"; exit 1; }
+import ast
+from pathlib import Path
+import re
+import sys
+
+source = Path("verification/crosshair/check_j36_readiness.py").read_text(encoding="utf-8")
+output = Path(sys.argv[1]).read_text(encoding="utf-8")
+expected = {}
+for node in ast.parse(source).body:
+    if not isinstance(node, ast.FunctionDef) or not node.name.startswith("prop_"):
+        continue
+    doc = node.body[0]
+    contract = ast.get_docstring(node, clean=False)
+    if not contract:
+        raise SystemExit(f"FAIL: {node.name} has no contract docstring.")
+    locations = [
+        n for n, line in enumerate(contract.splitlines(), start=doc.lineno)
+        if line.lstrip().startswith("post:")
+    ]
+    if not locations:
+        raise SystemExit(f"FAIL: {node.name} has no postcondition.")
+    for n in locations:
+        expected[n] = node.name
+if not expected:
+    raise SystemExit("FAIL: No J36 CrossHair postconditions found.")
+results = {}
+for line in output.splitlines():
+    if not line.strip():
+        continue
+    m = re.fullmatch(
+        r"(?:.*[/\\])?check_j36_readiness\.py:(\d+): info: (Confirmed over all paths\.)",
+        line,
+    )
+    if not m or int(m[1]) in results:
+        raise SystemExit(f"FAIL: Unexpected, warning, unconfirmed, or duplicate J36 CrossHair output: {line}")
+    results[int(m[1])] = m[2]
+if results.keys() != expected.keys():
+    raise SystemExit(f"FAIL: J36 CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
+print(f"CrossHair J36: {len(results)}/{len(expected)} confirmed over all paths.")
+PY
+rm -f "$j36_crosshair_out"
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
