@@ -948,6 +948,18 @@ class TestJ26V05V06AndExport(unittest.TestCase):
                 xo_fwd = rebuild_ledger_from_transactions(seq, cutoff_utc="2026-07-02T23:59:59Z", expected_receipt_ids=fwd_rcpts)
                 self.assertIsNone(xo_fwd["settled_total_cents"])
                 self.assertIsNone(xo_fwd["forecast_total_cents"])
+        # Delayed cross-outcome child (both directions, both orders) also nulls BOTH totals.
+        late_fcst = _sample_d07(nomination_id="FWD-F", invoice_id="INV-FWD-F", posting_revision=2, receipt_id="R-FWD-F", outcome_kind="FORECAST_PROBABILITY", supersedes_id="INV-FWD-R", supersedes_revision=1, movement_id=None, delivered_at_utc="2026-07-05T10:00:00Z", indexed_at_utc="2026-07-05T10:01:00Z", benchmark_price_cents_per_bbl=10000)
+        fwd_real_ok = _sample_d07(nomination_id="FWD-X", invoice_id="INV-FWD-R", posting_revision=1, receipt_id="R-FWD-R", outcome_kind="REALIZED_OUTCOME", movement_id=None, benchmark_price_cents_per_bbl=10000)
+        for seq in ([fwd_real_ok, late_fcst], [late_fcst, fwd_real_ok]):
+            xo_late = rebuild_ledger_from_transactions(seq, cutoff_utc="2026-07-02T23:59:59Z", expected_receipt_ids={"R-FWD-R", "R-FWD-F"})
+            self.assertIsNone(xo_late["settled_total_cents"])
+            self.assertIsNone(xo_late["forecast_total_cents"])
+        late_real = _sample_d07(nomination_id="REV-X", invoice_id="INV-REV-X", posting_revision=2, receipt_id="R-REV-R", outcome_kind="REALIZED_OUTCOME", supersedes_id="INV-FCST-REV", supersedes_revision=1, movement_id="BOGUS", delivered_at_utc="2026-07-05T10:00:00Z", indexed_at_utc="2026-07-05T10:01:00Z", benchmark_price_cents_per_bbl=10000)
+        for seq in ([rev_fcst, late_real], [late_real, rev_fcst]):
+            xo_late_rev = rebuild_ledger_from_transactions(seq, cutoff_utc="2026-07-02T23:59:59Z", expected_receipt_ids={"R-REV-F"})
+            self.assertIsNone(xo_late_rev["settled_total_cents"])
+            self.assertIsNone(xo_late_rev["forecast_total_cents"])
 
         # Cross-outcome DUPLICATE_CONFLICT nulls forecast_total_cents regardless of input order.
         r_real = _sample_d07(nomination_id="DUP-N", invoice_id="INV-DUP", posting_revision=1, receipt_id="R-DUP1", outcome_kind="REALIZED_OUTCOME", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)

@@ -751,6 +751,13 @@ def rebuild_ledger_from_transactions(
                 }
             )
             issues.append(f"DELAYED_POSTING_AFTER_CUTOFF:{rec_type}:{src_id}:r{rev}")
+            _rec_is_f = _is_forecast_outcome(rec)
+            _cross_late = False
+            if isinstance(rec, D07CommercialJoinRecord) and rec.supersedes_id is not None:
+                _pk = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
+                _par = seen_by_key.get(_pk, (None, None))[1]
+                if _par is not None and _is_forecast_outcome(_par) != _rec_is_f:
+                    _cross_late = True
             _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-LATE-{src_id}-R{rev}",
@@ -762,7 +769,8 @@ def rebuild_ledger_from_transactions(
                     expected_cents=None,
                     observed_cents=line_cents,
                 ),
-                is_forecast=_is_forecast_outcome(rec),
+                is_forecast=_rec_is_f,
+                affects_both=_cross_late,
             )
             continue
 
@@ -1140,13 +1148,9 @@ def rebuild_ledger_from_transactions(
                 is_forecast=False,
             )
 
-    # Also guard reverse input order where a visible child failed MISSING_RECEIPT before its opposite-outcome parent appeared in seen_by_key.
+    # Also guard reverse input order where any child (including delayed or missing-receipt) precedes its opposite-outcome parent.
     for rec in records:
-        if (
-            isinstance(rec, D07CommercialJoinRecord)
-            and rec.supersedes_id is not None
-            and _is_visible_at_cutoff(rec, cutoff_dt)
-        ):
+        if isinstance(rec, D07CommercialJoinRecord) and rec.supersedes_id is not None:
             _pk = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
             _par = seen_by_key.get(_pk, (None, None))[1]
             if _par is not None and _is_forecast_outcome(_par) != _is_forecast_outcome(rec):
