@@ -883,6 +883,59 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
             dmpath.write_text(json.dumps(dorig), encoding="utf-8")
             self.assertTrue(verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")["passed"])
 
+            # delta_tables relative_dir, file lists, extra keys, and epm_kpi_fixture.json cutoff_slug are enforced.
+            bad_d_dir = json.loads(json.dumps(dorig))
+            bad_d_dir["delta_tables"]["kpi_facts"]["relative_dir"] = "file:///tmp/evil/kpi_facts"
+            bad_d_dir["delta_tables"]["kpi_facts"]["parquet_files"] = ["kpi_facts/wrong.parquet"]
+            bad_d_dir["delta_tables"]["extra_tbl"] = {}
+            dmpath.write_text(json.dumps(bad_d_dir), encoding="utf-8")
+            dchk = verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(dchk["passed"])
+            self.assertTrue(any("relative_dir" in v for v in dchk["violations"]), dchk["violations"])
+            self.assertTrue(any("parquet_files" in v for v in dchk["violations"]), dchk["violations"])
+            self.assertTrue(any("extra keys" in v for v in dchk["violations"]), dchk["violations"])
+            dmpath.write_text(json.dumps(dorig), encoding="utf-8")
+
+            # Tampered cutoff_slug in epm_kpi_fixture.json (even with rehashed manifest) fails closed.
+            epm_path = ddir / "epm_kpi_fixture.json"
+            epm_orig = epm_path.read_bytes()
+            epm_bad = json.loads(epm_orig.decode("utf-8"))
+            epm_bad["cutoff_slug"] = "other_slug"
+            epm_bad_bytes = json.dumps(epm_bad, indent=2, sort_keys=True).encode("utf-8")
+            epm_path.write_bytes(epm_bad_bytes)
+            bad_slug_m = json.loads(json.dumps(dorig))
+            bad_slug_m["files"]["epm_kpi_fixture.json"]["bytes"] = len(epm_bad_bytes)
+            bad_slug_m["files"]["epm_kpi_fixture.json"]["sha256"] = hashlib.sha256(epm_bad_bytes).hexdigest()
+            dmpath.write_text(json.dumps(bad_slug_m), encoding="utf-8")
+            dchk = verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(dchk["passed"])
+            self.assertTrue(any("cutoff_slug" in v for v in dchk["violations"]), dchk["violations"])
+
+            # unit5a_access.py stays importable standalone without lakehouse/ on sys.path.
+            import importlib.util
+            import sys
+            src_path = Path(__file__).resolve().parents[1] / "generators" / "unit5a_access.py"
+            saved_lakehouse = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "lakehouse" or k.startswith("lakehouse.")}
+            saved_meta_path = list(sys.meta_path)
+            try:
+                class _BlockLakehouse:
+                    @classmethod
+                    def find_spec(cls, fullname, path, target=None):
+                        if fullname == "lakehouse" or fullname.startswith("lakehouse."):
+                            raise ModuleNotFoundError("blocked for standalone test")
+                        return None
+                sys.meta_path.insert(0, _BlockLakehouse)
+                spec = importlib.util.spec_from_file_location("_unit5a_access_standalone", src_path)
+                mod = importlib.util.module_from_spec(spec)
+                assert spec.loader is not None
+                spec.loader.exec_module(mod)
+                self.assertIsNotNone(mod.instant("2026-06-15T10:00:00Z").tzinfo)
+                with self.assertRaises(ValueError):
+                    mod.instant("2026-06-15T10:00:00.1234567Z")
+            finally:
+                sys.meta_path[:] = saved_meta_path
+                sys.modules.update(saved_lakehouse)
+
 
 if __name__ == "__main__":
     unittest.main()

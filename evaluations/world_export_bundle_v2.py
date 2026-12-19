@@ -1362,6 +1362,10 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
             violations.append(f"Corrupt epm_kpi_fixture.json: {exc}")
 
         if epm_obj is not None:
+            if epm_obj.get("cutoff_slug") != cdir.name:
+                violations.append(
+                    f"epm_kpi_fixture.json cutoff_slug={epm_obj.get('cutoff_slug')!r} != {cdir.name!r}"
+                )
             if epm_obj.get("as_of_utc") != as_of_utc:
                 violations.append(f"epm_kpi_fixture.json as_of_utc={epm_obj.get('as_of_utc')!r} != {as_of_utc!r}")
             if "kpis" not in epm_obj or not isinstance(epm_obj["kpis"], list):
@@ -1760,15 +1764,38 @@ def verify_cutoff_scoped_delta_delivery(cutoff_dir: str | Path, *, as_of_utc: st
         if not isinstance(delta_tables_meta, Mapping):
             violations.append("cutoff_manifest.json missing object key 'delta_tables'")
         else:
+            extra_dt_keys = sorted(set(str(k) for k in delta_tables_meta.keys()) - set(REQUIRED_DELTA_CUTOFF_TABLES))
+            if extra_dt_keys:
+                violations.append(f"cutoff_manifest.json delta_tables unexpected extra keys: {extra_dt_keys}")
             for tbl_name in REQUIRED_DELTA_CUTOFF_TABLES:
                 tmeta = delta_tables_meta.get(tbl_name)
                 if not isinstance(tmeta, Mapping):
                     violations.append(f"cutoff_manifest.json delta_tables missing {tbl_name!r}")
-                elif tbl_name in delta_rows_by_name:
-                    if tmeta.get("row_count") != len(delta_rows_by_name[tbl_name]):
-                        violations.append(f"Manifest delta_tables[{tbl_name!r}].row_count mismatch")
-                    if tmeta.get("delta_version") != 0:
-                        violations.append(f"Manifest delta_tables[{tbl_name!r}].delta_version != 0")
+                else:
+                    rel_dir = str(tmeta.get("relative_dir", ""))
+                    if not _is_valid_cutoff_relative_path(rel_dir, tbl_name, manifest.get("cutoff_slug"), cdir.name):
+                        violations.append(f"Manifest delta_tables[{tbl_name!r}].relative_dir invalid: {rel_dir!r}")
+                    tdir = cdir / tbl_name
+                    if tdir.is_dir():
+                        actual_logs = sorted(
+                            p.relative_to(cdir).as_posix()
+                            for p in (tdir / "_delta_log").iterdir()
+                            if p.is_file()
+                        ) if (tdir / "_delta_log").is_dir() else []
+                        actual_pqs = sorted(
+                            p.relative_to(cdir).as_posix()
+                            for p in tdir.glob("*.parquet")
+                            if p.is_file()
+                        )
+                        if tmeta.get("delta_log_files") != actual_logs:
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].delta_log_files mismatch")
+                        if tmeta.get("parquet_files") != actual_pqs:
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].parquet_files mismatch")
+                    if tbl_name in delta_rows_by_name:
+                        if tmeta.get("row_count") != len(delta_rows_by_name[tbl_name]):
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].row_count mismatch")
+                        if tmeta.get("delta_version") != 0:
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].delta_version != 0")
 
         for tbl_name, count_key in (
             ("tank_movements", "tank_movements_count"),
@@ -1800,6 +1827,10 @@ def verify_cutoff_scoped_delta_delivery(cutoff_dir: str | Path, *, as_of_utc: st
             violations.append(f"Corrupt epm_kpi_fixture.json: {exc}")
 
         if epm_obj is not None:
+            if epm_obj.get("cutoff_slug") != cdir.name:
+                violations.append(
+                    f"epm_kpi_fixture.json cutoff_slug={epm_obj.get('cutoff_slug')!r} != {cdir.name!r}"
+                )
             if epm_obj.get("as_of_utc") != as_of_utc:
                 violations.append(f"epm_kpi_fixture.json as_of_utc={epm_obj.get('as_of_utc')!r} != {as_of_utc!r}")
             kpis = epm_obj.get("kpis")

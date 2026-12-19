@@ -508,18 +508,21 @@ def run_live_ece_corpus_replay(
                 for ev in evidence_items
                 if str(ev["artifact_id"]).startswith(scope_prefix) and _is_ingestion_lag_boundary(ev, cutoff_at)
             ]
+            from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
+            cutoff_dt = parse_utc_timestamp(cutoff_at)
             future_ref = [
                 _normalize_evidence_for_ece(ev)
                 for ev in evidence_items
                 if str(ev["artifact_id"]).startswith(scope_prefix)
-                and (str(ev["timestamps"]["published_at"]) > cutoff_at or _is_ingestion_lag_boundary(ev, cutoff_at))
+                and (parse_utc_timestamp(str(ev["timestamps"]["published_at"])) > cutoff_dt or _is_ingestion_lag_boundary(ev, cutoff_at))
             ]
             # Guarantee non-empty real post-cutoff corpus reference items even if a scenario ends early
             if not future_ref:
                 future_ref = [
                     _normalize_evidence_for_ece(ev)
                     for ev in evidence_items
-                    if str(ev["timestamps"]["published_at"]) > cutoff_at
+                    if parse_utc_timestamp(str(ev["timestamps"]["published_at"])) > cutoff_dt
                 ][:5]
 
             total_ingestion_lag_excluded += len(lag_excluded)
@@ -745,7 +748,12 @@ def run_live_ece_corpus_replay(
         neg_results: dict[str, bool] = {}
 
         # Probe 1: Plant a citation to a REAL post-cutoff 13:00Z/13:15Z R2 evidence item on DEC-SCNB-02 (10:00Z)
-        strictly_future = [e for e in scnb_02_future_ref if str(e["timestamps"]["published_at"]) > "2026-06-15T10:00:00Z"]
+        from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
+        scnb_cutoff_dt = parse_utc_timestamp("2026-06-15T10:00:00Z")
+        strictly_future = [
+            e for e in scnb_02_future_ref if parse_utc_timestamp(str(e["timestamps"]["published_at"])) > scnb_cutoff_dt
+        ]
         future_ev_id = str(strictly_future[0]["evidence_id"])
         neg1_claims = [
             {

@@ -710,6 +710,19 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
         self.assertEqual(r_inv_ord["status"], "REJECTED_CHAIN")
         self.assertEqual(r_inv_ord["reason"], "INVALID_ORDINAL_ORDER")
 
+        p2_eq = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T08:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_eq_ord = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[p1_high, p2_eq], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_eq_ord["status"], "REJECTED_CHAIN")
+        self.assertEqual(r_eq_ord["reason"], "INVALID_ORDINAL_ORDER")
+
         # 9. Backdated publication (recorded > published) remains ineligible even past recorded_at_utc.
         p_backdated = PublicationRecord(
             "P_BACK", "SLOT:J07", "baseline", "R1", 1,

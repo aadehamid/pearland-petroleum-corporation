@@ -215,6 +215,20 @@ class TestWP7BBlindECEEval(unittest.TestCase):
         self.assertIn("future_value:60.7", hits)
         self.assertIn("future_value:66600", hits)
 
+        # 3. Same-day sub-microsecond timestamp fails closed instead of silently skipping ValueError.
+        from evaluations.wp7b_blind_ece_eval import _scan_temporal_future_leaks
+
+        sub_hits = _scan_temporal_future_leaks(
+            '{"seen":"2017-08-24T12:00:00.0000001Z"}',
+            {
+                "cutoff_date": "2017-08-24",
+                "cutoff_utc": "2017-08-24T12:00:00Z",
+                "forbidden_tokens": [],
+                "forbidden_numbers": [],
+            },
+        )
+        self.assertTrue(any("unparseable_or_submicrosecond_timestamp" in h for h in sub_hits), sub_hits)
+
     def test_leaky_agent_run_returns_failed_and_pre_advisory_prompt_is_anonymized(self) -> None:
         captured_pre_prompt: list[str] = []
 

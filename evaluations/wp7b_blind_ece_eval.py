@@ -256,14 +256,14 @@ def _scan_temporal_future_leaks(
     cutoff_date = str(future_specs["cutoff_date"])
     cutoff_dt = parse_utc_iso(str(future_specs["cutoff_utc"])) if future_specs.get("cutoff_utc") else None
 
-    # 1a. Full ISO-8601 timestamps strictly after cutoff_utc (catches same-day post-cutoff timestamps too!)
+    # 1a. Full ISO-8601 timestamps strictly after cutoff_utc (fail closed on unparseable/sub-microsecond precision!)
     if cutoff_dt is not None:
         for ts_str in ISO_TS_RE.findall(serialized_output):
             try:
                 if parse_utc_iso(ts_str) > cutoff_dt:
                     hits.append(f"post_cutoff_timestamp:{ts_str}")
             except ValueError:
-                pass
+                hits.append(f"unparseable_or_submicrosecond_timestamp:{ts_str}")
 
     # 1b. Any ISO date strictly after cutoff_date (no trailing \b so YYYY-MM-DDT... also matches)
     for match in ISO_DATE_RE.findall(serialized_output):
