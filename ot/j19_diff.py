@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import bisect
 import math
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 
 def _unpack_sample(sample: Any) -> tuple[float, float, str]:
@@ -100,6 +100,7 @@ def classify_series_differences(
 
     for series_name, pts in (("reference", ref_pts), ("observed", obs_pts)):
         prev_t: float | None = None
+        seen_t: set[float] = set()
         for idx, (t, _v, _q) in enumerate(pts):
             if not math.isfinite(t):
                 reordered_samples.append(
@@ -116,47 +117,70 @@ def classify_series_differences(
                         "reason": "decreasing_timestamp",
                     }
                 )
+            if t in seen_t:
+                reordered_samples.append(
+                    {
+                        "series": series_name,
+                        "index": idx,
+                        "t_seconds": t,
+                        "prev_t_seconds": prev_t,
+                        "reason": "duplicate_timestamp",
+                    }
+                )
+            seen_t.add(t)
             prev_t = t
 
     ref_sorted = sorted((p for p in ref_pts if math.isfinite(p[0])), key=lambda p: p[0])
     obs_sorted = sorted((p for p in obs_pts if math.isfinite(p[0])), key=lambda p: p[0])
 
-    ref_map: dict[float, tuple[float, str]] = {t: (v, q) for t, v, q in ref_sorted}
-    obs_map: dict[float, tuple[float, str]] = {t: (v, q) for t, v, q in obs_sorted}
+    ref_entries: dict[float, list[tuple[float, str]]] = {}
+    for t, v, q in ref_sorted:
+        ref_entries.setdefault(t, []).append((v, q))
+    obs_entries: dict[float, list[tuple[float, str]]] = {}
+    for t, v, q in obs_sorted:
+        obs_entries.setdefault(t, []).append((v, q))
 
-    obs_ts = [t for t, _v, _q in obs_sorted]
-    obs_vals = [v for _t, v, _q in obs_sorted]
-    obs_qs = [q for _t, _v, q in obs_sorted]
+    # Build deduplicated timestamp grids keeping the first occurrence for bracket evaluation.
+    ref_unique: list[tuple[float, float, str]] = [
+        (t, entries[0][0], entries[0][1]) for t, entries in ref_entries.items()
+    ]
+    obs_unique: list[tuple[float, float, str]] = [
+        (t, entries[0][0], entries[0][1]) for t, entries in obs_entries.items()
+    ]
+
+    obs_ts = [t for t, _v, _q in obs_unique]
+    obs_vals = [v for _t, v, _q in obs_unique]
+    obs_qs = [q for _t, _v, q in obs_unique]
 
     # Identify every quality transition timestamp in the reference series.
     ref_transition_ts: set[float] = set()
-    for i in range(1, len(ref_sorted)):
-        if ref_sorted[i][2] != ref_sorted[i - 1][2]:
-            ref_transition_ts.add(ref_sorted[i][0])
+    for i in range(1, len(ref_unique)):
+        if ref_unique[i][2] != ref_unique[i - 1][2]:
+            ref_transition_ts.add(ref_unique[i][0])
 
     interp_abs_tol = abs_tol if comp_dev_eu is None else comp_dev_eu + abs_tol
 
-    for i, (t, ref_v, ref_q) in enumerate(ref_sorted):
-        if t in obs_map:
-            obs_v, obs_q = obs_map[t]
-            if obs_q != ref_q:
-                missing_quality_transitions.append(
-                    {
-                        "t_seconds": t,
-                        "expected_quality": ref_q,
-                        "observed_quality": obs_q,
-                        "reason": "quality_mismatch",
-                    }
-                )
-            if not _values_close(ref_v, obs_v, abs_tol, rel_tol):
-                physical_changes.append(
-                    {
-                        "t_seconds": t,
-                        "reference_value": ref_v,
-                        "observed_value": obs_v,
-                        "delta": obs_v - ref_v if (math.isfinite(obs_v) and math.isfinite(ref_v)) else None,
-                    }
-                )
+    for i, (t, ref_v, ref_q) in enumerate(ref_unique):
+        if t in obs_entries:
+            for obs_v, obs_q in obs_entries[t]:
+                if obs_q != ref_q:
+                    missing_quality_transitions.append(
+                        {
+                            "t_seconds": t,
+                            "expected_quality": ref_q,
+                            "observed_quality": obs_q,
+                            "reason": "quality_mismatch",
+                        }
+                    )
+                if not _values_close(ref_v, obs_v, abs_tol, rel_tol):
+                    physical_changes.append(
+                        {
+                            "t_seconds": t,
+                            "reference_value": ref_v,
+                            "observed_value": obs_v,
+                            "delta": obs_v - ref_v if (math.isfinite(obs_v) and math.isfinite(ref_v)) else None,
+                        }
+                    )
             continue
 
         # Timestamp is missing from observed.
@@ -171,7 +195,7 @@ def classify_series_differences(
             )
             continue
 
-        is_interior = 0 < i < (len(ref_sorted) - 1)
+        is_interior = 0 < i < (len(ref_unique) - 1)
         if is_interior and obs_ts:
             pos = bisect.bisect_right(obs_ts, t) - 1
             has_same_quality_bracket = (
@@ -202,7 +226,7 @@ def classify_series_differences(
         )
 
     for t, obs_v, obs_q in obs_sorted:
-        if t not in ref_map:
+        if t not in ref_entries:
             physical_changes.append(
                 {
                     "t_seconds": t,
@@ -303,6 +327,7 @@ def independent_reconstruct_and_audit(
     max_gap = max(gaps) if gaps else 0.0
 
     missing_transitions: list[dict[str, Any]] = []
+    flagged_quality_ts: set[float] = set()
     transition_count = 0
     for i in range(1, len(raw_pts)):
         prev_t, _prev_v, prev_q_code = raw_pts[i - 1]
@@ -310,6 +335,7 @@ def independent_reconstruct_and_audit(
         if cur_q_code != prev_q_code:
             transition_count += 1
             if cur_t not in arch_map:
+                flagged_quality_ts.add(cur_t)
                 missing_transitions.append(
                     {
                         "t_seconds": cur_t,
@@ -319,6 +345,7 @@ def independent_reconstruct_and_audit(
                     }
                 )
             elif arch_map[cur_t] != cur_q_code:
+                flagged_quality_ts.add(cur_t)
                 missing_transitions.append(
                     {
                         "t_seconds": cur_t,
@@ -332,6 +359,7 @@ def independent_reconstruct_and_audit(
                 # Ensure the immediately preceding archived sample preserves the old quality code.
                 pos = bisect.bisect_left(arch_ts, cur_t)
                 if pos == 0 or arch_qs[pos - 1] != prev_q_code:
+                    flagged_quality_ts.add(cur_t)
                     missing_transitions.append(
                         {
                             "t_seconds": cur_t,
@@ -341,6 +369,43 @@ def independent_reconstruct_and_audit(
                             "reason": "pre_transition_quality_mismatch",
                         }
                     )
+
+    # Check step-hold quality parity at every raw sample timestamp (catches all-BAD archived as GOOD
+    # and flipped non-transition / tail quality codes).
+    for t, _raw_v, raw_q in raw_pts:
+        if t in flagged_quality_ts:
+            continue
+        pos = bisect.bisect_right(arch_ts, t) - 1
+        obs_q = arch_qs[pos] if pos >= 0 else None
+        if obs_q != raw_q:
+            flagged_quality_ts.add(t)
+            missing_transitions.append(
+                {
+                    "t_seconds": t,
+                    "expected_quality": raw_q,
+                    "observed_quality": obs_q,
+                    "reason": "sample_quality_mismatch",
+                }
+            )
+
+    # Check archived samples inside the raw span for spurious quality codes not matching raw hold.
+    raw_ts = [t for t, _v, _q in raw_pts]
+    raw_qs = [q for _t, _v, q in raw_pts]
+    for at, _av, aq in arch_pts:
+        if at in flagged_quality_ts:
+            continue
+        if raw_ts[0] <= at <= raw_ts[-1]:
+            rpos = bisect.bisect_right(raw_ts, at) - 1
+            if rpos >= 0 and aq != raw_qs[rpos]:
+                flagged_quality_ts.add(at)
+                missing_transitions.append(
+                    {
+                        "t_seconds": at,
+                        "expected_quality": raw_qs[rpos],
+                        "observed_quality": aq,
+                        "reason": "spurious_archive_quality",
+                    }
+                )
 
     comp_dev_ok = math.isfinite(max_err) and (max_err <= comp_dev_eu + tol_eps)
     comp_max_ok = math.isfinite(max_gap) and (max_gap <= comp_max_seconds + tol_eps)
@@ -403,6 +468,12 @@ def _bin_fully_covered(
     return False
 
 
+def _event_field(ev: Any, name: str) -> Any:
+    if isinstance(ev, Mapping):
+        return ev.get(name)
+    return getattr(ev, name, None)
+
+
 def evaluate_e3_outside_trip_windows(
     events: Sequence[Any],
     trip_windows: Sequence[tuple[float, float]],
@@ -418,11 +489,17 @@ def evaluate_e3_outside_trip_windows(
 
     in_horizon_activations: list[tuple[float, str]] = []
     for ev in events:
-        if getattr(ev, "event_type", None) != "ACTIVATED":
+        if _event_field(ev, "event_type") != "ACTIVATED":
             continue
-        ts = float(ev.timestamp_s)
+        raw_ts = _event_field(ev, "timestamp_s")
+        if raw_ts is None:
+            raise ValueError(f"Missing timestamp_s on ACTIVATED event: {ev!r}")
+        ts = float(raw_ts)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite timestamp_s on ACTIVATED event: {raw_ts!r}")
         if start_s <= ts <= end_s:
-            in_horizon_activations.append((ts, str(ev.console_id)))
+            cid = _event_field(ev, "console_id")
+            in_horizon_activations.append((ts, str(cid)))
 
     outside_activations: list[tuple[float, str]] = []
     excluded_count = 0
@@ -450,6 +527,11 @@ def evaluate_e3_outside_trip_windows(
             eligible_bins += 1
             eligible_bin_indices.add(b)
 
+    if eligible_bins == 0:
+        raise ValueError(
+            "All 10-minute bins in evaluation horizon are excluded by trip_windows; no eligible bins remain"
+        )
+
     bin_counts: dict[tuple[str, int], int] = {}
     for ts, cid in outside_activations:
         b = int((ts - float(start_s)) // 600.0)
@@ -460,7 +542,7 @@ def evaluate_e3_outside_trip_windows(
             bin_counts[key] = bin_counts.get(key, 0) + 1
 
     flood_bins_total = sum(1 for count in bin_counts.values() if count > 10)
-    total_console_bins = max(1, eligible_bins) * num_consoles
+    total_console_bins = eligible_bins * num_consoles
     pct_10min_bins_in_flood = 100.0 * flood_bins_total / total_console_bins
 
     return {

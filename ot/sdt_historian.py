@@ -11,6 +11,7 @@ Storage targets per ADR-0070 (`POSTGRES_AND_DELTA_SDT`):
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import math
@@ -360,17 +361,65 @@ def verify_sdt_bounds(
     comp_max_seconds: int,
     tol_eps: float = 1e-9,
 ) -> dict[str, Any]:
-    """Audit C4 bounds: max linear interpolation error <= CompDev and max archive interval <= CompMax."""
+    """Audit C4 bounds: max linear interpolation error <= CompDev, max archive interval <= CompMax,
+    endpoint coverage, finite values, and step-hold quality-code parity."""
     if not raw:
-        return {"passed": True, "max_abs_error_eu": 0.0, "max_archive_gap_seconds": 0.0, "archived_count": 0}
+        return {
+            "passed": True,
+            "first_timestamp_covered": True,
+            "last_timestamp_covered": True,
+            "quality_codes_ok": True,
+            "max_abs_error_eu": 0.0,
+            "max_archive_gap_seconds": 0.0,
+            "archived_count": 0,
+        }
+    if not math.isfinite(comp_dev_eu) or comp_dev_eu < 0.0:
+        raise ValueError(f"comp_dev_eu must be finite and >= 0, got {comp_dev_eu!r}")
+    if not math.isfinite(comp_max_seconds) or comp_max_seconds <= 0:
+        raise ValueError(f"comp_max_seconds must be finite and > 0, got {comp_max_seconds!r}")
+    if not math.isfinite(tol_eps) or tol_eps < 0.0:
+        raise ValueError(f"tol_eps must be finite and >= 0, got {tol_eps!r}")
     ts = [s.t_seconds for s in raw]
     recon = reconstruct_linear(archived, ts)
-    max_err = max(abs(r - s.value) for r, s in zip(recon, raw))
+    errors = [abs(r - s.value) for r, s in zip(recon, raw)]
+    finite_err = all(math.isfinite(e) for e in errors)
+    max_err = max(errors) if finite_err else math.inf
     gaps = [archived[i + 1].t_seconds - archived[i].t_seconds for i in range(len(archived) - 1)]
-    max_gap = max(gaps) if gaps else 0.0
-    passed = (max_err <= comp_dev_eu + tol_eps) and (max_gap <= comp_max_seconds + tol_eps)
+    finite_gap = all(math.isfinite(g) for g in gaps)
+    max_gap = (max(gaps) if gaps else 0.0) if finite_gap else math.inf
+    first_covered = archived[0].t_seconds <= raw[0].t_seconds
+    last_covered = archived[-1].t_seconds >= raw[-1].t_seconds
+    arch_ts = [a.t_seconds for a in archived]
+    arch_qs = [a.quality_code for a in archived]
+    raw_ts = [r.t_seconds for r in raw]
+    raw_qs = [r.quality_code for r in raw]
+    quality_ok = True
+    for s in raw:
+        pos = bisect.bisect_right(arch_ts, s.t_seconds) - 1
+        if pos < 0 or arch_qs[pos] != s.quality_code:
+            quality_ok = False
+            break
+    if quality_ok:
+        for a in archived:
+            if raw_ts[0] <= a.t_seconds <= raw_ts[-1]:
+                rpos = bisect.bisect_right(raw_ts, a.t_seconds) - 1
+                if rpos >= 0 and a.quality_code != raw_qs[rpos]:
+                    quality_ok = False
+                    break
+    passed = (
+        first_covered
+        and last_covered
+        and quality_ok
+        and finite_err
+        and finite_gap
+        and (max_err <= comp_dev_eu + tol_eps)
+        and (max_gap <= comp_max_seconds + tol_eps)
+    )
     return {
         "passed": passed,
+        "first_timestamp_covered": first_covered,
+        "last_timestamp_covered": last_covered,
+        "quality_codes_ok": quality_ok,
         "max_abs_error_eu": max_err,
         "comp_dev_eu": comp_dev_eu,
         "max_archive_gap_seconds": max_gap,

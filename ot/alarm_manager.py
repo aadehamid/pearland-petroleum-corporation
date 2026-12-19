@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+import math
 from typing import Any, Mapping, Sequence
 
 
@@ -48,8 +49,20 @@ class AlarmConfig:
             raise ValueError(f"Unsupported alarm direction {self.direction!r} on {self.alarm_id}")
         if self.priority not in ("LOW", "MEDIUM", "HIGH"):
             raise ValueError(f"Unsupported alarm priority {self.priority!r} on {self.alarm_id}")
-        if self.deadband < 0.0:
-            raise ValueError(f"Negative deadband on {self.alarm_id}")
+        if not math.isfinite(self.setpoint):
+            raise ValueError(f"Non-finite setpoint {self.setpoint!r} on {self.alarm_id}")
+        if not math.isfinite(self.deadband) or self.deadband <= 0.0:
+            raise ValueError(f"Deadband must be finite and > 0, got {self.deadband!r} on {self.alarm_id}")
+        if self.direction in ("HI", "HIHI"):
+            if (self.setpoint - self.deadband) >= self.setpoint:
+                raise ValueError(
+                    f"Sub-ULP deadband {self.deadband!r} at setpoint {self.setpoint!r} on {self.alarm_id}"
+                )
+        else:
+            if (self.setpoint + self.deadband) <= self.setpoint:
+                raise ValueError(
+                    f"Sub-ULP deadband {self.deadband!r} at setpoint {self.setpoint!r} on {self.alarm_id}"
+                )
         if self.on_delay_seconds < 0 or self.off_delay_seconds < 0:
             raise ValueError(f"Negative delay on {self.alarm_id}")
 
@@ -445,6 +458,8 @@ class ISA182AlarmManager:
             bin_counts: dict[int, int] = {}
             for t in ts_list:
                 b = int((t - start_s) // 600.0)
+                if b >= num_10min_bins and t == end_s:
+                    b = num_10min_bins - 1
                 bin_counts[b] = bin_counts.get(b, 0) + 1
             flood_bins_total += sum(1 for c in bin_counts.values() if c > 10)
 

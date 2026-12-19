@@ -54,21 +54,25 @@ def prop_2oo3_monotonic_and_truth_table(v_bits: int, b_bits: int) -> bool:
 
 def prop_alarm_hi_never_violated_and_cleared(value: float, deadband: float) -> bool:
     """
-    pre: math.isfinite(value) and math.isfinite(deadband) and 1e-12 <= deadband <= 1000.0
+    pre: math.isfinite(value) and math.isfinite(deadband) and 0.0 <= deadband <= 1000.0
     post: __return__
     """
-    # Lower bound 1e-12 stays above float64 half-ULP at setpoint=100.0 (sub-ULP deadbands
-    # round to 100.0 - deadband == 100.0 in AlarmConfig.is_cleared).
-    cfg = AlarmConfig("ALM-CH-HI", "T", "EQ", "HI", 100.0, "LOW", deadband, 0, 0, "C1")
+    try:
+        cfg = AlarmConfig("ALM-CH-HI", "T", "EQ", "HI", 100.0, "LOW", deadband, 0, 0, "C1")
+    except ValueError:
+        return True
     return not (cfg.is_violated(value) and cfg.is_cleared(value))
 
 
 def prop_alarm_lo_never_violated_and_cleared(value: float, deadband: float) -> bool:
     """
-    pre: math.isfinite(value) and math.isfinite(deadband) and 1e-12 <= deadband <= 1000.0
+    pre: math.isfinite(value) and math.isfinite(deadband) and 0.0 <= deadband <= 1000.0
     post: __return__
     """
-    cfg = AlarmConfig("ALM-CH-LO", "T", "EQ", "LO", 100.0, "LOW", deadband, 0, 0, "C1")
+    try:
+        cfg = AlarmConfig("ALM-CH-LO", "T", "EQ", "LO", 100.0, "LOW", deadband, 0, 0, "C1")
+    except ValueError:
+        return True
     return not (cfg.is_violated(value) and cfg.is_cleared(value))
 
 
