@@ -406,7 +406,10 @@ def independent_alarm_reference(
         if s_bound <= ts <= e_bound:
             act_by_console.setdefault(act["console_id"], []).append(ts)
 
-    duration_s = max(1.0, e_bound - s_bound)
+    duration_s = e_bound - s_bound
+    if not math.isfinite(duration_s):
+        raise ValueError(f"Non-finite evaluation horizon duration for [{s_bound!r}, {e_bound!r}]")
+    duration_s = max(1.0, duration_s)
     total_bins = max(1, int(math.ceil(duration_s / 600.0)))
     for cid, ts_list in act_by_console.items():
         counts: dict[int, int] = {}

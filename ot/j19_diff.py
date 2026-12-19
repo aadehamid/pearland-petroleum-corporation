@@ -487,11 +487,15 @@ def evaluate_e3_outside_trip_windows(
         raise ValueError(f"Invalid evaluation horizon: [{start_s!r}, {end_s!r}]")
     merged = _merge_windows(trip_windows)
 
-    explicit_consoles = (
-        sorted(set(str(c) for c in consoles))
-        if consoles is not None
-        else None
-    )
+    if consoles is not None:
+        validated_consoles: set[str] = set()
+        for c in consoles:
+            if not isinstance(c, str) or not c.strip():
+                raise ValueError(f"Invalid console entry in consoles: {c!r}")
+            validated_consoles.add(c)
+        explicit_consoles: list[str] | None = sorted(validated_consoles)
+    else:
+        explicit_consoles = None
     explicit_console_set = set(explicit_consoles) if explicit_consoles is not None else None
 
     in_horizon_activations: list[tuple[float, str]] = []
@@ -530,6 +534,8 @@ def evaluate_e3_outside_trip_windows(
     num_consoles = max(1, len(console_list))
 
     duration_s = float(end_s) - float(start_s)
+    if not math.isfinite(duration_s):
+        raise ValueError(f"Non-finite evaluation horizon duration for [{start_s!r}, {end_s!r}]")
     total_bins = max(1, int(math.ceil(duration_s / 600.0)))
     eligible_bins = 0
     eligible_bin_indices: set[int] = set()

@@ -604,6 +604,44 @@ class TestJ19HistorianAlarmMeasurementBaseline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 independent_alarm_reference([], [raw_cfg])
 
+    def test_regression_round3_lifecycle_nan_consoles_and_horizon_overflow(self):
+        from ot.alarm_manager import detect_isa182_floods
+
+        cfg = AlarmConfig("ALM-R3", "T1", "EQ", "HI", 100.0, "LOW", 1.0, 0, 0, "C1")
+        mgr = ISA182AlarmManager([cfg])
+        for bad_ts in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError):
+                mgr.acknowledge("ALM-R3", "OP", bad_ts)
+            with self.assertRaises(ValueError):
+                mgr.shelve("ALM-R3", "OP", bad_ts, 60.0)
+            with self.assertRaises(ValueError):
+                mgr.unshelve("ALM-R3", "OP", bad_ts)
+            with self.assertRaises(ValueError):
+                mgr.suppress("ALM-R3", "OP", bad_ts)
+            with self.assertRaises(ValueError):
+                mgr.unsuppress("ALM-R3", "OP", bad_ts)
+            with self.assertRaises(ValueError):
+                detect_isa182_floods([bad_ts], "C1")
+            with self.assertRaises(ValueError):
+                detect_isa182_floods([10.0], "C1", end_s=bad_ts)
+        with self.assertRaises(ValueError):
+            mgr.shelve("ALM-R3", "OP", 0.0, float("nan"))
+        with self.assertRaises(ValueError):
+            mgr.shelve("ALM-R3", "OP", 1e308, 1e308)
+
+        # Invalid entries in explicit `consoles` must raise ValueError.
+        for bad_consoles in ([None], [""], ["   "], [123]):
+            with self.assertRaises(ValueError):
+                evaluate_e3_outside_trip_windows([], [], start_s=0.0, end_s=600.0, consoles=bad_consoles)
+
+        # Extreme finite horizon causing float overflow in end - start must raise ValueError (not OverflowError).
+        with self.assertRaises(ValueError):
+            mgr.evaluate_isa182_kpis(-1e308, 1e308)
+        with self.assertRaises(ValueError):
+            evaluate_e3_outside_trip_windows([], [], start_s=-1e308, end_s=1e308, consoles=["C1"])
+        with self.assertRaises(ValueError):
+            independent_alarm_reference([], [cfg], start_s=-1e308, end_s=1e308)
+
 
 if __name__ == "__main__":
     unittest.main()
