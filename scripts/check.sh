@@ -113,6 +113,7 @@ for ch_mod in \
   verification.crosshair.check_j13_paired_transfers \
   verification.crosshair.check_j20_ice \
   verification.crosshair.check_j14_time_grid \
+  verification.crosshair.check_j21_fcc_balance \
   verification.crosshair.check_j16_resource_limits; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
@@ -216,6 +217,8 @@ echo
 echo "== WM-2 dynamic CasADi+IDAS FCC DAE (PO-16..PO-18, Levels A-D, MIT CEP-FCC-Benchmark, E7 R2 pack) =="
 uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarrow --with pyyaml --with jsonschema --with numpy \
   python3 -m scripts.verify_tests wm2
+uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarrow --with pyyaml --with jsonschema --with numpy \
+  python3 -m unittest tests/test_j21_fcc_coke_balance.py
 
 echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
