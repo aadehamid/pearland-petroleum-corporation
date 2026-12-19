@@ -1905,7 +1905,7 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(rep_r_sm, _back_cum))
 
-        # 5. Offline ADVANCE_INTERVAL (0.0 h) tampering operating-hour write digests AND state to 744.0 rejected.
+        # 5. Offline ADVANCE_INTERVAL (0.0 h) tampering operating-hour write digests AND state rejected.
         l_off = base.advance_interval(
             r5102_key,
             start_utc="2028-01-01T00:00:00Z",
@@ -1920,19 +1920,26 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
             on_stream_hours=0.0,
             allow_offline=True,
         )
-        for bad_q in ("campaign_hours", "cumulative_operating_hours"):
-            def _tamper_off(p: dict, q: str = bad_q) -> None:
+        for label, bad_fields in (
+            ("campaign_hours", {"campaign_hours": 744.0}),
+            ("both_744", {"campaign_hours": 744.0, "cumulative_operating_hours": 744.0}),
+            ("cum_inflated", {"cumulative_operating_hours": 19000.0}),
+        ):
+            def _tamper_off(p: dict, bf: dict[str, float] = bad_fields) -> None:
                 for s in p["states"]:
                     if s["equipment_id"] == "R-5102":
-                        s[q] = 744.0
+                        for k, v in bf.items():
+                            s[k] = v
                 for w in p["producer_writes"]:
                     if (
                         w["equipment_id"] == "R-5102"
                         and w["start_utc"] == "2028-02-01T00:00:00Z"
-                        and w["quantity"] == q
+                        and w["quantity"] in bf
                     ):
-                        w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", q, 744.0)
-            with self.subTest(bad_q=bad_q), self.assertRaises(ValueError):
+                        w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", w["quantity"], bf[w["quantity"]])
+            with self.subTest(case=label), self.assertRaisesRegex(
+                ValueError, r"Anchored ADVANCE_INTERVAL .* write digest for .* disagrees with expected"
+            ):
                 eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_off, _tamper_off))
 
         # 6. ARCHIVE -> ADVANCE(0.0h, forged write digest) -> ADVANCE(online) caught before overwriting writes.
@@ -1962,13 +1969,113 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
                     and w["quantity"] == "campaign_hours"
                 ):
                     w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", "campaign_hours", 99.0)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, r"Anchored ADVANCE_INTERVAL .* write digest for campaign_hours disagrees with expected"
+        ):
             eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_aoo, _tamper_mid_off))
 
         # 7. EquipmentState.from_dict rejects -0.0 in serialized dicts.
         neg_state_dict = {**base.get_state(r5102_key).to_dict(), "campaign_hours": -0.0}
         with self.assertRaises(ValueError):
             eh.EquipmentState.from_dict(neg_state_dict)
+
+        # 8. Silent age reset without replacement (17500 -> +24 -> +24 forged to 48.0).
+        l_two = base.advance_interval(
+            r5102_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-02T00:00:00Z",
+            producer_id="prod",
+            on_stream_hours=24.0,
+        ).advance_interval(
+            r5102_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            on_stream_hours=24.0,
+        )
+        def _reset_no_rep(p: dict) -> None:
+            for s in p["states"]:
+                if s["equipment_id"] == "R-5102":
+                    s["campaign_hours"] = 48.0
+                    s["cumulative_operating_hours"] = 48.0
+            for w in p["producer_writes"]:
+                if (
+                    w["equipment_id"] == "R-5102"
+                    and w["start_utc"] == "2028-01-02T00:00:00Z"
+                    and w["quantity"] in ("campaign_hours", "cumulative_operating_hours")
+                ):
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", w["quantity"], 48.0)
+        with self.assertRaisesRegex(
+            ValueError, r"Anchored ADVANCE_INTERVAL .* write digest for .* disagrees with expected"
+        ):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_two, _reset_no_rep))
+
+        # 9. Online interval stall (17524.0 -> 17524.0 on +24h interval).
+        def _stall_online(p: dict) -> None:
+            for s in p["states"]:
+                if s["equipment_id"] == "R-5102":
+                    s["campaign_hours"] = 17524.0
+                    s["cumulative_operating_hours"] = 17524.0
+            for w in p["producer_writes"]:
+                if (
+                    w["equipment_id"] == "R-5102"
+                    and w["start_utc"] == "2028-01-02T00:00:00Z"
+                    and w["quantity"] in ("campaign_hours", "cumulative_operating_hours")
+                ):
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", w["quantity"], 17524.0)
+        with self.assertRaisesRegex(
+            ValueError, r"Anchored ADVANCE_INTERVAL .* write digest for .* disagrees with expected 17548\.0"
+        ):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_two, _stall_online))
+
+        # 10. Offline tamper right after REGISTER (REGISTER -> ADVANCE(0.0h, forged 99.0) -> ADVANCE(24.0h)).
+        l_reg_off = base.advance_interval(
+            r5102_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-02T00:00:00Z",
+            producer_id="prod",
+            on_stream_hours=0.0,
+            allow_offline=True,
+        ).advance_interval(
+            r5102_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            on_stream_hours=24.0,
+        )
+        def _tamper_reg_off(p: dict) -> None:
+            for w in p["producer_writes"]:
+                if (
+                    w["equipment_id"] == "R-5102"
+                    and w["start_utc"] == "2028-01-01T00:00:00Z"
+                    and w["quantity"] == "campaign_hours"
+                ):
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", "campaign_hours", 99.0)
+        with self.assertRaisesRegex(
+            ValueError, r"Anchored ADVANCE_INTERVAL .* write digest for campaign_hours disagrees with expected 17500\.0"
+        ):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_reg_off, _tamper_reg_off))
+
+        # 11. ecat_age_hours offline tamper on FCC caught by genesis anchor.
+        l_fcc_off = base.advance_interval(
+            fcc_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-02T00:00:00Z",
+            producer_id="wm3.FCCEcatDeactivationModel",
+            on_stream_hours=0.0,
+            allow_offline=True,
+        )
+        def _tamper_fcc_ecat(p: dict) -> None:
+            for s in p["states"]:
+                if s["equipment_id"] == "FCC-4A":
+                    s["ecat_age_hours"] = 1300.0
+            for w in p["producer_writes"]:
+                if w["equipment_id"] == "FCC-4A" and w["quantity"] == "ecat_age_hours":
+                    w["payload_digest"] = _wdig("4A", "wm3-180d", "FCC-4A", "ecat_age_hours", 1300.0)
+        with self.assertRaisesRegex(
+            ValueError, r"Anchored ADVANCE_INTERVAL .* write digest for ecat_age_hours disagrees with expected 1200\.0"
+        ):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_fcc_off, _tamper_fcc_ecat))
 
     def test_round8_exact_fields_carry_forward_across_archives(self) -> None:
         def _resign(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
@@ -2062,15 +2169,17 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_ara, _drop_rf_post_rep))
 
-        # 4. REGISTER -> CLEAN -> CLEAN mutating wabt_c / ni_ppmw / activity rejected.
+        # 4. REGISTER -> CLEAN -> CLEAN mutating wabt_c (upward to 360.0) / ni_ppmw / activity rejected.
         l_cc = base_c.clean_exchanger(
             combo.key, recovery_fraction=0.5, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
         ).clean_exchanger(combo.key, recovery_fraction=0.5, event_utc="2028-01-03T00:00:00Z", producer_id="ops")
-        for field, val in (("wabt_c", 340.0), ("ni_ppmw", 500.0), ("activity", 0.65)):
+        for field, val in (("wabt_c", 360.0), ("ni_ppmw", 500.0), ("activity", 0.65)):
             def _mut_cc(p: dict, f: str = field, v: float = val) -> None:
                 p["archived_snapshots"][1]["snapshot"][f] = v
                 p["states"][0][f] = v
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with self.subTest(field=field), self.assertRaisesRegex(
+                ValueError, rf"\.{field}={val!r} disagrees with carried-forward archive value"
+            ):
                 eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cc, _mut_cc))
 
         # 5. REGISTER -> CLEAN -> REPLACE forging r1.snapshot upward (wabt_c 360.0) or mutating activity/ni_ppmw rejected.
@@ -2080,10 +2189,12 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         for field, val in (("wabt_c", 360.0), ("activity", 0.80), ("ni_ppmw", 450.0)):
             def _mut_cr(p: dict, f: str = field, v: float = val) -> None:
                 p["archived_campaigns"][0]["snapshot"][f] = v
-            with self.subTest(cr_field=field), self.assertRaises(ValueError):
+            with self.subTest(cr_field=field), self.assertRaisesRegex(
+                ValueError, rf"\.{field}={val!r} disagrees with carried-forward archive value"
+            ):
                 eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cr, _mut_cr))
 
-        # 6. REGISTER -> CLEAN -> ADVANCE (only rf write) mutating wabt_c / activity rejected.
+        # 6. REGISTER -> CLEAN -> ADVANCE (only rf write) mutating wabt_c (upward to 360.0) / activity rejected.
         l_ca = base_c.clean_exchanger(
             combo.key, recovery_fraction=0.5, event_utc="2028-01-01T00:00:00Z", producer_id="ops"
         ).advance_interval(
@@ -2093,8 +2204,10 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
             producer_id="prod",
             quantity_updates={"rf_m2_k_w": 0.0015},
         )
-        for field, val in (("wabt_c", 340.0), ("activity", 0.65)):
-            with self.subTest(ca_field=field), self.assertRaises(ValueError):
+        for field, val in (("wabt_c", 360.0), ("activity", 0.65)):
+            with self.subTest(ca_field=field), self.assertRaisesRegex(
+                ValueError, rf"\.{field}={val!r} disagrees with carried-forward archive value"
+            ):
                 eh.EquipmentHistoryLedger.from_checkpoint_bytes(
                     _resign(l_ca, lambda p, f=field, v=val: p["states"][0].__setitem__(f, v))
                 )

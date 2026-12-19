@@ -1088,40 +1088,27 @@ def _verify_state_against_tracker(
         raise ValueError(
             f"{label} {k}.wabt_c={st.wabt_c!r} decreased below prior campaign floor {wabt_floor!r}"
         )
-    if tracker["has_anchor"]:
-        exp_cum = tracker["anchor_cum"]
-        if not _strict_value_equal(st.cumulative_operating_hours, exp_cum):
+    exp_cum = tracker["anchor_cum"]
+    if not _strict_value_equal(st.cumulative_operating_hours, exp_cum):
+        raise ValueError(
+            f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
+            f"disagrees with exact expected {exp_cum!r}"
+        )
+    exp_camp = tracker["anchor_camp"]
+    if not _strict_value_equal(st.campaign_hours, exp_camp):
+        raise ValueError(
+            f"{label} {k}.campaign_hours={st.campaign_hours!r} disagrees with exact expected {exp_camp!r}"
+        )
+    anchor_ecat = tracker["anchor_ecat"]
+    if anchor_ecat is None:
+        if st.ecat_age_hours is not None:
             raise ValueError(
-                f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
-                f"disagrees with exact expected {exp_cum!r}"
+                f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} disagrees with untracked None"
             )
-        exp_camp = tracker["anchor_camp"]
-        if not _strict_value_equal(st.campaign_hours, exp_camp):
-            raise ValueError(
-                f"{label} {k}.campaign_hours={st.campaign_hours!r} disagrees with exact expected {exp_camp!r}"
-            )
-        anchor_ecat = tracker["anchor_ecat"]
-        if anchor_ecat is not None and not _strict_value_equal(st.ecat_age_hours, anchor_ecat):
-            raise ValueError(
-                f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} disagrees with exact expected {anchor_ecat!r}"
-            )
-    else:
-        accum = tracker["accum_on_h"]
-        if st.cumulative_operating_hours < accum:
-            raise ValueError(
-                f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
-                f"is less than accumulated on_stream_hours={accum!r}"
-            )
-        if st.campaign_hours < accum:
-            raise ValueError(
-                f"{label} {k}.campaign_hours={st.campaign_hours!r} "
-                f"is less than accumulated on_stream_hours={accum!r}"
-            )
-        if st.ecat_age_hours is not None and st.ecat_age_hours < accum:
-            raise ValueError(
-                f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} "
-                f"is less than accumulated on_stream_hours={accum!r}"
-            )
+    elif not _strict_value_equal(st.ecat_age_hours, anchor_ecat):
+        raise ValueError(
+            f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} disagrees with exact expected {anchor_ecat!r}"
+        )
 
 
 def _d05_digest(d05_record: D05Record | None) -> str | None:
@@ -1251,11 +1238,9 @@ class EquipmentHistoryLedger:
                     "rf_min_floor": None,
                     "wabt_floor": None,
                     "last_archive_snapshot": None,
-                    "has_anchor": False,
-                    "anchor_cum": 0.0,
-                    "anchor_camp": 0.0,
-                    "anchor_ecat": None,
-                    "accum_on_h": 0.0,
+                    "anchor_cum": ev["cumulative_operating_hours"],
+                    "anchor_camp": ev["campaign_hours"],
+                    "anchor_ecat": ev["ecat_age_hours"],
                 }
                 continue
             if ev_key not in trackers:
@@ -1272,20 +1257,16 @@ class EquipmentHistoryLedger:
             if act == "ADVANCE_INTERVAL":
                 slot = (ev_key, str(ev["start_utc"]), str(ev["end_utc"]))
                 on_h = ev["on_stream_hours"]
-                if tr["has_anchor"]:
-                    tr["anchor_cum"] += on_h
-                    tr["anchor_camp"] += on_h
-                    if tr["anchor_ecat"] is not None:
-                        tr["anchor_ecat"] += on_h
-                    expected_anchored = {
-                        "cumulative_operating_hours": tr["anchor_cum"],
-                        "campaign_hours": tr["anchor_camp"],
-                    }
-                    if tr["anchor_ecat"] is not None:
-                        expected_anchored["ecat_age_hours"] = tr["anchor_ecat"]
-                else:
-                    tr["accum_on_h"] += on_h
-                    expected_anchored = {}
+                tr["anchor_cum"] += on_h
+                tr["anchor_camp"] += on_h
+                if tr["anchor_ecat"] is not None:
+                    tr["anchor_ecat"] += on_h
+                expected_anchored = {
+                    "cumulative_operating_hours": tr["anchor_cum"],
+                    "campaign_hours": tr["anchor_camp"],
+                }
+                if tr["anchor_ecat"] is not None:
+                    expected_anchored["ecat_age_hours"] = tr["anchor_ecat"]
                 for w in writes_by_slot.get(slot, []):
                     if w.quantity in expected_anchored:
                         exp_val = expected_anchored[w.quantity]
@@ -1305,15 +1286,6 @@ class EquipmentHistoryLedger:
                                 f"Anchored ADVANCE_INTERVAL {slot} write digest for {w.quantity} "
                                 f"disagrees with expected {exp_val!r}"
                             )
-                    if (
-                        on_h == 0.0
-                        and w.quantity in ("campaign_hours", "cumulative_operating_hours", "ecat_age_hours")
-                        and w.quantity in tr["writes"]
-                        and w.payload_digest != tr["writes"][w.quantity].payload_digest
-                    ):
-                        raise ValueError(
-                            f"Offline ADVANCE_INTERVAL {slot} changed operating-hour write digest for {w.quantity}"
-                        )
                     tr["writes"][w.quantity] = w
                     tr["exact_fields"].pop(w.quantity, None)
                 if ev["d05_digest"] is not None:
@@ -1341,11 +1313,9 @@ class EquipmentHistoryLedger:
                 tr["rf_min_floor"] = rec.details["rf_after_m2_k_w"]
                 if ev["d05_digest"] is not None:
                     tr["d05_digest"] = ev["d05_digest"]
-                tr["has_anchor"] = True
                 tr["anchor_cum"] = rec.snapshot.cumulative_operating_hours
                 tr["anchor_camp"] = rec.snapshot.campaign_hours
                 tr["anchor_ecat"] = rec.snapshot.ecat_age_hours
-                tr["accum_on_h"] = 0.0
                 tr["wabt_floor"] = rec.snapshot.wabt_c
                 tr["last_archive_snapshot"] = rec.snapshot
                 tr["prev_ev"] = ev
@@ -1381,11 +1351,9 @@ class EquipmentHistoryLedger:
                 tr["campaign_index"] = ev["new_campaign_index"]
                 if ev["d05_digest"] is not None:
                     tr["d05_digest"] = ev["d05_digest"]
-                tr["has_anchor"] = True
                 tr["anchor_cum"] = rec.snapshot.cumulative_operating_hours
                 tr["anchor_camp"] = 0.0
                 tr["anchor_ecat"] = 0.0 if rec.snapshot.ecat_age_hours is not None else None
-                tr["accum_on_h"] = 0.0
                 tr["wabt_floor"] = None
                 tr["last_archive_snapshot"] = rec.snapshot
                 tr["prev_ev"] = ev
@@ -1574,6 +1542,9 @@ class EquipmentHistoryLedger:
             "state_id": state.state_id,
             "as_of_utc": state.as_of_utc,
             "campaign_index": state.campaign_index,
+            "campaign_hours": state.campaign_hours,
+            "cumulative_operating_hours": state.cumulative_operating_hours,
+            "ecat_age_hours": state.ecat_age_hours,
             "d05_digest": _d05_digest(state.d05_record),
             "producer_id": state.producer_id,
             "parent_checkpoint_digest": self.checkpoint_digest() if self.lineage_events else None,
@@ -1978,6 +1949,9 @@ _LINEAGE_EVENT_KEYS: dict[str, frozenset[str]] = {
             "state_id",
             "as_of_utc",
             "campaign_index",
+            "campaign_hours",
+            "cumulative_operating_hours",
+            "ecat_age_hours",
             "d05_digest",
             "producer_id",
             "parent_checkpoint_digest",
@@ -2113,6 +2087,20 @@ def _validate_lineage_events(events: Sequence[Mapping[str, Any]]) -> None:
                 c_idx = require_exact_int(ev["campaign_index"], f"lineage_events[{idx}].campaign_index")
                 if c_idx < 1:
                     raise ValueError(f"Lineage event {idx} campaign_index must be >= 1")
+                c_h = _require_canonical_nonneg_float(
+                    ev["campaign_hours"], f"lineage_events[{idx}].campaign_hours"
+                )
+                cum_h = _require_canonical_nonneg_float(
+                    ev["cumulative_operating_hours"], f"lineage_events[{idx}].cumulative_operating_hours"
+                )
+                if cum_h < c_h:
+                    raise ValueError(
+                        f"Lineage event {idx} cumulative_operating_hours cannot be less than campaign_hours"
+                    )
+                if ev["ecat_age_hours"] is not None:
+                    _require_canonical_nonneg_float(
+                        ev["ecat_age_hours"], f"lineage_events[{idx}].ecat_age_hours"
+                    )
                 d05_d = ev["d05_digest"]
                 if d05_d is not None and (type(d05_d) is not str or not _SHA256_RE.fullmatch(d05_d)):
                     raise ValueError(f"Lineage event {idx} invalid d05_digest")
