@@ -25,6 +25,17 @@ DEFAULT_EQUINOR_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crud
 DEFAULT_WM3_EVIDENCE_PATH = REPO_ROOT / "fixtures" / "golden" / "wm3_plantwide_validation_evidence.json"
 
 MAX_EXACT_INT: int = 1 << 53
+# Locked registered C7/C8 limits (evaluations/wm3_acceptance_checks.py, evaluations/wm3_validation.py,
+# generators/wm3_plantwide_aging.py TabulatedPengRobinsonThermo.__init__)
+C7_MAX_REL_TOL: float = 1e-9
+C8_MIN_GRID_DIM: int = 5
+C8_ACCURACY_LIMITS: dict[str, float] = {
+    "max_vf_abs_error": 0.05,
+    "max_enthalpy_span_error": 0.01,
+    "median_density_rel_error": 0.01,
+    "p95_density_rel_error": 0.06,
+    "max_density_rel_error_at_bubble_knee": 0.35,
+}
 VALID_PROVENANCE_CLASSES: frozenset[str] = frozenset(
     {"OBSERVED", "DERIVED", "ESTIMATED", "SYNTHETIC", "SCENARIO_ASSUMPTION"}
 )
@@ -178,6 +189,19 @@ def cstr_outlet_fraction_step(
     return min(hi, max(lo, val))
 
 
+def _cstr_outlet_integral_mass(m_prev: float, m_eq: float, x: float) -> float:
+    """Exact non-negative CSTR outlet mass integral over dt (x = dt / tau) without cancellation."""
+    if x < 1e-6:
+        # Taylor series for x - (1 - exp(-x)) and (1 - exp(-x)); omitted O(x^6) < 1e-36
+        x2 = x * x
+        x_minus_omd = x2 * (0.5 + x * (-1.0 / 6.0 + x * (1.0 / 24.0 + x * (-1.0 / 120.0 + x / 720.0))))
+        omd = x * (1.0 + x * (-0.5 + x * (1.0 / 6.0 + x * (-1.0 / 24.0 + x * (1.0 / 120.0 - x / 720.0)))))
+    else:
+        omd = -math.expm1(-x)
+        x_minus_omd = max(0.0, x - omd)
+    return m_eq * x_minus_omd + m_prev * omd
+
+
 def cstr_outlet_step_fractions(
     m_from_kg: float,
     m_to_kg: float,
@@ -208,9 +232,8 @@ def cstr_outlet_step_fractions(
         raise ValueError("Computed CSTR step ratio dt/tau_min must be finite and >= 0.0")
     in_from_kg = mdot * dt * (1.0 - a)
     in_to_kg = mdot * dt * a
-    if x < 1e-15:
-        # Exact x -> 0+ physical limit: outlet fraction equals header holdup fraction, never alpha,
-        # while preserving exact per-species mass accumulation in the header.
+    if x == 0.0:
+        # Exact x -> 0+ physical limit when dt / tau underflows to 0.0: outlet fraction equals header holdup fraction.
         f_from_hdr = mf / m_sum
         f_to_hdr = mt / m_sum
         out_total = mdot * dt
@@ -219,16 +242,15 @@ def cstr_outlet_step_fractions(
         m_from_next = max(0.0, mf + (in_from_kg - out_from_kg))
         m_to_next = max(0.0, mt + (in_to_kg - out_to_kg))
     else:
-        decay = math.exp(-x)
         one_minus_decay = -math.expm1(-x)
         eq_from_kg = holdup * (1.0 - a)
         eq_to_kg = holdup * a
         dm_from = (eq_from_kg - mf) * one_minus_decay
         dm_to = (eq_to_kg - mt) * one_minus_decay
-        out_from_kg = in_from_kg - dm_from
-        out_to_kg = in_to_kg - dm_to
-        m_from_next = mf + dm_from
-        m_to_next = mt + dm_to
+        out_from_kg = _cstr_outlet_integral_mass(mf, eq_from_kg, x)
+        out_to_kg = _cstr_outlet_integral_mass(mt, eq_to_kg, x)
+        m_from_next = max(0.0, mf + dm_from)
+        m_to_next = max(0.0, mt + dm_to)
 
     for nm, val in (
         ("in_from_kg", in_from_kg),
@@ -240,6 +262,8 @@ def cstr_outlet_step_fractions(
     ):
         if not math.isfinite(val):
             raise ValueError(f"Non-finite CSTR mass quantity: {nm}")
+    if out_from_kg < 0.0 or out_to_kg < 0.0:
+        raise ValueError(f"Negative CSTR outlet mass: from={out_from_kg}, to={out_to_kg}")
 
     out_total_kg = out_from_kg + out_to_kg
     if not math.isfinite(out_total_kg) or out_total_kg <= 0.0:
@@ -1644,26 +1668,45 @@ def load_registered_c7_c8_limits(
         raise ValueError(f"Invalid c8.bounds ordering: {c7_bounds!r}")
     c8_grid = c8["grid_shape"]
     if isinstance(c8_grid, (str, bytes, bytearray, memoryview, Mapping)) or not isinstance(c8_grid, Sequence) or len(c8_grid) != 2:
-        raise ValueError(f"c8.grid_shape must be a 2-element sequence of positive ints, got {c8_grid!r}")
+        raise ValueError(f"c8.grid_shape must be a 2-element sequence of ints >= {C8_MIN_GRID_DIM}, got {c8_grid!r}")
+    c8_grid_ints: list[int] = []
     for gi, gv in enumerate(c8_grid):
-        if require_exact_int(gv, f"c8.grid_shape[{gi}]") <= 0:
-            raise ValueError(f"c8.grid_shape[{gi}] must be > 0, got {gv!r}")
+        g_int = require_exact_int(gv, f"c8.grid_shape[{gi}]")
+        if g_int < C8_MIN_GRID_DIM:
+            raise ValueError(f"c8.grid_shape[{gi}] must be >= {C8_MIN_GRID_DIM}, got {g_int!r}")
+        c8_grid_ints.append(g_int)
     c7_dur = require_exact_int(c7["duration_minutes"], "c7.duration_minutes")
     if c7_dur <= 0:
         raise ValueError(f"c7.duration_minutes must be > 0, got {c7_dur}")
     c8_centers = require_exact_int(c8["all_cell_centers_tested"], "c8.all_cell_centers_tested")
-    if c8_centers <= 0:
-        raise ValueError(f"c8.all_cell_centers_tested must be > 0, got {c8_centers}")
-    c7_tol = require_finite_real(c7["chsno_balance_check"]["rel_tol"], "c7.chsno_balance_check.rel_tol")
-    if c7_tol < 0.0:
-        raise ValueError(f"c7.chsno_balance_check.rel_tol must be >= 0.0, got {c7_tol}")
-    c7_res_map = c7["chsno_balance_check"]["max_rel_residual_by_species"]
+    expected_centers = (c8_grid_ints[0] - 1) * (c8_grid_ints[1] - 1)
+    if c8_centers != expected_centers:
+        raise ValueError(
+            f"c8.all_cell_centers_tested ({c8_centers}) must equal "
+            f"(n_t - 1) * (n_p - 1) = {expected_centers} for grid_shape={c8_grid_ints}"
+        )
+    c7_check = c7["chsno_balance_check"]
+    c7_errors = c7_check.get("errors")
+    if not isinstance(c7_errors, list) or len(c7_errors) != 0:
+        raise ValueError(f"c7.chsno_balance_check.errors must be an empty list, got {c7_errors!r}")
+    c7_tol = require_finite_real(c7_check["rel_tol"], "c7.chsno_balance_check.rel_tol")
+    if c7_tol < 0.0 or c7_tol > C7_MAX_REL_TOL:
+        raise ValueError(
+            f"c7.chsno_balance_check.rel_tol ({c7_tol}) must be in [0.0, {C7_MAX_REL_TOL}]"
+        )
+    c7_res_map = c7_check["max_rel_residual_by_species"]
     if not isinstance(c7_res_map, Mapping) or set(c7_res_map) != set(ELEMENTS_CHSNO):
         raise ValueError(f"c7.chsno_balance_check.max_rel_residual_by_species must cover {ELEMENTS_CHSNO}")
     for sp, rv in c7_res_map.items():
         r_val = require_finite_real(rv, f"c7.chsno_max_rel_residuals.{sp}")
         if r_val < 0.0 or r_val > c7_tol:
             raise ValueError(f"c7 residual for {sp} ({r_val}) out of [0, {c7_tol}]")
+    c8_metrics: dict[str, float] = {}
+    for m_key, m_limit in C8_ACCURACY_LIMITS.items():
+        m_val = require_finite_real(c8[m_key], f"c8.{m_key}")
+        if m_val < 0.0 or m_val > m_limit:
+            raise ValueError(f"c8.{m_key} ({m_val}) must be in [0.0, {m_limit}]")
+        c8_metrics[m_key] = m_val
     return {
         "evidence_id": raw["evidence_id"],
         "evidence_digest_sha256": raw["evidence_digest_sha256"],
@@ -1673,8 +1716,9 @@ def load_registered_c7_c8_limits(
             "passed": _require_strict_bool(c7["passed"], "c7.passed"),
             "duration_minutes": c7_dur,
             "chsno_balance_passed": _require_strict_bool(
-                c7["chsno_balance_check"]["passed"], "c7.chsno_balance_check.passed"
+                c7_check["passed"], "c7.chsno_balance_check.passed"
             ),
+            "chsno_errors": list(c7_errors),
             "chsno_rel_tol": c7_tol,
             "chsno_max_rel_residuals": dict(c7_res_map),
             "sulfur_monotone_non_decreasing": _require_strict_bool(
@@ -1695,23 +1739,13 @@ def load_registered_c7_c8_limits(
             "validation_tier": c8["validation_tier"],
             "passed": _require_strict_bool(c8["passed"], "c8.passed"),
             "bounds": dict(c8["bounds"]),
-            "grid_shape": list(c8["grid_shape"]),
-            "all_cell_centers_tested": require_exact_int(
-                c8["all_cell_centers_tested"], "c8.all_cell_centers_tested"
-            ),
-            "max_vf_abs_error": require_finite_real(c8["max_vf_abs_error"], "c8.max_vf_abs_error"),
-            "max_enthalpy_span_error": require_finite_real(
-                c8["max_enthalpy_span_error"], "c8.max_enthalpy_span_error"
-            ),
-            "median_density_rel_error": require_finite_real(
-                c8["median_density_rel_error"], "c8.median_density_rel_error"
-            ),
-            "p95_density_rel_error": require_finite_real(
-                c8["p95_density_rel_error"], "c8.p95_density_rel_error"
-            ),
-            "max_density_rel_error_at_bubble_knee": require_finite_real(
-                c8["max_density_rel_error_at_bubble_knee"], "c8.max_density_rel_error_at_bubble_knee"
-            ),
+            "grid_shape": c8_grid_ints,
+            "all_cell_centers_tested": c8_centers,
+            "max_vf_abs_error": c8_metrics["max_vf_abs_error"],
+            "max_enthalpy_span_error": c8_metrics["max_enthalpy_span_error"],
+            "median_density_rel_error": c8_metrics["median_density_rel_error"],
+            "p95_density_rel_error": c8_metrics["p95_density_rel_error"],
+            "max_density_rel_error_at_bubble_knee": c8_metrics["max_density_rel_error_at_bubble_knee"],
             "non_finite_refused": _require_strict_bool(c8["non_finite_refused"], "c8.non_finite_refused"),
             "out_of_box_t_refused": _require_strict_bool(c8["out_of_box_t_refused"], "c8.out_of_box_t_refused"),
             "out_of_box_p_refused": _require_strict_bool(c8["out_of_box_p_refused"], "c8.out_of_box_p_refused"),
@@ -1901,21 +1935,29 @@ def replay_crude_switch_mixture(
         f_to_out = inv_step["f_to_out"]
         f_from_out = inv_step["f_from_out"]
 
+        x_step = 1.0 / tau
         header_out_sp: dict[str, float] = {}
         for sp in ELEMENTS_CHSNO:
             w_in = (1.0 - schedule_alpha) * from_assay.element_vector[sp] + schedule_alpha * to_assay.element_vector[sp]
             m_in_step = m_dot_kg_per_min * w_in
             m_eq = holdup_mass_kg * w_in
             m_prev = m_holdup[sp]
-            if (1.0 / tau) < 1e-15:
-                # Match cstr_outlet_step_fractions x -> 0+ limit; accumulate into delta to avoid float64 cancellation.
+            if x_step == 0.0:
+                # Exact x -> 0+ physical limit when 1/tau underflows to 0.0
                 header_out_sp[sp] = m_dot_kg_per_min * (m_prev / holdup_mass_kg)
                 dm_sp = m_in_step - header_out_sp[sp]
             else:
+                # Compute outlet mass independently via the analytical CSTR integral (never m_in_step - dm_sp)
+                header_out_sp[sp] = _cstr_outlet_integral_mass(m_prev, m_eq, x_step)
                 dm_sp = (m_eq - m_prev) * one_minus_decay
-                header_out_sp[sp] = m_in_step - dm_sp
             m_holdup_delta[sp] += dm_sp
-            m_holdup[sp] = max(0.0, m_holdup_init[sp] + m_holdup_delta[sp])
+            m_holdup_raw = m_holdup_init[sp] + m_holdup_delta[sp]
+            if m_holdup_raw < 0.0:
+                # Keep delta consistent with clamped inventory so any created mass shows up in accum_tot
+                m_holdup_delta[sp] += -m_holdup_raw
+                m_holdup[sp] = 0.0
+            else:
+                m_holdup[sp] = m_holdup_raw
             in_tot[sp] += m_in_step
 
         s_out_wt_pct = 100.0 * header_out_sp["S"] / header_out_sp["mass"]

@@ -628,6 +628,98 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
                 custody="LAB",
             )
 
+    def test_neon_high_round6_regressions(self) -> None:
+        from unittest import mock
+
+        # 1. C7/C8 register-limit enforcement in load_registered_c7_c8_limits (verify_digest=False)
+        base_ev = json.loads(csm.DEFAULT_WM3_EVIDENCE_PATH.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td:
+            def _load_mutated(mutate_fn) -> dict:
+                obj = json.loads(json.dumps(base_ev))
+                mutate_fn(obj)
+                p = Path(td) / "ev.json"
+                p.write_text(json.dumps(obj), encoding="utf-8")
+                return csm.load_registered_c7_c8_limits(evidence_path=p, verify_digest=False)
+
+            # Inflated C7 rel_tol (1.0 > 1e-9)
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"]["chsno_balance_check"].__setitem__("rel_tol", 1.0))
+            # Non-empty, missing, and non-list C7 errors
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"]["chsno_balance_check"].__setitem__("errors", ["residual"]))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"]["chsno_balance_check"].pop("errors"))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"]["chsno_balance_check"].__setitem__("errors", "none"))
+            # Degenerate C8 grid_shape and mismatched cell-center count
+            for bad_grid in ([1, 1], [4, 21], [45, 4]):
+                with self.assertRaises(ValueError):
+                    _load_mutated(lambda o, g=bad_grid: o["tabulated_peng_robinson_thermo"].__setitem__("grid_shape", g))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["tabulated_peng_robinson_thermo"].__setitem__("all_cell_centers_tested", 1))
+            # Negative and over-limit C8 accuracy metrics
+            for metric, limit in csm.C8_ACCURACY_LIMITS.items():
+                with self.assertRaises(ValueError):
+                    _load_mutated(lambda o, m=metric: o["tabulated_peng_robinson_thermo"].__setitem__(m, -1e-6))
+                with self.assertRaises(ValueError):
+                    _load_mutated(lambda o, m=metric, lim=limit: o["tabulated_peng_robinson_thermo"].__setitem__(m, lim + 1e-4))
+
+        # 2. Extreme tau sweep with non-tautological outlet integral balance + negative test
+        for tau in (45.0, 1e9, 1e12, 1e15, 1e16, 2e16):
+            r_tau = csm.replay_crude_switch_mixture(header_tau_min=tau)
+            self.assertTrue(r_tau["chsno_closed_within_1e9"], msg=f"tau={tau}")
+            self.assertLess(r_tau["chsno_max_rel_residual_by_species"]["S"], 1e-9, msg=f"tau={tau}")
+            self.assertTrue(r_tau["all_window_consistent"], msg=f"tau={tau}")
+            for rec in r_tau["window_trace"]:
+                self.assertGreaterEqual(rec["out_from_kg"], 0.0, msg=f"tau={tau}, min={rec['minute']}")
+                self.assertGreaterEqual(rec["out_to_kg"], 0.0, msg=f"tau={tau}, min={rec['minute']}")
+
+        # Mutate outlet integral independently of dm_sp -> conservation check MUST catch mismatch
+        orig_int = csm._cstr_outlet_integral_mass
+        with mock.patch.object(
+            csm,
+            "_cstr_outlet_integral_mass",
+            side_effect=lambda m_prev, m_eq, x: orig_int(m_prev, m_eq, x) * 1.01,
+        ):
+            r_bad_dm = csm.replay_crude_switch_mixture(header_tau_min=45.0)
+        self.assertFalse(r_bad_dm["chsno_closed_within_1e9"])
+
+        # Clamp-consistent accum_tot: corrupt only replay_crude_switch_mixture's pre-loop one_minus_decay
+        # so cstr_outlet_step_fractions stays valid while dm_sp drains m_holdup past 0.0 and triggers clamping.
+        orig_expm1 = csm.math.expm1
+        call_count = {"n": 0}
+
+        def _bad_replay_expm1(v: float) -> float:
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                return -5.0
+            return orig_expm1(v)
+
+        with mock.patch.object(csm.math, "expm1", side_effect=_bad_replay_expm1):
+            r_clamped = csm.replay_crude_switch_mixture(header_tau_min=45.0)
+        self.assertFalse(r_clamped["chsno_closed_within_1e9"])
+        self.assertGreater(r_clamped["chsno_max_rel_residual_by_species"]["S"], 1e-3)
+
+        # 3. Near-boundary x sweep around 1e-15 confirms non-negative out_from_kg and out_to_kg
+        for x_val in (1e-16, 1e-15, 1.2e-15, 1.5e-15, 1e-14, 1e-7, 1e-6, 1e-5):
+            holdup = 1.0e15
+            mdot = holdup * x_val
+            for mf, mt, alpha in ((0.0, holdup, 0.0), (holdup, 0.0, 1.0)):
+                res = csm.cstr_outlet_step_fractions(
+                    m_from_kg=mf,
+                    m_to_kg=mt,
+                    m_dot_kg_per_min=mdot,
+                    holdup_mass_kg=holdup,
+                    alpha=alpha,
+                    dt_min=1.0,
+                )
+                self.assertGreaterEqual(res["out_from_kg"], 0.0, msg=f"x={x_val}, alpha={alpha}")
+                self.assertGreaterEqual(res["out_to_kg"], 0.0, msg=f"x={x_val}, alpha={alpha}")
+                self.assertGreaterEqual(res["f_to_out"], 0.0)
+                self.assertLessEqual(res["f_to_out"], 1.0)
+                self.assertGreaterEqual(res["f_from_out"], 0.0)
+                self.assertLessEqual(res["f_from_out"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
