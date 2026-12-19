@@ -909,7 +909,7 @@ def _find_next_magic_offset(buf: bytes) -> int | None:
 
 
 def _extract_gzip_header_fields(buf: bytes) -> list[bytes]:
-    """Extract RFC 1952 optional header fields (FEXTRA, FNAME, FCOMMENT) from a gzip header."""
+    """Extract RFC 1952 optional header fields (FEXTRA + subfields, FNAME, FCOMMENT)."""
     fields: list[bytes] = []
     if len(buf) < 10 or buf[:3] != b"\x1f\x8b\x08":
         return fields
@@ -923,7 +923,21 @@ def _extract_gzip_header_fields(buf: bytes) -> list[bytes]:
         pos += 2
         end = min(pos + xlen, n)
         if end > pos:
-            fields.append(buf[pos:end])
+            fextra = buf[pos:end]
+            fields.append(fextra)
+            # Also unpack RFC 1952 §2.3.1.1 subfields: [SI1][SI2][LEN (LE uint16)][data].
+            sf_pos = 0
+            sf_len = len(fextra)
+            while sf_pos + 4 <= sf_len:
+                sub_len = int.from_bytes(fextra[sf_pos + 2 : sf_pos + 4], "little")
+                sf_data_start = sf_pos + 4
+                sf_data_end = min(sf_data_start + sub_len, sf_len)
+                if sf_data_end > sf_data_start:
+                    fields.append(fextra[sf_data_start:sf_data_end])
+                if sub_len == 0:
+                    sf_pos = sf_data_start
+                else:
+                    sf_pos = sf_data_end
         pos = end
         if pos >= n:
             return fields
@@ -955,10 +969,9 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
     so complete compression layers always charge depth + 1.
     """
     out: list[tuple[bytes, bool, bool]] = []
+    seen_hdr_fields: set[bytes] = set()
     budget_exceeded = False
     clean_eof = False
-    for hdr_field in _extract_gzip_header_fields(buf):
-        out.append((hdr_field, True, False))
     for mode, is_gzip_mode in (
         (16 + zlib.MAX_WBITS, True),
         (zlib.MAX_WBITS, False),
@@ -974,6 +987,11 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
                 budget_exceeded = True
                 mode_clean = False
                 break
+            if is_gzip_mode and tail.startswith(b"\x1f\x8b\x08"):
+                for hdr_field in _extract_gzip_header_fields(tail):
+                    if hdr_field not in seen_hdr_fields:
+                        seen_hdr_fields.add(hdr_field)
+                        out.append((hdr_field, True, False))
             decoder = zlib.decompressobj(mode)
             try:
                 chunk = decoder.decompress(tail, remaining)

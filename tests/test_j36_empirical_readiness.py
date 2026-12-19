@@ -671,17 +671,32 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"{label}: {hits}",
                 )
 
-        # Complete valid RFC 1952 gzip headers hiding secrets inside FEXTRA, FNAME, or FCOMMENT.
+        # Complete valid RFC 1952 gzip headers hiding secrets inside FEXTRA, FNAME, FCOMMENT,
+        # concatenated members, garbage-prefixed members, and RFC 1952 FEXTRA subfields.
         hidden_gz = gzip.compress(b"hidden_scoring_key")
         clean_body = gzip.compress(b"ok")[10:]
         fextra_bytes = len(hidden_gz).to_bytes(2, "little") + hidden_gz
         gz_with_fextra = b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff" + fextra_bytes + clean_body
         gz_with_fname = b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff" + b"hidden_scoring_key\x00" + clean_body
         gz_with_fcomment = b"\x1f\x8b\x08\x10\x00\x00\x00\x00\x00\xff" + b"c2VlZF9zYWx0\x00" + clean_body
+        co_sub = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        raw_secret = co_sub.compress(b"hidden_scoring_key") + co_sub.flush()
+        subfield = b"PP" + len(raw_secret).to_bytes(2, "little") + raw_secret
+        gz_with_subfield = (
+            b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff"
+            + len(subfield).to_bytes(2, "little")
+            + subfield
+            + clean_body
+        )
+        concat_gz_fextra = gzip.compress(b"ok") + gz_with_fextra
         for label, gz_blob in (
             ("gzip_valid_fextra_nested_gz", base64.b64encode(gz_with_fextra).decode("ascii")),
             ("gzip_valid_fname_secret", base64.b64encode(gz_with_fname).decode("ascii")),
             ("gzip_valid_fcomment_b64", base64.b64encode(gz_with_fcomment).decode("ascii")),
+            ("gzip_concat_fextra_raw", concat_gz_fextra),
+            ("gzip_concat_fextra_b64", base64.b64encode(concat_gz_fextra).decode("ascii")),
+            ("gzip_prefixed_bang_fextra_b64", base64.b64encode(b"!" + gz_with_fextra).decode("ascii")),
+            ("gzip_fextra_subfield_raw_deflate", base64.b64encode(gz_with_subfield).decode("ascii")),
         ):
             mutated = copy.deepcopy(pkg)
             mutated["notes"] = gz_blob
