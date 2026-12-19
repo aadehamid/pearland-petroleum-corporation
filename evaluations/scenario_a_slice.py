@@ -47,6 +47,7 @@ from integration.edi_adoption import EDIAdoptionRegistry, PINNED_WP1B_CFG0_DIGES
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from intelligence.optimization.backcasting import replay_slice1_calibration, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
 from lakehouse.delta.publisher import (
     KPIFactRow,
     build_release_manifest,
@@ -285,8 +286,10 @@ def run_scenario_a_walkthrough(
 
             # 4. WP-3A: Pyomo+HiGHS Planning LP (SCN-A-T125, 30,001 infeasible, SCN-A-H2CONT) + UC-3 backcasting
             lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
-            lp_t125 = solve_planning_lp(lp_t125_in)
-            lp_30001 = solve_planning_lp(
+            # Only the sealed archive replay uses the issued unconstrained solver.
+            lp_solver = solve_planning_lp if replay_issued_calibration else solve_constrained_planning_lp
+            lp_t125 = lp_solver(lp_t125_in)
+            lp_30001 = lp_solver(
                 PlanningLPInputs(
                     case_id="SCN-A-30001",
                     branch_id="scn-a-baseline",
@@ -294,7 +297,7 @@ def run_scenario_a_walkthrough(
                     fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
                 )
             )
-            lp_h2cont = solve_planning_lp(
+            lp_h2cont = lp_solver(
                 PlanningLPInputs(
                     case_id="SCN-A-H2CONT",
                     branch_id="scn-a-h2cont",
@@ -304,7 +307,7 @@ def run_scenario_a_walkthrough(
             )
             circulation = float(t125_oracle["compressor_circ_fraction"])
             if replay_issued_calibration:
-                # Only the sealed archive uses its issued calibration.
+                # Only the sealed archive uses its issued unconstrained calibration solve.
                 backcast = replay_slice1_calibration(lp_t125_in, lp_t125, circulation)
             else:
                 comparison = run_uc3_three_way_backcast(

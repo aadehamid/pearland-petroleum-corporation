@@ -14,7 +14,8 @@ from typing import Any, Mapping
 
 import yaml
 
-from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.planning_lp import PlanningLPInputs
+from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DESIGN_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml"
@@ -220,7 +221,7 @@ def evaluate_uc4_mode_swing(
             delta_fcc_lco_yield_vol=deltas["delta_fcc_lco_yield_vol"],
             delta_fcc_naphtha_yield_vol=deltas["delta_fcc_naphtha_yield_vol"],
         )
-        res = solve_planning_lp(lp_in)
+        res = solve_constrained_planning_lp(lp_in)
         if res["feasibility_status"] != "FEASIBLE":
             raise RuntimeError(f"UC-4 LP mode {mode_name!r} failed: {res['feasibility_status']}")
         sp = res["setpoints"]

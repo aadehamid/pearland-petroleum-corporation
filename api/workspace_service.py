@@ -34,7 +34,8 @@ from automation.openrouter_agent import (
     validate_decider_questions,
 )
 from intelligence.optimization.backcasting import replay_scenario_a_quotes, run_uc3_three_way_backcast
-from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.planning_lp import PlanningLPInputs
+from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
 from intelligence.optimization.scenario_c_model import (
     SCENARIO_C_MODES,
     SCENARIO_C_REALIZATION_PARAMS,
@@ -198,7 +199,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         )
 
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
-    lp_child_24k = solve_planning_lp(
+    lp_child_24k = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-CHILD-24K",
             branch_id="scn-a-child-24k",
@@ -206,7 +207,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             fixed_hcu_bpd=24000.0,
         )
     )
-    lp_30001 = solve_planning_lp(
+    lp_30001 = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-30001",
             branch_id="scn-a-baseline",
@@ -214,7 +215,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             fixed_hcu_bpd=30001.0,
         )
     )
-    lp_h2cont = solve_planning_lp(
+    lp_h2cont = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-H2CONT",
             branch_id="scn-a-h2cont",
@@ -958,7 +959,7 @@ class WorkspaceService:
 
         # Serialize Pyomo/HiGHS solve process-wide to avoid pyomo.common.tee multi-thread deadlock
         with _GLOBAL_LP_LOCK:
-            lp_res = solve_planning_lp(
+            lp_res = solve_constrained_planning_lp(
                 PlanningLPInputs(
                     case_id=f"PROBE-{scenario_mode}",
                     branch_id=branch_id,

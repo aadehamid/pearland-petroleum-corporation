@@ -40,6 +40,11 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(len(m01_audit["months"]), 1)
         self.assertEqual(m01_audit["months"][0]["code"], "M01")
         m01_sf = m01_audit["months"][0]["shortfalls_bpd"]
+        # Primary constrained LP enforces EQ-04 nominal cuts inside HiGHS: zero active shortfalls.
+        self.assertEqual(m01_sf, {})
+        m01_report = m01_audit["reports"][0]
+        # Unconstrained baseline diagnostic still reproduces the original assay cut shortfalls.
+        m01_diag_sf = m01_report.utility_ledgers["baseline_lp_diagnostic"]["cut_shortfalls_bpd"]
         for cut, expected in (
             ("VGO", 110.317),
             ("NAPHTHA", 75.683),
@@ -47,9 +52,8 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             ("AGO", 67.673),
             ("VACUUM_RESIDUE", 57.059),
         ):
-            self.assertIn(cut, m01_sf)
-            self.assertAlmostEqual(m01_sf[cut], expected, delta=0.05)
-        m01_report = m01_audit["reports"][0]
+            self.assertIn(cut, m01_diag_sf)
+            self.assertAlmostEqual(m01_diag_sf[cut], expected, delta=0.05)
         self.assertEqual(m01_report.provenance_class, "DERIVED")
         self.assertFalse(m01_report.feasible)
         self.assertEqual(m01_report.cost_status, "UNKNOWN_PRICE")
@@ -62,8 +66,12 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(len(full["months"]), 12)
         expected_codes = tuple(f"M{i:02d}" for i in range(1, 13))
         self.assertEqual(tuple(m["code"] for m in full["months"]), expected_codes)
-        self.assertTrue(full["any_shortfall"])
-        self.assertEqual(full["shortfall_months"], expected_codes)
+        self.assertFalse(full["any_shortfall"])
+        self.assertEqual(full["shortfall_months"], ())
+        for mrec in full["months"]:
+            self.assertEqual(mrec["shortfalls_bpd"], {})
+            self.assertTrue(mrec["constrained_lp"]["all_cuts_covered"])
+            self.assertTrue(mrec["report"].utility_ledgers["baseline_lp_diagnostic"]["cut_shortfalls_bpd"])
         for cut_name, rec in full["lagged_vs_eq04_cut_deltas"].items():
             for delta in rec["delta"]:
                 self.assertGreater(delta, 0.0, msg=f"Expected lagged > EQ-04 on {cut_name}")
@@ -113,11 +121,12 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(rep.provenance_class, "SCENARIO_ASSUMPTION")
         self.assertFalse(rep.feasible)
         self.assertEqual(rep.limiting_constraint, "OUTAGE:SMR")
-        self.assertFalse(rep.utility_ledgers["h2"]["feasible"])
         self.assertEqual(rep.utility_ledgers["h2"]["smr_effective_t_per_day"], 0.0)
+        self.assertTrue(rep.utility_ledgers["h2"]["feasible"])
+        self.assertLessEqual(rep.utility_ledgers["constrained_lp"]["setpoints"]["h2_used_hcu_t_per_day"], 18.0 + 1e-6)
+        self.assertGreater(rep.utility_ledgers["baseline_lp_diagnostic"]["hcu_h2_req_t_per_day"], 18.0)
         self.assertIn("UNIT_OUTAGE:SMR", rep.disqualification_reasons)
-        self.assertIn("MANDATORY_DEFICIT:HCU", rep.disqualification_reasons)
-        self.assertIn("H2:HCU", rep.unserved_by_consumer)
+        self.assertIn("OUTAGE_SMR_CAPACITY_LOSS_T_PER_DAY", rep.inventory_delta)
         self.assertIn("H2_HEADROOM_T_PER_DAY", rep.inventory_delta)
         self.assertLessEqual(rep.utility_ledgers["utilities"]["h2_consumed_t_per_day"], 73.0)
         self.assertAlmostEqual(
@@ -306,9 +315,12 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             power_available_mw=15.0,
         )
         u_pi = audit_pwr_inf["reports"][0].utility_ledgers["utilities"]
-        self.assertEqual(u_pi["utility_account_plan_source"], "BASELINE_LP")
+        self.assertEqual(u_pi["utility_account_plan_source"], "CONSTRAINED_LP_INFEASIBLE")
+        self.assertEqual(u_pi["cost_status"], "UNAVAILABLE_INFEASIBLE_PLAN")
+        self.assertFalse(u_pi["feasible"])
         self.assertNotIn("steam_demand_t_per_day", u_pi["missing_intensity_factors"])
         self.assertNotIn("power_supply_or_demand_mw", u_pi["missing_intensity_factors"])
+        self.assertIn("POWER_CAP_EXCEEDED", audit_pwr_inf["reports"][0].disqualification_reasons)
 
         # Exact Fraction fuel-gas conservation counterexample (fg_cap=246.0, heater_fg=1 - 7*2^-47).
         audit_ulp = audit_monthly_plan_constraints(

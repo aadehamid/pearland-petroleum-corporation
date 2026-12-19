@@ -1962,106 +1962,6 @@ def audit_monthly_plan_constraints(
             fcc_max_bpd=fcc_max,
             bob_rvp_max_psi=m["bob_rvp_cap_psi"],
         )
-        lp_res = solve_planning_lp(lp_in)
-
-        cut_balance: dict[str, Any] = {}
-        shortfalls: dict[str, float] = {}
-        inventory_delta: dict[str, float] = {}
-        hcu_req_h2_t = 0.0
-        hcu_feed_bpd = 0.0
-        fcc_feed_bpd = 0.0
-        ulsd_prod_bpd = 0.0
-        reasons: list[str] = []
-        unserved: dict[str, float] = {}
-        limiting: str | None = None
-
-        if norm_outage is not None:
-            reasons.append(f"UNIT_OUTAGE:{norm_outage}")
-            if norm_outage in ("6", "SMR"):
-                limiting = "OUTAGE:SMR"
-            elif norm_outage in ("4B", "HCU"):
-                limiting = "OUTAGE:HCU"
-                inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = -m["hcu_bpd"]
-            elif norm_outage in ("4A", "FCC"):
-                limiting = "OUTAGE:FCC"
-                inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = -m["fcc_bpd"]
-            elif norm_outage in ("5A", "DHT"):
-                limiting = "OUTAGE:DHT"
-
-        if lp_res["feasibility_status"] != "FEASIBLE" or lp_res["setpoints"] is None:
-            reasons.append(f"PLANNING_LP_{lp_res['feasibility_status']}")
-            if limiting is None:
-                limiting = f"PLANNING_LP_{lp_res['feasibility_status']}"
-        else:
-            sp = lp_res["setpoints"]
-            hcu_req_h2_t = float(sp["h2_used_hcu_t_per_day"])
-            hcu_feed_bpd = float(sp["hcu_feed_bpd"])
-            fcc_feed_bpd = float(sp["fcc_feed_bpd"])
-            ulsd_prod_bpd = float(sp["ulsd_bpd"])
-            cut_balance = assay_cut_balance(sp, lp_in, basis)
-            for cut_name, rec in cut_balance.items():
-                delta_bbl = float(rec["available_bpd"]) - float(rec["required_bpd"])
-                inventory_delta[cut_name] = delta_bbl
-                if not rec["covered"]:
-                    sf = float(rec["shortfall_bpd"])
-                    shortfalls[cut_name] = sf
-                    unserved[f"CUT:{cut_name}"] = sf
-            if shortfalls:
-                shortfall_months.append(m["code"])
-                reasons.append("ASSAY_CUT_SHORTFALL")
-                if limiting is None:
-                    worst_cut = max(shortfalls, key=lambda k: shortfalls[k])
-                    limiting = f"ASSAY_CUT_SHORTFALL:{worst_cut}"
-
-        # When SMR is down, treat planned HCU H2 as mandatory so the outage forces h2_ledger infeasible.
-        h2_ledger = evaluate_h2_ledger(
-            smr_t=eff_smr,
-            reformer_t=reformer_h2_t_per_day,
-            nht_t=nht_h2_t_per_day,
-            fcc_hds_t=fcc_hds_h2_t_per_day,
-            header_loss_t=h2_header_loss_t_per_day,
-            dht_t=eff_dht_h2,
-            hcu_req_t=hcu_req_h2_t,
-            smr_min_t=0.0 if norm_outage in ("6", "SMR") else SMR_MIN_H2_T_PER_DAY,
-            hcu_mandatory=(norm_outage in ("6", "SMR") and hcu_req_h2_t > 0.0),
-        )
-        for k, v in h2_ledger["unserved_by_consumer"].items():
-            if v > 0.0:
-                unserved[f"H2:{k}"] = v
-        for r in h2_ledger["disqualification_reasons"]:
-            if r not in reasons:
-                reasons.append(r)
-        if not h2_ledger["feasible"] and limiting is None:
-            limiting = h2_ledger["limiting_constraint"]
-
-        inventory_delta["H2_HEADROOM_T_PER_DAY"] = float(h2_ledger["hcu_headroom_t_per_day"])
-
-        # Evaluate HCU independent bounds and nominal FCC check for the scheduled feeds.
-        hcu_check = evaluate_hcu_independent_bounds(
-            requested_feed_bbl_per_day=hcu_feed_bpd,
-            compressor_circ_fraction=1.0,
-            h2_allocable_t_per_day=float(h2_ledger["hcu_headroom_t_per_day"]),
-            mech_cap_bbl_per_day=hcu_max,
-        )
-        if not hcu_check["feasible"]:
-            reasons.append("HCU_BOUNDS_EXCEEDED")
-            if limiting is None:
-                limiting = hcu_check["binding_constraint"]
-
-        fcc_feed_t = eq.volume_bbl_to_mass_kg(fcc_feed_bpd, FCC_DEFAULT_FEED_SG) / 1000.0
-        fcc_check = eq.fcc_evaluate(
-            feed_t_per_day=fcc_feed_t,
-            w_ccr_feed=0.012,
-            max_feed_bbl_per_day=FCC_MAX_FEED_BBL_PER_DAY,
-            feed_sg_60_60=FCC_DEFAULT_FEED_SG,
-        )
-        if not fcc_check["feasible"]:
-            reasons.append("FCC_ENVELOPE_EXCEEDED")
-            if limiting is None:
-                limiting = "FCC_ENVELOPE_EXCEEDED"
-
-        # Run the constrained Pyomo + HiGHS LP directly enforcing EQ-04 cuts, pre-solve H2 header
-        # headroom, outage caps, SRU crude-slate sulfur, fuel gas, and any provided steam/power limits.
         constrained_lp = solve_constrained_planning_lp(
             lp_in,
             outage_unit=norm_outage,
@@ -2080,104 +1980,213 @@ def audit_monthly_plan_constraints(
             power_available_mw=power_available_mw,
             use_nominal_eq04_cuts=True,
         )
-        if constrained_lp["feasibility_status"] != "FEASIBLE":
+        # Keep the unconstrained baseline strictly as a diagnostic comparison, never as the active plan.
+        baseline_lp = solve_planning_lp(lp_in)
+
+        cut_balance: dict[str, Any] = {}
+        shortfalls: dict[str, float] = {}
+        inventory_delta: dict[str, float] = {}
+        hcu_req_h2_t = 0.0
+        hcu_feed_bpd = 0.0
+        fcc_feed_bpd = 0.0
+        ulsd_prod_bpd = 0.0
+        reasons: list[str] = []
+        unserved: dict[str, float] = {}
+        limiting: str | None = None
+
+        if norm_outage is not None:
+            reasons.append(f"UNIT_OUTAGE:{norm_outage}")
+            if norm_outage in ("6", "SMR"):
+                limiting = "OUTAGE:SMR"
+                inventory_delta["OUTAGE_SMR_CAPACITY_LOSS_T_PER_DAY"] = -smr_h2_t_per_day
+            elif norm_outage in ("4B", "HCU"):
+                limiting = "OUTAGE:HCU"
+                inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = -m["hcu_bpd"]
+            elif norm_outage in ("4A", "FCC"):
+                limiting = "OUTAGE:FCC"
+                inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = -m["fcc_bpd"]
+            elif norm_outage in ("5A", "DHT"):
+                limiting = "OUTAGE:DHT"
+
+        use_constrained = (
+            constrained_lp["feasibility_status"] == "FEASIBLE"
+            and constrained_lp["setpoints"] is not None
+        )
+        if not use_constrained:
+            reasons.append(f"CONSTRAINED_LP_{constrained_lp['feasibility_status']}")
             for r in constrained_lp["disqualification_reasons"]:
                 if r not in reasons:
                     reasons.append(r)
             if limiting is None:
                 limiting = f"CONSTRAINED_LP_{constrained_lp['feasibility_status']}"
-
-        s_l, s_m, s_h = _lp_crude_sulfur_t_per_bbl(
-            basis, cuts_routed_to_sru=("VGO",) if norm_outage in ("5A", "DHT") else ("VGO", "AGO")
-        )
-        # Keep util_acct consistent with ONE plan: constrained_lp when feasible, else baseline lp_res.
-        use_constrained = constrained_lp["feasibility_status"] == "FEASIBLE" and constrained_lp["setpoints"] is not None
-        active_plan_sp = constrained_lp["setpoints"] if use_constrained else lp_res["setpoints"]
-        active_cdu_kbbl = (float(active_plan_sp["cdu_total_bpd"]) / 1000.0) if active_plan_sp is not None else None
-        active_smr_h2 = (
-            float(constrained_lp["smr_h2_needed_t_per_day"])
-            if use_constrained
-            else float(h2_ledger["smr_effective_t_per_day"])
-        )
-        active_h2_consumed = (
-            float(constrained_lp["h2_consumed_t_per_day"])
-            if (use_constrained and constrained_lp["h2_consumed_t_per_day"] is not None)
-            else sum(h2_ledger["allocated_by_consumer"].values())
-        )
-        if sulfur_to_sru_t_per_day is not None:
-            eff_sulfur_to_sru = sulfur_to_sru_t_per_day
-        elif use_constrained and constrained_lp["sulfur_to_sru_t_per_day"] is not None:
-            eff_sulfur_to_sru = float(constrained_lp["sulfur_to_sru_t_per_day"])
-        elif active_plan_sp is not None:
-            eff_sulfur_to_sru = (
-                s_l * float(active_plan_sp["crude_light_bpd"])
-                + s_m * float(active_plan_sp["crude_med_bpd"])
-                + s_h * float(active_plan_sp["crude_heavy_bpd"])
+            h2_ledger = evaluate_h2_ledger(
+                smr_t=eff_smr,
+                reformer_t=reformer_h2_t_per_day,
+                nht_t=nht_h2_t_per_day,
+                fcc_hds_t=fcc_hds_h2_t_per_day,
+                header_loss_t=h2_header_loss_t_per_day,
+                dht_t=eff_dht_h2,
+                hcu_req_t=0.0,
+                smr_min_t=0.0 if norm_outage in ("6", "SMR") else SMR_MIN_H2_T_PER_DAY,
+                hcu_mandatory=False,
             )
+            hcu_check: dict[str, Any] = {
+                "feasible": False,
+                "binding_constraint": limiting,
+                "hcu_result": None,
+            }
+            fcc_check: dict[str, Any] = {
+                "feasible": False,
+                "heat_balance_feasible": False,
+                "streams_t_per_day": {"coke_burned": 0.0},
+                "energy_residual_rel": 0.0,
+            }
+            util_acct: dict[str, Any] = {
+                "feasible": False,
+                "limiting_constraint": limiting,
+                "cost_status": "UNAVAILABLE_INFEASIBLE_PLAN",
+                "total_cost_usd": None,
+                "utility_account_plan_source": "CONSTRAINED_LP_INFEASIBLE",
+                "missing_intensity_factors": tuple(constrained_lp["missing_intensity_factors"]),
+                "disqualification_reasons": tuple(constrained_lp["disqualification_reasons"]),
+                "unserved_by_consumer": {},
+                "h2_consumed_t_per_day": None,
+                "sru": None,
+                "fuel_gas_allocation": None,
+            }
+            route_ok_u = False
+            route_ok_g = False
         else:
-            eff_sulfur_to_sru = 0.0
+            sp = constrained_lp["setpoints"]
+            hcu_req_h2_t = float(sp["h2_used_hcu_t_per_day"])
+            hcu_feed_bpd = float(sp["hcu_feed_bpd"])
+            fcc_feed_bpd = float(sp["fcc_feed_bpd"])
+            ulsd_prod_bpd = float(sp["ulsd_bpd"])
+            cut_balance = dict(constrained_lp["assay_cut_balance"])
+            for cut_name, rec in cut_balance.items():
+                delta_bbl = float(rec["available_bpd"]) - float(rec["required_bpd"])
+                inventory_delta[cut_name] = delta_bbl
+                if not rec["covered"]:
+                    sf = float(rec["shortfall_bpd"])
+                    shortfalls[cut_name] = sf
+                    unserved[f"CUT:{cut_name}"] = sf
+            if shortfalls:
+                shortfall_months.append(m["code"])
+                reasons.append("ASSAY_CUT_SHORTFALL")
+                if limiting is None:
+                    worst_cut = max(shortfalls, key=lambda k: shortfalls[k])
+                    limiting = f"ASSAY_CUT_SHORTFALL:{worst_cut}"
 
-        derived_steam_req = (
-            float(constrained_lp["steam_demand_t_per_day"])
-            if (use_constrained and constrained_lp["steam_demand_t_per_day"] is not None)
-            else (
-                steam_intensity_t_per_kbbl * active_cdu_kbbl
-                if (steam_intensity_t_per_kbbl is not None and active_cdu_kbbl is not None)
+            h2_ledger = evaluate_h2_ledger(
+                smr_t=float(constrained_lp["smr_h2_needed_t_per_day"]),
+                reformer_t=reformer_h2_t_per_day,
+                nht_t=nht_h2_t_per_day,
+                fcc_hds_t=fcc_hds_h2_t_per_day,
+                header_loss_t=h2_header_loss_t_per_day,
+                dht_t=eff_dht_h2,
+                hcu_req_t=hcu_req_h2_t,
+                smr_min_t=0.0 if norm_outage in ("6", "SMR") else SMR_MIN_H2_T_PER_DAY,
+                hcu_mandatory=(hcu_req_h2_t > 0.0),
+            )
+            for k, v in h2_ledger["unserved_by_consumer"].items():
+                if v > 0.0:
+                    unserved[f"H2:{k}"] = v
+            for r in h2_ledger["disqualification_reasons"]:
+                if r not in reasons:
+                    reasons.append(r)
+            if not h2_ledger["feasible"] and limiting is None:
+                limiting = h2_ledger["limiting_constraint"]
+
+            inventory_delta["H2_HEADROOM_T_PER_DAY"] = float(h2_ledger["hcu_headroom_t_per_day"])
+
+            # Evaluate HCU independent bounds and nominal FCC check for the constrained plan feeds.
+            hcu_check = evaluate_hcu_independent_bounds(
+                requested_feed_bbl_per_day=hcu_feed_bpd,
+                compressor_circ_fraction=1.0,
+                h2_allocable_t_per_day=float(constrained_lp["effective_h2_headroom_t_per_day"]),
+                mech_cap_bbl_per_day=hcu_max,
+            )
+            if not hcu_check["feasible"]:
+                reasons.append("HCU_BOUNDS_EXCEEDED")
+                if limiting is None:
+                    limiting = hcu_check["binding_constraint"]
+
+            fcc_feed_t = eq.volume_bbl_to_mass_kg(fcc_feed_bpd, FCC_DEFAULT_FEED_SG) / 1000.0
+            fcc_check = eq.fcc_evaluate(
+                feed_t_per_day=fcc_feed_t,
+                w_ccr_feed=0.012,
+                max_feed_bbl_per_day=FCC_MAX_FEED_BBL_PER_DAY,
+                feed_sg_60_60=FCC_DEFAULT_FEED_SG,
+            )
+            if not fcc_check["feasible"]:
+                reasons.append("FCC_ENVELOPE_EXCEEDED")
+                if limiting is None:
+                    limiting = "FCC_ENVELOPE_EXCEEDED"
+
+            active_smr_h2 = float(constrained_lp["smr_h2_needed_t_per_day"])
+            active_h2_consumed = (
+                float(constrained_lp["h2_consumed_t_per_day"])
+                if constrained_lp["h2_consumed_t_per_day"] is not None
+                else sum(h2_ledger["allocated_by_consumer"].values())
+            )
+            eff_sulfur_to_sru = (
+                sulfur_to_sru_t_per_day
+                if sulfur_to_sru_t_per_day is not None
+                else float(constrained_lp["sulfur_to_sru_t_per_day"])
+            )
+            derived_steam_req = (
+                float(constrained_lp["steam_demand_t_per_day"])
+                if constrained_lp["steam_demand_t_per_day"] is not None
                 else None
             )
-        )
-        derived_power_req = (
-            float(constrained_lp["power_demand_mw"])
-            if (use_constrained and constrained_lp["power_demand_mw"] is not None)
-            else (
-                power_intensity_mw_per_kbbl * active_cdu_kbbl
-                if (power_intensity_mw_per_kbbl is not None and active_cdu_kbbl is not None)
+            derived_power_req = (
+                float(constrained_lp["power_demand_mw"])
+                if constrained_lp["power_demand_mw"] is not None
                 else None
             )
-        )
 
-        util_acct = evaluate_steam_fuel_power_sru_accounts(
-            smr_h2_t_per_day=active_smr_h2,
-            steam_demand_t_per_day=derived_steam_req,
-            fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
-            steam_available_t_per_day=steam_available_t_per_day,
-            fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
-            fuel_gas_fired_heater_t_per_day=heater_fuel_gas_t_per_day,
-            power_demand_mw=derived_power_req,
-            power_available_mw=power_available_mw,
-            sulfur_to_sru_t_per_day=eff_sulfur_to_sru,
-            h2_consumed_t_per_day=active_h2_consumed,
-            price_book=book,
-        )
-        util_acct["utility_account_plan_source"] = "CONSTRAINED_LP" if use_constrained else "BASELINE_LP"
-        for k, v in util_acct["unserved_by_consumer"].items():
-            if v > 0.0:
-                unserved[f"UTIL:{k}"] = v
-        for r in util_acct["disqualification_reasons"]:
-            if r not in reasons:
-                reasons.append(r)
-        if not util_acct["feasible"] and limiting is None:
-            limiting = util_acct["limiting_constraint"]
+            util_acct = evaluate_steam_fuel_power_sru_accounts(
+                smr_h2_t_per_day=active_smr_h2,
+                steam_demand_t_per_day=derived_steam_req,
+                fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
+                steam_available_t_per_day=steam_available_t_per_day,
+                fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
+                fuel_gas_fired_heater_t_per_day=heater_fuel_gas_t_per_day,
+                power_demand_mw=derived_power_req,
+                power_available_mw=power_available_mw,
+                sulfur_to_sru_t_per_day=eff_sulfur_to_sru,
+                h2_consumed_t_per_day=active_h2_consumed,
+                price_book=book,
+            )
+            util_acct["utility_account_plan_source"] = "CONSTRAINED_LP"
+            for k, v in util_acct["unserved_by_consumer"].items():
+                if v > 0.0:
+                    unserved[f"UTIL:{k}"] = v
+            for r in util_acct["disqualification_reasons"]:
+                if r not in reasons:
+                    reasons.append(r)
+            if not util_acct["feasible"] and limiting is None:
+                limiting = util_acct["limiting_constraint"]
 
-        # Route & treatment eligibility: DHT outage makes scheduled ULSD unhydrotreated.
-        dht_down_with_ulsd = norm_outage in ("5A", "DHT") and ulsd_prod_bpd > 0.0
-        route_ok_u, r_u = check_plan_route_and_treatment(
-            grade="ULSD",
-            route="TK-301->TERM-01",
-            treatment="UNHYDROTREATED_LCO" if dht_down_with_ulsd else "DHT_HYDROTREATED",
-            contains_unhydrotreated_lco=dht_down_with_ulsd,
-        )
-        if dht_down_with_ulsd:
-            unserved["ULSD:DHT_OUTAGE"] = ulsd_prod_bpd
-        route_ok_g, r_g = check_plan_route_and_treatment(
-            grade="REGULAR", route="TK-303->TERM-01", treatment="NHT_TREATED"
-        )
-        for r in (*r_u, *r_g):
-            if r not in reasons:
-                reasons.append(r)
+            # Route & treatment eligibility: DHT outage makes scheduled ULSD unhydrotreated.
+            dht_down_with_ulsd = norm_outage in ("5A", "DHT") and ulsd_prod_bpd > 0.0
+            route_ok_u, r_u = check_plan_route_and_treatment(
+                grade="ULSD",
+                route="TK-301->TERM-01",
+                treatment="UNHYDROTREATED_LCO" if dht_down_with_ulsd else "DHT_HYDROTREATED",
+                contains_unhydrotreated_lco=dht_down_with_ulsd,
+            )
+            if dht_down_with_ulsd:
+                unserved["ULSD:DHT_OUTAGE"] = ulsd_prod_bpd
+            route_ok_g, r_g = check_plan_route_and_treatment(
+                grade="REGULAR", route="TK-303->TERM-01", treatment="NHT_TREATED"
+            )
+            for r in (*r_u, *r_g):
+                if r not in reasons:
+                    reasons.append(r)
 
         feasible = (
-            lp_res["feasibility_status"] == "FEASIBLE"
+            norm_outage is None
             and constrained_lp["feasibility_status"] == "FEASIBLE"
             and bool(constrained_lp["all_cuts_covered"])
             and not shortfalls
@@ -2189,6 +2198,24 @@ def audit_monthly_plan_constraints(
             and route_ok_g
         )
 
+        baseline_cut_shortfalls: dict[str, float] = {}
+        if baseline_lp["feasibility_status"] == "FEASIBLE" and baseline_lp["setpoints"] is not None:
+            for cut_name, rec in assay_cut_balance(baseline_lp["setpoints"], lp_in, basis).items():
+                if not rec["covered"]:
+                    baseline_cut_shortfalls[cut_name] = float(rec["shortfall_bpd"])
+
+        baseline_diagnostic = {
+            "feasibility_status": baseline_lp["feasibility_status"],
+            "margin_usd_per_day": baseline_lp["margin_usd_per_day"],
+            "hcu_h2_req_t_per_day": (
+                float(baseline_lp["setpoints"]["h2_used_hcu_t_per_day"])
+                if baseline_lp["setpoints"] is not None
+                else None
+            ),
+            "cut_shortfalls_bpd": baseline_cut_shortfalls,
+            "note": "Unconstrained baseline LP kept for diagnostic comparison only; never used as the active plan.",
+        }
+
         report = PlanResourceReport(
             feasible=feasible,
             limiting_constraint=limiting,
@@ -2197,6 +2224,7 @@ def audit_monthly_plan_constraints(
             utility_ledgers={
                 "h2": {k: v for k, v in h2_ledger.items() if k != "allocation"},
                 "constrained_lp": constrained_lp,
+                "baseline_lp_diagnostic": baseline_diagnostic,
                 "utilities": util_acct,
                 "hcu_bounds": {k: v for k, v in hcu_check.items() if k != "hcu_result"},
                 "fcc_nominal": {

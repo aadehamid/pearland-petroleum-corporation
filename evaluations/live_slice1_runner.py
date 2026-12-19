@@ -73,7 +73,8 @@ from integration.outbox_inbox_service import (
     AtomicStagingInboxService, FinancePostingOutboxAdapter, delivery_key, received_identity_json, valid_delivery_label,
 )
 from intelligence.optimization.backcasting import run_uc3_three_way_backcast
-from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.planning_lp import PlanningLPInputs
+from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
 from lakehouse.delta.databricks_sync import (
     _rows_from_cursor,
     _sanitize_sync_error,
@@ -1558,8 +1559,8 @@ def run_live_slice1_r5_execution(
                         branch_id="scn-a-baseline",
                         hcu_max_bpd=float(live_hcu_t125["max_feed_bbl_per_day"]),
                     )
-                    lp_t125 = solve_planning_lp(lp_t125_in)
-                    lp_30001 = solve_planning_lp(
+                    lp_t125 = solve_constrained_planning_lp(lp_t125_in)
+                    lp_30001 = solve_constrained_planning_lp(
                         PlanningLPInputs(
                             case_id="SCN-A-30001",
                             branch_id="scn-a-baseline",
@@ -1567,7 +1568,7 @@ def run_live_slice1_r5_execution(
                             fixed_hcu_bpd=30001.0,
                         )
                     )
-                    lp_h2cont = solve_planning_lp(
+                    lp_h2cont = solve_constrained_planning_lp(
                         PlanningLPInputs(
                             case_id="SCN-A-H2CONT",
                             branch_id="scn-a-h2cont",

@@ -63,7 +63,7 @@ class TestDecisionHTTP(unittest.TestCase):
     def test_decision_excludes_other_outputs_and_later_branches(self):
         agent_service = self.service.offline_agent
         with patch.object(agent_service, "run_investigation", wraps=agent_service.run_investigation) as agent:
-            with patch("api.workspace_service.solve_planning_lp") as solver:
+            with patch("api.workspace_service.solve_constrained_planning_lp") as solver:
                 data = self.read().json()
                 self.assertEqual(data["available_branches"], [BRANCH])
                 self.assertEqual(data["reader_as_of"]["publication_id"], "SCN-A-P1")
