@@ -741,18 +741,50 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", exact_hits)
 
         # End-to-end zero-budget bypass regression: outer gzip FNAME with \n-wrapped (every 8 chars)
-        # base64 of truncated zlib stream + benign body pushing total_bytes == 1_048_576.
+        # base64 of truncated zlib stream + benign body pushing total_bytes == 1_048_576 when
+        # all queued offsets (0, 1, 2) are accounted for. Spy confirms remaining_bytes == 0 is hit.
+        from evaluations import j36_empirical_readiness as _j36_mod
         trunc_zlib_secret = zlib.compress(b"hidden_scoring_key", level=3)[:-2]
         trunc_b64_raw = base64.b64encode(trunc_zlib_secret)
         wrapped_trunc_b64 = b"\n".join(
             trunc_b64_raw[i : i + 8] for i in range(0, len(trunc_b64_raw), 8)
         )
-        pad_body_len = 1_048_576 - len(wrapped_trunc_b64) - len(trunc_zlib_secret)
+        # Offset 0 (24 B) + offset 1 (23 B) + offset 2 (22 B) = 69 B queued from wrapped_trunc_b64.
+        queued_b64_bytes = 0
+        for off in (0, 1, 2, 3):
+            sub = trunc_b64_raw[off:]
+            norm = sub.replace(b"-", b"+").replace(b"_", b"/").rstrip(b"=")
+            if len(norm) % 4 == 1:
+                continue
+            padded = norm + b"=" * ((-len(norm)) % 4)
+            try:
+                dec = base64.b64decode(padded, validate=True)
+            except ValueError:
+                continue
+            if len(dec) >= 8:
+                queued_b64_bytes += len(dec)
+        pad_body_len = 1_048_576 - len(wrapped_trunc_b64) - queued_b64_bytes
         e2e_zero_gz = (
             b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff"
             + wrapped_trunc_b64
             + b"\x00"
             + gzip.compress(b"! " * (pad_body_len // 2) + (b"!" if pad_body_len % 2 else b""))[10:]
+        )
+        zero_rem_calls: list[tuple[int, bool]] = []
+        orig_decomp = _j36_mod._decompress_members_fail_closed
+
+        def _spy_decomp(*args, **kwargs):
+            res = orig_decomp(*args, **kwargs)
+            if kwargs.get("remaining_bytes") == 0:
+                zero_rem_calls.append((0, res[1]))
+            return res
+
+        with mock.patch.object(_j36_mod, "_decompress_members_fail_closed", side_effect=_spy_decomp):
+            e2e_fb_hits = _scan_bytes_for_markers_fallback(e2e_zero_gz, ("hidden_scoring_key",))
+        self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", e2e_fb_hits)
+        self.assertTrue(
+            any(rem == 0 and b_exc for rem, b_exc in zero_rem_calls),
+            msg=f"Expected remaining_bytes == 0 returning budget_exceeded=True, saw {zero_rem_calls}",
         )
         e2e_payload = copy.deepcopy(pkg)
         e2e_payload["notes"] = e2e_zero_gz
@@ -774,12 +806,71 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         self.assertEqual(len(plain_1mib_xcaret), 1_048_576)
         self.assertEqual(_scan_bytes_for_markers_fallback(plain_1mib_xcaret, ("hidden_scoring_key",)), [])
 
-        # Large ~1.04 MB ASCII with 10,000 "x^2 + " runs must stay O(N) and return [].
+        # Large ~1.04 MB ASCII with 10,000 "x^2 + " runs (raw and gzip-wrapped) stay O(N).
+        # Raw returns []. Gzip-wrapped fails closed on output budget because the 1_040_000 B
+        # child leaves only 8_576 B for 10,000 1-byte partial recoveries. A smaller gzip-wrapped
+        # x^ run returns [] cleanly while still skipping frozen v1/v2 via saw_heavy_xcaret.
         big_xcaret = (b"x^2 + " * 10_000) + (b"! " * 490_000)
         self.assertLessEqual(len(big_xcaret), 1_048_576)
         big_xc_payload = copy.deepcopy(pkg)
         big_xc_payload["notes"] = big_xcaret
         self.assertEqual(scan_j36_readiness_payload(big_xc_payload), [])
+
+        big_xc_gz_payload = copy.deepcopy(pkg)
+        big_xc_gz_payload["notes"] = gzip.compress(big_xcaret)
+        big_xc_gz_hits = scan_j36_readiness_payload(big_xc_gz_payload)
+        self.assertTrue(
+            any("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in h for h in big_xc_gz_hits),
+            msg=f"big_xcaret_gzip: {big_xc_gz_hits}",
+        )
+
+        med_xc_gz_bytes = gzip.compress((b"x^2 + " * 1000) + (b"! " * 20_000))
+        med_xc_gz_payload = copy.deepcopy(pkg)
+        med_xc_gz_payload["notes"] = med_xc_gz_bytes
+        try:
+            from evaluations import v2_boundary_audit as _v2_ba
+        except ImportError:
+            self.assertEqual(scan_j36_readiness_payload(med_xc_gz_payload), [])
+        else:
+            with mock.patch.object(
+                _v2_ba,
+                "scan_observable_bytes_v2",
+                wraps=_v2_ba.scan_observable_bytes_v2,
+            ) as _spy_v2:
+                self.assertEqual(scan_j36_readiness_payload(med_xc_gz_payload), [])
+                self.assertFalse(
+                    any(c.args and c.args[0] == med_xc_gz_bytes for c in _spy_v2.call_args_list),
+                    msg="Expected gzip-wrapped heavy x^ payload to skip scan_observable_bytes_v2",
+                )
+
+        # Heavy "x^" bypass checks: corrupt-header zlib/gzip raw-deflate recovery and PAR1 fail-closed.
+        co_xc = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        raw_xc_secret = co_xc.compress(b"hidden_scoring_key") + co_xc.flush()
+        for label, xc_bypass, expect_substr in (
+            (
+                "xcaret_corrupt_zlib_header",
+                "x^" * 257 + " " + base64.b64encode(b"\x78\x00" + raw_xc_secret).decode("ascii"),
+                "hidden_scoring_key",
+            ),
+            (
+                "xcaret_corrupt_gzip_header",
+                "x^" * 257 + " " + base64.b64encode(b"\x1f\x8b\x09\x00\x00\x00\x00\x00\x00\xff" + raw_xc_secret).decode("ascii"),
+                "hidden_scoring_key",
+            ),
+            (
+                "xcaret_b64_par1",
+                "x^" * 257 + " " + base64.b64encode(b"PAR1" + b"\x00" * 16 + b"PAR1").decode("ascii"),
+                "DECOMPRESSION_ERROR_UNSCANNED",
+            ),
+        ):
+            xc_b_payload = copy.deepcopy(pkg)
+            xc_b_payload["notes"] = xc_bypass
+            with self.subTest(label=label):
+                xc_b_hits = scan_j36_readiness_payload(xc_b_payload)
+                self.assertTrue(
+                    any(expect_substr in h for h in xc_b_hits),
+                    msg=f"{label}: expected {expect_substr!r}, got {xc_b_hits}",
+                )
 
         # Repeated ASCII "x^2 + " must not trip _MAX_GZIP_MEMBER_STEPS.
         for reps in (260, 1000):
@@ -788,7 +879,7 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             with self.subTest(reps=reps):
                 self.assertEqual(scan_j36_readiness_payload(xc_payload), [])
 
-        # Valid empty gzip and zlib streams must return [] (not DECOMPRESSION_ERROR_UNSCANNED).
+        # Valid empty gzip and zlib streams return [], while raw-deflate empty b"\x03\x00" fails closed.
         for label, empty_stream in (
             ("empty_gzip", gzip.compress(b"")),
             ("empty_zlib", zlib.compress(b"")),
@@ -797,6 +888,10 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             empty_payload["notes"] = empty_stream
             with self.subTest(label=label):
                 self.assertEqual(scan_j36_readiness_payload(empty_payload), [])
+        self.assertEqual(
+            _scan_bytes_for_markers_fallback(b"\x03\x00", ("hidden_scoring_key",)),
+            ["DECOMPRESSION_ERROR_UNSCANNED"],
+        )
 
         # _MAX_GZIP_MEMBER_STEPS must count each gzip member exactly once (129 ok, 257 over budget).
         from evaluations.j36_empirical_readiness import _decompress_members_fail_closed
@@ -1001,8 +1096,8 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 hits = scan_j36_readiness_payload(mutated)
                 self.assertGreater(len(hits), 0, msg=f"Missed {label}")
 
-        # Exact 1 MiB compressed stream must not crash decoder.flush(0) and fails closed on budget
-        # (compressed input bytes + 1 MiB decompressed output exceeds the 1 MiB total scan budget).
+        # Exact 1 MiB compressed stream must not crash decoder.flush(0) and fails closed because
+        # popping the 1 MiB decompressed child enters _decompress_members_fail_closed with remaining_bytes == 0.
         exact_1mib_gz = gzip.compress(b"A" * 1_048_576)
         exact_1mib_payload = copy.deepcopy(pkg)
         exact_1mib_payload["notes"] = exact_1mib_gz

@@ -1165,6 +1165,20 @@ def _decompress_members_fail_closed(
                         seen_hdr_fields.add(key)
                         out.append(_DecodedChild(hdr_field, speculative or force_spec, False, False))
                 partial, p_budget = _recover_partial_zlib_stream(mode, mv[pos:], remaining)
+                if not partial and is_zlib_mode and n - pos > 2:
+                    partial, skip_budget = _recover_partial_zlib_stream(
+                        -zlib.MAX_WBITS,
+                        mv[pos + 2 :],
+                        remaining,
+                    )
+                    p_budget = p_budget or skip_budget
+                elif not partial and is_gzip_mode and n - pos > 10:
+                    partial, skip_budget = _recover_partial_zlib_stream(
+                        -zlib.MAX_WBITS,
+                        mv[pos + 10 :],
+                        remaining,
+                    )
+                    p_budget = p_budget or skip_budget
                 if p_budget:
                     budget_exceeded = True
                 if partial:
@@ -1207,16 +1221,10 @@ def _decompress_members_fail_closed(
                         budget_exceeded = True
                         break
                     if not is_gzip_mode:
-                        if buf[next_off : next_off + 2] == b"x^":
-                            zlib_text_skips += 1
-                            if zlib_text_skips > _MAX_ZLIB_TEXT_SKIPS:
-                                budget_exceeded = True
-                                break
-                        else:
-                            steps += 1
-                            if steps > _MAX_GZIP_MEMBER_STEPS:
-                                budget_exceeded = True
-                                break
+                        steps += 1
+                        if steps > _MAX_GZIP_MEMBER_STEPS:
+                            budget_exceeded = True
+                            break
                     pos = next_off
                     continue
                 break
@@ -1241,9 +1249,12 @@ def _decompress_members_fail_closed(
                 mode_clean = False
                 break
             pos += consumed
-        if mode_clean and had_clean_member:
+        if mode_clean and (
+            (is_raw_probe and members)
+            or (not is_raw_probe and had_clean_member)
+        ):
             joined = b"".join(m for m, _ in members)
-            if is_raw_probe and not _is_clean_text_bytes(joined):
+            if is_raw_probe and (len(joined) < 8 or not _is_clean_text_bytes(joined)):
                 # Complete raw-deflate layer: speculative, NOT partial (must charge depth + 1).
                 for mem, _ in members:
                     _emit_child(_DecodedChild(mem, True, False, False))
@@ -1275,16 +1286,18 @@ def _decompress_members_fail_closed(
     return out, budget_exceeded, clean_eof
 
 
-def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
-    """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex (len>=16, offsets 0..1), and archive scan."""
+def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) -> tuple[list[str], bool]:
+    """Fail-closed pure-stdlib scan returning (hits, saw_heavy_xcaret)."""
     queue: deque[tuple[bytes, bool, int]] = deque([(raw, False, 0)])
     seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
     # Track decoded/emitted child output bytes so a <=1 MiB root buffer gets full output budget.
     total_bytes = 0
     hits: dict[str, None] = {}
+    saw_heavy_xcaret = False
+    saw_par1 = False
     needles = [(m, m.lower()) for m in markers]
     if len(raw) > _MAX_FALLBACK_BYTES:
-        return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"]
+        return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"], False
     while queue:
         buf, speculative, depth = queue.popleft()
         if seen.get((buf, speculative), depth + 1) < depth:
@@ -1296,7 +1309,11 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
             continue
         if buf.count(b"\x1f\x8b") > _MAX_GZIP_MEMBER_STEPS:
             hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
-            return list(hits)
+            return list(hits), saw_heavy_xcaret
+        if buf.count(b"\x78\x5e") > _MAX_GZIP_MEMBER_STEPS:
+            saw_heavy_xcaret = True
+        if b"PAR1" in buf:
+            saw_par1 = True
         views = [
             buf.decode("utf-8", errors="replace").lower(),
             buf.decode("utf-8", errors="ignore").lower(),
@@ -1393,25 +1410,37 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
             total_bytes += len(cand)
             if len(seen) >= _MAX_FALLBACK_BUFFERS or total_bytes > _MAX_FALLBACK_BYTES:
                 hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
-                return list(hits)
+                if saw_heavy_xcaret and saw_par1:
+                    hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
+                return list(hits), saw_heavy_xcaret
             seen[(cand, cand_spec)] = next_depth
             if next_depth == depth:
                 queue.appendleft((cand, cand_spec, next_depth))
             else:
                 queue.append((cand, cand_spec, next_depth))
-    return list(hits)
+    if saw_heavy_xcaret and saw_par1:
+        hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
+    return list(hits), saw_heavy_xcaret
+
+
+def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
+    """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex (len>=16, offsets 0..1), and archive scan."""
+    hits, _ = _scan_bytes_for_markers_fallback_ex(raw, markers)
+    return hits
 
 
 def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
     """Run the bounded fail-closed scanner first, then v2_boundary_audit when available."""
     hits: dict[str, None] = {}
-    # Abort before frozen v1/v2 quadratic loops on budget/depth bombs or heavy x^ runs.
-    for hit in _scan_bytes_for_markers_fallback(raw, markers):
+    # Abort before frozen v1/v2 quadratic loops on budget/depth bombs or >256 x^ runs in
+    # root or decoded children (fallback handles corrupt-header recovery and fails closed on PAR1).
+    fb_hits, saw_heavy_xcaret = _scan_bytes_for_markers_fallback_ex(raw, markers)
+    for hit in fb_hits:
         hits[hit] = None
     if (
         "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in hits
         or "DECODE_DEPTH_EXCEEDED_UNSCANNED" in hits
-        or raw.count(b"\x78\x5e") > _MAX_GZIP_MEMBER_STEPS
+        or saw_heavy_xcaret
     ):
         return list(hits)
     try:
