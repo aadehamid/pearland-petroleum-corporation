@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7876c44019a5)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (95d1c38e57fe)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (70 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (71 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (70)</button>
+      <button class="filter-btn active" data-filter="all">All (71)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -835,6 +835,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/140">#140</a>, <code>feat/j20-ice-tag-exchange</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
           <td>Added observable-only stdlib <code>ot/j20_ice_crosswalk.py</code> (22-tag Refinery A crosswalk across all 7 UNECE unit families, stable explicit aliases noting ICE <code>5dbb953</code> arrival-order dynamic aliases, modulo-256 <code>seq</code>/<code>bd_seq</code> wrap helpers flagging PPC v1 <code>ot/sparkplug_ice_pipeline.py</code>&#x27;s <code>1..255</code> wrap discrepancy, pure-Python session/retain/history verifier enforcing topic-to-session group/edge and <code>device_id</code> identity, raw-hex vs canonical-severity comparison reusing <code>ot.j19_diff.classify_series_differences</code>, and atomic fail-closed <code>LatestSampleStore</code>). Added <code>evaluations/j20_ice_exchange_verification.py</code> emitting a 22-row <code>conversion_ledger</code>, replaying all 22 tags through <code>SparkplugOTPublisher</code> (requiring all 22 tags to reject raw hex <code>&#x27;0x80010000&#x27;</code>), decoding live and late-retained Mosquitto MQTT payloads (UNS <code>value</code>, <code>unit</code>, <code>quality</code>, <code>timestamp_utc_ms</code>, and strict 8-key routed live <code>DDATA</code> matching ICE <code>5dbb953</code>&#x27;s <code>SparkplugMetricContract</code> where <code>additionalProperties=false</code> forbids <code>value</code>, so numeric values are verified on the 22 live and retained ISA-95 UNS payloads), reporting <code>LOCAL_CHECKS_ONLY_LIVE_ICE_UNTESTED</code> unless live ICE <code>5dbb953</code> + Mosquitto passes, and keeping <code>site_wire_capture</code> separate (<code>UNTESTED_CAPTURE_UNAVAILABLE</code> when no Protobuf capture is supplied). Added <code>tests/test_j20_ice_exchange.py</code> and <code>verification/crosshair/check_j20_ice.py</code> into existing <code>scripts/check.sh</code> sections (<code>52</code> headers preserved).</td>
           <td>Per-file counts: <code>tests/test_j20_ice_exchange.py</code> (<code>10/10</code>) and <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>); CrossHair <code>check_j20_ice</code> (<code>0</code> counterexamples across <code>7</code> properties: <code>6/7</code> confirmed over all paths, <code>1/7</code> bounded at <code>10 s</code>). Live ICE <code>5dbb953319dbbe4b59a19e2e947effc1d1364479</code> + loopback Mosquitto exchange (<code>--live-ice</code>) passed <code>22/22</code> against decoded MQTT payloads (<code>broker_verification_source: &quot;decoded_mqtt_payloads&quot;</code>, <code>decode_ok: true</code>, <code>retained_uns_value_match: true</code>, <code>retained_uns_unit_match: true</code>, <code>retained_uns_quality_good: true</code>, <code>retained_uns_timestamp_match: true</code>, <code>live_uns_*_match: true</code>, <code>live_ddata_metric_count: 22</code>, <code>live_ddata_fields_match: true</code>, <code>live_ddata_routing_match: true</code>, <code>live_ddata_no_unexpected_keys: true</code>, <code>live_ddata_carries_value: false</code>, <code>retained_sparkplug_operational_count: 0</code>, <code>retained_state_count: 1</code>). Crosswalk, unit conversions, cadences (<code>3</code> at 1s, <code>19</code> at 60s), fresh-instance persistence, raw-vs-severity <code>Bad</code> subcode distinction, <code>is_historical=True</code> non-overwrite, and negative session/identity/payload/schema controls verified. Frozen fixtures, <code>ot/sparkplug_ice_pipeline.py</code>, and upstream ICE repo remain unchanged.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Time-grid stability</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/135">#135</a>, <code>feat/j14-time-grid-integrator</code></td>
+          <td>Added <code>generators/time_grid_integrator.py</code> as a pure-Python stdlib companion module without modifying the <code>_MODEL</code>-hashed kernel files. <code>solve_earliest_quadratic_crossing</code> solves linear and scaled Citardauq quadratic roots strictly inside <code>(0, dt_s]</code> and guards overflow and bound-start returns. <code>integrate_linear_ramp_segment</code> and <code>integrate_piecewise_linear_schedule</code> integrate piecewise-linear inflow, outflow, and loss ramps with exact quadratic inventory, handle multiple crossings and simultaneous rate/limit/contact events, split all four inflow dispositions, and carry <code>BlockLatch</code> and <code>clamped_bounds</code> state across substeps so subdivision neither releases an active block early nor records duplicate bound-ride crossings. <code>IntervalControlState</code> stores canonical SHA-256 checkpointed state so mid-interval restarts keep one controller call per logical interval and retain latched blocks through <code>interval_end_utc</code>. <code>build_chicago_dst_utc_window</code> returns exact <code>America/Chicago</code> UTC windows (<code>23.0 h</code>, <code>24.0 h</code>, <code>25.0 h</code>). <code>check_grid_parity</code> fails closed on window mismatch, tank drift above <code>1e-9</code>, nonlinear drift above <code>1e-4</code>, crossing drift above <code>1e-6 s</code>, or any decision flip.</td>
+          <td>Added <code>tests/test_j14_time_grid.py</code> (inside the <code>WP-1c/1d</code> section of <code>scripts/check.sh</code>) and <code>verification/crosshair/check_j14_time_grid.py</code> (appended to the ADR-0090 CrossHair loop; <code>52</code> sections kept). CrossHair confirmed <code>10 / 10</code> checks in <code>13.7 s</code> with <code>4 / 4</code> deliberate mutants exiting <code>1</code>; regenerated <code>PPC-LOG-001</code>.</td>
         </tr></tbody>
       </table>
     </div>
@@ -847,7 +854,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7876c44019a5</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">95d1c38e57fe</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
