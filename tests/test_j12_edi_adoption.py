@@ -1016,8 +1016,67 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                 )
                 self.assertEqual(conflict_default["outcome"], "CONFLICT")
                 self.assertEqual(conflict_default["prior_request_digest"], expected_digest)
+
+                # Confirm edi_branch_history was seeded once for CFG-0 and stays idempotent across reopen.
+                hist_rows = reg.conn.execute(
+                    "SELECT configuration_id, adopted_digest, action, topology_json FROM edi_branch_history "
+                    "WHERE world_id = ? AND branch_id = ?",
+                    ("WORLD-PPC-V1", "baseline"),
+                ).fetchall()
+                self.assertEqual(len(hist_rows), 1)
+                self.assertEqual(hist_rows[0]["configuration_id"], "CFG-0")
+                self.assertEqual(hist_rows[0]["adopted_digest"], PINNED_WP1B_CFG0_DIGEST)
+                self.assertEqual(hist_rows[0]["action"], "ADOPT")
+                self.assertTrue(json.loads(hist_rows[0]["topology_json"])["topology_unavailable"])
+
+                # Cursor PR #173 repro: adopt CFG-1 after upgrade, then roll back to pre-J12 CFG-0.
+                cfg1 = _load_cfg0()
+                cfg1["configuration_id"] = "CFG-1"
+                cfg1["equipment"].append({"tag": "TK-501", "class": "StorageTank", "site_id": "SITE-REF-A"})
+                cfg1_path = _write_json(Path(tmp) / "cfg1.json", cfg1)
+                cfg1_digest = canonical_cfg0_digest(cfg1)
+                res_cfg1 = reg.adopt_cfg0_topology(
+                    cfg1_path,
+                    request_id="REQ-POST-UPGRADE-CFG1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_prior_configuration="CFG-0",
+                    expected_cfg0_digest=cfg1_digest,
+                    effective_at_utc="2026-06-15T01:00:00Z",
+                    recorded_at_utc="2026-06-15T01:00:00Z",
+                )
+                self.assertEqual(res_cfg1["outcome"], "ADOPTED")
+
+                rb = reg.rollback_to_predecessor(
+                    request_id="REQ-RB-TO-LEGACY-CFG0",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    target_configuration_id="CFG-0",
+                    expected_prior_configuration="CFG-1",
+                    authorized_actor="usr-ref-ops",
+                    effective_at_utc="2026-06-15T02:00:00Z",
+                    recorded_at_utc="2026-06-15T02:00:00Z",
+                )
+                self.assertEqual(rb["outcome"], "ROLLED_BACK")
+                self.assertEqual(rb["configuration_id"], "CFG-0")
+                self.assertEqual(rb["adopted_digest"], PINNED_WP1B_CFG0_DIGEST)
+                self.assertIsNone(rb["topology_diff"])
+                self.assertEqual(rb["topology_diff_status"], "UNAVAILABLE_LEGACY_MIGRATED")
+                self.assertEqual(reg.active_configuration("WORLD-PPC-V1", "baseline"), "CFG-0")
             finally:
                 reg.close()
+
+            # Reopening does not duplicate migrated edi_branch_history rows.
+            reg2 = EDIAdoptionRegistry(db_path)
+            try:
+                hist_count = reg2.conn.execute(
+                    "SELECT COUNT(*) FROM edi_branch_history WHERE world_id = ? AND branch_id = ?",
+                    ("WORLD-PPC-V1", "baseline"),
+                ).fetchone()[0]
+                self.assertEqual(hist_count, 3)
+            finally:
+                reg2.close()
 
     def test_legacy_migration_rejects_bad_timestamps_and_backfills_partial_schema(self) -> None:
         import sqlite3
