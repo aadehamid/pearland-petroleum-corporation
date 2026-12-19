@@ -1033,6 +1033,412 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger(lineage_events=({"seq": 0, "action": "BOGUS"},))
 
+    def test_round6_clean_exchanger_validation_regressions(self) -> None:
+        from dataclasses import replace as dc_replace
+
+        def _resign_bytes(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        # 1. CLEAN_EXCHANGER on equipment with rf_m2_k_w=None and missing/None rf_after_m2_k_w rejected.
+        no_rf = eh.EquipmentState(
+            state_id="st-no-rf",
+            equipment_id="R-5102",
+            unit_id="5A",
+            campaign_id="c-norf",
+            stream_id="S-1",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            wabt_c=350.0,
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+        )
+        l_norf = eh.EquipmentHistoryLedger().register_equipment(no_rf)
+        bad_arch = eh.ArchivedRecord(
+            archive_id="clean-bogus-0001",
+            reason="CLEANING",
+            archived_at_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.clean",
+            snapshot=no_rf,
+            details={
+                "recovery_fraction": 1.0,
+                "rf_before_m2_k_w": None,
+                "rf_after_m2_k_w": None,
+                "provenance_class": "SYNTHETIC",
+            },
+        )
+        bad_st = dc_replace(no_rf, state_id="st-bad-clean", as_of_utc="2028-01-02T00:00:00Z", producer_id="ops.clean", parent_checkpoint_digest=l_norf.checkpoint_digest())
+        bad_ev = {
+            "seq": 1,
+            "action": "CLEAN_EXCHANGER",
+            "key": list(no_rf.key),
+            "state_id": "st-bad-clean",
+            "archive_id": "clean-bogus-0001",
+            "as_of_utc": "2028-01-02T00:00:00Z",
+            "d05_digest": None,
+            "producer_id": "ops.clean",
+            "parent_checkpoint_digest": l_norf.checkpoint_digest(),
+            "provenance_class": "SYNTHETIC",
+        }
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=((no_rf.key, bad_st),),
+                archived_snapshots=(bad_arch,),
+                lineage_events=(*l_norf.lineage_events, bad_ev),
+            )
+
+        # 2. Full-clean rf_after_m2_k_w=False (bool == 0.0) rejected on direct construction and checkpoint load.
+        both = eh.EquipmentState(
+            state_id="st-both",
+            equipment_id="E-5101",
+            unit_id="5A",
+            campaign_id="c-clean",
+            stream_id="S-BOTH",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.002,
+            wabt_c=350.0,
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+            ecat_age_hours=100.0,
+        )
+        cleaned = eh.EquipmentHistoryLedger().register_equipment(both).clean_exchanger(
+            both.key,
+            recovery_fraction=1.0,
+            event_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.clean",
+        )
+        c_arch = cleaned.archived_snapshots[0]
+        bool_arch = dc_replace(c_arch, details={**c_arch.details, "rf_after_m2_k_w": False})
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=cleaned.states,
+                archived_snapshots=(bool_arch,),
+                lineage_events=cleaned.lineage_events,
+            )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                _resign_bytes(cleaned, lambda p: p["archived_snapshots"][0]["details"].__setitem__("rf_after_m2_k_w", False))
+            )
+
+        # 3. Forged recovery_fraction (out of range) and increasing rf rejected.
+        for bad_details in (
+            {**c_arch.details, "recovery_fraction": 1.5},
+            {**c_arch.details, "recovery_fraction": 0.0},
+            {**c_arch.details, "rf_after_m2_k_w": 0.005},
+        ):
+            with self.subTest(bad_details=bad_details), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=cleaned.states,
+                    archived_snapshots=(dc_replace(c_arch, details=bad_details),),
+                    lineage_events=cleaned.lineage_events,
+                )
+
+        # 4. Tampered untouched fields after CLEAN_EXCHANGER rejected.
+        cur_st = cleaned.get_state(both.key)
+        for bad_field in (
+            {"stream_id": "S-TAMPER"},
+            {"wabt_c": 335.0},
+            {"ecat_age_hours": None},
+        ):
+            with self.subTest(bad_field=bad_field), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=((both.key, dc_replace(cur_st, **bad_field)),),
+                    archived_snapshots=cleaned.archived_snapshots,
+                    lineage_events=cleaned.lineage_events,
+                )
+
+        # 5. Non-latest forged CLEAN_EXCHANGER and carried-forward rf tamper after CLEAN_EXCHANGER rejected.
+        after_adv = cleaned.advance_interval(
+            both.key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"wabt_c": 351.0},
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                _resign_bytes(after_adv, lambda p: p["archived_snapshots"][0]["details"].__setitem__("recovery_fraction", 2.0))
+            )
+        adv_st = after_adv.get_state(both.key)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=((both.key, dc_replace(adv_st, rf_m2_k_w=0.001)),),
+                producer_writes=after_adv.producer_writes,
+                archived_snapshots=after_adv.archived_snapshots,
+                lineage_events=after_adv.lineage_events,
+            )
+
+    def test_round6_replace_catalyst_validation_and_sor_wabt_regressions(self) -> None:
+        from dataclasses import replace as dc_replace
+
+        def _resign_bytes(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        base = _seed_ledger()
+        fcc_key = ("4A", "wm3-180d", "FCC-4A")
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        e101_key = ("CDU-100", "wm3-180d", "E-101")
+
+        # 1. FCC replacement erasing ecat_age_hours (1200.0 -> None) rejected.
+        rep_fcc = base.replace_catalyst_or_regenerate(
+            fcc_key,
+            event_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.fcc",
+            new_activity=0.98,
+        )
+        m = rep_fcc._state_map()
+        m[fcc_key] = dc_replace(m[fcc_key], ecat_age_hours=None)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=tuple(sorted(m.items())),
+                producer_writes=rep_fcc.producer_writes,
+                archived_campaigns=rep_fcc.archived_campaigns,
+                lineage_events=rep_fcc.lineage_events,
+            )
+
+        # 2. R-5102 replacement injecting ecat_age_hours (None -> 0.0), mutating untouched fields, or flipping tracked fields rejected.
+        rep_r = base.replace_catalyst_or_regenerate(
+            r5102_key,
+            event_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.r5102",
+        )
+        for bad_patch in (
+            {"ecat_age_hours": 0.0},
+            {"stream_id": "S-TAMPER"},
+            {"sor_wabt_c": 330.0},
+            {"wabt_c": None},
+            {"activity": 0.9},
+        ):
+            mr = rep_r._state_map()
+            mr[r5102_key] = dc_replace(mr[r5102_key], **bad_patch)
+            with self.subTest(bad_patch=bad_patch), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=tuple(sorted(mr.items())),
+                    producer_writes=rep_r.producer_writes,
+                    archived_campaigns=rep_r.archived_campaigns,
+                    lineage_events=rep_r.lineage_events,
+                )
+
+        # 3. Forged replacement archive details (prior_campaign_hours mismatch, bool prior_campaign_index) rejected.
+        r_arch = rep_r.archived_campaigns[0]
+        for bad_det in (
+            {**r_arch.details, "prior_campaign_hours": 1.0},
+            {**r_arch.details, "prior_campaign_index": True},
+        ):
+            with self.subTest(bad_det=bad_det), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=rep_r.states,
+                    producer_writes=rep_r.producer_writes,
+                    archived_campaigns=(dc_replace(r_arch, details=bad_det),),
+                    lineage_events=rep_r.lineage_events,
+                )
+
+        # 4. Direct-constructed replacement on pure exchanger E-101 rejected.
+        e101_st = base.get_state(e101_key)
+        e_only = eh.EquipmentHistoryLedger().register_equipment(e101_st)
+        e_arch = eh.ArchivedRecord(
+            archive_id="camp-e101-bad",
+            reason="REPLACEMENT_OR_REGENERATION",
+            archived_at_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.bad",
+            snapshot=e101_st,
+            details={
+                "prior_campaign_index": 1,
+                "prior_campaign_hours": e101_st.campaign_hours,
+                "preserved_cumulative_operating_hours": e101_st.cumulative_operating_hours,
+                "provenance_class": "SYNTHETIC",
+            },
+        )
+        e_after = dc_replace(
+            e101_st,
+            state_id="st-e-after",
+            campaign_index=2,
+            campaign_hours=0.0,
+            as_of_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.bad",
+            parent_checkpoint_digest=e_only.checkpoint_digest(),
+        )
+        e_ev = {
+            "seq": 1,
+            "action": "REPLACE_CATALYST_OR_REGENERATE",
+            "key": list(e101_key),
+            "state_id": "st-e-after",
+            "archive_id": "camp-e101-bad",
+            "prior_campaign_index": 1,
+            "new_campaign_index": 2,
+            "as_of_utc": "2028-01-02T00:00:00Z",
+            "d05_digest": None,
+            "producer_id": "ops.bad",
+            "parent_checkpoint_digest": e_only.checkpoint_digest(),
+            "provenance_class": "SYNTHETIC",
+        }
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=((e101_key, e_after),),
+                archived_campaigns=(e_arch,),
+                lineage_events=(*e_only.lineage_events, e_ev),
+            )
+
+        # 5. campaign_index regression (2 -> 1) or jump (2 -> 99) after subsequent ADVANCE_INTERVAL rejected.
+        rep_then_adv = rep_r.advance_interval(
+            r5102_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"wabt_c": 336.0},
+        )
+        for bad_idx in (1, 99):
+            mi = rep_then_adv._state_map()
+            mi[r5102_key] = dc_replace(mi[r5102_key], campaign_index=bad_idx)
+            with self.subTest(bad_idx=bad_idx), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=tuple(sorted(mi.items())),
+                    producer_writes=rep_then_adv.producer_writes,
+                    archived_campaigns=rep_then_adv.archived_campaigns,
+                    lineage_events=rep_then_adv.lineage_events,
+                )
+
+        # 6. Non-contiguous successive replacements (1 -> 2 then 3 -> 4) rejected.
+        rep_twice = rep_r.replace_catalyst_or_regenerate(
+            r5102_key,
+            event_utc="2028-01-03T00:00:00Z",
+            producer_id="ops.r5102",
+        )
+        with self.assertRaises(ValueError):
+            def _bump_second_rep(p: dict) -> None:
+                p["archived_campaigns"][1]["snapshot"]["campaign_index"] = 3
+                p["archived_campaigns"][1]["details"]["prior_campaign_index"] = 3
+                p["lineage_events"][-1]["prior_campaign_index"] = 3
+                p["lineage_events"][-1]["new_campaign_index"] = 4
+                for s in p["states"]:
+                    if s["equipment_id"] == "R-5102":
+                        s["campaign_index"] = 4
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign_bytes(rep_twice, _bump_second_rep))
+
+        # 7. sor_wabt_c=335.0 with wabt_c=None rejected (both new_wabt_c=None and new_wabt_c=335.0).
+        bound_only = eh.EquipmentState(
+            state_id="st-bound-only",
+            equipment_id="R-5199",
+            unit_id="5A",
+            campaign_id="c-bound",
+            stream_id="S-BOUND",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+            wabt_c=None,
+        )
+        l_bound = eh.EquipmentHistoryLedger().register_equipment(bound_only)
+        for nw in (None, 335.0):
+            with self.subTest(new_wabt_c=nw), self.assertRaises(ValueError):
+                l_bound.replace_catalyst_or_regenerate(
+                    bound_only.key,
+                    event_utc="2028-01-02T00:00:00Z",
+                    producer_id="ops.bad",
+                    new_wabt_c=nw,
+                )
+
+    def test_round6_multi_interval_carry_forward_and_parent_digest_regressions(self) -> None:
+        from dataclasses import replace as dc_replace
+
+        def _resign_bytes(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        fcc_key = ("4A", "wm3-180d", "FCC-4A")
+        d05_a = _make_d05(campaign_id="wm3-180d", on_stream_hours=744.0)
+        d05_b = _make_d05(campaign_id="wm3-180d", on_stream_hours=696.0)
+        base = _seed_ledger()
+        m1 = base.advance_interval(
+            fcc_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.FCCEcatDeactivationModel",
+            quantity_updates={"activity": 0.71, "ni_ppmw": 460.0, "v_ppmw": 965.0},
+            d05_record=d05_a,
+        )
+        m2 = m1.advance_interval(
+            fcc_key,
+            start_utc="2028-02-01T00:00:00Z",
+            end_utc="2028-03-01T00:00:00Z",
+            producer_id="wm3.FCCEcatDeactivationModel",
+            quantity_updates={"activity": 0.70},
+            d05_record=None,
+        )
+        st2 = m2.get_state(fcc_key)
+        for bad_patch in (
+            {"ni_ppmw": 450.0},
+            {"v_ppmw": 950.0},
+            {"d05_record": None},
+            {"d05_record": d05_b},
+            {"parent_checkpoint_digest": "0" * 64},
+        ):
+            mm = m2._state_map()
+            mm[fcc_key] = dc_replace(st2, **bad_patch)
+            with self.subTest(direct_patch=bad_patch), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=tuple(sorted(mm.items())),
+                    producer_writes=m2.producer_writes,
+                    archived_snapshots=m2.archived_snapshots,
+                    archived_campaigns=m2.archived_campaigns,
+                    lineage_events=m2.lineage_events,
+                )
+        for label, field_val in (
+            ("ni_ppmw", 450.0),
+            ("v_ppmw", 950.0),
+            ("d05_record_none", None),
+            ("d05_record_forged", d05_b.to_dict()),
+            ("parent_checkpoint_digest", "0" * 64),
+        ):
+            f_name = "d05_record" if label.startswith("d05_record") else label
+            def _mut(p: dict, fn: str = f_name, fv=field_val) -> None:
+                for s in p["states"]:
+                    if s["equipment_id"] == "FCC-4A":
+                        s[fn] = fv
+            with self.subTest(checkpoint_tamper=label), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign_bytes(m2, _mut))
+
+        # d05_record carry-forward across REPLACE_CATALYST_OR_REGENERATE(d05_record=None) also enforced.
+        rep = m2.replace_catalyst_or_regenerate(
+            fcc_key,
+            event_utc="2028-03-02T00:00:00Z",
+            producer_id="ops.fcc",
+            new_activity=0.98,
+            d05_record=None,
+        )
+        mr = rep._state_map()
+        mr[fcc_key] = dc_replace(mr[fcc_key], d05_record=None)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=tuple(sorted(mr.items())),
+                producer_writes=rep.producer_writes,
+                archived_campaigns=rep.archived_campaigns,
+                lineage_events=rep.lineage_events,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
