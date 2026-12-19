@@ -12,6 +12,7 @@ import shutil
 import tempfile
 import unittest
 from unittest import mock
+import zlib
 
 from evaluations.j36_empirical_readiness import (
     D03_MISSING_EQUINOR_VINTAGE_METADATA,
@@ -22,6 +23,7 @@ from evaluations.j36_empirical_readiness import (
     PO12A_TOTAL_CRUDE_BBL_PER_DAY,
     READINESS_PACKAGE_STATUS,
     REPO_ROOT,
+    _scan_bytes_for_markers_fallback,
     build_j36_readiness_package,
     check_formal_e7_eligibility,
     check_po12a_denominator,
@@ -631,22 +633,65 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             with self.subTest(injected_key=injected_key, injected_val=injected_val):
                 self.assertGreater(len(scan_j36_readiness_payload(mutated)), 0)
 
-        # Deeply nested base64 (5 layers and 9 layers) fails closed, never suppressed by sentinel text.
+        # 5-layer base64 sits inside _MAX_FALLBACK_DEPTH=8 and decodes hidden_scoring_key.
         b64_5 = b"hidden_scoring_key"
         for _ in range(5):
             b64_5 = base64.b64encode(b64_5)
-        b64_9 = b64_5
-        for _ in range(4):
-            b64_9 = base64.b64encode(b64_9)
-        for label, val in (
-            ("b64_5_layers", b64_5.decode("ascii")),
-            ("b64_9_with_sentinel_text", "decode_depth_exceeded_unscanned " + b64_9.decode("ascii")),
+        mutated_5 = copy.deepcopy(pkg)
+        mutated_5["notes"] = b64_5.decode("ascii")
+        hits_5 = scan_j36_readiness_payload(mutated_5)
+        self.assertTrue(any("hidden_scoring_key" in h for h in hits_5), hits_5)
+
+        # Benign 9-layer stacks exceed _MAX_FALLBACK_DEPTH=8 and MUST explicitly emit
+        # DECODE_DEPTH_EXCEEDED_UNSCANNED (never suppressed by sentinel text).
+        benign_b64_9 = b"ordinary"
+        benign_gz_9 = b"ordinary"
+        benign_raw_9 = b"ordinary"
+        benign_zlib_gap_9 = b"ordinary"
+        for _ in range(9):
+            benign_b64_9 = base64.b64encode(benign_b64_9)
+            benign_gz_9 = gzip.compress(benign_gz_9)
+            co = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+            benign_raw_9 = co.compress(benign_raw_9) + co.flush()
+            benign_zlib_gap_9 = zlib.compress(benign_zlib_gap_9) + b"!"
+        for label, raw_stack in (
+            ("b64_9_with_sentinel_text", b"decode_depth_exceeded_unscanned " + benign_b64_9),
+            ("gz_9", base64.b64encode(benign_gz_9)),
+            ("raw_deflate_9", base64.b64encode(benign_raw_9)),
+            ("zlib_gap_9", base64.b64encode(benign_zlib_gap_9)),
+        ):
+            with self.subTest(label=label):
+                fb_hits = _scan_bytes_for_markers_fallback(raw_stack, ("hidden_scoring_key",))
+                self.assertIn("DECODE_DEPTH_EXCEEDED_UNSCANNED", fb_hits, msg=f"{label}: {fb_hits}")
+                mutated = copy.deepcopy(pkg)
+                mutated["notes"] = raw_stack.decode("ascii")
+                hits = scan_j36_readiness_payload(mutated)
+                self.assertTrue(
+                    any("DECODE_DEPTH_EXCEEDED_UNSCANNED" in h for h in hits),
+                    msg=f"{label}: {hits}",
+                )
+
+        # Complete valid RFC 1952 gzip headers hiding secrets inside FEXTRA, FNAME, or FCOMMENT.
+        hidden_gz = gzip.compress(b"hidden_scoring_key")
+        clean_body = gzip.compress(b"ok")[10:]
+        fextra_bytes = len(hidden_gz).to_bytes(2, "little") + hidden_gz
+        gz_with_fextra = b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff" + fextra_bytes + clean_body
+        gz_with_fname = b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff" + b"hidden_scoring_key\x00" + clean_body
+        gz_with_fcomment = b"\x1f\x8b\x08\x10\x00\x00\x00\x00\x00\xff" + b"c2VlZF9zYWx0\x00" + clean_body
+        for label, gz_blob in (
+            ("gzip_valid_fextra_nested_gz", base64.b64encode(gz_with_fextra).decode("ascii")),
+            ("gzip_valid_fname_secret", base64.b64encode(gz_with_fname).decode("ascii")),
+            ("gzip_valid_fcomment_b64", base64.b64encode(gz_with_fcomment).decode("ascii")),
         ):
             mutated = copy.deepcopy(pkg)
-            mutated["notes"] = val
+            mutated["notes"] = gz_blob
             with self.subTest(label=label):
                 hits = scan_j36_readiness_payload(mutated)
-                self.assertGreater(len(hits), 0)
+                self.assertGreater(len(hits), 0, msg=f"Missed {label}")
+                self.assertTrue(
+                    any("hidden_scoring_key" in h or "seed_salt" in h for h in hits),
+                    msg=f"Unexpected hits for {label}: {hits}",
+                )
 
         # Encoded and byte mapping keys are scanned just like values.
         for bad_key in (

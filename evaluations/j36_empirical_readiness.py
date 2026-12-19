@@ -908,14 +908,57 @@ def _find_next_magic_offset(buf: bytes) -> int | None:
     return best
 
 
+def _extract_gzip_header_fields(buf: bytes) -> list[bytes]:
+    """Extract RFC 1952 optional header fields (FEXTRA, FNAME, FCOMMENT) from a gzip header."""
+    fields: list[bytes] = []
+    if len(buf) < 10 or buf[:3] != b"\x1f\x8b\x08":
+        return fields
+    flg = buf[3]
+    pos = 10
+    n = len(buf)
+    if flg & 0x04:  # FEXTRA
+        if pos + 2 > n:
+            return fields
+        xlen = int.from_bytes(buf[pos : pos + 2], "little")
+        pos += 2
+        end = min(pos + xlen, n)
+        if end > pos:
+            fields.append(buf[pos:end])
+        pos = end
+        if pos >= n:
+            return fields
+    if flg & 0x08:  # FNAME
+        nul = buf.find(b"\x00", pos)
+        if nul == -1:
+            if pos < n:
+                fields.append(buf[pos:])
+            return fields
+        if nul > pos:
+            fields.append(buf[pos:nul])
+        pos = nul + 1
+    if flg & 0x10:  # FCOMMENT
+        nul = buf.find(b"\x00", pos)
+        if nul == -1:
+            if pos < n:
+                fields.append(buf[pos:])
+            return fields
+        if nul > pos:
+            fields.append(buf[pos:nul])
+    return fields
+
+
 def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool, bool]], bool, bool]:
     """Decompress concatenated gzip/zlib/raw-deflate members, skip garbage gaps, and recover partials.
 
-    Returns ([(child_bytes, is_speculative, is_partial_raw_fragment), ...], budget_exceeded, clean_eof).
+    Returns ([(child_bytes, is_speculative, is_partial_fragment), ...], budget_exceeded, clean_eof).
+    Only truncated or error-recovered fragments (decoder.eof == False) set is_partial_fragment=True
+    so complete compression layers always charge depth + 1.
     """
     out: list[tuple[bytes, bool, bool]] = []
     budget_exceeded = False
     clean_eof = False
+    for hdr_field in _extract_gzip_header_fields(buf):
+        out.append((hdr_field, True, False))
     for mode, is_gzip_mode in (
         (16 + zlib.MAX_WBITS, True),
         (zlib.MAX_WBITS, False),
@@ -923,7 +966,7 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
     ):
         is_raw_probe = mode == -zlib.MAX_WBITS
         tail = buf
-        members: list[bytes] = []
+        members: list[tuple[bytes, bool]] = []
         remaining = _MAX_FALLBACK_BYTES
         mode_clean = True
         while tail:
@@ -938,7 +981,7 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
                     budget_exceeded = True
                     mode_clean = False
                     if chunk:
-                        members.append(chunk)
+                        members.append((chunk, False))
                     break
                 rem_after = remaining - len(chunk)
                 if rem_after > 0:
@@ -958,8 +1001,18 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
                 if p_budget:
                     budget_exceeded = True
                 if partial:
-                    members.append(partial)
+                    members.append((partial, False))
                     remaining -= len(partial)
+                next_off = _find_next_magic_offset(tail) if not is_raw_probe else None
+                if next_off is not None and remaining > 0:
+                    tail = tail[next_off:]
+                    continue
+                break
+            if not decoder.eof:
+                mode_clean = False
+                if chunk:
+                    members.append((chunk, False))
+                    remaining -= len(chunk)
                 next_off = _find_next_magic_offset(tail) if not is_raw_probe else None
                 if next_off is not None and remaining > 0:
                     tail = tail[next_off:]
@@ -967,40 +1020,35 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
                 break
             if chunk:
                 remaining -= len(chunk)
-                members.append(chunk)
-            if not decoder.eof:
-                mode_clean = False
-                next_off = _find_next_magic_offset(tail) if not is_raw_probe else None
-                if next_off is not None and remaining > 0:
-                    tail = tail[next_off:]
-                    continue
-                break
+                members.append((chunk, True))
             nxt = decoder.unused_data
             if nxt and len(nxt) >= len(tail):
                 mode_clean = False
                 break
             tail = nxt
         if mode_clean and members:
-            joined = b"".join(members)
+            joined = b"".join(m for m, _ in members)
             if is_raw_probe and not _is_clean_text_bytes(joined):
-                for mem in members:
-                    out.append((mem, True, True))
+                # Complete raw-deflate layer: speculative, NOT partial (must charge depth + 1).
+                for mem, _ in members:
+                    out.append((mem, True, False))
                 if len(members) > 1:
-                    out.append((joined, True, True))
+                    out.append((joined, True, False))
                 continue
             clean_eof = True
-            for mem in members:
+            for mem, _ in members:
                 out.append((mem, False, False))
             if len(members) > 1:
                 out.append((joined, False, False))
             break
         if members:
-            spec = not is_gzip_mode
-            is_partial = not is_gzip_mode
-            for mem in members:
-                out.append((mem, spec, is_partial))
+            for mem, mem_eof in members:
+                mem_spec = (not is_gzip_mode) or (not mem_eof)
+                out.append((mem, mem_spec, not mem_eof))
             if len(members) > 1:
-                out.append((b"".join(members), spec, is_partial))
+                joined = b"".join(m for m, _ in members)
+                all_eof = all(e for _, e in members)
+                out.append((joined, (not is_gzip_mode) or (not all_eof), not all_eof))
     return out, budget_exceeded, clean_eof
 
 
