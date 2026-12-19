@@ -106,7 +106,12 @@ crosshair_out="$(mktemp)"
 for ch_mod in \
   verification.crosshair.check_j09_timeline \
   verification.crosshair.check_j12_edi_adoption \
-  verification.crosshair.check_j15_assay \n  verification.crosshair.check_j19_ot \n  verification.crosshair.check_j10_source_cells \n  verification.crosshair.check_j13_paired_transfers \n  verification.crosshair.check_j20_ice \n  verification.crosshair.check_j14_time_grid; do
+  verification.crosshair.check_j15_assay \
+  verification.crosshair.check_j19_ot \
+  verification.crosshair.check_j10_source_cells \
+  verification.crosshair.check_j13_paired_transfers \
+  verification.crosshair.check_j20_ice \
+  verification.crosshair.check_j14_time_grid; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
