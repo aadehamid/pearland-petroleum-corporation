@@ -574,6 +574,9 @@ def evaluate_refinery_plant_snapshot(
             "sulfur_out_t_per_day": plant_sulfur_out_t,
             "sulfur_residual_t_per_day": plant_sulfur_residual_t,
             "sulfur_relative_residual": abs(plant_sulfur_residual_t) / max(1e-3, plant_sulfur_in_t),
+            "cdu_measured_bulk_sulfur_t_per_day": cdu.get("measured_bulk_sulfur_t_per_day"),
+            "cdu_measured_bulk_sulfur_residual_t_per_day": cdu.get("measured_bulk_sulfur_residual_t_per_day"),
+            "cdu_independent_bulk_sulfur_reconciled": cdu.get("independent_bulk_sulfur_reconciled"),
         },
         "volume_gain_summary": {
             "hcu_c5_plus_gain_pct": hcu["liquid_vol_gain_c5_pct"],

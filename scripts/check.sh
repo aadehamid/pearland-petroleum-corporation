@@ -107,7 +107,7 @@ for ch_mod in \
   verification.crosshair.check_j15_assay; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
-    >"$crosshair_out" || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
+    >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
   cat "$crosshair_out"
   if grep -q "contain no checkable functions" "$crosshair_out"; then
     echo "FAIL: CrossHair found no checkable functions in $ch_mod." >&2

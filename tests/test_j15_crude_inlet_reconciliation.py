@@ -748,6 +748,70 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         self.assertEqual(miss_by_key[("C5-65", "nitrogen_ppm")]["classification"], "BELOW_REPORTING_LIMIT")
         self.assertAlmostEqual(miss_by_key[("C5-65", "nitrogen_ppm")]["reporting_limit"], 1e-3, places=12)
 
+    def test_eq04_cut_shift_keeps_frozen_measured_bulk_inlet_and_exposes_discrepancy(self) -> None:
+        from generators import equations as eq
+        from generators.world_kernel import evaluate_refinery_plant_snapshot
+
+        basis = yaml.safe_load((REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml").read_text(encoding="utf-8"))
+        assays_by_id = {str(a["id"]): a for a in basis["crude_assays"]}
+
+        nom = eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": 1000.0}, assays_by_id)
+        shifted_pts = (40.0, 95.0, 185.0, 250.0, 370.0, 575.0)
+        shifted = eq.cdu_vdu_cut_split(
+            {"ASSAY-MEDIUM-SOUR": 1000.0},
+            assays_by_id,
+            cut_points_c=shifted_pts,
+        )
+
+        # Frozen measured bulk inlet (16.0 t/d) and snapshot digest cannot be rewritten by cut-point shift.
+        self.assertAlmostEqual(nom["measured_bulk_sulfur_t_per_day"], 16.0, places=9)
+        self.assertAlmostEqual(shifted["measured_bulk_sulfur_t_per_day"], 16.0, places=9)
+        self.assertEqual(
+            nom["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
+            shifted["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
+        )
+        self.assertEqual(nom["inlet_sulfur_basis"], "measured_bulk_reconciled")
+        self.assertEqual(shifted["inlet_sulfur_basis"], "measured_bulk_reconciled")
+
+        # Cut-derived inlet sulfur moves with the +10 C shift, while EQ-04's cut-split residual stays ~0.
+        self.assertAlmostEqual(nom["cut_derived_inlet_sulfur_t_per_day"], 16.014288, places=4)
+        self.assertAlmostEqual(shifted["cut_derived_inlet_sulfur_t_per_day"], 15.522941, places=4)
+        self.assertAlmostEqual(nom["sulfur_residual_t_per_day"], 0.0, places=9)
+        self.assertAlmostEqual(shifted["sulfur_residual_t_per_day"], 0.0, places=9)
+
+        # Independent measured-bulk reconciliation catches the discrepancy on BOTH nominal and shifted cuts.
+        self.assertFalse(nom["independent_bulk_sulfur_reconciled"])
+        self.assertFalse(shifted["independent_bulk_sulfur_reconciled"])
+        self.assertGreater(abs(nom["measured_bulk_sulfur_residual_t_per_day"]), 0.01)
+        self.assertGreater(abs(shifted["measured_bulk_sulfur_residual_t_per_day"]), 0.45)
+
+        # Follow donor mass and sulfur across a shifted-cut transfer without mutating the frozen snapshot.
+        ago_mass_kg = shifted["cuts"]["AGO"]["mass_t_per_day"] * 1000.0
+        ago_s_kg = ago_mass_kg * (shifted["cuts"]["AGO"]["sulfur_wt_pct"] / 100.0)
+        xfer = j15.transfer_donor_mass_and_elements(
+            ago_mass_kg,
+            {"S": ago_s_kg, "C": ago_mass_kg * 0.85, "H": ago_mass_kg * 0.12},
+            10_000.0,
+            donor_inlet_limit_kg=ago_mass_kg,
+        )
+        self.assertAlmostEqual(xfer["remaining_donor_mass_kg"] + xfer["transfer_kg"], ago_mass_kg, places=6)
+        self.assertAlmostEqual(
+            xfer["transferred_elements_kg"]["S"] + xfer["remaining_donor_elements_kg"]["S"],
+            ago_s_kg,
+            places=6,
+        )
+        self.assertAlmostEqual(xfer["remaining_donor_inlet_limit_kg"], ago_mass_kg - 10_000.0, places=6)
+
+        # Live world_kernel surfaces the independent measured-bulk sulfur residual and flag.
+        snap = evaluate_refinery_plant_snapshot(
+            basis,
+            crude_feeds_bbl_per_day={"ASSAY-MEDIUM-SOUR": 100_000.0},
+        )
+        pb = snap["plant_balance"]
+        self.assertIsNotNone(pb["cdu_measured_bulk_sulfur_t_per_day"])
+        self.assertIsNotNone(pb["cdu_measured_bulk_sulfur_residual_t_per_day"])
+        self.assertIs(pb["cdu_independent_bulk_sulfur_reconciled"], False)
+
 
 if __name__ == "__main__":
     unittest.main()

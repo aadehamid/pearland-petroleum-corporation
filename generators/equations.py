@@ -400,6 +400,10 @@ def cdu_vdu_cut_split(
     total_loss_t = 0.0
     total_in_sulfur_t = 0.0
     loss_sulfur_t = 0.0
+    total_measured_bulk_sulfur_t = 0.0
+    all_have_measured_bulk_s = True
+    frozen_assay_digests: dict[str, str] = {}
+    assay_reconciliation: dict[str, dict[str, Any]] = {}
 
     for assay_id, feed_t in crude_feeds_t_per_day.items():
         if feed_t < 0.0:
@@ -409,6 +413,50 @@ def cdu_vdu_cut_split(
         assay = assays_by_id[assay_id]
         pts = assay["tbp_points_vol_pct_c"]
         cuts = assay["cuts"]
+
+        # Freeze the incoming assay on nominal cut boundaries and measured bulk sulfur BEFORE
+        # applying cut_points_c or overlap_shifts, so shifted cuts cannot rewrite the inlet.
+        has_bulk_s = "target_sulfur_wt_pct" in assay and assay["target_sulfur_wt_pct"] is not None
+        frozen_snap = None
+        measured_s_frac = None
+        if has_bulk_s:
+            from generators.crude_inlet_reconciliation import (
+                freeze_crude_assay_snapshot,
+                reconcile_crude_inlet_vs_cuts,
+            )
+
+            measured_s_frac = float(assay["target_sulfur_wt_pct"]) / 100.0
+            total_measured_bulk_sulfur_t += feed_t * measured_s_frac
+            nom_bounds = ["IBP"] + [str(float(t)) for t in nominal_cut_points_c] + ["FBP"]
+            native_intervals = [
+                (cut_names[i], nom_bounds[i], nom_bounds[i + 1]) for i in range(7)
+            ]
+            prov_label = str(assay.get("provenance_class") or "SYNTHETIC").upper()
+            if prov_label not in {"OBSERVED", "DERIVED", "ESTIMATED", "SYNTHETIC", "SCENARIO_ASSUMPTION"}:
+                prov_label = "SYNTHETIC"
+            frozen_cut_rows = [
+                {
+                    "cut_label": cut_names[i],
+                    "start_c": nom_bounds[i],
+                    "end_c": nom_bounds[i + 1],
+                    "sg_60_60": float(cuts[i]["sg_60_60"]),
+                    "s_wt_frac": float(cuts[i]["sulfur_wt_pct"]) / 100.0,
+                }
+                for i in range(7)
+            ]
+            frozen_snap = freeze_crude_assay_snapshot(
+                assay_id=str(assay_id),
+                assay_version=str(assay.get("version") or "nominal-v1"),
+                split_role=str(assay.get("split_role") or "CALIBRATION"),
+                mass_basis="MASS_WT_FRAC",
+                bulk_measured={"sulfur_wt_frac": measured_s_frac},
+                native_intervals=native_intervals,
+                cut_rows=frozen_cut_rows,
+                field_provenance={"sulfur_wt_frac": prov_label},
+            )
+            frozen_assay_digests[str(assay_id)] = frozen_snap.content_sha256
+        else:
+            all_have_measured_bulk_s = False
 
         # Cumulative volume fractions at cut points -> volume fractions per cut
         cum_v = [0.0] + [_interp_tbp_vol_frac(pts, t) for t in cut_points_c] + [1.0]
@@ -429,7 +477,7 @@ def cdu_vdu_cut_split(
         loss_t = feed_t * column_loss_wt_frac
         total_loss_t += loss_t
         loss_sulfur_t += loss_t * crude_avg_s
-        # True base crude feed sulfur BEFORE any overlap redistribution
+        # Cut-derived crude feed sulfur BEFORE any overlap redistribution (kept separate from measured bulk).
         total_in_sulfur_t += feed_t * crude_avg_s
 
         # Base cut sulfur before overlap, plus exact donor-cut sulfur transport across adjacent boundaries
@@ -441,6 +489,32 @@ def cdu_vdu_cut_split(
                 s_moved = feed_t * f_ij * s_wt_fracs[i + 1]
             per_crude_s[i] -= s_moved
             per_crude_s[i + 1] += s_moved
+
+        if frozen_snap is not None and measured_s_frac is not None:
+            shifted_cut_rows = [
+                {
+                    "cut_label": cut_names[i],
+                    "mass_kg": feed_t * y_cuts[i] * 1000.0,
+                    "s_wt_frac": (per_crude_s[i] / (feed_t * y_cuts[i])) if y_cuts[i] > 0.0 else 0.0,
+                }
+                for i in range(7)
+            ]
+            rec = reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=feed_t * 1000.0,
+                bulk_element_wt_frac={"S": measured_s_frac},
+                cut_rows=shifted_cut_rows,
+                loss_mass_kg=loss_t * 1000.0,
+                loss_element_wt_frac={"S": crude_avg_s},
+            )
+            assay_reconciliation[str(assay_id)] = {
+                "frozen_assay_sha256": frozen_snap.content_sha256,
+                "measured_bulk_sulfur_t_per_day": feed_t * measured_s_frac,
+                "cut_derived_inlet_sulfur_t_per_day": feed_t * crude_avg_s,
+                "reconciled": bool(rec["reconciled"]),
+                "sulfur_residual_kg": rec["sulfur_residual_kg"],
+                "sulfur_delta_wt_frac": rec["sulfur_delta_wt_frac"],
+                "discrepancy_reasons": list(rec["discrepancy_reasons"]),
+            }
 
         for idx, cname in enumerate(cut_names):
             m_j = feed_t * y_cuts[idx]
@@ -464,9 +538,24 @@ def cdu_vdu_cut_split(
 
     mass_out = sum(cut_mass.values()) + total_loss_t
     sulfur_out = sum(cut_sulfur_mass.values()) + loss_sulfur_t
+    has_measured_bulk = all_have_measured_bulk_s and bool(assay_reconciliation)
+    measured_bulk_s_t = total_measured_bulk_sulfur_t if has_measured_bulk else None
+    measured_bulk_s_res_t = (sulfur_out - total_measured_bulk_sulfur_t) if has_measured_bulk else None
+    independent_reconciled = (
+        all(bool(r["reconciled"]) for r in assay_reconciliation.values())
+        if has_measured_bulk
+        else None
+    )
     return {
         "feed_t_per_day": total_feed_t,
         "feed_sulfur_t_per_day": total_in_sulfur_t,
+        "cut_derived_inlet_sulfur_t_per_day": total_in_sulfur_t,
+        "measured_bulk_sulfur_t_per_day": measured_bulk_s_t,
+        "measured_bulk_sulfur_residual_t_per_day": measured_bulk_s_res_t,
+        "independent_bulk_sulfur_reconciled": independent_reconciled,
+        "inlet_sulfur_basis": "measured_bulk_reconciled" if has_measured_bulk else "cut_derived_only",
+        "frozen_assay_digests": frozen_assay_digests,
+        "assay_reconciliation": assay_reconciliation,
         "loss_t_per_day": total_loss_t,
         "loss_sulfur_t_per_day": loss_sulfur_t,
         "cuts": out_cuts,
