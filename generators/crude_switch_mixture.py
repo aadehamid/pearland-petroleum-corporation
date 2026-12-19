@@ -155,7 +155,10 @@ def cstr_outlet_fraction_step(
     x = dt / tau
     # Use -expm1(-x)/x for precision at small x; clamp to (0, 1) against sub-ulp rounding
     r = 1.0 if x < 1e-15 else min(1.0, max(0.0, -math.expm1(-x) / x))
-    return (1.0 - r) * a + r * f_prev
+    val = a + r * (f_prev - a)
+    lo = min(f_prev, a)
+    hi = max(f_prev, a)
+    return min(hi, max(lo, val))
 
 
 def cstr_outlet_step_fractions(
@@ -510,6 +513,7 @@ def check_outlet_mixture_consistent(
             for i, y in enumerate(canon_cuts_raw)
         )
     cut_consumers = frozenset(canonical.get("cut_consumers") or ("CDU-100",))
+    required_consumers = frozenset(canonical.get("required_consumers") or ())
     expected_destinations: Mapping[str, str] = dict(canonical.get("expected_destinations") or {})
     canon_quality = canonical.get("quality_status")
     canon_revisions = canonical.get("assay_revisions")
@@ -580,9 +584,18 @@ def check_outlet_mixture_consistent(
     seen_names: set[str] = set()
     vgo_dest_mass_sum = 0.0
     vgo_dest_mass_seen = 0
+    vgo_dest_mass_bad = False
 
     for consumer in consumers:
         name = str(consumer.get("consumer", "<unnamed>"))
+        if name in seen_names:
+            mismatches.append(
+                {
+                    "consumer": name,
+                    "field": "consumer",
+                    "reason": "DUPLICATE_CONSUMER",
+                }
+            )
         seen_names.add(name)
         if "f_to_out" not in consumer:
             mismatches.append({"consumer": name, "field": "f_to_out", "reason": "MISSING_FIELD"})
@@ -635,6 +648,7 @@ def check_outlet_mixture_consistent(
                     vgo_dest_mass_sum += fm
                     vgo_dest_mass_seen += 1
                 except ValueError as exc:
+                    vgo_dest_mass_bad = True
                     mismatches.append(
                         {
                             "consumer": name,
@@ -644,6 +658,7 @@ def check_outlet_mixture_consistent(
                         }
                     )
             elif canon_vgo_mass is not None:
+                vgo_dest_mass_bad = True
                 mismatches.append({"consumer": name, "field": "feed_mass_kg", "reason": "MISSING_FIELD"})
 
         if canon_quality is not None:
@@ -698,7 +713,26 @@ def check_outlet_mixture_consistent(
                 }
             )
 
-    if canon_vgo_mass is not None and vgo_dest_mass_seen == len(expected_destinations) and expected_destinations:
+    # Require every cut consumer (when cut yields defined) and every declared required consumer
+    must_exist = set(required_consumers)
+    if canon_cuts is not None:
+        must_exist.update(cut_consumers)
+    for req_name in sorted(must_exist):
+        if req_name not in seen_names and req_name not in expected_destinations:
+            mismatches.append(
+                {
+                    "consumer": req_name,
+                    "field": "consumer",
+                    "reason": "MISSING_REQUIRED_CONSUMER",
+                }
+            )
+
+    if (
+        canon_vgo_mass is not None
+        and expected_destinations
+        and not vgo_dest_mass_bad
+        and vgo_dest_mass_seen >= len(expected_destinations)
+    ):
         _track_rel("VGO_SPLIT", "feed_mass_kg_sum", vgo_dest_mass_sum, canon_vgo_mass)
 
     return {
@@ -1175,6 +1209,27 @@ def build_po19_independent_labelled_graph() -> dict[str, Any]:
             else:
                 refusals += 1
 
+    def _state_satisfies_invariants(k: tuple[Any, ...]) -> bool:
+        (
+            t1s, t1c, t1r, t1v, t1d,
+            t2s, t2c, t2r, t2v, t2d,
+            cr, ss, sf, st, act, age,
+        ) = k
+        no_uncert = (
+            (not (t1v or t1d or t1s == "FEEDING") or t1c)
+            and (not (t2v or t2d or t2s == "FEEDING") or t2c)
+        )
+        cdu_open = (not cr) or (t1v or t2v)
+        active = ss in PO19_ACTIVE_SWITCH_STATES
+        one_switch = (
+            0 <= act <= 1
+            and ((not active) or (act == 1 and sf != st and sf != 0 and st != 0))
+            and (active or (act == 0 and sf == 0 and st == 0))
+        )
+        no_recv_feed = (not (t1r and (t1v or t1d))) and (not (t2r and (t2v or t2d)))
+        bounded = check_po19_switch_age_bound(ss, age)
+        return no_uncert and cdu_open and one_switch and no_recv_feed and bounded
+
     depth_counts: dict[int, int] = {}
     for d in depth_by_state.values():
         depth_counts[d] = depth_counts.get(d, 0) + 1
@@ -1192,7 +1247,7 @@ def build_po19_independent_labelled_graph() -> dict[str, Any]:
         "max_depth_within_bound": max_depth <= PO19_QUINT_MAX_STEPS,
         "terminal_by_age_4": all(check_po19_switch_age_bound(k[11], k[15]) for k in visited),
         "active_cycles": find_active_cycles(edges),
-        "invariants_held": True,
+        "invariants_held": all(_state_satisfies_invariants(k) for k in visited),
         "edges": edges,
     }
 
@@ -1304,7 +1359,10 @@ def diff_po19_labelled_graphs(
     ]
     edge_maps_identical = compare_labelled_edge_maps(exp_edges, cand_edges)
     invariants_held_ok = candidate.get("invariants_held") is True
-    max_depth_ok = candidate.get("max_depth") == expected.get("max_depth")
+    max_depth_ok = (
+        expected.get("max_depth") is not None
+        and candidate.get("max_depth") == expected.get("max_depth")
+    )
     counts_match = (
         len(exp_states) == len(cand_states)
         and expected.get("transition_count") == candidate.get("transition_count")
@@ -1416,10 +1474,18 @@ def verify_flash_decision_enforced(decision: Mapping[str, Any], executed_mode: s
     if "use_direct_flash" not in decision or not isinstance(decision["use_direct_flash"], bool):
         raise ValueError("decision['use_direct_flash'] must be an explicit bool")
     use_direct = decision["use_direct_flash"]
+    if "extrapolated" in decision and not isinstance(decision["extrapolated"], bool):
+        raise ValueError("decision['extrapolated'] must be an explicit bool")
+    if "near_phase_boundary" in decision and not isinstance(decision["near_phase_boundary"], bool):
+        raise ValueError("decision['near_phase_boundary'] must be an explicit bool")
     extrap = decision.get("extrapolated")
     near_bnd = decision.get("near_phase_boundary")
-    mode = decision.get("mode")
-    if (extrap is True or near_bnd is True or mode == "DIRECT_FLASH") and not use_direct:
+    expected_mode = "DIRECT_FLASH" if use_direct else "TABULATED_LOOKUP"
+    if "mode" in decision and decision["mode"] != expected_mode:
+        raise ValueError(
+            f"Inconsistent flash decision: mode={decision['mode']!r} conflicts with use_direct_flash={use_direct!r}"
+        )
+    if (extrap is True or near_bnd is True) and not use_direct:
         raise ValueError("Inconsistent flash decision: flags require use_direct_flash=True")
     if use_direct and executed_mode != "DIRECT_FLASH":
         return False
@@ -1516,11 +1582,14 @@ def replay_crude_switch_mixture(
         load_equinor_observed_assays,
     )
 
-    if isinstance(initial_feeder, bool) or initial_feeder not in (1, 2):
+    init_f = require_exact_int(initial_feeder, "initial_feeder")
+    if init_f not in (1, 2):
         raise ValueError(f"initial_feeder must be 1 or 2, got {initial_feeder!r}")
+    initial_feeder = init_f
     dur = require_exact_int(duration_minutes, "duration_minutes")
     r_start = require_exact_int(ramp_start_min, "ramp_start_min")
     r_dur = require_exact_int(ramp_duration_min, "ramp_duration_min")
+    nominal_charge_bbl_per_day = require_positive_real(nominal_charge_bbl_per_day, "nominal_charge_bbl_per_day")
     if not (0 < r_start < r_start + r_dur < dur):
         raise ValueError("Invalid transient ramp schedule")
     tau = require_positive_real(header_tau_min, "header_tau_min")
@@ -1766,9 +1835,17 @@ def replay_crude_switch_mixture(
                 "f_from_out": f_from_out,
                 "cut_yields_wt_frac": canonical_cuts,
                 "cut_consumers": ("CDU-100",),
+                "required_consumers": (
+                    "CDU-100",
+                    "TREATMENT",
+                    "FCC-4A",
+                    "HCU-4B",
+                    "FLASH-ZONE",
+                    "QUALITY-ELIGIBILITY",
+                ),
                 "v_spec_out": canonical_v_spec,
                 "s_out_wt_pct": canonical_s_wt_pct,
-                "vgo_mass_kg": vgo_mass_kg,
+                "vgo_mass_kg": header_out_sp["mass"] * canonical_cuts[5],
                 "quality_status": quality_status,
                 "expected_destinations": expected_destinations,
                 "assay_revisions": assay_revisions,

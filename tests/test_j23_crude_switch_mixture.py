@@ -410,9 +410,67 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
         with self.assertRaises(ValueError):
             csm.replay_crude_switch_mixture(initial_feeder=True)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
+            csm.replay_crude_switch_mixture(initial_feeder=1.0)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            csm.replay_crude_switch_mixture(initial_feeder=2.0)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            csm.replay_crude_switch_mixture(nominal_charge_bbl_per_day=True)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
             csm.replay_crude_switch_mixture(duration_minutes=720.0)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             csm.replay_crude_switch_mixture(ramp_start_min=True)  # type: ignore[arg-type]
+
+    def test_round2_convexity_required_consumers_duplicate_vgo_and_flash_regressions(self) -> None:
+        from verification.crosshair import check_j23_crude_switch as ch_j23
+
+        # Finding 1: exact IEEE-754 convexity when f_prev == alpha near 1.0
+        x = 1.0 - 45 * (2.0 ** -53)
+        self.assertTrue(ch_j23.prop_outlet_fraction_bounded(x, x))
+        self.assertEqual(csm.cstr_outlet_fraction_step(x, x), x)
+
+        # Finding 2: dropped CDU-100 / FLASH-ZONE, duplicate FCC-4A with doubled mass, baseline VGO_SPLIT mismatch
+        replay = csm.replay_crude_switch_mixture(use_conserved_outlet=True)
+        m180 = replay["minute_180"]
+        canon = m180["canonical"]
+        base_consumers = [dict(c) for c in m180["consumers"]]
+
+        for drop_name in ("CDU-100", "FLASH-ZONE"):
+            dropped = [c for c in base_consumers if c["consumer"] != drop_name]
+            res = csm.check_outlet_mixture_consistent(canon, dropped)
+            self.assertFalse(res["passed"])
+            self.assertTrue(
+                any(m["consumer"] == drop_name and m["reason"] == "MISSING_REQUIRED_CONSUMER" for m in res["mismatches"])
+            )
+
+        dup_consumers = [dict(c) for c in base_consumers]
+        fcc_copy = dict(next(c for c in base_consumers if c["consumer"] == "FCC-4A"))
+        fcc_copy["feed_mass_kg"] = fcc_copy["feed_mass_kg"] * 2.0
+        dup_consumers.append(fcc_copy)
+        r_dup = csm.check_outlet_mixture_consistent(canon, dup_consumers)
+        self.assertFalse(r_dup["passed"])
+        self.assertTrue(any(m["consumer"] == "FCC-4A" and m["reason"] == "DUPLICATE_CONSUMER" for m in r_dup["mismatches"]))
+        self.assertTrue(any(m["consumer"] == "VGO_SPLIT" for m in r_dup["mismatches"]))
+
+        baseline = csm.replay_crude_switch_mixture(use_conserved_outlet=False)
+        b_m180 = baseline["minute_180"]
+        self.assertTrue(any(m["consumer"] == "VGO_SPLIT" for m in b_m180["consistency"]["mismatches"]))
+
+        # Finding 3: strict bool & mode consistency in verify_flash_decision_enforced
+        for bad_dec in (
+            {"use_direct_flash": False, "extrapolated": 1},
+            {"use_direct_flash": False, "extrapolated": "true"},
+            {"use_direct_flash": False, "near_phase_boundary": 1},
+            {"use_direct_flash": False, "mode": "INVALID"},
+            {"use_direct_flash": True, "mode": "TABULATED_LOOKUP"},
+        ):
+            with self.assertRaises(ValueError):
+                csm.verify_flash_decision_enforced(bad_dec, "DIRECT_FLASH")
+
+        # Cleanup: expected max_depth=None must fail max_depth_ok
+        graph = csm.build_po19_labelled_graph()
+        d_none_depth = csm.diff_po19_labelled_graphs({**graph, "max_depth": None}, {**graph, "max_depth": None})
+        self.assertFalse(d_none_depth["passed"])
+        self.assertFalse(d_none_depth["max_depth_ok"])
 
 
 if __name__ == "__main__":
