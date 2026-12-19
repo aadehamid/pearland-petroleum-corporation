@@ -623,8 +623,9 @@ def integrate_linear_ramp_segment(
         if mode == "MAX_CLAMP":
             b_net = qi - qo - ql
             a_net = s_in - s_out - s_loss
-            net_eps = _RATE_TOL * max(1.0, in_scale, out_scale, loss_scale)
-            if b_net < -net_eps or (b_net <= net_eps and a_net < 0.0):
+            u_flip_hi = (-b_net / a_net) if (a_net > 0.0 and b_net < 0.0) else None
+            stay_clamped_flip = u_flip_hi is not None and math.isfinite(u_flip_hi) and u_flip_hi <= time_eps
+            if (b_net < 0.0 and not stay_clamped_flip) or (b_net == 0.0 and a_net < 0.0):
                 mode = "FREE"
                 continue
             u_seg = h
@@ -671,8 +672,11 @@ def integrate_linear_ramp_segment(
 
             b_net = qi - qo - ql
             a_net = s_in - s_out - s_loss
-            net_eps = _RATE_TOL * max(1.0, in_scale, out_scale, loss_scale)
-            if not loss_exceeds_in and (b_net > net_eps or (b_net >= -net_eps and a_net > 0.0)):
+            u_flip_lo = (-b_net / a_net) if (a_net < 0.0 and b_net > 0.0) else None
+            stay_clamped_flip = u_flip_lo is not None and math.isfinite(u_flip_lo) and u_flip_lo <= time_eps
+            if not loss_exceeds_in and (
+                (b_net > 0.0 and not stay_clamped_flip) or (b_net == 0.0 and a_net > 0.0)
+            ):
                 mode = "FREE"
                 continue
             leave = False
@@ -708,13 +712,17 @@ def integrate_linear_ramp_segment(
                 mode = "FREE"
             continue
 
-        # FREE mode: check immediate push into a bound at u = 0.
+        # FREE mode: exact sign comparisons on (b_net, a_net); u_leave <= time_eps avoids FREE<->CLAMP oscillation.
         b_net = qi - qo - ql
         a_net = s_in - s_out - s_loss
-        net_eps = _RATE_TOL * max(1.0, in_scale, out_scale, loss_scale)
+        u_leave_hi = (-b_net / a_net) if (a_net < 0.0 and b_net > 0.0) else None
+        u_leave_lo = (-b_net / a_net) if (a_net > 0.0 and b_net < 0.0) else None
+        flip_hi_now = u_leave_hi is not None and math.isfinite(u_leave_hi) and u_leave_hi <= time_eps
+        flip_lo_now = u_leave_lo is not None and math.isfinite(u_leave_lo) and u_leave_lo <= time_eps
+
         if hi == lo:
-            # Degenerate zero-headroom tank.
-            if b_net > net_eps or (abs(b_net) <= net_eps and a_net >= 0.0):
+            # Degenerate zero-headroom tank with identical u_leave <= time_eps oscillation guard.
+            if (b_net > 0.0 and not flip_hi_now) or (b_net == 0.0 and a_net > 0.0) or flip_lo_now:
                 if not (tau <= time_eps and initial_clamped_bound == "MAX"):
                     _record_crossing(tau, "MAX")
                 if rule == "block":
@@ -722,7 +730,7 @@ def integrate_linear_ramp_segment(
                     mode = "MAX_BLOCK"
                 else:
                     mode = "MAX_CLAMP"
-            else:
+            elif (b_net < 0.0 and not flip_lo_now) or (b_net == 0.0 and a_net < 0.0) or flip_hi_now:
                 if not (tau <= time_eps and initial_clamped_bound == "MIN"):
                     _record_crossing(tau, "MIN")
                 if rule == "block":
@@ -730,19 +738,19 @@ def integrate_linear_ramp_segment(
                     mode = "MIN_BLOCK"
                 else:
                     mode = "MIN_CLAMP"
+            else:
+                i_in = _integrate_linear(qi, s_in, h)
+                i_out = _integrate_linear(qo, s_out, h)
+                i_loss = _integrate_linear(ql, s_loss, h)
+                acc_in += i_in
+                acc_out += i_out
+                loss += i_loss
+                m = hi
+                tau += h
             continue
 
-        u_leave_hi = (-b_net / a_net) if (a_net < 0.0 and b_net > 0.0) else None
-        u_leave_lo = (-b_net / a_net) if (a_net > 0.0 and b_net < 0.0) else None
-        # Do not enter a clamp regime when the rate flips back inside time_eps (avoids FREE<->CLAMP oscillation).
-        at_hi_push = m >= hi - mass_eps and (
-            (b_net > net_eps and not (u_leave_hi is not None and math.isfinite(u_leave_hi) and u_leave_hi <= time_eps))
-            or (abs(b_net) <= net_eps and a_net > 0.0)
-        )
-        at_lo_push = m <= lo + mass_eps and (
-            (b_net < -net_eps and not (u_leave_lo is not None and math.isfinite(u_leave_lo) and u_leave_lo <= time_eps))
-            or (abs(b_net) <= net_eps and a_net < 0.0)
-        )
+        at_hi_push = m >= hi - mass_eps and ((b_net > 0.0 and not flip_hi_now) or (b_net == 0.0 and a_net > 0.0))
+        at_lo_push = m <= lo + mass_eps and ((b_net < 0.0 and not flip_lo_now) or (b_net == 0.0 and a_net < 0.0))
 
         if at_hi_push:
             m = hi
@@ -766,14 +774,8 @@ def integrate_linear_ramp_segment(
                 mode = "MIN_CLAMP"
             continue
 
-        leaving_hi = m >= hi - mass_eps and (
-            (abs(b_net) <= net_eps and a_net < 0.0)
-            or (u_leave_hi is not None and math.isfinite(u_leave_hi) and u_leave_hi <= time_eps)
-        )
-        leaving_lo = m <= lo + mass_eps and (
-            (abs(b_net) <= net_eps and a_net > 0.0)
-            or (u_leave_lo is not None and math.isfinite(u_leave_lo) and u_leave_lo <= time_eps)
-        )
+        leaving_hi = m >= hi - mass_eps and ((b_net == 0.0 and a_net < 0.0) or flip_hi_now)
+        leaving_lo = m <= lo + mass_eps and ((b_net == 0.0 and a_net > 0.0) or flip_lo_now)
         t_max = None if leaving_hi else solve_earliest_quadratic_crossing(m, hi, a_net, b_net, h)
         t_min = None if leaving_lo else solve_earliest_quadratic_crossing(m, lo, a_net, b_net, h)
         u_seg = h

@@ -795,17 +795,21 @@ class TestReviewRegressionFixes(unittest.TestCase):
         self.assertFalse(pairwise["ok"])
 
     def test_dst_windows_with_crossings_and_block_latch_parity(self) -> None:
-        """Both DST windows (23h and 25h) stay parity-clean when crossings and latches trigger."""
-        for local_date, expected_h in (("2026-03-07", 23.0), ("2026-10-31", 25.0)):
+        """Full 23h/25h DST windows match expectations; 10-min probes across 02:00 local stay parity-clean."""
+        cases = (
+            ("2026-03-07", 23.0, "2026-03-08T07:55:00+00:00", "2026-03-08T08:05:00+00:00"),
+            ("2026-10-31", 25.0, "2026-11-01T06:55:00+00:00", "2026-11-01T07:05:00+00:00"),
+        )
+        for local_date, expected_h, probe_start_iso, probe_end_iso in cases:
             start_utc, end_utc, elapsed_h = build_chicago_dst_utc_window(local_date, start_hour_local=6)
             self.assertEqual(elapsed_h, expected_h)
-            # Run first 10 minutes at the DST boundary with crossings + block latch,
-            # confirming full 23h/25h window metadata matches across 60/10/1s grids.
-            probe_end = start_utc + timedelta(minutes=10)
+            probe_start = datetime.fromisoformat(probe_start_iso)
+            probe_end = datetime.fromisoformat(probe_end_iso)
+            self.assertTrue(start_utc <= probe_start < probe_end <= end_utc)
             grids = {}
             for dt in (60, 10, 1):
                 st = IntervalControlState(
-                    clock_utc=start_utc.isoformat(),
+                    clock_utc=probe_start.isoformat(),
                     tank_masses_kg={"TK-1": 950.0},
                     tank_bounds_kg={"TK-1": (0.0, 1000.0)},
                     control_interval_s=60.0,
@@ -819,7 +823,7 @@ class TestReviewRegressionFixes(unittest.TestCase):
                 )
                 self.assertTrue(res["crossing_events"], f"{local_date}/{dt}s expected crossings")
                 grids[f"{dt}s"] = {
-                    "start_utc": start_utc.isoformat(),
+                    "start_utc": probe_start.isoformat(),
                     "end_utc": probe_end.isoformat(),
                     "tank_totals": {**res["tank_masses_kg"], **res["cumulative_dispositions"]},
                     "crossing_times_s": [ev["elapsed_s"] for ev in res["crossing_events"]],
@@ -827,6 +831,72 @@ class TestReviewRegressionFixes(unittest.TestCase):
                 }
             parity = check_grid_parity(grids)
             self.assertTrue(parity["ok"], f"{local_date}: {parity['reasons']}")
+
+    def test_round2_exact_sign_no_net_eps_deadband(self) -> None:
+        """Exact sign comparisons avoid bound-overshoot crashes, false latches, and mass residuals."""
+        # Case 1a: constant tiny positive net rate at MAX under throttle (plus gentle out_slope).
+        for out_slope in (0.0, 1e-15):
+            r = integrate_linear_ramp_segment(
+                opening_kg=1000.0, min_kg=0.0, max_kg=1000.0,
+                in0=1000.0 + 5e-10, in_slope=0.0, out0=1000.0, out_slope=out_slope,
+                loss0=0.0, loss_slope=0.0, dt_s=60.0, rule="throttle",
+            )
+            self.assertAlmostEqual(r["closing_kg"], 1000.0, places=9)
+            self.assertAlmostEqual(r["mass_residual_kg"], 0.0, places=9)
+            self.assertGreater(r["throttled_or_deferred_kg"], 0.0)
+
+        # Case 1b: mirror at MIN under throttle.
+        r_min = integrate_linear_ramp_segment(
+            opening_kg=0.0, min_kg=0.0, max_kg=1000.0,
+            in0=1000.0, in_slope=0.0, out0=1000.0 + 5e-10, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=60.0, rule="throttle",
+        )
+        self.assertAlmostEqual(r_min["closing_kg"], 0.0, places=9)
+        self.assertAlmostEqual(r_min["mass_residual_kg"], 0.0, places=9)
+        self.assertGreater(r_min["unaccepted_outflow_kg"], 0.0)
+
+        # Case 2: strictly draining at MAX with tiny opposite-sign slope must NOT falsely latch or gain mass.
+        for rule in ("block", "throttle"):
+            r2 = integrate_linear_ramp_segment(
+                opening_kg=1000.0, min_kg=0.0, max_kg=1000.0,
+                in0=1000.0 - 5e-10, in_slope=1e-15, out0=1000.0, out_slope=0.0,
+                loss0=0.0, loss_slope=0.0, dt_s=60.0, rule=rule,
+            )
+            self.assertEqual(r2["blocked_kg"], 0.0, rule)
+            self.assertEqual(r2["throttled_or_deferred_kg"], 0.0, rule)
+            self.assertFalse(r2["crossing_occurred"], rule)
+            self.assertLess(r2["closing_kg"], 1000.0, rule)
+            self.assertAlmostEqual(r2["mass_residual_kg"], 0.0, places=9, msg=rule)
+
+        # Case 3: zero-headroom tank with tiny negative net rate enters MIN_CLAMP cleanly.
+        r3 = integrate_linear_ramp_segment(
+            opening_kg=100.0, min_kg=100.0, max_kg=100.0,
+            in0=1000.0 - 5e-10, in_slope=0.0, out0=1000.0, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=60.0, rule="throttle",
+        )
+        self.assertAlmostEqual(r3["closing_kg"], 100.0, places=9)
+        self.assertAlmostEqual(r3["mass_residual_kg"], 0.0, places=9)
+        self.assertGreater(r3["unaccepted_outflow_kg"], 0.0)
+
+    def test_round2_zero_headroom_short_substep_no_oscillation(self) -> None:
+        """Zero-headroom tanks apply the same u_leave <= time_eps oscillation guard."""
+        r_max = integrate_linear_ramp_segment(
+            opening_kg=100.0, min_kg=100.0, max_kg=100.0,
+            in0=1.0, in_slope=-10000.0, out0=1.0 - 2e-12, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=1e-4, rule="throttle",
+        )
+        self.assertAlmostEqual(r_max["closing_kg"], 100.0, places=9)
+        self.assertAlmostEqual(r_max["mass_residual_kg"], 0.0, places=9)
+        self.assertAlmostEqual(r_max["unaccepted_outflow_kg"], 5e-5, places=9)
+
+        r_min = integrate_linear_ramp_segment(
+            opening_kg=100.0, min_kg=100.0, max_kg=100.0,
+            in0=1.0 - 2e-12, in_slope=10000.0, out0=1.0, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=1e-4, rule="throttle",
+        )
+        self.assertAlmostEqual(r_min["closing_kg"], 100.0, places=9)
+        self.assertAlmostEqual(r_min["mass_residual_kg"], 0.0, places=9)
+        self.assertAlmostEqual(r_min["throttled_or_deferred_kg"], 5e-5, places=9)
 
 
 if __name__ == "__main__":
