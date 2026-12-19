@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9622d238e863)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (31ba44180d3a)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (66 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (67 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (66)</button>
+      <button class="filter-btn active" data-filter="all">All (67)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -807,6 +807,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/139">#139</a>, <code>feat/j19-historian-alarm-baseline</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
           <td>Validated monotonic and finite <code>query_timestamps</code> in <code>ot/sdt_historian.py</code>, added <code>verify_sdt_bounds</code> endpoint, finite-error, and step-hold quality checks, and hardened <code>AlarmConfig</code> against zero, sub-ULP, and non-finite deadbands or setpoints. Added stdlib-only <code>ot/j19_diff.py</code>, live side-by-side <code>RefineryWorldKernel</code> replay in <code>evaluations/j19_baseline_verification.py</code>, <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (wired into <code>SUITES[&quot;alarms&quot;]</code>), and <code>verification/crosshair/check_j19_ot.py</code> (wired into the existing CrossHair section of <code>scripts/check.sh</code>, keeping <code>52</code> sections).</td>
           <td>Verified duplicate-timestamp reporting, non-transition and spurious quality detection, dict/object E3 trip-window checks with right-endpoint clamping and closed zero-bin horizons, aligned SDT slope tolerances, and live <code>k_off</code> vs <code>k_on</code> world/KPI digest parity with positive alarm activations. <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (<code>15/15</code>) and <code>tests/test_wm1c_sdt_alarms_lims_ot.py</code> (<code>6/6</code>) pass. Regenerated <code>PPC-REVIEW-008</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code> after updating <code>PPC-GUIDE-001</code>. Frozen WM-1 evidence and Condition 14.2 files stay unchanged.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Evidence validation / Source cells</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/131">#131</a>, <code>feat/j10-source-cell-validator</code></td>
+          <td>Added <code>evaluations/j10_source_cell_validator.py</code>, <code>tests/test_j10_source_cell_validator.py</code>, and <code>verification/crosshair/check_j10_source_cells.py</code> to validate candidate claims against canonical source cells before ECE handoff across 13 independent fields, strict UTC and monotonic lifecycle rules, V02 access and denial gates (denial wins), justified versus unjustified <code>UNKNOWN</code>, <code>DISPUTED</code> conflict preservation without picking a winner (including when <code>claim_status == &quot;UNKNOWN&quot;</code>, with strict boolean <code>has_conflict</code> and validated <code>disputed_sides</code>), <code>VALID_CLAIM_KINDS</code> enforcement across all paths, safe <code>isinstance(..., str)</code> sign checks, and motive/intent claim rejection even when numeric citations match (including past-tense <code>&quot;hid&quot;</code> and <code>conflict_note</code>, without rejecting neutral <code>UNKNOWN</code> justifications). Built the 84 canonical <code>Variance_Calc</code> row records across all 12 monthly <code>value_opportunity_tracker</code> workbooks (<code>ART-M01-07-VOTRK</code> through <code>ART-M12-07-VOTRK</code>) offline with deterministic CI prose and separated the cutoff-filtered public <code>input_packet</code> (<code>PUBLIC_CLAIM_FIELDS</code> allowlist, duplicate IDs rejected) from the <code>scoring_key</code> (noting R2 Kimi prose vs offline prose and D09 E7 references out of scope). Wired both suites into existing sections of <code>scripts/check.sh</code> (<code>52</code> sections unchanged) with <code>--with deltalake --with pyarrow --with duckdb</code> on the corpus line.</td>
+          <td>All 84 positive tracker rows pass, all 2,184 (<code>84 x 26</code>) field mutations and omissions are rejected, and offline XLSX round-trip parity passes across all 12 workbooks (<code>84</code> cells). The exact <code>scripts/check.sh</code> corpus command passes offline (<code>tests/test_j10_source_cell_validator.py</code>: <code>11/11</code>, <code>tests/test_ppc018_unstructured_corpus.py</code>: <code>7/7</code>), along with <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>) and <code>tests/test_newcomer_deck.py</code> (<code>6/6</code>). Regenerated <code>PPC-LOG-001</code> and <code>PPC-DECK-001</code> after updating <code>PPC-GUIDE-001</code>. CrossHair exits <code>0</code> in <code>12.30s</code> (<code>19/19</code> confirmed over all paths under <code>--report_all</code>); deliberate mutants for sign flip bypass, signed-zero bypass in <code>_compare_sign_and_value</code>, non-bool <code>has_conflict</code> bypass, motive claim acceptance, and withdrawal/overlap bypass each exit <code>1</code> with counterexamples. Frozen golden fixtures remain untouched.</td>
         </tr></tbody>
       </table>
     </div>
@@ -819,7 +826,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9622d238e863</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">31ba44180d3a</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

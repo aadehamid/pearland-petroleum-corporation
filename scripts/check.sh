@@ -105,7 +105,8 @@ for ch_mod in \
   verification.crosshair.check_j09_timeline \
   verification.crosshair.check_j12_edi_adoption \
   verification.crosshair.check_j15_assay \
-  verification.crosshair.check_j19_ot; do
+  verification.crosshair.check_j19_ot \
+  verification.crosshair.check_j10_source_cells; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -299,8 +300,8 @@ uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy -
 
 echo
 echo "== PPC-018 12-Month Native Unstructured Evidence Corpus (World-Model Alignment, Native Formats & ECE v1.0.0) =="
-uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator \
-  python3 -m unittest tests/test_ppc018_unstructured_corpus.py
+uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator --with deltalake --with pyarrow --with duckdb \
+  python3 -m unittest tests/test_ppc018_unstructured_corpus.py tests/test_j10_source_cell_validator.py
 
 echo
 echo "== PPC-018 Live Upstream ECE Corpus Replay (384 R2 Native Docs, 27 Cutoffs, 4 Negative Controls) =="
