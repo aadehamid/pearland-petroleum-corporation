@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (16d96719017c)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (8cc9ab34f068)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (59 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (60 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (59)</button>
+      <button class="filter-btn active" data-filter="all">All (60)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -758,6 +758,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>fix/ppc-live-triage</code></td>
           <td>The workspace maps question IDs to adapter instructions and returns validated answers without granting authority.</td>
           <td>An offline HTTP fixture exercises the live path, fallback and failure responses.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-18</td>
+          <td><span class="badge muted-badge">CrossHair results</span></td>
+          <td class="mono"><a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
+          <td>The report separates confirmations from inconclusive searches and checks each postcondition for a result. Five finite cases supplement the original searches.</td>
+          <td>Each case found its seeded defect in a disposable copy. The checks cover timestamp precision, ULSD and BOB limits, route destinations and blend mass.</td>
         </tr></tbody>
       </table>
     </div>
@@ -770,7 +777,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">16d96719017c</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">8cc9ab34f068</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7683c112748e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
