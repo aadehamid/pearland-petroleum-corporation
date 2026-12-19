@@ -776,6 +776,13 @@ def rebuild_ledger_from_transactions(
                 }
             )
             issues.append(f"MISSING_RECEIPT:{rec_type}:{src_id}:r{rev}")
+            _rec_is_f = _is_forecast_outcome(rec)
+            _cross_miss = False
+            if isinstance(rec, D07CommercialJoinRecord) and rec.supersedes_id is not None:
+                _pk = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
+                _par = seen_by_key.get(_pk, (None, None))[1]
+                if _par is not None and _is_forecast_outcome(_par) != _rec_is_f:
+                    _cross_miss = True
             _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-RCPT-{src_id}-R{rev}",
@@ -787,7 +794,8 @@ def rebuild_ledger_from_transactions(
                     expected_cents=None,
                     observed_cents=line_cents,
                 ),
-                is_forecast=_is_forecast_outcome(rec),
+                is_forecast=_rec_is_f,
+                affects_both=_cross_miss,
             )
             continue
 
@@ -1043,6 +1051,13 @@ def rebuild_ledger_from_transactions(
         if not matching_d01:
             issues.append(f"INVALID_MOVEMENT_JOIN:{key[0]}:{key[1]}:r{key[2]}")
             excluded_keys.add(key)
+            _rec_is_f = _is_forecast_outcome(rec)
+            _cross_join = False
+            if rec.supersedes_id is not None:
+                _pk = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
+                _par = seen_by_key.get(_pk, (None, None))[1]
+                if _par is not None and _is_forecast_outcome(_par) != _rec_is_f:
+                    _cross_join = True
             _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-JOIN-{key[1]}-R{key[2]}",
@@ -1057,7 +1072,8 @@ def rebuild_ledger_from_transactions(
                     expected_cents=None,
                     observed_cents=None,
                 ),
-                is_forecast=_is_forecast_outcome(rec),
+                is_forecast=_rec_is_f,
+                affects_both=_cross_join,
             )
 
     # Phase 3: resolve D07 supersession (invalid-join D07 children are already excluded).
@@ -1123,6 +1139,19 @@ def rebuild_ledger_from_transactions(
                 ),
                 is_forecast=False,
             )
+
+    # Also guard reverse input order where a visible child failed MISSING_RECEIPT before its opposite-outcome parent appeared in seen_by_key.
+    for rec in records:
+        if (
+            isinstance(rec, D07CommercialJoinRecord)
+            and rec.supersedes_id is not None
+            and _is_visible_at_cutoff(rec, cutoff_dt)
+        ):
+            _pk = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
+            _par = seen_by_key.get(_pk, (None, None))[1]
+            if _par is not None and _is_forecast_outcome(_par) != _is_forecast_outcome(rec):
+                has_realized_provisional = True
+                has_forecast_provisional = True
 
     realized_summary = summarize_cent_totals(realized_values)
     forecast_summary = summarize_cent_totals(forecast_values)

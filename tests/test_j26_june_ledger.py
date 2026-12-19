@@ -934,6 +934,21 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertIsNone(rev_xo["settled_total_cents"])
         self.assertIsNone(rev_xo["forecast_total_cents"])
 
+        # Compound fault: cross-outcome supersession with bogus movement_id or missing receipt still nulls BOTH totals (both input orders).
+        for bad_mv, exp_rcpts in (("BOGUS", {"R-REV-F", "R-REV-R"}), (None, {"R-REV-F"})):
+            rev_real_bad = _sample_d07(nomination_id="REV-X", invoice_id="INV-REV-X", posting_revision=2, receipt_id="R-REV-R", outcome_kind="REALIZED_OUTCOME", supersedes_id="INV-FCST-REV", supersedes_revision=1, movement_id=bad_mv, benchmark_price_cents_per_bbl=10000)
+            for seq in ([rev_fcst, rev_real_bad], [rev_real_bad, rev_fcst]):
+                xo_bad = rebuild_ledger_from_transactions(seq, cutoff_utc="2026-07-02T23:59:59Z", expected_receipt_ids=exp_rcpts)
+                self.assertIsNone(xo_bad["settled_total_cents"])
+                self.assertIsNone(xo_bad["forecast_total_cents"])
+            fwd_real = _sample_d07(nomination_id="FWD-X", invoice_id="INV-FWD-R", posting_revision=1, receipt_id="R-FWD-R", outcome_kind="REALIZED_OUTCOME", movement_id=None, benchmark_price_cents_per_bbl=10000)
+            fwd_fcst_bad = _sample_d07(nomination_id="FWD-F", invoice_id="INV-FWD-F", posting_revision=2, receipt_id="R-FWD-F", outcome_kind="FORECAST_PROBABILITY", supersedes_id="INV-FWD-R", supersedes_revision=1, movement_id=bad_mv, benchmark_price_cents_per_bbl=10000)
+            fwd_rcpts = {"R-FWD-R", "R-FWD-F"} if bad_mv == "BOGUS" else {"R-FWD-R"}
+            for seq in ([fwd_real, fwd_fcst_bad], [fwd_fcst_bad, fwd_real]):
+                xo_fwd = rebuild_ledger_from_transactions(seq, cutoff_utc="2026-07-02T23:59:59Z", expected_receipt_ids=fwd_rcpts)
+                self.assertIsNone(xo_fwd["settled_total_cents"])
+                self.assertIsNone(xo_fwd["forecast_total_cents"])
+
         # Cross-outcome DUPLICATE_CONFLICT nulls forecast_total_cents regardless of input order.
         r_real = _sample_d07(nomination_id="DUP-N", invoice_id="INV-DUP", posting_revision=1, receipt_id="R-DUP1", outcome_kind="REALIZED_OUTCOME", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)
         r_fcst = _sample_d07(nomination_id="DUP-N", invoice_id="INV-DUP", posting_revision=1, receipt_id="R-DUP1", outcome_kind="FORECAST_PROBABILITY", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)
