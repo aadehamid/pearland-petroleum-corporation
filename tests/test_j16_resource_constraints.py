@@ -272,8 +272,11 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             0.430 * dht_clp["setpoints"]["hcu_feed_bpd"] + 1e-4,
         )
         import yaml
-        from intelligence.optimization.resource_constraints import _lp_crude_sulfur_t_per_bbl
-        basis = yaml.safe_load(Path("fixtures/golden/refinery_a_design_basis.yaml").read_text(encoding="utf-8"))
+        from intelligence.optimization.resource_constraints import (
+            DESIGN_BASIS_PATH,
+            _lp_crude_sulfur_t_per_bbl,
+        )
+        basis = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
         sl_v, sm_v, sh_v = _lp_crude_sulfur_t_per_bbl(basis, cuts_routed_to_sru=("VGO",))
         sl_va, sm_va, sh_va = _lp_crude_sulfur_t_per_bbl(basis, cuts_routed_to_sru=("VGO", "AGO"))
         sp_d = dht_clp["setpoints"]
@@ -306,6 +309,38 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(u_pi["utility_account_plan_source"], "BASELINE_LP")
         self.assertNotIn("steam_demand_t_per_day", u_pi["missing_intensity_factors"])
         self.assertNotIn("power_supply_or_demand_mw", u_pi["missing_intensity_factors"])
+
+        # Exact Fraction fuel-gas conservation counterexample (fg_cap=246.0, heater_fg=1 - 7*2^-47).
+        audit_ulp = audit_monthly_plan_constraints(
+            month_index=1,
+            fuel_gas_available_t_per_day=246.0,
+            heater_fuel_gas_t_per_day=1.0 - 7.0 * 2.0**-47,
+        )
+        clp_ulp = audit_ulp["months"][0]["constrained_lp"]
+        u_ulp = audit_ulp["reports"][0].utility_ledgers["utilities"]
+        if clp_ulp["feasibility_status"] == "FEASIBLE":
+            self.assertTrue(u_ulp["fuel_gas_allocation"]["feasible"])
+
+        # Sub-turndown fuel gas within HiGHS 1e-7 slack fails closed (189.0 - 5e-8 < 3.5 * 54.0).
+        fg_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="FG-SLACK", branch_id="b"),
+            fuel_gas_available_t_per_day=189.0 - 5e-8,
+        )
+        self.assertEqual(fg_slack["feasibility_status"], "INFEASIBLE")
+        self.assertIsNone(fg_slack["setpoints"])
+
+        # All half-specified steam/power utility pairs fail closed (INFEASIBLE, setpoints=None).
+        for kwargs in (
+            {"steam_intensity_t_per_kbbl": 10.0, "fuel_gas_boiler_lhv_ratio": 0.05},
+            {"steam_available_t_per_day": 100.0},
+            {"power_intensity_mw_per_kbbl": 0.2},
+            {"power_available_mw": 5.0},
+        ):
+            res_partial = solve_constrained_planning_lp(
+                PlanningLPInputs(case_id="PARTIAL-UTIL", branch_id="b"), **kwargs
+            )
+            self.assertEqual(res_partial["feasibility_status"], "INFEASIBLE", msg=f"kwargs={kwargs}")
+            self.assertIsNone(res_partial["setpoints"], msg=f"kwargs={kwargs}")
 
         sru_infeas = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="SRU-FAIL", branch_id="b"),

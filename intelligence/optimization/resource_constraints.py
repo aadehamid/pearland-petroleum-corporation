@@ -1330,17 +1330,27 @@ def solve_constrained_planning_lp(
     prov_class = "SCENARIO_ASSUMPTION" if norm_outage is not None else "ESTIMATED"
 
     missing_factors: list[str] = []
+    partial_missing: list[str] = []
+    any_steam = (steam_int is not None) or (steam_cap is not None) or (boiler_lhv is not None)
     if steam_int is None:
         missing_factors.append("steam_intensity_t_per_kbbl")
+        if any_steam:
+            partial_missing.append("steam_intensity_t_per_kbbl")
     elif steam_int > 0.0:
         if steam_cap is None:
             missing_factors.append("steam_available_t_per_day")
+            partial_missing.append("steam_available_t_per_day")
         if boiler_lhv is None:
             missing_factors.append("fuel_gas_boiler_lhv_ratio")
+            partial_missing.append("fuel_gas_boiler_lhv_ratio")
+    any_power = (pwr_int is not None) or (pwr_cap is not None)
     if pwr_int is None:
         missing_factors.append("power_intensity_mw_per_kbbl")
+        if any_power:
+            partial_missing.append("power_intensity_mw_per_kbbl")
     elif pwr_int > 0.0 and pwr_cap is None:
         missing_factors.append("power_available_mw")
+        partial_missing.append("power_available_mw")
 
     def _build_result(
         *,
@@ -1383,14 +1393,36 @@ def solve_constrained_planning_lp(
             "input_digest": constrained_input_digest,
         }
 
-    # Populate disqualification reasons up front and fail closed on missing boiler LHV ratio.
+    # Populate disqualification reasons up front and fail closed on any partial steam/power inputs.
     disqual_reasons: list[str] = list(pre_h2["disqualification_reasons"])
-    if "fuel_gas_boiler_lhv_ratio" in missing_factors and "MISSING_FACTOR:fuel_gas_boiler_lhv_ratio" not in disqual_reasons:
-        disqual_reasons.append("MISSING_FACTOR:fuel_gas_boiler_lhv_ratio")
-    if "fuel_gas_boiler_lhv_ratio" in missing_factors:
+    for mf in partial_missing:
+        tag = f"MISSING_FACTOR:{mf}"
+        if tag not in disqual_reasons:
+            disqual_reasons.append(tag)
+    if partial_missing:
         return _build_result(
             feasibility_status="INFEASIBLE",
-            termination_condition="missing_fuel_gas_boiler_lhv_ratio",
+            termination_condition=f"missing_{partial_missing[0]}",
+            margin_usd_per_day=None,
+            setpoints=None,
+            reasons=list(dict.fromkeys(disqual_reasons)),
+            cut_bal={},
+            all_cuts_ok=False,
+            sulfur_val=None,
+            steam_val=None,
+            power_val=None,
+            smr_needed=0.0,
+            h2_consumed=None,
+        )
+
+    # Pre-check minimum online SMR fuel gas + heater fuel gas against exact Fraction cap.
+    if norm_outage not in ("6", "SMR") and (
+        Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * float(eff_smr_min))) + Fraction(heater_fg) > Fraction(fg_cap)
+    ):
+        disqual_reasons.append("FUEL_GAS_CAP_EXCEEDED")
+        return _build_result(
+            feasibility_status="INFEASIBLE",
+            termination_condition="pre_solve_fuel_gas_below_smr_turndown",
             margin_usd_per_day=None,
             setpoints=None,
             reasons=list(dict.fromkeys(disqual_reasons)),
@@ -1540,22 +1572,71 @@ def solve_constrained_planning_lp(
     cut_bal = assay_cut_balance(setpoints, eff_inputs, basis)
     all_cuts_ok = all(bool(rec["covered"]) for rec in cut_bal.values())
     s_to_sru_val = float(pyo.value(sru_expr))
+    # Compute unique minimum physically required SMR H2 (avoids simplex degeneracy on zero-cost m.j16_smr_h2)
+    # and enforce exact Fraction fuel-gas conservation matching evaluate_steam_fuel_power_sru_accounts.
     steam_val = float(pyo.value(steam_expr)) if steam_expr is not None else None
     power_val = float(pyo.value(power_expr)) if power_expr is not None else None
-    # Compute unique minimum physically required SMR H2 (avoids simplex degeneracy on zero-cost m.j16_smr_h2).
+    boiler_fg_val = (
+        (steam_val * boiler_lhv) / BOILER_EFFICIENCY
+        if (steam_val is not None and boiler_lhv is not None)
+        else 0.0
+    )
     if norm_outage in ("6", "SMR"):
         smr_needed_val = 0.0
     else:
-        smr_needed_val = max(float(eff_smr_min), mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"] - reformer_t)
-        boiler_fg_val = (
-            float(pyo.value(boiler_fg_expr)) if not isinstance(boiler_fg_expr, (int, float)) else float(boiler_fg_expr)
+        smr_needed_val = min(
+            float(eff_smr),
+            max(float(eff_smr_min), mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"] - reformer_t),
         )
-        if SMR_GAS_PER_H2_KG_PER_KG * smr_needed_val + heater_fg + boiler_fg_val > fg_cap:
-            fg_rem = Fraction(fg_cap) - Fraction(heater_fg) - Fraction(boiler_fg_val)
-            cap_smr_exact = fg_rem / Fraction(SMR_GAS_PER_H2_KG_PER_KG)
-            cap_smr = _float_down_from_fraction(cap_smr_exact) if cap_smr_exact > 0 else 0.0
-            if smr_needed_val - cap_smr <= 1e-6 * max(1.0, abs(smr_needed_val)) and cap_smr >= float(eff_smr_min):
-                smr_needed_val = cap_smr
+    if (
+        Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * smr_needed_val))
+        + Fraction(heater_fg)
+        + Fraction(boiler_fg_val)
+        > Fraction(fg_cap)
+    ):
+        fg_rem = Fraction(fg_cap) - Fraction(heater_fg) - Fraction(boiler_fg_val)
+        if fg_rem < 0 or norm_outage in ("6", "SMR"):
+            return _build_result(
+                feasibility_status="INFEASIBLE",
+                termination_condition="post_solve_fuel_gas_cap_exceeded",
+                margin_usd_per_day=None,
+                setpoints=None,
+                reasons=list(dict.fromkeys([*disqual_reasons, "FUEL_GAS_CAP_EXCEEDED"])),
+                cut_bal={},
+                all_cuts_ok=False,
+                sulfur_val=None,
+                steam_val=None,
+                power_val=None,
+                smr_needed=0.0,
+                h2_consumed=None,
+            )
+        smr_gas_cap = _float_down_from_fraction(fg_rem)
+        cap_smr_exact = Fraction(smr_gas_cap) / Fraction(SMR_GAS_PER_H2_KG_PER_KG)
+        cap_smr = _float_down_from_fraction(cap_smr_exact) if cap_smr_exact > 0 else 0.0
+        if (
+            smr_needed_val - cap_smr <= 1e-6 * max(1.0, abs(smr_needed_val))
+            and cap_smr >= float(eff_smr_min)
+            and Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * cap_smr))
+            + Fraction(heater_fg)
+            + Fraction(boiler_fg_val)
+            <= Fraction(fg_cap)
+        ):
+            smr_needed_val = cap_smr
+        else:
+            return _build_result(
+                feasibility_status="INFEASIBLE",
+                termination_condition="post_solve_fuel_gas_cap_exceeded",
+                margin_usd_per_day=None,
+                setpoints=None,
+                reasons=list(dict.fromkeys([*disqual_reasons, "FUEL_GAS_CAP_EXCEEDED"])),
+                cut_bal={},
+                all_cuts_ok=False,
+                sulfur_val=None,
+                steam_val=None,
+                power_val=None,
+                smr_needed=0.0,
+                h2_consumed=None,
+            )
     # Consumer H2 allocated (excludes header loss, matching evaluate_h2_ledger['allocated_by_consumer']).
     consumer_mandatory_h2_t = float(nht_h2_val + fcc_hds_val + eff_dht)
     h2_consumed_val = consumer_mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"]
