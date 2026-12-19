@@ -819,6 +819,135 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.D05Record.from_dict(missing)
 
+    def test_neon_high_round3_regressions(self) -> None:
+        # 1. advance_interval rejects silent exchanger cleaning, silent WABT reset, and SOR/EOR mutation.
+        e101 = eh.EquipmentState(
+            state_id="s-e101",
+            equipment_id="E-101",
+            unit_id="1A",
+            campaign_id="camp-1",
+            stream_id="crude-preheat",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2026-01-01T00:00:00Z",
+            producer_id="prod",
+            parent_checkpoint_digest=None,
+            provenance_class="SYNTHETIC",
+            rf_m2_k_w=0.0024,
+        )
+        l_ex = eh.EquipmentHistoryLedger().register_equipment(e101)
+        with self.assertRaises(ValueError):
+            l_ex.advance_interval(
+                e101.key,
+                start_utc="2026-01-01T00:00:00Z",
+                end_utc="2026-01-02T00:00:00Z",
+                on_stream_hours=24.0,
+                producer_id="prod",
+                quantity_updates={"rf_m2_k_w": 0.0},
+                provenance_class="SYNTHETIC",
+            )
+        r5102 = eh.EquipmentState(
+            state_id="s-r5102",
+            equipment_id="R-5102",
+            unit_id="5A",
+            campaign_id="camp-1",
+            stream_id="hdt-bed",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2026-01-01T00:00:00Z",
+            producer_id="prod",
+            parent_checkpoint_digest=None,
+            provenance_class="SYNTHETIC",
+            wabt_c=366.5,
+            sor_wabt_c=335.0,
+            eor_wabt_c=380.0,
+        )
+        l_rx = eh.EquipmentHistoryLedger().register_equipment(r5102)
+        with self.assertRaises(ValueError):
+            l_rx.advance_interval(
+                r5102.key,
+                start_utc="2026-01-01T00:00:00Z",
+                end_utc="2026-01-02T00:00:00Z",
+                on_stream_hours=24.0,
+                producer_id="prod",
+                quantity_updates={"wabt_c": 335.0},
+                provenance_class="SYNTHETIC",
+            )
+        with self.assertRaises(ValueError):
+            l_rx.advance_interval(
+                r5102.key,
+                start_utc="2026-01-01T00:00:00Z",
+                end_utc="2026-01-02T00:00:00Z",
+                on_stream_hours=24.0,
+                producer_id="prod",
+                quantity_updates={"eor_wabt_c": 400.0},
+                provenance_class="SYNTHETIC",
+            )
+
+        # 2. Negative zero normalizes to +0.0 before digesting so retry with +0.0 is idempotent.
+        e_zero = eh.EquipmentState(
+            state_id="s-ez",
+            equipment_id="E-102",
+            unit_id="1A",
+            campaign_id="camp-1",
+            stream_id="crude-preheat-2",
+            campaign_index=1,
+            campaign_hours=0.0,
+            cumulative_operating_hours=0.0,
+            as_of_utc="2026-01-01T00:00:00Z",
+            producer_id="prod",
+            parent_checkpoint_digest=None,
+            provenance_class="SYNTHETIC",
+            rf_m2_k_w=0.0,
+        )
+        l_z = eh.EquipmentHistoryLedger().register_equipment(e_zero).advance_interval(
+            e_zero.key,
+            start_utc="2026-01-01T00:00:00Z",
+            end_utc="2026-01-02T00:00:00Z",
+            on_stream_hours=24.0,
+            producer_id="prod",
+            quantity_updates={"rf_m2_k_w": -0.0},
+            provenance_class="SYNTHETIC",
+        )
+        l_z_retry = l_z.advance_interval(
+            e_zero.key,
+            start_utc="2026-01-01T00:00:00Z",
+            end_utc="2026-01-02T00:00:00Z",
+            on_stream_hours=24.0,
+            producer_id="prod",
+            quantity_updates={"rf_m2_k_w": 0.0},
+            provenance_class="SYNTHETIC",
+        )
+        self.assertEqual(l_z_retry.checkpoint_digest(), l_z.checkpoint_digest())
+
+        # 3. check_producer_write scans past an earlier idempotent match to catch a later conflict.
+        w_ok = eh.ProducerWriteRecord(
+            unit_id="1A",
+            campaign_id="c1",
+            equipment_id="E-101",
+            quantity="rf_m2_k_w",
+            producer_id="p1",
+            start_utc="2026-01-01T00:00:00Z",
+            end_utc="2026-01-02T00:00:00Z",
+            payload_digest="a" * 64,
+            provenance_class="SYNTHETIC",
+        )
+        w_bad = eh.ProducerWriteRecord(
+            unit_id="1A",
+            campaign_id="c1",
+            equipment_id="E-101",
+            quantity="rf_m2_k_w",
+            producer_id="p2",
+            start_utc="2026-01-01T12:00:00Z",
+            end_utc="2026-01-02T12:00:00Z",
+            payload_digest="b" * 64,
+            provenance_class="SYNTHETIC",
+        )
+        with self.assertRaises(ValueError):
+            eh.check_producer_write((w_ok, w_bad), w_ok)
+
 
 if __name__ == "__main__":
     unittest.main()

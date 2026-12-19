@@ -80,14 +80,15 @@ def require_finite_number(value: Any, name: str = "value") -> float:
     out = float(value)
     if not math.isfinite(out):
         raise ValueError(f"{name} must be finite")
-    return out
+    # IEEE-754: adding +0.0 canonicalizes -0.0 to +0.0 branch-free (keeps CrossHair Z3 fast).
+    return out + 0.0
 
 
 def require_nonneg_number(value: Any, name: str = "value") -> float:
     out = require_finite_number(value, name)
     if out < 0.0:
         raise ValueError(f"{name} must be non-negative")
-    return 0.0 if out == 0.0 else out
+    return out
 
 
 def require_positive_number(value: Any, name: str = "value") -> float:
@@ -432,6 +433,7 @@ def check_producer_write(
     """Validate candidate against existing writes scoped by (unit_id, campaign_id, equipment_id, quantity)."""
     c_start = parse_strict_utc(candidate.start_utc)
     c_end = parse_strict_utc(candidate.end_utc)
+    matched_idempotent = False
     for rec in existing:
         if (
             rec.unit_id != candidate.unit_id
@@ -453,7 +455,8 @@ def check_producer_write(
             and same_provenance
             and classify_producer_write(same_producer, same_payload) == "ACCEPT_IDEMPOTENT"
         ):
-            return "ACCEPT_IDEMPOTENT"
+            matched_idempotent = True
+            continue
         raise ValueError(
             f"Producer write conflict for "
             f"({candidate.unit_id}, {candidate.campaign_id}, {candidate.equipment_id}, {candidate.quantity}) "
@@ -461,6 +464,7 @@ def check_producer_write(
             f"{rec.producer_id!r} in [{rec.start_utc}, {rec.end_utc}), "
             f"candidate producer {candidate.producer_id!r}"
         )
+    return "ACCEPT_IDEMPOTENT" if matched_idempotent else "ACCEPT_NEW"
     return "ACCEPT_NEW"
 
 
@@ -761,7 +765,12 @@ class EquipmentState:
         )
 
 
-def assert_no_silent_age_reset(previous: EquipmentState, candidate: EquipmentState) -> None:
+def assert_no_silent_age_reset(
+    previous: EquipmentState,
+    candidate: EquipmentState,
+    *,
+    allow_rf_decrease: bool = False,
+) -> None:
     """Reject any transition that decreases operating hours or campaign_index without replacement."""
     if candidate.key != previous.key:
         raise ValueError(f"Equipment identity mismatch: {previous.key} != {candidate.key}")
@@ -785,6 +794,30 @@ def assert_no_silent_age_reset(previous: EquipmentState, candidate: EquipmentSta
         raise ValueError(
             f"Silent ecat_age_hours reset rejected for {previous.equipment_id}: "
             f"{previous.ecat_age_hours} -> {candidate.ecat_age_hours}"
+        )
+    if (
+        not allow_rf_decrease
+        and previous.rf_m2_k_w is not None
+        and candidate.rf_m2_k_w is not None
+        and candidate.rf_m2_k_w < previous.rf_m2_k_w
+    ):
+        raise ValueError(
+            f"Silent exchanger fouling decrease rejected for {previous.equipment_id} "
+            f"(use clean_exchanger): {previous.rf_m2_k_w} -> {candidate.rf_m2_k_w}"
+        )
+    if (
+        previous.wabt_c is not None
+        and candidate.wabt_c is not None
+        and candidate.wabt_c < previous.wabt_c
+    ):
+        raise ValueError(
+            f"Silent WABT reset rejected for {previous.equipment_id} "
+            f"(use replace_catalyst_or_regenerate): {previous.wabt_c} -> {candidate.wabt_c}"
+        )
+    if candidate.sor_wabt_c != previous.sor_wabt_c or candidate.eor_wabt_c != previous.eor_wabt_c:
+        raise ValueError(
+            f"Mid-campaign SOR/EOR limit mutation rejected for {previous.equipment_id}: "
+            f"({previous.sor_wabt_c}, {previous.eor_wabt_c}) -> ({candidate.sor_wabt_c}, {candidate.eor_wabt_c})"
         )
 
 
@@ -864,7 +897,7 @@ def _reject_json_constant(token: str) -> Any:
 
 
 _MUTABLE_QUANTITY_FIELDS = frozenset(
-    {"rf_m2_k_w", "wabt_c", "sor_wabt_c", "eor_wabt_c", "ni_ppmw", "v_ppmw", "activity"}
+    {"rf_m2_k_w", "wabt_c", "ni_ppmw", "v_ppmw", "activity"}
 )
 
 
@@ -902,6 +935,28 @@ class EquipmentHistoryLedger:
             if key in seen:
                 raise ValueError(f"Duplicate ledger key: {key}")
             seen.add(key)
+        checked_writes: list[ProducerWriteRecord] = []
+        for wr in self.producer_writes:
+            if not isinstance(wr, ProducerWriteRecord):
+                raise ValueError(f"Ledger producer_writes must contain ProducerWriteRecord, got {type(wr).__name__}")
+            if check_producer_write(checked_writes, wr) != "ACCEPT_NEW":
+                raise ValueError(f"Duplicate or conflicting producer write in ledger: {wr.quantity}")
+            checked_writes.append(wr)
+        seen_archive_ids: set[str] = set()
+        for a in self.archived_snapshots:
+            if not isinstance(a, ArchivedRecord) or a.reason != "CLEANING":
+                raise ValueError(f"archived_snapshots must contain ArchivedRecord(reason='CLEANING'), got {a!r}")
+            if a.archive_id in seen_archive_ids:
+                raise ValueError(f"Duplicate archive_id: {a.archive_id!r}")
+            seen_archive_ids.add(a.archive_id)
+        for a in self.archived_campaigns:
+            if not isinstance(a, ArchivedRecord) or a.reason != "REPLACEMENT_OR_REGENERATION":
+                raise ValueError(
+                    f"archived_campaigns must contain ArchivedRecord(reason='REPLACEMENT_OR_REGENERATION'), got {a!r}"
+                )
+            if a.archive_id in seen_archive_ids:
+                raise ValueError(f"Duplicate archive_id: {a.archive_id!r}")
+            seen_archive_ids.add(a.archive_id)
         copied_events: list[dict[str, Any]] = []
         for idx, ev in enumerate(self.lineage_events):
             if not isinstance(ev, Mapping):
@@ -1021,6 +1076,33 @@ class EquipmentHistoryLedger:
         _validate_lineage_events(payload["lineage_events"])
         lineage = tuple(copy.deepcopy(dict(ev)) for ev in payload["lineage_events"])
 
+        snap_ids = {a.archive_id for a in arch_snaps}
+        camp_ids = {a.archive_id for a in arch_camps}
+        for ev in lineage:
+            act = ev.get("action")
+            aid = ev.get("archive_id")
+            if act == "CLEAN_EXCHANGER" and aid not in snap_ids:
+                raise ValueError(f"CLEAN_EXCHANGER references missing archived_snapshots entry: {aid!r}")
+            if act == "REPLACE_CATALYST_OR_REGENERATE" and aid not in camp_ids:
+                raise ValueError(
+                    f"REPLACE_CATALYST_OR_REGENERATE references missing archived_campaigns entry: {aid!r}"
+                )
+            if act == "ADVANCE_INTERVAL":
+                ev_key = tuple(ev.get("key") or ())
+                ev_writes = [
+                    w
+                    for w in writes
+                    if (w.unit_id, w.campaign_id, w.equipment_id) == ev_key
+                    and w.start_utc == ev.get("start_utc")
+                    and w.end_utc == ev.get("end_utc")
+                ]
+                for w in ev_writes:
+                    if w.producer_id != ev.get("producer_id") or w.provenance_class != ev.get("provenance_class"):
+                        raise ValueError(
+                            f"Checkpoint producer_writes/lineage mismatch for {ev_key} "
+                            f"[{ev.get('start_utc')}, {ev.get('end_utc')})"
+                        )
+
         reloaded = cls(
             states=tuple(states_list),
             producer_writes=tuple(writes),
@@ -1126,10 +1208,14 @@ class EquipmentHistoryLedger:
                 raise ValueError("Conflicting retry on committed interval (lineage mismatch)")
             prior_ev = matching_events[0]
             same_on_h = on_h == prior_ev.get("on_stream_hours")
-            same_prov = provenance_class == prior_ev.get("provenance_class")
+            same_prov = provenance_class == prior_ev.get("provenance_class") and all(
+                w.provenance_class == provenance_class for w in matching_interval_writes
+            )
             same_d05 = cand_d05_digest == prior_ev.get("d05_digest")
             same_allow_offline = allow_offline is prior_ev.get("allow_offline")
-            same_producer_all = all(w.producer_id == producer_id for w in matching_interval_writes)
+            same_producer_all = prior_ev.get("producer_id") == producer_id and all(
+                w.producer_id == producer_id for w in matching_interval_writes
+            )
             expected_explicit = set(updates_in.keys())
             explicit_ok = all(
                 q_name in writes_by_q
@@ -1313,7 +1399,7 @@ class EquipmentHistoryLedger:
             provenance_class=provenance_class,
             d05_record=d05_record if d05_record is not None else current.d05_record,
         )
-        assert_no_silent_age_reset(current, next_state)
+        assert_no_silent_age_reset(current, next_state, allow_rf_decrease=True)
         m = self._state_map()
         m[key] = next_state
         event = {
@@ -1622,12 +1708,18 @@ def audit_fixed_step_calendar_drift(repo_root: str | Path | None = None) -> dict
     u5a_timestamps = _extract_timeline_ym_list(u5a_tree, "TIMELINE_MONTHS", "timestamp_utc")
     u5a_steps = _extract_step_hours_calls(u5a_tree)
     u5a_monthly_steps = [s for s in u5a_steps if 500.0 <= s <= 800.0]
+    if len(set(u5a_monthly_steps)) != 1:
+        raise ValueError(f"Expected one unique monthly step in unit5a_v2_domain_bundle, got {u5a_monthly_steps}")
     u5a_start = u5a_timestamps[0]
     u5a_end = u5a_timestamps[-1]
     u5a_exact_h = exact_interval_hours(u5a_start, u5a_end)
     u5a_fixed_step = u5a_monthly_steps[0]
     u5a_fixed_total = u5a_fixed_step * (len(u5a_timestamps) - 1)
     u5a_sched = month_boundary_schedule(u5a_start[:7], len(u5a_timestamps) - 1)
+    expected_u5a_yms = [m["ym"] for m in u5a_sched] + [u5a_sched[-1]["end_utc"][:7]]
+    actual_u5a_yms = [ts[:7] for ts in u5a_timestamps]
+    if actual_u5a_yms != expected_u5a_yms:
+        raise ValueError(f"Non-contiguous unit5a_v2_domain_bundle timeline: {actual_u5a_yms} != {expected_u5a_yms}")
     u5a_mismatched = [
         {"ym": m["ym"], "exact_hours": m["hours"], "fixed_hours": u5a_fixed_step, "drift_hours": u5a_fixed_step - m["hours"]}
         for m in u5a_sched
@@ -1639,7 +1731,13 @@ def audit_fixed_step_calendar_drift(repo_root: str | Path | None = None) -> dict
     p018_yms = _extract_timeline_ym_list(p018_tree, "MONTHLY_OPERATING_CALENDAR", "ym")
     p018_steps = _extract_step_hours_calls(p018_tree)
     p018_monthly_steps = [s for s in p018_steps if 500.0 <= s <= 800.0]
+    if len(set(p018_monthly_steps)) != 1:
+        raise ValueError(f"Expected one unique monthly step in ppc018_world_alignment, got {p018_monthly_steps}")
     p018_sched = month_boundary_schedule(p018_yms[0], len(p018_yms))
+    if p018_yms != [m["ym"] for m in p018_sched]:
+        raise ValueError(
+            f"Non-contiguous ppc018_world_alignment calendar: {p018_yms} != {[m['ym'] for m in p018_sched]}"
+        )
     p018_exact_h = exact_interval_hours(p018_sched[0]["start_utc"], p018_sched[-1]["end_utc"])
     p018_fixed_step = p018_monthly_steps[0]
     p018_fixed_total = p018_fixed_step * len(p018_yms)
@@ -1720,7 +1818,7 @@ def audit_unit5a_history_separation(repo_root: str | Path | None = None) -> dict
     p018_5a_raw = next(h["value"] for h in p018_hits if h["context"] == "instantiation" and h["unit_id"] == "5A")
     p018_5a_effective = default_sens if p018_5a_raw is None else p018_5a_raw
 
-    r5101_offset_match = re.search(r"v\s*-\s*(6\.8)\b", u5a_src)
+    r5101_offset_match = re.search(r"v\s*-\s*(\d+(?:\.\d+)?)\b", u5a_src)
     r5101_flat_offset_c = -float(r5101_offset_match.group(1)) if r5101_offset_match else None
 
     flags: list[str] = []
