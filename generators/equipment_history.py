@@ -739,6 +739,7 @@ class EquipmentState:
         }
         if set(raw.keys()) != expected_keys:
             raise ValueError(f"EquipmentState keys mismatch: {sorted(raw.keys())}")
+        _validate_json_values(raw, "EquipmentState")
         d05_raw = raw["d05_record"]
         d05 = D05Record.from_dict(d05_raw) if d05_raw is not None else None
         return cls(
@@ -1271,7 +1272,39 @@ class EquipmentHistoryLedger:
             if act == "ADVANCE_INTERVAL":
                 slot = (ev_key, str(ev["start_utc"]), str(ev["end_utc"]))
                 on_h = ev["on_stream_hours"]
+                if tr["has_anchor"]:
+                    tr["anchor_cum"] += on_h
+                    tr["anchor_camp"] += on_h
+                    if tr["anchor_ecat"] is not None:
+                        tr["anchor_ecat"] += on_h
+                    expected_anchored = {
+                        "cumulative_operating_hours": tr["anchor_cum"],
+                        "campaign_hours": tr["anchor_camp"],
+                    }
+                    if tr["anchor_ecat"] is not None:
+                        expected_anchored["ecat_age_hours"] = tr["anchor_ecat"]
+                else:
+                    tr["accum_on_h"] += on_h
+                    expected_anchored = {}
                 for w in writes_by_slot.get(slot, []):
+                    if w.quantity in expected_anchored:
+                        exp_val = expected_anchored[w.quantity]
+                        exp_dig = _sha256_hex(
+                            _canonical_json_bytes(
+                                {
+                                    "unit_id": ev_key[0],
+                                    "campaign_id": ev_key[1],
+                                    "equipment_id": ev_key[2],
+                                    "quantity": w.quantity,
+                                    "value": exp_val,
+                                }
+                            )
+                        )
+                        if w.payload_digest != exp_dig:
+                            raise ValueError(
+                                f"Anchored ADVANCE_INTERVAL {slot} write digest for {w.quantity} "
+                                f"disagrees with expected {exp_val!r}"
+                            )
                     if (
                         on_h == 0.0
                         and w.quantity in ("campaign_hours", "cumulative_operating_hours", "ecat_age_hours")
@@ -1285,13 +1318,6 @@ class EquipmentHistoryLedger:
                     tr["exact_fields"].pop(w.quantity, None)
                 if ev["d05_digest"] is not None:
                     tr["d05_digest"] = ev["d05_digest"]
-                if tr["has_anchor"]:
-                    tr["anchor_cum"] += on_h
-                    tr["anchor_camp"] += on_h
-                    if tr["anchor_ecat"] is not None:
-                        tr["anchor_ecat"] += on_h
-                else:
-                    tr["accum_on_h"] += on_h
                 tr["prev_ev"] = ev
             elif act == "CLEAN_EXCHANGER":
                 aid = ev["archive_id"]

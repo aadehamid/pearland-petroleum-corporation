@@ -1905,7 +1905,7 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(rep_r_sm, _back_cum))
 
-        # 5. Offline ADVANCE_INTERVAL (0.0 h) tampering operating-hour write digests to 744.0 rejected.
+        # 5. Offline ADVANCE_INTERVAL (0.0 h) tampering operating-hour write digests AND state to 744.0 rejected.
         l_off = base.advance_interval(
             r5102_key,
             start_utc="2028-01-01T00:00:00Z",
@@ -1922,6 +1922,9 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         )
         for bad_q in ("campaign_hours", "cumulative_operating_hours"):
             def _tamper_off(p: dict, q: str = bad_q) -> None:
+                for s in p["states"]:
+                    if s["equipment_id"] == "R-5102":
+                        s[q] = 744.0
                 for w in p["producer_writes"]:
                     if (
                         w["equipment_id"] == "R-5102"
@@ -1931,6 +1934,41 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
                         w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", q, 744.0)
             with self.subTest(bad_q=bad_q), self.assertRaises(ValueError):
                 eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_off, _tamper_off))
+
+        # 6. ARCHIVE -> ADVANCE(0.0h, forged write digest) -> ADVANCE(online) caught before overwriting writes.
+        l_aoo = (
+            base.replace_catalyst_or_regenerate(r5102_key, event_utc="2028-01-02T00:00:00Z", producer_id="ops")
+            .advance_interval(
+                r5102_key,
+                start_utc="2028-01-02T00:00:00Z",
+                end_utc="2028-01-03T00:00:00Z",
+                producer_id="prod",
+                on_stream_hours=0.0,
+                allow_offline=True,
+            )
+            .advance_interval(
+                r5102_key,
+                start_utc="2028-01-03T00:00:00Z",
+                end_utc="2028-01-04T00:00:00Z",
+                producer_id="prod",
+                on_stream_hours=24.0,
+            )
+        )
+        def _tamper_mid_off(p: dict) -> None:
+            for w in p["producer_writes"]:
+                if (
+                    w["equipment_id"] == "R-5102"
+                    and w["start_utc"] == "2028-01-02T00:00:00Z"
+                    and w["quantity"] == "campaign_hours"
+                ):
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", "campaign_hours", 99.0)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_aoo, _tamper_mid_off))
+
+        # 7. EquipmentState.from_dict rejects -0.0 in serialized dicts.
+        neg_state_dict = {**base.get_state(r5102_key).to_dict(), "campaign_hours": -0.0}
+        with self.assertRaises(ValueError):
+            eh.EquipmentState.from_dict(neg_state_dict)
 
     def test_round8_exact_fields_carry_forward_across_archives(self) -> None:
         def _resign(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
@@ -2035,14 +2073,15 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cc, _mut_cc))
 
-        # 5. REGISTER -> CLEAN -> REPLACE forging r1.snapshot rejected.
+        # 5. REGISTER -> CLEAN -> REPLACE forging r1.snapshot upward (wabt_c 360.0) or mutating activity/ni_ppmw rejected.
         l_cr = base_c.clean_exchanger(
             combo.key, recovery_fraction=0.5, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
         ).replace_catalyst_or_regenerate(combo.key, event_utc="2028-01-03T00:00:00Z", producer_id="ops")
-        def _mut_cr(p: dict) -> None:
-            p["archived_campaigns"][0]["snapshot"]["wabt_c"] = 340.0
-        with self.assertRaises(ValueError):
-            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cr, _mut_cr))
+        for field, val in (("wabt_c", 360.0), ("activity", 0.80), ("ni_ppmw", 450.0)):
+            def _mut_cr(p: dict, f: str = field, v: float = val) -> None:
+                p["archived_campaigns"][0]["snapshot"][f] = v
+            with self.subTest(cr_field=field), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cr, _mut_cr))
 
         # 6. REGISTER -> CLEAN -> ADVANCE (only rf write) mutating wabt_c / activity rejected.
         l_ca = base_c.clean_exchanger(
