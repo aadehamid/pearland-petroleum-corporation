@@ -1,21 +1,60 @@
 #!/usr/bin/env python3
 """J34 (#152): Replay all eight registered Quint models against Python runtime code.
 
-Covers V13 (witness & refusal replay + single-guard Python mutations), V07 (gate integrity),
-V16 (PO-19 exhaustive BFS 80/308/1,292 + structural mutants), V18 (PO-15 Sparkplug mod-256,
-quality/age/device preservation, independent raw check, Condition 15.1 gap), and V24 (PO-14
-all 64 voting combos, all 16 C&E matrix cases, unrelated controller invariance, 2 negative
-controls, and Condition 14.2 isolation).
+Covers V13 (witness & refusal replay + single-guard Python mutations), V07 (real
+ppc-verification/1 gate integrity), V16 (PO-19 exhaustive BFS 80/308/1,292 + real
+runtime mutants), V18 (PO-15 Sparkplug bd_seq/seq mod-256 wraps, quality/age/device
+preservation, hardened raw check, Condition 15.1 gap), and V24 (PO-14 all 64 voting
+combos, all 16 independent C&E matrix cases, unrelated controller invariance, 2 real
+runtime negative controls, and two-way Condition 14.2 AST isolation).
 """
 from __future__ import annotations
 
 import ast
+import math
 from pathlib import Path
 import unittest
+from unittest import mock
 
 from verification.quint import model_witnesses as mw
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _collect_imported_tokens(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tokens: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                tokens.add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module:
+                tokens.add(node.module)
+            for alias in node.names:
+                tokens.add(alias.name)
+                if node.module:
+                    tokens.add(f"{node.module}.{alias.name}")
+    return tokens
+
+
+def _build_valid_quint_report() -> dict[str, object]:
+    expected = ["quint-cli", *mw.EXPECTED_MODEL_DEPTHS, *mw.ALL_REGISTERED_MUTANTS, "po09-traces"]
+    results: dict[str, dict[str, object]] = {
+        "quint-cli": {"status": "passed"},
+        "po09-traces": {"status": "passed", "depth": 10},
+    }
+    for model, (_inv, depth) in mw.EXPECTED_MODEL_DEPTHS.items():
+        results[model] = {"status": "passed", "depth": depth}
+    for mutant in mw.ALL_REGISTERED_MUTANTS:
+        results[mutant] = {"status": "counterexample", "depth": 4}
+    return {
+        "schema": "ppc-verification/1",
+        "gate": "quint",
+        "status": "passed",
+        "expected": expected,
+        "results": results,
+    }
 
 
 class TestJ34ModelConformance(unittest.TestCase):
@@ -53,6 +92,22 @@ class TestJ34ModelConformance(unittest.TestCase):
                 self.assertEqual(div["action_label"], exp_label)
                 self.assertNotEqual(div["expected"], div["actual"])
 
+        # Extra PO-10 self-approval mutation check ensuring step 3 returns clean divergence (no KeyError)
+        from policy.engine import PolicyGateService
+
+        orig_auth = PolicyGateService._authorize_locked
+
+        def _mut_self(self, **kwargs):
+            if kwargs.get("proposal_id") == "P_OK" and kwargs.get("approver_id") == "agent1":
+                kwargs = dict(kwargs, approver_id="non_proposer_mut")
+            return orig_auth(self, **kwargs)
+
+        with mock.patch.object(PolicyGateService, "_authorize_locked", _mut_self):
+            res = mw.replay_po10_policy_authorization()
+        self.assertFalse(res.passed)
+        self.assertEqual(res.first_divergence["step_index"], 3)
+        self.assertEqual(res.first_divergence["action_label"], "refuse_self_approver")
+
         # Ensure patches were cleanly restored and every model still passes
         for model, res in mw.replay_all_models().items():
             with self.subTest(restored=model):
@@ -62,12 +117,14 @@ class TestJ34ModelConformance(unittest.TestCase):
         res = mw.replay_po19_tank_cert_and_crude_switch()
         self.assertTrue(res.passed, msg=str(res.first_divergence))
         ex = res.extra
+        self.assertTrue(ex["init_matches_spec"])
         self.assertEqual(ex["states"], 80)
         self.assertEqual(ex["transitions"], 308)
         self.assertEqual(ex["refusals"], 1292)
         self.assertEqual(ex["states"] * len(mw.PO19_ACTION_LABELS) - ex["transitions"], 1292)
         self.assertEqual(ex["max_depth"], 11)
         self.assertLessEqual(ex["max_depth"], 12)
+        self.assertTrue(ex["age_bounds_ok"])
         self.assertTrue(ex["terminal_by_age_4"])
         self.assertEqual(ex["mismatch_count"], 0)
         self.assertTrue(ex["mutant_swap_same_counts"])
@@ -80,10 +137,12 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertTrue(res.passed, msg=str(res.first_divergence))
         ex = res.extra
         self.assertEqual(ex["wrap_checks_mod256"], {0: 1, 254: 255, 255: 0})
-        self.assertEqual(ex["live_seq_wrap_sequence"], [255, 0, 1])
+        self.assertEqual(ex["bd_seq_wrap_sequence"], [255, 0, 1])
+        self.assertEqual(ex["live_seq_wrap_sequence"], [254, 255, 0, 1])
         self.assertEqual(ex["independent_raw_errors"], [])
         self.assertTrue(ex["verify_sparkplug_trace_passed"])
         self.assertTrue(ex["fresh_instance_verifier_passed"])
+        self.assertTrue(ex["wrap_verifier_passed"])
         self.assertIn("restart with buffer", ex["condition_15_1_open_note"].lower())
         self.assertIn("15.1", ex["condition_15_1_open_note"])
         self.assertIn(
@@ -104,49 +163,86 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertTrue(ex["negative_control_nolatch_caught"])
         self.assertIn("14.2", ex["condition_14_2_note"])
 
-        # AST check: ot/sis_safety.py stays strictly isolated from world_kernel and wm2
-        tree = ast.parse((REPO_ROOT / "ot" / "sis_safety.py").read_text(encoding="utf-8"))
-        imports: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    imports.add(alias.name)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                imports.add(node.module)
-        for mod in imports:
-            self.assertNotIn("world_kernel", mod)
-            self.assertNotIn("wm2", mod)
+        # Two-way AST isolation check (ADR-0072 Condition 14.2)
+        sis_tokens = _collect_imported_tokens(REPO_ROOT / "ot" / "sis_safety.py")
+        for tok in sis_tokens:
+            self.assertNotIn("world_kernel", tok)
+            self.assertNotIn("fcc_dynamic_dae", tok)
+            self.assertNotIn("wm2", tok)
 
-    def test_v07_gate_integrity_and_skipped_never_marked_live(self) -> None:
+        for rel in ("generators/world_kernel.py", "generators/fcc_dynamic_dae.py"):
+            rev_tokens = _collect_imported_tokens(REPO_ROOT / rel)
+            for tok in rev_tokens:
+                self.assertNotIn("sis_safety", tok, msg=f"{rel} must not import {tok}")
+
+    def test_v07_gate_integrity_real_report_schema_and_fail_closed(self) -> None:
         clean = mw.verify_quint_gate_integrity()
         self.assertTrue(clean["ok"], msg=str(clean["errors"]))
         self.assertEqual(clean["model_count"], 8)
         self.assertEqual(clean["mutant_count"], 15)
         self.assertTrue(clean["original_six_present"])
 
-        # Build a valid synthetic report and verify it passes
-        valid_cases: dict[str, dict[str, object]] = {}
-        for model, (_inv, depth) in mw.EXPECTED_MODEL_DEPTHS.items():
-            valid_cases[model] = {"status": "passed", "depth": depth}
-        for mutant in mw.ALL_REGISTERED_MUTANTS:
-            valid_cases[mutant] = {"status": "counterexample", "depth": 4}
-        self.assertTrue(mw.verify_quint_gate_integrity({"cases": valid_cases})["ok"])
+        valid = _build_valid_quint_report()
+        self.assertTrue(mw.verify_quint_gate_integrity(valid)["ok"])
 
-        # Skipped, replayed, reduced depth, or missing mutant must all fail closed
-        bad_skipped = dict(valid_cases, po01_tank_bounds={"status": "skipped", "depth": 8})
-        self.assertFalse(mw.verify_quint_gate_integrity({"cases": bad_skipped})["ok"])
+        # Reject cached / stale top-level status and recorded_status
+        for bad_top in ("cached", "stale", "failed", "incomplete", "passed with omissions"):
+            rep = dict(valid, status=bad_top)
+            self.assertFalse(mw.verify_quint_gate_integrity(rep)["ok"], msg=f"Accepted status={bad_top}")
 
-        bad_replayed = dict(
-            valid_cases,
-            po09_branch_isolation={"status": "passed", "depth": 10, "replayed": True},
-        )
-        self.assertFalse(mw.verify_quint_gate_integrity({"cases": bad_replayed})["ok"])
+        rep_rec = dict(valid, recorded_status="passed")
+        self.assertFalse(mw.verify_quint_gate_integrity(rep_rec)["ok"])
 
-        bad_depth = dict(valid_cases, po19_tank_cert_and_crude_switch={"status": "passed", "depth": 8})
-        self.assertFalse(mw.verify_quint_gate_integrity({"cases": bad_depth})["ok"])
+        # Reject skipped/replayed/extra stale/failed rows
+        bad_results = dict(valid["results"])
+        bad_results["po01_tank_bounds"] = {"status": "skipped", "depth": 8}
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
 
-        bad_mutant = dict(valid_cases, po14_mutant_1oo3={"status": "passed", "depth": 4})
-        self.assertFalse(mw.verify_quint_gate_integrity({"cases": bad_mutant})["ok"])
+        bad_results = dict(valid["results"])
+        bad_results["po09_branch_isolation"] = {"status": "passed", "depth": 10, "replayed": True}
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+
+        bad_results = dict(valid["results"])
+        bad_results["extra_stale"] = {"status": "stale", "depth": 8}
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+
+        bad_results = dict(valid["results"])
+        bad_results["po14_mutant_1oo3"] = {"status": "passed", "depth": 4}
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+
+        # Reject non-int depths: None, NaN, Inf, "10", 10.5, True
+        for bad_depth in (None, math.nan, math.inf, "10", 10.5, True):
+            bad_results = dict(valid["results"])
+            bad_results["po19_tank_cert_and_crude_switch"] = {"status": "passed", "depth": bad_depth}
+            self.assertFalse(
+                mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"],
+                msg=f"Accepted depth={bad_depth!r}",
+            )
+
+        # Reject shallow depth
+        bad_results = dict(valid["results"])
+        bad_results["po19_tank_cert_and_crude_switch"] = {"status": "passed", "depth": 8}
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+
+    def test_helper_numeric_and_type_edge_cases(self) -> None:
+        for bad_mask in (True, False, -1, 64, 1.5, math.nan, math.inf, (1 << 53) + 1):
+            with self.assertRaises(ValueError, msg=f"sis_2oo3 accepted {bad_mask!r}"):
+                mw.sis_2oo3_vote_matches_spec(bad_mask)  # type: ignore[arg-type]
+
+        for bad_seq in (True, False, -1, 256, 1.5, math.nan, math.inf, (1 << 53) + 1):
+            with self.assertRaises(ValueError, msg=f"seq_wrap accepted {bad_seq!r}"):
+                mw.seq_wrap_mod256(bad_seq)  # type: ignore[arg-type]
+
+        for bad_num in (True, False, (1 << 53) + 1, -((1 << 53) + 1)):
+            with self.assertRaises(ValueError, msg=f"_normalize_float accepted {bad_num!r}"):
+                mw._normalize_float(bad_num)  # type: ignore[arg-type]
+
+        self.assertEqual(mw.first_divergent_step([1, 2], [1, 2, 3]), 2)
+        self.assertEqual(mw.first_divergent_step([1, 2, 3], [1, 2]), 2)
+        self.assertEqual(mw.first_divergent_step([True], [1]), 0)
+        self.assertEqual(mw.first_divergent_step([False], [0]), 0)
+        self.assertIsNone(mw.first_divergent_step([math.nan], [math.nan]))
+        self.assertEqual(mw.first_divergent_step([math.nan], [1.0]), 0)
 
     def test_registry_reports_uncovered_labels_and_prerequisite_status(self) -> None:
         self.assertEqual(len(mw.MODEL_REGISTRY), 8)

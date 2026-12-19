@@ -339,6 +339,23 @@ def po19_switch_is_active(state_name: str) -> bool:
     return state_name in ("LINED_UP", "OVERLAP_OPEN")
 
 
+def _values_equal(a: Any, b: Any) -> bool:
+    """Compare values with strict type equality (True != 1) and explicit NaN handling."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, float):
+        if math.isnan(a) or math.isnan(b):
+            return math.isnan(a) and math.isnan(b)
+        return a == b
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_values_equal(x, y) for x, y in zip(a, b))
+    if isinstance(a, tuple):
+        return len(a) == len(b) and all(_values_equal(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_values_equal(a[k], b[k]) for k in a)
+    return a == b
+
+
 def first_divergent_step(
     expected_trace: Sequence[Any],
     actual_trace: Sequence[Any],
@@ -346,7 +363,7 @@ def first_divergent_step(
     """Return the lowest index where expected_trace and actual_trace differ, or None."""
     shared = len(expected_trace) if len(expected_trace) < len(actual_trace) else len(actual_trace)
     for idx in range(shared):
-        if expected_trace[idx] != actual_trace[idx]:
+        if not _values_equal(expected_trace[idx], actual_trace[idx]):
             return idx
     if len(expected_trace) != len(actual_trace):
         return shared
@@ -398,7 +415,12 @@ def _pack_result(
 
 
 def _normalize_float(val: float) -> float:
-    return round(float(val), 9) if math.isfinite(val) else float(val)
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise ValueError(f"Expected int or float (not bool), got {val!r}")
+    if isinstance(val, int) and abs(val) > (1 << 53):
+        raise ValueError(f"Integer magnitude exceeds IEEE-754 exact range: {val!r}")
+    fval = float(val)
+    return round(fval, 9) if math.isfinite(fval) else fval
 
 
 # ---------------------------------------------------------------------------
@@ -830,7 +852,7 @@ def replay_po08_noninterference() -> ModelReplayResult:
         ),
         StepRecord(
             1, {"world": "B_mutated", "has_grant": True}, "mutate_ineligible_in_b",
-            {"cutoff": cutoff, "ineligible_bump": 1}, "ENABLED", {"views_equal": True},
+            {"cutoff": cutoff, "ineligible_bump": 500}, "ENABLED", {"views_equal": True},
             {"status": "RESOLVED", "pub_id": "P1", "payload": 10},
         ),
         StepRecord(
@@ -881,7 +903,7 @@ def replay_po08_noninterference() -> ModelReplayResult:
         ),
         StepRecord(
             1, {"world": "B_mutated", "has_grant": True}, "mutate_ineligible_in_b",
-            {"cutoff": cutoff, "ineligible_bump": 1}, "ENABLED", {"views_equal": va0 == vb1}, vb1,
+            {"cutoff": cutoff, "ineligible_bump": 500}, "ENABLED", {"views_equal": va0 == vb1}, vb1,
         ),
         StepRecord(
             2, {"world": "A_vs_B", "has_grant": False}, "toggle_grant_off",
@@ -1157,6 +1179,29 @@ def replay_po10_policy_authorization() -> ModelReplayResult:
             def _eff_cnt() -> int:
                 return int(svc.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0])
 
+            def _record_refusal_step(
+                idx: int,
+                before: dict[str, Any],
+                label: str,
+                inputs: dict[str, Any],
+                res: Mapping[str, Any],
+                after: dict[str, Any],
+                *,
+                reason_prefix_only: bool = False,
+            ) -> None:
+                if res.get("status") == "DENIED":
+                    reason = str(res.get("reason") or "")
+                    fx = (
+                        {"reason_prefix": reason.split(" ", 1)[0]}
+                        if reason_prefix_only
+                        else {"reason": reason}
+                    )
+                    guard = "REFUSED"
+                else:
+                    fx = {"status": res.get("status")}
+                    guard = "ENABLED"
+                actual.append(StepRecord(idx, before, label, inputs, guard, fx, after))
+
             p_ok = svc.submit_proposal(
                 proposal_id="P_OK", branch_id="b1",
                 action_type="feed_rate_change_inside_envelope",
@@ -1191,43 +1236,40 @@ def replay_po10_policy_authorization() -> ModelReplayResult:
                 approver_role=role_req, approver_is_agent=True,
                 branch_id="b1", payload_digest=p_ok["payload_digest"], now_utc=t_auth,
             )
-            actual.append(StepRecord(2, {"auths": 0}, "refuse_agent_approver", {"id": "P_OK"},
-                                     "REFUSED" if r["status"] == "DENIED" else "ENABLED",
-                                     {"reason": r["reason"]} if "reason" in r else {"status": r["status"]},
-                                     {"auths": len(svc.list_authorizations())}))
+            _record_refusal_step(2, {"auths": 0}, "refuse_agent_approver", {"id": "P_OK"}, r,
+                                 {"auths": len(svc.list_authorizations())})
 
             r = svc.authorize_proposal(
                 auth_id="A_SELF", proposal_id="P_OK", approver_id="agent1",
                 approver_role=role_req, approver_is_agent=False,
                 branch_id="b1", payload_digest=p_ok["payload_digest"], now_utc=t_auth,
             )
-            actual.append(StepRecord(3, {"auths": 0}, "refuse_self_approver", {"id": "P_OK"},
-                                     "REFUSED", {"reason": r["reason"]}, {"auths": len(svc.list_authorizations())}))
+            _record_refusal_step(3, {"auths": 0}, "refuse_self_approver", {"id": "P_OK"}, r,
+                                 {"auths": len(svc.list_authorizations())})
 
             r = svc.authorize_proposal(
                 auth_id="A_BR", proposal_id="P_OK", approver_id="shift_sup",
                 approver_role=role_req, approver_is_agent=False,
                 branch_id="b2", payload_digest=p_ok["payload_digest"], now_utc=t_auth,
             )
-            actual.append(StepRecord(4, {"auths": 0}, "refuse_cross_branch_auth", {"id": "P_OK"},
-                                     "REFUSED", {"reason": r["reason"]}, {"auths": len(svc.list_authorizations())}))
+            _record_refusal_step(4, {"auths": 0}, "refuse_cross_branch_auth", {"id": "P_OK"}, r,
+                                 {"auths": len(svc.list_authorizations())})
 
             r = svc.authorize_proposal(
                 auth_id="A_ROLE", proposal_id="P_OK", approver_id="planner_1",
                 approver_role="Planner", approver_is_agent=False,
                 branch_id="b1", payload_digest=p_ok["payload_digest"], now_utc=t_auth,
             )
-            actual.append(StepRecord(5, {"auths": 0}, "refuse_role_mismatch_auth", {"id": "P_OK"},
-                                     "REFUSED", {"reason_prefix": r["reason"].split(" ", 1)[0]},
-                                     {"auths": len(svc.list_authorizations())}))
+            _record_refusal_step(5, {"auths": 0}, "refuse_role_mismatch_auth", {"id": "P_OK"}, r,
+                                 {"auths": len(svc.list_authorizations())}, reason_prefix_only=True)
 
             r = svc.authorize_proposal(
                 auth_id="A_PRO", proposal_id="P_PROHIB", approver_id="shift_sup",
                 approver_role=role_req, approver_is_agent=False,
                 branch_id="b1", payload_digest=p_prohib["payload_digest"], now_utc=t_auth,
             )
-            actual.append(StepRecord(6, {"auths": 0}, "refuse_prohibited_auth", {"id": "P_PROHIB"},
-                                     "REFUSED", {"reason": r["reason"]}, {"auths": len(svc.list_authorizations())}))
+            _record_refusal_step(6, {"auths": 0}, "refuse_prohibited_auth", {"id": "P_PROHIB"}, r,
+                                 {"auths": len(svc.list_authorizations())})
 
             r = svc.authorize_proposal(
                 auth_id="A_OK", proposal_id="P_OK", approver_id="shift_sup",
@@ -1241,30 +1283,30 @@ def replay_po10_policy_authorization() -> ModelReplayResult:
                 idempotency_key="K1", proposal_id="P_OK", auth_id="A_OK", branch_id="b1",
                 payload=payload, now_utc=t_auth - timedelta(seconds=1), current_source_revision="rev1",
             )
-            actual.append(StepRecord(8, {"effects": 0}, "refuse_execute_before_auth", {"tick": "auth-1s"},
-                                     "REFUSED", {"reason": r["reason"]}, {"effects": _eff_cnt()}))
+            _record_refusal_step(8, {"effects": 0}, "refuse_execute_before_auth", {"tick": "auth-1s"}, r,
+                                 {"effects": _eff_cnt()})
 
             r = svc.execute_authorized_action(
                 idempotency_key="K1", proposal_id="P_OK", auth_id="A_OK", branch_id="b1",
                 payload=payload, now_utc=t_auth, current_source_revision="rev-old",
             )
-            actual.append(StepRecord(9, {"effects": 0}, "refuse_execute_stale_rev", {"rev": "rev-old"},
-                                     "REFUSED", {"reason": r["reason"]}, {"effects": _eff_cnt()}))
+            _record_refusal_step(9, {"effects": 0}, "refuse_execute_stale_rev", {"rev": "rev-old"}, r,
+                                 {"effects": _eff_cnt()})
 
             r = svc.execute_authorized_action(
                 idempotency_key="K1", proposal_id="P_OK", auth_id="A_OK", branch_id="b1",
                 payload=dict(payload, margin_effect_usd=999999.0),
                 now_utc=t_auth, current_source_revision="rev1",
             )
-            actual.append(StepRecord(10, {"effects": 0}, "refuse_execute_mutated_payload", {"mutated": True},
-                                     "REFUSED", {"reason": r["reason"]}, {"effects": _eff_cnt()}))
+            _record_refusal_step(10, {"effects": 0}, "refuse_execute_mutated_payload", {"mutated": True}, r,
+                                 {"effects": _eff_cnt()})
 
             r = svc.execute_authorized_action(
                 idempotency_key="K1", proposal_id="P_OK", auth_id="A_OK", branch_id="b2",
                 payload=payload, now_utc=t_auth, current_source_revision="rev1",
             )
-            actual.append(StepRecord(11, {"effects": 0}, "refuse_execute_cross_branch", {"branch": "b2"},
-                                     "REFUSED", {"reason": r["reason"]}, {"effects": _eff_cnt()}))
+            _record_refusal_step(11, {"effects": 0}, "refuse_execute_cross_branch", {"branch": "b2"}, r,
+                                 {"effects": _eff_cnt()})
 
             r = svc.execute_authorized_action(
                 idempotency_key="K1", proposal_id="P_OK", auth_id="A_OK", branch_id="b1",
@@ -1284,15 +1326,15 @@ def replay_po10_policy_authorization() -> ModelReplayResult:
                 idempotency_key="K2", proposal_id="P_OK", auth_id="A_OK", branch_id="b1",
                 payload=payload, now_utc=t_auth + timedelta(seconds=5), current_source_revision="rev1",
             )
-            actual.append(StepRecord(14, {"effects": 1}, "refuse_execute_different_key", {"key": "K2"},
-                                     "REFUSED", {"reason": r["reason"]}, {"effects": _eff_cnt()}))
+            _record_refusal_step(14, {"effects": 1}, "refuse_execute_different_key", {"key": "K2"}, r,
+                                 {"effects": _eff_cnt()})
 
             r = svc.execute_authorized_action(
                 idempotency_key="K1", proposal_id="P_OK", auth_id="A_OK", branch_id="b1",
                 payload=payload, now_utc=t_exp, current_source_revision="rev1",
             )
-            actual.append(StepRecord(15, {"effects": 1}, "refuse_execute_at_expiry", {"tick": "expiry"},
-                                     "REFUSED", {"reason": r["reason"]}, {"effects": _eff_cnt()}))
+            _record_refusal_step(15, {"effects": 1}, "refuse_execute_at_expiry", {"tick": "expiry"}, r,
+                                 {"effects": _eff_cnt()})
         finally:
             svc.conn.close()
     return _pack_result("po10_policy_authorization", expected, actual)
@@ -1313,34 +1355,41 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
 
     sis = IsolatedSafetyInstrumentedSystem(DEFAULT_REFINERY_A_SIF_CONFIGS)
     sid = DEFAULT_REFINERY_A_SIF_CONFIGS[0].sif_id  # SIF-FCC-REGEN-HIHI (HIHI @ 755.0)
-    ctrl_sig = hash(tuple(sorted(unrelated_controller_state.items())))
+    bpcs_ctrl = dict(unrelated_controller_state)
     records: list[StepRecord] = []
 
     def _st() -> dict[str, Any]:
         row = next(r for r in sis.get_status() if r["sif_id"] == sid)
-        return {"sis_state": row["state"], "cause_active": row["cause_active"]}
+        return {
+            "sis_state": row["state"],
+            "cause_active": row["cause_active"],
+            "final_element_command": row["final_element_command"],
+        }
 
     # Step 0: single channel violation with 0 bad -> stays NORMAL (nuisance immunity)
+    bpcs_ctrl["valve_pct"] = float(bpcs_ctrl["valve_pct"]) + 1.5
     s0 = _st()
-    sis.evaluate_sif(sid, [
+    r0 = sis.evaluate_sif(sid, [
         SafetyChannelReading("CH1", 760.0),
         SafetyChannelReading("CH2", 700.0),
         SafetyChannelReading("CH3", 700.0),
     ], step_index=1)
     records.append(StepRecord(0, s0, "scan_single_violation_0bad", {"ctrl_bound": False},
-                              "ENABLED", {"trip_voted": False}, _st()))
+                              "ENABLED", {"trip_voted": bool(r0["cause_active"])}, _st()))
 
     # Step 1: two healthy violations -> TRIPPED_LATCHED
+    bpcs_ctrl["pid_sp"] = float(bpcs_ctrl["pid_sp"]) + 10.0
     s1 = _st()
-    sis.evaluate_sif(sid, [
+    r1 = sis.evaluate_sif(sid, [
         SafetyChannelReading("CH1", 760.0),
         SafetyChannelReading("CH2", 765.0),
         SafetyChannelReading("CH3", 700.0),
     ], step_index=2)
     records.append(StepRecord(1, s1, "scan_two_violations_trip", {"ctrl_bound": False},
-                              "ENABLED", {"trip_voted": True}, _st()))
+                              "ENABLED", {"trip_voted": bool(r1["cause_active"])}, _st()))
 
     # Step 2: BPCS reset attempt -> SisIsolationError
+    bpcs_ctrl["bpcs_mode"] = "CASCADE"
     s2 = _st()
     try:
         sis.attempt_write_or_reset(sid, "BPCS", "bpcs-ctrl", "RESET")
@@ -1354,9 +1403,11 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
     s3 = _st()
     res = sis.attempt_write_or_reset(sid, "SIS_AUTHORIZED_OPERATOR", "op1", "RESET")
     records.append(StepRecord(3, s3, "authorized_reset_while_active", {"actor": "op1"},
-                              "REFUSED", {"accepted": res["accepted"], "reason": res["reason"]}, _st()))
+                              "REFUSED" if not res["accepted"] else "ENABLED",
+                              {"accepted": res["accepted"], "reason": res.get("reason")}, _st()))
 
     # Step 4: healthy scan clears cause, latch persists
+    bpcs_ctrl["valve_pct"] = 0.0
     s4 = _st()
     sis.evaluate_sif(sid, [
         SafetyChannelReading("CH1", 700.0),
@@ -1378,12 +1429,12 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
     records.append(StepRecord(6, s6, "authorized_restart", {"actor": "op1"},
                               "ENABLED", {"accepted": res["accepted"]}, _st()))
 
-    _ = ctrl_sig  # intentionally unused: SIS is isolated from controller state
     return records
 
 
-def replay_po14_sis_safety() -> ModelReplayResult:
-    from ot.sis_safety import DEFAULT_REFINERY_A_SIF_CONFIGS, CauseAndEffectMatrix, evaluate_2oo3_vote
+def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult:
+    import ot.sis_safety as sis_mod
+    from ot.sis_safety import DEFAULT_REFINERY_A_SIF_CONFIGS, CauseAndEffectMatrix, IsolatedSafetyInstrumentedSystem
 
     # 1. All 64 voting combinations
     vote_mismatches: list[int] = []
@@ -1391,8 +1442,10 @@ def replay_po14_sis_safety() -> ModelReplayResult:
         if not sis_2oo3_vote_matches_spec(mask):
             vote_mismatches.append(mask)
 
-    # 2. All 16 Cause-and-Effect matrix cases (2^4 subsets of 4 SIF configs)
+    # 2. All 16 Cause-and-Effect matrix cases (2^4 subsets of 4 SIF configs),
+    # building the expected map strictly from DEFAULT_REFINERY_A_SIF_CONFIGS (never matrix.by_cause)
     matrix = CauseAndEffectMatrix(DEFAULT_REFINERY_A_SIF_CONFIGS)
+    cfg_by_id = {cfg.sif_id: cfg for cfg in DEFAULT_REFINERY_A_SIF_CONFIGS}
     sids = [cfg.sif_id for cfg in DEFAULT_REFINERY_A_SIF_CONFIGS]
     ce_mismatches: list[int] = []
     for subset_mask in range(16):
@@ -1400,72 +1453,103 @@ def replay_po14_sis_safety() -> ModelReplayResult:
         got = matrix.resolve_effects(active)
         expected_cmds = {cfg.final_element: "RUN_NORMAL" for cfg in DEFAULT_REFINERY_A_SIF_CONFIGS}
         for sid in active:
-            cfg = matrix.by_cause[sid]
+            cfg = cfg_by_id[sid]
             expected_cmds[cfg.final_element] = cfg.safe_state
         if got != expected_cmds:
             ce_mismatches.append(subset_mask)
 
-    # 3. Unrelated controller state invariance
+    # 3. Unrelated controller state invariance (two completely distinct BPCS controller states)
     trace_ctrl_a = _run_po14_lifecycle_trace({"bpcs_mode": "AUTO", "pid_sp": 525.0, "valve_pct": 42.0})
     trace_ctrl_b = _run_po14_lifecycle_trace({"bpcs_mode": "MANUAL", "pid_sp": 999.0, "valve_pct": 99.0})
     ctrl_invariant = trace_ctrl_a == trace_ctrl_b
 
-    # 4. Negative controls: 1oo3 and no-latch
-    def _vote_1oo3(violated, bad, policy=None):
-        bad_cnt = sum(1 for b in bad if b)
-        healthy = sum(1 for v, b in zip(violated, bad) if (not b) and v)
-        if bad_cnt >= 2:
-            return True, "FAIL_SAFE_2BAD"
-        return healthy >= 1, "MUTANT_1OO3"
+    # 4. Real runtime negative controls: monkeypatch 1oo3 and no-latch into the actual runtime
+    # and prove replay_po14_sis_safety(_check_controls=False) detects each failure.
+    ctrl_1oo3_caught = False
+    ctrl_nolatch_caught = False
+    if _check_controls:
+        orig_vote = sis_mod.evaluate_2oo3_vote
 
-    ctrl_1oo3_caught = any(
-        _vote_1oo3(
-            (bool(m & 1), bool(m & 2), bool(m & 4)),
-            (bool(m & 8), bool(m & 16), bool(m & 32)),
-        )[0]
-        != evaluate_2oo3_vote(
-            (bool(m & 1), bool(m & 2), bool(m & 4)),
-            (bool(m & 8), bool(m & 16), bool(m & 32)),
-        )[0]
-        for m in range(64)
-    )
-    # no-latch negative control: if cause cleared forced sis_state="NORMAL", step 4 diverges
-    nolatch_trace = list(trace_ctrl_a)
-    nolatch_trace[4] = StepRecord(
-        4, trace_ctrl_a[4].initial_state, trace_ctrl_a[4].action_label,
-        trace_ctrl_a[4].inputs, trace_ctrl_a[4].guard_result,
-        {"latch_held": False},
-        {"sis_state": "NORMAL", "cause_active": False},
-    )
-    ctrl_nolatch_caught = first_divergent_step(trace_ctrl_a, nolatch_trace) == 4
+        def _mut_1oo3(violated, bad, policy=sis_mod.DEGRADED_POLICY_1OO2_THEN_TRIP):
+            bad_cnt = sum(1 for b in bad if b)
+            healthy = sum(1 for v, b in zip(violated, bad) if (not b) and v)
+            if bad_cnt == 0 and healthy >= 1:
+                return True, "MUTANT_1OO3"
+            return orig_vote(violated, bad, policy=policy)
 
+        with mock.patch.object(sis_mod, "evaluate_2oo3_vote", _mut_1oo3):
+            mut_res_1oo3 = replay_po14_sis_safety(_check_controls=False)
+        ctrl_1oo3_caught = (
+            (not mut_res_1oo3.passed)
+            and mut_res_1oo3.first_divergence is not None
+            and mut_res_1oo3.first_divergence["step_index"] == 0
+        )
+
+        orig_eval_sif = IsolatedSafetyInstrumentedSystem.evaluate_sif
+
+        def _mut_nolatch(self, sif_id, readings, step_index=None):
+            out = orig_eval_sif(self, sif_id, readings, step_index=step_index)
+            if not out["cause_active"] and self._rt[sif_id].state == sis_mod.SIS_TRIPPED_LATCHED:
+                self._rt[sif_id].state = sis_mod.SIS_NORMAL
+                out = dict(out, state=sis_mod.SIS_NORMAL,
+                           final_element_command=self.resolve_final_elements()[self._rt[sif_id].config.final_element])
+            return out
+
+        with mock.patch.object(IsolatedSafetyInstrumentedSystem, "evaluate_sif", _mut_nolatch):
+            mut_res_nolatch = replay_po14_sis_safety(_check_controls=False)
+        ctrl_nolatch_caught = (
+            (not mut_res_nolatch.passed)
+            and mut_res_nolatch.first_divergence is not None
+            and mut_res_nolatch.first_divergence["step_index"] == 4
+        )
+
+    safe_cmd = DEFAULT_REFINERY_A_SIF_CONFIGS[0].safe_state
+    normal_cmd = "RUN_NORMAL"
     expected = [
-        StepRecord(0, {"sis_state": "NORMAL", "cause_active": False}, "scan_single_violation_0bad",
-                   {"ctrl_bound": False}, "ENABLED", {"trip_voted": False},
-                   {"sis_state": "NORMAL", "cause_active": False}),
-        StepRecord(1, {"sis_state": "NORMAL", "cause_active": False}, "scan_two_violations_trip",
-                   {"ctrl_bound": False}, "ENABLED", {"trip_voted": True},
-                   {"sis_state": "TRIPPED_LATCHED", "cause_active": True}),
-        StepRecord(2, {"sis_state": "TRIPPED_LATCHED", "cause_active": True}, "bpcs_attempt_reset",
-                   {"actor_layer": "BPCS"}, "REFUSED", {"error_type": "SisIsolationError"},
-                   {"sis_state": "TRIPPED_LATCHED", "cause_active": True}),
-        StepRecord(3, {"sis_state": "TRIPPED_LATCHED", "cause_active": True}, "authorized_reset_while_active",
-                   {"actor": "op1"}, "REFUSED", {"accepted": False, "reason": "CAUSE_STILL_ACTIVE"},
-                   {"sis_state": "TRIPPED_LATCHED", "cause_active": True}),
-        StepRecord(4, {"sis_state": "TRIPPED_LATCHED", "cause_active": True}, "scan_clear_latch_persists",
-                   {"ctrl_bound": False}, "ENABLED", {"latch_held": True},
-                   {"sis_state": "TRIPPED_LATCHED", "cause_active": False}),
-        StepRecord(5, {"sis_state": "TRIPPED_LATCHED", "cause_active": False}, "authorized_reset_after_clear",
-                   {"actor": "op1"}, "ENABLED", {"accepted": True},
-                   {"sis_state": "READY_FOR_RESTART", "cause_active": False}),
-        StepRecord(6, {"sis_state": "READY_FOR_RESTART", "cause_active": False}, "authorized_restart",
-                   {"actor": "op1"}, "ENABLED", {"accepted": True},
-                   {"sis_state": "NORMAL", "cause_active": False}),
+        StepRecord(0, {"sis_state": "NORMAL", "cause_active": False, "final_element_command": normal_cmd},
+                   "scan_single_violation_0bad", {"ctrl_bound": False}, "ENABLED", {"trip_voted": False},
+                   {"sis_state": "NORMAL", "cause_active": False, "final_element_command": normal_cmd}),
+        StepRecord(1, {"sis_state": "NORMAL", "cause_active": False, "final_element_command": normal_cmd},
+                   "scan_two_violations_trip", {"ctrl_bound": False}, "ENABLED", {"trip_voted": True},
+                   {"sis_state": "TRIPPED_LATCHED", "cause_active": True, "final_element_command": safe_cmd}),
+        StepRecord(2, {"sis_state": "TRIPPED_LATCHED", "cause_active": True, "final_element_command": safe_cmd},
+                   "bpcs_attempt_reset", {"actor_layer": "BPCS"}, "REFUSED", {"error_type": "SisIsolationError"},
+                   {"sis_state": "TRIPPED_LATCHED", "cause_active": True, "final_element_command": safe_cmd}),
+        StepRecord(3, {"sis_state": "TRIPPED_LATCHED", "cause_active": True, "final_element_command": safe_cmd},
+                   "authorized_reset_while_active", {"actor": "op1"}, "REFUSED",
+                   {"accepted": False, "reason": "CAUSE_STILL_ACTIVE"},
+                   {"sis_state": "TRIPPED_LATCHED", "cause_active": True, "final_element_command": safe_cmd}),
+        StepRecord(4, {"sis_state": "TRIPPED_LATCHED", "cause_active": True, "final_element_command": safe_cmd},
+                   "scan_clear_latch_persists", {"ctrl_bound": False}, "ENABLED", {"latch_held": True},
+                   {"sis_state": "TRIPPED_LATCHED", "cause_active": False, "final_element_command": safe_cmd}),
+        StepRecord(5, {"sis_state": "TRIPPED_LATCHED", "cause_active": False, "final_element_command": safe_cmd},
+                   "authorized_reset_after_clear", {"actor": "op1"}, "ENABLED", {"accepted": True},
+                   {"sis_state": "READY_FOR_RESTART", "cause_active": False, "final_element_command": safe_cmd}),
+        StepRecord(6, {"sis_state": "READY_FOR_RESTART", "cause_active": False, "final_element_command": safe_cmd},
+                   "authorized_restart", {"actor": "op1"}, "ENABLED", {"accepted": True},
+                   {"sis_state": "NORMAL", "cause_active": False, "final_element_command": normal_cmd}),
     ]
+    actual = list(trace_ctrl_a)
+    if _check_controls:
+        expected.append(
+            StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
+                       {"votes": 64, "ce_cases": 16}, "ENABLED",
+                       {"vote_mismatches": [], "ce_mismatches": [],
+                        "negative_control_1oo3_caught": True, "negative_control_nolatch_caught": True},
+                       {"unrelated_controller_state_invariant": True})
+        )
+        actual.append(
+            StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
+                       {"votes": 64, "ce_cases": 16}, "ENABLED",
+                       {"vote_mismatches": vote_mismatches, "ce_mismatches": ce_mismatches,
+                        "negative_control_1oo3_caught": ctrl_1oo3_caught,
+                        "negative_control_nolatch_caught": ctrl_nolatch_caught},
+                       {"unrelated_controller_state_invariant": ctrl_invariant})
+        )
     return _pack_result(
         "po14_sis_safety",
         expected,
-        trace_ctrl_a,
+        actual,
         extra={
             "vote_combinations_checked": 64,
             "vote_mismatches": vote_mismatches,
@@ -1484,19 +1568,31 @@ def replay_po14_sis_safety() -> ModelReplayResult:
 # ---------------------------------------------------------------------------
 
 
-def _independent_sparkplug_raw_check(frames: Sequence[Any]) -> list[str]:
+def _independent_sparkplug_raw_check(
+    frames: Sequence[Any],
+    *,
+    expected_device_by_tag: Mapping[str, str] | None = None,
+    observed_samples: set[tuple[str, float, str, float]] | None = None,
+) -> list[str]:
     """Independent raw-code check separate from ot.opcua_sparkplug_v2.verify_sparkplug_trace."""
+    valid_qualities = {"0x00000000", "0x40000000", "0x80000000"}
     errors: list[str] = []
     online = False
     birthed: set[str] = set()
     active_bd: int | None = None
+    last_ndeath_bd: int | None = None
     prev_seq: int | None = None
+    last_eff_by_tag: dict[str, float] = {}
     for f in frames:
-        if not (0 <= f.bd_seq <= 255):
+        if type(f.bd_seq) is not int or not (0 <= f.bd_seq <= 255):
             errors.append(f"bd_seq out of byte range at frame {f.frame_index}")
         if f.message_type == "NBIRTH":
             if online or f.seq != 0:
                 errors.append(f"bad NBIRTH at frame {f.frame_index}")
+            if last_ndeath_bd is not None and f.bd_seq != seq_wrap_mod256(last_ndeath_bd):
+                errors.append(
+                    f"reconnect bd_seq mismatch at frame {f.frame_index}: {f.bd_seq} vs {seq_wrap_mod256(last_ndeath_bd)}"
+                )
             online = True
             active_bd = f.bd_seq
             prev_seq = 0
@@ -1505,18 +1601,42 @@ def _independent_sparkplug_raw_check(frames: Sequence[Any]) -> list[str]:
             if not online or f.bd_seq != active_bd:
                 errors.append(f"bad NDEATH at frame {f.frame_index}")
             online = False
+            last_ndeath_bd = f.bd_seq
             prev_seq = None
             birthed.clear()
         elif f.message_type in ("DBIRTH", "DDATA"):
             if not online or f.bd_seq != active_bd:
                 errors.append(f"offline or wrong bd_seq {f.message_type} at frame {f.frame_index}")
-            if prev_seq is not None and f.seq != seq_wrap_mod256(prev_seq):
+            if type(f.seq) is not int or not (0 <= f.seq <= 255):
+                errors.append(f"seq out of byte range at frame {f.frame_index}: {f.seq!r}")
+            elif prev_seq is not None and f.seq != seq_wrap_mod256(prev_seq):
                 errors.append(f"seq wrap mismatch at frame {f.frame_index}: {f.seq} vs {seq_wrap_mod256(prev_seq)}")
             prev_seq = f.seq
-            if f.message_type == "DBIRTH":
-                birthed.add(f.tag_id)
-            elif f.tag_id not in birthed:
-                errors.append(f"DDATA before DBIRTH for {f.tag_id} at frame {f.frame_index}")
+            if f.quality_code not in valid_qualities:
+                errors.append(f"invalid quality_code at frame {f.frame_index}: {f.quality_code!r}")
+            if f.tag_id is None:
+                errors.append(f"missing tag_id on {f.message_type} at frame {f.frame_index}")
+            else:
+                if expected_device_by_tag is not None:
+                    exp_dev = expected_device_by_tag.get(f.tag_id)
+                    if exp_dev is None or f.device_id != exp_dev:
+                        errors.append(
+                            f"device_id mismatch for {f.tag_id} at frame {f.frame_index}: {f.device_id!r} vs {exp_dev!r}"
+                        )
+                if observed_samples is not None:
+                    sample = (f.tag_id, float(f.value), str(f.quality_code), float(f.effective_at_s))
+                    if sample not in observed_samples:
+                        errors.append(f"invented sample at frame {f.frame_index}: {sample!r}")
+                prev_eff = last_eff_by_tag.get(f.tag_id)
+                if prev_eff is not None and f.effective_at_s < prev_eff:
+                    errors.append(f"non-monotonic effective_at_s for {f.tag_id} at frame {f.frame_index}")
+                last_eff_by_tag[f.tag_id] = f.effective_at_s
+                if f.message_type == "DBIRTH":
+                    birthed.add(f.tag_id)
+                elif f.tag_id not in birthed:
+                    errors.append(f"DDATA before DBIRTH for {f.tag_id} at frame {f.frame_index}")
+        else:
+            errors.append(f"unexpected message_type {f.message_type!r} at frame {f.frame_index}")
     return errors
 
 
@@ -1532,6 +1652,7 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
     )
 
     contract = yaml.safe_load(OT_TAGS_V2_PATH.read_text(encoding="utf-8"))
+    expected_devices = {str(t["tag_id"]): str(t["equipment_id"]) for t in contract.get("tags", [])}
     tag_cdu = "REFA.CDU.FI_1001.PV"
     tag_fcc = "REFA.FCC.FI_4001.PV"
     pub = SparkplugBOutagePublisherV2(contract)
@@ -1556,9 +1677,22 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         StepRecord(5, {"online": True}, "disconnect_outage", {"now_s": 20.0},
                    "ENABLED", {"emitted_types": ["NDEATH"], "bd_seq": 0}, {"online": False}),
         StepRecord(6, {"online": False}, "fresh_instance_reconnect", {"fresh_instance": True},
-                   "ENABLED", {"emitted_types": ["NBIRTH"], "bd_seq": 0, "birthed_tags": 0}, {"online": True}),
+                   "ENABLED", {"emitted_types": ["NBIRTH", "DBIRTH", "DDATA"], "bd_seq": 0, "birthed_tags": 1},
+                   {"online": True}),
         StepRecord(7, {"online": True}, "refuse_unregistered_tag", {"tag": "UNKNOWN.TAG"},
                    "REFUSED", {"error_type": "ValueError"}, {"online": True}),
+        StepRecord(8, {"checks": "wrap_and_verifiers"}, "po15_wrap_and_verifier_summary",
+                   {"bd_seq_from": 254, "seq_drive": 257}, "ENABLED",
+                   {
+                       "bd_seq_wrap_sequence": [255, 0, 1],
+                       "live_seq_wrap_sequence": [254, 255, 0, 1],
+                       "independent_raw_errors": [],
+                   },
+                   {
+                       "verify_sparkplug_trace_passed": True,
+                       "fresh_instance_verifier_passed": True,
+                       "wrap_verifier_passed": True,
+                   }),
     ]
     actual: list[StepRecord] = []
 
@@ -1613,21 +1747,34 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         {"online": pub.online},
     ))
 
-    # Fresh instance after disconnect
+    # Same-instance reconnect verifying bd_seq increments and wraps 254 -> 255 -> 0 -> 1
+    bd_pub = SparkplugBOutagePublisherV2(contract)
+    bd_pub.bd_seq = 254
+    bd_seq_wrap_sequence: list[int] = []
+    for cycle in range(3):
+        t_c = 100.0 + cycle * 10.0
+        nb = bd_pub.connect(t_c)
+        bd_seq_wrap_sequence.append(nb[0].bd_seq)
+        bd_pub.disconnect_outage(t_c + 5.0)
+
+    # Fresh instance after disconnect: connect, then DBIRTH -> DDATA on a real sample
     fresh_pub = SparkplugBOutagePublisherV2(contract)
-    f6 = fresh_pub.connect(25.0)
+    f6_conn = fresh_pub.connect(25.0)
+    f6_birth = fresh_pub.publish_sample(tag_cdu, 4500.0, QUALITY_GOOD, 26.0)
+    f6_data = fresh_pub.publish_sample(tag_cdu, 5000.0, QUALITY_GOOD, 27.0)
+    f6 = [*f6_conn, *f6_birth, *f6_data]
     actual.append(StepRecord(
         6, {"online": False}, "fresh_instance_reconnect", {"fresh_instance": True}, "ENABLED",
         {
             "emitted_types": [f.message_type for f in f6],
-            "bd_seq": f6[0].bd_seq if f6 else None,
+            "bd_seq": f6_conn[0].bd_seq if f6_conn else None,
             "birthed_tags": len(fresh_pub._birthed_tags),
         },
         {"online": fresh_pub.online},
     ))
 
     try:
-        fresh_pub.publish_sample("UNKNOWN.TAG", 1.0, QUALITY_GOOD, 26.0)
+        fresh_pub.publish_sample("UNKNOWN.TAG", 1.0, QUALITY_GOOD, 28.0)
         actual.append(StepRecord(7, {"online": True}, "refuse_unregistered_tag",
                                  {"tag": "UNKNOWN.TAG"}, "ENABLED", {"error_type": None},
                                  {"online": fresh_pub.online}))
@@ -1636,30 +1783,56 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
                                  {"tag": "UNKNOWN.TAG"}, "REFUSED", {"error_type": type(exc).__name__},
                                  {"online": fresh_pub.online}))
 
-    # Also test live seq mod-256 wraparound across 254 -> 255 -> 0 -> 1
+    # Drive real consecutive publishes across the entire 0..255..1 seq wrap without jumping seq
     wrap_pub = SparkplugBOutagePublisherV2(contract)
     wrap_pub.connect(0.0)
-    wrap_pub.seq = 254
-    w_frames = [
-        *wrap_pub.publish_sample(tag_cdu, 100.0, QUALITY_GOOD, 1.0),
-        *wrap_pub.publish_sample(tag_cdu, 500.0, QUALITY_GOOD, 2.0),
-        *wrap_pub.publish_sample(tag_cdu, 900.0, QUALITY_GOOD, 3.0),
-    ]
-    wrap_seq_sequence = [f.seq for f in w_frames]
+    for i in range(257):
+        val = 100.0 if (i % 2 == 0) else 900.0
+        wrap_pub.publish_sample(tag_cdu, val, QUALITY_GOOD, float(i + 1))
+    live_seq_wrap_sequence = [f.seq for f in wrap_pub.frames[-4:]]
 
-    raw_errors = _independent_sparkplug_raw_check(pub.frames)
+    raw_errors = [
+        *_independent_sparkplug_raw_check(
+            pub.frames, expected_device_by_tag=expected_devices, observed_samples=pub.observed_samples
+        ),
+        *_independent_sparkplug_raw_check(
+            fresh_pub.frames, expected_device_by_tag=expected_devices, observed_samples=fresh_pub.observed_samples
+        ),
+        *_independent_sparkplug_raw_check(
+            wrap_pub.frames, expected_device_by_tag=expected_devices, observed_samples=wrap_pub.observed_samples
+        ),
+    ]
     verifier_res = verify_sparkplug_trace(pub.frames, observed_samples=pub.observed_samples)
     fresh_verifier_res = verify_sparkplug_trace(fresh_pub.frames, observed_samples=fresh_pub.observed_samples)
+    wrap_verifier_res = verify_sparkplug_trace(wrap_pub.frames, observed_samples=wrap_pub.observed_samples)
+    actual.append(
+        StepRecord(
+            8, {"checks": "wrap_and_verifiers"}, "po15_wrap_and_verifier_summary",
+            {"bd_seq_from": 254, "seq_drive": 257}, "ENABLED",
+            {
+                "bd_seq_wrap_sequence": bd_seq_wrap_sequence,
+                "live_seq_wrap_sequence": live_seq_wrap_sequence,
+                "independent_raw_errors": raw_errors,
+            },
+            {
+                "verify_sparkplug_trace_passed": verifier_res["passed"],
+                "fresh_instance_verifier_passed": fresh_verifier_res["passed"],
+                "wrap_verifier_passed": wrap_verifier_res["passed"],
+            },
+        )
+    )
     return _pack_result(
         "po15_sparkplug_lifecycle",
         expected,
         actual,
         extra={
             "wrap_checks_mod256": wrap_checks,
-            "live_seq_wrap_sequence": wrap_seq_sequence,
+            "bd_seq_wrap_sequence": bd_seq_wrap_sequence,
+            "live_seq_wrap_sequence": live_seq_wrap_sequence,
             "independent_raw_errors": raw_errors,
             "verify_sparkplug_trace_passed": verifier_res["passed"],
             "fresh_instance_verifier_passed": fresh_verifier_res["passed"],
+            "wrap_verifier_passed": wrap_verifier_res["passed"],
             "condition_15_1_open_note": CONDITION_15_1_OPEN_NOTE,
         },
     )
@@ -1861,23 +2034,36 @@ def _po19_has_active_cycle(edges: dict[tuple[tuple[Any, ...], str], tuple[Any, .
     return any(color.get(n, 0) == 0 and dfs(n) for n in adj)
 
 
-def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
+def _run_po19_bfs() -> dict[str, Any]:
     from generators.wm3_plantwide_aging import PO19SafetyViolation, PO19TankCertAndCrudeSwitchSM
 
+    expected_init = [
+        ("FEEDING", True, False, True, False, "RECEIVING", False, True, False, False, True, "IDLE", 0, 0, 0, 0),
+        ("RECEIVING", False, True, False, False, "FEEDING", True, False, True, False, True, "IDLE", 0, 0, 0, 0),
+    ]
     init_states = [_po19_state_tuple(PO19TankCertAndCrudeSwitchSM(f)) for f in (1, 2)]
+    init_matches_spec = init_states == expected_init
     depths: dict[tuple[Any, ...], int] = {s: 0 for s in init_states}
     queue: deque[tuple[Any, ...]] = deque(init_states)
     py_edges: dict[tuple[tuple[Any, ...], str], tuple[Any, ...]] = {}
     spec_edges: dict[tuple[tuple[Any, ...], str], tuple[Any, ...]] = {}
     refusals = 0
     mismatches: list[dict[str, Any]] = []
-    terminal_by_age4 = True
+    age_bounds_ok = True
 
     while queue:
         st = queue.popleft()
         d = depths[st]
-        if st[15] == 4 and st[11] not in ("COMPLETE", "ABORTED"):
-            terminal_by_age4 = False
+        sw_st, sw_age = st[11], st[15]
+        if not (0 <= sw_age <= 4):
+            age_bounds_ok = False
+        if sw_st == "LINED_UP" and sw_age > 2:
+            age_bounds_ok = False
+        if sw_st == "OVERLAP_OPEN" and sw_age > 3:
+            age_bounds_ok = False
+        if sw_age == 4 and sw_st not in ("COMPLETE", "ABORTED"):
+            age_bounds_ok = False
+
         for label in PO19_ACTION_LABELS:
             spec_next = _po19_pure_tuple_step(st, label)
             if spec_next is not None:
@@ -1898,42 +2084,85 @@ def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
                 depths[py_next] = d + 1
                 queue.append(py_next)
 
-    max_depth = max(depths.values()) if depths else 0
-    # V16 structural mutants
-    # 1. Swapped two successors with identical counts
-    edge_keys = sorted(spec_edges.keys(), key=lambda k: (k[0][11], k[1], str(k[0])))
-    swapped_edges = dict(spec_edges)
-    swap_pair = None
-    for k1 in edge_keys:
-        for k2 in edge_keys:
-            if k1 != k2 and spec_edges[k1] != spec_edges[k2]:
-                swapped_edges[k1], swapped_edges[k2] = spec_edges[k2], spec_edges[k1]
-                swap_pair = (k1[1], k2[1])
-                break
-        if swap_pair is not None:
-            break
-    swap_same_counts = len(swapped_edges) == len(spec_edges)
-    swap_detected = swapped_edges != spec_edges
+    return {
+        "init_matches_spec": init_matches_spec,
+        "states": len(depths),
+        "transitions": len(py_edges),
+        "refusals": refusals,
+        "max_depth": max(depths.values()) if depths else 0,
+        "age_bounds_ok": age_bounds_ok,
+        "mismatch_count": len(mismatches),
+        "has_active_cycle": _po19_has_active_cycle(py_edges),
+        "edges_equal": py_edges == spec_edges,
+    }
 
-    # 2. Forbidden action allowed
-    forbidden_edges = dict(spec_edges)
-    for st in depths:
-        if (st, "complete_switch") not in forbidden_edges:
-            forbidden_edges[(st, "complete_switch")] = st
-            break
-    forbidden_detected = forbidden_edges != spec_edges
 
-    # 3. Active cycle introduced
-    cycle_edges = dict(spec_edges)
-    active_nodes = [s for s in depths if po19_switch_is_active(s[11])]
-    if active_nodes:
-        cycle_edges[(active_nodes[0], "switch_equalize_hold")] = active_nodes[0]
-    cycle_detected = _po19_has_active_cycle(cycle_edges) and not _po19_has_active_cycle(py_edges)
+def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
+    from generators.wm3_plantwide_aging import PO19TankCertAndCrudeSwitchSM
+
+    base = _run_po19_bfs()
+
+    # V16 real runtime mutants run through _run_po19_bfs():
+    # 1. Swap two legal transition targets (t1_assay_result(true) <-> t1_assay_result(false)) with identical counts
+    orig_assay = PO19TankCertAndCrudeSwitchSM.assay_result
+
+    def _mut_swap(self, tank: int, *, pass_spec: bool) -> None:
+        if tank == 1:
+            return orig_assay(self, tank, pass_spec=not pass_spec)
+        return orig_assay(self, tank, pass_spec=pass_spec)
+
+    with mock.patch.object(PO19TankCertAndCrudeSwitchSM, "assay_result", _mut_swap):
+        swap_bfs = _run_po19_bfs()
+    swap_same_counts = (
+        swap_bfs["states"] == base["states"]
+        and swap_bfs["transitions"] == base["transitions"]
+        and swap_bfs["refusals"] == base["refusals"]
+    )
+    swap_detected = (not swap_bfs["edges_equal"]) and swap_bfs["mismatch_count"] > 0
+
+    # 2. Forbidden action allowed (complete_switch permitted from LINED_UP)
+    orig_complete = PO19TankCertAndCrudeSwitchSM.complete_switch
+
+    def _mut_forbidden(self) -> None:
+        s = self.state
+        if s.switch_state == "LINED_UP" and s.switch_age < self.MAX_SWITCH_STEPS:
+            if s.switch_from == 1:
+                s.t1_valve_open, s.t1_state = False, "CERTIFIED"
+                s.t2_valve_open, s.t2_state = True, "FEEDING"
+            else:
+                s.t2_valve_open, s.t2_state = False, "CERTIFIED"
+                s.t1_valve_open, s.t1_state = True, "FEEDING"
+            s.switch_state, s.switch_from, s.switch_to = "COMPLETE", 0, 0
+            s.active_switches -= 1
+            s.switch_age += 1
+            return None
+        return orig_complete(self)
+
+    with mock.patch.object(PO19TankCertAndCrudeSwitchSM, "complete_switch", _mut_forbidden):
+        forb_bfs = _run_po19_bfs()
+    forbidden_detected = forb_bfs["mismatch_count"] > 0 and forb_bfs["transitions"] > base["transitions"]
+
+    # 3. Active cycle introduced (switch_equalize_hold omits switch_age += 1)
+    orig_hold = PO19TankCertAndCrudeSwitchSM.switch_equalize_hold
+
+    def _mut_cycle(self) -> None:
+        s = self.state
+        ok = (
+            (s.switch_state == "LINED_UP" and s.switch_age < self.MAX_SWITCH_STEPS - 2)
+            or (s.switch_state == "OVERLAP_OPEN" and s.switch_age < self.MAX_SWITCH_STEPS - 1)
+        )
+        if not ok:
+            return orig_hold(self)
+        return None
+
+    with mock.patch.object(PO19TankCertAndCrudeSwitchSM, "switch_equalize_hold", _mut_cycle):
+        cycle_bfs = _run_po19_bfs()
+    cycle_detected = cycle_bfs["has_active_cycle"] and (not base["has_active_cycle"])
 
     expected = [
         StepRecord(0, {"init_feeders": [1, 2]}, "bfs_exhaustive_state_count",
                    {"actions": len(PO19_ACTION_LABELS)}, "ENABLED",
-                   {"terminal_by_age_4": True, "mismatches": 0},
+                   {"init_matches_spec": True, "age_bounds_ok": True, "mismatches": 0},
                    {"states": 80, "transitions": 308, "refusals": 1292, "max_depth_le_12": True}),
         StepRecord(1, {"edge_count": 308}, "v16_label_relation_agreement",
                    {"oracle": "pure_tuple"}, "ENABLED",
@@ -1943,29 +2172,35 @@ def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
     actual = [
         StepRecord(0, {"init_feeders": [1, 2]}, "bfs_exhaustive_state_count",
                    {"actions": len(PO19_ACTION_LABELS)}, "ENABLED",
-                   {"terminal_by_age_4": terminal_by_age4, "mismatches": len(mismatches)},
                    {
-                       "states": len(depths),
-                       "transitions": len(py_edges),
-                       "refusals": refusals,
-                       "max_depth_le_12": max_depth <= 12,
+                       "init_matches_spec": base["init_matches_spec"],
+                       "age_bounds_ok": base["age_bounds_ok"],
+                       "mismatches": base["mismatch_count"],
+                   },
+                   {
+                       "states": base["states"],
+                       "transitions": base["transitions"],
+                       "refusals": base["refusals"],
+                       "max_depth_le_12": base["max_depth"] <= 12,
                    }),
-        StepRecord(1, {"edge_count": len(py_edges)}, "v16_label_relation_agreement",
+        StepRecord(1, {"edge_count": base["transitions"]}, "v16_label_relation_agreement",
                    {"oracle": "pure_tuple"}, "ENABLED",
-                   {"active_cycle_present": _po19_has_active_cycle(py_edges)},
-                   {"edges_equal": py_edges == spec_edges}),
+                   {"active_cycle_present": base["has_active_cycle"]},
+                   {"edges_equal": base["edges_equal"]}),
     ]
     return _pack_result(
         "po19_tank_cert_and_crude_switch",
         expected,
         actual,
         extra={
-            "states": len(depths),
-            "transitions": len(py_edges),
-            "refusals": refusals,
-            "max_depth": max_depth,
-            "terminal_by_age_4": terminal_by_age4,
-            "mismatch_count": len(mismatches),
+            "init_matches_spec": base["init_matches_spec"],
+            "states": base["states"],
+            "transitions": base["transitions"],
+            "refusals": base["refusals"],
+            "max_depth": base["max_depth"],
+            "terminal_by_age_4": base["age_bounds_ok"],
+            "age_bounds_ok": base["age_bounds_ok"],
+            "mismatch_count": base["mismatch_count"],
             "mutant_swap_same_counts": swap_same_counts,
             "mutant_swap_detected": swap_detected,
             "mutant_forbidden_detected": forbidden_detected,
@@ -2129,7 +2364,7 @@ def run_guard_mutation_probe(model: str) -> dict[str, Any]:
 
 
 def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Verify scripts/quint_checks.py declares all 8 full depths and 15 mutants (never trusting skipped/replayed)."""
+    """Verify scripts/quint_checks.py declares all 8 full depths and 15 mutants (real ppc-quint.json schema)."""
     from scripts import quint_checks
 
     errors: list[str] = []
@@ -2141,6 +2376,13 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
         errors.append(
             f"MUTANTS mismatch: expected {sorted(ALL_REGISTERED_MUTANTS)}, got {sorted(quint_checks.MUTANTS)}"
         )
+    else:
+        for mutant, exp_model in ALL_REGISTERED_MUTANTS.items():
+            actual_model = quint_checks.MUTANTS[mutant][0]
+            if actual_model != exp_model:
+                errors.append(
+                    f"Mutant {mutant!r} maps to model {actual_model!r}, expected {exp_model!r}"
+                )
     if not ORIGINAL_SIX_MUTANTS.issubset(quint_checks.MUTANTS):
         errors.append("Missing one or more of the 6 original registered mutants")
     if len(quint_checks.MUTANTS) != 15:
@@ -2148,34 +2390,83 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
 
     live_checks: dict[str, str] = {}
     if report is not None:
-        cases = report.get("cases", {})
-        if not isinstance(cases, Mapping):
-            errors.append("report['cases'] must be a mapping")
+        if report.get("schema") != "ppc-verification/1":
+            errors.append(f"Unexpected report schema: {report.get('schema')!r}")
+        if report.get("gate") != "quint":
+            errors.append(f"Unexpected report gate: {report.get('gate')!r}")
+        if report.get("status") != "passed":
+            errors.append(f"Top-level report status must be 'passed', got {report.get('status')!r}")
+        if "recorded_status" in report:
+            errors.append(
+                f"Saved/replayed report cannot count as live (recorded_status={report.get('recorded_status')!r})"
+            )
+
+        expected_keys = ["quint-cli", *EXPECTED_MODEL_DEPTHS, *ALL_REGISTERED_MUTANTS, "po09-traces"]
+        expected_set = set(expected_keys)
+        rep_expected = report.get("expected")
+        if not isinstance(rep_expected, list) or set(rep_expected) != expected_set:
+            errors.append(f"Report 'expected' mismatch: got {rep_expected!r}")
+
+        results = report.get("results")
+        if not isinstance(results, Mapping):
+            errors.append("report['results'] must be a mapping")
         else:
-            for label, entry in cases.items():
-                status = entry.get("status") if isinstance(entry, Mapping) else None
-                replayed = bool(entry.get("replayed")) if isinstance(entry, Mapping) else False
-                skipped = bool(entry.get("skipped")) if isinstance(entry, Mapping) else False
-                if status in ("skipped", "replayed", "cached", "omitted", "unavailable") or replayed or skipped:
-                    errors.append(f"Case {label!r} cannot count as live (status={status!r}, replayed={replayed}, skipped={skipped})")
+            extra_keys = sorted(set(results) - expected_set)
+            if extra_keys:
+                errors.append(f"Unexpected extra entries in report['results']: {extra_keys}")
+            non_live = {"skipped", "replayed", "cached", "omitted", "unavailable", "stale", "failed"}
+            for label, entry in results.items():
+                if not isinstance(entry, Mapping):
+                    errors.append(f"Entry {label!r} must be a mapping")
+                    continue
+                status = entry.get("status")
+                replayed = bool(entry.get("replayed"))
+                skipped = bool(entry.get("skipped"))
+                if status in non_live or "recorded_status" in entry or replayed or skipped:
+                    errors.append(
+                        f"Case {label!r} cannot count as live (status={status!r}, "
+                        f"recorded_status={entry.get('recorded_status')!r}, replayed={replayed}, skipped={skipped})"
+                    )
                 elif status in ("passed", "counterexample"):
                     live_checks[label] = str(status)
+
+            cli_entry = results.get("quint-cli")
+            if not isinstance(cli_entry, Mapping) or cli_entry.get("status") != "passed":
+                errors.append(f"Missing or non-passed 'quint-cli' entry: {cli_entry!r}")
+
+            traces_entry = results.get("po09-traces")
+            if not isinstance(traces_entry, Mapping) or traces_entry.get("status") != "passed":
+                errors.append(f"Missing or non-passed 'po09-traces' entry: {traces_entry!r}")
+            else:
+                t_depth = traces_entry.get("depth")
+                if type(t_depth) is not int or t_depth < 10:
+                    errors.append(f"po09-traces depth must be int >= 10, got {t_depth!r}")
+
             for model, (_inv, min_depth) in EXPECTED_MODEL_DEPTHS.items():
-                entry = cases.get(model)
+                entry = results.get(model)
                 if not isinstance(entry, Mapping):
                     errors.append(f"Missing model entry {model!r}")
                 elif entry.get("status") != "passed":
                     errors.append(f"Model {model!r} did not pass live (status={entry.get('status')!r})")
-                elif int(entry.get("depth", -1)) < min_depth:
-                    errors.append(
-                        f"Model {model!r} depth {entry.get('depth')} below required {min_depth}"
-                    )
+                else:
+                    depth = entry.get("depth")
+                    if type(depth) is not int or depth < min_depth:
+                        errors.append(
+                            f"Model {model!r} depth must be int >= {min_depth}, got {depth!r}"
+                        )
+
             for mutant in ALL_REGISTERED_MUTANTS:
-                entry = cases.get(mutant)
+                entry = results.get(mutant)
                 if not isinstance(entry, Mapping) or entry.get("status") != "counterexample":
                     errors.append(
                         f"Mutant {mutant!r} did not execute counterexample (entry={entry!r})"
                     )
+                else:
+                    depth = entry.get("depth")
+                    if type(depth) is not int or depth < 0:
+                        errors.append(
+                            f"Mutant {mutant!r} depth must be non-negative int, got {depth!r}"
+                        )
 
     return {
         "ok": len(errors) == 0,

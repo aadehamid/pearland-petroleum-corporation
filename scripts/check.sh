@@ -128,11 +128,12 @@ for ch_mod in \
 done
 rm -f "$crosshair_out"
 j34_ch_out="$(mktemp)"
+j34_ch_err="$(mktemp)"
 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j34_model_links \
-  >"$j34_ch_out" 2>&1 || { cat "$j34_ch_out" >&2; rm -f "$j34_ch_out"; exit 1; }
+  >"$j34_ch_out" 2>"$j34_ch_err" || { cat "$j34_ch_out" >&2; cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
 cat "$j34_ch_out"
-python3 - "$j34_ch_out" verification/crosshair/check_j34_model_links.py <<'PY' || { rm -f "$j34_ch_out"; exit 1; }
+python3 - "$j34_ch_out" verification/crosshair/check_j34_model_links.py <<'PY' || { cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
 import ast
 from pathlib import Path
 import re
@@ -145,17 +146,22 @@ tree = ast.parse(src_path.read_text(encoding="utf-8"))
 expected_lines: set[int] = set()
 for node in tree.body:
     if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
-        doc = ast.get_docstring(node, clean=False) or ""
-        if "post:" in doc:
-            for offset, doc_line in enumerate(doc.splitlines()):
-                if doc_line.strip().startswith("post:"):
-                    expected_lines.add(node.body[0].lineno + offset)
-assert expected_lines, "No prop_* post: lines discovered"
+        doc = ast.get_docstring(node, clean=False)
+        if not doc:
+            raise SystemExit(f"FAIL: {node.name} is missing a docstring contract")
+        post_offsets = [i for i, doc_line in enumerate(doc.splitlines()) if doc_line.strip().startswith("post:")]
+        if not post_offsets:
+            raise SystemExit(f"FAIL: {node.name} is missing a post: contract line")
+        for offset in post_offsets:
+            expected_lines.add(node.body[0].lineno + offset)
+if not expected_lines:
+    raise SystemExit("FAIL: No prop_* post: lines discovered")
+pattern = re.compile(r"(?:.*[/\\])?check_j34_model_links\.py:(\d+): info: Confirmed over all paths\.")
 seen: list[int] = []
 for ln in lines:
     if "Not confirmed." in ln or "contain no checkable functions" in ln or ": warning:" in ln or ": error:" in ln:
         raise SystemExit(f"FAIL: unexpected CrossHair diagnostic: {ln}")
-    m = re.search(r"check_j34_model_links\.py:(\d+): info: Confirmed over all paths\.$", ln)
+    m = pattern.fullmatch(ln)
     if not m:
         raise SystemExit(f"FAIL: unrecognized CrossHair output line: {ln}")
     seen.append(int(m.group(1)))
@@ -165,7 +171,7 @@ if set(seen) != expected_lines:
     raise SystemExit(f"FAIL: CrossHair line mismatch: expected={sorted(expected_lines)} got={sorted(seen)}")
 print(f"  ok  check_j34_model_links confirmed {len(seen)}/{len(expected_lines)} prop_* post: lines")
 PY
-rm -f "$j34_ch_out"
+rm -f "$j34_ch_out" "$j34_ch_err"
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
