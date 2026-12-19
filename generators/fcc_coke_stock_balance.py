@@ -22,14 +22,17 @@ Balance boundaries:
    `tau_strip_s = 95.0 s`, implying `F_cat * tau_strip_s = 23,750 kg` at nominal
    `F_cat = 250 kg/s`, whereas `W_cat_strip_kg = 14,000 kg`.
 2. `coupled_two_stock_coke_balance` (this module's dynamic two-stock check):
-   Tracks two explicit coke mass stocks:
-   - Stripper coke stock: `M_strip_coke = W_strip * C_sc` [kg]
-   - Regenerator coke stock: `M_reg_coke = M_cat_reg * C_rc` [kg]
+   Tracks dynamic stripper catalyst holdup `W_strip(t)` with outlet flow
+   `F_cat_sc(t) = F_cat + 0.012 * (W_strip - 14,000.0)` and two explicit coke mass stocks:
+   - Stripper coke stock: `M_strip_coke(t) = W_strip(t) * C_sc(t)` [kg]
+   - Regenerator coke stock: `M_reg_coke(t) = M_cat_reg * C_rc(t)` [kg]
    Connected by ONE shared mass flux in each direction:
-   - `F_coke_sr = F_cat_sc * C_sc` [kg/s] (stripper out -> regenerator in)
-   - `F_coke_rs = F_cat_rc * C_rc` [kg/s] (regenerator out -> riser/stripper in)
+   - `F_coke_sr = F_cat_sc(t) * C_sc(t)` [kg/s] (stripper out -> regenerator in)
+   - `F_coke_rs = F_cat * C_rc(t)` [kg/s] (regenerator out -> riser/stripper in)
    So:
+   - `dW_strip/dt = F_cat - F_cat_sc`
    - `dM_strip_coke/dt = r_coke_make + F_coke_rs - F_coke_sr`
+   - `dC_sc/dt = (dM_strip_coke/dt - C_sc * dW_strip/dt) / W_strip`
    - `dM_reg_coke/dt = F_coke_sr - F_coke_rs - r_coke_burn`
    - `d(M_strip_coke + M_reg_coke)/dt = r_coke_make - r_coke_burn`
 
@@ -96,6 +99,7 @@ class CoupledBalanceScenarioSpec:
     horizon_s: float
     dt_coarse_s: float = 10.0
     dt_fine_s: float = 5.0
+    initial_w_strip_kg: float | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +117,8 @@ def _require_finite_float(
 ) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a real number, not {type(value).__name__}")
+    if isinstance(value, int) and abs(value) > (1 << 53):
+        raise ValueError(f"{name} int exceeds exact IEEE-754 float64 range (+-2^53), got {value!r}")
     val = float(value)
     if not math.isfinite(val):
         raise ValueError(f"{name} must be finite, got {value!r}")
@@ -340,6 +346,8 @@ def _build_coupled_two_stock_dae(
     *,
     flip_coke_burn_sign: bool = False,
     mismatch_shared_flux_kg_s: float = 0.0,
+    transient_flux_mismatch_pulse_kg_s: float = 0.0,
+    horizon_s: float = 3600.0,
 ) -> dict[str, Any]:
     """Build the coupled two-stock CasADi Index-1 DAE with quadrature states."""
     import casadi as ca
@@ -361,6 +369,7 @@ def _build_coupled_two_stock_dae(
     r1 = {k: float(v) for k, v in FCC_STOICH["r1"].items()}
     r2 = {k: float(v) for k, v in FCC_STOICH["r2"].items()}
 
+    t_sym = ca.SX.sym("t")
     xs = ca.SX.sym("xs", len(X_NAMES))
     zs = ca.SX.sym("zs", len(Z_NAMES))
     us = ca.SX.sym("us", len(U_NAMES))
@@ -424,7 +433,7 @@ def _build_coupled_two_stock_dae(
     )
     g_scaled = g_phys / ca.DM(Z_NOM)
 
-    # Coupled two-stock coke balance with constant stripper holdup W_strip_coke = 14,000 kg
+    # Coupled two-stock coke balance with dynamic stripper holdup W_strip(t)
     # and regenerator holdup M_cat_reg = 165,000 kg connected by ONE shared mass flux each way.
     r_coke_make = F_oil * y_ck
     arr_burn = ca.exp(p.E_burn_R * (1.0 / T_reg_ref_K - 1.0 / T_reg_K))
@@ -435,15 +444,21 @@ def _build_coupled_two_stock_dae(
     F_cat_sc = F_cat + 0.012 * (W_strip - NOMINAL_STRIPPER_HOLDUP_KG)
     dW_strip_dt = F_cat - F_cat_sc
 
-    # Shared coke mass fluxes (same F_cat on both sides for closed coke stock accounting)
-    flux_sr_out = F_cat * C_sc
-    flux_sr_in = flux_sr_out + float(mismatch_shared_flux_kg_s)
+    # Smooth zero-integral transient mismatch pulse (0 at t=0 and t=horizon_s) for fault testing
+    transient_mismatch = float(transient_flux_mismatch_pulse_kg_s) * ca.sin(
+        2.0 * math.pi * t_sym / max(1.0, float(horizon_s))
+    )
+
+    # Shared coke mass fluxes coupled directly to F_cat_sc(t) and F_cat(t)
+    flux_sr_out = F_cat_sc * C_sc
+    flux_sr_in = flux_sr_out + float(mismatch_shared_flux_kg_s) + transient_mismatch
     flux_rs = F_cat * C_rc
     burn_term_reg = r_coke_burn if flip_coke_burn_sign else -r_coke_burn
 
     dM_strip_dt = r_coke_make + flux_rs - flux_sr_out
     dM_reg_dt = flux_sr_in - flux_rs + burn_term_reg
-    dC_sc_dt = dM_strip_dt / NOMINAL_STRIPPER_HOLDUP_KG
+    # Product rule: d(W_strip * C_sc)/dt = W_strip * dC_sc/dt + C_sc * dW_strip/dt
+    dC_sc_dt = (dM_strip_dt - C_sc * dW_strip_dt) / ca.fmax(1.0, W_strip)
     dC_rc_dt = dM_reg_dt / p.M_cat_reg_kg
 
     # Converter energy balances (identical to production DAE)
@@ -508,7 +523,7 @@ def _build_coupled_two_stock_dae(
 
     flux_fn = ca.Function(
         "coupled_flux_fn",
-        [xs, zs, us],
+        [t_sym, xs, zs, us],
         [
             r_coke_make,
             r_coke_burn,
@@ -521,6 +536,7 @@ def _build_coupled_two_stock_dae(
         ],
     )
     return {
+        "t": t_sym,
         "xs": xs,
         "zs": zs,
         "us": us,
@@ -532,6 +548,7 @@ def _build_coupled_two_stock_dae(
         "species_names": SPECIES_NAMES,
         "flip_coke_burn_sign": flip_coke_burn_sign,
         "mismatch_shared_flux_kg_s": float(mismatch_shared_flux_kg_s),
+        "transient_flux_mismatch_pulse_kg_s": float(transient_flux_mismatch_pulse_kg_s),
     }
 
 
@@ -598,6 +615,7 @@ def _integrate_coupled_window(
     init_gate = check_initial_residual_gate(init_res_inf, tol=1e-8)
 
     dae = {
+        "t": cb["t"],
         "x": cb["xs"],
         "z": cb["zs"],
         "p": cb["us"],
@@ -628,16 +646,43 @@ def _integrate_coupled_window(
     trap_q_out = 0.0
     max_flux_mismatch_rate = 0.0
 
-    prev_vals = [float(v) for v in cb["flux_fn"](xs_cur, zs_cur, us_vec)]
+    # Shift time inside each step when transient pulse is active by evaluating flux_fn at t_k
+    prev_vals = [float(v) for v in cb["flux_fn"](0.0, xs_cur, zs_cur, us_vec)]
+    t_eval_list = [0.0]
     for k in range(n_steps):
-        res = integ(x0=xs_cur, z0=zs_cur, p=us_vec)
+        t_k = float(k) * dt_s
+        t_kp1 = float(k + 1) * dt_s
+        if cb.get("transient_flux_mismatch_pulse_kg_s", 0.0) != 0.0:
+            # Compile step-specific time-shifted DAE so IDAS integrates the true pulse over [t_k, t_kp1]
+            t_loc = cb["t"]
+            step_dae = {
+                "t": t_loc,
+                "x": cb["xs"],
+                "z": cb["zs"],
+                "p": cb["us"],
+                "ode": ca.substitute(cb["f_scaled"], t_loc, t_loc + t_k),
+                "alg": ca.substitute(cb["g_scaled"], t_loc, t_loc + t_k),
+                "quad": ca.substitute(cb["quad"], t_loc, t_loc + t_k),
+            }
+            step_integ = ca.integrator(
+                f"fcc_coupled_pulse_{k}",
+                "idas",
+                step_dae,
+                0.0,
+                float(dt_s),
+                {"reltol": float(rtol), "abstol": float(atol)},
+            )
+            res = step_integ(x0=xs_cur, z0=zs_cur, p=us_vec)
+        else:
+            res = integ(x0=xs_cur, z0=zs_cur, p=us_vec)
         xs_cur = np.asarray(res["xf"], dtype=float).ravel()
         zs_cur = np.asarray(res["zf"], dtype=float).ravel()
         qf_total += np.asarray(res["qf"], dtype=float).ravel()
         xs_hist[k + 1] = xs_cur
         zs_hist[k + 1] = zs_cur
+        t_eval_list.append(t_kp1)
 
-        cur_vals = [float(v) for v in cb["flux_fn"](xs_cur, zs_cur, us_vec)]
+        cur_vals = [float(v) for v in cb["flux_fn"](t_kp1, xs_cur, zs_cur, us_vec)]
         trap_make += 0.5 * dt_s * (prev_vals[0] + cur_vals[0])
         trap_burn += 0.5 * dt_s * (prev_vals[1] + cur_vals[1])
         trap_flux_sr_out += 0.5 * dt_s * (prev_vals[2] + cur_vals[2])
@@ -652,30 +697,46 @@ def _integrate_coupled_window(
         prev_vals = cur_vals
 
     x_phys = xs_hist * X_NOM[None, :]
-    m_strip_0 = coke_stock_mass(NOMINAL_STRIPPER_HOLDUP_KG, float(x_phys[0, 3]))
-    m_strip_f = coke_stock_mass(NOMINAL_STRIPPER_HOLDUP_KG, float(x_phys[-1, 3]))
-    m_reg_0 = coke_stock_mass(cb["params"].M_cat_reg_kg, float(x_phys[0, 2]))
-    m_reg_f = coke_stock_mass(cb["params"].M_cat_reg_kg, float(x_phys[-1, 2]))
-    delta_m_strip = m_strip_f - m_strip_0
-    delta_m_reg = m_reg_f - m_reg_0
-
     int_make, int_burn, int_sr_out, int_sr_in, int_rs, int_feed_oil = [float(qf_total[i]) for i in range(6)]
     sp_masses = np.array([float(qf_total[6 + i]) for i in range(6)], dtype=float)
     int_q_in, int_q_out = float(qf_total[12]), float(qf_total[13])
 
-    # Shared-flux match check (rate & integrated)
-    flux_check_rate = detect_shared_flux_mismatch(
-        prev_vals[2], prev_vals[3], abs_tol=1e-12
-    )
-    flux_check_int = detect_shared_flux_mismatch(int_sr_out, int_sr_in, abs_tol=1e-9)
+    try:
+        # Use dynamic W_strip(t) (state index 9) coupled to F_cat_sc(t)
+        m_strip_0 = coke_stock_mass(float(x_phys[0, 9]), float(x_phys[0, 3]))
+        m_strip_f = coke_stock_mass(float(x_phys[-1, 9]), float(x_phys[-1, 3]))
+        m_reg_0 = coke_stock_mass(cb["params"].M_cat_reg_kg, float(x_phys[0, 2]))
+        m_reg_f = coke_stock_mass(cb["params"].M_cat_reg_kg, float(x_phys[-1, 2]))
+        delta_m_strip = m_strip_f - m_strip_0
+        delta_m_reg = m_reg_f - m_reg_0
 
-    # Coke stock balance conservation (both IDAS quadrature and discrete trapezoid)
-    coke_cons_quad = check_coke_stock_conservation(
-        delta_m_strip, delta_m_reg, int_make, int_burn, int_feed_oil, rel_tol=1e-6
-    )
-    coke_cons_trap = check_coke_stock_conservation(
-        delta_m_strip, delta_m_reg, trap_make, trap_burn, int_feed_oil, rel_tol=1e-6
-    )
+        # Shared-flux match checks: final rate, peak rate across ALL steps, and integrated flux
+        flux_check_rate = detect_shared_flux_mismatch(prev_vals[2], prev_vals[3], abs_tol=1e-12)
+        flux_check_int = detect_shared_flux_mismatch(int_sr_out, int_sr_in, abs_tol=1e-9)
+        flux_check_peak = detect_shared_flux_mismatch(max_flux_mismatch_rate, 0.0, abs_tol=1e-12)
+
+        coke_cons_quad = check_coke_stock_conservation(
+            delta_m_strip, delta_m_reg, int_make, int_burn, int_feed_oil, rel_tol=1e-6
+        )
+        coke_cons_trap = check_coke_stock_conservation(
+            delta_m_strip, delta_m_reg, trap_make, trap_burn, int_feed_oil, rel_tol=1e-6
+        )
+    except ValueError as exc:
+        diag = {
+            "horizon_s": float(horizon_s),
+            "dt_s": float(dt_s),
+            "steps": n_steps,
+            "init_residual_gate": init_gate,
+            "max_flux_mismatch_rate_kg_s": max_flux_mismatch_rate,
+            "final_flux_sr_out_kg_s": prev_vals[2],
+            "final_flux_sr_in_kg_s": prev_vals[3],
+            "int_shared_flux_sr_out_kg": int_sr_out,
+            "int_shared_flux_sr_in_kg": int_sr_in,
+            "error": str(exc),
+        }
+        if raise_on_failure:
+            raise CokeBalanceError(f"V12 domain/flux error: {exc}", diagnostic=diag) from exc
+        return {**diag, "passed": False, "x_phys": x_phys, "z_phys": zs_hist * Z_NOM[None, :]}
     # Individual stock closures
     strip_res_kg = delta_m_strip - (int_make + int_rs - int_sr_out)
     reg_res_kg = delta_m_reg - (int_sr_in - int_rs - int_burn)
@@ -708,6 +769,8 @@ def _integrate_coupled_window(
         init_gate["passed"]
         and flux_check_rate["passed"]
         and flux_check_int["passed"]
+        and flux_check_peak["passed"]
+        and max_flux_mismatch_rate <= 1e-12
         and coke_cons_quad["passed"]
         and strip_rel_err <= 1e-6
         and reg_rel_err <= 1e-6
@@ -725,6 +788,8 @@ def _integrate_coupled_window(
         "dt_s": float(dt_s),
         "steps": n_steps,
         "init_residual_gate": init_gate,
+        "w_strip_initial_kg": float(x_phys[0, 9]),
+        "w_strip_final_kg": float(x_phys[-1, 9]),
         "m_strip_coke_initial_kg": m_strip_0,
         "m_strip_coke_final_kg": m_strip_f,
         "m_reg_coke_initial_kg": m_reg_0,
@@ -739,6 +804,7 @@ def _integrate_coupled_window(
         "int_feed_oil_kg": int_feed_oil,
         "max_flux_mismatch_rate_kg_s": max_flux_mismatch_rate,
         "flux_check_rate": flux_check_rate,
+        "flux_check_peak": flux_check_peak,
         "flux_check_integrated": flux_check_int,
         "coke_stock_conservation_quad": coke_cons_quad,
         "coke_stock_conservation_trap": coke_cons_trap,
@@ -767,6 +833,7 @@ def run_v12_coupled_coke_balance_check(
     scenarios: Sequence[CoupledBalanceScenarioSpec] | None = None,
     flip_coke_burn_sign: bool = False,
     mismatch_shared_flux_kg_s: float = 0.0,
+    transient_flux_mismatch_pulse_kg_s: float = 0.0,
     raise_on_failure: bool = True,
 ) -> dict[str, Any]:
     """Run V12 dynamic coupled two-stock verification and compare with unchanged production DAE."""
@@ -774,6 +841,7 @@ def run_v12_coupled_coke_balance_check(
 
     from generators.fcc_dynamic_dae import (
         U_NOM,
+        X_NOM,
         build_fcc_casadi_dae,
         simulate_fcc_trajectory,
         solve_steady_state_mumps,
@@ -788,21 +856,26 @@ def run_v12_coupled_coke_balance_check(
 
     prod_dae = build_fcc_casadi_dae()
     ss_nom = solve_steady_state_mumps(U_NOM, dae_bundle=prod_dae)
-    cb = _build_coupled_two_stock_dae(
-        flip_coke_burn_sign=flip_coke_burn_sign,
-        mismatch_shared_flux_kg_s=mismatch_shared_flux_kg_s,
-    )
 
     scenario_reports: dict[str, Any] = {}
     all_passed = True
     for sc in scenarios:
+        cb = _build_coupled_two_stock_dae(
+            flip_coke_burn_sign=flip_coke_burn_sign,
+            mismatch_shared_flux_kg_s=mismatch_shared_flux_kg_s,
+            transient_flux_mismatch_pulse_kg_s=transient_flux_mismatch_pulse_kg_s,
+            horizon_s=sc.horizon_s,
+        )
         u_sc = U_NOM.copy()
         u_sc[1] = float(U_NOM[1]) + float(sc.delta_u_sv)
+        xs_start = ss_nom["xs_ss"].copy()
+        if sc.initial_w_strip_kg is not None:
+            xs_start[9] = float(sc.initial_w_strip_kg) / float(X_NOM[9])
         coarse = _integrate_coupled_window(
-            cb, ss_nom["xs_ss"], ss_nom["zs_ss"], u_sc, sc.horizon_s, sc.dt_coarse_s, raise_on_failure=raise_on_failure
+            cb, xs_start, ss_nom["zs_ss"], u_sc, sc.horizon_s, sc.dt_coarse_s, raise_on_failure=raise_on_failure
         )
         fine = _integrate_coupled_window(
-            cb, ss_nom["xs_ss"], ss_nom["zs_ss"], u_sc, sc.horizon_s, sc.dt_fine_s, raise_on_failure=raise_on_failure
+            cb, xs_start, ss_nom["zs_ss"], u_sc, sc.horizon_s, sc.dt_fine_s, raise_on_failure=raise_on_failure
         )
 
         # Grid-refinement check: compare final coupled states on dt=10s vs dt=5s and discrete trap residual
@@ -822,7 +895,7 @@ def run_v12_coupled_coke_balance_check(
         prod_traj = simulate_fcc_trajectory(
             u_schedule=[u_sc for _ in range(n_prod)],
             dt_seconds=sc.dt_coarse_s,
-            x0_scaled=ss_nom["xs_ss"],
+            x0_scaled=xs_start,
             z0_scaled=ss_nom["zs_ss"],
             rtol=1e-9,
             atol=1e-11,
@@ -832,7 +905,14 @@ def run_v12_coupled_coke_balance_check(
         delta_t_rxr = np.abs(coarse["x_phys"][:, 0] - prod_traj["x_phys"][:, 0])
         delta_t_reg = np.abs(coarse["x_phys"][:, 1] - prod_traj["x_phys"][:, 1])
         peak_c_sc_diff = float(np.max(delta_c_sc))
-        peak_m_strip_diff_kg = peak_c_sc_diff * NOMINAL_STRIPPER_HOLDUP_KG
+        peak_m_strip_diff_kg = float(
+            np.max(
+                np.abs(
+                    coarse["x_phys"][:, 9] * coarse["x_phys"][:, 3]
+                    - prod_traj["x_phys"][:, 9] * prod_traj["x_phys"][:, 3]
+                )
+            )
+        )
 
         sc_passed = bool(
             coarse["passed"]
@@ -881,6 +961,7 @@ def run_v12_coupled_coke_balance_check(
         "passed": all_passed,
         "flip_coke_burn_sign": flip_coke_burn_sign,
         "mismatch_shared_flux_kg_s": float(mismatch_shared_flux_kg_s),
+        "transient_flux_mismatch_pulse_kg_s": float(transient_flux_mismatch_pulse_kg_s),
         "scenarios": scenario_reports,
         "implied_delay_inventory_kg": NOMINAL_F_CAT_KG_S * NOMINAL_TAU_STRIP_S,
         "nominal_stripper_holdup_kg": NOMINAL_STRIPPER_HOLDUP_KG,
@@ -963,6 +1044,8 @@ def run_v15_po17_c5_c6_check(
     integ_grid = make_idas_integrator(dt_seconds=600.0, dae_bundle=b, rtol=1e-8, atol=1e-10)
     min_rank = n_z
     max_cond = 0.0
+    max_grid_alg_res_inf = 0.0
+    max_grid_unaligned_init_res_inf = 0.0
     idas_init_failures = 0
     failure_records: list[dict[str, Any]] = []
     distinct_z: set[tuple[float, ...]] = set()
@@ -971,6 +1054,10 @@ def run_v15_po17_c5_c6_check(
         u_pt = U_NOM.copy()
         u_pt[0], u_pt[1], u_pt[2], u_pt[3], u_pt[4] = f_oil, u_sv, f_air, t_feed, w_ccr
         us_pt = u_pt / U_NOM
+        g_unaligned = np.asarray(b["rhs_fn"](ss_nom["xs_ss"], ss_nom["zs_ss"], us_pt)[1], dtype=float).ravel()
+        max_grid_unaligned_init_res_inf = max(
+            max_grid_unaligned_init_res_inf, float(np.max(np.abs(g_unaligned)))
+        )
         try:
             res_pt = integ_grid(x0=ss_nom["xs_ss"], z0=ss_nom["zs_ss"], p=us_pt)
             xs_pt = np.asarray(res_pt["xf"], dtype=float).ravel()
@@ -981,6 +1068,8 @@ def run_v15_po17_c5_c6_check(
             xs_pt = ss_nom["xs_ss"]
             zs_pt = ss_nom["zs_ss"]
 
+        g_pt = np.asarray(b["rhs_fn"](xs_pt, zs_pt, us_pt)[1], dtype=float).ravel()
+        max_grid_alg_res_inf = max(max_grid_alg_res_inf, float(np.max(np.abs(g_pt))))
         distinct_z.add(tuple(np.round(zs_pt, 6).tolist()))
         J = np.asarray(jac_fn(xs_pt, zs_pt, us_pt), dtype=float)
         svals = np.linalg.svd(J, compute_uv=False)
@@ -1001,7 +1090,10 @@ def run_v15_po17_c5_c6_check(
     )
     n_traj = len(c5_traj["xs_hist"]) - (1 if drop_last_sample_mutant else 0)
     prefix_samples = min(121, n_traj)
+    max_c5_alg_res_inf = 0.0
     for k in range(n_traj):
+        g_k = np.asarray(b["rhs_fn"](c5_traj["xs_hist"][k], c5_traj["zs_hist"][k], us_step)[1], dtype=float).ravel()
+        max_c5_alg_res_inf = max(max_c5_alg_res_inf, float(np.max(np.abs(g_k))))
         J = np.asarray(jac_fn(c5_traj["xs_hist"][k], c5_traj["zs_hist"][k], us_step), dtype=float)
         svals = np.linalg.svd(J, compute_uv=False)
         rank = int(np.sum(svals > 1e-10))
@@ -1009,13 +1101,15 @@ def run_v15_po17_c5_c6_check(
         min_rank = min(min_rank, rank)
         max_cond = max(max_cond, cond)
 
-    # 6. Independent 2-hour C6 timing runs (3 independent runs, median <= 720 s)
+    # 6. Independent 2-hour C6 timing runs (3 independent runs, median <= 720 s, exact 121-sample prefix match)
     c6_wall_times: list[float] = []
+    c6_sample_counts: list[int] = []
+    c6_prefix_max_diffs: list[float] = []
     c6_errors: list[str] = []
     for run_idx in range(c6_runs):
         try:
             t0 = time.perf_counter()
-            simulate_fcc_trajectory(
+            c6_traj = simulate_fcc_trajectory(
                 u_schedule=[u_step for _ in range(120)],
                 dt_seconds=60.0,
                 x0_scaled=ss_nom["xs_ss"],
@@ -1025,9 +1119,22 @@ def run_v15_po17_c5_c6_check(
                 dae_bundle=b,
             )
             c6_wall_times.append(time.perf_counter() - t0)
+            n_c6 = len(c6_traj["xs_hist"])
+            c6_sample_counts.append(n_c6)
+            if n_c6 == 121 and len(c5_traj["xs_hist"]) >= 121:
+                dx = float(np.max(np.abs(c6_traj["xs_hist"] - c5_traj["xs_hist"][:121])))
+                dz = float(np.max(np.abs(c6_traj["zs_hist"] - c5_traj["zs_hist"][:121])))
+                c6_prefix_max_diffs.append(max(dx, dz))
+            else:
+                c6_prefix_max_diffs.append(float("inf"))
         except RuntimeError as exc:
             c6_errors.append(f"run_{run_idx}: {exc}")
 
+    c6_prefix_ok = (
+        len(c6_sample_counts) == c6_runs
+        and all(n == 121 for n in c6_sample_counts)
+        and all(math.isfinite(d) and d <= 1e-8 for d in c6_prefix_max_diffs)
+    )
     median_wall_s = float(statistics.median(c6_wall_times)) if c6_wall_times else float("inf")
     c6_budget = (
         check_c6_median_budget(median_wall_s, max_s=720.0)
@@ -1046,9 +1153,13 @@ def run_v15_po17_c5_c6_check(
     passed = (
         init_gate["passed"]
         and (not misaligned_gate["passed"])
+        and max_c5_alg_res_inf <= 1e-8
+        and max_grid_alg_res_inf <= 1e-8
         and structural_rank == n_z
         and len(distinct_z) == len(pts)
         and po17_gate["passed"]
+        and len(c6_wall_times) >= 3
+        and c6_prefix_ok
         and c6_budget["passed"]
         and len(c6_errors) == 0
     )
@@ -1059,12 +1170,18 @@ def run_v15_po17_c5_c6_check(
         "passed": passed,
         "aligned_init_gate": init_gate,
         "misaligned_u_nom_init_gate": misaligned_gate,
+        "max_c5_alg_res_inf": max_c5_alg_res_inf,
+        "max_grid_alg_res_inf": max_grid_alg_res_inf,
+        "max_grid_unaligned_init_res_inf": max_grid_unaligned_init_res_inf,
         "expected_rank": n_z,
         "structural_rank_sprank": structural_rank,
         "distinct_consistent_operating_points": len(distinct_z),
         "po17_gate_summary": po17_gate,
         "failure_records": failure_records,
         "c6_wall_times_s": c6_wall_times,
+        "c6_sample_counts": c6_sample_counts,
+        "c6_prefix_max_diffs": c6_prefix_max_diffs,
+        "c6_prefix_ok": c6_prefix_ok,
         "c6_median_wall_s": median_wall_s if math.isfinite(median_wall_s) else None,
         "c6_median_budget": c6_budget,
         "c6_errors": c6_errors,
@@ -1083,6 +1200,7 @@ def run_v15_po17_c5_c6_check(
 
 def run_v23_eq06_envelope_check(
     *,
+    feed_t_per_day: float | None = None,
     max_feed_bbl_per_day: float = 30000.0,
     feed_sg_60_60: float = 0.910,
     max_coke_fraction: float = 0.07,
@@ -1098,6 +1216,9 @@ def run_v23_eq06_envelope_check(
     )
 
     max_feed_t_day = volume_bbl_to_mass_kg(max_feed_bbl_per_day, feed_sg_60_60) / 1000.0
+    actual_feed_t_day = max_feed_t_day if feed_t_per_day is None else _require_finite_float(
+        "feed_t_per_day", feed_t_per_day, allow_zero=False
+    )
     effective_max_coke_frac = 0.02 if coke_ceiling_mutant else max_coke_fraction
     kinetics = None
     if flip_rate_sign_mutant:
@@ -1113,10 +1234,12 @@ def run_v23_eq06_envelope_check(
     lump_failures: list[dict[str, Any]] = []
     energy_failures: list[dict[str, Any]] = []
     coke_ceiling_violations: list[dict[str, Any]] = []
+    feasibility_mismatches: list[dict[str, Any]] = []
+    slack_boundary_notes: list[dict[str, Any]] = []
 
     for t_rxr, t_regen, cto, w_ccr in itertools.product(V23_T_RXR_C, V23_T_REGEN_C, V23_CTO, V23_W_CCR):
         res = fcc_evaluate(
-            feed_t_per_day=max_feed_t_day,
+            feed_t_per_day=actual_feed_t_day,
             w_ccr_feed=w_ccr,
             t_rxr_c=t_rxr,
             t_regen_c=t_regen,
@@ -1131,11 +1254,20 @@ def run_v23_eq06_envelope_check(
         lump_sum_err = abs(sum(y_vals) - 1.0)
         lumps_ok = lumps_nonneg and lump_sum_err <= 1e-9
 
-        q_needed = float(res["q_rxr_needed_kw"]) + (50000.0 if heat_deficit_mutant else 0.0)
-        q_release = float(res["q_coke_release_kw"])
-        q_surplus = q_release - q_needed
-        heat_ok = q_surplus >= -1e-6
-        energy_rel_err = abs((q_needed + max(0.0, q_surplus)) - q_release) / max(1.0, q_release)
+        # Independently recompute EQ-06 converter heat balance from inputs and lump yield y_D
+        # (never trusting res["q_rxr_needed_kw"] or res["q_coke_release_kw"] directly).
+        m_feed_kg_s = actual_feed_t_day * 1000.0 / 86400.0
+        m_coke_indep_kg_s = actual_feed_t_day * float(lumps["y_D"]) * 1000.0 / 86400.0
+        m_cat_indep_kg_s = cto * m_feed_kg_s
+        q_needed_indep_kw = m_cat_indep_kg_s * 1.15 * (t_regen - t_rxr) + (50000.0 if heat_deficit_mutant else 0.0)
+        q_release_indep_kw = m_coke_indep_kg_s * 34500.0
+        q_surplus_indep_kw = q_release_indep_kw - q_needed_indep_kw
+        heat_ok = math.isfinite(q_surplus_indep_kw) and q_surplus_indep_kw >= -1e-6
+
+        q_needed_rel_diff = abs(float(res["q_rxr_needed_kw"]) - q_needed_indep_kw) / max(1.0, abs(q_needed_indep_kw))
+        q_release_rel_diff = abs(float(res["q_coke_release_kw"]) - q_release_indep_kw) / max(1.0, abs(q_release_indep_kw))
+        q_surplus_rel_diff = abs(float(res["q_flue_and_loss_kw"]) - q_surplus_indep_kw) / max(1.0, abs(q_release_indep_kw))
+        energy_rel_err = max(q_needed_rel_diff, q_release_rel_diff, q_surplus_rel_diff)
 
         burn_rate = float(res["streams_t_per_day"]["coke_burned"])
         try:
@@ -1156,7 +1288,16 @@ def run_v23_eq06_envelope_check(
             heat_feasible_count += 1
             if not math.isfinite(energy_rel_err) or energy_rel_err > 1e-4:
                 energy_failures.append(
-                    {"t_rxr": t_rxr, "t_regen": t_regen, "cto": cto, "w_ccr": w_ccr, "energy_rel_err": energy_rel_err}
+                    {
+                        "t_rxr": t_rxr,
+                        "t_regen": t_regen,
+                        "cto": cto,
+                        "w_ccr": w_ccr,
+                        "energy_rel_err": energy_rel_err,
+                        "q_needed_rel_diff": q_needed_rel_diff,
+                        "q_release_rel_diff": q_release_rel_diff,
+                        "q_surplus_rel_diff": q_surplus_rel_diff,
+                    }
                 )
         else:
             heat_deficit_count += 1
@@ -1185,6 +1326,29 @@ def run_v23_eq06_envelope_check(
                 }
             )
 
+        # Cross-check res["feasible"] against independent (heat_ok and coke_check["passed"])
+        indep_feasible = (actual_feed_t_day <= max_feed_t_day + 1e-9) and heat_ok and coke_check["passed"]
+        if bool(res["feasible"]) != indep_feasible and abs(effective_max_coke_frac - 0.07) <= 1e-12 and not heat_deficit_mutant:
+            # Check for known 1e-9 slack difference in equations.py:813
+            coke_gap = burn_rate - coke_check["ceiling_t_day"]
+            if 0.0 < coke_gap <= 1e-9 and heat_ok:
+                slack_boundary_notes.append(
+                    {"t_rxr": t_rxr, "t_regen": t_regen, "cto": cto, "w_ccr": w_ccr, "coke_gap_t_day": coke_gap}
+                )
+            else:
+                feasibility_mismatches.append(
+                    {
+                        "t_rxr": t_rxr,
+                        "t_regen": t_regen,
+                        "cto": cto,
+                        "w_ccr": w_ccr,
+                        "res_feasible": bool(res["feasible"]),
+                        "indep_feasible": indep_feasible,
+                        "heat_ok": heat_ok,
+                        "coke_ok": coke_check["passed"],
+                    }
+                )
+
         case_feasible = bool(res["feasible"]) and heat_ok and coke_check["passed"] and lumps_ok
         if case_feasible:
             feasible_count += 1
@@ -1196,6 +1360,7 @@ def run_v23_eq06_envelope_check(
                 "cto": cto,
                 "w_ccr": w_ccr,
                 "feasible": case_feasible,
+                "res_feasible": bool(res["feasible"]),
                 "heat_balance_feasible": heat_ok,
                 "coke_ceiling_passed": coke_check["passed"],
                 "lumps_ok": lumps_ok,
@@ -1208,7 +1373,6 @@ def run_v23_eq06_envelope_check(
 
     # Compute baseline coke burn and heat balance at the nominal center point
     # (522.5 C, 705.0 C, CTO=6.5, w_ccr=0.0) — without inspecting mutant flags.
-    # At w_ccr=0.05, coke_frac is ~0.0757 which legitimately exceeds the 7% ceiling.
     nominal_case = next(
         c
         for c in cases
@@ -1219,6 +1383,7 @@ def run_v23_eq06_envelope_check(
         len(cases) == 108
         and len(lump_failures) == 0
         and len(energy_failures) == 0
+        and len(feasibility_mismatches) == 0
         and heat_feasible_count > 0
         and feasible_count > 0
         and nominal_case["feasible"]
@@ -1237,12 +1402,15 @@ def run_v23_eq06_envelope_check(
         "heat_feasible_count": heat_feasible_count,
         "heat_deficit_count": heat_deficit_count,
         "coke_violation_count": coke_violation_count,
+        "feed_t_day": actual_feed_t_day,
         "max_feed_bbl_per_day": max_feed_bbl_per_day,
         "max_feed_t_day": max_feed_t_day,
         "max_coke_fraction": effective_max_coke_frac,
         "lump_failures": lump_failures,
         "energy_failures": energy_failures,
         "coke_ceiling_violations": coke_ceiling_violations,
+        "feasibility_mismatches": feasibility_mismatches,
+        "slack_boundary_notes": slack_boundary_notes,
         "cases": cases,
         "mutants": {
             "flip_rate_sign_mutant": flip_rate_sign_mutant,
