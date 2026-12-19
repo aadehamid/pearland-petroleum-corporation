@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ddd25f550c42)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9682a40a6829)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -742,8 +742,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-18</td>
           <td><span class="badge muted-badge">Lot release eligibility</span></td>
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/129">#129</a>, <code>fix/j08-lot-release-eligibility</code></td>
-          <td>Hardened <code>evaluate_ulsd_release</code>, <code>evaluate_bob_and_e10_release</code>, <code>blend_sulfur_ppmw</code>, and <code>blend_density_ideal_kg_m3</code> in <code>generators/equations.py</code>: <code>_is_finite_real</code> rejects booleans, non-finite floats, and ints outside <code>±2^53</code>; forbidden-stream flags require <code>is not False</code>; blend helpers scale by <code>max(masses)</code> and reject non-finite, negative, or misaligned inputs; regulatory gates remove the <code>+1e-9</code> slack and reject invalid grades and out-of-range ethanol/aromatics fractions. Added <code>evaluate_lot_release_eligibility</code> to keep physical stock on hold (<code>usable_bbl = 0.0</code>) unless unpadded strings, exact <code>int</code> revisions, grade-approved treatments, non-bypass bound routes, validated method lists, lot/sample/branch bindings, positive finite quantity/basis, strict UTC timeline, and an independent <code>RELEASE</code> disposition all pass with no failed retest, supersession, dispute, or stale certificate.</td>
-          <td>Added <code>tests/test_j08_lot_release_eligibility.py</code> (wired into <code>scripts/verify_tests.py</code> <code>kernel</code> suite without altering archived <code>tests/test_world_kernel.py</code>). Boundary, matrix, extreme-magnitude, Hypothesis, and CrossHair (<code>0.0.118</code>) checks pass with zero counterexamples. Historical evidence stays unchanged.</td>
+          <td>Hardened <code>evaluate_ulsd_release</code>, <code>evaluate_bob_and_e10_release</code>, <code>blend_sulfur_ppmw</code>, and <code>blend_density_ideal_kg_m3</code> in <code>generators/equations.py</code>: <code>_is_finite_real</code> rejects booleans, non-finite floats, and ints outside <code>±2^53</code>; forbidden-stream flags require <code>is not False</code>; blend helpers scale by <code>max(masses)</code> and reject non-finite, negative, or misaligned inputs; regulatory gates remove the <code>+1e-9</code> slack and reject invalid grades and out-of-range ethanol/aromatics fractions. Added <code>evaluate_lot_release_eligibility</code> and wired Scenario B (<code>evaluations/scenario_b_slice.py</code>) <code>S2-L1</code> and <code>S2-L2</code> Inventory Days of Cover and release dispositions through it, keeping physical stock intact (<code>usable_bbl = 0.0</code>) unless unpadded strings, exact <code>int</code> revisions, grade-approved treatments, non-bypass bound routes, validated method lists, lot/sample/branch bindings, positive finite quantity/basis, strict UTC timeline, and an independent <code>RELEASE</code> disposition all pass with no failed retest, supersession, dispute, or stale certificate.</td>
+          <td>Added <code>tests/test_j08_lot_release_eligibility.py</code> (wired into <code>scripts/verify_tests.py</code> <code>kernel</code> suite without altering archived <code>tests/test_world_kernel.py</code>) and end-to-end Scenario B balance-transition tests in <code>tests/test_wp6_scenario_b.py</code>. Boundary, matrix, extreme-magnitude, Hypothesis, and CrossHair (<code>0.0.118</code>) checks pass with zero counterexamples. Historical evidence stays unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -756,7 +756,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ddd25f550c42</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9682a40a6829</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7683c112748e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
