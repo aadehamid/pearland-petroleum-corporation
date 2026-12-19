@@ -1791,6 +1791,275 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         self.assertEqual(st_pos.campaign_hours, 0.0)
         self.assertEqual(st_pos.cumulative_operating_hours, 100.0)
 
+    def test_round8_exact_hours_and_offline_write_digests(self) -> None:
+        def _resign(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        def _wdig(unit_id: str, camp_id: str, eq_id: str, qty: str, val: float) -> str:
+            return hashlib.sha256(
+                json.dumps(
+                    {"unit_id": unit_id, "campaign_id": camp_id, "equipment_id": eq_id, "quantity": qty, "value": val},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            ).hexdigest()
+
+        base = _seed_ledger()
+        fcc_key = ("4A", "wm3-180d", "FCC-4A")
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+
+        # 1. Sub-tolerance 1e-9 tampering on post-replace campaign_hours and ecat_age_hours rejected.
+        rep_fcc = base.replace_catalyst_or_regenerate(
+            fcc_key, event_utc="2028-01-02T00:00:00Z", producer_id="ops", new_activity=0.98
+        ).advance_interval(
+            fcc_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            on_stream_hours=1.0,
+        )
+        for qty, bad_val in (("campaign_hours", 1.0 - 1e-9), ("ecat_age_hours", 1.0 - 1e-9)):
+            def _subtol_fcc(p: dict, q: str = qty, bv: float = bad_val) -> None:
+                for s in p["states"]:
+                    if s["equipment_id"] == "FCC-4A":
+                        s[q] = bv
+                for w in p["producer_writes"]:
+                    if w["equipment_id"] == "FCC-4A" and w["quantity"] == q:
+                        w["payload_digest"] = _wdig("4A", "wm3-180d", "FCC-4A", q, bv)
+            with self.subTest(qty=qty), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(rep_fcc, _subtol_fcc))
+
+        # 2. Sub-tolerance 17499.99999 vs 17500.0 rejected.
+        rep_r = base.replace_catalyst_or_regenerate(
+            r5102_key, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).advance_interval(
+            r5102_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-02T00:00:00.000002Z",
+            producer_id="prod",
+            on_stream_hours=0.0,
+            allow_offline=True,
+        )
+        def _subtol_cum(p: dict) -> None:
+            for s in p["states"]:
+                if s["equipment_id"] == "R-5102":
+                    s["cumulative_operating_hours"] = 17499.99999
+            for w in p["producer_writes"]:
+                if w["equipment_id"] == "R-5102" and w["quantity"] == "cumulative_operating_hours":
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", "cumulative_operating_hours", 17499.99999)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(rep_r, _subtol_cum))
+
+        # 3. 2-microsecond positive UTC interval kept at 0.0 rejected.
+        e_zero = eh.EquipmentState(
+            state_id="st-us-r8",
+            equipment_id="E-801",
+            unit_id="CDU-100",
+            campaign_id="c-us",
+            stream_id="S-US",
+            campaign_index=1,
+            campaign_hours=0.0,
+            cumulative_operating_hours=0.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.001,
+        )
+        l_us = eh.EquipmentHistoryLedger().register_equipment(e_zero).advance_interval(
+            e_zero.key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-01T00:00:00.000002Z",
+            producer_id="prod",
+        )
+        def _us_zero(p: dict) -> None:
+            p["states"][0]["campaign_hours"] = 0.0
+            p["states"][0]["cumulative_operating_hours"] = 0.0
+            for w in p["producer_writes"]:
+                if w["quantity"] in ("campaign_hours", "cumulative_operating_hours"):
+                    w["payload_digest"] = _wdig("CDU-100", "c-us", "E-801", w["quantity"], 0.0)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_us, _us_zero))
+
+        # 4. Backward 17499.999995 on 17500.0 + 1e-5 rejected.
+        rep_r_sm = base.replace_catalyst_or_regenerate(
+            r5102_key, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).advance_interval(
+            r5102_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-02T00:00:01Z",
+            producer_id="prod",
+            on_stream_hours=1e-5,
+        )
+        def _back_cum(p: dict) -> None:
+            for s in p["states"]:
+                if s["equipment_id"] == "R-5102":
+                    s["cumulative_operating_hours"] = 17499.999995
+            for w in p["producer_writes"]:
+                if w["equipment_id"] == "R-5102" and w["quantity"] == "cumulative_operating_hours":
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", "cumulative_operating_hours", 17499.999995)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(rep_r_sm, _back_cum))
+
+        # 5. Offline ADVANCE_INTERVAL (0.0 h) tampering operating-hour write digests to 744.0 rejected.
+        l_off = base.advance_interval(
+            r5102_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+        ).advance_interval(
+            r5102_key,
+            start_utc="2028-02-01T00:00:00Z",
+            end_utc="2028-02-02T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            on_stream_hours=0.0,
+            allow_offline=True,
+        )
+        for bad_q in ("campaign_hours", "cumulative_operating_hours"):
+            def _tamper_off(p: dict, q: str = bad_q) -> None:
+                for w in p["producer_writes"]:
+                    if (
+                        w["equipment_id"] == "R-5102"
+                        and w["start_utc"] == "2028-02-01T00:00:00Z"
+                        and w["quantity"] == q
+                    ):
+                        w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", q, 744.0)
+            with self.subTest(bad_q=bad_q), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_off, _tamper_off))
+
+    def test_round8_exact_fields_carry_forward_across_archives(self) -> None:
+        def _resign(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        def _wdig(unit_id: str, camp_id: str, eq_id: str, qty: str, val: float) -> str:
+            return hashlib.sha256(
+                json.dumps(
+                    {"unit_id": unit_id, "campaign_id": camp_id, "equipment_id": eq_id, "quantity": qty, "value": val},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            ).hexdigest()
+
+        combo = eh.EquipmentState(
+            state_id="st-combo-r8",
+            equipment_id="R-5130",
+            unit_id="5A",
+            campaign_id="c-r8",
+            stream_id="S-R8",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.0020,
+            wabt_c=350.0,
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+            ni_ppmw=400.0,
+            activity=0.75,
+        )
+        base_c = eh.EquipmentHistoryLedger().register_equipment(combo)
+
+        # 1. REGISTER -> REPLACE -> CLEAN mutating c_rec.snapshot.rf_m2_k_w rejected.
+        l_rc = base_c.replace_catalyst_or_regenerate(
+            combo.key, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).clean_exchanger(combo.key, recovery_fraction=0.5, event_utc="2028-01-03T00:00:00Z", producer_id="ops")
+        def _mut_rc_rf(p: dict) -> None:
+            p["archived_snapshots"][0]["snapshot"]["rf_m2_k_w"] = 0.0080
+            p["archived_snapshots"][0]["details"]["rf_before_m2_k_w"] = 0.0080
+            p["archived_snapshots"][0]["details"]["rf_after_m2_k_w"] = 0.0040
+            p["states"][0]["rf_m2_k_w"] = 0.0040
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_rc, _mut_rc_rf))
+
+        # 2. REGISTER -> REPLACE -> ADVANCE (no rf write) mutating st.rf_m2_k_w rejected.
+        l_ra = base_c.replace_catalyst_or_regenerate(
+            combo.key, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).advance_interval(
+            combo.key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"wabt_c": 336.0},
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                _resign(l_ra, lambda p: p["states"][0].__setitem__("rf_m2_k_w", 0.0050))
+            )
+
+        # 3. ADVANCE(rf=0.0030) -> REPLACE -> ADVANCE(rf=0.0010) rejected (rf fell below pre-replace floor).
+        l_ara = (
+            base_c.advance_interval(
+                combo.key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-01-02T00:00:00Z",
+                producer_id="prod",
+                quantity_updates={"rf_m2_k_w": 0.0030},
+            )
+            .replace_catalyst_or_regenerate(combo.key, event_utc="2028-01-02T00:00:00Z", producer_id="ops")
+            .advance_interval(
+                combo.key,
+                start_utc="2028-01-02T00:00:00Z",
+                end_utc="2028-01-03T00:00:00Z",
+                producer_id="prod",
+                quantity_updates={"rf_m2_k_w": 0.0035},
+            )
+        )
+        def _drop_rf_post_rep(p: dict) -> None:
+            p["states"][0]["rf_m2_k_w"] = 0.0010
+            for w in p["producer_writes"]:
+                if w["quantity"] == "rf_m2_k_w" and w["start_utc"] == "2028-01-02T00:00:00Z":
+                    w["payload_digest"] = _wdig("5A", "c-r8", "R-5130", "rf_m2_k_w", 0.0010)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_ara, _drop_rf_post_rep))
+
+        # 4. REGISTER -> CLEAN -> CLEAN mutating wabt_c / ni_ppmw / activity rejected.
+        l_cc = base_c.clean_exchanger(
+            combo.key, recovery_fraction=0.5, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).clean_exchanger(combo.key, recovery_fraction=0.5, event_utc="2028-01-03T00:00:00Z", producer_id="ops")
+        for field, val in (("wabt_c", 340.0), ("ni_ppmw", 500.0), ("activity", 0.65)):
+            def _mut_cc(p: dict, f: str = field, v: float = val) -> None:
+                p["archived_snapshots"][1]["snapshot"][f] = v
+                p["states"][0][f] = v
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cc, _mut_cc))
+
+        # 5. REGISTER -> CLEAN -> REPLACE forging r1.snapshot rejected.
+        l_cr = base_c.clean_exchanger(
+            combo.key, recovery_fraction=0.5, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).replace_catalyst_or_regenerate(combo.key, event_utc="2028-01-03T00:00:00Z", producer_id="ops")
+        def _mut_cr(p: dict) -> None:
+            p["archived_campaigns"][0]["snapshot"]["wabt_c"] = 340.0
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cr, _mut_cr))
+
+        # 6. REGISTER -> CLEAN -> ADVANCE (only rf write) mutating wabt_c / activity rejected.
+        l_ca = base_c.clean_exchanger(
+            combo.key, recovery_fraction=0.5, event_utc="2028-01-01T00:00:00Z", producer_id="ops"
+        ).advance_interval(
+            combo.key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-02T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"rf_m2_k_w": 0.0015},
+        )
+        for field, val in (("wabt_c", 340.0), ("activity", 0.65)):
+            with self.subTest(ca_field=field), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                    _resign(l_ca, lambda p, f=field, v=val: p["states"][0].__setitem__(f, v))
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

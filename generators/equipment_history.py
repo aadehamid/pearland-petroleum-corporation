@@ -1020,10 +1020,6 @@ def _validate_replace_archive_record(rec: ArchivedRecord, ev: Mapping[str, Any])
         raise ValueError(f"REPLACE_CATALYST_OR_REGENERATE archive {rec.archive_id!r} provenance_class mismatch")
 
 
-def _hours_tol(expected: float) -> float:
-    return 1e-9 * max(1.0, abs(expected))
-
-
 def _verify_state_against_tracker(
     k: HistoryKey,
     st: EquipmentState,
@@ -1074,54 +1070,53 @@ def _verify_state_against_tracker(
                 f"{label} {k}.{q}={st_val!r} disagrees with producer_writes payload_digest "
                 f"from [{w.start_utc}, {w.end_utc})"
             )
-    exact_rf = tracker["exact_rf"]
-    if exact_rf is not None and not _strict_value_equal(st.rf_m2_k_w, exact_rf):
-        raise ValueError(
-            f"{label} {k}.rf_m2_k_w={st.rf_m2_k_w!r} disagrees with carried-forward "
-            f"CLEAN_EXCHANGER rf_after_m2_k_w={exact_rf!r}"
-        )
+    for field_name, expected_val in tracker["exact_fields"].items():
+        actual_val = getattr(st, field_name)
+        if not _strict_value_equal(actual_val, expected_val):
+            raise ValueError(
+                f"{label} {k}.{field_name}={actual_val!r} disagrees with carried-forward "
+                f"archive value {expected_val!r}"
+            )
     rf_floor = tracker["rf_min_floor"]
     if rf_floor is not None and (st.rf_m2_k_w is None or st.rf_m2_k_w < rf_floor):
         raise ValueError(
-            f"{label} {k}.rf_m2_k_w={st.rf_m2_k_w!r} fell below post-clean floor {rf_floor!r}"
+            f"{label} {k}.rf_m2_k_w={st.rf_m2_k_w!r} fell below post-archive floor {rf_floor!r}"
         )
     wabt_floor = tracker["wabt_floor"]
     if wabt_floor is not None and st.wabt_c is not None and st.wabt_c < wabt_floor:
         raise ValueError(
             f"{label} {k}.wabt_c={st.wabt_c!r} decreased below prior campaign floor {wabt_floor!r}"
         )
-    accum = tracker["accum_on_h"]
     if tracker["has_anchor"]:
-        exp_cum = tracker["anchor_cum"] + accum
-        if abs(st.cumulative_operating_hours - exp_cum) > _hours_tol(exp_cum):
+        exp_cum = tracker["anchor_cum"]
+        if not _strict_value_equal(st.cumulative_operating_hours, exp_cum):
             raise ValueError(
                 f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
-                f"disagrees with expected {exp_cum!r}"
+                f"disagrees with exact expected {exp_cum!r}"
             )
-        exp_camp = tracker["anchor_camp"] + accum
-        if abs(st.campaign_hours - exp_camp) > _hours_tol(exp_camp):
+        exp_camp = tracker["anchor_camp"]
+        if not _strict_value_equal(st.campaign_hours, exp_camp):
             raise ValueError(
-                f"{label} {k}.campaign_hours={st.campaign_hours!r} disagrees with expected {exp_camp!r}"
+                f"{label} {k}.campaign_hours={st.campaign_hours!r} disagrees with exact expected {exp_camp!r}"
             )
         anchor_ecat = tracker["anchor_ecat"]
-        if anchor_ecat is not None:
-            exp_ecat = anchor_ecat + accum
-            if st.ecat_age_hours is None or abs(st.ecat_age_hours - exp_ecat) > _hours_tol(exp_ecat):
-                raise ValueError(
-                    f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} disagrees with expected {exp_ecat!r}"
-                )
+        if anchor_ecat is not None and not _strict_value_equal(st.ecat_age_hours, anchor_ecat):
+            raise ValueError(
+                f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} disagrees with exact expected {anchor_ecat!r}"
+            )
     else:
-        if st.cumulative_operating_hours + _hours_tol(accum) < accum:
+        accum = tracker["accum_on_h"]
+        if st.cumulative_operating_hours < accum:
             raise ValueError(
                 f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
                 f"is less than accumulated on_stream_hours={accum!r}"
             )
-        if st.campaign_hours + _hours_tol(accum) < accum:
+        if st.campaign_hours < accum:
             raise ValueError(
                 f"{label} {k}.campaign_hours={st.campaign_hours!r} "
                 f"is less than accumulated on_stream_hours={accum!r}"
             )
-        if st.ecat_age_hours is not None and st.ecat_age_hours + _hours_tol(accum) < accum:
+        if st.ecat_age_hours is not None and st.ecat_age_hours < accum:
             raise ValueError(
                 f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} "
                 f"is less than accumulated on_stream_hours={accum!r}"
@@ -1251,7 +1246,7 @@ class EquipmentHistoryLedger:
                     "campaign_index": ev["campaign_index"],
                     "d05_digest": ev["d05_digest"],
                     "writes": {},
-                    "exact_rf": None,
+                    "exact_fields": {},
                     "rf_min_floor": None,
                     "wabt_floor": None,
                     "last_archive_snapshot": None,
@@ -1275,13 +1270,28 @@ class EquipmentHistoryLedger:
 
             if act == "ADVANCE_INTERVAL":
                 slot = (ev_key, str(ev["start_utc"]), str(ev["end_utc"]))
+                on_h = ev["on_stream_hours"]
                 for w in writes_by_slot.get(slot, []):
+                    if (
+                        on_h == 0.0
+                        and w.quantity in ("campaign_hours", "cumulative_operating_hours", "ecat_age_hours")
+                        and w.quantity in tr["writes"]
+                        and w.payload_digest != tr["writes"][w.quantity].payload_digest
+                    ):
+                        raise ValueError(
+                            f"Offline ADVANCE_INTERVAL {slot} changed operating-hour write digest for {w.quantity}"
+                        )
                     tr["writes"][w.quantity] = w
-                    if w.quantity == "rf_m2_k_w":
-                        tr["exact_rf"] = None
+                    tr["exact_fields"].pop(w.quantity, None)
                 if ev["d05_digest"] is not None:
                     tr["d05_digest"] = ev["d05_digest"]
-                tr["accum_on_h"] += ev["on_stream_hours"]
+                if tr["has_anchor"]:
+                    tr["anchor_cum"] += on_h
+                    tr["anchor_camp"] += on_h
+                    if tr["anchor_ecat"] is not None:
+                        tr["anchor_ecat"] += on_h
+                else:
+                    tr["accum_on_h"] += on_h
                 tr["prev_ev"] = ev
             elif act == "CLEAN_EXCHANGER":
                 aid = ev["archive_id"]
@@ -1299,7 +1309,9 @@ class EquipmentHistoryLedger:
                 _verify_state_against_tracker(ev_key, rec.snapshot, tr, label="CLEAN_EXCHANGER snapshot")
                 used_snap_ids.add(aid)
                 tr["writes"].pop("rf_m2_k_w", None)
-                tr["exact_rf"] = rec.details["rf_after_m2_k_w"]
+                tr["exact_fields"]["rf_m2_k_w"] = rec.details["rf_after_m2_k_w"]
+                for preserved in ("wabt_c", "activity", "ni_ppmw", "v_ppmw", "stream_id", "sor_wabt_c", "eor_wabt_c"):
+                    tr["exact_fields"][preserved] = getattr(rec.snapshot, preserved)
                 tr["rf_min_floor"] = rec.details["rf_after_m2_k_w"]
                 if ev["d05_digest"] is not None:
                     tr["d05_digest"] = ev["d05_digest"]
@@ -1335,6 +1347,11 @@ class EquipmentHistoryLedger:
                 used_camp_ids.add(aid)
                 for reset_q in ("campaign_hours", "wabt_c", "activity", "ni_ppmw", "v_ppmw", "ecat_age_hours"):
                     tr["writes"].pop(reset_q, None)
+                    tr["exact_fields"].pop(reset_q, None)
+                for preserved in ("rf_m2_k_w", "stream_id", "sor_wabt_c", "eor_wabt_c"):
+                    tr["exact_fields"][preserved] = getattr(rec.snapshot, preserved)
+                if rec.snapshot.rf_m2_k_w is not None:
+                    tr["rf_min_floor"] = rec.snapshot.rf_m2_k_w
                 tr["campaign_index"] = ev["new_campaign_index"]
                 if ev["d05_digest"] is not None:
                     tr["d05_digest"] = ev["d05_digest"]
