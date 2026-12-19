@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4fbdfcf8ec72)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (35f9db906fa6)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (73 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (74 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (73)</button>
+      <button class="filter-btn active" data-filter="all">All (74)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -856,6 +856,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/141">#141</a>, <code>feat/j21-fcc-coke-balance</code></td>
           <td>Added pure-Python contracts (rejecting <code>bool</code>, <code>NaN</code>, <code>Inf</code>, and <code>abs(int) &gt; 2^53</code>) and V12/V15/V23 verifiers in <code>generators/fcc_coke_stock_balance.py</code> plus 8 non-vacuous CrossHair properties in <code>verification/crosshair/check_j21_fcc_balance.py</code>. V12 couples dynamic <code>W_strip(t)</code> and <code>F_cat_sc(t)</code> via the product rule, enforces peak instantaneous flux mismatch <code>&lt;= 1e-12</code>, and wraps domain/flux failures in <code>CokeBalanceError</code>. V15 checks algebraic residuals across all <code>481</code> C5 samples and <code>243</code> grid points, requires <code>&gt;= 3</code> C6 runs matching <code>c5[:121]</code>, and verifies <code>121</code>-sample prefixes. V23 independently recomputes EQ-06 heat balances across all <code>108</code> cases (including heat deficits) on full-capacity (<code>4,336.08 t/day</code>) and nominal-feed (<code>3,121.98 t/day</code>) sweeps using NaN-propagating maxima. Leaves <code>generators/fcc_dynamic_dae.py</code>, <code>scripts/verify_tests.py</code>, and frozen golden files unchanged; keeps <code>supported_production_boundary = &quot;riser_product_stoichiometry_and_converter_energy&quot;</code> and <code>owner_decision_status = &quot;OPEN_STRIPPER_STATE_INTERPRETATION&quot;</code>.</td>
           <td><code>tests/test_j21_fcc_coke_balance.py</code> (<code>4/4</code>), <code>tests/test_wm2_fcc_dynamic_dae.py</code> (<code>7/7</code>), <code>tests/test_po18_dreal4.py</code> (<code>5/6</code>, <code>1</code> dReal container skip), <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>), and CrossHair <code>check_j21_fcc_balance</code> (<code>0</code> counterexamples across <code>8</code> properties: <code>4</code> confirmed, <code>4</code> not confirmed; <code>3</code> float-contract mutants exited <code>1</code>). <code>scripts/check.sh</code> keeps <code>52</code> headers and fails closed on <code>&quot;contain no checkable functions&quot;</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">June 2026 ledger (J26)</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/146">#146</a>, <code>feat/j26-june-ledger</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
+          <td>Added pure-Python <code>evaluations/j26_june_ledger.py</code> anchored to <code>M12</code> (<code>2026-06</code>, guarding against <code>M06</code> = <code>2025-12</code>) with June 15 <code>SCN-A</code> and <code>SCN-B</code> references and existing release IDs (<code>REL-S2-P1</code>, <code>S2-L1</code>, <code>REL-S2-L1</code>, <code>REL-S2-P2</code>, <code>S2-L2</code>, <code>REL-S2-L2</code>). Models immutable <code>D01</code>, <code>D07</code>, and <code>D08</code> records, exact integer-cent totals that keep unknown costs as <code>None</code>, transaction-once rebuild keyed by <code>(record_type, source_id, revision)</code> rejecting report endpoints and <code>Variance_Calc</code> formulas, <code>V05</code> paired transfer conservation (<code>1e-9 * max(1.0, kg)</code>) with atomic rollback, and <code>V06</code> lazy calls into <code>planning_lp</code> and <code>backcasting</code> (<code>36k</code> under <code>30k</code>, <code>H2CONT</code> <code>75 t/d</code> edge, summer <code>7.80 psi</code> Chevron RVP blend, and demo backcast calibration <code>-$48,217.12/day</code> with zero cent residual). Wired <code>tests/test_j26_june_ledger.py</code> and <code>verification/crosshair/check_j26_ledger.py</code> into <code>scripts/check.sh</code> while keeping <code>52</code> section headers.</td>
+          <td><code>tests/test_j26_june_ledger.py</code> (<code>12/12</code>), <code>tests/test_wp3a_planning_lp.py</code> (<code>4/4</code>), <code>tests/test_backcast_comparison.py</code> (<code>14/14</code>), and <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>) pass. CrossHair (<code>0.0.118</code>, <code>z3-solver==5.5.0.0</code>) confirms <code>6/6</code> postconditions over all paths; <code>6</code> deliberate mutants (<code>M1</code>, <code>M2</code>, <code>M3</code>, <code>M4</code>, <code>M5b</code>, <code>M6</code>) exit <code>1</code> in disposable copies. Export digest <code>43184ad011f53857a5918d2212dd2978c455d4eda4fd1710b71b1be03efdf511</code> remains <code>PENDING_PLANNING_AND_FINANCE</code> (owner confirmation open; <code>M12-ADJ-01</code> carries <code>UNKNOWN_COST</code>).</td>
         </tr></tbody>
       </table>
     </div>
@@ -868,7 +875,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4fbdfcf8ec72</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">35f9db906fa6</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

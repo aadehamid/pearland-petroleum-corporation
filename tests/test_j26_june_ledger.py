@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Unit and integration tests for J26 June 2026 (M12) movement and finance ledger."""
+from __future__ import annotations
+
+from dataclasses import replace
+import json
+import math
+import unittest
+
+from evaluations.j26_june_ledger import (
+    D01MovementRecord,
+    D07CommercialJoinRecord,
+    D08UtilityCostFactorRecord,
+    JUNE_2026_PERIOD_CODE,
+    JUNE_2026_YM,
+    MAX_SAFE_INT,
+    OWNER_STATUS_CONFIRMED,
+    OWNER_STATUS_PENDING,
+    ProvisionalDifference,
+    TransferLeg,
+    add_cents_exact,
+    apply_paired_transfer_batch,
+    build_june_2026_ledger_export,
+    canonical_json_sha256,
+    check_control_volume_balance,
+    compute_line_total_cents,
+    parse_utc_strict,
+    rebuild_ledger_from_transactions,
+    require_strict_finite_real,
+    require_strict_int,
+    run_j26_v06_ledger_check,
+    validate_june_2026_anchor,
+)
+
+
+def _sample_d01(**overrides) -> D01MovementRecord:
+    base = dict(
+        lot_id="LOT-44",
+        movement_id="S2-M1",
+        sample_id="S2-P1",
+        disposition_id="DISP-S2-1",
+        revision=1,
+        recipient_role="Supply Planner",
+        recipient_id="planner_1",
+        receipt_id="RCPT-1",
+        effective_at_utc="2026-06-15T08:00:00Z",
+        recorded_at_utc="2026-06-15T08:05:00Z",
+        published_at_utc="2026-06-15T09:20:00Z",
+        delivered_at_utc="2026-06-15T09:30:00Z",
+        indexed_at_utc="2026-06-15T09:31:00Z",
+        source_system="logistics_sqlite",
+        branch_id="scn-b-s2",
+        time_zone="UTC",
+        unit="NET_STD_BBL_60F",
+        provenance_class="SYNTHETIC",
+        quantity_num=500,
+        quantity_den=1,
+        unit_cost_cents=7050,
+        release_id="REL-S2-P1",
+    )
+    base.update(overrides)
+    return D01MovementRecord(**base)
+
+
+def _sample_d07(**overrides) -> D07CommercialJoinRecord:
+    base = dict(
+        nomination_id="NOM-01",
+        confirmed_delivery_id="CDEL-01",
+        time_window_start_utc="2026-06-15T00:00:00Z",
+        time_window_end_utc="2026-06-16T00:00:00Z",
+        eligible_stock_id="TK-301",
+        substitution_id=None,
+        service_shortfall_bbl=0.0,
+        benchmark_price_cents_per_bbl=10400,
+        settlement_id="SETTLE-01",
+        invoice_id="INV-01",
+        posting_revision=1,
+        outcome_kind="REALIZED_OUTCOME",
+        receipt_id="RCPT-INV-01",
+        recorded_at_utc="2026-06-16T02:00:00Z",
+        published_at_utc="2026-06-16T02:10:00Z",
+        delivered_at_utc="2026-06-16T02:20:00Z",
+        indexed_at_utc="2026-06-16T02:21:00Z",
+        quantity_num=100,
+        quantity_den=1,
+    )
+    base.update(overrides)
+    return D07CommercialJoinRecord(**base)
+
+
+class TestJ26CalendarAndRecords(unittest.TestCase):
+    def test_m12_is_june_2026_not_m06(self) -> None:
+        from evaluations.j26_june_ledger import load_monthly_operating_calendar
+
+        by_code = {m["code"]: m["ym"] for m in load_monthly_operating_calendar()}
+        self.assertEqual(by_code["M06"], "2025-12")
+        self.assertEqual(by_code["M12"], "2026-06")
+        validate_june_2026_anchor(JUNE_2026_PERIOD_CODE, JUNE_2026_YM)
+        for code, ym in (("M06", "2025-12"), ("M06", "2026-06"), ("M12", "2025-12"), ("M11", "2026-05")):
+            with self.subTest(code=code, ym=ym), self.assertRaises(ValueError):
+                validate_june_2026_anchor(code, ym)
+
+    def test_strict_numeric_and_utc_edges(self) -> None:
+        for bad in (True, False, math.nan, math.inf, -math.inf, MAX_SAFE_INT + 1, -(MAX_SAFE_INT + 1), 10**400, "1"):
+            with self.subTest(bad_real=bad), self.assertRaises(ValueError):
+                require_strict_finite_real("x", bad)
+        for bad in (True, False, 1.5, MAX_SAFE_INT + 1, -(MAX_SAFE_INT + 1), 10**400, "1"):
+            with self.subTest(bad_int=bad), self.assertRaises(ValueError):
+                require_strict_int("n", bad)
+        self.assertEqual(add_cents_exact(101, 202), 303)
+        with self.assertRaises(ValueError):
+            add_cents_exact(MAX_SAFE_INT, 1)
+
+        dt = parse_utc_strict("2026-06-15T08:00:00.123456+02:00")
+        self.assertEqual(dt.isoformat(), "2026-06-15T06:00:00.123456+00:00")
+        for bad_ts in ("2026-06-15T08:00:00", "2026-06-15T08:00:00.1234567Z", "not-a-date"):
+            with self.subTest(bad_ts=bad_ts), self.assertRaises(ValueError):
+                parse_utc_strict(bad_ts)
+
+    def test_d01_d07_d08_validation_and_outcome_separation(self) -> None:
+        rec = _sample_d01()
+        self.assertEqual(rec.tx_key, ("D01_MOVEMENT", "S2-M1", 1))
+        # Out-of-order lifecycle timestamps fail closed.
+        with self.assertRaises(ValueError):
+            _sample_d01(published_at_utc="2026-06-15T09:40:00Z", delivered_at_utc="2026-06-15T09:30:00Z")
+        with self.assertRaises(ValueError):
+            _sample_d01(effective_at_utc="2026-06-15T10:00:00Z")
+        with self.assertRaises(ValueError):
+            _sample_d01(period_code="M06", period_ym="2025-12")
+        with self.assertRaises(ValueError):
+            _sample_d01(time_zone="America/Chicago")
+        with self.assertRaises(ValueError):
+            _sample_d01(unit="BARRELS")
+
+        d07_real = _sample_d07(outcome_kind="REALIZED_OUTCOME")
+        d07_fcst = _sample_d07(invoice_id="FCST-01", outcome_kind="FORECAST_PROBABILITY")
+        self.assertNotEqual(d07_real.outcome_kind, d07_fcst.outcome_kind)
+        with self.assertRaises(ValueError):
+            _sample_d07(outcome_kind="BLENDED")
+        with self.assertRaises(ValueError):
+            _sample_d07(time_window_start_utc="2026-06-16T00:00:00Z", time_window_end_utc="2026-06-15T00:00:00Z")
+
+        d08 = D08UtilityCostFactorRecord(
+            factor_id="UTIL-M12-TEST",
+            period_code="M12",
+            period_ym="2026-06",
+            revision=1,
+            effective_at_utc="2026-06-01T00:00:00Z",
+            recorded_at_utc="2026-06-01T01:00:00Z",
+            published_at_utc="2026-06-01T02:00:00Z",
+            utility_name="H2",
+            specific_factor_value=2.8907,
+            specific_factor_basis="t_H2/kbbl_VGO",
+            specific_factor_provenance="DERIVED",
+            fuel_energy_content_mmbtu_per_unit=5.61,
+            fuel_energy_provenance="ESTIMATED",
+            purchased_qty=100.0,
+            purchased_unit="t",
+            purchased_price_cents_per_unit=None,
+            purchased_provenance="ESTIMATED",
+            sulfur_recovery_wt_pct=99.2,
+            sulfur_recovery_provenance="SYNTHETIC",
+            residual_stream_kg=420.0,
+            residual_stream_basis="MEASURED",
+            residual_stream_provenance="OBSERVED",
+            availability_calendar_hours=720.0,
+            availability_provenance="SYNTHETIC",
+            opening_stock_qty=230000.0,
+            opening_stock_unit="NET_STD_BBL_60F",
+            opening_stock_provenance="SYNTHETIC",
+        )
+        self.assertIsNone(d08.purchased_price_cents_per_unit)
+        with self.assertRaises(ValueError):
+            replace(d08, sulfur_recovery_wt_pct=101.0)
+        with self.assertRaises(ValueError):
+            replace(d08, availability_calendar_hours=800.0)
+
+
+class TestJ26RebuildNegativeControls(unittest.TestCase):
+    def test_rebuild_forbids_report_endpoints_and_variance_calc(self) -> None:
+        for hint in ("/api/v1/reports/june", "Variance_Calc!D12", "summary_report_endpoint"):
+            with self.subTest(hint=hint), self.assertRaises(ValueError):
+                rebuild_ledger_from_transactions(
+                    [_sample_d01()], cutoff_utc="2026-06-30T23:59:59Z", source_endpoint_hint=hint
+                )
+
+    def test_duplicate_exact_and_conflicting_never_double_counted(self) -> None:
+        r1 = _sample_d01()
+        exact = rebuild_ledger_from_transactions([r1, r1], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(exact["reconciled"])
+        self.assertEqual(exact["status"], "FAIL_CLOSED")
+        self.assertEqual(len(exact["active_realized_transactions"]), 1)
+        self.assertEqual(exact["settled_total_cents"], 500 * 7050)
+        self.assertEqual(exact["duplicate_events"][0]["kind"], "DUPLICATE_EXACT")
+
+        r1_conflict = replace(r1, unit_cost_cents=9999)
+        conflict = rebuild_ledger_from_transactions(
+            [r1, r1_conflict], cutoff_utc="2026-06-30T23:59:59Z"
+        )
+        self.assertFalse(conflict["reconciled"])
+        self.assertEqual(conflict["duplicate_events"][0]["kind"], "DUPLICATE_CONFLICT")
+        self.assertEqual(len(conflict["active_realized_transactions"]), 0)
+        self.assertEqual(conflict["known_realized_subtotal_cents"], 0)
+        self.assertEqual(conflict["provisional_differences"][0]["reason_code"], "DUPLICATE_CONFLICT")
+        self.assertEqual(
+            conflict["provisional_differences"][0]["owner_confirmation_status"],
+            OWNER_STATUS_PENDING,
+        )
+
+    def test_missing_receipt_and_delayed_posting(self) -> None:
+        no_rcpt = _sample_d01(receipt_id=None)
+        res_rcpt = rebuild_ledger_from_transactions([no_rcpt], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(res_rcpt["reconciled"])
+        self.assertEqual(len(res_rcpt["missing_receipts"]), 1)
+        self.assertEqual(len(res_rcpt["active_realized_transactions"]), 0)
+
+        unlinked = rebuild_ledger_from_transactions(
+            [_sample_d01(receipt_id="RCPT-UNKNOWN")],
+            cutoff_utc="2026-06-30T23:59:59Z",
+            expected_receipt_ids={"RCPT-1"},
+        )
+        self.assertFalse(unlinked["reconciled"])
+        self.assertEqual(len(unlinked["missing_receipts"]), 1)
+
+        late = _sample_d01(
+            delivered_at_utc="2026-07-05T10:00:00Z",
+            indexed_at_utc="2026-07-05T10:01:00Z",
+        )
+        res_late = rebuild_ledger_from_transactions([late], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(res_late["reconciled"])
+        self.assertEqual(len(res_late["delayed_postings"]), 1)
+        self.assertEqual(len(res_late["active_realized_transactions"]), 0)
+
+    def test_correction_preserves_history_and_counts_only_active_revision(self) -> None:
+        r1 = _sample_d01(revision=1, quantity_num=500, unit_cost_cents=7000)
+        r2 = _sample_d01(
+            revision=2,
+            receipt_id="RCPT-2",
+            quantity_num=500,
+            unit_cost_cents=7050,
+            recorded_at_utc="2026-06-15T12:00:00Z",
+            published_at_utc="2026-06-15T12:30:00Z",
+            delivered_at_utc="2026-06-15T13:00:00Z",
+            indexed_at_utc="2026-06-15T13:01:00Z",
+            supersedes_id="S2-M1",
+            supersedes_revision=1,
+        )
+        res = rebuild_ledger_from_transactions([r1, r2], cutoff_utc="2026-06-15T23:59:59Z")
+        self.assertTrue(res["reconciled"])
+        self.assertEqual(len(res["history_transactions"]), 2)
+        self.assertEqual(len(res["active_realized_transactions"]), 1)
+        self.assertEqual(res["active_realized_transactions"][0]["revision"], 2)
+        self.assertEqual(res["settled_total_cents"], 500 * 7050)
+
+    def test_unknown_cost_stays_none_and_provisional_refuses_self_settle(self) -> None:
+        total, status = compute_line_total_cents(125, 1, None)
+        self.assertIsNone(total)
+        self.assertEqual(status, "UNKNOWN_COST")
+
+        res = rebuild_ledger_from_transactions(
+            [_sample_d01(unit_cost_cents=None)], cutoff_utc="2026-06-30T23:59:59Z"
+        )
+        self.assertFalse(res["reconciled"])
+        self.assertIsNone(res["settled_total_cents"])
+        self.assertEqual(res["unknown_cost_line_count"], 1)
+
+        with self.assertRaises(ValueError):
+            ProvisionalDifference(
+                item_id="P-1",
+                record_type="D01_MOVEMENT",
+                source_id="S2-M1",
+                revision=1,
+                reason_code="UNKNOWN_COST",
+                detail="No cost",
+                expected_cents=None,
+                observed_cents=None,
+                settled=True,
+            )
+        confirmed = ProvisionalDifference(
+            item_id="P-1",
+            record_type="D01_MOVEMENT",
+            source_id="S2-M1",
+            revision=1,
+            reason_code="UNKNOWN_COST",
+            detail="Confirmed by owners",
+            expected_cents=100,
+            observed_cents=100,
+            owner_confirmation_status=OWNER_STATUS_CONFIRMED,
+            owner_confirmation_ref="PLAN-FIN-2026-07-02",
+            settled=True,
+        )
+        self.assertTrue(confirmed.settled)
+
+    def test_forecast_probability_never_mixed_into_realized_total(self) -> None:
+        real = _sample_d07(invoice_id="INV-REAL", outcome_kind="REALIZED_OUTCOME", quantity_num=10, benchmark_price_cents_per_bbl=10000)
+        fcst = _sample_d07(invoice_id="INV-FCST", outcome_kind="FORECAST_PROBABILITY", quantity_num=99, benchmark_price_cents_per_bbl=20000, receipt_id="RCPT-2")
+        res = rebuild_ledger_from_transactions([real, fcst], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertTrue(res["reconciled"])
+        self.assertEqual(res["settled_total_cents"], 100000)
+        self.assertEqual(res["forecast_total_cents"], 1980000)
+        self.assertEqual(len(res["active_realized_transactions"]), 1)
+        self.assertEqual(len(res["active_forecast_transactions"]), 1)
+
+
+class TestJ26V05V06AndExport(unittest.TestCase):
+    def test_v05_tolerance_and_batch_scenarios(self) -> None:
+        # 1e-9 * max(1.0, throughput_kg) boundary
+        ok = check_control_volume_balance(1000.0, 999.999999, 0.0, 0.0, throughput_kg=1000.0)
+        self.assertTrue(ok["balanced"])
+        bad = check_control_volume_balance(1000.0, 999.999998, 0.0, 0.0, throughput_kg=1000.0)
+        self.assertFalse(bad["balanced"])
+
+        init = {"TK-101H": 10000.0, "TK-102": 5000.0, "TK-103": 2000.0}
+        # Limited end -> rollback
+        lim = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="LIM", movement_id="M1", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=1000.0, credit_kg=1000.0, transit_delta_kg=0.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0, destination_capacity_kg=5500.0,
+                )
+            ],
+        )
+        self.assertFalse(lim["committed"])
+        self.assertEqual(lim["failure_reason"], "DESTINATION_CAPACITY_EXCEEDED")
+        self.assertEqual(lim["final_balances_kg"], init)
+
+        # Delayed movement -> in-transit bucket, destination untouched
+        delayed = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="DEL", movement_id="M2", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=1000.0, credit_kg=0.0, transit_delta_kg=1000.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0, transit_delayed=True,
+                )
+            ],
+        )
+        self.assertTrue(delayed["committed"])
+        self.assertEqual(delayed["final_balances_kg"]["TK-102"], 5000.0)
+        self.assertEqual(delayed["final_balances_kg"]["IN_TRANSIT:M2"], 1000.0)
+
+        # Diverted movement -> credits TK-103
+        div = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="DIV", movement_id="M3", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=500.0, credit_kg=500.0, transit_delta_kg=0.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0, diverted_to="TK-103",
+                )
+            ],
+        )
+        self.assertTrue(div["committed"])
+        self.assertEqual(div["final_balances_kg"]["TK-103"], 2500.0)
+        self.assertEqual(len(div["diverted_movements"]), 1)
+
+        # Sulfur change -> rollback
+        sulf = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="SULF", movement_id="M4", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=1000.0, credit_kg=1000.0, transit_delta_kg=0.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.5,
+                )
+            ],
+        )
+        self.assertFalse(sulf["committed"])
+        self.assertEqual(sulf["failure_reason"], "SULFUR_CONSERVATION_VIOLATION")
+        self.assertEqual(sulf["final_balances_kg"], init)
+
+        # Failed second leg -> atomic rollback of leg 1 too
+        fail2 = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="L1", movement_id="M5A", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=1000.0, credit_kg=1000.0, transit_delta_kg=0.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0,
+                ),
+                TransferLeg(
+                    leg_id="L2", movement_id="M5B", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=500.0, credit_kg=500.0, transit_delta_kg=0.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0, force_failure="SECOND_LEG_CRASH",
+                ),
+            ],
+        )
+        self.assertFalse(fail2["committed"])
+        self.assertEqual(fail2["failed_leg_id"], "L2")
+        self.assertEqual(fail2["rolled_back_legs"], ["L1", "L2"])
+        self.assertEqual(fail2["final_balances_kg"], init)
+
+    def test_v06_lazy_lp_and_backcast_check(self) -> None:
+        v06 = run_j26_v06_ledger_check()
+        self.assertTrue(v06["zero_infeasible_recommended"])
+        self.assertTrue(v06["calibration_separated"])
+        self.assertTrue(v06["currency_reconciled_exact_cents"])
+        self.assertEqual(v06["cent_identity_residual"], 0)
+        self.assertEqual(v06["cases"]["36k_under_30k"]["lp_status"], "INFEASIBLE")
+        self.assertEqual(v06["cases"]["h2cont_75_edge"]["forced_26k_lp_status"], "INFEASIBLE")
+        self.assertFalse(v06["cases"]["h2cont_75_edge"]["wp1_closed_loop_feasible"])
+        self.assertFalse(v06["cases"]["summer_chevron_rvp_780"]["wp1_closed_loop_feasible"])
+        self.assertTrue(v06["cases"]["demo_backcast_unchanged_calibration"]["recal_closed_loop_feasible"])
+        self.assertEqual(
+            v06["cases"]["demo_backcast_unchanged_calibration"]["lp_calibration_effect_cents"],
+            -4821712,
+        )
+
+    def test_june_2026_export_digest_and_json_safety(self) -> None:
+        exp = build_june_2026_ledger_export()
+        self.assertTrue(exp["read_only"])
+        self.assertEqual(exp["period_anchor"]["period_code"], "M12")
+        self.assertEqual(exp["period_anchor"]["period_ym"], "2026-06")
+        self.assertEqual(exp["period_anchor"]["calendar_trap_guard"]["m06_actual_ym"], "2025-12")
+        self.assertEqual(exp["owner_confirmation_status"], OWNER_STATUS_PENDING)
+        self.assertIsNone(exp["transaction_once_rebuild"]["settled_total_cents"])
+        self.assertFalse(exp["transaction_once_rebuild"]["reconciled"])
+        self.assertTrue(exp["passing_control"]["v05_committed"])
+        self.assertTrue(exp["passing_control"]["v05_second_leg_rolled_back"])
+        self.assertTrue(exp["passing_control"]["v06_zero_infeasible_recommended"])
+        self.assertTrue(exp["passing_control"]["v06_currency_reconciled_exact_cents"])
+
+        digest = exp["export_sha256"]
+        copy = dict(exp)
+        copy.pop("export_sha256")
+        self.assertEqual(digest, canonical_json_sha256(copy))
+        # Strict JSON serializability (allow_nan=False).
+        json.dumps(exp, allow_nan=False)
+
+
+if __name__ == "__main__":
+    unittest.main()
