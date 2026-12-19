@@ -158,7 +158,10 @@ def prop_blend_density_ideal_positive_finite(m1: float, m2: float, r1: float, r2
     )
 
 
-def _lot_release_for_route(grade: str, route: str) -> dict:
+_EXPECTED_LOT_BASIS = "NET_STD_BBL_60F"
+
+
+def _lot_release(grade: str, route: str, basis: str = _EXPECTED_LOT_BASIS) -> dict:
     if grade == "CRUDE_FEEDSTOCK":
         treatment = "CRUDE_ASSAY_VERIFIED"
         methods = ("ASTM_D4294", "ASTM_D2892")
@@ -186,7 +189,7 @@ def _lot_release_for_route(grade: str, route: str) -> dict:
         observed_methods=methods,
         quantity_bbl=500.0,
         basis_denominator=180000.0,
-        quantity_basis="NET_STD_BBL_60F",
+        quantity_basis=basis,
         assay_passed=True,
         spec_gate_passed=True,
         assay_time_utc="2026-06-15T12:00:00Z",
@@ -196,12 +199,30 @@ def _lot_release_for_route(grade: str, route: str) -> dict:
     )
 
 
+def prop_lot_basis_is_exact(basis: str) -> bool:
+    """post: __return__"""
+    return eq._valid_lot_basis(basis) == (basis == _EXPECTED_LOT_BASIS)
+
+
+def prop_lot_release_quantity_basis(kilograms: bool) -> bool:
+    """post: __return__"""
+    basis = "kg" if kilograms else _EXPECTED_LOT_BASIS
+    result = _lot_release("ULSD", "TK-301->TERM-01", basis)
+    valid = not kilograms
+    return (
+        result["passed"] == valid
+        and result["disposition"] == ("RELEASE" if valid else "QUALITY_HOLD")
+        and result["physical_bbl"] == 500.0
+        and result["usable_bbl"] == (500.0 if valid else 0.0)
+    )
+
+
 def prop_crude_route_destination(dst: str) -> bool:
     """
     post: __return__
     """
     route = f"TK-101H->{dst}"
-    res = _lot_release_for_route("CRUDE_FEEDSTOCK", route)
+    res = _lot_release("CRUDE_FEEDSTOCK", route)
     if res["disposition"] == "RELEASE":
         return not any(ch.isspace() for ch in route) and dst.upper() == "CDU"
     return True
@@ -212,7 +233,7 @@ def prop_ulsd_route_destination(dst: str) -> bool:
     post: __return__
     """
     route = f"TK-301->{dst}"
-    res = _lot_release_for_route("ULSD", route)
+    res = _lot_release("ULSD", route)
     if res["disposition"] == "RELEASE":
         return (
             not any(ch.isspace() for ch in route)
@@ -226,5 +247,5 @@ def prop_lot_release_rejects_bypass_source(bad_source: bool) -> bool:
     post: __return__
     """
     src = "BYPASS" if bad_source else "UNAPPROVED_TK"
-    res = _lot_release_for_route("ULSD", f"{src}->TERM-01")
+    res = _lot_release("ULSD", f"{src}->TERM-01")
     return res["disposition"] == "QUALITY_HOLD"

@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ce6ea9c86fb6)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (95ae5b6fd919)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (58 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (59 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (58)</button>
+      <button class="filter-btn active" data-filter="all">All (59)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -751,6 +751,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a> extends ADR-0050.</td>
           <td>Added <code>verification/crosshair/check_contracts.py</code> (single-concern PEP 316 <code>post:</code> checks over <code>parse_utc_timestamp</code>, <code>evaluate_ulsd_release</code>, <code>evaluate_bob_and_e10_release</code>, <code>blend_sulfur_ppmw</code>, <code>blend_density_ideal_kg_m3</code>, and <code>evaluate_lot_release_eligibility</code> route allowlists) and wired it into <code>scripts/check.sh</code> using pinned dev-only <code>--python 3.12</code>, <code>crosshair-tool==0.0.118</code>, and <code>z3-solver==5.5.0.0</code>, failing closed if combined <code>stdout</code>/<code>stderr</code> warns of zero checkable functions. Regenerated <code>PPC-DECK-001</code> (<code>52</code> sections in <code>scripts/check.sh</code>).</td>
           <td>Zero added runtime dependencies; Z3, dReal4, Quint/Apalache, and Hypothesis keep their ADR-0050 roles. Clean run exits <code>0</code>; deliberate mutants (<code>s_val &gt; 150.0</code>, <code>fl_val &lt; 42.0</code>, <code>s_val &gt; 800.0</code> on BOB, negative mass in <code>blend_sulfur_ppmw</code>, and bypass/unapproved source routes) exit <code>1</code> with counterexamples.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-18</td>
+          <td><span class="badge muted-badge">Lot volume basis</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/167">#167</a>, <code>fix/lot-quantity-basis</code></td>
+          <td>The release check requires <code>NET_STD_BBL_60F</code>. It keeps the recorded physical volume on hold if the basis is missing, malformed or unsupported. It makes no unit conversion.</td>
+          <td>In the synthetic Scenario B replay, a kilogram label gives zero usable barrels at 13:15. The same lot with the correct basis releases 500 barrels. Diesel and crude tests check both balances. CrossHair checks the exact label and the release decision.</td>
         </tr></tbody>
       </table>
     </div>
@@ -763,7 +770,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ce6ea9c86fb6</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">95ae5b6fd919</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7683c112748e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
