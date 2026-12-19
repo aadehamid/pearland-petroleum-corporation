@@ -5,6 +5,10 @@ from verification.crosshair.report import postconditions, summarize
 
 
 class CrossHairReportTests(unittest.TestCase):
+    def test_one_line_contract(self):
+        source = 'def prop_lot_basis(basis: str):\n    """post: __return__"""\n    return True\n'
+        self.assertEqual(postconditions(source), {2: "prop_lot_basis"})
+
     def test_finite_boundary_must_confirm(self):
         with self.assertRaisesRegex(ValueError, "prop_timestamp_boundary"):
             summarize("check_contracts.py:10: info: Not confirmed.", {10: "prop_timestamp_boundary"})

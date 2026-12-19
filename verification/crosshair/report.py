@@ -7,16 +7,16 @@ import sys
 
 def postconditions(source: str) -> dict[int, str]:
     """Map each prop_ function's PEP 316 postconditions to their source lines."""
-    lines = source.splitlines()
     expected = {}
     for node in ast.parse(source).body:
         if not isinstance(node, ast.FunctionDef) or not node.name.startswith("prop_"):
             continue
         doc = node.body[0]
-        if not ast.get_docstring(node):
+        contract = ast.get_docstring(node, clean=False)
+        if not contract:
             raise ValueError(f"{node.name} has no contract")
-        locations = [n for n in range(doc.lineno, doc.end_lineno + 1)
-                     if lines[n - 1].lstrip().startswith("post:")]
+        locations = [n for n, line in enumerate(contract.splitlines(), start=doc.lineno)
+                     if line.lstrip().startswith("post:")]
         if not locations:
             raise ValueError(f"{node.name} has no postcondition")
         for n in locations:
