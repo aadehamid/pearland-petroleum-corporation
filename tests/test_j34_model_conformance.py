@@ -7,7 +7,7 @@ runtime mutants), V18 (PO-15 Sparkplug bd_seq/seq mod-256 wraps, quality/age/dev
 preservation, hardened raw check across all four traces, Condition 15.1 gap), and
 V24 (PO-14 all 64 voting combos, all 16 independent C&E matrix cases, cross-SIF and
 unauthorized-write invariance on the same IsolatedSafetyInstrumentedSystem instance,
-3 real runtime negative controls, and two-way Condition 14.2 AST isolation).
+4 real runtime negative controls, and two-way Condition 14.2 AST isolation).
 """
 from __future__ import annotations
 
