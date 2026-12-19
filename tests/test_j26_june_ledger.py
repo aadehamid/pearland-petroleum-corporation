@@ -698,6 +698,40 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertTrue(exp["passing_control"]["v05_second_leg_rolled_back"])
         self.assertTrue(exp["passing_control"]["v06_zero_infeasible_recommended"])
         self.assertTrue(exp["passing_control"]["v06_currency_reconciled_exact_cents"])
+        self.assertRegex(exp["checked_revision"], r"^[0-9a-f]{40}$")
+        self.assertEqual(exp["scenario_anchors"]["M12"]["artifacts"], ["ART-M12-07-VOTRK"])
+
+        # Canonical Scenario B S2-M1 timeline: rev 1 delivered 08:10Z, rev 2 (REL-S2-L2) delivered 13:15Z.
+        d01_by_rev = {(r["movement_id"], r["revision"]): r for r in exp["d01_movements"]}
+        self.assertEqual(d01_by_rev[("S2-M1", 1)]["delivered_at_utc"], "2026-06-15T08:10:00Z")
+        self.assertEqual(d01_by_rev[("S2-M1", 2)]["delivered_at_utc"], "2026-06-15T13:15:00Z")
+        self.assertEqual(d01_by_rev[("S2-M1", 2)]["release_id"], "REL-S2-L2")
+        self.assertEqual(d01_by_rev[("M12-ADJ-01", 1)]["release_id"], "ART-M12-07-VOTRK")
+
+        # Cutoff between 08:10Z and 09:30Z already includes S2-M1 rev 1 receipt.
+        early_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-15T08:30:00Z")
+        early_keys = {
+            (r["source_id"], r["revision"])
+            for r in early_exp["transaction_once_rebuild"]["active_realized_transactions"]
+            if r["record_type"] == "D01_MOVEMENT"
+        }
+        self.assertIn(("S2-M1", 1), early_keys)
+        self.assertNotIn(("S2-M1", 2), early_keys)
+
+        # V05 passing control matches EQ-01 mass (500 bbl @ SG 0.871 = 69,170.84 kg) into TK-101H.
+        pb = exp["v05_checks"]["passing_batch"]
+        leg_chk = pb["leg_checks"][0]
+        self.assertEqual(leg_chk["leg_id"], "LEG-S2-M1")
+        self.assertEqual(leg_chk["destination"], "TK-101H")
+        self.assertAlmostEqual(pb["final_balances_kg"]["TK-101H"], 50000.0 + 69170.84, places=2)
+        self.assertAlmostEqual(pb["final_balances_kg"]["OFFSITE_CRUDE_RECEIPT"], 100000.0 - 69170.84, places=2)
+
+        # D07 commercial joins link explicitly to D01 movement_ids.
+        self.assertEqual(len(exp["movement_commercial_joins"]), len(exp["d07_commercial_joins"]))
+        self.assertEqual(
+            {j["movement_id"] for j in exp["movement_commercial_joins"]},
+            {"S2-M1", "M12-ADJ-01"},
+        )
 
         digest = exp["export_sha256"]
         copy = dict(exp)
