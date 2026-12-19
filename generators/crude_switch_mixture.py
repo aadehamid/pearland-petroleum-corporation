@@ -223,10 +223,12 @@ def cstr_outlet_step_fractions(
         one_minus_decay = -math.expm1(-x)
         eq_from_kg = holdup * (1.0 - a)
         eq_to_kg = holdup * a
-        out_from_kg = in_from_kg + (mf - eq_from_kg) * one_minus_decay
-        out_to_kg = in_to_kg + (mt - eq_to_kg) * one_minus_decay
-        m_from_next = mf * decay + eq_from_kg * one_minus_decay
-        m_to_next = mt * decay + eq_to_kg * one_minus_decay
+        dm_from = (eq_from_kg - mf) * one_minus_decay
+        dm_to = (eq_to_kg - mt) * one_minus_decay
+        out_from_kg = in_from_kg - dm_from
+        out_to_kg = in_to_kg - dm_to
+        m_from_next = mf + dm_from
+        m_to_next = mt + dm_to
 
     for nm, val in (
         ("in_from_kg", in_from_kg),
@@ -1633,6 +1635,35 @@ def load_registered_c7_c8_limits(
             )
     c7 = raw["holdout_sgc_crude_switch_transient"]
     c8 = raw["tabulated_peng_robinson_thermo"]
+    c7_bounds = c8["bounds"]
+    if not isinstance(c7_bounds, Mapping):
+        raise ValueError("c8.bounds must be a mapping")
+    for b_key in ("t_min_k", "t_max_k", "p_min_pa", "p_max_pa"):
+        require_positive_real(c7_bounds.get(b_key), f"c8.bounds.{b_key}")
+    if c7_bounds["t_max_k"] <= c7_bounds["t_min_k"] or c7_bounds["p_max_pa"] <= c7_bounds["p_min_pa"]:
+        raise ValueError(f"Invalid c8.bounds ordering: {c7_bounds!r}")
+    c8_grid = c8["grid_shape"]
+    if isinstance(c8_grid, (str, bytes, bytearray, memoryview, Mapping)) or not isinstance(c8_grid, Sequence) or len(c8_grid) != 2:
+        raise ValueError(f"c8.grid_shape must be a 2-element sequence of positive ints, got {c8_grid!r}")
+    for gi, gv in enumerate(c8_grid):
+        if require_exact_int(gv, f"c8.grid_shape[{gi}]") <= 0:
+            raise ValueError(f"c8.grid_shape[{gi}] must be > 0, got {gv!r}")
+    c7_dur = require_exact_int(c7["duration_minutes"], "c7.duration_minutes")
+    if c7_dur <= 0:
+        raise ValueError(f"c7.duration_minutes must be > 0, got {c7_dur}")
+    c8_centers = require_exact_int(c8["all_cell_centers_tested"], "c8.all_cell_centers_tested")
+    if c8_centers <= 0:
+        raise ValueError(f"c8.all_cell_centers_tested must be > 0, got {c8_centers}")
+    c7_tol = require_finite_real(c7["chsno_balance_check"]["rel_tol"], "c7.chsno_balance_check.rel_tol")
+    if c7_tol < 0.0:
+        raise ValueError(f"c7.chsno_balance_check.rel_tol must be >= 0.0, got {c7_tol}")
+    c7_res_map = c7["chsno_balance_check"]["max_rel_residual_by_species"]
+    if not isinstance(c7_res_map, Mapping) or set(c7_res_map) != set(ELEMENTS_CHSNO):
+        raise ValueError(f"c7.chsno_balance_check.max_rel_residual_by_species must cover {ELEMENTS_CHSNO}")
+    for sp, rv in c7_res_map.items():
+        r_val = require_finite_real(rv, f"c7.chsno_max_rel_residuals.{sp}")
+        if r_val < 0.0 or r_val > c7_tol:
+            raise ValueError(f"c7 residual for {sp} ({r_val}) out of [0, {c7_tol}]")
     return {
         "evidence_id": raw["evidence_id"],
         "evidence_digest_sha256": raw["evidence_digest_sha256"],
@@ -1640,14 +1671,12 @@ def load_registered_c7_c8_limits(
             "register_rule": c7["register_rule"],
             "validation_tier": c7["validation_tier"],
             "passed": _require_strict_bool(c7["passed"], "c7.passed"),
-            "duration_minutes": require_exact_int(c7["duration_minutes"], "c7.duration_minutes"),
+            "duration_minutes": c7_dur,
             "chsno_balance_passed": _require_strict_bool(
                 c7["chsno_balance_check"]["passed"], "c7.chsno_balance_check.passed"
             ),
-            "chsno_rel_tol": require_finite_real(
-                c7["chsno_balance_check"]["rel_tol"], "c7.chsno_balance_check.rel_tol"
-            ),
-            "chsno_max_rel_residuals": dict(c7["chsno_balance_check"]["max_rel_residual_by_species"]),
+            "chsno_rel_tol": c7_tol,
+            "chsno_max_rel_residuals": dict(c7_res_map),
             "sulfur_monotone_non_decreasing": _require_strict_bool(
                 c7["sulfur_monotone_non_decreasing"], "c7.sulfur_monotone_non_decreasing"
             ),
@@ -1748,10 +1777,14 @@ def replay_crude_switch_mixture(
     if not (
         c7_c8["c7"]["passed"]
         and c7_c8["c7"]["chsno_balance_passed"]
+        and c7_c8["c7"]["sulfur_monotone_non_decreasing"]
+        and c7_c8["c7"]["api_monotone_non_increasing"]
         and c7_c8["c8"]["passed"]
         and c7_c8["c8"]["non_finite_refused"]
         and c7_c8["c8"]["out_of_box_t_refused"]
         and c7_c8["c8"]["out_of_box_p_refused"]
+        and c7_c8["c8"]["vf_monotone_in_T"]
+        and c7_c8["c8"]["vf_monotone_in_P"]
     ):
         raise ValueError(
             f"Registered WM-3 C7/C8 limits and refusal guards must all pass before replay: "
@@ -1877,12 +1910,12 @@ def replay_crude_switch_mixture(
             if (1.0 / tau) < 1e-15:
                 # Match cstr_outlet_step_fractions x -> 0+ limit; accumulate into delta to avoid float64 cancellation.
                 header_out_sp[sp] = m_dot_kg_per_min * (m_prev / holdup_mass_kg)
-                m_holdup_delta[sp] += m_in_step - header_out_sp[sp]
-                m_holdup[sp] = max(0.0, m_holdup_init[sp] + m_holdup_delta[sp])
+                dm_sp = m_in_step - header_out_sp[sp]
             else:
-                header_out_sp[sp] = m_in_step + (m_prev - m_eq) * one_minus_decay
-                m_holdup[sp] = m_prev * decay + m_eq * one_minus_decay
-                m_holdup_delta[sp] = m_holdup[sp] - m_holdup_init[sp]
+                dm_sp = (m_eq - m_prev) * one_minus_decay
+                header_out_sp[sp] = m_in_step - dm_sp
+            m_holdup_delta[sp] += dm_sp
+            m_holdup[sp] = max(0.0, m_holdup_init[sp] + m_holdup_delta[sp])
             in_tot[sp] += m_in_step
 
         s_out_wt_pct = 100.0 * header_out_sp["S"] / header_out_sp["mass"]
@@ -2077,11 +2110,7 @@ def replay_crude_switch_mixture(
             if minute == probe_minute:
                 probe_record = step_rec
 
-    accum_tot = (
-        dict(m_holdup_delta)
-        if (1.0 / tau) < 1e-15
-        else {sp: m_holdup[sp] - m_holdup_init[sp] for sp in ELEMENTS_CHSNO}
-    )
+    accum_tot = dict(m_holdup_delta)
     max_rel_residual_by_species: dict[str, float] = {}
     for sp in ELEMENTS_CHSNO:
         denom = max(abs(in_tot[sp]), 1e-12)
