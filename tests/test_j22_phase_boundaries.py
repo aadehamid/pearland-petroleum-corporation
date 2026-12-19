@@ -866,21 +866,68 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertTrue(math.isfinite(big_audit["summary"]["median_density_rel_error"]))
         self.assertTrue(math.isfinite(big_audit["summary"]["p95_density_rel_error"]))
 
+        # 14b. Shifted ln_p_grid (5x cell-width shift) is rejected; tiny shift across boundary cannot bypass guard
         p0_s = 1.0e5
         p1_s = 1.0e5 * (1.0 + 1e-10)
+        shifted_ln_p = [math.log(p0_s) + 5e-10, math.log(p1_s) + 5e-10, math.log(2.0e5)]
+        vf_straddle = [[0.0, 0.5, 0.5], [0.0, 1.0, 1.0], [0.0, 1.0, 1.0]]
+
+        def _make_lnp_interp(t_ax: list[float], lnp_ax: list[float], vf_mat: list[list[float]]):
+            import bisect as _b
+
+            def _interp(t_q: float, p_q: float) -> dict[str, float]:
+                lp = math.log(p_q)
+                if not (t_ax[0] <= t_q <= t_ax[-1] and lnp_ax[0] <= lp <= lnp_ax[-1]):
+                    raise ValueError(f"Interpolator OOB: T={t_q}, lnP={lp}")
+                ii = max(0, min(_b.bisect_right(t_ax, t_q) - 1, len(t_ax) - 2))
+                jj = max(0, min(_b.bisect_right(lnp_ax, lp) - 1, len(lnp_ax) - 2))
+                ft = (t_q - t_ax[ii]) / (t_ax[ii + 1] - t_ax[ii])
+                fp = (lp - lnp_ax[jj]) / (lnp_ax[jj + 1] - lnp_ax[jj])
+                v = (
+                    (1 - ft) * (1 - fp) * vf_mat[ii][jj]
+                    + (1 - ft) * fp * vf_mat[ii][jj + 1]
+                    + ft * (1 - fp) * vf_mat[ii + 1][jj]
+                    + ft * fp * vf_mat[ii + 1][jj + 1]
+                )
+                return {"vapor_fraction": v, "enthalpy_j_mol": 1000.0, "density_kg_m3": 200.0}
+
+            return _interp
+
+        t_ax_s = [360.0, 500.0, 640.0]
         shifted_ln_tbl = _make_tbl(
+            t_grid_k=t_ax_s,
             p_grid_pa=[p0_s, p1_s, 2.0e5],
-            ln_p_grid=[math.log(p0_s) + 5e-10, math.log(p1_s) + 5e-10, math.log(2.0e5)],
+            ln_p_grid=shifted_ln_p,
+            vf_grid=vf_straddle,
             h_span_j_mol=1000.0,
+            lookup=_make_lnp_interp(t_ax_s, shifted_ln_p, vf_straddle),
         )
-        seen_p: list[float] = []
-        shifted_ln_tbl.lookup = lambda _t, p: (
-            seen_p.append(p) or {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 200.0}
+        with self.assertRaises(ValueError):
+            lookup_pr_cell_crossing(shifted_ln_tbl, 500.0, p1_s * (1.0 + 2e-10))
+        with self.assertRaises(ValueError):
+            evaluate_pr_thermo_guarded(shifted_ln_tbl, 500.0, p1_s * (1.0 + 2e-10), allow_direct_flash=False)
+        with self.assertRaises(ValueError):
+            audit_pr_phase_boundaries(shifted_ln_tbl, [(0, 0)])
+
+        # Tiny 1e-12 drift passes _validate_pr_grid, yet lookup_pr_cell_crossing unions both cells at boundary
+        p0_t = 1.0e5
+        p1_t = 1.0e5 * (1.0 + 1e-11)
+        tiny_ln_p = [math.log(p0_t) + 2e-12, math.log(p1_t) + 2e-12, math.log(2.0e5)]
+        tiny_tbl = _make_tbl(
+            t_grid_k=t_ax_s,
+            p_grid_pa=[p0_t, p1_t, 2.0e5],
+            ln_p_grid=tiny_ln_p,
+            vf_grid=vf_straddle,
+            h_span_j_mol=1000.0,
+            lookup=_make_lnp_interp(t_ax_s, tiny_ln_p, vf_straddle),
         )
-        audit_pr_phase_boundaries(shifted_ln_tbl, [(0, 0)])
-        self.assertTrue(all(p0_s <= p <= p1_s for p in seen_p), seen_p)
-        shifted_lookup = lookup_pr_cell_crossing(shifted_ln_tbl, 500.0, p1_s * (1.0 + 2e-10))
-        self.assertEqual(shifted_lookup["cell"], [1, 1])
+        # Query sits in p_grid column 1 (pure vapor [1, 1]) but ln_p_grid column 0 (straddling [1, 0])
+        p_edge = p1_t * (1.0 + 1e-12)
+        tiny_cls = lookup_pr_cell_crossing(tiny_tbl, 500.0, p_edge)
+        self.assertTrue(tiny_cls["crosses_phase"], tiny_cls)
+        tiny_grd = evaluate_pr_thermo_guarded(tiny_tbl, 500.0, p_edge, allow_direct_flash=False)
+        self.assertFalse(tiny_grd["decision_available"])
+        self.assertEqual(tiny_grd["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
 
         for bad_bounds in (None, [], {"t_min_k": 360.0, "t_max_k": 640.0}):
             with self.subTest(bad_bounds=bad_bounds):
@@ -900,6 +947,30 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         partial_bad = SimpleNamespace(**{**partial_mock.__dict__, "bounds": None})
         with self.assertRaises(ValueError):
             select_representative_pr_cells(partial_bad)
+
+        # 15. Incomplete metadata combinations and None/non-iterable axes raise ValueError (not TypeError)
+        base_vf = [[0.0, 0.0, 0.0], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0]]
+        base_rho = [[700.0, 700.0, 700.0], [200.0, 200.0, 200.0], [50.0, 50.0, 50.0]]
+        for label, incomplete in (
+            ("bounds_only", SimpleNamespace(vf_grid=base_vf, rho_grid_kg_m3=base_rho, bounds=partial_mock.bounds)),
+            ("axes_no_bounds", SimpleNamespace(vf_grid=base_vf, rho_grid_kg_m3=base_rho, t_grid_k=partial_mock.t_grid_k, p_grid_pa=partial_mock.p_grid_pa)),
+            ("ln_p_only", SimpleNamespace(vf_grid=base_vf, rho_grid_kg_m3=base_rho, ln_p_grid=[math.log(1e5), math.log(10e5), math.log(25e5)])),
+        ):
+            with self.subTest(incomplete=label):
+                with self.assertRaises(ValueError):
+                    select_representative_pr_cells(incomplete)
+
+        for bad_axis in (None, 123, "abc", {"a": 1.0}):
+            for axis_name in ("t_grid_k", "p_grid_pa", "ln_p_grid"):
+                with self.subTest(axis_name=axis_name, bad_axis=bad_axis):
+                    bad_ax_tbl = _make_tbl(**{axis_name: bad_axis})
+                    with self.assertRaises(ValueError):
+                        lookup_pr_cell_crossing(bad_ax_tbl, 500.0, 5.0e5)
+                    with self.assertRaises(ValueError):
+                        evaluate_pr_thermo_guarded(bad_ax_tbl, 500.0, 5.0e5)
+                    bad_ax_tbl.rho_grid_kg_m3 = base_rho
+                    with self.assertRaises(ValueError):
+                        select_representative_pr_cells(bad_ax_tbl)
 
 
 if __name__ == "__main__":

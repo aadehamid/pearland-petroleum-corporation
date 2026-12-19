@@ -1038,10 +1038,18 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
     eff_box: tuple[float, float, float, float] | None = None
     t_grid_opt: list[float] | None = None
     p_grid_opt: list[float] | None = None
-    if hasattr(pr_thermo, "bounds") and hasattr(pr_thermo, "t_grid_k") and hasattr(pr_thermo, "p_grid_pa"):
+    has_bounds = hasattr(pr_thermo, "bounds")
+    has_t = hasattr(pr_thermo, "t_grid_k")
+    has_p = hasattr(pr_thermo, "p_grid_pa")
+    has_ln_p = hasattr(pr_thermo, "ln_p_grid")
+    if has_bounds or has_t or has_p or has_ln_p:
+        if not (has_bounds and has_t and has_p):
+            raise ValueError(
+                "PR table metadata incomplete: provide bounds, t_grid_k, and p_grid_pa together"
+            )
         t_grid_opt, p_grid_opt, _ln_p_opt = _validate_pr_grid(
             pr_thermo,
-            require_ln_p=hasattr(pr_thermo, "ln_p_grid"),
+            require_ln_p=has_ln_p,
         )
         eff_box = _intersect_pr_bounds_and_grid(pr_thermo, t_grid_opt, p_grid_opt)
 
@@ -1152,6 +1160,11 @@ def audit_pr_phase_boundaries(
         ln0 = math.log(p0)
         ln1 = math.log(p1)
         p_mid = min(p1, max(p0, math.exp(ln0 + 0.5 * (ln1 - ln0))))
+        ln_p_mid = math.log(p_mid)
+        if not (ln_p_grid[j] <= ln_p_mid <= ln_p_grid[j + 1]):
+            raise ValueError(
+                f"math.log(p_mid)={ln_p_mid} lies outside ln_p_grid cell [{ln_p_grid[j]}, {ln_p_grid[j + 1]}]"
+            )
 
         corner_vfs = (
             require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
@@ -1502,17 +1515,24 @@ def verify_minute_180_sgc_accounting(
     }
 
 
+def _as_axis_list(raw: Any, name: str) -> list[float]:
+    if raw is None or isinstance(raw, (str, bytes, bytearray, Mapping)):
+        raise ValueError(f"{name} must be a 1D iterable of real numbers, got {type(raw).__name__}")
+    try:
+        items = list(raw)
+    except TypeError as exc:
+        raise ValueError(f"{name} must be iterable, got {type(raw).__name__}") from exc
+    return [require_finite_real(x, f"{name}[{idx}]") for idx, x in enumerate(items)]
+
+
 def _validate_pr_grid(
     pr_thermo: Any,
     *,
     require_ln_p: bool = True,
 ) -> tuple[list[float], list[float], list[float]]:
     """Validate PR grid axes are finite, strictly increasing, positive in P, and shape-matched."""
-    raw_t = pr_thermo.t_grid_k
-    raw_p = pr_thermo.p_grid_pa
-
-    t_grid = [require_finite_real(x, f"t_grid_k[{idx}]") for idx, x in enumerate(raw_t)]
-    p_grid = [require_finite_real(x, f"p_grid_pa[{idx}]") for idx, x in enumerate(raw_p)]
+    t_grid = _as_axis_list(pr_thermo.t_grid_k, "t_grid_k")
+    p_grid = _as_axis_list(pr_thermo.p_grid_pa, "p_grid_pa")
 
     n_t = len(t_grid)
     n_p = len(p_grid)
@@ -1531,17 +1551,27 @@ def _validate_pr_grid(
             raise ValueError("p_grid_pa must be strictly increasing")
 
     if require_ln_p:
-        raw_ln_p = pr_thermo.ln_p_grid
-        ln_p_grid = [require_finite_real(x, f"ln_p_grid[{idx}]") for idx, x in enumerate(raw_ln_p)]
+        ln_p_grid = _as_axis_list(pr_thermo.ln_p_grid, "ln_p_grid")
         if len(ln_p_grid) != n_p:
             raise ValueError(f"ln_p_grid length ({len(ln_p_grid)}) must match p_grid_pa length ({n_p})")
         for idx in range(1, n_p):
             if not (ln_p_grid[idx] > ln_p_grid[idx - 1]):
                 raise ValueError("ln_p_grid must be strictly increasing")
+        log_p = [math.log(p_val) for p_val in p_grid]
         for idx in range(n_p):
-            expected_ln_p = math.log(p_grid[idx])
-            if not math.isclose(ln_p_grid[idx], expected_ln_p, rel_tol=1e-9, abs_tol=1e-9):
+            expected_ln_p = log_p[idx]
+            if not math.isclose(ln_p_grid[idx], expected_ln_p, rel_tol=1e-12, abs_tol=1e-12):
                 raise ValueError(f"ln_p_grid[{idx}] does not match math.log(p_grid_pa[{idx}])")
+            adj_steps: list[float] = []
+            if idx > 0:
+                adj_steps.append(expected_ln_p - log_p[idx - 1])
+            if idx + 1 < n_p:
+                adj_steps.append(log_p[idx + 1] - expected_ln_p)
+            max_drift = max(1e-13, 0.25 * min(adj_steps))
+            if abs(ln_p_grid[idx] - expected_ln_p) > max_drift:
+                raise ValueError(
+                    f"ln_p_grid[{idx}] drift exceeds local cell tolerance relative to math.log(p_grid_pa[{idx}])"
+                )
     else:
         ln_p_grid = [math.log(p_val) for p_val in p_grid]
 
@@ -1593,18 +1623,40 @@ def lookup_pr_cell_crossing(
         }
 
     i = bisect.bisect_right(t_grid, t_val) - 1
-    j = bisect.bisect_right(p_grid, p_val) - 1
+    j_p = bisect.bisect_right(p_grid, p_val) - 1
     i = max(0, min(i, n_t - 2))
-    j = max(0, min(j, n_p - 2))
+    j_p = max(0, min(j_p, n_p - 2))
+
+    ln_p_val = math.log(p_val)
+    if not (ln_p_grid[0] <= ln_p_val <= ln_p_grid[-1]):
+        raise ValueError(
+            f"math.log(p_pa)={ln_p_val} lies outside ln_p_grid span [{ln_p_grid[0]}, {ln_p_grid[-1]}]"
+        )
+    j_lnp = max(0, min(bisect.bisect_right(ln_p_grid, ln_p_val) - 1, n_p - 2))
+    if abs(j_lnp - j_p) > 1:
+        raise ValueError(
+            f"ln_p_grid cell column ({j_lnp}) disagrees with p_grid_pa cell column ({j_p}) by more than 1"
+        )
 
     vf_grid = pr_thermo.vf_grid
-    corner_vfs = (
-        require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
-        require_finite_real(_vf_grid_value(vf_grid, i, j + 1), "vf_grid[i, j+1]"),
-        require_finite_real(_vf_grid_value(vf_grid, i + 1, j), "vf_grid[i+1, j]"),
-        require_finite_real(_vf_grid_value(vf_grid, i + 1, j + 1), "vf_grid[i+1, j+1]"),
-    )
-    cls = classify_cell_phase_boundary(corner_vfs, ep_tol=tol_f)
+
+    def _cell_class(col: int) -> tuple[tuple[float, float, float, float], dict[str, Any]]:
+        vfs = (
+            require_finite_real(_vf_grid_value(vf_grid, i, col), "vf_grid[i, j]"),
+            require_finite_real(_vf_grid_value(vf_grid, i, col + 1), "vf_grid[i, j+1]"),
+            require_finite_real(_vf_grid_value(vf_grid, i + 1, col), "vf_grid[i+1, j]"),
+            require_finite_real(_vf_grid_value(vf_grid, i + 1, col + 1), "vf_grid[i+1, j+1]"),
+        )
+        return vfs, classify_cell_phase_boundary(vfs, ep_tol=tol_f)
+
+    corner_vfs, cls = _cell_class(j_p)
+    j = j_p
+    if j_lnp != j_p:
+        lnp_vfs, lnp_cls = _cell_class(j_lnp)
+        if lnp_cls["crosses_phase"] and not cls["crosses_phase"]:
+            j = j_lnp
+            corner_vfs = lnp_vfs
+            cls = lnp_cls
     return {
         "cell": [i, j],
         "out_of_box": False,
