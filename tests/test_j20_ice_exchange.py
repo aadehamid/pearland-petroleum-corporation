@@ -8,7 +8,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-from evaluations.j20_ice_exchange_verification import run_j20_verification
+from evaluations.j20_ice_exchange_verification import (
+    _verify_live_ice_broker_exchange,
+    run_j20_verification,
+)
 from ot.j20_ice_crosswalk import (
     ICE_DYNAMIC_ALIAS_NOTE,
     LatestSampleStore,
@@ -466,6 +469,125 @@ class TestJ20IceCrosswalk(unittest.TestCase):
                 r_no_broker["json_transport_smoke"]["status"],
                 "LOCAL_CHECKS_ONLY_LIVE_ICE_UNTESTED",
             )
+
+    def test_verify_live_ice_broker_exchange_requires_decoded_payload_fidelity(self) -> None:
+        import copy
+
+        crosswalk = build_refinery_a_crosswalk()
+        base_ts_ms = 1764460800000
+        observations = [
+            {"plc_tag": row["source_id"], "timestamp_utc_ms": base_ts_ms + idx * 1000}
+            for idx, row in enumerate(crosswalk)
+        ]
+        converted_by_tag = {
+            row["source_id"]: {
+                "canonical_value": convert_tag_value(float(row["eu_range"][0]) + 1.0, float(row["factor"]))
+            }
+            for row in crosswalk
+        }
+        uns_payloads = {
+            row["uns_topic"]: {
+                "value": converted_by_tag[row["source_id"]]["canonical_value"],
+                "unit": row["canonical_unit"],
+                "quality": "GOOD",
+                "timestamp_utc_ms": base_ts_ms + idx * 1000,
+            }
+            for idx, row in enumerate(crosswalk)
+        }
+        ddata_metrics = {
+            row["sparkplug_metric_path"]: {
+                "name": row["sparkplug_metric_path"],
+                "unit": row["canonical_unit"],
+                "quality": "GOOD",
+                "timestamp_utc_ms": base_ts_ms + idx * 1000,
+            }
+            for idx, row in enumerate(crosswalk)
+        }
+        valid_data = {
+            "conformed_count": 22,
+            "published_count": 22,
+            "retained_sparkplug_operational_count": 0,
+            "retained_uns_topic_count": 22,
+            "retained_uns_topics": sorted(uns_payloads.keys()),
+            "retained_uns_payloads": copy.deepcopy(uns_payloads),
+            "retained_uns_decode_errors": [],
+            "live_uns_payloads": copy.deepcopy(uns_payloads),
+            "live_uns_decode_errors": [],
+            "live_ddata_metrics": copy.deepcopy(ddata_metrics),
+            "live_ddata_decode_errors": [],
+            "retained_state_count": 1,
+        }
+        ok = _verify_live_ice_broker_exchange(
+            valid_data,
+            crosswalk=crosswalk,
+            converted_by_tag=converted_by_tag,
+            observations=observations,
+        )
+        self.assertTrue(ok["passed"])
+
+        sample_topic = crosswalk[0]["uns_topic"]
+        sample_mpath = crosswalk[0]["sparkplug_metric_path"]
+
+        # Mutated retained UNS value fails
+        d_val = copy.deepcopy(valid_data)
+        d_val["retained_uns_payloads"][sample_topic]["value"] += 1.0
+        r_val = _verify_live_ice_broker_exchange(d_val, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_val["passed"])
+        self.assertFalse(r_val["retained_uns_value_match"])
+
+        # Wrong retained UNS unit fails
+        d_unit = copy.deepcopy(valid_data)
+        d_unit["retained_uns_payloads"][sample_topic]["unit"] = "BAD_UNIT"
+        r_unit = _verify_live_ice_broker_exchange(d_unit, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_unit["passed"])
+        self.assertFalse(r_unit["retained_uns_unit_match"])
+
+        # Non-GOOD retained UNS quality fails
+        d_qual = copy.deepcopy(valid_data)
+        d_qual["retained_uns_payloads"][sample_topic]["quality"] = "BAD"
+        r_qual = _verify_live_ice_broker_exchange(d_qual, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_qual["passed"])
+        self.assertFalse(r_qual["retained_uns_quality_good"])
+
+        # Wrong or bool retained UNS timestamp fails
+        d_ts = copy.deepcopy(valid_data)
+        d_ts["retained_uns_payloads"][sample_topic]["timestamp_utc_ms"] += 500
+        r_ts = _verify_live_ice_broker_exchange(d_ts, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_ts["passed"])
+        self.assertFalse(r_ts["retained_uns_timestamp_match"])
+
+        d_bool_ts = copy.deepcopy(valid_data)
+        d_bool_ts["retained_uns_payloads"][sample_topic]["timestamp_utc_ms"] = True
+        r_bool_ts = _verify_live_ice_broker_exchange(d_bool_ts, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_bool_ts["passed"])
+        self.assertFalse(r_bool_ts["retained_uns_timestamp_match"])
+
+        # Retained JSON decode error fails
+        d_err = copy.deepcopy(valid_data)
+        d_err["retained_uns_decode_errors"] = [f"{sample_topic}: Expecting value"]
+        r_err = _verify_live_ice_broker_exchange(d_err, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_err["passed"])
+        self.assertFalse(r_err["decode_ok"])
+
+        # Mutated live UNS payload fails
+        d_live = copy.deepcopy(valid_data)
+        d_live["live_uns_payloads"][sample_topic]["value"] += 1.0
+        r_live = _verify_live_ice_broker_exchange(d_live, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_live["passed"])
+        self.assertFalse(r_live["live_uns_value_match"])
+
+        # Missing or mutated live DDATA metric fails
+        d_dd_miss = copy.deepcopy(valid_data)
+        del d_dd_miss["live_ddata_metrics"][sample_mpath]
+        r_dd_miss = _verify_live_ice_broker_exchange(d_dd_miss, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_miss["passed"])
+        self.assertFalse(r_dd_miss["live_ddata_all_matched"])
+
+        d_dd_ts = copy.deepcopy(valid_data)
+        d_dd_ts["live_ddata_metrics"][sample_mpath]["timestamp_utc_ms"] += 1
+        r_dd_ts = _verify_live_ice_broker_exchange(d_dd_ts, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_ts["passed"])
+        self.assertFalse(r_dd_ts["live_ddata_fields_match"])
 
     def test_ast_no_forbidden_imports_in_j20_crosswalk(self) -> None:
         forbidden = ("generators", "world_kernel", "evaluation", "hidden")

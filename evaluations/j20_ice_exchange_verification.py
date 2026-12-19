@@ -194,6 +194,158 @@ def _build_session_lifecycle_frames(crosswalk: list[dict[str, Any]]) -> list[dic
     return frames
 
 
+def _check_decoded_uns_payload_map(
+    payload_map: dict[str, Any],
+    expected_by_topic: dict[str, dict[str, Any]],
+    converted_by_tag: dict[str, dict[str, Any]],
+    expected_ts_by_tag: dict[str, int],
+) -> tuple[bool, bool, bool, bool, bool]:
+    """Verify decoded broker UNS JSON payloads for all 22 tags (value, unit, quality, timestamp)."""
+    expected_topics = set(expected_by_topic.keys())
+    all_seen = set(payload_map.keys()) == expected_topics
+    values_match = True
+    units_match = True
+    qualities_good = True
+    timestamps_match = True
+    for utopic, row in expected_by_topic.items():
+        payload = payload_map.get(utopic)
+        if not isinstance(payload, dict):
+            values_match = False
+            units_match = False
+            qualities_good = False
+            timestamps_match = False
+            continue
+        sid = row["source_id"]
+        exp_val = float(converted_by_tag[sid]["canonical_value"])
+        got_val = payload.get("value")
+        if (
+            not isinstance(got_val, (int, float))
+            or isinstance(got_val, bool)
+            or not math.isfinite(float(got_val))
+            or not math.isclose(float(got_val), exp_val, rel_tol=1e-9, abs_tol=1e-9)
+        ):
+            values_match = False
+        if payload.get("unit") != row["canonical_unit"]:
+            units_match = False
+        q_raw = payload.get("quality")
+        if not isinstance(q_raw, str) or q_raw.upper() != "GOOD":
+            qualities_good = False
+        got_ts = payload.get("timestamp_utc_ms")
+        if isinstance(got_ts, bool) or not isinstance(got_ts, int) or got_ts != expected_ts_by_tag[sid]:
+            timestamps_match = False
+    return all_seen, values_match, units_match, qualities_good, timestamps_match
+
+
+def _verify_live_ice_broker_exchange(
+    data: dict[str, Any],
+    *,
+    crosswalk: list[dict[str, Any]],
+    converted_by_tag: dict[str, dict[str, Any]],
+    observations: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Verify live ICE exchange strictly from decoded Mosquitto broker payloads."""
+    expected_by_topic = {r["uns_topic"]: r for r in crosswalk}
+    expected_topics = set(expected_by_topic.keys())
+    expected_ts_by_tag = {str(o["plc_tag"]): int(o["timestamp_utc_ms"]) for o in observations}
+
+    retained_uns_payloads = data.get("retained_uns_payloads", {})
+    live_uns_payloads = data.get("live_uns_payloads", {})
+    live_ddata_metrics = data.get("live_ddata_metrics", {})
+    retained_decode_errors = data.get("retained_uns_decode_errors", [])
+    live_uns_decode_errors = data.get("live_uns_decode_errors", [])
+    live_ddata_decode_errors = data.get("live_ddata_decode_errors", [])
+
+    (
+        ret_all_seen,
+        ret_values_match,
+        ret_units_match,
+        ret_qualities_good,
+        ret_timestamps_match,
+    ) = _check_decoded_uns_payload_map(
+        retained_uns_payloads if isinstance(retained_uns_payloads, dict) else {},
+        expected_by_topic,
+        converted_by_tag,
+        expected_ts_by_tag,
+    )
+    (
+        live_all_seen,
+        live_values_match,
+        live_units_match,
+        live_qualities_good,
+        live_timestamps_match,
+    ) = _check_decoded_uns_payload_map(
+        live_uns_payloads if isinstance(live_uns_payloads, dict) else {},
+        expected_by_topic,
+        converted_by_tag,
+        expected_ts_by_tag,
+    )
+
+    ddata_metrics_map = live_ddata_metrics if isinstance(live_ddata_metrics, dict) else {}
+    expected_metric_paths = {r["sparkplug_metric_path"]: r for r in crosswalk}
+    ddata_all_seen = set(ddata_metrics_map.keys()) == set(expected_metric_paths.keys())
+    ddata_fields_match = True
+    for mpath, row in expected_metric_paths.items():
+        metric = ddata_metrics_map.get(mpath)
+        if not isinstance(metric, dict):
+            ddata_fields_match = False
+            continue
+        sid = row["source_id"]
+        if metric.get("unit") != row["canonical_unit"]:
+            ddata_fields_match = False
+        q_raw = metric.get("quality")
+        if not isinstance(q_raw, str) or q_raw.upper() != "GOOD":
+            ddata_fields_match = False
+        got_ts = metric.get("timestamp_utc_ms")
+        if isinstance(got_ts, bool) or not isinstance(got_ts, int) or got_ts != expected_ts_by_tag[sid]:
+            ddata_fields_match = False
+
+    topics_match = set(data.get("retained_uns_topics", [])) == expected_topics
+    decode_ok = (
+        len(retained_decode_errors) == 0
+        and len(live_uns_decode_errors) == 0
+        and len(live_ddata_decode_errors) == 0
+    )
+    passed = (
+        data.get("conformed_count") == 22
+        and data.get("published_count") == 22
+        and data.get("retained_sparkplug_operational_count") == 0
+        and data.get("retained_uns_topic_count") == 22
+        and int(data.get("retained_state_count", 0)) >= 1
+        and decode_ok
+        and topics_match
+        and ret_all_seen
+        and ret_values_match
+        and ret_units_match
+        and ret_qualities_good
+        and ret_timestamps_match
+        and live_all_seen
+        and live_values_match
+        and live_units_match
+        and live_qualities_good
+        and live_timestamps_match
+        and ddata_all_seen
+        and ddata_fields_match
+    )
+    return {
+        "passed": passed,
+        "decode_ok": decode_ok,
+        "retained_uns_topics_match": topics_match,
+        "retained_uns_all_matched": ret_all_seen,
+        "retained_uns_value_match": ret_values_match,
+        "retained_uns_unit_match": ret_units_match,
+        "retained_uns_quality_good": ret_qualities_good,
+        "retained_uns_timestamp_match": ret_timestamps_match,
+        "live_uns_all_matched": live_all_seen,
+        "live_uns_value_match": live_values_match,
+        "live_uns_unit_match": live_units_match,
+        "live_uns_quality_good": live_qualities_good,
+        "live_uns_timestamp_match": live_timestamps_match,
+        "live_ddata_all_matched": ddata_all_seen,
+        "live_ddata_fields_match": ddata_fields_match,
+        "live_ddata_metric_count": len(ddata_metrics_map),
+    }
+
+
 def _run_optional_live_ice_probe(
     *,
     crosswalk: list[dict[str, Any]],
@@ -316,7 +468,7 @@ try:
             live_barrier.set()
             return
         with lock:
-            captured.append((msg.topic, bool(msg.retain)))
+            captured.append((msg.topic, bytes(msg.payload), bool(msg.retain)))
     sub.on_connect = on_sub_connect
     sub.on_subscribe = on_sub_suback
     sub.on_message = on_msg
@@ -373,7 +525,7 @@ try:
             return
         if msg.retain:
             with late_lock:
-                late_retained.append(msg.topic)
+                late_retained.append((msg.topic, bytes(msg.payload)))
     late.on_connect = on_late_connect
     late.on_subscribe = on_late_suback
     late.on_message = on_late
@@ -398,11 +550,61 @@ try:
         late.loop_stop()
 
     with lock:
-        live_sp_retained = [t for t, r in captured if t.startswith("spBv1.0/") and not t.startswith("spBv1.0/STATE/") and r]
+        live_snapshot = list(captured)
     with late_lock:
-        late_sp = [t for t in late_retained if t.startswith("spBv1.0/") and not t.startswith("spBv1.0/STATE/")]
-        retained_uns = sorted({t for t in late_retained if not t.startswith("spBv1.0/")})
-        retained_state = sorted({t for t in late_retained if t.startswith("spBv1.0/STATE/")})
+        late_snapshot = list(late_retained)
+
+    live_sp_retained = [
+        t for t, _p, r in live_snapshot if t.startswith("spBv1.0/") and not t.startswith("spBv1.0/STATE/") and r
+    ]
+    late_sp = [t for t, _p in late_snapshot if t.startswith("spBv1.0/") and not t.startswith("spBv1.0/STATE/")]
+    retained_state = sorted({t for t, _p in late_snapshot if t.startswith("spBv1.0/STATE/")})
+
+    retained_uns_payloads = {}
+    retained_uns_decode_errors = []
+    for topic, raw_payload in late_snapshot:
+        if topic.startswith("spBv1.0/"):
+            continue
+        try:
+            decoded = json.loads(raw_payload.decode("utf-8"))
+        except Exception as exc:
+            retained_uns_decode_errors.append(f"{topic}: {exc}")
+            continue
+        if not isinstance(decoded, dict):
+            retained_uns_decode_errors.append(f"{topic}: payload is not a JSON object")
+            continue
+        retained_uns_payloads[topic] = decoded
+
+    live_uns_payloads = {}
+    live_uns_decode_errors = []
+    live_ddata_metrics = {}
+    live_ddata_decode_errors = []
+    for topic, raw_payload, _retain in live_snapshot:
+        if topic.startswith("spBv1.0/STATE/"):
+            continue
+        if topic.startswith("spBv1.0/"):
+            parts = topic.split("/")
+            if len(parts) == 5 and parts[2] == "DDATA":
+                try:
+                    decoded = json.loads(raw_payload.decode("utf-8"))
+                except Exception as exc:
+                    live_ddata_decode_errors.append(f"{topic}: {exc}")
+                    continue
+                for metric in decoded.get("metrics", []):
+                    if isinstance(metric, dict) and isinstance(metric.get("name"), str):
+                        live_ddata_metrics[metric["name"]] = metric
+            continue
+        try:
+            decoded = json.loads(raw_payload.decode("utf-8"))
+        except Exception as exc:
+            live_uns_decode_errors.append(f"{topic}: {exc}")
+            continue
+        if not isinstance(decoded, dict):
+            live_uns_decode_errors.append(f"{topic}: payload is not a JSON object")
+            continue
+        live_uns_payloads[topic] = decoded
+
+    retained_uns = sorted({t for t, _p in late_snapshot if not t.startswith("spBv1.0/")})
 
     out = {
         "conformed_count": len(conformed),
@@ -410,18 +612,14 @@ try:
         "retained_sparkplug_operational_count": len(set(live_sp_retained) | set(late_sp)),
         "retained_uns_topic_count": len(retained_uns),
         "retained_uns_topics": retained_uns,
+        "retained_uns_payloads": retained_uns_payloads,
+        "retained_uns_decode_errors": retained_uns_decode_errors,
+        "live_uns_payloads": live_uns_payloads,
+        "live_uns_decode_errors": live_uns_decode_errors,
+        "live_ddata_metrics": live_ddata_metrics,
+        "live_ddata_decode_errors": live_ddata_decode_errors,
         "retained_state_count": len(retained_state),
         "unique_uns_topics": list(summary.unique_uns_topics),
-        "conformed_records": [
-            {
-                "uns_topic": getattr(c, "uns_topic", None),
-                "sparkplug_metric_path": getattr(c, "sparkplug_metric_path", None),
-                "value": getattr(c, "value", None),
-                "unit": getattr(getattr(c, "unit", None), "value", getattr(c, "unit", None)),
-                "quality": str(getattr(getattr(c, "quality", None), "value", getattr(c, "quality", ""))).upper(),
-            }
-            for c in conformed
-        ],
     }
     print(json.dumps(out))
 finally:
@@ -476,55 +674,23 @@ finally:
                 "stderr": stderr[-1000:],
             }
         data = json.loads(stdout.strip().splitlines()[-1])
-        expected_by_topic = {r["uns_topic"]: r for r in crosswalk}
-        expected_topics = set(expected_by_topic.keys())
-        conformed_records = data.get("conformed_records", [])
-        seen_topics: set[str] = set()
-        values_match = True
-        units_match = True
-        qualities_good = True
-        for rec in conformed_records:
-            utopic = rec.get("uns_topic")
-            if utopic not in expected_by_topic:
-                continue
-            row = expected_by_topic[utopic]
-            sid = row["source_id"]
-            seen_topics.add(utopic)
-            exp_val = converted_by_tag[sid]["canonical_value"]
-            got_val = rec.get("value")
-            if not isinstance(got_val, (int, float)) or isinstance(got_val, bool) or not math.isclose(
-                float(got_val), float(exp_val), rel_tol=1e-9, abs_tol=1e-9
-            ):
-                values_match = False
-            if str(rec.get("unit", "")) != row["canonical_unit"]:
-                units_match = False
-            q_str = str(rec.get("quality", "")).upper()
-            if q_str not in ("GOOD", "QUALITY.GOOD"):
-                qualities_good = False
-        topics_match = set(data.get("retained_uns_topics", [])) == expected_topics
-        all_tags_seen = seen_topics == expected_topics
-        passed = (
-            data["conformed_count"] == 22
-            and data["published_count"] == 22
-            and data["retained_sparkplug_operational_count"] == 0
-            and data["retained_uns_topic_count"] == 22
-            and data["retained_state_count"] >= 1
-            and all_tags_seen
-            and values_match
-            and units_match
-            and qualities_good
-            and topics_match
+        broker_check = _verify_live_ice_broker_exchange(
+            data,
+            crosswalk=crosswalk,
+            converted_by_tag=converted_by_tag,
+            observations=observations,
         )
         return {
-            "status": "PASSED" if passed else "FAILED",
+            "status": "PASSED" if broker_check["passed"] else "FAILED",
             "ice_commit": ICE_RUNTIME_COMMIT,
             "leak_check": leak_receipt,
-            "all_conformed_matched": all_tags_seen,
-            "conformed_value_match": values_match,
-            "conformed_unit_match": units_match,
-            "conformed_quality_good": qualities_good,
-            "retained_uns_topics_match": topics_match,
-            **{k: v for k, v in data.items() if k != "conformed_records"},
+            "broker_verification_source": "decoded_mqtt_payloads",
+            **{k: v for k, v in broker_check.items() if k != "passed"},
+            **{
+                k: v
+                for k, v in data.items()
+                if k not in ("retained_uns_payloads", "live_uns_payloads", "live_ddata_metrics")
+            },
         }
 
 
@@ -556,6 +722,7 @@ def run_j20_verification(
     conversion_ledger: list[dict[str, Any]] = []
     unit_family_checks: dict[str, bool] = {}
     adapter_replayed_count = 0
+    raw_hex_rejected_count = 0
     adapter_raw_hex_rejected = False
     adapter_raw_hex_error: str | None = None
     base_ts_ms = 1764460800000
@@ -630,6 +797,7 @@ def run_j20_verification(
                 )
                 raw_hex_preserved_row = ev_raw is not None and ev_raw.quality == "0x80010000"
             except ValueError as exc:
+                raw_hex_rejected_count += 1
                 if adapter_raw_hex_error is None:
                     adapter_raw_hex_error = str(exc)
             conversion_ledger.append(
@@ -662,9 +830,11 @@ def run_j20_verification(
                 is_historical=False,
             )
 
-        adapter_raw_hex_rejected = all(
-            not item["adapter_raw_hex_preserved"] for item in conversion_ledger
-        ) and adapter_raw_hex_error is not None
+        adapter_raw_hex_rejected = (
+            raw_hex_rejected_count == len(crosswalk)
+            and all(not item["adapter_raw_hex_preserved"] for item in conversion_ledger)
+            and adapter_raw_hex_error is not None
+        )
 
         # Historical sample must never overwrite live persisted state.
         hcu_id = "REFA.HCU.PI_4103.PV"
