@@ -329,16 +329,31 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(u_pi["missing_intensity_factors"], ())
         self.assertIn("POWER_CAP_EXCEEDED", rep_pi.disqualification_reasons)
 
-        # Infeasible LP with omitted D08 factors keeps MISSING_FACTOR:* tags and canonical names.
+        # Infeasible LP with omitted D08 factors keeps canonical MISSING_FACTOR:* tags matching the feasible path.
         audit_fg_inf = audit_monthly_plan_constraints(month_index=1, fuel_gas_available_t_per_day=150.0)
         rep_fg_inf = audit_fg_inf["reports"][0]
         u_fg_inf = rep_fg_inf.utility_ledgers["utilities"]
         self.assertIn("steam_demand_t_per_day", u_fg_inf["missing_intensity_factors"])
-        self.assertIn("power_supply_or_demand_mw", u_fg_inf["missing_intensity_factors"])
+        self.assertIn("power_intensity_mw", u_fg_inf["missing_intensity_factors"])
         self.assertIn("MISSING_FACTOR:steam_demand_t_per_day", u_fg_inf["disqualification_reasons"])
-        self.assertIn("MISSING_FACTOR:power_supply_or_demand_mw", u_fg_inf["disqualification_reasons"])
-        self.assertIn("MISSING_FACTOR:steam_intensity_t_per_kbbl", rep_fg_inf.disqualification_reasons)
-        self.assertIn("MISSING_FACTOR:power_intensity_mw_per_kbbl", rep_fg_inf.disqualification_reasons)
+        self.assertIn("MISSING_FACTOR:power_intensity_mw", u_fg_inf["disqualification_reasons"])
+        self.assertIn("MISSING_FACTOR:steam_demand_t_per_day", rep_fg_inf.disqualification_reasons)
+        self.assertIn("MISSING_FACTOR:power_intensity_mw", rep_fg_inf.disqualification_reasons)
+        self.assertNotIn("MISSING_FACTOR:steam_intensity_t_per_kbbl", rep_fg_inf.disqualification_reasons)
+        self.assertNotIn("MISSING_FACTOR:power_intensity_mw_per_kbbl", rep_fg_inf.disqualification_reasons)
+
+        # Partial missing steam_available_t_per_day keeps its canonical name (never mislabeled steam_demand).
+        audit_st_part = audit_monthly_plan_constraints(
+            month_index=1,
+            steam_intensity_t_per_kbbl=10.0,
+            fuel_gas_boiler_lhv_ratio=0.05,
+        )
+        rep_st_part = audit_st_part["reports"][0]
+        u_st_part = rep_st_part.utility_ledgers["utilities"]
+        self.assertIn("steam_available_t_per_day", u_st_part["missing_intensity_factors"])
+        self.assertNotIn("steam_demand_t_per_day", u_st_part["missing_intensity_factors"])
+        self.assertIn("MISSING_FACTOR:steam_available_t_per_day", rep_st_part.disqualification_reasons)
+        self.assertNotIn("MISSING_FACTOR:steam_demand_t_per_day", rep_st_part.disqualification_reasons)
 
         # Infeasible LP under SMR outage + mandatory H2 deficit preserves unserved H2 and headroom.
         audit_smr_def = audit_monthly_plan_constraints(
@@ -383,6 +398,31 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         )
         self.assertEqual(h2_slack["feasibility_status"], "INFEASIBLE")
         self.assertIsNone(h2_slack["setpoints"])
+
+        # Sub-tolerance perturbation (+1e-10 t/day << HiGHS 1e-7 primal slack) also rejects pre-solve.
+        h2_sub_ulp = solve_constrained_planning_lp(
+            _PLP(
+                case_id="H2-SUB-ULP",
+                branch_id="b",
+                hcu_max_bpd=30000.0,
+                h2_hcu_headroom_t_per_day=75.0,
+                fixed_hcu_bpd=(75.0 + 1e-10) / h2_int,
+            ),
+            smr_h2_t_per_day=107.0,
+        )
+        self.assertEqual(h2_sub_ulp["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(h2_sub_ulp["termination_condition"], "pre_solve_h2_headroom_exceeded")
+        h2_smr_sub_ulp = solve_constrained_planning_lp(
+            _PLP(
+                case_id="H2-SMR-SUB-ULP",
+                branch_id="b",
+                hcu_max_bpd=30000.0,
+                fixed_hcu_bpd=(18.0 + 1e-10) / h2_int,
+            ),
+            outage_unit="SMR",
+        )
+        self.assertEqual(h2_smr_sub_ulp["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(h2_smr_sub_ulp["termination_condition"], "pre_solve_h2_headroom_exceeded")
 
         # Exact Fraction fuel-gas conservation counterexample (fg_cap=246.0, heater_fg=1 - 7*2^-47).
         audit_ulp = audit_monthly_plan_constraints(

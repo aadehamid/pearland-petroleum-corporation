@@ -1457,13 +1457,31 @@ def solve_constrained_planning_lp(
             h2_consumed=None,
         )
 
-    if norm_outage not in ("6", "SMR") and (
-        mandatory_h2_exact + Fraction(min_hcu_h2_t) > Fraction(float(eff_smr + ref_h2_val))
+    if (
+        norm_outage not in ("6", "SMR")
+        and mandatory_h2_exact + Fraction(min_hcu_h2_t) > Fraction(float(eff_smr + ref_h2_val))
     ):
         disqual_reasons.append("MANDATORY_H2_SHORTFALL")
         return _build_result(
             feasibility_status="INFEASIBLE",
             termination_condition="pre_solve_h2_header_infeasible",
+            margin_usd_per_day=None,
+            setpoints=None,
+            reasons=list(dict.fromkeys(disqual_reasons)),
+            cut_bal={},
+            all_cuts_ok=False,
+            sulfur_val=None,
+            steam_val=None,
+            power_val=None,
+            smr_needed=0.0,
+            h2_consumed=None,
+        )
+
+    if Fraction(min_hcu_h2_t) > Fraction(eff_inputs.h2_hcu_headroom_t_per_day):
+        disqual_reasons.append("MANDATORY_H2_SHORTFALL")
+        return _build_result(
+            feasibility_status="INFEASIBLE",
+            termination_condition="pre_solve_h2_headroom_exceeded",
             margin_usd_per_day=None,
             setpoints=None,
             reasons=list(dict.fromkeys(disqual_reasons)),
@@ -2030,20 +2048,36 @@ def audit_monthly_plan_constraints(
             if sulfur_to_sru_val is not None and sulfur_to_sru_val > SRU_CAPACITY_T_PER_DAY:
                 if "SRU_CAPACITY_EXCEEDED" not in reasons:
                     reasons.append("SRU_CAPACITY_EXCEEDED")
-            missing_map = {
-                "steam_intensity_t_per_kbbl": "steam_demand_t_per_day",
-                "steam_available_t_per_day": "steam_demand_t_per_day",
-                "power_intensity_mw_per_kbbl": "power_supply_or_demand_mw",
-                "power_available_mw": "power_supply_or_demand_mw",
-            }
+            # Match evaluate_steam_fuel_power_sru_accounts' exact canonical missing-factor names.
+            raw_missing = set(constrained_lp["missing_intensity_factors"])
             util_missing: list[str] = []
+            if steam_intensity_t_per_kbbl is None:
+                util_missing.append("steam_demand_t_per_day")
+            else:
+                if fuel_gas_boiler_lhv_ratio is None:
+                    util_missing.append("fuel_gas_boiler_lhv_ratio")
+                if steam_available_t_per_day is None:
+                    util_missing.append("steam_available_t_per_day")
+            if power_intensity_mw_per_kbbl is None and power_available_mw is None:
+                util_missing.append("power_intensity_mw")
+            elif (power_intensity_mw_per_kbbl is None) != (power_available_mw is None):
+                util_missing.append("power_supply_or_demand_mw")
             for mf in constrained_lp["missing_intensity_factors"]:
+                if mf not in (
+                    "steam_intensity_t_per_kbbl",
+                    "steam_available_t_per_day",
+                    "fuel_gas_boiler_lhv_ratio",
+                    "power_intensity_mw_per_kbbl",
+                    "power_available_mw",
+                ) and mf not in util_missing:
+                    util_missing.append(mf)
+            # Filter raw LP MISSING_FACTOR:* tags so reasons and util_acct share one canonical vocabulary.
+            raw_mf_tags = {f"MISSING_FACTOR:{mf}" for mf in raw_missing}
+            reasons = [r for r in reasons if r not in raw_mf_tags]
+            for mf in util_missing:
                 tag = f"MISSING_FACTOR:{mf}"
                 if tag not in reasons:
                     reasons.append(tag)
-                mapped = missing_map.get(mf, mf)
-                if mapped not in util_missing:
-                    util_missing.append(mapped)
             if limiting is None:
                 limiting = (
                     constrained_lp["disqualification_reasons"][0]
@@ -2079,7 +2113,7 @@ def audit_monthly_plan_constraints(
                 "streams_t_per_day": {"coke_burned": None},
                 "energy_residual_rel": None,
             }
-            util_reasons = list(constrained_lp["disqualification_reasons"])
+            util_reasons = [r for r in constrained_lp["disqualification_reasons"] if r not in raw_mf_tags]
             for mf in util_missing:
                 tag = f"MISSING_FACTOR:{mf}"
                 if tag not in util_reasons:

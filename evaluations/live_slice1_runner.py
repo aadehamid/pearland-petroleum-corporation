@@ -1575,7 +1575,7 @@ def run_live_slice1_r5_execution(
                             hcu_max_bpd=float(live_hcu_t125["max_feed_bbl_per_day"]),
                             h2_hcu_headroom_t_per_day=float(h2_cont["hcu_headroom_t_per_day"]),
                         ),
-                        smr_h2_t_per_day=float(h2_cont["smr_t_per_day"]) if "smr_t_per_day" in h2_cont else 57.0,
+                        smr_h2_t_per_day=float(h2_cont["smr_effective_t_per_day"]),
                     )
                     alt_in = PlanningLPInputs(
                         case_id="SCN-A-UC3-ALT",

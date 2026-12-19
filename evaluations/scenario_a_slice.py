@@ -14,8 +14,8 @@ Exercises all six implemented PPC layers end-to-end against the external golden 
    - Idempotent Delta KPI store carrying registered EPM KPI `Unplanned Capacity Loss`
      (`ontology/kpi_ontology_class_hierarchy.md`), read-only DuckDB query, SHA-256 `ReleaseManifest`,
      and `select_reader_as_of` cutoff & RBAC enforcement.
-4. WP-3A (`intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`):
-   - Pyomo + HiGHS reduced Planning LP (`SCN-A-T125` feasible, `30,001` infeasible, `SCN-A-H2CONT` 75 t/day H2 binding)
+4. WP-3A (`intelligence/optimization/resource_constraints.py`, `intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`):
+   - Pyomo + HiGHS constrained Planning LP (`solve_constrained_planning_lp` for the live default; `solve_planning_lp` only for `replay_issued_calibration=True` archive replay) (`SCN-A-T125` feasible, `30,001` infeasible, `SCN-A-H2CONT` 75 t/day H2 binding)
      and `EQ-09` three-way UC-3 backcasting proving `PO-12b` against WP-1 physics.
 5. WP-3B (`api/auth_and_context.py`, `policy/engine.py`, `automation/offline_agent.py`):
    - Offline `RecordedResponseAgentAdapter` (zero live LLM calls; redacted OTel trace).
@@ -306,7 +306,9 @@ def run_scenario_a_walkthrough(
             lp_h2cont = (
                 solve_planning_lp(h2cont_in)
                 if replay_issued_calibration
-                else solve_constrained_planning_lp(h2cont_in, smr_h2_t_per_day=57.0)
+                else solve_constrained_planning_lp(
+                    h2cont_in, smr_h2_t_per_day=float(h2cont_oracle["smr_h2_t_per_day"])
+                )
             )
             circulation = float(t125_oracle["compressor_circ_fraction"])
             if replay_issued_calibration:
