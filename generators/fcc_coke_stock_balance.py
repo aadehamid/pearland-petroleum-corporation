@@ -131,6 +131,18 @@ def _require_finite_float(
     return val
 
 
+def _nan_propagating_max(*values: float) -> float:
+    """Return the maximum of `values`, returning `NaN` immediately if any operand is `NaN`."""
+    best = float("-inf")
+    for raw in values:
+        val = float(raw)
+        if math.isnan(val):
+            return float("nan")
+        if val > best:
+            best = val
+    return best
+
+
 def _require_nonneg_int(name: str, value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{name} must be an int, not {type(value).__name__}")
@@ -612,7 +624,26 @@ def _integrate_coupled_window(
     us_vec = u_vec / U_NOM
     xs_cur = np.asarray(xs0, dtype=float).copy()
     zs_cur, init_res_inf = _solve_consistent_z(cb, xs_cur, zs_guess, us_vec, label="v12_init")
-    init_gate = check_initial_residual_gate(init_res_inf, tol=1e-8)
+    try:
+        init_gate = check_initial_residual_gate(init_res_inf, tol=1e-8)
+    except ValueError as exc:
+        diag = {
+            "horizon_s": float(horizon_s),
+            "dt_s": float(dt_s),
+            "steps": n_steps,
+            "init_residual_gate": {"passed": False, "max_scaled_res": None, "tol": 1e-8},
+            "coke_stock_conservation_trap": None,
+            "energy_rel_error_trap": None,
+            "error": str(exc),
+        }
+        if raise_on_failure:
+            raise CokeBalanceError(f"V12 initial residual domain error: {exc}", diagnostic=diag) from exc
+        return {
+            **diag,
+            "passed": False,
+            "x_phys": np.full((n_steps + 1, len(X_NOM)), float("nan"), dtype=float),
+            "z_phys": np.full((n_steps + 1, len(Z_NOM)), float("nan"), dtype=float),
+        }
 
     dae = {
         "t": cb["t"],
@@ -689,7 +720,7 @@ def _integrate_coupled_window(
         trap_flux_sr_in += 0.5 * dt_s * (prev_vals[3] + cur_vals[3])
         trap_q_in += 0.5 * dt_s * (prev_vals[5] + cur_vals[5])
         trap_q_out += 0.5 * dt_s * (prev_vals[6] + cur_vals[6])
-        max_flux_mismatch_rate = max(
+        max_flux_mismatch_rate = _nan_propagating_max(
             max_flux_mismatch_rate,
             abs(cur_vals[2] - cur_vals[3]),
             abs(prev_vals[2] - prev_vals[3]),
@@ -736,7 +767,14 @@ def _integrate_coupled_window(
         }
         if raise_on_failure:
             raise CokeBalanceError(f"V12 domain/flux error: {exc}", diagnostic=diag) from exc
-        return {**diag, "passed": False, "x_phys": x_phys, "z_phys": zs_hist * Z_NOM[None, :]}
+        return {
+            **diag,
+            "passed": False,
+            "coke_stock_conservation_trap": None,
+            "energy_rel_error_trap": None,
+            "x_phys": x_phys,
+            "z_phys": zs_hist * Z_NOM[None, :],
+        }
     # Individual stock closures
     strip_res_kg = delta_m_strip - (int_make + int_rs - int_sr_out)
     reg_res_kg = delta_m_reg - (int_sr_in - int_rs - int_burn)
@@ -885,10 +923,12 @@ def run_v12_coupled_coke_balance_check(
                 / np.maximum(1.0, np.abs(fine["x_phys"][-1]))
             )
         )
-        trap_coke_coarse = coarse["coke_stock_conservation_trap"]["rel_error"]
-        trap_coke_fine = fine["coke_stock_conservation_trap"]["rel_error"]
-        trap_energy_coarse = coarse["energy_rel_error_trap"]
-        trap_energy_fine = fine["energy_rel_error_trap"]
+        trap_coke_coarse_obj = coarse.get("coke_stock_conservation_trap")
+        trap_coke_fine_obj = fine.get("coke_stock_conservation_trap")
+        trap_coke_coarse = trap_coke_coarse_obj["rel_error"] if isinstance(trap_coke_coarse_obj, Mapping) else None
+        trap_coke_fine = trap_coke_fine_obj["rel_error"] if isinstance(trap_coke_fine_obj, Mapping) else None
+        trap_energy_coarse = coarse.get("energy_rel_error_trap")
+        trap_energy_fine = fine.get("energy_rel_error_trap")
 
         # Compare against unchanged production DAE boundary (`riser_product_stoichiometry_and_converter_energy`)
         n_prod = int(round(sc.horizon_s / sc.dt_coarse_s))
@@ -914,12 +954,24 @@ def run_v12_coupled_coke_balance_check(
             )
         )
 
+        refinement_ok = bool(
+            trap_coke_coarse is not None
+            and trap_coke_fine is not None
+            and trap_energy_coarse is not None
+            and trap_energy_fine is not None
+            and math.isfinite(trap_coke_coarse)
+            and math.isfinite(trap_coke_fine)
+            and math.isfinite(trap_energy_coarse)
+            and math.isfinite(trap_energy_fine)
+            and trap_coke_fine <= trap_coke_coarse + 1e-12
+            and trap_energy_fine <= trap_energy_coarse + 1e-12
+        )
         sc_passed = bool(
             coarse["passed"]
             and fine["passed"]
+            and math.isfinite(final_state_rel_diff)
             and final_state_rel_diff <= 1e-6
-            and trap_coke_fine <= trap_coke_coarse + 1e-12
-            and trap_energy_fine <= trap_energy_coarse + 1e-12
+            and refinement_ok
         )
         all_passed = all_passed and sc_passed
         scenario_reports[sc.name] = {
@@ -936,10 +988,7 @@ def run_v12_coupled_coke_balance_check(
                 "trap_coke_rel_error_fine": trap_coke_fine,
                 "trap_energy_rel_error_coarse": trap_energy_coarse,
                 "trap_energy_rel_error_fine": trap_energy_fine,
-                "refined_strictly_better_or_equal": (
-                    trap_coke_fine <= trap_coke_coarse + 1e-12
-                    and trap_energy_fine <= trap_energy_coarse + 1e-12
-                ),
+                "refined_strictly_better_or_equal": refinement_ok,
             },
             "production_dae_boundary_gap": {
                 "production_boundary": SUPPORTED_PRODUCTION_BOUNDARY,
@@ -1055,7 +1104,7 @@ def run_v15_po17_c5_c6_check(
         u_pt[0], u_pt[1], u_pt[2], u_pt[3], u_pt[4] = f_oil, u_sv, f_air, t_feed, w_ccr
         us_pt = u_pt / U_NOM
         g_unaligned = np.asarray(b["rhs_fn"](ss_nom["xs_ss"], ss_nom["zs_ss"], us_pt)[1], dtype=float).ravel()
-        max_grid_unaligned_init_res_inf = max(
+        max_grid_unaligned_init_res_inf = _nan_propagating_max(
             max_grid_unaligned_init_res_inf, float(np.max(np.abs(g_unaligned)))
         )
         try:
@@ -1069,7 +1118,7 @@ def run_v15_po17_c5_c6_check(
             zs_pt = ss_nom["zs_ss"]
 
         g_pt = np.asarray(b["rhs_fn"](xs_pt, zs_pt, us_pt)[1], dtype=float).ravel()
-        max_grid_alg_res_inf = max(max_grid_alg_res_inf, float(np.max(np.abs(g_pt))))
+        max_grid_alg_res_inf = _nan_propagating_max(max_grid_alg_res_inf, float(np.max(np.abs(g_pt))))
         distinct_z.add(tuple(np.round(zs_pt, 6).tolist()))
         J = np.asarray(jac_fn(xs_pt, zs_pt, us_pt), dtype=float)
         svals = np.linalg.svd(J, compute_uv=False)
@@ -1093,7 +1142,7 @@ def run_v15_po17_c5_c6_check(
     max_c5_alg_res_inf = 0.0
     for k in range(n_traj):
         g_k = np.asarray(b["rhs_fn"](c5_traj["xs_hist"][k], c5_traj["zs_hist"][k], us_step)[1], dtype=float).ravel()
-        max_c5_alg_res_inf = max(max_c5_alg_res_inf, float(np.max(np.abs(g_k))))
+        max_c5_alg_res_inf = _nan_propagating_max(max_c5_alg_res_inf, float(np.max(np.abs(g_k))))
         J = np.asarray(jac_fn(c5_traj["xs_hist"][k], c5_traj["zs_hist"][k], us_step), dtype=float)
         svals = np.linalg.svd(J, compute_uv=False)
         rank = int(np.sum(svals > 1e-10))
@@ -1124,7 +1173,7 @@ def run_v15_po17_c5_c6_check(
             if n_c6 == 121 and len(c5_traj["xs_hist"]) >= 121:
                 dx = float(np.max(np.abs(c6_traj["xs_hist"] - c5_traj["xs_hist"][:121])))
                 dz = float(np.max(np.abs(c6_traj["zs_hist"] - c5_traj["zs_hist"][:121])))
-                c6_prefix_max_diffs.append(max(dx, dz))
+                c6_prefix_max_diffs.append(_nan_propagating_max(dx, dz))
             else:
                 c6_prefix_max_diffs.append(float("inf"))
         except RuntimeError as exc:
@@ -1267,9 +1316,11 @@ def run_v23_eq06_envelope_check(
         q_needed_rel_diff = abs(float(res["q_rxr_needed_kw"]) - q_needed_indep_kw) / max(1.0, abs(q_needed_indep_kw))
         q_release_rel_diff = abs(float(res["q_coke_release_kw"]) - q_release_indep_kw) / max(1.0, abs(q_release_indep_kw))
         q_surplus_rel_diff = abs(float(res["q_flue_and_loss_kw"]) - q_surplus_indep_kw) / max(1.0, abs(q_release_indep_kw))
-        energy_rel_err = max(q_needed_rel_diff, q_release_rel_diff, q_surplus_rel_diff)
+        energy_rel_err = _nan_propagating_max(q_needed_rel_diff, q_release_rel_diff, q_surplus_rel_diff)
 
         burn_rate = float(res["streams_t_per_day"]["coke_burned"])
+        expected_burn_rate = actual_feed_t_day * float(lumps["y_D"])
+        coke_burn_rel_diff = abs(burn_rate - expected_burn_rate) / max(1.0, abs(expected_burn_rate))
         try:
             coke_check = check_fcc_coke_burn_ceiling(
                 burn_rate, max_feed_t_day, max_fraction=effective_max_coke_frac
@@ -1286,21 +1337,48 @@ def run_v23_eq06_envelope_check(
 
         if heat_ok:
             heat_feasible_count += 1
-            if not math.isfinite(energy_rel_err) or energy_rel_err > 1e-4:
-                energy_failures.append(
-                    {
-                        "t_rxr": t_rxr,
-                        "t_regen": t_regen,
-                        "cto": cto,
-                        "w_ccr": w_ccr,
-                        "energy_rel_err": energy_rel_err,
-                        "q_needed_rel_diff": q_needed_rel_diff,
-                        "q_release_rel_diff": q_release_rel_diff,
-                        "q_surplus_rel_diff": q_surplus_rel_diff,
-                    }
-                )
         else:
             heat_deficit_count += 1
+
+        # Independently check energy balance and coke burn consistency on ALL 108 cases (including heat deficits)
+        if (not math.isfinite(energy_rel_err)) or energy_rel_err > 1e-4:
+            energy_failures.append(
+                {
+                    "t_rxr": t_rxr,
+                    "t_regen": t_regen,
+                    "cto": cto,
+                    "w_ccr": w_ccr,
+                    "energy_rel_err": energy_rel_err,
+                    "q_needed_rel_diff": q_needed_rel_diff,
+                    "q_release_rel_diff": q_release_rel_diff,
+                    "q_surplus_rel_diff": q_surplus_rel_diff,
+                }
+            )
+        if (not heat_deficit_mutant) and (bool(res["heat_balance_feasible"]) != heat_ok):
+            feasibility_mismatches.append(
+                {
+                    "t_rxr": t_rxr,
+                    "t_regen": t_regen,
+                    "cto": cto,
+                    "w_ccr": w_ccr,
+                    "kind": "heat_balance_feasible_mismatch",
+                    "res_heat_balance_feasible": bool(res["heat_balance_feasible"]),
+                    "indep_heat_ok": heat_ok,
+                }
+            )
+        if (not math.isfinite(coke_burn_rel_diff)) or coke_burn_rel_diff > 1e-9:
+            feasibility_mismatches.append(
+                {
+                    "t_rxr": t_rxr,
+                    "t_regen": t_regen,
+                    "cto": cto,
+                    "w_ccr": w_ccr,
+                    "kind": "coke_burned_mass_mismatch",
+                    "coke_burn_t_day": burn_rate,
+                    "expected_burn_t_day": expected_burn_rate,
+                    "rel_diff": coke_burn_rel_diff,
+                }
+            )
 
         if not lumps_ok:
             lump_failures.append(

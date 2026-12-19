@@ -2,8 +2,11 @@
 """J21 (issue #141) tests: coupled two-stock FCC coke balance, V12/V15/V23, and boundaries."""
 from __future__ import annotations
 
+import math
 import unittest
+from unittest import mock
 
+from generators.equations import fcc_evaluate as real_fcc_evaluate
 from generators.equations import volume_bbl_to_mass_kg
 from generators.fcc_coke_stock_balance import (
     COUPLED_BALANCE_BOUNDARY,
@@ -11,6 +14,7 @@ from generators.fcc_coke_stock_balance import (
     SUPPORTED_PRODUCTION_BOUNDARY,
     CokeBalanceError,
     CoupledBalanceScenarioSpec,
+    _nan_propagating_max,
     check_c6_median_budget,
     check_coke_stock_conservation,
     check_fcc_coke_burn_ceiling,
@@ -158,6 +162,17 @@ class TestJ21FCCCokeContracts(unittest.TestCase):
             )
         self.assertIn("flux_in_reg", ctx_neg.exception.diagnostic["error"])
 
+        # Same negative flux with raise_on_failure=False must return passed=False without KeyError
+        neg_res = run_v12_coupled_coke_balance_check(
+            scenarios=(CoupledBalanceScenarioSpec("neg_flux", 0.0, 60.0, 60.0, 30.0),),
+            mismatch_shared_flux_kg_s=-3.0,
+            raise_on_failure=False,
+        )
+        self.assertFalse(neg_res["passed"])
+        self.assertFalse(neg_res["scenarios"]["neg_flux"]["passed"])
+        self.assertIn("flux_in_reg", neg_res["scenarios"]["neg_flux"]["coarse"]["error"])
+        self.assertFalse(neg_res["scenarios"]["neg_flux"]["grid_refinement"]["refined_strictly_better_or_equal"])
+
         # Deliberate mutant 4: zero-integral transient mismatch pulse returns to 0 at end
         # but must still fail peak flux mismatch gate
         with self.assertRaises(CokeBalanceError) as ctx_pulse:
@@ -242,8 +257,7 @@ class TestJ21FCCCokeContracts(unittest.TestCase):
         for case in res["cases"]:
             self.assertTrue(case["lumps_ok"], case)
             self.assertLessEqual(case["lump_sum_err"], 1e-9)
-            if case["heat_balance_feasible"]:
-                self.assertLessEqual(case["energy_rel_err"], 1e-4)
+            self.assertLessEqual(case["energy_rel_err"], 1e-4)
 
         # Nominal-feed sweep (21,600 bbl/day = 3,121.98 t/day): ceiling stays 7% of 30,000 bbl/day
         nom_feed_t_day = volume_bbl_to_mass_kg(21600.0, 0.910) / 1000.0
@@ -259,6 +273,26 @@ class TestJ21FCCCokeContracts(unittest.TestCase):
         self.assertEqual(res_nom["coke_violation_count"], 54)
         self.assertEqual(res_nom["feasibility_mismatches"], [])
         self.assertEqual(res_nom["energy_failures"], [])
+        for case in res_nom["cases"]:
+            self.assertTrue(case["lumps_ok"], case)
+            self.assertLessEqual(case["lump_sum_err"], 1e-9)
+            self.assertLessEqual(case["energy_rel_err"], 1e-4)
+
+        # NaN propagation check (direct helper + mocked fcc_evaluate returning NaN q_coke_release_kw)
+        self.assertTrue(math.isnan(_nan_propagating_max(0.0, float("nan"))))
+        self.assertTrue(math.isnan(_nan_propagating_max(float("nan"), 1.0)))
+        self.assertEqual(_nan_propagating_max(0.0, float("inf")), float("inf"))
+
+        def _nan_q_release(*args, **kwargs):
+            out = real_fcc_evaluate(*args, **kwargs)
+            out["q_coke_release_kw"] = float("nan")
+            return out
+
+        with mock.patch("generators.equations.fcc_evaluate", side_effect=_nan_q_release):
+            m_nan = run_v23_eq06_envelope_check()
+        self.assertFalse(m_nan["passed"])
+        self.assertEqual(len(m_nan["energy_failures"]), 108)
+        self.assertTrue(all(math.isnan(row["energy_rel_err"]) for row in m_nan["energy_failures"]))
 
         # Deliberate mutant 1: flipped rate sign violates lump conservation/nonnegativity
         m_sign = run_v23_eq06_envelope_check(flip_rate_sign_mutant=True)
