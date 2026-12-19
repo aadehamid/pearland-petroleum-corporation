@@ -359,14 +359,13 @@ def allocate_shared_utility(
         else:
             # Exact rational proportional fair share rounded down per consumer so the
             # tier sum is strictly <= rem_exact, order-independent, and overflow-safe.
-            tier_used_exact = Fraction(0)
+            # This tier is unsatisfied, so zero rem_exact so rounding dust never leaks lower.
             for d in group:
                 share_exact = (rem_exact * Fraction(d.requested_qty)) / group_req_exact
                 share = _float_down_from_fraction(min(Fraction(d.requested_qty), share_exact))
                 allocated[d.consumer_id] = share
                 unserved[d.consumer_id] = max(0.0, d.requested_qty - share)
-                tier_used_exact += Fraction(share)
-            rem_exact = max(Fraction(0), rem_exact - tier_used_exact)
+            rem_exact = Fraction(0)
 
     # Exact, order-independent conservation verification and defense-in-depth trim.
     ordered_ids = sorted(allocated)

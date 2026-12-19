@@ -367,6 +367,36 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
             (False, ("SUPPLY_OVERALLOCATED",)),
         )
 
+        # Round-5 priority-isolation regressions: unsatisfied tier rounding dust never leaks lower.
+        no_leak = allocate_shared_utility(
+            51.0,
+            5.0,
+            (
+                UtilityDemand("NHT", "H2", 10.0, mandatory=True, priority=0),
+                UtilityDemand("DHT_A", "H2", 30.0, mandatory=True, priority=1),
+                UtilityDemand("DHT_B", "H2", 20.0, mandatory=True, priority=1),
+                UtilityDemand("SWING", "H2", 50.0, mandatory=False, priority=2),
+            ),
+        )
+        self.assertEqual(no_leak.allocated_by_consumer["SWING"], 0.0)
+        self.assertGreater(no_leak.unserved_by_consumer["DHT_A"], 0.0)
+
+        h2_no_leak = evaluate_h2_ledger(54.0, 0.0, 30.0, 20.0, 18.0, 1e-15, 0.0)
+        self.assertEqual(h2_no_leak["allocated_by_consumer"]["DHT"], 0.0)
+        self.assertEqual(h2_no_leak["unserved_by_consumer"]["DHT"], 1e-15)
+
+        subnormal = allocate_shared_utility(
+            5e-324,
+            0.0,
+            (
+                UtilityDemand("P0_A", "H2", 1.0, mandatory=True, priority=0),
+                UtilityDemand("P0_B", "H2", 1.0, mandatory=True, priority=0),
+                UtilityDemand("P1", "H2", 5e-324, mandatory=False, priority=1),
+            ),
+        )
+        self.assertEqual(subnormal.allocated_by_consumer["P1"], 0.0)
+        self.assertEqual(subnormal.unserved_by_consumer["P1"], 5e-324)
+
     def test_scn_a_t125_and_h2cont_and_no_upward_smr_clamping(self) -> None:
         t125 = evaluate_h2_ledger(107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 86.72)
         self.assertEqual(t125["provenance_class"], "DERIVED")

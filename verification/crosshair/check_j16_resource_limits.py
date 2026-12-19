@@ -166,6 +166,25 @@ def prop_utility_cost_zero_qty_ignores_missing_price(price: float) -> bool:
     )
 
 
+def prop_allocate_strict_priority_isolation(available: float) -> bool:
+    """
+    post: __return__
+    """
+    demands = (
+        UtilityDemand("P0_A", "H2", 30.0, mandatory=True, priority=0),
+        UtilityDemand("P0_B", "H2", 20.0, mandatory=True, priority=0),
+        UtilityDemand("P1_LOW", "H2", 50.0, mandatory=False, priority=1),
+    )
+    try:
+        res = allocate_shared_utility(available, 5.0, demands)
+    except ValueError:
+        return True
+    p0_short = (res.unserved_by_consumer["P0_A"] > 0.0) or (res.unserved_by_consumer["P0_B"] > 0.0)
+    if p0_short:
+        return res.allocated_by_consumer["P1_LOW"] == 0.0
+    return True
+
+
 def prop_tightening_bound_never_raises_capacity(cap_a: float, tighten: float) -> bool:
     """
     pre: math.isfinite(cap_a) and math.isfinite(tighten) and 0.0 <= cap_a <= 10000.0 and 0.0 <= tighten <= cap_a
