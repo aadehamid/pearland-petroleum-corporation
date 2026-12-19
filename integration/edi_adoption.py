@@ -605,6 +605,7 @@ class EDIAdoptionRegistry:
                           AND h.branch_id = b.branch_id
                           AND h.configuration_id = b.active_configuration_id
                           AND h.adopted_digest = b.adopted_digest
+                          AND h.action = 'ADOPT'
                     )
                     LIMIT 1
                     """
@@ -670,13 +671,14 @@ class EDIAdoptionRegistry:
                         )
                     branch_ts_row = cur.execute(
                         """
-                        SELECT updated_at_utc
+                        SELECT active_configuration_id, updated_at_utc
                         FROM edi_branch_configurations
                         WHERE world_id = ? AND branch_id = ? AND adopted_digest = ?
                         """,
                         (str(row[1]), str(row[2]), str(row[3])),
                     ).fetchone()
-                    branch_updated_at = branch_ts_row[0] if branch_ts_row is not None else None
+                    branch_active_cfg = branch_ts_row[0] if branch_ts_row is not None else None
+                    branch_updated_at = branch_ts_row[1] if branch_ts_row is not None else None
 
                     eff_ts = _first_present_ts(
                         (
@@ -698,11 +700,20 @@ class EDIAdoptionRegistry:
 
                     action = row[5] if row[5] is not None else str(receipt.get("action") or "ADOPT")
                     pub_id = row[6] if row[6] is not None else str(receipt.get("edi_publication_id") or "")
-                    cfg_id = (
+                    cfg_raw = (
                         row[7]
                         if row[7] is not None
-                        else str(receipt.get("configuration_id") or receipt.get("active_configuration_id") or "")
+                        else (
+                            receipt.get("configuration_id")
+                            or receipt.get("active_configuration_id")
+                            or branch_active_cfg
+                        )
                     )
+                    if not _is_nonempty_str(cfg_raw):
+                        raise ValueError(
+                            f"EDI-001 migration: missing configuration_id for legacy receipt {row[0]!r}"
+                        )
+                    cfg_id = str(cfg_raw).strip()
                     prior_cfg = (
                         row[8]
                         if row[8] is not None
@@ -821,6 +832,14 @@ class EDIAdoptionRegistry:
                     ORDER BY r.rowid ASC
                     """
                 ).fetchall()
+                min_hist_row = cur.execute("SELECT MIN(history_id) FROM edi_branch_history").fetchone()
+                has_existing_hist = min_hist_row is not None and min_hist_row[0] is not None
+                # Place backfilled legacy rows strictly before any existing post-upgrade history_id
+                # so ORDER BY history_id DESC never picks stale legacy rows ahead of newer adoptions.
+                next_legacy_id: int | None = None
+                if has_existing_hist and legacy_receipts:
+                    next_legacy_id = min(int(min_hist_row[0]), 1) - len(legacy_receipts)
+
                 for lr in legacy_receipts:
                     receipt_obj = json.loads(str(lr[7]))
                     if not isinstance(receipt_obj, dict):
@@ -831,7 +850,11 @@ class EDIAdoptionRegistry:
                         (receipt_obj.get("recorded_at_utc"), lr[5]),
                         f"recorded_at_utc for legacy history {lr[0]!r}",
                     )
-                    cfg_id = str(lr[3])
+                    if not _is_nonempty_str(lr[3]):
+                        raise ValueError(
+                            f"EDI-001 migration: missing configuration_id for legacy history {lr[0]!r}"
+                        )
+                    cfg_id = str(lr[3]).strip()
                     legacy_topo = {
                         "legacy_migrated": True,
                         "topology_unavailable": True,
@@ -840,29 +863,56 @@ class EDIAdoptionRegistry:
                         "equipment_count": receipt_obj.get("equipment_count"),
                         "connection_count": receipt_obj.get("connection_count"),
                     }
-                    cur.execute(
-                        """
-                        INSERT INTO edi_branch_history (
-                            world_id, branch_id, request_id, configuration_id, adopted_digest,
-                            effective_at_utc, known_at_utc, recorded_at_utc, topology_json,
-                            topology_diff_json, action
+                    if next_legacy_id is not None:
+                        cur.execute(
+                            """
+                            INSERT INTO edi_branch_history (
+                                history_id, world_id, branch_id, request_id, configuration_id,
+                                adopted_digest, effective_at_utc, known_at_utc, recorded_at_utc,
+                                topology_json, topology_diff_json, action
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                next_legacy_id,
+                                str(lr[1]),
+                                str(lr[2]),
+                                str(lr[0]),
+                                cfg_id,
+                                str(lr[4]),
+                                str(lr[5]),
+                                str(lr[6]),
+                                rec_ts,
+                                json.dumps(legacy_topo, sort_keys=True),
+                                lr[8],
+                                str(lr[9] or "ADOPT"),
+                            ),
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            str(lr[1]),
-                            str(lr[2]),
-                            str(lr[0]),
-                            cfg_id,
-                            str(lr[4]),
-                            str(lr[5]),
-                            str(lr[6]),
-                            rec_ts,
-                            json.dumps(legacy_topo, sort_keys=True),
-                            lr[8],
-                            str(lr[9] or "ADOPT"),
-                        ),
-                    )
+                        next_legacy_id += 1
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO edi_branch_history (
+                                world_id, branch_id, request_id, configuration_id, adopted_digest,
+                                effective_at_utc, known_at_utc, recorded_at_utc, topology_json,
+                                topology_diff_json, action
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                str(lr[1]),
+                                str(lr[2]),
+                                str(lr[0]),
+                                cfg_id,
+                                str(lr[4]),
+                                str(lr[5]),
+                                str(lr[6]),
+                                rec_ts,
+                                json.dumps(legacy_topo, sort_keys=True),
+                                lr[8],
+                                str(lr[9] or "ADOPT"),
+                            ),
+                        )
 
                 missing_branches = cur.execute(
                     """
@@ -875,41 +925,83 @@ class EDIAdoptionRegistry:
                           AND h.branch_id = b.branch_id
                           AND h.configuration_id = b.active_configuration_id
                           AND h.adopted_digest = b.adopted_digest
+                          AND h.action = 'ADOPT'
                     )
                     """
                 ).fetchall()
+                min_branch_row = cur.execute("SELECT MIN(history_id) FROM edi_branch_history").fetchone()
+                next_branch_id: int | None = None
+                if has_existing_hist and missing_branches and min_branch_row is not None and min_branch_row[0] is not None:
+                    next_branch_id = min(int(min_branch_row[0]), 1) - len(missing_branches)
+
                 for mb in missing_branches:
+                    if not _is_nonempty_str(mb[2]):
+                        raise ValueError(
+                            f"EDI-001 migration: missing active_configuration_id for legacy branch {mb[0]}/{mb[1]}"
+                        )
+                    rec_ts = _first_present_ts(
+                        (mb[6],),
+                        f"updated_at_utc for legacy branch {mb[0]}/{mb[1]}",
+                    )
+                    cfg_id = str(mb[2]).strip()
                     legacy_topo = {
                         "legacy_migrated": True,
                         "topology_unavailable": True,
-                        "configuration_id": str(mb[2]),
+                        "configuration_id": cfg_id,
                         "site_id": None,
                         "equipment_count": None,
                         "connection_count": None,
                     }
-                    cur.execute(
-                        """
-                        INSERT INTO edi_branch_history (
-                            world_id, branch_id, request_id, configuration_id, adopted_digest,
-                            effective_at_utc, known_at_utc, recorded_at_utc, topology_json,
-                            topology_diff_json, action
+                    if next_branch_id is not None:
+                        cur.execute(
+                            """
+                            INSERT INTO edi_branch_history (
+                                history_id, world_id, branch_id, request_id, configuration_id,
+                                adopted_digest, effective_at_utc, known_at_utc, recorded_at_utc,
+                                topology_json, topology_diff_json, action
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                next_branch_id,
+                                str(mb[0]),
+                                str(mb[1]),
+                                f"legacy-migrated:{mb[0]}:{mb[1]}:{cfg_id}",
+                                cfg_id,
+                                str(mb[3]),
+                                str(mb[4]),
+                                str(mb[5]),
+                                rec_ts,
+                                json.dumps(legacy_topo, sort_keys=True),
+                                None,
+                                "ADOPT",
+                            ),
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            str(mb[0]),
-                            str(mb[1]),
-                            f"legacy-migrated:{mb[0]}:{mb[1]}:{mb[2]}",
-                            str(mb[2]),
-                            str(mb[3]),
-                            str(mb[4]),
-                            str(mb[5]),
-                            str(mb[6]),
-                            json.dumps(legacy_topo, sort_keys=True),
-                            None,
-                            "ADOPT",
-                        ),
-                    )
+                        next_branch_id += 1
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO edi_branch_history (
+                                world_id, branch_id, request_id, configuration_id, adopted_digest,
+                                effective_at_utc, known_at_utc, recorded_at_utc, topology_json,
+                                topology_diff_json, action
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                str(mb[0]),
+                                str(mb[1]),
+                                f"legacy-migrated:{mb[0]}:{mb[1]}:{cfg_id}",
+                                cfg_id,
+                                str(mb[3]),
+                                str(mb[4]),
+                                str(mb[5]),
+                                rec_ts,
+                                json.dumps(legacy_topo, sort_keys=True),
+                                None,
+                                "ADOPT",
+                            ),
+                        )
             cur.execute("COMMIT")
         except Exception:
             if self.conn.in_transaction:
@@ -1175,6 +1267,12 @@ class EDIAdoptionRegistry:
                 "provenance_class": "SYNTHETIC",
             }
             self._insert_receipt(cur, incoming_binding, incoming_request_digest, topology_diff_json, receipt)
+            canonical_topology = {
+                "configuration_id": raw["configuration_id"],
+                "site_id": raw["site_id"],
+                "equipment": raw["equipment"],
+                "piping_connections": raw["piping_connections"],
+            }
             self._upsert_branch_and_history(
                 cur,
                 world_id=world_id,
@@ -1185,7 +1283,7 @@ class EDIAdoptionRegistry:
                 effective_at_utc=effective_at_utc,
                 known_at_utc=known_ts,
                 recorded_at_utc=rec_ts,
-                topology_json=json.dumps(raw, sort_keys=True),
+                topology_json=json.dumps(canonical_topology, sort_keys=True),
                 topology_diff_json=topology_diff_json,
                 action="ADOPT",
             )
@@ -1213,6 +1311,10 @@ class EDIAdoptionRegistry:
         recorded_at_utc: str | None = None,
     ) -> dict[str, Any]:
         """Roll a branch back to a configuration previously adopted on the same (world_id, branch_id)."""
+        if not _is_nonempty_str(target_configuration_id):
+            raise ValueError(
+                f"EDI-001: target_configuration_id must be a non-empty string, got {target_configuration_id!r}"
+            )
         if is_self_pinned(pin_source, edi_publication_id):
             raise ValueError(
                 f"EDI-001: self-pinned or missing external pin_source {pin_source!r} for {edi_publication_id!r}"
@@ -1311,10 +1413,11 @@ class EDIAdoptionRegistry:
             incoming_request_digest = compute_adoption_request_digest(incoming_binding)
 
             active_row = cur.execute(
-                "SELECT active_configuration_id FROM edi_branch_configurations WHERE world_id = ? AND branch_id = ?",
+                "SELECT active_configuration_id, adopted_digest FROM edi_branch_configurations WHERE world_id = ? AND branch_id = ?",
                 (world_id, branch_id),
             ).fetchone()
             current_active = str(active_row["active_configuration_id"]) if active_row is not None else None
+            current_active_digest = str(active_row["adopted_digest"]) if active_row is not None else None
             if expected_prior_configuration != current_active:
                 cur.execute("ROLLBACK")
                 raise ValueError(
@@ -1330,15 +1433,25 @@ class EDIAdoptionRegistry:
             current_hist = cur.execute(
                 """
                 SELECT topology_json FROM edi_branch_history
-                WHERE world_id = ? AND branch_id = ?
+                WHERE world_id = ? AND branch_id = ? AND configuration_id = ? AND adopted_digest = ?
                 ORDER BY history_id DESC
                 LIMIT 1
                 """,
-                (world_id, branch_id),
+                (world_id, branch_id, current_active, current_active_digest),
             ).fetchone()
+            if current_hist is None:
+                current_hist = cur.execute(
+                    """
+                    SELECT topology_json FROM edi_branch_history
+                    WHERE world_id = ? AND branch_id = ?
+                    ORDER BY history_id DESC
+                    LIMIT 1
+                    """,
+                    (world_id, branch_id),
+                ).fetchone()
             current_topology = json.loads(current_hist["topology_json"])
             target_topology = json.loads(target_row["topology_json"])
-            if current_topology.get("topology_unavailable") or target_topology.get("topology_unavailable"):
+            if current_topology.get("topology_unavailable") is True or target_topology.get("topology_unavailable") is True:
                 topology_diff: dict[str, Any] | None = None
                 topology_diff_json: str | None = None
                 diff_status: str | None = "UNAVAILABLE_LEGACY_MIGRATED"
@@ -1347,7 +1460,7 @@ class EDIAdoptionRegistry:
                 topology_diff_json = json.dumps(topology_diff, sort_keys=True)
                 diff_status = None
 
-            if target_topology.get("topology_unavailable"):
+            if target_topology.get("topology_unavailable") is True:
                 site_id = target_topology.get("site_id")
                 equipment_count = target_topology.get("equipment_count")
                 connection_count = target_topology.get("connection_count")
