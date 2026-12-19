@@ -37,6 +37,8 @@ echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook)
 python3 -m unittest tests/test_verification_reports.py
+uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow \
+  python3 -m unittest tests/test_j34_model_conformance.py
 
 echo
 command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip."
@@ -125,6 +127,51 @@ for ch_mod in \
   fi
 done
 rm -f "$crosshair_out"
+j34_ch_out="$(mktemp)"
+j34_ch_err="$(mktemp)"
+uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j34_model_links \
+  >"$j34_ch_out" 2>"$j34_ch_err" || { cat "$j34_ch_out" >&2; cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
+cat "$j34_ch_out"
+python3 - "$j34_ch_out" verification/crosshair/check_j34_model_links.py <<'PY' || { cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
+import ast
+from pathlib import Path
+import re
+import sys
+
+out_path, src_path = Path(sys.argv[1]), Path(sys.argv[2])
+text = out_path.read_text(encoding="utf-8")
+lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+tree = ast.parse(src_path.read_text(encoding="utf-8"))
+expected_lines: set[int] = set()
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+        doc = ast.get_docstring(node, clean=False)
+        if not doc:
+            raise SystemExit(f"FAIL: {node.name} is missing a docstring contract")
+        post_offsets = [i for i, doc_line in enumerate(doc.splitlines()) if doc_line.strip().startswith("post:")]
+        if not post_offsets:
+            raise SystemExit(f"FAIL: {node.name} is missing a post: contract line")
+        for offset in post_offsets:
+            expected_lines.add(node.body[0].lineno + offset)
+if not expected_lines:
+    raise SystemExit("FAIL: No prop_* post: lines discovered")
+pattern = re.compile(r"(?:.*[/\\])?check_j34_model_links\.py:(\d+): info: Confirmed over all paths\.")
+seen: list[int] = []
+for ln in lines:
+    if "Not confirmed." in ln or "contain no checkable functions" in ln or ": warning:" in ln or ": error:" in ln:
+        raise SystemExit(f"FAIL: unexpected CrossHair diagnostic: {ln}")
+    m = pattern.fullmatch(ln)
+    if not m:
+        raise SystemExit(f"FAIL: unrecognized CrossHair output line: {ln}")
+    seen.append(int(m.group(1)))
+if len(seen) != len(set(seen)):
+    raise SystemExit(f"FAIL: duplicate CrossHair line reports: {seen}")
+if set(seen) != expected_lines:
+    raise SystemExit(f"FAIL: CrossHair line mismatch: expected={sorted(expected_lines)} got={sorted(seen)}")
+print(f"  ok  check_j34_model_links confirmed {len(seen)}/{len(expected_lines)} prop_* post: lines")
+PY
+rm -f "$j34_ch_out" "$j34_ch_err"
 crosshair_j24_out="$(mktemp)"
 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j24_equipment_history \
