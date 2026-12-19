@@ -741,7 +741,15 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertEqual(len(early_exp["d01_movements"]), 1)
         self.assertIsNone(early_exp["d01_movements"][0]["release_id"])
         self.assertEqual(early_exp["d07_commercial_joins"], [])
-        self.assertEqual(early_exp["movement_commercial_joins"], [])
+        self.assertEqual(len(early_exp["movement_commercial_joins"]), 1)
+        early_join = early_exp["movement_commercial_joins"][0]
+        self.assertEqual(early_join["movement_id"], "S2-M1")
+        self.assertEqual(early_join["join_status"], "INTERNAL_RECEIPT_NO_D07_INVOICE")
+        self.assertEqual(early_join["d01_revisions"], [1])
+        self.assertEqual(early_join["d01_release_ids"], [None])
+        self.assertIsNone(early_join["invoice_id"])
+        self.assertIsNone(early_join["settlement_id"])
+        self.assertEqual(early_exp["passing_control"]["id"], "S2-M1-R1")
         self.assertIsNone(early_exp["first_failing_example"])
 
         # Shared cutoff predicate matches rebuild inside [delivered_at_utc, indexed_at_utc) windows.
@@ -787,6 +795,8 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         pre_d08 = build_june_2026_ledger_export(cutoff_utc="2026-05-31T23:59:59Z")
         pre_json = json.dumps(pre_d08, allow_nan=False)
         self.assertEqual(pre_d08["d08_utility_cost_factors"], [])
+        self.assertEqual(pre_d08["movement_commercial_joins"], [])
+        self.assertEqual(pre_d08["passing_control"]["id"], "NONE_VISIBLE_AT_CUTOFF")
         self.assertIsNone(pre_d08["v05_checks"])
         self.assertIsNone(pre_d08["v06_checks"])
         for forbidden_pre in ("S2-M1", "2026-06-15", "TK-101H", "69170.84", "LOT-44", "h2cont"):
@@ -800,10 +810,38 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertAlmostEqual(pb["final_balances_kg"]["TK-101H"], 50000.0 + 69170.84, places=2)
         self.assertAlmostEqual(pb["final_balances_kg"]["OFFSITE_CRUDE_RECEIPT"], 100000.0 - 69170.84, places=2)
 
-        # Realized D07 commercial joins link causally to same-branch D01 movements.
-        self.assertEqual(len(exp["movement_commercial_joins"]), 1)
-        self.assertEqual(exp["movement_commercial_joins"][0]["movement_id"], "M12-MV-ULSD-01")
-        self.assertEqual(exp["movement_commercial_joins"][0]["branch_id"], "ops-2026-06")
+        # Every visible D01 physical movement has a matching row in movement_commercial_joins,
+        # and passing_control pairs only a movement with its own invoice (no cross-wiring).
+        joins_by_mv = {j["movement_id"]: j for j in exp["movement_commercial_joins"]}
+        self.assertEqual(
+            set(joins_by_mv.keys()),
+            {r["movement_id"] for r in exp["d01_movements"]},
+        )
+        self.assertEqual(exp["passing_control"]["id"], "M12-MV-ULSD-01-R1+INV-M12-ULSD-01")
+        self.assertNotIn("S2-M1-R2+INV-M12-ULSD-01", exp["passing_control"]["id"])
+
+        mv_ulsd = joins_by_mv["M12-MV-ULSD-01"]
+        self.assertEqual(mv_ulsd["branch_id"], "ops-2026-06")
+        self.assertEqual(mv_ulsd["join_status"], "JOINED_D07")
+        self.assertEqual(mv_ulsd["invoice_id"], "INV-M12-ULSD-01")
+        self.assertEqual(mv_ulsd["settlement_id"], "SETTLE-M12-01")
+        self.assertEqual(mv_ulsd["d01_revisions"], [1])
+
+        mv_s2 = joins_by_mv["S2-M1"]
+        self.assertEqual(mv_s2["branch_id"], "scn-b-s2")
+        self.assertEqual(mv_s2["join_status"], "INTERNAL_RECEIPT_NO_D07_INVOICE")
+        self.assertEqual(mv_s2["eligible_stock_id"], "TK-101H/LOT-44")
+        self.assertEqual(mv_s2["d01_revisions"], [1, 2])
+        self.assertEqual(mv_s2["d01_release_ids"], [None, "REL-S2-L2"])
+        self.assertIsNone(mv_s2["invoice_id"])
+        self.assertIsNone(mv_s2["settlement_id"])
+
+        mv_adj = joins_by_mv["M12-ADJ-01"]
+        self.assertEqual(mv_adj["branch_id"], "ops-2026-06")
+        self.assertEqual(mv_adj["join_status"], "UNMATCHED_NO_D07_COMMERCIAL_RECORD")
+        self.assertEqual(mv_adj["d01_revisions"], [1])
+        self.assertIsNone(mv_adj["invoice_id"])
+        self.assertIsNone(mv_adj["settlement_id"])
 
         # Positive control: valid same-branch causal D07 -> D01 join reconciles.
         d01_ok = _sample_d01(movement_id="MV-OK", branch_id="ops-2026-06", delivered_at_utc="2026-06-15T10:00:00Z", indexed_at_utc="2026-06-15T10:01:00Z")

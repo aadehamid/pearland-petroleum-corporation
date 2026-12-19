@@ -1882,25 +1882,35 @@ def build_june_2026_ledger_export(
         visible_d01_by_id.setdefault(r.movement_id, []).append(r)
 
     movement_commercial_joins: list[dict[str, Any]] = []
+    joined_movement_ids: set[str] = set()
     for d07 in visible_d07:
         if d07.movement_id is None:
             continue
-        linked_d01 = [
-            r
-            for r in visible_d01_by_id.get(d07.movement_id, [])
-            if r.branch_id == d07.branch_id
-            and parse_utc_strict(r.delivered_at_utc) <= parse_utc_strict(d07.delivered_at_utc)
-        ]
+        linked_d01 = sorted(
+            (
+                r
+                for r in visible_d01_by_id.get(d07.movement_id, [])
+                if r.branch_id == d07.branch_id
+                and parse_utc_strict(r.delivered_at_utc) <= parse_utc_strict(d07.delivered_at_utc)
+            ),
+            key=lambda r: r.revision,
+        )
         if not linked_d01:
             raise ValueError(
                 f"D07 record {d07.nomination_id!r} references missing/incompatible movement_id {d07.movement_id!r}"
             )
+        joined_movement_ids.add(d07.movement_id)
         movement_commercial_joins.append(
             {
                 "movement_id": d07.movement_id,
                 "branch_id": d07.branch_id,
+                "join_status": "JOINED_D07",
                 "d01_revisions": [r.revision for r in linked_d01],
                 "d01_release_ids": [r.release_id for r in linked_d01],
+                "d01_lot_ids": sorted({r.lot_id for r in linked_d01}),
+                "d01_receipt_ids": [r.receipt_id for r in linked_d01],
+                "d01_sample_ids": [r.sample_id for r in linked_d01],
+                "d01_disposition_ids": [r.disposition_id for r in linked_d01],
                 "nomination_id": d07.nomination_id,
                 "confirmed_delivery_id": d07.confirmed_delivery_id,
                 "eligible_stock_id": d07.eligible_stock_id,
@@ -1908,8 +1918,54 @@ def build_june_2026_ledger_export(
                 "invoice_id": d07.invoice_id,
                 "posting_revision": d07.posting_revision,
                 "outcome_kind": d07.outcome_kind,
+                "provenance_class": d07.provenance_class,
+                "join_note": None,
             }
         )
+
+    # Every visible physical D01 movement gets an explicit row in movement_commercial_joins
+    # using exact original IDs/versions without inventing fake commercial invoices.
+    for movement_id in sorted(visible_d01_by_id):
+        if movement_id in joined_movement_ids:
+            continue
+        rows = sorted(visible_d01_by_id[movement_id], key=lambda r: r.revision)
+        latest = rows[-1]
+        is_s2_receipt = movement_id == "S2-M1" and latest.branch_id == "scn-b-s2"
+        movement_commercial_joins.append(
+            {
+                "movement_id": movement_id,
+                "branch_id": latest.branch_id,
+                "join_status": (
+                    "INTERNAL_RECEIPT_NO_D07_INVOICE"
+                    if is_s2_receipt
+                    else "UNMATCHED_NO_D07_COMMERCIAL_RECORD"
+                ),
+                "d01_revisions": [r.revision for r in rows],
+                "d01_release_ids": [r.release_id for r in rows],
+                "d01_lot_ids": sorted({r.lot_id for r in rows}),
+                "d01_receipt_ids": [r.receipt_id for r in rows],
+                "d01_sample_ids": [r.sample_id for r in rows],
+                "d01_disposition_ids": [r.disposition_id for r in rows],
+                "nomination_id": None,
+                "confirmed_delivery_id": None,
+                "eligible_stock_id": (
+                    f"TK-101H/{latest.lot_id}" if is_s2_receipt else latest.lot_id
+                ),
+                "settlement_id": None,
+                "invoice_id": None,
+                "posting_revision": latest.revision,
+                "outcome_kind": "REALIZED_MOVEMENT",
+                "provenance_class": latest.provenance_class,
+                "join_note": (
+                    "Segregated crude receipt into TK-101H; no customer invoice or settlement exists in the source repo."
+                    if is_s2_receipt
+                    else "No matching D07 commercial record exists in the source repo; pending Planning and Finance review."
+                ),
+            }
+        )
+    movement_commercial_joins.sort(
+        key=lambda j: (j["movement_id"], j["branch_id"], j["invoice_id"] or "")
+    )
     rebuild = rebuild_ledger_from_transactions(
         [*visible_d01, *visible_d07],
         cutoff_utc=cutoff_utc,
@@ -1918,7 +1974,6 @@ def build_june_2026_ledger_export(
 
     # Derive visibility flags from cutoff-filtered lists and canonical publication timestamps.
     visible_d01_ids = {(r.movement_id, r.revision) for r in visible_d01}
-    visible_inv_ids = {r.invoice_id for r in visible_d07}
     s2_m1_visible = ("S2-M1", 1) in visible_d01_ids
     # Canonical D+7 UC-3 backcast (ART-SCNA-25-BC-PDF): published/delivered 15:00Z, indexed 15:01Z (60s lag).
     from types import SimpleNamespace
@@ -2001,11 +2056,23 @@ def build_june_2026_ledger_export(
         if has_m12_adj
         else None
     )
-    passing_id = (
-        "S2-M1-R2+INV-M12-ULSD-01"
-        if (("S2-M1", 2) in visible_d01_ids and "INV-M12-ULSD-01" in visible_inv_ids)
-        else (f"{visible_d01[0].movement_id}-R{visible_d01[0].revision}" if visible_d01 else "NONE_VISIBLE_AT_CUTOFF")
+    first_joined = next(
+        (
+            j
+            for j in movement_commercial_joins
+            if j["join_status"] == "JOINED_D07" and j["invoice_id"] is not None
+        ),
+        None,
     )
+    if first_joined is not None:
+        passing_id = (
+            f"{first_joined['movement_id']}-R{first_joined['d01_revisions'][-1]}"
+            f"+{first_joined['invoice_id']}"
+        )
+    elif visible_d01:
+        passing_id = f"{visible_d01[0].movement_id}-R{visible_d01[0].revision}"
+    else:
+        passing_id = "NONE_VISIBLE_AT_CUTOFF"
 
     body: dict[str, Any] = {
         "export_schema": "ppc-j26-june-ledger-v1",
