@@ -46,7 +46,7 @@ The check step fails closed if stderr reports `WARNING: Targets found, but conta
 
 ## Considered options and limits
 
-- CrossHair does not prove whole-system correctness. Zero counterexamples means no counterexample was found within `--per_condition_timeout=10`.
-- Keep Z3 for `UNSAT` proofs (`PO-07`, `evaluate_admission_formula`), dReal4 for nonlinear real arithmetic (`PO-18`), Quint/Apalache for state machines (`PO-01`, `PO-03`, `PO-09`, `PO-19`), and Hypothesis for property-based testing.
+- CrossHair does not prove whole-system correctness. Zero counterexamples means no counterexample was found within `--per_condition_timeout=10`, and positive-control coverage remains in the unit tests (`tests/test_j08_lot_release_eligibility.py`, `tests/test_wp3_lakehouse_semantic_evidence.py`).
+- Keep Z3 for `UNSAT` proofs (`PO-01`, `PO-04`, `PO-05`, `PO-14`, `UC-3` backcasting, and `evaluate_admission_formula` / `PO-08`), dReal4 for nonlinear real arithmetic (`PO-18`), Quint/Apalache for state machines (`PO-01`, `PO-03`, `PO-09`, `PO-19`), and Hypothesis for property-based testing (including `PO-07` Chevron RVP convexity).
 - CrossHair runs pure Python and is unsuitable for C extensions (NumPy, PyArrow, Delta Lake, SciPy, CasADi, HiGHS, OR-Tools), non-determinism, or database/network code.
 - Reference documentation: `https://crosshair.readthedocs.io/en/latest/introduction.html` (checked 2026-12-18).

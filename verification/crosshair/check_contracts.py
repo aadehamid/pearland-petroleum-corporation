@@ -108,7 +108,7 @@ def prop_bob_sulfur_gate(grade: str, sulfur_ppmw: float) -> bool:
     """
     res = eq.evaluate_bob_and_e10_release(grade, 88.6, 6.0, 6.4, sulfur_ppmw)
     if res["disposition"] == "RELEASE":
-        return grade in ("REGULAR", "PREMIUM") and math.isfinite(sulfur_ppmw) and sulfur_ppmw >= 0.0
+        return grade in ("REGULAR", "PREMIUM") and math.isfinite(sulfur_ppmw) and 0.0 <= sulfur_ppmw <= 80.0
     return True
 
 
@@ -118,9 +118,21 @@ def prop_blend_sulfur_ppmw_nonnegative_finite(m1: float, m2: float, s1: float, s
     """
     try:
         out = eq.blend_sulfur_ppmw([m1, m2], [s1, s2])
-    except (ValueError, ZeroDivisionError):
+    except eq.InsufficientInputError:
         return True
-    return math.isfinite(out) and out >= 0.0
+    return (
+        math.isfinite(m1)
+        and math.isfinite(m2)
+        and math.isfinite(s1)
+        and math.isfinite(s2)
+        and m1 >= 0.0
+        and m2 >= 0.0
+        and max(m1, m2) > 0.0
+        and s1 >= 0.0
+        and s2 >= 0.0
+        and math.isfinite(out)
+        and out >= 0.0
+    )
 
 
 def prop_blend_density_ideal_positive_finite(m1: float, m2: float, r1: float, r2: float) -> bool:
@@ -129,9 +141,21 @@ def prop_blend_density_ideal_positive_finite(m1: float, m2: float, r1: float, r2
     """
     try:
         out = eq.blend_density_ideal_kg_m3([m1, m2], [r1, r2])
-    except (ValueError, ZeroDivisionError):
+    except eq.InsufficientInputError:
         return True
-    return math.isfinite(out) and out > 0.0
+    return (
+        math.isfinite(m1)
+        and math.isfinite(m2)
+        and math.isfinite(r1)
+        and math.isfinite(r2)
+        and m1 >= 0.0
+        and m2 >= 0.0
+        and max(m1, m2) > 0.0
+        and r1 > 0.0
+        and r2 > 0.0
+        and math.isfinite(out)
+        and out > 0.0
+    )
 
 
 def prop_lot_release_route_allowlist(grade: str, route: str) -> bool:
@@ -178,7 +202,10 @@ def prop_lot_release_route_allowlist(grade: str, route: str) -> bool:
     if res["disposition"] == "RELEASE":
         if any(ch.isspace() for ch in route):
             return False
-        parts = route.upper().split("->")
+        route_upper = route.upper()
+        if "BYPASS" in route_upper or "UNAPPROVED" in route_upper:
+            return False
+        parts = route_upper.split("->")
         if len(parts) != 2 or not parts[0] or not parts[1]:
             return False
         if grade == "CRUDE_FEEDSTOCK" and parts[1] != "CDU":
