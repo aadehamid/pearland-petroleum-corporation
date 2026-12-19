@@ -909,7 +909,7 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_pr_phase_boundaries(shifted_ln_tbl, [(0, 0)])
 
-        # Tiny 1e-12 drift passes _validate_pr_grid, yet lookup_pr_cell_crossing unions both cells at boundary
+        # Tightened IEEE-754 drift bound rejects 2e-12, 2-cell (3e-14 / +6e-14), and 4-cell (2e-14 / +8e-14) drifts
         p0_t = 1.0e5
         p1_t = 1.0e5 * (1.0 + 1e-11)
         tiny_ln_p = [math.log(p0_t) + 2e-12, math.log(p1_t) + 2e-12, math.log(2.0e5)]
@@ -921,13 +921,70 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             h_span_j_mol=1000.0,
             lookup=_make_lnp_interp(t_ax_s, tiny_ln_p, vf_straddle),
         )
-        # Query sits in p_grid column 1 (pure vapor [1, 1]) but ln_p_grid column 0 (straddling [1, 0])
-        p_edge = p1_t * (1.0 + 1e-12)
-        tiny_cls = lookup_pr_cell_crossing(tiny_tbl, 500.0, p_edge)
-        self.assertTrue(tiny_cls["crosses_phase"], tiny_cls)
-        tiny_grd = evaluate_pr_thermo_guarded(tiny_tbl, 500.0, p_edge, allow_direct_flash=False)
-        self.assertFalse(tiny_grd["decision_available"])
-        self.assertEqual(tiny_grd["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
+        with self.assertRaises(ValueError):
+            lookup_pr_cell_crossing(tiny_tbl, 500.0, p1_t * (1.0 + 1e-12))
+
+        p_2cell = [1.0e5, 1.0e5 * math.exp(3e-14), 2.0e5]
+        tbl_2cell = _make_tbl(
+            t_grid_k=t_ax_s,
+            p_grid_pa=p_2cell,
+            ln_p_grid=[math.log(p_2cell[0]) + 6e-14, math.log(p_2cell[1]) + 6e-14, math.log(p_2cell[2])],
+            vf_grid=vf_straddle,
+        )
+        with self.assertRaises(ValueError):
+            lookup_pr_cell_crossing(tbl_2cell, 500.0, p_2cell[1])
+
+        p_4cell = [1.0e5, 1.0e5 * math.exp(2e-14), 2.0e5]
+        tbl_4cell = _make_tbl(
+            t_grid_k=t_ax_s,
+            p_grid_pa=p_4cell,
+            ln_p_grid=[math.log(p_4cell[0]) + 8e-14, math.log(p_4cell[1]) + 8e-14, math.log(p_4cell[2])],
+            vf_grid=vf_straddle,
+        )
+        with self.assertRaises(ValueError):
+            lookup_pr_cell_crossing(tbl_4cell, 500.0, p_4cell[1])
+
+        # Genuine 1-ULP shifted ln_p_grid exercises effective-bounds tightening, audit rejection, and cell union
+        p0_u = 1.0e5
+        p1_u = 1.0e5 * (1.0 + 1e-11)
+        ulp_ln_p = [
+            math.nextafter(math.log(p0_u), math.inf),
+            math.nextafter(math.log(p1_u), math.inf),
+            math.log(2.0e5),
+        ]
+        ulp_tbl = _make_tbl(
+            t_grid_k=t_ax_s,
+            p_grid_pa=[p0_u, p1_u, 2.0e5],
+            ln_p_grid=ulp_ln_p,
+            vf_grid=vf_straddle,
+            h_span_j_mol=1000.0,
+            lookup=_make_lnp_interp(t_ax_s, ulp_ln_p, vf_straddle),
+        )
+        ulp_oob = lookup_pr_cell_crossing(ulp_tbl, 500.0, p0_u)
+        self.assertTrue(ulp_oob["out_of_box"])
+        ulp_fb = evaluate_pr_thermo_guarded(ulp_tbl, 500.0, p0_u, allow_direct_flash=True)
+        self.assertEqual(ulp_fb["status"], "DIRECT_FLASH_OUT_OF_BOX")
+        ulp_nofb = evaluate_pr_thermo_guarded(ulp_tbl, 500.0, p0_u, allow_direct_flash=False)
+        self.assertEqual(ulp_nofb["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
+
+        ulp_adapter = _GuardedPRThermoAdapter(ulp_tbl, density_sensitive=True, allow_direct_flash=True)
+        p_min_eff = ulp_adapter.bounds["p_min_pa"]
+        self.assertGreater(p_min_eff, p0_u)
+        ulp_adapter.lookup(500.0, p_min_eff)
+
+        for cell_idx in ((0, 0), (1, 1)):
+            with self.subTest(ulp_audit_cell=cell_idx):
+                with self.assertRaises(ValueError):
+                    audit_pr_phase_boundaries(ulp_tbl, [cell_idx])
+
+        # 1-ULP interior crossing point: p_val > p1_u (col 1 pure vapor), math.log(p_val) < ulp_ln_p[1] (col 0 straddling)
+        p_edge = math.nextafter(p1_u, math.inf)
+        self.assertLess(math.log(p_edge), ulp_ln_p[1])
+        ulp_cls = lookup_pr_cell_crossing(ulp_tbl, 500.0, p_edge)
+        self.assertTrue(ulp_cls["crosses_phase"], ulp_cls)
+        ulp_grd = evaluate_pr_thermo_guarded(ulp_tbl, 500.0, p_edge, allow_direct_flash=False)
+        self.assertFalse(ulp_grd["decision_available"])
+        self.assertEqual(ulp_grd["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
 
         for bad_bounds in (None, [], {"t_min_k": 360.0, "t_max_k": 640.0}):
             with self.subTest(bad_bounds=bad_bounds):

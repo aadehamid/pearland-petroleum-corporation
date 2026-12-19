@@ -1000,7 +1000,12 @@ def _validate_thermo_output(
     return vf_val, rho_val, h_val
 
 
-def _intersect_pr_bounds_and_grid(pr_thermo: Any, t_grid: Sequence[float], p_grid: Sequence[float]) -> tuple[float, float, float, float]:
+def _intersect_pr_bounds_and_grid(
+    pr_thermo: Any,
+    t_grid: Sequence[float],
+    p_grid: Sequence[float],
+    ln_p_grid: Sequence[float] | None = None,
+) -> tuple[float, float, float, float]:
     bounds = pr_thermo.bounds
     if not isinstance(bounds, Mapping):
         raise ValueError(f"PR bounds must be a mapping, got {type(bounds).__name__}")
@@ -1020,6 +1025,24 @@ def _intersect_pr_bounds_and_grid(pr_thermo: Any, t_grid: Sequence[float], p_gri
     eff_p_hi = min(p_hi, p_grid[-1])
     if not (0.0 < eff_t_lo < eff_t_hi and 0.0 < eff_p_lo < eff_p_hi):
         raise ValueError("PR table bounds and grid span do not overlap")
+    if ln_p_grid is not None:
+        max_steps = 4096
+        steps = 0
+        while math.log(eff_p_lo) < ln_p_grid[0]:
+            eff_p_lo = math.nextafter(eff_p_lo, math.inf)
+            steps += 1
+            if steps > max_steps or not math.isfinite(eff_p_lo) or eff_p_lo > eff_p_hi:
+                raise ValueError("Cannot tighten p_min_pa into ln_p_grid span")
+        steps = 0
+        while math.log(eff_p_hi) > ln_p_grid[-1]:
+            eff_p_hi = math.nextafter(eff_p_hi, -math.inf)
+            steps += 1
+            if steps > max_steps or not math.isfinite(eff_p_hi) or eff_p_hi < eff_p_lo:
+                raise ValueError("Cannot tighten p_max_pa into ln_p_grid span")
+        if not (0.0 < eff_p_lo < eff_p_hi):
+            raise ValueError("PR table bounds and ln_p_grid span do not overlap")
+        if not (ln_p_grid[0] <= math.log(eff_p_lo) <= math.log(eff_p_hi) <= ln_p_grid[-1]):
+            raise ValueError("Effective pressure bounds fall outside ln_p_grid span")
     return eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi
 
 
@@ -1047,11 +1070,16 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
             raise ValueError(
                 "PR table metadata incomplete: provide bounds, t_grid_k, and p_grid_pa together"
             )
-        t_grid_opt, p_grid_opt, _ln_p_opt = _validate_pr_grid(
+        t_grid_opt, p_grid_opt, ln_p_opt = _validate_pr_grid(
             pr_thermo,
             require_ln_p=has_ln_p,
         )
-        eff_box = _intersect_pr_bounds_and_grid(pr_thermo, t_grid_opt, p_grid_opt)
+        eff_box = _intersect_pr_bounds_and_grid(
+            pr_thermo,
+            t_grid_opt,
+            p_grid_opt,
+            ln_p_opt if has_ln_p else None,
+        )
 
     liquid: tuple[int, int] | None = None
     vapor: tuple[int, int] | None = None
@@ -1133,7 +1161,7 @@ def audit_pr_phase_boundaries(
     h_span = require_finite_real(pr_thermo.h_span_j_mol, "h_span_j_mol")
     if h_span <= 0.0:
         raise ValueError(f"h_span_j_mol must be finite and positive, got {h_span}")
-    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid)
+    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid, ln_p_grid)
     n_t = len(t_grid)
     n_p = len(p_grid)
 
@@ -1160,11 +1188,12 @@ def audit_pr_phase_boundaries(
         ln0 = math.log(p0)
         ln1 = math.log(p1)
         p_mid = min(p1, max(p0, math.exp(ln0 + 0.5 * (ln1 - ln0))))
-        ln_p_mid = math.log(p_mid)
-        if not (ln_p_grid[j] <= ln_p_mid <= ln_p_grid[j + 1]):
-            raise ValueError(
-                f"math.log(p_mid)={ln_p_mid} lies outside ln_p_grid cell [{ln_p_grid[j]}, {ln_p_grid[j + 1]}]"
-            )
+        for p_label, p_sample in (("p0", p0), ("p_mid", p_mid), ("p1", p1)):
+            ln_p_sample = math.log(p_sample)
+            if not (ln_p_grid[j] <= ln_p_sample <= ln_p_grid[j + 1]):
+                raise ValueError(
+                    f"math.log({p_label})={ln_p_sample} lies outside ln_p_grid cell [{ln_p_grid[j]}, {ln_p_grid[j + 1]}]"
+                )
 
         corner_vfs = (
             require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
@@ -1560,17 +1589,16 @@ def _validate_pr_grid(
         log_p = [math.log(p_val) for p_val in p_grid]
         for idx in range(n_p):
             expected_ln_p = log_p[idx]
-            if not math.isclose(ln_p_grid[idx], expected_ln_p, rel_tol=1e-12, abs_tol=1e-12):
-                raise ValueError(f"ln_p_grid[{idx}] does not match math.log(p_grid_pa[{idx}])")
+            ulp_tol = 4.0 * max(math.ulp(expected_ln_p), 1e-15)
             adj_steps: list[float] = []
             if idx > 0:
                 adj_steps.append(expected_ln_p - log_p[idx - 1])
             if idx + 1 < n_p:
                 adj_steps.append(log_p[idx + 1] - expected_ln_p)
-            max_drift = max(1e-13, 0.25 * min(adj_steps))
+            max_drift = min(ulp_tol, 0.25 * min(adj_steps)) if adj_steps else ulp_tol
             if abs(ln_p_grid[idx] - expected_ln_p) > max_drift:
                 raise ValueError(
-                    f"ln_p_grid[{idx}] drift exceeds local cell tolerance relative to math.log(p_grid_pa[{idx}])"
+                    f"ln_p_grid[{idx}] drift exceeds IEEE-754 rounding / local cell tolerance relative to math.log(p_grid_pa[{idx}])"
                 )
     else:
         ln_p_grid = [math.log(p_val) for p_val in p_grid]
@@ -1608,7 +1636,7 @@ def lookup_pr_cell_crossing(
         raise ValueError("Absolute pressure p_pa must be positive")
 
     t_grid, p_grid, ln_p_grid = _validate_pr_grid(pr_thermo)
-    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid)
+    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid, ln_p_grid)
     n_t = len(t_grid)
     n_p = len(p_grid)
 
@@ -1682,8 +1710,8 @@ def evaluate_pr_thermo_guarded(
     if not (0.0 <= tol_f < 0.5):
         raise ValueError("ep_tol must be in [0.0, 0.5)")
 
-    t_grid, p_grid, _ln_p_grid = _validate_pr_grid(pr_thermo)
-    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid)
+    t_grid, p_grid, ln_p_grid = _validate_pr_grid(pr_thermo)
+    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid, ln_p_grid)
 
     tp_valid = True
     try:
@@ -1766,8 +1794,10 @@ class _GuardedPRThermoAdapter:
 
     @property
     def bounds(self) -> dict[str, float]:
-        t_grid, p_grid, _ln_p_grid = _validate_pr_grid(self._pr)
-        eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(self._pr, t_grid, p_grid)
+        t_grid, p_grid, ln_p_grid = _validate_pr_grid(self._pr)
+        eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(
+            self._pr, t_grid, p_grid, ln_p_grid
+        )
         return {
             "t_min_k": eff_t_lo,
             "t_max_k": eff_t_hi,
