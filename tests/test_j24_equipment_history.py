@@ -948,6 +948,23 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.check_producer_write((w_ok, w_bad), w_ok)
 
+        # 4. assert_no_silent_age_reset rejects erasing tracked rf_m2_k_w / wabt_c / ecat_age_hours to None.
+        from dataclasses import replace as dc_replace
+        with self.assertRaises(ValueError):
+            eh.assert_no_silent_age_reset(e101, dc_replace(e101, rf_m2_k_w=None))
+        with self.assertRaises(ValueError):
+            eh.assert_no_silent_age_reset(r5102, dc_replace(r5102, wabt_c=None))
+
+        # 5. Direct EquipmentHistoryLedger construction rejects stripped producer_writes and malformed lineage.
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=l_z.states,
+                producer_writes=(),
+                lineage_events=l_z.lineage_events,
+            )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(lineage_events=({"seq": 0, "action": "BOGUS"},))
+
 
 if __name__ == "__main__":
     unittest.main()

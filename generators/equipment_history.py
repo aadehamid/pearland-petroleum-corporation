@@ -465,7 +465,6 @@ def check_producer_write(
             f"candidate producer {candidate.producer_id!r}"
         )
     return "ACCEPT_IDEMPOTENT" if matched_idempotent else "ACCEPT_NEW"
-    return "ACCEPT_NEW"
 
 
 # ---------------------------------------------------------------------------
@@ -786,6 +785,11 @@ def assert_no_silent_age_reset(
             f"Silent cumulative_operating_hours reset rejected for {previous.equipment_id}: "
             f"{previous.cumulative_operating_hours} -> {candidate.cumulative_operating_hours}"
         )
+    if (previous.ecat_age_hours is not None) != (candidate.ecat_age_hours is not None):
+        raise ValueError(
+            f"Silent ecat_age_hours erasure/addition rejected for {previous.equipment_id}: "
+            f"{previous.ecat_age_hours} -> {candidate.ecat_age_hours}"
+        )
     if (
         previous.ecat_age_hours is not None
         and candidate.ecat_age_hours is not None
@@ -794,6 +798,11 @@ def assert_no_silent_age_reset(
         raise ValueError(
             f"Silent ecat_age_hours reset rejected for {previous.equipment_id}: "
             f"{previous.ecat_age_hours} -> {candidate.ecat_age_hours}"
+        )
+    if (previous.rf_m2_k_w is not None) != (candidate.rf_m2_k_w is not None):
+        raise ValueError(
+            f"Silent rf_m2_k_w erasure/addition rejected for {previous.equipment_id}: "
+            f"{previous.rf_m2_k_w} -> {candidate.rf_m2_k_w}"
         )
     if (
         not allow_rf_decrease
@@ -804,6 +813,11 @@ def assert_no_silent_age_reset(
         raise ValueError(
             f"Silent exchanger fouling decrease rejected for {previous.equipment_id} "
             f"(use clean_exchanger): {previous.rf_m2_k_w} -> {candidate.rf_m2_k_w}"
+        )
+    if (previous.wabt_c is not None) != (candidate.wabt_c is not None):
+        raise ValueError(
+            f"Silent wabt_c erasure/addition rejected for {previous.equipment_id}: "
+            f"{previous.wabt_c} -> {candidate.wabt_c}"
         )
     if (
         previous.wabt_c is not None
@@ -962,6 +976,75 @@ class EquipmentHistoryLedger:
             if not isinstance(ev, Mapping):
                 raise ValueError(f"Lineage event {idx} must be a mapping")
             copied_events.append(copy.deepcopy(dict(ev)))
+        _validate_lineage_events(copied_events)
+        # Cross-table integrity: enforce on BOTH direct construction and checkpoint deserialization.
+        snap_by_id = {a.archive_id: a for a in self.archived_snapshots}
+        camp_by_id = {a.archive_id: a for a in self.archived_campaigns}
+        used_snap_ids: set[str] = set()
+        used_camp_ids: set[str] = set()
+        adv_events_by_slot: dict[tuple[HistoryKey, str, str], dict[str, Any]] = {}
+        state_by_key = {k: s for k, s in self.states}
+        for ev in copied_events:
+            act = ev.get("action")
+            aid = ev.get("archive_id")
+            ev_key = tuple(ev.get("key") or ())
+            if act == "CLEAN_EXCHANGER":
+                if aid not in snap_by_id or aid in used_snap_ids:
+                    raise ValueError(f"CLEAN_EXCHANGER archive_id missing or reused: {aid!r}")
+                rec = snap_by_id[aid]
+                if (
+                    rec.snapshot.key != ev_key
+                    or rec.archived_at_utc != ev.get("as_of_utc")
+                    or rec.producer_id != ev.get("producer_id")
+                ):
+                    raise ValueError(f"CLEAN_EXCHANGER archive metadata mismatch for {aid!r}")
+                used_snap_ids.add(aid)
+            elif act == "REPLACE_CATALYST_OR_REGENERATE":
+                if aid not in camp_by_id or aid in used_camp_ids:
+                    raise ValueError(
+                        f"REPLACE_CATALYST_OR_REGENERATE archive_id missing or reused: {aid!r}"
+                    )
+                rec = camp_by_id[aid]
+                if (
+                    rec.snapshot.key != ev_key
+                    or rec.archived_at_utc != ev.get("as_of_utc")
+                    or rec.producer_id != ev.get("producer_id")
+                    or rec.snapshot.campaign_index != ev.get("prior_campaign_index")
+                ):
+                    raise ValueError(
+                        f"REPLACE_CATALYST_OR_REGENERATE archive metadata mismatch for {aid!r}"
+                    )
+                used_camp_ids.add(aid)
+            elif act == "ADVANCE_INTERVAL":
+                slot = (ev_key, str(ev.get("start_utc")), str(ev.get("end_utc")))
+                if slot in adv_events_by_slot:
+                    raise ValueError(f"Duplicate ADVANCE_INTERVAL lineage slot: {slot}")
+                adv_events_by_slot[slot] = ev
+        if used_snap_ids != set(snap_by_id):
+            raise ValueError(f"Orphan archived_snapshots entries: {sorted(set(snap_by_id) - used_snap_ids)}")
+        if used_camp_ids != set(camp_by_id):
+            raise ValueError(f"Orphan archived_campaigns entries: {sorted(set(camp_by_id) - used_camp_ids)}")
+        writes_by_slot: dict[tuple[HistoryKey, str, str], list[ProducerWriteRecord]] = {}
+        for w in checked_writes:
+            w_slot = ((w.unit_id, w.campaign_id, w.equipment_id), w.start_utc, w.end_utc)
+            if w_slot not in adv_events_by_slot:
+                raise ValueError(f"Orphan ProducerWriteRecord with no ADVANCE_INTERVAL event: {w_slot}")
+            ev = adv_events_by_slot[w_slot]
+            if w.producer_id != ev.get("producer_id") or w.provenance_class != ev.get("provenance_class"):
+                raise ValueError(f"producer_writes/lineage mismatch for {w_slot}")
+            writes_by_slot.setdefault(w_slot, []).append(w)
+        for slot, ev in adv_events_by_slot.items():
+            ev_writes = writes_by_slot.get(slot, [])
+            quantities = {w.quantity for w in ev_writes}
+            required_qs = {"campaign_hours", "cumulative_operating_hours"}
+            st = state_by_key.get(slot[0])
+            if st is not None and st.ecat_age_hours is not None:
+                required_qs.add("ecat_age_hours")
+            if not required_qs.issubset(quantities):
+                raise ValueError(
+                    f"ADVANCE_INTERVAL {slot} missing mandatory producer_writes: "
+                    f"expected {sorted(required_qs)}, got {sorted(quantities)}"
+                )
         object.__setattr__(self, "lineage_events", tuple(copied_events))
 
     def _state_map(self) -> dict[HistoryKey, EquipmentState]:
@@ -1073,35 +1156,7 @@ class EquipmentHistoryLedger:
 
         if not isinstance(payload["lineage_events"], list):
             raise ValueError("Checkpoint lineage_events must be a list")
-        _validate_lineage_events(payload["lineage_events"])
-        lineage = tuple(copy.deepcopy(dict(ev)) for ev in payload["lineage_events"])
-
-        snap_ids = {a.archive_id for a in arch_snaps}
-        camp_ids = {a.archive_id for a in arch_camps}
-        for ev in lineage:
-            act = ev.get("action")
-            aid = ev.get("archive_id")
-            if act == "CLEAN_EXCHANGER" and aid not in snap_ids:
-                raise ValueError(f"CLEAN_EXCHANGER references missing archived_snapshots entry: {aid!r}")
-            if act == "REPLACE_CATALYST_OR_REGENERATE" and aid not in camp_ids:
-                raise ValueError(
-                    f"REPLACE_CATALYST_OR_REGENERATE references missing archived_campaigns entry: {aid!r}"
-                )
-            if act == "ADVANCE_INTERVAL":
-                ev_key = tuple(ev.get("key") or ())
-                ev_writes = [
-                    w
-                    for w in writes
-                    if (w.unit_id, w.campaign_id, w.equipment_id) == ev_key
-                    and w.start_utc == ev.get("start_utc")
-                    and w.end_utc == ev.get("end_utc")
-                ]
-                for w in ev_writes:
-                    if w.producer_id != ev.get("producer_id") or w.provenance_class != ev.get("provenance_class"):
-                        raise ValueError(
-                            f"Checkpoint producer_writes/lineage mismatch for {ev_key} "
-                            f"[{ev.get('start_utc')}, {ev.get('end_utc')})"
-                        )
+        lineage = tuple(payload["lineage_events"])
 
         reloaded = cls(
             states=tuple(states_list),
@@ -1716,10 +1771,10 @@ def audit_fixed_step_calendar_drift(repo_root: str | Path | None = None) -> dict
     u5a_fixed_step = u5a_monthly_steps[0]
     u5a_fixed_total = u5a_fixed_step * (len(u5a_timestamps) - 1)
     u5a_sched = month_boundary_schedule(u5a_start[:7], len(u5a_timestamps) - 1)
-    expected_u5a_yms = [m["ym"] for m in u5a_sched] + [u5a_sched[-1]["end_utc"][:7]]
-    actual_u5a_yms = [ts[:7] for ts in u5a_timestamps]
-    if actual_u5a_yms != expected_u5a_yms:
-        raise ValueError(f"Non-contiguous unit5a_v2_domain_bundle timeline: {actual_u5a_yms} != {expected_u5a_yms}")
+    expected_u5a_ts = [m["start_utc"] for m in u5a_sched] + [u5a_sched[-1]["end_utc"]]
+    actual_u5a_ts = [format_canonical_utc(ts, "TIMELINE_MONTHS.timestamp_utc") for ts in u5a_timestamps]
+    if actual_u5a_ts != expected_u5a_ts:
+        raise ValueError(f"Non-boundary or non-contiguous unit5a_v2_domain_bundle timeline: {actual_u5a_ts} != {expected_u5a_ts}")
     u5a_mismatched = [
         {"ym": m["ym"], "exact_hours": m["hours"], "fixed_hours": u5a_fixed_step, "drift_hours": u5a_fixed_step - m["hours"]}
         for m in u5a_sched
@@ -1818,8 +1873,23 @@ def audit_unit5a_history_separation(repo_root: str | Path | None = None) -> dict
     p018_5a_raw = next(h["value"] for h in p018_hits if h["context"] == "instantiation" and h["unit_id"] == "5A")
     p018_5a_effective = default_sens if p018_5a_raw is None else p018_5a_raw
 
-    r5101_offset_match = re.search(r"v\s*-\s*(\d+(?:\.\d+)?)\b", u5a_src)
-    r5101_flat_offset_c = -float(r5101_offset_match.group(1)) if r5101_offset_match else None
+    r5101_flat_offset_c: float | None = None
+    for node in ast.walk(ast.parse(u5a_src)):
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "r5101_wabt" for t in node.targets)
+        ):
+            for sub in ast.walk(node.value):
+                if (
+                    isinstance(sub, ast.BinOp)
+                    and isinstance(sub.op, ast.Sub)
+                    and isinstance(sub.right, ast.Constant)
+                    and isinstance(sub.right.value, (int, float))
+                    and not isinstance(sub.right.value, bool)
+                ):
+                    r5101_flat_offset_c = -float(sub.right.value)
+                    break
+            break
 
     flags: list[str] = []
     if p018_5a_effective != u5a_5a_sens:
