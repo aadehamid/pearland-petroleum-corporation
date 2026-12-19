@@ -8,7 +8,7 @@ Pure-Python stdlib-only top-level module (ADR-0090). Optional runtime helpers la
 Covers:
 1. PO-18 proof-box domain validation, binary Rachford-Rice endpoint classification,
    strictly bracketed root solving (V20), and committed `po18_dreal4_verification_evidence.json`
-   pin verification with honest `dreal4_live_status = "NOT_RUN_DOCKER_DAEMON_STOPPED"`.
+   pin verification with dynamic Docker/dReal4 live-status detection.
 2. Peng-Robinson (PR) cell phase-straddle detection, fail-closed guarded lookup/fallback
    evaluation (never silently extrapolating), live corner/edge/center audit vs `flash_exact` (V21),
    and exact `1/SG` 60 F specific-volume mixing with minute-180 SGC C/H/S/N/O replay.
@@ -26,7 +26,6 @@ from typing import Any, Callable, Mapping, Sequence
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PO18_EVIDENCE_PATH = REPO_ROOT / "fixtures" / "golden" / "po18_dreal4_verification_evidence.json"
 WM3_EVIDENCE_PATH = REPO_ROOT / "fixtures" / "golden" / "wm3_plantwide_validation_evidence.json"
-DREAL4_LIVE_STATUS = "NOT_RUN_DOCKER_DAEMON_STOPPED"
 
 MAX_SAFE_INT: int = 1 << 53
 M3_PER_BBL: float = 0.158987294928
@@ -428,9 +427,14 @@ def solve_rachford_rice_bracketed(
     for iters in range(1, max_iter + 1):
         if d1 <= 0.0 or d2 <= 0.0 or df_dv >= 0.0 or not math.isfinite(f_val):
             raise ValueError(f"Rachford-Rice monotonicity/positivity lost at V={v}")
-        if abs(f_val) <= tol or (hi - lo) <= 1e-15:
+        if abs(f_val) <= tol:
             converged = True
             break
+        if (hi - lo) <= 1e-15:
+            raise ValueError(
+                f"Rachford-Rice bracket collapsed before meeting tol={tol}: "
+                f"f_residual={f_val}, bracket=[{lo}, {hi}]"
+            )
         if f_val > 0.0:
             lo = v
         else:
@@ -877,12 +881,35 @@ def evaluate_guarded_thermo(
             }
         return _run_direct("DIRECT_FLASH_PHASE_CROSSING", "direct_flash_fallback_phase_crossing", "straddles_phase_change")
 
+    if density_sensitive and near_boundary:
+        if direct_flash_fn is None:
+            return {
+                "decision_available": False,
+                "status": "DECISION_UNAVAILABLE_NO_FALLBACK",
+                "properties": None,
+                "phase": "near_phase_boundary",
+                "bracket": [t_lo, t_hi, p_lo, p_hi],
+                "input_domain": {"values": {"t_k": t_val, "p_pa": p_val}, "bounds": box_meta, "in_box": True},
+                "basis": "density_sensitive_near_boundary_requires_direct_flash",
+                "fallback_used": False,
+                "extrapolated": False,
+                "rejected_samples": [
+                    _rejected_sample(
+                        {"t_k": t_val, "p_pa": p_val, "density_sensitive": True, "near_boundary": True},
+                        None,
+                        "Density-sensitive query near phase boundary requires direct_flash_fn",
+                    )
+                ],
+                "provenance_class": "DERIVED",
+            }
+        return _run_direct("DIRECT_FLASH_NEAR_BOUNDARY", "direct_flash_fallback_near_boundary", "near_phase_boundary")
+
     table_res = dict(lookup_fn(t_val, p_val))
     vf_tab, err = _validate_callback_output(table_res, "lookup_fn")
     if err is not None or vf_tab is None:
         return _reject_callback_output("lookup_fn", err or "invalid output", fallback_used=False)
     in_transition_band = (0.0 < vf_tab <= NEAR_BOUNDARY_VF_MARGIN) or (1.0 - NEAR_BOUNDARY_VF_MARGIN <= vf_tab < 1.0)
-    if density_sensitive and (near_boundary or in_transition_band):
+    if density_sensitive and in_transition_band:
         if direct_flash_fn is None:
             return {
                 "decision_available": False,
@@ -952,7 +979,7 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
                     endpoint_any = (i, j)
                 if p_cls == "crosses_dew" and endpoint_dew is None:
                     endpoint_dew = (i, j)
-                if p_cls == "crosses_bubble":
+                if p_cls in ("crosses_bubble", "straddles_phase_change"):
                     c_rhos = [
                         float(rho_grid[i, j]),
                         float(rho_grid[i, j + 1]),
@@ -961,7 +988,11 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
                     ]
                     rho_min = _nan_propagating_min(c_rhos)
                     rho_max = _nan_propagating_max(c_rhos)
-                    ratio = rho_max / max(1e-12, rho_min)
+                    if not (math.isfinite(rho_min) and math.isfinite(rho_max) and rho_min > 0.0):
+                        raise ValueError(
+                            f"Non-finite or non-positive corner density in cell ({i}, {j}): {c_rhos}"
+                        )
+                    ratio = rho_max / rho_min
                     if ratio > best_rho_ratio:
                         best_rho_ratio = ratio
                         bubble_knee = (i, j)
@@ -1044,7 +1075,7 @@ def audit_pr_phase_boundaries(
             all_vf_errs.append(vf_err)
             all_h_errs.append(h_err)
             all_rho_errs.append(rho_err)
-            if cls["crosses_phase"] and rho_err > C8_LIMITS["p95_density_rel_error"]:
+            if cls["crosses_phase"] and (not math.isfinite(rho_err) or rho_err > C8_LIMITS["p95_density_rel_error"]):
                 flagged.append(
                     _rejected_sample(
                         {"cell": [i, j], "point": label, "t_k": tk, "p_pa": ppa, "phase_class": cls["phase_class"]},
@@ -1290,8 +1321,8 @@ def verify_minute_180_sgc_accounting(
         api_abs_error = abs(api_curr - ref_api)
         compared_to_wm3_sim = True
     else:
-        sg_rel_error = 0.0
-        api_abs_error = 0.0
+        sg_rel_error = None
+        api_abs_error = None
         compared_to_wm3_sim = False
 
     accum_tot = {sp: m_holdup[sp] - m_holdup_init[sp] for sp in ELEMENTS_CHSNO}
@@ -1311,7 +1342,14 @@ def verify_minute_180_sgc_accounting(
     }
     bal = verify_wm3_holdout_crude_element_balance([rec])
     max_species_rel = _nan_propagating_max(list(bal["max_rel_residual_by_species"].values()))
-    passed = bool(bal["passed"]) and ref_factor_exact and sg_rel_error <= rel_tol_f and max_species_rel <= rel_tol_f
+    passed = (
+        compared_to_wm3_sim
+        and bool(bal["passed"])
+        and ref_factor_exact
+        and sg_rel_error is not None
+        and sg_rel_error <= rel_tol_f
+        and max_species_rel <= rel_tol_f
+    )
     return {
         "passed": passed,
         "minute": target_minute,

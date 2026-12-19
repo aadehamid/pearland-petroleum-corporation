@@ -446,6 +446,67 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertFalse(corrupt["balance_check"]["passed"])
         self.assertGreater(corrupt["max_species_rel_residual"], 1e-9)
 
+    def test_neon_high_round2_regressions(self) -> None:
+        # 1. density_sensitive + near_boundary bypasses lookup_fn (even if lookup_fn fails/raises)
+        def _boom_lookup(_t: float, _p: float) -> dict[str, float]:
+            raise AssertionError("lookup_fn must not be called when density_sensitive and near_boundary")
+
+        def _ok_direct(_t: float, _p: float) -> dict[str, float]:
+            return {"vapor_fraction": 0.02, "density_kg_m3": 680.0, "enthalpy_j_mol": 1.2e4}
+
+        res_direct = evaluate_guarded_thermo(
+            450.0,
+            5.0e5,
+            lookup_fn=_boom_lookup,
+            direct_flash_fn=_ok_direct,
+            density_sensitive=True,
+            near_boundary=True,
+        )
+        self.assertTrue(res_direct["decision_available"])
+        self.assertEqual(res_direct["status"], "DIRECT_FLASH_NEAR_BOUNDARY")
+        self.assertTrue(res_direct["fallback_used"])
+
+        res_no_fb = evaluate_guarded_thermo(
+            450.0,
+            5.0e5,
+            lookup_fn=_boom_lookup,
+            direct_flash_fn=None,
+            density_sensitive=True,
+            near_boundary=True,
+        )
+        self.assertFalse(res_no_fb["decision_available"])
+        self.assertEqual(res_no_fb["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
+
+        # 2. target_minute < 180 fails closed instead of fabricating 0.0 errors / passed=True
+        early = verify_minute_180_sgc_accounting(target_minute=150, rel_tol=1e-9)
+        self.assertFalse(early["passed"])
+        self.assertFalse(early["compared_to_wm3_sim"])
+        self.assertIsNone(early["sg_rel_error"])
+        self.assertIsNone(early["api_abs_error"])
+
+        # 3. select_representative_pr_cells selects straddles_phase_change and rejects NaN density
+        import numpy as np
+        from types import SimpleNamespace
+        from generators.phase_boundary_guard import select_representative_pr_cells
+
+        straddle_thermo = SimpleNamespace(
+            vf_grid=np.array([[0.0, 1.0], [0.0, 1.0]]),
+            rho_grid_kg_m3=np.array([[700.0, 10.0], [700.0, 10.0]]),
+        )
+        sel = select_representative_pr_cells(straddle_thermo)
+        self.assertEqual(sel["straddling_bubble_knee"], (0, 0))
+
+        nan_thermo = SimpleNamespace(
+            vf_grid=np.array([[0.0, 0.5], [0.0, 0.5]]),
+            rho_grid_kg_m3=np.array([[700.0, float("nan")], [700.0, 50.0]]),
+        )
+        with self.assertRaises(ValueError):
+            select_representative_pr_cells(nan_thermo)
+
+        # 4. solve_rachford_rice_bracketed refuses to report converged=True above tol=0.0
+        with self.assertRaises(ValueError):
+            solve_rachford_rice_bracketed(0.95, 20.0, 0.05, tol=0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
