@@ -713,7 +713,7 @@ class EDIAdoptionRegistry:
                         raise ValueError(
                             f"EDI-001 migration: missing configuration_id for legacy receipt {row[0]!r}"
                         )
-                    cfg_id = str(cfg_raw).strip()
+                    cfg_id = str(cfg_raw)
                     prior_cfg = (
                         row[8]
                         if row[8] is not None
@@ -834,11 +834,38 @@ class EDIAdoptionRegistry:
                 ).fetchall()
                 min_hist_row = cur.execute("SELECT MIN(history_id) FROM edi_branch_history").fetchone()
                 has_existing_hist = min_hist_row is not None and min_hist_row[0] is not None
-                # Place backfilled legacy rows strictly before any existing post-upgrade history_id
-                # so ORDER BY history_id DESC never picks stale legacy rows ahead of newer adoptions.
+                covered_by_receipts = {
+                    (str(lr[1]), str(lr[2]), str(lr[3]), str(lr[4]))
+                    for lr in legacy_receipts
+                    if _is_nonempty_str(lr[3])
+                }
+                missing_branches_all = cur.execute(
+                    """
+                    SELECT b.world_id, b.branch_id, b.active_configuration_id,
+                           b.adopted_digest, b.effective_at_utc, b.known_at_utc, b.updated_at_utc
+                    FROM edi_branch_configurations b
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM edi_branch_history h
+                        WHERE h.world_id = b.world_id
+                          AND h.branch_id = b.branch_id
+                          AND h.configuration_id = b.active_configuration_id
+                          AND h.adopted_digest = b.adopted_digest
+                          AND h.action = 'ADOPT'
+                    )
+                    """
+                ).fetchall()
+                missing_branches = [
+                    mb
+                    for mb in missing_branches_all
+                    if (str(mb[0]), str(mb[1]), str(mb[2]), str(mb[3])) not in covered_by_receipts
+                ]
+                # Order backfilled rows strictly: legacy_receipts < missing_branches < pre-existing rows.
+                # That keeps active branch rows ahead of older superseded receipts while staying below
+                # every post-upgrade row in ORDER BY history_id DESC.
                 next_legacy_id: int | None = None
-                if has_existing_hist and legacy_receipts:
-                    next_legacy_id = min(int(min_hist_row[0]), 1) - len(legacy_receipts)
+                total_backfill = len(legacy_receipts) + len(missing_branches)
+                if has_existing_hist and total_backfill > 0:
+                    next_legacy_id = min(int(min_hist_row[0]), 1) - total_backfill
 
                 for lr in legacy_receipts:
                     receipt_obj = json.loads(str(lr[7]))
@@ -854,7 +881,7 @@ class EDIAdoptionRegistry:
                         raise ValueError(
                             f"EDI-001 migration: missing configuration_id for legacy history {lr[0]!r}"
                         )
-                    cfg_id = str(lr[3]).strip()
+                    cfg_id = str(lr[3])
                     legacy_topo = {
                         "legacy_migrated": True,
                         "topology_unavailable": True,
@@ -914,26 +941,6 @@ class EDIAdoptionRegistry:
                             ),
                         )
 
-                missing_branches = cur.execute(
-                    """
-                    SELECT b.world_id, b.branch_id, b.active_configuration_id,
-                           b.adopted_digest, b.effective_at_utc, b.known_at_utc, b.updated_at_utc
-                    FROM edi_branch_configurations b
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM edi_branch_history h
-                        WHERE h.world_id = b.world_id
-                          AND h.branch_id = b.branch_id
-                          AND h.configuration_id = b.active_configuration_id
-                          AND h.adopted_digest = b.adopted_digest
-                          AND h.action = 'ADOPT'
-                    )
-                    """
-                ).fetchall()
-                min_branch_row = cur.execute("SELECT MIN(history_id) FROM edi_branch_history").fetchone()
-                next_branch_id: int | None = None
-                if has_existing_hist and missing_branches and min_branch_row is not None and min_branch_row[0] is not None:
-                    next_branch_id = min(int(min_branch_row[0]), 1) - len(missing_branches)
-
                 for mb in missing_branches:
                     if not _is_nonempty_str(mb[2]):
                         raise ValueError(
@@ -943,7 +950,7 @@ class EDIAdoptionRegistry:
                         (mb[6],),
                         f"updated_at_utc for legacy branch {mb[0]}/{mb[1]}",
                     )
-                    cfg_id = str(mb[2]).strip()
+                    cfg_id = str(mb[2])
                     legacy_topo = {
                         "legacy_migrated": True,
                         "topology_unavailable": True,
@@ -952,7 +959,7 @@ class EDIAdoptionRegistry:
                         "equipment_count": None,
                         "connection_count": None,
                     }
-                    if next_branch_id is not None:
+                    if next_legacy_id is not None:
                         cur.execute(
                             """
                             INSERT INTO edi_branch_history (
@@ -963,7 +970,7 @@ class EDIAdoptionRegistry:
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                             (
-                                next_branch_id,
+                                next_legacy_id,
                                 str(mb[0]),
                                 str(mb[1]),
                                 f"legacy-migrated:{mb[0]}:{mb[1]}:{cfg_id}",
@@ -977,7 +984,7 @@ class EDIAdoptionRegistry:
                                 "ADOPT",
                             ),
                         )
-                        next_branch_id += 1
+                        next_legacy_id += 1
                     else:
                         cur.execute(
                             """
@@ -1440,15 +1447,10 @@ class EDIAdoptionRegistry:
                 (world_id, branch_id, current_active, current_active_digest),
             ).fetchone()
             if current_hist is None:
-                current_hist = cur.execute(
-                    """
-                    SELECT topology_json FROM edi_branch_history
-                    WHERE world_id = ? AND branch_id = ?
-                    ORDER BY history_id DESC
-                    LIMIT 1
-                    """,
-                    (world_id, branch_id),
-                ).fetchone()
+                cur.execute("ROLLBACK")
+                raise ValueError(
+                    f"EDI-001: active configuration {current_active!r} on {world_id}/{branch_id} has no matching history snapshot"
+                )
             current_topology = json.loads(current_hist["topology_json"])
             target_topology = json.loads(target_row["topology_json"])
             if current_topology.get("topology_unavailable") is True or target_topology.get("topology_unavailable") is True:

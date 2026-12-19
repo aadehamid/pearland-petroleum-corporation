@@ -1316,7 +1316,7 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                 reg.close()
 
         # 3. Missing configuration_id in legacy receipt falls back to branch active_configuration_id,
-        #    and malformed updated_at_utc / rollback-only history are handled fail-closed.
+        #    and malformed updated_at_utc fails closed.
         with tempfile.TemporaryDirectory(prefix="ppc-j12-miss-cfg-") as tmp:
             db_path = Path(tmp) / "miss_cfg.db"
             conn = sqlite3.connect(str(db_path))
@@ -1372,6 +1372,279 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                 self.assertEqual(json.loads(rows[0]["topology_json"])["site_id"], "SITE-REF-A")
             finally:
                 reg.close()
+
+        # 4. Multi-branch ordering: active branch row gets a higher history_id than an older superseded
+        #    legacy receipt on the same branch while both stay strictly below pre-existing other-branch rows.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-multi-branch-order-") as tmp:
+            db_path = Path(tmp) / "multi.db"
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                cfg0_path = _write_json(Path(tmp) / "cfg0.json", cfg0)
+                cfg1_path = _write_json(Path(tmp) / "cfg1.json", cfg1)
+                reg.adopt_cfg0_topology(
+                    cfg0_path,
+                    request_id="REQ-OTHER",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="other-branch",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    effective_at_utc="2026-06-15T00:00:00Z",
+                    recorded_at_utc="2026-06-15T00:00:00Z",
+                )
+                old_binding = {
+                    "action": "ADOPT",
+                    "request_id": "REQ-BASE-OLD",
+                    "world_id": "WORLD-PPC-V1",
+                    "branch_id": "baseline",
+                    "edi_publication_id": "EDI-PUB-CFG0-V1",
+                    "configuration_id": "CFG-0",
+                    "expected_prior_configuration": None,
+                    "authorized_actor": "usr-ref-ops",
+                    "source_approval_evidence": "ADR-0054",
+                    "effective_at_utc": "2026-06-13T00:00:00Z",
+                    "known_at_utc": "2026-06-13T00:00:00Z",
+                    "expected_cfg0_digest": PINNED_WP1B_CFG0_DIGEST,
+                    "adopted_digest": PINNED_WP1B_CFG0_DIGEST,
+                    "pin_source": "legacy_migrated",
+                }
+                reg.conn.execute(
+                    """
+                    INSERT INTO edi_adoption_receipts (
+                        request_id, world_id, branch_id, action, edi_publication_id,
+                        configuration_id, expected_prior_configuration, authorized_actor,
+                        source_approval_evidence, effective_at_utc, known_at_utc,
+                        expected_cfg0_digest, adopted_digest, pin_source, request_digest,
+                        topology_diff_json, receipt_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        "REQ-BASE-OLD",
+                        "WORLD-PPC-V1",
+                        "baseline",
+                        "ADOPT",
+                        "EDI-PUB-CFG0-V1",
+                        "CFG-0",
+                        None,
+                        "usr-ref-ops",
+                        "ADR-0054",
+                        "2026-06-13T00:00:00Z",
+                        "2026-06-13T00:00:00Z",
+                        PINNED_WP1B_CFG0_DIGEST,
+                        PINNED_WP1B_CFG0_DIGEST,
+                        "legacy_migrated",
+                        compute_adoption_request_digest(old_binding),
+                        None,
+                        json.dumps({"outcome": "ADOPTED", "configuration_id": "CFG-0", "recorded_at_utc": "2026-06-13T00:00:00Z"}),
+                    ),
+                )
+                reg.conn.execute(
+                    """
+                    INSERT INTO edi_branch_configurations (
+                        world_id, branch_id, active_configuration_id, adopted_digest,
+                        effective_at_utc, known_at_utc, updated_at_utc
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        "WORLD-PPC-V1",
+                        "baseline",
+                        "CFG-0",
+                        cfg0_new_digest,
+                        "2026-06-14T00:00:00Z",
+                        "2026-06-14T00:00:00Z",
+                        "2026-06-14T00:00:00Z",
+                    ),
+                )
+                reg.conn.commit()
+            finally:
+                reg.close()
+
+            reg2 = EDIAdoptionRegistry(db_path)
+            try:
+                old_id = reg2.conn.execute(
+                    "SELECT history_id FROM edi_branch_history WHERE request_id = ?",
+                    ("REQ-BASE-OLD",),
+                ).fetchone()[0]
+                active_id = reg2.conn.execute(
+                    "SELECT history_id FROM edi_branch_history WHERE branch_id = 'baseline' AND adopted_digest = ?",
+                    (cfg0_new_digest,),
+                ).fetchone()[0]
+                other_id = reg2.conn.execute(
+                    "SELECT history_id FROM edi_branch_history WHERE request_id = ?",
+                    ("REQ-OTHER",),
+                ).fetchone()[0]
+                self.assertLess(old_id, active_id)
+                self.assertLess(active_id, other_id)
+
+                reg2.adopt_cfg0_topology(
+                    cfg1_path,
+                    request_id="REQ-BASE-CFG1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_prior_configuration="CFG-0",
+                    expected_cfg0_digest=cfg1_digest,
+                    effective_at_utc="2026-06-15T01:00:00Z",
+                    recorded_at_utc="2026-06-15T01:00:00Z",
+                )
+                rb = reg2.rollback_to_predecessor(
+                    request_id="REQ-BASE-RB",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    target_configuration_id="CFG-0",
+                    expected_prior_configuration="CFG-1",
+                    authorized_actor="usr-ref-ops",
+                    effective_at_utc="2026-06-15T02:00:00Z",
+                    recorded_at_utc="2026-06-15T02:00:00Z",
+                )
+                self.assertEqual(rb["adopted_digest"], cfg0_new_digest)
+            finally:
+                reg2.close()
+
+        # 5. Rollback-only history seeds a synthetic ADOPT row so rollback targets stay restorable.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-rb-only-") as tmp:
+            db_path = Path(tmp) / "rb_only.db"
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                reg.conn.execute(
+                    """
+                    INSERT INTO edi_branch_configurations (
+                        world_id, branch_id, active_configuration_id, adopted_digest,
+                        effective_at_utc, known_at_utc, updated_at_utc
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    ("WORLD-PPC-V1", "baseline", "CFG-0", PINNED_WP1B_CFG0_DIGEST, "2026-06-15T00:00:00Z", "2026-06-15T00:00:00Z", "2026-06-15T00:00:00Z"),
+                )
+                reg.conn.execute(
+                    """
+                    INSERT INTO edi_branch_history (
+                        world_id, branch_id, request_id, configuration_id, adopted_digest,
+                        effective_at_utc, known_at_utc, recorded_at_utc, topology_json,
+                        topology_diff_json, action
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    ("WORLD-PPC-V1", "baseline", "REQ-RB-ONLY", "CFG-0", PINNED_WP1B_CFG0_DIGEST, "2026-06-15T00:00:00Z", "2026-06-15T00:00:00Z", "2026-06-15T00:00:00Z", "{}", None, "ROLLBACK"),
+                )
+                reg.conn.commit()
+            finally:
+                reg.close()
+
+            reg2 = EDIAdoptionRegistry(db_path)
+            try:
+                adopt_rows = reg2.conn.execute(
+                    "SELECT action, configuration_id FROM edi_branch_history WHERE branch_id = 'baseline' AND action = 'ADOPT'"
+                ).fetchall()
+                self.assertEqual(len(adopt_rows), 1)
+                self.assertEqual(adopt_rows[0]["configuration_id"], "CFG-0")
+            finally:
+                reg2.close()
+
+        # 6. Whitespace active_configuration_id stays idempotent across reopen (no duplicate inserts).
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-ws-cfg-") as tmp:
+            db_path = Path(tmp) / "ws_cfg.db"
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                reg.conn.execute(
+                    """
+                    INSERT INTO edi_branch_configurations (
+                        world_id, branch_id, active_configuration_id, adopted_digest,
+                        effective_at_utc, known_at_utc, updated_at_utc
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    ("WORLD-PPC-V1", "baseline", " CFG-0 ", PINNED_WP1B_CFG0_DIGEST, "2026-06-15T00:00:00Z", "2026-06-15T00:00:00Z", "2026-06-15T00:00:00Z"),
+                )
+                reg.conn.commit()
+            finally:
+                reg.close()
+
+            for _ in range(2):
+                r = EDIAdoptionRegistry(db_path)
+                try:
+                    cnt = r.conn.execute("SELECT COUNT(*) FROM edi_branch_history WHERE branch_id = 'baseline'").fetchone()[0]
+                    self.assertEqual(cnt, 1)
+                finally:
+                    r.close()
+
+        # 7. Missing current_hist fails closed instead of diffing a wrong configuration.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-miss-cur-hist-") as tmp:
+            db_path = Path(tmp) / "miss_cur.db"
+            cfg0_path = _write_json(Path(tmp) / "cfg0.json", cfg0)
+            cfg1_path = _write_json(Path(tmp) / "cfg1.json", cfg1)
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                reg.adopt_cfg0_topology(
+                    cfg0_path,
+                    request_id="REQ-MC-0",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    effective_at_utc="2026-06-15T00:00:00Z",
+                    recorded_at_utc="2026-06-15T00:00:00Z",
+                )
+                reg.adopt_cfg0_topology(
+                    cfg1_path,
+                    request_id="REQ-MC-1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_prior_configuration="CFG-0",
+                    expected_cfg0_digest=cfg1_digest,
+                    effective_at_utc="2026-06-15T01:00:00Z",
+                    recorded_at_utc="2026-06-15T01:00:00Z",
+                )
+                reg.conn.execute("DELETE FROM edi_branch_history WHERE configuration_id = 'CFG-1'")
+                reg.conn.commit()
+                with self.assertRaises(ValueError):
+                    reg.rollback_to_predecessor(
+                        request_id="REQ-MC-RB",
+                        world_id="WORLD-PPC-V1",
+                        branch_id="baseline",
+                        target_configuration_id="CFG-0",
+                        expected_prior_configuration="CFG-1",
+                        authorized_actor="usr-ref-ops",
+                        effective_at_utc="2026-06-15T02:00:00Z",
+                        recorded_at_utc="2026-06-15T02:00:00Z",
+                    )
+            finally:
+                reg.close()
+
+        # 8. Missing configuration_id in both receipt and branch fails closed.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-no-cfg-anywhere-") as tmp:
+            db_path = Path(tmp) / "no_cfg.db"
+            conn = sqlite3.connect(str(db_path))
+            conn.executescript(
+                """
+                CREATE TABLE edi_adoption_receipts (
+                    request_id TEXT PRIMARY KEY,
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    receipt_json TEXT NOT NULL
+                );
+                CREATE TABLE edi_branch_configurations (
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    active_configuration_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (world_id, branch_id)
+                );
+                """
+            )
+            conn.execute(
+                "INSERT INTO edi_adoption_receipts VALUES (?, ?, ?, ?, ?)",
+                (
+                    "REQ-ORPHAN",
+                    "WORLD-PPC-V1",
+                    "baseline",
+                    PINNED_WP1B_CFG0_DIGEST,
+                    json.dumps({"outcome": "ADOPTED", "effective_at_utc": "2026-06-15T00:00:00Z"}),
+                ),
+            )
+            conn.commit()
+            conn.close()
+            with self.assertRaises(ValueError):
+                EDIAdoptionRegistry(db_path)
 
         with tempfile.TemporaryDirectory(prefix="ppc-j12-bad-branch-ts-") as tmp:
             db_path = Path(tmp) / "bad_branch_ts.db"
