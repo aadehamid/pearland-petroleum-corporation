@@ -392,6 +392,8 @@ The `J14` time-grid-stable tank integrator (`generators/time_grid_integrator.py`
 
 The `J21` FCC coke balance verifier (`generators/fcc_coke_stock_balance.py`, `#141`) couples dynamic stripper coke stock and spent-catalyst flux via the product rule (`<= 1e-12` peak mismatch), verifies algebraic residuals across `481` C5 samples, `243` grid points, and `121`-sample prefixes, and independently checks EQ-06 heat balances across all `108` cases on full-capacity and nominal-feed sweeps while keeping `owner_decision_status = "OPEN_STRIPPER_STATE_INTERPRETATION"` open.
 
+The `J34` Quint-to-Python witness replay (`verification/quint/model_witnesses.py`, `#152`) replays all eight registered Quint specifications (`po01`, `po03`, `po08`, `po09`, `po10`, `po14`, `po15`, `po19`) against Python runtime entry points with refusal paths, mutation probes, V07 gate-integrity checks, V16 `PO-19` BFS parity, V18 `PO-15` wrap checks, and V24 `PO-14` voting and isolation interleaving.
+
 The `J23` crude-switch mixture companion module (`generators/crude_switch_mixture.py`, `#143`) replays the 720-minute Mars/Bakken to SGC switch with analytical CSTR outlet tracking across `CDU-100`, `TREATMENT`, `FCC-4A`, `HCU-4B`, `FLASH-ZONE`, and `QUALITY-ELIGIBILITY`, checks strict `VGO_SPLIT` conservation and V21 flash-mode gates, and verifies the PO-19 labelled graph (`80` states, `308` transitions, `1,292` refusals) against an independent transition table.
 
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
