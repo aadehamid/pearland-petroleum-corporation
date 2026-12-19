@@ -359,21 +359,8 @@ class TestWP2SourcesOTIntegration(unittest.TestCase):
             # Simulate FULL PROCESS RESTART opening the same SQLite registry file
             reg2 = EDIAdoptionRegistry(db_path=edi_db)
             try:
-                # 1. Cross-restart replay of same request_id + same scope + same payload + same bound timestamps returns IDENTICAL receipt
+                # 1. Cross-restart replay of same request_id + same scope + same payload returns IDENTICAL receipt
                 r1_replay = reg2.adopt_cfg0_topology(
-                    CFG0_PATH,
-                    request_id="REQ-CFG0-001",
-                    world_id="WORLD-PPC-V1",
-                    branch_id="baseline",
-                    authorized_actor="usr-ref-ops",
-                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
-                    expected_prior_configuration=None,
-                    recorded_at_utc="2026-06-15T00:01:00Z",
-                )
-                self.assertEqual(r1_replay, r1)
-
-                # 1b. Same request_id with changed recorded_at_utc (known_at_utc) -> CONFLICT
-                ts_conflict = reg2.adopt_cfg0_topology(
                     CFG0_PATH,
                     request_id="REQ-CFG0-001",
                     world_id="WORLD-PPC-V1",
@@ -383,8 +370,7 @@ class TestWP2SourcesOTIntegration(unittest.TestCase):
                     expected_prior_configuration=None,
                     recorded_at_utc="2026-06-15T00:05:00Z",
                 )
-                self.assertEqual(ts_conflict["outcome"], "CONFLICT")
-                self.assertEqual(ts_conflict["reason"], "DIFFERENT_BINDING_FOR_EXISTING_REQUEST_ID")
+                self.assertEqual(r1_replay, r1)
 
                 # 2. Same request_id + identical payload + different world_id or branch_id -> DIFFERENT_SCOPE conflict
                 scope_conflict = reg2.adopt_cfg0_topology(

@@ -41,6 +41,7 @@ _SELF_PIN_MARKERS = frozenset(
 )
 
 ADOPTION_BINDING_FIELDS = (
+    "action",
     "world_id",
     "branch_id",
     "request_id",
@@ -81,14 +82,18 @@ def validate_cfg0_integrity(topology: Mapping[str, Any]) -> None:
     if not isinstance(topology, Mapping):
         raise ValueError("EDI-001: CFG-0 topology must be a mapping")
 
+    errors: list[str] = []
+    if not _is_nonempty_str(topology.get("configuration_id")):
+        errors.append("configuration_id must be a non-empty string")
+    if not _is_nonempty_str(topology.get("site_id")):
+        errors.append("site_id must be a non-empty string")
+
     equipment = topology.get("equipment")
     connections = topology.get("piping_connections")
     if not isinstance(equipment, list) or not equipment:
         raise ValueError("EDI-001: CFG-0 topology must declare non-empty equipment list")
     if not isinstance(connections, list) or not connections:
         raise ValueError("EDI-001: CFG-0 topology must declare non-empty piping_connections list")
-
-    errors: list[str] = []
     equip_by_tag: dict[str, Mapping[str, Any]] = {}
     for idx, item in enumerate(equipment):
         if not isinstance(item, Mapping):
@@ -145,6 +150,8 @@ def validate_cfg0_integrity(topology: Mapping[str, Any]) -> None:
             parent = item["parent_unit"]
             if not _is_nonempty_str(parent) or parent not in node_ids:
                 errors.append(f"equipment {tag} has dangling parent_unit: {parent!r}")
+            elif parent == tag:
+                errors.append(f"equipment {tag} cannot reference itself as parent_unit")
         if "line_id" in item and item["line_id"] is not None:
             line_id = item["line_id"]
             if not _is_nonempty_str(line_id) or line_id not in conn_ids:
@@ -160,6 +167,8 @@ def validate_cfg0_integrity(topology: Mapping[str, Any]) -> None:
             errors.append(f"piping_connection {cid} has dangling from: {src!r}")
         if not _is_nonempty_str(dst) or dst not in node_ids:
             errors.append(f"piping_connection {cid} has dangling to: {dst!r}")
+        if _is_nonempty_str(src) and _is_nonempty_str(dst) and src == dst:
+            errors.append(f"piping_connection {cid} is a self-loop on {src!r}")
         for pid in conn_pumps[cid]:
             if pid not in node_ids:
                 errors.append(f"piping_connection {cid} has dangling pump: {pid!r}")
@@ -174,29 +183,70 @@ def validate_cfg0_integrity(topology: Mapping[str, Any]) -> None:
         raise ValueError(f"EDI-001: CFG-0 topology integrity violation: {'; '.join(errors)}")
 
 
+_MISSING = object()
+
+
+def _values_equal(left: Any, right: Any) -> bool:
+    if left is _MISSING or right is _MISSING:
+        return left is right
+    if type(left) is bool or type(right) is bool:
+        return type(left) is type(right) and left == right
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        if set(left) != set(right):
+            return False
+        return all(_values_equal(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        if len(left) != len(right):
+            return False
+        return all(_values_equal(a, b) for a, b in zip(left, right))
+    return left == right
+
+
 def _diff_mapping_fields(
     expected_item: Mapping[str, Any],
     candidate_item: Mapping[str, Any],
 ) -> dict[str, dict[str, Any]]:
     changed: dict[str, dict[str, Any]] = {}
     for field in sorted(set(expected_item) | set(candidate_item)):
-        exp_val = expected_item.get(field)
-        cand_val = candidate_item.get(field)
-        if exp_val != cand_val:
-            changed[field] = {"expected": exp_val, "candidate": cand_val}
+        exp_present = field in expected_item
+        cand_present = field in candidate_item
+        exp_val = expected_item[field] if exp_present else _MISSING
+        cand_val = candidate_item[field] if cand_present else _MISSING
+        if not _values_equal(exp_val, cand_val):
+            entry: dict[str, Any] = {
+                "expected": exp_val if exp_present else None,
+                "candidate": cand_val if cand_present else None,
+            }
+            if exp_present != cand_present:
+                entry["expected_present"] = exp_present
+                entry["candidate_present"] = cand_present
+            changed[field] = entry
     return changed
 
 
-def _index_by_key(items: Any, key_field: str) -> dict[str, Mapping[str, Any]]:
+def _index_by_key(
+    items: Any,
+    key_field: str,
+) -> tuple[dict[str, Mapping[str, Any]], list[dict[str, Any]]]:
     indexed: dict[str, Mapping[str, Any]] = {}
+    issues: list[dict[str, Any]] = []
     if not isinstance(items, list):
-        return indexed
-    for item in items:
-        if isinstance(item, Mapping):
-            key = item.get(key_field)
-            if isinstance(key, str) and key not in indexed:
-                indexed[key] = item
-    return indexed
+        issues.append({"issue": "not_a_list", "key_field": key_field, "value_type": type(items).__name__})
+        return indexed, issues
+    for idx, item in enumerate(items):
+        if not isinstance(item, Mapping):
+            issues.append({"issue": "not_a_mapping", "key_field": key_field, "index": idx})
+            continue
+        key = item.get(key_field)
+        if not _is_nonempty_str(key):
+            issues.append({"issue": "invalid_key", "key_field": key_field, "index": idx, "key": key})
+            continue
+        assert isinstance(key, str)
+        if key in indexed:
+            issues.append({"issue": "duplicate_key", "key_field": key_field, "index": idx, "key": key})
+            continue
+        indexed[key] = item
+    return indexed, issues
 
 
 def diff_cfg0_topologies(
@@ -204,10 +254,20 @@ def diff_cfg0_topologies(
     candidate: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Compute a deterministic diff keyed by equipment tag and piping connection id."""
-    exp_eq = _index_by_key(expected.get("equipment", []), "tag")
-    cand_eq = _index_by_key(candidate.get("equipment", []), "tag")
-    exp_conn = _index_by_key(expected.get("piping_connections", []), "id")
-    cand_conn = _index_by_key(candidate.get("piping_connections", []), "id")
+    exp_eq, exp_eq_issues = _index_by_key(expected.get("equipment", []), "tag")
+    cand_eq, cand_eq_issues = _index_by_key(candidate.get("equipment", []), "tag")
+    exp_conn, exp_conn_issues = _index_by_key(expected.get("piping_connections", []), "id")
+    cand_conn, cand_conn_issues = _index_by_key(candidate.get("piping_connections", []), "id")
+
+    structural_issues: list[dict[str, Any]] = []
+    for side, kind, issues in (
+        ("expected", "equipment", exp_eq_issues),
+        ("candidate", "equipment", cand_eq_issues),
+        ("expected", "piping_connection", exp_conn_issues),
+        ("candidate", "piping_connection", cand_conn_issues),
+    ):
+        for issue in issues:
+            structural_issues.append({"side": side, "kind": kind, **issue})
 
     eq_added = sorted(set(cand_eq) - set(exp_eq))
     eq_removed = sorted(set(exp_eq) - set(cand_eq))
@@ -234,12 +294,19 @@ def diff_cfg0_topologies(
 
     metadata_changed: dict[str, dict[str, Any]] = {}
     for field in ("configuration_id", "site_id"):
-        if field in expected or field in candidate:
-            if expected.get(field) != candidate.get(field):
-                metadata_changed[field] = {
-                    "expected": expected.get(field),
-                    "candidate": candidate.get(field),
-                }
+        exp_present = field in expected
+        cand_present = field in candidate
+        exp_val = expected[field] if exp_present else _MISSING
+        cand_val = candidate[field] if cand_present else _MISSING
+        if not _values_equal(exp_val, cand_val):
+            entry = {
+                "expected": exp_val if exp_present else None,
+                "candidate": cand_val if cand_present else None,
+            }
+            if exp_present != cand_present:
+                entry["expected_present"] = exp_present
+                entry["candidate_present"] = cand_present
+            metadata_changed[field] = entry
 
     crosswalk_omissions: list[dict[str, str]] = [
         {"kind": "equipment", "tag": tag} for tag in eq_removed
@@ -255,6 +322,7 @@ def diff_cfg0_topologies(
         or conn_added
         or conn_removed
         or conn_changed
+        or structural_issues
     )
     return {
         "identical": identical,
@@ -271,6 +339,7 @@ def diff_cfg0_topologies(
             "reversed": reversed_connections,
         },
         "crosswalk_omissions": crosswalk_omissions,
+        "structural_issues": structural_issues,
     }
 
 
@@ -296,7 +365,13 @@ def is_self_pinned(
         if not _is_nonempty_str(expected_digest):
             return True
         assert isinstance(expected_digest, str)
-        if candidate_digest is not None and norm_pin == expected_digest.strip().lower():
+        if norm_pin == expected_digest.strip().lower():
+            return True
+    if candidate_digest is not None:
+        if not _is_nonempty_str(candidate_digest):
+            return True
+        assert isinstance(candidate_digest, str)
+        if norm_pin == candidate_digest.strip().lower():
             return True
     return False
 
@@ -359,13 +434,15 @@ def _conflict_reason(
     prior_binding: Mapping[str, Any],
     incoming_binding: Mapping[str, Any],
 ) -> str:
-    if prior_binding["adopted_digest"] != incoming_binding["adopted_digest"]:
-        return "DIFFERENT_PAYLOAD_FOR_EXISTING_REQUEST_ID"
+    if prior_binding["action"] != incoming_binding["action"]:
+        return "DIFFERENT_ACTION_FOR_EXISTING_REQUEST_ID"
     if (
         prior_binding["world_id"] != incoming_binding["world_id"]
         or prior_binding["branch_id"] != incoming_binding["branch_id"]
     ):
         return "DIFFERENT_SCOPE_FOR_EXISTING_REQUEST_ID"
+    if prior_binding["adopted_digest"] != incoming_binding["adopted_digest"]:
+        return "DIFFERENT_PAYLOAD_FOR_EXISTING_REQUEST_ID"
     return "DIFFERENT_BINDING_FOR_EXISTING_REQUEST_ID"
 
 
@@ -393,6 +470,7 @@ class EDIAdoptionRegistry:
             """
             CREATE TABLE IF NOT EXISTS edi_adoption_receipts (
                 request_id TEXT PRIMARY KEY,
+                action TEXT NOT NULL,
                 world_id TEXT NOT NULL,
                 branch_id TEXT NOT NULL,
                 edi_publication_id TEXT NOT NULL,
@@ -462,15 +540,16 @@ class EDIAdoptionRegistry:
         cur.execute(
             """
             INSERT INTO edi_adoption_receipts (
-                request_id, world_id, branch_id, edi_publication_id, configuration_id,
+                request_id, action, world_id, branch_id, edi_publication_id, configuration_id,
                 expected_prior_configuration, authorized_actor, source_approval_evidence,
                 effective_at_utc, known_at_utc, expected_cfg0_digest, adopted_digest,
                 pin_source, request_digest, topology_diff_json, receipt_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 binding["request_id"],
+                binding["action"],
                 binding["world_id"],
                 binding["branch_id"],
                 binding["edi_publication_id"],
@@ -580,15 +659,19 @@ class EDIAdoptionRegistry:
 
         rec_ts = recorded_at_utc if recorded_at_utc is not None else _now_utc_z()
         parse_utc_timestamp(rec_ts)
-        known_ts = known_at_utc if known_at_utc is not None else rec_ts
+        known_ts = known_at_utc if known_at_utc is not None else effective_at_utc
         parse_utc_timestamp(effective_at_utc)
         parse_utc_timestamp(known_ts)
+
+        if expected_topology is not None:
+            validate_cfg0_integrity(expected_topology)
 
         equipment = raw["equipment"]
         connections = raw["piping_connections"]
         config_id = str(raw["configuration_id"])
 
         incoming_binding: dict[str, Any] = {
+            "action": "ADOPT",
             "world_id": world_id,
             "branch_id": branch_id,
             "request_id": request_id,
@@ -665,6 +748,7 @@ class EDIAdoptionRegistry:
             receipt = {
                 "adapter_id": "edi-provisional",
                 "upstream_commit": EDI_PROVISIONAL_COMMIT,
+                "action": "ADOPT",
                 "request_id": request_id,
                 "request_digest": incoming_request_digest,
                 "world_id": world_id,
@@ -733,13 +817,62 @@ class EDIAdoptionRegistry:
             )
         rec_ts = recorded_at_utc if recorded_at_utc is not None else _now_utc_z()
         parse_utc_timestamp(rec_ts)
-        known_ts = known_at_utc if known_at_utc is not None else rec_ts
+        known_ts = known_at_utc if known_at_utc is not None else effective_at_utc
         parse_utc_timestamp(effective_at_utc)
         parse_utc_timestamp(known_ts)
 
         cur = self.conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         try:
+            # 1. Check durable request_id receipt BEFORE resolving branch history so retries
+            #    with changed scope/target/action return CONFLICT and identical retries stay
+            #    idempotent even if target_configuration_id is later re-adopted.
+            prior = cur.execute(
+                "SELECT * FROM edi_adoption_receipts WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            if prior is not None:
+                cur.execute("ROLLBACK")
+                prior_binding = _row_to_binding(prior)
+                same_target = (
+                    prior_binding["action"] == "ROLLBACK"
+                    and prior_binding["world_id"] == world_id
+                    and prior_binding["branch_id"] == branch_id
+                    and prior_binding["configuration_id"] == target_configuration_id
+                )
+                replay_digest = prior_binding["adopted_digest"] if same_target else ""
+                replay_binding: dict[str, Any] = {
+                    "action": "ROLLBACK",
+                    "world_id": world_id,
+                    "branch_id": branch_id,
+                    "request_id": request_id,
+                    "edi_publication_id": edi_publication_id,
+                    "configuration_id": target_configuration_id,
+                    "expected_prior_configuration": expected_prior_configuration,
+                    "authorized_actor": authorized_actor,
+                    "source_approval_evidence": source_approval_evidence,
+                    "effective_at_utc": effective_at_utc,
+                    "known_at_utc": known_ts,
+                    "expected_cfg0_digest": replay_digest,
+                    "adopted_digest": replay_digest,
+                    "pin_source": pin_source,
+                }
+                if classify_adoption_replay(prior_binding, replay_binding) == "REPLAY":
+                    return json.loads(prior["receipt_json"])
+                incoming_request_digest = compute_adoption_request_digest(replay_binding)
+                return {
+                    "request_id": request_id,
+                    "outcome": "CONFLICT",
+                    "reason": _conflict_reason(prior_binding, replay_binding),
+                    "prior_digest": prior["adopted_digest"],
+                    "incoming_digest": replay_digest or None,
+                    "prior_request_digest": prior["request_digest"],
+                    "incoming_request_digest": incoming_request_digest,
+                    "prior_world_id": prior["world_id"],
+                    "prior_branch_id": prior["branch_id"],
+                    "b7_digest_parity": False,
+                }
+
             target_row = cur.execute(
                 """
                 SELECT configuration_id, adopted_digest, topology_json
@@ -758,6 +891,7 @@ class EDIAdoptionRegistry:
 
             target_digest = str(target_row["adopted_digest"])
             incoming_binding: dict[str, Any] = {
+                "action": "ROLLBACK",
                 "world_id": world_id,
                 "branch_id": branch_id,
                 "request_id": request_id,
@@ -774,28 +908,6 @@ class EDIAdoptionRegistry:
             }
             incoming_request_digest = compute_adoption_request_digest(incoming_binding)
 
-            prior = cur.execute(
-                "SELECT * FROM edi_adoption_receipts WHERE request_id = ?",
-                (request_id,),
-            ).fetchone()
-            if prior is not None:
-                cur.execute("ROLLBACK")
-                prior_binding = _row_to_binding(prior)
-                if classify_adoption_replay(prior_binding, incoming_binding) == "REPLAY":
-                    return json.loads(prior["receipt_json"])
-                return {
-                    "request_id": request_id,
-                    "outcome": "CONFLICT",
-                    "reason": _conflict_reason(prior_binding, incoming_binding),
-                    "prior_digest": prior["adopted_digest"],
-                    "incoming_digest": target_digest,
-                    "prior_request_digest": prior["request_digest"],
-                    "incoming_request_digest": incoming_request_digest,
-                    "prior_world_id": prior["world_id"],
-                    "prior_branch_id": prior["branch_id"],
-                    "b7_digest_parity": False,
-                }
-
             active_row = cur.execute(
                 "SELECT active_configuration_id FROM edi_branch_configurations WHERE world_id = ? AND branch_id = ?",
                 (world_id, branch_id),
@@ -806,6 +918,11 @@ class EDIAdoptionRegistry:
                 raise ValueError(
                     f"EDI-001 §3 prior configuration mismatch on {world_id}/{branch_id}: "
                     f"expected {expected_prior_configuration!r}, active is {current_active!r}"
+                )
+            if target_configuration_id == current_active:
+                cur.execute("ROLLBACK")
+                raise ValueError(
+                    f"EDI-001: cannot roll back {world_id}/{branch_id} to already-active configuration {target_configuration_id!r}"
                 )
 
             current_hist = cur.execute(
@@ -825,6 +942,7 @@ class EDIAdoptionRegistry:
             receipt = {
                 "adapter_id": "edi-provisional",
                 "upstream_commit": EDI_PROVISIONAL_COMMIT,
+                "action": "ROLLBACK",
                 "request_id": request_id,
                 "request_digest": incoming_request_digest,
                 "world_id": world_id,
