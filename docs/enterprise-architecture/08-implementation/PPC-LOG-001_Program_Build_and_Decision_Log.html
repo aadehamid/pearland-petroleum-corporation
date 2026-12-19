@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4fbdfcf8ec72)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (e603e010bbcf)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (73 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (74 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (73)</button>
+      <button class="filter-btn active" data-filter="all">All (74)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -856,6 +856,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/141">#141</a>, <code>feat/j21-fcc-coke-balance</code></td>
           <td>Added pure-Python contracts (rejecting <code>bool</code>, <code>NaN</code>, <code>Inf</code>, and <code>abs(int) &gt; 2^53</code>) and V12/V15/V23 verifiers in <code>generators/fcc_coke_stock_balance.py</code> plus 8 non-vacuous CrossHair properties in <code>verification/crosshair/check_j21_fcc_balance.py</code>. V12 couples dynamic <code>W_strip(t)</code> and <code>F_cat_sc(t)</code> via the product rule, enforces peak instantaneous flux mismatch <code>&lt;= 1e-12</code>, and wraps domain/flux failures in <code>CokeBalanceError</code>. V15 checks algebraic residuals across all <code>481</code> C5 samples and <code>243</code> grid points, requires <code>&gt;= 3</code> C6 runs matching <code>c5[:121]</code>, and verifies <code>121</code>-sample prefixes. V23 independently recomputes EQ-06 heat balances across all <code>108</code> cases (including heat deficits) on full-capacity (<code>4,336.08 t/day</code>) and nominal-feed (<code>3,121.98 t/day</code>) sweeps using NaN-propagating maxima. Leaves <code>generators/fcc_dynamic_dae.py</code>, <code>scripts/verify_tests.py</code>, and frozen golden files unchanged; keeps <code>supported_production_boundary = &quot;riser_product_stoichiometry_and_converter_energy&quot;</code> and <code>owner_decision_status = &quot;OPEN_STRIPPER_STATE_INTERPRETATION&quot;</code>.</td>
           <td><code>tests/test_j21_fcc_coke_balance.py</code> (<code>4/4</code>), <code>tests/test_wm2_fcc_dynamic_dae.py</code> (<code>7/7</code>), <code>tests/test_po18_dreal4.py</code> (<code>5/6</code>, <code>1</code> dReal container skip), <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>), and CrossHair <code>check_j21_fcc_balance</code> (<code>0</code> counterexamples across <code>8</code> properties: <code>4</code> confirmed, <code>4</code> not confirmed; <code>3</code> float-contract mutants exited <code>1</code>). <code>scripts/check.sh</code> keeps <code>52</code> headers and fails closed on <code>&quot;contain no checkable functions&quot;</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Verification / Model replay</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/152">#152</a>, <code>feat/j34-quint-replay</code></td>
+          <td>Added <code>verification/quint/model_witnesses.py</code> (stdlib-only top-level imports with lazy runtime imports), <code>tests/test_j34_model_conformance.py</code>, and <code>verification/crosshair/check_j34_model_links.py</code> to replay all eight registered Quint specifications (<code>po01</code>, <code>po03</code>, <code>po08</code>, <code>po09</code>, <code>po10</code>, <code>po14</code>, <code>po15</code>, <code>po19</code>) against Python runtime entry points with refusal paths, uncovered-label tables, single-guard Python mutation probes, and V07 gate-integrity checks (<code>8</code> depths and <code>15</code> mutants including the <code>6</code> original mutants; skipped and replayed runs never count as live). Verified V16 (<code>PO-19</code> BFS <code>80</code> states, <code>308</code> transitions, <code>1,292</code> refusals, <code>max_depth = 11</code>, terminal by age <code>4</code>, plus swap, forbidden-action, and active-cycle mutants), V18 (<code>PO-15</code> mod-256 wraparound from <code>{0, 254, 255}</code>, birth-before-data, quality/age/device preservation, fresh instance after disconnect, and independent raw check), and V24 (<code>PO-14</code> all <code>64</code> voting combinations, <code>16</code> C&amp;E cases, unrelated controller invariance, and <code>1oo3</code> / <code>no-latch</code> controls). Wired <code>tests/test_j34_model_conformance.py</code> under <code>check guard and pre-push hook</code> and an AST-matched CrossHair completeness gate for <code>check_j34_model_links</code> in <code>scripts/check.sh</code> (<code>52</code> headers unchanged). Kept <code>ot/sis_safety.py</code> isolated from the world kernel and WM-2 (<code>ADR-0072</code> Condition <code>14.2</code>). Did not expand &quot;restart with buffer&quot; claims beyond <code>po15_sparkplug_lifecycle.qnt</code> (<code>ADR-0072</code> Condition <code>15.1</code> stays open). Prerequisite issues <code>#135</code> (<code>J14</code>), <code>#138</code> (<code>J17</code>), <code>#139</code> (<code>J19</code>), <code>#140</code> (<code>J20</code>), and <code>#143</code> (<code>J23</code>) remain open (<code>#126</code> <code>J05</code> is closed), so this PR does not claim the combined result.</td>
+          <td><code>tests/test_j34_model_conformance.py</code> (<code>7/7</code>), CrossHair <code>check_j34_model_links</code> (<code>4/4</code> <code>Confirmed over all paths.</code>, zero warnings or <code>Not confirmed.</code>), and four deliberate CrossHair mutants (<code>sis_1oo3</code>, <code>seq_nowrap</code>, <code>po19_active</code>, <code>first_div_off_by_one</code>) all exit <code>1</code> with counterexamples. <code>po01_tank_bounds</code> notes honestly that <code>step_tank_with_exact_crossing</code> does not explicitly reject <code>NaN</code> inflow. All eight <code>.qnt</code> files, <code>po09_trace.py</code>, <code>scripts/quint_checks.py</code>, and frozen golden fixtures stay untouched.</td>
         </tr></tbody>
       </table>
     </div>
@@ -868,7 +875,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4fbdfcf8ec72</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">e603e010bbcf</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
