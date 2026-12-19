@@ -270,6 +270,12 @@ class D01MovementRecord:
             "record_type",
         ):
             require_non_empty_str(fname, getattr(self, fname))
+        if self.record_type != "D01_MOVEMENT":
+            raise ValueError(
+                f"D01MovementRecord.record_type must be 'D01_MOVEMENT', got {self.record_type!r}"
+            )
+        if self.release_id is not None:
+            require_non_empty_str("release_id", self.release_id)
         if self.receipt_id is not None and not isinstance(self.receipt_id, str):
             raise ValueError(f"receipt_id must be str or None, got {self.receipt_id!r}")
         require_strict_int("revision", self.revision, min_value=1)
@@ -305,6 +311,10 @@ class D01MovementRecord:
         if self.supersedes_id is not None:
             require_non_empty_str("supersedes_id", self.supersedes_id)
             require_strict_int("supersedes_revision", self.supersedes_revision, min_value=1)
+            if self.supersedes_id == self.movement_id and self.supersedes_revision >= self.revision:
+                raise ValueError(
+                    f"D01 cannot supersede same or newer revision ({self.movement_id} r{self.revision} -> r{self.supersedes_revision})"
+                )
 
     @property
     def tx_key(self) -> tuple[str, str, int]:
@@ -358,6 +368,12 @@ class D07CommercialJoinRecord:
             "record_type",
         ):
             require_non_empty_str(fname, getattr(self, fname))
+        if self.record_type != "D07_COMMERCIAL_JOIN":
+            raise ValueError(
+                f"D07CommercialJoinRecord.record_type must be 'D07_COMMERCIAL_JOIN', got {self.record_type!r}"
+            )
+        if self.release_id is not None:
+            require_non_empty_str("release_id", self.release_id)
         if self.substitution_id is not None:
             require_non_empty_str("substitution_id", self.substitution_id)
         if self.receipt_id is not None and not isinstance(self.receipt_id, str):
@@ -397,6 +413,13 @@ class D07CommercialJoinRecord:
         if self.supersedes_id is not None:
             require_non_empty_str("supersedes_id", self.supersedes_id)
             require_strict_int("supersedes_revision", self.supersedes_revision, min_value=1)
+            if (
+                self.supersedes_id == self.invoice_id
+                and self.supersedes_revision >= self.posting_revision
+            ):
+                raise ValueError(
+                    f"D07 cannot supersede same or newer revision ({self.invoice_id} r{self.posting_revision} -> r{self.supersedes_revision})"
+                )
 
     @property
     def tx_key(self) -> tuple[str, str, int]:
@@ -484,11 +507,19 @@ class D08UtilityCostFactorRecord:
             raise ValueError(
                 f"residual_stream_basis must be one of {sorted(ALLOWED_RESIDUAL_BASES)}, got {self.residual_stream_basis!r}"
             )
+        if self.purchased_unit not in ALLOWED_UNITS:
+            raise ValueError(
+                f"Unsupported purchased_unit {self.purchased_unit!r}; expected one of {sorted(ALLOWED_UNITS)}"
+            )
+        if self.opening_stock_unit not in ALLOWED_UNITS:
+            raise ValueError(
+                f"Unsupported opening_stock_unit {self.opening_stock_unit!r}; expected one of {sorted(ALLOWED_UNITS)}"
+            )
         require_strict_finite_real(
             "availability_calendar_hours",
             self.availability_calendar_hours,
             min_value=0.0,
-            max_value=744.0,
+            max_value=720.0,
         )
         require_strict_finite_real("opening_stock_qty", self.opening_stock_qty, min_value=0.0)
         for pfield in (
@@ -535,7 +566,15 @@ class ProvisionalDifference:
             self.owner_confirmation_ref, str
         ):
             raise ValueError("owner_confirmation_ref must be str or None")
+        if self.owner_confirmation_status not in ALLOWED_OWNER_STATUSES:
+            raise ValueError(
+                f"Unknown owner confirmation status: {self.owner_confirmation_status!r}"
+            )
         has_ref = bool(self.owner_confirmation_ref and self.owner_confirmation_ref.strip())
+        if self.owner_confirmation_status == OWNER_STATUS_CONFIRMED and not has_ref:
+            raise ValueError(
+                "CONFIRMED_PLANNING_AND_FINANCE requires a non-empty owner_confirmation_ref regardless of settled"
+            )
         if not can_settle_provisional(has_ref, self.owner_confirmation_status) and self.settled:
             raise ValueError(
                 "Provisional difference cannot be settled without explicit Planning and Finance owner confirmation reference"
@@ -715,23 +754,119 @@ def rebuild_ledger_from_transactions(
 
     # Resolve supersession chains without erasing history.
     superseded_keys: set[tuple[str, str, int]] = set()
+    excluded_keys: set[tuple[str, str, int]] = set(conflicted_keys)
     children_by_parent: dict[tuple[str, str, int], list[tuple[str, str, int]]] = {}
+    parent_of: dict[tuple[str, str, int], tuple[str, str, int]] = {}
+
     for key, rec in eligible_by_key.items():
-        if rec.supersedes_id is None:
+        if key in conflicted_keys or rec.supersedes_id is None:
             continue
         parent_key = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
         if parent_key not in seen_by_key:
             issues.append(
                 f"INVALID_SUPERSESSION_MISSING_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
             )
+            excluded_keys.add(key)
+            provisional_differences.append(
+                ProvisionalDifference(
+                    item_id=f"PROV-SUP-MISS-{key[1]}-R{key[2]}",
+                    record_type=key[0],
+                    source_id=key[1],
+                    revision=key[2],
+                    reason_code="INVALID_SUPERSESSION_MISSING_PARENT",
+                    detail=f"Supersedes missing parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
+                    expected_cents=None,
+                    observed_cents=None,
+                )
+            )
             continue
         if parent_key in eligible_by_key:
+            parent_rec = eligible_by_key[parent_key]
+            parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
+            child_kind = getattr(rec, "outcome_kind", "REALIZED_MOVEMENT")
+            if parent_kind != child_kind:
+                issues.append(
+                    f"INVALID_SUPERSESSION_CROSS_OUTCOME:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                )
+                excluded_keys.add(key)
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-KIND-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="INVALID_SUPERSESSION_CROSS_OUTCOME",
+                        detail=(
+                            f"Cannot supersede across outcome kinds ({child_kind} -> {parent_kind})"
+                        ),
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+                continue
+            parent_of[key] = parent_key
             children_by_parent.setdefault(parent_key, []).append(key)
-            superseded_keys.add(parent_key)
 
-    for parent_key, children in children_by_parent.items():
-        if len(children) > 1:
-            issues.append(f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}")
+    # Detect and quarantine supersession cycles (never silently drop cyclic nodes).
+    cycle_keys: set[tuple[str, str, int]] = set()
+    for start in sorted(parent_of):
+        if start in cycle_keys:
+            continue
+        path: list[tuple[str, str, int]] = []
+        pos: dict[tuple[str, str, int], int] = {}
+        cur: tuple[str, str, int] | None = start
+        while cur is not None and cur in parent_of:
+            if cur in pos:
+                cycle_slice = path[pos[cur] :]
+                cycle_keys.update(cycle_slice)
+                break
+            pos[cur] = len(path)
+            path.append(cur)
+            cur = parent_of.get(cur)
+    for ckey in sorted(cycle_keys):
+        excluded_keys.add(ckey)
+        issues.append(f"INVALID_SUPERSESSION_CYCLE:{ckey[0]}:{ckey[1]}:r{ckey[2]}")
+        provisional_differences.append(
+            ProvisionalDifference(
+                item_id=f"PROV-SUP-CYCLE-{ckey[1]}-R{ckey[2]}",
+                record_type=ckey[0],
+                source_id=ckey[1],
+                revision=ckey[2],
+                reason_code="INVALID_SUPERSESSION_CYCLE",
+                detail=f"Supersession cycle includes ({ckey[0]}, {ckey[1]}, r{ckey[2]})",
+                expected_cents=None,
+                observed_cents=None,
+            )
+        )
+
+    # Mark valid non-cyclic parents superseded and quarantine forked children.
+    for parent_key, children in sorted(children_by_parent.items()):
+        if parent_key in cycle_keys:
+            continue
+        valid_children = [c for c in children if c not in cycle_keys]
+        if not valid_children:
+            continue
+        superseded_keys.add(parent_key)
+        if len(valid_children) > 1:
+            issues.append(
+                f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}"
+            )
+            for child_key in sorted(valid_children):
+                excluded_keys.add(child_key)
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-FORK-{child_key[1]}-R{child_key[2]}",
+                        record_type=child_key[0],
+                        source_id=child_key[1],
+                        revision=child_key[2],
+                        reason_code="INVALID_SUPERSESSION_FORK",
+                        detail=(
+                            f"Competing supersession child of ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals"
+                        ),
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
 
     active_realized: list[dict[str, Any]] = []
     active_forecasts: list[dict[str, Any]] = []
@@ -739,7 +874,7 @@ def rebuild_ledger_from_transactions(
     forecast_values: list[int | None] = []
 
     for key in sorted(eligible_by_key):
-        if key in superseded_keys or key in conflicted_keys:
+        if key in superseded_keys or key in excluded_keys:
             continue
         rec = eligible_by_key[key]
         line_cents, cost_status = compute_line_total_cents(
@@ -785,6 +920,11 @@ def rebuild_ledger_from_transactions(
         and not provisional_differences
         and realized_summary["reconciled_cost_complete"]
     )
+    settled_total_cents = (
+        realized_summary["settled_total_cents"]
+        if (not provisional_differences and realized_summary["reconciled_cost_complete"])
+        else None
+    )
     return {
         "cutoff_utc": cutoff_utc,
         "status": "RECONCILED" if reconciled else "FAIL_CLOSED",
@@ -802,7 +942,7 @@ def rebuild_ledger_from_transactions(
         "missing_receipts": missing_receipts,
         "issues": issues,
         "provisional_differences": [asdict(p) for p in provisional_differences],
-        "settled_total_cents": realized_summary["settled_total_cents"],
+        "settled_total_cents": settled_total_cents,
         "known_realized_subtotal_cents": realized_summary["known_subtotal_cents"],
         "unknown_cost_line_count": realized_summary["unknown_cost_line_count"],
         "forecast_total_cents": forecast_summary["settled_total_cents"],
@@ -833,7 +973,7 @@ def check_control_volume_balance(
     balanced = (
         math.isfinite(residual_kg)
         and math.isfinite(tolerance_kg)
-        and abs(residual_kg) <= tolerance_kg
+        and check_paired_transfer_tolerance(residual_kg, scale)
     )
     return {
         "balanced": balanced,
@@ -927,8 +1067,15 @@ def apply_paired_transfer_batch(
             leg_checks.append({"leg_id": leg.leg_id, "ok": False, "reason": leg.force_failure})
             return _rollback(leg.leg_id, leg.force_failure)
 
+        in_throughput_kg = leg.debit_kg + max(0.0, -leg.transit_delta_kg)
+        out_throughput_kg = leg.credit_kg + max(0.0, leg.transit_delta_kg) + leg.loss_kg
+        leg_throughput_kg = _nan_propagating_max(in_throughput_kg, out_throughput_kg)
         bal_chk = check_control_volume_balance(
-            leg.debit_kg, leg.credit_kg, leg.transit_delta_kg, leg.loss_kg
+            leg.debit_kg,
+            leg.credit_kg,
+            leg.transit_delta_kg,
+            leg.loss_kg,
+            throughput_kg=leg_throughput_kg,
         )
         if not bal_chk["balanced"]:
             leg_checks.append(
@@ -936,11 +1083,17 @@ def apply_paired_transfer_batch(
             )
             return _rollback(leg.leg_id, "MASS_BALANCE_VIOLATION")
 
-        sulfur_in_kg = leg.debit_kg * (leg.sulfur_in_wt_pct / 100.0)
-        sulfur_out_kg = (leg.credit_kg + leg.transit_delta_kg + leg.loss_kg) * (
-            leg.sulfur_out_wt_pct / 100.0
-        )
-        s_tol = 1e-9 * _nan_propagating_max(1.0, leg.debit_kg)
+        if leg.transit_delta_kg >= 0.0:
+            sulfur_in_kg = leg.debit_kg * (leg.sulfur_in_wt_pct / 100.0)
+            sulfur_out_kg = (leg.credit_kg + leg.transit_delta_kg + leg.loss_kg) * (
+                leg.sulfur_out_wt_pct / 100.0
+            )
+        else:
+            sulfur_in_kg = (leg.debit_kg + (-leg.transit_delta_kg)) * (
+                leg.sulfur_in_wt_pct / 100.0
+            )
+            sulfur_out_kg = (leg.credit_kg + leg.loss_kg) * (leg.sulfur_out_wt_pct / 100.0)
+        s_tol = 1e-9 * _nan_propagating_max(1.0, leg_throughput_kg)
         if abs(sulfur_in_kg - sulfur_out_kg) > s_tol:
             leg_checks.append(
                 {
@@ -954,11 +1107,27 @@ def apply_paired_transfer_batch(
             )
             return _rollback(leg.leg_id, "SULFUR_CONSERVATION_VIOLATION")
 
+        in_transit_node = f"IN_TRANSIT:{leg.movement_id}"
+        projected_transit_kg = working.get(in_transit_node, 0.0) + leg.transit_delta_kg
+        if projected_transit_kg < -1e-9:
+            leg_checks.append(
+                {
+                    "leg_id": leg.leg_id,
+                    "ok": False,
+                    "reason": "NEGATIVE_IN_TRANSIT_BALANCE",
+                    "projected_transit_kg": projected_transit_kg,
+                }
+            )
+            return _rollback(leg.leg_id, "NEGATIVE_IN_TRANSIT_BALANCE")
+
         src_bal = working.get(leg.from_node, 0.0)
         if src_bal + 1e-9 < leg.debit_kg:
             leg_checks.append({"leg_id": leg.leg_id, "ok": False, "reason": "INSUFFICIENT_SOURCE_STOCK"})
             return _rollback(leg.leg_id, "INSUFFICIENT_SOURCE_STOCK")
 
+        # Debit source BEFORE reading destination balance so self-transfers
+        # (from_node == dest_node) conserve mass and preserve losses.
+        working[leg.from_node] = max(0.0, src_bal - leg.debit_kg)
         dest_node = leg.diverted_to if leg.diverted_to is not None else leg.to_node
         dest_bal = working.get(dest_node, 0.0)
         if (
@@ -977,20 +1146,17 @@ def apply_paired_transfer_batch(
             )
             return _rollback(leg.leg_id, "DESTINATION_CAPACITY_EXCEEDED")
 
-        working[leg.from_node] = max(0.0, src_bal - leg.debit_kg)
         if leg.transit_delayed:
             if leg.credit_kg > 0.0:
                 working[dest_node] = dest_bal + leg.credit_kg
-            in_transit_node = f"IN_TRANSIT:{leg.movement_id}"
-            working[in_transit_node] = working.get(in_transit_node, 0.0) + leg.transit_delta_kg
+            working[in_transit_node] = max(0.0, projected_transit_kg)
             in_transit_movements.append(
                 {"leg_id": leg.leg_id, "movement_id": leg.movement_id, "transit_delta_kg": leg.transit_delta_kg}
             )
         else:
             working[dest_node] = dest_bal + leg.credit_kg
             if leg.transit_delta_kg != 0.0:
-                in_transit_node = f"IN_TRANSIT:{leg.movement_id}"
-                working[in_transit_node] = working.get(in_transit_node, 0.0) + leg.transit_delta_kg
+                working[in_transit_node] = max(0.0, projected_transit_kg)
 
         if leg.diverted_to is not None:
             diverted_movements.append(

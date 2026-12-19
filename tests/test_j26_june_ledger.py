@@ -173,7 +173,11 @@ class TestJ26CalendarAndRecords(unittest.TestCase):
         with self.assertRaises(ValueError):
             replace(d08, sulfur_recovery_wt_pct=101.0)
         with self.assertRaises(ValueError):
-            replace(d08, availability_calendar_hours=800.0)
+            replace(d08, availability_calendar_hours=721.0)
+        with self.assertRaises(ValueError):
+            replace(d08, purchased_unit="GAL")
+        with self.assertRaises(ValueError):
+            replace(d08, opening_stock_unit="BBL")
 
 
 class TestJ26RebuildNegativeControls(unittest.TestCase):
@@ -209,10 +213,20 @@ class TestJ26RebuildNegativeControls(unittest.TestCase):
 
     def test_missing_receipt_and_delayed_posting(self) -> None:
         no_rcpt = _sample_d01(receipt_id=None)
+        # Missing receipt + delayed posting both force settled_total_cents=None
         res_rcpt = rebuild_ledger_from_transactions([no_rcpt], cutoff_utc="2026-06-30T23:59:59Z")
         self.assertFalse(res_rcpt["reconciled"])
+        self.assertIsNone(res_rcpt["settled_total_cents"])
+        self.assertEqual(res_rcpt["known_realized_subtotal_cents"], 0)
         self.assertEqual(len(res_rcpt["missing_receipts"]), 1)
         self.assertEqual(len(res_rcpt["active_realized_transactions"]), 0)
+
+        # Mixed ledger keeps known subtotal while keeping settled_total_cents=None
+        valid_line = _sample_d01(movement_id="S2-M-OK", receipt_id="RCPT-OK", quantity_num=10, unit_cost_cents=1000)
+        mixed = rebuild_ledger_from_transactions([valid_line, no_rcpt], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(mixed["reconciled"])
+        self.assertIsNone(mixed["settled_total_cents"])
+        self.assertEqual(mixed["known_realized_subtotal_cents"], 10000)
 
         unlinked = rebuild_ledger_from_transactions(
             [_sample_d01(receipt_id="RCPT-UNKNOWN")],
@@ -290,6 +304,84 @@ class TestJ26RebuildNegativeControls(unittest.TestCase):
             settled=True,
         )
         self.assertTrue(confirmed.settled)
+
+        # Fabricated confirmation without ref must fail even when settled=False
+        for bad_ref in (None, "", "   "):
+            with self.subTest(bad_ref=bad_ref), self.assertRaises(ValueError):
+                ProvisionalDifference(
+                    item_id="P-2",
+                    record_type="D01_MOVEMENT",
+                    source_id="S2-M1",
+                    revision=1,
+                    reason_code="UNKNOWN_COST",
+                    detail="No ref",
+                    expected_cents=None,
+                    observed_cents=None,
+                    owner_confirmation_status=OWNER_STATUS_CONFIRMED,
+                    owner_confirmation_ref=bad_ref,
+                    settled=False,
+                )
+
+    def test_supersession_guards_cycles_forks_cross_outcome_and_conflicted_child(self) -> None:
+        # Self-supersession and inverted/equal ordinal rejected at construction
+        with self.assertRaises(ValueError):
+            _sample_d01(revision=1, supersedes_id="S2-M1", supersedes_revision=1)
+        with self.assertRaises(ValueError):
+            _sample_d01(revision=2, supersedes_id="S2-M1", supersedes_revision=3)
+        with self.assertRaises(ValueError):
+            _sample_d07(posting_revision=1, supersedes_id="INV-01", supersedes_revision=1)
+
+        # Cross-class record_type collision & blank release_id rejected
+        with self.assertRaises(ValueError):
+            _sample_d01(record_type="D07_COMMERCIAL_JOIN")
+        with self.assertRaises(ValueError):
+            _sample_d01(release_id="   ")
+        with self.assertRaises(ValueError):
+            _sample_d07(record_type="D01_MOVEMENT")
+        with self.assertRaises(ValueError):
+            _sample_d07(release_id="")
+
+        # Cycle across two distinct source IDs
+        c1 = _sample_d01(movement_id="CYC-A", revision=2, receipt_id="R-CA", supersedes_id="CYC-B", supersedes_revision=1)
+        c2 = _sample_d01(movement_id="CYC-B", revision=1, receipt_id="R-CB", supersedes_id="CYC-A", supersedes_revision=2)
+        cyc = rebuild_ledger_from_transactions([c1, c2], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(cyc["reconciled"])
+        self.assertIsNone(cyc["settled_total_cents"])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_CYCLE:") for i in cyc["issues"]))
+        self.assertEqual(len(cyc["active_realized_transactions"]), 0)
+
+        # Cross-outcome supersession (FORECAST superseding REALIZED)
+        o_real = _sample_d07(invoice_id="INV-X", posting_revision=1, outcome_kind="REALIZED_OUTCOME", receipt_id="R1")
+        o_fcst = _sample_d07(
+            invoice_id="INV-X", posting_revision=2, outcome_kind="FORECAST_PROBABILITY",
+            receipt_id="R2", supersedes_id="INV-X", supersedes_revision=1,
+        )
+        cross = rebuild_ledger_from_transactions([o_real, o_fcst], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(cross["reconciled"])
+        self.assertIsNone(cross["settled_total_cents"])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_CROSS_OUTCOME:") for i in cross["issues"]))
+        self.assertEqual(len(cross["active_forecast_transactions"]), 0)
+
+        # Forked supersession excludes both competing children
+        parent = _sample_d01(movement_id="FK-P", revision=1, receipt_id="R-P", quantity_num=10, unit_cost_cents=100)
+        ch_a = _sample_d01(movement_id="FK-A", revision=2, receipt_id="R-A", quantity_num=10, unit_cost_cents=200, supersedes_id="FK-P", supersedes_revision=1)
+        ch_b = _sample_d01(movement_id="FK-B", revision=2, receipt_id="R-B", quantity_num=10, unit_cost_cents=300, supersedes_id="FK-P", supersedes_revision=1)
+        fork = rebuild_ledger_from_transactions([parent, ch_a, ch_b], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(fork["reconciled"])
+        self.assertIsNone(fork["settled_total_cents"])
+        self.assertEqual(len(fork["active_realized_transactions"]), 0)
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_FORK:") for i in fork["issues"]))
+        self.assertTrue(any(p["reason_code"] == "INVALID_SUPERSESSION_FORK" for p in fork["provisional_differences"]))
+
+        # Conflicted child never supersedes its valid parent
+        ok_p = _sample_d01(movement_id="CP-1", revision=1, receipt_id="R-P1", quantity_num=10, unit_cost_cents=100)
+        bad_c1 = _sample_d01(movement_id="CP-1", revision=2, receipt_id="R-C2", quantity_num=10, unit_cost_cents=200, supersedes_id="CP-1", supersedes_revision=1)
+        bad_c2 = _sample_d01(movement_id="CP-1", revision=2, receipt_id="R-C2", quantity_num=10, unit_cost_cents=999, supersedes_id="CP-1", supersedes_revision=1)
+        conf_child = rebuild_ledger_from_transactions([ok_p, bad_c1, bad_c2], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(conf_child["reconciled"])
+        self.assertIsNone(conf_child["settled_total_cents"])
+        self.assertEqual([t["revision"] for t in conf_child["active_realized_transactions"]], [1])
+        self.assertEqual(conf_child["superseded_keys"], [])
 
     def test_forecast_probability_never_mixed_into_realized_total(self) -> None:
         real = _sample_d07(invoice_id="INV-REAL", outcome_kind="REALIZED_OUTCOME", quantity_num=10, benchmark_price_cents_per_bbl=10000)
@@ -391,6 +483,93 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertEqual(fail2["failed_leg_id"], "L2")
         self.assertEqual(fail2["rolled_back_legs"], ["L1", "L2"])
         self.assertEqual(fail2["final_balances_kg"], init)
+
+    def test_v05_self_transfer_negative_transit_and_sulfur_bypass(self) -> None:
+        from unittest.mock import patch
+        import evaluations.j26_june_ledger as ledger_mod
+
+        # Finding 2: check_control_volume_balance delegates to check_paired_transfer_tolerance
+        with patch.object(
+            ledger_mod,
+            "check_paired_transfer_tolerance",
+            wraps=ledger_mod.check_paired_transfer_tolerance,
+        ) as spy:
+            res = ledger_mod.check_control_volume_balance(1000.0, 1000.0, 0.0, 0.0)
+            self.assertTrue(res["balanced"])
+            self.assertEqual(spy.call_count, 1)
+
+        init = {"TK-101H": 10000.0, "TK-102": 5000.0}
+        # Finding 3: self-transfer conserves mass (no +500 kg phantom gain)
+        self_ok = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="SELF-1", movement_id="MS1", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=500.0, credit_kg=500.0, transit_delta_kg=0.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0, diverted_to="TK-101H",
+                )
+            ],
+        )
+        self.assertTrue(self_ok["committed"])
+        self.assertEqual(self_ok["final_balances_kg"]["TK-101H"], 10000.0)
+
+        # Finding 3: self-transfer with loss preserves exact loss
+        self_loss = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="SELF-2", movement_id="MS2", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=500.0, credit_kg=450.0, transit_delta_kg=0.0, loss_kg=50.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0, diverted_to="TK-101H",
+                )
+            ],
+        )
+        self.assertTrue(self_loss["committed"])
+        self.assertEqual(self_loss["final_balances_kg"]["TK-101H"], 9950.0)
+
+        # Finding 4: negative IN_TRANSIT drawdown rejected
+        neg_transit = apply_paired_transfer_batch(
+            init,
+            [
+                TransferLeg(
+                    leg_id="NT-1", movement_id="MT1", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=0.0, credit_kg=1000.0, transit_delta_kg=-1000.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0,
+                )
+            ],
+        )
+        self.assertFalse(neg_transit["committed"])
+        self.assertEqual(neg_transit["failure_reason"], "NEGATIVE_IN_TRANSIT_BALANCE")
+        self.assertEqual(neg_transit["final_balances_kg"], init)
+
+        # Finding 4: sulfur bypass via negative transit_delta fails sulfur closure
+        sulfur_bypass = apply_paired_transfer_batch(
+            {**init, "IN_TRANSIT:MT2": 1000.0},
+            [
+                TransferLeg(
+                    leg_id="SB-1", movement_id="MT2", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=0.0, credit_kg=1000.0, transit_delta_kg=-1000.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=0.0, sulfur_out_wt_pct=50.0,
+                )
+            ],
+        )
+        self.assertFalse(sulfur_bypass["committed"])
+        self.assertEqual(sulfur_bypass["failure_reason"], "SULFUR_CONSERVATION_VIOLATION")
+
+        # Finding 4: valid transit release commits cleanly
+        release_ok = apply_paired_transfer_batch(
+            {**init, "IN_TRANSIT:MT3": 1000.0},
+            [
+                TransferLeg(
+                    leg_id="TR-OK", movement_id="MT3", from_node="TK-101H", to_node="TK-102",
+                    debit_kg=0.0, credit_kg=1000.0, transit_delta_kg=-1000.0, loss_kg=0.0,
+                    sulfur_in_wt_pct=1.45, sulfur_out_wt_pct=1.45,
+                )
+            ],
+        )
+        self.assertTrue(release_ok["committed"])
+        self.assertEqual(release_ok["final_balances_kg"]["IN_TRANSIT:MT3"], 0.0)
+        self.assertEqual(release_ok["final_balances_kg"]["TK-102"], 6000.0)
 
     def test_v06_lazy_lp_and_backcast_check(self) -> None:
         v06 = run_j26_v06_ledger_check()
