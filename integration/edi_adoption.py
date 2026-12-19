@@ -513,6 +513,140 @@ class EDIAdoptionRegistry:
             );
             """
         )
+        self._migrate_legacy_schema()
+
+    def _migrate_legacy_schema(self) -> None:
+        receipt_cols = {
+            str(row[1])
+            for row in self.conn.execute("PRAGMA table_info(edi_adoption_receipts)").fetchall()
+        }
+        receipt_additions = (
+            ("action", "TEXT"),
+            ("edi_publication_id", "TEXT"),
+            ("configuration_id", "TEXT"),
+            ("expected_prior_configuration", "TEXT"),
+            ("authorized_actor", "TEXT"),
+            ("source_approval_evidence", "TEXT"),
+            ("effective_at_utc", "TEXT"),
+            ("known_at_utc", "TEXT"),
+            ("expected_cfg0_digest", "TEXT"),
+            ("pin_source", "TEXT"),
+            ("request_digest", "TEXT"),
+            ("topology_diff_json", "TEXT"),
+        )
+        missing_receipt = [(name, typ) for name, typ in receipt_additions if name not in receipt_cols]
+
+        branch_cols = {
+            str(row[1])
+            for row in self.conn.execute("PRAGMA table_info(edi_branch_configurations)").fetchall()
+        }
+        branch_additions = (
+            ("effective_at_utc", "TEXT"),
+            ("known_at_utc", "TEXT"),
+        )
+        missing_branch = [(name, typ) for name, typ in branch_additions if name not in branch_cols]
+
+        if not missing_receipt and not missing_branch:
+            return
+
+        cur = self.conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        try:
+            for col_name, col_type in missing_receipt:
+                cur.execute(f"ALTER TABLE edi_adoption_receipts ADD COLUMN {col_name} {col_type}")
+            for col_name, col_type in missing_branch:
+                cur.execute(f"ALTER TABLE edi_branch_configurations ADD COLUMN {col_name} {col_type}")
+
+            if missing_receipt:
+                rows = cur.execute(
+                    """
+                    SELECT request_id, world_id, branch_id, adopted_digest, receipt_json,
+                           effective_at_utc, known_at_utc, request_digest
+                    FROM edi_adoption_receipts
+                    """
+                ).fetchall()
+                for row in rows:
+                    if row[7] is not None and row[5] is not None and row[6] is not None:
+                        continue
+                    receipt = json.loads(str(row[4]))
+                    eff_ts = str(receipt.get("effective_at_utc") or receipt.get("recorded_at_utc") or "")
+                    known_ts = str(receipt.get("known_at_utc") or eff_ts)
+                    action = str(receipt.get("action") or "ADOPT")
+                    pub_id = str(receipt.get("edi_publication_id") or "")
+                    cfg_id = str(receipt.get("configuration_id") or receipt.get("active_configuration_id") or "")
+                    prior_cfg = receipt.get("expected_prior_configuration")
+                    actor = str(receipt.get("authorized_actor") or "")
+                    approval = str(receipt.get("source_approval_evidence") or "")
+                    exp_digest = str(receipt.get("expected_cfg0_digest") or row[3])
+                    pin_src = str(receipt.get("pin_source") or "legacy_migrated")
+                    binding = {
+                        "action": action,
+                        "request_id": str(row[0]),
+                        "world_id": str(row[1]),
+                        "branch_id": str(row[2]),
+                        "edi_publication_id": pub_id,
+                        "configuration_id": cfg_id,
+                        "expected_prior_configuration": prior_cfg,
+                        "authorized_actor": actor,
+                        "source_approval_evidence": approval,
+                        "effective_at_utc": eff_ts,
+                        "known_at_utc": known_ts,
+                        "expected_cfg0_digest": exp_digest,
+                        "adopted_digest": str(row[3]),
+                        "pin_source": pin_src,
+                    }
+                    req_digest = hashlib.sha256(
+                        json.dumps(binding, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                    ).hexdigest()
+                    cur.execute(
+                        """
+                        UPDATE edi_adoption_receipts
+                        SET action = ?, edi_publication_id = ?, configuration_id = ?,
+                            expected_prior_configuration = ?, authorized_actor = ?,
+                            source_approval_evidence = ?, effective_at_utc = ?,
+                            known_at_utc = ?, expected_cfg0_digest = ?, pin_source = ?,
+                            request_digest = ?
+                        WHERE request_id = ?
+                        """,
+                        (
+                            action, pub_id, cfg_id, prior_cfg, actor, approval,
+                            eff_ts, known_ts, exp_digest, pin_src, req_digest, str(row[0]),
+                        ),
+                    )
+
+            if missing_branch:
+                b_rows = cur.execute(
+                    """
+                    SELECT world_id, branch_id, adopted_digest, effective_at_utc, known_at_utc, updated_at_utc
+                    FROM edi_branch_configurations
+                    """
+                ).fetchall()
+                for b_row in b_rows:
+                    if b_row[3] is not None and b_row[4] is not None:
+                        continue
+                    rec_row = cur.execute(
+                        """
+                        SELECT effective_at_utc, known_at_utc
+                        FROM edi_adoption_receipts
+                        WHERE world_id = ? AND branch_id = ? AND adopted_digest = ?
+                        ORDER BY rowid DESC LIMIT 1
+                        """,
+                        (str(b_row[0]), str(b_row[1]), str(b_row[2])),
+                    ).fetchone()
+                    eff_ts = str((rec_row[0] if rec_row and rec_row[0] else None) or b_row[5])
+                    known_ts = str((rec_row[1] if rec_row and rec_row[1] else None) or eff_ts)
+                    cur.execute(
+                        """
+                        UPDATE edi_branch_configurations
+                        SET effective_at_utc = ?, known_at_utc = ?
+                        WHERE world_id = ? AND branch_id = ?
+                        """,
+                        (eff_ts, known_ts, str(b_row[0]), str(b_row[1])),
+                    )
+            cur.execute("COMMIT")
+        except Exception:
+            cur.execute("ROLLBACK")
+            raise
 
     def active_record(self, world_id: str, branch_id: str) -> dict[str, Any] | None:
         row = self.conn.execute(
@@ -1013,23 +1147,29 @@ def gate_operation_on_edi_adoption(
             "required_configuration_id": required_configuration_id,
             "active_configuration_id": active,
         }
-    if as_of_utc is not None:
-        temporal_status = check_adoption_temporal_window(
-            str(record["effective_at_utc"]),
-            str(record["known_at_utc"]),
-            as_of_utc,
-        )
-        if temporal_status != "ALLOWED":
-            return {
-                "status": temporal_status,
-                "world_id": world_id,
-                "branch_id": branch_id,
-                "required_configuration_id": required_configuration_id,
-                "active_configuration_id": active,
-                "as_of_utc": as_of_utc,
-                "effective_at_utc": str(record["effective_at_utc"]),
-                "known_at_utc": str(record["known_at_utc"]),
-            }
+    now_dt = datetime.now(timezone.utc)
+    default_as_of_utc = (
+        f"{now_dt.year:04d}-{now_dt.month:02d}-{now_dt.day:02d}"
+        f"T{now_dt.hour:02d}:{now_dt.minute:02d}:{now_dt.second:02d}"
+        f".{now_dt.microsecond:06d}Z"
+    )
+    effective_as_of_utc = as_of_utc if as_of_utc is not None else default_as_of_utc
+    temporal_status = check_adoption_temporal_window(
+        str(record["effective_at_utc"]),
+        str(record["known_at_utc"]),
+        effective_as_of_utc,
+    )
+    if temporal_status != "ALLOWED":
+        return {
+            "status": temporal_status,
+            "world_id": world_id,
+            "branch_id": branch_id,
+            "required_configuration_id": required_configuration_id,
+            "active_configuration_id": active,
+            "as_of_utc": effective_as_of_utc,
+            "effective_at_utc": str(record["effective_at_utc"]),
+            "known_at_utc": str(record["known_at_utc"]),
+        }
     return {
         "status": "ALLOWED",
         "world_id": world_id,

@@ -888,6 +888,148 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
             finally:
                 reg.close()
 
+    def test_legacy_main_schema_migrates_cleanly_across_restart(self) -> None:
+        import sqlite3
+
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-legacy-") as tmp:
+            db_path = Path(tmp) / "legacy_edi.db"
+            conn = sqlite3.connect(str(db_path))
+            conn.executescript(
+                """
+                CREATE TABLE edi_adoption_receipts (
+                    request_id TEXT PRIMARY KEY,
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    receipt_json TEXT NOT NULL
+                );
+                CREATE TABLE edi_branch_configurations (
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    active_configuration_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (world_id, branch_id)
+                );
+                """
+            )
+            legacy_receipt = {
+                "status": "ADOPTED",
+                "request_id": "REQ-LEGACY-1",
+                "world_id": "WORLD-PPC-V1",
+                "branch_id": "baseline",
+                "edi_publication_id": "EDI-PUB-CFG0-V1",
+                "configuration_id": "CFG-0",
+                "expected_prior_configuration": None,
+                "authorized_actor": "usr-ref-ops",
+                "source_approval_evidence": "ADR-0054",
+                "effective_at_utc": "2026-06-15T00:00:00Z",
+                "recorded_at_utc": "2026-06-15T00:00:00Z",
+                "expected_cfg0_digest": PINNED_WP1B_CFG0_DIGEST,
+                "adopted_digest": PINNED_WP1B_CFG0_DIGEST,
+            }
+            conn.execute(
+                "INSERT INTO edi_adoption_receipts VALUES (?, ?, ?, ?, ?)",
+                (
+                    "REQ-LEGACY-1",
+                    "WORLD-PPC-V1",
+                    "baseline",
+                    PINNED_WP1B_CFG0_DIGEST,
+                    json.dumps(legacy_receipt, sort_keys=True),
+                ),
+            )
+            conn.execute(
+                "INSERT INTO edi_branch_configurations VALUES (?, ?, ?, ?, ?)",
+                (
+                    "WORLD-PPC-V1",
+                    "baseline",
+                    "CFG-0",
+                    PINNED_WP1B_CFG0_DIGEST,
+                    "2026-06-15T00:00:00Z",
+                ),
+            )
+            conn.commit()
+            conn.close()
+
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                rec = reg.active_record("WORLD-PPC-V1", "baseline")
+                self.assertIsNotNone(rec)
+                assert rec is not None
+                self.assertEqual(rec["effective_at_utc"], "2026-06-15T00:00:00Z")
+                self.assertEqual(rec["known_at_utc"], "2026-06-15T00:00:00Z")
+
+                allowed_explicit = gate_operation_on_edi_adoption(
+                    reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    as_of_utc="2026-06-15T00:00:00Z",
+                )
+                self.assertEqual(allowed_explicit["status"], "ALLOWED")
+
+                allowed_default = gate_operation_on_edi_adoption(
+                    reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                )
+                self.assertEqual(allowed_default["status"], "ALLOWED")
+
+                denied_early = gate_operation_on_edi_adoption(
+                    reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    as_of_utc="2026-06-14T23:59:59Z",
+                )
+                self.assertEqual(denied_early["status"], "DENIED_NOT_YET_KNOWN")
+
+                replay = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-LEGACY-1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    pin_source="legacy_migrated",
+                )
+                self.assertEqual(replay["request_id"], "REQ-LEGACY-1")
+            finally:
+                reg.close()
+
+    def test_gate_enforces_temporal_window_when_as_of_utc_omitted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-future-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                res = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-FUTURE-2099",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    effective_at_utc="2099-01-01T00:00:00Z",
+                    known_at_utc="2099-01-01T00:00:00Z",
+                )
+                self.assertEqual(res["outcome"], "ADOPTED")
+
+                omitted = gate_operation_on_edi_adoption(
+                    reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                )
+                self.assertEqual(omitted["status"], "DENIED_NOT_YET_KNOWN")
+                self.assertEqual(omitted["effective_at_utc"], "2099-01-01T00:00:00Z")
+                self.assertEqual(omitted["known_at_utc"], "2099-01-01T00:00:00Z")
+
+                explicit = gate_operation_on_edi_adoption(
+                    reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    as_of_utc="2026-06-15T00:00:00Z",
+                )
+                self.assertEqual(explicit["status"], "DENIED_NOT_YET_KNOWN")
+            finally:
+                reg.close()
+
 
 if __name__ == "__main__":
     unittest.main()
