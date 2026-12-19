@@ -650,12 +650,20 @@ def _run_stage5_cap_bounds_j16(
     bt = base_bounds["bounds_t_per_day"]
     mech_bpd = eq.mass_kg_to_volume_bbl(float(bt["mechanical_cap"]) * 1000.0, feed_sg)
     h2_bpd = eq.mass_kg_to_volume_bbl(float(bt["shared_h2_cap"]) * 1000.0, feed_sg)
-    j16_max_bpd = eq.mass_kg_to_volume_bbl(float(base_bounds["max_feed_t_per_day"]) * 1000.0, feed_sg)
+    base_max_t = float(base_bounds["max_feed_t_per_day"])
+    j16_max_bpd = eq.mass_kg_to_volume_bbl(base_max_t * 1000.0, feed_sg)
+    # Absorb 1-ULP round-trip dust (e.g. 29999.999999999996 -> 30000.0) without relaxing the physical cap
+    if math.isfinite(j16_max_bpd) and j16_max_bpd > 0.0:
+        nearest_bpd = float(round(j16_max_bpd))
+        if (
+            0.0 < (nearest_bpd - j16_max_bpd) <= 1e-12 * max(1.0, nearest_bpd)
+            and eq.volume_bbl_to_mass_kg(nearest_bpd, feed_sg) / 1000.0 <= base_max_t + 1e-9
+        ):
+            j16_max_bpd = nearest_bpd
     # Validate cap_after_cutoff_bpd, j16_max_bpd, mech_bpd, and h2_bpd BEFORE any min()
     j16_cap_checked = effective_cap_at_execution(75.0, j16_max_bpd, mech_bpd, h2_bpd)
     eff_cap_bpd = effective_cap_at_execution(75.0, cap_after_cutoff_bpd, j16_cap_checked, h2_bpd)
 
-    base_max_t = float(base_bounds["max_feed_t_per_day"])
     tight_max_t = float(tightened_bounds["max_feed_t_per_day"])
     return {
         "provenance_class": "DERIVED",

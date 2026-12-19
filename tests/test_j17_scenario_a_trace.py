@@ -181,6 +181,12 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7["effects_after_race"], 0)
         self.assertEqual(s7["receipts_after_race"], 0)
 
+        # Canonical exact boundary 30000.0 bpd succeeds (no 1-ULP round-trip false rejection)
+        trace_30k = run_j17_scenario_a_trace(proposed_feed_bpd=30000.0)
+        self.assertTrue(trace_30k["stages"]["stage5_cap_bounds_j16"]["j16_base_feasible"])
+        self.assertTrue(trace_30k["stages"]["stage5_cap_bounds_j16"]["proposed_within_cap"])
+        self.assertEqual(trace_30k["stages"]["stage7_v04_authorized_effects"]["effects_after_race"], 1)
+
         # J16 binding compressor cap (30,000 bpd) overrides a higher caller cap (32,000 bpd)
         trace_over = run_j17_scenario_a_trace(cap_after_cutoff_bpd=32000.0, proposed_feed_bpd=31000.0)
         self.assertFalse(trace_over["stages"]["stage5_cap_bounds_j16"]["j16_base_feasible"])
