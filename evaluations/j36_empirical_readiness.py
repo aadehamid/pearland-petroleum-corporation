@@ -908,60 +908,106 @@ def _find_next_magic_offset(buf: bytes) -> int | None:
     return best
 
 
-def _extract_gzip_header_fields(buf: bytes) -> list[bytes]:
-    """Extract RFC 1952 optional header fields (FEXTRA + subfields, FNAME, FCOMMENT)."""
+def _extract_gzip_header_fields(
+    buf: bytes,
+    *,
+    remaining: int = _MAX_FALLBACK_BYTES,
+    max_buffers: int = _MAX_FALLBACK_BUFFERS,
+) -> tuple[list[bytes], bool]:
+    """Extract RFC 1952 optional header fields (FEXTRA subfields/raw, FNAME, FCOMMENT).
+
+    Enforces `remaining` bytes and `max_buffers` inline to prevent quadratic allocations on
+    repeated unclosed headers. Cleanly framed FEXTRA yields only subfield data payloads.
+    """
     fields: list[bytes] = []
+    budget_hit = False
     if len(buf) < 10 or buf[:3] != b"\x1f\x8b\x08":
-        return fields
+        return fields, budget_hit
+    if remaining <= 0 or max_buffers <= 0:
+        return fields, True
+
+    def _emit(item: bytes) -> bool:
+        nonlocal remaining, budget_hit
+        if not item:
+            return True
+        if len(fields) >= max_buffers or len(item) > remaining:
+            budget_hit = True
+            return False
+        remaining -= len(item)
+        fields.append(item)
+        return True
+
     flg = buf[3]
     pos = 10
     n = len(buf)
     if flg & 0x04:  # FEXTRA
         if pos + 2 > n:
-            return fields
+            return fields, budget_hit
         xlen = int.from_bytes(buf[pos : pos + 2], "little")
         pos += 2
         end = min(pos + xlen, n)
         if end > pos:
             fextra = buf[pos:end]
-            fields.append(fextra)
-            # Also unpack RFC 1952 §2.3.1.1 subfields: [SI1][SI2][LEN (LE uint16)][data].
+            # Unpack RFC 1952 §2.3.1.1 subfields: [SI1][SI2][LEN (LE uint16)][data].
             sf_pos = 0
             sf_len = len(fextra)
-            while sf_pos + 4 <= sf_len:
+            subfields: list[bytes] = []
+            clean_subfields = True
+            while sf_pos < sf_len:
+                if sf_pos + 4 > sf_len:
+                    clean_subfields = False
+                    break
                 sub_len = int.from_bytes(fextra[sf_pos + 2 : sf_pos + 4], "little")
                 sf_data_start = sf_pos + 4
-                sf_data_end = min(sf_data_start + sub_len, sf_len)
-                if sf_data_end > sf_data_start:
-                    fields.append(fextra[sf_data_start:sf_data_end])
-                if sub_len == 0:
-                    sf_pos = sf_data_start
-                else:
-                    sf_pos = sf_data_end
+                sf_data_end = sf_data_start + sub_len
+                if sf_data_end > sf_len:
+                    clean_subfields = False
+                    break
+                if sub_len > 0:
+                    subfields.append(fextra[sf_data_start:sf_data_end])
+                sf_pos = sf_data_end
+            if clean_subfields and subfields:
+                for sf_data in subfields:
+                    if not _emit(sf_data):
+                        return fields, budget_hit
+            elif not _emit(fextra):
+                return fields, budget_hit
         pos = end
         if pos >= n:
-            return fields
+            return fields, budget_hit
     if flg & 0x08:  # FNAME
         nul = buf.find(b"\x00", pos)
         if nul == -1:
             if pos < n:
-                fields.append(buf[pos:])
-            return fields
-        if nul > pos:
-            fields.append(buf[pos:nul])
+                if n - pos > remaining:
+                    return fields, True
+                if not _emit(buf[pos:]):
+                    return fields, budget_hit
+            return fields, budget_hit
+        if nul > pos and not _emit(buf[pos:nul]):
+            return fields, budget_hit
         pos = nul + 1
     if flg & 0x10:  # FCOMMENT
         nul = buf.find(b"\x00", pos)
         if nul == -1:
             if pos < n:
-                fields.append(buf[pos:])
-            return fields
-        if nul > pos:
-            fields.append(buf[pos:nul])
-    return fields
+                if n - pos > remaining:
+                    return fields, True
+                if not _emit(buf[pos:]):
+                    return fields, budget_hit
+            return fields, budget_hit
+        if nul > pos and not _emit(buf[pos:nul]):
+            return fields, budget_hit
+    return fields, budget_hit
 
 
-def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool, bool]], bool, bool]:
+def _decompress_members_fail_closed(
+    buf: bytes,
+    *,
+    speculative: bool = False,
+    remaining_bytes: int = _MAX_FALLBACK_BYTES,
+    max_buffers: int = _MAX_FALLBACK_BUFFERS,
+) -> tuple[list[tuple[bytes, bool, bool]], bool, bool]:
     """Decompress concatenated gzip/zlib/raw-deflate members, skip garbage gaps, and recover partials.
 
     Returns ([(child_bytes, is_speculative, is_partial_fragment), ...], budget_exceeded, clean_eof).
@@ -980,18 +1026,33 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool,
         is_raw_probe = mode == -zlib.MAX_WBITS
         tail = buf
         members: list[tuple[bytes, bool]] = []
-        remaining = _MAX_FALLBACK_BYTES
+        remaining = remaining_bytes
         mode_clean = True
         while tail:
-            if remaining <= 0:
+            if remaining <= 0 or len(out) >= max_buffers:
                 budget_exceeded = True
                 mode_clean = False
                 break
             if is_gzip_mode and tail.startswith(b"\x1f\x8b\x08"):
-                for hdr_field in _extract_gzip_header_fields(tail):
-                    if hdr_field not in seen_hdr_fields:
-                        seen_hdr_fields.add(hdr_field)
-                        out.append((hdr_field, True, False))
+                hdr_fields, hdr_budget = _extract_gzip_header_fields(
+                    tail,
+                    remaining=remaining,
+                    max_buffers=max(0, max_buffers - len(out)),
+                )
+                for hdr_field in hdr_fields:
+                    if hdr_field in seen_hdr_fields:
+                        continue
+                    if len(out) >= max_buffers or len(hdr_field) > remaining:
+                        budget_exceeded = True
+                        mode_clean = False
+                        break
+                    remaining -= len(hdr_field)
+                    seen_hdr_fields.add(hdr_field)
+                    out.append((hdr_field, speculative, False))
+                if hdr_budget or budget_exceeded:
+                    budget_exceeded = True
+                    mode_clean = False
+                    break
             decoder = zlib.decompressobj(mode)
             try:
                 chunk = decoder.decompress(tail, remaining)
@@ -1110,7 +1171,12 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
             if any(needle in view for view in views):
                 hits[marker] = None
 
-        decompressed, budget_exceeded, clean_eof = _decompress_members_fail_closed(buf)
+        decompressed, budget_exceeded, clean_eof = _decompress_members_fail_closed(
+            buf,
+            speculative=speculative,
+            remaining_bytes=max(0, _MAX_FALLBACK_BYTES - total_bytes),
+            max_buffers=max(0, _MAX_FALLBACK_BUFFERS - len(seen)),
+        )
         if budget_exceeded:
             hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
             continue

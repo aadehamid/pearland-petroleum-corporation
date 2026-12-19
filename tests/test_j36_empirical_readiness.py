@@ -708,6 +708,51 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"Unexpected hits for {label}: {hits}",
                 )
 
+        # Repeated unclosed FNAME headers must hit byte budget fast without quadratic allocations.
+        unclosed_fname_bomb = b"\x1f\x8b\x08\x08\x01\x01\x01\x01\x01\x01" * 5000
+        bomb_hits = _scan_bytes_for_markers_fallback(unclosed_fname_bomb, ("hidden_scoring_key",))
+        self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", bomb_hits)
+
+        # Raw bytes gzip with corrupt/opaque FNAME, FCOMMENT, or prefixed raw-deflate FEXTRA subfield
+        # must fail closed (DECOMPRESSION_ERROR_UNSCANNED or secret hit).
+        prefixed_raw = b"!" + raw_secret
+        prefixed_sf = b"PP" + len(prefixed_raw).to_bytes(2, "little") + prefixed_raw
+        gz_fname_opaque = b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff" + b"\x78\x9cAABB\x00" + clean_body
+        gz_fcomment_opaque = b"\x1f\x8b\x08\x10\x00\x00\x00\x00\x00\xff" + b"\x78\x9cAABB\x00" + clean_body
+        gz_fextra_prefixed = (
+            b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff"
+            + len(prefixed_sf).to_bytes(2, "little")
+            + prefixed_sf
+            + clean_body
+        )
+        for label, raw_gz in (
+            ("raw_gz_fname_opaque", gz_fname_opaque),
+            ("raw_gz_fcomment_opaque", gz_fcomment_opaque),
+            ("raw_gz_fextra_prefixed_raw", gz_fextra_prefixed),
+        ):
+            mutated = copy.deepcopy(pkg)
+            mutated["notes"] = raw_gz
+            with self.subTest(label=label):
+                hits = scan_j36_readiness_payload(mutated)
+                self.assertTrue(
+                    any("DECOMPRESSION_ERROR_UNSCANNED" in h or "hidden_scoring_key" in h for h in hits),
+                    msg=f"{label}: {hits}",
+                )
+
+        # Benign raw bytes gzip with clean FNAME, FCOMMENT, and clean RFC 1952 FEXTRA subfield returns [].
+        benign_sf = b"PP" + len(b"meta").to_bytes(2, "little") + b"meta"
+        benign_gz = (
+            b"\x1f\x8b\x08\x1c\x00\x00\x00\x00\x00\xff"
+            + len(benign_sf).to_bytes(2, "little")
+            + benign_sf
+            + b"report.txt\x00"
+            + b"clean note\x00"
+            + clean_body
+        )
+        benign_payload = copy.deepcopy(pkg)
+        benign_payload["notes"] = benign_gz
+        self.assertEqual(scan_j36_readiness_payload(benign_payload), [])
+
         # Encoded and byte mapping keys are scanned just like values.
         for bad_key in (
             base64.b64encode(b"hidden_scoring_key").decode("ascii"),
