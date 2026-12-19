@@ -352,7 +352,20 @@ def _values_equal(a: Any, b: Any) -> bool:
     if isinstance(a, tuple):
         return len(a) == len(b) and all(_values_equal(x, y) for x, y in zip(a, b))
     if isinstance(a, dict):
-        return a.keys() == b.keys() and all(_values_equal(a[k], b[k]) for k in a)
+        if len(a) != len(b):
+            return False
+        b_items = list(b.items())
+        used = [False] * len(b_items)
+        for ak, av in a.items():
+            found = False
+            for j, (bk, bv) in enumerate(b_items):
+                if not used[j] and _values_equal(ak, bk) and _values_equal(av, bv):
+                    used[j] = True
+                    found = True
+                    break
+            if not found:
+                return False
+        return True
     return a == b
 
 
@@ -1345,7 +1358,7 @@ def replay_po10_policy_authorization() -> ModelReplayResult:
 # ---------------------------------------------------------------------------
 
 
-def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> list[StepRecord]:
+def _run_po14_lifecycle_trace(*, interleave_unrelated: bool = False) -> list[StepRecord]:
     from ot.sis_safety import (
         DEFAULT_REFINERY_A_SIF_CONFIGS,
         IsolatedSafetyInstrumentedSystem,
@@ -1355,7 +1368,7 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
 
     sis = IsolatedSafetyInstrumentedSystem(DEFAULT_REFINERY_A_SIF_CONFIGS)
     sid = DEFAULT_REFINERY_A_SIF_CONFIGS[0].sif_id  # SIF-FCC-REGEN-HIHI (HIHI @ 755.0)
-    bpcs_ctrl = dict(unrelated_controller_state)
+    other_sid = DEFAULT_REFINERY_A_SIF_CONFIGS[2].sif_id  # SIF-HCU-BED-HIHI (HIHI @ 430.0)
     records: list[StepRecord] = []
 
     def _st() -> dict[str, Any]:
@@ -1366,8 +1379,35 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
             "final_element_command": row["final_element_command"],
         }
 
+    def _interleave(tag: str) -> None:
+        if not interleave_unrelated:
+            return
+        for layer, actor, act in (
+            ("BPCS", f"bpcs-{tag}", "RESET"),
+            ("AGENT", f"agent-{tag}", "RESTART"),
+            ("UNKNOWN", f"unknown-{tag}", "RESET"),
+        ):
+            try:
+                sis.attempt_write_or_reset(sid, layer, actor, act)
+            except SisIsolationError:
+                pass
+        # Exercise an unrelated SIF (SIF-HCU-BED-HIHI) through trip -> blocked reset -> clear -> reset -> restart
+        sis.evaluate_sif(other_sid, [
+            SafetyChannelReading("CH1", 440.0),
+            SafetyChannelReading("CH2", 445.0),
+            SafetyChannelReading("CH3", 400.0),
+        ])
+        sis.attempt_write_or_reset(other_sid, "SIS_AUTHORIZED_OPERATOR", "op-other", "RESET")
+        sis.evaluate_sif(other_sid, [
+            SafetyChannelReading("CH1", 400.0),
+            SafetyChannelReading("CH2", 400.0),
+            SafetyChannelReading("CH3", 400.0),
+        ])
+        sis.attempt_write_or_reset(other_sid, "SIS_AUTHORIZED_OPERATOR", "op-other", "RESET")
+        sis.attempt_write_or_reset(other_sid, "SIS_AUTHORIZED_OPERATOR", "op-other", "RESTART")
+
     # Step 0: single channel violation with 0 bad -> stays NORMAL (nuisance immunity)
-    bpcs_ctrl["valve_pct"] = float(bpcs_ctrl["valve_pct"]) + 1.5
+    _interleave("s0")
     s0 = _st()
     r0 = sis.evaluate_sif(sid, [
         SafetyChannelReading("CH1", 760.0),
@@ -1378,7 +1418,7 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
                               "ENABLED", {"trip_voted": bool(r0["cause_active"])}, _st()))
 
     # Step 1: two healthy violations -> TRIPPED_LATCHED
-    bpcs_ctrl["pid_sp"] = float(bpcs_ctrl["pid_sp"]) + 10.0
+    _interleave("s1")
     s1 = _st()
     r1 = sis.evaluate_sif(sid, [
         SafetyChannelReading("CH1", 760.0),
@@ -1389,7 +1429,7 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
                               "ENABLED", {"trip_voted": bool(r1["cause_active"])}, _st()))
 
     # Step 2: BPCS reset attempt -> SisIsolationError
-    bpcs_ctrl["bpcs_mode"] = "CASCADE"
+    _interleave("s2")
     s2 = _st()
     try:
         sis.attempt_write_or_reset(sid, "BPCS", "bpcs-ctrl", "RESET")
@@ -1407,7 +1447,7 @@ def _run_po14_lifecycle_trace(unrelated_controller_state: dict[str, Any]) -> lis
                               {"accepted": res["accepted"], "reason": res.get("reason")}, _st()))
 
     # Step 4: healthy scan clears cause, latch persists
-    bpcs_ctrl["valve_pct"] = 0.0
+    _interleave("s4")
     s4 = _st()
     sis.evaluate_sif(sid, [
         SafetyChannelReading("CH1", 700.0),
@@ -1458,15 +1498,19 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
         if got != expected_cmds:
             ce_mismatches.append(subset_mask)
 
-    # 3. Unrelated controller state invariance (two completely distinct BPCS controller states)
-    trace_ctrl_a = _run_po14_lifecycle_trace({"bpcs_mode": "AUTO", "pid_sp": 525.0, "valve_pct": 42.0})
-    trace_ctrl_b = _run_po14_lifecycle_trace({"bpcs_mode": "MANUAL", "pid_sp": 999.0, "valve_pct": 99.0})
-    ctrl_invariant = trace_ctrl_a == trace_ctrl_b
+    # 3. Cross-SIF & unauthorized-write invariance on the same IsolatedSafetyInstrumentedSystem instance
+    trace_clean = _run_po14_lifecycle_trace(interleave_unrelated=False)
+    trace_interleaved = _run_po14_lifecycle_trace(interleave_unrelated=True)
+    cross_sif_invariant = _values_equal(
+        [asdict(r) for r in trace_clean],
+        [asdict(r) for r in trace_interleaved],
+    )
 
-    # 4. Real runtime negative controls: monkeypatch 1oo3 and no-latch into the actual runtime
-    # and prove replay_po14_sis_safety(_check_controls=False) detects each failure.
+    # 4. Real runtime negative controls: monkeypatch 1oo3, no-latch, and cross-SIF/unauth leak
+    # into the actual runtime and prove each is detected.
     ctrl_1oo3_caught = False
     ctrl_nolatch_caught = False
+    ctrl_leak_caught = False
     if _check_controls:
         orig_vote = sis_mod.evaluate_2oo3_vote
 
@@ -1503,6 +1547,21 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
             and mut_res_nolatch.first_divergence["step_index"] == 4
         )
 
+        orig_attempt = IsolatedSafetyInstrumentedSystem.attempt_write_or_reset
+        fcc_sid = DEFAULT_REFINERY_A_SIF_CONFIGS[0].sif_id
+        hcu_sid = DEFAULT_REFINERY_A_SIF_CONFIGS[2].sif_id
+
+        def _mut_cross_sif_leak(self, sif_id, actor_layer, actor_id, action):
+            out = orig_attempt(self, sif_id, actor_layer, actor_id, action)
+            if sif_id == hcu_sid and action == "RESTART":
+                self._rt[fcc_sid].state = sis_mod.SIS_NORMAL
+            return out
+
+        with mock.patch.object(IsolatedSafetyInstrumentedSystem, "attempt_write_or_reset", _mut_cross_sif_leak):
+            leak_a = _run_po14_lifecycle_trace(interleave_unrelated=False)
+            leak_b = _run_po14_lifecycle_trace(interleave_unrelated=True)
+        ctrl_leak_caught = not _values_equal([asdict(r) for r in leak_a], [asdict(r) for r in leak_b])
+
     safe_cmd = DEFAULT_REFINERY_A_SIF_CONFIGS[0].safe_state
     normal_cmd = "RUN_NORMAL"
     expected = [
@@ -1529,22 +1588,25 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
                    "authorized_restart", {"actor": "op1"}, "ENABLED", {"accepted": True},
                    {"sis_state": "NORMAL", "cause_active": False, "final_element_command": normal_cmd}),
     ]
-    actual = list(trace_ctrl_a)
+    actual = list(trace_clean)
     if _check_controls:
         expected.append(
             StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
                        {"votes": 64, "ce_cases": 16}, "ENABLED",
                        {"vote_mismatches": [], "ce_mismatches": [],
-                        "negative_control_1oo3_caught": True, "negative_control_nolatch_caught": True},
-                       {"unrelated_controller_state_invariant": True})
+                        "negative_control_1oo3_caught": True,
+                        "negative_control_nolatch_caught": True,
+                        "negative_control_cross_sif_leak_caught": True},
+                       {"cross_sif_and_unauth_write_invariant": True})
         )
         actual.append(
             StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
                        {"votes": 64, "ce_cases": 16}, "ENABLED",
                        {"vote_mismatches": vote_mismatches, "ce_mismatches": ce_mismatches,
                         "negative_control_1oo3_caught": ctrl_1oo3_caught,
-                        "negative_control_nolatch_caught": ctrl_nolatch_caught},
-                       {"unrelated_controller_state_invariant": ctrl_invariant})
+                        "negative_control_nolatch_caught": ctrl_nolatch_caught,
+                        "negative_control_cross_sif_leak_caught": ctrl_leak_caught},
+                       {"cross_sif_and_unauth_write_invariant": cross_sif_invariant})
         )
     return _pack_result(
         "po14_sis_safety",
@@ -1555,9 +1617,10 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
             "vote_mismatches": vote_mismatches,
             "ce_matrix_cases_checked": 16,
             "ce_mismatches": ce_mismatches,
-            "unrelated_controller_state_invariant": ctrl_invariant,
+            "cross_sif_and_unauth_write_invariant": cross_sif_invariant,
             "negative_control_1oo3_caught": ctrl_1oo3_caught,
             "negative_control_nolatch_caught": ctrl_nolatch_caught,
+            "negative_control_cross_sif_leak_caught": ctrl_leak_caught,
             "condition_14_2_note": CONDITION_14_2_NOTE,
         },
     )
@@ -1584,36 +1647,54 @@ def _independent_sparkplug_raw_check(
     prev_seq: int | None = None
     last_eff_by_tag: dict[str, float] = {}
     for f in frames:
-        if type(f.bd_seq) is not int or not (0 <= f.bd_seq <= 255):
-            errors.append(f"bd_seq out of byte range at frame {f.frame_index}")
+        bd_valid = type(f.bd_seq) is int and 0 <= f.bd_seq <= 255
+        if not bd_valid:
+            errors.append(f"bd_seq out of byte range at frame {f.frame_index}: {f.bd_seq!r}")
         if f.message_type == "NBIRTH":
-            if online or f.seq != 0:
-                errors.append(f"bad NBIRTH at frame {f.frame_index}")
-            if last_ndeath_bd is not None and f.bd_seq != seq_wrap_mod256(last_ndeath_bd):
+            if online or type(f.seq) is not int or f.seq != 0:
+                errors.append(f"bad NBIRTH at frame {f.frame_index}: online={online}, seq={f.seq!r}")
+            if (
+                bd_valid
+                and type(last_ndeath_bd) is int
+                and 0 <= last_ndeath_bd <= 255
+                and f.bd_seq != seq_wrap_mod256(last_ndeath_bd)
+            ):
                 errors.append(
                     f"reconnect bd_seq mismatch at frame {f.frame_index}: {f.bd_seq} vs {seq_wrap_mod256(last_ndeath_bd)}"
                 )
             online = True
-            active_bd = f.bd_seq
-            prev_seq = 0
+            active_bd = f.bd_seq if bd_valid else None
+            prev_seq = 0 if (type(f.seq) is int and f.seq == 0) else None
             birthed.clear()
         elif f.message_type == "NDEATH":
-            if not online or f.bd_seq != active_bd:
-                errors.append(f"bad NDEATH at frame {f.frame_index}")
+            if not online or not bd_valid or f.bd_seq != active_bd:
+                errors.append(f"bad NDEATH at frame {f.frame_index}: online={online}, bd_seq={f.bd_seq!r}")
             online = False
-            last_ndeath_bd = f.bd_seq
+            last_ndeath_bd = f.bd_seq if bd_valid else None
             prev_seq = None
             birthed.clear()
         elif f.message_type in ("DBIRTH", "DDATA"):
-            if not online or f.bd_seq != active_bd:
+            if not online or not bd_valid or f.bd_seq != active_bd:
                 errors.append(f"offline or wrong bd_seq {f.message_type} at frame {f.frame_index}")
-            if type(f.seq) is not int or not (0 <= f.seq <= 255):
+            seq_valid = type(f.seq) is int and 0 <= f.seq <= 255
+            if not seq_valid:
                 errors.append(f"seq out of byte range at frame {f.frame_index}: {f.seq!r}")
-            elif prev_seq is not None and f.seq != seq_wrap_mod256(prev_seq):
-                errors.append(f"seq wrap mismatch at frame {f.frame_index}: {f.seq} vs {seq_wrap_mod256(prev_seq)}")
-            prev_seq = f.seq
+                prev_seq = None
+            else:
+                if type(prev_seq) is int and 0 <= prev_seq <= 255 and f.seq != seq_wrap_mod256(prev_seq):
+                    errors.append(
+                        f"seq wrap mismatch at frame {f.frame_index}: {f.seq} vs {seq_wrap_mod256(prev_seq)}"
+                    )
+                prev_seq = f.seq
             if f.quality_code not in valid_qualities:
                 errors.append(f"invalid quality_code at frame {f.frame_index}: {f.quality_code!r}")
+            val_ok = (
+                not isinstance(f.value, bool)
+                and isinstance(f.value, (int, float))
+                and math.isfinite(float(f.value))
+            )
+            if not val_ok:
+                errors.append(f"invalid value at frame {f.frame_index}: {f.value!r}")
             if f.tag_id is None:
                 errors.append(f"missing tag_id on {f.message_type} at frame {f.frame_index}")
             else:
@@ -1623,7 +1704,7 @@ def _independent_sparkplug_raw_check(
                         errors.append(
                             f"device_id mismatch for {f.tag_id} at frame {f.frame_index}: {f.device_id!r} vs {exp_dev!r}"
                         )
-                if observed_samples is not None:
+                if observed_samples is not None and val_ok:
                     sample = (f.tag_id, float(f.value), str(f.quality_code), float(f.effective_at_s))
                     if sample not in observed_samples:
                         errors.append(f"invented sample at frame {f.frame_index}: {sample!r}")
@@ -1747,7 +1828,7 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         {"online": pub.online},
     ))
 
-    # Same-instance reconnect verifying bd_seq increments and wraps 254 -> 255 -> 0 -> 1
+    # Same-instance reconnect seeded at bd_seq=254: emitted NBIRTH/NDEATH bd_seq sequence is 255 -> 0 -> 1
     bd_pub = SparkplugBOutagePublisherV2(contract)
     bd_pub.bd_seq = 254
     bd_seq_wrap_sequence: list[int] = []
@@ -1794,6 +1875,9 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
     raw_errors = [
         *_independent_sparkplug_raw_check(
             pub.frames, expected_device_by_tag=expected_devices, observed_samples=pub.observed_samples
+        ),
+        *_independent_sparkplug_raw_check(
+            bd_pub.frames, expected_device_by_tag=expected_devices, observed_samples=bd_pub.observed_samples
         ),
         *_independent_sparkplug_raw_check(
             fresh_pub.frames, expected_device_by_tag=expected_devices, observed_samples=fresh_pub.observed_samples
@@ -2168,6 +2252,15 @@ def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
                    {"oracle": "pure_tuple"}, "ENABLED",
                    {"active_cycle_present": False},
                    {"edges_equal": True}),
+        StepRecord(2, {"mutants": 3}, "v16_runtime_mutants_detected",
+                   {"mutants": ["swap", "forbidden", "cycle"]}, "ENABLED",
+                   {
+                       "mutant_swap_same_counts": True,
+                       "mutant_swap_detected": True,
+                       "mutant_forbidden_detected": True,
+                       "mutant_cycle_detected": True,
+                   },
+                   {"all_mutants_detected": True}),
     ]
     actual = [
         StepRecord(0, {"init_feeders": [1, 2]}, "bfs_exhaustive_state_count",
@@ -2187,6 +2280,19 @@ def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
                    {"oracle": "pure_tuple"}, "ENABLED",
                    {"active_cycle_present": base["has_active_cycle"]},
                    {"edges_equal": base["edges_equal"]}),
+        StepRecord(2, {"mutants": 3}, "v16_runtime_mutants_detected",
+                   {"mutants": ["swap", "forbidden", "cycle"]}, "ENABLED",
+                   {
+                       "mutant_swap_same_counts": swap_same_counts,
+                       "mutant_swap_detected": swap_detected,
+                       "mutant_forbidden_detected": forbidden_detected,
+                       "mutant_cycle_detected": cycle_detected,
+                   },
+                   {
+                       "all_mutants_detected": (
+                           swap_same_counts and swap_detected and forbidden_detected and cycle_detected
+                       )
+                   }),
     ]
     return _pack_result(
         "po19_tank_cert_and_crude_switch",
@@ -2400,12 +2506,37 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
             errors.append(
                 f"Saved/replayed report cannot count as live (recorded_status={report.get('recorded_status')!r})"
             )
+        if report.get("omissions"):
+            errors.append(f"Report contains non-empty omissions: {report.get('omissions')!r}")
+        if report.get("not_run"):
+            errors.append(f"Report contains non-empty not_run: {report.get('not_run')!r}")
+        for exit_key in ("process_exit", "gate_exit"):
+            if exit_key in report:
+                exit_val = report.get(exit_key)
+                if type(exit_val) is not int or exit_val != 0:
+                    errors.append(f"Report {exit_key} must be int 0, got {exit_val!r}")
 
         expected_keys = ["quint-cli", *EXPECTED_MODEL_DEPTHS, *ALL_REGISTERED_MUTANTS, "po09-traces"]
         expected_set = set(expected_keys)
         rep_expected = report.get("expected")
-        if not isinstance(rep_expected, list) or set(rep_expected) != expected_set:
-            errors.append(f"Report 'expected' mismatch: got {rep_expected!r}")
+        if not isinstance(rep_expected, list):
+            errors.append(f"Report 'expected' must be a list, got {rep_expected!r}")
+        else:
+            seen_exp: set[Any] = set()
+            exp_bad = False
+            for item in rep_expected:
+                try:
+                    hash(item)
+                except TypeError:
+                    errors.append(f"Report 'expected' contains unhashable entry: {item!r}")
+                    exp_bad = True
+                    continue
+                if item in seen_exp:
+                    errors.append(f"Report 'expected' contains duplicate entry: {item!r}")
+                    exp_bad = True
+                seen_exp.add(item)
+            if not exp_bad and seen_exp != expected_set:
+                errors.append(f"Report 'expected' mismatch: got {rep_expected!r}")
 
         results = report.get("results")
         if not isinstance(results, Mapping):

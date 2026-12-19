@@ -4,9 +4,10 @@
 Covers V13 (witness & refusal replay + single-guard Python mutations), V07 (real
 ppc-verification/1 gate integrity), V16 (PO-19 exhaustive BFS 80/308/1,292 + real
 runtime mutants), V18 (PO-15 Sparkplug bd_seq/seq mod-256 wraps, quality/age/device
-preservation, hardened raw check, Condition 15.1 gap), and V24 (PO-14 all 64 voting
-combos, all 16 independent C&E matrix cases, unrelated controller invariance, 2 real
-runtime negative controls, and two-way Condition 14.2 AST isolation).
+preservation, hardened raw check across all four traces, Condition 15.1 gap), and
+V24 (PO-14 all 64 voting combos, all 16 independent C&E matrix cases, cross-SIF and
+unauthorized-write invariance on the same IsolatedSafetyInstrumentedSystem instance,
+3 real runtime negative controls, and two-way Condition 14.2 AST isolation).
 """
 from __future__ import annotations
 
@@ -158,9 +159,10 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertEqual(ex["vote_mismatches"], [])
         self.assertEqual(ex["ce_matrix_cases_checked"], 16)
         self.assertEqual(ex["ce_mismatches"], [])
-        self.assertTrue(ex["unrelated_controller_state_invariant"])
+        self.assertTrue(ex["cross_sif_and_unauth_write_invariant"])
         self.assertTrue(ex["negative_control_1oo3_caught"])
         self.assertTrue(ex["negative_control_nolatch_caught"])
+        self.assertTrue(ex["negative_control_cross_sif_leak_caught"])
         self.assertIn("14.2", ex["condition_14_2_note"])
 
         # Two-way AST isolation check (ADR-0072 Condition 14.2)
@@ -224,6 +226,86 @@ class TestJ34ModelConformance(unittest.TestCase):
         bad_results["po19_tank_cert_and_crude_switch"] = {"status": "passed", "depth": 8}
         self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
 
+        # Reject forged omissions, not_run, non-zero/bool exits, duplicate/unhashable expected
+        self.assertFalse(
+            mw.verify_quint_gate_integrity(dict(valid, omissions={"relate": "missing"}))["ok"]
+        )
+        self.assertFalse(
+            mw.verify_quint_gate_integrity(dict(valid, not_run=["po01_tank_bounds"]))["ok"]
+        )
+        for bad_exit in (1, False, "0", None):
+            self.assertFalse(
+                mw.verify_quint_gate_integrity(dict(valid, gate_exit=bad_exit))["ok"],
+                msg=f"Accepted gate_exit={bad_exit!r}",
+            )
+            self.assertFalse(
+                mw.verify_quint_gate_integrity(dict(valid, process_exit=bad_exit))["ok"],
+                msg=f"Accepted process_exit={bad_exit!r}",
+            )
+        dup_exp = list(valid["expected"]) + ["po01_tank_bounds"]
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, expected=dup_exp))["ok"])
+        unhash_exp = list(valid["expected"]) + [{"bad": "dict"}]
+        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, expected=unhash_exp))["ok"])
+
+    def test_sparkplug_raw_checker_rejects_malformed_frames_without_raising(self) -> None:
+        from types import SimpleNamespace
+
+        bad_seq = [
+            SimpleNamespace(
+                frame_index=0, message_type="NBIRTH", bd_seq=0, seq=0,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=0.0,
+            ),
+            SimpleNamespace(
+                frame_index=1, message_type="DBIRTH", bd_seq=0, seq=256,
+                tag_id="T1", device_id="D1", value=1.0, quality_code="0x00000000", effective_at_s=1.0,
+            ),
+        ]
+        self.assertTrue(mw._independent_sparkplug_raw_check(bad_seq))
+
+        bad_bd = [
+            SimpleNamespace(
+                frame_index=0, message_type="NBIRTH", bd_seq=256, seq=0,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=0.0,
+            ),
+        ]
+        self.assertTrue(mw._independent_sparkplug_raw_check(bad_bd))
+
+        bad_nbirth_bool = [
+            SimpleNamespace(
+                frame_index=0, message_type="NBIRTH", bd_seq=0, seq=False,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=0.0,
+            ),
+        ]
+        self.assertTrue(mw._independent_sparkplug_raw_check(bad_nbirth_bool))
+
+        bad_val = [
+            SimpleNamespace(
+                frame_index=0, message_type="NBIRTH", bd_seq=0, seq=0,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=0.0,
+            ),
+            SimpleNamespace(
+                frame_index=1, message_type="DBIRTH", bd_seq=0, seq=1,
+                tag_id="T1", device_id="D1", value=None, quality_code="0x00000000", effective_at_s=1.0,
+            ),
+        ]
+        self.assertTrue(mw._independent_sparkplug_raw_check(bad_val))
+
+        bad_reconnect = [
+            SimpleNamespace(
+                frame_index=0, message_type="NBIRTH", bd_seq=5, seq=0,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=0.0,
+            ),
+            SimpleNamespace(
+                frame_index=1, message_type="NDEATH", bd_seq=5, seq=None,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=1.0,
+            ),
+            SimpleNamespace(
+                frame_index=2, message_type="NBIRTH", bd_seq=5, seq=0,
+                tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=2.0,
+            ),
+        ]
+        self.assertTrue(mw._independent_sparkplug_raw_check(bad_reconnect))
+
     def test_helper_numeric_and_type_edge_cases(self) -> None:
         for bad_mask in (True, False, -1, 64, 1.5, math.nan, math.inf, (1 << 53) + 1):
             with self.assertRaises(ValueError, msg=f"sis_2oo3 accepted {bad_mask!r}"):
@@ -243,6 +325,8 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertEqual(mw.first_divergent_step([False], [0]), 0)
         self.assertIsNone(mw.first_divergent_step([math.nan], [math.nan]))
         self.assertEqual(mw.first_divergent_step([math.nan], [1.0]), 0)
+        self.assertFalse(mw._values_equal({True: "a"}, {1: "a"}))
+        self.assertEqual(mw.first_divergent_step([{True: "a"}], [{1: "a"}]), 0)
 
     def test_registry_reports_uncovered_labels_and_prerequisite_status(self) -> None:
         self.assertEqual(len(mw.MODEL_REGISTRY), 8)
