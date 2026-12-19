@@ -714,7 +714,7 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertEqual(d01_by_rev[("M12-ADJ-01", 1)]["release_id"], "ART-M12-07-VOTRK")
         self.assertEqual(d01_by_rev[("M12-ADJ-01", 1)]["published_at_utc"], "2026-07-01T15:00:00Z")
 
-        # Cutoff at 08:30Z must leak zero post-cutoff IDs anywhere in the serialized export JSON.
+        # Cutoff at 08:30Z must leak zero post-cutoff IDs, themes, or V06 results anywhere in JSON.
         early_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-15T08:30:00Z")
         early_json = json.dumps(early_exp, allow_nan=False)
         for forbidden in (
@@ -727,8 +727,16 @@ class TestJ26V05V06AndExport(unittest.TestCase):
             "FCST-M12-H2CONT-01",
             "ART-SCNA-09-MEMO",
             "ART-M12-07-VOTRK",
+            "LOT-44 hold",
+            "h2cont",
+            "backcast",
+            "10729439",
+            "-4821712",
         ):
             self.assertNotIn(forbidden, early_json)
+        self.assertIsNone(early_exp["v06_checks"])
+        self.assertIsNone(early_exp["passing_control"]["v06_zero_infeasible_recommended"])
+        self.assertIsNone(early_exp["scenario_anchors"]["SCN-A"]["event_date"])
         self.assertTrue(early_exp["transaction_once_rebuild"]["reconciled"])
         self.assertEqual(len(early_exp["d01_movements"]), 1)
         self.assertIsNone(early_exp["d01_movements"][0]["release_id"])
@@ -748,12 +756,17 @@ class TestJ26V05V06AndExport(unittest.TestCase):
                 self.assertEqual(len(snap["d07_commercial_joins"]), expected_d07_n)
                 self.assertEqual(snap["transaction_once_rebuild"]["delayed_postings"], [])
 
-        # June 30 cutoff excludes M12-ADJ-01 and ART-M12-07-VOTRK everywhere, and pre-June-1 hides D08.
+        # June 30 cutoff excludes M12-ADJ-01 and ART-M12-07-VOTRK everywhere, and pre-June-1 hides D08/V05/V06/dates.
         june30_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-30T23:59:59Z")
         self.assertNotIn("M12-ADJ-01", json.dumps(june30_exp, allow_nan=False))
         self.assertNotIn("ART-M12-07-VOTRK", json.dumps(june30_exp, allow_nan=False))
         pre_d08 = build_june_2026_ledger_export(cutoff_utc="2026-05-31T23:59:59Z")
+        pre_json = json.dumps(pre_d08, allow_nan=False)
         self.assertEqual(pre_d08["d08_utility_cost_factors"], [])
+        self.assertIsNone(pre_d08["v05_checks"])
+        self.assertIsNone(pre_d08["v06_checks"])
+        for forbidden_pre in ("S2-M1", "2026-06-15", "TK-101H", "69170.84", "LOT-44", "h2cont"):
+            self.assertNotIn(forbidden_pre, pre_json)
 
         # V05 passing control matches EQ-01 mass (500 bbl @ SG 0.871 = 69,170.84 kg) into TK-101H.
         pb = exp["v05_checks"]["passing_batch"]
@@ -778,27 +791,63 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         )
         self.assertTrue(ok_reb["reconciled"])
         self.assertIsNotNone(ok_reb["settled_total_cents"])
+        d01_ok_cents = d01_ok.quantity_num * d01_ok.unit_cost_cents
 
-        # Negative controls: unknown, cross-branch, future D01, invalid-join forecast, and invalid-join supersession child.
+        # Negative controls: unknown, cross-branch, future D01 -> quarantined by (invoice_id, revision) and excluded from subtotal.
+        # Valid forecast alongside an invalid-join realized D07 keeps its valid forecast_total_cents (outcome isolation).
+        fcst_ok = _sample_d07(nomination_id="FCST-OK", invoice_id="INV-FCST-OK", receipt_id="R-FOK", outcome_kind="FORECAST_PROBABILITY", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)
         for label, d07_bad in (
-            ("unknown", _sample_d07(nomination_id="NOM-BAD-1", receipt_id="R-B1", movement_id="UNKNOWN-MOVEMENT")),
-            ("cross_branch", _sample_d07(nomination_id="NOM-BAD-2", receipt_id="R-B2", movement_id="MV-OK", branch_id="other-branch")),
-            ("future_d01", _sample_d07(nomination_id="NOM-BAD-3", receipt_id="R-B3", movement_id="MV-OK", branch_id="ops-2026-06", recorded_at_utc="2026-06-15T09:00:00Z", published_at_utc="2026-06-15T09:10:00Z", delivered_at_utc="2026-06-15T09:20:00Z", indexed_at_utc="2026-06-15T09:21:00Z")),
+            ("unknown", _sample_d07(nomination_id="NOM-BAD-1", invoice_id="INV-BAD-1", receipt_id="R-B1", movement_id="UNKNOWN-MOVEMENT")),
+            ("cross_branch", _sample_d07(nomination_id="NOM-BAD-2", invoice_id="INV-BAD-2", receipt_id="R-B2", movement_id="MV-OK", branch_id="other-branch")),
+            ("future_d01", _sample_d07(nomination_id="NOM-BAD-3", invoice_id="INV-BAD-3", receipt_id="R-B3", movement_id="MV-OK", branch_id="ops-2026-06", recorded_at_utc="2026-06-15T09:00:00Z", published_at_utc="2026-06-15T09:10:00Z", delivered_at_utc="2026-06-15T09:20:00Z", indexed_at_utc="2026-06-15T09:21:00Z")),
         ):
             with self.subTest(bad_join=label):
                 bad_reb = rebuild_ledger_from_transactions(
-                    [d01_ok, d07_bad],
+                    [d01_ok, d07_bad, fcst_ok],
                     cutoff_utc="2026-07-02T23:59:59Z",
-                    expected_receipt_ids={d01_ok.receipt_id, d07_bad.receipt_id},
+                    expected_receipt_ids={d01_ok.receipt_id, d07_bad.receipt_id, fcst_ok.receipt_id},
                 )
                 self.assertFalse(bad_reb["reconciled"])
                 self.assertIsNone(bad_reb["settled_total_cents"])
                 self.assertTrue(any(i.startswith("INVALID_MOVEMENT_JOIN:") for i in bad_reb["issues"]))
-                # Quarantined record must NOT appear in active_realized_transactions or subtotals.
-                self.assertNotIn(d07_bad.nomination_id, {r["source_id"] for r in bad_reb["active_realized_transactions"]})
+                self.assertNotIn(
+                    (d07_bad.invoice_id, d07_bad.posting_revision),
+                    {(r["source_id"], r["revision"]) for r in bad_reb["active_realized_transactions"]},
+                )
+                self.assertEqual(bad_reb["known_realized_subtotal_cents"], d01_ok_cents)
+                self.assertEqual(bad_reb["forecast_total_cents"], 100000)
 
-        # Invalid-join forecast is excluded from active_forecast_transactions and nulls forecast_total_cents.
-        bad_fcst = _sample_d07(nomination_id="FCST-BAD", receipt_id="R-FB", outcome_kind="FORECAST_PROBABILITY", movement_id="UNKNOWN-MOVEMENT")
+        # Phase-order check: D07 joined to a D01 quarantined by missing-parent supersession MUST fail join.
+        d01_bad_sup = _sample_d01(
+            movement_id="MV-Q",
+            revision=2,
+            receipt_id="R-MVQ2",
+            branch_id="ops-2026-06",
+            supersedes_id="MV-Q",
+            supersedes_revision=1,
+            delivered_at_utc="2026-06-15T10:00:00Z",
+            indexed_at_utc="2026-06-15T10:01:00Z",
+        )
+        d07_to_q = _sample_d07(
+            nomination_id="NOM-Q",
+            invoice_id="INV-Q",
+            receipt_id="R-INVQ",
+            movement_id="MV-Q",
+            branch_id="ops-2026-06",
+            delivered_at_utc="2026-06-16T02:20:00Z",
+            indexed_at_utc="2026-06-16T02:21:00Z",
+        )
+        q_reb = rebuild_ledger_from_transactions(
+            [d01_bad_sup, d07_to_q],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={d01_bad_sup.receipt_id, d07_to_q.receipt_id},
+        )
+        self.assertTrue(any(i.startswith("INVALID_MOVEMENT_JOIN:") for i in q_reb["issues"]))
+        self.assertEqual(q_reb["active_realized_transactions"], [])
+        self.assertEqual(q_reb["known_realized_subtotal_cents"], 0)
+
+        # Invalid-join forecast AND cross-branch-superseded forecast both null forecast_total_cents.
+        bad_fcst = _sample_d07(nomination_id="FCST-BAD", invoice_id="INV-FCST-BAD", receipt_id="R-FB", outcome_kind="FORECAST_PROBABILITY", movement_id="UNKNOWN-MOVEMENT")
         fcst_reb = rebuild_ledger_from_transactions(
             [d01_ok, bad_fcst],
             cutoff_utc="2026-07-02T23:59:59Z",
@@ -807,7 +856,26 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertEqual(fcst_reb["active_forecast_transactions"], [])
         self.assertIsNone(fcst_reb["forecast_total_cents"])
 
-        # Invalid-join child must NOT supersede valid parent; cross-branch supersession is quarantined.
+        xb_fcst_child = _sample_d07(
+            nomination_id="FCST-OK",
+            invoice_id="INV-FCST-OK",
+            posting_revision=2,
+            receipt_id="R-FXB2",
+            outcome_kind="FORECAST_PROBABILITY",
+            movement_id=None,
+            branch_id="other-branch",
+            supersedes_id="INV-FCST-OK",
+            supersedes_revision=1,
+        )
+        fxb_reb = rebuild_ledger_from_transactions(
+            [d01_ok, fcst_ok, xb_fcst_child],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={d01_ok.receipt_id, fcst_ok.receipt_id, xb_fcst_child.receipt_id},
+        )
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_CROSS_BRANCH:") for i in fxb_reb["issues"]))
+        self.assertIsNone(fxb_reb["forecast_total_cents"])
+
+        # Invalid-join child must NOT supersede valid parent; cross-branch supersession is quarantined and excluded.
         bad_child = _sample_d07(nomination_id=d07_ok.nomination_id, invoice_id=d07_ok.invoice_id, posting_revision=2, receipt_id="R-C2", movement_id="BOGUS", branch_id="ops-2026-06", supersedes_id=d07_ok.invoice_id, supersedes_revision=1)
         sup_reb = rebuild_ledger_from_transactions(
             [d01_ok, d07_ok, bad_child],
@@ -815,6 +883,7 @@ class TestJ26V05V06AndExport(unittest.TestCase):
             expected_receipt_ids={d01_ok.receipt_id, d07_ok.receipt_id, bad_child.receipt_id},
         )
         self.assertIn((d07_ok.invoice_id, 1), {(r["source_id"], r["revision"]) for r in sup_reb["active_realized_transactions"]})
+        self.assertNotIn((bad_child.invoice_id, 2), {(r["source_id"], r["revision"]) for r in sup_reb["active_realized_transactions"]})
         self.assertEqual(sup_reb["superseded_keys"], [])
 
         xb_child = _sample_d07(nomination_id=d07_ok.nomination_id, invoice_id=d07_ok.invoice_id, posting_revision=2, receipt_id="R-XB2", movement_id=None, branch_id="other-branch", supersedes_id=d07_ok.invoice_id, supersedes_revision=1)
@@ -824,13 +893,23 @@ class TestJ26V05V06AndExport(unittest.TestCase):
             expected_receipt_ids={d01_ok.receipt_id, d07_ok.receipt_id, xb_child.receipt_id},
         )
         self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_CROSS_BRANCH:") for i in xb_reb["issues"]))
+        self.assertNotIn((xb_child.invoice_id, 2), {(r["source_id"], r["revision"]) for r in xb_reb["active_realized_transactions"]})
+        self.assertEqual(xb_reb["known_realized_subtotal_cents"], d01_ok_cents + d07_ok.quantity_num * d07_ok.benchmark_price_cents_per_bbl)
         self.assertEqual(xb_reb["superseded_keys"], [])
 
-        # Override leaves checked_revision_dirty=None unless explicitly attested; git failures fail closed.
+        # Override leaves checked_revision_dirty=None unless explicitly attested; dirty without SHA or invalid type rejected.
         from unittest.mock import patch
         import subprocess
         override_exp = build_june_2026_ledger_export(checked_revision="a" * 40)
         self.assertIsNone(override_exp["checked_revision_dirty"])
+        self.assertTrue(build_june_2026_ledger_export(checked_revision="a" * 40, checked_revision_dirty=True)["checked_revision_dirty"])
+        self.assertFalse(build_june_2026_ledger_export(checked_revision="a" * 40, checked_revision_dirty=False)["checked_revision_dirty"])
+        with self.assertRaises(ValueError):
+            build_june_2026_ledger_export(checked_revision="a" * 40, checked_revision_dirty="yes")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            build_june_2026_ledger_export(checked_revision_dirty=True)
+        with self.assertRaises(ValueError):
+            build_june_2026_ledger_export(checked_revision_dirty="yes")  # type: ignore[arg-type]
         self.assertIsInstance(exp["checked_revision_dirty"], bool)
         with self.assertRaises(ValueError):
             build_june_2026_ledger_export(checked_revision="feat/j26-june-ledger")

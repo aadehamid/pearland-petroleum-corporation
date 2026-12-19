@@ -595,6 +595,16 @@ def validate_non_report_source(source_endpoint_hint: str | None) -> None:
         )
 
 
+def _is_visible_at_cutoff(rec: Any, cutoff_dt: datetime) -> bool:
+    """Single cutoff predicate shared by export arrays and rebuild_ledger_from_transactions."""
+    pub_dt = parse_utc_strict(rec.published_at_utc)
+    if hasattr(rec, "delivered_at_utc"):
+        del_dt = parse_utc_strict(rec.delivered_at_utc)
+        idx_dt = parse_utc_strict(rec.indexed_at_utc)
+        return pub_dt <= cutoff_dt and del_dt <= cutoff_dt and idx_dt <= cutoff_dt
+    return pub_dt <= cutoff_dt
+
+
 def rebuild_ledger_from_transactions(
     records: Sequence[D01MovementRecord | D07CommercialJoinRecord],
     *,
@@ -675,10 +685,7 @@ def rebuild_ledger_from_transactions(
             continue
 
         seen_by_key[key] = (digest, rec)
-        pub_dt = parse_utc_strict(rec.published_at_utc)
-        del_dt = parse_utc_strict(rec.delivered_at_utc)
-        idx_dt = parse_utc_strict(rec.indexed_at_utc)
-        is_delayed = pub_dt > cutoff_dt or del_dt > cutoff_dt or idx_dt > cutoff_dt
+        is_delayed = not _is_visible_at_cutoff(rec, cutoff_dt)
         receipt_ok = bool(rec.receipt_id and rec.receipt_id.strip()) and (
             expected_receipt_ids is None or rec.receipt_id in expected_receipt_ids
         )
@@ -755,13 +762,177 @@ def rebuild_ledger_from_transactions(
 
         eligible_by_key[key] = rec
 
-    # Validate same-branch supersession and quarantine INVALID_MOVEMENT_JOIN D07 records BEFORE supersession
-    # so an invalid-join child can never supersede a valid parent or enter active totals/forecasts.
     superseded_keys: set[tuple[str, str, int]] = set()
     excluded_keys: set[tuple[str, str, int]] = set(conflicted_keys)
-    children_by_parent: dict[tuple[str, str, int], list[tuple[str, str, int]]] = {}
-    parent_of: dict[tuple[str, str, int], tuple[str, str, int]] = {}
 
+    def _resolve_supersession_for_type(target_type: str) -> None:
+        children_by_parent: dict[tuple[str, str, int], list[tuple[str, str, int]]] = {}
+        parent_of: dict[tuple[str, str, int], tuple[str, str, int]] = {}
+        for key, rec in eligible_by_key.items():
+            if key[0] != target_type or key in excluded_keys or rec.supersedes_id is None:
+                continue
+            parent_key = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
+            if parent_key in conflicted_keys:
+                issues.append(
+                    f"INVALID_SUPERSESSION_CONFLICTED_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                )
+                excluded_keys.add(key)
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-CONF-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="INVALID_SUPERSESSION_CONFLICTED_PARENT",
+                        detail=f"Cannot supersede conflicted parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+                continue
+            if parent_key not in eligible_by_key:
+                issues.append(
+                    f"INVALID_SUPERSESSION_MISSING_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                )
+                excluded_keys.add(key)
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-MISS-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="INVALID_SUPERSESSION_MISSING_PARENT",
+                        detail=f"Supersedes missing or ineligible parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+                continue
+            parent_rec = eligible_by_key[parent_key]
+            if parent_rec.branch_id != rec.branch_id:
+                issues.append(
+                    f"INVALID_SUPERSESSION_CROSS_BRANCH:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                )
+                excluded_keys.add(key)
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-BR-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="INVALID_SUPERSESSION_CROSS_BRANCH",
+                        detail=f"Cannot supersede across branches ({rec.branch_id!r} -> {parent_rec.branch_id!r})",
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+                continue
+            parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
+            child_kind = getattr(rec, "outcome_kind", "REALIZED_MOVEMENT")
+            if parent_kind != child_kind:
+                issues.append(
+                    f"INVALID_SUPERSESSION_CROSS_OUTCOME:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                )
+                excluded_keys.add(key)
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-KIND-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="INVALID_SUPERSESSION_CROSS_OUTCOME",
+                        detail=f"Cannot supersede across outcome kinds ({child_kind} -> {parent_kind})",
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+                continue
+            parent_of[key] = parent_key
+            children_by_parent.setdefault(parent_key, []).append(key)
+
+        cycle_keys: set[tuple[str, str, int]] = set()
+        for start in sorted(parent_of):
+            if start in cycle_keys:
+                continue
+            path: list[tuple[str, str, int]] = []
+            pos: dict[tuple[str, str, int], int] = {}
+            cur: tuple[str, str, int] | None = start
+            while cur is not None and cur in parent_of:
+                if cur in pos:
+                    cycle_keys.update(path[pos[cur] :])
+                    break
+                pos[cur] = len(path)
+                path.append(cur)
+                cur = parent_of.get(cur)
+        for ckey in sorted(cycle_keys):
+            excluded_keys.add(ckey)
+            issues.append(f"INVALID_SUPERSESSION_CYCLE:{ckey[0]}:{ckey[1]}:r{ckey[2]}")
+            provisional_differences.append(
+                ProvisionalDifference(
+                    item_id=f"PROV-SUP-CYC-{ckey[1]}-R{ckey[2]}",
+                    record_type=ckey[0],
+                    source_id=ckey[1],
+                    revision=ckey[2],
+                    reason_code="INVALID_SUPERSESSION_CYCLE",
+                    detail=f"Supersession cycle includes ({ckey[0]}, {ckey[1]}, r{ckey[2]})",
+                    expected_cents=None,
+                    observed_cents=None,
+                )
+            )
+        for parent_key, children in sorted(children_by_parent.items()):
+            if parent_key in cycle_keys or parent_key in conflicted_keys:
+                continue
+            valid_children = [c for c in children if c not in cycle_keys]
+            if len(valid_children) > 1:
+                issues.append(
+                    f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}"
+                )
+                for child_key in sorted(valid_children):
+                    excluded_keys.add(child_key)
+                    provisional_differences.append(
+                        ProvisionalDifference(
+                            item_id=f"PROV-SUP-FORK-{child_key[1]}-R{child_key[2]}",
+                            record_type=child_key[0],
+                            source_id=child_key[1],
+                            revision=child_key[2],
+                            reason_code="INVALID_SUPERSESSION_FORK",
+                            detail=f"Competing supersession child of ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals",
+                            expected_cents=None,
+                            observed_cents=None,
+                        )
+                    )
+        changed = True
+        while changed:
+            changed = False
+            for child_key, parent_key in sorted(parent_of.items()):
+                if parent_key in excluded_keys and child_key not in excluded_keys:
+                    excluded_keys.add(child_key)
+                    issues.append(
+                        f"INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:{child_key[0]}:{child_key[1]}:r{child_key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                    )
+                    provisional_differences.append(
+                        ProvisionalDifference(
+                            item_id=f"PROV-SUP-ANC-{child_key[1]}-R{child_key[2]}",
+                            record_type=child_key[0],
+                            source_id=child_key[1],
+                            revision=child_key[2],
+                            reason_code="INVALID_SUPERSESSION_EXCLUDED_ANCESTOR",
+                            detail=f"Descends from quarantined parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals",
+                            expected_cents=None,
+                            observed_cents=None,
+                        )
+                    )
+                    changed = True
+        for parent_key, children in sorted(children_by_parent.items()):
+            if parent_key in cycle_keys or parent_key in conflicted_keys or parent_key in excluded_keys:
+                continue
+            if any(c not in cycle_keys for c in children):
+                superseded_keys.add(parent_key)
+
+    # Phase 1: resolve D01 supersession so quarantined D01s are already in excluded_keys.
+    _resolve_supersession_for_type("D01_MOVEMENT")
+
+    # Phase 2: validate D07.movement_id -> D01_MOVEMENT against non-excluded D01 records.
     for key, rec in list(eligible_by_key.items()):
         if key in excluded_keys or not isinstance(rec, D07CommercialJoinRecord) or rec.movement_id is None:
             continue
@@ -794,183 +965,8 @@ def rebuild_ledger_from_transactions(
                 )
             )
 
-    for key, rec in eligible_by_key.items():
-        if key in excluded_keys or rec.supersedes_id is None:
-            continue
-        parent_key = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
-        if parent_key in conflicted_keys:
-            issues.append(
-                f"INVALID_SUPERSESSION_CONFLICTED_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
-            )
-            excluded_keys.add(key)
-            provisional_differences.append(
-                ProvisionalDifference(
-                    item_id=f"PROV-SUP-CONF-{key[1]}-R{key[2]}",
-                    record_type=key[0],
-                    source_id=key[1],
-                    revision=key[2],
-                    reason_code="INVALID_SUPERSESSION_CONFLICTED_PARENT",
-                    detail=f"Cannot supersede conflicted parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
-                    expected_cents=None,
-                    observed_cents=None,
-                )
-            )
-            continue
-        if parent_key not in eligible_by_key:
-            issues.append(
-                f"INVALID_SUPERSESSION_MISSING_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
-            )
-            excluded_keys.add(key)
-            provisional_differences.append(
-                ProvisionalDifference(
-                    item_id=f"PROV-SUP-MISS-{key[1]}-R{key[2]}",
-                    record_type=key[0],
-                    source_id=key[1],
-                    revision=key[2],
-                    reason_code="INVALID_SUPERSESSION_MISSING_PARENT",
-                    detail=f"Supersedes missing or ineligible parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
-                    expected_cents=None,
-                    observed_cents=None,
-                )
-            )
-            continue
-        parent_rec = eligible_by_key[parent_key]
-        if parent_rec.branch_id != rec.branch_id:
-            issues.append(
-                f"INVALID_SUPERSESSION_CROSS_BRANCH:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
-            )
-            excluded_keys.add(key)
-            provisional_differences.append(
-                ProvisionalDifference(
-                    item_id=f"PROV-SUP-BR-{key[1]}-R{key[2]}",
-                    record_type=key[0],
-                    source_id=key[1],
-                    revision=key[2],
-                    reason_code="INVALID_SUPERSESSION_CROSS_BRANCH",
-                    detail=(
-                        f"Cannot supersede across branches ({rec.branch_id!r} -> {parent_rec.branch_id!r})"
-                    ),
-                    expected_cents=None,
-                    observed_cents=None,
-                )
-            )
-            continue
-        parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
-        child_kind = getattr(rec, "outcome_kind", "REALIZED_MOVEMENT")
-        if parent_kind != child_kind:
-            issues.append(
-                f"INVALID_SUPERSESSION_CROSS_OUTCOME:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
-            )
-            excluded_keys.add(key)
-            provisional_differences.append(
-                ProvisionalDifference(
-                    item_id=f"PROV-SUP-KIND-{key[1]}-R{key[2]}",
-                    record_type=key[0],
-                    source_id=key[1],
-                    revision=key[2],
-                    reason_code="INVALID_SUPERSESSION_CROSS_OUTCOME",
-                    detail=(
-                        f"Cannot supersede across outcome kinds ({child_kind} -> {parent_kind})"
-                    ),
-                    expected_cents=None,
-                    observed_cents=None,
-                )
-            )
-            continue
-        parent_of[key] = parent_key
-        children_by_parent.setdefault(parent_key, []).append(key)
-
-    # Detect and quarantine supersession cycles (never silently drop cyclic nodes).
-    cycle_keys: set[tuple[str, str, int]] = set()
-    for start in sorted(parent_of):
-        if start in cycle_keys:
-            continue
-        path: list[tuple[str, str, int]] = []
-        pos: dict[tuple[str, str, int], int] = {}
-        cur: tuple[str, str, int] | None = start
-        while cur is not None and cur in parent_of:
-            if cur in pos:
-                cycle_slice = path[pos[cur] :]
-                cycle_keys.update(cycle_slice)
-                break
-            pos[cur] = len(path)
-            path.append(cur)
-            cur = parent_of.get(cur)
-    for ckey in sorted(cycle_keys):
-        excluded_keys.add(ckey)
-        issues.append(f"INVALID_SUPERSESSION_CYCLE:{ckey[0]}:{ckey[1]}:r{ckey[2]}")
-        provisional_differences.append(
-            ProvisionalDifference(
-                item_id=f"PROV-SUP-CYCLE-{ckey[1]}-R{ckey[2]}",
-                record_type=ckey[0],
-                source_id=ckey[1],
-                revision=ckey[2],
-                reason_code="INVALID_SUPERSESSION_CYCLE",
-                detail=f"Supersession cycle includes ({ckey[0]}, {ckey[1]}, r{ckey[2]})",
-                expected_cents=None,
-                observed_cents=None,
-            )
-        )
-
-    # Quarantine forked competing children.
-    for parent_key, children in sorted(children_by_parent.items()):
-        if parent_key in cycle_keys or parent_key in conflicted_keys:
-            continue
-        valid_children = [c for c in children if c not in cycle_keys]
-        if len(valid_children) > 1:
-            issues.append(
-                f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}"
-            )
-            for child_key in sorted(valid_children):
-                excluded_keys.add(child_key)
-                provisional_differences.append(
-                    ProvisionalDifference(
-                        item_id=f"PROV-SUP-FORK-{child_key[1]}-R{child_key[2]}",
-                        record_type=child_key[0],
-                        source_id=child_key[1],
-                        revision=child_key[2],
-                        reason_code="INVALID_SUPERSESSION_FORK",
-                        detail=(
-                            f"Competing supersession child of ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals"
-                        ),
-                        expected_cents=None,
-                        observed_cents=None,
-                    )
-                )
-
-    # Propagate exclusions transitively to a fixed point (cycle tails,
-    # grandchildren of forks, and descendants of missing/cross-outcome parents).
-    changed = True
-    while changed:
-        changed = False
-        for child_key, parent_key in sorted(parent_of.items()):
-            if parent_key in excluded_keys and child_key not in excluded_keys:
-                excluded_keys.add(child_key)
-                issues.append(
-                    f"INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:{child_key[0]}:{child_key[1]}:r{child_key[2]}->{parent_key[1]}:r{parent_key[2]}"
-                )
-                provisional_differences.append(
-                    ProvisionalDifference(
-                        item_id=f"PROV-SUP-ANC-{child_key[1]}-R{child_key[2]}",
-                        record_type=child_key[0],
-                        source_id=child_key[1],
-                        revision=child_key[2],
-                        reason_code="INVALID_SUPERSESSION_EXCLUDED_ANCESTOR",
-                        detail=(
-                            f"Descends from quarantined parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals"
-                        ),
-                        expected_cents=None,
-                        observed_cents=None,
-                    )
-                )
-                changed = True
-
-    # Mark valid non-cyclic, non-conflicted parents superseded.
-    for parent_key, children in sorted(children_by_parent.items()):
-        if parent_key in cycle_keys or parent_key in conflicted_keys or parent_key in excluded_keys:
-            continue
-        if any(c not in cycle_keys for c in children):
-            superseded_keys.add(parent_key)
+    # Phase 3: resolve D07 supersession (invalid-join D07 children are already excluded).
+    _resolve_supersession_for_type("D07_COMMERCIAL_JOIN")
 
     active_realized: list[dict[str, Any]] = []
     active_forecasts: list[dict[str, Any]] = []
@@ -1050,9 +1046,29 @@ def rebuild_ledger_from_transactions(
         "known_realized_subtotal_cents": realized_summary["known_subtotal_cents"],
         "unknown_cost_line_count": realized_summary["unknown_cost_line_count"],
         "forecast_total_cents": (
-            forecast_summary["settled_total_cents"]
-            if not any(i.startswith("INVALID_MOVEMENT_JOIN:D07_COMMERCIAL_JOIN:") for i in issues)
-            else None
+            None
+            if (
+                any(
+                    isinstance(seen_by_key[k][1], D07CommercialJoinRecord)
+                    and seen_by_key[k][1].outcome_kind == "FORECAST_PROBABILITY"
+                    for k in (excluded_keys | conflicted_keys)
+                    if k in seen_by_key
+                )
+                or any(
+                    isinstance(rec, D07CommercialJoinRecord)
+                    and rec.outcome_kind == "FORECAST_PROBABILITY"
+                    and (
+                        not _is_visible_at_cutoff(rec, cutoff_dt)
+                        or not (
+                            rec.receipt_id
+                            and rec.receipt_id.strip()
+                            and (expected_receipt_ids is None or rec.receipt_id in expected_receipt_ids)
+                        )
+                    )
+                    for rec in records
+                )
+            )
+            else forecast_summary["settled_total_cents"]
         ),
         "forecast_unknown_cost_line_count": forecast_summary["unknown_cost_line_count"],
     }
@@ -1671,16 +1687,6 @@ def load_monthly_operating_calendar() -> tuple[dict[str, Any], ...]:
     raise ValueError(f"MONTHLY_OPERATING_CALENDAR not found in {alignment_path}")
 
 
-def _is_visible_at_cutoff(rec: Any, cutoff_dt: datetime) -> bool:
-    """Single cutoff predicate matching rebuild_ledger_from_transactions (pub, del, and indexed <= cutoff)."""
-    pub_dt = parse_utc_strict(rec.published_at_utc)
-    if hasattr(rec, "delivered_at_utc"):
-        del_dt = parse_utc_strict(rec.delivered_at_utc)
-        idx_dt = parse_utc_strict(rec.indexed_at_utc)
-        return pub_dt <= cutoff_dt and del_dt <= cutoff_dt and idx_dt <= cutoff_dt
-    return pub_dt <= cutoff_dt
-
-
 def _resolve_checked_revision(
     override: str | None = None,
     *,
@@ -1690,12 +1696,14 @@ def _resolve_checked_revision(
     import subprocess
 
     repo = Path(__file__).resolve().parents[1]
+    if dirty_override is not None and not isinstance(dirty_override, bool):
+        raise ValueError(f"checked_revision_dirty must be bool or None, got {dirty_override!r}")
+    if override is None and dirty_override is not None:
+        raise ValueError("checked_revision_dirty requires an explicit checked_revision SHA")
     if override is not None:
         sha = require_non_empty_str("checked_revision", override)
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             raise ValueError(f"checked_revision must be a 40-hex commit SHA, got {override!r}")
-        if dirty_override is not None and not isinstance(dirty_override, bool):
-            raise ValueError(f"checked_revision_dirty must be bool or None, got {dirty_override!r}")
         return sha, dirty_override
     try:
         sha = subprocess.check_output(
@@ -1783,57 +1791,63 @@ def build_june_2026_ledger_export(
         expected_receipt_ids=visible_expected_receipts,
     )
 
-    # Canonical Scenario B LOT-44 S2-M1 receipt into TK-101H: EQ-01 mass for 500 bbl at SG 0.871.
-    s2_m1_mass_kg = round(eq.volume_bbl_to_mass_kg(500.0, 0.871), 2)
-    v05_passing = apply_paired_transfer_batch(
-        {"OFFSITE_CRUDE_RECEIPT": 100000.0, "TK-101H": 50000.0},
-        [
-            TransferLeg(
-                leg_id="LEG-S2-M1",
-                movement_id="S2-M1",
-                from_node="OFFSITE_CRUDE_RECEIPT",
-                to_node="TK-101H",
-                debit_kg=s2_m1_mass_kg,
-                credit_kg=s2_m1_mass_kg,
-                transit_delta_kg=0.0,
-                loss_kg=0.0,
-                sulfur_in_wt_pct=1.45,
-                sulfur_out_wt_pct=1.45,
-                destination_capacity_kg=200000.0,
-            )
-        ],
-    )
-    v05_rollback = apply_paired_transfer_batch(
-        {"TK-101H": 100000.0, "TK-102": 50000.0},
-        [
-            TransferLeg(
-                leg_id="LEG-1-OK",
-                movement_id="S2-M1-A",
-                from_node="TK-101H",
-                to_node="TK-102",
-                debit_kg=10000.0,
-                credit_kg=10000.0,
-                transit_delta_kg=0.0,
-                loss_kg=0.0,
-                sulfur_in_wt_pct=1.45,
-                sulfur_out_wt_pct=1.45,
-            ),
-            TransferLeg(
-                leg_id="LEG-2-FAIL",
-                movement_id="S2-M1-B",
-                from_node="TK-101H",
-                to_node="TK-102",
-                debit_kg=5000.0,
-                credit_kg=5000.0,
-                transit_delta_kg=0.0,
-                loss_kg=0.0,
-                sulfur_in_wt_pct=1.45,
-                sulfur_out_wt_pct=1.45,
-                force_failure="SIMULATED_SECOND_LEG_COMMIT_ERROR",
-            ),
-        ],
-    )
-    v06 = run_j26_v06_ledger_check()
+    # Scope static theme, event dates, V05, and V06 verification payloads strictly to cutoff_utc.
+    s2_m1_visible = cutoff_dt >= parse_utc_strict("2026-06-15T08:11:00Z")
+    jun15_full_visible = cutoff_dt >= parse_utc_strict("2026-06-15T14:41:00Z")
+    v05_passing: dict[str, Any] | None = None
+    v05_rollback: dict[str, Any] | None = None
+    if s2_m1_visible:
+        # Canonical Scenario B LOT-44 S2-M1 receipt into TK-101H: EQ-01 mass for 500 bbl at SG 0.871.
+        s2_m1_mass_kg = round(eq.volume_bbl_to_mass_kg(500.0, 0.871), 2)
+        v05_passing = apply_paired_transfer_batch(
+            {"OFFSITE_CRUDE_RECEIPT": 100000.0, "TK-101H": 50000.0},
+            [
+                TransferLeg(
+                    leg_id="LEG-S2-M1",
+                    movement_id="S2-M1",
+                    from_node="OFFSITE_CRUDE_RECEIPT",
+                    to_node="TK-101H",
+                    debit_kg=s2_m1_mass_kg,
+                    credit_kg=s2_m1_mass_kg,
+                    transit_delta_kg=0.0,
+                    loss_kg=0.0,
+                    sulfur_in_wt_pct=1.45,
+                    sulfur_out_wt_pct=1.45,
+                    destination_capacity_kg=200000.0,
+                )
+            ],
+        )
+        v05_rollback = apply_paired_transfer_batch(
+            {"TK-101H": 100000.0, "TK-102": 50000.0},
+            [
+                TransferLeg(
+                    leg_id="LEG-1-OK",
+                    movement_id="S2-M1-A",
+                    from_node="TK-101H",
+                    to_node="TK-102",
+                    debit_kg=10000.0,
+                    credit_kg=10000.0,
+                    transit_delta_kg=0.0,
+                    loss_kg=0.0,
+                    sulfur_in_wt_pct=1.45,
+                    sulfur_out_wt_pct=1.45,
+                ),
+                TransferLeg(
+                    leg_id="LEG-2-FAIL",
+                    movement_id="S2-M1-B",
+                    from_node="TK-101H",
+                    to_node="TK-102",
+                    debit_kg=5000.0,
+                    credit_kg=5000.0,
+                    transit_delta_kg=0.0,
+                    loss_kg=0.0,
+                    sulfur_in_wt_pct=1.45,
+                    sulfur_out_wt_pct=1.45,
+                    force_failure="SIMULATED_SECOND_LEG_COMMIT_ERROR",
+                ),
+            ],
+        )
+    v06: dict[str, Any] | None = run_j26_v06_ledger_check() if jun15_full_visible else None
 
     # Build cutoff-scoped anchors and summary labels strictly from visible records (zero future leaks).
     visible_releases = sorted({r.release_id for r in [*visible_d01, *visible_d07] if r.release_id})
@@ -1869,16 +1883,16 @@ def build_june_2026_ledger_export(
             "period_code": JUNE_2026_PERIOD_CODE,
             "period_ym": JUNE_2026_YM,
             "season": m12_entry["season"],
-            "theme": m12_entry["theme"],
+            "theme": m12_entry["theme"] if jun15_full_visible else "June 2026 (M12)",
             "calendar_trap_guard": {
                 "m06_actual_ym": m06_entry["ym"],
                 "m12_actual_ym": m12_entry["ym"],
             },
         },
         "scenario_anchors": {
-            "SCN-A": {"event_date": "2026-06-15", "artifacts": visible_scna_arts},
+            "SCN-A": {"event_date": "2026-06-15" if visible_scna_arts else None, "artifacts": visible_scna_arts},
             "SCN-B": {
-                "event_date": "2026-06-15",
+                "event_date": "2026-06-15" if s2_m1_visible else None,
                 "releases": visible_scnb_rels,
                 "artifacts": ["ART-SCNB-01-RCPT"] if visible_d01 else [],
             },
@@ -1895,12 +1909,16 @@ def build_june_2026_ledger_export(
         "first_failing_example": first_failing,
         "passing_control": {
             "id": passing_id,
-            "v05_committed": v05_passing["committed"],
-            "v05_second_leg_rolled_back": not v05_rollback["committed"],
-            "v06_zero_infeasible_recommended": v06["zero_infeasible_recommended"],
-            "v06_currency_reconciled_exact_cents": v06["currency_reconciled_exact_cents"],
+            "v05_committed": v05_passing["committed"] if v05_passing is not None else None,
+            "v05_second_leg_rolled_back": (not v05_rollback["committed"]) if v05_rollback is not None else None,
+            "v06_zero_infeasible_recommended": v06["zero_infeasible_recommended"] if v06 is not None else None,
+            "v06_currency_reconciled_exact_cents": v06["currency_reconciled_exact_cents"] if v06 is not None else None,
         },
-        "v05_checks": {"passing_batch": v05_passing, "rollback_batch": v05_rollback},
+        "v05_checks": (
+            {"passing_batch": v05_passing, "rollback_batch": v05_rollback}
+            if v05_passing is not None
+            else None
+        ),
         "v06_checks": v06,
     }
     body["export_sha256"] = canonical_json_sha256(body)
