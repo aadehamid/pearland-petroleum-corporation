@@ -1336,7 +1336,7 @@ def solve_constrained_planning_lp(
         missing_factors.append("steam_intensity_t_per_kbbl")
         if any_steam:
             partial_missing.append("steam_intensity_t_per_kbbl")
-    elif steam_int > 0.0:
+    elif any_steam:
         if steam_cap is None:
             missing_factors.append("steam_available_t_per_day")
             partial_missing.append("steam_available_t_per_day")
@@ -1348,7 +1348,7 @@ def solve_constrained_planning_lp(
         missing_factors.append("power_intensity_mw_per_kbbl")
         if any_power:
             partial_missing.append("power_intensity_mw_per_kbbl")
-    elif pwr_int > 0.0 and pwr_cap is None:
+    elif pwr_cap is None:
         missing_factors.append("power_available_mw")
         partial_missing.append("power_available_mw")
 
@@ -1415,14 +1415,27 @@ def solve_constrained_planning_lp(
             h2_consumed=None,
         )
 
-    # Pre-check minimum online SMR fuel gas + heater fuel gas against exact Fraction cap.
+    # Pre-check minimum required SMR fuel gas (turndown floor AND mandatory H2/HCU floor) + heater fuel gas.
+    mandatory_h2_t = float(nht_h2_val + fcc_hds_val + loss_h2_val + eff_dht)
+    reformer_t = float(ref_h2_val)
+    min_hcu_bpd = (
+        float(eff_inputs.fixed_hcu_bpd)
+        if eff_inputs.fixed_hcu_bpd is not None
+        else float(eff_inputs.hcu_min_bpd)
+    )
+    min_hcu_h2_t = (min_hcu_bpd / 1000.0) * float(eff_inputs.hcu_h2_intensity_t_per_kbbl)
+    min_smr_req = (
+        0.0
+        if norm_outage in ("6", "SMR")
+        else max(float(eff_smr_min), mandatory_h2_t + min_hcu_h2_t - reformer_t)
+    )
     if norm_outage not in ("6", "SMR") and (
-        Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * float(eff_smr_min))) + Fraction(heater_fg) > Fraction(fg_cap)
+        Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * min_smr_req)) + Fraction(heater_fg) > Fraction(fg_cap)
     ):
         disqual_reasons.append("FUEL_GAS_CAP_EXCEEDED")
         return _build_result(
             feasibility_status="INFEASIBLE",
-            termination_condition="pre_solve_fuel_gas_below_smr_turndown",
+            termination_condition="pre_solve_fuel_gas_below_smr_floor",
             margin_usd_per_day=None,
             setpoints=None,
             reasons=list(dict.fromkeys(disqual_reasons)),
@@ -1434,6 +1447,13 @@ def solve_constrained_planning_lp(
             smr_needed=0.0,
             h2_consumed=None,
         )
+
+    # Pre-check steam & power minimum demand at cdu_min_bpd against exact Fraction caps.
+    min_cdu_kbbl = float(eff_inputs.cdu_min_bpd) / 1000.0
+    if steam_int is not None and steam_cap is not None and Fraction(float(steam_int * min_cdu_kbbl)) > Fraction(steam_cap):
+        disqual_reasons.append("STEAM_CAP_EXCEEDED")
+    if pwr_int is not None and pwr_cap is not None and Fraction(float(pwr_int * min_cdu_kbbl)) > Fraction(pwr_cap):
+        disqual_reasons.append("POWER_CAP_EXCEEDED")
 
     m, flows = planning_problem(eff_inputs)
 
@@ -1449,8 +1469,6 @@ def solve_constrained_planning_lp(
     m.c_j16_sru_cap = pyo.Constraint(expr=sru_expr <= sru_cap)
 
     # 4. Couple fuel gas header directly to exact SMR H2 (respecting online SMR turndown floor) and boiler fuel.
-    mandatory_h2_t = float(nht_h2_val + fcc_hds_val + loss_h2_val + eff_dht)
-    reformer_t = float(ref_h2_val)
     if norm_outage in ("6", "SMR"):
         smr_h2_expr: Any = 0.0
     else:
@@ -1573,9 +1591,72 @@ def solve_constrained_planning_lp(
     all_cuts_ok = all(bool(rec["covered"]) for rec in cut_bal.values())
     s_to_sru_val = float(pyo.value(sru_expr))
     # Compute unique minimum physically required SMR H2 (avoids simplex degeneracy on zero-cost m.j16_smr_h2)
-    # and enforce exact Fraction fuel-gas conservation matching evaluate_steam_fuel_power_sru_accounts.
+    # and enforce exact Fraction conservation for fuel gas, steam, power, and SRU (closing HiGHS 1e-7 slack).
+    def _strict_cap_clamp(val: float, cap: float, min_val: float, reason_tag: str) -> float | None:
+        if Fraction(val) <= Fraction(cap):
+            return val
+        clamped = _float_down_from_fraction(Fraction(cap))
+        if val - clamped <= 1e-6 * max(1.0, abs(cap)) and Fraction(clamped) >= Fraction(min_val):
+            return clamped
+        disqual_reasons.append(reason_tag)
+        return None
+
     steam_val = float(pyo.value(steam_expr)) if steam_expr is not None else None
+    if steam_val is not None and steam_cap is not None:
+        steam_val = _strict_cap_clamp(steam_val, steam_cap, float(steam_int * min_cdu_kbbl), "STEAM_CAP_EXCEEDED")
+        if steam_val is None:
+            return _build_result(
+                feasibility_status="INFEASIBLE",
+                termination_condition="post_solve_steam_cap_exceeded",
+                margin_usd_per_day=None,
+                setpoints=None,
+                reasons=list(dict.fromkeys(disqual_reasons)),
+                cut_bal={},
+                all_cuts_ok=False,
+                sulfur_val=None,
+                steam_val=None,
+                power_val=None,
+                smr_needed=0.0,
+                h2_consumed=None,
+            )
+
     power_val = float(pyo.value(power_expr)) if power_expr is not None else None
+    if power_val is not None and pwr_cap is not None:
+        power_val = _strict_cap_clamp(power_val, pwr_cap, float(pwr_int * min_cdu_kbbl), "POWER_CAP_EXCEEDED")
+        if power_val is None:
+            return _build_result(
+                feasibility_status="INFEASIBLE",
+                termination_condition="post_solve_power_cap_exceeded",
+                margin_usd_per_day=None,
+                setpoints=None,
+                reasons=list(dict.fromkeys(disqual_reasons)),
+                cut_bal={},
+                all_cuts_ok=False,
+                sulfur_val=None,
+                steam_val=None,
+                power_val=None,
+                smr_needed=0.0,
+                h2_consumed=None,
+            )
+
+    s_to_sru_val_checked = _strict_cap_clamp(s_to_sru_val, sru_cap, 0.0, "SRU_CAPACITY_EXCEEDED")
+    if s_to_sru_val_checked is None:
+        return _build_result(
+            feasibility_status="INFEASIBLE",
+            termination_condition="post_solve_sru_cap_exceeded",
+            margin_usd_per_day=None,
+            setpoints=None,
+            reasons=list(dict.fromkeys(disqual_reasons)),
+            cut_bal={},
+            all_cuts_ok=False,
+            sulfur_val=None,
+            steam_val=None,
+            power_val=None,
+            smr_needed=0.0,
+            h2_consumed=None,
+        )
+    s_to_sru_val = s_to_sru_val_checked
+
     boiler_fg_val = (
         (steam_val * boiler_lhv) / BOILER_EFFICIENCY
         if (steam_val is not None and boiler_lhv is not None)
@@ -1615,7 +1696,7 @@ def solve_constrained_planning_lp(
         cap_smr = _float_down_from_fraction(cap_smr_exact) if cap_smr_exact > 0 else 0.0
         if (
             smr_needed_val - cap_smr <= 1e-6 * max(1.0, abs(smr_needed_val))
-            and cap_smr >= float(eff_smr_min)
+            and cap_smr >= min_smr_req
             and Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * cap_smr))
             + Fraction(heater_fg)
             + Fraction(boiler_fg_val)
@@ -1637,8 +1718,30 @@ def solve_constrained_planning_lp(
                 smr_needed=0.0,
                 h2_consumed=None,
             )
-    # Consumer H2 allocated (excludes header loss, matching evaluate_h2_ledger['allocated_by_consumer']).
+    # Consumer H2 allocated (excludes header loss, matching evaluate_h2_ledger['allocated_by_consumer'])
+    # and enforce H2 header conservation after any downward SMR clamp.
     consumer_mandatory_h2_t = float(nht_h2_val + fcc_hds_val + eff_dht)
+    max_hcu_h2_exact = Fraction(smr_needed_val) + Fraction(reformer_t) - Fraction(mandatory_h2_t)
+    hcu_h2_val = setpoints["h2_used_hcu_t_per_day"]
+    if Fraction(hcu_h2_val) > max_hcu_h2_exact:
+        hcu_h2_clamped = _float_down_from_fraction(max_hcu_h2_exact) if max_hcu_h2_exact >= 0 else -1.0
+        if hcu_h2_clamped >= 0.0 and hcu_h2_val - hcu_h2_clamped <= 1e-6 * max(1.0, abs(hcu_h2_val)):
+            setpoints["h2_used_hcu_t_per_day"] = hcu_h2_clamped
+        else:
+            return _build_result(
+                feasibility_status="INFEASIBLE",
+                termination_condition="post_solve_h2_header_exceeded",
+                margin_usd_per_day=None,
+                setpoints=None,
+                reasons=list(dict.fromkeys([*disqual_reasons, "MANDATORY_H2_SHORTFALL"])),
+                cut_bal={},
+                all_cuts_ok=False,
+                sulfur_val=None,
+                steam_val=None,
+                power_val=None,
+                smr_needed=0.0,
+                h2_consumed=None,
+            )
     h2_consumed_val = consumer_mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"]
 
     return _build_result(

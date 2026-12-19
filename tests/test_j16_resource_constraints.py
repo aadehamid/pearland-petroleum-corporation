@@ -318,8 +318,19 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         )
         clp_ulp = audit_ulp["months"][0]["constrained_lp"]
         u_ulp = audit_ulp["reports"][0].utility_ledgers["utilities"]
-        if clp_ulp["feasibility_status"] == "FEASIBLE":
-            self.assertTrue(u_ulp["fuel_gas_allocation"]["feasible"])
+        self.assertEqual(clp_ulp["feasibility_status"], "FEASIBLE")
+        self.assertEqual(clp_ulp["smr_h2_needed_t_per_day"], 70.0)
+        self.assertTrue(u_ulp["fuel_gas_allocation"]["feasible"])
+
+        # Mandatory H2 floor above turndown (70.0 t/day -> 245.0 t/day fuel gas) rejects 245.0 - 5e-8.
+        fg_mand_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="FG-MAND-SLACK", branch_id="b"),
+            reformer_h2_t_per_day=0.0,
+            dht_h2_t_per_day=55.0,
+            fuel_gas_available_t_per_day=245.0 - 5e-8,
+        )
+        self.assertEqual(fg_mand_slack["feasibility_status"], "INFEASIBLE")
+        self.assertIsNone(fg_mand_slack["setpoints"])
 
         # Sub-turndown fuel gas within HiGHS 1e-7 slack fails closed (189.0 - 5e-8 < 3.5 * 54.0).
         fg_slack = solve_constrained_planning_lp(
@@ -329,11 +340,28 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(fg_slack["feasibility_status"], "INFEASIBLE")
         self.assertIsNone(fg_slack["setpoints"])
 
-        # All half-specified steam/power utility pairs fail closed (INFEASIBLE, setpoints=None).
+        # Steam & power caps 5e-8 below cdu_min_bpd demand fail closed.
+        steam_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="STEAM-SLACK", branch_id="b"),
+            steam_intensity_t_per_kbbl=10.0,
+            steam_available_t_per_day=1050.0 - 5e-8,
+            fuel_gas_boiler_lhv_ratio=0.05,
+        )
+        self.assertEqual(steam_slack["feasibility_status"], "INFEASIBLE")
+        pwr_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="PWR-SLACK", branch_id="b"),
+            power_intensity_mw_per_kbbl=0.2,
+            power_available_mw=21.0 - 5e-8,
+        )
+        self.assertEqual(pwr_slack["feasibility_status"], "INFEASIBLE")
+
+        # All half-specified steam/power utility pairs (including 0.0 intensity) fail closed (INFEASIBLE, setpoints=None).
         for kwargs in (
             {"steam_intensity_t_per_kbbl": 10.0, "fuel_gas_boiler_lhv_ratio": 0.05},
+            {"steam_intensity_t_per_kbbl": 0.0, "steam_available_t_per_day": 100.0},
             {"steam_available_t_per_day": 100.0},
             {"power_intensity_mw_per_kbbl": 0.2},
+            {"power_intensity_mw_per_kbbl": 0.0},
             {"power_available_mw": 5.0},
         ):
             res_partial = solve_constrained_planning_lp(
