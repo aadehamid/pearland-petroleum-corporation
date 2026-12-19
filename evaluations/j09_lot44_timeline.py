@@ -11,24 +11,24 @@ Scenario B (`LOT-44`, `TK-101H`, `scn-b-s2`) evidence timeline across:
 - Restated document `S2-DOC-PDF-1` (`effective=08:00Z`, `recorded=13:05Z`,
   `published=13:10Z`, `delivered=13:15Z`, `indexed=13:16Z`)
 
-Top-level imports stay stdlib-only (plus stdlib-only `lakehouse.delta.reader_as_of`)
+The timeline, equation constants and timestamp parser need only the standard library
 so CrossHair can import and check this module directly with `--no-project --python 3.12`.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import math
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping, Sequence
 
+from evaluations.scenario_b_movement import (
+    BRANCH as J09_BRANCH_ID, LOT as J09_LOT_ID, MOVEMENT as J09_MOVEMENT_ID,
+    QUANTITY_BBL as J09_PHYSICAL_BBL, TANK as J09_TANK_ID, VOLUME as J09_VOLUME,
+    NOMINAL_CRUDE_BPD as J09_NOMINAL_CRUDE_BPD, ece_movement, erp_movement, same_quantity, supported_measurement,
+)
+from generators.equations import _is_finite_real
 from lakehouse.delta.reader_as_of import parse_utc_timestamp
 
-J09_BRANCH_ID = "scn-b-s2"
-J09_LOT_ID = "LOT-44"
-J09_TANK_ID = "TK-101H"
-J09_MOVEMENT_ID = "S2-M1"
-J09_PHYSICAL_BBL = 500.0
-J09_NOMINAL_CRUDE_BPD = 180000.0
 MINUTES_PER_DAY = 1440.0
 
 J09_MOVEMENT_SUBJECT_KEY = "movement:TK-101H:LOT-44:S2-M1"
@@ -64,17 +64,6 @@ _DOCUMENT_REQUIRED_INSTANTS: tuple[str, ...] = (
 )
 
 
-def _is_finite_real(value: Any) -> bool:
-    """Return True only for non-bool finite floats or ints exact in IEEE-754 float64."""
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, int):
-        return abs(value) <= (1 << 53)
-    if isinstance(value, float):
-        return math.isfinite(value)
-    return False
-
-
 def _parse_utc_or_none(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -94,8 +83,10 @@ def resolve_movement_receipt_visibility(
     """Return `RESOLVED` iff receipt exists, channel matches, and valid UTC delivery <= cutoff."""
     if has_receipt is not True or channel_matches is not True:
         return "UNRESOLVED"
-    delivered_dt = _parse_utc_or_none(delivered_at_utc)
-    cutoff_dt = _parse_utc_or_none(cutoff_utc)
+    return _receipt_status(_parse_utc_or_none(delivered_at_utc), _parse_utc_or_none(cutoff_utc))
+
+
+def _receipt_status(delivered_dt: datetime | None, cutoff_dt: datetime | None) -> str:
     if delivered_dt is None or cutoff_dt is None:
         return "UNRESOLVED"
     return "RESOLVED" if delivered_dt <= cutoff_dt else "UNRESOLVED"
@@ -122,7 +113,7 @@ def is_document_visible_as_of(
     has_receipt: bool = True,
     authorized: bool = True,
 ) -> bool:
-    """Return True iff authorization, receipt, monotonic lifecycle, and UTC instants pass <= cutoff."""
+    """Require a receipt and an ordered lifecycle. Search trails delivery by at least one minute."""
     if (
         not isinstance(record, Mapping)
         or not isinstance(require_indexed, bool)
@@ -147,6 +138,8 @@ def is_document_visible_as_of(
     if require_indexed:
         indexed_dt = _parse_utc_or_none(raw_indexed)
         if indexed_dt is None or indexed_dt > cutoff_dt:
+            return False
+        if indexed_dt - parsed["delivered_at_utc"] < timedelta(minutes=1):
             return False
     elif raw_indexed is not None:
         indexed_dt = _parse_utc_or_none(raw_indexed)
@@ -202,60 +195,37 @@ def _freeze_record(record: Mapping[str, Any]) -> Mapping[str, Any]:
     return MappingProxyType(dict(record))
 
 
+def _receipt(movement: dict[str, Any], amount: str, role: str, channel: str,
+             receipt_id: str, source: str) -> dict[str, Any]:
+    # The export supplies the measurement and delivery time. Roles, channel
+    # assignments and receipt identifiers belong to this synthetic exercise.
+    fields = movement.copy()
+    fields.pop("event_type", None)
+    fields["physical_bbl"] = fields.pop(amount)
+    return {
+        **fields,
+        "record_id": f"{J09_MOVEMENT_ID}@{channel}",
+        "source_id": J09_MOVEMENT_ID,
+        "record_type": "MOVEMENT_RECEIPT",
+        "subject_key": J09_MOVEMENT_SUBJECT_KEY,
+        "sample_id": "S2-SMP-1",
+        "disposition_id": "DISP-S2-RECEIPT-HOLD",
+        "revision_ordinal": 1,
+        "recipient_role": role,
+        "channel": channel,
+        "receipt_id": receipt_id,
+        "indexed_at_utc": fields["delivered_at_utc"],
+        "source": source,
+        "time_zone": "UTC",
+    }
+
+
 def build_j09_lot44_timeline_records() -> dict[str, Any]:
     """Build canonical D01-attributed J09 timeline records and movement receipt rows for LOT-44."""
-    s2_m1_erp = {
-        "record_id": "S2-M1@erp-feed",
-        "source_id": "S2-M1",
-        "record_type": "MOVEMENT_RECEIPT",
-        "subject_key": J09_MOVEMENT_SUBJECT_KEY,
-        "lot_id": J09_LOT_ID,
-        "movement_id": J09_MOVEMENT_ID,
-        "sample_id": "S2-SMP-1",
-        "disposition_id": "DISP-S2-RECEIPT-HOLD",
-        "revision_ordinal": 1,
-        "recipient_role": "Planner",
-        "channel": "erp-feed",
-        "receipt_id": "S2-M1-RCPT-ERP-01",
-        "effective_at_utc": "2026-06-15T08:00:00Z",
-        "recorded_at_utc": "2026-06-15T08:05:00Z",
-        "published_at_utc": "2026-06-15T08:05:00Z",
-        "delivered_at_utc": "2026-06-15T08:05:00Z",
-        "indexed_at_utc": "2026-06-15T08:05:00Z",
-        "source": "evaluations/world_export_bundle_v2.py",
-        "branch_id": J09_BRANCH_ID,
-        "time_zone": "UTC",
-        "units": "bbl",
-        "physical_bbl": J09_PHYSICAL_BBL,
-        "tank_id": J09_TANK_ID,
-        "provenance_class": "SYNTHETIC",
-    }
-    s2_m1_ece = {
-        "record_id": "S2-M1@ece-interop",
-        "source_id": "S2-M1",
-        "record_type": "MOVEMENT_RECEIPT",
-        "subject_key": J09_MOVEMENT_SUBJECT_KEY,
-        "lot_id": J09_LOT_ID,
-        "movement_id": J09_MOVEMENT_ID,
-        "sample_id": "S2-SMP-1",
-        "disposition_id": "DISP-S2-RECEIPT-HOLD",
-        "revision_ordinal": 1,
-        "recipient_role": "Analyst",
-        "channel": "ece-interop",
-        "receipt_id": "S2-M1-RCPT-ECE-01",
-        "effective_at_utc": "2026-06-15T08:00:00Z",
-        "recorded_at_utc": "2026-06-15T08:05:00Z",
-        "published_at_utc": "2026-06-15T08:05:00Z",
-        "delivered_at_utc": "2026-06-15T08:10:00Z",
-        "indexed_at_utc": "2026-06-15T08:10:00Z",
-        "source": "evaluations/wp7a_sibling_runtime_interop.py",
-        "branch_id": J09_BRANCH_ID,
-        "time_zone": "UTC",
-        "units": "bbl",
-        "physical_bbl": J09_PHYSICAL_BBL,
-        "tank_id": J09_TANK_ID,
-        "provenance_class": "SYNTHETIC",
-    }
+    s2_m1_erp = _receipt(erp_movement(), "receipt_bbl", "Planner", "erp-feed",
+                         "S2-M1-RCPT-ERP-01", "evaluations/world_export_bundle_v2.py")
+    s2_m1_ece = _receipt(ece_movement(), "volume_bbl", "Analyst", "ece-interop",
+                         "S2-M1-RCPT-ECE-01", "evaluations/wp7a_sibling_runtime_interop.py")
     s2_p1 = {
         "record_id": "S2-P1",
         "source_id": "S2-P1",
@@ -389,28 +359,8 @@ def build_j09_lot44_timeline_records() -> dict[str, Any]:
     }
 
     movement_receipts = [
-        {
-            "movement_id": J09_MOVEMENT_ID,
-            "lot_id": J09_LOT_ID,
-            "recipient_role": "Planner",
-            "channel": "erp-feed",
-            "receipt_id": "S2-M1-RCPT-ERP-01",
-            "delivered_at_utc": "2026-06-15T08:05:00Z",
-            "has_receipt": True,
-            "channel_matches": True,
-            "source": "evaluations/world_export_bundle_v2.py",
-        },
-        {
-            "movement_id": J09_MOVEMENT_ID,
-            "lot_id": J09_LOT_ID,
-            "recipient_role": "Analyst",
-            "channel": "ece-interop",
-            "receipt_id": "S2-M1-RCPT-ECE-01",
-            "delivered_at_utc": "2026-06-15T08:10:00Z",
-            "has_receipt": True,
-            "channel_matches": True,
-            "source": "evaluations/wp7a_sibling_runtime_interop.py",
-        },
+        dict(s2_m1_erp, has_receipt=True, channel_matches=True),
+        dict(s2_m1_ece, has_receipt=True, channel_matches=True),
         {
             "movement_id": J09_MOVEMENT_ID,
             "lot_id": J09_LOT_ID,
@@ -441,32 +391,50 @@ def _gate_usable_bbl(gate: Mapping[str, Any] | None) -> float:
         return 0.0
     if gate.get("disposition") != "RELEASE" or gate.get("passed") is not True:
         return 0.0
+    if any(gate.get(field, value) != value for field, value in J09_VOLUME.items()):
+        return 0.0
     raw = gate.get("usable_bbl", 0.0)
     if not _is_finite_real(raw) or float(raw) < 0.0:
         return 0.0
     return float(raw)
 
 
-def _resolve_movement_map(
-    movement_receipts: Sequence[Mapping[str, Any]],
-    cutoff_utc: str,
-) -> tuple[dict[str, str], bool]:
-    visibility: dict[str, str] = {}
-    for entry in movement_receipts:
-        role = str(entry.get("recipient_role", ""))
-        channel = str(entry.get("channel", ""))
-        key = f"{role}:{channel}"
-        if key in visibility:
+def _matched_delivery(
+    entry: Mapping[str, Any], source: Mapping[str, Any], *, movement: bool = False,
+) -> datetime | None:
+    # Delivery and indexing can be delayed. Check volume separately so a bad
+    # measurement basis holds the lot without erasing the physical receipt.
+    for field, value in source.items():
+        if field in ("delivered_at_utc", "indexed_at_utc") or (movement and field in J09_VOLUME):
+            continue
+        if type(entry.get(field)) is not type(value) or entry[field] != value:
+            return None
+    actual = _parse_utc_or_none(entry.get("delivered_at_utc"))
+    earliest = parse_utc_timestamp(source["delivered_at_utc"])
+    return actual if actual is not None and actual >= earliest else None
+
+
+def _movement_deliveries(
+    receipts: Sequence[Mapping[str, Any]], records: Mapping[str, Mapping[str, Any]],
+) -> tuple[dict[str, datetime | None], str]:
+    deliveries: dict[str, datetime | None] = {}
+    receipt_basis = ""
+    for entry in receipts:
+        channel = entry.get("channel")
+        key = f"{entry.get('recipient_role')}:{channel}"
+        if key in deliveries:
             raise ValueError(f"Duplicate movement receipt entry for {key}")
-        status = resolve_movement_receipt_visibility(
-            entry.get("delivered_at_utc"),
-            cutoff_utc,
-            has_receipt=entry.get("has_receipt") is True,
-            channel_matches=entry.get("channel_matches") is True,
-        )
-        visibility[key] = status
-    m1_visible = visibility.get("Planner:erp-feed") == "RESOLVED"
-    return visibility, m1_visible
+        source = records.get(f"{J09_MOVEMENT_ID}@{channel}")
+        valid = entry.get("has_receipt") is True and entry.get("channel_matches") is True
+        deliveries[key] = _matched_delivery(entry, source, movement=True) if valid and source else None
+        if key == "Planner:erp-feed" and deliveries[key] is not None and source is not None:
+            if all(supported_measurement(row, "physical_bbl") for row in (source, entry)):
+                receipt_basis = entry["quantity_basis"]
+    return deliveries, receipt_basis
+
+
+def matches_volume(requested: float, source: float) -> bool:
+    return same_quantity(requested, source) and source == J09_PHYSICAL_BBL
 
 
 _S2_P2_OVERRIDE_TIME_FIELDS: tuple[str, ...] = (
@@ -522,20 +490,27 @@ def replay_j09_lot44_timeline(
         str(r["record_id"]): r for r in base_records
     }
 
-    if lot_gates is None:
-        from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
+    source_volume = records_by_id[f"{J09_MOVEMENT_ID}@erp-feed"]["physical_bbl"]
+    if not matches_volume(physical_bbl, source_volume):
+        raise ValueError("J09 physical volume must match the recorded 500-barrel receipt")
+    deliveries, receipt_basis = _movement_deliveries(resolved_receipts, records_by_id)
+    from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
 
-        l1_gate, l2_gate, _l1_days, _l2_days = evaluate_scenario_b_lot_gates(
-            physical_bbl,
-            nominal_crude_bpd=nominal_bpd,
-            s2_p2_overrides=s2_p2_overrides,
-        )
-        resolved_gates: Mapping[str, Mapping[str, Any]] = {
-            "S2-L1": _freeze_record(l1_gate),
-            "S2-L2": _freeze_record(l2_gate),
-        }
-    else:
-        resolved_gates = {k: _freeze_record(v) for k, v in lot_gates.items()}
+    l1, l2, _, _ = evaluate_scenario_b_lot_gates(
+        physical_bbl,
+        nominal_crude_bpd=nominal_bpd,
+        receipt_basis=receipt_basis,
+        s2_p2_overrides=s2_p2_overrides,
+    )
+    usable = {"S2-L1": _gate_usable_bbl(l1), "S2-L2": _gate_usable_bbl(l2)}
+    if lot_gates is not None:
+        # A supplied result can veto a release, never grant or enlarge one.
+        for sid in usable:
+            if _gate_usable_bbl(lot_gates.get(sid)) != usable[sid]:
+                usable[sid] = 0.0
+
+    source_doc = records_by_id["S2-DOC-PDF-1"]
+    doc_matches = _matched_delivery(resolved_doc, source_doc) is not None
 
     l2_nominal_bpd = nominal_bpd
     if s2_p2_overrides and "basis_denominator" in s2_p2_overrides:
@@ -546,7 +521,8 @@ def replay_j09_lot44_timeline(
 
     for cutoff_utc in cutoffs_utc:
         cutoff_dt = parse_utc_timestamp(cutoff_utc)
-        movement_visibility, m1_visible = _resolve_movement_map(resolved_receipts, cutoff_utc)
+        movement_visibility = {key: _receipt_status(dt, cutoff_dt) for key, dt in deliveries.items()}
+        m1_visible = movement_visibility.get("Planner:erp-feed") == "RESOLVED"
 
         visible_ids: list[str] = []
         if m1_visible:
@@ -564,32 +540,27 @@ def replay_j09_lot44_timeline(
             if _record_is_visible(records_by_id[sid], cutoff_dt):
                 visible_ids.append(sid)
 
-        pdf_visible = is_document_visible_as_of(
+        pdf_visible = doc_matches and is_document_visible_as_of(
             resolved_doc,
             cutoff_utc,
             require_indexed=require_indexed,
             has_receipt=doc_has_receipt,
             authorized=doc_authorized,
         )
-        if pdf_visible:
-            visible_ids.append(str(resolved_doc.get("source_id", "S2-DOC-PDF-1")))
-
-        eff_physical = (
-            float(physical_bbl)
-            if (m1_visible and _is_finite_real(physical_bbl) and float(physical_bbl) >= 0.0)
-            else 0.0
-        )
+        eff_physical = float(source_volume) if m1_visible else 0.0
 
         if "S2-L2" in visible_ids and eff_physical > 0.0:
-            eff_usable = _gate_usable_bbl(resolved_gates.get("S2-L2"))
+            eff_usable = usable["S2-L2"]
             cover_denom = l2_nominal_bpd
         elif "S2-L1" in visible_ids and eff_physical > 0.0:
-            eff_usable = _gate_usable_bbl(resolved_gates.get("S2-L1"))
+            eff_usable = usable["S2-L1"]
             cover_denom = nominal_bpd
         else:
             eff_usable = 0.0
             cover_denom = nominal_bpd
 
+        if pdf_visible:
+            visible_ids.append(source_doc["source_id"])
         if eff_usable > eff_physical:
             eff_usable = 0.0
 

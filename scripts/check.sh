@@ -99,12 +99,13 @@ uv run --no-project --with pyyaml --with numpy \
 echo
 echo "== CrossHair symbolic contract checks (ADR-0090) =="
 python3 -m unittest tests.test_crosshair_report
-uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_contracts \
-  | python3 -m verification.crosshair.report
+for module in check_contracts check_j09_timeline; do
+  uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+    python -m crosshair check --report_all --per_condition_timeout=10 "verification.crosshair.$module" \
+    | python3 -m verification.crosshair.report "$module"
+done
 crosshair_out="$(mktemp)"
 for ch_mod in \
-  verification.crosshair.check_j09_timeline \
   verification.crosshair.check_j12_edi_adoption \
   verification.crosshair.check_j15_assay \
   verification.crosshair.check_j19_ot \

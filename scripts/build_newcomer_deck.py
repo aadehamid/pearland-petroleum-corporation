@@ -430,14 +430,14 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             bullets=(
                 "Scenario A on June 15, 2026. At 08:10 UTC, Unit 4B capacity drops from the planned 36,000 to 30,000 bbl/day. PPC publishes SCN-A-P1 at 08:15:30.",
                 "At 08:16 the Planner can check the cap. The separate 10:30 example shows a model run, approvals and a backcast that uses later information.",
-                "Scenario B (2026-06-15): 500 bbl crude lot LOT-44 arrives in TK-101H (S2-M1). Failed assay S2-P1 (09:30Z) triggers QUALITY_HOLD and S2-L1 reports 0.0 days cover.",
-                "At 10:00Z the planner logs decision S2-D1. At 13:00Z corrected assay S2-P2 releases LOT-44 and S2-L2 restates cover, while replaying 10:00Z never leaks the 13:00Z fix.",
+                "Scenario B on June 15, 2026. TK-101H holds 500 standard barrels of LOT-44. S2-P1 fails at 09:30 UTC. At 10:00 the Planner records zero usable barrels in S2-D1.",
+                "The Planner receives the corrected assay S2-P2 at 13:00. Cover stays at zero until release S2-L2 arrives at 13:15. The four minutes of cover first count then.",
             ),
             cards=(
                 ("Scenario A decision", "30,001 bbl/day exceeds the cap. Feasibility remains unknown."),
                 ("Scenario A comparison", "The person who proposes an action cannot approve it."),
                 ("Scenario B idempotency", "Duplicate S2-M1 receipt never double-counts 500 bbl"),
-                ("Scenario B cutoff", "10:00Z replay sees S2-P1/S2-L1 only; zero 13:00Z leakage"),
+                ("Scenario B cutoff", "At 10:00 the Planner still sees the S2-L1 hold."),
             ),
             svg_key="scenarios_ab",
             speaker_notes=(
@@ -445,8 +445,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "the Planner can see that it exceeds the cap by one barrel per day. PPC withholds "
                 "the model result. Select the fixed comparison to see the later execution and "
                 "backcast. In Scenario B, a failed lab sample holds 500 barrels in tank TK-101H "
-                "until a corrected assay arrives three hours later. Replaying the 10:00 decision "
-                "later still sees zero cover and never leaks the 13:00 correction."
+                "until the Planner receives the release at 13:15. The corrected assay alone at "
+                "13:00 leaves the hold in place. At 180,000 barrels per day, 500 barrels give "
+                "four minutes of cover. The 10:00 replay still shows zero."
             ),
         ),
         SlideSpec(
@@ -755,8 +756,8 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="402" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">10:00Z S2-D1</text>
   <text x="402" y="202" text-anchor="middle" font-size="10.5" fill="#334155">Dossier pinned</text>
   <rect x="488" y="166" width="126" height="46" rx="6" fill="#dcfce7" stroke="#15803d"/>
-  <text x="551" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">13:00Z S2-P2</text>
-  <text x="551" y="202" text-anchor="middle" font-size="10.5" fill="#334155">Release | 0 leak</text>
+  <text x="551" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">13:15Z S2-L2</text>
+  <text x="551" y="202" text-anchor="middle" font-size="10.5" fill="#334155">4 min of cover</text>
 </svg>"""
 
     if svg_key == "scenario_c_corpus":

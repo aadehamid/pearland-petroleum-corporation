@@ -610,14 +610,14 @@
       <ul class="bullet-list">
         <li>Scenario A on June 15, 2026. At 08:10 UTC, Unit 4B capacity drops from the planned 36,000 to 30,000 bbl/day. PPC publishes SCN-A-P1 at 08:15:30.</li>
 <li>At 08:16 the Planner can check the cap. The separate 10:30 example shows a model run, approvals and a backcast that uses later information.</li>
-<li>Scenario B (2026-06-15): 500 bbl crude lot LOT-44 arrives in TK-101H (S2-M1). Failed assay S2-P1 (09:30Z) triggers QUALITY_HOLD and S2-L1 reports 0.0 days cover.</li>
-<li>At 10:00Z the planner logs decision S2-D1. At 13:00Z corrected assay S2-P2 releases LOT-44 and S2-L2 restates cover, while replaying 10:00Z never leaks the 13:00Z fix.</li>
+<li>Scenario B on June 15, 2026. TK-101H holds 500 standard barrels of LOT-44. S2-P1 fails at 09:30 UTC. At 10:00 the Planner records zero usable barrels in S2-D1.</li>
+<li>The Planner receives the corrected assay S2-P2 at 13:00. Cover stays at zero until release S2-L2 arrives at 13:15. The four minutes of cover first count then.</li>
       </ul>
       <div class="card-grid">
         <div class="stat-card"><div class="stat-val">Scenario A decision</div><div class="stat-desc">30,001 bbl/day exceeds the cap. Feasibility remains unknown.</div></div>
 <div class="stat-card"><div class="stat-val">Scenario A comparison</div><div class="stat-desc">The person who proposes an action cannot approve it.</div></div>
 <div class="stat-card"><div class="stat-val">Scenario B idempotency</div><div class="stat-desc">Duplicate S2-M1 receipt never double-counts 500 bbl</div></div>
-<div class="stat-card"><div class="stat-val">Scenario B cutoff</div><div class="stat-desc">10:00Z replay sees S2-P1/S2-L1 only; zero 13:00Z leakage</div></div>
+<div class="stat-card"><div class="stat-val">Scenario B cutoff</div><div class="stat-desc">At 10:00 the Planner still sees the S2-L1 hold.</div></div>
       </div>
     </div>
     <div class="col-right">
@@ -649,15 +649,15 @@
   <text x="402" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">10:00Z S2-D1</text>
   <text x="402" y="202" text-anchor="middle" font-size="10.5" fill="#334155">Dossier pinned</text>
   <rect x="488" y="166" width="126" height="46" rx="6" fill="#dcfce7" stroke="#15803d"/>
-  <text x="551" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">13:00Z S2-P2</text>
-  <text x="551" y="202" text-anchor="middle" font-size="10.5" fill="#334155">Release | 0 leak</text>
+  <text x="551" y="186" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">13:15Z S2-L2</text>
+  <text x="551" y="202" text-anchor="middle" font-size="10.5" fill="#334155">4 min of cover</text>
 </svg>
       </div>
     </div>
   </div>
   <aside class="speaker-notes" aria-label="Speaker notes for slide 9">
     <div class="notes-label">Speaker notes</div>
-    <p>Ask the Planner whether 30,001 barrels per day fits the new cap. At 08:16 the Planner can see that it exceeds the cap by one barrel per day. PPC withholds the model result. Select the fixed comparison to see the later execution and backcast. In Scenario B, a failed lab sample holds 500 barrels in tank TK-101H until a corrected assay arrives three hours later. Replaying the 10:00 decision later still sees zero cover and never leaks the 13:00 correction.</p>
+    <p>Ask the Planner whether 30,001 barrels per day fits the new cap. At 08:16 the Planner can see that it exceeds the cap by one barrel per day. PPC withholds the model result. Select the fixed comparison to see the later execution and backcast. In Scenario B, a failed lab sample holds 500 barrels in tank TK-101H until the Planner receives the release at 13:15. The corrected assay alone at 13:00 leaves the hold in place. At 180,000 barrels per day, 500 barrels give four minutes of cover. The 10:00 replay still shows zero.</p>
   </aside>
 </section>
 <section class="slide" data-slide="10" aria-label="Slide 10: Scenario C Harvey risk and the 384-file native evidence corpus">
@@ -809,7 +809,7 @@
 </section>
 </main>
 <footer class="footer-meta">
-  <span>Source: PPC-GUIDE-001 (2f48f08104e2) | Status: QUALIFIED_PROVISIONAL</span>
+  <span>Source: PPC-GUIDE-001 (21e27242927e) | Status: QUALIFIED_PROVISIONAL</span>
   <span>Keyboard: Left/Right arrows to navigate, S for notes, G for all-slides view</span>
 </footer>
 <script>

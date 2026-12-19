@@ -40,14 +40,8 @@ from typing import Any
 
 import yaml
 
+from evaluations.scenario_b_movement import NOMINAL_CRUDE_BPD, same_quantity, supported_measurement
 from generators import equations as eq
-from integration.outbox_inbox_service import AtomicStagingInboxService
-from lakehouse.delta.publisher import (
-    KPIFactRow,
-    build_release_manifest,
-    query_delta_readonly_duckdb,
-    write_delta_table_idempotent,
-)
 from lakehouse.delta.reader_as_of import (
     AccessGrant,
     DeliveryReceipt,
@@ -82,7 +76,6 @@ def _load_tk101h_spec() -> dict[str, Any]:
     raise KeyError("TK-101H not found in fixtures/golden/refinery_a_design_basis.yaml")
 
 
-NOMINAL_CRUDE_BPD = 180000.0
 SCENARIO_B_S2_P1_SULFUR_WT_PCT = 3.45
 SCENARIO_B_S2_P2_SULFUR_WT_PCT = 1.38
 SCENARIO_B_CRUDE_METHODS = ("ASTM_D4294", "ASTM_D2892")
@@ -99,6 +92,7 @@ def evaluate_scenario_b_lot_gates(
     tank_tk101h_bbl: float,
     *,
     nominal_crude_bpd: float = NOMINAL_CRUDE_BPD,
+    receipt_basis: str = eq.LOT_QUANTITY_BASIS,
     max_crude_sulfur_wt_pct: float | None = None,
     s2_p1_sulfur_wt_pct: float = SCENARIO_B_S2_P1_SULFUR_WT_PCT,
     s2_p2_sulfur_wt_pct: float = SCENARIO_B_S2_P2_SULFUR_WT_PCT,
@@ -143,7 +137,7 @@ def evaluate_scenario_b_lot_gates(
         observed_methods=SCENARIO_B_CRUDE_METHODS,
         quantity_bbl=tank_tk101h_bbl,
         basis_denominator=nominal_crude_bpd,
-        quantity_basis=eq.LOT_QUANTITY_BASIS,
+        quantity_basis=receipt_basis,
         assay_passed=p1_ok,
         spec_gate_passed=p1_ok,
         assay_time_utc="2026-06-15T09:00:00Z",
@@ -172,7 +166,7 @@ def evaluate_scenario_b_lot_gates(
         "observed_methods": SCENARIO_B_CRUDE_METHODS,
         "quantity_bbl": tank_tk101h_bbl,
         "basis_denominator": nominal_crude_bpd,
-        "quantity_basis": eq.LOT_QUANTITY_BASIS,
+        "quantity_basis": receipt_basis,
         "assay_passed": p2_ok,
         "spec_gate_passed": p2_ok,
         "assay_time_utc": "2026-06-15T12:00:00Z",
@@ -180,9 +174,29 @@ def evaluate_scenario_b_lot_gates(
         "release_time_utc": "2026-06-15T13:00:00Z",
         "as_of_utc": "2026-06-15T13:05:00Z",
     }
+    mismatches = []
     if s2_p2_overrides:
+        # Comparing two supplied IDs with each other would allow a different
+        # lot, sample or disposition to replace the one the Planner received.
+        scope = ("lot_id", "sample_lot_id", "disposition_lot_id", "sample_id", "assay_revision",
+                 "disposition_sample_id", "disposition_assay_revision", "disposition_id", "branch_id",
+                 "disposition_branch_id", "route", "disposition_route", "treatment",
+                 "disposition_treatment", "grade", "required_methods")
+        if any(k in s2_p2_overrides and s2_p2_overrides[k] != s2_l2_gate_kwargs[k] for k in scope):
+            mismatches.append("RECEIPT_IDENTITY_MISMATCH")
         s2_l2_gate_kwargs.update(s2_p2_overrides)
+        if not same_quantity(s2_l2_gate_kwargs["quantity_bbl"], tank_tk101h_bbl):
+            mismatches.append("RECEIPT_QUANTITY_MISMATCH")
+            s2_l2_gate_kwargs["quantity_bbl"] = tank_tk101h_bbl
+        if not p2_ok:
+            s2_l2_gate_kwargs.update(assay_passed=False, spec_gate_passed=False)
+        # An assay correction cannot repair an unsupported movement basis.
+        if not eq._valid_lot_basis(receipt_basis):
+            s2_l2_gate_kwargs["quantity_basis"] = receipt_basis
     s2_l2_gate = eq.evaluate_lot_release_eligibility(**s2_l2_gate_kwargs)
+    if mismatches:
+        s2_l2_gate.update(disposition="QUALITY_HOLD", passed=False, usable_bbl=0.0)
+        s2_l2_gate["reasons"].extend(mismatches)
 
     def _safe_cover_days(gate: dict[str, Any], denom: Any) -> float:
         if gate["usable_bbl"] == 0.0:
@@ -204,6 +218,14 @@ def evaluate_scenario_b_lot_gates(
     return s2_l1_gate, s2_l2_gate, l1_cover_days, l2_cover_days
 
 
+def export_lot_gates(
+    movement: dict[str, Any], amount: str,
+) -> tuple[dict[str, Any], dict[str, Any], float, float]:
+    """Use the same receipt checks for both current synthetic exports."""
+    basis = movement["quantity_basis"] if supported_measurement(movement, amount) else ""
+    return evaluate_scenario_b_lot_gates(movement[amount], receipt_basis=basis)
+
+
 def run_scenario_b_walkthrough(
     work_dir: str | Path | None = None,
     *,
@@ -211,6 +233,15 @@ def run_scenario_b_walkthrough(
     gate_report: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute deterministic Scenario B S2-* vertical slice across WP-1b/1c/2/3 and return RunEvidence."""
+    # Reading a release gate or exporting a table does not open the lakehouse.
+    from integration.outbox_inbox_service import AtomicStagingInboxService
+    from lakehouse.delta.publisher import (
+        KPIFactRow,
+        build_release_manifest,
+        query_delta_readonly_duckdb,
+        write_delta_table_idempotent,
+    )
+
     outbox_mod = _load_outbox_store_module()
     tk_spec = _load_tk101h_spec()
     sg = float(tk_spec["ref_sg_60_60"])

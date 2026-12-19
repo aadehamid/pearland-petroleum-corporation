@@ -42,6 +42,17 @@ class CrossHairReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize("", {})
 
+    def test_j09_requires_its_own_complete_result_and_confirmed_boundaries(self):
+        file = "check_j09_timeline.py"
+        line = f"/repo/{file}:37: info: Confirmed over all paths."
+        expected = {37: "prop_receipt_quantity_float_boundary"}
+        self.assertEqual(summarize(line, expected, file), (1, []))
+        with self.assertRaisesRegex(ValueError, "prop_receipt_quantity_float_boundary"):
+            summarize(line.replace("Confirmed over all paths", "Not confirmed"), expected, file)
+        for other in ("", line.replace(file, "check_contracts.py"), line.replace(".py", "_py")):
+            with self.assertRaises(ValueError):
+                summarize(other, expected, file)
+
     def test_one_missing_result_fails(self):
         with self.assertRaises(ValueError):
             summarize("check_contracts.py:10: info: Not confirmed.", {10: "one", 20: "two"})
