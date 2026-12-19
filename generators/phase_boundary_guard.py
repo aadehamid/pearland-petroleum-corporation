@@ -15,6 +15,7 @@ Covers:
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import math
@@ -1379,3 +1380,199 @@ def verify_minute_180_sgc_accounting(
         "outlet_cuts": sorted(last_streams.keys()),
         "provenance_class": "DERIVED",
     }
+
+
+def lookup_pr_cell_crossing(
+    pr_thermo: Any,
+    t_k: float,
+    p_pa: float,
+    *,
+    ep_tol: float = 1e-9,
+) -> dict[str, Any]:
+    """Locate the enclosing PR table cell for `(t_k, p_pa)` and classify its phase boundary."""
+    t_val = require_finite_real(t_k, "t_k")
+    p_val = require_finite_real(p_pa, "p_pa")
+    if t_val <= 0.0:
+        raise ValueError("Absolute temperature t_k must be positive")
+    if p_val <= 0.0:
+        raise ValueError("Absolute pressure p_pa must be positive")
+
+    t_grid = [float(x) for x in pr_thermo.t_grid_k]
+    ln_p_grid = [float(x) for x in pr_thermo.ln_p_grid]
+    p_grid = [float(x) for x in pr_thermo.p_grid_pa]
+    n_t = len(t_grid)
+    n_p = len(p_grid)
+    if n_t < 2 or n_p < 2:
+        raise ValueError("PR table grid must have at least 2 points along each axis")
+
+    if not (t_grid[0] <= t_val <= t_grid[-1] and p_grid[0] <= p_val <= p_grid[-1]):
+        return {
+            "cell": None,
+            "out_of_box": True,
+            "phase_class": "out_of_box",
+            "crosses_phase": False,
+            "corner_vfs": None,
+            "provenance_class": "DERIVED",
+        }
+
+    ln_p_val = math.log(p_val)
+    i = bisect.bisect_right(t_grid, t_val) - 1
+    j = bisect.bisect_right(ln_p_grid, ln_p_val) - 1
+    i = max(0, min(i, n_t - 2))
+    j = max(0, min(j, n_p - 2))
+
+    vf_grid = pr_thermo.vf_grid
+    corner_vfs = (
+        float(vf_grid[i, j]),
+        float(vf_grid[i, j + 1]),
+        float(vf_grid[i + 1, j]),
+        float(vf_grid[i + 1, j + 1]),
+    )
+    cls = classify_cell_phase_boundary(corner_vfs, ep_tol=ep_tol)
+    return {
+        "cell": [i, j],
+        "out_of_box": False,
+        "phase_class": cls["phase_class"],
+        "crosses_phase": cls["crosses_phase"],
+        "corner_vfs": list(corner_vfs),
+        "classification": cls,
+        "provenance_class": "DERIVED",
+    }
+
+
+def evaluate_pr_thermo_guarded(
+    pr_thermo: Any,
+    t_k: float,
+    p_pa: float,
+    *,
+    density_sensitive: bool = True,
+    allow_direct_flash: bool = True,
+    ep_tol: float = 1e-9,
+) -> dict[str, Any]:
+    """Detect phase boundaries before using `pr_thermo.lookup`, falling back to `flash_exact`."""
+    bounds = pr_thermo.bounds
+    try:
+        cell_info = lookup_pr_cell_crossing(pr_thermo, t_k, p_pa, ep_tol=ep_tol)
+    except ValueError:
+        cell_info = {
+            "cell": None,
+            "out_of_box": False,
+            "phase_class": "invalid",
+            "crosses_phase": False,
+        }
+
+    result = evaluate_guarded_thermo(
+        t_k,
+        p_pa,
+        lookup_fn=pr_thermo.lookup,
+        direct_flash_fn=pr_thermo.flash_exact if allow_direct_flash else None,
+        density_sensitive=density_sensitive,
+        t_min_k=bounds["t_min_k"],
+        t_max_k=bounds["t_max_k"],
+        p_min_pa=bounds["p_min_pa"],
+        p_max_pa=bounds["p_max_pa"],
+        crosses_phase=bool(cell_info["crosses_phase"]),
+    )
+    result["cell_info"] = cell_info
+    return result
+
+
+class _GuardedPRThermoAdapter:
+    """Adapter that routes every `lookup(t_k, p_pa)` call through `evaluate_pr_thermo_guarded`."""
+
+    def __init__(
+        self,
+        pr_thermo: Any,
+        *,
+        density_sensitive: bool = True,
+        allow_direct_flash: bool = True,
+        ep_tol: float = 1e-9,
+    ) -> None:
+        self._pr = pr_thermo
+        self._density_sensitive = density_sensitive
+        self._allow_direct_flash = allow_direct_flash
+        self._ep_tol = ep_tol
+        self.calls_count = 0
+        self.direct_flash_count = 0
+        self.straddling_count = 0
+        self.extrapolated_count = 0
+        self.statuses: dict[str, int] = {}
+
+    @property
+    def bounds(self) -> dict[str, float]:
+        return dict(self._pr.bounds)
+
+    def lookup(self, t_k: float, p_pa: float) -> dict[str, float]:
+        res = evaluate_pr_thermo_guarded(
+            self._pr,
+            t_k,
+            p_pa,
+            density_sensitive=self._density_sensitive,
+            allow_direct_flash=self._allow_direct_flash,
+            ep_tol=self._ep_tol,
+        )
+        self.calls_count += 1
+        status = str(res["status"])
+        self.statuses[status] = self.statuses.get(status, 0) + 1
+        if res["fallback_used"]:
+            self.direct_flash_count += 1
+        if res["cell_info"].get("crosses_phase"):
+            self.straddling_count += 1
+        if res["extrapolated"]:
+            self.extrapolated_count += 1
+        if not res["decision_available"] or res["properties"] is None:
+            reason = res["rejected_samples"][0]["reason"] if res["rejected_samples"] else status
+            raise ValueError(f"Guarded PR thermo failed closed ({status}): {reason}")
+        return dict(res["properties"])
+
+    def flash_exact(self, t_k: float, p_pa: float) -> dict[str, float]:
+        return dict(self._pr.flash_exact(t_k, p_pa))
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "calls_count": self.calls_count,
+            "direct_flash_count": self.direct_flash_count,
+            "straddling_count": self.straddling_count,
+            "extrapolated_count": self.extrapolated_count,
+            "statuses": dict(self.statuses),
+            "density_sensitive": self._density_sensitive,
+            "allow_direct_flash": self._allow_direct_flash,
+            "provenance_class": "DERIVED",
+        }
+
+
+def run_guarded_wm3_plantwide_campaign(
+    *,
+    pr_thermo: Any | None = None,
+    cdu_flash_pressure_pa: float = 12.0e5,
+    density_sensitive: bool = True,
+    allow_direct_flash: bool = True,
+    ep_tol: float = 1e-9,
+    **campaign_kwargs: Any,
+) -> dict[str, Any]:
+    """Run `simulate_wm3_plantwide_campaign` through the J22 phase-boundary guard adapter.
+
+    Preserves `generators/wm3_plantwide_aging.py` byte-identical to its SHA-256 pin in
+    `wm3_plantwide_validation_evidence.json` and ADR-0079 while routing every CDU flash
+    call through `evaluate_pr_thermo_guarded` so phase-crossing, near-boundary, and
+    out-of-box points use `flash_exact` (or fail closed when fallback is disabled).
+    """
+    from generators.wm3_plantwide_aging import (
+        TabulatedPengRobinsonThermo,
+        simulate_wm3_plantwide_campaign,
+    )
+
+    base_pr = pr_thermo if pr_thermo is not None else TabulatedPengRobinsonThermo()
+    adapter = _GuardedPRThermoAdapter(
+        base_pr,
+        density_sensitive=density_sensitive,
+        allow_direct_flash=allow_direct_flash,
+        ep_tol=ep_tol,
+    )
+    campaign = simulate_wm3_plantwide_campaign(
+        pr_thermo=adapter,
+        cdu_flash_pressure_pa=cdu_flash_pressure_pa,
+        **campaign_kwargs,
+    )
+    campaign["phase_boundary_guard_summary"] = adapter.summary()
+    return campaign

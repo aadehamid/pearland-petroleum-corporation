@@ -21,8 +21,11 @@ from generators.phase_boundary_guard import (
     classify_cell_phase_boundary,
     classify_rachford_rice_state,
     evaluate_guarded_thermo,
+    evaluate_pr_thermo_guarded,
+    lookup_pr_cell_crossing,
     mix_specific_volume_60f,
     require_finite_real,
+    run_guarded_wm3_plantwide_campaign,
     select_representative_pr_cells,
     solve_rachford_rice_bracketed,
     verify_minute_180_sgc_accounting,
@@ -533,6 +536,68 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         # 4. solve_rachford_rice_bracketed refuses to report converged=True above tol=0.0
         with self.assertRaises(ValueError):
             solve_rachford_rice_bracketed(0.95, 20.0, 0.05, tol=0.0)
+
+    def test_guarded_wm3_campaign_adapter_and_500k_12bar_bubble_knee(self) -> None:
+        # generators/wm3_plantwide_aging.py stays byte-identical to its ADR-0079 / WM-3 pin.
+        wm3_path = Path(__file__).resolve().parent.parent / "generators" / "wm3_plantwide_aging.py"
+        wm3_sha = hashlib.sha256(wm3_path.read_bytes()).hexdigest()
+        self.assertEqual(
+            wm3_sha,
+            "8ea41f03f6afd119a77a7bc26d4dbdc64a8468dc0a576332484dbf67ec22beec",
+        )
+
+        pr = TabulatedPengRobinsonThermo()
+
+        # At (500 K, 12e5 Pa), table lookup interpolates across the bubble knee (~17.9% density error).
+        cell_info = lookup_pr_cell_crossing(pr, 500.0, 12.0e5)
+        self.assertTrue(cell_info["crosses_phase"])
+        self.assertEqual(cell_info["phase_class"], "crosses_bubble")
+
+        tab = pr.lookup(500.0, 12.0e5)
+        ex = pr.flash_exact(500.0, 12.0e5)
+        self.assertGreater(abs(tab["density_kg_m3"] - ex["density_kg_m3"]) / ex["density_kg_m3"], 0.15)
+
+        guarded = evaluate_pr_thermo_guarded(pr, 500.0, 12.0e5, density_sensitive=True, allow_direct_flash=True)
+        self.assertTrue(guarded["decision_available"])
+        self.assertTrue(guarded["fallback_used"])
+        self.assertEqual(guarded["status"], "DIRECT_FLASH_PHASE_CROSSING")
+        self.assertAlmostEqual(guarded["properties"]["density_kg_m3"], ex["density_kg_m3"], places=12)
+        self.assertAlmostEqual(guarded["properties"]["vapor_fraction"], ex["vapor_fraction"], places=12)
+
+        no_fb = evaluate_pr_thermo_guarded(pr, 500.0, 12.0e5, density_sensitive=True, allow_direct_flash=False)
+        self.assertFalse(no_fb["decision_available"])
+        self.assertEqual(no_fb["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
+
+        # Guarded WM-3 campaign routes through _GuardedPRThermoAdapter without modifying wm3_plantwide_aging.py.
+        camp_12 = run_guarded_wm3_plantwide_campaign(pr_thermo=pr, cdu_flash_pressure_pa=12.0e5)
+        s12 = camp_12["phase_boundary_guard_summary"]
+        self.assertEqual(s12["calls_count"], 182)
+        self.assertEqual(s12["straddling_count"], 0)
+        self.assertEqual(s12["direct_flash_count"], 0)
+        self.assertEqual(s12["statuses"], {"TABLE_LOOKUP_OK": 182})
+
+        camp_25 = run_guarded_wm3_plantwide_campaign(pr_thermo=pr, cdu_flash_pressure_pa=25.0e5)
+        s25 = camp_25["phase_boundary_guard_summary"]
+        self.assertEqual(s25["calls_count"], 182)
+        self.assertEqual(s25["straddling_count"], 182)
+        self.assertEqual(s25["direct_flash_count"], 182)
+        self.assertEqual(s25["statuses"], {"DIRECT_FLASH_PHASE_CROSSING": 182})
+        # Snapshot density matches direct flash_exact rather than interpolated lookup.
+        post_t_k = camp_25["post_switch_snapshot"]["t_furnace_in_c"] + 273.15
+        ex_post = pr.flash_exact(post_t_k, 25.0e5)
+        self.assertAlmostEqual(
+            camp_25["post_switch_snapshot"]["cdu_flash_density_kg_m3"],
+            ex_post["density_kg_m3"],
+            places=12,
+        )
+
+        # Disabling fallback on a straddling campaign fails closed.
+        with self.assertRaises(ValueError):
+            run_guarded_wm3_plantwide_campaign(
+                pr_thermo=pr,
+                cdu_flash_pressure_pa=25.0e5,
+                allow_direct_flash=False,
+            )
 
 
 if __name__ == "__main__":
