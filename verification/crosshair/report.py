@@ -38,6 +38,9 @@ def summarize(output: str, expected: dict[int, str]) -> tuple[int, list[str]]:
     if results.keys() != expected.keys():
         raise ValueError(f"CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
     unresolved = [expected[n] for n, status in results.items() if status == "Not confirmed."]
+    for name in unresolved:
+        if name.endswith("_boundary"):
+            raise ValueError(f"Finite boundary check did not confirm: {name}")
     return len(results) - len(unresolved), unresolved
 
 

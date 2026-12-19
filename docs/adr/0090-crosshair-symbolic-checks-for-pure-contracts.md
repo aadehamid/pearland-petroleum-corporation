@@ -44,11 +44,14 @@ Add `verification/crosshair/check_contracts.py` with side-effect-free PEP 316 `p
 Run the module from `scripts/check.sh` with pinned dev-only packages and no runtime dependency change:
 
 ```bash
+set -o pipefail
+python3 -m unittest tests.test_crosshair_report
 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-  python -m crosshair check --per_condition_timeout=10 verification.crosshair.check_contracts
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_contracts \
+  | python3 -m verification.crosshair.report
 ```
 
-The check step captures combined `stdout` and `stderr` and fails closed if output reports `contain no checkable functions`, so the gate cannot pass vacuously when zero functions are analyzable.
+The reporter reads standard output. It requires one result for each `post:` line in the module's `prop_` functions. An empty, incomplete, duplicate or unrecognized report fails the check. Bash propagates a nonzero exit from either program. The five finite examples with names ending in `_boundary` must confirm. The reporter names broader searches that finish without a conclusion. They are not proofs or counterexamples.
 
 ## Considered options and limits
 
