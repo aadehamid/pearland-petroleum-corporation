@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
 from generators import crude_switch_mixture as csm
@@ -53,9 +54,15 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
             self.assertTrue(m180["flash_enforced"])
             self.assertTrue(m180["flash_decision"]["use_direct_flash"])
             self.assertTrue(m180["flash_decision"]["near_phase_boundary"])
-            self.assertEqual(m180["provenance_class"], "OBSERVED")
+            self.assertEqual(m180["provenance_class"], "DERIVED")
+            self.assertEqual(m180["assay_provenance_class"], "OBSERVED")
             self.assertIn("assay_revisions", m180)
             self.assertIn("d03_estimated_flags", m180)
+            self.assertEqual(replay["d03_records"]["mars"]["received_at_utc"], "2025-04-29T00:00:00Z")
+            self.assertEqual(replay["d03_records"]["bakken"]["received_at_utc"], "2022-10-26T00:00:00Z")
+            self.assertEqual(replay["d03_records"]["southern_green_canyon"]["received_at_utc"], "2025-09-12T00:00:00Z")
+            for key in ("mars", "bakken", "southern_green_canyon"):
+                self.assertEqual(replay["d03_records"][key]["received_at_provenance_class"], "SCENARIO_ASSUMPTION")
             # Assert strict helper passes cleanly
             csm.assert_outlet_mixture_consistent(m180["canonical"], m180["consumers"], rel_tol=1e-9)
             # Confirm schedule_alpha is preserved separately from conserved f_to_out
@@ -110,16 +117,59 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
         self.assertEqual(graph["active_cycles"], [])
         self.assertTrue(graph["invariants_held"])
 
-        # Identity comparison passes
-        same = csm.diff_po19_labelled_graphs(graph, graph)
-        self.assertTrue(same["passed"])
+        # Independent pure-tuple Quint transition-rule graph matches Python SM graph exactly
+        indep = csm.build_po19_independent_labelled_graph()
+        vs_indep = csm.diff_po19_labelled_graphs(indep, graph)
+        self.assertTrue(vs_indep["passed"])
+        self.assertTrue(vs_indep["edge_maps_identical"])
+        self.assertTrue(vs_indep["invariants_held_ok"])
+        self.assertTrue(vs_indep["max_depth_ok"])
 
         # Mutant 1: swapped same-count successors
         swapped = csm._mutate_po19_graph_swap_successors(graph)
         d_swap = csm.diff_po19_labelled_graphs(graph, swapped)
         self.assertTrue(d_swap["counts_match"])
+        self.assertFalse(d_swap["edge_maps_identical"])
         self.assertFalse(d_swap["passed"])
         self.assertTrue(d_swap["differences"]["swapped_successors"])
+
+        # Mutant 6: BOGUS edge status
+        bogus_edges = dict(graph["edges"])
+        first_k = next(iter(sorted(bogus_edges)))
+        bogus_edges[first_k] = ("BOGUS", bogus_edges[first_k][1])
+        d_bogus = csm.diff_po19_labelled_graphs(graph, {**graph, "edges": bogus_edges})
+        self.assertFalse(d_bogus["passed"])
+        self.assertTrue(d_bogus["differences"]["invalid_edge_statuses"])
+
+        # Mutant 7: invariants_held False and wrong max_depth
+        d_inv = csm.diff_po19_labelled_graphs(graph, {**graph, "invariants_held": False})
+        self.assertFalse(d_inv["passed"])
+        self.assertFalse(d_inv["invariants_held_ok"])
+        d_depth = csm.diff_po19_labelled_graphs(graph, {**graph, "max_depth": 10})
+        self.assertFalse(d_depth["passed"])
+        self.assertFalse(d_depth["max_depth_ok"])
+
+        # Exact refusal reason codes for distinct PO-19 refusal paths
+        self.assertEqual(
+            csm._refusal_reason_code("open_incoming_overlap requires LINED_UP within bounded step budget"),
+            "NOT_IN_LINED_UP_OR_BUDGET",
+        )
+        self.assertEqual(
+            csm._refusal_reason_code("abort_switch requires an active switch within step budget"),
+            "NO_ACTIVE_SWITCH_TO_ABORT",
+        )
+        self.assertEqual(
+            csm._refusal_reason_code("Tank 1 cannot start receive while feeding, open, or already receiving"),
+            "CANNOT_START_RECEIVE",
+        )
+        self.assertEqual(
+            csm._refusal_reason_code("Another crude switch is already active (PO-19 at_most_one_switch_active)"),
+            "DOUBLE_SWITCH_REFUSED",
+        )
+        self.assertEqual(
+            csm._refusal_reason_code("Cannot start receive during active switch"),
+            "ACTIVE_SWITCH_LOCK",
+        )
 
         # Mutant 2: newly permitted forbidden action
         forb = csm._mutate_po19_graph_permit_forbidden(graph)
@@ -263,7 +313,106 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
         self.assertEqual(bundle["po19_labelled_graph"]["state_count"], 80)
         self.assertEqual(bundle["po19_labelled_graph"]["transition_count"], 308)
         self.assertEqual(bundle["po19_labelled_graph"]["refusal_count"], 1292)
+        self.assertTrue(bundle["po19_labelled_graph"]["independent_quint_rules_match"])
         self.assertTrue(all(bundle["mutation_checks"].values()))
+
+    def test_round1_fail_closed_consistency_flash_digest_and_numeric_regressions(self) -> None:
+        # Finding 1: canonical rejects non-finite/bool/oversized s_out_wt_pct and v_spec_out
+        for bad in (float("nan"), float("inf"), True, (1 << 53) + 1):
+            with self.assertRaises(ValueError):
+                csm.check_outlet_mixture_consistent({"f_to_out": 0.5, "s_out_wt_pct": bad}, [{"consumer": "CDU-100", "f_to_out": 0.5}])
+            with self.assertRaises(ValueError):
+                csm.check_outlet_mixture_consistent({"f_to_out": 0.5, "v_spec_out": bad}, [{"consumer": "CDU-100", "f_to_out": 0.5}])
+
+        # Finding 1: missing/renamed destination consumer, missing required fields, out-of-unit fractions, VGO mass sum
+        replay = csm.replay_crude_switch_mixture(use_conserved_outlet=True)
+        m180 = replay["minute_180"]
+        canon = m180["canonical"]
+        base_consumers = [dict(c) for c in m180["consumers"]]
+        dropped = [c for c in base_consumers if c["consumer"] != "HCU-4B"]
+        r_drop = csm.check_outlet_mixture_consistent(canon, dropped)
+        self.assertFalse(r_drop["passed"])
+        self.assertTrue(any(m["reason"] == "MISSING_DESTINATION_CONSUMER" for m in r_drop["mismatches"]))
+
+        missing_rev = [dict(c) for c in base_consumers]
+        del missing_rev[4]["assay_revisions"]  # FLASH-ZONE
+        r_rev = csm.check_outlet_mixture_consistent(canon, missing_rev)
+        self.assertFalse(r_rev["passed"])
+        self.assertTrue(any(m["consumer"] == "FLASH-ZONE" and m["field"] == "assay_revisions" and m["reason"] == "MISSING_FIELD" for m in r_rev["mismatches"]))
+
+        neg_frac = csm.check_outlet_mixture_consistent({"f_to_out": 0.0}, [{"consumer": "CDU-100", "f_to_out": -1e-22}])
+        self.assertFalse(neg_frac["passed"])
+        hi_frac = csm.check_outlet_mixture_consistent({"f_to_out": 1.0, "f_from_out": 0.0}, [{"consumer": "CDU-100", "f_to_out": 1.0, "f_from_out": 1.0 + 1e-10}])
+        self.assertFalse(hi_frac["passed"])
+
+        bad_vgo = [dict(c) for c in base_consumers]
+        bad_vgo[2]["feed_mass_kg"] = bad_vgo[2]["feed_mass_kg"] + 100.0
+        r_vgo = csm.check_outlet_mixture_consistent(canon, bad_vgo)
+        self.assertFalse(r_vgo["passed"])
+        self.assertTrue(any(m["consumer"] == "VGO_SPLIT" for m in r_vgo["mismatches"]))
+
+        # Finding 2: verify_flash_decision_enforced rejects missing/non-bool/inconsistent decisions
+        for bad_dec in (
+            {},
+            {"use_direct_flash": "yes"},
+            {"extrapolated": True, "use_direct_flash": False},
+            {"near_phase_boundary": True, "use_direct_flash": False},
+            {"mode": "DIRECT_FLASH", "use_direct_flash": False},
+        ):
+            with self.assertRaises(ValueError):
+                csm.verify_flash_decision_enforced(bad_dec, "DIRECT_FLASH")
+
+        # Finding 5: tampered manifests/evidence digests rejected; D03 '<0.1' and non-VR H missingness
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_ev = Path(tmp) / "ev.json"
+            ev_obj = json.loads(WM3_EVIDENCE_PATH.read_text(encoding="utf-8"))
+            ev_obj["tabulated_peng_robinson_thermo"]["bounds"]["t_max_k"] = 999.0
+            bad_ev.write_text(json.dumps(ev_obj), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                csm.load_registered_c7_c8_limits(bad_ev)
+
+            bad_vin = Path(tmp) / "vin.json"
+            vin_obj = json.loads(EQUINOR_VINTAGE_PATH.read_text(encoding="utf-8"))
+            vin_obj["assays"]["southern_green_canyon"]["derived_wm3_assay"]["api_gravity"] = 30.0
+            bad_vin.write_text(json.dumps(vin_obj), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                csm.replay_crude_switch_mixture(vintage_path=bad_vin)
+
+        raw_bakken = json.loads(EQUINOR_VINTAGE_PATH.read_text(encoding="utf-8"))["assays"]["bakken"]
+        mut_bakken = json.loads(json.dumps(raw_bakken))
+        mut_bakken["field_provenance"]["o_wt_frac"] = "ESTIMATED (whole-crude TAN unreported ('<0.1') in Equinor Summary)"
+        mut_bakken["observed_tbp_cuts"][4]["hydrogen_wt_pct"] = None  # mid-distillate cut
+        d03_mut = csm.build_d03_assay_record(
+            mut_bakken,
+            received_at_utc="2022-10-26T00:00:00Z",
+            custody="TEST",
+            raw_missing_tokens={"numeric_value": "1.23", "dl_value": "<0.1"},
+        )
+        self.assertNotIn("numeric_value", d03_mut["reporting_limits"])
+        self.assertEqual(d03_mut["reporting_limits"]["dl_value"], "<0.1")
+        tan_miss = next(m for m in d03_mut["missingness_records"] if m["field"] == "observed_properties.total_acid_number_mg_koh_g")
+        self.assertEqual(tan_miss["raw_token"], "<0.1")
+        self.assertEqual(tan_miss["status"], "BELOW_LIMIT")
+        mid_h = next(m for m in d03_mut["missingness_records"] if m["field"] == "observed_tbp_cuts.150-200.hydrogen_wt_pct")
+        self.assertEqual(mid_h["status"], "MISSING_NOT_ZERO")
+        self.assertNotIn("550-FBP", mid_h["reason"])
+
+        # Finding 6: overflow/underflow CSTR guards, positive T/P in select_flash_mode, bool/int guards in replay
+        with self.assertRaises(ValueError):
+            csm.cstr_outlet_step_fractions(1e308, 0.0, 1e308, 1e308, 0.5, dt_min=10.0)
+        with self.assertRaises(ValueError):
+            csm.cstr_outlet_step_fractions(1e-308, 0.0, 1e300, 1e-308, 0.5, dt_min=1.0)
+        for bad_t, bad_p in ((0.0, 12.0e5), (-10.0, 12.0e5), (500.0, 0.0), (500.0, -1.0)):
+            with self.assertRaises(ValueError):
+                csm.select_flash_mode(bad_t, bad_p)
+        with self.assertRaises(ValueError):
+            csm.select_flash_mode(500.0, 12.0e5, t_min_k=0.0)
+        with self.assertRaises(ValueError):
+            csm.replay_crude_switch_mixture(initial_feeder=True)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            csm.replay_crude_switch_mixture(duration_minutes=720.0)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            csm.replay_crude_switch_mixture(ramp_start_min=True)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

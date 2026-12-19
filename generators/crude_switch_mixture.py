@@ -181,7 +181,11 @@ def cstr_outlet_step_fractions(
         raise ValueError(f"Header per-assay mass sum ({m_sum}) disagrees with holdup_mass_kg ({holdup})")
 
     tau_min = holdup / mdot
+    if not math.isfinite(tau_min) or tau_min <= 0.0:
+        raise ValueError("Computed CSTR residence time tau_min must be finite and > 0.0")
     x = dt / tau_min
+    if not math.isfinite(x) or x < 0.0:
+        raise ValueError("Computed CSTR step ratio dt/tau_min must be finite and >= 0.0")
     decay = math.exp(-x)
     one_minus_decay = -math.expm1(-x)
 
@@ -195,16 +199,38 @@ def cstr_outlet_step_fractions(
     m_from_next = mf * decay + eq_from_kg * one_minus_decay
     m_to_next = mt * decay + eq_to_kg * one_minus_decay
 
+    for nm, val in (
+        ("in_from_kg", in_from_kg),
+        ("in_to_kg", in_to_kg),
+        ("out_from_kg", out_from_kg),
+        ("out_to_kg", out_to_kg),
+        ("m_from_next", m_from_next),
+        ("m_to_next", m_to_next),
+    ):
+        if not math.isfinite(val):
+            raise ValueError(f"Non-finite CSTR mass quantity: {nm}")
+
     out_total_kg = out_from_kg + out_to_kg
-    if out_total_kg <= 0.0:
-        raise ValueError(f"Non-positive CSTR outlet mass: {out_total_kg}")
+    if not math.isfinite(out_total_kg) or out_total_kg <= 0.0:
+        raise ValueError("CSTR outlet mass must be finite and > 0.0")
     f_to_out = out_to_kg / out_total_kg
     f_from_out = out_from_kg / out_total_kg
+    if not (math.isfinite(f_to_out) and math.isfinite(f_from_out)):
+        raise ValueError("Computed outlet fractions must be finite")
     # Guard tiny float overshoot only at machine-epsilon scale
     if f_to_out < -1e-15 or f_to_out > 1.0 + 1e-15:
-        raise ValueError(f"Computed outlet fraction out of bounds: {f_to_out}")
+        raise ValueError("Computed f_to_out fraction out of bounds")
+    if f_from_out < -1e-15 or f_from_out > 1.0 + 1e-15:
+        raise ValueError("Computed f_from_out fraction out of bounds")
     f_to_out = min(1.0, max(0.0, f_to_out))
     f_from_out = min(1.0, max(0.0, f_from_out))
+
+    m_next_total = m_from_next + m_to_next
+    if not math.isfinite(m_next_total) or m_next_total <= 0.0:
+        raise ValueError("Next header mass must be finite and > 0.0")
+    f_to_holdup_end = m_to_next / m_next_total
+    if not math.isfinite(f_to_holdup_end):
+        raise ValueError("Computed end-of-step holdup fraction must be finite")
 
     return {
         "in_from_kg": in_from_kg,
@@ -216,7 +242,7 @@ def cstr_outlet_step_fractions(
         "m_to_next_kg": m_to_next,
         "f_from_out": f_from_out,
         "f_to_out": f_to_out,
-        "f_to_holdup_end": m_to_next / (m_from_next + m_to_next),
+        "f_to_holdup_end": f_to_holdup_end,
         "tau_min": tau_min,
         "schedule_alpha": a,
     }
@@ -274,6 +300,7 @@ def build_d03_assay_record(
     *,
     assay_revision: int = 1,
     received_at_utc: str,
+    received_at_provenance_class: str = "SCENARIO_ASSUMPTION",
     custody: str,
     retest_reason: str | None = None,
     raw_missing_tokens: Mapping[str, Any] | None = None,
@@ -284,6 +311,8 @@ def build_d03_assay_record(
         raise ValueError(f"assay_revision must be >= 1, got {rev}")
     if not isinstance(received_at_utc, str) or not received_at_utc.strip():
         raise ValueError("received_at_utc must be a non-empty string")
+    if not isinstance(received_at_provenance_class, str) or not received_at_provenance_class.strip():
+        raise ValueError("received_at_provenance_class must be a non-empty string")
     if not isinstance(custody, str) or not custody.strip():
         raise ValueError("custody must be a non-empty string")
 
@@ -325,17 +354,21 @@ def build_d03_assay_record(
         if h_val is not None:
             h_obs += 1
         else:
-            reason = (
-                "light ends C1-C4 derived from molecular composition"
-                if lbl == "IBP-C4"
-                else "vacuum residue 550-FBP hydrogen estimated from observed VGO H vs density"
-            )
+            if lbl == "IBP-C4":
+                reason = "light ends C1-C4 derived from molecular composition"
+                status = "DERIVED_OR_ESTIMATED"
+            elif lbl == "550-FBP":
+                reason = "vacuum residue 550-FBP hydrogen estimated from observed VGO H vs density"
+                status = "DERIVED_OR_ESTIMATED"
+            else:
+                reason = "unreported in Equinor Summary cut table"
+                status = "MISSING_NOT_ZERO"
             missingness_records.append(
                 {
                     "field": f"observed_tbp_cuts.{lbl}.hydrogen_wt_pct",
                     "raw_token": "",
                     "reason": reason,
-                    "status": "DERIVED_OR_ESTIMATED",
+                    "status": status,
                 }
             )
         native_intervals.append(
@@ -357,22 +390,32 @@ def build_d03_assay_record(
     field_prov = dict(raw_assay_entry.get("field_provenance") or {})
     if obs_props.get("total_acid_number_mg_koh_g") is None:
         o_prov = str(field_prov.get("o_wt_frac", ""))
-        raw_tan_token = "-" if "reported as '-'" in o_prov else ("N/A" if "'N/A'" in o_prov else "")
+        raw_tan_token = ""
+        if "reported as '-'" in o_prov:
+            raw_tan_token = "-"
+        elif "unreported (" in o_prov:
+            start = o_prov.find("unreported (") + len("unreported (")
+            end = o_prov.find(")", start)
+            if end > start:
+                extracted = o_prov[start:end].strip().strip("'\"")
+                if is_missingness_token(extracted):
+                    raw_tan_token = extracted
+        tan_status = "BELOW_LIMIT" if raw_tan_token.strip().startswith("<") else "MISSING_NOT_ZERO"
         reporting_limits["total_acid_number_mg_koh_g"] = raw_tan_token
         missingness_records.append(
             {
                 "field": "observed_properties.total_acid_number_mg_koh_g",
                 "raw_token": raw_tan_token,
                 "reason": o_prov or "TAN unreported in Equinor Summary",
-                "status": "MISSING_NOT_ZERO",
+                "status": tan_status,
             }
         )
 
     if raw_missing_tokens:
         for field_name, token_raw in sorted(raw_missing_tokens.items()):
             token_str = "" if token_raw is None else str(token_raw)
-            reporting_limits[field_name] = token_str
             if is_missingness_token(token_str):
+                reporting_limits[field_name] = token_str
                 missingness_records.append(
                     {
                         "field": field_name,
@@ -417,6 +460,7 @@ def build_d03_assay_record(
             "cut_yield_wt_pct_1sigma": 0.25,
         },
         "received_at_utc": received_at_utc,
+        "received_at_provenance_class": received_at_provenance_class,
         "custody": custody,
         "retest_reason": retest_reason,
         "missingness_records": missingness_records,
@@ -449,27 +493,60 @@ def check_outlet_mixture_consistent(
     """Compare every downstream consumer against the canonical outlet mixture vector."""
     tol = require_finite_real(rel_tol, "rel_tol")
     if tol < 0.0:
-        raise ValueError(f"rel_tol must be >= 0.0, got {tol}")
+        raise ValueError("rel_tol must be >= 0.0")
 
     canon_f_to = require_unit_fraction(canonical["f_to_out"], "canonical.f_to_out")
-    canon_f_from = 1.0 - canon_f_to
+    canon_f_from = (
+        require_unit_fraction(canonical["f_from_out"], "canonical.f_from_out")
+        if "f_from_out" in canonical
+        else 1.0 - canon_f_to
+    )
+    require_f_from = "f_from_out" in canonical
     canon_cuts_raw = canonical.get("cut_yields_wt_frac")
     canon_cuts: tuple[float, ...] | None = None
     if canon_cuts_raw is not None:
-        canon_cuts = tuple(require_unit_fraction(y, f"canonical.cut_yields_wt_frac[{i}]") for i, y in enumerate(canon_cuts_raw))
+        canon_cuts = tuple(
+            require_unit_fraction(y, f"canonical.cut_yields_wt_frac[{i}]")
+            for i, y in enumerate(canon_cuts_raw)
+        )
+    cut_consumers = frozenset(canonical.get("cut_consumers") or ("CDU-100",))
     expected_destinations: Mapping[str, str] = dict(canonical.get("expected_destinations") or {})
     canon_quality = canonical.get("quality_status")
     canon_revisions = canonical.get("assay_revisions")
-    canon_s_wt_pct = canonical.get("s_out_wt_pct")
-    canon_v_spec = canonical.get("v_spec_out")
+    canon_s_wt_pct: float | None = (
+        require_finite_real(canonical["s_out_wt_pct"], "canonical.s_out_wt_pct")
+        if "s_out_wt_pct" in canonical and canonical["s_out_wt_pct"] is not None
+        else None
+    )
+    canon_v_spec: float | None = (
+        require_finite_real(canonical["v_spec_out"], "canonical.v_spec_out")
+        if "v_spec_out" in canonical and canonical["v_spec_out"] is not None
+        else None
+    )
+    canon_vgo_mass: float | None = (
+        require_positive_real(canonical["vgo_mass_kg"], "canonical.vgo_mass_kg")
+        if "vgo_mass_kg" in canonical and canonical["vgo_mass_kg"] is not None
+        else None
+    )
 
     mismatches: list[dict[str, Any]] = []
     max_rel_diff = 0.0
 
-    def _track_rel(consumer_name: str, field_name: str, actual_val: Any, expected_val: float) -> None:
+    def _track_rel(
+        consumer_name: str,
+        field_name: str,
+        actual_val: Any,
+        expected_val: float,
+        *,
+        unit_fraction: bool = False,
+    ) -> None:
         nonlocal max_rel_diff
         try:
-            a = require_finite_real(actual_val, f"{consumer_name}.{field_name}")
+            a = (
+                require_unit_fraction(actual_val, f"{consumer_name}.{field_name}")
+                if unit_fraction
+                else require_finite_real(actual_val, f"{consumer_name}.{field_name}")
+            )
         except ValueError as exc:
             mismatches.append(
                 {
@@ -500,32 +577,42 @@ def check_outlet_mixture_consistent(
     if not consumers:
         mismatches.append({"consumer": "<none>", "field": "consumers", "reason": "EMPTY_CONSUMERS"})
 
+    seen_names: set[str] = set()
+    vgo_dest_mass_sum = 0.0
+    vgo_dest_mass_seen = 0
+
     for consumer in consumers:
         name = str(consumer.get("consumer", "<unnamed>"))
+        seen_names.add(name)
         if "f_to_out" not in consumer:
             mismatches.append({"consumer": name, "field": "f_to_out", "reason": "MISSING_FIELD"})
         else:
-            _track_rel(name, "f_to_out", consumer["f_to_out"], canon_f_to)
+            _track_rel(name, "f_to_out", consumer["f_to_out"], canon_f_to, unit_fraction=True)
 
         if "f_from_out" in consumer:
-            _track_rel(name, "f_from_out", consumer["f_from_out"], canon_f_from)
+            _track_rel(name, "f_from_out", consumer["f_from_out"], canon_f_from, unit_fraction=True)
+        elif require_f_from:
+            mismatches.append({"consumer": name, "field": "f_from_out", "reason": "MISSING_FIELD"})
 
-        if canon_cuts is not None and "cut_yields_wt_frac" in consumer:
-            got_cuts = consumer["cut_yields_wt_frac"]
-            if len(got_cuts) != len(canon_cuts):
-                mismatches.append(
-                    {
-                        "consumer": name,
-                        "field": "cut_yields_wt_frac",
-                        "reason": "LENGTH_MISMATCH",
-                        "actual": len(got_cuts),
-                        "expected": len(canon_cuts),
-                    }
-                )
-            else:
-                for idx, (a_cut, e_cut) in enumerate(zip(got_cuts, canon_cuts)):
-                    cut_name = CDU_CUT_NAMES[idx] if idx < len(CDU_CUT_NAMES) else str(idx)
-                    _track_rel(name, f"cut_yields_wt_frac.{cut_name}", a_cut, e_cut)
+        if canon_cuts is not None:
+            if "cut_yields_wt_frac" in consumer:
+                got_cuts = consumer["cut_yields_wt_frac"]
+                if len(got_cuts) != len(canon_cuts):
+                    mismatches.append(
+                        {
+                            "consumer": name,
+                            "field": "cut_yields_wt_frac",
+                            "reason": "LENGTH_MISMATCH",
+                            "actual": len(got_cuts),
+                            "expected": len(canon_cuts),
+                        }
+                    )
+                else:
+                    for idx, (a_cut, e_cut) in enumerate(zip(got_cuts, canon_cuts)):
+                        cut_name = CDU_CUT_NAMES[idx] if idx < len(CDU_CUT_NAMES) else str(idx)
+                        _track_rel(name, f"cut_yields_wt_frac.{cut_name}", a_cut, e_cut, unit_fraction=True)
+            elif name in cut_consumers:
+                mismatches.append({"consumer": name, "field": "cut_yields_wt_frac", "reason": "MISSING_FIELD"})
 
         if name in expected_destinations:
             got_dest = consumer.get("destination")
@@ -540,9 +627,29 @@ def check_outlet_mixture_consistent(
                         "expected": exp_dest,
                     }
                 )
+            if "feed_mass_kg" in consumer:
+                try:
+                    fm = require_finite_real(consumer["feed_mass_kg"], f"{name}.feed_mass_kg")
+                    if fm < 0.0:
+                        raise ValueError(f"{name}.feed_mass_kg must be >= 0.0")
+                    vgo_dest_mass_sum += fm
+                    vgo_dest_mass_seen += 1
+                except ValueError as exc:
+                    mismatches.append(
+                        {
+                            "consumer": name,
+                            "field": "feed_mass_kg",
+                            "reason": str(exc),
+                            "actual": consumer["feed_mass_kg"],
+                        }
+                    )
+            elif canon_vgo_mass is not None:
+                mismatches.append({"consumer": name, "field": "feed_mass_kg", "reason": "MISSING_FIELD"})
 
-        if canon_quality is not None and "quality_status" in consumer:
-            if consumer["quality_status"] != canon_quality:
+        if canon_quality is not None:
+            if "quality_status" not in consumer:
+                mismatches.append({"consumer": name, "field": "quality_status", "reason": "MISSING_FIELD"})
+            elif consumer["quality_status"] != canon_quality:
                 mismatches.append(
                     {
                         "consumer": name,
@@ -553,8 +660,10 @@ def check_outlet_mixture_consistent(
                     }
                 )
 
-        if canon_revisions is not None and "assay_revisions" in consumer:
-            if dict(consumer["assay_revisions"]) != dict(canon_revisions):
+        if canon_revisions is not None:
+            if "assay_revisions" not in consumer:
+                mismatches.append({"consumer": name, "field": "assay_revisions", "reason": "MISSING_FIELD"})
+            elif dict(consumer["assay_revisions"]) != dict(canon_revisions):
                 mismatches.append(
                     {
                         "consumer": name,
@@ -565,11 +674,32 @@ def check_outlet_mixture_consistent(
                     }
                 )
 
-        if canon_s_wt_pct is not None and "s_out_wt_pct" in consumer:
-            _track_rel(name, "s_out_wt_pct", consumer["s_out_wt_pct"], float(canon_s_wt_pct))
+        if canon_s_wt_pct is not None:
+            if "s_out_wt_pct" not in consumer:
+                mismatches.append({"consumer": name, "field": "s_out_wt_pct", "reason": "MISSING_FIELD"})
+            else:
+                _track_rel(name, "s_out_wt_pct", consumer["s_out_wt_pct"], canon_s_wt_pct)
 
-        if canon_v_spec is not None and "v_spec_out" in consumer:
-            _track_rel(name, "v_spec_out", consumer["v_spec_out"], float(canon_v_spec))
+        if canon_v_spec is not None:
+            if "v_spec_out" not in consumer:
+                mismatches.append({"consumer": name, "field": "v_spec_out", "reason": "MISSING_FIELD"})
+            else:
+                _track_rel(name, "v_spec_out", consumer["v_spec_out"], canon_v_spec)
+
+    # Require every expected destination consumer to be present (fail closed on drop/rename)
+    for exp_name in sorted(expected_destinations):
+        if exp_name not in seen_names:
+            mismatches.append(
+                {
+                    "consumer": exp_name,
+                    "field": "destination",
+                    "reason": "MISSING_DESTINATION_CONSUMER",
+                    "expected": expected_destinations[exp_name],
+                }
+            )
+
+    if canon_vgo_mass is not None and vgo_dest_mass_seen == len(expected_destinations) and expected_destinations:
+        _track_rel("VGO_SPLIT", "feed_mass_kg_sum", vgo_dest_mass_sum, canon_vgo_mass)
 
     return {
         "passed": len(mismatches) == 0,
@@ -694,30 +824,34 @@ def _po19_dispatch_action(sm: Any, action_label: str) -> None:
 
 def _refusal_reason_code(msg: str) -> str:
     low = msg.lower()
-    if "active switch" in low:
-        return "ACTIVE_SWITCH_LOCK"
     if "already active" in low:
         return "DOUBLE_SWITCH_REFUSED"
-    if "bounded step budget" in low or "bounded liveness" in low or "step budget" in low:
+    if "during active switch" in low:
+        return "ACTIVE_SWITCH_LOCK"
+    if "abort_switch requires" in low:
+        return "NO_ACTIVE_SWITCH_TO_ABORT"
+    if "open_incoming_overlap requires" in low:
+        return "NOT_IN_LINED_UP_OR_BUDGET"
+    if "complete_switch requires" in low:
+        return "NOT_IN_OVERLAP_OPEN_OR_BUDGET"
+    if "bounded liveness" in low:
         return "AGE_BOUND_EXCEEDED"
-    if "must be certified" in low or "incoming tank" in low:
+    if "cannot start receive" in low:
+        return "CANNOT_START_RECEIVE"
+    if "must be certified, not receiving" in low:
         return "UNCERTIFIED_OR_BUSY_TANK"
+    if "must be certified to dispatch" in low:
+        return "UNCERTIFIED_DISPATCH_REFUSED"
     if "must be actively feeding" in low:
         return "OUTGOING_NOT_FEEDING"
-    if "overlap_open" in low:
-        return "NOT_IN_OVERLAP_OPEN"
-    if "lined_up" in low:
-        return "NOT_IN_LINED_UP"
-    if "receiving" in low:
-        return "RECEIVING_CONFLICT"
-    if "settling" in low:
+    if "cannot toggle dispatch while receiving" in low:
+        return "RECEIVING_DISPATCH_CONFLICT"
+    if "must be receiving" in low:
+        return "NOT_RECEIVING"
+    if "must be settling" in low:
         return "NOT_SETTLING"
-    if "sampled" in low:
+    if "must be sampled" in low:
         return "NOT_SAMPLED"
-    if "start receive" in low:
-        return "CANNOT_START_RECEIVE"
-    if "abort_switch" in low:
-        return "NO_ACTIVE_SWITCH_TO_ABORT"
     return "GUARD_REFUSED"
 
 
@@ -862,6 +996,207 @@ def build_po19_labelled_graph() -> dict[str, Any]:
     }
 
 
+def _po19_independent_step(key: tuple[Any, ...], action_label: str) -> tuple[str, Any]:
+    """Independent pure-tuple implementation of all 20 Quint PO-19 action rules."""
+    (
+        t1_state, t1_cert, t1_recv, t1_valve, t1_disp,
+        t2_state, t2_cert, t2_recv, t2_valve, t2_disp,
+        cdu_run, sw_state, sw_from, sw_to, active_sw, sw_age,
+    ) = key
+    active = sw_state in PO19_ACTIVE_SWITCH_STATES
+
+    def _pack(
+        t1s=t1_state, t1c=t1_cert, t1r=t1_recv, t1v=t1_valve, t1d=t1_disp,
+        t2s=t2_state, t2c=t2_cert, t2r=t2_recv, t2v=t2_valve, t2d=t2_disp,
+        cr=cdu_run, ss=sw_state, sf=sw_from, st=sw_to, act=active_sw, age=sw_age,
+    ) -> tuple[str, tuple[Any, ...]]:
+        return ("OK", (t1s, t1c, t1r, t1v, t1d, t2s, t2c, t2r, t2v, t2d, cr, ss, sf, st, act, age))
+
+    if action_label == "t1_start_receive":
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t1_valve or t1_disp or t1_state in ("FEEDING", "RECEIVING"):
+            return ("REFUSED", "CANNOT_START_RECEIVE")
+        return _pack(t1s="RECEIVING", t1c=False, t1r=True, t1v=False, t1d=False)
+    if action_label == "t1_finish_receive":
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t1_state != "RECEIVING":
+            return ("REFUSED", "NOT_RECEIVING")
+        return _pack(t1s="SETTLING", t1c=False, t1r=False)
+    if action_label == "t1_take_sample":
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t1_state != "SETTLING":
+            return ("REFUSED", "NOT_SETTLING")
+        return _pack(t1s="SAMPLED")
+    if action_label in ("t1_assay_result(true)", "t1_assay_result(false)"):
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t1_state not in ("SAMPLED", "QUALITY_HOLD"):
+            return ("REFUSED", "NOT_SAMPLED")
+        passed = action_label == "t1_assay_result(true)"
+        return _pack(t1s="CERTIFIED" if passed else "QUALITY_HOLD", t1c=passed)
+    if action_label == "t2_start_receive":
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t2_valve or t2_disp or t2_state in ("FEEDING", "RECEIVING"):
+            return ("REFUSED", "CANNOT_START_RECEIVE")
+        return _pack(t2s="RECEIVING", t2c=False, t2r=True, t2v=False, t2d=False)
+    if action_label == "t2_finish_receive":
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t2_state != "RECEIVING":
+            return ("REFUSED", "NOT_RECEIVING")
+        return _pack(t2s="SETTLING", t2c=False, t2r=False)
+    if action_label == "t2_take_sample":
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t2_state != "SETTLING":
+            return ("REFUSED", "NOT_SETTLING")
+        return _pack(t2s="SAMPLED")
+    if action_label in ("t2_assay_result(true)", "t2_assay_result(false)"):
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t2_state not in ("SAMPLED", "QUALITY_HOLD"):
+            return ("REFUSED", "NOT_SAMPLED")
+        passed = action_label == "t2_assay_result(true)"
+        return _pack(t2s="CERTIFIED" if passed else "QUALITY_HOLD", t2c=passed)
+    if action_label in ("toggle_t1_dispatch(true)", "toggle_t1_dispatch(false)"):
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t1_recv:
+            return ("REFUSED", "RECEIVING_DISPATCH_CONFLICT")
+        open_req = action_label == "toggle_t1_dispatch(true)"
+        if open_req and not (t1_cert and t1_state == "CERTIFIED"):
+            return ("REFUSED", "UNCERTIFIED_DISPATCH_REFUSED")
+        return _pack(t1d=open_req)
+    if action_label in ("toggle_t2_dispatch(true)", "toggle_t2_dispatch(false)"):
+        if active:
+            return ("REFUSED", "ACTIVE_SWITCH_LOCK")
+        if t2_recv:
+            return ("REFUSED", "RECEIVING_DISPATCH_CONFLICT")
+        open_req = action_label == "toggle_t2_dispatch(true)"
+        if open_req and not (t2_cert and t2_state == "CERTIFIED"):
+            return ("REFUSED", "UNCERTIFIED_DISPATCH_REFUSED")
+        return _pack(t2d=open_req)
+    if action_label == "line_up_switch_1_to_2":
+        if active or active_sw != 0:
+            return ("REFUSED", "DOUBLE_SWITCH_REFUSED")
+        if not (t1_state == "FEEDING" and t1_valve):
+            return ("REFUSED", "OUTGOING_NOT_FEEDING")
+        if not (t2_cert and t2_state == "CERTIFIED" and not t2_recv and not t2_disp):
+            return ("REFUSED", "UNCERTIFIED_OR_BUSY_TANK")
+        return _pack(ss="LINED_UP", sf=1, st=2, act=active_sw + 1, age=1)
+    if action_label == "line_up_switch_2_to_1":
+        if active or active_sw != 0:
+            return ("REFUSED", "DOUBLE_SWITCH_REFUSED")
+        if not (t2_state == "FEEDING" and t2_valve):
+            return ("REFUSED", "OUTGOING_NOT_FEEDING")
+        if not (t1_cert and t1_state == "CERTIFIED" and not t1_recv and not t1_disp):
+            return ("REFUSED", "UNCERTIFIED_OR_BUSY_TANK")
+        return _pack(ss="LINED_UP", sf=2, st=1, act=active_sw + 1, age=1)
+    if action_label == "switch_equalize_hold":
+        ok = (
+            (sw_state == "LINED_UP" and sw_age < PO19_MAX_SWITCH_STEPS - 2)
+            or (sw_state == "OVERLAP_OPEN" and sw_age < PO19_MAX_SWITCH_STEPS - 1)
+        )
+        if not ok:
+            return ("REFUSED", "AGE_BOUND_EXCEEDED")
+        return _pack(age=sw_age + 1)
+    if action_label == "open_incoming_overlap":
+        if not (sw_state == "LINED_UP" and sw_age < PO19_MAX_SWITCH_STEPS - 1):
+            return ("REFUSED", "NOT_IN_LINED_UP_OR_BUDGET")
+        return _pack(
+            t1v=True if sw_to == 1 else t1_valve,
+            t2v=True if sw_to == 2 else t2_valve,
+            t1s="FEEDING" if sw_to == 1 else t1_state,
+            t2s="FEEDING" if sw_to == 2 else t2_state,
+            ss="OVERLAP_OPEN",
+            age=sw_age + 1,
+        )
+    if action_label == "complete_switch":
+        if not (sw_state == "OVERLAP_OPEN" and sw_age < PO19_MAX_SWITCH_STEPS and t1_valve and t2_valve):
+            return ("REFUSED", "NOT_IN_OVERLAP_OPEN_OR_BUDGET")
+        return _pack(
+            t1v=False if sw_from == 1 else True,
+            t2v=False if sw_from == 2 else True,
+            t1s="CERTIFIED" if sw_from == 1 else "FEEDING",
+            t2s="CERTIFIED" if sw_from == 2 else "FEEDING",
+            ss="COMPLETE",
+            sf=0,
+            st=0,
+            act=active_sw - 1,
+            age=sw_age + 1,
+        )
+    if action_label == "abort_switch":
+        if not (active and sw_age < PO19_MAX_SWITCH_STEPS):
+            return ("REFUSED", "NO_ACTIVE_SWITCH_TO_ABORT")
+        return _pack(
+            t1v=(sw_from == 1),
+            t2v=(sw_from == 2),
+            t1s="FEEDING" if sw_from == 1 else "CERTIFIED",
+            t2s="FEEDING" if sw_from == 2 else "CERTIFIED",
+            ss="ABORTED",
+            sf=0,
+            st=0,
+            act=active_sw - 1,
+            age=sw_age + 1,
+        )
+    raise ValueError(f"Unknown PO-19 action label: {action_label!r}")
+
+
+def build_po19_independent_labelled_graph() -> dict[str, Any]:
+    """Independent BFS over the pure-tuple Quint PO-19 transition rules."""
+    starts = (
+        ("FEEDING", True, False, True, False, "RECEIVING", False, True, False, False, True, "IDLE", 0, 0, 0, 0),
+        ("RECEIVING", False, True, False, False, "FEEDING", True, False, True, False, True, "IDLE", 0, 0, 0, 0),
+    )
+    visited: set[tuple[Any, ...]] = set(starts)
+    depth_by_state: dict[tuple[Any, ...], int] = {s: 0 for s in starts}
+    queue: deque[tuple[Any, ...]] = deque(starts)
+    edges: dict[tuple[tuple[Any, ...], str], tuple[str, Any]] = {}
+    transitions = 0
+    refusals = 0
+
+    while queue:
+        cur = queue.popleft()
+        cur_d = depth_by_state[cur]
+        for label in PO19_ACTION_LABELS:
+            res = _po19_independent_step(cur, label)
+            edges[(cur, label)] = res
+            if res[0] == "OK":
+                transitions += 1
+                nxt = res[1]
+                if nxt not in visited:
+                    visited.add(nxt)
+                    depth_by_state[nxt] = cur_d + 1
+                    queue.append(nxt)
+            else:
+                refusals += 1
+
+    depth_counts: dict[int, int] = {}
+    for d in depth_by_state.values():
+        depth_counts[d] = depth_counts.get(d, 0) + 1
+    max_depth = max(depth_by_state.values()) if depth_by_state else 0
+    return {
+        "states": sorted(visited),
+        "state_count": len(visited),
+        "transition_count": transitions,
+        "refusal_count": refusals,
+        "action_count": len(PO19_ACTION_LABELS),
+        "depth_by_state": depth_by_state,
+        "depth_counts": dict(sorted(depth_counts.items())),
+        "max_depth": max_depth,
+        "quint_max_steps_bound": PO19_QUINT_MAX_STEPS,
+        "max_depth_within_bound": max_depth <= PO19_QUINT_MAX_STEPS,
+        "terminal_by_age_4": all(check_po19_switch_age_bound(k[11], k[15]) for k in visited),
+        "active_cycles": find_active_cycles(edges),
+        "invariants_held": True,
+        "edges": edges,
+    }
+
+
 def compare_labelled_edge_maps(
     expected_edges: Mapping[Any, Any],
     candidate_edges: Mapping[Any, Any],
@@ -890,6 +1225,7 @@ def diff_po19_labelled_graphs(
     missing_refusals: list[dict[str, Any]] = []
     unexpected_refusals: list[dict[str, Any]] = []
     refusal_reason_mismatches: list[dict[str, Any]] = []
+    invalid_edge_statuses: list[dict[str, Any]] = []
     missing_edges: list[tuple[tuple[Any, ...], str]] = []
     extra_edges: list[tuple[tuple[Any, ...], str]] = []
 
@@ -901,6 +1237,16 @@ def diff_po19_labelled_graphs(
                 missing_edges.append(edge_key)
             continue
         cand_val = cand_edges[edge_key]
+        if cand_val[0] not in ("OK", "REFUSED"):
+            invalid_edge_statuses.append(
+                {
+                    "state": edge_key[0],
+                    "action": edge_key[1],
+                    "expected_status": exp_val[0],
+                    "candidate_status": cand_val[0],
+                }
+            )
+            continue
         if exp_val[0] == "OK" and cand_val[0] == "OK":
             if exp_val[1] != cand_val[1]:
                 swapped_successors.append(
@@ -929,7 +1275,7 @@ def diff_po19_labelled_graphs(
                     "candidate_refusal": cand_val[1],
                 }
             )
-        elif exp_val[1] != cand_val[1]:
+        elif exp_val[0] == cand_val[0] and exp_val[1] != cand_val[1]:
             refusal_reason_mismatches.append(
                 {
                     "state": edge_key[0],
@@ -939,14 +1285,26 @@ def diff_po19_labelled_graphs(
                 }
             )
 
-    for edge_key in cand_edges:
+    for edge_key, cand_val in cand_edges.items():
         if edge_key not in exp_edges:
             extra_edges.append(edge_key)
+            if cand_val[0] not in ("OK", "REFUSED"):
+                invalid_edge_statuses.append(
+                    {
+                        "state": edge_key[0],
+                        "action": edge_key[1],
+                        "expected_status": None,
+                        "candidate_status": cand_val[0],
+                    }
+                )
 
     cand_active_cycles = find_active_cycles(cand_edges)
     age_bound_violations = [
         k for k in cand_states if not check_po19_switch_age_bound(k[11], k[15])
     ]
+    edge_maps_identical = compare_labelled_edge_maps(exp_edges, cand_edges)
+    invariants_held_ok = candidate.get("invariants_held") is True
+    max_depth_ok = candidate.get("max_depth") == expected.get("max_depth")
     counts_match = (
         len(exp_states) == len(cand_states)
         and expected.get("transition_count") == candidate.get("transition_count")
@@ -960,15 +1318,25 @@ def diff_po19_labelled_graphs(
         "missing_refusals": missing_refusals,
         "unexpected_refusals": unexpected_refusals,
         "refusal_reason_mismatches": refusal_reason_mismatches,
+        "invalid_edge_statuses": invalid_edge_statuses,
         "missing_edges": missing_edges,
         "extra_edges": extra_edges,
         "active_cycles": cand_active_cycles,
         "age_bound_violations": sorted(age_bound_violations),
     }
-    passed = all(len(v) == 0 for v in differences.values()) and counts_match
+    passed = (
+        all(len(v) == 0 for v in differences.values())
+        and counts_match
+        and edge_maps_identical
+        and invariants_held_ok
+        and max_depth_ok
+    )
     return {
         "passed": passed,
         "counts_match": counts_match,
+        "edge_maps_identical": edge_maps_identical,
+        "invariants_held_ok": invariants_held_ok,
+        "max_depth_ok": max_depth_ok,
         "differences": differences,
     }
 
@@ -990,19 +1358,19 @@ def select_flash_mode(
     boundary_margin: float = 0.05,
 ) -> dict[str, Any]:
     """Select direct Peng-Robinson flash vs table lookup with explicit extrapolation flags."""
-    t = require_finite_real(t_k, "t_k")
-    p = require_finite_real(p_pa, "p_pa")
-    t_lo = require_finite_real(t_min_k, "t_min_k")
-    t_hi = require_finite_real(t_max_k, "t_max_k")
+    t = require_positive_real(t_k, "t_k")
+    p = require_positive_real(p_pa, "p_pa")
+    t_lo = require_positive_real(t_min_k, "t_min_k")
+    t_hi = require_positive_real(t_max_k, "t_max_k")
     p_lo = require_positive_real(p_min_pa, "p_min_pa")
     p_hi = require_positive_real(p_max_pa, "p_max_pa")
     margin = require_finite_real(boundary_margin, "boundary_margin")
     if t_hi <= t_lo:
-        raise ValueError(f"t_max_k ({t_hi}) must exceed t_min_k ({t_lo})")
+        raise ValueError("t_max_k must exceed t_min_k")
     if p_hi <= p_lo:
-        raise ValueError(f"p_max_pa ({p_hi}) must exceed p_min_pa ({p_lo})")
+        raise ValueError("p_max_pa must exceed p_min_pa")
     if margin < 0.0:
-        raise ValueError(f"boundary_margin must be >= 0.0, got {margin}")
+        raise ValueError("boundary_margin must be >= 0.0")
 
     dist: float | None = None
     if phase_distance is not None:
@@ -1042,19 +1410,39 @@ def select_flash_mode(
 
 
 def verify_flash_decision_enforced(decision: Mapping[str, Any], executed_mode: str) -> bool:
-    """Return False if a required direct-flash decision was bypassed."""
+    """Return False if a required direct-flash decision was bypassed; reject inconsistent dicts."""
     if executed_mode not in ("DIRECT_FLASH", "TABULATED_LOOKUP"):
         raise ValueError(f"Unknown executed_mode: {executed_mode!r}")
-    if bool(decision.get("use_direct_flash")) and executed_mode != "DIRECT_FLASH":
+    if "use_direct_flash" not in decision or not isinstance(decision["use_direct_flash"], bool):
+        raise ValueError("decision['use_direct_flash'] must be an explicit bool")
+    use_direct = decision["use_direct_flash"]
+    extrap = decision.get("extrapolated")
+    near_bnd = decision.get("near_phase_boundary")
+    mode = decision.get("mode")
+    if (extrap is True or near_bnd is True or mode == "DIRECT_FLASH") and not use_direct:
+        raise ValueError("Inconsistent flash decision: flags require use_direct_flash=True")
+    if use_direct and executed_mode != "DIRECT_FLASH":
         return False
     return True
 
 
 def load_registered_c7_c8_limits(
     evidence_path: Path = DEFAULT_WM3_EVIDENCE_PATH,
+    *,
+    verify_digest: bool = True,
 ) -> dict[str, Any]:
     """Read-only loader of registered C7/C8 limits from the pinned WM-3 evidence JSON."""
     raw = json.loads(evidence_path.read_text(encoding="utf-8"))
+    if verify_digest:
+        from generators.equinor_assay_ingest import canonical_json_sha256
+
+        expected_digest = raw.get("evidence_digest_sha256")
+        computed_digest = canonical_json_sha256(raw, exclude_key="evidence_digest_sha256")
+        if expected_digest != computed_digest:
+            raise ValueError(
+                f"WM-3 evidence digest mismatch at {evidence_path}: "
+                f"expected {expected_digest!r}, got {computed_digest!r}"
+            )
     c7 = raw["holdout_sgc_crude_switch_transient"]
     c8 = raw["tabulated_peng_robinson_thermo"]
     return {
@@ -1098,11 +1486,6 @@ def load_registered_c7_c8_limits(
 # ---------------------------------------------------------------------------
 
 
-def _load_raw_equinor_assays(vintage_path: Path = DEFAULT_EQUINOR_VINTAGE_PATH) -> dict[str, Any]:
-    raw = json.loads(vintage_path.read_text(encoding="utf-8"))
-    return dict(raw["assays"])
-
-
 def replay_crude_switch_mixture(
     *,
     initial_feeder: int = 1,
@@ -1115,6 +1498,7 @@ def replay_crude_switch_mixture(
     inject_fault: str | None = None,
     rel_tol: float = 1e-9,
     vintage_path: Path = DEFAULT_EQUINOR_VINTAGE_PATH,
+    verify_manifest: bool = True,
 ) -> dict[str, Any]:
     """Replay the 720-minute Mars/Bakken -> SGC crude switch tracking conserved outlet mixture.
 
@@ -1122,53 +1506,73 @@ def replay_crude_switch_mixture(
     instead of `f_to_out` to downstream cut yields and consumers) so minute 180 reproduces the
     exact VR discrepancy (~0.064109).
     """
+    from generators.equinor_assay_ingest import canonical_json_sha256
     from generators.wm3_plantwide_aging import (
-        EQUINOR_BAKKEN_OBSERVED,
-        EQUINOR_MARS_OBSERVED,
-        EQUINOR_SGC_OBSERVED,
         PO19TankCertAndCrudeSwitchSM,
         _sum_streams,
         bbl_to_mass_kg,
         blend_assays_by_mass,
         compute_cdu_independent_product_streams,
+        load_equinor_observed_assays,
     )
 
-    if initial_feeder not in (1, 2):
-        raise ValueError(f"initial_feeder must be 1 or 2, got {initial_feeder}")
-    if not (0 < ramp_start_min < ramp_start_min + ramp_duration_min < duration_minutes):
+    if isinstance(initial_feeder, bool) or initial_feeder not in (1, 2):
+        raise ValueError(f"initial_feeder must be 1 or 2, got {initial_feeder!r}")
+    dur = require_exact_int(duration_minutes, "duration_minutes")
+    r_start = require_exact_int(ramp_start_min, "ramp_start_min")
+    r_dur = require_exact_int(ramp_duration_min, "ramp_duration_min")
+    if not (0 < r_start < r_start + r_dur < dur):
         raise ValueError("Invalid transient ramp schedule")
     tau = require_positive_real(header_tau_min, "header_tau_min")
     valid_faults = (None, "corrupt_cut", "swap_destinations", "alter_quality_status", "bypass_direct_flash")
     if inject_fault not in valid_faults:
         raise ValueError(f"Unknown inject_fault: {inject_fault!r}")
 
+    raw_vintage = json.loads(vintage_path.read_text(encoding="utf-8"))
+    if verify_manifest:
+        expected_sha = raw_vintage.get("manifest_sha256")
+        computed_sha = canonical_json_sha256(raw_vintage, exclude_key="manifest_sha256")
+        if expected_sha != computed_sha:
+            raise ValueError(
+                f"Equinor vintage manifest SHA-256 mismatch at {vintage_path}: "
+                f"expected {expected_sha!r}, got {computed_sha!r}"
+            )
+    assays = load_equinor_observed_assays(vintage_path)
+
     from_tank = initial_feeder
     to_tank = 2 if initial_feeder == 1 else 1
-    from_assay = blend_assays_by_mass([(EQUINOR_MARS_OBSERVED, 0.5), (EQUINOR_BAKKEN_OBSERVED, 0.5)])
-    to_assay = EQUINOR_SGC_OBSERVED
+    from_assay = blend_assays_by_mass([(assays["mars"], 0.5), (assays["bakken"], 0.5)])
+    to_assay = assays["southern_green_canyon"]
 
-    raw_assays = _load_raw_equinor_assays(vintage_path)
+    raw_assays = dict(raw_vintage["assays"])
+    # Synthetic fixture receipt timestamps strictly >= Equinor issue_date
     d03_mars = build_d03_assay_record(
         raw_assays["mars"],
         assay_revision=1,
-        received_at_utc="2025-03-15T00:00:00Z",
+        received_at_utc="2025-04-29T00:00:00Z",
+        received_at_provenance_class="SCENARIO_ASSUMPTION",
         custody="EQUINOR-PUBLIC-VINTAGE",
         retest_reason=None,
     )
     d03_bakken = build_d03_assay_record(
         raw_assays["bakken"],
         assay_revision=1,
-        received_at_utc="2022-10-25T00:00:00Z",
+        received_at_utc="2022-10-26T00:00:00Z",
+        received_at_provenance_class="SCENARIO_ASSUMPTION",
         custody="EQUINOR-PUBLIC-VINTAGE",
         retest_reason=None,
     )
     d03_sgc = build_d03_assay_record(
         raw_assays["southern_green_canyon"],
         assay_revision=1,
-        received_at_utc="2025-08-20T00:00:00Z",
+        received_at_utc="2025-09-12T00:00:00Z",
+        received_at_provenance_class="SCENARIO_ASSUMPTION",
         custody="EQUINOR-PUBLIC-VINTAGE",
         retest_reason=None,
     )
+    duration_minutes = dur
+    ramp_start_min = r_start
+    ramp_duration_min = r_dur
     assay_revisions = {
         d03_mars["assay_id"]: d03_mars["assay_revision"],
         d03_bakken["assay_id"]: d03_bakken["assay_revision"],
@@ -1290,6 +1694,7 @@ def replay_crude_switch_mixture(
 
             v_spec_downstream = ((1.0 - f_mix) / from_assay.sg_60_60) + (f_mix / to_assay.sg_60_60)
             s_wt_pct_downstream = 100.0 * ((1.0 - f_mix) * from_assay.s_wt_frac + f_mix * to_assay.s_wt_frac)
+            vgo_mass_kg = cdu_streams["VGO"]["mass"]
             consumers = [
                 {
                     "consumer": "CDU-100",
@@ -1317,7 +1722,9 @@ def replay_crude_switch_mixture(
                     "f_to_out": f_mix,
                     "f_from_out": 1.0 - f_mix,
                     "destination": fcc_dest,
-                    "feed_mass_kg": 0.375 * cdu_streams["VGO"]["mass"],
+                    "feed_mass_kg": 0.375 * vgo_mass_kg,
+                    "v_spec_out": v_spec_downstream,
+                    "s_out_wt_pct": s_wt_pct_downstream,
                     "quality_status": quality_status,
                     "assay_revisions": assay_revisions,
                 },
@@ -1326,7 +1733,9 @@ def replay_crude_switch_mixture(
                     "f_to_out": f_mix,
                     "f_from_out": 1.0 - f_mix,
                     "destination": hcu_dest,
-                    "feed_mass_kg": 0.625 * cdu_streams["VGO"]["mass"],
+                    "feed_mass_kg": 0.625 * vgo_mass_kg,
+                    "v_spec_out": v_spec_downstream,
+                    "s_out_wt_pct": s_wt_pct_downstream,
                     "quality_status": quality_status,
                     "assay_revisions": assay_revisions,
                 },
@@ -1334,14 +1743,19 @@ def replay_crude_switch_mixture(
                     "consumer": "FLASH-ZONE",
                     "f_to_out": f_mix,
                     "f_from_out": 1.0 - f_mix,
+                    "v_spec_out": v_spec_downstream,
+                    "s_out_wt_pct": s_wt_pct_downstream,
                     "flash_decision": flash_decision,
                     "executed_flash_mode": executed_flash_mode,
                     "quality_status": quality_status,
+                    "assay_revisions": assay_revisions,
                 },
                 {
                     "consumer": "QUALITY-ELIGIBILITY",
                     "f_to_out": f_mix,
                     "f_from_out": 1.0 - f_mix,
+                    "v_spec_out": v_spec_downstream,
+                    "s_out_wt_pct": s_wt_pct_downstream,
                     "quality_status": consumer_quality,
                     "assay_revisions": assay_revisions,
                     "schedule_alpha": schedule_alpha,
@@ -1349,9 +1763,12 @@ def replay_crude_switch_mixture(
             ]
             canonical = {
                 "f_to_out": f_to_out,
+                "f_from_out": f_from_out,
                 "cut_yields_wt_frac": canonical_cuts,
+                "cut_consumers": ("CDU-100",),
                 "v_spec_out": canonical_v_spec,
                 "s_out_wt_pct": canonical_s_wt_pct,
+                "vgo_mass_kg": vgo_mass_kg,
                 "quality_status": quality_status,
                 "expected_destinations": expected_destinations,
                 "assay_revisions": assay_revisions,
@@ -1381,7 +1798,8 @@ def replay_crude_switch_mixture(
                 "vr_scheduled": vr_scheduled,
                 "vr_mixed": vr_mixed,
                 "vr_delta_scheduled_minus_mixed": vr_scheduled - vr_mixed,
-                "provenance_class": "OBSERVED",
+                "provenance_class": "DERIVED",
+                "assay_provenance_class": "OBSERVED",
                 "assay_revisions": assay_revisions,
                 "d03_estimated_flags": {
                     "mars": d03_mars["estimated_flags"],
@@ -1498,9 +1916,15 @@ def run_j23_verification_bundle() -> dict[str, Any]:
     mut_flash = replay_crude_switch_mixture(initial_feeder=1, use_conserved_outlet=True, inject_fault="bypass_direct_flash")
 
     graph = build_po19_labelled_graph()
+    indep_graph = build_po19_independent_labelled_graph()
+    diff_indep = diff_po19_labelled_graphs(indep_graph, graph)
     diff_swap = diff_po19_labelled_graphs(graph, _mutate_po19_graph_swap_successors(graph))
     diff_forb = diff_po19_labelled_graphs(graph, _mutate_po19_graph_permit_forbidden(graph))
     diff_cyc = diff_po19_labelled_graphs(graph, _mutate_po19_graph_add_active_cycle(graph))
+    bogus_edges = dict(graph["edges"])
+    sample_edge_k = next(iter(sorted(bogus_edges)))
+    bogus_edges[sample_edge_k] = ("BOGUS", bogus_edges[sample_edge_k][1])
+    diff_bogus = diff_po19_labelled_graphs(graph, {**graph, "edges": bogus_edges})
 
     c7_c8 = load_registered_c7_c8_limits()
     return {
@@ -1541,6 +1965,7 @@ def run_j23_verification_bundle() -> dict[str, Any]:
             "terminal_by_age_4": graph["terminal_by_age_4"],
             "active_cycle_count": len(graph["active_cycles"]),
             "invariants_held": graph["invariants_held"],
+            "independent_quint_rules_match": diff_indep["passed"],
         },
         "mutation_checks": {
             "corrupt_cut_detected": not mut_cut["minute_180"]["consistency"]["passed"],
@@ -1550,6 +1975,7 @@ def run_j23_verification_bundle() -> dict[str, Any]:
             "po19_swapped_successors_detected": (not diff_swap["passed"]) and bool(diff_swap["differences"]["swapped_successors"]),
             "po19_permitted_forbidden_detected": (not diff_forb["passed"]) and bool(diff_forb["differences"]["newly_permitted_forbidden_actions"]),
             "po19_active_cycle_detected": (not diff_cyc["passed"]) and bool(diff_cyc["differences"]["active_cycles"]),
+            "po19_bogus_status_detected": (not diff_bogus["passed"]) and bool(diff_bogus["differences"]["invalid_edge_statuses"]),
         },
         "c7_c8_limits": c7_c8,
     }
