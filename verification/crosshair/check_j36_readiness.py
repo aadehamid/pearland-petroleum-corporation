@@ -28,6 +28,7 @@ from evaluations.j36_empirical_readiness import (
     check_formal_e7_eligibility,
     check_po12a_denominator,
     check_po12a_gas_yield_envelope,
+    validate_d03_cut_record,
     validate_d09_claim,
 )
 
@@ -152,3 +153,54 @@ def prop_d09_grants_formal_e7_requires_supported(label: str) -> bool:
         "reviewer_count": 3,
     }
     return validate_d09_claim(claim) == (label == "supported")
+
+
+def prop_d09_grants_formal_e7_requires_human_reviewer(reviewer_kind: str) -> bool:
+    """
+    post: __return__
+    """
+    claim = {
+        "label": "supported",
+        "reviewer_id": "ENG-EXT-01",
+        "reviewer_kind": reviewer_kind,
+        "reviewed_at_utc": "2026-12-19T00:00:00Z",
+        "author_overlap": False,
+        "grants_formal_e7": True,
+        "private_rights_cleared_normal_op_ref": True,
+        "source_archive_public": False,
+        "reviewer_count": 3,
+    }
+    expected = (
+        reviewer_kind == "human_process_engineer"
+        or reviewer_kind == "independent_human_process_engineer"
+        or reviewer_kind == "independent_process_engineer"
+        or reviewer_kind == "human_panel_reviewer"
+    )
+    return validate_d09_claim(claim) == expected
+
+
+def prop_d03_cut_label_550_fbp_case_insensitive(is_lower: bool, cov_h_estimated: bool) -> bool:
+    """
+    post: __return__
+    """
+    rec = {
+        "cut_label": " 550-fbp " if is_lower else "550-FBP",
+        "native_boiling_interval": {"start_c": "550", "end_c": "FBP"},
+        "mass_yield": 30.46,
+        "s_n_h_coverage": {
+            "S": "OBSERVED",
+            "N": "OBSERVED",
+            "H": "ESTIMATED" if cov_h_estimated else "OBSERVED",
+        },
+        "method_and_basis": "ASTM D2892 / wt%",
+        "reporting_limit": "0.001 wt%",
+        "uncertainty": "0.05 wt%",
+        "receipt_times": {"received_at_utc": "2026-12-02T00:00:00Z"},
+        "custody": "Lab-Chain-001",
+        "retest_reason": "NONE",
+        "explicit_missingness": {"null_codes": {}},
+        "oxygen_provenance": "ESTIMATED",
+        "vr_hydrogen_provenance": "ESTIMATED",
+    }
+    res = validate_d03_cut_record(rec)
+    return res["complete"] == cov_h_estimated

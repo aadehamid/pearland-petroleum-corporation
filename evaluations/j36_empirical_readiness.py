@@ -13,14 +13,23 @@ contract functions directly under `--no-project --python 3.12`.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 from collections.abc import Mapping
+import copy
+import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
 import re
 from typing import Any
+import zlib
 
+from generators.crude_inlet_reconciliation import (
+    VALID_PROVENANCE_CLASSES,
+    _parse_cut_endpoint,
+)
 from lakehouse.delta.reader_as_of import parse_utc_timestamp
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -44,6 +53,15 @@ FORMAL_E7_HIDDEN_PREFIX = "evaluation/hidden/"
 
 D09_ALLOWED_CLAIM_LABELS: frozenset[str] = frozenset(
     {"supported", "contradicted", "stale", "unknown"}
+)
+
+# Explicit allowlist of human reviewer kinds eligible to grant formal E7
+# (ADR-0076 D-09, ADR-0078, PPC-REVIEW-004 row E7).
+D09_HUMAN_REVIEWER_KINDS: tuple[str, ...] = (
+    "human_process_engineer",
+    "independent_human_process_engineer",
+    "independent_process_engineer",
+    "human_panel_reviewer",
 )
 
 D03_REQUIRED_FIELDS: tuple[str, ...] = (
@@ -71,12 +89,16 @@ D03_MISSING_EQUINOR_VINTAGE_METADATA: tuple[str, ...] = (
 
 _MAX_EXACT_IEEE754_INT = 1 << 53
 
-_LEGACY_FLAGGED_PATH = "evaluation/hidden/wm2_blind_eval_answer_key.json"
+_LEGACY_FLAGGED_PATHS: tuple[str, ...] = (
+    "evaluation/hidden/wm2_blind_eval_answer_key.json",
+    "evaluation/hidden/refinery_a_realism_priors_v2.yaml",
+)
 _LEGACY_FLAGGED_CITATION = "ADR-0082:48"
-_LEGACY_FLAGGED_PATH_RE = re.compile(r"legacy_flagged_tracked_files\[\d+\]\.flagged_path")
 
 _COMMON_FORBIDDEN_SUBSTRINGS: tuple[str, ...] = (
     "seed_salt",
+    "seed_salt_hex",
+    "preregistered_seed_salt_sha256",
     "row_offset",
     "benchmark_row_start",
     "benchmark_row_end",
@@ -88,24 +110,42 @@ _COMMON_FORBIDDEN_SUBSTRINGS: tuple[str, ...] = (
     "ppc_hidden_e7_blind_panel_answer_key_do_not_export",
     "ppc_hidden_wm3_turing_answer_key_do_not_export",
     "blind_eval_key",
+    "e7_blind_eval_answer_key",
     "salted_hidden_eval_context",
     "heldout_segment_index",
     "synthetic_index",
     "hidden_canary",
     "root_seed_secret",
     "hidden_scoring_key",
+    "hidden_truth",
+    "canonical_world_snapshots",
+    "canonical_world_truth",
+    "evaluation_scoring_keys",
+    "separate_credential_boundary",
     "real_cep_fcc",
+    "real_cep",
     "synthetic_ppc_wm2",
     "synthetic_wm3",
     "realism_prior",
+    "refinery_a_realism_priors_v2",
+    "white_noise_pct_span",
+    "static_bias_pct_span",
+    "stiction_s_pct",
+    "stiction_j_pct",
+    "feature_",
 )
 
 _FORBIDDEN_KEY_SUBSTRINGS: tuple[str, ...] = (
     "answer_key",
+    "evaluation/hidden",
     *_COMMON_FORBIDDEN_SUBSTRINGS,
 )
 
 _FORBIDDEN_VALUE_SUBSTRINGS: tuple[str, ...] = _COMMON_FORBIDDEN_SUBSTRINGS
+
+_B64_TOKEN_RE = re.compile(rb"[A-Za-z0-9+/=_-]{16,}")
+_HEX_TOKEN_RE = re.compile(rb"[0-9a-fA-F]{16,}")
+_HEX64_RE = re.compile(r"[0-9a-f]{64}")
 
 PO12A_BENCHMARK_CASES: tuple[dict[str, Any], ...] = (
     {
@@ -318,24 +358,60 @@ def check_formal_e7_eligibility(
     }
 
 
-def _is_field_present(value: Any) -> bool:
-    if value is None:
+def _is_informative_metadata_value(value: Any, *, field_name: str) -> bool:
+    """Validate non-null D03 metadata values, rejecting bool, blank, and None-only containers."""
+    if isinstance(value, bool) or value is None:
         return False
     if isinstance(value, str):
         return bool(value.strip())
+    if isinstance(value, int):
+        return abs(value) <= _MAX_EXACT_IEEE754_INT
+    if isinstance(value, float):
+        return math.isfinite(value)
     if isinstance(value, Mapping):
-        return len(value) > 0
-    if isinstance(value, (list, tuple)):
-        return len(value) > 0
-    if isinstance(value, bool):
-        return True
-    if isinstance(value, (int, float)):
-        try:
-            _require_strict_real(value, "field")
-        except ValueError:
+        if len(value) == 0:
             return False
-        return True
+        if field_name == "explicit_missingness" and "null_codes" in value and len(value) == 1:
+            null_codes = value["null_codes"]
+            if not isinstance(null_codes, Mapping):
+                return False
+            return all(
+                isinstance(k, str)
+                and bool(k.strip())
+                and isinstance(v, str)
+                and bool(v.strip())
+                for k, v in null_codes.items()
+            )
+        return all(
+            isinstance(k, str)
+            and bool(k.strip())
+            and _is_informative_metadata_value(v, field_name=field_name)
+            for k, v in value.items()
+        )
+    if isinstance(value, (list, tuple)):
+        return len(value) > 0 and all(
+            _is_informative_metadata_value(item, field_name=field_name) for item in value
+        )
     return False
+
+
+def _validate_boiling_endpoint(raw: Any) -> tuple[int, float]:
+    """Validate a real Equinor symbolic or numeric boiling endpoint using the shared helper."""
+    if isinstance(raw, bool):
+        raise ValueError("cut endpoint must not be bool")
+    if isinstance(raw, int) and abs(raw) > _MAX_EXACT_IEEE754_INT:
+        raise ValueError("cut endpoint integer exceeds exact IEEE-754 float64 range")
+    return _parse_cut_endpoint(raw)
+
+
+def _is_human_reviewer_kind(reviewer_kind: Any) -> bool:
+    """Return True iff reviewer_kind matches an approved human E7 reviewer role."""
+    return (
+        reviewer_kind == "human_process_engineer"
+        or reviewer_kind == "independent_human_process_engineer"
+        or reviewer_kind == "independent_process_engineer"
+        or reviewer_kind == "human_panel_reviewer"
+    )
 
 
 def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
@@ -343,23 +419,36 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(record, Mapping):
         raise ValueError("D03 cut record must be a mapping")
 
-    cut_label = record.get("cut_label")
-    is_vr_550_fbp = (cut_label == "550-FBP") or (record.get("is_vr_550_fbp") is True)
-
     field_status: dict[str, str] = {}
     missing_fields: list[str] = []
     violations: list[str] = []
 
+    raw_cut_label = record.get("cut_label")
+    normalized_cut_label: str | None = None
+    if raw_cut_label is None:
+        field_status["cut_label"] = "MISSING"
+        missing_fields.append("cut_label")
+    elif not isinstance(raw_cut_label, str) or not raw_cut_label.strip():
+        field_status["cut_label"] = "INVALID"
+        violations.append("INVALID_CUT_LABEL")
+    else:
+        normalized_cut_label = raw_cut_label.strip()
+        field_status["cut_label"] = "PRESENT"
+
+    is_vr_550_fbp = (
+        (normalized_cut_label is not None and normalized_cut_label.upper() == "550-FBP")
+        or (record.get("is_vr_550_fbp") is True)
+    )
+
     for field in D03_REQUIRED_FIELDS:
         raw = record.get(field)
 
-        # Validate mass_yield strictly before generic presence checks so NaN/Inf/bool/huge int
-        # report INVALID rather than MISSING.
+        if raw is None:
+            field_status[field] = "MISSING"
+            missing_fields.append(field)
+            continue
+
         if field == "mass_yield":
-            if raw is None:
-                field_status[field] = "MISSING"
-                missing_fields.append(field)
-                continue
             try:
                 mass_yield = _require_strict_real(raw, "mass_yield")
             except ValueError:
@@ -373,44 +462,52 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
             field_status[field] = "PRESENT"
             continue
 
-        if not _is_field_present(raw):
-            field_status[field] = "MISSING"
-            missing_fields.append(field)
-            continue
-
         if field == "native_boiling_interval":
-            if not isinstance(raw, Mapping) or "start_c" not in raw or "end_c" not in raw:
+            if (
+                not isinstance(raw, Mapping)
+                or "start_c" not in raw
+                or "end_c" not in raw
+            ):
                 field_status[field] = "INVALID"
                 violations.append("INVALID_NATIVE_BOILING_INTERVAL")
                 continue
-            if raw.get("start_c") is None or raw.get("end_c") is None:
+            if raw["start_c"] is None or raw["end_c"] is None:
                 field_status[field] = "MISSING"
                 missing_fields.append(field)
                 continue
             try:
-                start_c = _require_strict_real(raw["start_c"], "native_boiling_interval.start_c")
-                end_c = _require_strict_real(raw["end_c"], "native_boiling_interval.end_c")
+                start_rank = _validate_boiling_endpoint(raw["start_c"])
+                end_rank = _validate_boiling_endpoint(raw["end_c"])
             except ValueError:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_NATIVE_BOILING_INTERVAL")
                 continue
-            if start_c > end_c:
+            if start_rank > end_rank:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_NATIVE_BOILING_INTERVAL")
                 continue
+            field_status[field] = "PRESENT"
+            continue
 
         if field == "s_n_h_coverage":
-            if not isinstance(raw, Mapping) or not {"S", "N", "H"}.issubset(set(raw.keys())):
+            if not isinstance(raw, Mapping) or len(raw) == 0:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_S_N_H_COVERAGE")
+                continue
+            if not {"S", "N", "H"}.issubset(set(raw.keys())):
                 field_status[field] = "MISSING"
                 missing_fields.append(field)
                 continue
             nested_missing = False
             nested_invalid = False
             for elem in ("S", "N", "H"):
-                elem_val = raw.get(elem)
+                elem_val = raw[elem]
                 if elem_val is None:
                     nested_missing = True
-                elif not isinstance(elem_val, str) or not elem_val.strip():
+                elif (
+                    not isinstance(elem_val, str)
+                    or elem_val not in VALID_PROVENANCE_CLASSES
+                ):
                     nested_invalid = True
             if nested_invalid:
                 field_status[field] = "INVALID"
@@ -420,10 +517,12 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 field_status[field] = "MISSING"
                 missing_fields.append(field)
                 continue
-            if is_vr_550_fbp and raw.get("H") != "ESTIMATED":
+            if is_vr_550_fbp and raw["H"] != "ESTIMATED":
                 field_status[field] = "INVALID"
                 violations.append("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED")
                 continue
+            field_status[field] = "PRESENT"
+            continue
 
         if field == "receipt_times":
             if not isinstance(raw, Mapping) or len(raw) == 0:
@@ -451,6 +550,13 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 field_status[field] = "MISSING"
                 missing_fields.append(field)
                 continue
+            field_status[field] = "PRESENT"
+            continue
+
+        if not _is_informative_metadata_value(raw, field_name=field):
+            field_status[field] = "INVALID"
+            violations.append(f"INVALID_{field.upper()}")
+            continue
 
         field_status[field] = "PRESENT"
 
@@ -465,22 +571,30 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
         oxygen_status = "INVALID"
         violations.append("OXYGEN_MUST_BE_ESTIMATED")
 
-    # Residual 550-FBP VR hydrogen provenance MUST be ESTIMATED.
+    # Residual 550-FBP VR hydrogen provenance MUST be ESTIMATED without conflicting keys.
     if is_vr_550_fbp:
-        vr_h_prov = record.get("vr_hydrogen_provenance", record.get("hydrogen_provenance"))
-        if vr_h_prov is None:
+        has_vr_key = "vr_hydrogen_provenance" in record
+        has_h_key = "hydrogen_provenance" in record
+        vr_val = record.get("vr_hydrogen_provenance")
+        h_val = record.get("hydrogen_provenance")
+        if (not has_vr_key or vr_val is None) and (not has_h_key or h_val is None):
             vr_h_status = "MISSING"
             missing_fields.append("vr_hydrogen_provenance")
-        elif vr_h_prov == "ESTIMATED":
-            vr_h_status = "ESTIMATED"
-        else:
+        elif has_vr_key and has_h_key and vr_val != h_val:
             vr_h_status = "INVALID"
-            violations.append("VR_550_FBP_HYDROGEN_MUST_BE_ESTIMATED")
+            violations.append("CONFLICTING_VR_HYDROGEN_PROVENANCE")
+        else:
+            chosen_prov = vr_val if has_vr_key else h_val
+            if chosen_prov == "ESTIMATED":
+                vr_h_status = "ESTIMATED"
+            else:
+                vr_h_status = "INVALID"
+                violations.append("VR_550_FBP_HYDROGEN_MUST_BE_ESTIMATED")
     else:
         vr_h_status = "NOT_APPLICABLE"
 
     return {
-        "cut_label": cut_label if isinstance(cut_label, str) else None,
+        "cut_label": normalized_cut_label,
         "complete": (len(missing_fields) == 0 and len(violations) == 0),
         "field_status": field_status,
         "missing_fields": missing_fields,
@@ -504,6 +618,12 @@ def validate_d09_claim(claim: Mapping[str, Any]) -> bool:
     ):
         return False
 
+    if claim.get("grants_formal_e7", False) is True:
+        if label != "supported":
+            return False
+        if not _is_human_reviewer_kind(claim.get("reviewer_kind")):
+            return False
+
     for meta_key in ("reviewer_id", "reviewer_kind", "reviewed_at_utc"):
         val = claim.get(meta_key)
         if not isinstance(val, str) or not val.strip():
@@ -519,8 +639,6 @@ def validate_d09_claim(claim: Mapping[str, Any]) -> bool:
             return False
 
     if claim.get("grants_formal_e7", False) is True:
-        if label != "supported":
-            return False
         if claim.get("private_rights_cleared_normal_op_ref") is not True:
             return False
         if claim.get("source_archive_public") is not False:
@@ -539,58 +657,324 @@ def validate_d09_claim(claim: Mapping[str, Any]) -> bool:
     return True
 
 
-def scan_j36_readiness_payload(payload: Any) -> list[str]:
-    """Scan an emitted readiness payload for holdout, answer-key, seed, or offset leaks."""
-    findings: list[str] = []
+def _is_allowed_legacy_flagged_path(
+    struct_path: tuple[tuple[str, Any], ...],
+    value: str,
+) -> bool:
+    return (
+        len(struct_path) == 3
+        and struct_path[0] == ("key", "legacy_flagged_tracked_files")
+        and struct_path[1][0] == "idx"
+        and struct_path[2] == ("key", "flagged_path")
+        and value in _LEGACY_FLAGGED_PATHS
+    )
 
-    def _walk(node: Any, path: str) -> None:
+
+def _is_allowed_required_hidden_prefix(
+    struct_path: tuple[tuple[str, Any], ...],
+    value: str,
+) -> bool:
+    return (
+        struct_path
+        == (
+            ("key", "e7_and_turing_separation"),
+            ("key", "formal_e7_eligibility_check"),
+            ("key", "required_key_prefix"),
+        )
+        and value == FORMAL_E7_HIDDEN_PREFIX
+    )
+
+
+def _format_struct_path(struct_path: tuple[tuple[str, Any], ...]) -> str:
+    parts: list[str] = []
+    for kind, token in struct_path:
+        if kind == "idx":
+            if parts:
+                parts[-1] = f"{parts[-1]}[{token}]"
+            else:
+                parts.append(f"[{token}]")
+        else:
+            parts.append(str(token))
+    return ".".join(parts)
+
+
+def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
+    """Pure-stdlib multi-encoding and encoded-payload marker scan."""
+    queue: list[tuple[bytes, int]] = [(raw, 0)]
+    seen: set[bytes] = {raw}
+    hits: dict[str, None] = {}
+    needles = [(m, m.lower()) for m in markers]
+    while queue:
+        buf, depth = queue.pop(0)
+        if depth > 4:
+            continue
+        views = [
+            buf.decode("utf-8", errors="replace").lower(),
+            buf.decode("utf-8", errors="ignore").lower(),
+        ]
+        for offset in (0, 1):
+            sliced = buf[offset:]
+            for enc in ("utf-16-le", "utf-16-be"):
+                try:
+                    views.append(sliced.decode(enc, errors="ignore").lower())
+                except UnicodeError:
+                    pass
+        for offset in range(4):
+            sliced = buf[offset:]
+            for enc in ("utf-32-le", "utf-32-be"):
+                try:
+                    views.append(sliced.decode(enc, errors="ignore").lower())
+                except UnicodeError:
+                    pass
+        for marker, needle in needles:
+            if any(needle in view for view in views):
+                hits[marker] = None
+        if depth >= 4:
+            continue
+        candidates: list[bytes] = []
+        if buf.startswith(b"\x1f\x8b"):
+            try:
+                candidates.append(gzip.decompress(buf))
+            except OSError:
+                pass
+        for mode in (16 + zlib.MAX_WBITS, zlib.MAX_WBITS, -zlib.MAX_WBITS):
+            try:
+                candidates.append(zlib.decompress(buf, mode))
+            except zlib.error:
+                pass
+        for m in _B64_TOKEN_RE.finditer(buf):
+            tok = m.group(0)
+            padded = tok + b"=" * ((4 - len(tok) % 4) % 4)
+            try:
+                dec = base64.b64decode(padded, validate=False)
+                if len(dec) >= 8:
+                    candidates.append(dec)
+            except (binascii.Error, ValueError):
+                pass
+            try:
+                dec_url = base64.urlsafe_b64decode(padded)
+                if len(dec_url) >= 8:
+                    candidates.append(dec_url)
+            except (binascii.Error, ValueError):
+                pass
+        for m in _HEX_TOKEN_RE.finditer(buf):
+            tok = m.group(0)
+            if len(tok) % 2 == 0:
+                try:
+                    dec_hex = bytes.fromhex(tok.decode("ascii"))
+                    if len(dec_hex) >= 8:
+                        candidates.append(dec_hex)
+                except ValueError:
+                    pass
+        for cand in candidates:
+            if cand not in seen and len(seen) < 256 and len(cand) <= 1_048_576:
+                seen.add(cand)
+                queue.append((cand, depth + 1))
+    return list(hits)
+
+
+def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
+    """Use v2_boundary_audit.scan_observable_bytes_v2 when deps exist, else stdlib fallback."""
+    try:
+        from evaluations.v2_boundary_audit import scan_observable_bytes_v2
+    except ImportError:
+        return _scan_bytes_for_markers_fallback(raw, markers)
+    # Pass explicit markers so load_hidden_realism_priors_v2() is never invoked.
+    return scan_observable_bytes_v2(raw, markers=markers)
+
+
+def scan_j36_readiness_payload(payload: Any) -> list[str]:
+    """Scan an emitted readiness payload for holdout, answer-key, seed, offset, or encoded leaks."""
+    findings: list[str] = []
+    markers_with_hidden_paths = tuple(
+        dict.fromkeys(("answer_key", "evaluation/hidden", *_FORBIDDEN_VALUE_SUBSTRINGS))
+    )
+
+    def _walk(node: Any, struct_path: tuple[tuple[str, Any], ...]) -> None:
         if isinstance(node, Mapping):
             for k, v in node.items():
                 key_str = str(k)
                 key_lower = key_str.lower()
-                child_path = f"{path}.{key_str}" if path else key_str
+                child_path = (*struct_path, ("key", key_str))
+                formatted = _format_struct_path(child_path)
                 for marker in _FORBIDDEN_KEY_SUBSTRINGS:
                     if marker in key_lower:
-                        findings.append(f"forbidden key marker {marker!r} at {child_path}")
+                        findings.append(f"forbidden key marker {marker!r} at {formatted}")
                 _walk(v, child_path)
         elif isinstance(node, (list, tuple, set, frozenset)):
             for idx, item in enumerate(node):
-                _walk(item, f"{path}[{idx}]")
+                _walk(item, (*struct_path, ("idx", idx)))
         elif isinstance(node, (bytes, bytearray)):
-            _walk(bytes(node).decode("utf-8", errors="replace"), path)
+            raw_bytes = bytes(node)
+            formatted = _format_struct_path(struct_path)
+            for hit in _scan_bytes_canonical(raw_bytes, markers_with_hidden_paths):
+                findings.append(f"forbidden encoded/byte marker {hit!r} at {formatted}")
         elif isinstance(node, str):
             val_lower = node.lower()
+            formatted = _format_struct_path(struct_path)
+            is_allowed_legacy = _is_allowed_legacy_flagged_path(struct_path, node)
+            if is_allowed_legacy:
+                return
             for marker in _FORBIDDEN_VALUE_SUBSTRINGS:
                 if marker in val_lower:
-                    findings.append(f"forbidden value marker {marker!r} at {path}")
+                    findings.append(f"forbidden value marker {marker!r} at {formatted}")
             if "answer_key" in val_lower:
-                allowed_ref = (
-                    node == _LEGACY_FLAGGED_PATH
-                    and bool(_LEGACY_FLAGGED_PATH_RE.fullmatch(path))
+                findings.append(f"forbidden value marker 'answer_key' at {formatted}")
+            if "evaluation/hidden" in val_lower and not _is_allowed_required_hidden_prefix(
+                struct_path, node
+            ):
+                findings.append(f"forbidden value marker 'evaluation/hidden' at {formatted}")
+            # Scan encoded strings (base64, hex, compressed) using the canonical scanner.
+            if len(node) >= 16:
+                encoded_hits = _scan_bytes_canonical(
+                    node.encode("utf-8", errors="replace"),
+                    markers_with_hidden_paths,
                 )
-                if not allowed_ref:
-                    findings.append(f"forbidden value marker 'answer_key' at {path}")
+                for hit in encoded_hits:
+                    msg = f"forbidden encoded marker {hit!r} at {formatted}"
+                    if hit.lower() not in val_lower and msg not in findings:
+                        findings.append(msg)
 
-    _walk(payload, "")
+    _walk(payload, ())
     return findings
+
+
+def _verify_canonical_sha256(
+    data: Mapping[str, Any],
+    digest_key: str,
+    label: str,
+) -> str:
+    expected = data.get(digest_key)
+    if not isinstance(expected, str) or not _HEX64_RE.fullmatch(expected):
+        raise ValueError(f"{label} missing or invalid {digest_key}")
+    body = {k: v for k, v in data.items() if k != digest_key}
+    actual = hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    if actual != expected:
+        raise ValueError(f"{label} {digest_key} mismatch: expected {expected}, got {actual}")
+    return expected
 
 
 def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
     raw = json.loads(vintage_path.read_text(encoding="utf-8"))
+    manifest_sha = _verify_canonical_sha256(
+        raw, "manifest_sha256", "fixtures/golden/equinor_crude_assays_vintage.json"
+    )
     assays = raw.get("assays", {})
+    if not isinstance(assays, Mapping) or len(assays) == 0:
+        raise ValueError("Equinor vintage JSON must contain non-empty assays mapping")
+
     crude_audits: dict[str, Any] = {}
+    union_missing_meta: list[str] = []
+
     for crude_key, assay in sorted(assays.items()):
-        cuts = assay.get("observed_tbp_cuts", [])
+        if not isinstance(assay, Mapping):
+            raise ValueError(f"Equinor assay {crude_key!r} must be a mapping")
+        cuts = assay.get("observed_tbp_cuts")
+        structural_issues: list[str] = []
         null_counts: dict[str, int] = {}
         null_cut_labels: dict[str, list[str]] = {}
-        for cut in cuts:
-            label = str(cut.get("cut_label", "UNKNOWN"))
+        all_cuts_d03_complete = True
+
+        if not isinstance(cuts, list) or len(cuts) == 0:
+            structural_issues.append("MISSING_OR_EMPTY_OBSERVED_TBP_CUTS")
+            cuts = []
+            all_cuts_d03_complete = False
+
+        for idx, cut in enumerate(cuts):
+            if not isinstance(cut, Mapping):
+                structural_issues.append(f"CUT_{idx}_NOT_MAPPING")
+                all_cuts_d03_complete = False
+                continue
+            raw_lbl = cut.get("cut_label")
+            if not isinstance(raw_lbl, str) or not raw_lbl.strip():
+                structural_issues.append(f"CUT_{idx}_MISSING_LABEL")
+                label = f"CUT_{idx}"
+                all_cuts_d03_complete = False
+            else:
+                label = raw_lbl.strip()
+            raw_yield = cut.get("yield_wt_pct")
+            try:
+                y_val = _require_strict_real(raw_yield, f"{label}.yield_wt_pct")
+                if y_val < 0.0 or y_val > 100.0:
+                    structural_issues.append(f"CUT_{label}_YIELD_OUT_OF_RANGE")
+                    all_cuts_d03_complete = False
+            except ValueError:
+                structural_issues.append(f"CUT_{label}_INVALID_YIELD")
+                all_cuts_d03_complete = False
+            if "start_c" not in cut or "end_c" not in cut or cut["start_c"] is None or cut["end_c"] is None:
+                structural_issues.append(f"CUT_{label}_MISSING_BOILING_ENDPOINTS")
+                all_cuts_d03_complete = False
+            else:
+                try:
+                    start_rank = _validate_boiling_endpoint(cut["start_c"])
+                    end_rank = _validate_boiling_endpoint(cut["end_c"])
+                    if start_rank > end_rank:
+                        structural_issues.append(f"CUT_{label}_INVERTED_BOILING_ENDPOINTS")
+                        all_cuts_d03_complete = False
+                except ValueError:
+                    structural_issues.append(f"CUT_{label}_INVALID_BOILING_ENDPOINTS")
+                    all_cuts_d03_complete = False
+
             for field, val in sorted(cut.items()):
                 if val is None:
                     null_counts[field] = null_counts.get(field, 0) + 1
                     null_cut_labels.setdefault(field, []).append(label)
+
         obs_props = assay.get("observed_properties", {})
+        metadata = assay.get("metadata", {})
         field_prov = assay.get("field_provenance", {})
+        if not isinstance(obs_props, Mapping):
+            obs_props = {}
+        if not isinstance(metadata, Mapping):
+            metadata = {}
+        if not isinstance(field_prov, Mapping):
+            field_prov = {}
+
+        # Compute missing D03 metadata dynamically across assay, metadata, observed_properties, and cuts.
+        missing_meta: list[str] = []
+        for meta_field in D03_MISSING_EQUINOR_VINTAGE_METADATA:
+            found = False
+            for container in (assay, metadata, obs_props):
+                if meta_field in container and _is_informative_metadata_value(
+                    container[meta_field], field_name=meta_field
+                ):
+                    found = True
+                    break
+            if not found and cuts:
+                if all(
+                    isinstance(c, Mapping)
+                    and meta_field in c
+                    and _is_informative_metadata_value(c[meta_field], field_name=meta_field)
+                    for c in cuts
+                ):
+                    found = True
+            if not found:
+                missing_meta.append(meta_field)
+                if meta_field not in union_missing_meta:
+                    union_missing_meta.append(meta_field)
+
+        o_prov = field_prov.get("o_wt_frac")
+        h_prov = field_prov.get("h_wt_frac")
+        oxygen_marked_estimated = isinstance(o_prov, str) and o_prov.startswith("ESTIMATED")
+        vr_550_fbp_h_marked_estimated = (
+            isinstance(h_prov, str) and "ESTIMATED 550-FBP VR H" in h_prov
+        )
+        has_s_n_h_nulls = any(
+            null_counts.get(col, 0) > 0
+            for col in ("sulphur_wt_pct", "nitrogen_ppm", "hydrogen_wt_pct")
+        )
+        d03_complete = (
+            len(cuts) > 0
+            and len(structural_issues) == 0
+            and len(missing_meta) == 0
+            and not has_s_n_h_nulls
+            and oxygen_marked_estimated
+            and vr_550_fbp_h_marked_estimated
+            and all_cuts_d03_complete
+        )
+
         crude_audits[crude_key] = {
             "assay_id": assay.get("assay_id"),
             "raw_xlsx_sha256": assay.get("raw_xlsx_sha256"),
@@ -599,23 +983,26 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
             "tan_mg_koh_g_missing": obs_props.get("total_acid_number_mg_koh_g") is None,
             "cut_null_counts": dict(sorted(null_counts.items())),
             "cut_null_labels": dict(sorted(null_cut_labels.items())),
-            "missing_d03_metadata_fields": list(D03_MISSING_EQUINOR_VINTAGE_METADATA),
-            "oxygen_provenance": field_prov.get("o_wt_frac"),
-            "oxygen_marked_estimated": str(field_prov.get("o_wt_frac", "")).startswith("ESTIMATED"),
-            "whole_crude_hydrogen_provenance": field_prov.get("h_wt_frac"),
-            "vr_550_fbp_h_marked_estimated": (
-                "ESTIMATED 550-FBP VR H" in str(field_prov.get("h_wt_frac", ""))
-            ),
-            "d03_complete": False,
+            "structural_issues": structural_issues,
+            "missing_d03_metadata_fields": missing_meta,
+            "oxygen_provenance": o_prov,
+            "oxygen_marked_estimated": oxygen_marked_estimated,
+            "whole_crude_hydrogen_provenance": h_prov,
+            "vr_550_fbp_h_marked_estimated": vr_550_fbp_h_marked_estimated,
+            "d03_complete": d03_complete,
         }
+
+    ordered_union_missing = [
+        f for f in D03_MISSING_EQUINOR_VINTAGE_METADATA if f in union_missing_meta
+    ]
     return {
         "source_path": "fixtures/golden/equinor_crude_assays_vintage.json",
-        "manifest_sha256": raw.get("manifest_sha256"),
+        "manifest_sha256": manifest_sha,
         "vintage": raw.get("vintage"),
         "provenance_class": raw.get("provenance_class"),
         "crude_count": len(crude_audits),
         "crudes": crude_audits,
-        "missing_d03_metadata_fields": list(D03_MISSING_EQUINOR_VINTAGE_METADATA),
+        "missing_d03_metadata_fields": ordered_union_missing,
         "backfill_performed": False,
     }
 
@@ -656,20 +1043,51 @@ def build_j36_readiness_package(
     equinor_audit = _audit_equinor_d03_vintage(
         root / "fixtures" / "golden" / "equinor_crude_assays_vintage.json"
     )
+    for crude_key, crude_audit in equinor_audit["crudes"].items():
+        if crude_audit["structural_issues"]:
+            raise ValueError(
+                f"Equinor assay {crude_key!r} failed structural audit: "
+                f"{crude_audit['structural_issues']}"
+            )
+        if not crude_audit["oxygen_marked_estimated"]:
+            raise ValueError(
+                f"Equinor assay {crude_key!r} o_wt_frac provenance must be marked ESTIMATED"
+            )
+        if not crude_audit["vr_550_fbp_h_marked_estimated"]:
+            raise ValueError(
+                f"Equinor assay {crude_key!r} h_wt_frac provenance must mark 550-FBP VR H ESTIMATED"
+            )
+
     wm2_e7 = json.loads(
         (root / "fixtures" / "golden" / "wm2_e7_r2_publication_evidence.json").read_text(
             encoding="utf-8"
         )
+    )
+    _verify_canonical_sha256(
+        wm2_e7, "evidence_digest_sha256", "fixtures/golden/wm2_e7_r2_publication_evidence.json"
     )
     wm3_turing = json.loads(
         (root / "fixtures" / "golden" / "wm3_blind_turing_attestation.json").read_text(
             encoding="utf-8"
         )
     )
+    _verify_canonical_sha256(
+        wm3_turing, "evidence_digest_sha256", "fixtures/golden/wm3_blind_turing_attestation.json"
+    )
     wm3_val = json.loads(
         (root / "fixtures" / "golden" / "wm3_plantwide_validation_evidence.json").read_text(
             encoding="utf-8"
         )
+    )
+    _verify_canonical_sha256(
+        wm3_val, "evidence_digest_sha256", "fixtures/golden/wm3_plantwide_validation_evidence.json"
+    )
+
+    leak_findings = wm2_e7.get("leak_scan_findings")
+    has_secret_marker = (
+        isinstance(leak_findings, bool)
+        or not isinstance(leak_findings, int)
+        or leak_findings != 0
     )
 
     disc = wm2_e7.get("source_archive_disclosure", {})
@@ -680,7 +1098,7 @@ def build_j36_readiness_package(
         author_overlap=False,
         bucket_name=str(wm2_e7.get("hidden_answer_key_r2_publication", {}).get("bucket", "")),
         key_prefix=str(wm2_e7.get("e7_protocol_template", {}).get("answer_key_prefix", "")),
-        has_secret_or_seed_marker=False,
+        has_secret_or_seed_marker=has_secret_marker,
     )
 
     package: dict[str, Any] = {
@@ -729,7 +1147,7 @@ def build_j36_readiness_package(
                 "decision_basis": "ADR-0062 Decision 2 Option 1",
                 "generalization_permitted": False,
             },
-            "cases": [dict(c) for c in PO12A_BENCHMARK_CASES],
+            "cases": copy.deepcopy(list(PO12A_BENCHMARK_CASES)),
         },
         "missing_references_and_reviewer_notes": [
             {
@@ -807,18 +1225,19 @@ def build_j36_readiness_package(
         },
         "legacy_flagged_tracked_files": [
             {
-                "flagged_path": _LEGACY_FLAGGED_PATH,
+                "flagged_path": path,
                 "citation": _LEGACY_FLAGGED_CITATION,
                 "contents_read": False,
                 "status": "FLAGGED_LEGACY_TRACKED_FILE_NOT_USED_FOR_ACTIVE_SCORING",
             }
+            for path in _LEGACY_FLAGGED_PATHS
         ],
         "checks_not_run": [
             "Live >= 3-reviewer human blind panel over a private non-public plant historian archive (NOT_RUN).",
             "Live Cloudflare R2 bucket and HTTP 403 credential-boundary check (NOT_RUN in offline builder).",
             "Cross-check against unpinned primary editions of Gary-Handwerk, Maples, and GPSA (NOT_RUN).",
             "Full EIA PADD 3 product-inclusion check beyond glossary definition (NOT_RUN).",
-            "Inspection of evaluation/hidden/* file contents (deliberately excluded; NOT_RUN).",
+            "Inspection of private hidden-evaluation files (deliberately excluded; NOT_RUN).",
         ],
     }
 

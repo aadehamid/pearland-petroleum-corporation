@@ -1,11 +1,15 @@
 """Unit tests for J36 / Issue #154 PO-12a / E7 empirical-review readiness package."""
 from __future__ import annotations
 
+import base64
 import copy
+import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
+import shutil
+import tempfile
 import unittest
 
 from evaluations.j36_empirical_readiness import (
@@ -30,10 +34,14 @@ EQUINOR_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crude_assays
 
 
 def _valid_d03_record(*, cut_label: str = "370-450") -> dict:
-    is_vr = cut_label == "550-FBP"
+    is_vr = cut_label.strip().upper() == "550-FBP"
     rec = {
         "cut_label": cut_label,
-        "native_boiling_interval": {"start_c": 370.0, "end_c": 450.0} if not is_vr else {"start_c": 550.0, "end_c": 800.0},
+        "native_boiling_interval": (
+            {"start_c": "550", "end_c": "FBP"}
+            if is_vr
+            else {"start_c": "370", "end_c": "450"}
+        ),
         "mass_yield": 9.88,
         "s_n_h_coverage": {"S": "OBSERVED", "N": "OBSERVED", "H": "ESTIMATED" if is_vr else "OBSERVED"},
         "method_and_basis": "ASTM D2892 / wt%",
@@ -48,6 +56,28 @@ def _valid_d03_record(*, cut_label: str = "370-450") -> dict:
     if is_vr:
         rec["vr_hydrogen_provenance"] = "ESTIMATED"
     return rec
+
+
+def _reseal_digest(data: dict, digest_key: str) -> dict:
+    body = {k: v for k, v in data.items() if k != digest_key}
+    digest = hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {**body, digest_key: digest}
+
+
+def _copy_golden_fixtures(target_root: Path) -> Path:
+    src = REPO_ROOT / "fixtures" / "golden"
+    dst = target_root / "fixtures" / "golden"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "equinor_crude_assays_vintage.json",
+        "wm2_e7_r2_publication_evidence.json",
+        "wm3_blind_turing_attestation.json",
+        "wm3_plantwide_validation_evidence.json",
+    ):
+        shutil.copy2(src / name, dst / name)
+    return dst
 
 
 def _valid_d09_claim(**overrides) -> dict:
@@ -129,12 +159,19 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         )
         self.assertFalse(e7_sep["single_reviewer_turing"]["formal_e7_protocol_qualified"])
 
-        # Legacy tracked file flagged without reading contents.
+        # Both legacy tracked files flagged per ADR-0082:48 without reading contents.
         flagged = pkg["legacy_flagged_tracked_files"]
-        self.assertEqual(len(flagged), 1)
-        self.assertEqual(flagged[0]["flagged_path"], "evaluation/hidden/wm2_blind_eval_answer_key.json")
-        self.assertEqual(flagged[0]["citation"], "ADR-0082:48")
-        self.assertFalse(flagged[0]["contents_read"])
+        self.assertEqual(len(flagged), 2)
+        self.assertEqual(
+            [f["flagged_path"] for f in flagged],
+            [
+                "evaluation/hidden/wm2_blind_eval_answer_key.json",
+                "evaluation/hidden/refinery_a_realism_priors_v2.yaml",
+            ],
+        )
+        for entry in flagged:
+            self.assertEqual(entry["citation"], "ADR-0082:48")
+            self.assertFalse(entry["contents_read"])
 
         # Explicit list of checks not run.
         self.assertGreaterEqual(len(pkg["checks_not_run"]), 3)
@@ -275,9 +312,105 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         bad_interval["native_boiling_interval"] = {"start_c": 450.0, "end_c": 370.0}
         self.assertEqual(validate_d03_cut_record(bad_interval)["field_status"]["native_boiling_interval"], "INVALID")
 
-        bad_interval_str = _valid_d03_record()
-        bad_interval_str["native_boiling_interval"] = {"start_c": "370", "end_c": "450"}
-        self.assertEqual(validate_d03_cut_record(bad_interval_str)["field_status"]["native_boiling_interval"], "INVALID")
+        # Real Equinor symbolic and string numeric boiling endpoints are accepted.
+        for label, start_ep, end_ep in (
+            ("IBP-C4", "IBP", "C4"),
+            ("C5-65", "C5", "65"),
+            ("65-100", "65", "100"),
+            ("550-FBP", "550", "FBP"),
+        ):
+            rec_ep = _valid_d03_record(cut_label=label)
+            rec_ep["native_boiling_interval"] = {"start_c": start_ep, "end_c": end_ep}
+            with self.subTest(label=label, start_ep=start_ep, end_ep=end_ep):
+                res_ep = validate_d03_cut_record(rec_ep)
+                self.assertTrue(res_ep["complete"], res_ep)
+                self.assertEqual(res_ep["field_status"]["native_boiling_interval"], "PRESENT")
+
+        # Reversed symbolic endpoints rejected.
+        bad_sym = _valid_d03_record()
+        bad_sym["native_boiling_interval"] = {"start_c": "FBP", "end_c": "IBP"}
+        self.assertEqual(validate_d03_cut_record(bad_sym)["field_status"]["native_boiling_interval"], "INVALID")
+
+        # Non-canonical s_n_h_coverage values rejected.
+        for bad_cov in (
+            {"S": "MISSING", "N": "MISSING", "H": "MISSING"},
+            {"S": "not_measured", "N": "garbage", "H": "ESTIMATED"},
+            {},
+            123,
+            True,
+            "OBSERVED",
+        ):
+            rec_bc = _valid_d03_record()
+            rec_bc["s_n_h_coverage"] = bad_cov
+            with self.subTest(bad_cov=bad_cov):
+                res_bc = validate_d03_cut_record(rec_bc)
+                self.assertFalse(res_bc["complete"])
+                self.assertEqual(res_bc["field_status"]["s_n_h_coverage"], "INVALID")
+                self.assertIn("INVALID_S_N_H_COVERAGE", res_bc["violations"])
+
+        # Malformed structured fields report INVALID (not MISSING).
+        for field_name, bad_val, expected_viol in (
+            ("native_boiling_interval", {}, "INVALID_NATIVE_BOILING_INTERVAL"),
+            ("native_boiling_interval", [], "INVALID_NATIVE_BOILING_INTERVAL"),
+            ("native_boiling_interval", float("nan"), "INVALID_NATIVE_BOILING_INTERVAL"),
+            ("receipt_times", {}, "INVALID_RECEIPT_TIMES"),
+            ("receipt_times", [], "INVALID_RECEIPT_TIMES"),
+            ("receipt_times", "", "INVALID_RECEIPT_TIMES"),
+        ):
+            rec_inv = _valid_d03_record()
+            rec_inv[field_name] = bad_val
+            with self.subTest(field_name=field_name, bad_val=bad_val):
+                res_inv = validate_d03_cut_record(rec_inv)
+                self.assertFalse(res_inv["complete"])
+                self.assertEqual(res_inv["field_status"][field_name], "INVALID")
+                self.assertIn(expected_viol, res_inv["violations"])
+
+        # Reject bool, blank, and None-only containers in the 6 metadata fields.
+        for meta_field in (
+            "method_and_basis",
+            "reporting_limit",
+            "uncertainty",
+            "custody",
+            "retest_reason",
+            "explicit_missingness",
+        ):
+            for bad_meta in (False, True, "", "  ", [None], {"k": None}):
+                rec_bm = _valid_d03_record()
+                rec_bm[meta_field] = bad_meta
+                with self.subTest(meta_field=meta_field, bad_meta=bad_meta):
+                    res_bm = validate_d03_cut_record(rec_bm)
+                    self.assertFalse(res_bm["complete"])
+                    self.assertEqual(res_bm["field_status"][meta_field], "INVALID")
+                    self.assertIn(f"INVALID_{meta_field.upper()}", res_bm["violations"])
+
+        # cut_label required and case/whitespace normalized before 550-FBP VR enforcement.
+        for bad_label in (None, "", "  ", 123):
+            rec_bl = _valid_d03_record()
+            rec_bl["cut_label"] = bad_label
+            with self.subTest(bad_label=bad_label):
+                res_bl = validate_d03_cut_record(rec_bl)
+                self.assertFalse(res_bl["complete"])
+
+        for variant in ("550-fbp", " 550-FBP ", " 550-fbp "):
+            rec_var = _valid_d03_record(cut_label=variant)
+            rec_var["s_n_h_coverage"]["H"] = "OBSERVED"
+            rec_var["vr_hydrogen_provenance"] = "OBSERVED"
+            with self.subTest(variant=variant):
+                res_var = validate_d03_cut_record(rec_var)
+                self.assertFalse(res_var["complete"])
+                self.assertIn("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED", res_var["violations"])
+                self.assertIn("VR_550_FBP_HYDROGEN_MUST_BE_ESTIMATED", res_var["violations"])
+
+        # Conflicting vr_hydrogen_provenance vs hydrogen_provenance rejected.
+        for vr_val, h_val in (("ESTIMATED", "OBSERVED"), (None, "OBSERVED"), (None, "ESTIMATED")):
+            rec_conf = _valid_d03_record(cut_label="550-FBP")
+            rec_conf["vr_hydrogen_provenance"] = vr_val
+            rec_conf["hydrogen_provenance"] = h_val
+            with self.subTest(vr_val=vr_val, h_val=h_val):
+                res_conf = validate_d03_cut_record(rec_conf)
+                self.assertFalse(res_conf["complete"])
+                self.assertEqual(res_conf["vr_hydrogen_provenance_status"], "INVALID")
+                self.assertIn("CONFLICTING_VR_HYDROGEN_PROVENANCE", res_conf["violations"])
 
         bad_receipts = _valid_d03_record()
         bad_receipts["receipt_times"] = {"sampled_at_utc": "not-a-timestamp"}
@@ -353,6 +486,21 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     )
                 )
 
+        # AI/LLM/automated reviewer kinds cannot grant formal E7.
+        for non_human in ("ai_model", "llm", "automated", "synthetic", "agent", "ai_reviewer"):
+            with self.subTest(non_human=non_human):
+                self.assertFalse(
+                    validate_d09_claim(
+                        _valid_d09_claim(
+                            reviewer_kind=non_human,
+                            grants_formal_e7=True,
+                            private_rights_cleared_normal_op_ref=True,
+                            source_archive_public=False,
+                            reviewer_count=3,
+                        )
+                    )
+                )
+
     def test_live_equinor_d03_audit_matches_committed_vintage_readonly(self) -> None:
         raw_before = EQUINOR_VINTAGE_PATH.read_bytes()
         expected = json.loads(raw_before.decode("utf-8"))
@@ -403,10 +551,24 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             ("notes", "PPC_HIDDEN_WM2_BLIND_EVAL_KEY_DO_NOT_EXPORT"),
             ("notes", "contains blind_eval_key value"),
             ("notes", "contains realism_prior"),
+            ("notes", "raw column Feature_01 leaked"),
+            ("notes", "refinery_a_realism_priors_v2 leaked"),
+            ("notes", "white_noise_pct_span leaked"),
+            ("notes", "static_bias_pct_span leaked"),
+            ("notes", "stiction_s_pct leaked"),
+            ("notes", "stiction_j_pct leaked"),
+            ("notes", "hidden_truth leaked"),
+            ("notes", "canonical_world_snapshots leaked"),
+            ("notes", "canonical_world_truth leaked"),
+            ("notes", "evaluation_scoring_keys leaked"),
             ("raw_bytes", b"embedded blind_eval_key bytes"),
             ("raw_bytearray", bytearray(b"embedded realism_prior bytes")),
             ("tag_set", {"hidden_canary"}),
             ("tag_frozenset", frozenset({"REAL_CEP_FCC"})),
+            ("b64_payload", base64.b64encode(b"hidden_scoring_key").decode("ascii")),
+            ("hex_payload", b"canonical_world_truth".hex()),
+            ("utf16_bytes", "blind_eval_key".encode("utf-16-le")),
+            ("gzip_bytes", gzip.compress(b"white_noise_pct_span")),
         ):
             mutated = copy.deepcopy(pkg)
             mutated[injected_key] = injected_val
@@ -421,6 +583,73 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             ]
         }
         self.assertGreater(len(scan_j36_readiness_payload(spoofed)), 0)
+
+        # Top-level key literally mimicking the flattened path string must NOT bypass the allowlist.
+        spoofed_flat = copy.deepcopy(pkg)
+        spoofed_flat["legacy_flagged_tracked_files[0].flagged_path"] = (
+            "evaluation/hidden/wm2_blind_eval_answer_key.json"
+        )
+        self.assertGreater(len(scan_j36_readiness_payload(spoofed_flat)), 0)
+
+    def test_golden_fixture_tampering_and_leak_findings_fail_closed(self) -> None:
+        # Digest mismatch fails closed.
+        with tempfile.TemporaryDirectory(prefix="ppc-j36-digest-") as td:
+            root = Path(td)
+            dst = _copy_golden_fixtures(root)
+            eq_path = dst / "equinor_crude_assays_vintage.json"
+            eq = json.loads(eq_path.read_text(encoding="utf-8"))
+            eq["assays"]["bakken"]["field_provenance"]["o_wt_frac"] = "OBSERVED"
+            eq_path.write_text(json.dumps(eq), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "manifest_sha256 mismatch"):
+                build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+
+        # Resealed Equinor provenance flip (ESTIMATED -> OBSERVED) still fails closed.
+        with tempfile.TemporaryDirectory(prefix="ppc-j36-prov-") as td:
+            root = Path(td)
+            dst = _copy_golden_fixtures(root)
+            eq_path = dst / "equinor_crude_assays_vintage.json"
+            eq = json.loads(eq_path.read_text(encoding="utf-8"))
+            eq["assays"]["bakken"]["field_provenance"]["o_wt_frac"] = "OBSERVED"
+            eq_path.write_text(json.dumps(_reseal_digest(eq, "manifest_sha256")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "o_wt_frac provenance must be marked ESTIMATED"):
+                build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+
+        # Resealed missing cut endpoint fails closed.
+        with tempfile.TemporaryDirectory(prefix="ppc-j36-cut-") as td:
+            root = Path(td)
+            dst = _copy_golden_fixtures(root)
+            eq_path = dst / "equinor_crude_assays_vintage.json"
+            eq = json.loads(eq_path.read_text(encoding="utf-8"))
+            del eq["assays"]["mars"]["observed_tbp_cuts"][0]["start_c"]
+            eq_path.write_text(json.dumps(_reseal_digest(eq, "manifest_sha256")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "failed structural audit"):
+                build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+
+        # Non-zero leak_scan_findings in resealed wm2_e7 flags SECRET_OR_SEED_MARKER_PRESENT.
+        with tempfile.TemporaryDirectory(prefix="ppc-j36-leak-") as td:
+            root = Path(td)
+            dst = _copy_golden_fixtures(root)
+            wm2_path = dst / "wm2_e7_r2_publication_evidence.json"
+            wm2 = json.loads(wm2_path.read_text(encoding="utf-8"))
+            wm2["leak_scan_findings"] = 2
+            wm2_path.write_text(
+                json.dumps(_reseal_digest(wm2, "evidence_digest_sha256")),
+                encoding="utf-8",
+            )
+            pkg = build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+            reasons = pkg["e7_and_turing_separation"]["formal_e7_eligibility_check"]["open_reason_codes"]
+            self.assertIn("SECRET_OR_SEED_MARKER_PRESENT", reasons)
+
+    def test_benchmark_cases_are_deep_copied(self) -> None:
+        pkg1 = build_j36_readiness_package(checked_revision="3635566")
+        digest1 = pkg1["package_digest_sha256"]
+        original_light = pkg1["po12a_benchmark"]["cases"][0]["crude_charge_bbl_per_day"]["light"]
+        pkg1["po12a_benchmark"]["cases"][0]["crude_charge_bbl_per_day"]["light"] = 999_999
+
+        pkg2 = build_j36_readiness_package(checked_revision="3635566")
+        self.assertEqual(pkg2["po12a_benchmark"]["cases"][0]["crude_charge_bbl_per_day"]["light"], original_light)
+        self.assertEqual(PO12A_BENCHMARK_CASES[0]["crude_charge_bbl_per_day"]["light"], original_light)
+        self.assertEqual(pkg2["package_digest_sha256"], digest1)
 
 
 if __name__ == "__main__":
