@@ -948,15 +948,70 @@ def evaluate_guarded_thermo(
     }
 
 
+def _grid_shape(grid: Any) -> tuple[int, int]:
+    shape = getattr(grid, "shape", None)
+    if shape is not None:
+        tup = tuple(shape)
+        if len(tup) != 2:
+            raise ValueError(f"Grid must be 2D, got shape {tup}")
+        return int(tup[0]), int(tup[1])
+    if not isinstance(grid, (list, tuple)):
+        raise ValueError("Grid must be a 2D array, list, or tuple")
+    n_t = len(grid)
+    if n_t == 0:
+        raise ValueError("Grid must be non-empty")
+    first_row = grid[0]
+    if not isinstance(first_row, (list, tuple)):
+        raise ValueError("Grid rows must be lists or tuples")
+    n_p = len(first_row)
+    if any(not isinstance(row, (list, tuple)) or len(row) != n_p for row in grid):
+        raise ValueError("Grid rows must have uniform length")
+    return n_t, n_p
+
+
+def _validate_thermo_output(
+    res: Mapping[str, Any],
+    source: str,
+) -> tuple[float, float, float]:
+    """Validate `(vapor_fraction, density_kg_m3, enthalpy_j_mol)` returned by a thermo callback."""
+    vf_val = require_finite_real(res.get("vapor_fraction"), f"{source}.vapor_fraction")
+    if not (0.0 <= vf_val <= 1.0):
+        raise ValueError(f"{source} returned vapor_fraction outside [0.0, 1.0]")
+    rho_val = require_finite_real(res.get("density_kg_m3"), f"{source}.density_kg_m3")
+    if rho_val <= 0.0:
+        raise ValueError(f"{source} returned non-positive density_kg_m3")
+    h_val = require_finite_real(res.get("enthalpy_j_mol"), f"{source}.enthalpy_j_mol")
+    return vf_val, rho_val, h_val
+
+
+def _intersect_pr_bounds_and_grid(pr_thermo: Any, t_grid: Sequence[float], p_grid: Sequence[float]) -> tuple[float, float, float, float]:
+    bounds = pr_thermo.bounds
+    t_lo = require_finite_real(bounds["t_min_k"], "t_min_k")
+    t_hi = require_finite_real(bounds["t_max_k"], "t_max_k")
+    p_lo = require_finite_real(bounds["p_min_pa"], "p_min_pa")
+    p_hi = require_finite_real(bounds["p_max_pa"], "p_max_pa")
+    if not (0.0 < t_lo < t_hi and 0.0 < p_lo < p_hi):
+        raise ValueError("PR bounds must satisfy 0 < t_min_k < t_max_k and 0 < p_min_pa < p_max_pa")
+    eff_t_lo = max(t_lo, t_grid[0])
+    eff_t_hi = min(t_hi, t_grid[-1])
+    eff_p_lo = max(p_lo, p_grid[0])
+    eff_p_hi = min(p_hi, p_grid[-1])
+    if not (0.0 < eff_t_lo < eff_t_hi and 0.0 < eff_p_lo < eff_p_hi):
+        raise ValueError("PR table bounds and grid span do not overlap")
+    return eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi
+
+
 def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]:
     """Select liquid, vapor, endpoint, and bubble-knee straddling cells from `pr_thermo`."""
     vf_grid = pr_thermo.vf_grid
     rho_grid = pr_thermo.rho_grid_kg_m3
-    vf_shape = tuple(vf_grid.shape)
-    rho_shape = tuple(rho_grid.shape)
+    vf_shape = _grid_shape(vf_grid)
+    rho_shape = _grid_shape(rho_grid)
     if rho_shape != vf_shape:
         raise ValueError(f"rho_grid_kg_m3 shape {rho_shape} must match vf_grid shape {vf_shape}")
     n_t, n_p = vf_shape
+    if n_t < 2 or n_p < 2:
+        raise ValueError(f"PR table grid must have at least 2 points along each axis; got {vf_shape}")
 
     liquid: tuple[int, int] | None = None
     vapor: tuple[int, int] | None = None
@@ -1057,14 +1112,19 @@ def audit_pr_phase_boundaries(
             raise ValueError(f"Cell index ({i}, {j}) out of range for grid shape ({n_t}, {n_p})")
         t0, t1 = float(t_grid[i]), float(t_grid[i + 1])
         p0, p1 = float(p_grid[j]), float(p_grid[j + 1])
+        if not (eff_t_lo <= t0 and t1 <= eff_t_hi and eff_p_lo <= p0 and p1 <= eff_p_hi):
+            raise ValueError(
+                f"Cell ({i}, {j}) [{t0}, {t1}] K x [{p0}, {p1}] Pa lies outside effective bounds "
+                f"[{eff_t_lo}, {eff_t_hi}] K x [{eff_p_lo}, {eff_p_hi}] Pa"
+            )
         t_mid = 0.5 * (t0 + t1)
         p_mid = math.exp(0.5 * (float(ln_p_grid[j]) + float(ln_p_grid[j + 1])))
 
         corner_vfs = (
-            float(vf_grid[i, j]),
-            float(vf_grid[i, j + 1]),
-            float(vf_grid[i + 1, j]),
-            float(vf_grid[i + 1, j + 1]),
+            require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
+            require_finite_real(_vf_grid_value(vf_grid, i, j + 1), "vf_grid[i, j+1]"),
+            require_finite_real(_vf_grid_value(vf_grid, i + 1, j), "vf_grid[i+1, j]"),
+            require_finite_real(_vf_grid_value(vf_grid, i + 1, j + 1), "vf_grid[i+1, j+1]"),
         )
         cls = classify_cell_phase_boundary(corner_vfs)
         if cls["crosses_phase"]:
@@ -1088,9 +1148,11 @@ def audit_pr_phase_boundaries(
         for label, tk, ppa in sample_points:
             tab = pr_thermo.lookup(tk, ppa)
             ex = pr_thermo.flash_exact(tk, ppa)
-            vf_err = abs(float(tab["vapor_fraction"]) - float(ex["vapor_fraction"]))
-            h_err = abs(float(tab["enthalpy_j_mol"]) - float(ex["enthalpy_j_mol"])) / h_span
-            rho_err = abs(float(tab["density_kg_m3"]) - float(ex["density_kg_m3"])) / max(1.0, abs(float(ex["density_kg_m3"])))
+            tab_vf, tab_rho, tab_h = _validate_thermo_output(tab, "lookup")
+            ex_vf, ex_rho, ex_h = _validate_thermo_output(ex, "flash_exact")
+            vf_err = abs(tab_vf - ex_vf)
+            h_err = abs(tab_h - ex_h) / h_span
+            rho_err = abs(tab_rho - ex_rho) / max(1.0, abs(ex_rho))
             cell_vf_errs.append(vf_err)
             cell_h_errs.append(h_err)
             cell_rho_errs.append(rho_err)
@@ -1620,7 +1682,14 @@ class _GuardedPRThermoAdapter:
 
     @property
     def bounds(self) -> dict[str, float]:
-        return dict(self._pr.bounds)
+        t_grid, p_grid, _ln_p_grid = _validate_pr_grid(self._pr)
+        eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(self._pr, t_grid, p_grid)
+        return {
+            "t_min_k": eff_t_lo,
+            "t_max_k": eff_t_hi,
+            "p_min_pa": eff_p_lo,
+            "p_max_pa": eff_p_hi,
+        }
 
     def lookup(self, t_k: float, p_pa: float) -> dict[str, float]:
         res = evaluate_pr_thermo_guarded(

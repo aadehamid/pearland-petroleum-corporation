@@ -513,8 +513,7 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         with self.assertRaises(ValueError):
             select_representative_pr_cells(subnormal_thermo)
 
-        # 3b. audit_pr_phase_boundaries emits strict-JSON-safe None on non-finite rho_err
-        import json
+        # 3b. audit_pr_phase_boundaries rejects non-finite callback outputs fail-closed
         from generators.phase_boundary_guard import audit_pr_phase_boundaries
 
         nan_audit_thermo = SimpleNamespace(
@@ -528,10 +527,8 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             lookup=lambda _t, _p: {"vapor_fraction": 0.25, "density_kg_m3": float("nan"), "enthalpy_j_mol": 1.0e4},
             flash_exact=lambda _t, _p: {"vapor_fraction": 0.25, "density_kg_m3": 300.0, "enthalpy_j_mol": 1.0e4},
         )
-        nan_audit = audit_pr_phase_boundaries(nan_audit_thermo, selected_cells=[(0, 0)])
-        self.assertFalse(nan_audit["summary"]["pointwise_ceilings_passed"])
-        self.assertTrue(any(s["residual"] is None and "non-finite" in s["reason"] for s in nan_audit["flagged_samples"]))
-        json.dumps(nan_audit["flagged_samples"], allow_nan=False)
+        with self.assertRaises(ValueError):
+            audit_pr_phase_boundaries(nan_audit_thermo, selected_cells=[(0, 0)])
 
         # 4. solve_rachford_rice_bracketed refuses to report converged=True above tol=0.0
         with self.assertRaises(ValueError):
@@ -729,7 +726,8 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertEqual(summary["straddling_count"], 0)
         self.assertEqual(lookup_calls, 0)
 
-        # 7. audit_pr_phase_boundaries rejects negative/infinite h_span_j_mol and mismatched rho_grid shape
+        # 7. audit_pr_phase_boundaries rejects negative/zero/infinite h_span_j_mol and
+        #    select_representative_pr_cells rejects mismatched rho_grid shape or degenerate (1, 3) grid
         import numpy as np
 
         for bad_h_span in (-1.0, float("inf"), 0.0):
@@ -744,6 +742,48 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             select_representative_pr_cells(bad_rho_tbl)
+
+        degen_tbl = SimpleNamespace(
+            vf_grid=[[0.0, 0.5, 1.0]],
+            rho_grid_kg_m3=[[700.0, 200.0, 50.0]],
+        )
+        with self.assertRaises(ValueError):
+            select_representative_pr_cells(degen_tbl)
+
+        # 8. List-backed table works in audit_pr_phase_boundaries; bool corner & bad callback outputs fail closed
+        ok_list_tbl = _make_tbl(h_span_j_mol=1000.0)
+        ok_list_audit = audit_pr_phase_boundaries(ok_list_tbl, [(0, 0)])
+        self.assertEqual(ok_list_audit["summary"]["cells_audited"], 1)
+
+        bool_corner_tbl = _make_tbl(
+            h_span_j_mol=1000.0,
+            vf_grid=[[False, 0.0, 0.0], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0]],
+        )
+        with self.assertRaises(ValueError):
+            audit_pr_phase_boundaries(bool_corner_tbl, [(0, 0)])
+
+        for bad_cb_out in (
+            {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": -100.0},
+            {"vapor_fraction": 1.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 200.0},
+        ):
+            with self.subTest(bad_cb_out=bad_cb_out):
+                bad_cb_tbl = _make_tbl(h_span_j_mol=1000.0, lookup=lambda _t, _p, _o=bad_cb_out: _o)
+                with self.assertRaises(ValueError):
+                    audit_pr_phase_boundaries(bad_cb_tbl, [(0, 0)])
+
+        # 9. Narrow-bounds cell rejected in audit_pr_phase_boundaries; wider-bounds adapter returns effective box
+        narrow_audit_tbl = _make_tbl(
+            h_span_j_mol=1000.0,
+            bounds={"t_min_k": 400.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+        )
+        with self.assertRaises(ValueError):
+            audit_pr_phase_boundaries(narrow_audit_tbl, [(0, 0)])
+
+        wide_adapter = _GuardedPRThermoAdapter(wide_tbl, density_sensitive=True, allow_direct_flash=True)
+        self.assertEqual(
+            wide_adapter.bounds,
+            {"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+        )
 
 
 if __name__ == "__main__":
