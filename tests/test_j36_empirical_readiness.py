@@ -30,11 +30,12 @@ EQUINOR_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crude_assays
 
 
 def _valid_d03_record(*, cut_label: str = "370-450") -> dict:
+    is_vr = cut_label == "550-FBP"
     rec = {
         "cut_label": cut_label,
-        "native_boiling_interval": {"start_c": "370", "end_c": "450"},
+        "native_boiling_interval": {"start_c": 370.0, "end_c": 450.0} if not is_vr else {"start_c": 550.0, "end_c": 800.0},
         "mass_yield": 9.88,
-        "s_n_h_coverage": {"S": "OBSERVED", "N": "OBSERVED", "H": "OBSERVED"},
+        "s_n_h_coverage": {"S": "OBSERVED", "N": "OBSERVED", "H": "ESTIMATED" if is_vr else "OBSERVED"},
         "method_and_basis": "ASTM D2892 / wt%",
         "reporting_limit": "0.001 wt%",
         "uncertainty": "±0.05 wt%",
@@ -44,7 +45,7 @@ def _valid_d03_record(*, cut_label: str = "370-450") -> dict:
         "explicit_missingness": {"null_codes": {}},
         "oxygen_provenance": "ESTIMATED",
     }
-    if cut_label == "550-FBP":
+    if is_vr:
         rec["vr_hydrogen_provenance"] = "ESTIMATED"
     return rec
 
@@ -66,6 +67,7 @@ def _valid_d09_claim(**overrides) -> dict:
 class TestJ36EmpiricalReadiness(unittest.TestCase):
     def test_passing_control_readiness_package(self) -> None:
         pkg = build_j36_readiness_package(checked_revision="3635566")
+        self.assertEqual(pkg["provenance_class"], "DERIVED")
         self.assertEqual(pkg["package_status"], READINESS_PACKAGE_STATUS)
         self.assertEqual(pkg["checked_revision"], "3635566")
         self.assertFalse(pkg["self_promoted_po12a"])
@@ -78,7 +80,13 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
 
         # All 5 PO-12a benchmark cases present with exact single narrow gas exception.
         bench = pkg["po12a_benchmark"]
+        self.assertEqual(bench["provenance_class"], "SYNTHETIC")
         self.assertEqual(bench["case_count"], 5)
+        rules = bench["restated_acceptance_rules"]
+        self.assertEqual(rules["fcc_lco_wt_pct"], [14.0, 20.0])
+        self.assertEqual(rules["fcc_slurry_wt_pct"], [5.0, 9.0])
+        self.assertEqual(rules["max_relative_residual_tolerance"], 1e-9)
+        self.assertNotIn("max_residual_tolerance_t_per_day", rules)
         mode_names = [c["mode_name"] for c in bench["cases"]]
         self.assertEqual(
             mode_names,
@@ -235,6 +243,46 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         self.assertEqual(res_vr["vr_hydrogen_provenance_status"], "INVALID")
         self.assertIn("VR_550_FBP_HYDROGEN_MUST_BE_ESTIMATED", res_vr["violations"])
 
+        # 550-FBP requires s_n_h_coverage["H"] == "ESTIMATED".
+        bad_vr_cov = _valid_d03_record(cut_label="550-FBP")
+        bad_vr_cov["s_n_h_coverage"]["H"] = "OBSERVED"
+        res_vr_cov = validate_d03_cut_record(bad_vr_cov)
+        self.assertFalse(res_vr_cov["complete"])
+        self.assertEqual(res_vr_cov["field_status"]["s_n_h_coverage"], "INVALID")
+        self.assertIn("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED", res_vr_cov["violations"])
+
+        # Non-finite, bool, and huge-int mass_yield report INVALID (not MISSING).
+        for bad_my in (float("nan"), float("inf"), float("-inf"), True, 2**53 + 1):
+            bad_rec = _valid_d03_record()
+            bad_rec["mass_yield"] = bad_my
+            with self.subTest(bad_my=bad_my):
+                res_my = validate_d03_cut_record(bad_rec)
+                self.assertFalse(res_my["complete"])
+                self.assertEqual(res_my["field_status"]["mass_yield"], "INVALID")
+                self.assertIn("INVALID_MASS_YIELD", res_my["violations"])
+                self.assertNotIn("mass_yield", res_my["missing_fields"])
+
+        # Nested nulls/blanks/invalid values inside s_n_h_coverage, native_boiling_interval, receipt_times.
+        bad_cov_null = _valid_d03_record()
+        bad_cov_null["s_n_h_coverage"]["N"] = None
+        self.assertEqual(validate_d03_cut_record(bad_cov_null)["field_status"]["s_n_h_coverage"], "MISSING")
+
+        bad_cov_blank = _valid_d03_record()
+        bad_cov_blank["s_n_h_coverage"]["S"] = "  "
+        self.assertEqual(validate_d03_cut_record(bad_cov_blank)["field_status"]["s_n_h_coverage"], "INVALID")
+
+        bad_interval = _valid_d03_record()
+        bad_interval["native_boiling_interval"] = {"start_c": 450.0, "end_c": 370.0}
+        self.assertEqual(validate_d03_cut_record(bad_interval)["field_status"]["native_boiling_interval"], "INVALID")
+
+        bad_interval_str = _valid_d03_record()
+        bad_interval_str["native_boiling_interval"] = {"start_c": "370", "end_c": "450"}
+        self.assertEqual(validate_d03_cut_record(bad_interval_str)["field_status"]["native_boiling_interval"], "INVALID")
+
+        bad_receipts = _valid_d03_record()
+        bad_receipts["receipt_times"] = {"sampled_at_utc": "not-a-timestamp"}
+        self.assertEqual(validate_d03_cut_record(bad_receipts)["field_status"]["receipt_times"], "INVALID")
+
     def test_d09_claim_validator_rules(self) -> None:
         for lbl in ("supported", "contradicted", "stale", "unknown"):
             self.assertTrue(validate_d09_claim(_valid_d09_claim(label=lbl)))
@@ -290,6 +338,20 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 )
             )
         )
+        # Non-supported labels cannot grant formal E7 even when all other fields pass.
+        for non_sup in ("contradicted", "stale", "unknown"):
+            with self.subTest(non_sup=non_sup):
+                self.assertFalse(
+                    validate_d09_claim(
+                        _valid_d09_claim(
+                            label=non_sup,
+                            grants_formal_e7=True,
+                            private_rights_cleared_normal_op_ref=True,
+                            source_archive_public=False,
+                            reviewer_count=3,
+                        )
+                    )
+                )
 
     def test_live_equinor_d03_audit_matches_committed_vintage_readonly(self) -> None:
         raw_before = EQUINOR_VINTAGE_PATH.read_bytes()
@@ -338,11 +400,27 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             ("notes", "leaked answer_key payload here"),
             ("notes", "contains seed_salt token"),
             ("notes", "contains row_offset=123"),
+            ("notes", "PPC_HIDDEN_WM2_BLIND_EVAL_KEY_DO_NOT_EXPORT"),
+            ("notes", "contains blind_eval_key value"),
+            ("notes", "contains realism_prior"),
+            ("raw_bytes", b"embedded blind_eval_key bytes"),
+            ("raw_bytearray", bytearray(b"embedded realism_prior bytes")),
+            ("tag_set", {"hidden_canary"}),
+            ("tag_frozenset", frozenset({"REAL_CEP_FCC"})),
         ):
             mutated = copy.deepcopy(pkg)
             mutated[injected_key] = injected_val
             with self.subTest(injected_key=injected_key, injected_val=injected_val):
                 self.assertGreater(len(scan_j36_readiness_payload(mutated)), 0)
+
+        # Spoofed nested legacy_flagged_tracked_files path must NOT bypass the allowlist.
+        spoofed = copy.deepcopy(pkg)
+        spoofed["nested"] = {
+            "legacy_flagged_tracked_files": [
+                {"flagged_path": "evaluation/hidden/wm2_blind_eval_answer_key.json"}
+            ]
+        }
+        self.assertGreater(len(scan_j36_readiness_payload(spoofed)), 0)
 
 
 if __name__ == "__main__":

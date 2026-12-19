@@ -124,3 +124,31 @@ def prop_v25_gas_exception_boundary(hi_sev: bool, above_band: bool) -> bool:
     gas = math.nextafter(edge, math.inf) if above_band else edge
     ok = check_po12a_gas_yield_envelope(_NOMINAL_MODE, 525.0, 6.5, gas)
     return ok == (not above_band)
+
+
+def prop_v25_gas_exception_requires_exact_severity(temp_match: bool, cto_match: bool) -> bool:
+    """
+    post: __return__
+    """
+    temp_c = PO12A_HIGH_SEVERITY_FCC_T_RXR_C if temp_match else 525.0
+    cto = PO12A_HIGH_SEVERITY_FCC_CAT_TO_OIL if cto_match else 6.5
+    ok = check_po12a_gas_yield_envelope(PO12A_HIGH_SEVERITY_MODE, temp_c, cto, 22.09)
+    return ok == (temp_match and cto_match)
+
+
+def prop_d09_grants_formal_e7_requires_supported(label: str) -> bool:
+    """
+    post: __return__
+    """
+    claim = {
+        "label": label,
+        "reviewer_id": "ENG-EXT-01",
+        "reviewer_kind": "independent_process_engineer",
+        "reviewed_at_utc": "2026-12-19T00:00:00Z",
+        "author_overlap": False,
+        "grants_formal_e7": True,
+        "private_rights_cleared_normal_op_ref": True,
+        "source_archive_public": False,
+        "reviewer_count": 3,
+    }
+    return validate_d09_claim(claim) == (label == "supported")

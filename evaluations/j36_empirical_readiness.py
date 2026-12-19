@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 from typing import Any
 
 from lakehouse.delta.reader_as_of import parse_utc_timestamp
@@ -72,29 +73,39 @@ _MAX_EXACT_IEEE754_INT = 1 << 53
 
 _LEGACY_FLAGGED_PATH = "evaluation/hidden/wm2_blind_eval_answer_key.json"
 _LEGACY_FLAGGED_CITATION = "ADR-0082:48"
+_LEGACY_FLAGGED_PATH_RE = re.compile(r"legacy_flagged_tracked_files\[\d+\]\.flagged_path")
+
+_COMMON_FORBIDDEN_SUBSTRINGS: tuple[str, ...] = (
+    "seed_salt",
+    "row_offset",
+    "benchmark_row_start",
+    "benchmark_row_end",
+    "salt_hex",
+    "derived_seed",
+    "ground_truth_label",
+    "ppc-hidden-scorekey-",
+    "ppc_hidden_wm2_blind_eval_key_do_not_export",
+    "ppc_hidden_e7_blind_panel_answer_key_do_not_export",
+    "ppc_hidden_wm3_turing_answer_key_do_not_export",
+    "blind_eval_key",
+    "salted_hidden_eval_context",
+    "heldout_segment_index",
+    "synthetic_index",
+    "hidden_canary",
+    "root_seed_secret",
+    "hidden_scoring_key",
+    "real_cep_fcc",
+    "synthetic_ppc_wm2",
+    "synthetic_wm3",
+    "realism_prior",
+)
 
 _FORBIDDEN_KEY_SUBSTRINGS: tuple[str, ...] = (
     "answer_key",
-    "seed_salt",
-    "row_offset",
-    "benchmark_row_start",
-    "benchmark_row_end",
-    "salt_hex",
-    "derived_seed",
-    "ground_truth_label",
-    "ppc-hidden-scorekey-",
+    *_COMMON_FORBIDDEN_SUBSTRINGS,
 )
 
-_FORBIDDEN_VALUE_SUBSTRINGS: tuple[str, ...] = (
-    "seed_salt",
-    "row_offset",
-    "benchmark_row_start",
-    "benchmark_row_end",
-    "salt_hex",
-    "derived_seed",
-    "ground_truth_label",
-    "ppc-hidden-scorekey-",
-)
+_FORBIDDEN_VALUE_SUBSTRINGS: tuple[str, ...] = _COMMON_FORBIDDEN_SUBSTRINGS
 
 PO12A_BENCHMARK_CASES: tuple[dict[str, Any], ...] = (
     {
@@ -341,12 +352,14 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
 
     for field in D03_REQUIRED_FIELDS:
         raw = record.get(field)
-        if not _is_field_present(raw):
-            field_status[field] = "MISSING"
-            missing_fields.append(field)
-            continue
 
+        # Validate mass_yield strictly before generic presence checks so NaN/Inf/bool/huge int
+        # report INVALID rather than MISSING.
         if field == "mass_yield":
+            if raw is None:
+                field_status[field] = "MISSING"
+                missing_fields.append(field)
+                continue
             try:
                 mass_yield = _require_strict_real(raw, "mass_yield")
             except ValueError:
@@ -357,9 +370,84 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 field_status[field] = "INVALID"
                 violations.append("MASS_YIELD_OUT_OF_RANGE")
                 continue
+            field_status[field] = "PRESENT"
+            continue
+
+        if not _is_field_present(raw):
+            field_status[field] = "MISSING"
+            missing_fields.append(field)
+            continue
+
+        if field == "native_boiling_interval":
+            if not isinstance(raw, Mapping) or "start_c" not in raw or "end_c" not in raw:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_NATIVE_BOILING_INTERVAL")
+                continue
+            if raw.get("start_c") is None or raw.get("end_c") is None:
+                field_status[field] = "MISSING"
+                missing_fields.append(field)
+                continue
+            try:
+                start_c = _require_strict_real(raw["start_c"], "native_boiling_interval.start_c")
+                end_c = _require_strict_real(raw["end_c"], "native_boiling_interval.end_c")
+            except ValueError:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_NATIVE_BOILING_INTERVAL")
+                continue
+            if start_c > end_c:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_NATIVE_BOILING_INTERVAL")
+                continue
 
         if field == "s_n_h_coverage":
             if not isinstance(raw, Mapping) or not {"S", "N", "H"}.issubset(set(raw.keys())):
+                field_status[field] = "MISSING"
+                missing_fields.append(field)
+                continue
+            nested_missing = False
+            nested_invalid = False
+            for elem in ("S", "N", "H"):
+                elem_val = raw.get(elem)
+                if elem_val is None:
+                    nested_missing = True
+                elif not isinstance(elem_val, str) or not elem_val.strip():
+                    nested_invalid = True
+            if nested_invalid:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_S_N_H_COVERAGE")
+                continue
+            if nested_missing:
+                field_status[field] = "MISSING"
+                missing_fields.append(field)
+                continue
+            if is_vr_550_fbp and raw.get("H") != "ESTIMATED":
+                field_status[field] = "INVALID"
+                violations.append("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED")
+                continue
+
+        if field == "receipt_times":
+            if not isinstance(raw, Mapping) or len(raw) == 0:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_RECEIPT_TIMES")
+                continue
+            bad_ts = False
+            missing_ts = False
+            for ts_val in raw.values():
+                if ts_val is None:
+                    missing_ts = True
+                    continue
+                if not isinstance(ts_val, str) or not ts_val.strip():
+                    bad_ts = True
+                    continue
+                try:
+                    parse_utc_timestamp(ts_val)
+                except ValueError:
+                    bad_ts = True
+            if bad_ts:
+                field_status[field] = "INVALID"
+                violations.append("INVALID_RECEIPT_TIMES")
+                continue
+            if missing_ts:
                 field_status[field] = "MISSING"
                 missing_fields.append(field)
                 continue
@@ -431,6 +519,8 @@ def validate_d09_claim(claim: Mapping[str, Any]) -> bool:
             return False
 
     if claim.get("grants_formal_e7", False) is True:
+        if label != "supported":
+            return False
         if claim.get("private_rights_cleared_normal_op_ref") is not True:
             return False
         if claim.get("source_archive_public") is not False:
@@ -463,9 +553,11 @@ def scan_j36_readiness_payload(payload: Any) -> list[str]:
                     if marker in key_lower:
                         findings.append(f"forbidden key marker {marker!r} at {child_path}")
                 _walk(v, child_path)
-        elif isinstance(node, (list, tuple)):
+        elif isinstance(node, (list, tuple, set, frozenset)):
             for idx, item in enumerate(node):
                 _walk(item, f"{path}[{idx}]")
+        elif isinstance(node, (bytes, bytearray)):
+            _walk(bytes(node).decode("utf-8", errors="replace"), path)
         elif isinstance(node, str):
             val_lower = node.lower()
             for marker in _FORBIDDEN_VALUE_SUBSTRINGS:
@@ -474,8 +566,7 @@ def scan_j36_readiness_payload(payload: Any) -> list[str]:
             if "answer_key" in val_lower:
                 allowed_ref = (
                     node == _LEGACY_FLAGGED_PATH
-                    and path.endswith(".flagged_path")
-                    and "legacy_flagged_tracked_files" in path
+                    and bool(_LEGACY_FLAGGED_PATH_RE.fullmatch(path))
                 )
                 if not allowed_ref:
                     findings.append(f"forbidden value marker 'answer_key' at {path}")
@@ -596,11 +687,13 @@ def build_j36_readiness_package(
         "package_id": "PPC-J36-EMPIRICAL-READINESS",
         "issue_number": 154,
         "schema_version": "1.0.0",
+        "provenance_class": "DERIVED",
         "checked_revision": revision,
         "package_status": READINESS_PACKAGE_STATUS,
         "self_promoted_po12a": False,
         "self_promoted_e7": False,
         "po12a_benchmark": {
+            "provenance_class": "SYNTHETIC",
             "source_report": (
                 "docs/enterprise-architecture/independent-review/"
                 "PPC-REVIEW-005_PO-12a_Refinery_A_Empirical_Plausibility_Benchmark_Report.md"
@@ -618,8 +711,10 @@ def build_j36_readiness_package(
                     PO12A_GAS_NOMINAL_LOW_WT_PCT,
                     PO12A_GAS_NOMINAL_HIGH_WT_PCT,
                 ],
+                "fcc_lco_wt_pct": [14.0, 20.0],
+                "fcc_slurry_wt_pct": [5.0, 9.0],
                 "fcc_coke_wt_pct": [4.5, 6.5],
-                "max_residual_tolerance_t_per_day": 1e-9,
+                "max_relative_residual_tolerance": 1e-9,
                 "original_pre_adr0062_plant_c5_plus_band_pct": [4.0, 10.0],
             },
             "single_approved_exception": {

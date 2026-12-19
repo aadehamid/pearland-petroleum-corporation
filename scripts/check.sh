@@ -128,7 +128,7 @@ rm -f "$crosshair_out"
 j36_crosshair_out="$(mktemp)"
 PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j36_readiness \
-  >"$j36_crosshair_out" 2>&1 || { cat "$j36_crosshair_out" >&2; rm -f "$j36_crosshair_out"; exit 1; }
+  >"$j36_crosshair_out" || { cat "$j36_crosshair_out" >&2; rm -f "$j36_crosshair_out"; exit 1; }
 cat "$j36_crosshair_out"
 python3 - "$j36_crosshair_out" <<'PY' || { rm -f "$j36_crosshair_out"; exit 1; }
 import ast
