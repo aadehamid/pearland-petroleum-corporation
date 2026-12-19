@@ -391,6 +391,54 @@ def compute_four_dispositions(
     }
 
 
+_REQUIRED_LINE_PARAM_KEYS = (
+    "diameter_m",
+    "length_m",
+    "roughness_m",
+    "k_fittings",
+    "delta_z_m",
+    "delta_p_pa",
+    "viscosity_pa_s",
+    "pump_h0_m",
+    "pump_cp_s2_m5",
+)
+_OPTIONAL_LINE_PARAM_KEYS = ("speed_ratio", "viscous_derate_c_h")
+
+
+def validate_line_params_domain(line_params: Mapping[str, Any]) -> list[str]:
+    """Validate physical sign and domain bounds for EQ-03 `check_transfer_hydraulics` inputs."""
+    if not isinstance(line_params, Mapping):
+        return ["INVALID_LINE_PARAMS_MAPPING"]
+    reasons: list[str] = []
+    allowed = set(_REQUIRED_LINE_PARAM_KEYS) | set(_OPTIONAL_LINE_PARAM_KEYS)
+    keys = set(line_params.keys())
+    if not set(_REQUIRED_LINE_PARAM_KEYS).issubset(keys) or not keys.issubset(allowed):
+        reasons.append("INVALID_LINE_PARAMS_KEYS")
+        return reasons
+    for key in _REQUIRED_LINE_PARAM_KEYS:
+        if not _is_finite_real(line_params[key]):
+            reasons.append(f"NONFINITE_{key.upper()}")
+    for key in _OPTIONAL_LINE_PARAM_KEYS:
+        if key in line_params and not _is_finite_real(line_params[key]):
+            reasons.append(f"NONFINITE_{key.upper()}")
+    if reasons:
+        return reasons
+    if float(line_params["diameter_m"]) <= 0.0:
+        reasons.append("NONPOSITIVE_DIAMETER_M")
+    if float(line_params["viscosity_pa_s"]) <= 0.0:
+        reasons.append("NONPOSITIVE_VISCOSITY_PA_S")
+    for nonneg_key in ("length_m", "roughness_m", "k_fittings", "pump_h0_m", "pump_cp_s2_m5"):
+        if float(line_params[nonneg_key]) < 0.0:
+            reasons.append(f"NEGATIVE_{nonneg_key.upper()}")
+    if "speed_ratio" in line_params and float(line_params["speed_ratio"]) < 0.0:
+        reasons.append("NEGATIVE_SPEED_RATIO")
+    if "viscous_derate_c_h" in line_params:
+        ch = float(line_params["viscous_derate_c_h"])
+        if not (0.0 < ch <= 1.0):
+            reasons.append("INVALID_VISCOUS_DERATE_C_H")
+    return reasons
+
+
 def check_certification_route_binding(
     cert_route: Any,
     disposition_route: Any,
@@ -1417,6 +1465,7 @@ def apply_transfer_batch(
                 "BRANCH_MISMATCH",
                 details={"requested_branch_id": branch_id, "state_branch_id": active_branch_id},
             )
+        eff_as_of_dt = current_clock_dt
         if as_of_utc is not None:
             try:
                 req_as_of_dt = _parse_utc_iso(as_of_utc, "as_of_utc")
@@ -1427,8 +1476,20 @@ def apply_transfer_batch(
                     "FUTURE_AS_OF_UTC",
                     details={"as_of_utc": req_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
                 )
+            eff_as_of_dt = req_as_of_dt
         if edi_registry is None:
             return _abort("EDI_REGISTRY_REQUIRED")
+        claimed_cert_bbl: dict[tuple[Any, Any], float] = {}
+        for committed_entry in state.committed_movements.values():
+            c_binding = committed_entry.get("binding") if isinstance(committed_entry, Mapping) else None
+            c_ckw = c_binding.get("certification_kwargs") if isinstance(c_binding, Mapping) else None
+            if isinstance(c_ckw, Mapping):
+                c_key = (c_ckw.get("lot_id"), c_ckw.get("disposition_id"))
+                c_bbl = eq.mass_kg_to_volume_bbl(
+                    float(c_binding["requested_rate_kg_s"]) * float(c_binding["duration_s"]),
+                    float(c_binding["sg_60_60"]),
+                )
+                claimed_cert_bbl[c_key] = claimed_cert_bbl.get(c_key, 0.0) + c_bbl
         seen_in_batch: dict[str, dict[str, Any]] = {}
         leg_plans: list[tuple[TransferLeg, RouteSpec | None, str, dict[str, Any] | None]] = []
         est_total_dur_td = timedelta(0)
@@ -1517,19 +1578,33 @@ def apply_transfer_batch(
                 cert_as_of_dt = _parse_utc_iso(str(ckw.get("as_of_utc", "")), "certification_kwargs.as_of_utc")
             except ValueError as exc:
                 return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
-            if cert_as_of_dt > current_clock_dt:
+            if cert_as_of_dt > eff_as_of_dt:
                 return _abort(
                     "CERTIFICATION_FUTURE_AS_OF",
                     movement_id=leg.movement_id,
-                    details={"cert_as_of_utc": cert_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
+                    details={
+                        "cert_as_of_utc": cert_as_of_dt.isoformat(),
+                        "as_of_utc": eff_as_of_dt.isoformat(),
+                        "clock_utc": current_clock_dt.isoformat(),
+                    },
                 )
             req_bbl = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * leg.duration_s, leg.sg_60_60)
-            if float(j08_res["usable_bbl"]) < req_bbl:
+            cert_key = (ckw.get("lot_id"), ckw.get("disposition_id"))
+            prior_claimed = claimed_cert_bbl.get(cert_key, 0.0)
+            total_claimed = prior_claimed + req_bbl
+            usable_bbl = float(j08_res["usable_bbl"])
+            if not math.isfinite(total_claimed) or usable_bbl < total_claimed:
                 return _abort(
                     "CERTIFICATION_VOLUME_INSUFFICIENT",
                     movement_id=leg.movement_id,
-                    details={"usable_bbl": j08_res["usable_bbl"], "requested_bbl": req_bbl},
+                    details={
+                        "usable_bbl": j08_res["usable_bbl"],
+                        "prior_claimed_bbl": prior_claimed,
+                        "requested_bbl": req_bbl,
+                        "total_claimed_bbl": total_claimed,
+                    },
                 )
+            claimed_cert_bbl[cert_key] = total_claimed
 
             pre_reasons = validate_leg_preconditions(
                 movement_id=leg.movement_id,
@@ -1561,6 +1636,13 @@ def apply_transfer_batch(
 
             if route.line_params is None:
                 return _abort("HYDRAULICS_REQUIRED", movement_id=leg.movement_id)
+            lp_reasons = validate_line_params_domain(route.line_params)
+            if lp_reasons:
+                return _abort(
+                    "HYDRAULICS_FAILED",
+                    movement_id=leg.movement_id,
+                    details={"reasons": lp_reasons},
+                )
             try:
                 flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
                 hres = eq.check_transfer_hydraulics(
@@ -1570,7 +1652,21 @@ def apply_transfer_batch(
                 )
             except (TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
                 return _abort("HYDRAULICS_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
-            if not hres.get("feasible", False):
+            for hk in (
+                "reynolds",
+                "friction_factor",
+                "head_loss_m",
+                "head_required_m",
+                "head_available_m",
+                "head_margin_m",
+            ):
+                if not _is_finite_real(hres.get(hk)):
+                    return _abort(
+                        "HYDRAULICS_FAILED",
+                        movement_id=leg.movement_id,
+                        details={"error": f"non-finite hydraulic result {hk!r}", "hydraulics": hres},
+                    )
+            if hres.get("feasible") is not True:
                 return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
 
             leg_plans.append((leg, route, "NEW", binding))

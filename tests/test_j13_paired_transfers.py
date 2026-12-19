@@ -968,6 +968,78 @@ class TestJ13PairedTransfers(unittest.TestCase):
         self.assertEqual(res_hyd["reason"], "HYDRAULICS_FAILED")
         self.assertEqual(state.to_checkpoint_bytes(), pre)
 
+    def test_round3_hydraulics_domain_as_of_and_cert_volume_accumulation(self) -> None:
+        state = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TERM-01": (0.0, 200.0, 1000.0)})
+        pre = state.to_checkpoint_bytes()
+
+        # 1. Negative physical parameters and inf>=inf overflow fail closed
+        for label, bad_override in (
+            ("neg_d", {"diameter_m": -0.25, "length_m": 100000.0}),
+            ("neg_visc", {"viscosity_pa_s": -0.002, "length_m": 100000.0}),
+            ("neg_len", {"length_m": -1000.0}),
+            ("neg_k", {"k_fittings": -50.0}),
+            ("neg_cp", {"pump_cp_s2_m5": -100.0}),
+            ("neg_speed", {"speed_ratio": -1.0}),
+            ("bad_ch", {"viscous_derate_c_h": 1.5}),
+            ("inf_heads", {"pump_h0_m": 1e308, "speed_ratio": 2.0, "length_m": 1e308}),
+        ):
+            with self.subTest(case=label):
+                r_bad = RouteSpec("R-BAD", "TK-SRC", "TERM-01", line_params={**_default_line_params(), **bad_override})
+                res_bad = _apply_with_edi(
+                    state,
+                    [_cert_leg(f"M-{label}", r_bad, 20.0, 60.0, 0.01)],
+                    routes={"R-BAD": r_bad},
+                )
+                self.assertEqual(res_bad["status"], "REJECTED", res_bad)
+                self.assertEqual(res_bad["reason"], "HYDRAULICS_FAILED", res_bad)
+                self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        # 2. Explicit as_of_utc < clock_utc rejects certificate issued between as_of_utc and clock_utc
+        r_ok = _route_spec("R-1", "TK-SRC", "TERM-01")
+        mid_cert = _valid_j08_kwargs(route="TK-SRC->TERM-01", quantity_bbl=100.0)
+        mid_cert["as_of_utc"] = "2026-06-15T11:30:00Z"
+        mid_cert["release_time_utc"] = "2026-06-15T11:15:00Z"
+        res_cutoff = _apply_with_edi(
+            state,
+            [_cert_leg("M-CUT", r_ok, 5.0, 60.0, 0.01, certification_kwargs=mid_cert)],
+            routes={"R-1": r_ok},
+            as_of_utc="2026-06-15T11:00:00Z",
+        )
+        self.assertEqual(res_cutoff["status"], "REJECTED")
+        self.assertEqual(res_cutoff["reason"], "CERTIFICATION_FUTURE_AS_OF")
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        # 3. Cumulative volume limit across multiple legs in one batch and across batches
+        split_cert = _valid_j08_kwargs(route="TK-SRC->TERM-01", quantity_bbl=1.0)
+        split_cert["lot_id"] = "LOT-SPLIT"
+        split_cert["sample_lot_id"] = "LOT-SPLIT"
+        split_cert["disposition_lot_id"] = "LOT-SPLIT"
+        split_cert["disposition_id"] = "DISP-SPLIT"
+        leg_mass_09_bbl = eq.volume_bbl_to_mass_kg(0.9, SG_ULSD)
+        rate_09 = leg_mass_09_bbl / 60.0
+
+        split_legs = [
+            _cert_leg(f"M-SP-{i}", r_ok, rate_09, 60.0, 0.01, certification_kwargs=split_cert)
+            for i in range(5)
+        ]
+        res_split = _apply_with_edi(state, split_legs, routes={"R-1": r_ok})
+        self.assertEqual(res_split["status"], "REJECTED")
+        self.assertEqual(res_split["reason"], "CERTIFICATION_VOLUME_INSUFFICIENT")
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        # First 0.9 bbl commits; exact replay does NOT double-count; second new 0.9 bbl fails closed
+        first_leg = split_legs[0]
+        res_first = _apply_with_edi(state, [first_leg], routes={"R-1": r_ok})
+        self.assertEqual(res_first["status"], "COMMITTED", res_first)
+        res_replay = _apply_with_edi(state, [first_leg], routes={"R-1": r_ok})
+        self.assertEqual(res_replay["status"], "COMMITTED", res_replay)
+        self.assertEqual(res_replay["receipts"][0]["idempotency"], "REPLAY")
+        pre_after_first = state.to_checkpoint_bytes()
+        res_second = _apply_with_edi(state, [split_legs[1]], routes={"R-1": r_ok})
+        self.assertEqual(res_second["status"], "REJECTED")
+        self.assertEqual(res_second["reason"], "CERTIFICATION_VOLUME_INSUFFICIENT")
+        self.assertEqual(state.to_checkpoint_bytes(), pre_after_first)
+
 
 if __name__ == "__main__":
     unittest.main()

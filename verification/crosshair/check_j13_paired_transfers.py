@@ -21,6 +21,7 @@ from generators.paired_transfer import (
     classify_movement_idempotency,
     compute_four_dispositions,
     validate_leg_preconditions,
+    validate_line_params_domain,
 )
 
 
@@ -275,3 +276,41 @@ def prop_certification_route_binding_exact(cert_idx: int, disp_idx: int) -> bool
         check_certification_route_binding(cert_route, disp_route, "TK-SRC", "TERM-01")
         == expected
     )
+
+
+def prop_line_params_domain_rejects_bad_diameter(diameter_m: float) -> bool:
+    """
+    pre: math.isfinite(diameter_m) and -2.0 <= diameter_m <= 2.0
+    post: __return__
+    """
+    lp = {
+        "diameter_m": diameter_m,
+        "length_m": 100.0,
+        "roughness_m": 4.5e-5,
+        "k_fittings": 2.0,
+        "delta_z_m": 1.0,
+        "delta_p_pa": 10000.0,
+        "viscosity_pa_s": 0.002,
+        "pump_h0_m": 50.0,
+        "pump_cp_s2_m5": 100.0,
+    }
+    return (validate_line_params_domain(lp) == []) == (diameter_m > 0.0)
+
+
+def prop_line_params_domain_rejects_bad_viscosity(viscosity_pa_s: float) -> bool:
+    """
+    pre: math.isfinite(viscosity_pa_s) and -1.0 <= viscosity_pa_s <= 1.0
+    post: __return__
+    """
+    lp = {
+        "diameter_m": 0.25,
+        "length_m": 100.0,
+        "roughness_m": 4.5e-5,
+        "k_fittings": 2.0,
+        "delta_z_m": 1.0,
+        "delta_p_pa": 10000.0,
+        "viscosity_pa_s": viscosity_pa_s,
+        "pump_h0_m": 50.0,
+        "pump_cp_s2_m5": 100.0,
+    }
+    return (validate_line_params_domain(lp) == []) == (viscosity_pa_s > 0.0)
