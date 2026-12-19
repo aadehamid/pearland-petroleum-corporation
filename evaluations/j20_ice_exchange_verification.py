@@ -197,6 +197,7 @@ def _build_session_lifecycle_frames(crosswalk: list[dict[str, Any]]) -> list[dic
 def _run_optional_live_ice_probe(
     *,
     crosswalk: list[dict[str, Any]],
+    converted_by_tag: dict[str, dict[str, Any]],
     observations: list[dict[str, Any]],
     ot_tags_path: Path,
     units_path: Path,
@@ -408,8 +409,19 @@ try:
         "published_count": summary.published_count,
         "retained_sparkplug_operational_count": len(set(live_sp_retained) | set(late_sp)),
         "retained_uns_topic_count": len(retained_uns),
+        "retained_uns_topics": retained_uns,
         "retained_state_count": len(retained_state),
         "unique_uns_topics": list(summary.unique_uns_topics),
+        "conformed_records": [
+            {
+                "uns_topic": getattr(c, "uns_topic", None),
+                "sparkplug_metric_path": getattr(c, "sparkplug_metric_path", None),
+                "value": getattr(c, "value", None),
+                "unit": getattr(getattr(c, "unit", None), "value", getattr(c, "unit", None)),
+                "quality": str(getattr(getattr(c, "quality", None), "value", getattr(c, "quality", ""))).upper(),
+            }
+            for c in conformed
+        ],
     }
     print(json.dumps(out))
 finally:
@@ -464,18 +476,55 @@ finally:
                 "stderr": stderr[-1000:],
             }
         data = json.loads(stdout.strip().splitlines()[-1])
+        expected_by_topic = {r["uns_topic"]: r for r in crosswalk}
+        expected_topics = set(expected_by_topic.keys())
+        conformed_records = data.get("conformed_records", [])
+        seen_topics: set[str] = set()
+        values_match = True
+        units_match = True
+        qualities_good = True
+        for rec in conformed_records:
+            utopic = rec.get("uns_topic")
+            if utopic not in expected_by_topic:
+                continue
+            row = expected_by_topic[utopic]
+            sid = row["source_id"]
+            seen_topics.add(utopic)
+            exp_val = converted_by_tag[sid]["canonical_value"]
+            got_val = rec.get("value")
+            if not isinstance(got_val, (int, float)) or isinstance(got_val, bool) or not math.isclose(
+                float(got_val), float(exp_val), rel_tol=1e-9, abs_tol=1e-9
+            ):
+                values_match = False
+            if str(rec.get("unit", "")) != row["canonical_unit"]:
+                units_match = False
+            q_str = str(rec.get("quality", "")).upper()
+            if q_str not in ("GOOD", "QUALITY.GOOD"):
+                qualities_good = False
+        topics_match = set(data.get("retained_uns_topics", [])) == expected_topics
+        all_tags_seen = seen_topics == expected_topics
         passed = (
             data["conformed_count"] == 22
             and data["published_count"] == 22
             and data["retained_sparkplug_operational_count"] == 0
             and data["retained_uns_topic_count"] == 22
             and data["retained_state_count"] >= 1
+            and all_tags_seen
+            and values_match
+            and units_match
+            and qualities_good
+            and topics_match
         )
         return {
             "status": "PASSED" if passed else "FAILED",
             "ice_commit": ICE_RUNTIME_COMMIT,
             "leak_check": leak_receipt,
-            **data,
+            "all_conformed_matched": all_tags_seen,
+            "conformed_value_match": values_match,
+            "conformed_unit_match": units_match,
+            "conformed_quality_good": qualities_good,
+            "retained_uns_topics_match": topics_match,
+            **{k: v for k, v in data.items() if k != "conformed_records"},
         }
 
 
@@ -540,7 +589,16 @@ def run_j20_verification(
                 "2026-12-19T00:00:00Z",
                 "2026-12-19T00:00:01Z",
             )
-            replayed_ok = ev is not None and ev.tag_name == row["source_id"] and ev.quality == "Good"
+            replayed_ok = (
+                ev is not None
+                and ev.message_type == "DDATA"
+                and ev.tag_name == row["source_id"]
+                and ev.quality == "Good"
+                and ev.value is not None
+                and math.isclose(ev.value, raw_val, rel_tol=1e-12, abs_tol=1e-12)
+                and ev.unit == row["native_unit"]
+                and ev.equipment_id == row["equipment_id"]
+            )
             if replayed_ok:
                 adapter_replayed_count += 1
 
@@ -560,6 +618,20 @@ def run_j20_verification(
                 "canonical_unit": row["canonical_unit"],
                 "within_eu_range": lo <= raw_val <= hi,
             }
+            raw_hex_preserved_row = False
+            try:
+                ev_raw = adapter_pub.ingest_sample(
+                    row["source_id"],
+                    raw_val,
+                    "0x80010000",
+                    "2026-12-19T00:00:02Z",
+                    "2026-12-19T00:00:02Z",
+                    "2026-12-19T00:00:03Z",
+                )
+                raw_hex_preserved_row = ev_raw is not None and ev_raw.quality == "0x80010000"
+            except ValueError as exc:
+                if adapter_raw_hex_error is None:
+                    adapter_raw_hex_error = str(exc)
             conversion_ledger.append(
                 {
                     "source_id": row["source_id"],
@@ -575,7 +647,7 @@ def run_j20_verification(
                     "canonical_value": conv_val,
                     "within_eu_range": lo <= raw_val <= hi,
                     "adapter_replayed": replayed_ok,
-                    "adapter_raw_hex_preserved": False,
+                    "adapter_raw_hex_preserved": raw_hex_preserved_row,
                 }
             )
             writer.record(
@@ -590,19 +662,9 @@ def run_j20_verification(
                 is_historical=False,
             )
 
-        # Explicitly probe the existing PPC adapter's raw-hex OPC UA quality gap
-        try:
-            adapter_pub.ingest_sample(
-                crosswalk[0]["source_id"],
-                _nominal_in_range_value(crosswalk[0]),
-                "0x80010000",
-                "2026-12-19T00:00:02Z",
-                "2026-12-19T00:00:02Z",
-                "2026-12-19T00:00:03Z",
-            )
-        except ValueError as exc:
-            adapter_raw_hex_rejected = True
-            adapter_raw_hex_error = str(exc)
+        adapter_raw_hex_rejected = all(
+            not item["adapter_raw_hex_preserved"] for item in conversion_ledger
+        ) and adapter_raw_hex_error is not None
 
         # Historical sample must never overwrite live persisted state.
         hcu_id = "REFA.HCU.PI_4103.PV"
@@ -671,6 +733,7 @@ def run_j20_verification(
     if run_live_ice:
         live_ice = _run_optional_live_ice_probe(
             crosswalk=crosswalk,
+            converted_by_tag=converted_by_tag,
             observations=observations,
             ot_tags_path=ot_tags_path,
             units_path=units_path,

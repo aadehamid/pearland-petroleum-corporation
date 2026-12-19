@@ -325,14 +325,21 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         r_wrong_wrap = verify_sparkplug_session_frames(frames)
         self.assertFalse(r_wrong_wrap["passed"])
 
-        # 8. Topic identity must match active NBIRTH (group/edge) and payload device_id.
-        r_wrong_device = verify_sparkplug_session_frames(
+        # 8. Isolated topic-to-session, wildcard, device_id coercion, and identity negative controls.
+        r_wrong_device_only = verify_sparkplug_session_frames(
             [
                 {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
-                {"frame_type": "DBIRTH", "topic": "spBv1.0/wrong/DBIRTH/edge/OTHER", "retain": False, "seq": 1, "device_id": "4B"},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/OTHER", "retain": False, "seq": 1, "device_id": "4B"},
             ]
         )
-        self.assertFalse(r_wrong_device["passed"])
+        self.assertFalse(r_wrong_device_only["passed"])
+        r_wrong_group_only = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": "spBv1.0/wrong/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B"},
+            ]
+        )
+        self.assertFalse(r_wrong_group_only["passed"])
         r_wrong_edge = verify_sparkplug_session_frames(
             [
                 {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
@@ -347,6 +354,44 @@ class TestJ20IceCrosswalk(unittest.TestCase):
             ]
         )
         self.assertFalse(r_wrong_verb["passed"])
+        r_rebirth_hijack = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "NBIRTH", "topic": "spBv1.0/other/NBIRTH/edge2", "retain": False, "seq": 0, "bd_seq": 0},
+            ]
+        )
+        self.assertFalse(r_rebirth_hijack["passed"])
+        r_reconnect_hijack = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "NDEATH", "topic": f"{base}/NDEATH/edge", "retain": False, "bd_seq": 0},
+                {"frame_type": "NBIRTH", "topic": "spBv1.0/other/NBIRTH/edge2", "retain": False, "seq": 0, "bd_seq": 1},
+            ]
+        )
+        self.assertFalse(r_reconnect_hijack["passed"])
+        for bad_topic in (
+            f"{base}/NBIRTH/ ",
+            f"{base}/NBIRTH/#",
+            "spBv1.0/+/NBIRTH/edge",
+        ):
+            r_bad_t = verify_sparkplug_session_frames(
+                [{"frame_type": "NBIRTH", "topic": bad_topic, "retain": False, "seq": 0, "bd_seq": 0}]
+            )
+            self.assertFalse(r_bad_t["passed"], bad_topic)
+        r_none_dev = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/None", "retain": False, "seq": 1, "device_id": None},
+            ]
+        )
+        self.assertFalse(r_none_dev["passed"])
+        r_padded_dev = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": " 4B "},
+            ]
+        )
+        self.assertFalse(r_padded_dev["passed"])
 
     def test_evaluation_report_sections_and_honest_untested_states(self) -> None:
         report = run_j20_verification(capture_path=None, run_live_ice=False)
@@ -397,6 +442,10 @@ class TestJ20IceCrosswalk(unittest.TestCase):
                 r_no_repo["json_transport_smoke"]["live_ice_probe"]["status"],
                 "UNTESTED_SIBLING_REPO_UNAVAILABLE",
             )
+            self.assertEqual(
+                r_no_repo["json_transport_smoke"]["status"],
+                "LOCAL_CHECKS_ONLY_LIVE_ICE_UNTESTED",
+            )
 
         with (
             mock.patch(
@@ -412,6 +461,10 @@ class TestJ20IceCrosswalk(unittest.TestCase):
             self.assertEqual(
                 r_no_broker["json_transport_smoke"]["live_ice_probe"]["status"],
                 "UNTESTED_BROKER_UNAVAILABLE",
+            )
+            self.assertEqual(
+                r_no_broker["json_transport_smoke"]["status"],
+                "LOCAL_CHECKS_ONLY_LIVE_ICE_UNTESTED",
             )
 
     def test_ast_no_forbidden_imports_in_j20_crosswalk(self) -> None:

@@ -9,9 +9,12 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+
+_VALID_TOPIC_SEG_RE = re.compile(r"^[^/+#\s]+$")
 
 from ot.j19_diff import classify_series_differences
 
@@ -280,6 +283,8 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
     active_bd_seq: int | None = None
     active_group_id: str | None = None
     active_edge_node_id: str | None = None
+    session_group_id: str | None = None
+    session_edge_node_id: str | None = None
     last_ndeath_bd_seq: int | None = None
     last_seq: int | None = None
     birthed_devices: dict[str, set[str]] = {}
@@ -290,7 +295,7 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
 
     for idx, frame in enumerate(frames):
         ftype = str(frame.get("frame_type", "")).upper()
-        topic = str(frame.get("topic", ""))
+        raw_topic = frame.get("topic")
         retain = frame.get("retain")
 
         if ftype not in _ALL_FRAME_TYPES:
@@ -299,13 +304,20 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
         if not isinstance(retain, bool):
             errors.append(f"frame[{idx}]: retain must be a boolean, got {retain!r}")
             continue
-        if not topic:
-            errors.append(f"frame[{idx}]: empty topic")
+        if type(raw_topic) is not str or not raw_topic:
+            errors.append(f"frame[{idx}]: topic must be a non-empty string, got {raw_topic!r}")
             continue
+        topic = raw_topic
 
         if ftype == "STATE":
-            if not topic.startswith("spBv1.0/STATE/"):
-                errors.append(f"frame[{idx}]: STATE topic must start with 'spBv1.0/STATE/', got {topic!r}")
+            state_parts = topic.split("/")
+            if (
+                len(state_parts) != 3
+                or state_parts[0] != "spBv1.0"
+                or state_parts[1] != "STATE"
+                or _VALID_TOPIC_SEG_RE.fullmatch(state_parts[2]) is None
+            ):
+                errors.append(f"frame[{idx}]: STATE topic must match 'spBv1.0/STATE/<host_id>', got {topic!r}")
             if not retain_policy_valid(False, retain):
                 errors.append(f"frame[{idx}]: STATE frame must set retain=True")
             continue
@@ -314,9 +326,9 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
             if topic.startswith("spBv1.0/"):
                 errors.append(f"frame[{idx}]: UNS topic must not live under 'spBv1.0/', got {topic!r}")
             levels = topic.split("/")
-            if len(levels) != 7 or not all(levels):
+            if len(levels) != 7 or not all(_VALID_TOPIC_SEG_RE.fullmatch(seg) for seg in levels):
                 errors.append(
-                    f"frame[{idx}]: UNS topic must have exactly 7 non-empty levels, got {topic!r}"
+                    f"frame[{idx}]: UNS topic must have exactly 7 non-empty wildcard-free levels, got {topic!r}"
                 )
             if not retain_policy_valid(False, retain):
                 errors.append(f"frame[{idx}]: enterprise UNS topic must set retain=True")
@@ -343,11 +355,16 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
         topic_group_id: str | None = None
         topic_edge_node_id: str | None = None
         topic_device_id: str | None = None
-        if len(parts) != expected_parts or parts[0] != "spBv1.0" or parts[2] != ftype or not all(parts):
+        if (
+            len(parts) != expected_parts
+            or parts[0] != "spBv1.0"
+            or parts[2] != ftype
+            or not all(_VALID_TOPIC_SEG_RE.fullmatch(seg) for seg in parts)
+        ):
             errors.append(
                 f"frame[{idx}]: {ftype} topic must match spBv1.0/<group>/{ftype}/<edge>"
                 + ("/<device>" if expected_parts == 5 else "")
-                + f", got {topic!r}"
+                + f" with no wildcards or whitespace, got {topic!r}"
             )
         else:
             topic_group_id = parts[1]
@@ -378,8 +395,16 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
                     )
                 active_bd_seq = bd_seq
             if topic_group_id is not None and topic_edge_node_id is not None:
-                active_group_id = topic_group_id
-                active_edge_node_id = topic_edge_node_id
+                if session_group_id is None:
+                    session_group_id = topic_group_id
+                    session_edge_node_id = topic_edge_node_id
+                elif (topic_group_id != session_group_id or topic_edge_node_id != session_edge_node_id):
+                    errors.append(
+                        f"frame[{idx}]: NBIRTH identity ({topic_group_id}/{topic_edge_node_id}) "
+                        f"does not match session ({session_group_id}/{session_edge_node_id})"
+                    )
+                active_group_id = session_group_id
+                active_edge_node_id = session_edge_node_id
             node_online = True
             last_seq = 0
             birthed_devices.clear()
@@ -441,10 +466,11 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
                     seq_wraps += 1
                 last_seq = seq
 
-        device_id = str(frame.get("device_id", "")).strip()
-        if not device_id:
-            errors.append(f"frame[{idx}]: {ftype} missing device_id")
+        raw_device_id = frame.get("device_id")
+        if type(raw_device_id) is not str or not raw_device_id or raw_device_id != raw_device_id.strip():
+            errors.append(f"frame[{idx}]: {ftype} device_id must be a non-empty unpadded string, got {raw_device_id!r}")
             continue
+        device_id = raw_device_id
         if topic_device_id is not None and topic_device_id != device_id:
             errors.append(
                 f"frame[{idx}]: {ftype} topic device {topic_device_id!r} does not match payload device_id {device_id!r}"
