@@ -209,14 +209,15 @@ def cstr_outlet_step_fractions(
     in_from_kg = mdot * dt * (1.0 - a)
     in_to_kg = mdot * dt * a
     if x < 1e-15:
-        # Exact x -> 0+ physical limit: outlet fraction equals header holdup fraction, never alpha.
+        # Exact x -> 0+ physical limit: outlet fraction equals header holdup fraction, never alpha,
+        # while preserving exact per-species mass accumulation in the header.
         f_from_hdr = mf / m_sum
         f_to_hdr = mt / m_sum
         out_total = mdot * dt
         out_from_kg = out_total * f_from_hdr
         out_to_kg = out_total * f_to_hdr
-        m_from_next = mf
-        m_to_next = mt
+        m_from_next = max(0.0, mf + (in_from_kg - out_from_kg))
+        m_to_next = max(0.0, mt + (in_to_kg - out_to_kg))
     else:
         decay = math.exp(-x)
         one_minus_decay = -math.expm1(-x)
@@ -283,6 +284,13 @@ def blend_cut_yields(
 ) -> tuple[float, ...]:
     """Blend two normalized cut-yield vectors using the exact conserved outlet fraction."""
     f = require_unit_fraction(f_to_out, "f_to_out")
+    if (
+        isinstance(from_yields, (str, bytes, bytearray, Mapping))
+        or isinstance(to_yields, (str, bytes, bytearray, Mapping))
+        or not isinstance(from_yields, Sequence)
+        or not isinstance(to_yields, Sequence)
+    ):
+        raise ValueError("from_yields and to_yields must be non-byte sequences")
     if len(from_yields) != len(to_yields) or not from_yields:
         raise ValueError("from_yields and to_yields must be equal-length non-empty sequences")
     ys0 = [require_unit_fraction(y, f"from_yields[{i}]") for i, y in enumerate(from_yields)]
@@ -546,7 +554,7 @@ def check_outlet_mixture_consistent(
     canon_cuts_raw = canonical.get("cut_yields_wt_frac")
     canon_cuts: tuple[float, ...] | None = None
     if canon_cuts_raw is not None:
-        if isinstance(canon_cuts_raw, (str, bytes, Mapping)) or not isinstance(canon_cuts_raw, Sequence):
+        if isinstance(canon_cuts_raw, (str, bytes, bytearray, Mapping)) or not isinstance(canon_cuts_raw, Sequence):
             raise ValueError("canonical.cut_yields_wt_frac must be a non-empty sequence")
         canon_cuts = tuple(
             require_unit_fraction(y, f"canonical.cut_yields_wt_frac[{i}]")
@@ -561,6 +569,12 @@ def check_outlet_mixture_consistent(
     expected_destinations: Mapping[str, str] = dict(canonical.get("expected_destinations") or {})
     canon_quality = canonical.get("quality_status")
     canon_revisions = canonical.get("assay_revisions")
+    if canon_revisions is not None:
+        if not isinstance(canon_revisions, Mapping):
+            raise ValueError("canonical.assay_revisions must be a mapping")
+        for ck, cv in canon_revisions.items():
+            if type(cv) is not int or cv < 1:
+                raise ValueError(f"canonical.assay_revisions[{ck!r}] must be an exact int >= 1, got {cv!r}")
     canon_s_wt_pct: float | None = (
         require_finite_real(canonical["s_out_wt_pct"], "canonical.s_out_wt_pct")
         if "s_out_wt_pct" in canonical and canonical["s_out_wt_pct"] is not None
@@ -654,7 +668,7 @@ def check_outlet_mixture_consistent(
         if canon_cuts is not None:
             if "cut_yields_wt_frac" in consumer:
                 got_cuts = consumer["cut_yields_wt_frac"]
-                if isinstance(got_cuts, (str, bytes, Mapping)) or not isinstance(got_cuts, Sequence):
+                if isinstance(got_cuts, (str, bytes, bytearray, Mapping)) or not isinstance(got_cuts, Sequence):
                     mismatches.append(
                         {
                             "consumer": name,
@@ -747,7 +761,9 @@ def check_outlet_mixture_consistent(
                     got_revs.keys() == exp_revs.keys()
                     and all(
                         type(got_revs[k]) is int
+                        and got_revs[k] >= 1
                         and type(exp_revs[k]) is int
+                        and exp_revs[k] >= 1
                         and got_revs[k] == exp_revs[k]
                         for k in exp_revs
                     )
@@ -1432,11 +1448,20 @@ def diff_po19_labelled_graphs(
         k for k in cand_states if not check_po19_switch_age_bound(k[11], k[15])
     ]
     edge_maps_identical = compare_labelled_edge_maps(exp_edges, cand_edges)
-    invariants_held_ok = candidate.get("invariants_held") is True
-    max_depth_ok = (
-        expected.get("max_depth") is not None
-        and candidate.get("max_depth") == expected.get("max_depth")
+    invariants_held_ok = (
+        expected.get("invariants_held") is True
+        and candidate.get("invariants_held") is True
     )
+    exp_md = expected.get("max_depth")
+    cand_md = candidate.get("max_depth")
+    max_depth_ok = (
+        type(exp_md) is int
+        and type(cand_md) is int
+        and exp_md >= 0
+        and exp_md == cand_md
+    )
+    exp_ok_cnt = sum(1 for v in exp_edges.values() if v[0] == "OK")
+    exp_ref_actual = sum(1 for v in exp_edges.values() if v[0] == "REFUSED")
     exp_state_cnt = expected.get("state_count")
     cand_state_cnt = candidate.get("state_count")
     exp_tr_cnt = expected.get("transition_count")
@@ -1450,11 +1475,10 @@ def diff_po19_labelled_graphs(
         and exp_state_cnt == cand_state_cnt == len(exp_states)
         and type(exp_tr_cnt) is int
         and type(cand_tr_cnt) is int
-        and exp_tr_cnt == cand_tr_cnt
+        and exp_tr_cnt == cand_tr_cnt == exp_ok_cnt
         and type(exp_ref_cnt) is int
         and type(cand_ref_cnt) is int
-        and exp_ref_cnt == cand_ref_cnt
-        and expected.get("invariants_held") is True
+        and exp_ref_cnt == cand_ref_cnt == exp_ref_actual
     )
     differences = {
         "added_states": sorted(cand_states - exp_states),
@@ -1580,6 +1604,12 @@ def verify_flash_decision_enforced(decision: Mapping[str, Any], executed_mode: s
     return True
 
 
+def _require_strict_bool(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be an explicit bool, got {value!r}")
+    return value
+
+
 def load_registered_c7_c8_limits(
     evidence_path: Path = DEFAULT_WM3_EVIDENCE_PATH,
     *,
@@ -1605,19 +1635,23 @@ def load_registered_c7_c8_limits(
         "c7": {
             "register_rule": c7["register_rule"],
             "validation_tier": c7["validation_tier"],
-            "passed": bool(c7["passed"]),
+            "passed": _require_strict_bool(c7["passed"], "c7.passed"),
             "duration_minutes": int(c7["duration_minutes"]),
             "chsno_rel_tol": float(c7["chsno_balance_check"]["rel_tol"]),
             "chsno_max_rel_residuals": dict(c7["chsno_balance_check"]["max_rel_residual_by_species"]),
-            "sulfur_monotone_non_decreasing": bool(c7["sulfur_monotone_non_decreasing"]),
-            "api_monotone_non_increasing": bool(c7["api_monotone_non_increasing"]),
+            "sulfur_monotone_non_decreasing": _require_strict_bool(
+                c7["sulfur_monotone_non_decreasing"], "c7.sulfur_monotone_non_decreasing"
+            ),
+            "api_monotone_non_increasing": _require_strict_bool(
+                c7["api_monotone_non_increasing"], "c7.api_monotone_non_increasing"
+            ),
             "target_sgc_api_gravity": float(c7["target_sgc_api_gravity"]),
             "target_sgc_sulfur_wt_pct": float(c7["target_sgc_sulfur_wt_pct"]),
         },
         "c8": {
             "register_rule": c8["register_rule"],
             "validation_tier": c8["validation_tier"],
-            "passed": bool(c8["passed"]),
+            "passed": _require_strict_bool(c8["passed"], "c8.passed"),
             "bounds": dict(c8["bounds"]),
             "grid_shape": list(c8["grid_shape"]),
             "all_cell_centers_tested": int(c8["all_cell_centers_tested"]),
@@ -1626,11 +1660,11 @@ def load_registered_c7_c8_limits(
             "median_density_rel_error": float(c8["median_density_rel_error"]),
             "p95_density_rel_error": float(c8["p95_density_rel_error"]),
             "max_density_rel_error_at_bubble_knee": float(c8["max_density_rel_error_at_bubble_knee"]),
-            "non_finite_refused": bool(c8["non_finite_refused"]),
-            "out_of_box_t_refused": bool(c8["out_of_box_t_refused"]),
-            "out_of_box_p_refused": bool(c8["out_of_box_p_refused"]),
-            "vf_monotone_in_T": bool(c8["vf_monotone_in_T"]),
-            "vf_monotone_in_P": bool(c8["vf_monotone_in_P"]),
+            "non_finite_refused": _require_strict_bool(c8["non_finite_refused"], "c8.non_finite_refused"),
+            "out_of_box_t_refused": _require_strict_bool(c8["out_of_box_t_refused"], "c8.out_of_box_t_refused"),
+            "out_of_box_p_refused": _require_strict_bool(c8["out_of_box_p_refused"], "c8.out_of_box_p_refused"),
+            "vf_monotone_in_T": _require_strict_bool(c8["vf_monotone_in_T"], "c8.vf_monotone_in_T"),
+            "vf_monotone_in_P": _require_strict_bool(c8["vf_monotone_in_P"], "c8.vf_monotone_in_P"),
         },
     }
 
