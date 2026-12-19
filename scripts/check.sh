@@ -113,7 +113,8 @@ for ch_mod in \
   verification.crosshair.check_j13_paired_transfers \
   verification.crosshair.check_j20_ice \
   verification.crosshair.check_j14_time_grid \
-  verification.crosshair.check_j21_fcc_balance; do
+  verification.crosshair.check_j21_fcc_balance \
+  verification.crosshair.check_j23_crude_switch; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -221,6 +222,8 @@ echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
 uv run --no-project --with pyyaml --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
   python3 -m scripts.verify_tests wm3
+uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
+  python3 -m unittest tests/test_j23_crude_switch_mixture.py
 
 echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="

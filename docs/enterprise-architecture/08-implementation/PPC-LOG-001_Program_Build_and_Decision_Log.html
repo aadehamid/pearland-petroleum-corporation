@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4fbdfcf8ec72)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (6ab4edacedbe)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (73 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (74 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (73)</button>
+      <button class="filter-btn active" data-filter="all">All (74)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -856,6 +856,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/141">#141</a>, <code>feat/j21-fcc-coke-balance</code></td>
           <td>Added pure-Python contracts (rejecting <code>bool</code>, <code>NaN</code>, <code>Inf</code>, and <code>abs(int) &gt; 2^53</code>) and V12/V15/V23 verifiers in <code>generators/fcc_coke_stock_balance.py</code> plus 8 non-vacuous CrossHair properties in <code>verification/crosshair/check_j21_fcc_balance.py</code>. V12 couples dynamic <code>W_strip(t)</code> and <code>F_cat_sc(t)</code> via the product rule, enforces peak instantaneous flux mismatch <code>&lt;= 1e-12</code>, and wraps domain/flux failures in <code>CokeBalanceError</code>. V15 checks algebraic residuals across all <code>481</code> C5 samples and <code>243</code> grid points, requires <code>&gt;= 3</code> C6 runs matching <code>c5[:121]</code>, and verifies <code>121</code>-sample prefixes. V23 independently recomputes EQ-06 heat balances across all <code>108</code> cases (including heat deficits) on full-capacity (<code>4,336.08 t/day</code>) and nominal-feed (<code>3,121.98 t/day</code>) sweeps using NaN-propagating maxima. Leaves <code>generators/fcc_dynamic_dae.py</code>, <code>scripts/verify_tests.py</code>, and frozen golden files unchanged; keeps <code>supported_production_boundary = &quot;riser_product_stoichiometry_and_converter_energy&quot;</code> and <code>owner_decision_status = &quot;OPEN_STRIPPER_STATE_INTERPRETATION&quot;</code>.</td>
           <td><code>tests/test_j21_fcc_coke_balance.py</code> (<code>4/4</code>), <code>tests/test_wm2_fcc_dynamic_dae.py</code> (<code>7/7</code>), <code>tests/test_po18_dreal4.py</code> (<code>5/6</code>, <code>1</code> dReal container skip), <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>), and CrossHair <code>check_j21_fcc_balance</code> (<code>0</code> counterexamples across <code>8</code> properties: <code>4</code> confirmed, <code>4</code> not confirmed; <code>3</code> float-contract mutants exited <code>1</code>). <code>scripts/check.sh</code> keeps <code>52</code> headers and fails closed on <code>&quot;contain no checkable functions&quot;</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Crude-switch mixture (J23)</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/143">#143</a>, <code>feat/j23-crude-switch-mixture</code></td>
+          <td>Added pure-Python companion module <code>generators/crude_switch_mixture.py</code> and kept <code>generators/wm3_plantwide_aging.py</code>, <code>po19_tank_cert_and_crude_switch.qnt</code>, and golden evidence unchanged. Replayed the 720-minute Mars/Bakken to SGC switch from both permitted starts with analytical CSTR outlet inventory tracking (<code>f_to_out</code>), propagated the same outlet fraction to <code>CDU-100</code>, <code>TREATMENT</code>, <code>FCC-4A</code>, <code>HCU-4B</code>, <code>FLASH-ZONE</code>, and <code>QUALITY-ELIGIBILITY</code> while keeping <code>schedule_alpha</code> separate, carried D03 fields and verbatim missingness tokens (<code>&quot;-&quot;</code>, <code>&quot;N/A&quot;</code>, <code>&quot;&quot;</code>, <code>&quot;&lt;0.1&quot;</code>) with <code>ESTIMATED</code> flags for O and VR H, verified the PO-19 labelled graph (V16), and added the V21 flash-mode gate backed by read-only C7/C8 limits. Wired <code>verification.crosshair.check_j23_crude_switch</code> and <code>tests/test_j23_crude_switch_mixture.py</code> into <code>scripts/check.sh</code> (<code>52</code> headers preserved).</td>
+          <td>Per-file tests pass: <code>tests/test_j23_crude_switch_mixture.py</code> (<code>8</code>), <code>tests/test_wm3_plantwide_aging.py</code> (<code>7</code>), <code>tests/test_equinor_assay_ingest.py</code> (<code>3</code>), and <code>tests/test_living_docs_sync.py</code> (<code>4</code>). Baseline reproduces minute 180 VR discrepancy (<code>0.30466323</code> scheduled vs <code>0.24055459</code> mixed, delta <code>0.06410864</code>, <code>f_to_out = 0.47052868</code>, <code>s_out = 1.80096 wt%</code>, <code>s_holdup = 1.80897 wt%</code>); conserved replay agrees across all consumers to <code>0.0 &lt;= 1e-9</code> relative. PO-19 graph matches <code>80</code> states, <code>308</code> transitions, <code>1,292</code> refusals, <code>max_depth = 11</code>, terminal by age <code>4</code>, and <code>0</code> active cycles. CrossHair (<code>0.0.118</code>, <code>z3-solver==5.5.0.0</code>, <code>--per_condition_timeout=10</code>) exits <code>0</code> (<code>5 / 7</code> confirmed over all paths, <code>2 / 7</code> not confirmed without counterexamples) and catches <code>4</code> deliberate mutants with exit <code>1</code> (<code>T &gt; 640 K</code> slack, <code>rel_tol + 0.01</code>, <code>dist &lt; margin</code>, and swapped edge-map check). Prerequisites <code>#135</code> (J14) and <code>#136</code> (J15) remain separate from this local companion change.</td>
         </tr></tbody>
       </table>
     </div>
@@ -868,7 +875,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4fbdfcf8ec72</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">6ab4edacedbe</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

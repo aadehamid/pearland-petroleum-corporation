@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Tests for J23 conserved crude-switch outlet mixture, PO-19 labelled graph (V16), and V21 flash gate."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import unittest
+
+from generators import crude_switch_mixture as csm
+from generators.equinor_assay_ingest import canonical_json_sha256
+from generators.wm3_plantwide_aging import simulate_holdout_sgc_crude_switch_transient
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WM3_EVIDENCE_PATH = REPO_ROOT / "fixtures" / "golden" / "wm3_plantwide_validation_evidence.json"
+EQUINOR_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crude_assays_vintage.json"
+WM3_GENERATOR_PATH = REPO_ROOT / "generators" / "wm3_plantwide_aging.py"
+
+
+class TestJ23CrudeSwitchMixture(unittest.TestCase):
+    def test_minute_180_baseline_reproduces_bug_and_conserved_replay_passes_both_starts(self) -> None:
+        # First failing example: legacy scheduled-grade alpha diverges from actual outlet mixture at minute 180
+        baseline = csm.replay_crude_switch_mixture(initial_feeder=1, use_conserved_outlet=False)
+        m180_bad = baseline["minute_180"]
+        self.assertIsNotNone(m180_bad)
+        self.assertEqual(m180_bad["schedule_alpha"], 1.0)
+        self.assertAlmostEqual(m180_bad["f_to_out"], 0.4705286833603492, places=10)
+        self.assertAlmostEqual(m180_bad["s_out_wt_pct"], 1.8009599315263434, places=8)
+        self.assertAlmostEqual(m180_bad["s_holdup_wt_pct"], 1.8089678079203018, places=8)
+        self.assertAlmostEqual(m180_bad["vr_scheduled"], 0.30466323, places=6)
+        self.assertAlmostEqual(m180_bad["vr_mixed"], 0.2405545888350391, places=6)
+        self.assertAlmostEqual(m180_bad["vr_delta_scheduled_minus_mixed"], 0.0641086411649609, places=6)
+        self.assertFalse(m180_bad["consistency"]["passed"])
+        self.assertFalse(baseline["all_window_consistent"])
+
+        # Passing controls from BOTH permitted initial feeders (1 and 2)
+        for init_f in (1, 2):
+            replay = csm.replay_crude_switch_mixture(initial_feeder=init_f, use_conserved_outlet=True)
+            self.assertEqual(replay["window_range"], [119, 240])
+            self.assertEqual(len(replay["window_trace"]), 122)
+            self.assertTrue(replay["all_window_consistent"])
+            self.assertTrue(replay["chsno_closed_within_1e9"])
+            self.assertTrue(replay["sulfur_out_monotone_non_decreasing"])
+            self.assertTrue(replay["api_out_monotone_non_increasing"])
+            self.assertTrue(all(replay["po19_invariants"].values()))
+            self.assertEqual(replay["po19_final_state"]["switch_state"], "COMPLETE")
+
+            m180 = replay["minute_180"]
+            self.assertEqual(m180["schedule_alpha"], 1.0)
+            self.assertAlmostEqual(m180["f_to_out"], 0.4705286833603492, places=10)
+            self.assertTrue(m180["consistency"]["passed"])
+            self.assertLessEqual(m180["consistency"]["max_rel_diff"], 1e-9)
+            self.assertTrue(m180["flash_enforced"])
+            self.assertTrue(m180["flash_decision"]["use_direct_flash"])
+            self.assertTrue(m180["flash_decision"]["near_phase_boundary"])
+            self.assertEqual(m180["provenance_class"], "OBSERVED")
+            self.assertIn("assay_revisions", m180)
+            self.assertIn("d03_estimated_flags", m180)
+            # Assert strict helper passes cleanly
+            csm.assert_outlet_mixture_consistent(m180["canonical"], m180["consumers"], rel_tol=1e-9)
+            # Confirm schedule_alpha is preserved separately from conserved f_to_out
+            cdu = next(c for c in m180["consumers"] if c["consumer"] == "CDU-100")
+            self.assertEqual(cdu["schedule_alpha"], 1.0)
+            self.assertAlmostEqual(cdu["f_to_out"], m180["f_to_out"], places=15)
+
+    def test_consumer_and_flash_mutants_caught_with_fixed_aggregate_counts(self) -> None:
+        # Corrupted cut yield (sum remains 1.0, cut count remains 7)
+        mut_cut = csm.replay_crude_switch_mixture(use_conserved_outlet=True, inject_fault="corrupt_cut")
+        m180_cut = mut_cut["minute_180"]
+        cdu_cut = next(c for c in m180_cut["consumers"] if c["consumer"] == "CDU-100")
+        self.assertEqual(len(cdu_cut["cut_yields_wt_frac"]), 7)
+        self.assertAlmostEqual(sum(cdu_cut["cut_yields_wt_frac"]), 1.0, places=12)
+        self.assertFalse(m180_cut["consistency"]["passed"])
+        with self.assertRaises(csm.OutletMixtureMismatchError):
+            csm.assert_outlet_mixture_consistent(m180_cut["canonical"], m180_cut["consumers"])
+
+        # Swapped same-count destinations (FCC-4A <-> HCU-4B; count remains 2)
+        mut_dest = csm.replay_crude_switch_mixture(use_conserved_outlet=True, inject_fault="swap_destinations")
+        m180_dest = mut_dest["minute_180"]
+        dests = {
+            c["destination"]
+            for c in m180_dest["consumers"]
+            if c["consumer"] in ("FCC-4A", "HCU-4B")
+        }
+        self.assertEqual(dests, {"FCC-4A", "HCU-4B"})
+        self.assertFalse(m180_dest["consistency"]["passed"])
+        self.assertTrue(any(m["reason"] == "DESTINATION_MISMATCH" for m in m180_dest["consistency"]["mismatches"]))
+
+        # Altered quality status
+        mut_qual = csm.replay_crude_switch_mixture(use_conserved_outlet=True, inject_fault="alter_quality_status")
+        m180_qual = mut_qual["minute_180"]
+        self.assertFalse(m180_qual["consistency"]["passed"])
+        self.assertTrue(any(m["reason"] == "QUALITY_STATUS_MISMATCH" for m in m180_qual["consistency"]["mismatches"]))
+
+        # Bypassed direct flash at phase boundary
+        mut_flash = csm.replay_crude_switch_mixture(use_conserved_outlet=True, inject_fault="bypass_direct_flash")
+        self.assertFalse(mut_flash["minute_180"]["flash_enforced"])
+        self.assertFalse(mut_flash["all_window_consistent"])
+
+    def test_po19_labelled_graph_exact_baseline_and_mutants(self) -> None:
+        graph = csm.build_po19_labelled_graph()
+        self.assertEqual(graph["state_count"], 80)
+        self.assertEqual(graph["transition_count"], 308)
+        self.assertEqual(graph["refusal_count"], 1292)
+        self.assertEqual(graph["action_count"], 20)
+        self.assertEqual(graph["max_depth"], 11)
+        self.assertTrue(graph["max_depth_within_bound"])
+        self.assertEqual(sum(graph["depth_counts"].values()), 80)
+        self.assertTrue(graph["terminal_by_age_4"])
+        self.assertEqual(graph["active_cycles"], [])
+        self.assertTrue(graph["invariants_held"])
+
+        # Identity comparison passes
+        same = csm.diff_po19_labelled_graphs(graph, graph)
+        self.assertTrue(same["passed"])
+
+        # Mutant 1: swapped same-count successors
+        swapped = csm._mutate_po19_graph_swap_successors(graph)
+        d_swap = csm.diff_po19_labelled_graphs(graph, swapped)
+        self.assertTrue(d_swap["counts_match"])
+        self.assertFalse(d_swap["passed"])
+        self.assertTrue(d_swap["differences"]["swapped_successors"])
+
+        # Mutant 2: newly permitted forbidden action
+        forb = csm._mutate_po19_graph_permit_forbidden(graph)
+        d_forb = csm.diff_po19_labelled_graphs(graph, forb)
+        self.assertFalse(d_forb["passed"])
+        self.assertTrue(d_forb["differences"]["newly_permitted_forbidden_actions"])
+
+        # Mutant 3: active cycle inside LINED_UP
+        cyc = csm._mutate_po19_graph_add_active_cycle(graph)
+        d_cyc = csm.diff_po19_labelled_graphs(graph, cyc)
+        self.assertTrue(d_cyc["counts_match"])
+        self.assertFalse(d_cyc["passed"])
+        self.assertTrue(d_cyc["differences"]["active_cycles"])
+
+        # Mutant 4: missing refusal
+        miss_edges = dict(graph["edges"])
+        refused_k = next(k for k in sorted(miss_edges) if miss_edges[k][0] == "REFUSED")
+        del miss_edges[refused_k]
+        d_miss = csm.diff_po19_labelled_graphs(graph, {**graph, "edges": miss_edges, "refusal_count": 1291})
+        self.assertFalse(d_miss["passed"])
+        self.assertTrue(d_miss["differences"]["missing_refusals"])
+
+        # Mutant 5: age-bound violation state (LINED_UP at age 4)
+        bad_state = list(graph["states"][0])
+        bad_state[11] = "LINED_UP"
+        bad_state[15] = 4
+        bad_cand = {**graph, "states": list(graph["states"]) + [tuple(bad_state)]}
+        d_age = csm.diff_po19_labelled_graphs(graph, bad_cand)
+        self.assertFalse(d_age["passed"])
+        self.assertIn(tuple(bad_state), d_age["differences"]["age_bound_violations"])
+
+    def test_v21_flash_mode_extrapolation_boundary_and_c7_c8_limits(self) -> None:
+        # Interior point uses table lookup
+        interior = csm.select_flash_mode(500.0, 12.0e5, phase_distance=0.25)
+        self.assertFalse(interior["extrapolated"])
+        self.assertFalse(interior["near_phase_boundary"])
+        self.assertFalse(interior["use_direct_flash"])
+        self.assertEqual(interior["mode"], "TABULATED_LOOKUP")
+
+        # Out-of-box T and P set extrapolated=True and use_direct_flash=True
+        for t_k, p_pa, expected_reason in (
+            (350.0, 12.0e5, "T_BELOW_TABLE_MIN"),
+            (650.0, 12.0e5, "T_ABOVE_TABLE_MAX"),
+            (500.0, 0.5e5, "P_BELOW_TABLE_MIN"),
+            (500.0, 30.0e5, "P_ABOVE_TABLE_MAX"),
+        ):
+            dec = csm.select_flash_mode(t_k, p_pa)
+            self.assertTrue(dec["extrapolated"])
+            self.assertTrue(dec["use_direct_flash"])
+            self.assertEqual(dec["mode"], "DIRECT_FLASH")
+            self.assertIn(expected_reason, dec["reason_codes"])
+            self.assertFalse(csm.verify_flash_decision_enforced(dec, "TABULATED_LOOKUP"))
+            self.assertTrue(csm.verify_flash_decision_enforced(dec, "DIRECT_FLASH"))
+
+        # Phase-boundary proximity enforces direct flash
+        boundary = csm.select_flash_mode(560.0, 12.0e5, phase_distance=0.05)
+        self.assertFalse(boundary["extrapolated"])
+        self.assertTrue(boundary["near_phase_boundary"])
+        self.assertTrue(boundary["use_direct_flash"])
+        self.assertFalse(csm.verify_flash_decision_enforced(boundary, "TABULATED_LOOKUP"))
+
+        # Registered C7/C8 limits loaded read-only match golden fixture
+        limits = csm.load_registered_c7_c8_limits()
+        self.assertTrue(limits["c7"]["passed"])
+        self.assertEqual(limits["c7"]["duration_minutes"], 720)
+        self.assertEqual(limits["c7"]["chsno_rel_tol"], 1e-9)
+        self.assertTrue(limits["c8"]["passed"])
+        self.assertEqual(limits["c8"]["bounds"]["t_min_k"], 360.0)
+        self.assertEqual(limits["c8"]["bounds"]["t_max_k"], 640.0)
+        self.assertEqual(limits["c8"]["bounds"]["p_min_pa"], 100000.0)
+        self.assertEqual(limits["c8"]["bounds"]["p_max_pa"], 2500000.0)
+        self.assertTrue(limits["c8"]["non_finite_refused"])
+
+    def test_d03_metadata_missingness_tokens_and_estimated_flags(self) -> None:
+        raw = json.loads(EQUINOR_VINTAGE_PATH.read_text(encoding="utf-8"))
+        rec = csm.build_d03_assay_record(
+            raw["assays"]["bakken"],
+            assay_revision=2,
+            received_at_utc="2026-11-29T12:00:00Z",
+            custody="EQUINOR-PUBLIC-VINTAGE",
+            retest_reason="scheduled_verification",
+            raw_missing_tokens={
+                "tan_dash": "-",
+                "tan_na": "N/A",
+                "tan_empty": "",
+                "h2s_dl": "<0.1",
+            },
+        )
+        self.assertEqual(rec["assay_revision"], 2)
+        self.assertEqual(len(rec["native_boiling_intervals"]), 13)
+        self.assertEqual(rec["coverage"]["total_cuts"], 13)
+        self.assertEqual(rec["estimated_flags"]["o_wt_frac"], "ESTIMATED")
+        self.assertEqual(rec["estimated_flags"]["vr_550_fbp_h_wt_pct"], "ESTIMATED")
+        self.assertEqual(rec["retest_reason"], "scheduled_verification")
+        # Preserve exact missingness / reporting-limit tokens verbatim
+        self.assertEqual(rec["reporting_limits"]["tan_dash"], "-")
+        self.assertEqual(rec["reporting_limits"]["tan_na"], "N/A")
+        self.assertEqual(rec["reporting_limits"]["tan_empty"], "")
+        self.assertEqual(rec["reporting_limits"]["h2s_dl"], "<0.1")
+        tokens = {m["field"]: m["raw_token"] for m in rec["missingness_records"]}
+        self.assertEqual(tokens["tan_dash"], "-")
+        self.assertEqual(tokens["tan_na"], "N/A")
+        self.assertEqual(tokens["tan_empty"], "")
+        self.assertEqual(tokens["h2s_dl"], "<0.1")
+
+    def test_strict_finite_real_helper_rejects_bad_inputs(self) -> None:
+        for bad in (True, False, None, "1.0", float("nan"), float("inf"), float("-inf"), (1 << 53) + 1, -((1 << 53) + 1)):
+            with self.assertRaises(ValueError, msg=f"Should reject {bad!r}"):
+                csm.require_finite_real(bad)
+        self.assertEqual(csm.require_finite_real(1 << 53), float(1 << 53))
+        with self.assertRaises(ValueError):
+            csm.require_unit_fraction(-1e-9)
+        with self.assertRaises(ValueError):
+            csm.require_unit_fraction(1.0 + 1e-9)
+
+    def test_frozen_evidence_and_generator_unchanged_and_reproducible(self) -> None:
+        evidence = json.loads(WM3_EVIDENCE_PATH.read_text(encoding="utf-8"))
+        gen_sha = hashlib.sha256(WM3_GENERATOR_PATH.read_bytes()).hexdigest()
+        self.assertEqual(gen_sha, evidence["generator_sha256"])
+
+        vintage = json.loads(EQUINOR_VINTAGE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(
+            vintage["manifest_sha256"],
+            canonical_json_sha256(vintage, exclude_key="manifest_sha256"),
+        )
+        self.assertEqual(vintage["manifest_sha256"], evidence["equinor_vintage_manifest"]["manifest_sha256"])
+
+        # Re-run the existing unmodified transient and confirm exact match against pinned evidence
+        orig = simulate_holdout_sgc_crude_switch_transient()
+        c7 = evidence["holdout_sgc_crude_switch_transient"]
+        self.assertAlmostEqual(orig["final_sulfur_wt_pct"], c7["final_sulfur_wt_pct"], places=5)
+        self.assertAlmostEqual(orig["final_api_gravity"], c7["final_api_gravity"], places=4)
+        self.assertEqual(orig["sulfur_monotone_non_decreasing"], c7["sulfur_monotone_non_decreasing"])
+        self.assertEqual(orig["api_monotone_non_increasing"], c7["api_monotone_non_increasing"])
+
+    def test_verification_bundle_end_to_end(self) -> None:
+        bundle = csm.run_j23_verification_bundle()
+        self.assertFalse(bundle["first_failing_example"]["consistency_passed"])
+        self.assertTrue(bundle["passing_controls"]["initial_feeder_1"]["all_window_consistent"])
+        self.assertTrue(bundle["passing_controls"]["initial_feeder_2"]["all_window_consistent"])
+        self.assertEqual(bundle["po19_labelled_graph"]["state_count"], 80)
+        self.assertEqual(bundle["po19_labelled_graph"]["transition_count"], 308)
+        self.assertEqual(bundle["po19_labelled_graph"]["refusal_count"], 1292)
+        self.assertTrue(all(bundle["mutation_checks"].values()))
+
+
+if __name__ == "__main__":
+    unittest.main()
