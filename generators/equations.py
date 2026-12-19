@@ -950,8 +950,14 @@ def reformer_interface_step(feed_t_per_day: float, ron_target: float = 98.0) -> 
 # ----------------------------------------------------------------------------
 
 def _is_finite_real(value: Any) -> bool:
-    """Return True only for non-bool finite int/float values."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+    """Return True only for non-bool finite floats or ints exactly representable in IEEE-754 float64."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return abs(value) <= (1 << 53)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return False
 
 
 def blend_sulfur_ppmw(masses_t: Sequence[float], sulfur_ppmw: Sequence[float]) -> float:
@@ -961,10 +967,20 @@ def blend_sulfur_ppmw(masses_t: Sequence[float], sulfur_ppmw: Sequence[float]) -
         raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend mass")
     if any(not _is_finite_real(s) or float(s) < 0.0 for s in sulfur_ppmw):
         raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend sulfur")
-    tot_m = sum(float(m) for m in masses_t)
-    if not math.isfinite(tot_m) or tot_m <= 0.0:
+    # Scale by max_m first so extreme magnitudes (e.g. [1e308, 1.0]) never overflow tot_m or m * s.
+    ms = [float(m) for m in masses_t]
+    ss = [float(s) for s in sulfur_ppmw]
+    max_m = max(ms)
+    if max_m <= 0.0:
         raise InsufficientInputError("INSUFFICIENT_INPUT: empty blend mass")
-    return sum(float(m) * float(s) for m, s in zip(masses_t, sulfur_ppmw)) / tot_m
+    weights = [m / max_m for m in ms]
+    scaled_tot = sum(weights)
+    if not math.isfinite(scaled_tot) or scaled_tot <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid scaled blend mass")
+    res = sum((w / scaled_tot) * s for w, s in zip(weights, ss))
+    if not math.isfinite(res) or res < 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: non-finite blend sulfur result")
+    return res
 
 
 def blend_density_ideal_kg_m3(masses_kg: Sequence[float], densities_kg_m3: Sequence[float]) -> float:
@@ -974,10 +990,22 @@ def blend_density_ideal_kg_m3(masses_kg: Sequence[float], densities_kg_m3: Seque
         raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend mass")
     if any(not _is_finite_real(d) or float(d) <= 0.0 for d in densities_kg_m3):
         raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend density")
-    tot_m = sum(float(m) for m in masses_kg)
-    if not math.isfinite(tot_m) or tot_m <= 0.0:
+    ms = [float(m) for m in masses_kg]
+    ds = [float(d) for d in densities_kg_m3]
+    max_m = max(ms)
+    if max_m <= 0.0:
         raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend mass or density")
-    return tot_m / sum(float(m) / float(d) for m, d in zip(masses_kg, densities_kg_m3))
+    weights = [m / max_m for m in ms]
+    scaled_tot = sum(weights)
+    if not math.isfinite(scaled_tot) or scaled_tot <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid scaled blend mass")
+    inv_sum = sum((w / scaled_tot) / d for w, d in zip(weights, ds))
+    if not math.isfinite(inv_sum) or inv_sum <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: non-finite ideal blend density denominator")
+    res = 1.0 / inv_sum
+    if not math.isfinite(res) or res <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: non-finite ideal blend density result")
+    return res
 
 
 def chevron_rvp_psi(vol_fracs: Sequence[float], rvps_psi: Sequence[float]) -> float:
@@ -1056,7 +1084,7 @@ def evaluate_ulsd_release(
 ) -> dict[str, Any]:
     """Unrounded ASTM D975 S15 & 40 CFR 1090 ULSD release gate (PO-07)."""
     reasons: list[str] = []
-    if contains_unhydrotreated_lco:
+    if contains_unhydrotreated_lco is not False:
         reasons.append("UNHYDROTREATED_LCO_FORBIDDEN")
     if any(v is None for v in (sulfur_ppmw, flash_c, cetane_number, cloud_c, seasonal_cloud_max_c)):
         reasons.append("MISSING_ASSAY")
@@ -1122,7 +1150,7 @@ def evaluate_bob_and_e10_release(
         return {"disposition": "QUALITY_HOLD", "passed": False, "reasons": reasons, "terminal_e10_aki": None}
     min_bob_aki = 88.6 if grade == "PREMIUM" else 84.2
     min_e10_aki = 91.0 if grade == "PREMIUM" else 87.0
-    if contains_untreated_lsr:
+    if contains_untreated_lsr is not False:
         reasons.append("UNTREATED_LSR_FORBIDDEN")
     if not _is_finite_real(ethanol_vol_frac) or not (0.0 <= float(ethanol_vol_frac) <= 1.0):
         reasons.append(f"INVALID_ETHANOL_FRACTION ({ethanol_vol_frac!r})")
@@ -1175,6 +1203,26 @@ def evaluate_bob_and_e10_release(
     }
 
 
+_APPROVED_TREATMENTS_BY_GRADE: dict[str, frozenset[str]] = {
+    "ULSD": frozenset({"DHT_HYDROTREATED", "HCU_HYDROTREATED", "HYDROTREATED"}),
+    "REGULAR": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
+    "PREMIUM": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
+}
+
+
+def _validate_method_list(raw: Any, label: str, reasons: list[str]) -> set[str] | None:
+    if isinstance(raw, (str, bytes, bytearray, Mapping)) or not isinstance(raw, (Sequence, set, frozenset)):
+        reasons.append(f"INVALID_{label}")
+        return None
+    out: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str) or not item or item != item.strip():
+            reasons.append(f"INVALID_{label}")
+            return None
+        out.add(item)
+    return out
+
+
 def evaluate_lot_release_eligibility(
     *,
     lot_id: str,
@@ -1189,7 +1237,9 @@ def evaluate_lot_release_eligibility(
     branch_id: str,
     disposition_branch_id: str,
     route: str,
+    disposition_route: str,
     treatment: str,
+    disposition_treatment: str,
     grade: str,
     required_methods: Sequence[str],
     observed_methods: Sequence[str],
@@ -1223,13 +1273,15 @@ def evaluate_lot_release_eligibility(
         "branch_id": branch_id,
         "disposition_branch_id": disposition_branch_id,
         "route": route,
+        "disposition_route": disposition_route,
         "treatment": treatment,
+        "disposition_treatment": disposition_treatment,
         "grade": grade,
         "quantity_basis": quantity_basis,
     }
     for field, val in required_strings.items():
-        if not isinstance(val, str) or not val.strip():
-            reasons.append(f"MISSING_{field.upper()}")
+        if not isinstance(val, str) or not val or val != val.strip():
+            reasons.append(f"MISSING_OR_PADDED_{field.upper()}")
 
     if not _is_finite_real(quantity_bbl) or float(quantity_bbl) <= 0.0:
         reasons.append("INVALID_QUANTITY")
@@ -1242,26 +1294,35 @@ def evaluate_lot_release_eligibility(
         reasons.append("SAMPLE_MISMATCH")
     if disposition_branch_id != branch_id:
         reasons.append("BRANCH_MISMATCH")
+    if disposition_route != route:
+        reasons.append("ROUTE_MISMATCH")
+    if disposition_treatment != treatment:
+        reasons.append("TREATMENT_MISMATCH")
+    if isinstance(route, str) and ("BYPASS" in route.upper() or "UNAPPROVED" in route.upper()):
+        reasons.append("FORBIDDEN_ROUTE")
 
     if (
-        not isinstance(assay_revision, int)
-        or isinstance(assay_revision, bool)
+        type(assay_revision) is not int
+        or type(disposition_assay_revision) is not int
         or assay_revision < 0
         or disposition_assay_revision != assay_revision
     ):
         reasons.append("REVISION_MISMATCH")
 
-    if grade not in ("REGULAR", "PREMIUM", "ULSD"):
+    if grade not in _APPROVED_TREATMENTS_BY_GRADE:
         reasons.append("INVALID_GRADE")
-    elif grade == "ULSD" and treatment == "UNTREATED_LCO":
-        reasons.append("UNHYDROTREATED_LCO_FORBIDDEN")
-    elif grade in ("REGULAR", "PREMIUM") and treatment == "UNTREATED_LSR":
-        reasons.append("UNTREATED_LSR_FORBIDDEN")
+    else:
+        norm_treatment = treatment.strip().upper() if isinstance(treatment, str) else ""
+        if any(tok in norm_treatment for tok in ("UNTREATED", "UNHYDROTREATED", "RAW", "BYPASS")):
+            reasons.append("FORBIDDEN_TREATMENT")
+        elif norm_treatment not in _APPROVED_TREATMENTS_BY_GRADE[grade]:
+            reasons.append("UNAPPROVED_TREATMENT")
 
-    req_methods = {m.strip() for m in required_methods if isinstance(m, str) and m.strip()}
-    obs_methods = {m.strip() for m in observed_methods if isinstance(m, str) and m.strip()}
-    if not req_methods or not req_methods.issubset(obs_methods):
-        reasons.append("MISSING_REQUIRED_METHOD")
+    req_methods = _validate_method_list(required_methods, "REQUIRED_METHODS", reasons)
+    obs_methods = _validate_method_list(observed_methods, "OBSERVED_METHODS", reasons)
+    if req_methods is not None and obs_methods is not None:
+        if not req_methods or not req_methods.issubset(obs_methods):
+            reasons.append("MISSING_REQUIRED_METHOD")
 
     try:
         t_assay = parse_utc_timestamp(assay_time_utc)

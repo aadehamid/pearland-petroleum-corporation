@@ -24,7 +24,9 @@ def _valid_lot_kwargs() -> dict:
         "branch_id": "scn-b-s2",
         "disposition_branch_id": "scn-b-s2",
         "route": "TK-101H->CDU",
+        "disposition_route": "TK-101H->CDU",
         "treatment": "DHT_HYDROTREATED",
+        "disposition_treatment": "DHT_HYDROTREATED",
         "grade": "ULSD",
         "required_methods": ("ASTM_D5453", "ASTM_D613", "ASTM_D93"),
         "observed_methods": ("ASTM_D5453", "ASTM_D613", "ASTM_D93", "ASTM_D2500"),
@@ -65,6 +67,10 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
             ("arom_negative", (10.0, 52.0, 40.0, 45.0, -0.1, -5.0, -5.0)),
             ("ci_negative", (10.0, 52.0, 40.0, -1.0, 20.0, -5.0, -5.0)),
             ("bool_sulfur", (True, 52.0, 40.0, 40.0, 35.0, -5.0, -5.0)),
+            ("huge_int_overflow", (10**400, 52.0, 40.0, 40.0, 35.0, -5.0, -5.0)),
+            ("int_precision_loss_cloud", (10.0, 52.0, 40.0, 40.0, 35.0, 2**53 + 1, 2**53)),
+            ("falsy_none_lco_flag", (10.0, 52.0, 40.0, 40.0, 35.0, -5.0, -5.0, None)),
+            ("falsy_zero_lco_flag", (10.0, 52.0, 40.0, 40.0, 35.0, -5.0, -5.0, 0)),
         ]
         for label, args in hold_cases:
             with self.subTest(case=label):
@@ -115,6 +121,10 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
             ("sulfur_nan", dict(grade="PREMIUM", bob_aki=88.6, bob_rvp_psi=0.0, bob_rvp_max_psi=0.0, sulfur_ppmw=float("nan"))),
             ("pool_nan", dict(grade="PREMIUM", bob_aki=89.0, bob_rvp_psi=6.2, bob_rvp_max_psi=6.4, sulfur_ppmw=8.0, premium_pool_vol_frac=float("nan"))),
             ("annual_s_nan", dict(grade="REGULAR", bob_aki=86.0, bob_rvp_psi=6.2, bob_rvp_max_psi=6.4, sulfur_ppmw=8.0, annual_avg_sulfur_ppmw=float("nan"))),
+            ("huge_int_bob", dict(grade="REGULAR", bob_aki=86.0, bob_rvp_psi=6.2, bob_rvp_max_psi=10**400, sulfur_ppmw=8.0)),
+            ("int_precision_loss_rvp", dict(grade="REGULAR", bob_aki=86.0, bob_rvp_psi=2**53 + 1, bob_rvp_max_psi=2**53, sulfur_ppmw=8.0)),
+            ("falsy_none_lsr_flag", dict(grade="REGULAR", bob_aki=86.0, bob_rvp_psi=6.2, bob_rvp_max_psi=6.4, sulfur_ppmw=8.0, contains_untreated_lsr=None)),
+            ("falsy_empty_lsr_flag", dict(grade="REGULAR", bob_aki=86.0, bob_rvp_psi=6.2, bob_rvp_max_psi=6.4, sulfur_ppmw=8.0, contains_untreated_lsr="")),
         ]
         for label, kwargs in hold_cases:
             with self.subTest(case=label):
@@ -133,6 +143,13 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
             eq.blend_density_ideal_kg_m3([100.0, 50.0], [800.0])
         with self.assertRaises(eq.InsufficientInputError):
             eq.blend_density_ideal_kg_m3([100.0], [float("inf")])
+        with self.assertRaises(eq.InsufficientInputError):
+            eq.blend_sulfur_ppmw([10**400], [10.0])
+        # Extreme finite magnitudes stay finite and accurate via max-mass scaling.
+        self.assertAlmostEqual(eq.blend_sulfur_ppmw([1e200], [1e200]), 1e200, delta=1e185)
+        self.assertAlmostEqual(eq.blend_sulfur_ppmw([1e308, 1.0], [10.0, 10.0]), 10.0, places=9)
+        self.assertAlmostEqual(eq.blend_density_ideal_kg_m3([1e-300], [1e300]), 1e300, delta=1e285)
+        self.assertAlmostEqual(eq.blend_density_ideal_kg_m3([1e300], [1e-300]), 1e-300, delta=1e-315)
         self.assertAlmostEqual(eq.blend_sulfur_ppmw([100.0, 5.0], [10.0, 100.0]), 100.0 / 7.0, places=12)
 
     def test_lot_release_eligibility_matrix_and_physical_vs_usable_balance(self) -> None:
@@ -152,15 +169,28 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
             ("wrong_revision", {"disposition_assay_revision": 1}, "REVISION_MISMATCH", 500.0),
             ("wrong_branch", {"disposition_branch_id": "other-branch"}, "BRANCH_MISMATCH", 500.0),
             ("missing_method", {"observed_methods": ("ASTM_D5453",)}, "MISSING_REQUIRED_METHOD", 500.0),
-            ("empty_basis", {"quantity_basis": "   "}, "MISSING_QUANTITY_BASIS", 500.0),
+            ("empty_basis", {"quantity_basis": "   "}, "MISSING_OR_PADDED_QUANTITY_BASIS", 500.0),
+            ("padded_lot_id", {"lot_id": " LOT-44 "}, "MISSING_OR_PADDED_LOT_ID", 500.0),
             ("zero_denominator", {"basis_denominator": 0.0}, "INVALID_BASIS_DENOMINATOR", 500.0),
             ("nan_denominator", {"basis_denominator": float("nan")}, "INVALID_BASIS_DENOMINATOR", 500.0),
+            ("huge_int_quantity", {"quantity_bbl": 10**400}, "INVALID_QUANTITY", 0.0),
+            ("bool_disposition_rev", {"assay_revision": 1, "disposition_assay_revision": True}, "REVISION_MISMATCH", 500.0),
+            ("float_disposition_rev", {"assay_revision": 2, "disposition_assay_revision": 2.0}, "REVISION_MISMATCH", 500.0),
             ("failed_retest", {"is_retest_failed": True}, "FAILED_RETEST", 500.0),
             ("superseded_result", {"is_superseded": True}, "SUPERSEDED_RESULT", 500.0),
             ("disputed_lot", {"is_disputed": True}, "DISPUTED_LOT", 500.0),
             ("stale_certificate", {"certificate_stale": True}, "STALE_CERTIFICATE", 500.0),
-            ("untreated_lco_ulsd", {"treatment": "UNTREATED_LCO"}, "UNHYDROTREATED_LCO_FORBIDDEN", 500.0),
-            ("untreated_lsr_bob", {"grade": "REGULAR", "treatment": "UNTREATED_LSR"}, "UNTREATED_LSR_FORBIDDEN", 500.0),
+            ("untreated_lco_ulsd", {"treatment": "UNTREATED_LCO", "disposition_treatment": "UNTREATED_LCO"}, "FORBIDDEN_TREATMENT", 500.0),
+            ("untreated_lco_lower", {"treatment": "untreated_lco", "disposition_treatment": "untreated_lco"}, "FORBIDDEN_TREATMENT", 500.0),
+            ("unhydrotreated_lco_ulsd", {"treatment": "UNHYDROTREATED_LCO", "disposition_treatment": "UNHYDROTREATED_LCO"}, "FORBIDDEN_TREATMENT", 500.0),
+            ("unapproved_treatment", {"treatment": "MYSTERY_BLEND", "disposition_treatment": "MYSTERY_BLEND"}, "UNAPPROVED_TREATMENT", 500.0),
+            ("untreated_lsr_bob", {"grade": "REGULAR", "treatment": "UNTREATED_LSR", "disposition_treatment": "UNTREATED_LSR"}, "FORBIDDEN_TREATMENT", 500.0),
+            ("route_mismatch", {"disposition_route": "TK-101H->BYPASS"}, "ROUTE_MISMATCH", 500.0),
+            ("forbidden_route", {"route": "BYPASS_DHT", "disposition_route": "BYPASS_DHT"}, "FORBIDDEN_ROUTE", 500.0),
+            ("treatment_mismatch", {"disposition_treatment": "HCU_HYDROTREATED"}, "TREATMENT_MISMATCH", 500.0),
+            ("corrupt_required_methods", {"required_methods": ("ASTM_D5453", "", None)}, "INVALID_REQUIRED_METHODS", 500.0),
+            ("string_required_methods", {"required_methods": "ASTM_D5453", "observed_methods": "MAST_345D"}, "INVALID_REQUIRED_METHODS", 500.0),
+            ("none_observed_methods", {"observed_methods": None}, "INVALID_OBSERVED_METHODS", 500.0),
             ("release_after_as_of", {"release_time_utc": "2026-06-15T13:15:01Z"}, "INVALID_RELEASE_TIMELINE", 500.0),
             ("submicrosecond_ts", {"release_time_utc": "2026-06-15T13:00:00.1234567Z"}, "INVALID_RELEASE_TIMESTAMP", 500.0),
             ("spec_gate_failed", {"spec_gate_passed": False}, "SPEC_GATE_NOT_PASSED", 500.0),
