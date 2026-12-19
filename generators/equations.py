@@ -365,8 +365,24 @@ def cdu_vdu_cut_split(
     overlap_shifts: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """Evaluate EQ-04 CDU/VDU TBP cut-point split with exact mass and sulfur conservation."""
+    def _require_eq04_num(value: Any, name: str) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
+        try:
+            num = float(value)
+        except OverflowError as exc:
+            raise ValueError(f"{name} overflows float64: {value!r}") from exc
+        if not math.isfinite(num):
+            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
+        return num
+
     if len(cut_points_c) != 6 or len(nominal_cut_points_c) != 6:
         raise ValueError("Expected 6 TBP cut points defining 7 cuts")
+    cut_points_c = tuple(_require_eq04_num(tc, f"cut_points_c[{i}]") for i, tc in enumerate(cut_points_c))
+    nominal_cut_points_c = tuple(
+        _require_eq04_num(tnom, f"nominal_cut_points_c[{i}]") for i, tnom in enumerate(nominal_cut_points_c)
+    )
+    column_loss_wt_frac = _require_eq04_num(column_loss_wt_frac, "column_loss_wt_frac")
     for tc, tnom in zip(cut_points_c, nominal_cut_points_c):
         if abs(tc - tnom) > 15.0 + 1e-9:
             raise OutOfEnvelopeError(f"OUT_OF_ENVELOPE: cut shift {tc - tnom:+.2f} C exceeds +/-15 C")
@@ -374,8 +390,13 @@ def cdu_vdu_cut_split(
         raise OutOfEnvelopeError(f"OUT_OF_ENVELOPE: column loss {column_loss_wt_frac} outside [0, 0.005]")
 
     cut_names = ("LPG", "LSR", "HEAVY_NAPHTHA", "KEROSENE", "AGO", "VGO", "VACUUM_RESIDUE")
-    deltas = list(overlap_shifts) if overlap_shifts is not None else [0.0] * 7
-    if len(deltas) != 7 or abs(sum(deltas)) > 1e-12:
+    if overlap_shifts is None:
+        deltas = [0.0] * 7
+    else:
+        if len(overlap_shifts) != 7:
+            raise ValueError("Per-crude fractionation overlap deltas must have length 7 and sum strictly to 0")
+        deltas = [_require_eq04_num(d, f"overlap_shifts[{i}]") for i, d in enumerate(overlap_shifts)]
+    if abs(sum(deltas)) > 1e-12:
         raise ValueError("Per-crude fractionation overlap deltas must have length 7 and sum strictly to 0")
     for idx, d in enumerate(deltas):
         if abs(d) > 0.02 + 1e-12:
@@ -400,8 +421,13 @@ def cdu_vdu_cut_split(
     total_loss_t = 0.0
     total_in_sulfur_t = 0.0
     loss_sulfur_t = 0.0
+    total_measured_bulk_sulfur_t = 0.0
+    all_have_measured_bulk_s = True
+    frozen_assay_digests: dict[str, str] = {}
+    assay_reconciliation: dict[str, dict[str, Any]] = {}
 
-    for assay_id, feed_t in crude_feeds_t_per_day.items():
+    for assay_id, feed_t_raw in crude_feeds_t_per_day.items():
+        feed_t = _require_eq04_num(feed_t_raw, f"feed_t[{assay_id!r}]")
         if feed_t < 0.0:
             raise ValueError("Crude feed mass rate must be non-negative")
         if feed_t == 0.0:
@@ -410,37 +436,146 @@ def cdu_vdu_cut_split(
         pts = assay["tbp_points_vol_pct_c"]
         cuts = assay["cuts"]
 
+        # Validate cut SG and sulfur bounds for EVERY assay (with or without target_sulfur_wt_pct)
+        # so bool/NaN/Inf/out-of-range values never bypass validation on cut-derived-only paths.
+        sgs: list[float] = []
+        s_wt_fracs: list[float] = []
+        for i in range(7):
+            sg_i = _require_eq04_num(cuts[i]["sg_60_60"], f"cut[{i}].sg_60_60 for {assay_id!r}")
+            if sg_i <= 0.0:
+                raise ValueError(f"cut[{i}].sg_60_60 for {assay_id!r} must be positive, got {sg_i}")
+            s_pct_i = _require_eq04_num(cuts[i]["sulfur_wt_pct"], f"cut[{i}].sulfur_wt_pct for {assay_id!r}")
+            if not (0.0 <= s_pct_i <= 100.0):
+                raise ValueError(
+                    f"cut[{i}].sulfur_wt_pct for {assay_id!r} must be in [0, 100], got {s_pct_i}"
+                )
+            sgs.append(sg_i)
+            s_wt_fracs.append(s_pct_i / 100.0)
+
+        # Freeze the incoming assay on nominal cut boundaries, nominal yields, and measured bulk sulfur
+        # BEFORE applying cut_points_c or overlap_shifts, so shifted cuts cannot rewrite the inlet.
+        has_bulk_s = "target_sulfur_wt_pct" in assay and assay["target_sulfur_wt_pct"] is not None
+        frozen_snap = None
+        measured_s_frac = None
+        if has_bulk_s:
+            from generators.crude_inlet_reconciliation import (
+                freeze_crude_assay_snapshot,
+                reconcile_crude_inlet_vs_cuts,
+            )
+
+            raw_target_s = _require_eq04_num(
+                assay["target_sulfur_wt_pct"],
+                f"target_sulfur_wt_pct for {assay_id!r}",
+            )
+            if not (0.0 <= raw_target_s <= 100.0):
+                raise ValueError(
+                    f"target_sulfur_wt_pct for {assay_id!r} must be in [0, 100], got {raw_target_s}"
+                )
+            measured_s_frac = raw_target_s / 100.0
+            total_measured_bulk_sulfur_t += feed_t * measured_s_frac
+            nom_bounds = ["IBP"] + [str(float(t)) for t in nominal_cut_points_c] + ["FBP"]
+            native_intervals = [
+                (cut_names[i], nom_bounds[i], nom_bounds[i + 1]) for i in range(7)
+            ]
+            nom_cum_v = [0.0] + [_interp_tbp_vol_frac(pts, t) for t in nominal_cut_points_c] + [1.0]
+            nom_vol_fracs = [max(0.0, nom_cum_v[i + 1] - nom_cum_v[i]) for i in range(7)]
+            nom_raw_m = [nom_vol_fracs[i] * sgs[i] for i in range(7)]
+            nom_tot_m = sum(nom_raw_m)
+            nom_y = [m / nom_tot_m for m in nom_raw_m]
+
+            prov_label = assay["provenance_class"] if "provenance_class" in assay else "SYNTHETIC"
+            split_role = assay["split_role"] if "split_role" in assay else "CALIBRATION"
+            frozen_cut_rows = [
+                {
+                    "cut_label": cut_names[i],
+                    "start_c": nom_bounds[i],
+                    "end_c": nom_bounds[i + 1],
+                    "yield_wt_frac": nom_y[i],
+                    "sg_60_60": sgs[i],
+                    "s_wt_frac": s_wt_fracs[i],
+                }
+                for i in range(7)
+            ]
+            frozen_snap = freeze_crude_assay_snapshot(
+                assay_id=str(assay_id),
+                assay_version=str(assay.get("version") or "nominal-v1"),
+                split_role=split_role,
+                mass_basis="MASS_WT_FRAC",
+                bulk_measured={"sulfur_wt_frac": measured_s_frac},
+                native_intervals=native_intervals,
+                cut_rows=frozen_cut_rows,
+                field_provenance={"sulfur_wt_frac": prov_label},
+            )
+            frozen_assay_digests[str(assay_id)] = frozen_snap.content_sha256
+        else:
+            all_have_measured_bulk_s = False
+
         # Cumulative volume fractions at cut points -> volume fractions per cut
         cum_v = [0.0] + [_interp_tbp_vol_frac(pts, t) for t in cut_points_c] + [1.0]
         vol_fracs = [max(0.0, cum_v[i + 1] - cum_v[i]) for i in range(7)]
-        sgs = [float(c["sg_60_60"]) for c in cuts]
-        s_wt_fracs = [float(c["sulfur_wt_pct"]) / 100.0 for c in cuts]
 
-        # Convert volume partition to mass partition using cut SGs
+        # Convert volume partition to mass partition using cut SGs, then derive both y_cuts
+        # and per_crude_s from the exact same conserved flux partition (so cut 6 VACUUM_RESIDUE
+        # never diverges from fluxes[5] by sum(deltas), and rem_i is guaranteed >= 0 in IEEE-754).
         raw_m = [vf * sg for vf, sg in zip(vol_fracs, sgs)]
         tot_raw_m = sum(raw_m)
         base_y = [m / tot_raw_m for m in raw_m]
-        y_cuts = [(1.0 - column_loss_wt_frac) * y + d for y, d in zip(base_y, deltas)]
-        if any(y < 0.0 for y in y_cuts):
-            raise OutOfEnvelopeError(f"Negative cut mass yield produced for assay {assay_id}")
+        y_cuts: list[float] = []
+        per_crude_s: list[float] = []
+        for i in range(7):
+            out_right = max(0.0, fluxes[i]) if i < 6 else 0.0
+            out_left = max(0.0, -fluxes[i - 1]) if i > 0 else 0.0
+            in_left = max(0.0, fluxes[i - 1]) if i > 0 else 0.0
+            in_right = max(0.0, -fluxes[i]) if i < 6 else 0.0
+            avail_i = (1.0 - column_loss_wt_frac) * base_y[i]
+            out_total = out_right + out_left
+            if out_total > avail_i:
+                raise OutOfEnvelopeError(
+                    f"OUT_OF_ENVELOPE: overlap export {out_total:.15g} exceeds cut "
+                    f"{cut_names[i]} pre-overlap mass {avail_i:.15g} for assay {assay_id}"
+                )
+            rem_i = avail_i - out_total
+            y_cuts.append(rem_i + in_left + in_right)
+            s_i = feed_t * (
+                rem_i * s_wt_fracs[i]
+                + (in_left * s_wt_fracs[i - 1] if i > 0 else 0.0)
+                + (in_right * s_wt_fracs[i + 1] if i < 6 else 0.0)
+            )
+            per_crude_s.append(s_i)
 
         crude_avg_s = sum(y * s for y, s in zip(base_y, s_wt_fracs))
         total_feed_t += feed_t
         loss_t = feed_t * column_loss_wt_frac
         total_loss_t += loss_t
         loss_sulfur_t += loss_t * crude_avg_s
-        # True base crude feed sulfur BEFORE any overlap redistribution
+        # Cut-derived crude feed sulfur BEFORE any overlap redistribution (kept separate from measured bulk).
         total_in_sulfur_t += feed_t * crude_avg_s
 
-        # Base cut sulfur before overlap, plus exact donor-cut sulfur transport across adjacent boundaries
-        per_crude_s = [feed_t * (1.0 - column_loss_wt_frac) * base_y[i] * s_wt_fracs[i] for i in range(7)]
-        for i, f_ij in enumerate(fluxes):
-            if f_ij >= 0.0:
-                s_moved = feed_t * f_ij * s_wt_fracs[i]
-            else:
-                s_moved = feed_t * f_ij * s_wt_fracs[i + 1]
-            per_crude_s[i] -= s_moved
-            per_crude_s[i + 1] += s_moved
+        if frozen_snap is not None and measured_s_frac is not None:
+            shifted_cut_rows = [
+                {
+                    "cut_label": cut_names[i],
+                    "mass_kg": feed_t * y_cuts[i] * 1000.0,
+                    "s_wt_frac": (per_crude_s[i] / (feed_t * y_cuts[i])) if y_cuts[i] > 0.0 else 0.0,
+                }
+                for i in range(7)
+            ]
+            rec = reconcile_crude_inlet_vs_cuts(
+                inlet_mass_kg=feed_t * 1000.0,
+                bulk_element_wt_frac={"S": measured_s_frac},
+                cut_rows=shifted_cut_rows,
+                loss_mass_kg=loss_t * 1000.0,
+                loss_element_wt_frac={"S": crude_avg_s},
+            )
+            assay_reconciliation[str(assay_id)] = {
+                "frozen_assay_sha256": frozen_snap.content_sha256,
+                "measured_bulk_sulfur_t_per_day": feed_t * measured_s_frac,
+                "cut_derived_inlet_sulfur_t_per_day": feed_t * crude_avg_s,
+                "reconciled": bool(rec["reconciled"]),
+                "sulfur_residual_kg": rec["sulfur_residual_kg"],
+                "sulfur_delta_wt_frac": rec["sulfur_delta_wt_frac"],
+                "discrepancy_reasons": list(rec["discrepancy_reasons"]),
+            }
 
         for idx, cname in enumerate(cut_names):
             m_j = feed_t * y_cuts[idx]
@@ -464,9 +599,30 @@ def cdu_vdu_cut_split(
 
     mass_out = sum(cut_mass.values()) + total_loss_t
     sulfur_out = sum(cut_sulfur_mass.values()) + loss_sulfur_t
+    has_any_measured = bool(assay_reconciliation)
+    has_all_measured = all_have_measured_bulk_s and has_any_measured
+    any_failed = any(not bool(r["reconciled"]) for r in assay_reconciliation.values())
+    measured_bulk_s_t = total_measured_bulk_sulfur_t if has_all_measured else None
+    measured_bulk_s_res_t = (sulfur_out - total_measured_bulk_sulfur_t) if has_all_measured else None
+    if has_all_measured:
+        independent_reconciled: bool | None = not any_failed
+        inlet_sulfur_basis = "measured_bulk_reconciled" if not any_failed else "measured_bulk_discrepancy"
+    elif has_any_measured:
+        independent_reconciled = False if any_failed else None
+        inlet_sulfur_basis = "partial_measured_bulk_discrepancy" if any_failed else "partial_measured_bulk_unchecked"
+    else:
+        independent_reconciled = None
+        inlet_sulfur_basis = "cut_derived_only"
     return {
         "feed_t_per_day": total_feed_t,
         "feed_sulfur_t_per_day": total_in_sulfur_t,
+        "cut_derived_inlet_sulfur_t_per_day": total_in_sulfur_t,
+        "measured_bulk_sulfur_t_per_day": measured_bulk_s_t,
+        "measured_bulk_sulfur_residual_t_per_day": measured_bulk_s_res_t,
+        "independent_bulk_sulfur_reconciled": independent_reconciled,
+        "inlet_sulfur_basis": inlet_sulfur_basis,
+        "frozen_assay_digests": frozen_assay_digests,
+        "assay_reconciliation": assay_reconciliation,
         "loss_t_per_day": total_loss_t,
         "loss_sulfur_t_per_day": loss_sulfur_t,
         "cuts": out_cuts,

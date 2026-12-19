@@ -103,7 +103,8 @@ uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solve
 crosshair_out="$(mktemp)"
 for ch_mod in \
   verification.crosshair.check_j09_timeline \
-  verification.crosshair.check_j12_edi_adoption; do
+  verification.crosshair.check_j12_edi_adoption \
+  verification.crosshair.check_j15_assay; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -207,7 +208,7 @@ uv run --no-project --with casadi --with scipy --with scikit-learn --with pyarro
 
 echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
-uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
+uv run --no-project --with pyyaml --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
   python3 -m scripts.verify_tests wm3
 
 echo
