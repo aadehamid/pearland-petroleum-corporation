@@ -993,6 +993,10 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
                             f"Non-finite or non-positive corner density in cell ({i}, {j}): {c_rhos}"
                         )
                     ratio = rho_max / rho_min
+                    if not math.isfinite(ratio):
+                        raise ValueError(
+                            f"Density ratio overflow in cell ({i}, {j}): max={rho_max}, min={rho_min}"
+                        )
                     if ratio > best_rho_ratio:
                         best_rho_ratio = ratio
                         bubble_knee = (i, j)
@@ -1076,11 +1080,20 @@ def audit_pr_phase_boundaries(
             all_h_errs.append(h_err)
             all_rho_errs.append(rho_err)
             if cls["crosses_phase"] and (not math.isfinite(rho_err) or rho_err > C8_LIMITS["p95_density_rel_error"]):
+                if not math.isfinite(rho_err):
+                    err_residual: float | None = None
+                    err_reason = f"Phase-crossing cell {cls['phase_class']} produced non-finite density rel error"
+                else:
+                    err_residual = rho_err
+                    err_reason = (
+                        f"Phase-crossing cell {cls['phase_class']} density rel error "
+                        f"{rho_err:.6f} exceeds p95 limit {C8_LIMITS['p95_density_rel_error']}"
+                    )
                 flagged.append(
                     _rejected_sample(
                         {"cell": [i, j], "point": label, "t_k": tk, "p_pa": ppa, "phase_class": cls["phase_class"]},
-                        rho_err,
-                        f"Phase-crossing cell {cls['phase_class']} density rel error {rho_err:.6f} exceeds p95 limit {C8_LIMITS['p95_density_rel_error']}",
+                        err_residual,
+                        err_reason,
                     )
                 )
 

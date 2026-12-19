@@ -503,6 +503,33 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         with self.assertRaises(ValueError):
             select_representative_pr_cells(nan_thermo)
 
+        subnormal_thermo = SimpleNamespace(
+            vf_grid=np.array([[0.0, 0.5], [0.0, 0.5]]),
+            rho_grid_kg_m3=np.array([[100.0, 1e-310], [100.0, 50.0]]),
+        )
+        with self.assertRaises(ValueError):
+            select_representative_pr_cells(subnormal_thermo)
+
+        # 3b. audit_pr_phase_boundaries emits strict-JSON-safe None on non-finite rho_err
+        import json
+        from generators.phase_boundary_guard import audit_pr_phase_boundaries
+
+        nan_audit_thermo = SimpleNamespace(
+            t_grid_k=np.array([400.0, 410.0]),
+            p_grid_pa=np.array([5.0e5, 6.0e5]),
+            ln_p_grid=np.log(np.array([5.0e5, 6.0e5])),
+            vf_grid=np.array([[0.0, 0.5], [0.0, 0.5]]),
+            rho_grid_kg_m3=np.array([[700.0, 50.0], [700.0, 50.0]]),
+            h_span_j_mol=1.0e4,
+            bounds={"t_min_k": 400.0, "t_max_k": 410.0, "p_min_pa": 5.0e5, "p_max_pa": 6.0e5},
+            lookup=lambda _t, _p: {"vapor_fraction": 0.25, "density_kg_m3": float("nan"), "enthalpy_j_mol": 1.0e4},
+            flash_exact=lambda _t, _p: {"vapor_fraction": 0.25, "density_kg_m3": 300.0, "enthalpy_j_mol": 1.0e4},
+        )
+        nan_audit = audit_pr_phase_boundaries(nan_audit_thermo, selected_cells=[(0, 0)])
+        self.assertFalse(nan_audit["summary"]["pointwise_ceilings_passed"])
+        self.assertTrue(any(s["residual"] is None and "non-finite" in s["reason"] for s in nan_audit["flagged_samples"]))
+        json.dumps(nan_audit["flagged_samples"], allow_nan=False)
+
         # 4. solve_rachford_rice_bracketed refuses to report converged=True above tol=0.0
         with self.assertRaises(ValueError):
             solve_rachford_rice_bracketed(0.95, 20.0, 0.05, tol=0.0)
