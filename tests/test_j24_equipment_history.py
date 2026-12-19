@@ -948,20 +948,44 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.check_producer_write((w_ok, w_bad), w_ok)
 
-        # 4. assert_no_silent_age_reset rejects erasing tracked rf_m2_k_w / wabt_c / ecat_age_hours to None.
+        # 4. assert_no_silent_age_reset rejects erasing/adding tracked fields (including ecat_age_hours and ni_ppmw).
         from dataclasses import replace as dc_replace
         with self.assertRaises(ValueError):
             eh.assert_no_silent_age_reset(e101, dc_replace(e101, rf_m2_k_w=None))
         with self.assertRaises(ValueError):
             eh.assert_no_silent_age_reset(r5102, dc_replace(r5102, wabt_c=None))
+        fcc_st = dc_replace(e101, ecat_age_hours=12.0, ni_ppmw=100.0)
+        with self.assertRaises(ValueError):
+            eh.assert_no_silent_age_reset(fcc_st, dc_replace(fcc_st, ecat_age_hours=None))
+        with self.assertRaises(ValueError):
+            eh.assert_no_silent_age_reset(fcc_st, dc_replace(fcc_st, ni_ppmw=None))
+        with self.assertRaises(ValueError):
+            eh.assert_no_silent_age_reset(e101, dc_replace(e101, ni_ppmw=50.0))
 
-        # 5. Direct EquipmentHistoryLedger construction rejects stripped producer_writes and malformed lineage.
+        # 5. Direct EquipmentHistoryLedger construction rejects stripped history, tampered states, list aliasing, and bogus quantities.
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(states=((e101.key, e101),))
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger(
                 states=l_z.states,
                 producer_writes=(),
                 lineage_events=l_z.lineage_events,
             )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=((e_zero.key, dc_replace(l_z.get_state(e_zero.key), producer_id="rogue")),),
+                producer_writes=l_z.producer_writes,
+                lineage_events=l_z.lineage_events,
+            )
+        # Generator inputs materialize safely as tuples and cannot exhaust silently.
+        l_gen = eh.EquipmentHistoryLedger(
+            states=(p for p in l_z.states),
+            producer_writes=(w for w in l_z.producer_writes),
+            lineage_events=(e for e in l_z.lineage_events),
+        )
+        self.assertIsInstance(l_gen.states, tuple)
+        self.assertIsInstance(l_gen.producer_writes, tuple)
+        self.assertEqual(l_gen.checkpoint_digest(), l_z.checkpoint_digest())
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger(lineage_events=({"seq": 0, "action": "BOGUS"},))
 

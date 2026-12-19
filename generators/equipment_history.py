@@ -833,6 +833,12 @@ def assert_no_silent_age_reset(
             f"Mid-campaign SOR/EOR limit mutation rejected for {previous.equipment_id}: "
             f"({previous.sor_wabt_c}, {previous.eor_wabt_c}) -> ({candidate.sor_wabt_c}, {candidate.eor_wabt_c})"
         )
+    for tracked in ("ni_ppmw", "v_ppmw", "activity"):
+        if (getattr(previous, tracked) is not None) != (getattr(candidate, tracked) is not None):
+            raise ValueError(
+                f"Silent {tracked} erasure/addition rejected for {previous.equipment_id}: "
+                f"{getattr(previous, tracked)} -> {getattr(candidate, tracked)}"
+            )
 
 
 @dataclass(frozen=True)
@@ -942,13 +948,19 @@ class EquipmentHistoryLedger:
     def __post_init__(self) -> None:
         if self.schema_version != LEDGER_SCHEMA_VERSION:
             raise ValueError(f"Unsupported schema_version: {self.schema_version!r}")
+        # Materialize and freeze every collection field so iterators cannot exhaust and lists cannot alias.
+        states_list: list[tuple[HistoryKey, EquipmentState]] = []
         seen: set[HistoryKey] = set()
-        for key, state in self.states:
+        for entry in self.states:
+            if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+                raise ValueError(f"Ledger state entry must be a (key, state) pair, got {entry!r}")
+            key, state = entry
             if not isinstance(state, EquipmentState) or key != state.key:
                 raise ValueError(f"Ledger state key mismatch: {key} vs {getattr(state, 'key', None)}")
             if key in seen:
                 raise ValueError(f"Duplicate ledger key: {key}")
             seen.add(key)
+            states_list.append((key, state))
         checked_writes: list[ProducerWriteRecord] = []
         for wr in self.producer_writes:
             if not isinstance(wr, ProducerWriteRecord):
@@ -956,14 +968,16 @@ class EquipmentHistoryLedger:
             if check_producer_write(checked_writes, wr) != "ACCEPT_NEW":
                 raise ValueError(f"Duplicate or conflicting producer write in ledger: {wr.quantity}")
             checked_writes.append(wr)
+        arch_snaps_t = tuple(self.archived_snapshots)
+        arch_camps_t = tuple(self.archived_campaigns)
         seen_archive_ids: set[str] = set()
-        for a in self.archived_snapshots:
+        for a in arch_snaps_t:
             if not isinstance(a, ArchivedRecord) or a.reason != "CLEANING":
                 raise ValueError(f"archived_snapshots must contain ArchivedRecord(reason='CLEANING'), got {a!r}")
             if a.archive_id in seen_archive_ids:
                 raise ValueError(f"Duplicate archive_id: {a.archive_id!r}")
             seen_archive_ids.add(a.archive_id)
-        for a in self.archived_campaigns:
+        for a in arch_camps_t:
             if not isinstance(a, ArchivedRecord) or a.reason != "REPLACEMENT_OR_REGENERATION":
                 raise ValueError(
                     f"archived_campaigns must contain ArchivedRecord(reason='REPLACEMENT_OR_REGENERATION'), got {a!r}"
@@ -978,16 +992,35 @@ class EquipmentHistoryLedger:
             copied_events.append(copy.deepcopy(dict(ev)))
         _validate_lineage_events(copied_events)
         # Cross-table integrity: enforce on BOTH direct construction and checkpoint deserialization.
-        snap_by_id = {a.archive_id: a for a in self.archived_snapshots}
-        camp_by_id = {a.archive_id: a for a in self.archived_campaigns}
+        snap_by_id = {a.archive_id: a for a in arch_snaps_t}
+        camp_by_id = {a.archive_id: a for a in arch_camps_t}
         used_snap_ids: set[str] = set()
         used_camp_ids: set[str] = set()
         adv_events_by_slot: dict[tuple[HistoryKey, str, str], dict[str, Any]] = {}
-        state_by_key = {k: s for k, s in self.states}
+        state_by_key = {k: s for k, s in states_list}
+        registered_keys: set[HistoryKey] = set()
+        last_event_by_key: dict[HistoryKey, dict[str, Any]] = {}
         for ev in copied_events:
             act = ev.get("action")
             aid = ev.get("archive_id")
             ev_key = tuple(ev.get("key") or ())
+            if ev_key not in state_by_key:
+                raise ValueError(f"Orphan lineage event for unknown state key: {ev_key}")
+            if act == "REGISTER":
+                if ev_key in registered_keys:
+                    raise ValueError(f"Duplicate REGISTER lineage event for {ev_key}")
+                registered_keys.add(ev_key)
+                last_event_by_key[ev_key] = ev
+                continue
+            if ev_key not in registered_keys:
+                raise ValueError(f"Lineage event {act} precedes REGISTER for {ev_key}")
+            prev_ev = last_event_by_key[ev_key]
+            prev_end = prev_ev.get("end_utc") if prev_ev.get("action") == "ADVANCE_INTERVAL" else prev_ev.get("as_of_utc")
+            cur_time = ev.get("start_utc") if act == "ADVANCE_INTERVAL" else ev.get("as_of_utc")
+            if act == "ADVANCE_INTERVAL" and cur_time != prev_end:
+                raise ValueError(f"Non-contiguous ADVANCE_INTERVAL for {ev_key}: {cur_time!r} != {prev_end!r}")
+            if act != "ADVANCE_INTERVAL" and parse_strict_utc(cur_time) < parse_strict_utc(prev_end):
+                raise ValueError(f"Non-monotonic event {act} for {ev_key}: {cur_time!r} < {prev_end!r}")
             if act == "CLEAN_EXCHANGER":
                 if aid not in snap_by_id or aid in used_snap_ids:
                     raise ValueError(f"CLEAN_EXCHANGER archive_id missing or reused: {aid!r}")
@@ -1020,6 +1053,21 @@ class EquipmentHistoryLedger:
                 if slot in adv_events_by_slot:
                     raise ValueError(f"Duplicate ADVANCE_INTERVAL lineage slot: {slot}")
                 adv_events_by_slot[slot] = ev
+            last_event_by_key[ev_key] = ev
+        if set(state_by_key) != registered_keys:
+            raise ValueError(
+                f"Ledger states missing REGISTER lineage events: {sorted(set(state_by_key) - registered_keys)}"
+            )
+        for k, st in state_by_key.items():
+            last_ev = last_event_by_key[k]
+            expected_as_of = last_ev.get("end_utc") if last_ev.get("action") == "ADVANCE_INTERVAL" else last_ev.get("as_of_utc")
+            if (
+                st.state_id != last_ev.get("state_id")
+                or st.as_of_utc != expected_as_of
+                or st.producer_id != last_ev.get("producer_id")
+                or st.provenance_class != last_ev.get("provenance_class")
+            ):
+                raise ValueError(f"Ledger state {k} disagrees with its latest lineage event {last_ev.get('state_id')!r}")
         if used_snap_ids != set(snap_by_id):
             raise ValueError(f"Orphan archived_snapshots entries: {sorted(set(snap_by_id) - used_snap_ids)}")
         if used_camp_ids != set(camp_by_id):
@@ -1036,15 +1084,20 @@ class EquipmentHistoryLedger:
         for slot, ev in adv_events_by_slot.items():
             ev_writes = writes_by_slot.get(slot, [])
             quantities = {w.quantity for w in ev_writes}
+            st = state_by_key[slot[0]]
             required_qs = {"campaign_hours", "cumulative_operating_hours"}
-            st = state_by_key.get(slot[0])
-            if st is not None and st.ecat_age_hours is not None:
+            if st.ecat_age_hours is not None:
                 required_qs.add("ecat_age_hours")
-            if not required_qs.issubset(quantities):
+            allowed_qs = required_qs | _MUTABLE_QUANTITY_FIELDS
+            if not required_qs.issubset(quantities) or not quantities.issubset(allowed_qs):
                 raise ValueError(
-                    f"ADVANCE_INTERVAL {slot} missing mandatory producer_writes: "
-                    f"expected {sorted(required_qs)}, got {sorted(quantities)}"
+                    f"ADVANCE_INTERVAL {slot} invalid producer_writes quantities: "
+                    f"required={sorted(required_qs)}, allowed={sorted(allowed_qs)}, got={sorted(quantities)}"
                 )
+        object.__setattr__(self, "states", tuple(states_list))
+        object.__setattr__(self, "producer_writes", tuple(checked_writes))
+        object.__setattr__(self, "archived_snapshots", arch_snaps_t)
+        object.__setattr__(self, "archived_campaigns", arch_camps_t)
         object.__setattr__(self, "lineage_events", tuple(copied_events))
 
     def _state_map(self) -> dict[HistoryKey, EquipmentState]:
@@ -1188,7 +1241,7 @@ class EquipmentHistoryLedger:
             "state_id": state.state_id,
             "as_of_utc": state.as_of_utc,
             "producer_id": state.producer_id,
-            "parent_checkpoint_digest": self.checkpoint_digest() if self.states else None,
+            "parent_checkpoint_digest": self.checkpoint_digest() if self.lineage_events else None,
             "provenance_class": state.provenance_class,
         }
         return EquipmentHistoryLedger(
