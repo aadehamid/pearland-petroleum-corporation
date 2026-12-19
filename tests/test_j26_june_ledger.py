@@ -701,22 +701,35 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertRegex(exp["checked_revision"], r"^[0-9a-f]{40}$")
         self.assertEqual(exp["scenario_anchors"]["M12"]["artifacts"], ["ART-M12-07-VOTRK"])
 
-        # Canonical Scenario B S2-M1 timeline: rev 1 delivered 08:10Z, rev 2 (REL-S2-L2) delivered 13:15Z.
+        # Canonical Scenario B S2-M1 timeline: rev 1 (no REL-S2-P1) delivered 08:10Z, rev 2 (REL-S2-L2) recorded 13:05Z delivered 13:15Z.
         d01_by_rev = {(r["movement_id"], r["revision"]): r for r in exp["d01_movements"]}
         self.assertEqual(d01_by_rev[("S2-M1", 1)]["delivered_at_utc"], "2026-06-15T08:10:00Z")
+        self.assertEqual(d01_by_rev[("S2-M1", 1)]["sample_id"], "S2-SMP-1")
+        self.assertIsNone(d01_by_rev[("S2-M1", 1)]["release_id"])
+        self.assertEqual(d01_by_rev[("S2-M1", 2)]["recorded_at_utc"], "2026-06-15T13:05:00Z")
         self.assertEqual(d01_by_rev[("S2-M1", 2)]["delivered_at_utc"], "2026-06-15T13:15:00Z")
+        self.assertEqual(d01_by_rev[("S2-M1", 2)]["sample_id"], "S2-SMP-2")
         self.assertEqual(d01_by_rev[("S2-M1", 2)]["release_id"], "REL-S2-L2")
+        # M12-ADJ-01 published 2026-07-01T15:00:00Z matches ART-M12-07-VOTRK (MONTH_M12_CLOSE).
         self.assertEqual(d01_by_rev[("M12-ADJ-01", 1)]["release_id"], "ART-M12-07-VOTRK")
+        self.assertEqual(d01_by_rev[("M12-ADJ-01", 1)]["published_at_utc"], "2026-07-01T15:00:00Z")
 
-        # Cutoff between 08:10Z and 09:30Z already includes S2-M1 rev 1 receipt.
+        # Cutoff between 08:10Z and 09:30Z exposes ONLY S2-M1 rev 1 with no REL-S2-P1/L2 or later postings.
         early_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-15T08:30:00Z")
         early_keys = {
             (r["source_id"], r["revision"])
             for r in early_exp["transaction_once_rebuild"]["active_realized_transactions"]
             if r["record_type"] == "D01_MOVEMENT"
         }
-        self.assertIn(("S2-M1", 1), early_keys)
-        self.assertNotIn(("S2-M1", 2), early_keys)
+        self.assertEqual(early_keys, {("S2-M1", 1)})
+        self.assertEqual(len(early_exp["d01_movements"]), 1)
+        self.assertIsNone(early_exp["d01_movements"][0]["release_id"])
+        self.assertEqual(early_exp["d07_commercial_joins"], [])
+        self.assertEqual(early_exp["movement_commercial_joins"], [])
+
+        # June 30 cutoff excludes M12-ADJ-01 (published July 1 with ART-M12-07-VOTRK).
+        june30_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertNotIn("M12-ADJ-01", {r["movement_id"] for r in june30_exp["d01_movements"]})
 
         # V05 passing control matches EQ-01 mass (500 bbl @ SG 0.871 = 69,170.84 kg) into TK-101H.
         pb = exp["v05_checks"]["passing_batch"]
@@ -726,12 +739,28 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertAlmostEqual(pb["final_balances_kg"]["TK-101H"], 50000.0 + 69170.84, places=2)
         self.assertAlmostEqual(pb["final_balances_kg"]["OFFSITE_CRUDE_RECEIPT"], 100000.0 - 69170.84, places=2)
 
-        # D07 commercial joins link explicitly to D01 movement_ids.
-        self.assertEqual(len(exp["movement_commercial_joins"]), len(exp["d07_commercial_joins"]))
-        self.assertEqual(
-            {j["movement_id"] for j in exp["movement_commercial_joins"]},
-            {"S2-M1", "M12-ADJ-01"},
+        # Realized D07 commercial joins link causally to same-branch D01 movements.
+        self.assertEqual(len(exp["movement_commercial_joins"]), 1)
+        self.assertEqual(exp["movement_commercial_joins"][0]["movement_id"], "M12-MV-ULSD-01")
+        self.assertEqual(exp["movement_commercial_joins"][0]["branch_id"], "ops-2026-06")
+
+        # Invalid/cross-branch/future D07.movement_id fails closed inside rebuild_ledger_from_transactions.
+        bad_join = _sample_d07(movement_id="UNKNOWN-MOVEMENT")
+        bad_reb = rebuild_ledger_from_transactions(
+            [_sample_d01(), bad_join],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={_sample_d01().receipt_id, bad_join.receipt_id},
         )
+        self.assertFalse(bad_reb["reconciled"])
+        self.assertIsNone(bad_reb["settled_total_cents"])
+        self.assertTrue(any(i.startswith("INVALID_MOVEMENT_JOIN:") for i in bad_reb["issues"]))
+
+        # Non-SHA checked_revision overrides fail loudly; dirty flag is recorded.
+        self.assertIsInstance(exp["checked_revision_dirty"], bool)
+        with self.assertRaises(ValueError):
+            build_june_2026_ledger_export(checked_revision="feat/j26-june-ledger")
+        with self.assertRaises(ValueError):
+            _sample_d07(movement_id="  ")
 
         digest = exp["export_sha256"]
         copy = dict(exp)

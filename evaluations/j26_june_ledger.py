@@ -942,6 +942,35 @@ def rebuild_ledger_from_transactions(
             "outcome_kind": getattr(rec, "outcome_kind", "REALIZED_MOVEMENT"),
             "payload_sha256": rec.payload_sha256(),
         }
+        if isinstance(rec, D07CommercialJoinRecord) and rec.movement_id is not None:
+            d07_del = parse_utc_strict(rec.delivered_at_utc)
+            matching_d01 = [
+                cand
+                for ckey, cand in eligible_by_key.items()
+                if ckey[0] == "D01_MOVEMENT"
+                and ckey not in excluded_keys
+                and ckey[1] == rec.movement_id
+                and cand.branch_id == rec.branch_id
+                and parse_utc_strict(cand.delivered_at_utc) <= d07_del
+            ]
+            if not matching_d01:
+                issues.append(f"INVALID_MOVEMENT_JOIN:{key[0]}:{key[1]}:r{key[2]}")
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-JOIN-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="INVALID_MOVEMENT_JOIN",
+                        detail=(
+                            f"D07 record {key[1]} r{key[2]} references movement_id={rec.movement_id!r} "
+                            f"with no eligible same-branch causal D01_MOVEMENT on branch {rec.branch_id!r}"
+                        ),
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+
         if isinstance(rec, D07CommercialJoinRecord) and rec.outcome_kind == "FORECAST_PROBABILITY":
             active_forecasts.append(entry)
             forecast_values.append(line_cents)
@@ -1403,8 +1432,8 @@ def _build_june_2026_source_records() -> tuple[
         D01MovementRecord(
             lot_id="LOT-44",
             movement_id="S2-M1",
-            sample_id="S2-P1",
-            disposition_id="DISP-S2-1",
+            sample_id="S2-SMP-1",
+            disposition_id="DISP-S2-RECEIPT-HOLD",
             revision=1,
             recipient_role="Supply Planner",
             recipient_id="planner_1",
@@ -1422,19 +1451,19 @@ def _build_june_2026_source_records() -> tuple[
             quantity_num=500,
             quantity_den=1,
             unit_cost_cents=7050,
-            release_id="REL-S2-P1",
+            release_id=None,
         ),
         D01MovementRecord(
             lot_id="LOT-44",
             movement_id="S2-M1",
-            sample_id="S2-P2",
+            sample_id="S2-SMP-2",
             disposition_id="DISP-S2-2",
             revision=2,
             recipient_role="Supply Planner",
             recipient_id="planner_1",
             receipt_id="RCPT-S2-M1-R2",
             effective_at_utc="2026-06-15T08:00:00Z",
-            recorded_at_utc="2026-06-15T12:00:00Z",
+            recorded_at_utc="2026-06-15T13:05:00Z",
             published_at_utc="2026-06-15T13:10:00Z",
             delivered_at_utc="2026-06-15T13:15:00Z",
             indexed_at_utc="2026-06-15T13:16:00Z",
@@ -1451,6 +1480,30 @@ def _build_june_2026_source_records() -> tuple[
             supersedes_revision=1,
         ),
         D01MovementRecord(
+            lot_id="LOT-M12-ULSD-01",
+            movement_id="M12-MV-ULSD-01",
+            sample_id="SMP-M12-ULSD-01",
+            disposition_id="DISP-M12-ULSD-01",
+            revision=1,
+            recipient_role="Supply Planner",
+            recipient_id="planner_1",
+            receipt_id="RCPT-M12-MV-ULSD-01",
+            effective_at_utc="2026-06-15T10:00:00Z",
+            recorded_at_utc="2026-06-15T10:15:00Z",
+            published_at_utc="2026-06-15T10:30:00Z",
+            delivered_at_utc="2026-06-15T11:00:00Z",
+            indexed_at_utc="2026-06-15T11:01:00Z",
+            source_system="logistics_sqlite",
+            branch_id="ops-2026-06",
+            time_zone="UTC",
+            unit="NET_STD_BBL_60F",
+            provenance_class="SYNTHETIC",
+            quantity_num=1500,
+            quantity_den=1,
+            unit_cost_cents=7050,
+            release_id="ART-SCNA-09-MEMO",
+        ),
+        D01MovementRecord(
             lot_id="LOT-M12-UNPRICED",
             movement_id="M12-ADJ-01",
             sample_id="SMP-M12-01",
@@ -1460,10 +1513,10 @@ def _build_june_2026_source_records() -> tuple[
             recipient_id="finance_1",
             receipt_id="RCPT-M12-ADJ-01",
             effective_at_utc="2026-06-28T16:00:00Z",
-            recorded_at_utc="2026-06-28T16:15:00Z",
-            published_at_utc="2026-06-28T16:30:00Z",
-            delivered_at_utc="2026-06-28T16:45:00Z",
-            indexed_at_utc="2026-06-28T16:46:00Z",
+            recorded_at_utc="2026-07-01T14:50:00Z",
+            published_at_utc="2026-07-01T15:00:00Z",
+            delivered_at_utc="2026-07-01T15:05:00Z",
+            indexed_at_utc="2026-07-01T15:06:00Z",
             source_system="erp_staging",
             branch_id="ops-2026-06",
             time_zone="UTC",
@@ -1498,7 +1551,7 @@ def _build_june_2026_source_records() -> tuple[
             quantity_num=1500,
             quantity_den=1,
             release_id="ART-SCNA-09-MEMO",
-            movement_id="S2-M1",
+            movement_id="M12-MV-ULSD-01",
         ),
         D07CommercialJoinRecord(
             nomination_id="NOM-M12-H2CONT-FCST",
@@ -1521,7 +1574,7 @@ def _build_june_2026_source_records() -> tuple[
             quantity_num=125,
             quantity_den=1,
             release_id="SCN-A-H2CONT",
-            movement_id="M12-ADJ-01",
+            movement_id=None,
         ),
     ]
 
@@ -1590,22 +1643,32 @@ def load_monthly_operating_calendar() -> tuple[dict[str, Any], ...]:
     raise ValueError(f"MONTHLY_OPERATING_CALENDAR not found in {alignment_path}")
 
 
-def _resolve_checked_revision(override: str | None = None) -> str:
-    if override is not None:
-        return require_non_empty_str("checked_revision", override)
+def _resolve_checked_revision(override: str | None = None) -> tuple[str, bool]:
+    import re
     import subprocess
 
+    repo = Path(__file__).resolve().parents[1]
+    if override is not None:
+        sha = require_non_empty_str("checked_revision", override)
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise ValueError(f"checked_revision must be a 40-hex commit SHA, got {override!r}")
+        return sha, False
     try:
-        out = subprocess.check_output(
-            ["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "HEAD"],
+        sha = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-        if out:
-            return out
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return "UNAVAILABLE"
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise RuntimeError(f"Unexpected git rev-parse HEAD output: {sha!r}")
+        status_out = subprocess.check_output(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        return sha, bool(status_out.strip())
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"Failed to resolve checked_revision from git: {exc}") from exc
 
 
 def build_june_2026_ledger_export(
@@ -1616,8 +1679,8 @@ def build_june_2026_ledger_export(
     """Build the read-only, SHA-256-digested June 2026 (M12) movement & finance ledger."""
     from generators import equations as eq
 
-    parse_utc_strict(cutoff_utc)
-    rev_sha = _resolve_checked_revision(checked_revision)
+    cutoff_dt = parse_utc_strict(cutoff_utc)
+    rev_sha, rev_dirty = _resolve_checked_revision(checked_revision)
     cal_by_code = {m["code"]: m for m in load_monthly_operating_calendar()}
     m06_entry = cal_by_code[FORBIDDEN_DECEMBER_CODE]
     m12_entry = cal_by_code[JUNE_2026_PERIOD_CODE]
@@ -1627,17 +1690,31 @@ def build_june_2026_ledger_export(
         )
 
     d01_records, d07_records, d08_records, expected_receipts = _build_june_2026_source_records()
-    d01_ids = {r.movement_id for r in d01_records}
+    # Strictly scope exported source arrays and movement_commercial_joins to cutoff_utc.
+    visible_d01 = [r for r in d01_records if parse_utc_strict(r.delivered_at_utc) <= cutoff_dt]
+    visible_d07 = [r for r in d07_records if parse_utc_strict(r.delivered_at_utc) <= cutoff_dt]
+    visible_d01_by_id: dict[str, list[D01MovementRecord]] = {}
+    for r in visible_d01:
+        visible_d01_by_id.setdefault(r.movement_id, []).append(r)
+
     movement_commercial_joins: list[dict[str, Any]] = []
-    for d07 in d07_records:
-        if d07.movement_id is None or d07.movement_id not in d01_ids:
+    for d07 in visible_d07:
+        if d07.movement_id is None:
+            continue
+        linked_d01 = [
+            r
+            for r in visible_d01_by_id.get(d07.movement_id, [])
+            if r.branch_id == d07.branch_id
+            and parse_utc_strict(r.delivered_at_utc) <= parse_utc_strict(d07.delivered_at_utc)
+        ]
+        if not linked_d01:
             raise ValueError(
-                f"D07 record {d07.nomination_id!r} references unknown movement_id {d07.movement_id!r}"
+                f"D07 record {d07.nomination_id!r} references missing/incompatible movement_id {d07.movement_id!r}"
             )
-        linked_d01 = [r for r in d01_records if r.movement_id == d07.movement_id]
         movement_commercial_joins.append(
             {
                 "movement_id": d07.movement_id,
+                "branch_id": d07.branch_id,
                 "d01_revisions": [r.revision for r in linked_d01],
                 "d01_release_ids": [r.release_id for r in linked_d01],
                 "nomination_id": d07.nomination_id,
@@ -1711,6 +1788,7 @@ def build_june_2026_ledger_export(
         "export_schema": "ppc-j26-june-ledger-v1",
         "read_only": True,
         "checked_revision": rev_sha,
+        "checked_revision_dirty": rev_dirty,
         "period_anchor": {
             "period_code": JUNE_2026_PERIOD_CODE,
             "period_ym": JUNE_2026_YM,
@@ -1732,8 +1810,8 @@ def build_june_2026_ledger_export(
         },
         "owner_confirmation_status": OWNER_STATUS_PENDING,
         "cutoff_utc": cutoff_utc,
-        "d01_movements": [asdict(r) for r in d01_records],
-        "d07_commercial_joins": [asdict(r) for r in d07_records],
+        "d01_movements": [asdict(r) for r in visible_d01],
+        "d07_commercial_joins": [asdict(r) for r in visible_d07],
         "movement_commercial_joins": movement_commercial_joins,
         "d08_utility_cost_factors": [asdict(r) for r in d08_records],
         "transaction_once_rebuild": rebuild,
