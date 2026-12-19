@@ -53,6 +53,8 @@ def _build_valid_quint_report() -> dict[str, object]:
         "schema": "ppc-verification/1",
         "gate": "quint",
         "status": "passed",
+        "process_exit": 0,
+        "gate_exit": 0,
         "expected": expected,
         "results": results,
     }
@@ -369,10 +371,10 @@ class TestJ34ModelConformance(unittest.TestCase):
                     mw.EXPECTED_MODEL_DEPTHS[name],
                 )
                 self.assertGreater(len(entry.uncovered_or_abstracted_labels), 0)
-        self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J14"], "#135 (OPEN)")
+        self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J14"], "#135 (CLOSED)")
         self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J17"], "#138 (OPEN)")
-        self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J19"], "#139 (OPEN)")
-        self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J20"], "#140 (OPEN)")
+        self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J19"], "#139 (CLOSED)")
+        self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J20"], "#140 (CLOSED)")
         self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J23"], "#143 (OPEN)")
 
 

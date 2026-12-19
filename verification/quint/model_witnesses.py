@@ -76,10 +76,10 @@ CONDITION_15_1_OPEN_NOTE = (
 
 OPEN_PREREQUISITE_ISSUES: dict[str, str] = {
     "J05": "#126 (CLOSED)",
-    "J14": "#135 (OPEN)",
+    "J14": "#135 (CLOSED)",
     "J17": "#138 (OPEN)",
-    "J19": "#139 (OPEN)",
-    "J20": "#140 (OPEN)",
+    "J19": "#139 (CLOSED)",
+    "J20": "#140 (CLOSED)",
     "J23": "#143 (OPEN)",
 }
 
@@ -199,6 +199,11 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
         uncovered_or_abstracted_labels=(
             "auto_execute_rate_limit_abstracted_in_qnt",
             "escalate_tier_3_abstracted_in_qnt",
+            "wrong_actor_execution_modeled_in_qnt_not_replayed",
+            "revoked_role_execution_modeled_in_qnt_not_replayed",
+            "wrong_auth_id_execution_modeled_in_qnt_not_replayed",
+            "prohibited_action_execution_modeled_in_qnt_not_replayed",
+            "payload_digest_mismatch_auth_modeled_in_qnt_not_replayed",
             "session_refresh_race_and_http_auth_outside_qnt",
             "discrete_ticks_0_to_3_in_qnt_vs_microsecond_utc_in_python",
         ),
@@ -457,25 +462,61 @@ def replay_po01_tank_bounds() -> ModelReplayResult:
         StepRecord(
             0, {"opening_mass_kg": 10000.0}, "enabled_in_bounds",
             {"in_rate": 500.0, "out_rate": 200.0, "dt_s": 2.0, "rule": "throttle"},
-            "ENABLED", {"crossing": False, "diverted_kg": 0.0, "bound": None},
+            "ENABLED",
+            {
+                "crossing": False,
+                "diverted_kg": 0.0,
+                "bound": None,
+                "accepted_inflow_kg": 1000.0,
+                "accepted_outflow_kg": 400.0,
+                "crossing_time_s": None,
+                "mass_residual_kg": 0.0,
+            },
             {"closing_mass_kg": 10600.0},
         ),
         StepRecord(
             1, {"opening_mass_kg": 11500.0}, "exact_crossing_max_divert",
             {"in_rate": 1000.0, "out_rate": 0.0, "dt_s": 1.0, "rule": "divert"},
-            "ENABLED", {"crossing": True, "diverted_kg": 500.0, "bound": "MAX"},
+            "ENABLED",
+            {
+                "crossing": True,
+                "diverted_kg": 500.0,
+                "bound": "MAX",
+                "accepted_inflow_kg": 500.0,
+                "accepted_outflow_kg": 0.0,
+                "crossing_time_s": 0.5,
+                "mass_residual_kg": 0.0,
+            },
             {"closing_mass_kg": 12000.0},
         ),
         StepRecord(
             2, {"opening_mass_kg": 1500.0}, "exact_crossing_min_throttle",
             {"in_rate": 0.0, "out_rate": 1000.0, "dt_s": 1.0, "rule": "throttle"},
-            "ENABLED", {"crossing": True, "diverted_kg": 500.0, "bound": "MIN"},
+            "ENABLED",
+            {
+                "crossing": True,
+                "diverted_kg": 500.0,
+                "bound": "MIN",
+                "accepted_inflow_kg": 0.0,
+                "accepted_outflow_kg": 500.0,
+                "crossing_time_s": 0.5,
+                "mass_residual_kg": 0.0,
+            },
             {"closing_mass_kg": 1000.0},
         ),
         StepRecord(
             3, {"opening_mass_kg": 11500.0}, "exact_crossing_max_block",
             {"in_rate": 1000.0, "out_rate": 100.0, "dt_s": 1.0, "rule": "block"},
-            "ENABLED", {"crossing": True, "diverted_kg": 444.444444444, "bound": "MAX"},
+            "ENABLED",
+            {
+                "crossing": True,
+                "diverted_kg": 444.444444444,
+                "bound": "MAX",
+                "accepted_inflow_kg": 555.555555556,
+                "accepted_outflow_kg": 100.0,
+                "crossing_time_s": 0.555555556,
+                "mass_residual_kg": 0.0,
+            },
             {"closing_mass_kg": 11955.555555556},
         ),
         StepRecord(
@@ -515,6 +556,10 @@ def replay_po01_tank_bounds() -> ModelReplayResult:
                         "crossing": res.crossing_occurred,
                         "diverted_kg": _normalize_float(res.diverted_or_blocked_kg),
                         "bound": res.crossing_bound,
+                        "accepted_inflow_kg": _normalize_float(res.accepted_inflow_kg),
+                        "accepted_outflow_kg": _normalize_float(res.accepted_outflow_kg),
+                        "crossing_time_s": _normalize_float(res.crossing_time_s) if res.crossing_time_s is not None else None,
+                        "mass_residual_kg": _normalize_float(res.mass_residual_kg),
                     },
                     {"closing_mass_kg": _normalize_float(res.closing_mass_kg)},
                 )
@@ -1100,8 +1145,11 @@ def replay_po09_branch_isolation() -> ModelReplayResult:
     )
 
     tampered_obj = json.loads(saved.decode("utf-8"))
-    tampered_obj["root_seed"] = 999
-    tampered_bytes = json.dumps(tampered_obj).encode("utf-8")
+    if "state" in tampered_obj and isinstance(tampered_obj["state"], dict):
+        tampered_obj["state"]["root_seed"] = 999
+    else:
+        tampered_obj["root_seed"] = 999
+    tampered_bytes = json.dumps(tampered_obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
     try:
         RefineryWorldKernel.from_checkpoint_bytes(tampered_bytes)
         actual.append(
@@ -1871,6 +1919,25 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         {"online": pub.online},
     ))
 
+    # Same-instance reconnect on a publisher that already birthed/published tags:
+    # connect() resets seq to 0 and emits NBIRTH(seq=0), DBIRTH(seq=1), then publish emits DDATA(seq=2).
+    same_reconn_pub = SparkplugBOutagePublisherV2(contract)
+    same_reconn_pub.connect(0.0)
+    same_reconn_pub.publish_sample(tag_cdu, 4100.0, QUALITY_GOOD, 1.0)
+    same_reconn_pub.disconnect_outage(5.0)
+    sr_conn = same_reconn_pub.connect(10.0)
+    sr_pub = same_reconn_pub.publish_sample(tag_cdu, 4200.0, QUALITY_GOOD, 11.0)
+    if (
+        [f.message_type for f in sr_conn] != ["NBIRTH", "DBIRTH"]
+        or [f.seq for f in sr_conn] != [0, 1]
+        or [f.message_type for f in sr_pub] != ["DDATA"]
+        or sr_pub[0].seq != 2
+    ):
+        raise AssertionError(
+            f"Same-instance reconnect failed NBIRTH(0)/DBIRTH(1)/DDATA(2) invariant: "
+            f"conn={[(f.message_type, f.seq) for f in sr_conn]}, pub={[(f.message_type, f.seq) for f in sr_pub]}"
+        )
+
     # Same-instance reconnect seeded at bd_seq=254: emitted NBIRTH/NDEATH bd_seq sequence is 255 -> 0 -> 1
     bd_pub = SparkplugBOutagePublisherV2(contract)
     bd_pub.bd_seq = 254
@@ -2554,7 +2621,9 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
         if report.get("not_run"):
             errors.append(f"Report contains non-empty not_run: {report.get('not_run')!r}")
         for exit_key in ("process_exit", "gate_exit"):
-            if exit_key in report:
+            if exit_key not in report:
+                errors.append(f"Report missing required exit field {exit_key!r}")
+            else:
                 exit_val = report.get(exit_key)
                 if type(exit_val) is not int or exit_val != 0:
                     errors.append(f"Report {exit_key} must be int 0, got {exit_val!r}")
@@ -2615,8 +2684,12 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 t_depth = traces_entry.get("depth")
                 if type(t_depth) is not int or t_depth < 10:
                     errors.append(f"po09-traces depth must be int >= 10, got {t_depth!r}")
+                if "traces" in traces_entry and traces_entry["traces"] != 32:
+                    errors.append(f"po09-traces traces must be 32, got {traces_entry['traces']!r}")
+                if "steps" in traces_entry and traces_entry["steps"] != 320:
+                    errors.append(f"po09-traces steps must be 320, got {traces_entry['steps']!r}")
 
-            for model, (_inv, min_depth) in EXPECTED_MODEL_DEPTHS.items():
+            for model, (exp_inv, min_depth) in EXPECTED_MODEL_DEPTHS.items():
                 entry = results.get(model)
                 if not isinstance(entry, Mapping):
                     errors.append(f"Missing model entry {model!r}")
@@ -2628,6 +2701,20 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                         errors.append(
                             f"Model {model!r} depth must be int >= {min_depth}, got {depth!r}"
                         )
+                    if "invariant" in entry and entry["invariant"] != exp_inv:
+                        errors.append(
+                            f"Model {model!r} invariant mismatch: expected {exp_inv!r}, got {entry['invariant']!r}"
+                        )
+                    if "exit_code" in entry and (type(entry["exit_code"]) is not int or entry["exit_code"] != 0):
+                        errors.append(f"Model {model!r} exit_code must be int 0, got {entry['exit_code']!r}")
+                    if "version" in entry and entry["version"] != quint_checks.QUINT_VERSION:
+                        errors.append(
+                            f"Model {model!r} Quint version mismatch: expected {quint_checks.QUINT_VERSION!r}, got {entry['version']!r}"
+                        )
+                    if "apalache" in entry and entry["apalache"] != quint_checks.APALACHE_VERSION:
+                        errors.append(
+                            f"Model {model!r} Apalache version mismatch: expected {quint_checks.APALACHE_VERSION!r}, got {entry['apalache']!r}"
+                        )
 
             for mutant in ALL_REGISTERED_MUTANTS:
                 entry = results.get(mutant)
@@ -2637,9 +2724,16 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                     )
                 else:
                     depth = entry.get("depth")
-                    if type(depth) is not int or depth < 0:
+                    mut_spec = quint_checks.MUTANTS[mutant]
+                    max_mut_depth = mut_spec[2]
+                    exp_mut_inv = mut_spec[1]
+                    if type(depth) is not int or depth < 0 or depth > max_mut_depth:
                         errors.append(
-                            f"Mutant {mutant!r} depth must be non-negative int, got {depth!r}"
+                            f"Mutant {mutant!r} depth must be int in [0, {max_mut_depth}], got {depth!r}"
+                        )
+                    if "invariant" in entry and entry["invariant"] != exp_mut_inv:
+                        errors.append(
+                            f"Mutant {mutant!r} invariant mismatch: expected {exp_mut_inv!r}, got {entry['invariant']!r}"
                         )
 
     return {
