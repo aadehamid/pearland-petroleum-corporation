@@ -496,10 +496,19 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         }
         ddata_metrics = {
             row["sparkplug_metric_path"]: {
-                "name": row["sparkplug_metric_path"],
-                "unit": row["canonical_unit"],
-                "quality": "GOOD",
-                "timestamp_utc_ms": base_ts_ms + idx * 1000,
+                "group_id": "pearland-petroleum:refinery_a",
+                "edge_node_id": "edge-ref-a",
+                "device_id": row["equipment_id"],
+                "metric": {
+                    "kind": "process",
+                    "name": row["sparkplug_metric_path"],
+                    "alias": idx + 1,
+                    "datatype": "Double",
+                    "unit": row["canonical_unit"],
+                    "quality": "Good",
+                    "is_historical": False,
+                    "timestamp_utc_ms": base_ts_ms + idx * 1000,
+                },
             }
             for idx, row in enumerate(crosswalk)
         }
@@ -584,10 +593,30 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         self.assertFalse(r_dd_miss["live_ddata_all_matched"])
 
         d_dd_ts = copy.deepcopy(valid_data)
-        d_dd_ts["live_ddata_metrics"][sample_mpath]["timestamp_utc_ms"] += 1
+        d_dd_ts["live_ddata_metrics"][sample_mpath]["metric"]["timestamp_utc_ms"] += 1
         r_dd_ts = _verify_live_ice_broker_exchange(d_dd_ts, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
         self.assertFalse(r_dd_ts["passed"])
         self.assertFalse(r_dd_ts["live_ddata_fields_match"])
+
+        # Unexpected DDATA property (e.g. injected value=-999.0 violating additionalProperties=false) fails
+        d_dd_val = copy.deepcopy(valid_data)
+        d_dd_val["live_ddata_metrics"][sample_mpath]["metric"]["value"] = -999.0
+        r_dd_val = _verify_live_ice_broker_exchange(d_dd_val, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_val["passed"])
+        self.assertFalse(r_dd_val["live_ddata_no_unexpected_keys"])
+
+        # Historical flag or wrong device routing on live DDATA fails
+        d_dd_hist = copy.deepcopy(valid_data)
+        d_dd_hist["live_ddata_metrics"][sample_mpath]["metric"]["is_historical"] = True
+        r_dd_hist = _verify_live_ice_broker_exchange(d_dd_hist, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_hist["passed"])
+        self.assertFalse(r_dd_hist["live_ddata_fields_match"])
+
+        d_dd_route = copy.deepcopy(valid_data)
+        d_dd_route["live_ddata_metrics"][sample_mpath]["device_id"] = "WRONG-DEVICE"
+        r_dd_route = _verify_live_ice_broker_exchange(d_dd_route, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_route["passed"])
+        self.assertFalse(r_dd_route["live_ddata_routing_match"])
 
     def test_ast_no_forbidden_imports_in_j20_crosswalk(self) -> None:
         forbidden = ("generators", "world_kernel", "evaluation", "hidden")

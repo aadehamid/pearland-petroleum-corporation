@@ -194,6 +194,22 @@ def _build_session_lifecycle_frames(crosswalk: list[dict[str, Any]]) -> list[dic
     return frames
 
 
+_EXPECTED_ICE_DDATA_METRIC_KEYS = frozenset(
+    {
+        "kind",
+        "name",
+        "alias",
+        "datatype",
+        "unit",
+        "quality",
+        "is_historical",
+        "timestamp_utc_ms",
+    }
+)
+_LIVE_ICE_GROUP_ID = "pearland-petroleum:refinery_a"
+_LIVE_ICE_EDGE_NODE_ID = "edge-ref-a"
+
+
 def _check_decoded_uns_payload_map(
     payload_map: dict[str, Any],
     expected_by_topic: dict[str, dict[str, Any]],
@@ -284,12 +300,42 @@ def _verify_live_ice_broker_exchange(
     expected_metric_paths = {r["sparkplug_metric_path"]: r for r in crosswalk}
     ddata_all_seen = set(ddata_metrics_map.keys()) == set(expected_metric_paths.keys())
     ddata_fields_match = True
+    ddata_routing_match = True
+    ddata_no_unexpected_keys = True
     for mpath, row in expected_metric_paths.items():
-        metric = ddata_metrics_map.get(mpath)
-        if not isinstance(metric, dict):
+        entry = ddata_metrics_map.get(mpath)
+        if not isinstance(entry, dict):
             ddata_fields_match = False
+            ddata_routing_match = False
+            ddata_no_unexpected_keys = False
             continue
+        # Accept either {metric, group_id, edge_node_id, device_id} envelope or bare metric dict (requires envelope for routing).
+        if "metric" in entry and isinstance(entry.get("metric"), dict):
+            metric = entry["metric"]
+            if (
+                entry.get("group_id") != _LIVE_ICE_GROUP_ID
+                or entry.get("edge_node_id") != _LIVE_ICE_EDGE_NODE_ID
+                or entry.get("device_id") != row["equipment_id"]
+            ):
+                ddata_routing_match = False
+        else:
+            metric = entry
+            ddata_routing_match = False
+        if set(metric.keys()) != _EXPECTED_ICE_DDATA_METRIC_KEYS:
+            ddata_no_unexpected_keys = False
+            ddata_fields_match = False
         sid = row["source_id"]
+        if metric.get("kind") != "process":
+            ddata_fields_match = False
+        if metric.get("name") != mpath:
+            ddata_fields_match = False
+        alias = metric.get("alias")
+        if isinstance(alias, bool) or not isinstance(alias, int) or alias < 1:
+            ddata_fields_match = False
+        if metric.get("datatype") != "Double":
+            ddata_fields_match = False
+        if metric.get("is_historical") is not False:
+            ddata_fields_match = False
         if metric.get("unit") != row["canonical_unit"]:
             ddata_fields_match = False
         q_raw = metric.get("quality")
@@ -325,6 +371,8 @@ def _verify_live_ice_broker_exchange(
         and live_timestamps_match
         and ddata_all_seen
         and ddata_fields_match
+        and ddata_routing_match
+        and ddata_no_unexpected_keys
     )
     return {
         "passed": passed,
@@ -342,6 +390,13 @@ def _verify_live_ice_broker_exchange(
         "live_uns_timestamp_match": live_timestamps_match,
         "live_ddata_all_matched": ddata_all_seen,
         "live_ddata_fields_match": ddata_fields_match,
+        "live_ddata_routing_match": ddata_routing_match,
+        "live_ddata_no_unexpected_keys": ddata_no_unexpected_keys,
+        "live_ddata_carries_value": False,
+        "live_ddata_value_note": (
+            "ICE 5dbb953 SparkplugMetricContract sets additionalProperties=false with no value "
+            "property; numeric values are carried and verified on the 22 live and retained ISA-95 UNS payloads."
+        ),
         "live_ddata_metric_count": len(ddata_metrics_map),
     }
 
@@ -590,9 +645,23 @@ try:
                 except Exception as exc:
                     live_ddata_decode_errors.append(f"{topic}: {exc}")
                     continue
-                for metric in decoded.get("metrics", []):
-                    if isinstance(metric, dict) and isinstance(metric.get("name"), str):
-                        live_ddata_metrics[metric["name"]] = metric
+                if not isinstance(decoded, dict):
+                    live_ddata_decode_errors.append(f"{topic}: payload is not a JSON object")
+                    continue
+                metrics = decoded.get("metrics")
+                if not isinstance(metrics, list):
+                    live_ddata_decode_errors.append(f"{topic}: metrics is not a list")
+                    continue
+                for metric in metrics:
+                    if not isinstance(metric, dict) or not isinstance(metric.get("name"), str) or not metric.get("name"):
+                        live_ddata_decode_errors.append(f"{topic}: malformed metric entry")
+                        continue
+                    live_ddata_metrics[metric["name"]] = {
+                        "group_id": parts[1],
+                        "edge_node_id": parts[3],
+                        "device_id": parts[4],
+                        "metric": metric,
+                    }
             continue
         try:
             decoded = json.loads(raw_payload.decode("utf-8"))
