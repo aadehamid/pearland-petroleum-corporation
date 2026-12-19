@@ -27,6 +27,7 @@ from intelligence.optimization.resource_constraints import (
     evaluate_hcu_independent_bounds,
     evaluate_steam_fuel_power_sru_accounts,
     evaluate_utility_cost,
+    solve_constrained_planning_lp,
     sweep_fcc_108_envelope,
     verify_allocation_conservation,
 )
@@ -144,6 +145,82 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             audit_monthly_plan_constraints(month_index=1, outage_unit="TYPO")
         with self.assertRaisesRegex(ValueError, "INVALID_OUTAGE_UNIT"):
             audit_monthly_plan_constraints(month_index=1, outage_unit=123)  # type: ignore[arg-type]
+
+    def test_constrained_lp_enforces_cuts_h2_outages_and_utilities_in_highs(self) -> None:
+        from intelligence.optimization.planning_lp import PlanningLPInputs
+
+        # 1. M01 constrained LP enforces EQ-04 assay cuts directly inside HiGHS and derives SRU sulfur from crude slate.
+        m01 = audit_monthly_plan_constraints(month_index=1)
+        clp = m01["months"][0]["constrained_lp"]
+        self.assertEqual(clp["feasibility_status"], "FEASIBLE")
+        self.assertTrue(clp["all_cuts_covered"])
+        self.assertAlmostEqual(clp["pre_h2_headroom_t_per_day"], 125.0, places=9)
+        self.assertNotAlmostEqual(clp["sulfur_to_sru_t_per_day"], 120.0, places=2)
+        self.assertAlmostEqual(
+            m01["reports"][0].utility_ledgers["utilities"]["sru"]["sulfur_in_t_per_day"],
+            clp["sulfur_to_sru_t_per_day"],
+            places=6,
+        )
+        # Missing D08 steam/power intensity factors are reported honestly instead of faking steam_demand=0.0.
+        missing = m01["reports"][0].utility_ledgers["utilities"]["missing_intensity_factors"]
+        self.assertIn("steam_demand_t_per_day", missing)
+        self.assertIn("power_intensity_mw", missing)
+
+        # 2. SMR outage constrains the LP itself before HiGHS solves (headroom drops 125 -> 18 t/day).
+        smr = audit_monthly_plan_constraints(month_index=1, outage_unit="SMR")
+        sclp = smr["months"][0]["constrained_lp"]
+        self.assertEqual(sclp["feasibility_status"], "FEASIBLE")
+        self.assertAlmostEqual(sclp["pre_h2_headroom_t_per_day"], 18.0, places=9)
+        self.assertLessEqual(sclp["setpoints"]["h2_used_hcu_t_per_day"], 18.0 + 1e-6)
+        self.assertLess(sclp["setpoints"]["hcu_feed_bpd"], 6230.0)
+
+        # Mandatory H2 deficit under SMR outage disqualifies the constrained LP directly.
+        smr_infeas = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="SMR-DEFICIT", branch_id="b"),
+            outage_unit="SMR",
+            reformer_h2_t_per_day=40.0,
+        )
+        self.assertEqual(smr_infeas["feasibility_status"], "INFEASIBLE")
+        self.assertIsNone(smr_infeas["setpoints"])
+
+        # 3. Tight power, steam, fuel gas, and SRU limits curtail or disqualify the LP directly inside HiGHS.
+        pwr_tight = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="PWR-TIGHT", branch_id="b"),
+            power_intensity_mw_per_kbbl=0.2,
+            power_available_mw=25.0,
+        )
+        self.assertEqual(pwr_tight["feasibility_status"], "FEASIBLE")
+        self.assertLessEqual(pwr_tight["setpoints"]["cdu_total_bpd"], 125000.0 + 1e-3)
+        self.assertLessEqual(pwr_tight["power_demand_mw"], 25.0 + 1e-6)
+
+        pwr_infeas = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="PWR-FAIL", branch_id="b"),
+            power_intensity_mw_per_kbbl=0.2,
+            power_available_mw=15.0,
+        )
+        self.assertEqual(pwr_infeas["feasibility_status"], "INFEASIBLE")
+
+        steam_tight = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="STEAM-TIGHT", branch_id="b"),
+            steam_intensity_t_per_kbbl=10.0,
+            steam_available_t_per_day=1200.0,
+        )
+        self.assertEqual(steam_tight["feasibility_status"], "FEASIBLE")
+        self.assertLessEqual(steam_tight["steam_demand_t_per_day"], 1200.0 + 1e-6)
+
+        fg_tight = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="FG-TIGHT", branch_id="b"),
+            fuel_gas_available_t_per_day=150.0,
+        )
+        self.assertEqual(fg_tight["feasibility_status"], "FEASIBLE")
+        self.assertLessEqual(fg_tight["smr_h2_needed_t_per_day"] * SMR_GAS_PER_H2_KG_PER_KG, 150.0 + 1e-6)
+        self.assertLess(fg_tight["setpoints"]["hcu_feed_bpd"], 36000.0)
+
+        sru_infeas = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="SRU-FAIL", branch_id="b"),
+            sru_capacity_t_per_day=50.0,
+        )
+        self.assertEqual(sru_infeas["feasibility_status"], "INFEASIBLE")
 
 
 class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):

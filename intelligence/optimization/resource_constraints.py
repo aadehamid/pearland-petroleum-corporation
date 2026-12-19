@@ -641,7 +641,7 @@ def evaluate_utility_cost(
 def evaluate_steam_fuel_power_sru_accounts(
     *,
     smr_h2_t_per_day: float,
-    steam_demand_t_per_day: float,
+    steam_demand_t_per_day: float | None = None,
     fuel_gas_available_t_per_day: float,
     steam_available_t_per_day: float | None = None,
     fuel_gas_boiler_lhv_ratio: float | None = None,
@@ -663,7 +663,7 @@ def evaluate_steam_fuel_power_sru_accounts(
     consistently across fuel gas, steam, and power.
     """
     smr_h2 = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
-    steam_req = _require_nonneg_finite("steam_demand_t_per_day", steam_demand_t_per_day)
+    steam_req = _require_optional_nonneg("steam_demand_t_per_day", steam_demand_t_per_day)
     fg_avail = _require_nonneg_finite("fuel_gas_available_t_per_day", fuel_gas_available_t_per_day)
     steam_avail = _require_optional_nonneg("steam_available_t_per_day", steam_available_t_per_day)
     boiler_lhv_ratio = _require_optional_pos("fuel_gas_boiler_lhv_ratio", fuel_gas_boiler_lhv_ratio)
@@ -690,7 +690,9 @@ def evaluate_steam_fuel_power_sru_accounts(
     # 1. SMR feed + fuel gas and fuel-gas header allocation
     smr_gas_t = smr_h2 * smr_ratio
     boiler_fg_t: float | None = None
-    if boiler_lhv_ratio is not None:
+    if steam_req is None:
+        missing_factors.append("steam_demand_t_per_day")
+    elif boiler_lhv_ratio is not None:
         boiler_fg_t = (steam_req * boiler_lhv_ratio) / eta_boiler
     elif steam_req > 0.0:
         missing_factors.append("fuel_gas_boiler_lhv_ratio")
@@ -709,10 +711,12 @@ def evaluate_steam_fuel_power_sru_accounts(
     if fg_alloc.limiting_constraint is not None and limiting is None:
         limiting = fg_alloc.limiting_constraint
 
-    # 2. Steam header account (fail closed when steam demand > 0 and supply is unknown)
+    # 2. Steam header account (fail closed when steam demand or supply is unknown)
     steam_alloc: AllocationResult | None = None
     steam_check_ok = False
-    if steam_avail is not None:
+    if steam_req is None:
+        steam_check_ok = False
+    elif steam_avail is not None:
         steam_alloc = allocate_shared_utility(
             steam_avail,
             0.0,
@@ -1161,6 +1165,283 @@ def detect_world_kernel_factor_discrepancies(
     return tuple(discrepancies)
 
 
+def _lp_crude_sulfur_t_per_bbl(basis: Mapping[str, Any]) -> tuple[float, float, float]:
+    """Compute removed-acid-gas sulfur coefficient (t S / bbl crude) for light, medium, heavy.
+
+    Uses the design-basis ``VGO`` and ``AGO`` cut yields, densities, and sulfur wt% (the
+    cuts routed through HCU/DHT hydrotreating) so SRU sulfur loading tracks the actual
+    LP crude slate rather than a hardcoded constant.
+    """
+    from generators import equations as eq
+
+    grade_ids = ("ASSAY-LIGHT-SWEET", "ASSAY-MEDIUM-SOUR", "ASSAY-HEAVY-SOUR")
+    by_id = {str(a["id"]): a for a in basis["crude_assays"]}
+    coeffs: list[float] = []
+    for gid in grade_ids:
+        assay = by_id[gid]
+        cuts = {str(c["name"]): c for c in assay["cuts"]}
+        s_t_per_bbl = 0.0
+        for cname in ("VGO", "AGO"):
+            cut = cuts[cname]
+            vol_bbl = float(cut["vol_pct"]) / 100.0
+            sg = float(cut["sg_60_60"])
+            s_frac = float(cut["sulfur_wt_pct"]) / 100.0
+            mass_t = eq.volume_bbl_to_mass_kg(vol_bbl, sg) / 1000.0
+            s_t_per_bbl += mass_t * s_frac
+        coeffs.append(s_t_per_bbl)
+    return (coeffs[0], coeffs[1], coeffs[2])
+
+
+def solve_constrained_planning_lp(
+    inputs: Any,
+    *,
+    outage_unit: str | None = None,
+    smr_h2_t_per_day: float = 107.0,
+    reformer_h2_t_per_day: float = 73.0,
+    nht_h2_t_per_day: float = 5.0,
+    fcc_hds_h2_t_per_day: float = 5.0,
+    h2_header_loss_t_per_day: float = 5.0,
+    dht_h2_t_per_day: float = 40.0,
+    smr_min_t_per_day: float = SMR_MIN_H2_T_PER_DAY,
+    fuel_gas_available_t_per_day: float = 450.0,
+    heater_fuel_gas_t_per_day: float = 0.0,
+    steam_intensity_t_per_kbbl: float | None = None,
+    steam_available_t_per_day: float | None = None,
+    fuel_gas_boiler_lhv_ratio: float | None = None,
+    power_intensity_mw_per_kbbl: float | None = None,
+    power_available_mw: float | None = None,
+    sru_capacity_t_per_day: float = SRU_CAPACITY_T_PER_DAY,
+    use_nominal_eq04_cuts: bool = True,
+) -> dict[str, Any]:
+    """Solve the Refinery A Planning LP with pre-solve H2, EQ-04 cut, SRU, and utility caps.
+
+    Unlike the deliberately reduced baseline ``solve_planning_lp`` (kept untouched for
+    UC-3 backcasting tests), this solver pushes header H2 headroom, SMR/HCU/FCC outages,
+    EQ-04 assay cuts, hydrotreated-cut SRU sulfur, fuel gas, and any provided steam/power
+    intensity caps directly into the Pyomo + HiGHS optimization model so an over-committed
+    plan is either curtailed or disqualified as ``INFEASIBLE`` before returning setpoints.
+    """
+    from dataclasses import replace
+
+    import pyomo.environ as pyo
+
+    from intelligence.optimization.backcasting import assay_cut_balance, nominal_design
+    from intelligence.optimization.planning_lp import (
+        BOB_BASE_PSI,
+        BUTANE_PSI,
+        planning_problem,
+    )
+
+    norm_outage: str | None = None
+    if outage_unit is not None:
+        if not isinstance(outage_unit, str) or not outage_unit.strip():
+            raise ValueError(f"INVALID_OUTAGE_UNIT:{outage_unit!r}")
+        norm_outage = outage_unit.strip().upper()
+        if norm_outage not in SUPPORTED_OUTAGE_UNITS:
+            raise ValueError(
+                f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
+            )
+
+    steam_int = _require_optional_nonneg("steam_intensity_t_per_kbbl", steam_intensity_t_per_kbbl)
+    steam_cap = _require_optional_nonneg("steam_available_t_per_day", steam_available_t_per_day)
+    boiler_lhv = _require_optional_pos("fuel_gas_boiler_lhv_ratio", fuel_gas_boiler_lhv_ratio)
+    pwr_int = _require_optional_nonneg("power_intensity_mw_per_kbbl", power_intensity_mw_per_kbbl)
+    pwr_cap = _require_optional_nonneg("power_available_mw", power_available_mw)
+    fg_cap = _require_nonneg_finite("fuel_gas_available_t_per_day", fuel_gas_available_t_per_day)
+    heater_fg = _require_nonneg_finite("heater_fuel_gas_t_per_day", heater_fuel_gas_t_per_day)
+    sru_cap = _require_pos_finite("sru_capacity_t_per_day", sru_capacity_t_per_day)
+
+    eff_smr = 0.0 if norm_outage in ("6", "SMR") else smr_h2_t_per_day
+    eff_smr_min = 0.0 if norm_outage in ("6", "SMR") else smr_min_t_per_day
+    eff_dht = 0.0 if norm_outage in ("5A", "DHT") else dht_h2_t_per_day
+
+    # 1. Pre-solve H2 header availability constrains the LP directly.
+    pre_h2 = evaluate_h2_ledger(
+        smr_t=eff_smr,
+        reformer_t=reformer_h2_t_per_day,
+        nht_t=nht_h2_t_per_day,
+        fcc_hds_t=fcc_hds_h2_t_per_day,
+        header_loss_t=h2_header_loss_t_per_day,
+        dht_t=eff_dht,
+        hcu_req_t=0.0,
+        smr_min_t=eff_smr_min,
+        hcu_mandatory=False,
+    )
+    pre_h2_headroom = float(pre_h2["hcu_headroom_t_per_day"])
+
+    basis, nom_rates = nominal_design(DESIGN_BASIS_PATH.read_bytes())
+    s_l, s_m, s_h = _lp_crude_sulfur_t_per_bbl(basis)
+
+    eff_inputs = replace(
+        inputs,
+        hcu_max_bpd=0.0 if norm_outage in ("4B", "HCU") else inputs.hcu_max_bpd,
+        fcc_max_bpd=0.0 if norm_outage in ("4A", "FCC") else inputs.fcc_max_bpd,
+        h2_hcu_headroom_t_per_day=min(inputs.h2_hcu_headroom_t_per_day, pre_h2_headroom),
+        cut_yields=nom_rates if use_nominal_eq04_cuts else inputs.cut_yields,
+    )
+
+    m, flows = planning_problem(eff_inputs)
+
+    # 2. Couple SRU sulfur loading directly to the LP crude slate.
+    sru_expr = s_l * flows["crude_light_bpd"] + s_m * flows["crude_med_bpd"] + s_h * flows["crude_heavy_bpd"]
+    m.c_j16_sru_cap = pyo.Constraint(expr=sru_expr <= sru_cap)
+
+    # 3. Couple fuel gas header directly to exact SMR H2 (mandatory + HCU - reformer) and optional boiler fuel.
+    mandatory_h2_t = float(nht_h2_t_per_day + fcc_hds_h2_t_per_day + h2_header_loss_t_per_day + eff_dht)
+    reformer_t = float(reformer_h2_t_per_day)
+    if norm_outage in ("6", "SMR"):
+        smr_h2_expr: Any = 0.0
+    else:
+        m.j16_smr_h2 = pyo.Var(domain=pyo.NonNegativeReals, bounds=(0.0, float(eff_smr)))
+        m.c_j16_smr_bal = pyo.Constraint(
+            expr=m.j16_smr_h2 >= mandatory_h2_t + flows["h2_used_hcu_t_per_day"] - reformer_t
+        )
+        smr_h2_expr = m.j16_smr_h2
+    steam_expr = (steam_int * (flows["cdu_total_bpd"] / 1000.0)) if steam_int is not None else None
+    boiler_fg_expr = (
+        (steam_expr * boiler_lhv / BOILER_EFFICIENCY)
+        if (steam_expr is not None and boiler_lhv is not None)
+        else 0.0
+    )
+    disqual_reasons: list[str] = list(pre_h2["disqualification_reasons"])
+    fg_expr = SMR_GAS_PER_H2_KG_PER_KG * smr_h2_expr + heater_fg + boiler_fg_expr
+    if isinstance(fg_expr, (int, float)):
+        if float(fg_expr) > fg_cap:
+            disqual_reasons.append("FUEL_GAS_CAP_EXCEEDED")
+            return {
+                "case_id": eff_inputs.case_id,
+                "branch_id": eff_inputs.branch_id,
+                "method_class": "CONSTRAINED_PLANNING_LP",
+                "feasibility_status": "INFEASIBLE",
+                "termination_condition": "pre_solve_fuel_gas_cap_exceeded",
+                "margin_usd_per_day": None,
+                "setpoints": None,
+                "pre_h2_headroom_t_per_day": pre_h2_headroom,
+                "effective_h2_headroom_t_per_day": eff_inputs.h2_hcu_headroom_t_per_day,
+                "pre_h2_ledger": {k: v for k, v in pre_h2.items() if k != "allocation"},
+                "disqualification_reasons": tuple(disqual_reasons),
+                "assay_cut_balance": {},
+                "all_cuts_covered": False,
+                "sulfur_to_sru_t_per_day": None,
+                "steam_demand_t_per_day": None,
+                "power_demand_mw": None,
+                "smr_h2_needed_t_per_day": 0.0,
+                "input_digest": eff_inputs.input_digest(),
+            }
+    else:
+        m.c_j16_fuel_gas = pyo.Constraint(expr=fg_expr <= fg_cap)
+
+    # 4. Couple optional D08 steam & power intensity constraints directly into HiGHS.
+    if steam_expr is not None and steam_cap is not None:
+        if isinstance(steam_expr, (int, float)):
+            if float(steam_expr) > steam_cap:
+                disqual_reasons.append("STEAM_CAP_EXCEEDED")
+        else:
+            m.c_j16_steam_cap = pyo.Constraint(expr=steam_expr <= steam_cap)
+    power_expr = (pwr_int * (flows["cdu_total_bpd"] / 1000.0)) if pwr_int is not None else None
+    if power_expr is not None and pwr_cap is not None:
+        if isinstance(power_expr, (int, float)):
+            if float(power_expr) > pwr_cap:
+                disqual_reasons.append("POWER_CAP_EXCEEDED")
+        else:
+            m.c_j16_power_cap = pyo.Constraint(expr=power_expr <= pwr_cap)
+
+    if not pre_h2["feasible"] or "STEAM_CAP_EXCEEDED" in disqual_reasons or "POWER_CAP_EXCEEDED" in disqual_reasons:
+        return {
+            "case_id": eff_inputs.case_id,
+            "branch_id": eff_inputs.branch_id,
+            "method_class": "CONSTRAINED_PLANNING_LP",
+            "feasibility_status": "INFEASIBLE",
+            "termination_condition": "pre_solve_h2_header_infeasible",
+            "margin_usd_per_day": None,
+            "setpoints": None,
+            "pre_h2_headroom_t_per_day": pre_h2_headroom,
+            "effective_h2_headroom_t_per_day": eff_inputs.h2_hcu_headroom_t_per_day,
+            "pre_h2_ledger": {k: v for k, v in pre_h2.items() if k != "allocation"},
+            "disqualification_reasons": tuple(disqual_reasons),
+            "assay_cut_balance": {},
+            "all_cuts_covered": False,
+            "sulfur_to_sru_t_per_day": None,
+            "steam_demand_t_per_day": None,
+            "power_demand_mw": None,
+            "smr_h2_needed_t_per_day": 0.0,
+            "input_digest": eff_inputs.input_digest(),
+        }
+
+    solver = pyo.SolverFactory("appsi_highs")
+    solver.highs_options["primal_feasibility_tolerance"] = 1e-7
+    solver.highs_options["dual_feasibility_tolerance"] = 1e-7
+    res = solver.solve(m, load_solutions=False)
+    term = str(res.solver.termination_condition)
+
+    if res.solver.termination_condition != pyo.TerminationCondition.optimal:
+        status = (
+            "INFEASIBLE"
+            if res.solver.termination_condition
+            in (pyo.TerminationCondition.infeasible, pyo.TerminationCondition.infeasibleOrUnbounded)
+            else "NON_OPTIMAL"
+        )
+        return {
+            "case_id": eff_inputs.case_id,
+            "branch_id": eff_inputs.branch_id,
+            "method_class": "CONSTRAINED_PLANNING_LP",
+            "feasibility_status": status,
+            "termination_condition": term,
+            "margin_usd_per_day": None,
+            "setpoints": None,
+            "pre_h2_headroom_t_per_day": pre_h2_headroom,
+            "effective_h2_headroom_t_per_day": eff_inputs.h2_hcu_headroom_t_per_day,
+            "pre_h2_ledger": {k: v for k, v in pre_h2.items() if k != "allocation"},
+            "disqualification_reasons": tuple([*disqual_reasons, f"CONSTRAINED_LP_{status}"]),
+            "assay_cut_balance": {},
+            "all_cuts_covered": False,
+            "sulfur_to_sru_t_per_day": None,
+            "steam_demand_t_per_day": None,
+            "power_demand_mw": None,
+            "smr_h2_needed_t_per_day": 0.0,
+            "input_digest": eff_inputs.input_digest(),
+        }
+
+    m.solutions.load_from(res)
+    setpoints = {name: float(pyo.value(expr)) for name, expr in flows.items()}
+    bob_v = setpoints["bob_bpd"]
+    but_frac = setpoints["butane_to_bob_bpd"] / bob_v if bob_v > 0.0 else 0.0
+    setpoints["butane_vol_frac"] = but_frac
+    setpoints["linear_bob_rvp_psi"] = BOB_BASE_PSI * (1.0 - but_frac) + BUTANE_PSI * but_frac
+
+    cut_bal = assay_cut_balance(setpoints, eff_inputs, basis)
+    all_cuts_ok = all(bool(rec["covered"]) for rec in cut_bal.values())
+    s_to_sru_val = float(pyo.value(sru_expr))
+    steam_val = float(pyo.value(steam_expr)) if steam_expr is not None else None
+    power_val = float(pyo.value(power_expr)) if power_expr is not None else None
+    smr_needed_val = (
+        0.0
+        if norm_outage in ("6", "SMR")
+        else max(0.0, mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"] - reformer_t)
+    )
+
+    return {
+        "case_id": eff_inputs.case_id,
+        "branch_id": eff_inputs.branch_id,
+        "method_class": "CONSTRAINED_PLANNING_LP",
+        "feasibility_status": "FEASIBLE",
+        "termination_condition": term,
+        "margin_usd_per_day": float(pyo.value(m.obj)),
+        "setpoints": setpoints,
+        "pre_h2_headroom_t_per_day": pre_h2_headroom,
+        "effective_h2_headroom_t_per_day": eff_inputs.h2_hcu_headroom_t_per_day,
+        "pre_h2_ledger": {k: v for k, v in pre_h2.items() if k != "allocation"},
+        "disqualification_reasons": tuple(disqual_reasons),
+        "assay_cut_balance": cut_bal,
+        "all_cuts_covered": all_cuts_ok,
+        "sulfur_to_sru_t_per_day": s_to_sru_val,
+        "steam_demand_t_per_day": steam_val,
+        "power_demand_mw": power_val,
+        "smr_h2_needed_t_per_day": smr_needed_val,
+        "input_digest": eff_inputs.input_digest(),
+    }
+
+
 def audit_monthly_plan_constraints(
     month_index: int | str | None = None,
     *,
@@ -1173,7 +1454,13 @@ def audit_monthly_plan_constraints(
     h2_header_loss_t_per_day: float = 5.0,
     dht_h2_t_per_day: float = 40.0,
     fuel_gas_available_t_per_day: float = 450.0,
-    sulfur_to_sru_t_per_day: float = 120.0,
+    sulfur_to_sru_t_per_day: float | None = None,
+    steam_intensity_t_per_kbbl: float | None = None,
+    steam_available_t_per_day: float | None = None,
+    fuel_gas_boiler_lhv_ratio: float | None = None,
+    power_intensity_mw_per_kbbl: float | None = None,
+    power_available_mw: float | None = None,
+    heater_fuel_gas_t_per_day: float = 0.0,
 ) -> dict[str, Any]:
     """Trace M01 (or M01..M12) against EQ-04 cuts, H2/utilities, routes, HCU, and nominal FCC.
 
@@ -1350,11 +1637,79 @@ def audit_monthly_plan_constraints(
             if limiting is None:
                 limiting = "FCC_ENVELOPE_EXCEEDED"
 
+        # Run the constrained Pyomo + HiGHS LP directly enforcing EQ-04 cuts, pre-solve H2 header
+        # headroom, outage caps, SRU crude-slate sulfur, fuel gas, and any provided steam/power limits.
+        constrained_lp = solve_constrained_planning_lp(
+            lp_in,
+            outage_unit=norm_outage,
+            smr_h2_t_per_day=smr_h2_t_per_day,
+            reformer_h2_t_per_day=reformer_h2_t_per_day,
+            nht_h2_t_per_day=nht_h2_t_per_day,
+            fcc_hds_h2_t_per_day=fcc_hds_h2_t_per_day,
+            h2_header_loss_t_per_day=h2_header_loss_t_per_day,
+            dht_h2_t_per_day=dht_h2_t_per_day,
+            fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
+            heater_fuel_gas_t_per_day=heater_fuel_gas_t_per_day,
+            steam_intensity_t_per_kbbl=steam_intensity_t_per_kbbl,
+            steam_available_t_per_day=steam_available_t_per_day,
+            fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
+            power_intensity_mw_per_kbbl=power_intensity_mw_per_kbbl,
+            power_available_mw=power_available_mw,
+            use_nominal_eq04_cuts=True,
+        )
+        if constrained_lp["feasibility_status"] != "FEASIBLE":
+            for r in constrained_lp["disqualification_reasons"]:
+                if r not in reasons:
+                    reasons.append(r)
+            if limiting is None:
+                limiting = f"CONSTRAINED_LP_{constrained_lp['feasibility_status']}"
+
+        s_l, s_m, s_h = _lp_crude_sulfur_t_per_bbl(basis)
+        if sulfur_to_sru_t_per_day is not None:
+            eff_sulfur_to_sru = sulfur_to_sru_t_per_day
+        elif constrained_lp["sulfur_to_sru_t_per_day"] is not None:
+            eff_sulfur_to_sru = float(constrained_lp["sulfur_to_sru_t_per_day"])
+        elif lp_res["setpoints"] is not None:
+            sp_b = lp_res["setpoints"]
+            eff_sulfur_to_sru = (
+                s_l * float(sp_b["crude_light_bpd"])
+                + s_m * float(sp_b["crude_med_bpd"])
+                + s_h * float(sp_b["crude_heavy_bpd"])
+            )
+        else:
+            eff_sulfur_to_sru = 0.0
+
+        c_sp = constrained_lp["setpoints"]
+        c_cdu_kbbl = (float(c_sp["cdu_total_bpd"]) / 1000.0) if c_sp is not None else None
+        derived_steam_req = (
+            float(constrained_lp["steam_demand_t_per_day"])
+            if constrained_lp["steam_demand_t_per_day"] is not None
+            else (
+                steam_intensity_t_per_kbbl * c_cdu_kbbl
+                if (steam_intensity_t_per_kbbl is not None and c_cdu_kbbl is not None)
+                else None
+            )
+        )
+        derived_power_req = (
+            float(constrained_lp["power_demand_mw"])
+            if constrained_lp["power_demand_mw"] is not None
+            else (
+                power_intensity_mw_per_kbbl * c_cdu_kbbl
+                if (power_intensity_mw_per_kbbl is not None and c_cdu_kbbl is not None)
+                else None
+            )
+        )
+
         util_acct = evaluate_steam_fuel_power_sru_accounts(
             smr_h2_t_per_day=float(h2_ledger["smr_effective_t_per_day"]),
-            steam_demand_t_per_day=0.0,
+            steam_demand_t_per_day=derived_steam_req,
             fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
-            sulfur_to_sru_t_per_day=sulfur_to_sru_t_per_day,
+            steam_available_t_per_day=steam_available_t_per_day,
+            fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
+            fuel_gas_fired_heater_t_per_day=heater_fuel_gas_t_per_day,
+            power_demand_mw=derived_power_req,
+            power_available_mw=power_available_mw,
+            sulfur_to_sru_t_per_day=eff_sulfur_to_sru,
             h2_consumed_t_per_day=sum(h2_ledger["allocated_by_consumer"].values()),
             price_book=book,
         )
@@ -1386,6 +1741,8 @@ def audit_monthly_plan_constraints(
 
         feasible = (
             lp_res["feasibility_status"] == "FEASIBLE"
+            and constrained_lp["feasibility_status"] == "FEASIBLE"
+            and bool(constrained_lp["all_cuts_covered"])
             and not shortfalls
             and bool(h2_ledger["feasible"])
             and bool(hcu_check["feasible"])
@@ -1402,6 +1759,7 @@ def audit_monthly_plan_constraints(
             inventory_delta=inventory_delta,
             utility_ledgers={
                 "h2": {k: v for k, v in h2_ledger.items() if k != "allocation"},
+                "constrained_lp": constrained_lp,
                 "utilities": util_acct,
                 "hcu_bounds": {k: v for k, v in hcu_check.items() if k != "hcu_result"},
                 "fcc_nominal": {
@@ -1427,6 +1785,7 @@ def audit_monthly_plan_constraints(
                 "season": m["season"],
                 "outage_unit": norm_outage,
                 "shortfalls_bpd": shortfalls,
+                "constrained_lp": constrained_lp,
                 "report": report,
             }
         )
