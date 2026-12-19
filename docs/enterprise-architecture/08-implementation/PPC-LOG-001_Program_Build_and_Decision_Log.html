@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (8aebc4a2da34)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (15563cb85ce8)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (62 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (63 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (62)</button>
+      <button class="filter-btn active" data-filter="all">All (63)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -779,6 +779,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
           <td>The report separates confirmations from inconclusive searches and checks each postcondition for a result. Five finite cases supplement the original searches.</td>
           <td>Each case found its seeded defect in a disposable copy. The checks cover timestamp precision, ULSD and BOB limits, route destinations and blend mass.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Scenario B / Timeline replay</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/130">#130</a>, <code>feat/j09-lot44-timeline</code></td>
+          <td>Added <code>evaluations/j09_lot44_timeline.py</code>, <code>tests/test_j09_lot44_timeline.py</code>, and <code>verification/crosshair/check_j09_timeline.py</code> to replay the <code>LOT-44</code> movement, release, and restated document timeline with D01 metadata, strict UTC parsing, recipient- and channel-scoped receipts (no cross-recipient fallback and duplicate rows rejected), monotonic lifecycle ordering (<code>recorded &lt;= published &lt;= delivered &lt;= indexed</code>), consistent zeroing when cover fails closed, and cutoff gating for delayed <code>s2_p2_overrides</code>. Wired both suites into the existing Scenario B and CrossHair sections of <code>scripts/check.sh</code> (<code>52</code> sections unchanged) and kept the fail-closed <code>contain no checkable functions</code> guard across both CrossHair modules.</td>
+          <td>Frozen <code>run_scenario_b_walkthrough</code> digest stays unchanged (<code>4e95eee4...</code>). Unit tests (<code>12/12</code>) and CrossHair checks exit <code>0</code>; deliberate mutants for constant <code>(0.0, 0.0)</code> cover, inverted document timestamps, and <code>delivered_dt &lt; cutoff_dt</code> exit <code>1</code> with counterexamples. Under <code>--report_all</code>, <code>9/13</code> J09 properties confirm over all paths; the 4 <code>Not confirmed.</code> properties are symbolic regex or float-division checks.</td>
         </tr></tbody>
       </table>
     </div>
@@ -791,7 +798,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">8aebc4a2da34</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">15563cb85ce8</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7683c112748e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

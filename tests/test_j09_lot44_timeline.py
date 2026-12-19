@@ -365,6 +365,102 @@ class TestJ09Lot44Timeline(unittest.TestCase):
                         self.assertGreaterEqual(val, 1)
             self.assertEqual(rec["time_zone"], "UTC")
 
+    def test_omitted_planner_receipt_and_duplicate_receipt_rows_fail_closed(self) -> None:
+        bundle = build_j09_lot44_timeline_records()
+        # Omitting Planner:erp-feed must NOT borrow Analyst:ece-interop's receipt.
+        without_planner = [
+            r for r in bundle["movement_receipts"]
+            if not (r["recipient_role"] == "Planner" and r["channel"] == "erp-feed")
+        ]
+        views = replay_j09_lot44_timeline(
+            ["2026-06-15T08:10:00Z", "2026-06-15T13:15:00Z"],
+            movement_receipts=without_planner,
+        )
+        for cutoff in ("2026-06-15T08:10:00Z", "2026-06-15T13:15:00Z"):
+            view = views[cutoff]
+            self.assertEqual(view["physical_bbl"], 0.0)
+            self.assertEqual(view["usable_bbl"], 0.0)
+            self.assertEqual(view["cover_days"], 0.0)
+            self.assertEqual(view["cover_minutes"], 0.0)
+            self.assertNotIn("S2-M1", view["visible_source_ids"])
+            self.assertEqual(view["movement_visibility_by_recipient"]["Analyst:ece-interop"], "RESOLVED")
+
+        # Duplicate (recipient_role, channel) entries must fail closed instead of overwriting.
+        dup_receipts = [
+            bundle["movement_receipts"][0],
+            dict(bundle["movement_receipts"][0], has_receipt=False, channel_matches=False),
+        ]
+        with self.assertRaises(ValueError):
+            replay_j09_lot44_timeline(["2026-06-15T13:15:00Z"], movement_receipts=dup_receipts)
+
+    def test_inverted_lifecycle_timestamps_fail_closed(self) -> None:
+        doc = build_j09_lot44_timeline_records()["document_record"]
+        inverted_cases = [
+            ("recorded_gt_published", dict(doc, recorded_at_utc="2026-06-15T13:11:00Z", published_at_utc="2026-06-15T13:10:00Z")),
+            ("published_gt_delivered", dict(doc, published_at_utc="2026-06-15T13:15:00Z", delivered_at_utc="2026-06-15T13:10:00Z")),
+            ("delivered_gt_indexed", dict(doc, delivered_at_utc="2026-06-15T13:16:00Z", indexed_at_utc="2026-06-15T13:15:00Z")),
+        ]
+        for label, bad_doc in inverted_cases:
+            with self.subTest(case=label):
+                self.assertFalse(
+                    is_document_visible_as_of(bad_doc, "2026-06-15T13:20:00Z", require_indexed=True)
+                )
+                self.assertFalse(
+                    is_document_visible_as_of(bad_doc, "2026-06-15T13:20:00Z", require_indexed=False)
+                )
+                views = replay_j09_lot44_timeline(["2026-06-15T13:20:00Z"], doc_record=bad_doc)
+                self.assertFalse(views["2026-06-15T13:20:00Z"]["pdf_visible"])
+                self.assertNotIn("S2-DOC-PDF-1", views["2026-06-15T13:20:00Z"]["visible_source_ids"])
+
+    def test_cover_overflow_and_delayed_valid_s2_p2_overrides_fail_closed(self) -> None:
+        # nominal_bpd=1e-304 keeps cover_days finite but overflows cover_minutes inside compute_lot_cover;
+        # replay must zero usable_bbl so (usable_bbl, cover_days, cover_minutes) stay consistent.
+        overflow_views = replay_j09_lot44_timeline(
+            ["2026-06-15T13:15:00Z"],
+            physical_bbl=500.0,
+            nominal_bpd=1e-304,
+        )
+        ov = overflow_views["2026-06-15T13:15:00Z"]
+        self.assertEqual(ov["usable_bbl"], 0.0)
+        self.assertEqual(ov["cover_days"], 0.0)
+        self.assertEqual(ov["cover_minutes"], 0.0)
+
+        # Custom passing lot_gates paired with invalid nominal_bpd must also zero usable_bbl.
+        custom_gates = {
+            "S2-L2": {"disposition": "RELEASE", "passed": True, "usable_bbl": 500.0}
+        }
+        bad_denom_views = replay_j09_lot44_timeline(
+            ["2026-06-15T13:15:00Z"],
+            lot_gates=custom_gates,
+            physical_bbl=500.0,
+            nominal_bpd=0.0,
+        )
+        bd = bad_denom_views["2026-06-15T13:15:00Z"]
+        self.assertEqual(bd["usable_bbl"], 0.0)
+        self.assertEqual(bd["cover_days"], 0.0)
+        self.assertEqual(bd["cover_minutes"], 0.0)
+
+        # A valid delayed S2-P2 release (both release_time_utc and as_of_utc shifted to 14:00/14:05)
+        # must NOT leak into 13:15:00Z, and MUST become visible at 14:05:00Z.
+        delayed_overrides = {
+            "release_time_utc": "2026-06-15T14:00:00Z",
+            "as_of_utc": "2026-06-15T14:05:00Z",
+        }
+        delayed_views = replay_j09_lot44_timeline(
+            ["2026-06-15T13:15:00Z", "2026-06-15T14:05:00Z"],
+            s2_p2_overrides=delayed_overrides,
+        )
+        v_early = delayed_views["2026-06-15T13:15:00Z"]
+        self.assertNotIn("S2-L2", v_early["visible_source_ids"])
+        self.assertEqual(v_early["usable_bbl"], 0.0)
+        self.assertEqual(v_early["cover_days"], 0.0)
+        self.assertEqual(v_early["cover_minutes"], 0.0)
+
+        v_late = delayed_views["2026-06-15T14:05:00Z"]
+        self.assertIn("S2-L2", v_late["visible_source_ids"])
+        self.assertAlmostEqual(v_late["usable_bbl"], 500.0, places=9)
+        self.assertAlmostEqual(v_late["cover_minutes"], 4.0, delta=1e-9)
+
     def test_frozen_scenario_b_evidence_digest_unchanged(self) -> None:
         ev = run_scenario_b_walkthrough()
         self.assertEqual(ev["evidence_sha256"], FROZEN_SCENARIO_B_SHA256)

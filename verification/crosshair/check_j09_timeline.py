@@ -41,9 +41,8 @@ def prop_movement_receipt_requires_receipt_and_channel(has_receipt: bool, channe
         has_receipt=has_receipt,
         channel_matches=channel_matches,
     )
-    if status == "RESOLVED":
-        return has_receipt is True and channel_matches is True
-    return True
+    expected = "RESOLVED" if (has_receipt is True and channel_matches is True) else "UNRESOLVED"
+    return status == expected
 
 
 def prop_movement_receipt_minute_boundary(cutoff_minute: int) -> bool:
@@ -94,9 +93,39 @@ def prop_doc_visible_requires_receipt_and_auth(has_receipt: bool, authorized: bo
         has_receipt=has_receipt,
         authorized=authorized,
     )
-    if vis:
-        return has_receipt is True and authorized is True
-    return True
+    return vis == (has_receipt is True and authorized is True)
+
+
+def prop_doc_visible_enforces_monotonic_lifecycle(pub_min: int) -> bool:
+    """
+    pre: 0 <= pub_min <= 25
+    post: __return__
+    """
+    doc = {
+        "effective_at_utc": "2026-06-15T08:00:00Z",
+        "recorded_at_utc": "2026-06-15T13:05:00Z",
+        "published_at_utc": f"2026-06-15T13:{pub_min:02d}:00Z",
+        "delivered_at_utc": "2026-06-15T13:15:00Z",
+        "indexed_at_utc": "2026-06-15T13:16:00Z",
+    }
+    vis = is_document_visible_as_of(doc, "2026-06-15T13:16:00Z", require_indexed=True)
+    return vis == (5 <= pub_min <= 15)
+
+
+def prop_doc_visible_enforces_indexed_after_delivered(idx_min: int) -> bool:
+    """
+    pre: 0 <= idx_min <= 25
+    post: __return__
+    """
+    doc = {
+        "effective_at_utc": "2026-06-15T08:00:00Z",
+        "recorded_at_utc": "2026-06-15T13:05:00Z",
+        "published_at_utc": "2026-06-15T13:10:00Z",
+        "delivered_at_utc": "2026-06-15T13:15:00Z",
+        "indexed_at_utc": f"2026-06-15T13:{idx_min:02d}:00Z",
+    }
+    vis = is_document_visible_as_of(doc, "2026-06-15T13:20:00Z", require_indexed=True)
+    return vis == (15 <= idx_min <= 20)
 
 
 def prop_doc_visible_indexed_minute_boundary(cutoff_minute: int) -> bool:
@@ -149,9 +178,24 @@ def prop_compute_lot_cover_finite_nonnegative(usable_bbl: float, nominal_bpd: fl
         or usable_bbl < 0.0
         or nominal_bpd <= 0.0
     )
-    if invalid:
+    if invalid or usable_bbl == 0.0:
         return days == 0.0 and minutes == 0.0
-    return True
+    exp_days = usable_bbl / nominal_bpd
+    exp_minutes = exp_days * 1440.0
+    if not (math.isfinite(exp_days) and math.isfinite(exp_minutes)):
+        return days == 0.0 and minutes == 0.0
+    return days == exp_days and minutes == exp_minutes
+
+
+def prop_compute_lot_cover_positive_exact(usable_int: int) -> bool:
+    """
+    pre: 1 <= usable_int <= 1000000
+    post: __return__
+    """
+    days, minutes = compute_lot_cover(float(usable_int), 180000.0)
+    exp_days = float(usable_int) / 180000.0
+    exp_minutes = exp_days * 1440.0
+    return days == exp_days and minutes == exp_minutes
 
 
 def prop_compute_lot_cover_rejects_bool_and_huge_int(flag: bool) -> bool:
@@ -160,6 +204,7 @@ def prop_compute_lot_cover_rejects_bool_and_huge_int(flag: bool) -> bool:
     """
     return (
         compute_lot_cover(flag, 180000.0) == (0.0, 0.0)
+        and compute_lot_cover(500.0, flag) == (0.0, 0.0)
         and compute_lot_cover(2**53 + 1, 180000.0) == (0.0, 0.0)
         and compute_lot_cover(500.0, 2**53 + 1) == (0.0, 0.0)
     )

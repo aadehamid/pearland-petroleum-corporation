@@ -101,6 +101,19 @@ def resolve_movement_receipt_visibility(
     return "RESOLVED" if delivered_dt <= cutoff_dt else "UNRESOLVED"
 
 
+def _has_monotonic_lifecycle(
+    recorded_dt: datetime,
+    published_dt: datetime,
+    delivered_dt: datetime,
+    indexed_dt: datetime | None,
+) -> bool:
+    if not (recorded_dt <= published_dt <= delivered_dt):
+        return False
+    if indexed_dt is not None and delivered_dt > indexed_dt:
+        return False
+    return True
+
+
 def is_document_visible_as_of(
     record: Mapping[str, Any],
     cutoff_utc: str,
@@ -109,7 +122,7 @@ def is_document_visible_as_of(
     has_receipt: bool = True,
     authorized: bool = True,
 ) -> bool:
-    """Return True iff authorization, receipt, and all required UTC instants pass <= cutoff."""
+    """Return True iff authorization, receipt, monotonic lifecycle, and UTC instants pass <= cutoff."""
     if (
         not isinstance(record, Mapping)
         or not isinstance(require_indexed, bool)
@@ -122,21 +135,30 @@ def is_document_visible_as_of(
     if cutoff_dt is None:
         return False
 
+    parsed: dict[str, datetime] = {}
     for field in _DOCUMENT_REQUIRED_INSTANTS:
         dt = _parse_utc_or_none(record.get(field))
         if dt is None or dt > cutoff_dt:
             return False
+        parsed[field] = dt
 
     raw_indexed = record.get("indexed_at_utc")
+    indexed_dt: datetime | None = None
     if require_indexed:
         indexed_dt = _parse_utc_or_none(raw_indexed)
         if indexed_dt is None or indexed_dt > cutoff_dt:
             return False
     elif raw_indexed is not None:
-        if _parse_utc_or_none(raw_indexed) is None:
+        indexed_dt = _parse_utc_or_none(raw_indexed)
+        if indexed_dt is None:
             return False
 
-    return True
+    return _has_monotonic_lifecycle(
+        parsed["recorded_at_utc"],
+        parsed["published_at_utc"],
+        parsed["delivered_at_utc"],
+        indexed_dt,
+    )
 
 
 def compute_lot_cover(usable_bbl: float, nominal_bpd: float) -> tuple[float, float]:
@@ -162,11 +184,18 @@ def compute_lot_cover(usable_bbl: float, nominal_bpd: float) -> tuple[float, flo
 
 
 def _record_is_visible(record: Mapping[str, Any], cutoff_dt: datetime) -> bool:
+    parsed: dict[str, datetime] = {}
     for field in (*_DOCUMENT_REQUIRED_INSTANTS, "indexed_at_utc"):
         dt = _parse_utc_or_none(record.get(field))
         if dt is None or dt > cutoff_dt:
             return False
-    return True
+        parsed[field] = dt
+    return _has_monotonic_lifecycle(
+        parsed["recorded_at_utc"],
+        parsed["published_at_utc"],
+        parsed["delivered_at_utc"],
+        parsed["indexed_at_utc"],
+    )
 
 
 def _freeze_record(record: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -427,6 +456,8 @@ def _resolve_movement_map(
         role = str(entry.get("recipient_role", ""))
         channel = str(entry.get("channel", ""))
         key = f"{role}:{channel}"
+        if key in visibility:
+            raise ValueError(f"Duplicate movement receipt entry for {key}")
         status = resolve_movement_receipt_visibility(
             entry.get("delivered_at_utc"),
             cutoff_utc,
@@ -434,11 +465,35 @@ def _resolve_movement_map(
             channel_matches=entry.get("channel_matches") is True,
         )
         visibility[key] = status
-    if "Planner:erp-feed" in visibility:
-        m1_visible = visibility["Planner:erp-feed"] == "RESOLVED"
-    else:
-        m1_visible = any(status == "RESOLVED" for status in visibility.values())
+    m1_visible = visibility.get("Planner:erp-feed") == "RESOLVED"
     return visibility, m1_visible
+
+
+_S2_P2_OVERRIDE_TIME_FIELDS: tuple[str, ...] = (
+    "assay_time_utc",
+    "disposition_time_utc",
+)
+_S2_L2_OVERRIDE_TIME_FIELDS: tuple[str, ...] = (
+    "assay_time_utc",
+    "disposition_time_utc",
+    "release_time_utc",
+    "as_of_utc",
+)
+
+
+def _override_times_visible(
+    overrides: Mapping[str, Any] | None,
+    fields: Sequence[str],
+    cutoff_dt: datetime,
+) -> bool:
+    if not overrides:
+        return True
+    for field in fields:
+        if field in overrides:
+            dt = _parse_utc_or_none(overrides[field])
+            if dt is None or dt > cutoff_dt:
+                return False
+    return True
 
 
 def replay_j09_lot44_timeline(
@@ -498,6 +553,14 @@ def replay_j09_lot44_timeline(
             visible_ids.append(J09_MOVEMENT_ID)
 
         for sid in ordered_ids:
+            if sid == "S2-P2" and not _override_times_visible(
+                s2_p2_overrides, _S2_P2_OVERRIDE_TIME_FIELDS, cutoff_dt
+            ):
+                continue
+            if sid == "S2-L2" and not _override_times_visible(
+                s2_p2_overrides, _S2_L2_OVERRIDE_TIME_FIELDS, cutoff_dt
+            ):
+                continue
             if _record_is_visible(records_by_id[sid], cutoff_dt):
                 visible_ids.append(sid)
 
@@ -531,6 +594,8 @@ def replay_j09_lot44_timeline(
             eff_usable = 0.0
 
         cover_days, cover_minutes = compute_lot_cover(eff_usable, cover_denom)
+        if eff_usable > 0.0 and cover_days == 0.0 and cover_minutes == 0.0:
+            eff_usable = 0.0
 
         views[cutoff_utc] = MappingProxyType(
             {

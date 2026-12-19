@@ -100,6 +100,19 @@ python3 -m unittest tests.test_crosshair_report
 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_contracts \
   | python3 -m verification.crosshair.report
+crosshair_out="$(mktemp)"
+for ch_mod in verification.crosshair.check_j09_timeline; do
+  uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+    python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
+    >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
+  cat "$crosshair_out"
+  if grep -q "contain no checkable functions" "$crosshair_out"; then
+    echo "FAIL: CrossHair found no checkable functions in $ch_mod." >&2
+    rm -f "$crosshair_out"
+    exit 1
+  fi
+done
+rm -f "$crosshair_out"
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
@@ -139,7 +152,7 @@ uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --wit
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="
 uv run --no-project --with deltalake --with duckdb --with pyarrow --with pyyaml \
-  python3 -m unittest tests/test_wp6_scenario_b.py
+  python3 -m unittest tests/test_wp6_scenario_b.py tests/test_j09_lot44_timeline.py
 
 echo
 echo "== WP-8A DuckDB-vs-Databricks KPI parity and WP-8B Certified WorldExportBundle v1 =="
