@@ -582,10 +582,18 @@ class EDIAdoptionRegistry:
             )
             return miss_r, miss_b, has_null_r, has_null_b
 
-        def _nonempty_str(val: Any) -> str | None:
-            if isinstance(val, str) and val.strip():
-                return val.strip()
-            return None
+        def _first_present_ts(candidates: tuple[Any, ...], label: str) -> str:
+            for val in candidates:
+                if val is None:
+                    continue
+                if not isinstance(val, str):
+                    raise ValueError(
+                        f"EDI-001 migration: {label} must be an ISO-8601 UTC string, got {type(val).__name__}"
+                    )
+                stripped = val.strip()
+                parse_utc_timestamp(stripped)
+                return stripped
+            raise ValueError(f"EDI-001 migration: missing {label}")
 
         # Fast path avoids taking a write lock on already-migrated databases.
         _, _, fast_null_r, fast_null_b = _missing_and_nulls(self.conn)
@@ -606,8 +614,12 @@ class EDIAdoptionRegistry:
             for col_name, col_type in missing_branch:
                 cur.execute(f"ALTER TABLE edi_branch_configurations ADD COLUMN {col_name} {col_type}")
 
+            added_receipt_cols = {name for name, _ in missing_receipt}
             if needs_receipt_backfill:
-                null_where = " OR ".join(f"{col} IS NULL" for col in required_receipt_cols)
+                where_cols = list(required_receipt_cols)
+                if "expected_prior_configuration" in added_receipt_cols:
+                    where_cols.append("expected_prior_configuration")
+                null_where = " OR ".join(f"{col} IS NULL" for col in where_cols)
                 rows = cur.execute(
                     f"""
                     SELECT request_id, world_id, branch_id, adopted_digest, receipt_json,
@@ -633,26 +645,25 @@ class EDIAdoptionRegistry:
                         """,
                         (str(row[1]), str(row[2]), str(row[3])),
                     ).fetchone()
-                    branch_updated_at = _nonempty_str(branch_ts_row[0]) if branch_ts_row is not None else None
+                    branch_updated_at = branch_ts_row[0] if branch_ts_row is not None else None
 
-                    eff_ts = (
-                        _nonempty_str(row[11])
-                        or _nonempty_str(receipt.get("effective_at_utc"))
-                        or _nonempty_str(receipt.get("recorded_at_utc"))
-                        or branch_updated_at
+                    eff_ts = _first_present_ts(
+                        (
+                            row[11],
+                            receipt.get("effective_at_utc"),
+                            receipt.get("recorded_at_utc"),
+                            branch_updated_at,
+                        ),
+                        f"effective_at_utc for legacy receipt {row[0]!r}",
                     )
-                    if eff_ts is None:
-                        raise ValueError(
-                            f"EDI-001 migration: missing effective_at_utc for legacy receipt {row[0]!r}"
-                        )
-                    parse_utc_timestamp(eff_ts)
-
-                    known_ts = (
-                        _nonempty_str(row[12])
-                        or _nonempty_str(receipt.get("known_at_utc"))
-                        or eff_ts
+                    known_ts = _first_present_ts(
+                        (
+                            row[12],
+                            receipt.get("known_at_utc"),
+                            eff_ts,
+                        ),
+                        f"known_at_utc for legacy receipt {row[0]!r}",
                     )
-                    parse_utc_timestamp(known_ts)
 
                     action = row[5] if row[5] is not None else str(receipt.get("action") or "ADOPT")
                     pub_id = row[6] if row[6] is not None else str(receipt.get("edi_publication_id") or "")
@@ -733,22 +744,22 @@ class EDIAdoptionRegistry:
                         """,
                         (str(b_row[0]), str(b_row[1]), str(b_row[2])),
                     ).fetchone()
-                    eff_ts = (
-                        _nonempty_str(b_row[3])
-                        or (_nonempty_str(rec_row[0]) if rec_row is not None else None)
-                        or _nonempty_str(b_row[5])
+                    eff_ts = _first_present_ts(
+                        (
+                            b_row[3],
+                            rec_row[0] if rec_row is not None else None,
+                            b_row[5],
+                        ),
+                        f"effective_at_utc for legacy branch {b_row[0]}/{b_row[1]}",
                     )
-                    if eff_ts is None:
-                        raise ValueError(
-                            f"EDI-001 migration: missing effective_at_utc for legacy branch {b_row[0]}/{b_row[1]}"
-                        )
-                    parse_utc_timestamp(eff_ts)
-                    known_ts = (
-                        _nonempty_str(b_row[4])
-                        or (_nonempty_str(rec_row[1]) if rec_row is not None else None)
-                        or eff_ts
+                    known_ts = _first_present_ts(
+                        (
+                            b_row[4],
+                            rec_row[1] if rec_row is not None else None,
+                            eff_ts,
+                        ),
+                        f"known_at_utc for legacy branch {b_row[0]}/{b_row[1]}",
                     )
-                    parse_utc_timestamp(known_ts)
                     cur.execute(
                         """
                         UPDATE edi_branch_configurations
