@@ -112,7 +112,7 @@ for ch_mod in \
   verification.crosshair.check_j10_source_cells \
   verification.crosshair.check_j13_paired_transfers \
   verification.crosshair.check_j20_ice \
-  verification.crosshair.check_j14_time_grid; do
+  verification.crosshair.check_j14_time_grid \n  verification.crosshair.check_j16_resource_limits; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -159,6 +159,8 @@ echo
 echo "== WP-3A reduced Pyomo+HiGHS Planning LP, UC-3 backcasting (PO-12b), and closed-loop WP-1 checks =="
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --with z3-solver --with hypothesis \
   python3 -m scripts.verify_tests planning
+uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --with scipy \
+  python3 -m unittest tests/test_j16_resource_constraints.py
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="
