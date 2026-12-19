@@ -977,6 +977,47 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     audit_pr_phase_boundaries(ulp_tbl, [cell_idx])
 
+        # select_representative_pr_cells skips columns whose nodes shifted inward by 1 ULP
+        ulp_tbl.rho_grid_kg_m3 = [[700.0, 200.0, 50.0], [700.0, 200.0, 50.0], [700.0, 200.0, 50.0]]
+        ulp_sel = select_representative_pr_cells(ulp_tbl)
+        self.assertEqual(ulp_sel, {})
+
+        # Non-straddling (pure liquid) table with ln_p_grid[0] shifted UP 1 ULP and ln_p_grid[-1] DOWN 1 ULP
+        pure_liq_vf = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        pure_p = [1.0e5, 5.0e5, 2.0e6]
+        pure_ln_p = [
+            math.nextafter(math.log(pure_p[0]), math.inf),
+            math.log(pure_p[1]),
+            math.nextafter(math.log(pure_p[2]), -math.inf),
+        ]
+        pure_calls = 0
+        raw_pure_interp = _make_lnp_interp(t_ax_s, pure_ln_p, pure_liq_vf)
+
+        def _counting_pure_interp(t_q: float, p_q: float) -> dict[str, float]:
+            nonlocal pure_calls
+            pure_calls += 1
+            return raw_pure_interp(t_q, p_q)
+
+        pure_tbl = _make_tbl(
+            t_grid_k=t_ax_s,
+            p_grid_pa=pure_p,
+            ln_p_grid=pure_ln_p,
+            vf_grid=pure_liq_vf,
+            bounds={"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": pure_p[0], "p_max_pa": pure_p[-1]},
+            h_span_j_mol=1000.0,
+            lookup=_counting_pure_interp,
+        )
+        pure_adapter = _GuardedPRThermoAdapter(pure_tbl, density_sensitive=True, allow_direct_flash=True)
+        pure_bounds = pure_adapter.bounds
+        self.assertGreater(pure_bounds["p_min_pa"], pure_p[0])
+        self.assertLess(pure_bounds["p_max_pa"], pure_p[-1])
+        pure_adapter.lookup(500.0, pure_bounds["p_min_pa"])
+        pure_adapter.lookup(500.0, pure_bounds["p_max_pa"])
+        self.assertEqual(pure_calls, 2)
+        self.assertEqual(pure_adapter.summary()["statuses"], {"TABLE_LOOKUP_OK": 2})
+        self.assertTrue(lookup_pr_cell_crossing(pure_tbl, 500.0, pure_p[0])["out_of_box"])
+        self.assertTrue(lookup_pr_cell_crossing(pure_tbl, 500.0, pure_p[-1])["out_of_box"])
+
         # 1-ULP interior crossing point: p_val > p1_u (col 1 pure vapor), math.log(p_val) < ulp_ln_p[1] (col 0 straddling)
         p_edge = math.nextafter(p1_u, math.inf)
         self.assertLess(math.log(p_edge), ulp_ln_p[1])

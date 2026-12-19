@@ -1061,6 +1061,7 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
     eff_box: tuple[float, float, float, float] | None = None
     t_grid_opt: list[float] | None = None
     p_grid_opt: list[float] | None = None
+    ln_p_opt: list[float] | None = None
     has_bounds = hasattr(pr_thermo, "bounds")
     has_t = hasattr(pr_thermo, "t_grid_k")
     has_p = hasattr(pr_thermo, "p_grid_pa")
@@ -1070,15 +1071,16 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
             raise ValueError(
                 "PR table metadata incomplete: provide bounds, t_grid_k, and p_grid_pa together"
             )
-        t_grid_opt, p_grid_opt, ln_p_opt = _validate_pr_grid(
+        t_grid_opt, p_grid_opt, ln_p_validated = _validate_pr_grid(
             pr_thermo,
             require_ln_p=has_ln_p,
         )
+        ln_p_opt = ln_p_validated if has_ln_p else None
         eff_box = _intersect_pr_bounds_and_grid(
             pr_thermo,
             t_grid_opt,
             p_grid_opt,
-            ln_p_opt if has_ln_p else None,
+            ln_p_opt,
         )
 
     liquid: tuple[int, int] | None = None
@@ -1092,13 +1094,26 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
         for j in range(n_p - 1):
             if eff_box is not None and t_grid_opt is not None and p_grid_opt is not None:
                 eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = eff_box
+                p0_c = p_grid_opt[j]
+                p1_c = p_grid_opt[j + 1]
                 if not (
                     eff_t_lo <= t_grid_opt[i]
                     and t_grid_opt[i + 1] <= eff_t_hi
-                    and eff_p_lo <= p_grid_opt[j]
-                    and p_grid_opt[j + 1] <= eff_p_hi
+                    and eff_p_lo <= p0_c
+                    and p1_c <= eff_p_hi
                 ):
                     continue
+                if ln_p_opt is not None:
+                    ln0_c = math.log(p0_c)
+                    ln1_c = math.log(p1_c)
+                    p_mid_c = min(p1_c, max(p0_c, math.exp(ln0_c + 0.5 * (ln1_c - ln0_c))))
+                    ln_mid_c = math.log(p_mid_c)
+                    if not (
+                        ln_p_opt[j] <= ln0_c
+                        and ln1_c <= ln_p_opt[j + 1]
+                        and ln_p_opt[j] <= ln_mid_c <= ln_p_opt[j + 1]
+                    ):
+                        continue
             c_vfs = (
                 require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
                 require_finite_real(_vf_grid_value(vf_grid, i, j + 1), "vf_grid[i, j+1]"),
