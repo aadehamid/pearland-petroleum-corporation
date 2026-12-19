@@ -1538,6 +1538,28 @@ def apply_transfer_batch(
 
             seen_in_batch[leg.movement_id] = binding
 
+            pre_reasons = validate_leg_preconditions(
+                movement_id=leg.movement_id,
+                route_id=leg.route_id,
+                source_id=route.source_id,
+                destination_id=route.destination_id,
+                requested_rate_kg_s=leg.requested_rate_kg_s,
+                duration_s=leg.duration_s,
+                sulfur_wt_frac=leg.sulfur_wt_frac,
+                sg_60_60=leg.sg_60_60,
+                transit_delay_s=route.transit_delay_s,
+                loss_fraction=route.loss_fraction,
+                crossing_rule=leg.crossing_rule,
+                operating_state=leg.operating_state,
+                certification_passed=True,
+            )
+            if pre_reasons:
+                return _abort(
+                    pre_reasons[0],
+                    movement_id=leg.movement_id,
+                    details={"reasons": pre_reasons},
+                )
+
             j08_res: dict[str, Any] | None = None
             eff_cert = leg.certification_passed
             if leg.certification_kwargs is None:
@@ -1599,7 +1621,7 @@ def apply_transfer_batch(
                 return _abort("INVALID_SG", movement_id=leg.movement_id, details={"sg_60_60": leg.sg_60_60})
             req_bbl = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * leg.duration_s, leg.sg_60_60)
             if not math.isfinite(req_bbl) or req_bbl <= 0.0:
-                return _abort("INVALID_SG", movement_id=leg.movement_id, details={"requested_bbl": req_bbl})
+                return _abort("INVALID_DURATION", movement_id=leg.movement_id, details={"requested_bbl": req_bbl})
             cert_key = (ckw.get("lot_id"), ckw.get("disposition_id"))
             prior_claimed = claimed_cert_bbl.get(cert_key, 0.0)
             total_claimed = prior_claimed + req_bbl
@@ -1616,28 +1638,6 @@ def apply_transfer_batch(
                     },
                 )
             claimed_cert_bbl[cert_key] = total_claimed
-
-            pre_reasons = validate_leg_preconditions(
-                movement_id=leg.movement_id,
-                route_id=leg.route_id,
-                source_id=route.source_id,
-                destination_id=route.destination_id,
-                requested_rate_kg_s=leg.requested_rate_kg_s,
-                duration_s=leg.duration_s,
-                sulfur_wt_frac=leg.sulfur_wt_frac,
-                sg_60_60=leg.sg_60_60,
-                transit_delay_s=route.transit_delay_s,
-                loss_fraction=route.loss_fraction,
-                crossing_rule=leg.crossing_rule,
-                operating_state=leg.operating_state,
-                certification_passed=eff_cert,
-            )
-            if pre_reasons:
-                return _abort(
-                    pre_reasons[0],
-                    movement_id=leg.movement_id,
-                    details={"reasons": pre_reasons, "j08": j08_res},
-                )
 
             try:
                 est_total_dur_td += _safe_timedelta(leg.duration_s, "duration_s")
@@ -1679,6 +1679,12 @@ def apply_transfer_batch(
                         movement_id=leg.movement_id,
                         details={"error": f"non-finite hydraulic result {hk!r}", "hydraulics": hres},
                     )
+            if float(hres["reynolds"]) <= 0.0 or float(hres["friction_factor"]) <= 0.0:
+                return _abort(
+                    "HYDRAULICS_FAILED",
+                    movement_id=leg.movement_id,
+                    details={"error": "reynolds or friction_factor underflowed to non-positive value", "hydraulics": hres},
+                )
             if hres.get("feasible") is not True:
                 return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
 

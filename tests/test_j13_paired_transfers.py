@@ -1007,6 +1007,34 @@ class TestJ13PairedTransfers(unittest.TestCase):
         self.assertEqual(res_sg["reason"], "INVALID_SG", res_sg)
         self.assertEqual(state.to_checkpoint_bytes(), pre)
 
+        # 1c. Reynolds underflow to 0.0 at extreme viscosity fails closed with HYDRAULICS_FAILED
+        r_uf = RouteSpec("R-UF", "TK-SRC", "TERM-01", line_params={**_default_line_params(), "viscosity_pa_s": 1e308})
+        res_uf = _apply_with_edi(
+            state,
+            [_cert_leg("M-UF", r_uf, 1e-5, 60.0, 0.01)],
+            routes={"R-UF": r_uf},
+        )
+        self.assertEqual(res_uf["status"], "REJECTED", res_uf)
+        self.assertEqual(res_uf["reason"], "HYDRAULICS_FAILED", res_uf)
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        # 1d. Non-positive rate/duration report INVALID_RATE / INVALID_DURATION (not shadowed by INVALID_SG)
+        res_rate0 = _apply_with_edi(
+            state,
+            [_cert_leg("M-R0", r_sg, 0.0, 60.0, 0.01)],
+            routes={"R-SG": r_sg},
+        )
+        self.assertEqual(res_rate0["status"], "REJECTED")
+        self.assertEqual(res_rate0["reason"], "INVALID_RATE")
+        res_dur0 = _apply_with_edi(
+            state,
+            [_cert_leg("M-D0", r_sg, 5.0, 0.0, 0.01)],
+            routes={"R-SG": r_sg},
+        )
+        self.assertEqual(res_dur0["status"], "REJECTED")
+        self.assertEqual(res_dur0["reason"], "INVALID_DURATION")
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
         # 2. Explicit as_of_utc < clock_utc rejects certificate issued between as_of_utc and clock_utc
         r_ok = _route_spec("R-1", "TK-SRC", "TERM-01")
         mid_cert = _valid_j08_kwargs(route="TK-SRC->TERM-01", quantity_bbl=100.0)
