@@ -383,6 +383,88 @@ class TestJ26RebuildNegativeControls(unittest.TestCase):
         self.assertEqual([t["revision"] for t in conf_child["active_realized_transactions"]], [1])
         self.assertEqual(conf_child["superseded_keys"], [])
 
+    def test_round2_cutoff_parent_leak_transitive_quarantine_and_conflicted_parent(self) -> None:
+        # 1(a): Pre-cutoff child superseding post-cutoff delayed parent
+        late_p = _sample_d01(
+            movement_id="LP-1", revision=1, receipt_id="R-LP1",
+            delivered_at_utc="2026-07-02T00:00:00Z", indexed_at_utc="2026-07-02T00:01:00Z",
+        )
+        early_c = _sample_d01(
+            movement_id="LP-1", revision=2, receipt_id="R-LP2",
+            supersedes_id="LP-1", supersedes_revision=1,
+        )
+        r_late = rebuild_ledger_from_transactions([late_p, early_c], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_late["reconciled"])
+        self.assertIsNone(r_late["settled_total_cents"])
+        self.assertEqual(r_late["active_realized_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_MISSING_PARENT:") for i in r_late["issues"]))
+
+        # 1(b): Two eligible children forking from a missing-receipt parent
+        miss_p = _sample_d01(movement_id="MP-1", revision=1, receipt_id=None)
+        mf_a = _sample_d01(movement_id="MP-A", revision=2, receipt_id="R-MFA", supersedes_id="MP-1", supersedes_revision=1)
+        mf_b = _sample_d01(movement_id="MP-B", revision=2, receipt_id="R-MFB", supersedes_id="MP-1", supersedes_revision=1)
+        r_mf = rebuild_ledger_from_transactions([miss_p, mf_a, mf_b], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_mf["reconciled"])
+        self.assertIsNone(r_mf["settled_total_cents"])
+        self.assertEqual(r_mf["active_realized_transactions"], [])
+        self.assertEqual(
+            sum(1 for i in r_mf["issues"] if i.startswith("INVALID_SUPERSESSION_MISSING_PARENT:")),
+            2,
+        )
+
+        # 1(c): FORECAST_PROBABILITY superseding missing-receipt REALIZED_OUTCOME
+        miss_real = _sample_d07(invoice_id="MR-1", posting_revision=1, outcome_kind="REALIZED_OUTCOME", receipt_id=None)
+        fcst_child = _sample_d07(
+            invoice_id="MR-1", posting_revision=2, outcome_kind="FORECAST_PROBABILITY",
+            receipt_id="R-FC", supersedes_id="MR-1", supersedes_revision=1,
+        )
+        r_mr = rebuild_ledger_from_transactions([miss_real, fcst_child], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_mr["reconciled"])
+        self.assertIsNone(r_mr["settled_total_cents"])
+        self.assertEqual(r_mr["active_forecast_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_MISSING_PARENT:") for i in r_mr["issues"]))
+
+        # 2(a): Child of conflicted parent never supersedes parent
+        cp_a = _sample_d01(movement_id="CF-P", revision=1, receipt_id="R-CF1", unit_cost_cents=100)
+        cp_b = _sample_d01(movement_id="CF-P", revision=1, receipt_id="R-CF1", unit_cost_cents=200)
+        cp_c = _sample_d01(movement_id="CF-C", revision=2, receipt_id="R-CFC", supersedes_id="CF-P", supersedes_revision=1)
+        r_cp = rebuild_ledger_from_transactions([cp_a, cp_b, cp_c], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_cp["reconciled"])
+        self.assertIsNone(r_cp["settled_total_cents"])
+        self.assertEqual(r_cp["active_realized_transactions"], [])
+        self.assertEqual(r_cp["superseded_keys"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_CONFLICTED_PARENT:") for i in r_cp["issues"]))
+
+        # 2(b): Cycle tail C -> A <-> B
+        cyc_a = _sample_d01(movement_id="CT-A", revision=2, receipt_id="R-CTA", supersedes_id="CT-B", supersedes_revision=1)
+        cyc_b = _sample_d01(movement_id="CT-B", revision=1, receipt_id="R-CTB", supersedes_id="CT-A", supersedes_revision=2)
+        cyc_tail = _sample_d01(movement_id="CT-C", revision=3, receipt_id="R-CTC", supersedes_id="CT-A", supersedes_revision=2)
+        r_ct = rebuild_ledger_from_transactions([cyc_a, cyc_b, cyc_tail], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_ct["reconciled"])
+        self.assertIsNone(r_ct["settled_total_cents"])
+        self.assertEqual(r_ct["active_realized_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:") for i in r_ct["issues"]))
+
+        # 2(c): Grandchild of fork P <- A <- G and P <- B
+        fp = _sample_d01(movement_id="FG-P", revision=1, receipt_id="R-FGP")
+        fa = _sample_d01(movement_id="FG-A", revision=2, receipt_id="R-FGA", supersedes_id="FG-P", supersedes_revision=1)
+        fb = _sample_d01(movement_id="FG-B", revision=2, receipt_id="R-FGB", supersedes_id="FG-P", supersedes_revision=1)
+        fg = _sample_d01(movement_id="FG-G", revision=3, receipt_id="R-FGG", supersedes_id="FG-A", supersedes_revision=2)
+        r_fg = rebuild_ledger_from_transactions([fp, fa, fb, fg], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_fg["reconciled"])
+        self.assertIsNone(r_fg["settled_total_cents"])
+        self.assertEqual(r_fg["active_realized_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:") for i in r_fg["issues"]))
+
+        # 2(d): Child of missing-parent record G -> C -> M(missing)
+        mc = _sample_d01(movement_id="MM-C", revision=2, receipt_id="R-MMC", supersedes_id="MM-MISSING", supersedes_revision=1)
+        mg = _sample_d01(movement_id="MM-G", revision=3, receipt_id="R-MMG", supersedes_id="MM-C", supersedes_revision=2)
+        r_mm = rebuild_ledger_from_transactions([mc, mg], cutoff_utc="2026-06-30T23:59:59Z")
+        self.assertFalse(r_mm["reconciled"])
+        self.assertIsNone(r_mm["settled_total_cents"])
+        self.assertEqual(r_mm["active_realized_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:") for i in r_mm["issues"]))
+
     def test_forecast_probability_never_mixed_into_realized_total(self) -> None:
         real = _sample_d07(invoice_id="INV-REAL", outcome_kind="REALIZED_OUTCOME", quantity_num=10, benchmark_price_cents_per_bbl=10000)
         fcst = _sample_d07(invoice_id="INV-FCST", outcome_kind="FORECAST_PROBABILITY", quantity_num=99, benchmark_price_cents_per_bbl=20000, receipt_id="RCPT-2")
@@ -570,6 +652,22 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertTrue(release_ok["committed"])
         self.assertEqual(release_ok["final_balances_kg"]["IN_TRANSIT:MT3"], 0.0)
         self.assertEqual(release_ok["final_balances_kg"]["TK-102"], 6000.0)
+
+        # Round-2 Finding 3: physical endpoints cannot alias reserved IN_TRANSIT: prefix
+        for kwargs in (
+            {"from_node": "IN_TRANSIT:M1"},
+            {"to_node": "IN_TRANSIT:M1"},
+            {"diverted_to": "IN_TRANSIT:M1"},
+            {"diverted_to": " IN_TRANSIT:M1"},
+        ):
+            base = dict(
+                leg_id="ALIAS", movement_id="M1", from_node="TK-101H", to_node="TK-102",
+                debit_kg=100.0, credit_kg=100.0, transit_delta_kg=0.0, loss_kg=0.0,
+                sulfur_in_wt_pct=1.0, sulfur_out_wt_pct=1.0,
+            )
+            base.update(kwargs)
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                TransferLeg(**base)
 
     def test_v06_lazy_lp_and_backcast_check(self) -> None:
         v06 = run_j26_v06_ledger_check()

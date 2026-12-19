@@ -762,7 +762,25 @@ def rebuild_ledger_from_transactions(
         if key in conflicted_keys or rec.supersedes_id is None:
             continue
         parent_key = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
-        if parent_key not in seen_by_key:
+        if parent_key in conflicted_keys:
+            issues.append(
+                f"INVALID_SUPERSESSION_CONFLICTED_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+            )
+            excluded_keys.add(key)
+            provisional_differences.append(
+                ProvisionalDifference(
+                    item_id=f"PROV-SUP-CONF-{key[1]}-R{key[2]}",
+                    record_type=key[0],
+                    source_id=key[1],
+                    revision=key[2],
+                    reason_code="INVALID_SUPERSESSION_CONFLICTED_PARENT",
+                    detail=f"Cannot supersede conflicted parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
+                    expected_cents=None,
+                    observed_cents=None,
+                )
+            )
+            continue
+        if parent_key not in eligible_by_key:
             issues.append(
                 f"INVALID_SUPERSESSION_MISSING_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
             )
@@ -774,38 +792,37 @@ def rebuild_ledger_from_transactions(
                     source_id=key[1],
                     revision=key[2],
                     reason_code="INVALID_SUPERSESSION_MISSING_PARENT",
-                    detail=f"Supersedes missing parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
+                    detail=f"Supersedes missing or ineligible parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
                     expected_cents=None,
                     observed_cents=None,
                 )
             )
             continue
-        if parent_key in eligible_by_key:
-            parent_rec = eligible_by_key[parent_key]
-            parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
-            child_kind = getattr(rec, "outcome_kind", "REALIZED_MOVEMENT")
-            if parent_kind != child_kind:
-                issues.append(
-                    f"INVALID_SUPERSESSION_CROSS_OUTCOME:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+        parent_rec = eligible_by_key[parent_key]
+        parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
+        child_kind = getattr(rec, "outcome_kind", "REALIZED_MOVEMENT")
+        if parent_kind != child_kind:
+            issues.append(
+                f"INVALID_SUPERSESSION_CROSS_OUTCOME:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+            )
+            excluded_keys.add(key)
+            provisional_differences.append(
+                ProvisionalDifference(
+                    item_id=f"PROV-SUP-KIND-{key[1]}-R{key[2]}",
+                    record_type=key[0],
+                    source_id=key[1],
+                    revision=key[2],
+                    reason_code="INVALID_SUPERSESSION_CROSS_OUTCOME",
+                    detail=(
+                        f"Cannot supersede across outcome kinds ({child_kind} -> {parent_kind})"
+                    ),
+                    expected_cents=None,
+                    observed_cents=None,
                 )
-                excluded_keys.add(key)
-                provisional_differences.append(
-                    ProvisionalDifference(
-                        item_id=f"PROV-SUP-KIND-{key[1]}-R{key[2]}",
-                        record_type=key[0],
-                        source_id=key[1],
-                        revision=key[2],
-                        reason_code="INVALID_SUPERSESSION_CROSS_OUTCOME",
-                        detail=(
-                            f"Cannot supersede across outcome kinds ({child_kind} -> {parent_kind})"
-                        ),
-                        expected_cents=None,
-                        observed_cents=None,
-                    )
-                )
-                continue
-            parent_of[key] = parent_key
-            children_by_parent.setdefault(parent_key, []).append(key)
+            )
+            continue
+        parent_of[key] = parent_key
+        children_by_parent.setdefault(parent_key, []).append(key)
 
     # Detect and quarantine supersession cycles (never silently drop cyclic nodes).
     cycle_keys: set[tuple[str, str, int]] = set()
@@ -839,14 +856,11 @@ def rebuild_ledger_from_transactions(
             )
         )
 
-    # Mark valid non-cyclic parents superseded and quarantine forked children.
+    # Quarantine forked competing children.
     for parent_key, children in sorted(children_by_parent.items()):
-        if parent_key in cycle_keys:
+        if parent_key in cycle_keys or parent_key in conflicted_keys:
             continue
         valid_children = [c for c in children if c not in cycle_keys]
-        if not valid_children:
-            continue
-        superseded_keys.add(parent_key)
         if len(valid_children) > 1:
             issues.append(
                 f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}"
@@ -867,6 +881,40 @@ def rebuild_ledger_from_transactions(
                         observed_cents=None,
                     )
                 )
+
+    # Propagate exclusions transitively to a fixed point (cycle tails,
+    # grandchildren of forks, and descendants of missing/cross-outcome parents).
+    changed = True
+    while changed:
+        changed = False
+        for child_key, parent_key in sorted(parent_of.items()):
+            if parent_key in excluded_keys and child_key not in excluded_keys:
+                excluded_keys.add(child_key)
+                issues.append(
+                    f"INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:{child_key[0]}:{child_key[1]}:r{child_key[2]}->{parent_key[1]}:r{parent_key[2]}"
+                )
+                provisional_differences.append(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-ANC-{child_key[1]}-R{child_key[2]}",
+                        record_type=child_key[0],
+                        source_id=child_key[1],
+                        revision=child_key[2],
+                        reason_code="INVALID_SUPERSESSION_EXCLUDED_ANCESTOR",
+                        detail=(
+                            f"Descends from quarantined parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals"
+                        ),
+                        expected_cents=None,
+                        observed_cents=None,
+                    )
+                )
+                changed = True
+
+    # Mark valid non-cyclic, non-conflicted parents superseded.
+    for parent_key, children in sorted(children_by_parent.items()):
+        if parent_key in cycle_keys or parent_key in conflicted_keys or parent_key in excluded_keys:
+            continue
+        if any(c not in cycle_keys for c in children):
+            superseded_keys.add(parent_key)
 
     active_realized: list[dict[str, Any]] = []
     active_forecasts: list[dict[str, Any]] = []
@@ -1018,6 +1066,12 @@ class TransferLeg:
     def __post_init__(self) -> None:
         for fname in ("leg_id", "movement_id", "from_node", "to_node"):
             require_non_empty_str(fname, getattr(self, fname))
+        for node_field in ("from_node", "to_node"):
+            node_val = getattr(self, node_field)
+            if node_val.strip().startswith("IN_TRANSIT:"):
+                raise ValueError(
+                    f"TransferLeg.{node_field} cannot use reserved 'IN_TRANSIT:' prefix: {node_val!r}"
+                )
         require_strict_finite_real("debit_kg", self.debit_kg, min_value=0.0)
         require_strict_finite_real("credit_kg", self.credit_kg, min_value=0.0)
         require_strict_finite_real("transit_delta_kg", self.transit_delta_kg)
@@ -1032,6 +1086,10 @@ class TransferLeg:
             raise ValueError("transit_delayed must be a bool")
         if self.diverted_to is not None:
             require_non_empty_str("diverted_to", self.diverted_to)
+            if self.diverted_to.strip().startswith("IN_TRANSIT:"):
+                raise ValueError(
+                    f"TransferLeg.diverted_to cannot use reserved 'IN_TRANSIT:' prefix: {self.diverted_to!r}"
+                )
 
 
 def apply_paired_transfer_batch(
