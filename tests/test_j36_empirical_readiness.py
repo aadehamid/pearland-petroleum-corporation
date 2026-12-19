@@ -708,13 +708,31 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"Unexpected hits for {label}: {hits}",
                 )
 
-        # Repeated unclosed FNAME headers must hit byte budget fast without quadratic allocations.
-        unclosed_fname_bomb = b"\x1f\x8b\x08\x08\x01\x01\x01\x01\x01\x01" * 5000
-        bomb_hits = _scan_bytes_for_markers_fallback(unclosed_fname_bomb, ("hidden_scoring_key",))
-        self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", bomb_hits)
+        # Repeated unclosed FNAME headers and closed/flagless gzip header bombs must hit budget fast.
+        for label, bomb in (
+            ("unclosed_fname_bomb", b"\x1f\x8b\x08\x08\x01\x01\x01\x01\x01\x01" * 5000),
+            ("closed_fname_bomb", b"\x1f\x8b\x08\x08\x01\x01\x01\x01\x01\x01A\x00" * 50_000),
+            ("flagless_gz_bomb", b"\x1f\x8b\x08\x00\x01\x01\x01\x01\x01\x01" * 50_000),
+        ):
+            with self.subTest(label=label):
+                bomb_hits = _scan_bytes_for_markers_fallback(bomb, ("hidden_scoring_key",))
+                self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", bomb_hits)
 
-        # Raw bytes gzip with corrupt/opaque FNAME, FCOMMENT, or prefixed raw-deflate FEXTRA subfield
-        # must fail closed (DECOMPRESSION_ERROR_UNSCANNED or secret hit).
+        # Gzip where len(buf) + len(fname) == 1 MiB with large deflate body must NOT pass 0 (unlimited).
+        large_body = gzip.compress(b"Z" * 200_000)[10:]
+        exact_fname_len = (1_048_576 - 11 - len(large_body)) // 2
+        exact_gz_buf = b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff" + (b"F" * exact_fname_len) + b"\x00" + large_body
+        self.assertLessEqual(len(exact_gz_buf) + exact_fname_len, 1_048_576)
+        exact_hits = _scan_bytes_for_markers_fallback(exact_gz_buf, ("hidden_scoring_key",))
+        self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", exact_hits)
+
+        # Plain uncompressed 1 MiB ASCII text with zero magic headers must return [].
+        plain_1mib = b"! " * 524_288
+        self.assertEqual(len(plain_1mib), 1_048_576)
+        self.assertEqual(_scan_bytes_for_markers_fallback(plain_1mib, ("hidden_scoring_key",)), [])
+
+        # Raw bytes and base64-wrapped valid gzip with corrupt/opaque FNAME, FCOMMENT, or prefixed
+        # raw-deflate FEXTRA subfield must fail closed (DECOMPRESSION_ERROR_UNSCANNED or secret hit).
         prefixed_raw = b"!" + raw_secret
         prefixed_sf = b"PP" + len(prefixed_raw).to_bytes(2, "little") + prefixed_raw
         gz_fname_opaque = b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff" + b"\x78\x9cAABB\x00" + clean_body
@@ -725,13 +743,16 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             + prefixed_sf
             + clean_body
         )
-        for label, raw_gz in (
+        for label, payload_val in (
             ("raw_gz_fname_opaque", gz_fname_opaque),
             ("raw_gz_fcomment_opaque", gz_fcomment_opaque),
             ("raw_gz_fextra_prefixed_raw", gz_fextra_prefixed),
+            ("b64_gz_fname_opaque", base64.b64encode(gz_fname_opaque).decode("ascii")),
+            ("b64_gz_fcomment_opaque", base64.b64encode(gz_fcomment_opaque).decode("ascii")),
+            ("b64_gz_fextra_prefixed_raw", base64.b64encode(gz_fextra_prefixed).decode("ascii")),
         ):
             mutated = copy.deepcopy(pkg)
-            mutated["notes"] = raw_gz
+            mutated["notes"] = payload_val
             with self.subTest(label=label):
                 hits = scan_j36_readiness_payload(mutated)
                 self.assertTrue(
@@ -739,7 +760,26 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"{label}: {hits}",
                 )
 
-        # Benign raw bytes gzip with clean FNAME, FCOMMENT, and clean RFC 1952 FEXTRA subfield returns [].
+        # Nested gzip hidden inside raw FEXTRA that superficially matches RFC 1952 subfield framing
+        # (SI1=0x1f, SI2=0x8b, LEN=0x0808 -> 2056 bytes after the 4-byte subfield header).
+        crafted_fextra = b"\x1f\x8b\x08\x08" + (b"\x00" * 2056)
+        # Put hidden_gz inside a second subfield after the zero-padded one.
+        nested_sf_payload = crafted_fextra + b"PP" + len(hidden_gz).to_bytes(2, "little") + hidden_gz
+        gz_nested_fextra = (
+            b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff"
+            + len(nested_sf_payload).to_bytes(2, "little")
+            + nested_sf_payload
+            + clean_body
+        )
+        nested_payload = copy.deepcopy(pkg)
+        nested_payload["notes"] = base64.b64encode(gz_nested_fextra).decode("ascii")
+        nested_hits = scan_j36_readiness_payload(nested_payload)
+        self.assertTrue(
+            any("hidden_scoring_key" in h for h in nested_hits),
+            msg=f"Missed nested gzip inside FEXTRA: {nested_hits}",
+        )
+
+        # Benign raw bytes gzip with clean FNAME, FCOMMENT, clean FEXTRA subfield, and empty PP\x00\x00 return [].
         benign_sf = b"PP" + len(b"meta").to_bytes(2, "little") + b"meta"
         benign_gz = (
             b"\x1f\x8b\x08\x1c\x00\x00\x00\x00\x00\xff"
@@ -752,6 +792,11 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         benign_payload = copy.deepcopy(pkg)
         benign_payload["notes"] = benign_gz
         self.assertEqual(scan_j36_readiness_payload(benign_payload), [])
+
+        empty_sf_gz = b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff" + b"\x04\x00PP\x00\x00" + clean_body
+        empty_sf_payload = copy.deepcopy(pkg)
+        empty_sf_payload["notes"] = empty_sf_gz
+        self.assertEqual(scan_j36_readiness_payload(empty_sf_payload), [])
 
         # Encoded and byte mapping keys are scanned just like values.
         for bad_key in (
