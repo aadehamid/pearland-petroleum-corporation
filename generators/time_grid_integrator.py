@@ -563,7 +563,8 @@ def integrate_linear_ramp_segment(
                 u_cross = -d_loss_0 / d_loss_s
                 if math.isfinite(u_cross) and time_eps < u_cross < u_lim - time_eps:
                     u_lim = u_cross
-            loss_exceeds_in = (d_loss_0 < 0.0) or (d_loss_0 == 0.0 and d_loss_s < 0.0)
+            # Use midpoint sign over (0, u_lim) so 0 < u_cross <= time_eps rounding never flips the regime.
+            loss_exceeds_in = (d_loss_0 + 0.5 * d_loss_s * u_lim) < 0.0
 
             if m <= lo + mass_eps and loss_exceeds_in:
                 i_in = _integrate_linear(qi, s_in, u_lim)
@@ -579,17 +580,20 @@ def integrate_linear_ramp_segment(
                 i_in = _integrate_linear(qi, s_in, u_lim)
                 i_out = _integrate_linear(qo, s_out, u_lim)
                 i_loss = _integrate_linear(ql, s_loss, u_lim)
-                acc_in += i_loss
-                blocked += max(0.0, i_in - i_loss)
-                loss += i_loss
+                eff_loss = i_in if i_loss > i_in else i_loss
+                acc_in += eff_loss
+                blocked += i_in - eff_loss
+                loss += eff_loss
                 blocked_out += i_out
                 unaccepted_out += i_out
                 m = hi
                 tau += u_lim
                 continue
 
-            t_max = solve_earliest_quadratic_crossing(m, hi, d_loss_s, d_loss_0, u_lim)
-            t_min = solve_earliest_quadratic_crossing(m, lo, d_loss_s, d_loss_0, u_lim)
+            leaving_lo_blk = m <= lo + mass_eps and not loss_exceeds_in
+            leaving_hi_blk = m >= hi - mass_eps and loss_exceeds_in
+            t_max = None if leaving_hi_blk else solve_earliest_quadratic_crossing(m, hi, d_loss_s, d_loss_0, u_lim)
+            t_min = None if leaving_lo_blk else solve_earliest_quadratic_crossing(m, lo, d_loss_s, d_loss_0, u_lim)
             u_seg = u_lim
             hit: str | None = None
             if t_max is not None:
@@ -662,7 +666,8 @@ def integrate_linear_ramp_segment(
                 u_cross = -d_loss_0 / d_loss_s
                 if math.isfinite(u_cross) and time_eps < u_cross < u_lim - time_eps:
                     u_lim = u_cross
-            loss_exceeds_in = (d_loss_0 < 0.0) or (d_loss_0 == 0.0 and d_loss_s < 0.0)
+            # Use midpoint sign over (0, u_lim) so 0 < u_cross <= time_eps rounding never flips the regime.
+            loss_exceeds_in = (d_loss_0 + 0.5 * d_loss_s * u_lim) < 0.0
 
             b_net = qi - qo - ql
             a_net = s_in - s_out - s_loss
@@ -689,11 +694,12 @@ def integrate_linear_ramp_segment(
                 unaccepted_out += i_out
             else:
                 i_loss = _integrate_linear(ql, s_loss, u_seg)
-                cap_out = max(0.0, i_in - i_loss)
+                eff_loss = i_in if i_loss > i_in else i_loss
+                cap_out = max(0.0, i_in - eff_loss)
                 if cap_out > i_out:
                     cap_out = i_out
                 acc_in += i_in
-                loss += i_loss
+                loss += eff_loss
                 acc_out += cap_out
                 unaccepted_out += i_out - cap_out
             m = lo
@@ -726,7 +732,19 @@ def integrate_linear_ramp_segment(
                     mode = "MIN_CLAMP"
             continue
 
-        if m >= hi - mass_eps and (b_net > net_eps or (abs(b_net) <= net_eps and a_net > 0.0)):
+        u_leave_hi = (-b_net / a_net) if (a_net < 0.0 and b_net > 0.0) else None
+        u_leave_lo = (-b_net / a_net) if (a_net > 0.0 and b_net < 0.0) else None
+        # Do not enter a clamp regime when the rate flips back inside time_eps (avoids FREE<->CLAMP oscillation).
+        at_hi_push = m >= hi - mass_eps and (
+            (b_net > net_eps and not (u_leave_hi is not None and math.isfinite(u_leave_hi) and u_leave_hi <= time_eps))
+            or (abs(b_net) <= net_eps and a_net > 0.0)
+        )
+        at_lo_push = m <= lo + mass_eps and (
+            (b_net < -net_eps and not (u_leave_lo is not None and math.isfinite(u_leave_lo) and u_leave_lo <= time_eps))
+            or (abs(b_net) <= net_eps and a_net < 0.0)
+        )
+
+        if at_hi_push:
             m = hi
             if not (tau <= time_eps and initial_clamped_bound == "MAX"):
                 _record_crossing(tau, "MAX")
@@ -737,7 +755,7 @@ def integrate_linear_ramp_segment(
                 mode = "MAX_CLAMP"
             continue
 
-        if m <= lo + mass_eps and (b_net < -net_eps or (abs(b_net) <= net_eps and a_net < 0.0)):
+        if at_lo_push:
             m = lo
             if not (tau <= time_eps and initial_clamped_bound == "MIN"):
                 _record_crossing(tau, "MIN")
@@ -748,8 +766,14 @@ def integrate_linear_ramp_segment(
                 mode = "MIN_CLAMP"
             continue
 
-        leaving_hi = m >= hi - mass_eps and abs(b_net) <= net_eps and a_net < 0.0
-        leaving_lo = m <= lo + mass_eps and abs(b_net) <= net_eps and a_net > 0.0
+        leaving_hi = m >= hi - mass_eps and (
+            (abs(b_net) <= net_eps and a_net < 0.0)
+            or (u_leave_hi is not None and math.isfinite(u_leave_hi) and u_leave_hi <= time_eps)
+        )
+        leaving_lo = m <= lo + mass_eps and (
+            (abs(b_net) <= net_eps and a_net > 0.0)
+            or (u_leave_lo is not None and math.isfinite(u_leave_lo) and u_leave_lo <= time_eps)
+        )
         t_max = None if leaving_hi else solve_earliest_quadratic_crossing(m, hi, a_net, b_net, h)
         t_min = None if leaving_lo else solve_earliest_quadratic_crossing(m, lo, a_net, b_net, h)
         u_seg = h
@@ -855,6 +879,13 @@ def integrate_piecewise_linear_schedule(
     clamped: str | None = None
     prev_end: float | None = None
 
+    # Default latch expiry to the end of the entire schedule so segment knots never release blocks early.
+    effective_block_expires_at_s = (
+        block_expires_at_s
+        if block_expires_at_s is not None
+        else _as_finite_float(segments[-1]["t_end_s"], f"segments[{len(segments) - 1}].t_end_s")
+    )
+
     for idx, seg in enumerate(segments):
         t_start = _as_finite_float(seg["t_start_s"], f"segments[{idx}].t_start_s")
         t_end = _as_finite_float(seg["t_end_s"], f"segments[{idx}].t_end_s")
@@ -880,7 +911,7 @@ def integrate_piecewise_linear_schedule(
             rule=rule,
             active_block=latch,
             t_offset_s=t_start,
-            block_expires_at_s=block_expires_at_s,
+            block_expires_at_s=effective_block_expires_at_s,
             tank_id=tank_id,
             initial_clamped_bound=clamped,
         )
@@ -947,118 +978,136 @@ def check_grid_parity(
         raise ValueError("grid_results must contain at least two grids to compare")
 
     items = list(grid_results.items())
-    ref_label, ref = items[0]
+    ref_label = items[0][0]
     reasons: list[str] = []
     max_tank_rel = 0.0
     max_nl_rel = 0.0
     max_cross_abs = 0.0
     decision_flips = 0
 
-    ref_start = ref.get("start_utc")
-    ref_end = ref.get("end_utc")
-    if not isinstance(ref_start, str) or not isinstance(ref_end, str) or not ref_start or not ref_end:
-        reasons.append(f"{ref_label}: missing UTC window bounds")
+    parsed_windows: list[tuple[datetime, datetime] | None] = []
+    for label, res in items:
+        s_raw = res.get("start_utc")
+        e_raw = res.get("end_utc")
+        if not isinstance(s_raw, str) or not isinstance(e_raw, str) or not s_raw or not e_raw:
+            reasons.append(f"{label}: missing UTC window bounds")
+            parsed_windows.append(None)
+            continue
+        try:
+            s_dt = _parse_utc_iso(s_raw, f"{label}.start_utc")
+            e_dt = _parse_utc_iso(e_raw, f"{label}.end_utc")
+        except ValueError:
+            reasons.append(f"{label}: invalid UTC window bounds")
+            parsed_windows.append(None)
+            continue
+        if e_dt < s_dt:
+            reasons.append(f"{label}: UTC window end precedes start")
+            parsed_windows.append(None)
+            continue
+        parsed_windows.append((s_dt, e_dt))
 
-    ref_tanks = ref.get("tank_totals")
-    if not isinstance(ref_tanks, Mapping):
-        reasons.append(f"{ref_label}: tank_totals must be a mapping")
-        ref_tanks = {}
-    ref_nl = ref.get("nonlinear_outputs", {})
-    if not isinstance(ref_nl, Mapping):
-        reasons.append(f"{ref_label}: nonlinear_outputs must be a mapping")
-        ref_nl = {}
-    ref_cross = ref.get("crossing_times_s", ())
-    if not isinstance(ref_cross, (list, tuple)):
-        reasons.append(f"{ref_label}: crossing_times_s must be a sequence")
-        ref_cross = ()
-    ref_dec = ref.get("decisions", ())
-    if not isinstance(ref_dec, (list, tuple)):
-        reasons.append(f"{ref_label}: decisions must be a sequence")
-        ref_dec = ()
+    for i in range(len(items)):
+        l_label, left = items[i]
+        l_win = parsed_windows[i]
+        l_tanks = left.get("tank_totals")
+        l_nl = left.get("nonlinear_outputs", {})
+        l_cross = left.get("crossing_times_s", ())
+        l_dec = left.get("decisions", ())
+        if not isinstance(l_tanks, Mapping):
+            reasons.append(f"{l_label}: tank_totals must be a mapping")
+            l_tanks = None
+        if not isinstance(l_nl, Mapping):
+            reasons.append(f"{l_label}: nonlinear_outputs must be a mapping")
+            l_nl = None
+        if not isinstance(l_cross, (list, tuple)):
+            reasons.append(f"{l_label}: crossing_times_s must be a sequence")
+            l_cross = None
+        if not isinstance(l_dec, (list, tuple)):
+            reasons.append(f"{l_label}: decisions must be a sequence")
+            l_dec = None
 
-    for label, res in items[1:]:
-        if res.get("start_utc") != ref_start or res.get("end_utc") != ref_end:
-            reasons.append(f"{label}: UTC window mismatch")
+        for j in range(i + 1, len(items)):
+            r_label, right = items[j]
+            pair_tag = f"{l_label} vs {r_label}"
+            r_win = parsed_windows[j]
+            if l_win is not None and r_win is not None and l_win != r_win:
+                reasons.append(f"{pair_tag}: UTC window mismatch")
 
-        tanks = res.get("tank_totals")
-        if not isinstance(tanks, Mapping):
-            reasons.append(f"{label}: tank_totals must be a mapping")
-        elif set(tanks.keys()) != set(ref_tanks.keys()):
-            reasons.append(f"{label}: tank_totals keys mismatch")
-        else:
-            for key, rv in ref_tanks.items():
-                cv = tanks[key]
-                if not (_is_finite_real(rv) and _is_finite_real(cv)):
-                    reasons.append(f"{label}: non-finite tank total {key}")
-                    continue
-                rv_f = float(rv)
-                cv_f = float(cv)
-                denom = max(1.0, abs(rv_f))
-                diff = abs(cv_f - rv_f)
-                rel = diff if denom == 1.0 else diff / denom
-                if not math.isfinite(rel):
-                    reasons.append(f"{label}: overflow computing tank drift for {key}")
-                    continue
-                if rel > max_tank_rel:
-                    max_tank_rel = rel
-                if rel > t_tol:
-                    reasons.append(f"{label}: tank total {key} exceeds tank_rel_tol")
+            r_tanks = right.get("tank_totals")
+            if l_tanks is not None and isinstance(r_tanks, Mapping):
+                if set(r_tanks.keys()) != set(l_tanks.keys()):
+                    reasons.append(f"{pair_tag}: tank_totals keys mismatch")
+                else:
+                    for key, rv in l_tanks.items():
+                        cv = r_tanks[key]
+                        if not (_is_finite_real(rv) and _is_finite_real(cv)):
+                            reasons.append(f"{pair_tag}: non-finite tank total {key}")
+                            continue
+                        rv_f = float(rv)
+                        cv_f = float(cv)
+                        denom = max(1.0, abs(rv_f))
+                        diff = abs(cv_f - rv_f)
+                        rel = diff if denom == 1.0 else diff / denom
+                        if not math.isfinite(rel):
+                            reasons.append(f"{pair_tag}: overflow computing tank drift for {key}")
+                            continue
+                        if rel > max_tank_rel:
+                            max_tank_rel = rel
+                        if rel > t_tol:
+                            reasons.append(f"{pair_tag}: tank total {key} exceeds tank_rel_tol")
 
-        nl = res.get("nonlinear_outputs", {})
-        if not isinstance(nl, Mapping):
-            reasons.append(f"{label}: nonlinear_outputs must be a mapping")
-        elif set(nl.keys()) != set(ref_nl.keys()):
-            reasons.append(f"{label}: nonlinear_outputs keys mismatch")
-        else:
-            for key, rv in ref_nl.items():
-                cv = nl[key]
-                if not (_is_finite_real(rv) and _is_finite_real(cv)):
-                    reasons.append(f"{label}: non-finite nonlinear output {key}")
-                    continue
-                rv_f = float(rv)
-                cv_f = float(cv)
-                denom = max(1.0, abs(rv_f))
-                diff = abs(cv_f - rv_f)
-                rel = diff if denom == 1.0 else diff / denom
-                if not math.isfinite(rel):
-                    reasons.append(f"{label}: overflow computing nonlinear drift for {key}")
-                    continue
-                if rel > max_nl_rel:
-                    max_nl_rel = rel
-                if rel > nl_tol:
-                    reasons.append(f"{label}: nonlinear output {key} exceeds nonlinear_rel_tol")
+            r_nl = right.get("nonlinear_outputs", {})
+            if l_nl is not None and isinstance(r_nl, Mapping):
+                if set(r_nl.keys()) != set(l_nl.keys()):
+                    reasons.append(f"{pair_tag}: nonlinear_outputs keys mismatch")
+                else:
+                    for key, rv in l_nl.items():
+                        cv = r_nl[key]
+                        if not (_is_finite_real(rv) and _is_finite_real(cv)):
+                            reasons.append(f"{pair_tag}: non-finite nonlinear output {key}")
+                            continue
+                        rv_f = float(rv)
+                        cv_f = float(cv)
+                        denom = max(1.0, abs(rv_f))
+                        diff = abs(cv_f - rv_f)
+                        rel = diff if denom == 1.0 else diff / denom
+                        if not math.isfinite(rel):
+                            reasons.append(f"{pair_tag}: overflow computing nonlinear drift for {key}")
+                            continue
+                        if rel > max_nl_rel:
+                            max_nl_rel = rel
+                        if rel > nl_tol:
+                            reasons.append(f"{pair_tag}: nonlinear output {key} exceeds nonlinear_rel_tol")
 
-        cross = res.get("crossing_times_s", ())
-        if not isinstance(cross, (list, tuple)):
-            reasons.append(f"{label}: crossing_times_s must be a sequence")
-        elif len(cross) != len(ref_cross):
-            reasons.append(f"{label}: crossing count mismatch ({len(cross)} vs {len(ref_cross)})")
-        else:
-            for idx, (rt, ct) in enumerate(zip(ref_cross, cross)):
-                if not (_is_finite_real(rt) and _is_finite_real(ct)):
-                    reasons.append(f"{label}: non-finite crossing time at index {idx}")
-                    continue
-                diff = abs(float(ct) - float(rt))
-                if not math.isfinite(diff):
-                    reasons.append(f"{label}: overflow computing crossing drift at index {idx}")
-                    continue
-                if diff > max_cross_abs:
-                    max_cross_abs = diff
-                if diff > c_tol:
-                    reasons.append(f"{label}: crossing[{idx}] exceeds crossing_abs_tol_s")
+            r_cross = right.get("crossing_times_s", ())
+            if l_cross is not None and isinstance(r_cross, (list, tuple)):
+                if len(r_cross) != len(l_cross):
+                    reasons.append(f"{pair_tag}: crossing count mismatch ({len(r_cross)} vs {len(l_cross)})")
+                else:
+                    for idx, (rt, ct) in enumerate(zip(l_cross, r_cross)):
+                        if not (_is_finite_real(rt) and _is_finite_real(ct)):
+                            reasons.append(f"{pair_tag}: non-finite crossing time at index {idx}")
+                            continue
+                        diff = abs(float(ct) - float(rt))
+                        if not math.isfinite(diff):
+                            reasons.append(f"{pair_tag}: overflow computing crossing drift at index {idx}")
+                            continue
+                        if diff > max_cross_abs:
+                            max_cross_abs = diff
+                        if diff > c_tol:
+                            reasons.append(f"{pair_tag}: crossing[{idx}] exceeds crossing_abs_tol_s")
 
-        dec = res.get("decisions", ())
-        if not isinstance(dec, (list, tuple)):
-            reasons.append(f"{label}: decisions must be a sequence")
-        elif len(dec) != len(ref_dec):
-            flips = max(len(dec), len(ref_dec)) - min(len(dec), len(ref_dec))
-            decision_flips += flips
-            reasons.append(f"{label}: decision count mismatch ({len(dec)} vs {len(ref_dec)})")
-        else:
-            for idx, (rd, cd) in enumerate(zip(ref_dec, dec)):
-                if not _strict_equal(rd, cd):
-                    decision_flips += 1
-                    reasons.append(f"{label}: decision flip at index {idx}")
+            r_dec = right.get("decisions", ())
+            if l_dec is not None and isinstance(r_dec, (list, tuple)):
+                if len(r_dec) != len(l_dec):
+                    flips = max(len(r_dec), len(l_dec)) - min(len(r_dec), len(l_dec))
+                    decision_flips += flips
+                    reasons.append(f"{pair_tag}: decision count mismatch ({len(r_dec)} vs {len(l_dec)})")
+                else:
+                    for idx, (rd, cd) in enumerate(zip(l_dec, r_dec)):
+                        if not _strict_equal(rd, cd):
+                            decision_flips += 1
+                            reasons.append(f"{pair_tag}: decision flip at index {idx}")
 
     return {
         "ok": not reasons,
@@ -1306,8 +1355,8 @@ class IntervalControlState:
         across substeps and mid-interval checkpoint/restart.
         """
         dt_step = _as_finite_float(step_seconds, "step_seconds")
-        if dt_step <= 0.0:
-            raise ValueError("step_seconds must be positive")
+        if dt_step < 1e-6:
+            raise ValueError("step_seconds must be at least 1e-6 s (microsecond UTC resolution)")
         if rule not in CROSSING_RULES:
             raise ValueError(f"Unsupported crossing rule: {rule!r}")
         target_dt = (
@@ -1381,7 +1430,9 @@ class IntervalControlState:
                 next_dt = ie_dt
             actual_dt = (next_dt - clock_dt).total_seconds()
             if actual_dt <= 0.0:
-                break
+                raise ValueError(
+                    "Sub-microsecond step or knot cannot advance UTC clock at microsecond resolution"
+                )
 
             for tid in sorted(self.tank_masses_kg):
                 lo, hi = self.tank_bounds_kg[tid]

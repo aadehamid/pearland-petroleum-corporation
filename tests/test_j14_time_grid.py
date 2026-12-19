@@ -605,5 +605,229 @@ class TestConstantRateParityAndNegativeControls(unittest.TestCase):
         self.assertFalse(res_latch["ok"])
 
 
+class TestReviewRegressionFixes(unittest.TestCase):
+    def test_finding1_min_loss_crossover_rising_and_falling_grid_parity(self) -> None:
+        """Rising and falling r_in(t) == r_loss(t) crossovers stay conserved and grid-invariant."""
+        profiles = [
+            # Rising inflow crosses loss0=2.0 at t=20s after hitting MIN.
+            ("rising", 100.0, 0.0, 0.1, 10.0, 0.0, 2.0, 0.0),
+            # Falling inflow crosses loss0=2.0 at t=40s while pinned at MIN.
+            ("falling", 0.0, 6.0, -0.1, 10.0, 0.0, 2.0, 0.0),
+        ]
+        t0 = "2026-06-15T11:00:00+00:00"
+        t1 = "2026-06-15T11:01:00+00:00"
+        for name, op, in0, in_s, out0, out_s, loss0, loss_s in profiles:
+            for rule in ("throttle", "block"):
+                whole = integrate_linear_ramp_segment(
+                    opening_kg=op, min_kg=0.0, max_kg=1000.0,
+                    in0=in0, in_slope=in_s, out0=out0, out_slope=out_s,
+                    loss0=loss0, loss_slope=loss_s, dt_s=60.0, rule=rule,
+                    t_offset_s=0.0, block_expires_at_s=60.0, tank_id="TK-1",
+                )
+                self.assertAlmostEqual(whole["mass_residual_kg"], 0.0, places=9, msg=f"{name}/{rule}")
+                disp_sum = (
+                    whole["accepted_kg"] + whole["throttled_or_deferred_kg"]
+                    + whole["diverted_kg"] + whole["blocked_kg"]
+                )
+                self.assertAlmostEqual(disp_sum, whole["requested_inflow_kg"], places=9, msg=f"{name}/{rule}")
+                self.assertGreaterEqual(whole["closing_kg"], 0.0)
+                self.assertLessEqual(whole["closing_kg"], 1000.0)
+
+                # Subdivide into 1s steps carrying BlockLatch and clamped bound.
+                m = op
+                latch = None
+                clamped = None
+                totals = {k: 0.0 for k in (
+                    "accepted_kg", "throttled_or_deferred_kg", "diverted_kg", "blocked_kg",
+                    "accepted_outflow_kg", "unaccepted_outflow_kg", "blocked_outflow_kg", "loss_kg",
+                )}
+                crossings: list[float] = []
+                for sec in range(60):
+                    t_s = float(sec)
+                    step = integrate_linear_ramp_segment(
+                        opening_kg=m, min_kg=0.0, max_kg=1000.0,
+                        in0=in0 + in_s * t_s, in_slope=in_s,
+                        out0=out0 + out_s * t_s, out_slope=out_s,
+                        loss0=loss0 + loss_s * t_s, loss_slope=loss_s,
+                        dt_s=1.0, rule=rule, active_block=latch,
+                        t_offset_s=t_s, block_expires_at_s=60.0, tank_id="TK-1",
+                        initial_clamped_bound=clamped,
+                    )
+                    m = step["closing_kg"]
+                    latch = step["active_block"]
+                    clamped = step["ending_clamped_bound"]
+                    for k in totals:
+                        totals[k] += step[k]
+                    crossings.extend(step["crossing_times_s"])
+
+                parity = check_grid_parity({
+                    "60s": {
+                        "start_utc": t0, "end_utc": t1,
+                        "tank_totals": {"closing_kg": whole["closing_kg"], **{k: whole[k] for k in totals}},
+                        "crossing_times_s": whole["crossing_times_s"],
+                        "decisions": [rule],
+                    },
+                    "1s": {
+                        "start_utc": t0, "end_utc": t1,
+                        "tank_totals": {"closing_kg": m, **totals},
+                        "crossing_times_s": crossings,
+                        "decisions": [rule],
+                    },
+                })
+                self.assertTrue(parity["ok"], f"{name}/{rule}: {parity['reasons']}")
+
+    def test_finding1_sub_time_eps_crossover_midpoint_sign(self) -> None:
+        """When 0 < u_cross <= time_eps at MIN, midpoint sign classifies the true regime."""
+        # Rising past crossover: d_loss_0 = -1e-16, d_loss_s = +1.0 -> u_cross = 1e-16 < time_eps.
+        # Over (0, 10) r_in > r_loss almost everywhere, so MIN_BLOCK must refill instead of pinning at 0.
+        latch = BlockLatch(bound="MIN", rule="block", latched_at_s=0.0, expires_at_s=10.0, tank_id="TK-1")
+        rising_blk = integrate_linear_ramp_segment(
+            opening_kg=0.0, min_kg=0.0, max_kg=1000.0,
+            in0=2.0 - 1e-16, in_slope=1.0, out0=5.0, out_slope=0.0,
+            loss0=2.0, loss_slope=0.0, dt_s=10.0, rule="block",
+            active_block=latch, t_offset_s=0.0, block_expires_at_s=10.0, tank_id="TK-1",
+        )
+        self.assertAlmostEqual(rising_blk["closing_kg"], 50.0, places=9)
+        self.assertAlmostEqual(rising_blk["mass_residual_kg"], 0.0, places=9)
+
+        # Falling past crossover: d_loss_0 = +1e-16, d_loss_s = -1.0 -> u_cross = 1e-16 < time_eps.
+        # Over (0, 1) r_in < r_loss almost everywhere, so MIN_CLAMP must cap loss to inflow with zero residual.
+        falling_clamp = integrate_linear_ramp_segment(
+            opening_kg=0.0, min_kg=0.0, max_kg=1000.0,
+            in0=2.0 + 1e-16, in_slope=-1.0, out0=5.0, out_slope=0.0,
+            loss0=2.0, loss_slope=0.0, dt_s=1.0, rule="throttle",
+            initial_clamped_bound="MIN",
+        )
+        self.assertAlmostEqual(falling_clamp["closing_kg"], 0.0, places=9)
+        self.assertAlmostEqual(falling_clamp["loss_kg"], falling_clamp["accepted_kg"], places=9)
+        self.assertAlmostEqual(falling_clamp["mass_residual_kg"], 0.0, places=9)
+
+    def test_finding2_schedule_block_latch_persists_without_explicit_expiry(self) -> None:
+        """integrate_piecewise_linear_schedule defaults latch expiry to final t_end_s."""
+        schedule = [
+            {
+                "t_start_s": 0.0, "t_end_s": 30.0,
+                "min_kg": 0.0, "max_kg": 1000.0,
+                "in0": 10.0, "in_slope": 0.0, "out0": 5.0, "out_slope": 0.0,
+                "loss0": 0.0, "loss_slope": 0.0,
+            },
+            {
+                "t_start_s": 30.0, "t_end_s": 60.0,
+                "min_kg": 0.0, "max_kg": 1000.0,
+                "in0": 10.0, "in_slope": 0.0, "out0": 5.0, "out_slope": 0.0,
+                "loss0": 0.0, "loss_slope": 0.0,
+            },
+        ]
+        res = integrate_piecewise_linear_schedule(950.0, schedule, rule="block")
+        self.assertEqual(res["crossing_bounds"], ["MAX"])
+        self.assertEqual(len(res["crossing_times_s"]), 1)
+        self.assertAlmostEqual(res["crossing_times_s"][0], 10.0, places=9)
+        self.assertAlmostEqual(res["closing_kg"], 750.0, places=9)
+        self.assertAlmostEqual(res["blocked_kg"], 500.0, places=9)
+        self.assertAlmostEqual(res["accepted_kg"], 100.0, places=9)
+        self.assertIsNone(res["active_block"])
+
+    def test_finding3_advance_to_rejects_sub_microsecond_step_and_knot(self) -> None:
+        """advance_to fails closed instead of silently truncating below target_utc."""
+        t0 = datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
+        t1 = t0 + timedelta(seconds=10)
+        profiles = {"TK-1": {"in0": 1.0, "in_slope": 0.0, "out0": 0.0, "out_slope": 0.0}}
+
+        st_step = IntervalControlState(
+            clock_utc=t0.isoformat(),
+            tank_masses_kg={"TK-1": 100.0},
+            tank_bounds_kg={"TK-1": (0.0, 1000.0)},
+        )
+        with self.assertRaises(ValueError):
+            st_step.advance_to(
+                t1, step_seconds=1e-7, tank_profiles=profiles, controller_fn=lambda s: {"m": "OK"}
+            )
+
+        st_knot = IntervalControlState(
+            clock_utc=t0.isoformat(),
+            tank_masses_kg={"TK-1": 100.0},
+            tank_bounds_kg={"TK-1": (0.0, 1000.0)},
+        )
+        with self.assertRaises(ValueError):
+            st_knot.advance_to(
+                t1, step_seconds=1.0, tank_profiles=profiles,
+                controller_fn=lambda s: {"m": "OK"}, knot_times_s=[1e-7],
+            )
+
+    def test_finding4_short_substep_max_and_min_no_oscillation(self) -> None:
+        """Short substeps where u_leave <= time_eps do not oscillate between FREE and CLAMP."""
+        res_max = integrate_linear_ramp_segment(
+            opening_kg=1000.0, min_kg=0.0, max_kg=1000.0,
+            in0=1.0, in_slope=-10000.0, out0=1.0 - 2e-12, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=1e-4, rule="throttle",
+        )
+        self.assertAlmostEqual(res_max["closing_kg"], 999.99995, places=9)
+        self.assertAlmostEqual(res_max["mass_residual_kg"], 0.0, places=9)
+        self.assertGreaterEqual(res_max["closing_kg"], 0.0)
+        self.assertLessEqual(res_max["closing_kg"], 1000.0)
+
+        res_min = integrate_linear_ramp_segment(
+            opening_kg=0.0, min_kg=0.0, max_kg=1000.0,
+            in0=1.0 - 2e-12, in_slope=10000.0, out0=1.0, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=1e-4, rule="throttle",
+        )
+        self.assertAlmostEqual(res_min["closing_kg"], 0.00005, places=9)
+        self.assertAlmostEqual(res_min["mass_residual_kg"], 0.0, places=9)
+        self.assertGreaterEqual(res_min["closing_kg"], 0.0)
+        self.assertLessEqual(res_min["closing_kg"], 1000.0)
+
+    def test_check_grid_parity_parses_utc_and_checks_all_pairs(self) -> None:
+        """Malformed UTC bounds fail closed; non-reference grids are checked pairwise."""
+        bad_utc = check_grid_parity({
+            "60s": {"start_utc": "not-a-timestamp", "end_utc": "also-bad", "tank_totals": {"TK-1": 1.0}},
+            "1s": {"start_utc": "not-a-timestamp", "end_utc": "also-bad", "tank_totals": {"TK-1": 1.0}},
+        })
+        self.assertFalse(bad_utc["ok"])
+
+        t0 = "2026-06-15T11:00:00+00:00"
+        t1 = "2026-06-15T11:01:00+00:00"
+        # Both g1 and g2 are within 1e-9 of g0, but 1.6e-9 apart from each other.
+        pairwise = check_grid_parity({
+            "g0": {"start_utc": t0, "end_utc": t1, "tank_totals": {"TK-1": 1.0}},
+            "g1": {"start_utc": t0, "end_utc": t1, "tank_totals": {"TK-1": 1.0 + 0.8e-9}},
+            "g2": {"start_utc": t0, "end_utc": t1, "tank_totals": {"TK-1": 1.0 - 0.8e-9}},
+        })
+        self.assertFalse(pairwise["ok"])
+
+    def test_dst_windows_with_crossings_and_block_latch_parity(self) -> None:
+        """Both DST windows (23h and 25h) stay parity-clean when crossings and latches trigger."""
+        for local_date, expected_h in (("2026-03-07", 23.0), ("2026-10-31", 25.0)):
+            start_utc, end_utc, elapsed_h = build_chicago_dst_utc_window(local_date, start_hour_local=6)
+            self.assertEqual(elapsed_h, expected_h)
+            # Run first 10 minutes at the DST boundary with crossings + block latch,
+            # confirming full 23h/25h window metadata matches across 60/10/1s grids.
+            probe_end = start_utc + timedelta(minutes=10)
+            grids = {}
+            for dt in (60, 10, 1):
+                st = IntervalControlState(
+                    clock_utc=start_utc.isoformat(),
+                    tank_masses_kg={"TK-1": 950.0},
+                    tank_bounds_kg={"TK-1": (0.0, 1000.0)},
+                    control_interval_s=60.0,
+                )
+                res = st.advance_to(
+                    probe_end,
+                    step_seconds=float(dt),
+                    tank_profiles={"TK-1": {"in0": 10.0, "in_slope": 0.0, "out0": 5.0, "out_slope": 0.0}},
+                    controller_fn=lambda s: {"mode": "GUARD" if s["tank_masses_kg"]["TK-1"] >= 900.0 else "REFILL"},
+                    rule="block",
+                )
+                self.assertTrue(res["crossing_events"], f"{local_date}/{dt}s expected crossings")
+                grids[f"{dt}s"] = {
+                    "start_utc": start_utc.isoformat(),
+                    "end_utc": probe_end.isoformat(),
+                    "tank_totals": {**res["tank_masses_kg"], **res["cumulative_dispositions"]},
+                    "crossing_times_s": [ev["elapsed_s"] for ev in res["crossing_events"]],
+                    "decisions": [d["mode"] for d in res["decisions"]],
+                }
+            parity = check_grid_parity(grids)
+            self.assertTrue(parity["ok"], f"{local_date}: {parity['reasons']}")
+
+
 if __name__ == "__main__":
     unittest.main()
