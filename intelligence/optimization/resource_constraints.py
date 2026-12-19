@@ -2079,13 +2079,13 @@ def audit_monthly_plan_constraints(
                 if tag not in reasons:
                     reasons.append(tag)
             util_reasons = [r for r in constrained_lp["disqualification_reasons"] if r not in raw_mf_tags]
+            if sulfur_to_sru_val is not None and sulfur_to_sru_val > SRU_CAPACITY_T_PER_DAY:
+                if "SRU_CAPACITY_EXCEEDED" not in util_reasons:
+                    util_reasons.append("SRU_CAPACITY_EXCEEDED")
             for mf in util_missing:
                 tag = f"MISSING_FACTOR:{mf}"
                 if tag not in util_reasons:
                     util_reasons.append(tag)
-            if sulfur_to_sru_val is not None and sulfur_to_sru_val > SRU_CAPACITY_T_PER_DAY:
-                if "SRU_CAPACITY_EXCEEDED" not in util_reasons:
-                    util_reasons.append("SRU_CAPACITY_EXCEEDED")
             if limiting is None:
                 limiting = util_reasons[0] if util_reasons else status_tag
             h2_ledger = evaluate_h2_ledger(

@@ -409,7 +409,22 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             fuel_gas_available_t_per_day=150.0,
             sulfur_to_sru_t_per_day=300.0,
         )
-        self.assertIn("SRU_CAPACITY_EXCEEDED", audit_sru_over["reports"][0].disqualification_reasons)
+        rep_sru_over = audit_sru_over["reports"][0]
+        u_sru_over_reasons = rep_sru_over.utility_ledgers["utilities"]["disqualification_reasons"]
+        self.assertIn("SRU_CAPACITY_EXCEEDED", rep_sru_over.disqualification_reasons)
+        self.assertLess(
+            u_sru_over_reasons.index("SRU_CAPACITY_EXCEEDED"),
+            u_sru_over_reasons.index("MISSING_FACTOR:steam_demand_t_per_day"),
+        )
+        # Hard physical SRU violation takes precedence over missing optional factors in limiting_constraint.
+        rep_sru_part = audit_monthly_plan_constraints(
+            month_index=1,
+            power_intensity_mw_per_kbbl=0.2,
+            sulfur_to_sru_t_per_day=300.0,
+        )["reports"][0]
+        self.assertEqual(rep_sru_part.limiting_constraint, "SRU_CAPACITY_EXCEEDED")
+        self.assertEqual(rep_sru_part.utility_ledgers["utilities"]["limiting_constraint"], "SRU_CAPACITY_EXCEEDED")
+        self.assertEqual(rep_sru_part.utility_ledgers["hcu_bounds"]["binding_constraint"], "SRU_CAPACITY_EXCEEDED")
 
         # Exact-Fraction cap check enforces eff_inputs.h2_hcu_headroom_t_per_day even if smr_h2_t_per_day is higher.
         # HCU intensity = 0.0028907 t/bbl -> 75.0 / 0.0028907 bpd hits 75.0 t/day; +5e-8 t/day must reject.
