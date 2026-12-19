@@ -128,7 +128,7 @@ rm -f "$crosshair_out"
 crosshair_j24_out="$(mktemp)"
 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j24_equipment_history \
-  >"$crosshair_j24_out" 2>&1 || { cat "$crosshair_j24_out" >&2; rm -f "$crosshair_j24_out"; exit 1; }
+  >"$crosshair_j24_out" || { cat "$crosshair_j24_out" >&2; rm -f "$crosshair_j24_out"; exit 1; }
 cat "$crosshair_j24_out"
 python3 - "$crosshair_j24_out" <<'PY' || { rm -f "$crosshair_j24_out"; exit 1; }
 import ast, pathlib, re, sys

@@ -195,6 +195,7 @@ class TestNumericAndTimestampValidation(unittest.TestCase):
                 eh.parse_strict_utc(bad)
         self.assertEqual(eh.format_canonical_utc("2028-02-01T00:00:00+00:00"), "2028-02-01T00:00:00Z")
         self.assertEqual(eh.format_canonical_utc("2028-02-01T00:00:00.120000Z"), "2028-02-01T00:00:00.12Z")
+        self.assertEqual(eh.format_canonical_utc("0001-01-01T00:00:00Z"), "0001-01-01T00:00:00Z")
 
 
 class TestLedgerLifecycleRestartAndIsolation(unittest.TestCase):
@@ -374,6 +375,51 @@ class TestLedgerLifecycleRestartAndIsolation(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.assert_no_silent_age_reset(prev, regressed)
 
+    def test_rejects_operating_hours_overrides_in_quantity_updates(self) -> None:
+        base = _seed_ledger()
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        fcc_key = ("4A", "wm3-180d", "FCC-4A")
+        for key, bad_updates in (
+            (r5102_key, {"campaign_hours": 17500.0}),
+            (r5102_key, {"campaign_hours": 99999.0}),
+            (r5102_key, {"cumulative_operating_hours": 17500.0}),
+            (r5102_key, {"cumulative_operating_hours": 99999.0}),
+            (fcc_key, {"ecat_age_hours": 1200.0}),
+            (fcc_key, {"ecat_age_hours": 5000.0}),
+        ):
+            with self.subTest(key=key, bad_updates=bad_updates), self.assertRaises(ValueError):
+                base.advance_interval(
+                    key,
+                    start_utc="2028-01-01T00:00:00Z",
+                    end_utc="2028-02-01T00:00:00Z",
+                    producer_id="wm3.test",
+                    quantity_updates=bad_updates,
+                )
+
+    def test_to_dict_returns_deep_copies_without_mutating_ledger(self) -> None:
+        base = _seed_ledger()
+        key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        before_digest = base.checkpoint_digest()
+        d = base.get_state(key).to_dict()
+        d["d05_record"]["event_intervals"]["value"].append(
+            {
+                "start_utc": "2028-02-03T00:00:00Z",
+                "end_utc": "2028-02-04T00:00:00Z",
+                "event_type": "TAMPERED",
+            }
+        )
+        cleaned = base.clean_exchanger(
+            ("CDU-100", "wm3-180d", "E-101"),
+            recovery_fraction=0.5,
+            event_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.cleaning",
+        )
+        cleaned_digest = cleaned.checkpoint_digest()
+        arch_d = cleaned.archived_snapshots[0].to_dict()
+        arch_d["details"]["rf_after_m2_k_w"] = 999.0
+        self.assertEqual(base.checkpoint_digest(), before_digest)
+        self.assertEqual(cleaned.checkpoint_digest(), cleaned_digest)
+
 
 class TestSingleProducerRegistryAndSeparation(unittest.TestCase):
     def test_dual_fcc_producers_and_conflicts_rejected_idempotent_allowed(self) -> None:
@@ -441,7 +487,7 @@ class TestSingleProducerRegistryAndSeparation(unittest.TestCase):
         self.assertEqual(audit["fixed_step_hours"]["unit5a_v2_domain_bundle"], 730.0)
         self.assertGreaterEqual(len(audit["flags"]), 5)
 
-        # Distinct Unit 5A campaign keys stay isolated in the ledger.
+        # Distinct Unit 5A campaign keys stay isolated in the ledger even on the same UTC interval.
         ledger = eh.EquipmentHistoryLedger()
         for cid, eq_id, wabt in (
             ("wm3-180d", "R-5102", 345.0),
@@ -466,9 +512,67 @@ class TestSingleProducerRegistryAndSeparation(unittest.TestCase):
                     eor_wabt_c=385.0,
                 )
             )
+        ledger = ledger.advance_interval(
+            ("5A", "ppc018-2025-2026", "R-5102"),
+            start_utc="2027-04-01T00:00:00Z",
+            end_utc="2027-05-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 358.3},
+        )
+        ledger = ledger.advance_interval(
+            ("5A", "unit5a-v2-2027-2028", "R-5102"),
+            start_utc="2027-04-01T00:00:00Z",
+            end_utc="2027-05-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 367.8},
+        )
         self.assertEqual(len(ledger.states), 4)
-        self.assertEqual(ledger.get_state(("5A", "ppc018-2025-2026", "R-5102")).wabt_c, 357.0)
-        self.assertEqual(ledger.get_state(("5A", "unit5a-v2-2027-2028", "R-5102")).wabt_c, 366.5)
+        self.assertEqual(ledger.get_state(("5A", "ppc018-2025-2026", "R-5102")).wabt_c, 358.3)
+        self.assertEqual(ledger.get_state(("5A", "unit5a-v2-2027-2028", "R-5102")).wabt_c, 367.8)
+
+    def test_idempotent_retry_with_d05_and_mismatched_retry_rejected(self) -> None:
+        key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        d05_a = _make_d05(on_stream_hours=744.0)
+        d05_b = _make_d05(on_stream_hours=740.0)
+        base = _seed_ledger()
+        after = base.advance_interval(
+            key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+            provenance_class="SYNTHETIC",
+            d05_record=d05_a,
+        )
+        # Exact retry WITH identical d05_record succeeds idempotently.
+        retried = after.advance_interval(
+            key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+            provenance_class="SYNTHETIC",
+            d05_record=d05_a,
+        )
+        self.assertEqual(retried.to_checkpoint_bytes(), after.to_checkpoint_bytes())
+
+        # Mismatched retries must all raise ValueError.
+        for label, kwargs in (
+            ("changed_provenance", {"provenance_class": "DERIVED", "quantity_updates": {"wabt_c": 368.1}, "d05_record": d05_a}),
+            ("changed_on_stream", {"on_stream_hours": 700.0, "quantity_updates": {"wabt_c": 368.1}, "d05_record": d05_a}),
+            ("dropped_d05", {"quantity_updates": {"wabt_c": 368.1}, "d05_record": None}),
+            ("changed_d05", {"quantity_updates": {"wabt_c": 368.1}, "d05_record": d05_b}),
+            ("omitted_quantity", {"quantity_updates": {}, "d05_record": d05_a}),
+            ("flipped_allow_offline", {"quantity_updates": {"wabt_c": 368.1}, "d05_record": d05_a, "allow_offline": True}),
+        ):
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                after.advance_interval(
+                    key,
+                    start_utc="2028-01-01T00:00:00Z",
+                    end_utc="2028-02-01T00:00:00Z",
+                    producer_id="wm3.HydroprocessingWABTAgingModel",
+                    **kwargs,
+                )
 
 
 class TestCheckpointCorruptionAndD05(unittest.TestCase):
@@ -513,13 +617,78 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
             eh.EquipmentHistoryLedger.from_checkpoint_bytes(json.dumps(naive_env))
 
         # 6. Broken lineage sequence (with recomputed digest) rejected.
+        def _resign(envelope: dict) -> str:
+            envelope["digest_sha256"] = hashlib.sha256(
+                json.dumps(envelope["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(envelope)
+
         lin_env = copy.deepcopy(env)
         lin_env["payload"]["lineage_events"][0]["seq"] = 99
-        lin_env["digest_sha256"] = hashlib.sha256(
-            json.dumps(lin_env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        ).hexdigest()
         with self.assertRaises(ValueError):
-            eh.EquipmentHistoryLedger.from_checkpoint_bytes(json.dumps(lin_env))
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(lin_env))
+
+        # 7. Boolean seq in lineage_events rejected.
+        for bad_seq in (False, True):
+            bool_seq_env = copy.deepcopy(env)
+            bool_seq_env["payload"]["lineage_events"][0]["seq"] = bad_seq
+            with self.subTest(bad_seq=bad_seq), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(bool_seq_env))
+
+        # 8. Naive timestamp in lineage_events rejected.
+        naive_lin = copy.deepcopy(env)
+        naive_lin["payload"]["lineage_events"][0]["as_of_utc"] = "2028-01-01T00:00:00"
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(naive_lin))
+
+        # 9. Missing parent_checkpoint_digest for seq > 0 rejected.
+        no_parent_lin = copy.deepcopy(env)
+        no_parent_lin["payload"]["lineage_events"][1]["parent_checkpoint_digest"] = None
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(no_parent_lin))
+
+        # 10. Non-canonical payloads (unsorted states, +00:00 timestamp) rejected even if re-signed.
+        unsorted_env = copy.deepcopy(env)
+        unsorted_env["payload"]["states"] = list(reversed(unsorted_env["payload"]["states"]))
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(unsorted_env))
+
+        offset_env = copy.deepcopy(env)
+        offset_env["payload"]["states"][0]["as_of_utc"] = "2028-01-01T00:00:00+00:00"
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(offset_env))
+
+        # 11. Duplicate producer write record on load rejected.
+        advanced = base.advance_interval(
+            ("5A", "unit5a-v2-2027-2028", "R-5102"),
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+        )
+        dup_wr_env = json.loads(advanced.to_checkpoint_bytes().decode("utf-8"))
+        dup_wr_env["payload"]["producer_writes"].append(
+            copy.deepcopy(dup_wr_env["payload"]["producer_writes"][0])
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(dup_wr_env))
+
+        # 12. ArchivedRecord details: non-mapping raises ValueError; |int| > 2**53 rejected.
+        cleaned = base.clean_exchanger(
+            ("CDU-100", "wm3-180d", "E-101"),
+            recovery_fraction=0.5,
+            event_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.cleaning",
+        )
+        arch_dict = cleaned.archived_snapshots[0].to_dict()
+        bad_non_map = copy.deepcopy(arch_dict)
+        bad_non_map["details"] = ["not", "a", "mapping"]
+        with self.assertRaises(ValueError):
+            eh.ArchivedRecord.from_dict(bad_non_map)
+        bad_big_int = copy.deepcopy(arch_dict)
+        bad_big_int["details"]["corrupt_count"] = (1 << 53) + 1
+        with self.assertRaises(ValueError):
+            eh.ArchivedRecord.from_dict(bad_big_int)
 
     def test_d05_record_validation(self) -> None:
         rec = _make_d05()

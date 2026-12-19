@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import calendar
+import copy
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -146,11 +147,37 @@ def parse_strict_utc(value: str | datetime, name: str = "timestamp") -> datetime
 def format_canonical_utc(value: str | datetime, name: str = "timestamp") -> str:
     """Normalize a strict UTC instant to canonical ISO-8601 Z format."""
     dt = parse_strict_utc(value, name)
-    base = dt.strftime("%Y-%m-%dT%H:%M:%S")
+    base = (
+        f"{dt.year:04d}-{dt.month:02d}-{dt.day:02d}"
+        f"T{dt.hour:02d}:{dt.minute:02d}:{dt.second:02d}"
+    )
     if dt.microsecond == 0:
         return f"{base}Z"
     frac = f"{dt.microsecond:06d}".rstrip("0")
     return f"{base}.{frac}Z"
+
+
+def _validate_json_values(obj: Any, name: str = "value") -> None:
+    """Recursively reject non-finite floats, |int| > 2**53, and non-JSON types."""
+    if obj is None or type(obj) is bool or type(obj) is str:
+        return
+    if type(obj) is int:
+        require_exact_int(obj, name)
+        return
+    if type(obj) is float:
+        require_finite_number(obj, name)
+        return
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            if type(k) is not str:
+                raise ValueError(f"{name} keys must be strings")
+            _validate_json_values(v, f"{name}.{k}")
+        return
+    if isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _validate_json_values(v, f"{name}[{i}]")
+        return
+    raise ValueError(f"{name} contains unsupported JSON type: {type(obj).__name__}")
 
 
 def _canonical_json_bytes(obj: Any) -> bytes:
@@ -329,6 +356,8 @@ def classify_producer_write(same_producer: bool, same_payload: bool) -> str:
 
 @dataclass(frozen=True)
 class ProducerWriteRecord:
+    unit_id: str
+    campaign_id: str
     equipment_id: str
     quantity: str
     producer_id: str
@@ -338,6 +367,8 @@ class ProducerWriteRecord:
     provenance_class: str = "SYNTHETIC"
 
     def __post_init__(self) -> None:
+        require_identity(self.unit_id, "unit_id")
+        require_identity(self.campaign_id, "campaign_id")
         require_identity(self.equipment_id, "equipment_id")
         require_identity(self.quantity, "quantity")
         require_identity(self.producer_id, "producer_id")
@@ -353,6 +384,8 @@ class ProducerWriteRecord:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "unit_id": self.unit_id,
+            "campaign_id": self.campaign_id,
             "equipment_id": self.equipment_id,
             "quantity": self.quantity,
             "producer_id": self.producer_id,
@@ -367,6 +400,8 @@ class ProducerWriteRecord:
         if not isinstance(raw, Mapping):
             raise ValueError("ProducerWriteRecord must be a mapping")
         expected_keys = {
+            "unit_id",
+            "campaign_id",
             "equipment_id",
             "quantity",
             "producer_id",
@@ -378,6 +413,8 @@ class ProducerWriteRecord:
         if set(raw.keys()) != expected_keys:
             raise ValueError(f"ProducerWriteRecord keys mismatch: {sorted(raw.keys())}")
         return cls(
+            unit_id=raw["unit_id"],
+            campaign_id=raw["campaign_id"],
             equipment_id=raw["equipment_id"],
             quantity=raw["quantity"],
             producer_id=raw["producer_id"],
@@ -392,11 +429,16 @@ def check_producer_write(
     existing: Sequence[ProducerWriteRecord],
     candidate: ProducerWriteRecord,
 ) -> str:
-    """Validate candidate against existing writes. Returns 'ACCEPT_NEW' or 'ACCEPT_IDEMPOTENT'."""
+    """Validate candidate against existing writes scoped by (unit_id, campaign_id, equipment_id, quantity)."""
     c_start = parse_strict_utc(candidate.start_utc)
     c_end = parse_strict_utc(candidate.end_utc)
     for rec in existing:
-        if rec.equipment_id != candidate.equipment_id or rec.quantity != candidate.quantity:
+        if (
+            rec.unit_id != candidate.unit_id
+            or rec.campaign_id != candidate.campaign_id
+            or rec.equipment_id != candidate.equipment_id
+            or rec.quantity != candidate.quantity
+        ):
             continue
         r_start = parse_strict_utc(rec.start_utc)
         r_end = parse_strict_utc(rec.end_utc)
@@ -408,7 +450,8 @@ def check_producer_write(
         if exact_same_interval and classify_producer_write(same_producer, same_payload) == "ACCEPT_IDEMPOTENT":
             return "ACCEPT_IDEMPOTENT"
         raise ValueError(
-            f"Producer write conflict for ({candidate.equipment_id}, {candidate.quantity}) "
+            f"Producer write conflict for "
+            f"({candidate.unit_id}, {candidate.campaign_id}, {candidate.equipment_id}, {candidate.quantity}) "
             f"in [{candidate.start_utc}, {candidate.end_utc}): existing producer "
             f"{rec.producer_id!r} in [{rec.start_utc}, {rec.end_utc}), "
             f"candidate producer {candidate.producer_id!r}"
@@ -428,10 +471,12 @@ class ProvenanceField:
 
     def __post_init__(self) -> None:
         require_provenance_class(self.provenance_class)
+        _validate_json_values(self.value, "ProvenanceField.value")
+        object.__setattr__(self, "value", copy.deepcopy(self.value))
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "value": self.value,
+            "value": copy.deepcopy(self.value),
             "provenance_class": self.provenance_class,
         }
 
@@ -757,10 +802,12 @@ class ArchivedRecord:
         require_identity(self.producer_id, "producer_id")
         if not isinstance(self.snapshot, EquipmentState):
             raise ValueError("snapshot must be an EquipmentState")
-        if not isinstance(self.details, dict):
-            raise ValueError("details must be a dict")
-        # Ensure JSON-canonicalizable with no NaN/Inf.
-        _canonical_json_bytes(self.details)
+        if not isinstance(self.details, Mapping):
+            raise ValueError("details must be a mapping")
+        details_copy = copy.deepcopy(dict(self.details))
+        _validate_json_values(details_copy, "archived.details")
+        _canonical_json_bytes(details_copy)
+        object.__setattr__(self, "details", details_copy)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -769,7 +816,7 @@ class ArchivedRecord:
             "archived_at_utc": self.archived_at_utc,
             "producer_id": self.producer_id,
             "snapshot": self.snapshot.to_dict(),
-            "details": dict(self.details),
+            "details": copy.deepcopy(self.details),
         }
 
     @classmethod
@@ -786,13 +833,15 @@ class ArchivedRecord:
         }
         if set(raw.keys()) != expected_keys:
             raise ValueError(f"ArchivedRecord keys mismatch: {sorted(raw.keys())}")
+        if not isinstance(raw["details"], Mapping):
+            raise ValueError("ArchivedRecord details must be a mapping")
         return cls(
             archive_id=raw["archive_id"],
             reason=raw["reason"],
             archived_at_utc=raw["archived_at_utc"],
             producer_id=raw["producer_id"],
             snapshot=EquipmentState.from_dict(raw["snapshot"]),
-            details=dict(raw["details"]),
+            details=copy.deepcopy(dict(raw["details"])),
         )
 
 
@@ -809,9 +858,17 @@ def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"Non-finite JSON constant rejected: {token!r}")
 
 
-_MUTABLE_QUANTITY_FIELDS = frozenset(_OPTIONAL_NUMERIC_FIELDS) | frozenset(
-    {"campaign_hours", "cumulative_operating_hours"}
+_MUTABLE_QUANTITY_FIELDS = frozenset(
+    {"rf_m2_k_w", "wabt_c", "sor_wabt_c", "eor_wabt_c", "ni_ppmw", "v_ppmw", "activity"}
 )
+
+
+def _d05_digest(d05_record: D05Record | None) -> str | None:
+    if d05_record is None:
+        return None
+    if not isinstance(d05_record, D05Record):
+        raise ValueError("d05_record must be None or a D05Record")
+    return _sha256_hex(_canonical_json_bytes(d05_record.to_dict()))
 
 
 def _state_id_for(key: HistoryKey, action: str, seq: int, as_of_utc: str) -> str:
@@ -840,6 +897,11 @@ class EquipmentHistoryLedger:
             if key in seen:
                 raise ValueError(f"Duplicate ledger key: {key}")
             seen.add(key)
+        object.__setattr__(
+            self,
+            "lineage_events",
+            tuple(copy.deepcopy(dict(ev)) for ev in self.lineage_events),
+        )
 
     def _state_map(self) -> dict[HistoryKey, EquipmentState]:
         return dict(self.states)
@@ -858,7 +920,7 @@ class EquipmentHistoryLedger:
             "producer_writes": [w.to_dict() for w in self.producer_writes],
             "archived_snapshots": [a.to_dict() for a in self.archived_snapshots],
             "archived_campaigns": [a.to_dict() for a in self.archived_campaigns],
-            "lineage_events": [dict(ev) for ev in self.lineage_events],
+            "lineage_events": [copy.deepcopy(dict(ev)) for ev in self.lineage_events],
         }
 
     def checkpoint_digest(self) -> str:
@@ -935,7 +997,9 @@ class EquipmentHistoryLedger:
         writes: list[ProducerWriteRecord] = []
         for w_raw in payload["producer_writes"]:
             wr = ProducerWriteRecord.from_dict(w_raw)
-            check_producer_write(writes, wr)
+            status = check_producer_write(writes, wr)
+            if status != "ACCEPT_NEW":
+                raise ValueError(f"Duplicate producer write record rejected on load: {wr.quantity}")
             writes.append(wr)
 
         if not isinstance(payload["archived_snapshots"], list):
@@ -948,10 +1012,10 @@ class EquipmentHistoryLedger:
 
         if not isinstance(payload["lineage_events"], list):
             raise ValueError("Checkpoint lineage_events must be a list")
-        lineage = tuple(dict(ev) for ev in payload["lineage_events"])
+        lineage = tuple(copy.deepcopy(dict(ev)) for ev in payload["lineage_events"])
         _validate_lineage_events(lineage)
 
-        return cls(
+        reloaded = cls(
             states=tuple(states_list),
             producer_writes=tuple(writes),
             archived_snapshots=arch_snaps,
@@ -959,6 +1023,13 @@ class EquipmentHistoryLedger:
             lineage_events=lineage,
             schema_version=LEDGER_SCHEMA_VERSION,
         )
+        canonical_in = _canonical_json_bytes(payload)
+        canonical_out = _canonical_json_bytes(reloaded._payload_dict())
+        if canonical_out != canonical_in:
+            raise ValueError("Checkpoint payload is not in canonical form")
+        if reloaded.checkpoint_digest() != claimed:
+            raise ValueError("Reloaded checkpoint digest mismatch")
+        return reloaded
 
     def register_equipment(self, state: EquipmentState) -> "EquipmentHistoryLedger":
         if not isinstance(state, EquipmentState):
@@ -1020,12 +1091,17 @@ class EquipmentHistoryLedger:
         updates_in = dict(quantity_updates or {})
         for q_name in updates_in:
             if q_name not in _MUTABLE_QUANTITY_FIELDS:
-                raise ValueError(f"Unsupported quantity update field: {q_name!r}")
+                raise ValueError(f"Unsupported or protected quantity update field: {q_name!r}")
+        cand_d05_digest = _d05_digest(d05_record)
 
-        # Exact idempotent retry check before advancing operating hours.
+        # Exact idempotent retry check scoped to (unit_id, campaign_id, equipment_id).
         matching_interval_writes = [
             w for w in self.producer_writes
-            if w.equipment_id == current.equipment_id and w.start_utc == s_norm and w.end_utc == e_norm
+            if w.unit_id == current.unit_id
+            and w.campaign_id == current.campaign_id
+            and w.equipment_id == current.equipment_id
+            and w.start_utc == s_norm
+            and w.end_utc == e_norm
         ]
         if matching_interval_writes:
             writes_by_q = {w.quantity: w for w in matching_interval_writes}
@@ -1036,75 +1112,79 @@ class EquipmentHistoryLedger:
                 and ev.get("start_utc") == s_norm
                 and ev.get("end_utc") == e_norm
             ]
-            if matching_events and len(matching_events) == 1:
-                prior_ev = matching_events[0]
-                same_on_h = on_h == prior_ev.get("on_stream_hours")
-                same_prov = provenance_class == prior_ev.get("provenance_class")
-                same_producer_all = all(w.producer_id == producer_id for w in matching_interval_writes)
-                expected_explicit = set(updates_in.keys())
-                # Ensure all explicit quantities match existing digests and no unexpected diff.
-                explicit_ok = all(
-                    q_name in writes_by_q
-                    and writes_by_q[q_name].payload_digest
-                    == _sha256_hex(
-                        _canonical_json_bytes(
-                            {
-                                "equipment_id": current.equipment_id,
-                                "quantity": q_name,
-                                "value": require_finite_number(updates_in[q_name], q_name),
-                            }
-                        )
+            if len(matching_events) != 1:
+                raise ValueError("Conflicting retry on committed interval (lineage mismatch)")
+            prior_ev = matching_events[0]
+            same_on_h = on_h == prior_ev.get("on_stream_hours")
+            same_prov = provenance_class == prior_ev.get("provenance_class")
+            same_d05 = cand_d05_digest == prior_ev.get("d05_digest")
+            same_allow_offline = bool(allow_offline) == bool(prior_ev.get("allow_offline", False))
+            same_producer_all = all(w.producer_id == producer_id for w in matching_interval_writes)
+            expected_explicit = set(updates_in.keys())
+            explicit_ok = all(
+                q_name in writes_by_q
+                and writes_by_q[q_name].payload_digest
+                == _sha256_hex(
+                    _canonical_json_bytes(
+                        {
+                            "unit_id": current.unit_id,
+                            "campaign_id": current.campaign_id,
+                            "equipment_id": current.equipment_id,
+                            "quantity": q_name,
+                            "value": require_finite_number(updates_in[q_name], q_name),
+                        }
                     )
-                    for q_name in expected_explicit
                 )
-                extra_auto_keys = {"campaign_hours", "cumulative_operating_hours"}
-                if current.ecat_age_hours is not None:
-                    extra_auto_keys.add("ecat_age_hours")
-                same_key_set = set(writes_by_q.keys()) == (expected_explicit | extra_auto_keys)
-                if (
-                    same_on_h
-                    and same_prov
-                    and same_producer_all
-                    and explicit_ok
-                    and same_key_set
-                    and d05_record is None
-                ):
-                    return self
+                for q_name in expected_explicit
+            )
+            extra_auto_keys = {"campaign_hours", "cumulative_operating_hours"}
+            if current.ecat_age_hours is not None:
+                extra_auto_keys.add("ecat_age_hours")
+            same_key_set = set(writes_by_q.keys()) == (expected_explicit | extra_auto_keys)
+            if (
+                same_on_h
+                and same_prov
+                and same_d05
+                and same_allow_offline
+                and same_producer_all
+                and explicit_ok
+                and same_key_set
+            ):
+                return self
+            raise ValueError(
+                f"Conflicting retry for ({current.unit_id}, {current.campaign_id}, {current.equipment_id}) "
+                f"on [{s_norm}, {e_norm})"
+            )
 
-        # Build candidate producer-write records for every updated quantity plus operating_hours.
+        # Build candidate producer-write records; operating hours always advance by on_h.
         new_writes_payload: dict[str, float] = {}
         for q_name, q_val in sorted(updates_in.items()):
             new_writes_payload[q_name] = require_finite_number(q_val, q_name)
-        if "campaign_hours" in new_writes_payload and new_writes_payload["campaign_hours"] < current.campaign_hours:
-            raise ValueError(
-                f"Silent age reset rejected: campaign_hours {current.campaign_hours} -> {new_writes_payload['campaign_hours']}"
-            )
-        if (
-            "cumulative_operating_hours" in new_writes_payload
-            and new_writes_payload["cumulative_operating_hours"] < current.cumulative_operating_hours
-        ):
-            raise ValueError(
-                f"Silent age reset rejected: cumulative_operating_hours "
-                f"{current.cumulative_operating_hours} -> {new_writes_payload['cumulative_operating_hours']}"
-            )
 
-        new_camp_h = new_writes_payload.get("campaign_hours", current.campaign_hours + on_h)
-        new_cum_h = new_writes_payload.get(
-            "cumulative_operating_hours", current.cumulative_operating_hours + on_h
-        )
+        new_camp_h = current.campaign_hours + on_h
+        new_cum_h = current.cumulative_operating_hours + on_h
         new_writes_payload["campaign_hours"] = new_camp_h
         new_writes_payload["cumulative_operating_hours"] = new_cum_h
-
-        if current.ecat_age_hours is not None and "ecat_age_hours" not in new_writes_payload:
+        if current.ecat_age_hours is not None:
             new_writes_payload["ecat_age_hours"] = current.ecat_age_hours + on_h
 
         candidate_writes: list[ProducerWriteRecord] = []
         for q_name, q_val in sorted(new_writes_payload.items()):
             p_digest = _sha256_hex(
-                _canonical_json_bytes({"equipment_id": current.equipment_id, "quantity": q_name, "value": q_val})
+                _canonical_json_bytes(
+                    {
+                        "unit_id": current.unit_id,
+                        "campaign_id": current.campaign_id,
+                        "equipment_id": current.equipment_id,
+                        "quantity": q_name,
+                        "value": q_val,
+                    }
+                )
             )
             candidate_writes.append(
                 ProducerWriteRecord(
+                    unit_id=current.unit_id,
+                    campaign_id=current.campaign_id,
                     equipment_id=current.equipment_id,
                     quantity=q_name,
                     producer_id=producer_id,
@@ -1115,12 +1195,15 @@ class EquipmentHistoryLedger:
                 )
             )
 
-        # Check all candidate writes against existing registry before mutating anything.
-        statuses = [check_producer_write(self.producer_writes, wr) for wr in candidate_writes]
-        if all(st == "ACCEPT_IDEMPOTENT" for st in statuses):
-            return self
-        if any(st == "ACCEPT_IDEMPOTENT" for st in statuses):
-            raise ValueError("Partial idempotent overlap rejected")
+        # Check all candidate writes against existing registry; require strictly ACCEPT_NEW.
+        for wr in candidate_writes:
+            status = check_producer_write(self.producer_writes, wr)
+            if status != "ACCEPT_NEW":
+                raise ValueError(
+                    f"Unexpected overlapping write for "
+                    f"({wr.unit_id}, {wr.campaign_id}, {wr.equipment_id}, {wr.quantity}) "
+                    f"in [{s_norm}, {e_norm}): {status}"
+                )
 
         if s_norm != current.as_of_utc:
             raise ValueError(
@@ -1158,6 +1241,8 @@ class EquipmentHistoryLedger:
             "end_utc": e_norm,
             "on_stream_hours": on_h,
             "elapsed_utc_hours": elapsed_h,
+            "allow_offline": bool(allow_offline),
+            "d05_digest": cand_d05_digest,
             "producer_id": producer_id,
             "parent_checkpoint_digest": parent_digest,
             "provenance_class": provenance_class,
@@ -1339,14 +1424,65 @@ def _validate_lineage_events(events: Sequence[Mapping[str, Any]]) -> None:
     for idx, ev in enumerate(events):
         if not isinstance(ev, Mapping):
             raise ValueError("Lineage event must be a mapping")
-        if ev.get("seq") != idx:
-            raise ValueError(f"Lineage sequence gap/order error at index {idx}: {ev.get('seq')!r}")
-        if ev.get("action") not in expected_actions:
-            raise ValueError(f"Unknown lineage action: {ev.get('action')!r}")
+        _validate_json_values(ev, f"lineage_events[{idx}]")
+        seq = ev.get("seq")
+        if isinstance(seq, bool) or type(seq) is not int or seq != idx:
+            raise ValueError(f"Lineage sequence error at index {idx}: {seq!r}")
+        action = ev.get("action")
+        if action not in expected_actions:
+            raise ValueError(f"Unknown lineage action: {action!r}")
+        key = ev.get("key")
+        if not isinstance(key, list) or len(key) != 3:
+            raise ValueError(f"Lineage event {idx} key must be a 3-item list")
+        for part in key:
+            require_identity(part, f"lineage_events[{idx}].key")
+        require_identity(ev.get("state_id"), f"lineage_events[{idx}].state_id")
+        require_identity(ev.get("producer_id"), f"lineage_events[{idx}].producer_id")
         parent_d = ev.get("parent_checkpoint_digest")
-        if parent_d is not None and (type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d)):
-            raise ValueError(f"Invalid parent_checkpoint_digest in lineage event {idx}")
+        if idx == 0:
+            if parent_d is not None and (type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d)):
+                raise ValueError(f"Invalid parent_checkpoint_digest in lineage event {idx}")
+        else:
+            if type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d):
+                raise ValueError(f"Missing or invalid parent_checkpoint_digest in lineage event {idx}")
         require_provenance_class(ev.get("provenance_class"))
+
+        if action == "ADVANCE_INTERVAL":
+            s_utc = ev.get("start_utc")
+            e_utc = ev.get("end_utc")
+            s_dt = parse_strict_utc(s_utc, f"lineage_events[{idx}].start_utc")
+            e_dt = parse_strict_utc(e_utc, f"lineage_events[{idx}].end_utc")
+            if s_utc != format_canonical_utc(s_dt) or e_utc != format_canonical_utc(e_dt):
+                raise ValueError(f"Lineage event {idx} timestamps must be canonical UTC")
+            if e_dt <= s_dt:
+                raise ValueError(f"Lineage event {idx} end_utc must follow start_utc")
+            on_h = require_nonneg_number(ev.get("on_stream_hours"), f"lineage_events[{idx}].on_stream_hours")
+            el_h = require_positive_number(ev.get("elapsed_utc_hours"), f"lineage_events[{idx}].elapsed_utc_hours")
+            if on_h > el_h:
+                raise ValueError(f"Lineage event {idx} on_stream_hours exceeds elapsed_utc_hours")
+            if el_h != exact_interval_hours(s_dt, e_dt):
+                raise ValueError(f"Lineage event {idx} elapsed_utc_hours mismatch")
+            if "allow_offline" in ev and type(ev["allow_offline"]) is not bool:
+                raise ValueError(f"Lineage event {idx} allow_offline must be bool")
+            d05_d = ev.get("d05_digest")
+            if d05_d is not None and (type(d05_d) is not str or not _SHA256_RE.fullmatch(d05_d)):
+                raise ValueError(f"Lineage event {idx} invalid d05_digest")
+        else:
+            ev_ts = ev.get("as_of_utc")
+            ev_dt = parse_strict_utc(ev_ts, f"lineage_events[{idx}].as_of_utc")
+            if ev_ts != format_canonical_utc(ev_dt):
+                raise ValueError(f"Lineage event {idx} as_of_utc must be canonical UTC")
+            if action in ("CLEAN_EXCHANGER", "REPLACE_CATALYST_OR_REGENERATE"):
+                require_identity(ev.get("archive_id"), f"lineage_events[{idx}].archive_id")
+            if action == "REPLACE_CATALYST_OR_REGENERATE":
+                p_idx = require_exact_int(
+                    ev.get("prior_campaign_index"), f"lineage_events[{idx}].prior_campaign_index"
+                )
+                n_idx = require_exact_int(
+                    ev.get("new_campaign_index"), f"lineage_events[{idx}].new_campaign_index"
+                )
+                if p_idx < 1 or n_idx != p_idx + 1:
+                    raise ValueError(f"Lineage event {idx} invalid campaign_index transition")
 
 
 # ---------------------------------------------------------------------------
