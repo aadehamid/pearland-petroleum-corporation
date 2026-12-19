@@ -394,6 +394,35 @@ def _has_nonempty_side_value(value: Any) -> bool:
     return True
 
 
+def _canonical_side_value(key: str, value: Any) -> Any:
+    if key == "value" and _is_finite_real(value):
+        return ("float", extract_exact_sign(value), float(value))
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, Mapping):
+        return tuple(
+            sorted(
+                (str(k), _canonical_side_value(str(k), v))
+                for k, v in value.items()
+                if _has_nonempty_side_value(v)
+            )
+        )
+    if isinstance(value, (list, tuple)):
+        return tuple(_canonical_side_value(key, item) for item in value)
+    return value
+
+
+def _canonical_side_identity(side: Mapping[str, Any]) -> tuple[tuple[str, Any], ...]:
+    items = []
+    for k, v in side.items():
+        ks = str(k)
+        if ks == "provenance" or not _has_nonempty_side_value(v):
+            continue
+        items.append((ks, _canonical_side_value(ks, v)))
+    items.sort(key=lambda pair: pair[0])
+    return tuple(items)
+
+
 def _entry_preserves_source_cell(side: Mapping[str, Any], source_cell: Mapping[str, Any]) -> bool:
     if side.get("source_id") != source_cell.get("artifact_id"):
         return False
@@ -403,6 +432,12 @@ def _entry_preserves_source_cell(side: Mapping[str, Any], source_cell: Mapping[s
     src_unit = source_cell.get("unit")
     if src_unit is not None and side.get("unit") != src_unit:
         return False
+    if "sign" in side:
+        side_sign = side.get("sign")
+        if not isinstance(side_sign, str) or side_sign not in VALID_SIGNS:
+            return False
+        if side_sign != source_cell.get("sign"):
+            return False
     src_val = source_cell.get("value")
     if src_val is not None:
         if not _is_finite_real(src_val):
@@ -432,7 +467,8 @@ def _extract_disputed_sides(
             if not any(_has_nonempty_side_value(v) for v in entry.values()):
                 return None
             normalized.append(dict(entry))
-        if all(side == normalized[0] for side in normalized[1:]):
+        first_id = _canonical_side_identity(normalized[0])
+        if all(_canonical_side_identity(side) == first_id for side in normalized[1:]):
             return None
         if not any(_entry_preserves_source_cell(side, source_cell) for side in normalized):
             return None
@@ -452,7 +488,7 @@ def _extract_disputed_sides(
         if not any(_has_nonempty_side_value(v) for v in counterpart.values()):
             return None
         side_b = dict(counterpart)
-        if side_b == side_a:
+        if _canonical_side_identity(side_b) == _canonical_side_identity(side_a):
             return None
     else:
         side_b = {
@@ -785,8 +821,16 @@ def _record_visible_at_cutoff(record: Mapping[str, Any], cutoff_dt: datetime) ->
     )
 
 
+def _scrub_nested_public_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {k: _scrub_nested_public_value(v) for k, v in value.items() if k in _PUBLIC_SIDE_FIELDS}
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return [_scrub_nested_public_value(item) for item in value]
+    return value
+
+
 def _scrub_public_side(side: Mapping[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in side.items() if k in _PUBLIC_SIDE_FIELDS}
+    return {k: _scrub_nested_public_value(v) for k, v in side.items() if k in _PUBLIC_SIDE_FIELDS}
 
 
 def _public_claim_copy(raw_claim: Mapping[str, Any]) -> dict[str, Any]:

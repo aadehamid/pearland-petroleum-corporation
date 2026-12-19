@@ -288,15 +288,16 @@ class TestJ10SourceCellValidator(unittest.TestCase):
             self.assertFalse(r_bad_sides["accepted"])
             self.assertIn("invalid_disputed_sides", r_bad_sides["gate_errors"])
 
-        # Empty, blank, identical, or non-Mapping conflict_counterpart fails closed
-        identical_side_a = {
+        # Empty, blank, duplicate (ignoring provenance/blank fields), or non-Mapping conflict_counterpart fails closed
+        base_dup = {
             "source_id": m01_b5["source_cell"]["artifact_id"],
             "locator": m01_b5["source_cell"]["locator"],
             "value": m01_b5["source_cell"]["value"],
             "unit": m01_b5["source_cell"]["unit"],
-            "provenance": "primary_source_cell",
         }
-        for bad_cp in ({}, {"note": "   "}, {"note": []}, identical_side_a, 123, "bad"):
+        dup_other_prov = dict(base_dup, provenance="conflicting_source")
+        dup_blank_note = dict(base_dup, note="   ")
+        for bad_cp in ({}, {"note": "   "}, {"note": []}, base_dup, dup_other_prov, dup_blank_note, 123, "bad"):
             bad_cp_claim = dict(claim, conflict_counterpart=bad_cp)
             r_bad_cp = validate_claim_against_source_cell(
                 bad_cp_claim,
@@ -305,6 +306,29 @@ class TestJ10SourceCellValidator(unittest.TestCase):
             )
             self.assertFalse(r_bad_cp["accepted"], f"Expected reject for conflict_counterpart={bad_cp!r}")
             self.assertIn("invalid_disputed_sides", r_bad_cp["gate_errors"])
+
+        # Flipped explicit sign on disputed_sides primary entry fails closed
+        flipped_sign_side_claim = dict(
+            m01_b5["public_claim"],
+            claim_kind="disputed",
+            disputed_sides=[
+                {
+                    "source_id": m01_b5["source_cell"]["artifact_id"],
+                    "locator": m01_b5["source_cell"]["locator"],
+                    "value": m01_b5["source_cell"]["value"],
+                    "unit": m01_b5["source_cell"]["unit"],
+                    "sign": "-",
+                },
+                {"source_id": "ART-M01-03-BLENDDK", "note": "competing"},
+            ],
+        )
+        r_flipped_side = validate_claim_against_source_cell(
+            flipped_sign_side_claim,
+            m01_b5["source_cell"],
+            **_pass_kwargs() | {"has_conflict": True},
+        )
+        self.assertFalse(r_flipped_side["accepted"])
+        self.assertIn("invalid_disputed_sides", r_flipped_side["gate_errors"])
 
         # Signed zero mismatch in disputed_sides primary entry fails closed
         pos_zero_cell = dict(m01_b5["source_cell"], value=0.0, sign="+")
