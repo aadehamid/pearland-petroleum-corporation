@@ -278,6 +278,8 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
     errors: list[str] = []
     node_online = False
     active_bd_seq: int | None = None
+    active_group_id: str | None = None
+    active_edge_node_id: str | None = None
     last_ndeath_bd_seq: int | None = None
     last_seq: int | None = None
     birthed_devices: dict[str, set[str]] = {}
@@ -336,6 +338,22 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
             errors.append(f"frame[{idx}]: operational {ftype} topic must be under 'spBv1.0/' (non-STATE), got {topic!r}")
         if not retain_policy_valid(True, retain):
             errors.append(f"frame[{idx}]: operational {ftype} frame must set retain=False")
+        parts = topic.split("/")
+        expected_parts = 4 if ftype in ("NBIRTH", "NDEATH") else 5
+        topic_group_id: str | None = None
+        topic_edge_node_id: str | None = None
+        topic_device_id: str | None = None
+        if len(parts) != expected_parts or parts[0] != "spBv1.0" or parts[2] != ftype or not all(parts):
+            errors.append(
+                f"frame[{idx}]: {ftype} topic must match spBv1.0/<group>/{ftype}/<edge>"
+                + ("/<device>" if expected_parts == 5 else "")
+                + f", got {topic!r}"
+            )
+        else:
+            topic_group_id = parts[1]
+            topic_edge_node_id = parts[3]
+            if expected_parts == 5:
+                topic_device_id = parts[4]
 
         if ftype == "NBIRTH":
             seq = frame.get("seq")
@@ -359,6 +377,9 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
                         f"frame[{idx}]: in-session NBIRTH rebirth must preserve bd_seq={active_bd_seq}, got {bd_seq}"
                     )
                 active_bd_seq = bd_seq
+            if topic_group_id is not None and topic_edge_node_id is not None:
+                active_group_id = topic_group_id
+                active_edge_node_id = topic_edge_node_id
             node_online = True
             last_seq = 0
             birthed_devices.clear()
@@ -376,15 +397,35 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
                 )
             elif active_bd_seq is None:
                 errors.append(f"frame[{idx}]: NDEATH received before any NBIRTH")
+            if (
+                active_group_id is not None
+                and topic_group_id is not None
+                and (topic_group_id != active_group_id or topic_edge_node_id != active_edge_node_id)
+            ):
+                errors.append(
+                    f"frame[{idx}]: NDEATH identity ({topic_group_id}/{topic_edge_node_id}) "
+                    f"does not match active NBIRTH ({active_group_id}/{active_edge_node_id})"
+                )
             if _is_strict_int(bd_seq) and 0 <= bd_seq <= 255:
                 last_ndeath_bd_seq = bd_seq
             node_online = False
             active_bd_seq = None
+            active_group_id = None
+            active_edge_node_id = None
             last_seq = None
             birthed_devices.clear()
             continue
 
-        # DBIRTH, DDEATH, DDATA require an online node and valid modulo-256 seq progression.
+        # DBIRTH, DDEATH, DDATA require matching session group/edge identity, online node, and valid seq.
+        if (
+            active_group_id is not None
+            and topic_group_id is not None
+            and (topic_group_id != active_group_id or topic_edge_node_id != active_edge_node_id)
+        ):
+            errors.append(
+                f"frame[{idx}]: {ftype} identity ({topic_group_id}/{topic_edge_node_id}) "
+                f"does not match active NBIRTH ({active_group_id}/{active_edge_node_id})"
+            )
         if not node_online or last_seq is None:
             errors.append(f"frame[{idx}]: {ftype} emitted while node is offline (NBIRTH required first)")
         else:
@@ -404,6 +445,10 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
         if not device_id:
             errors.append(f"frame[{idx}]: {ftype} missing device_id")
             continue
+        if topic_device_id is not None and topic_device_id != device_id:
+            errors.append(
+                f"frame[{idx}]: {ftype} topic device {topic_device_id!r} does not match payload device_id {device_id!r}"
+            )
 
         if ftype == "DBIRTH":
             raw_metrics = frame.get("metrics")

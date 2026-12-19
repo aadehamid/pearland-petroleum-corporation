@@ -325,12 +325,40 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         r_wrong_wrap = verify_sparkplug_session_frames(frames)
         self.assertFalse(r_wrong_wrap["passed"])
 
+        # 8. Topic identity must match active NBIRTH (group/edge) and payload device_id.
+        r_wrong_device = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": "spBv1.0/wrong/DBIRTH/edge/OTHER", "retain": False, "seq": 1, "device_id": "4B"},
+            ]
+        )
+        self.assertFalse(r_wrong_device["passed"])
+        r_wrong_edge = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/wrong-edge/4B", "retain": False, "seq": 1, "device_id": "4B"},
+            ]
+        )
+        self.assertFalse(r_wrong_edge["passed"])
+        r_wrong_verb = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": 1, "device_id": "4B"},
+            ]
+        )
+        self.assertFalse(r_wrong_verb["passed"])
+
     def test_evaluation_report_sections_and_honest_untested_states(self) -> None:
         report = run_j20_verification(capture_path=None, run_live_ice=False)
         self.assertEqual(set(report.keys()), {"schema_version", "issue", "json_transport_smoke", "site_wire_capture"})
 
         smoke = report["json_transport_smoke"]
-        self.assertEqual(smoke["status"], "PASSED")
+        self.assertEqual(smoke["status"], "LOCAL_CHECKS_ONLY_LIVE_ICE_UNTESTED")
+        self.assertTrue(smoke["local_checks_passed"])
+        self.assertFalse(smoke["live_ice_verified"])
+        self.assertEqual(len(smoke["conversion_ledger"]), 22)
+        self.assertEqual(smoke["ppc_adapter_replay"]["replayed_count"], 22)
+        self.assertTrue(smoke["ppc_adapter_replay"]["raw_hex_rejected"])
         self.assertEqual(smoke["tag_count"], 22)
         self.assertEqual(smoke["cadence_counts"], {"1s": 3, "60s": 19})
         self.assertTrue(smoke["all_values_within_eu_range"])

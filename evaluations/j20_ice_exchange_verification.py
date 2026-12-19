@@ -496,16 +496,27 @@ def run_j20_verification(
         "60s": sum(1 for r in crosswalk if r["sample_seconds"] == 60),
     }
 
-    # Build in-range nominal observations for all 22 tags and verify all 7 unit families.
+    # Build in-range nominal observations for all 22 tags, replay through SparkplugOTPublisher,
+    # record the 22-row conversion ledger, and verify all 7 unit families.
+    import yaml
+    from ot.sparkplug_ice_pipeline import SparkplugOTPublisher
+
+    ot_doc = yaml.safe_load(ot_tags_path.read_text(encoding="utf-8"))
     observations: list[dict[str, Any]] = []
     converted_by_tag: dict[str, dict[str, Any]] = {}
+    conversion_ledger: list[dict[str, Any]] = []
     unit_family_checks: dict[str, bool] = {}
+    adapter_replayed_count = 0
+    adapter_raw_hex_rejected = False
+    adapter_raw_hex_error: str | None = None
     base_ts_ms = 1764460800000
     all_within_eu_range = True
 
     with tempfile.TemporaryDirectory(prefix="ppc_j20_store_") as td:
         store_path = Path(td) / "latest_samples.json"
         writer = LatestSampleStore(store_path)
+        adapter_pub = SparkplugOTPublisher(ot_doc, buffer_path=Path(td) / "ppc_adapter_buffer.json")
+        adapter_pub.connect_and_birth("2026-12-19T00:00:00Z")
 
         for idx, row in enumerate(crosswalk):
             raw_val = _nominal_in_range_value(row)
@@ -519,6 +530,19 @@ def run_j20_verification(
                 conv_val, raw_val * expected_factor, rel_tol=1e-12, abs_tol=1e-12
             )
             unit_family_checks[unit_key] = unit_family_checks.get(unit_key, True) and expected_close
+
+            # Replay through the existing PPC adapter (ot/sparkplug_ice_pipeline.py)
+            ev = adapter_pub.ingest_sample(
+                row["source_id"],
+                raw_val,
+                "Good",
+                "2026-12-19T00:00:00Z",
+                "2026-12-19T00:00:00Z",
+                "2026-12-19T00:00:01Z",
+            )
+            replayed_ok = ev is not None and ev.tag_name == row["source_id"] and ev.quality == "Good"
+            if replayed_ok:
+                adapter_replayed_count += 1
 
             observations.append(
                 {
@@ -536,6 +560,24 @@ def run_j20_verification(
                 "canonical_unit": row["canonical_unit"],
                 "within_eu_range": lo <= raw_val <= hi,
             }
+            conversion_ledger.append(
+                {
+                    "source_id": row["source_id"],
+                    "destination_alias": row["destination_alias"],
+                    "datatype": row["datatype"],
+                    "source_unit": row["source_unit"],
+                    "canonical_unit": row["canonical_unit"],
+                    "factor": row["factor"],
+                    "sample_seconds": row["sample_seconds"],
+                    "quality_encoding": dict(row["quality_map"]),
+                    "eu_range": list(row["eu_range"]),
+                    "raw_value": raw_val,
+                    "canonical_value": conv_val,
+                    "within_eu_range": lo <= raw_val <= hi,
+                    "adapter_replayed": replayed_ok,
+                    "adapter_raw_hex_preserved": False,
+                }
+            )
             writer.record(
                 tag_id=row["source_id"],
                 value=conv_val,
@@ -547,6 +589,20 @@ def run_j20_verification(
                 bd_seq=0,
                 is_historical=False,
             )
+
+        # Explicitly probe the existing PPC adapter's raw-hex OPC UA quality gap
+        try:
+            adapter_pub.ingest_sample(
+                crosswalk[0]["source_id"],
+                _nominal_in_range_value(crosswalk[0]),
+                "0x80010000",
+                "2026-12-19T00:00:02Z",
+                "2026-12-19T00:00:02Z",
+                "2026-12-19T00:00:03Z",
+            )
+        except ValueError as exc:
+            adapter_raw_hex_rejected = True
+            adapter_raw_hex_error = str(exc)
 
         # Historical sample must never overwrite live persisted state.
         hcu_id = "REFA.HCU.PI_4103.PV"
@@ -626,8 +682,11 @@ def run_j20_verification(
             "ice_commit": ICE_RUNTIME_COMMIT,
         }
 
-    smoke_passed = (
+    local_checks_passed = (
         len(crosswalk) == 22
+        and len(conversion_ledger) == 22
+        and adapter_replayed_count == 22
+        and adapter_raw_hex_rejected
         and cadence_counts == {"1s": 3, "60s": 19}
         and len(unit_family_checks) == 7
         and all(unit_family_checks.values())
@@ -645,8 +704,14 @@ def run_j20_verification(
         and subcode_cmp["severity_quality_mismatch_count"] == 0
         and subcode_cmp["raw_subcode_loss_detected"]
         and leak_check["finding_count"] == 0
-        and (live_ice["status"] != "FAILED")
     )
+    live_ice_verified = live_ice["status"] == "PASSED"
+    if not local_checks_passed or live_ice["status"] == "FAILED":
+        smoke_status = "FAILED"
+    elif live_ice_verified:
+        smoke_status = "PASSED"
+    else:
+        smoke_status = "LOCAL_CHECKS_ONLY_LIVE_ICE_UNTESTED"
 
     # Strictly separate site wire capture status; never claim Protobuf wire compatibility from JSON smoke.
     if capture_path is not None and Path(capture_path).is_file():
@@ -671,8 +736,17 @@ def run_j20_verification(
         "schema_version": "1.0.0",
         "issue": "#140",
         "json_transport_smoke": {
-            "status": "PASSED" if smoke_passed else "FAILED",
+            "status": smoke_status,
+            "local_checks_passed": local_checks_passed,
+            "live_ice_verified": live_ice_verified,
             "tag_count": len(crosswalk),
+            "conversion_ledger": conversion_ledger,
+            "ppc_adapter_replay": {
+                "adapter": "ot/sparkplug_ice_pipeline.py:SparkplugOTPublisher",
+                "replayed_count": adapter_replayed_count,
+                "raw_hex_rejected": adapter_raw_hex_rejected,
+                "raw_hex_error": adapter_raw_hex_error,
+            },
             "cadence_counts": cadence_counts,
             "all_values_within_eu_range": all_within_eu_range,
             "unit_family_checks": unit_family_checks,
