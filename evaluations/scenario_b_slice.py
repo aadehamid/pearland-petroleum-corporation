@@ -82,7 +82,134 @@ def _load_tk101h_spec() -> dict[str, Any]:
     raise KeyError("TK-101H not found in fixtures/golden/refinery_a_design_basis.yaml")
 
 
-def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, Any]:
+NOMINAL_CRUDE_BPD = 180000.0
+SCENARIO_B_S2_P1_SULFUR_WT_PCT = 3.45
+SCENARIO_B_S2_P2_SULFUR_WT_PCT = 1.38
+SCENARIO_B_CRUDE_METHODS = ("ASTM_D4294", "ASTM_D2892")
+
+
+def max_crude_sulfur_wt_pct_from_basis(basis: dict[str, Any] | None = None) -> float:
+    """Return the highest synthetic crude assay sulfur target (wt%) from Refinery A design basis."""
+    if basis is None:
+        basis = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
+    return max(float(assay["target_sulfur_wt_pct"]) for assay in basis["crude_assays"])
+
+
+def evaluate_scenario_b_lot_gates(
+    tank_tk101h_bbl: float,
+    *,
+    nominal_crude_bpd: float = NOMINAL_CRUDE_BPD,
+    max_crude_sulfur_wt_pct: float | None = None,
+    s2_p1_sulfur_wt_pct: float = SCENARIO_B_S2_P1_SULFUR_WT_PCT,
+    s2_p2_sulfur_wt_pct: float = SCENARIO_B_S2_P2_SULFUR_WT_PCT,
+    s2_p2_overrides: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], float, float]:
+    """Evaluate S2-L1 and S2-L2 crude-feedstock release gates and return (l1_gate, l2_gate, l1_cover_days, l2_cover_days)."""
+    import math
+
+    if max_crude_sulfur_wt_pct is None:
+        max_crude_sulfur_wt_pct = max_crude_sulfur_wt_pct_from_basis()
+
+    limit_ok = eq._is_finite_real(max_crude_sulfur_wt_pct) and float(max_crude_sulfur_wt_pct) >= 0.0
+
+    def _sulfur_spec_ok(sulfur_wt_pct: float) -> bool:
+        return (
+            limit_ok
+            and eq._is_finite_real(sulfur_wt_pct)
+            and 0.0 <= float(sulfur_wt_pct) <= float(max_crude_sulfur_wt_pct)
+        )
+
+    p1_ok = _sulfur_spec_ok(s2_p1_sulfur_wt_pct)
+    p2_ok = _sulfur_spec_ok(s2_p2_sulfur_wt_pct)
+
+    s2_l1_gate = eq.evaluate_lot_release_eligibility(
+        lot_id="LOT-44",
+        sample_lot_id="LOT-44",
+        sample_id="S2-SMP-1",
+        assay_revision=1,
+        disposition_lot_id="LOT-44",
+        disposition_sample_id="S2-SMP-1",
+        disposition_assay_revision=1,
+        disposition_id="DISP-S2-1",
+        disposition_status="QUALITY_HOLD",
+        branch_id="scn-b-s2",
+        disposition_branch_id="scn-b-s2",
+        route="TK-101H->CDU",
+        disposition_route="TK-101H->CDU",
+        treatment="CRUDE_ASSAY_VERIFIED",
+        disposition_treatment="CRUDE_ASSAY_VERIFIED",
+        grade="CRUDE_FEEDSTOCK",
+        required_methods=SCENARIO_B_CRUDE_METHODS,
+        observed_methods=SCENARIO_B_CRUDE_METHODS,
+        quantity_bbl=tank_tk101h_bbl,
+        basis_denominator=nominal_crude_bpd,
+        quantity_basis="NET_STD_BBL_60F",
+        assay_passed=p1_ok,
+        spec_gate_passed=p1_ok,
+        assay_time_utc="2026-06-15T09:00:00Z",
+        disposition_time_utc="2026-06-15T09:20:00Z",
+        release_time_utc="2026-06-15T09:30:00Z",
+        as_of_utc="2026-06-15T09:40:00Z",
+    )
+    s2_l2_gate_kwargs: dict[str, Any] = {
+        "lot_id": "LOT-44",
+        "sample_lot_id": "LOT-44",
+        "sample_id": "S2-SMP-2",
+        "assay_revision": 2,
+        "disposition_lot_id": "LOT-44",
+        "disposition_sample_id": "S2-SMP-2",
+        "disposition_assay_revision": 2,
+        "disposition_id": "DISP-S2-2",
+        "disposition_status": "RELEASE",
+        "branch_id": "scn-b-s2",
+        "disposition_branch_id": "scn-b-s2",
+        "route": "TK-101H->CDU",
+        "disposition_route": "TK-101H->CDU",
+        "treatment": "CRUDE_ASSAY_VERIFIED",
+        "disposition_treatment": "CRUDE_ASSAY_VERIFIED",
+        "grade": "CRUDE_FEEDSTOCK",
+        "required_methods": SCENARIO_B_CRUDE_METHODS,
+        "observed_methods": SCENARIO_B_CRUDE_METHODS,
+        "quantity_bbl": tank_tk101h_bbl,
+        "basis_denominator": nominal_crude_bpd,
+        "quantity_basis": "NET_STD_BBL_60F",
+        "assay_passed": p2_ok,
+        "spec_gate_passed": p2_ok,
+        "assay_time_utc": "2026-06-15T12:00:00Z",
+        "disposition_time_utc": "2026-06-15T12:30:00Z",
+        "release_time_utc": "2026-06-15T13:00:00Z",
+        "as_of_utc": "2026-06-15T13:05:00Z",
+    }
+    if s2_p2_overrides:
+        s2_l2_gate_kwargs.update(s2_p2_overrides)
+    s2_l2_gate = eq.evaluate_lot_release_eligibility(**s2_l2_gate_kwargs)
+
+    def _safe_cover_days(gate: dict[str, Any], denom: Any) -> float:
+        if gate["usable_bbl"] == 0.0:
+            return 0.0
+        try:
+            cover = gate["usable_bbl"] / float(denom)
+        except (OverflowError, ZeroDivisionError, ValueError, TypeError):
+            cover = float("inf")
+        if not math.isfinite(cover):
+            gate["disposition"] = "QUALITY_HOLD"
+            gate["passed"] = False
+            gate["usable_bbl"] = 0.0
+            gate["reasons"].append("INVALID_COVER_DAYS")
+            return 0.0
+        return cover
+
+    l1_cover_days = _safe_cover_days(s2_l1_gate, nominal_crude_bpd)
+    l2_cover_days = _safe_cover_days(s2_l2_gate, s2_l2_gate_kwargs["basis_denominator"])
+    return s2_l1_gate, s2_l2_gate, l1_cover_days, l2_cover_days
+
+
+def run_scenario_b_walkthrough(
+    work_dir: str | Path | None = None,
+    *,
+    s2_p2_overrides: dict[str, Any] | None = None,
+    gate_report: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Execute deterministic Scenario B S2-* vertical slice across WP-1b/1c/2/3 and return RunEvidence."""
     outbox_mod = _load_outbox_store_module()
     tk_spec = _load_tk101h_spec()
@@ -202,8 +329,18 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
 
             # 3. WP-3 Analytical Release Manifests (S2-L1 & S2-L2) + Delta KPI store using EPM-bound KPI
             # `Inventory Days of Cover` (semantic/mappings/epm_kpi_bindings.yaml, ADR-0060 Q1).
-            # At 180,000 bbl/day nominal refinery crude charge, 500 bbl released into available stock adds 500/180000 days.
-            nominal_crude_bpd = 180000.0
+            # Both releases bind usable stock through `eq.evaluate_lot_release_eligibility` (J08 / PO-07).
+            s2_l1_gate, s2_l2_gate, l1_cover_days, l2_cover_days = evaluate_scenario_b_lot_gates(
+                tank_tk101h_bbl,
+                s2_p2_overrides=s2_p2_overrides,
+            )
+            if gate_report is not None:
+                gate_report["lot_release_gates"] = {"S2-L1": s2_l1_gate, "S2-L2": s2_l2_gate}
+                gate_report["balances"] = {
+                    "S2-L1": {"physical_bbl": s2_l1_gate["physical_bbl"], "usable_bbl": s2_l1_gate["usable_bbl"]},
+                    "S2-L2": {"physical_bbl": s2_l2_gate["physical_bbl"], "usable_bbl": s2_l2_gate["usable_bbl"]},
+                }
+
             kpi_l1 = [
                 KPIFactRow(
                     release_id="S2-L1",
@@ -211,7 +348,7 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                     kpi_name="Inventory Days of Cover",
                     measure_class="KPI",
                     epm_artifact="ontology/kpi_ontology_class_hierarchy.md",
-                    value=0.0,  # LOT-44 held in TK-101H is excluded from available crude cover until quality release
+                    value=l1_cover_days,
                     unit="days",
                     parent_kpi=None,
                     effective_at_utc="2026-06-15T09:40:00Z",
@@ -226,7 +363,7 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                     kpi_name="Inventory Days of Cover",
                     measure_class="KPI",
                     epm_artifact="ontology/kpi_ontology_class_hierarchy.md",
-                    value=tank_tk101h_bbl / nominal_crude_bpd,
+                    value=l2_cover_days,
                     unit="days",
                     parent_kpi=None,
                     effective_at_utc="2026-06-15T13:05:00Z",
@@ -277,7 +414,7 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                 published_at_utc="2026-06-15T09:20:00Z",
                 allowed_roles=("Planner", "Analyst"),
                 supersedes_publication_id=None,
-                payload={"lot_id": "LOT-44", "tank_id": "TK-101H", "disposition": "QUALITY_HOLD", "sulfur_wt_pct": 3.45},
+                payload={"lot_id": "LOT-44", "tank_id": "TK-101H", "disposition": s2_l1_gate["disposition"], "sulfur_wt_pct": SCENARIO_B_S2_P1_SULFUR_WT_PCT},
             )
             receipt_r1 = DeliveryReceipt(
                 publication_id="S2-P1",
@@ -304,7 +441,7 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                 published_at_utc="2026-06-15T09:45:00Z",
                 allowed_roles=("Planner", "Analyst"),
                 supersedes_publication_id=None,
-                payload={"release_id": "S2-L1", "manifest_sha256": manifest_l1["manifest_sha256"], "lot_disposition": "QUALITY_HOLD"},
+                payload={"release_id": "S2-L1", "manifest_sha256": manifest_l1["manifest_sha256"], "lot_disposition": s2_l1_gate["disposition"]},
             )
             receipt_l1 = DeliveryReceipt(
                 publication_id="S2-L1",
@@ -404,7 +541,7 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                 published_at_utc="2026-06-15T12:30:00Z",
                 allowed_roles=("Planner", "Analyst"),
                 supersedes_publication_id="S2-P1",
-                payload={"lot_id": "LOT-44", "tank_id": "TK-101H", "disposition": "RELEASE", "sulfur_wt_pct": 1.38},
+                payload={"lot_id": "LOT-44", "tank_id": "TK-101H", "disposition": s2_l2_gate["disposition"], "sulfur_wt_pct": SCENARIO_B_S2_P2_SULFUR_WT_PCT},
             )
             receipt_r2 = DeliveryReceipt(
                 publication_id="S2-P2",
@@ -431,7 +568,7 @@ def run_scenario_b_walkthrough(work_dir: str | Path | None = None) -> dict[str, 
                 published_at_utc="2026-06-15T13:10:00Z",
                 allowed_roles=("Planner", "Analyst"),
                 supersedes_publication_id="S2-L1",
-                payload={"release_id": "S2-L2", "manifest_sha256": manifest_l2["manifest_sha256"], "lot_disposition": "RELEASE"},
+                payload={"release_id": "S2-L2", "manifest_sha256": manifest_l2["manifest_sha256"], "lot_disposition": s2_l2_gate["disposition"]},
             )
             receipt_l2 = DeliveryReceipt(
                 publication_id="S2-L2",

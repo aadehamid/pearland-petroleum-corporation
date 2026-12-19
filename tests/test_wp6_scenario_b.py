@@ -93,8 +93,91 @@ class TestWP6ScenarioB(unittest.TestCase):
         self.assertIsNone(ev["unauthorized_view"]["release_id"])
 
         # Determinism check: second independent run produces identical evidence SHA-256
-        ev2 = run_scenario_b_walkthrough()
+        report: dict = {}
+        ev2 = run_scenario_b_walkthrough(gate_report=report)
         self.assertEqual(ev["evidence_sha256"], ev2["evidence_sha256"])
+
+        # J08 (#129): physical and usable balances at both S2-L1 and S2-L2 match the release gate.
+        self.assertEqual(report["lot_release_gates"]["S2-L1"]["disposition"], "QUALITY_HOLD")
+        self.assertEqual(report["lot_release_gates"]["S2-L2"]["disposition"], "RELEASE")
+        self.assertAlmostEqual(report["balances"]["S2-L1"]["physical_bbl"], 500.0, places=9)
+        self.assertEqual(report["balances"]["S2-L1"]["usable_bbl"], 0.0)
+        self.assertAlmostEqual(report["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
+        self.assertAlmostEqual(report["balances"]["S2-L2"]["usable_bbl"], 500.0, places=9)
+        kpis_by_rel = {r["release_id"]: r["value"] for r in ev["kpi_rows"]}
+        self.assertEqual(kpis_by_rel["S2-L1"], 0.0)
+        self.assertAlmostEqual(kpis_by_rel["S2-L2"], 500.0 / 180000.0, places=12)
+
+        # Custom positive basis_denominator flows consistently through gate validation and KPI calculation.
+        custom_report: dict = {}
+        custom_ev = run_scenario_b_walkthrough(
+            s2_p2_overrides={"basis_denominator": 90000.0}, gate_report=custom_report
+        )
+        custom_kpis = {r["release_id"]: r["value"] for r in custom_ev["kpi_rows"]}
+        self.assertAlmostEqual(custom_kpis["S2-L2"], 500.0 / 90000.0, places=12)
+
+    def test_scenario_b_blocks_usable_stock_on_invalid_s2_p2_release(self):
+        cases = [
+            ("wrong_lot", {"disposition_lot_id": "LOT-99"}, "LOT_MISMATCH"),
+            ("passing_assay_alone", {"disposition_status": "PENDING"}, "MISSING_INDEPENDENT_RELEASE"),
+            ("failed_retest", {"is_retest_failed": True}, "FAILED_RETEST"),
+            ("stale_certificate", {"certificate_stale": True}, "STALE_CERTIFICATE"),
+            ("missing_method", {"observed_methods": ("ASTM_D4294",)}, "MISSING_REQUIRED_METHOD"),
+            ("wrong_revision", {"disposition_assay_revision": 1}, "REVISION_MISMATCH"),
+            ("zero_denominator", {"basis_denominator": 0.0}, "INVALID_BASIS_DENOMINATOR"),
+            ("ulsd_grade_on_cdu_route", {"grade": "ULSD", "treatment": "DHT_HYDROTREATED", "disposition_treatment": "DHT_HYDROTREATED"}, "FORBIDDEN_ROUTE"),
+        ]
+        for label, overrides, expected_reason in cases:
+            with self.subTest(case=label):
+                report: dict = {}
+                ev = run_scenario_b_walkthrough(s2_p2_overrides=overrides, gate_report=report)
+                gate = report["lot_release_gates"]["S2-L2"]
+                self.assertEqual(gate["disposition"], "QUALITY_HOLD")
+                self.assertIn(expected_reason, gate["reasons"])
+                self.assertAlmostEqual(report["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
+                self.assertEqual(report["balances"]["S2-L2"]["usable_bbl"], 0.0)
+                kpis_by_rel = {r["release_id"]: r["value"] for r in ev["kpi_rows"]}
+                self.assertEqual(kpis_by_rel["S2-L1"], 0.0)
+                self.assertEqual(kpis_by_rel["S2-L2"], 0.0)
+                self.assertEqual(ev["pre_release_1312"]["payload"]["disposition"], "QUALITY_HOLD")
+                self.assertEqual(ev["restated_1315"]["payload"]["disposition"], "QUALITY_HOLD")
+                self.assertEqual(ev["restated_1315"]["release_payload"]["lot_disposition"], "QUALITY_HOLD")
+
+    def test_evaluate_scenario_b_lot_gates_numeric_boundaries(self):
+        from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
+
+        # Exact crude sulfur limit passes.
+        _, ok_gate, _, ok_days = evaluate_scenario_b_lot_gates(500.0, max_crude_sulfur_wt_pct=2.60, s2_p2_sulfur_wt_pct=2.60)
+        self.assertEqual(ok_gate["disposition"], "RELEASE")
+        self.assertAlmostEqual(ok_days, 500.0 / 180000.0, places=12)
+
+        # Every invalid sulfur or limit input fails closed without overflowing.
+        invalid_cases = [
+            ("over_limit", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": 2.60 + 1e-9}),
+            ("negative_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": -0.1}),
+            ("nan_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": float("nan")}),
+            ("inf_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": float("inf")}),
+            ("inf_limit", {"max_crude_sulfur_wt_pct": float("inf"), "s2_p2_sulfur_wt_pct": 3.45}),
+            ("bool_limit", {"max_crude_sulfur_wt_pct": True, "s2_p2_sulfur_wt_pct": 1.0}),
+            ("huge_int_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": 10**400}),
+            ("precision_loss_int", {"max_crude_sulfur_wt_pct": 2**53, "s2_p2_sulfur_wt_pct": 2**53 + 1}),
+        ]
+        for label, kw in invalid_cases:
+            with self.subTest(case=label):
+                _, l2_gate, _, l2_days = evaluate_scenario_b_lot_gates(500.0, **kw)
+                self.assertEqual(l2_gate["disposition"], "QUALITY_HOLD")
+                self.assertEqual(l2_gate["usable_bbl"], 0.0)
+                self.assertEqual(l2_days, 0.0)
+
+        # Overflowing cover-days quotient fails closed instead of emitting inf.
+        _, ov_gate, _, ov_days = evaluate_scenario_b_lot_gates(
+            1e300,
+            s2_p2_overrides={"basis_denominator": 1e-300},
+        )
+        self.assertEqual(ov_gate["disposition"], "QUALITY_HOLD")
+        self.assertIn("INVALID_COVER_DAYS", ov_gate["reasons"])
+        self.assertEqual(ov_gate["usable_bbl"], 0.0)
+        self.assertEqual(ov_days, 0.0)
 
 
 if __name__ == "__main__":

@@ -949,18 +949,63 @@ def reformer_interface_step(feed_t_per_day: float, ron_target: float = 98.0) -> 
 # EQ-08 — Product blending properties and unrounded fuel specification gates
 # ----------------------------------------------------------------------------
 
+def _is_finite_real(value: Any) -> bool:
+    """Return True only for non-bool finite floats or ints exactly representable in IEEE-754 float64."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return abs(value) <= (1 << 53)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return False
+
+
 def blend_sulfur_ppmw(masses_t: Sequence[float], sulfur_ppmw: Sequence[float]) -> float:
-    tot_m = sum(masses_t)
-    if tot_m <= 0.0:
+    if len(masses_t) == 0 or len(masses_t) != len(sulfur_ppmw):
+        raise InsufficientInputError("INSUFFICIENT_INPUT: empty or misaligned blend sulfur inputs")
+    if any(not _is_finite_real(m) or float(m) < 0.0 for m in masses_t):
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend mass")
+    if any(not _is_finite_real(s) or float(s) < 0.0 for s in sulfur_ppmw):
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend sulfur")
+    # Scale by max_m first so extreme magnitudes (e.g. [1e308, 1.0]) never overflow tot_m or m * s.
+    ms = [float(m) for m in masses_t]
+    ss = [float(s) for s in sulfur_ppmw]
+    max_m = max(ms)
+    if max_m <= 0.0:
         raise InsufficientInputError("INSUFFICIENT_INPUT: empty blend mass")
-    return sum(m * s for m, s in zip(masses_t, sulfur_ppmw)) / tot_m
+    weights = [m / max_m for m in ms]
+    scaled_tot = sum(weights)
+    if not math.isfinite(scaled_tot) or scaled_tot <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid scaled blend mass")
+    res = sum((w / scaled_tot) * s for w, s in zip(weights, ss))
+    if not math.isfinite(res) or res < 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: non-finite blend sulfur result")
+    return res
 
 
 def blend_density_ideal_kg_m3(masses_kg: Sequence[float], densities_kg_m3: Sequence[float]) -> float:
-    tot_m = sum(masses_kg)
-    if tot_m <= 0.0 or any(d <= 0.0 for d in densities_kg_m3):
+    if len(masses_kg) == 0 or len(masses_kg) != len(densities_kg_m3):
+        raise InsufficientInputError("INSUFFICIENT_INPUT: empty or misaligned blend density inputs")
+    if any(not _is_finite_real(m) or float(m) < 0.0 for m in masses_kg):
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend mass")
+    if any(not _is_finite_real(d) or float(d) <= 0.0 for d in densities_kg_m3):
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend density")
+    ms = [float(m) for m in masses_kg]
+    ds = [float(d) for d in densities_kg_m3]
+    max_m = max(ms)
+    if max_m <= 0.0:
         raise InsufficientInputError("INSUFFICIENT_INPUT: invalid blend mass or density")
-    return tot_m / sum(m / d for m, d in zip(masses_kg, densities_kg_m3))
+    weights = [m / max_m for m in ms]
+    scaled_tot = sum(weights)
+    if not math.isfinite(scaled_tot) or scaled_tot <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: invalid scaled blend mass")
+    inv_sum = sum((w / scaled_tot) / d for w, d in zip(weights, ds))
+    if not math.isfinite(inv_sum) or inv_sum <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: non-finite ideal blend density denominator")
+    res = 1.0 / inv_sum
+    if not math.isfinite(res) or res <= 0.0:
+        raise InsufficientInputError("INSUFFICIENT_INPUT: non-finite ideal blend density result")
+    return res
 
 
 def chevron_rvp_psi(vol_fracs: Sequence[float], rvps_psi: Sequence[float]) -> float:
@@ -1039,24 +1084,47 @@ def evaluate_ulsd_release(
 ) -> dict[str, Any]:
     """Unrounded ASTM D975 S15 & 40 CFR 1090 ULSD release gate (PO-07)."""
     reasons: list[str] = []
-    if contains_unhydrotreated_lco:
+    if contains_unhydrotreated_lco is not False:
         reasons.append("UNHYDROTREATED_LCO_FORBIDDEN")
-    if any(v is None for v in (sulfur_ppmw, flash_c, cetane_number, cloud_c)):
+    if any(v is None for v in (sulfur_ppmw, flash_c, cetane_number, cloud_c, seasonal_cloud_max_c)):
         reasons.append("MISSING_ASSAY")
+    elif not all(
+        _is_finite_real(v)
+        for v in (sulfur_ppmw, flash_c, cetane_number, cloud_c, seasonal_cloud_max_c)
+    ):
+        reasons.append("NONFINITE_OR_INVALID_NUMERIC")
     else:
         assert sulfur_ppmw is not None and flash_c is not None and cetane_number is not None and cloud_c is not None
-        if sulfur_ppmw > 15.0:
-            reasons.append(f"SULFUR_EXCEEDS_15_PPMW ({sulfur_ppmw:.4f})")
-        if flash_c < 52.0:
-            reasons.append(f"FLASH_BELOW_52C ({flash_c:.2f})")
-        if cetane_number < 40.0:
-            reasons.append(f"CETANE_NUMBER_BELOW_40 ({cetane_number:.2f})")
-        ci_ok = (cetane_index is not None) and (cetane_index >= 40.0)
-        arom_ok = (aromatics_vol_pct is not None) and (aromatics_vol_pct <= 35.0)
+        s_val = float(sulfur_ppmw)
+        fl_val = float(flash_c)
+        cn_val = float(cetane_number)
+        cl_val = float(cloud_c)
+        cl_max = float(seasonal_cloud_max_c)
+        if s_val < 0.0:
+            reasons.append(f"NEGATIVE_SULFUR ({s_val:.4f})")
+        elif s_val > 15.0:
+            reasons.append(f"SULFUR_EXCEEDS_15_PPMW ({s_val:.4f})")
+        if fl_val < 52.0:
+            reasons.append(f"FLASH_BELOW_52C ({fl_val:.2f})")
+        if cn_val < 0.0:
+            reasons.append(f"NEGATIVE_CETANE_NUMBER ({cn_val:.2f})")
+        elif cn_val < 40.0:
+            reasons.append(f"CETANE_NUMBER_BELOW_40 ({cn_val:.2f})")
+
+        ci_valid = cetane_index is not None and _is_finite_real(cetane_index) and float(cetane_index) >= 0.0
+        arom_valid = (
+            aromatics_vol_pct is not None
+            and _is_finite_real(aromatics_vol_pct)
+            and 0.0 <= float(aromatics_vol_pct) <= 100.0
+        )
+        if (cetane_index is not None and not ci_valid) or (aromatics_vol_pct is not None and not arom_valid):
+            reasons.append("INVALID_CETANE_INDEX_OR_AROMATICS")
+        ci_ok = ci_valid and float(cetane_index) >= 40.0  # type: ignore[arg-type]
+        arom_ok = arom_valid and float(aromatics_vol_pct) <= 35.0  # type: ignore[arg-type]
         if not (ci_ok or arom_ok):
             reasons.append("D975_CETANE_INDEX_OR_AROMATICS_FAILED")
-        if cloud_c > seasonal_cloud_max_c:
-            reasons.append(f"CLOUD_EXCEEDS_SEASONAL ({cloud_c:.2f} > {seasonal_cloud_max_c:.2f})")
+        if cl_val > cl_max:
+            reasons.append(f"CLOUD_EXCEEDS_SEASONAL ({cl_val:.2f} > {cl_max:.2f})")
     return {
         "disposition": "RELEASE" if not reasons else "QUALITY_HOLD",
         "passed": not reasons,
@@ -1076,28 +1144,55 @@ def evaluate_bob_and_e10_release(
     annual_avg_sulfur_ppmw: float | None = None,
 ) -> dict[str, Any]:
     """Refinery-gate BOB release check + terminal 10 vol% ethanol E10 calculation (ADR-0054, ADR-0056 G3-c)."""
+    reasons: list[str] = []
+    if grade not in ("REGULAR", "PREMIUM"):
+        reasons.append(f"INVALID_GRADE ({grade!r})")
+        return {"disposition": "QUALITY_HOLD", "passed": False, "reasons": reasons, "terminal_e10_aki": None}
     min_bob_aki = 88.6 if grade == "PREMIUM" else 84.2
     min_e10_aki = 91.0 if grade == "PREMIUM" else 87.0
-    reasons: list[str] = []
-    if contains_untreated_lsr:
+    if contains_untreated_lsr is not False:
         reasons.append("UNTREATED_LSR_FORBIDDEN")
-    if premium_pool_vol_frac is not None and premium_pool_vol_frac > 0.10 + 1e-9:
-        reasons.append(f"PREMIUM_POOL_SHARE_EXCEEDS_10PCT ({100.0 * premium_pool_vol_frac:.2f}%)")
-    if annual_avg_sulfur_ppmw is not None and annual_avg_sulfur_ppmw > 10.0 + 1e-9:
-        reasons.append(f"TIER3_ANNUAL_AVG_SULFUR_EXCEEDS_10_PPMW ({annual_avg_sulfur_ppmw:.4f})")
-    if any(v is None for v in (bob_aki, bob_rvp_psi, sulfur_ppmw)):
+    if not _is_finite_real(ethanol_vol_frac) or not (0.0 <= float(ethanol_vol_frac) <= 1.0):
+        reasons.append(f"INVALID_ETHANOL_FRACTION ({ethanol_vol_frac!r})")
+    if premium_pool_vol_frac is not None:
+        if not _is_finite_real(premium_pool_vol_frac) or not (0.0 <= float(premium_pool_vol_frac) <= 1.0):
+            reasons.append(f"INVALID_PREMIUM_POOL_SHARE ({premium_pool_vol_frac!r})")
+        elif float(premium_pool_vol_frac) > 0.10:
+            reasons.append(f"PREMIUM_POOL_SHARE_EXCEEDS_10PCT ({100.0 * float(premium_pool_vol_frac):.2f}%)")
+    if annual_avg_sulfur_ppmw is not None:
+        if not _is_finite_real(annual_avg_sulfur_ppmw) or float(annual_avg_sulfur_ppmw) < 0.0:
+            reasons.append(f"INVALID_TIER3_ANNUAL_AVG_SULFUR ({annual_avg_sulfur_ppmw!r})")
+        elif float(annual_avg_sulfur_ppmw) > 10.0:
+            reasons.append(f"TIER3_ANNUAL_AVG_SULFUR_EXCEEDS_10_PPMW ({float(annual_avg_sulfur_ppmw):.4f})")
+    if any(v is None for v in (bob_aki, bob_rvp_psi, bob_rvp_max_psi, sulfur_ppmw)):
         reasons.append("MISSING_ASSAY")
         return {"disposition": "QUALITY_HOLD", "passed": False, "reasons": reasons, "terminal_e10_aki": None}
+    if not all(_is_finite_real(v) for v in (bob_aki, bob_rvp_psi, bob_rvp_max_psi, sulfur_ppmw)):
+        reasons.append("NONFINITE_OR_INVALID_NUMERIC")
+        return {"disposition": "QUALITY_HOLD", "passed": False, "reasons": reasons, "terminal_e10_aki": None}
     assert bob_aki is not None and bob_rvp_psi is not None and sulfur_ppmw is not None
-    if bob_aki < min_bob_aki:
-        reasons.append(f"BOB_AKI_BELOW_{min_bob_aki} ({bob_aki:.4f})")
-    if bob_rvp_psi > bob_rvp_max_psi:
-        reasons.append(f"BOB_RVP_EXCEEDS_{bob_rvp_max_psi} ({bob_rvp_psi:.4f})")
-    if sulfur_ppmw > 80.0:
-        reasons.append(f"SULFUR_EXCEEDS_80_PPMW_CAP ({sulfur_ppmw:.4f})")
-    e10_aki = (1.0 - ethanol_vol_frac) * bob_aki + ethanol_vol_frac * 113.0
-    e10_rvp = bob_rvp_psi + 1.0
-    if e10_aki < min_e10_aki:
+    aki_val = float(bob_aki)
+    rvp_val = float(bob_rvp_psi)
+    rvp_max = float(bob_rvp_max_psi)
+    s_val = float(sulfur_ppmw)
+    if aki_val < 0.0:
+        reasons.append(f"NEGATIVE_BOB_AKI ({aki_val:.4f})")
+    elif aki_val < min_bob_aki:
+        reasons.append(f"BOB_AKI_BELOW_{min_bob_aki} ({aki_val:.4f})")
+    if rvp_val < 0.0 or rvp_max < 0.0:
+        reasons.append("NEGATIVE_RVP")
+    elif rvp_val > rvp_max:
+        reasons.append(f"BOB_RVP_EXCEEDS_{rvp_max} ({rvp_val:.4f})")
+    if s_val < 0.0:
+        reasons.append(f"NEGATIVE_SULFUR ({s_val:.4f})")
+    elif s_val > 80.0:
+        reasons.append(f"SULFUR_EXCEEDS_80_PPMW_CAP ({s_val:.4f})")
+    if not _is_finite_real(ethanol_vol_frac) or not (0.0 <= float(ethanol_vol_frac) <= 1.0):
+        return {"disposition": "QUALITY_HOLD", "passed": False, "reasons": reasons, "terminal_e10_aki": None}
+    eth_val = float(ethanol_vol_frac)
+    e10_aki = (1.0 - eth_val) * aki_val + eth_val * 113.0
+    e10_rvp = rvp_val + 1.0
+    if not math.isfinite(e10_aki) or e10_aki < min_e10_aki:
         reasons.append(f"E10_AKI_BELOW_{min_e10_aki} ({e10_aki:.4f})")
     return {
         "disposition": "RELEASE" if not reasons else "QUALITY_HOLD",
@@ -1105,4 +1200,180 @@ def evaluate_bob_and_e10_release(
         "reasons": reasons,
         "terminal_e10_aki": e10_aki,
         "terminal_e10_rvp_psi": e10_rvp,
+    }
+
+
+_APPROVED_TREATMENTS_BY_GRADE: dict[str, frozenset[str]] = {
+    "CRUDE_FEEDSTOCK": frozenset({"CRUDE_ASSAY_VERIFIED", "CDU_CHARGE_APPROVED"}),
+    "ULSD": frozenset({"DHT_HYDROTREATED", "HCU_HYDROTREATED", "HYDROTREATED"}),
+    "REGULAR": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
+    "PREMIUM": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
+}
+
+_APPROVED_ROUTE_DESTINATIONS_BY_GRADE: dict[str, frozenset[str]] = {
+    "CRUDE_FEEDSTOCK": frozenset({"CDU"}),
+    "ULSD": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
+    "REGULAR": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
+    "PREMIUM": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
+}
+
+
+def _validate_method_list(raw: Any, label: str, reasons: list[str]) -> set[str] | None:
+    if isinstance(raw, (str, bytes, bytearray, Mapping)) or not isinstance(raw, (Sequence, set, frozenset)):
+        reasons.append(f"INVALID_{label}")
+        return None
+    out: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str) or not item or item != item.strip():
+            reasons.append(f"INVALID_{label}")
+            return None
+        out.add(item)
+    return out
+
+
+def evaluate_lot_release_eligibility(
+    *,
+    lot_id: str,
+    sample_lot_id: str,
+    sample_id: str,
+    assay_revision: int,
+    disposition_lot_id: str,
+    disposition_sample_id: str,
+    disposition_assay_revision: int,
+    disposition_id: str,
+    disposition_status: str,
+    branch_id: str,
+    disposition_branch_id: str,
+    route: str,
+    disposition_route: str,
+    treatment: str,
+    disposition_treatment: str,
+    grade: str,
+    required_methods: Sequence[str],
+    observed_methods: Sequence[str],
+    quantity_bbl: float,
+    basis_denominator: float,
+    quantity_basis: str,
+    assay_passed: bool,
+    spec_gate_passed: bool,
+    assay_time_utc: str,
+    disposition_time_utc: str,
+    release_time_utc: str,
+    as_of_utc: str,
+    is_retest_failed: bool = False,
+    is_superseded: bool = False,
+    is_disputed: bool = False,
+    certificate_stale: bool = False,
+) -> dict[str, Any]:
+    """Keep physical stock on hold unless an independent, matching, valid release exists (J08 / PO-07)."""
+    from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
+    reasons: list[str] = []
+    physical_bbl = float(quantity_bbl) if _is_finite_real(quantity_bbl) and float(quantity_bbl) >= 0.0 else 0.0
+
+    required_strings = {
+        "lot_id": lot_id,
+        "sample_lot_id": sample_lot_id,
+        "sample_id": sample_id,
+        "disposition_lot_id": disposition_lot_id,
+        "disposition_sample_id": disposition_sample_id,
+        "disposition_id": disposition_id,
+        "branch_id": branch_id,
+        "disposition_branch_id": disposition_branch_id,
+        "route": route,
+        "disposition_route": disposition_route,
+        "treatment": treatment,
+        "disposition_treatment": disposition_treatment,
+        "grade": grade,
+        "quantity_basis": quantity_basis,
+    }
+    for field, val in required_strings.items():
+        if not isinstance(val, str) or not val or val != val.strip():
+            reasons.append(f"MISSING_OR_PADDED_{field.upper()}")
+
+    if not _is_finite_real(quantity_bbl) or float(quantity_bbl) <= 0.0:
+        reasons.append("INVALID_QUANTITY")
+    if not _is_finite_real(basis_denominator) or float(basis_denominator) <= 0.0:
+        reasons.append("INVALID_BASIS_DENOMINATOR")
+
+    if sample_lot_id != lot_id or disposition_lot_id != lot_id:
+        reasons.append("LOT_MISMATCH")
+    if disposition_sample_id != sample_id:
+        reasons.append("SAMPLE_MISMATCH")
+    if disposition_branch_id != branch_id:
+        reasons.append("BRANCH_MISMATCH")
+    if disposition_route != route:
+        reasons.append("ROUTE_MISMATCH")
+    if disposition_treatment != treatment:
+        reasons.append("TREATMENT_MISMATCH")
+    if isinstance(route, str):
+        route_upper = route.upper()
+        parts = route_upper.split("->")
+        if (
+            "BYPASS" in route_upper
+            or "UNAPPROVED" in route_upper
+            or any(ch.isspace() for ch in route)
+            or len(parts) != 2
+            or not parts[0]
+            or not parts[1]
+        ):
+            reasons.append("FORBIDDEN_ROUTE")
+        elif grade in _APPROVED_ROUTE_DESTINATIONS_BY_GRADE and parts[1] not in _APPROVED_ROUTE_DESTINATIONS_BY_GRADE[grade]:
+            reasons.append("FORBIDDEN_ROUTE")
+
+    if (
+        type(assay_revision) is not int
+        or type(disposition_assay_revision) is not int
+        or assay_revision < 0
+        or disposition_assay_revision != assay_revision
+    ):
+        reasons.append("REVISION_MISMATCH")
+
+    if grade not in _APPROVED_TREATMENTS_BY_GRADE:
+        reasons.append("INVALID_GRADE")
+    else:
+        norm_treatment = treatment.strip().upper() if isinstance(treatment, str) else ""
+        if any(tok in norm_treatment for tok in ("UNTREATED", "UNHYDROTREATED", "RAW", "BYPASS")):
+            reasons.append("FORBIDDEN_TREATMENT")
+        elif norm_treatment not in _APPROVED_TREATMENTS_BY_GRADE[grade]:
+            reasons.append("UNAPPROVED_TREATMENT")
+
+    req_methods = _validate_method_list(required_methods, "REQUIRED_METHODS", reasons)
+    obs_methods = _validate_method_list(observed_methods, "OBSERVED_METHODS", reasons)
+    if req_methods is not None and obs_methods is not None:
+        if not req_methods or not req_methods.issubset(obs_methods):
+            reasons.append("MISSING_REQUIRED_METHOD")
+
+    try:
+        t_assay = parse_utc_timestamp(assay_time_utc)
+        t_disp = parse_utc_timestamp(disposition_time_utc)
+        t_rel = parse_utc_timestamp(release_time_utc)
+        t_as_of = parse_utc_timestamp(as_of_utc)
+        if not (t_assay <= t_disp <= t_rel <= t_as_of):
+            reasons.append("INVALID_RELEASE_TIMELINE")
+    except ValueError:
+        reasons.append("INVALID_RELEASE_TIMESTAMP")
+
+    if assay_passed is not True:
+        reasons.append("ASSAY_NOT_PASSED")
+    if spec_gate_passed is not True:
+        reasons.append("SPEC_GATE_NOT_PASSED")
+    if disposition_status != "RELEASE":
+        reasons.append("MISSING_INDEPENDENT_RELEASE")
+    if is_retest_failed is not False:
+        reasons.append("FAILED_RETEST")
+    if is_superseded is not False:
+        reasons.append("SUPERSEDED_RESULT")
+    if is_disputed is not False:
+        reasons.append("DISPUTED_LOT")
+    if certificate_stale is not False:
+        reasons.append("STALE_CERTIFICATE")
+
+    passed = not reasons
+    return {
+        "disposition": "RELEASE" if passed else "QUALITY_HOLD",
+        "passed": passed,
+        "reasons": reasons,
+        "physical_bbl": physical_bbl,
+        "usable_bbl": physical_bbl if passed else 0.0,
     }

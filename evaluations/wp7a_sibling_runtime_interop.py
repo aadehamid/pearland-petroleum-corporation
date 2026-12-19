@@ -898,7 +898,11 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
     adv30 = vintage["sources"]["nhc_advisory_030"]["parsed"]
 
     # Scenario B (PPC-SCENARIO-001 section 3 & evaluations/scenario_b_slice.py, 2026-06-15, EPM KPI: Inventory Days of Cover).
-    scn_b_released_days = round(500.0 / 180000.0, 6)
+    from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
+
+    scn_b_l1_gate, scn_b_l2_gate, scn_b_l1_days, scn_b_l2_days = evaluate_scenario_b_lot_gates(500.0)
+    scn_b_hold_days = round(scn_b_l1_days, 6)
+    scn_b_released_days = round(scn_b_l2_days, 6)
     scn_b_movement = {
         "movement_id": "S2-M1",
         "lot_id": "LOT-44",
@@ -914,7 +918,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "publication_id": "S2-P1",
         "assay_id": "S2-P1",
         "lot_id": "LOT-44",
-        "lot_status": "QUALITY_HOLD",
+        "lot_status": scn_b_l1_gate["disposition"],
         "provenance_class": "SYNTHETIC",
         "effective_at_utc": "2026-06-15T08:00:00Z",
         "recorded_at_utc": "2026-06-15T09:00:00Z",
@@ -925,7 +929,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "publication_id": "S2-P2",
         "assay_id": "S2-P2",
         "lot_id": "LOT-44",
-        "lot_status": "RELEASE",
+        "lot_status": scn_b_l2_gate["disposition"],
         "provenance_class": "SYNTHETIC",
         "effective_at_utc": "2026-06-15T08:00:00Z",
         "recorded_at_utc": "2026-06-15T12:00:00Z",
@@ -938,7 +942,7 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
         "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
         "release_id": "S2-L1",
         "entity_id": "SITE-REF-A",
-        "value": 0.0,
+        "value": scn_b_hold_days,
         "unit": "days",
         "provenance_class": "DERIVED",
         "effective_at_utc": "2026-06-15T09:40:00Z",
