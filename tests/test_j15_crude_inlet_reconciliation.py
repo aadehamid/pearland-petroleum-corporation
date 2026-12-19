@@ -802,10 +802,37 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         self.assertIs(mixed["independent_bulk_sulfur_reconciled"], False)
         self.assertEqual(mixed["inlet_sulfur_basis"], "partial_measured_bulk_discrepancy")
 
-        # Fail-closed input validation: bool/NaN feed_t, blank split_role, annotated/invalid provenance.
-        for bad_feed in (True, False, float("nan"), float("inf")):
+        # Fail-closed input validation: bool/NaN/Inf/overflow feed_t, blank split_role, annotated/invalid provenance.
+        for bad_feed in (True, False, float("nan"), float("inf"), 10**400):
             with self.assertRaises(ValueError):
                 eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": bad_feed}, assays_by_id)
+        # Cut-derived-only assay (no target_sulfur_wt_pct) still validates sg_60_60 and sulfur_wt_pct.
+        for field, bad_val in (
+            ("sg_60_60", True),
+            ("sg_60_60", float("nan")),
+            ("sg_60_60", 0.0),
+            ("sulfur_wt_pct", False),
+            ("sulfur_wt_pct", float("nan")),
+            ("sulfur_wt_pct", 101.0),
+        ):
+            bad_no_bulk = copy.deepcopy(no_bulk)
+            bad_no_bulk["cuts"][0][field] = bad_val
+            with self.assertRaises(ValueError):
+                eq.cdu_vdu_cut_split({"NO-BULK": 1000.0}, {"NO-BULK": bad_no_bulk})
+        # Zero-slack overlap bound catches +1e-12 excess over pre-overlap cut mass.
+        heavy = eq.cdu_vdu_cut_split(
+            {"ASSAY-HEAVY-SOUR": 1000.0},
+            assays_by_id,
+            cut_points_c=(40.0, 85.0, 175.0, 240.0, 360.0, 565.0),
+        )
+        avail_1 = heavy["cuts"]["LSR"]["mass_t_per_day"] / 1000.0
+        with self.assertRaises(eq.OutOfEnvelopeError):
+            eq.cdu_vdu_cut_split(
+                {"ASSAY-HEAVY-SOUR": 1000.0},
+                assays_by_id,
+                cut_points_c=(40.0, 85.0, 175.0, 240.0, 360.0, 565.0),
+                overlap_shifts=(avail_1 + 1e-12, -avail_1, -1e-12, 0.0, 0.0, 0.0, 0.0),
+            )
         bad_role = copy.deepcopy(assays_by_id)
         bad_role["ASSAY-MEDIUM-SOUR"]["split_role"] = ""
         with self.assertRaises(ValueError):

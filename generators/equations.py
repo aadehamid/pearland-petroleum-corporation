@@ -405,10 +405,19 @@ def cdu_vdu_cut_split(
     frozen_assay_digests: dict[str, str] = {}
     assay_reconciliation: dict[str, dict[str, Any]] = {}
 
-    for assay_id, feed_t in crude_feeds_t_per_day.items():
-        if isinstance(feed_t, bool) or not isinstance(feed_t, (int, float)) or not math.isfinite(float(feed_t)):
-            raise ValueError(f"Crude feed mass rate must be a finite non-boolean number, got {feed_t!r}")
-        feed_t = float(feed_t)
+    def _require_eq04_num(value: Any, name: str) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
+        try:
+            num = float(value)
+        except OverflowError as exc:
+            raise ValueError(f"{name} overflows float64: {value!r}") from exc
+        if not math.isfinite(num):
+            raise ValueError(f"{name} must be a finite non-boolean number, got {value!r}")
+        return num
+
+    for assay_id, feed_t_raw in crude_feeds_t_per_day.items():
+        feed_t = _require_eq04_num(feed_t_raw, f"feed_t[{assay_id!r}]")
         if feed_t < 0.0:
             raise ValueError("Crude feed mass rate must be non-negative")
         if feed_t == 0.0:
@@ -416,6 +425,22 @@ def cdu_vdu_cut_split(
         assay = assays_by_id[assay_id]
         pts = assay["tbp_points_vol_pct_c"]
         cuts = assay["cuts"]
+
+        # Validate cut SG and sulfur bounds for EVERY assay (with or without target_sulfur_wt_pct)
+        # so bool/NaN/Inf/out-of-range values never bypass validation on cut-derived-only paths.
+        sgs: list[float] = []
+        s_wt_fracs: list[float] = []
+        for i in range(7):
+            sg_i = _require_eq04_num(cuts[i]["sg_60_60"], f"cut[{i}].sg_60_60 for {assay_id!r}")
+            if sg_i <= 0.0:
+                raise ValueError(f"cut[{i}].sg_60_60 for {assay_id!r} must be positive, got {sg_i}")
+            s_pct_i = _require_eq04_num(cuts[i]["sulfur_wt_pct"], f"cut[{i}].sulfur_wt_pct for {assay_id!r}")
+            if not (0.0 <= s_pct_i <= 100.0):
+                raise ValueError(
+                    f"cut[{i}].sulfur_wt_pct for {assay_id!r} must be in [0, 100], got {s_pct_i}"
+                )
+            sgs.append(sg_i)
+            s_wt_fracs.append(s_pct_i / 100.0)
 
         # Freeze the incoming assay on nominal cut boundaries, nominal yields, and measured bulk sulfur
         # BEFORE applying cut_points_c or overlap_shifts, so shifted cuts cannot rewrite the inlet.
@@ -428,16 +453,15 @@ def cdu_vdu_cut_split(
                 reconcile_crude_inlet_vs_cuts,
             )
 
-            raw_target_s = assay["target_sulfur_wt_pct"]
-            if (
-                isinstance(raw_target_s, bool)
-                or not isinstance(raw_target_s, (int, float))
-                or not math.isfinite(float(raw_target_s))
-            ):
+            raw_target_s = _require_eq04_num(
+                assay["target_sulfur_wt_pct"],
+                f"target_sulfur_wt_pct for {assay_id!r}",
+            )
+            if not (0.0 <= raw_target_s <= 100.0):
                 raise ValueError(
-                    f"target_sulfur_wt_pct for {assay_id!r} must be a finite non-boolean number, got {raw_target_s!r}"
+                    f"target_sulfur_wt_pct for {assay_id!r} must be in [0, 100], got {raw_target_s}"
                 )
-            measured_s_frac = float(raw_target_s) / 100.0
+            measured_s_frac = raw_target_s / 100.0
             total_measured_bulk_sulfur_t += feed_t * measured_s_frac
             nom_bounds = ["IBP"] + [str(float(t)) for t in nominal_cut_points_c] + ["FBP"]
             native_intervals = [
@@ -445,15 +469,7 @@ def cdu_vdu_cut_split(
             ]
             nom_cum_v = [0.0] + [_interp_tbp_vol_frac(pts, t) for t in nominal_cut_points_c] + [1.0]
             nom_vol_fracs = [max(0.0, nom_cum_v[i + 1] - nom_cum_v[i]) for i in range(7)]
-            nom_raw_m = []
-            for i in range(7):
-                raw_sg = cuts[i]["sg_60_60"]
-                raw_s = cuts[i]["sulfur_wt_pct"]
-                if isinstance(raw_sg, bool) or not isinstance(raw_sg, (int, float)) or not math.isfinite(float(raw_sg)):
-                    raise ValueError(f"cut[{i}].sg_60_60 for {assay_id!r} must be a finite non-boolean number")
-                if isinstance(raw_s, bool) or not isinstance(raw_s, (int, float)) or not math.isfinite(float(raw_s)):
-                    raise ValueError(f"cut[{i}].sulfur_wt_pct for {assay_id!r} must be a finite non-boolean number")
-                nom_raw_m.append(nom_vol_fracs[i] * float(raw_sg))
+            nom_raw_m = [nom_vol_fracs[i] * sgs[i] for i in range(7)]
             nom_tot_m = sum(nom_raw_m)
             nom_y = [m / nom_tot_m for m in nom_raw_m]
 
@@ -465,8 +481,8 @@ def cdu_vdu_cut_split(
                     "start_c": nom_bounds[i],
                     "end_c": nom_bounds[i + 1],
                     "yield_wt_frac": nom_y[i],
-                    "sg_60_60": float(cuts[i]["sg_60_60"]),
-                    "s_wt_frac": float(cuts[i]["sulfur_wt_pct"]) / 100.0,
+                    "sg_60_60": sgs[i],
+                    "s_wt_frac": s_wt_fracs[i],
                 }
                 for i in range(7)
             ]
@@ -487,8 +503,6 @@ def cdu_vdu_cut_split(
         # Cumulative volume fractions at cut points -> volume fractions per cut
         cum_v = [0.0] + [_interp_tbp_vol_frac(pts, t) for t in cut_points_c] + [1.0]
         vol_fracs = [max(0.0, cum_v[i + 1] - cum_v[i]) for i in range(7)]
-        sgs = [float(c["sg_60_60"]) for c in cuts]
-        s_wt_fracs = [float(c["sulfur_wt_pct"]) / 100.0 for c in cuts]
 
         # Convert volume partition to mass partition using cut SGs
         raw_m = [vf * sg for vf, sg in zip(vol_fracs, sgs)]
@@ -498,17 +512,27 @@ def cdu_vdu_cut_split(
         if any(y < 0.0 for y in y_cuts):
             raise OutOfEnvelopeError(f"Negative cut mass yield produced for assay {assay_id}")
 
-        # Bound every cut's outgoing overlap flux by its own pre-overlap mass so chained
-        # overlap cannot drain a thin cut below zero sulfur.
+        # Strictly bound every cut's outgoing overlap flux by its own pre-overlap mass (zero slack)
+        # so every cut sulfur balance is a non-negative convex combination of neighbor sulfur fractions.
+        per_crude_s: list[float] = []
         for i in range(7):
             out_right = max(0.0, fluxes[i]) if i < 6 else 0.0
             out_left = max(0.0, -fluxes[i - 1]) if i > 0 else 0.0
+            in_left = max(0.0, fluxes[i - 1]) if i > 0 else 0.0
+            in_right = max(0.0, -fluxes[i]) if i < 6 else 0.0
             avail_i = (1.0 - column_loss_wt_frac) * base_y[i]
-            if out_right + out_left > avail_i + 1e-12:
+            if out_right + out_left > avail_i:
                 raise OutOfEnvelopeError(
-                    f"OUT_OF_ENVELOPE: overlap export {out_right + out_left:.6f} exceeds cut "
-                    f"{cut_names[i]} pre-overlap mass {avail_i:.6f} for assay {assay_id}"
+                    f"OUT_OF_ENVELOPE: overlap export {out_right + out_left:.15g} exceeds cut "
+                    f"{cut_names[i]} pre-overlap mass {avail_i:.15g} for assay {assay_id}"
                 )
+            rem_i = avail_i - out_right - out_left
+            s_i = feed_t * (
+                rem_i * s_wt_fracs[i]
+                + (in_left * s_wt_fracs[i - 1] if i > 0 else 0.0)
+                + (in_right * s_wt_fracs[i + 1] if i < 6 else 0.0)
+            )
+            per_crude_s.append(s_i)
 
         crude_avg_s = sum(y * s for y, s in zip(base_y, s_wt_fracs))
         total_feed_t += feed_t
@@ -517,21 +541,6 @@ def cdu_vdu_cut_split(
         loss_sulfur_t += loss_t * crude_avg_s
         # Cut-derived crude feed sulfur BEFORE any overlap redistribution (kept separate from measured bulk).
         total_in_sulfur_t += feed_t * crude_avg_s
-
-        # Base cut sulfur before overlap, plus exact donor-cut sulfur transport across adjacent boundaries
-        per_crude_s = [feed_t * (1.0 - column_loss_wt_frac) * base_y[i] * s_wt_fracs[i] for i in range(7)]
-        for i, f_ij in enumerate(fluxes):
-            if f_ij >= 0.0:
-                s_moved = feed_t * f_ij * s_wt_fracs[i]
-            else:
-                s_moved = feed_t * f_ij * s_wt_fracs[i + 1]
-            per_crude_s[i] -= s_moved
-            per_crude_s[i + 1] += s_moved
-        # Clamp tiny negative rounding noise on fully drained cuts to 0.0.
-        per_crude_s = [
-            0.0 if (s < 0.0 and abs(s) <= 1e-12 * feed_t) else s
-            for s in per_crude_s
-        ]
 
         if frozen_snap is not None and measured_s_frac is not None:
             shifted_cut_rows = [
