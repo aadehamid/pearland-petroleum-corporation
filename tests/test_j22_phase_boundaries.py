@@ -550,6 +550,7 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
 
         # At (500 K, 12e5 Pa), table lookup interpolates across the bubble knee (~17.9% density error).
         cell_info = lookup_pr_cell_crossing(pr, 500.0, 12.0e5)
+        self.assertEqual(cell_info["cell"], [22, 15])
         self.assertTrue(cell_info["crosses_phase"])
         self.assertEqual(cell_info["phase_class"], "crosses_bubble")
 
@@ -598,6 +599,106 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
                 cdu_flash_pressure_pa=25.0e5,
                 allow_direct_flash=False,
             )
+
+    def test_guarded_pr_integrity_and_fail_closed_regressions(self) -> None:
+        from types import SimpleNamespace
+
+        lookup_calls = 0
+
+        def _counting_lookup(_t: float, _p: float) -> dict[str, float]:
+            nonlocal lookup_calls
+            lookup_calls += 1
+            return {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 200.0}
+
+        def _ok_flash(_t: float, _p: float) -> dict[str, float]:
+            return {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 210.0}
+
+        def _make_tbl(**overrides: object) -> SimpleNamespace:
+            base: dict[str, object] = {
+                "t_grid_k": [360.0, 500.0, 640.0],
+                "p_grid_pa": [1.0e5, 10.0e5, 25.0e5],
+                "ln_p_grid": [math.log(1.0e5), math.log(10.0e5), math.log(25.0e5)],
+                "vf_grid": [
+                    [0.0, 0.0, 0.0],
+                    [0.5, 0.5, 0.5],
+                    [1.0, 1.0, 1.0],
+                ],
+                "bounds": {"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+                "lookup": _counting_lookup,
+                "flash_exact": _ok_flash,
+            }
+            base.update(overrides)
+            return SimpleNamespace(**base)
+
+        valid_tbl = _make_tbl()
+
+        # 1. Invalid ep_tol rejected upfront for both in-box and out-of-box (T, P)
+        for bad_tol in (0.5, -1.0, float("nan"), True):
+            for t_q in (450.0, 300.0):
+                with self.subTest(bad_tol=bad_tol, t_q=t_q):
+                    with self.assertRaises(ValueError):
+                        lookup_pr_cell_crossing(valid_tbl, t_q, 5.0e5, ep_tol=bad_tol)  # type: ignore[arg-type]
+                    with self.assertRaises(ValueError):
+                        evaluate_pr_thermo_guarded(
+                            valid_tbl,
+                            t_q,
+                            5.0e5,
+                            density_sensitive=False,
+                            allow_direct_flash=False,
+                            ep_tol=bad_tol,  # type: ignore[arg-type]
+                        )
+        self.assertEqual(lookup_calls, 0)
+
+        # 2. Corrupt / malformed grids fail closed and never call lookup
+        bad_grids = [
+            _make_tbl(t_grid_k=[360.0], vf_grid=[[0.0, 0.0, 0.0]]),
+            _make_tbl(ln_p_grid=[math.log(1.0e5), math.log(25.0e5)]),
+            _make_tbl(t_grid_k=[360.0, 640.0, 500.0]),
+            _make_tbl(p_grid_pa=[1.0e5, 25.0e5, 10.0e5]),
+            _make_tbl(t_grid_k=[360.0, float("nan"), 640.0]),
+            _make_tbl(p_grid_pa=[1.0e5, float("nan"), 25.0e5]),
+            _make_tbl(vf_grid=[[0.0, float("nan"), 0.0], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0]]),
+            _make_tbl(vf_grid=[[0.0, 0.0], [0.5, 0.5], [1.0, 1.0]]),
+        ]
+        for idx, bad_tbl in enumerate(bad_grids):
+            with self.subTest(grid_idx=idx):
+                with self.assertRaises(ValueError):
+                    lookup_pr_cell_crossing(bad_tbl, 450.0, 5.0e5)
+                with self.assertRaises(ValueError):
+                    evaluate_pr_thermo_guarded(
+                        bad_tbl,
+                        450.0,
+                        5.0e5,
+                        density_sensitive=False,
+                        allow_direct_flash=False,
+                    )
+        self.assertEqual(lookup_calls, 0)
+
+        # 3. Bounds wider than grid span use tighter intersection and cannot bypass out-of-box guard
+        wide_tbl = _make_tbl(
+            bounds={"t_min_k": 300.0, "t_max_k": 700.0, "p_min_pa": 0.5e5, "p_max_pa": 30.0e5}
+        )
+        oob = evaluate_pr_thermo_guarded(
+            wide_tbl,
+            350.0,
+            5.0e5,
+            density_sensitive=False,
+            allow_direct_flash=False,
+        )
+        self.assertFalse(oob["decision_available"])
+        self.assertTrue(oob["extrapolated"])
+        self.assertEqual(oob["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
+        self.assertEqual(oob["cell_info"]["provenance_class"], "DERIVED")
+        self.assertEqual(lookup_calls, 0)
+
+        # 4. Invalid (T, P) returns REJECTED_INVALID_INPUT with DERIVED cell_info
+        for bad_t, bad_p in ((float("nan"), 5.0e5), (-10.0, 5.0e5), (500.0, 0.0)):
+            with self.subTest(bad_t=bad_t, bad_p=bad_p):
+                rej = evaluate_pr_thermo_guarded(valid_tbl, bad_t, bad_p)
+                self.assertFalse(rej["decision_available"])
+                self.assertEqual(rej["status"], "REJECTED_INVALID_INPUT")
+                self.assertEqual(rej["cell_info"]["provenance_class"], "DERIVED")
+        self.assertEqual(lookup_calls, 0)
 
 
 if __name__ == "__main__":

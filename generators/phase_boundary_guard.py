@@ -1382,6 +1382,52 @@ def verify_minute_180_sgc_accounting(
     }
 
 
+def _validate_pr_grid(pr_thermo: Any) -> tuple[list[float], list[float], list[float]]:
+    """Validate PR grid axes are finite, strictly increasing, positive in P, and shape-matched."""
+    raw_t = pr_thermo.t_grid_k
+    raw_p = pr_thermo.p_grid_pa
+    raw_ln_p = pr_thermo.ln_p_grid
+
+    t_grid = [require_finite_real(x, f"t_grid_k[{idx}]") for idx, x in enumerate(raw_t)]
+    p_grid = [require_finite_real(x, f"p_grid_pa[{idx}]") for idx, x in enumerate(raw_p)]
+    ln_p_grid = [require_finite_real(x, f"ln_p_grid[{idx}]") for idx, x in enumerate(raw_ln_p)]
+
+    n_t = len(t_grid)
+    n_p = len(p_grid)
+    if n_t < 2 or n_p < 2:
+        raise ValueError("PR table grid must have at least 2 points along each axis")
+    if len(ln_p_grid) != n_p:
+        raise ValueError(f"ln_p_grid length ({len(ln_p_grid)}) must match p_grid_pa length ({n_p})")
+    if p_grid[0] <= 0.0:
+        raise ValueError("p_grid_pa entries must be strictly positive")
+
+    for idx in range(1, n_t):
+        if not (t_grid[idx] > t_grid[idx - 1]):
+            raise ValueError("t_grid_k must be strictly increasing")
+    for idx in range(1, n_p):
+        if not (p_grid[idx] > p_grid[idx - 1]):
+            raise ValueError("p_grid_pa must be strictly increasing")
+        if not (ln_p_grid[idx] > ln_p_grid[idx - 1]):
+            raise ValueError("ln_p_grid must be strictly increasing")
+
+    vf_grid = pr_thermo.vf_grid
+    shape = getattr(vf_grid, "shape", None)
+    if shape is not None:
+        if tuple(shape) != (n_t, n_p):
+            raise ValueError(f"vf_grid shape {tuple(shape)} must equal ({n_t}, {n_p})")
+    else:
+        if len(vf_grid) != n_t or any(len(row) != n_p for row in vf_grid):
+            raise ValueError(f"vf_grid shape must equal ({n_t}, {n_p})")
+
+    return t_grid, p_grid, ln_p_grid
+
+
+def _vf_grid_value(vf_grid: Any, i: int, j: int) -> Any:
+    if getattr(vf_grid, "shape", None) is not None:
+        return vf_grid[i, j]
+    return vf_grid[i][j]
+
+
 def lookup_pr_cell_crossing(
     pr_thermo: Any,
     t_k: float,
@@ -1390,6 +1436,10 @@ def lookup_pr_cell_crossing(
     ep_tol: float = 1e-9,
 ) -> dict[str, Any]:
     """Locate the enclosing PR table cell for `(t_k, p_pa)` and classify its phase boundary."""
+    tol_f = require_finite_real(ep_tol, "ep_tol")
+    if not (0.0 <= tol_f < 0.5):
+        raise ValueError("ep_tol must be in [0.0, 0.5)")
+
     t_val = require_finite_real(t_k, "t_k")
     p_val = require_finite_real(p_pa, "p_pa")
     if t_val <= 0.0:
@@ -1397,13 +1447,9 @@ def lookup_pr_cell_crossing(
     if p_val <= 0.0:
         raise ValueError("Absolute pressure p_pa must be positive")
 
-    t_grid = [float(x) for x in pr_thermo.t_grid_k]
-    ln_p_grid = [float(x) for x in pr_thermo.ln_p_grid]
-    p_grid = [float(x) for x in pr_thermo.p_grid_pa]
+    t_grid, p_grid, ln_p_grid = _validate_pr_grid(pr_thermo)
     n_t = len(t_grid)
     n_p = len(p_grid)
-    if n_t < 2 or n_p < 2:
-        raise ValueError("PR table grid must have at least 2 points along each axis")
 
     if not (t_grid[0] <= t_val <= t_grid[-1] and p_grid[0] <= p_val <= p_grid[-1]):
         return {
@@ -1423,12 +1469,12 @@ def lookup_pr_cell_crossing(
 
     vf_grid = pr_thermo.vf_grid
     corner_vfs = (
-        float(vf_grid[i, j]),
-        float(vf_grid[i, j + 1]),
-        float(vf_grid[i + 1, j]),
-        float(vf_grid[i + 1, j + 1]),
+        require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
+        require_finite_real(_vf_grid_value(vf_grid, i, j + 1), "vf_grid[i, j+1]"),
+        require_finite_real(_vf_grid_value(vf_grid, i + 1, j), "vf_grid[i+1, j]"),
+        require_finite_real(_vf_grid_value(vf_grid, i + 1, j + 1), "vf_grid[i+1, j+1]"),
     )
-    cls = classify_cell_phase_boundary(corner_vfs, ep_tol=ep_tol)
+    cls = classify_cell_phase_boundary(corner_vfs, ep_tol=tol_f)
     return {
         "cell": [i, j],
         "out_of_box": False,
@@ -1450,27 +1496,68 @@ def evaluate_pr_thermo_guarded(
     ep_tol: float = 1e-9,
 ) -> dict[str, Any]:
     """Detect phase boundaries before using `pr_thermo.lookup`, falling back to `flash_exact`."""
+    tol_f = require_finite_real(ep_tol, "ep_tol")
+    if not (0.0 <= tol_f < 0.5):
+        raise ValueError("ep_tol must be in [0.0, 0.5)")
+
     bounds = pr_thermo.bounds
+    t_lo = require_finite_real(bounds["t_min_k"], "t_min_k")
+    t_hi = require_finite_real(bounds["t_max_k"], "t_max_k")
+    p_lo = require_finite_real(bounds["p_min_pa"], "p_min_pa")
+    p_hi = require_finite_real(bounds["p_max_pa"], "p_max_pa")
+    if not (0.0 < t_lo < t_hi and 0.0 < p_lo < p_hi):
+        raise ValueError("PR bounds must satisfy 0 < t_min_k < t_max_k and 0 < p_min_pa < p_max_pa")
+
+    t_grid, p_grid, _ln_p_grid = _validate_pr_grid(pr_thermo)
+    eff_t_lo = max(t_lo, t_grid[0])
+    eff_t_hi = min(t_hi, t_grid[-1])
+    eff_p_lo = max(p_lo, p_grid[0])
+    eff_p_hi = min(p_hi, p_grid[-1])
+    if not (0.0 < eff_t_lo < eff_t_hi and 0.0 < eff_p_lo < eff_p_hi):
+        raise ValueError("PR table bounds and grid span do not overlap")
+
+    tp_valid = True
     try:
-        cell_info = lookup_pr_cell_crossing(pr_thermo, t_k, p_pa, ep_tol=ep_tol)
+        t_chk = require_finite_real(t_k, "t_k")
+        p_chk = require_finite_real(p_pa, "p_pa")
+        if t_chk <= 0.0 or p_chk <= 0.0:
+            tp_valid = False
     except ValueError:
-        cell_info = {
+        tp_valid = False
+
+    if not tp_valid:
+        result = evaluate_guarded_thermo(
+            t_k,
+            p_pa,
+            lookup_fn=pr_thermo.lookup,
+            direct_flash_fn=pr_thermo.flash_exact if allow_direct_flash else None,
+            density_sensitive=density_sensitive,
+            t_min_k=eff_t_lo,
+            t_max_k=eff_t_hi,
+            p_min_pa=eff_p_lo,
+            p_max_pa=eff_p_hi,
+            crosses_phase=False,
+        )
+        result["cell_info"] = {
             "cell": None,
             "out_of_box": False,
             "phase_class": "invalid",
             "crosses_phase": False,
+            "provenance_class": "DERIVED",
         }
+        return result
 
+    cell_info = lookup_pr_cell_crossing(pr_thermo, t_k, p_pa, ep_tol=tol_f)
     result = evaluate_guarded_thermo(
         t_k,
         p_pa,
         lookup_fn=pr_thermo.lookup,
         direct_flash_fn=pr_thermo.flash_exact if allow_direct_flash else None,
         density_sensitive=density_sensitive,
-        t_min_k=bounds["t_min_k"],
-        t_max_k=bounds["t_max_k"],
-        p_min_pa=bounds["p_min_pa"],
-        p_max_pa=bounds["p_max_pa"],
+        t_min_k=eff_t_lo,
+        t_max_k=eff_t_hi,
+        p_min_pa=eff_p_lo,
+        p_max_pa=eff_p_hi,
         crosses_phase=bool(cell_info["crosses_phase"]),
     )
     result["cell_info"] = cell_info

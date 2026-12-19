@@ -13,12 +13,15 @@ the primary verification tools under ADR-0050.
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 from generators.phase_boundary_guard import (
     check_po18_proof_box,
     classify_cell_phase_boundary,
     classify_rachford_rice_state,
     evaluate_guarded_thermo,
+    evaluate_pr_thermo_guarded,
+    lookup_pr_cell_crossing,
     mix_specific_volume_60f,
 )
 
@@ -258,3 +261,98 @@ def prop_po18_box_non_finite_rejected(t_rxr_c: float) -> bool:
         and math.isnan(res["max_boundary_residual"])
         and len(res["rejected_samples"]) == 1
     )
+
+
+def _mini_pr_table(vf_grid: list[list[float]], lookup_fn=_dummy_lookup, flash_fn=_dummy_direct_flash) -> SimpleNamespace:
+    return SimpleNamespace(
+        t_grid_k=[360.0, 640.0],
+        p_grid_pa=[1.0e5, 25.0e5],
+        ln_p_grid=[math.log(1.0e5), math.log(25.0e5)],
+        vf_grid=vf_grid,
+        bounds={"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+        lookup=lookup_fn,
+        flash_exact=flash_fn,
+    )
+
+
+def prop_lookup_pr_invalid_ep_tol_rejected(ep_tol: float) -> bool:
+    """
+    post: __return__
+    """
+    if math.isfinite(ep_tol) and 0.0 <= ep_tol < 0.5:
+        return True
+    tbl = _mini_pr_table([[0.0, 0.0], [1.0, 1.0]])
+    try:
+        lookup_pr_cell_crossing(tbl, 300.0, 5.0e5, ep_tol=ep_tol)
+    except ValueError:
+        return True
+    return False
+
+
+def prop_lookup_pr_out_of_box(t_k: float) -> bool:
+    """
+    pre: math.isfinite(t_k) and t_k > 0.0
+    post: __return__
+    """
+    tbl = _mini_pr_table([[0.0, 0.5], [0.0, 0.5]])
+    res = lookup_pr_cell_crossing(tbl, t_k, 5.0e5)
+    expected_oob = not (360.0 <= t_k <= 640.0)
+    return res["out_of_box"] is expected_oob and (res["cell"] is None if expected_oob else res["cell"] == [0, 0])
+
+
+def prop_guarded_pr_straddle_blocks_lookup(density_sensitive: bool, allow_direct_flash: bool) -> bool:
+    """
+    pre: isinstance(density_sensitive, bool) and isinstance(allow_direct_flash, bool)
+    post: __return__
+    """
+    lookup_called = False
+
+    def _forbidden(_t: float, _p: float) -> dict[str, float]:
+        nonlocal lookup_called
+        lookup_called = True
+        return _dummy_lookup(_t, _p)
+
+    tbl = _mini_pr_table([[0.0, 0.5], [0.0, 0.5]], lookup_fn=_forbidden, flash_fn=_dummy_direct_flash)
+    res = evaluate_pr_thermo_guarded(
+        tbl,
+        500.0,
+        5.0e5,
+        density_sensitive=density_sensitive,
+        allow_direct_flash=allow_direct_flash,
+    )
+    if lookup_called:
+        return False
+    if allow_direct_flash:
+        return res["decision_available"] is True and res["fallback_used"] is True
+    return (
+        res["decision_available"] is False
+        and res["status"] == "DECISION_UNAVAILABLE_NO_FALLBACK"
+        and res["fallback_used"] is False
+    )
+
+
+def prop_guarded_pr_invalid_corner_never_table_ok(bad_vf: float) -> bool:
+    """
+    post: __return__
+    """
+    if math.isfinite(bad_vf) and 0.0 <= bad_vf <= 1.0:
+        return True
+    lookup_called = False
+
+    def _forbidden(_t: float, _p: float) -> dict[str, float]:
+        nonlocal lookup_called
+        lookup_called = True
+        return _dummy_lookup(_t, _p)
+
+    tbl = _mini_pr_table([[0.0, bad_vf], [0.0, 0.5]], lookup_fn=_forbidden, flash_fn=_dummy_direct_flash)
+    try:
+        res = evaluate_pr_thermo_guarded(
+            tbl,
+            500.0,
+            5.0e5,
+            density_sensitive=False,
+            allow_direct_flash=False,
+        )
+    except ValueError:
+        return not lookup_called
+    return (not lookup_called) and res["status"] != "TABLE_LOOKUP_OK"
