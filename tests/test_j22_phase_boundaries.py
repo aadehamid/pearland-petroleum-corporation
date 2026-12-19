@@ -2,14 +2,17 @@
 """Tests for PPC issue #142 (J22): phase-boundary detection and guarded thermo (V20/V21)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+from pathlib import Path
+import tempfile
 import unittest
 
 from generators.phase_boundary_guard import (
     C8_LIMITS,
-    DREAL4_LIVE_STATUS,
     M3_PER_BBL,
+    PO18_EVIDENCE_PATH,
     WATER_DENSITY_60F_KG_M3,
     WM3_EVIDENCE_PATH,
     _nan_propagating_max,
@@ -85,6 +88,14 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertFalse(bad_num["in_domain"])
         self.assertTrue(math.isnan(bad_num["max_boundary_residual"]))
         self.assertEqual(len(bad_num["rejected_samples"]), 2)
+        # Strict JSON serialization succeeds (non-finite floats sanitized to strings)
+        json.dumps(bad_num["rejected_samples"], allow_nan=False)
+
+        # Also check strict JSON serialization on +/-inf and huge int rejected samples
+        bad_inf = check_po18_proof_box(float("inf"), float("-inf"), 0.0012, 10**400, 0.025)
+        self.assertFalse(bad_inf["in_domain"])
+        self.assertEqual(len(bad_inf["rejected_samples"]), 3)
+        json.dumps(bad_inf["rejected_samples"], allow_nan=False)
 
         # Exact mutually exclusive binary Rachford-Rice states
         sub = classify_rachford_rice_state(0.2, 1.5, 0.5)
@@ -123,6 +134,18 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         for key in ("vapor_fraction", "f_residual", "df_dv", "phase", "bracket", "input_domain", "basis"):
             self.assertIn(key, sol)
 
+        # Unconverged Rachford-Rice iteration budget must raise ValueError, never return partial root
+        with self.assertRaises(ValueError):
+            solve_rachford_rice_bracketed(0.1, 20.0, 0.05, max_iter=1)
+
+        # Non-negative residuals for k2 <= 0 invalid bounds
+        for bad_k2, expected_res in ((0.0, 0.0), (-5.0, 5.0)):
+            with self.subTest(bad_k2=bad_k2):
+                res = classify_rachford_rice_state(0.5, 2.0, bad_k2)
+                self.assertEqual(res["state"], "unbracketed_invalid")
+                self.assertGreaterEqual(res["rejected_samples"][0]["residual"], 0.0)
+                self.assertEqual(res["rejected_samples"][0]["residual"], expected_res)
+
         # Unbracketed / invalid K and out-of-domain z1 / K
         for z1, k1, k2, expected_state in (
             (0.5, 0.9, 0.5, "unbracketed_invalid"),
@@ -156,8 +179,49 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertEqual(ev_check["po18_register_status"], "accepted with conditions")
         self.assertTrue(ev_check["query_sha256_verified"])
         self.assertTrue(ev_check["trayed_model_reverify_note_present"])
-        self.assertEqual(ev_check["dreal4_live_status"], DREAL4_LIVE_STATUS)
-        self.assertEqual(ev_check["dreal4_live_status"], "NOT_RUN_DOCKER_DAEMON_STOPPED")
+        self.assertTrue(ev_check["dreal4_live_status"].startswith("NOT_RUN_DOCKER_"))
+
+        # Explicit docker_status override is respected
+        ov = verify_po18_committed_evidence(docker_status="NOT_RUN_CUSTOM")
+        self.assertEqual(ov["dreal4_live_status"], "NOT_RUN_CUSTOM")
+
+        # Tamper tests: solver_image_digest, solver_version, exit_code, smt2_sha256
+        base = json.loads(PO18_EVIDENCE_PATH.read_text(encoding="utf-8"))
+
+        def _write_resigned(tmp_path: Path, data: dict) -> Path:
+            payload = {k: v for k, v in data.items() if k != "evidence_digest_sha256"}
+            payload["evidence_digest_sha256"] = hashlib.sha256(
+                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            out = tmp_path / "tampered.json"
+            out.write_text(json.dumps(payload), encoding="utf-8")
+            return out
+
+        with tempfile.TemporaryDirectory(prefix="j22-po18-tamper-") as td:
+            td_path = Path(td)
+            t1 = json.loads(json.dumps(base))
+            t1["solver_image_digest"] = "dreal/dreal4@sha256:" + "0" * 64
+            r1 = verify_po18_committed_evidence(_write_resigned(td_path, t1))
+            self.assertFalse(r1["passed"])
+            self.assertTrue(any("solver_image_digest" in e for e in r1["errors"]))
+
+            t2 = json.loads(json.dumps(base))
+            t2["solver_version"] = "dReal v9.99.0"
+            r2 = verify_po18_committed_evidence(_write_resigned(td_path, t2))
+            self.assertFalse(r2["passed"])
+            self.assertTrue(any("solver_version" in e for e in r2["errors"]))
+
+            t3 = json.loads(json.dumps(base))
+            t3["checks"]["arrhenius_positivity_and_monotonicity"]["exit_code"] = 1
+            r3 = verify_po18_committed_evidence(_write_resigned(td_path, t3))
+            self.assertFalse(r3["passed"])
+            self.assertTrue(any("exit_code" in e for e in r3["errors"]))
+
+            t4 = json.loads(json.dumps(base))
+            t4["checks"]["rachford_rice_flash_uniqueness"]["smt2_sha256"] = "a" * 64
+            r4 = verify_po18_committed_evidence(_write_resigned(td_path, t4))
+            self.assertFalse(r4["passed"])
+            self.assertFalse(r4["query_sha256_verified"])
 
     def test_v21_live_pr_phase_boundary_audit_and_guards(self) -> None:
         # Unit checks on cell phase-boundary classifier
@@ -188,7 +252,11 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertEqual(summary["cells_audited"], len(selected))
         self.assertEqual(summary["points_audited"], 9 * len(selected))
         self.assertGreaterEqual(summary["straddling_cells_count"], 1)
-        self.assertTrue(summary["c8_limits_passed"], summary)
+        # 4-cell boundary-stress sample passes pointwise ceilings, NOT full-grid p95 distribution limit
+        self.assertTrue(summary["pointwise_ceilings_passed"], summary)
+        self.assertGreater(summary["p95_density_rel_error"], C8_LIMITS["p95_density_rel_error"])
+        self.assertFalse(summary["full_c8_limits_passed"])
+        self.assertFalse(summary["c8_limits_passed"])
         self.assertLessEqual(summary["max_vf_abs_error"], C8_LIMITS["max_vf_abs_error"])
         self.assertLessEqual(summary["max_enthalpy_span_error"], C8_LIMITS["max_enthalpy_span_error"])
         self.assertLessEqual(summary["max_density_rel_error"], C8_LIMITS["max_density_rel_error_at_bubble_knee"])
@@ -243,6 +311,65 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         self.assertTrue(oob_with_fb["decision_available"])
         self.assertTrue(oob_with_fb["extrapolated"])
         self.assertTrue(oob_with_fb["fallback_used"])
+        self.assertEqual(oob_with_fb["phase"], "out_of_box")
+
+        # density_sensitive + near_boundary / transition band (without and with fallback)
+        def _near_bubble_lookup(_t: float, _p: float) -> dict[str, float]:
+            return {"vapor_fraction": 0.02, "enthalpy_j_mol": 1000.0, "density_kg_m3": 450.0}
+
+        nb_no_fb = evaluate_guarded_thermo(
+            500.0,
+            6.0e5,
+            lookup_fn=_near_bubble_lookup,
+            direct_flash_fn=None,
+            density_sensitive=True,
+        )
+        self.assertFalse(nb_no_fb["decision_available"])
+        self.assertEqual(nb_no_fb["status"], "DECISION_UNAVAILABLE_NO_FALLBACK")
+        self.assertEqual(nb_no_fb["phase"], "near_phase_boundary")
+
+        nb_with_fb = evaluate_guarded_thermo(
+            500.0,
+            6.0e5,
+            lookup_fn=_near_bubble_lookup,
+            direct_flash_fn=pr.flash_exact,
+            density_sensitive=True,
+            near_boundary=True,
+        )
+        self.assertTrue(nb_with_fb["decision_available"])
+        self.assertEqual(nb_with_fb["status"], "DIRECT_FLASH_NEAR_BOUNDARY")
+        self.assertEqual(nb_with_fb["phase"], "near_phase_boundary")
+        self.assertTrue(nb_with_fb["fallback_used"])
+
+        # Invalid callback outputs fail closed cleanly
+        for bad_out in (
+            {"vapor_fraction": -0.2, "enthalpy_j_mol": 1000.0, "density_kg_m3": 100.0},
+            {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": float("nan")},
+            {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": -10.0},
+            {"vapor_fraction": 0.5, "enthalpy_j_mol": float("inf"), "density_kg_m3": 100.0},
+        ):
+            with self.subTest(bad_out=bad_out):
+                rej_cb = evaluate_guarded_thermo(
+                    500.0,
+                    6.0e5,
+                    lookup_fn=lambda _t, _p, _o=bad_out: _o,
+                    direct_flash_fn=pr.flash_exact,
+                )
+                self.assertFalse(rej_cb["decision_available"])
+                self.assertEqual(rej_cb["status"], "REJECTED_INVALID_CALLBACK_OUTPUT")
+                self.assertTrue(rej_cb["rejected_samples"])
+                json.dumps(rej_cb["rejected_samples"], allow_nan=False)
+
+                rej_fb = evaluate_guarded_thermo(
+                    500.0,
+                    6.0e5,
+                    lookup_fn=pr.lookup,
+                    direct_flash_fn=lambda _t, _p, _o=bad_out: _o,
+                    crosses_phase=True,
+                )
+                self.assertFalse(rej_fb["decision_available"])
+                self.assertEqual(rej_fb["status"], "REJECTED_INVALID_CALLBACK_OUTPUT")
+                self.assertTrue(rej_fb["rejected_samples"])
 
         for bad_t, bad_p in ((0.0, 5.0e5), (-10.0, 5.0e5), (500.0, 0.0), (500.0, -1.0), (float("nan"), 5.0e5), (True, 5.0e5)):
             with self.subTest(bad_t=bad_t, bad_p=bad_p):
@@ -286,8 +413,21 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             places=15,
         )
 
+        # Tiny SG underflow / 0.0 * inf overflow must raise ValueError cleanly
+        with self.assertRaises(ValueError):
+            mix_specific_volume_60f(1e-310, to_assay.sg_60_60, 1.0)
+        with self.assertRaises(ValueError):
+            mix_specific_volume_60f(1e-310, to_assay.sg_60_60, 0.5)
+
+        # Reject bool target_minute / rel_tol
+        with self.assertRaises(ValueError):
+            verify_minute_180_sgc_accounting(target_minute=True)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            verify_minute_180_sgc_accounting(rel_tol=False)  # type: ignore[arg-type]
+
         replay = verify_minute_180_sgc_accounting(target_minute=180, rel_tol=1e-9)
         self.assertTrue(replay["passed"], replay)
+        self.assertTrue(replay["compared_to_wm3_sim"])
         self.assertTrue(replay["ref_factor_exact"])
         self.assertLessEqual(replay["sg_rel_error"], 1e-9)
         self.assertLessEqual(replay["max_species_rel_residual"], 1e-9)

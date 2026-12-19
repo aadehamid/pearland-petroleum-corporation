@@ -188,3 +188,73 @@ def prop_specific_volume_mixing_bounded(alpha: float) -> bool:
         and abs(res["v_spec_rel"] - expected_v) <= 1e-12
         and res["ref_kg_per_bbl_water_60f"] > 0.0
     )
+
+
+def prop_non_finite_or_non_positive_t_rejected(t_k: float) -> bool:
+    """
+    post: __return__
+    """
+    called = False
+
+    def _forbidden(_t: float, _p: float) -> dict[str, float]:
+        nonlocal called
+        called = True
+        return _dummy_lookup(_t, _p)
+
+    if math.isfinite(t_k) and t_k > 0.0:
+        return True
+    res = evaluate_guarded_thermo(
+        t_k,
+        5.0e5,
+        lookup_fn=_forbidden,
+        direct_flash_fn=_forbidden,
+    )
+    return (
+        not called
+        and res["decision_available"] is False
+        and res["status"] == "REJECTED_INVALID_INPUT"
+        and res["phase"] == "invalid"
+        and len(res["rejected_samples"]) == 1
+    )
+
+
+def prop_non_finite_or_non_positive_p_rejected(p_pa: float) -> bool:
+    """
+    post: __return__
+    """
+    called = False
+
+    def _forbidden(_t: float, _p: float) -> dict[str, float]:
+        nonlocal called
+        called = True
+        return _dummy_lookup(_t, _p)
+
+    if math.isfinite(p_pa) and p_pa > 0.0:
+        return True
+    res = evaluate_guarded_thermo(
+        500.0,
+        p_pa,
+        lookup_fn=_forbidden,
+        direct_flash_fn=_forbidden,
+    )
+    return (
+        not called
+        and res["decision_available"] is False
+        and res["status"] == "REJECTED_INVALID_INPUT"
+        and res["phase"] == "invalid"
+        and len(res["rejected_samples"]) == 1
+    )
+
+
+def prop_po18_box_non_finite_rejected(t_rxr_c: float) -> bool:
+    """
+    post: __return__
+    """
+    if math.isfinite(t_rxr_c):
+        return True
+    res = check_po18_proof_box(t_rxr_c, 705.0, 0.0012, 6.5, 0.025)
+    return (
+        res["in_domain"] is False
+        and math.isnan(res["max_boundary_residual"])
+        and len(res["rejected_samples"]) == 1
+    )

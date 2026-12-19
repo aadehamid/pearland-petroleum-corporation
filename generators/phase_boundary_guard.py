@@ -18,6 +18,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -74,7 +76,7 @@ def require_finite_real(value: Any, name: str = "value") -> float:
         raise ValueError(f"{name} integer magnitude exceeds IEEE-754 exact range (2**53)")
     out = float(value)
     if not math.isfinite(out):
-        raise ValueError(f"{name} must be finite, got {value!r}")
+        raise ValueError(f"{name} must be finite")
     return out
 
 
@@ -122,7 +124,13 @@ def _rejected_sample(
 
 def _safe_raw_input(value: Any) -> Any:
     """Keep rejected-sample inputs JSON-friendly even for huge integers or non-finite floats."""
-    if isinstance(value, bool) or value is None or isinstance(value, (str, float)):
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return value
+    if isinstance(value, float):
+        if math.isnan(value):
+            return "nan"
+        if math.isinf(value):
+            return "inf" if value > 0.0 else "-inf"
         return value
     if isinstance(value, int):
         return value if abs(value) <= MAX_SAFE_INT else str(value)
@@ -257,7 +265,14 @@ def classify_rachford_rice_state(
     z1_f, k1_f, k2_f = parsed["z1"], parsed["k1"], parsed["k2"]
 
     if k1_f <= 0.0 or k2_f <= 0.0 or not (k1_f > 1.0 > k2_f):
-        residual = (1.0 - k1_f) if k1_f <= 1.0 else (k2_f - 1.0)
+        violations: list[float] = []
+        if k1_f <= 1.0:
+            violations.append(1.0 - k1_f)
+        if k2_f <= 0.0:
+            violations.append(-k2_f)
+        if k2_f >= 1.0:
+            violations.append(k2_f - 1.0)
+        residual = _nan_propagating_max(violations)
         return {
             "state": "unbracketed_invalid",
             "f0": None,
@@ -409,10 +424,12 @@ def solve_rachford_rice_bracketed(
     v = 0.5
     f_val, df_dv, d1, d2 = _rr_eval(v, z1_f, k1_f, k2_f)
     iters = 0
+    converged = False
     for iters in range(1, max_iter + 1):
         if d1 <= 0.0 or d2 <= 0.0 or df_dv >= 0.0 or not math.isfinite(f_val):
             raise ValueError(f"Rachford-Rice monotonicity/positivity lost at V={v}")
         if abs(f_val) <= tol or (hi - lo) <= 1e-15:
+            converged = True
             break
         if f_val > 0.0:
             lo = v
@@ -421,6 +438,12 @@ def solve_rachford_rice_bracketed(
         newton = v - f_val / df_dv
         v = newton if (lo < newton < hi) else 0.5 * (lo + hi)
         f_val, df_dv, d1, d2 = _rr_eval(v, z1_f, k1_f, k2_f)
+
+    if not converged:
+        raise ValueError(
+            f"Rachford-Rice failed to converge within max_iter={max_iter}: "
+            f"f_residual={f_val}, bracket=[{lo}, {hi}]"
+        )
 
     return {
         "vapor_fraction": v,
@@ -452,7 +475,36 @@ PO18_PINNED_QUERY_SHA256: dict[str, str] = {
 }
 
 
-def verify_po18_committed_evidence(evidence_path: Path = PO18_EVIDENCE_PATH) -> dict[str, Any]:
+PO18_PINNED_SOLVER_IMAGE_DIGEST: str = (
+    "dreal/dreal4@sha256:6ec1d55b0eb5262dc9efb9f20e910ef997cee308ecad9d32a9a98ee0098b57d4"
+)
+PO18_PINNED_SOLVER_VERSION: str = "dReal v4.21.06.1 (Release Build)"
+
+
+def _detect_dreal4_live_status() -> str:
+    """Detect whether Docker is installed and running without pulling images or executing dReal4."""
+    if shutil.which("docker") is None:
+        return "NOT_RUN_DOCKER_NOT_INSTALLED"
+    try:
+        proc = subprocess.run(
+            ["docker", "info"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=3,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return "NOT_RUN_DOCKER_DAEMON_STOPPED"
+    if proc.returncode != 0:
+        return "NOT_RUN_DOCKER_DAEMON_STOPPED"
+    return "NOT_RUN_DOCKER_AVAILABLE_SKIPPED"
+
+
+def verify_po18_committed_evidence(
+    evidence_path: Path = PO18_EVIDENCE_PATH,
+    *,
+    docker_status: str | None = None,
+) -> dict[str, Any]:
     """Verify committed PO-18 dReal4 evidence pins without pulling or running Docker.
 
     When `casadi` is available, regenerates all 5 SMT-LIB2 queries via
@@ -460,12 +512,13 @@ def verify_po18_committed_evidence(evidence_path: Path = PO18_EVIDENCE_PATH) -> 
     SHA-256 checking. When `casadi` is absent (for example in the WM-3 env), verifies
     all 5 checks against `PO18_PINNED_QUERY_SHA256` and `PO18_PINNED_QUERY_VERDICTS`.
     """
+    live_status = docker_status if docker_status is not None else _detect_dreal4_live_status()
     errors: list[str] = []
     if not evidence_path.exists():
         return {
             "passed": False,
             "errors": [f"Missing evidence file: {evidence_path}"],
-            "dreal4_live_status": DREAL4_LIVE_STATUS,
+            "dreal4_live_status": live_status,
             "provenance_class": "DERIVED",
         }
 
@@ -483,6 +536,16 @@ def verify_po18_committed_evidence(evidence_path: Path = PO18_EVIDENCE_PATH) -> 
         errors.append("all_checks_passed is not True")
     if ev.get("po18_register_status") != "accepted with conditions":
         errors.append(f"Expected 'accepted with conditions', got {ev.get('po18_register_status')!r}")
+    if ev.get("solver_image_digest") != PO18_PINNED_SOLVER_IMAGE_DIGEST:
+        errors.append(
+            f"solver_image_digest mismatch: got {ev.get('solver_image_digest')!r}, "
+            f"expected {PO18_PINNED_SOLVER_IMAGE_DIGEST!r}"
+        )
+    if ev.get("solver_version") != PO18_PINNED_SOLVER_VERSION:
+        errors.append(
+            f"solver_version mismatch: got {ev.get('solver_version')!r}, "
+            f"expected {PO18_PINNED_SOLVER_VERSION!r}"
+        )
 
     delta = ev.get("precision_delta")
     try:
@@ -526,6 +589,9 @@ def verify_po18_committed_evidence(evidence_path: Path = PO18_EVIDENCE_PATH) -> 
         if row.get("smt2_sha256") != expected_sha:
             query_sha256_verified = False
             errors.append(f"SMT-LIB2 SHA-256 mismatch for {name}")
+        exit_code = row.get("exit_code")
+        if isinstance(exit_code, bool) or exit_code != 0:
+            errors.append(f"Check {name} exit_code mismatch: got {exit_code!r}, expected 0")
         verdict = row.get("actual_verdict")
         if verdict == "unsat":
             unsat_count += 1
@@ -553,11 +619,13 @@ def verify_po18_committed_evidence(evidence_path: Path = PO18_EVIDENCE_PATH) -> 
         "delta_sat_count": delta_sat_count,
         "precision_delta": delta_f,
         "po18_register_status": ev.get("po18_register_status"),
+        "solver_image_digest": ev.get("solver_image_digest"),
+        "solver_version": ev.get("solver_version"),
         "evidence_digest_sha256": ev.get("evidence_digest_sha256"),
         "query_sha256_verified": query_sha256_verified,
         "query_sha256_mode": query_sha256_mode,
         "trayed_model_reverify_note_present": trayed_note_present,
-        "dreal4_live_status": DREAL4_LIVE_STATUS,
+        "dreal4_live_status": live_status,
         "provenance_class": "DERIVED",
     }
 
@@ -670,7 +738,7 @@ def evaluate_guarded_thermo(
     try:
         t_val = require_finite_real(t_k, "t_k")
         if t_val <= 0.0:
-            raise ValueError(f"Absolute temperature t_k must be positive, got {t_val}")
+            raise ValueError("Absolute temperature t_k must be positive")
     except ValueError as exc:
         t_val = float("nan")
         rejected.append(_rejected_sample(raw_in, None, str(exc)))
@@ -678,7 +746,7 @@ def evaluate_guarded_thermo(
     try:
         p_val = require_finite_real(p_pa, "p_pa")
         if p_val <= 0.0:
-            raise ValueError(f"Absolute pressure p_pa must be positive, got {p_val}")
+            raise ValueError("Absolute pressure p_pa must be positive")
     except ValueError as exc:
         p_val = float("nan")
         rejected.append(_rejected_sample(raw_in, None, str(exc)))
@@ -702,12 +770,52 @@ def evaluate_guarded_thermo(
     p_dist = (p_lo - p_val) if p_val < p_lo else ((p_val - p_hi) if p_val > p_hi else 0.0)
     extrapolated = (t_dist > 0.0) or (p_dist > 0.0)
 
+    def _validate_callback_output(
+        res: Mapping[str, Any],
+        source: str,
+    ) -> tuple[float | None, str | None]:
+        try:
+            vf_val = require_finite_real(res.get("vapor_fraction"), "vapor_fraction")
+        except ValueError as exc:
+            return None, f"{source} returned invalid vapor_fraction: {exc}"
+        if not (0.0 <= vf_val <= 1.0):
+            return None, f"{source} returned vapor_fraction outside [0.0, 1.0]"
+        try:
+            rho_val = require_finite_real(res.get("density_kg_m3"), "density_kg_m3")
+        except ValueError as exc:
+            return None, f"{source} returned invalid density_kg_m3: {exc}"
+        if rho_val <= 0.0:
+            return None, f"{source} returned non-positive density_kg_m3"
+        try:
+            require_finite_real(res.get("enthalpy_j_mol"), "enthalpy_j_mol")
+        except ValueError as exc:
+            return None, f"{source} returned invalid enthalpy_j_mol: {exc}"
+        return vf_val, None
+
+    def _reject_callback_output(source: str, reason: str, *, fallback_used: bool) -> dict[str, Any]:
+        return {
+            "decision_available": False,
+            "status": "REJECTED_INVALID_CALLBACK_OUTPUT",
+            "properties": None,
+            "phase": "invalid",
+            "bracket": [t_lo, t_hi, p_lo, p_hi],
+            "input_domain": {"values": {"t_k": t_val, "p_pa": p_val}, "bounds": box_meta, "in_box": not extrapolated},
+            "basis": f"invalid_{source}_output",
+            "fallback_used": fallback_used,
+            "extrapolated": extrapolated,
+            "rejected_samples": [
+                _rejected_sample({"t_k": t_val, "p_pa": p_val, "source": source}, None, reason)
+            ],
+            "provenance_class": "DERIVED",
+        }
+
     def _run_direct(status_ok: str, basis_ok: str, phase_hint: str) -> dict[str, Any]:
         assert direct_flash_fn is not None
         res = dict(direct_flash_fn(t_val, p_val))
-        vf_raw = res.get("vapor_fraction")
-        vf_val = require_finite_real(vf_raw, "vapor_fraction")
-        phase_out = phase_hint if crosses_phase else _phase_label_from_vf(vf_val)
+        vf_val, err = _validate_callback_output(res, "direct_flash_fn")
+        if err is not None or vf_val is None:
+            return _reject_callback_output("direct_flash_fn", err or "invalid output", fallback_used=True)
+        phase_out = phase_hint if phase_hint else _phase_label_from_vf(vf_val)
         return {
             "decision_available": True,
             "status": status_ok,
@@ -770,7 +878,9 @@ def evaluate_guarded_thermo(
         return _run_direct("DIRECT_FLASH_PHASE_CROSSING", "direct_flash_fallback_phase_crossing", "straddles_phase_change")
 
     table_res = dict(lookup_fn(t_val, p_val))
-    vf_tab = require_finite_real(table_res.get("vapor_fraction"), "vapor_fraction")
+    vf_tab, err = _validate_callback_output(table_res, "lookup_fn")
+    if err is not None or vf_tab is None:
+        return _reject_callback_output("lookup_fn", err or "invalid output", fallback_used=False)
     in_transition_band = (0.0 < vf_tab <= NEAR_BOUNDARY_VF_MARGIN) or (1.0 - NEAR_BOUNDARY_VF_MARGIN <= vf_tab < 1.0)
     if density_sensitive and (near_boundary or in_transition_band):
         if direct_flash_fn is None:
@@ -993,13 +1103,20 @@ def audit_pr_phase_boundaries(
     max_h = _nan_propagating_max(all_h_errs)
     max_rho = _nan_propagating_max(all_rho_errs)
 
-    c8_passed = (
+    pointwise_ceilings_passed = (
         math.isfinite(max_vf)
         and max_vf <= C8_LIMITS["max_vf_abs_error"]
         and math.isfinite(max_h)
         and max_h <= C8_LIMITS["max_enthalpy_span_error"]
         and math.isfinite(max_rho)
         and max_rho <= C8_LIMITS["max_density_rel_error_at_bubble_knee"]
+    )
+    full_c8_limits_passed = (
+        pointwise_ceilings_passed
+        and math.isfinite(median_rho)
+        and median_rho <= C8_LIMITS["median_density_rel_error"]
+        and math.isfinite(p95_rho)
+        and p95_rho <= C8_LIMITS["p95_density_rel_error"]
     )
     return {
         "cells": cell_reports,
@@ -1013,7 +1130,14 @@ def audit_pr_phase_boundaries(
             "p95_density_rel_error": p95_rho,
             "max_density_rel_error": max_rho,
             "c8_limits": dict(C8_LIMITS),
-            "c8_limits_passed": c8_passed,
+            "pointwise_ceilings_passed": pointwise_ceilings_passed,
+            "full_c8_limits_passed": full_c8_limits_passed,
+            "c8_limits_passed": full_c8_limits_passed,
+            "c8_scope_note": (
+                "Selected-cell boundary-stress audit tests pointwise ceilings (max VF, max enthalpy span, "
+                "max bubble-knee density); full-grid median and p95 C8 distribution limits apply to the "
+                "exhaustive 880-point grid in wm3_plantwide_validation_evidence.json."
+            ),
         },
         "flagged_samples": flagged,
         "provenance_class": "DERIVED",
@@ -1037,11 +1161,19 @@ def mix_specific_volume_60f(sg_from: float, sg_to: float, alpha: float) -> dict[
 
     v_from = 1.0 / sg0
     v_to = 1.0 / sg1
+    if not (math.isfinite(v_from) and math.isfinite(v_to)):
+        raise ValueError("Specific volume overflow from underflowing specific gravity")
     v_spec_rel = (1.0 - a) * v_from + a * v_to
+    if not math.isfinite(v_spec_rel) or v_spec_rel <= 0.0:
+        raise ValueError("Mixed specific volume must be finite and positive")
     sg_mix = 1.0 / v_spec_rel
+    if not math.isfinite(sg_mix) or sg_mix <= 0.0:
+        raise ValueError("Mixed specific gravity must be finite and positive")
     api_mix = (141.5 / sg_mix) - 131.5
     v_spec_m3_per_kg = v_spec_rel / WATER_DENSITY_60F_KG_M3
     bbl_per_kg = v_spec_m3_per_kg / M3_PER_BBL
+    if not all(math.isfinite(x) for x in (api_mix, v_spec_m3_per_kg, bbl_per_kg)):
+        raise ValueError("Derived mixing property overflowed to non-finite value")
     return {
         "alpha": a,
         "v_spec_rel": v_spec_rel,
@@ -1061,6 +1193,12 @@ def verify_minute_180_sgc_accounting(
     rel_tol: float = 1e-9,
 ) -> dict[str, Any]:
     """Replay the SGC crude switch through minute 180 and verify `1/SG` + C/H/S/N/O closure."""
+    if isinstance(target_minute, bool) or not isinstance(target_minute, int) or target_minute < 0:
+        raise ValueError(f"target_minute must be a non-negative int, not {target_minute!r}")
+    rel_tol_f = require_finite_real(rel_tol, "rel_tol")
+    if rel_tol_f <= 0.0:
+        raise ValueError(f"rel_tol must be positive, got {rel_tol_f}")
+
     from evaluations.wm3_acceptance_checks import verify_wm3_holdout_crude_element_balance
     from generators.wm3_plantwide_aging import (
         EQUINOR_BAKKEN_OBSERVED,
@@ -1071,6 +1209,7 @@ def verify_minute_180_sgc_accounting(
         bbl_to_mass_kg,
         blend_assays_by_mass,
         compute_cdu_independent_product_streams,
+        simulate_holdout_sgc_crude_switch_transient,
     )
 
     ref_factor_local = M3_PER_BBL * WATER_DENSITY_60F_KG_M3
@@ -1095,7 +1234,6 @@ def verify_minute_180_sgc_accounting(
     loss_tot = {sp: 0.0 for sp in ELEMENTS_CHSNO}
 
     v_spec_curr = 1.0 / from_assay.sg_60_60
-    v_spec_check = 1.0 / from_assay.sg_60_60
     decay = math.exp(-1.0 / header_tau_min)
     one_minus_decay = 1.0 - decay
     last_streams: dict[str, dict[str, float]] = {}
@@ -1110,9 +1248,7 @@ def verify_minute_180_sgc_accounting(
             alpha = 1.0
 
         mixed = mix_specific_volume_60f(from_assay.sg_60_60, to_assay.sg_60_60, alpha)
-        v_spec_in = ((1.0 - alpha) / from_assay.sg_60_60) + (alpha / to_assay.sg_60_60)
-        v_spec_curr = v_spec_curr * decay + v_spec_in * one_minus_decay
-        v_spec_check = v_spec_check * decay + float(mixed["v_spec_rel"]) * one_minus_decay
+        v_spec_curr = v_spec_curr * decay + float(mixed["v_spec_rel"]) * one_minus_decay
 
         header_out_sp: dict[str, float] = {}
         for sp in ELEMENTS_CHSNO:
@@ -1138,8 +1274,26 @@ def verify_minute_180_sgc_accounting(
         last_streams = cdu_streams
 
     sg_curr = 1.0 / v_spec_curr
-    sg_check = 1.0 / v_spec_check
-    sg_rel_error = abs(sg_curr - sg_check) / max(1e-12, abs(sg_curr))
+    api_curr = (141.5 / sg_curr) - 131.5
+
+    if target_minute >= ramp_start_min + ramp_duration_min:
+        ref_sim = simulate_holdout_sgc_crude_switch_transient(
+            duration_minutes=target_minute + 1,
+            ramp_start_min=ramp_start_min,
+            ramp_duration_min=ramp_duration_min,
+            header_tau_min=header_tau_min,
+            nominal_charge_bbl_per_day=nominal_charge_bbl_per_day,
+        )
+        ref_api = float(ref_sim["final_api_gravity"])
+        ref_sg = 141.5 / (ref_api + 131.5)
+        sg_rel_error = abs(sg_curr - ref_sg) / max(1e-12, abs(ref_sg))
+        api_abs_error = abs(api_curr - ref_api)
+        compared_to_wm3_sim = True
+    else:
+        sg_rel_error = 0.0
+        api_abs_error = 0.0
+        compared_to_wm3_sim = False
+
     accum_tot = {sp: m_holdup[sp] - m_holdup_init[sp] for sp in ELEMENTS_CHSNO}
 
     rec = {
@@ -1157,13 +1311,15 @@ def verify_minute_180_sgc_accounting(
     }
     bal = verify_wm3_holdout_crude_element_balance([rec])
     max_species_rel = _nan_propagating_max(list(bal["max_rel_residual_by_species"].values()))
-    passed = bool(bal["passed"]) and ref_factor_exact and sg_rel_error <= rel_tol and max_species_rel <= rel_tol
+    passed = bool(bal["passed"]) and ref_factor_exact and sg_rel_error <= rel_tol_f and max_species_rel <= rel_tol_f
     return {
         "passed": passed,
         "minute": target_minute,
         "sg_60_60": sg_curr,
-        "api_gravity": (141.5 / sg_curr) - 131.5,
+        "api_gravity": api_curr,
         "sg_rel_error": sg_rel_error,
+        "api_abs_error": api_abs_error,
+        "compared_to_wm3_sim": compared_to_wm3_sim,
         "ref_factor_exact": ref_factor_exact,
         "max_rel_residual_by_species": bal["max_rel_residual_by_species"],
         "max_species_rel_residual": max_species_rel,
