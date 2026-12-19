@@ -79,23 +79,26 @@ def _partial_outputs(buf: bytes) -> set[bytes]:
         return set()
     partial = {data for data, speculative in members if speculative}
     # An EOF proves only that member complete, never the remaining bytes.
-    complete = []
-    remaining = _MAX_DECOMPRESSED_BYTES
-    while partial and buf and remaining:
-        decoder = zlib.decompressobj(-zlib.MAX_WBITS)
-        try:
-            member = decoder.decompress(buf, remaining)
-        except zlib.error:
-            break
-        if not decoder.eof or decoder.unconsumed_tail:
-            break
-        if member:
-            complete.append(member)
-            partial.discard(member)
-            remaining -= len(member)
-        buf = decoder.unused_data
-    if len(complete) > 1:
-        partial.discard(b"".join(complete))
+    # v1 also marks a concatenation speculative if trailing data fails.
+    for mode in (16 + zlib.MAX_WBITS, zlib.MAX_WBITS, -zlib.MAX_WBITS):
+        complete = []
+        remaining = _MAX_DECOMPRESSED_BYTES
+        tail = buf
+        while partial and tail and remaining:
+            decoder = zlib.decompressobj(mode)
+            try:
+                member = decoder.decompress(tail, remaining)
+            except zlib.error:
+                break
+            if not decoder.eof or decoder.unconsumed_tail:
+                break
+            if member:
+                complete.append(member)
+                partial.discard(member)
+                remaining -= len(member)
+            tail = decoder.unused_data
+        if len(complete) > 1:
+            partial.discard(b"".join(complete))
     return partial
 
 
@@ -118,7 +121,12 @@ def scan_observable_bytes_v2(
     hits: dict[str, None] = {}
     while queue:
         buf, speculative, depth = queue.popleft()
-        if best[buf, speculative] < depth:
+        if best[buf, speculative] < depth or (speculative and best.get((buf, False), depth + 1) <= depth):
+            continue
+        # Only decide after all shallower work, including sibling fragments,
+        # has had a chance to reach these same bytes within the limit.
+        if depth > _MAX_LAYERS:
+            hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
             continue
         views = _text_views_from_bytes(buf)
         for marker in active_markers:
@@ -139,9 +147,6 @@ def scan_observable_bytes_v2(
             if best.get((child, False), child_depth + 1) <= child_depth:
                 continue
             if child_spec and best.get((child, True), child_depth + 1) <= child_depth:
-                continue
-            if child_depth > _MAX_LAYERS:
-                hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
                 continue
             remaining -= len(child)
             admitted += 1

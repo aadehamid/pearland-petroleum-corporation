@@ -89,6 +89,9 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
         from evaluations.v2_boundary_audit import _partial_outputs
         complete = gzip.compress(b"hidden_", mtime=0) + gzip.compress(b"truth", mtime=0)
         self.assertNotIn(b"hidden_truth", _partial_outputs(complete))
+        for joined in (complete, zlib.compress(b"hidden_") + zlib.compress(b"truth")):
+            with self.subTest(header=joined[:2]):
+                self.assertNotIn(b"hidden_truth", _partial_outputs(joined + b"trailing"))
         truncated = complete[:-3]
         self.assertIn(b"hidden_truth", _partial_outputs(truncated))
         self.assertIn(b"hidden_truth", _partial_outputs(b"\x03\x00" + truncated))
@@ -131,6 +134,21 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
                 mock.patch.object(audit, "_decode_one_layer", side_effect=decode), \
                 mock.patch.object(audit, "_partial_outputs", side_effect=lambda b: fragments.get(b, set())):
             self.assertEqual(scan_observable_bytes_v2(b"root", markers=("end",)), ["end"])
+
+    def test_depth_limit_does_not_depend_on_sibling_order(self) -> None:
+        from evaluations import v2_boundary_audit as audit
+        edges = {b"one": [b"end"], b"two": [b"frag"], b"frag": [b"end"]}
+        fragments = {b"two": {b"frag"}, b"frag": {b"end"}}
+
+        def decode(buf, *, speculative):
+            return [(child, True) for child in edges.get(buf, [])], False, False
+
+        with mock.patch.object(audit, "_MAX_LAYERS", 1), \
+                mock.patch.object(audit, "_decode_one_layer", side_effect=decode), \
+                mock.patch.object(audit, "_partial_outputs", side_effect=lambda b: fragments.get(b, set())):
+            for order in ([b"one", b"two"], [b"two", b"one"]):
+                edges[b"root"] = order
+                self.assertEqual(scan_observable_bytes_v2(b"root", markers=("end",)), ["end"])
 
     def test_v1_bundle_markers_untouched(self) -> None:
         from evaluations.world_export_bundle_v1 import FORBIDDEN_OBSERVABLE_MARKERS
