@@ -897,6 +897,44 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertEqual(xb_reb["known_realized_subtotal_cents"], d01_ok_cents + d07_ok.quantity_num * d07_ok.benchmark_price_cents_per_bbl)
         self.assertEqual(xb_reb["superseded_keys"], [])
 
+        # Cross-outcome DUPLICATE_CONFLICT nulls forecast_total_cents regardless of input order.
+        r_real = _sample_d07(nomination_id="DUP-N", invoice_id="INV-DUP", posting_revision=1, receipt_id="R-DUP1", outcome_kind="REALIZED_OUTCOME", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)
+        r_fcst = _sample_d07(nomination_id="DUP-N", invoice_id="INV-DUP", posting_revision=1, receipt_id="R-DUP1", outcome_kind="FORECAST_PROBABILITY", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)
+        for ordered in ([r_real, r_fcst, fcst_ok], [r_fcst, r_real, fcst_ok]):
+            dup_reb = rebuild_ledger_from_transactions(
+                ordered,
+                cutoff_utc="2026-07-02T23:59:59Z",
+                expected_receipt_ids={"R-DUP1", fcst_ok.receipt_id},
+            )
+            self.assertIsNone(dup_reb["forecast_total_cents"])
+
+        # Forked D01 parent is excluded (never superseded), so D07 joining it fails INVALID_MOVEMENT_JOIN.
+        fk_p = _sample_d01(movement_id="MV-FK", revision=1, receipt_id="R-FKP", branch_id="ops-2026-06", delivered_at_utc="2026-06-15T10:00:00Z", indexed_at_utc="2026-06-15T10:01:00Z")
+        fk_a = _sample_d01(movement_id="MV-FK", revision=2, receipt_id="R-FKA", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=1, quantity_num=501, delivered_at_utc="2026-06-15T10:02:00Z", indexed_at_utc="2026-06-15T10:03:00Z")
+        fk_b = _sample_d01(movement_id="MV-FK", revision=3, receipt_id="R-FKB", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=1, quantity_num=502, delivered_at_utc="2026-06-15T10:02:00Z", indexed_at_utc="2026-06-15T10:03:00Z")
+        fk_d07 = _sample_d07(nomination_id="NOM-FK", invoice_id="INV-FK", receipt_id="R-FKD", movement_id="MV-FK", branch_id="ops-2026-06", delivered_at_utc="2026-06-16T02:20:00Z", indexed_at_utc="2026-06-16T02:21:00Z")
+        fk_reb = rebuild_ledger_from_transactions(
+            [fk_p, fk_a, fk_b, fk_d07],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={"R-FKP", "R-FKA", "R-FKB", "R-FKD"},
+        )
+        self.assertEqual(fk_reb["superseded_keys"], [])
+        self.assertEqual(fk_reb["active_realized_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_MOVEMENT_JOIN:") for i in fk_reb["issues"]))
+
+        # Active FORECAST_PROBABILITY line with UNKNOWN_COST marks reconciled=False without nulling realized total.
+        fcst_unk = _sample_d07(nomination_id="FCST-UNK", invoice_id="INV-FCST-UNK", receipt_id="R-FUNK", outcome_kind="FORECAST_PROBABILITY", movement_id=None, benchmark_price_cents_per_bbl=None)
+        funk_reb = rebuild_ledger_from_transactions(
+            [d01_ok, fcst_unk],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={d01_ok.receipt_id, fcst_unk.receipt_id},
+        )
+        self.assertFalse(funk_reb["reconciled"])
+        self.assertEqual(funk_reb["status"], "FAIL_CLOSED")
+        self.assertIsNone(funk_reb["forecast_total_cents"])
+        self.assertEqual(funk_reb["settled_total_cents"], d01_ok_cents)
+        self.assertTrue(any(i.startswith("UNKNOWN_COST_FORECAST:") for i in funk_reb["issues"]))
+
         # Override leaves checked_revision_dirty=None unless explicitly attested; dirty without SHA or invalid type rejected.
         from unittest.mock import patch
         import subprocess

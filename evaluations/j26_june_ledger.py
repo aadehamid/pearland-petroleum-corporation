@@ -884,6 +884,7 @@ def rebuild_ledger_from_transactions(
                 continue
             valid_children = [c for c in children if c not in cycle_keys]
             if len(valid_children) > 1:
+                excluded_keys.add(parent_key)
                 issues.append(
                     f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}"
                 )
@@ -926,7 +927,7 @@ def rebuild_ledger_from_transactions(
         for parent_key, children in sorted(children_by_parent.items()):
             if parent_key in cycle_keys or parent_key in conflicted_keys or parent_key in excluded_keys:
                 continue
-            if any(c not in cycle_keys for c in children):
+            if any(c not in excluded_keys for c in children):
                 superseded_keys.add(parent_key)
 
     # Phase 1: resolve D01 supersession so quarantined D01s are already in excluded_keys.
@@ -994,6 +995,8 @@ def rebuild_ledger_from_transactions(
         if isinstance(rec, D07CommercialJoinRecord) and rec.outcome_kind == "FORECAST_PROBABILITY":
             active_forecasts.append(entry)
             forecast_values.append(line_cents)
+            if cost_status == "UNKNOWN_COST":
+                issues.append(f"UNKNOWN_COST_FORECAST:{key[0]}:{key[1]}:r{key[2]}")
             continue
 
         active_realized.append(entry)
@@ -1019,6 +1022,7 @@ def rebuild_ledger_from_transactions(
         not issues
         and not provisional_differences
         and realized_summary["reconciled_cost_complete"]
+        and forecast_summary["reconciled_cost_complete"]
     )
     settled_total_cents = (
         realized_summary["settled_total_cents"]
@@ -1047,26 +1051,19 @@ def rebuild_ledger_from_transactions(
         "unknown_cost_line_count": realized_summary["unknown_cost_line_count"],
         "forecast_total_cents": (
             None
-            if (
-                any(
-                    isinstance(seen_by_key[k][1], D07CommercialJoinRecord)
-                    and seen_by_key[k][1].outcome_kind == "FORECAST_PROBABILITY"
-                    for k in (excluded_keys | conflicted_keys)
-                    if k in seen_by_key
-                )
-                or any(
-                    isinstance(rec, D07CommercialJoinRecord)
-                    and rec.outcome_kind == "FORECAST_PROBABILITY"
-                    and (
-                        not _is_visible_at_cutoff(rec, cutoff_dt)
-                        or not (
-                            rec.receipt_id
-                            and rec.receipt_id.strip()
-                            and (expected_receipt_ids is None or rec.receipt_id in expected_receipt_ids)
-                        )
+            if any(
+                isinstance(rec, D07CommercialJoinRecord)
+                and rec.outcome_kind == "FORECAST_PROBABILITY"
+                and (
+                    rec.tx_key in (excluded_keys | conflicted_keys)
+                    or not _is_visible_at_cutoff(rec, cutoff_dt)
+                    or not (
+                        rec.receipt_id
+                        and rec.receipt_id.strip()
+                        and (expected_receipt_ids is None or rec.receipt_id in expected_receipt_ids)
                     )
-                    for rec in records
                 )
+                for rec in records
             )
             else forecast_summary["settled_total_cents"]
         ),
@@ -1791,9 +1788,11 @@ def build_june_2026_ledger_export(
         expected_receipt_ids=visible_expected_receipts,
     )
 
-    # Scope static theme, event dates, V05, and V06 verification payloads strictly to cutoff_utc.
-    s2_m1_visible = cutoff_dt >= parse_utc_strict("2026-06-15T08:11:00Z")
-    jun15_full_visible = cutoff_dt >= parse_utc_strict("2026-06-15T14:41:00Z")
+    # Derive all visibility flags strictly from the _is_visible_at_cutoff-filtered lists.
+    visible_d01_ids = {(r.movement_id, r.revision) for r in visible_d01}
+    visible_inv_ids = {r.invoice_id for r in visible_d07}
+    s2_m1_visible = ("S2-M1", 1) in visible_d01_ids
+    jun15_full_visible = "FCST-M12-H2CONT-01" in visible_inv_ids
     v05_passing: dict[str, Any] | None = None
     v05_rollback: dict[str, Any] | None = None
     if s2_m1_visible:
@@ -1856,8 +1855,6 @@ def build_june_2026_ledger_export(
         rid for rid in ("REL-S2-P1", "S2-L1", "REL-S2-L1", "S2-P2", "S2-L2", "REL-S2-L2") if rid in visible_releases
     ]
     visible_m12_arts = [rid for rid in ("ART-M12-07-VOTRK",) if rid in visible_releases]
-    visible_d01_ids = {(r.movement_id, r.revision) for r in visible_d01}
-    visible_inv_ids = {r.invoice_id for r in visible_d07}
     has_m12_adj = ("M12-ADJ-01", 1) in visible_d01_ids
     first_failing = (
         {
@@ -1894,7 +1891,7 @@ def build_june_2026_ledger_export(
             "SCN-B": {
                 "event_date": "2026-06-15" if s2_m1_visible else None,
                 "releases": visible_scnb_rels,
-                "artifacts": ["ART-SCNB-01-RCPT"] if visible_d01 else [],
+                "artifacts": ["ART-SCNB-01-RCPT"] if s2_m1_visible else [],
             },
             "M12": {"artifacts": visible_m12_arts},
         },
