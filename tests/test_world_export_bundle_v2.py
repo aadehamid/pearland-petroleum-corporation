@@ -798,6 +798,144 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 p2_pub._cf_r2_object_exists("pearland-petroleum-hidden", "missing")
 
+    def test_j07_submicrosecond_rejection_and_flat_manifest_parity(self) -> None:
+        from evaluations.world_export_bundle_v2 import parse_utc_iso
+
+        # Sub-microsecond timestamps must raise rather than silently truncate in Python 3.12+.
+        with self.assertRaises(ValueError):
+            parse_utc_iso("2026-06-15T08:00:00.1234567Z")
+
+        records = build_canonical_scenario_b_observable_records()
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                export_cutoff_scoped_observable_bundle(
+                    tmp,
+                    as_of_utc="2026-06-15T10:00:00.1234567Z",
+                    cutoff_slug="bad_ts",
+                    **records,
+                )
+
+            export_cutoff_scoped_observable_bundle(
+                tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug="c", **records
+            )
+            cdir = Path(tmp) / "observable" / "cutoffs" / "c"
+            mpath = cdir / "cutoff_manifest.json"
+            original = json.loads(mpath.read_text(encoding="utf-8"))
+
+            # Extra manifest entry rejected.
+            bad_extra = json.loads(json.dumps(original))
+            bad_extra["artifacts"]["ghost.parquet"] = {
+                "relative_path": "observable/cutoffs/c/ghost.parquet",
+                "bytes": 0,
+                "sha256": "0" * 64,
+            }
+            mpath.write_text(json.dumps(bad_extra), encoding="utf-8")
+            chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(chk["passed"])
+            self.assertTrue(any("extra artifact entries" in v for v in chk["violations"]), chk["violations"])
+
+            # Wrong included_publication_ids / included_release_ids rejected.
+            bad_ids = json.loads(json.dumps(original))
+            bad_ids["included_publication_ids"] = ["WRONG"]
+            bad_ids["included_release_ids"] = ["WRONG"]
+            mpath.write_text(json.dumps(bad_ids), encoding="utf-8")
+            chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(chk["passed"])
+            self.assertTrue(any("included_publication_ids" in v for v in chk["violations"]), chk["violations"])
+            self.assertTrue(any("included_release_ids" in v for v in chk["violations"]), chk["violations"])
+
+            # Mismatched filename, URI scheme, backslash, and cross-cutoff slug rejected on flat verifier.
+            for bad_path in (
+                "observable/cutoffs/c/other.parquet",
+                "file:///tmp/evil/kpi_facts.parquet",
+                "observable/cutoffs/wrong_slug/kpi_facts.parquet",
+                "observable\\cutoffs\\c\\kpi_facts.parquet",
+            ):
+                bad_rel = json.loads(json.dumps(original))
+                bad_rel["artifacts"]["kpi_facts.parquet"]["relative_path"] = bad_path
+                mpath.write_text(json.dumps(bad_rel), encoding="utf-8")
+                chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+                self.assertFalse(chk["passed"], bad_path)
+                self.assertTrue(any("invalid relative_path" in v for v in chk["violations"]), chk["violations"])
+
+            # Unmodified bundle still passes cleanly.
+            mpath.write_text(json.dumps(original), encoding="utf-8")
+            self.assertTrue(verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")["passed"])
+
+            # Sibling Delta cutoff verifier enforces the same exact relative_path contract.
+            export_cutoff_scoped_delta_bundle(
+                tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug="d", **records
+            )
+            ddir = Path(tmp) / "observable" / "cutoffs" / "d"
+            dmpath = ddir / "cutoff_manifest.json"
+            dorig = json.loads(dmpath.read_text(encoding="utf-8"))
+            for bad_path in (
+                "observable/cutoffs/d/other.json",
+                "file:///tmp/evil/epm_kpi_fixture.json",
+                "observable/cutoffs/wrong_slug/epm_kpi_fixture.json",
+            ):
+                bad_d = json.loads(json.dumps(dorig))
+                bad_d["files"]["epm_kpi_fixture.json"]["relative_path"] = bad_path
+                dmpath.write_text(json.dumps(bad_d), encoding="utf-8")
+                dchk = verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")
+                self.assertFalse(dchk["passed"], bad_path)
+                self.assertTrue(any("relative_path" in v for v in dchk["violations"]), dchk["violations"])
+            dmpath.write_text(json.dumps(dorig), encoding="utf-8")
+            self.assertTrue(verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")["passed"])
+
+            # delta_tables relative_dir, file lists, extra keys, and epm_kpi_fixture.json cutoff_slug are enforced.
+            bad_d_dir = json.loads(json.dumps(dorig))
+            bad_d_dir["delta_tables"]["kpi_facts"]["relative_dir"] = "file:///tmp/evil/kpi_facts"
+            bad_d_dir["delta_tables"]["kpi_facts"]["parquet_files"] = ["kpi_facts/wrong.parquet"]
+            bad_d_dir["delta_tables"]["extra_tbl"] = {}
+            dmpath.write_text(json.dumps(bad_d_dir), encoding="utf-8")
+            dchk = verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(dchk["passed"])
+            self.assertTrue(any("relative_dir" in v for v in dchk["violations"]), dchk["violations"])
+            self.assertTrue(any("parquet_files" in v for v in dchk["violations"]), dchk["violations"])
+            self.assertTrue(any("extra keys" in v for v in dchk["violations"]), dchk["violations"])
+            dmpath.write_text(json.dumps(dorig), encoding="utf-8")
+
+            # Tampered cutoff_slug in epm_kpi_fixture.json (even with rehashed manifest) fails closed.
+            epm_path = ddir / "epm_kpi_fixture.json"
+            epm_orig = epm_path.read_bytes()
+            epm_bad = json.loads(epm_orig.decode("utf-8"))
+            epm_bad["cutoff_slug"] = "other_slug"
+            epm_bad_bytes = json.dumps(epm_bad, indent=2, sort_keys=True).encode("utf-8")
+            epm_path.write_bytes(epm_bad_bytes)
+            bad_slug_m = json.loads(json.dumps(dorig))
+            bad_slug_m["files"]["epm_kpi_fixture.json"]["bytes"] = len(epm_bad_bytes)
+            bad_slug_m["files"]["epm_kpi_fixture.json"]["sha256"] = hashlib.sha256(epm_bad_bytes).hexdigest()
+            dmpath.write_text(json.dumps(bad_slug_m), encoding="utf-8")
+            dchk = verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(dchk["passed"])
+            self.assertTrue(any("cutoff_slug" in v for v in dchk["violations"]), dchk["violations"])
+
+            # unit5a_access.py stays importable standalone without lakehouse/ on sys.path.
+            import importlib.util
+            import sys
+            src_path = Path(__file__).resolve().parents[1] / "generators" / "unit5a_access.py"
+            saved_lakehouse = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "lakehouse" or k.startswith("lakehouse.")}
+            saved_meta_path = list(sys.meta_path)
+            try:
+                class _BlockLakehouse:
+                    @classmethod
+                    def find_spec(cls, fullname, path, target=None):
+                        if fullname == "lakehouse" or fullname.startswith("lakehouse."):
+                            raise ModuleNotFoundError("blocked for standalone test")
+                        return None
+                sys.meta_path.insert(0, _BlockLakehouse)
+                spec = importlib.util.spec_from_file_location("_unit5a_access_standalone", src_path)
+                mod = importlib.util.module_from_spec(spec)
+                assert spec.loader is not None
+                spec.loader.exec_module(mod)
+                self.assertIsNotNone(mod.instant("2026-06-15T10:00:00Z").tzinfo)
+                with self.assertRaises(ValueError):
+                    mod.instant("2026-06-15T10:00:00.1234567Z")
+            finally:
+                sys.meta_path[:] = saved_meta_path
+                sys.modules.update(saved_lakehouse)
+
 
 if __name__ == "__main__":
     unittest.main()

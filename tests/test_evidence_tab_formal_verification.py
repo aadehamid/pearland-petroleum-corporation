@@ -706,6 +706,70 @@ class TestEvidenceWorkspaceApiIntegration(unittest.TestCase):
         self.assertFalse(admitted)
         self.assertEqual(reason, "HIDDEN_OR_NON_OBSERVABLE_TIER")
 
+    def test_j07_byte_identical_non_interference_and_naive_cutoff_rejection(self) -> None:
+        from api.evidence_service import ObservableEvidenceService, to_utc_micros
+
+        with self.assertRaises(ValueError):
+            to_utc_micros(datetime(2026, 6, 15, 10, 0, 0))
+
+        eligible_doc = {
+            "artifact_id": "ART-ELIG-1",
+            "title": "Eligible Memo",
+            "artifact_family": "Planning",
+            "artifact_type": "memo",
+            "file_format": "md",
+            "media_type": "text/markdown",
+            "locator_kind": "r2",
+            "scenario_id": "A",
+            "batch_key": "b1",
+            "author_role": "Planner",
+            "author_name": "Planner A",
+            "r2_uri": f"{OBSERVABLE_R2_PREFIX}raw/documents/ppc018/v1.0.0/elig.md",
+            "access_tier": "observable",
+            "allowed_roles": ["Planner"],
+            "timestamps": {
+                "authored_at": "2026-06-15T09:00:00Z",
+                "recorded_at": "2026-06-15T09:01:00Z",
+                "published_at": "2026-06-15T09:02:00Z",
+                "delivered_at": "2026-06-15T09:03:00Z",
+                "ingested_at": "2026-06-15T09:04:00Z",
+            },
+        }
+        self.assertEqual(
+            admit_evidence_artifact(eligible_doc, reader_role="Planner", effective_cutoff=datetime(2026, 6, 15, 10, 0, 0)),
+            (False, "INVALID_CUTOFF"),
+        )
+
+        future_doc = {
+            **eligible_doc,
+            "artifact_id": "ART-FUTURE-1",
+            "title": "Future Secret",
+            "timestamps": {**eligible_doc["timestamps"], "ingested_at": "2026-06-15T10:30:01Z"},
+        }
+        denied_doc = {
+            **eligible_doc,
+            "artifact_id": "ART-DENIED-1",
+            "title": "Auditor Only",
+            "allowed_roles": ["Auditor"],
+        }
+
+        def _bytes(docs: list[dict[str, Any]]) -> bytes:
+            svc = ObservableEvidenceService()
+            svc._catalog = docs
+            return json.dumps(
+                svc.list_evidence(reader_role="Planner", cutoff_utc="2026-06-15T10:30:00Z"),
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+
+        base_bytes = _bytes([eligible_doc])
+        with_ineligible = _bytes([denied_doc, future_doc, eligible_doc])
+        self.assertEqual(base_bytes, with_ineligible)
+
+        # Positive control: mutating one eligible record changes serialized output bytes.
+        changed_bytes = _bytes([{**eligible_doc, "title": "Eligible Memo Revised"}])
+        self.assertNotEqual(base_bytes, changed_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()

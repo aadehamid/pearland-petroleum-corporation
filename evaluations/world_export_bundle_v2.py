@@ -60,6 +60,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
 
 REQUIRED_TIMESTAMP_FIELDS: tuple[str, ...] = (
     "effective_at_utc",
@@ -80,16 +81,8 @@ REQUIRED_CUTOFF_ARTIFACTS: tuple[str, ...] = (
 
 
 def parse_utc_iso(ts: str) -> datetime:
-    """Parse an ISO-8601 UTC timestamp strictly into a timezone-aware UTC datetime."""
-    if not isinstance(ts, str) or not ts.strip():
-        raise ValueError(f"Expected non-empty ISO-8601 UTC string, got {ts!r}")
-    norm = ts.strip()
-    if norm.endswith("Z"):
-        norm = norm[:-1] + "+00:00"
-    dt = datetime.fromisoformat(norm)
-    if dt.tzinfo is None:
-        raise ValueError(f"Timestamp must include explicit timezone/UTC offset: {ts!r}")
-    return dt.astimezone(timezone.utc)
+    """Parse an ISO-8601 UTC timestamp strictly at microsecond resolution without silent truncation."""
+    return parse_utc_timestamp(ts)
 
 
 def _compute_commitment_sha256(
@@ -1046,6 +1039,17 @@ def detect_value_and_series_leaks(
     }
 
 
+def _is_valid_cutoff_relative_path(rel_p: str, expected_key: str, cutoff_slug: Any, cdir_name: str) -> bool:
+    """Require exact `observable/cutoffs/<slug>/<key>` relative path with no URI scheme, traversal, or cross-slug redirect."""
+    if not isinstance(rel_p, str) or not rel_p:
+        return False
+    if not isinstance(cutoff_slug, str) or not cutoff_slug or cutoff_slug != cdir_name:
+        return False
+    if rel_p.startswith("/") or "\\" in rel_p or ":" in rel_p or ".." in Path(rel_p).parts:
+        return False
+    return rel_p == f"observable/cutoffs/{cutoff_slug}/{expected_key}"
+
+
 def _validate_and_check_cutoff(row: Mapping[str, Any], cutoff_dt: datetime, label: str) -> tuple[bool, list[str]]:
     """Fail-closed check: EVERY row MUST supply all 4 required UTC timestamps and be <= cutoff_dt."""
     errs: list[str] = []
@@ -1284,14 +1288,26 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
             if not isinstance(artifacts_map, Mapping):
                 violations.append("cutoff_manifest.json 'artifacts' must be a JSON object")
                 artifacts_map = {}
-            for fname in ("tank_movements.parquet", "assay_publications.parquet", "kpi_facts.parquet", "epm_kpi_fixture.json"):
+            expected_artifact_names = {
+                "tank_movements.parquet",
+                "assay_publications.parquet",
+                "kpi_facts.parquet",
+                "epm_kpi_fixture.json",
+            }
+            actual_artifact_names = {str(k) for k in artifacts_map.keys()}
+            extra_manifest_entries = sorted(actual_artifact_names - expected_artifact_names)
+            if extra_manifest_entries:
+                violations.append(
+                    f"cutoff_manifest.json unexpected extra artifact entries: {extra_manifest_entries}"
+                )
+            for fname in sorted(expected_artifact_names):
                 fpath = cdir / fname
                 entry = artifacts_map.get(fname)
                 if not isinstance(entry, Mapping):
                     violations.append(f"cutoff_manifest.json missing artifact digest for {fname}")
                 else:
                     rel_p = str(entry.get("relative_path", ""))
-                    if not rel_p or rel_p.startswith("/") or ".." in Path(rel_p).parts:
+                    if not _is_valid_cutoff_relative_path(rel_p, fname, manifest.get("cutoff_slug"), cdir.name):
                         violations.append(f"cutoff_manifest.json invalid relative_path for {fname}: {rel_p!r}")
                     if fpath.is_file():
                         raw_bytes = fpath.read_bytes()
@@ -1324,6 +1340,14 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
             violations.append("Manifest assay_publications_count mismatch")
         if "kpi_facts.parquet" in parquet_rows_by_name and manifest.get("kpi_facts_count") != len(parquet_rows_by_name["kpi_facts.parquet"]):
             violations.append("Manifest kpi_facts_count mismatch")
+        if "assay_publications.parquet" in parquet_rows_by_name:
+            actual_pubs = [str(r.get("publication_id", "")) for r in parquet_rows_by_name["assay_publications.parquet"]]
+            if manifest.get("included_publication_ids") != actual_pubs:
+                violations.append("Manifest included_publication_ids mismatch")
+        if "kpi_facts.parquet" in parquet_rows_by_name:
+            actual_rels = [str(r.get("release_id", "")) for r in parquet_rows_by_name["kpi_facts.parquet"]]
+            if manifest.get("included_release_ids") != actual_rels:
+                violations.append("Manifest included_release_ids mismatch")
 
     epm_path = cdir / "epm_kpi_fixture.json"
     if epm_path.is_file():
@@ -1338,6 +1362,10 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
             violations.append(f"Corrupt epm_kpi_fixture.json: {exc}")
 
         if epm_obj is not None:
+            if epm_obj.get("cutoff_slug") != cdir.name:
+                violations.append(
+                    f"epm_kpi_fixture.json cutoff_slug={epm_obj.get('cutoff_slug')!r} != {cdir.name!r}"
+                )
             if epm_obj.get("as_of_utc") != as_of_utc:
                 violations.append(f"epm_kpi_fixture.json as_of_utc={epm_obj.get('as_of_utc')!r} != {as_of_utc!r}")
             if "kpis" not in epm_obj or not isinstance(epm_obj["kpis"], list):
@@ -1593,7 +1621,7 @@ def verify_cutoff_scoped_delta_delivery(cutoff_dir: str | Path, *, as_of_utc: st
                 violations.append(f"cutoff_manifest.json files[{rel_k!r}] must be an object")
                 continue
             rel_p = str(entry.get("relative_path", ""))
-            if not rel_p or rel_p.startswith("/") or ".." in Path(rel_p).parts:
+            if not _is_valid_cutoff_relative_path(rel_p, rel_k, manifest.get("cutoff_slug"), cdir.name):
                 violations.append(f"Invalid relative_path for {rel_k!r}: {rel_p!r}")
             fpath = cdir / rel_k
             if fpath.is_file():
@@ -1736,15 +1764,38 @@ def verify_cutoff_scoped_delta_delivery(cutoff_dir: str | Path, *, as_of_utc: st
         if not isinstance(delta_tables_meta, Mapping):
             violations.append("cutoff_manifest.json missing object key 'delta_tables'")
         else:
+            extra_dt_keys = sorted(set(str(k) for k in delta_tables_meta.keys()) - set(REQUIRED_DELTA_CUTOFF_TABLES))
+            if extra_dt_keys:
+                violations.append(f"cutoff_manifest.json delta_tables unexpected extra keys: {extra_dt_keys}")
             for tbl_name in REQUIRED_DELTA_CUTOFF_TABLES:
                 tmeta = delta_tables_meta.get(tbl_name)
                 if not isinstance(tmeta, Mapping):
                     violations.append(f"cutoff_manifest.json delta_tables missing {tbl_name!r}")
-                elif tbl_name in delta_rows_by_name:
-                    if tmeta.get("row_count") != len(delta_rows_by_name[tbl_name]):
-                        violations.append(f"Manifest delta_tables[{tbl_name!r}].row_count mismatch")
-                    if tmeta.get("delta_version") != 0:
-                        violations.append(f"Manifest delta_tables[{tbl_name!r}].delta_version != 0")
+                else:
+                    rel_dir = str(tmeta.get("relative_dir", ""))
+                    if not _is_valid_cutoff_relative_path(rel_dir, tbl_name, manifest.get("cutoff_slug"), cdir.name):
+                        violations.append(f"Manifest delta_tables[{tbl_name!r}].relative_dir invalid: {rel_dir!r}")
+                    tdir = cdir / tbl_name
+                    if tdir.is_dir():
+                        actual_logs = sorted(
+                            p.relative_to(cdir).as_posix()
+                            for p in (tdir / "_delta_log").iterdir()
+                            if p.is_file()
+                        ) if (tdir / "_delta_log").is_dir() else []
+                        actual_pqs = sorted(
+                            p.relative_to(cdir).as_posix()
+                            for p in tdir.glob("*.parquet")
+                            if p.is_file()
+                        )
+                        if tmeta.get("delta_log_files") != actual_logs:
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].delta_log_files mismatch")
+                        if tmeta.get("parquet_files") != actual_pqs:
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].parquet_files mismatch")
+                    if tbl_name in delta_rows_by_name:
+                        if tmeta.get("row_count") != len(delta_rows_by_name[tbl_name]):
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].row_count mismatch")
+                        if tmeta.get("delta_version") != 0:
+                            violations.append(f"Manifest delta_tables[{tbl_name!r}].delta_version != 0")
 
         for tbl_name, count_key in (
             ("tank_movements", "tank_movements_count"),
@@ -1776,6 +1827,10 @@ def verify_cutoff_scoped_delta_delivery(cutoff_dir: str | Path, *, as_of_utc: st
             violations.append(f"Corrupt epm_kpi_fixture.json: {exc}")
 
         if epm_obj is not None:
+            if epm_obj.get("cutoff_slug") != cdir.name:
+                violations.append(
+                    f"epm_kpi_fixture.json cutoff_slug={epm_obj.get('cutoff_slug')!r} != {cdir.name!r}"
+                )
             if epm_obj.get("as_of_utc") != as_of_utc:
                 violations.append(f"epm_kpi_fixture.json as_of_utc={epm_obj.get('as_of_utc')!r} != {as_of_utc!r}")
             kpis = epm_obj.get("kpis")
