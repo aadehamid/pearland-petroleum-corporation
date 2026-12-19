@@ -802,6 +802,7 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             bounds={"t_min_k": 500.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
         )
         sel_narrow = select_representative_pr_cells(narrow_sel_tbl)
+        self.assertTrue(sel_narrow)
         for coord in sel_narrow.values():
             self.assertGreaterEqual(coord[0], 1)
 
@@ -854,6 +855,44 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             bad_flash_adapter.flash_exact(500.0, 5.0e5)
         with self.assertRaises(ValueError):
             bad_flash_adapter.flash_exact(-10.0, 5.0e5)
+
+        # 14. Overflow-safe median/p95 at 1e308, clamped p_mid under shifted ln_p_grid, and bad bounds mapping
+        big_rho_tbl = _make_tbl(
+            h_span_j_mol=1000.0,
+            lookup=lambda _t, _p: {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 1.0e308},
+            flash_exact=lambda _t, _p: {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 1.0},
+        )
+        big_audit = audit_pr_phase_boundaries(big_rho_tbl, [(0, 0), (0, 1)])
+        self.assertTrue(math.isfinite(big_audit["summary"]["median_density_rel_error"]))
+        self.assertTrue(math.isfinite(big_audit["summary"]["p95_density_rel_error"]))
+
+        p0_s = 1.0e5
+        p1_s = 1.0e5 * (1.0 + 1e-10)
+        shifted_ln_tbl = _make_tbl(
+            p_grid_pa=[p0_s, p1_s, 2.0e5],
+            ln_p_grid=[math.log(p0_s) + 5e-10, math.log(p1_s) + 5e-10, math.log(2.0e5)],
+            h_span_j_mol=1000.0,
+        )
+        seen_p: list[float] = []
+        shifted_ln_tbl.lookup = lambda _t, p: (
+            seen_p.append(p) or {"vapor_fraction": 0.5, "enthalpy_j_mol": 1000.0, "density_kg_m3": 200.0}
+        )
+        audit_pr_phase_boundaries(shifted_ln_tbl, [(0, 0)])
+        self.assertTrue(all(p0_s <= p <= p1_s for p in seen_p), seen_p)
+
+        for bad_bounds in (None, [], {"t_min_k": 360.0, "t_max_k": 640.0}):
+            with self.subTest(bad_bounds=bad_bounds):
+                with self.assertRaises(ValueError):
+                    lookup_pr_cell_crossing(_make_tbl(bounds=bad_bounds), 500.0, 5.0e5)
+
+        partial_mock = SimpleNamespace(
+            t_grid_k=[360.0, 500.0, 640.0],
+            p_grid_pa=[1.0e5, 10.0e5, 25.0e5],
+            vf_grid=[[0.0, 0.0, 0.0], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0]],
+            rho_grid_kg_m3=[[700.0, 700.0, 700.0], [200.0, 200.0, 200.0], [50.0, 50.0, 50.0]],
+            bounds={"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+        )
+        self.assertTrue(select_representative_pr_cells(partial_mock))
 
 
 if __name__ == "__main__":

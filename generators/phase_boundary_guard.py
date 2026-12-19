@@ -1002,6 +1002,12 @@ def _validate_thermo_output(
 
 def _intersect_pr_bounds_and_grid(pr_thermo: Any, t_grid: Sequence[float], p_grid: Sequence[float]) -> tuple[float, float, float, float]:
     bounds = pr_thermo.bounds
+    if not isinstance(bounds, Mapping):
+        raise ValueError(f"PR bounds must be a mapping, got {type(bounds).__name__}")
+    required_keys = ("t_min_k", "t_max_k", "p_min_pa", "p_max_pa")
+    missing = [key for key in required_keys if key not in bounds]
+    if missing:
+        raise ValueError(f"PR bounds missing required keys: {missing}")
     t_lo = require_finite_real(bounds["t_min_k"], "t_min_k")
     t_hi = require_finite_real(bounds["t_max_k"], "t_max_k")
     p_lo = require_finite_real(bounds["p_min_pa"], "p_min_pa")
@@ -1032,7 +1038,12 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
     eff_box: tuple[float, float, float, float] | None = None
     t_grid_opt: list[float] | None = None
     p_grid_opt: list[float] | None = None
-    if hasattr(pr_thermo, "bounds") and hasattr(pr_thermo, "t_grid_k") and hasattr(pr_thermo, "p_grid_pa"):
+    if (
+        hasattr(pr_thermo, "bounds")
+        and hasattr(pr_thermo, "t_grid_k")
+        and hasattr(pr_thermo, "p_grid_pa")
+        and hasattr(pr_thermo, "ln_p_grid")
+    ):
         t_grid_opt, p_grid_opt, _ln_p_opt = _validate_pr_grid(pr_thermo)
         eff_box = _intersect_pr_bounds_and_grid(pr_thermo, t_grid_opt, p_grid_opt)
 
@@ -1140,7 +1151,9 @@ def audit_pr_phase_boundaries(
                 f"[{eff_t_lo}, {eff_t_hi}] K x [{eff_p_lo}, {eff_p_hi}] Pa"
             )
         t_mid = t0 + 0.5 * (t1 - t0)
-        p_mid = math.exp(0.5 * (float(ln_p_grid[j]) + float(ln_p_grid[j + 1])))
+        ln0 = math.log(p0)
+        ln1 = math.log(p1)
+        p_mid = min(p1, max(p0, math.exp(ln0 + 0.5 * (ln1 - ln0))))
 
         corner_vfs = (
             require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
@@ -1242,12 +1255,16 @@ def audit_pr_phase_boundaries(
     else:
         n_rho = len(sorted_rho)
         mid = n_rho // 2
-        median_rho = sorted_rho[mid] if (n_rho % 2 == 1) else 0.5 * (sorted_rho[mid - 1] + sorted_rho[mid])
+        median_rho = (
+            sorted_rho[mid]
+            if (n_rho % 2 == 1)
+            else sorted_rho[mid - 1] + 0.5 * (sorted_rho[mid] - sorted_rho[mid - 1])
+        )
         pos = 0.95 * (n_rho - 1)
         lo_idx = int(math.floor(pos))
         hi_idx = int(math.ceil(pos))
         frac = pos - lo_idx
-        p95_rho = sorted_rho[lo_idx] * (1.0 - frac) + sorted_rho[hi_idx] * frac
+        p95_rho = sorted_rho[lo_idx] + (sorted_rho[hi_idx] - sorted_rho[lo_idx]) * frac
 
     max_vf = _nan_propagating_max(all_vf_errs)
     max_h = _nan_propagating_max(all_h_errs)
