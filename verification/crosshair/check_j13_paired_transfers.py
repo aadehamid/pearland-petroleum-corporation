@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 
 from generators.paired_transfer import (
+    check_certification_route_binding,
     check_route_conservation,
     check_sulfur_bounds,
     classify_movement_idempotency,
@@ -259,3 +260,18 @@ def prop_idempotency_new_when_absent(incoming_rate: float) -> bool:
     incoming = _base_movement_binding()
     incoming["requested_rate_kg_s"] = incoming_rate
     return classify_movement_idempotency(None, incoming) == "NEW"
+
+
+def prop_certification_route_binding_exact(cert_idx: int, disp_idx: int) -> bool:
+    """
+    pre: 0 <= cert_idx < 4 and 0 <= disp_idx < 4
+    post: __return__
+    """
+    routes = ("TK-SRC->TERM-01", "TK-101->TERM-01", "TK-SRC->TERM-02", " TK-SRC->TERM-01")
+    cert_route = routes[cert_idx]
+    disp_route = routes[disp_idx]
+    expected = cert_route == "TK-SRC->TERM-01" and disp_route == "TK-SRC->TERM-01"
+    return (
+        check_certification_route_binding(cert_route, disp_route, "TK-SRC", "TERM-01")
+        == expected
+    )

@@ -391,6 +391,31 @@ def compute_four_dispositions(
     }
 
 
+def check_certification_route_binding(
+    cert_route: Any,
+    disposition_route: Any,
+    source_id: str,
+    destination_id: str,
+) -> bool:
+    """Require both certificate route fields to match `f'{source_id}->{destination_id}'` exactly."""
+    if (
+        not isinstance(source_id, str)
+        or not isinstance(destination_id, str)
+        or not source_id
+        or not destination_id
+        or source_id != source_id.strip()
+        or destination_id != destination_id.strip()
+    ):
+        return False
+    expected_route = f"{source_id}->{destination_id}"
+    return (
+        type(cert_route) is str
+        and type(disposition_route) is str
+        and cert_route == expected_route
+        and disposition_route == expected_route
+    )
+
+
 def validate_leg_preconditions(
     *,
     movement_id: str,
@@ -602,7 +627,7 @@ class TransferLeg:
     sg_60_60: float
     crossing_rule: str = "block"
     operating_state: str = "RUNNING"
-    certification_passed: bool = True
+    certification_passed: bool = False
     certification_kwargs: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
@@ -1402,6 +1427,8 @@ def apply_transfer_batch(
                     "FUTURE_AS_OF_UTC",
                     details={"as_of_utc": req_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
                 )
+        if edi_registry is None:
+            return _abort("EDI_REGISTRY_REQUIRED")
         seen_in_batch: dict[str, dict[str, Any]] = {}
         leg_plans: list[tuple[TransferLeg, RouteSpec | None, str, dict[str, Any] | None]] = []
         est_total_dur_td = timedelta(0)
@@ -1446,46 +1473,63 @@ def apply_transfer_batch(
 
             j08_res: dict[str, Any] | None = None
             eff_cert = leg.certification_passed
-            if leg.certification_kwargs is not None:
-                ckw = leg.certification_kwargs
-                try:
-                    j08_res = eq.evaluate_lot_release_eligibility(**ckw)
-                except (TypeError, ValueError) as exc:
-                    return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
-                eff_cert = bool(eff_cert and j08_res["passed"])
-                if not eff_cert:
-                    return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"j08": j08_res})
-                # Bind J08 certificate to grade, branch, clock cutoff, and volume
-                if ckw.get("grade") != route.allowed_grade:
-                    return _abort(
-                        "CERTIFICATION_GRADE_MISMATCH",
-                        movement_id=leg.movement_id,
-                        details={"cert_grade": ckw.get("grade"), "allowed_grade": route.allowed_grade},
-                    )
-                expected_branch = active_branch_id
-                if ckw.get("branch_id") != expected_branch or ckw.get("disposition_branch_id") != expected_branch:
-                    return _abort(
-                        "CERTIFICATION_BRANCH_MISMATCH",
-                        movement_id=leg.movement_id,
-                        details={"cert_branch": ckw.get("branch_id"), "expected_branch": expected_branch},
-                    )
-                try:
-                    cert_as_of_dt = _parse_utc_iso(str(ckw.get("as_of_utc", "")), "certification_kwargs.as_of_utc")
-                except ValueError as exc:
-                    return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
-                if cert_as_of_dt > current_clock_dt:
-                    return _abort(
-                        "CERTIFICATION_FUTURE_AS_OF",
-                        movement_id=leg.movement_id,
-                        details={"cert_as_of_utc": cert_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
-                    )
-                req_bbl = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * leg.duration_s, leg.sg_60_60)
-                if float(j08_res["usable_bbl"]) < req_bbl:
-                    return _abort(
-                        "CERTIFICATION_VOLUME_INSUFFICIENT",
-                        movement_id=leg.movement_id,
-                        details={"usable_bbl": j08_res["usable_bbl"], "requested_bbl": req_bbl},
-                    )
+            if leg.certification_kwargs is None:
+                return _abort("CERTIFICATION_REQUIRED", movement_id=leg.movement_id)
+            ckw = leg.certification_kwargs
+            try:
+                j08_res = eq.evaluate_lot_release_eligibility(**ckw)
+            except (TypeError, ValueError) as exc:
+                return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
+            eff_cert = bool(eff_cert and j08_res["passed"])
+            if not eff_cert:
+                return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"j08": j08_res})
+            # Bind J08 certificate to route, grade, branch, clock cutoff, and volume
+            expected_route = f"{route.source_id}->{route.destination_id}"
+            if not check_certification_route_binding(
+                ckw.get("route"),
+                ckw.get("disposition_route"),
+                route.source_id,
+                route.destination_id,
+            ):
+                return _abort(
+                    "CERTIFICATION_ROUTE_MISMATCH",
+                    movement_id=leg.movement_id,
+                    details={
+                        "cert_route": ckw.get("route"),
+                        "disposition_route": ckw.get("disposition_route"),
+                        "expected_route": expected_route,
+                    },
+                )
+            if ckw.get("grade") != route.allowed_grade:
+                return _abort(
+                    "CERTIFICATION_GRADE_MISMATCH",
+                    movement_id=leg.movement_id,
+                    details={"cert_grade": ckw.get("grade"), "allowed_grade": route.allowed_grade},
+                )
+            expected_branch = active_branch_id
+            if ckw.get("branch_id") != expected_branch or ckw.get("disposition_branch_id") != expected_branch:
+                return _abort(
+                    "CERTIFICATION_BRANCH_MISMATCH",
+                    movement_id=leg.movement_id,
+                    details={"cert_branch": ckw.get("branch_id"), "expected_branch": expected_branch},
+                )
+            try:
+                cert_as_of_dt = _parse_utc_iso(str(ckw.get("as_of_utc", "")), "certification_kwargs.as_of_utc")
+            except ValueError as exc:
+                return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
+            if cert_as_of_dt > current_clock_dt:
+                return _abort(
+                    "CERTIFICATION_FUTURE_AS_OF",
+                    movement_id=leg.movement_id,
+                    details={"cert_as_of_utc": cert_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
+                )
+            req_bbl = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * leg.duration_s, leg.sg_60_60)
+            if float(j08_res["usable_bbl"]) < req_bbl:
+                return _abort(
+                    "CERTIFICATION_VOLUME_INSUFFICIENT",
+                    movement_id=leg.movement_id,
+                    details={"usable_bbl": j08_res["usable_bbl"], "requested_bbl": req_bbl},
+                )
 
             pre_reasons = validate_leg_preconditions(
                 movement_id=leg.movement_id,
@@ -1515,18 +1559,19 @@ def apply_transfer_batch(
             except (ValueError, OverflowError) as exc:
                 return _abort("INVALID_DURATION", movement_id=leg.movement_id, details={"error": str(exc)})
 
-            if route.line_params is not None:
-                try:
-                    flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
-                    hres = eq.check_transfer_hydraulics(
-                        flow_bbl_per_day=flow_bbl_day,
-                        sg_60_60=leg.sg_60_60,
-                        **route.line_params,
-                    )
-                except (TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
-                    return _abort("HYDRAULICS_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
-                if not hres.get("feasible", False):
-                    return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
+            if route.line_params is None:
+                return _abort("HYDRAULICS_REQUIRED", movement_id=leg.movement_id)
+            try:
+                flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
+                hres = eq.check_transfer_hydraulics(
+                    flow_bbl_per_day=flow_bbl_day,
+                    sg_60_60=leg.sg_60_60,
+                    **route.line_params,
+                )
+            except (TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
+                return _abort("HYDRAULICS_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
+            if not hres.get("feasible", False):
+                return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
 
             leg_plans.append((leg, route, "NEW", binding))
 
@@ -1542,18 +1587,17 @@ def apply_transfer_batch(
             if _parse_utc_iso(entry.arrive_time_utc, "arrive_time_utc") <= est_end_dt:
                 referenced_rids.add(entry.route_id)
 
-        if edi_registry is not None:
-            eff_as_of = as_of_utc if as_of_utc is not None else state.clock_utc
-            edi_err, edi_details = _check_edi_gate_and_topology(
-                edi_registry,
-                world_id=world_id,
-                branch_id=active_branch_id,
-                as_of_utc=eff_as_of,
-                routes=routes,
-                referenced_route_ids=referenced_rids,
-            )
-            if edi_err is not None:
-                return _abort(edi_err, details=edi_details)
+        eff_as_of = as_of_utc if as_of_utc is not None else state.clock_utc
+        edi_err, edi_details = _check_edi_gate_and_topology(
+            edi_registry,
+            world_id=world_id,
+            branch_id=active_branch_id,
+            as_of_utc=eff_as_of,
+            routes=routes,
+            referenced_route_ids=referenced_rids,
+        )
+        if edi_err is not None:
+            return _abort(edi_err, details=edi_details)
 
         # Execute staged legs sequentially; settle due arrivals before each leg
         receipts: list[dict[str, Any]] = []
