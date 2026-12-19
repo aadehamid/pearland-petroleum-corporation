@@ -4,7 +4,7 @@
 Covers V13 (witness & refusal replay + single-guard Python mutations), V07 (real
 ppc-verification/1 gate integrity), V16 (PO-19 exhaustive BFS 80/308/1,292 + real
 runtime mutants), V18 (PO-15 Sparkplug bd_seq/seq mod-256 wraps, quality/age/device
-preservation, hardened raw check across all four traces, Condition 15.1 gap), and
+preservation, hardened raw check across all five traces, Condition 15.1 gap), and
 V24 (PO-14 all 64 voting combos, all 16 independent C&E matrix cases, cross-SIF and
 unauthorized-write invariance on the same IsolatedSafetyInstrumentedSystem instance,
 4 real runtime negative controls, and two-way Condition 14.2 AST isolation).
@@ -40,15 +40,39 @@ def _collect_imported_tokens(path: Path) -> set[str]:
 
 
 def _build_valid_quint_report() -> dict[str, object]:
+    from scripts import quint_checks
+
     expected = ["quint-cli", *mw.EXPECTED_MODEL_DEPTHS, *mw.ALL_REGISTERED_MUTANTS, "po09-traces"]
     results: dict[str, dict[str, object]] = {
-        "quint-cli": {"status": "passed"},
-        "po09-traces": {"status": "passed", "depth": 10},
+        "quint-cli": {"status": "passed", "version": quint_checks.QUINT_VERSION},
+        "po09-traces": {
+            "status": "passed",
+            "depth": 10,
+            "traces": 32,
+            "steps": 320,
+            "version": quint_checks.QUINT_VERSION,
+        },
     }
-    for model, (_inv, depth) in mw.EXPECTED_MODEL_DEPTHS.items():
-        results[model] = {"status": "passed", "depth": depth}
+    for model, (inv, depth) in mw.EXPECTED_MODEL_DEPTHS.items():
+        results[model] = {
+            "status": "passed",
+            "depth": depth,
+            "invariant": inv,
+            "exit_code": 0,
+            "version": quint_checks.QUINT_VERSION,
+            "apalache": quint_checks.APALACHE_VERSION,
+        }
     for mutant in mw.ALL_REGISTERED_MUTANTS:
-        results[mutant] = {"status": "counterexample", "depth": 4}
+        m_model, m_inv, m_max = quint_checks.MUTANTS[mutant][:3]
+        results[mutant] = {
+            "status": "counterexample",
+            "depth": m_max,
+            "model": m_model,
+            "invariant": m_inv,
+            "exit_code": 1,
+            "version": quint_checks.QUINT_VERSION,
+            "apalache": quint_checks.APALACHE_VERSION,
+        }
     return {
         "schema": "ppc-verification/1",
         "gate": "quint",

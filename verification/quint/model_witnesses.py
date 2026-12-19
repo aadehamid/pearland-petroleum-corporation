@@ -150,6 +150,8 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "partition_revision_and_sequence_monotonicity_abstracted_in_qnt",
             "finance_outbox_adapter_outside_po03_qnt",
             "external_nats_broker_transport_substituted_with_in_process_calls",
+            "tampered_sink_bytes_modeled_in_qnt_not_replayed",
+            "out_of_order_txn2_before_txn1_modeled_in_qnt_not_replayed",
         ),
     ),
     "po08_noninterference": ModelRegistryEntry(
@@ -204,6 +206,7 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "wrong_auth_id_execution_modeled_in_qnt_not_replayed",
             "prohibited_action_execution_modeled_in_qnt_not_replayed",
             "payload_digest_mismatch_auth_modeled_in_qnt_not_replayed",
+            "unapproved_proposal_execution_modeled_in_qnt_not_replayed",
             "session_refresh_race_and_http_auth_outside_qnt",
             "discrete_ticks_0_to_3_in_qnt_vs_microsecond_utc_in_python",
         ),
@@ -1859,11 +1862,14 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
                        "bd_seq_wrap_sequence": [255, 0, 1],
                        "live_seq_wrap_sequence": [254, 255, 0, 1],
                        "independent_raw_errors": [],
+                       "same_reconn_types": ["NBIRTH", "DBIRTH", "DDATA"],
+                       "same_reconn_seqs": [0, 1, 2],
                    },
                    {
                        "verify_sparkplug_trace_passed": True,
                        "fresh_instance_verifier_passed": True,
                        "wrap_verifier_passed": True,
+                       "same_reconn_verifier_passed": True,
                    }),
     ]
     actual: list[StepRecord] = []
@@ -1927,16 +1933,8 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
     same_reconn_pub.disconnect_outage(5.0)
     sr_conn = same_reconn_pub.connect(10.0)
     sr_pub = same_reconn_pub.publish_sample(tag_cdu, 4200.0, QUALITY_GOOD, 11.0)
-    if (
-        [f.message_type for f in sr_conn] != ["NBIRTH", "DBIRTH"]
-        or [f.seq for f in sr_conn] != [0, 1]
-        or [f.message_type for f in sr_pub] != ["DDATA"]
-        or sr_pub[0].seq != 2
-    ):
-        raise AssertionError(
-            f"Same-instance reconnect failed NBIRTH(0)/DBIRTH(1)/DDATA(2) invariant: "
-            f"conn={[(f.message_type, f.seq) for f in sr_conn]}, pub={[(f.message_type, f.seq) for f in sr_pub]}"
-        )
+    same_reconn_types = [f.message_type for f in [*sr_conn, *sr_pub]]
+    same_reconn_seqs = [f.seq for f in [*sr_conn, *sr_pub]]
 
     # Same-instance reconnect seeded at bd_seq=254: emitted NBIRTH/NDEATH bd_seq sequence is 255 -> 0 -> 1
     bd_pub = SparkplugBOutagePublisherV2(contract)
@@ -1995,10 +1993,16 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         *_independent_sparkplug_raw_check(
             wrap_pub.frames, expected_device_by_tag=expected_devices, observed_samples=wrap_pub.observed_samples
         ),
+        *_independent_sparkplug_raw_check(
+            same_reconn_pub.frames, expected_device_by_tag=expected_devices, observed_samples=same_reconn_pub.observed_samples
+        ),
     ]
     verifier_res = verify_sparkplug_trace(pub.frames, observed_samples=pub.observed_samples)
     fresh_verifier_res = verify_sparkplug_trace(fresh_pub.frames, observed_samples=fresh_pub.observed_samples)
     wrap_verifier_res = verify_sparkplug_trace(wrap_pub.frames, observed_samples=wrap_pub.observed_samples)
+    same_reconn_verifier_res = verify_sparkplug_trace(
+        same_reconn_pub.frames, observed_samples=same_reconn_pub.observed_samples
+    )
     actual.append(
         StepRecord(
             8, {"checks": "wrap_and_verifiers"}, "po15_wrap_and_verifier_summary",
@@ -2007,11 +2011,14 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
                 "bd_seq_wrap_sequence": bd_seq_wrap_sequence,
                 "live_seq_wrap_sequence": live_seq_wrap_sequence,
                 "independent_raw_errors": raw_errors,
+                "same_reconn_types": same_reconn_types,
+                "same_reconn_seqs": same_reconn_seqs,
             },
             {
                 "verify_sparkplug_trace_passed": verifier_res["passed"],
                 "fresh_instance_verifier_passed": fresh_verifier_res["passed"],
                 "wrap_verifier_passed": wrap_verifier_res["passed"],
+                "same_reconn_verifier_passed": same_reconn_verifier_res["passed"],
             },
         )
     )
@@ -2676,6 +2683,10 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
             cli_entry = results.get("quint-cli")
             if not isinstance(cli_entry, Mapping) or cli_entry.get("status") != "passed":
                 errors.append(f"Missing or non-passed 'quint-cli' entry: {cli_entry!r}")
+            elif cli_entry.get("version") != quint_checks.QUINT_VERSION:
+                errors.append(
+                    f"quint-cli version must be {quint_checks.QUINT_VERSION!r}, got {cli_entry.get('version')!r}"
+                )
 
             traces_entry = results.get("po09-traces")
             if not isinstance(traces_entry, Mapping) or traces_entry.get("status") != "passed":
@@ -2684,10 +2695,14 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 t_depth = traces_entry.get("depth")
                 if type(t_depth) is not int or t_depth < 10:
                     errors.append(f"po09-traces depth must be int >= 10, got {t_depth!r}")
-                if "traces" in traces_entry and traces_entry["traces"] != 32:
-                    errors.append(f"po09-traces traces must be 32, got {traces_entry['traces']!r}")
-                if "steps" in traces_entry and traces_entry["steps"] != 320:
-                    errors.append(f"po09-traces steps must be 320, got {traces_entry['steps']!r}")
+                if type(traces_entry.get("traces")) is not int or traces_entry.get("traces") != 32:
+                    errors.append(f"po09-traces traces must be int 32, got {traces_entry.get('traces')!r}")
+                if type(traces_entry.get("steps")) is not int or traces_entry.get("steps") != 320:
+                    errors.append(f"po09-traces steps must be int 320, got {traces_entry.get('steps')!r}")
+                if traces_entry.get("version") != quint_checks.QUINT_VERSION:
+                    errors.append(
+                        f"po09-traces version must be {quint_checks.QUINT_VERSION!r}, got {traces_entry.get('version')!r}"
+                    )
 
             for model, (exp_inv, min_depth) in EXPECTED_MODEL_DEPTHS.items():
                 entry = results.get(model)
@@ -2701,19 +2716,19 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                         errors.append(
                             f"Model {model!r} depth must be int >= {min_depth}, got {depth!r}"
                         )
-                    if "invariant" in entry and entry["invariant"] != exp_inv:
+                    if entry.get("invariant") != exp_inv:
                         errors.append(
-                            f"Model {model!r} invariant mismatch: expected {exp_inv!r}, got {entry['invariant']!r}"
+                            f"Model {model!r} invariant mismatch: expected {exp_inv!r}, got {entry.get('invariant')!r}"
                         )
-                    if "exit_code" in entry and (type(entry["exit_code"]) is not int or entry["exit_code"] != 0):
-                        errors.append(f"Model {model!r} exit_code must be int 0, got {entry['exit_code']!r}")
-                    if "version" in entry and entry["version"] != quint_checks.QUINT_VERSION:
+                    if type(entry.get("exit_code")) is not int or entry.get("exit_code") != 0:
+                        errors.append(f"Model {model!r} exit_code must be int 0, got {entry.get('exit_code')!r}")
+                    if entry.get("version") != quint_checks.QUINT_VERSION:
                         errors.append(
-                            f"Model {model!r} Quint version mismatch: expected {quint_checks.QUINT_VERSION!r}, got {entry['version']!r}"
+                            f"Model {model!r} Quint version mismatch: expected {quint_checks.QUINT_VERSION!r}, got {entry.get('version')!r}"
                         )
-                    if "apalache" in entry and entry["apalache"] != quint_checks.APALACHE_VERSION:
+                    if entry.get("apalache") != quint_checks.APALACHE_VERSION:
                         errors.append(
-                            f"Model {model!r} Apalache version mismatch: expected {quint_checks.APALACHE_VERSION!r}, got {entry['apalache']!r}"
+                            f"Model {model!r} Apalache version mismatch: expected {quint_checks.APALACHE_VERSION!r}, got {entry.get('apalache')!r}"
                         )
 
             for mutant in ALL_REGISTERED_MUTANTS:
@@ -2723,17 +2738,35 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                         f"Mutant {mutant!r} did not execute counterexample (entry={entry!r})"
                     )
                 else:
+                    mut_spec = quint_checks.MUTANTS.get(mutant)
+                    if mut_spec is None:
+                        errors.append(f"Mutant {mutant!r} missing from quint_checks.MUTANTS")
+                        continue
                     depth = entry.get("depth")
-                    mut_spec = quint_checks.MUTANTS[mutant]
-                    max_mut_depth = mut_spec[2]
-                    exp_mut_inv = mut_spec[1]
+                    exp_mut_model, exp_mut_inv, max_mut_depth = mut_spec[:3]
                     if type(depth) is not int or depth < 0 or depth > max_mut_depth:
                         errors.append(
                             f"Mutant {mutant!r} depth must be int in [0, {max_mut_depth}], got {depth!r}"
                         )
-                    if "invariant" in entry and entry["invariant"] != exp_mut_inv:
+                    if entry.get("invariant") != exp_mut_inv:
                         errors.append(
-                            f"Mutant {mutant!r} invariant mismatch: expected {exp_mut_inv!r}, got {entry['invariant']!r}"
+                            f"Mutant {mutant!r} invariant mismatch: expected {exp_mut_inv!r}, got {entry.get('invariant')!r}"
+                        )
+                    if entry.get("model") != exp_mut_model:
+                        errors.append(
+                            f"Mutant {mutant!r} model mismatch: expected {exp_mut_model!r}, got {entry.get('model')!r}"
+                        )
+                    if type(entry.get("exit_code")) is not int or entry.get("exit_code") != 1:
+                        errors.append(
+                            f"Mutant {mutant!r} exit_code must be int 1, got {entry.get('exit_code')!r}"
+                        )
+                    if entry.get("version") != quint_checks.QUINT_VERSION:
+                        errors.append(
+                            f"Mutant {mutant!r} Quint version mismatch: expected {quint_checks.QUINT_VERSION!r}, got {entry.get('version')!r}"
+                        )
+                    if entry.get("apalache") != quint_checks.APALACHE_VERSION:
+                        errors.append(
+                            f"Mutant {mutant!r} Apalache version mismatch: expected {quint_checks.APALACHE_VERSION!r}, got {entry.get('apalache')!r}"
                         )
 
     return {
