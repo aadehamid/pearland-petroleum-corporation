@@ -44,6 +44,37 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(is_feed_within_cap(float("inf"), 30000.0))
         self.assertFalse(is_feed_within_cap(True, 30000.0))  # type: ignore[arg-type]
 
+        # _dt_to_us rejects naive datetimes and normalizes aware non-UTC offsets
+        with self.assertRaises(ValueError):
+            _dt_to_us(datetime(2026, 6, 15, 8, 40, 0))
+        tz_plus2 = timezone(timedelta(hours=2))
+        self.assertEqual(
+            _dt_to_us(datetime(2026, 6, 15, 10, 40, 0, tzinfo=tz_plus2)),
+            _dt_to_us(datetime(2026, 6, 15, 8, 40, 0, tzinfo=timezone.utc)),
+        )
+
+        # Direct execute_with_cap_recheck window denial checks (no deps required)
+        t_auth = datetime(2026, 6, 15, 8, 41, 0, tzinfo=timezone.utc)
+        t_exp = datetime(2026, 6, 15, 9, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            execute_with_cap_recheck(
+                None, idempotency_key="K", proposal_id="P", auth_id="A", branch_id="b",
+                payload={"feed_bbl_per_day": 100.0}, auth_at_utc=t_auth,
+                now_utc=t_auth - timedelta(microseconds=1), expiry_utc=t_exp,
+                current_source_revision="r", effective_cap_bpd=200.0,
+            ),
+            {"status": "DENIED", "reason": "AUTHORIZATION_NOT_YET_VALID"},
+        )
+        self.assertEqual(
+            execute_with_cap_recheck(
+                None, idempotency_key="K", proposal_id="P", auth_id="A", branch_id="b",
+                payload={"feed_bbl_per_day": 100.0}, auth_at_utc=t_auth,
+                now_utc=t_exp, expiry_utc=t_exp,
+                current_source_revision="r", effective_cap_bpd=200.0,
+            ),
+            {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"},
+        )
+
     def test_pure_conservation_d02_and_cutoff_bytes(self) -> None:
         self.assertTrue(pair_mass_residual_ok(1000.0, 900.0, 80.0, 20.0))
         # Negative transit_delta_kg is valid when transit drains
@@ -209,37 +240,6 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         # Non-finite cap_after_cutoff_bpd raises ValueError (never swallowed by min)
         with self.assertRaises(ValueError):
             run_j17_scenario_a_trace(cap_after_cutoff_bpd=float("inf"))
-
-        # _dt_to_us rejects naive datetimes and normalizes aware non-UTC offsets
-        with self.assertRaises(ValueError):
-            _dt_to_us(datetime(2026, 6, 15, 8, 40, 0))
-        tz_plus2 = timezone(timedelta(hours=2))
-        self.assertEqual(
-            _dt_to_us(datetime(2026, 6, 15, 10, 40, 0, tzinfo=tz_plus2)),
-            _dt_to_us(datetime(2026, 6, 15, 8, 40, 0, tzinfo=timezone.utc)),
-        )
-
-        # Direct execute_with_cap_recheck window denial checks
-        t_auth = datetime(2026, 6, 15, 8, 41, 0, tzinfo=timezone.utc)
-        t_exp = datetime(2026, 6, 15, 9, 10, 0, tzinfo=timezone.utc)
-        self.assertEqual(
-            execute_with_cap_recheck(
-                None, idempotency_key="K", proposal_id="P", auth_id="A", branch_id="b",
-                payload={"feed_bbl_per_day": 100.0}, auth_at_utc=t_auth,
-                now_utc=t_auth - timedelta(microseconds=1), expiry_utc=t_exp,
-                current_source_revision="r", effective_cap_bpd=200.0,
-            ),
-            {"status": "DENIED", "reason": "AUTHORIZATION_NOT_YET_VALID"},
-        )
-        self.assertEqual(
-            execute_with_cap_recheck(
-                None, idempotency_key="K", proposal_id="P", auth_id="A", branch_id="b",
-                payload={"feed_bbl_per_day": 100.0}, auth_at_utc=t_auth,
-                now_utc=t_exp, expiry_utc=t_exp,
-                current_source_revision="r", effective_cap_bpd=200.0,
-            ),
-            {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"},
-        )
 
 
 if __name__ == "__main__":
