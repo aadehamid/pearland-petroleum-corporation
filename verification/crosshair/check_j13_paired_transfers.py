@@ -286,7 +286,7 @@ def prop_line_params_domain_rejects_bad_diameter(diameter_m: float) -> bool:
     lp = {
         "diameter_m": diameter_m,
         "length_m": 100.0,
-        "roughness_m": 4.5e-5,
+        "roughness_m": 0.0,
         "k_fittings": 2.0,
         "delta_z_m": 1.0,
         "delta_p_pa": 10000.0,
@@ -295,6 +295,41 @@ def prop_line_params_domain_rejects_bad_diameter(diameter_m: float) -> bool:
         "pump_cp_s2_m5": 100.0,
     }
     return (validate_line_params_domain(lp) == []) == (diameter_m > 0.0)
+
+
+def prop_line_params_domain_rejects_excessive_roughness(roughness_m: float) -> bool:
+    """
+    pre: math.isfinite(roughness_m) and -0.1 <= roughness_m <= 1.0
+    post: __return__
+    """
+    lp = {
+        "diameter_m": 0.25,
+        "length_m": 100.0,
+        "roughness_m": roughness_m,
+        "k_fittings": 2.0,
+        "delta_z_m": 1.0,
+        "delta_p_pa": 10000.0,
+        "viscosity_pa_s": 0.002,
+        "pump_h0_m": 50.0,
+        "pump_cp_s2_m5": 100.0,
+    }
+    reasons = validate_line_params_domain(lp)
+    if roughness_m < 0.0:
+        return "NEGATIVE_ROUGHNESS_M" in reasons
+    if roughness_m >= 0.125:
+        return "ROUGHNESS_EXCEEDS_HALF_DIAMETER" in reasons
+    return reasons == []
+
+
+def prop_preconditions_reject_extreme_sg(sg_60_60: float) -> bool:
+    """
+    pre: math.isfinite(sg_60_60) and -1.0 <= sg_60_60 <= 20.0
+    post: __return__
+    """
+    kw = _base_leg_kwargs()
+    kw["sg_60_60"] = sg_60_60
+    reasons = validate_leg_preconditions(**kw)
+    return (reasons == []) == (0.0 < sg_60_60 <= 10.0)
 
 
 def prop_line_params_domain_rejects_bad_viscosity(viscosity_pa_s: float) -> bool:

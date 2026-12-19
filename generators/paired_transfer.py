@@ -423,13 +423,17 @@ def validate_line_params_domain(line_params: Mapping[str, Any]) -> list[str]:
             reasons.append(f"NONFINITE_{key.upper()}")
     if reasons:
         return reasons
-    if float(line_params["diameter_m"]) <= 0.0:
+    d_val = float(line_params["diameter_m"])
+    if d_val <= 0.0:
         reasons.append("NONPOSITIVE_DIAMETER_M")
     if float(line_params["viscosity_pa_s"]) <= 0.0:
         reasons.append("NONPOSITIVE_VISCOSITY_PA_S")
     for nonneg_key in ("length_m", "roughness_m", "k_fittings", "pump_h0_m", "pump_cp_s2_m5"):
         if float(line_params[nonneg_key]) < 0.0:
             reasons.append(f"NEGATIVE_{nonneg_key.upper()}")
+    r_val = float(line_params["roughness_m"])
+    if d_val > 0.0 and r_val * 2.0 >= d_val:
+        reasons.append("ROUGHNESS_EXCEEDS_HALF_DIAMETER")
     if "speed_ratio" in line_params and float(line_params["speed_ratio"]) < 0.0:
         reasons.append("NEGATIVE_SPEED_RATIO")
     if "viscous_derate_c_h" in line_params:
@@ -505,7 +509,7 @@ def validate_leg_preconditions(
         reasons.append("UNIT_NOT_RUNNING")
     if not _is_finite_real(sulfur_wt_frac) or not (0.0 <= float(sulfur_wt_frac) <= 1.0):
         reasons.append("INVALID_SULFUR_FRAC")
-    if not _is_finite_real(sg_60_60) or float(sg_60_60) <= 0.0:
+    if not _is_finite_real(sg_60_60) or not (0.0 < float(sg_60_60) <= 10.0):
         reasons.append("INVALID_SG")
     if not _is_finite_real(transit_delay_s) or float(transit_delay_s) < 0.0:
         reasons.append("INVALID_TRANSIT_DELAY")
@@ -1489,6 +1493,8 @@ def apply_transfer_batch(
                     float(c_binding["requested_rate_kg_s"]) * float(c_binding["duration_s"]),
                     float(c_binding["sg_60_60"]),
                 )
+                if not math.isfinite(c_bbl) or c_bbl <= 0.0:
+                    return _abort("INVALID_SG", details={"error": "non-positive or non-finite committed volume"})
                 claimed_cert_bbl[c_key] = claimed_cert_bbl.get(c_key, 0.0) + c_bbl
         seen_in_batch: dict[str, dict[str, Any]] = {}
         leg_plans: list[tuple[TransferLeg, RouteSpec | None, str, dict[str, Any] | None]] = []
@@ -1588,7 +1594,12 @@ def apply_transfer_batch(
                         "clock_utc": current_clock_dt.isoformat(),
                     },
                 )
+            rho_leg = eq.sg_to_rho_ref_kg_m3(leg.sg_60_60)
+            if not math.isfinite(rho_leg) or rho_leg <= 0.0 or leg.sg_60_60 > 10.0:
+                return _abort("INVALID_SG", movement_id=leg.movement_id, details={"sg_60_60": leg.sg_60_60})
             req_bbl = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * leg.duration_s, leg.sg_60_60)
+            if not math.isfinite(req_bbl) or req_bbl <= 0.0:
+                return _abort("INVALID_SG", movement_id=leg.movement_id, details={"requested_bbl": req_bbl})
             cert_key = (ckw.get("lot_id"), ckw.get("disposition_id"))
             prior_claimed = claimed_cert_bbl.get(cert_key, 0.0)
             total_claimed = prior_claimed + req_bbl
@@ -1645,6 +1656,8 @@ def apply_transfer_batch(
                 )
             try:
                 flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
+                if not math.isfinite(flow_bbl_day) or flow_bbl_day <= 0.0:
+                    return _abort("HYDRAULICS_FAILED", movement_id=leg.movement_id, details={"error": "non-positive or non-finite flow_bbl_day"})
                 hres = eq.check_transfer_hydraulics(
                     flow_bbl_per_day=flow_bbl_day,
                     sg_60_60=leg.sg_60_60,

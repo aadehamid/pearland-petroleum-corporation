@@ -981,6 +981,8 @@ class TestJ13PairedTransfers(unittest.TestCase):
             ("neg_cp", {"pump_cp_s2_m5": -100.0}),
             ("neg_speed", {"speed_ratio": -1.0}),
             ("bad_ch", {"viscous_derate_c_h": 1.5}),
+            ("high_rough", {"roughness_m": 1e8, "length_m": 5000.0}),
+            ("half_d_rough", {"roughness_m": 0.125}),
             ("inf_heads", {"pump_h0_m": 1e308, "speed_ratio": 2.0, "length_m": 1e308}),
         ):
             with self.subTest(case=label):
@@ -993,6 +995,17 @@ class TestJ13PairedTransfers(unittest.TestCase):
                 self.assertEqual(res_bad["status"], "REJECTED", res_bad)
                 self.assertEqual(res_bad["reason"], "HYDRAULICS_FAILED", res_bad)
                 self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        # 1b. Extreme sg_60_60 overflowing density to inf fails closed with INVALID_SG
+        r_sg = _route_spec("R-SG", "TK-SRC", "TERM-01")
+        res_sg = _apply_with_edi(
+            state,
+            [_cert_leg("M-SG", r_sg, 50.0, 60.0, 0.01, sg_60_60=1e306)],
+            routes={"R-SG": r_sg},
+        )
+        self.assertEqual(res_sg["status"], "REJECTED", res_sg)
+        self.assertEqual(res_sg["reason"], "INVALID_SG", res_sg)
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
 
         # 2. Explicit as_of_utc < clock_utc rejects certificate issued between as_of_utc and clock_utc
         r_ok = _route_spec("R-1", "TK-SRC", "TERM-01")
