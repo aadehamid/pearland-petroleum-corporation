@@ -8,6 +8,8 @@ Extends v1 FORBIDDEN_OBSERVABLE_MARKERS without modifying evaluations/world_expo
 from __future__ import annotations
 
 import json
+import zlib
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +18,17 @@ import yaml
 
 from evaluations.world_export_bundle_v1 import (
     FORBIDDEN_OBSERVABLE_MARKERS,
-    _decode_variants_for_scan,
+    _MAX_DECOMPRESSED_BYTES,
+    _decode_one_layer,
+    _decompress_all_members,
+    _text_views_from_bytes,
 )
+
+# Limit all admitted work, including partial fragments. A synthetic inventory
+# fixture produces over 4,000 distinct small candidates from one ordinary field.
+_MAX_SCAN_BUFFERS = 8192
+_MAX_SCAN_BYTES = _MAX_DECOMPRESSED_BYTES
+_MAX_LAYERS = 8
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REALISM_PRIORS_V2_PATH = REPO_ROOT / "evaluation" / "hidden" / "refinery_a_realism_priors_v2.yaml"
@@ -57,22 +68,68 @@ def v2_forbidden_observable_markers(
     return tuple(dict.fromkeys((*FORBIDDEN_OBSERVABLE_MARKERS, *V2_EXTRA_FORBIDDEN_MARKERS, canary)))
 
 
+def _partial_outputs(buf: bytes) -> set[bytes]:
+    """Identify speculative decompression fragments from the frozen v1 decoder.
+
+    v1 marks even complete raw DEFLATE members speculative. A complete stream
+    can contain binary rather than text, so check EOF before discounting it.
+    """
+    members, exceeded, clean = _decompress_all_members(buf)
+    if exceeded or clean:
+        return set()
+    partial = {data for data, speculative in members if speculative}
+    if partial:
+        decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+        try:
+            decoder.decompress(buf, _MAX_DECOMPRESSED_BYTES)
+        except zlib.error:
+            pass
+        if decoder.eof:
+            return set()
+    return partial
+
+
 def scan_observable_bytes_v2(
     raw: bytes | str,
     markers: tuple[str, ...] | None = None,
 ) -> list[str]:
     """Scan raw observable bytes across encodings/compression/Parquet for v2 forbidden markers."""
     active_markers = markers if markers is not None else v2_forbidden_observable_markers()
-    views, budget_exceeded, corrupt_unscanned, depth_exceeded = _decode_variants_for_scan(raw)
-    hits: list[str] = []
-    if budget_exceeded:
-        hits.append("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED")
-    if corrupt_unscanned:
-        hits.append("DECOMPRESSION_ERROR_UNSCANNED")
-    if depth_exceeded:
-        hits.append("DECODE_DEPTH_EXCEEDED_UNSCANNED")
-    for marker in active_markers:
-        m_low = marker.lower()
-        if any(m_low in v for v in views):
-            hits.append(marker)
-    return hits
+    root = raw.encode("utf-8") if isinstance(raw, str) else raw
+    budget_error = "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"
+    remaining = _MAX_SCAN_BYTES - len(root)
+    if remaining < 0:
+        return [budget_error]
+    queue = deque([(root, False, 0)])
+    seen = {root: False}
+    admitted = 1
+    hits: dict[str, None] = {}
+    while queue:
+        buf, speculative, depth = queue.popleft()
+        views = _text_views_from_bytes(buf)
+        for marker in active_markers:
+            if any(marker.lower() in view for view in views):
+                hits[marker] = None
+        children, exceeded, corrupt = _decode_one_layer(buf, speculative=speculative)
+        if exceeded:
+            return [budget_error, *hits]
+        if corrupt:
+            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
+        # Failed inflate attempts on ordinary text may still produce bytes.
+        # Scan them, but do not mistake each fragment for a complete layer.
+        fragments = _partial_outputs(buf) if children else set()
+        for child, child_spec in children:
+            # As in v1, a speculative visit cannot suppress a later direct scan.
+            if child in seen and (not seen[child] or child_spec):
+                continue
+            child_depth = depth if child_spec and child in fragments else depth + 1
+            if child_depth > _MAX_LAYERS:
+                hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
+                continue
+            remaining -= len(child)
+            admitted += 1
+            if admitted > _MAX_SCAN_BUFFERS or remaining < 0:
+                return [budget_error, *hits]
+            seen[child] = child_spec
+            queue.append((child, child_spec, child_depth))
+    return list(hits)

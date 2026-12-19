@@ -23,6 +23,7 @@ from evaluations.world_export_bundle_v2 import (
     detect_value_and_series_leaks,
     export_cutoff_scoped_delta_bundle,
     generate_salted_hidden_eval_context,
+    planted_token_detected,
     verify_cutoff_scoped_delta_delivery,
 )
 from generators.equinor_assay_ingest import (
@@ -272,7 +273,7 @@ def _evaluate_adverse_controls(
         planted_payloads,
         hidden_secret_record=hidden_rec,
     )
-    planted_caught = (not planted_scan["passed"]) and len(planted_scan["findings"]) > 0
+    planted_caught = planted_token_detected(planted_scan, "planted_probe.json", hidden_rec["secret_scoring_key_token"])
 
     return {
         "stale_nhc_advisory_rejection": {
