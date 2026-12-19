@@ -19,8 +19,10 @@ from __future__ import annotations
 import ast
 import math
 import re
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -210,6 +212,21 @@ class PlanResourceReport:
             )
 
 
+def _float_down_from_fraction(target: Fraction) -> float:
+    """Return the greatest IEEE-754 float64 <= ``target`` (non-negative)."""
+    if target <= 0:
+        return 0.0
+    try:
+        val = float(target)
+    except OverflowError:
+        return sys.float_info.max
+    if not math.isfinite(val):
+        return sys.float_info.max
+    while val > 0.0 and Fraction(val) > target:
+        val = math.nextafter(val, 0.0)
+    return val
+
+
 def verify_allocation_conservation(
     available: float,
     loss: float,
@@ -361,22 +378,39 @@ def allocate_shared_utility(
                     key=lambda idx: (0 if group[idx].mandatory else 1, group[idx].consumer_id),
                     reverse=True,
                 )
+                rem_exact = Fraction(rem)
                 if not math.isfinite(tier_sum):
-                    # Safe fallback: allocate sequentially in reverse trim order capped at rem.
-                    left = rem
+                    left_exact = rem_exact
                     tier_alloc = [0.0] * len(group)
                     for idx in reversed(trim_indices):
-                        take = min(group[idx].requested_qty, left)
-                        tier_alloc[idx] = take
-                        left = max(0.0, left - take)
+                        cap = min(Fraction(group[idx].requested_qty), left_exact)
+                        val = _float_down_from_fraction(cap)
+                        tier_alloc[idx] = val
+                        left_exact = max(Fraction(0), left_exact - Fraction(val))
                 else:
-                    excess = tier_sum - rem
+                    total_exact = sum((Fraction(v) for v in tier_alloc), Fraction(0))
+                    excess_exact = total_exact - rem_exact
                     for idx in trim_indices:
-                        if excess <= 0.0:
+                        if excess_exact <= 0:
                             break
-                        take = min(tier_alloc[idx], excess)
-                        tier_alloc[idx] -= take
-                        excess -= take
+                        cur_exact = Fraction(tier_alloc[idx])
+                        if cur_exact <= 0:
+                            continue
+                        new_val = _float_down_from_fraction(max(Fraction(0), cur_exact - excess_exact))
+                        tier_alloc[idx] = new_val
+                        excess_exact -= cur_exact - Fraction(new_val)
+                tier_sum = sum(tier_alloc)
+                while not math.isfinite(tier_sum) or tier_sum > rem:
+                    stepped = False
+                    for idx in trim_indices:
+                        cur = tier_alloc[idx]
+                        if cur > 0.0:
+                            tier_alloc[idx] = math.nextafter(cur, 0.0)
+                            stepped = True
+                            break
+                    if not stepped:
+                        break
+                    tier_sum = sum(tier_alloc)
 
             tier_used = 0.0
             for d, share in zip(group, tier_alloc):
@@ -402,31 +436,49 @@ def allocate_shared_utility(
             key=lambda d: (d.priority, 0 if d.mandatory else 1, d.consumer_id),
             reverse=True,
         )
-        if not math.isfinite(total_alloc) or not math.isfinite(total_alloc + effective_loss):
-            left = initial_rem
-            for d in reversed(trim_demands):
-                take = min(allocated[d.consumer_id], left)
-                allocated[d.consumer_id] = take
-                unserved[d.consumer_id] = max(0.0, d.requested_qty - take)
-                left = max(0.0, left - take)
-        else:
-            overshoot = (total_alloc + effective_loss) - avail
+        budget_exact = max(Fraction(0), Fraction(avail) - Fraction(effective_loss))
+        total_exact = sum((Fraction(allocated[d.consumer_id]) for d in clean_demands), Fraction(0))
+        if total_exact > budget_exact:
+            excess_exact = total_exact - budget_exact
             for d in trim_demands:
-                if overshoot <= 0.0:
+                if excess_exact <= 0:
                     break
-                cur = allocated[d.consumer_id]
-                if cur <= 0.0:
+                cur_exact = Fraction(allocated[d.consumer_id])
+                if cur_exact <= 0:
                     continue
-                take = min(cur, overshoot)
-                allocated[d.consumer_id] = cur - take
-                unserved[d.consumer_id] = max(0.0, d.requested_qty - allocated[d.consumer_id])
-                overshoot -= take
+                new_val = _float_down_from_fraction(max(Fraction(0), cur_exact - excess_exact))
+                allocated[d.consumer_id] = new_val
+                unserved[d.consumer_id] = max(0.0, d.requested_qty - new_val)
+                excess_exact -= cur_exact - Fraction(new_val)
         total_alloc = 0.0
         for cid in ordered_ids:
             total_alloc += allocated[cid]
+        while (
+            not math.isfinite(total_alloc)
+            or not math.isfinite(total_alloc + effective_loss)
+            or total_alloc + effective_loss > avail
+        ):
+            stepped = False
+            for d in trim_demands:
+                cur = allocated[d.consumer_id]
+                if cur > 0.0:
+                    new_val = math.nextafter(cur, 0.0)
+                    allocated[d.consumer_id] = new_val
+                    unserved[d.consumer_id] = max(0.0, d.requested_qty - new_val)
+                    stepped = True
+                    break
+            if not stepped:
+                break
+            total_alloc = 0.0
+            for cid in ordered_ids:
+                total_alloc += allocated[cid]
 
     remaining_supply = max(0.0, avail - effective_loss - total_alloc)
-    no_double_alloc = math.isfinite(total_alloc) and (total_alloc + effective_loss <= avail)
+    no_double_alloc = (
+        math.isfinite(total_alloc)
+        and math.isfinite(total_alloc + effective_loss)
+        and (total_alloc + effective_loss <= avail)
+    )
 
     mandatory_shortfall_res: str | None = None
     optional_shortfall_res: str | None = None
@@ -450,6 +502,8 @@ def allocate_shared_utility(
         limiting = f"MANDATORY_{mandatory_shortfall_res}_SHORTFALL"
     elif optional_shortfall_res is not None:
         limiting = f"OPTIONAL_{optional_shortfall_res}_SHORTFALL"
+    if not no_double_alloc and (limiting is None or limiting.startswith("OPTIONAL_")):
+        limiting = "SUPPLY_OVERALLOCATED"
 
     feasible = no_double_alloc and (mandatory_shortfall_res is None)
 

@@ -216,6 +216,60 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertEqual(extreme.allocated_by_consumer["MAND"], 1.0)
         self.assertTrue(extreme.no_double_allocation)
 
+        # Round-3 Counterexample A: sub-half-ULP mandatory demands + huge loss + float_info.max optional.
+        q_small_big = float(2**969)
+        cx_a = allocate_shared_utility(
+            avail_max,
+            loss_huge,
+            (
+                UtilityDemand("A", "H2", q_small_big, mandatory=True, priority=0),
+                UtilityDemand("B", "H2", q_small_big, mandatory=True, priority=1),
+                UtilityDemand("C", "H2", q_small_big, mandatory=True, priority=2),
+                UtilityDemand("D", "H2", q_small_big, mandatory=True, priority=3),
+                UtilityDemand("E", "H2", avail_max, mandatory=False, priority=4),
+            ),
+        )
+        total_a = sum(cx_a.allocated_by_consumer[k] for k in sorted(cx_a.allocated_by_consumer))
+        self.assertTrue(cx_a.feasible)
+        self.assertTrue(cx_a.no_double_allocation)
+        self.assertTrue(math.isfinite(total_a + cx_a.effective_loss))
+        self.assertLessEqual(total_a + cx_a.effective_loss, avail_max)
+
+        # Round-3 Counterexample B: loss = 0.0, two sub-half-ULP mandatory + float_info.max optional.
+        cx_b = allocate_shared_utility(
+            avail_max,
+            0.0,
+            (
+                UtilityDemand("A", "H2", q_small_big, mandatory=True, priority=0),
+                UtilityDemand("B", "H2", q_small_big, mandatory=True, priority=1),
+                UtilityDemand("C", "H2", avail_max, mandatory=False, priority=2),
+            ),
+        )
+        total_b = sum(cx_b.allocated_by_consumer[k] for k in sorted(cx_b.allocated_by_consumer))
+        self.assertTrue(cx_b.feasible)
+        self.assertTrue(cx_b.no_double_allocation)
+        self.assertTrue(math.isfinite(total_b))
+        self.assertLessEqual(total_b, avail_max)
+
+        # Round-3 Counterexample C: 1.0 + 2**-52 with four 3 * 2**-55 mandatory + optional.
+        avail_c = 1.0 + 2.0**-52
+        q_c = 3.0 * 2.0**-55
+        cx_c = allocate_shared_utility(
+            avail_c,
+            0.0,
+            (
+                UtilityDemand("A", "H2", q_c, mandatory=True, priority=0),
+                UtilityDemand("B", "H2", q_c, mandatory=True, priority=1),
+                UtilityDemand("C", "H2", q_c, mandatory=True, priority=2),
+                UtilityDemand("D", "H2", q_c, mandatory=True, priority=3),
+                UtilityDemand("E", "H2", avail_c, mandatory=False, priority=4),
+            ),
+        )
+        total_c = sum(cx_c.allocated_by_consumer[k] for k in sorted(cx_c.allocated_by_consumer))
+        self.assertTrue(cx_c.feasible)
+        self.assertTrue(cx_c.no_double_allocation)
+        self.assertLessEqual(total_c, avail_c)
+
     def test_scn_a_t125_and_h2cont_and_no_upward_smr_clamping(self) -> None:
         t125 = evaluate_h2_ledger(107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 86.72)
         self.assertEqual(t125["provenance_class"], "DERIVED")
