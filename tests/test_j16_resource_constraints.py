@@ -204,17 +204,74 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             PlanningLPInputs(case_id="STEAM-TIGHT", branch_id="b"),
             steam_intensity_t_per_kbbl=10.0,
             steam_available_t_per_day=1200.0,
+            fuel_gas_boiler_lhv_ratio=0.05,
         )
         self.assertEqual(steam_tight["feasibility_status"], "FEASIBLE")
         self.assertLessEqual(steam_tight["steam_demand_t_per_day"], 1200.0 + 1e-6)
+        self.assertNotIn("fuel_gas_boiler_lhv_ratio", steam_tight["missing_intensity_factors"])
+
+        # Missing boiler LHV ratio is flagged honestly instead of silently defaulting boiler fuel to 0.0.
+        steam_no_lhv = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="STEAM-NO-LHV", branch_id="b"),
+            steam_intensity_t_per_kbbl=10.0,
+            steam_available_t_per_day=1200.0,
+        )
+        self.assertIn("fuel_gas_boiler_lhv_ratio", steam_no_lhv["missing_intensity_factors"])
+        self.assertIn("MISSING_FACTOR:fuel_gas_boiler_lhv_ratio", steam_no_lhv["disqualification_reasons"])
+
+        # Online SMR turndown floor (54.0 t/day -> 189.0 t/day fuel gas): 150.0 is INFEASIBLE, 250.0 curtails legally.
+        fg_below_floor = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="FG-BELOW-FLOOR", branch_id="b"),
+            fuel_gas_available_t_per_day=150.0,
+        )
+        self.assertEqual(fg_below_floor["feasibility_status"], "INFEASIBLE")
 
         fg_tight = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="FG-TIGHT", branch_id="b"),
-            fuel_gas_available_t_per_day=150.0,
+            fuel_gas_available_t_per_day=250.0,
         )
         self.assertEqual(fg_tight["feasibility_status"], "FEASIBLE")
-        self.assertLessEqual(fg_tight["smr_h2_needed_t_per_day"] * SMR_GAS_PER_H2_KG_PER_KG, 150.0 + 1e-6)
+        self.assertGreaterEqual(fg_tight["smr_h2_needed_t_per_day"], 54.0 - 1e-6)
+        self.assertLessEqual(fg_tight["smr_h2_needed_t_per_day"] * SMR_GAS_PER_H2_KG_PER_KG, 250.0 + 1e-6)
         self.assertLess(fg_tight["setpoints"]["hcu_feed_bpd"], 36000.0)
+
+        # DHT outage forbids unhydrotreated AGO/LCO from entering ULSD in the LP itself.
+        dht_clp = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="DHT-OUT", branch_id="b"),
+            outage_unit="DHT",
+        )
+        self.assertEqual(dht_clp["provenance_class"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(dht_clp["output_provenance_class"], "ESTIMATED")
+        if dht_clp["feasibility_status"] == "FEASIBLE":
+            self.assertLessEqual(
+                dht_clp["setpoints"]["ulsd_bpd"],
+                0.430 * dht_clp["setpoints"]["hcu_feed_bpd"] + 1e-4,
+            )
+
+        # Provenance and digest sensitivity across utility/outage parameters.
+        self.assertEqual(m01["months"][0]["constrained_lp"]["provenance_class"], "ESTIMATED")
+        self.assertEqual(m01["months"][0]["constrained_lp"]["output_provenance_class"], "ESTIMATED")
+        self.assertNotEqual(fg_tight["input_digest"], fg_below_floor["input_digest"])
+        self.assertNotEqual(fg_tight["input_digest"], pwr_tight["input_digest"])
+
+        # Audit utility accounts stay consistent with ONE plan (no cross-plan mixing or fake MISSING_FACTOR).
+        audit_fg = audit_monthly_plan_constraints(month_index=1, fuel_gas_available_t_per_day=250.0)
+        u_fg = audit_fg["reports"][0].utility_ledgers["utilities"]
+        self.assertEqual(u_fg["utility_account_plan_source"], "CONSTRAINED_LP")
+        self.assertTrue(u_fg["fuel_gas_allocation"]["feasible"])
+
+        audit_pwr_inf = audit_monthly_plan_constraints(
+            month_index=1,
+            steam_intensity_t_per_kbbl=10.0,
+            steam_available_t_per_day=2000.0,
+            fuel_gas_boiler_lhv_ratio=0.05,
+            power_intensity_mw_per_kbbl=0.2,
+            power_available_mw=15.0,
+        )
+        u_pi = audit_pwr_inf["reports"][0].utility_ledgers["utilities"]
+        self.assertEqual(u_pi["utility_account_plan_source"], "BASELINE_LP")
+        self.assertNotIn("steam_demand_t_per_day", u_pi["missing_intensity_factors"])
+        self.assertNotIn("power_supply_or_demand_mw", u_pi["missing_intensity_factors"])
 
         sru_infeas = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="SRU-FAIL", branch_id="b"),
