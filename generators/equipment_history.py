@@ -167,6 +167,8 @@ def _validate_json_values(obj: Any, name: str = "value") -> None:
         return
     if type(obj) is float:
         require_finite_number(obj, name)
+        if obj == 0.0 and math.copysign(1.0, obj) < 0.0:
+            raise ValueError(f"{name} must not be negative zero (-0.0)")
         return
     if isinstance(obj, Mapping):
         for k, v in obj.items():
@@ -942,6 +944,8 @@ _REPLACE_DETAILS_KEYS = frozenset(
 def _require_strict_float(value: Any, name: str) -> float:
     if type(value) is not float or not math.isfinite(value):
         raise ValueError(f"{name} must be a strict finite float, got {value!r} ({type(value).__name__})")
+    if value == 0.0 and math.copysign(1.0, value) < 0.0:
+        raise ValueError(f"{name} must not be negative zero (-0.0)")
     return value
 
 
@@ -950,25 +954,34 @@ def _strict_value_equal(a: Any, b: Any) -> bool:
         return a is None and b is None
     if type(a) is not type(b):
         return False
+    if type(a) is float and a == 0.0 and b == 0.0:
+        return math.copysign(1.0, a) == math.copysign(1.0, b)
     return a == b
 
 
 def _validate_clean_archive_record(rec: ArchivedRecord, ev: Mapping[str, Any]) -> None:
-    if rec.snapshot.rf_m2_k_w is None or type(rec.snapshot.rf_m2_k_w) is not float or not math.isfinite(rec.snapshot.rf_m2_k_w):
+    if rec.snapshot.rf_m2_k_w is None:
         raise ValueError(f"CLEAN_EXCHANGER snapshot {rec.archive_id!r} must have strict float rf_m2_k_w")
+    _require_canonical_nonneg_float(rec.snapshot.rf_m2_k_w, f"{rec.archive_id}.snapshot.rf_m2_k_w")
     if set(rec.details.keys()) != _CLEAN_DETAILS_KEYS:
         raise ValueError(
             f"CLEAN_EXCHANGER archive {rec.archive_id!r} details keys mismatch: {sorted(rec.details.keys())}"
         )
-    rec_frac = _require_strict_float(rec.details["recovery_fraction"], f"{rec.archive_id}.recovery_fraction")
+    rec_frac = _require_canonical_nonneg_float(
+        rec.details["recovery_fraction"], f"{rec.archive_id}.recovery_fraction"
+    )
     if rec_frac <= 0.0 or rec_frac > 1.0:
         raise ValueError(f"CLEAN_EXCHANGER archive {rec.archive_id!r} invalid recovery_fraction: {rec_frac}")
-    rf_before = _require_strict_float(rec.details["rf_before_m2_k_w"], f"{rec.archive_id}.rf_before_m2_k_w")
-    rf_after = _require_strict_float(rec.details["rf_after_m2_k_w"], f"{rec.archive_id}.rf_after_m2_k_w")
-    if rf_before != rec.snapshot.rf_m2_k_w:
+    rf_before = _require_canonical_nonneg_float(
+        rec.details["rf_before_m2_k_w"], f"{rec.archive_id}.rf_before_m2_k_w"
+    )
+    rf_after = _require_canonical_nonneg_float(
+        rec.details["rf_after_m2_k_w"], f"{rec.archive_id}.rf_after_m2_k_w"
+    )
+    if not _strict_value_equal(rf_before, rec.snapshot.rf_m2_k_w):
         raise ValueError(f"CLEAN_EXCHANGER archive {rec.archive_id!r} rf_before_m2_k_w mismatch")
     expected_after = compute_cleaned_rf(rec.snapshot.rf_m2_k_w, rec_frac)
-    if rf_after != expected_after:
+    if not _strict_value_equal(rf_after, expected_after):
         raise ValueError(
             f"CLEAN_EXCHANGER archive {rec.archive_id!r} rf_after_m2_k_w mismatch: {rf_after!r} != {expected_after!r}"
         )
@@ -990,21 +1003,129 @@ def _validate_replace_archive_record(rec: ArchivedRecord, ev: Mapping[str, Any])
         raise ValueError(f"REPLACE_CATALYST_OR_REGENERATE archive {rec.archive_id!r} prior_campaign_index must be int")
     if prior_idx != rec.snapshot.campaign_index or prior_idx != ev.get("prior_campaign_index"):
         raise ValueError(f"REPLACE_CATALYST_OR_REGENERATE archive {rec.archive_id!r} prior_campaign_index mismatch")
-    prior_h = _require_strict_float(
+    prior_h = _require_canonical_nonneg_float(
         rec.details["prior_campaign_hours"], f"{rec.archive_id}.prior_campaign_hours"
     )
-    if prior_h != rec.snapshot.campaign_hours:
+    if not _strict_value_equal(prior_h, rec.snapshot.campaign_hours):
         raise ValueError(f"REPLACE_CATALYST_OR_REGENERATE archive {rec.archive_id!r} prior_campaign_hours mismatch")
-    pres_cum = _require_strict_float(
+    pres_cum = _require_canonical_nonneg_float(
         rec.details["preserved_cumulative_operating_hours"],
         f"{rec.archive_id}.preserved_cumulative_operating_hours",
     )
-    if pres_cum != rec.snapshot.cumulative_operating_hours:
+    if not _strict_value_equal(pres_cum, rec.snapshot.cumulative_operating_hours):
         raise ValueError(
             f"REPLACE_CATALYST_OR_REGENERATE archive {rec.archive_id!r} preserved_cumulative_operating_hours mismatch"
         )
     if rec.details["provenance_class"] != ev.get("provenance_class"):
         raise ValueError(f"REPLACE_CATALYST_OR_REGENERATE archive {rec.archive_id!r} provenance_class mismatch")
+
+
+def _hours_tol(expected: float) -> float:
+    return 1e-9 * max(1.0, abs(expected))
+
+
+def _verify_state_against_tracker(
+    k: HistoryKey,
+    st: EquipmentState,
+    tracker: Mapping[str, Any],
+    *,
+    label: str,
+) -> None:
+    """Verify an EquipmentState (archive snapshot or final state) against its per-key tracker."""
+    prev_ev = tracker["prev_ev"]
+    expected_as_of = prev_ev["end_utc"] if prev_ev["action"] == "ADVANCE_INTERVAL" else prev_ev["as_of_utc"]
+    if (
+        st.state_id != prev_ev["state_id"]
+        or st.as_of_utc != expected_as_of
+        or st.producer_id != prev_ev["producer_id"]
+        or st.provenance_class != prev_ev["provenance_class"]
+        or (prev_ev["action"] != "REGISTER" and st.parent_checkpoint_digest != prev_ev["parent_checkpoint_digest"])
+    ):
+        raise ValueError(f"{label} {k} disagrees with lineage event {prev_ev['state_id']!r}")
+    if st.campaign_index != tracker["campaign_index"]:
+        raise ValueError(
+            f"{label} {k} campaign_index {st.campaign_index} disagrees with tracked {tracker['campaign_index']}"
+        )
+    if _d05_digest(st.d05_record) != tracker["d05_digest"]:
+        raise ValueError(f"{label} {k} d05_record digest disagrees with lineage history")
+    last_arch = tracker["last_archive_snapshot"]
+    if last_arch is not None:
+        for unchanged in ("stream_id", "sor_wabt_c", "eor_wabt_c"):
+            if not _strict_value_equal(getattr(st, unchanged), getattr(last_arch, unchanged)):
+                raise ValueError(f"{label} {k}.{unchanged} mutated since prior archive")
+        for tracked_opt in ("rf_m2_k_w", "wabt_c", "activity", "ni_ppmw", "v_ppmw", "ecat_age_hours"):
+            if (getattr(st, tracked_opt) is None) != (getattr(last_arch, tracked_opt) is None):
+                raise ValueError(f"{label} {k}.{tracked_opt} tracking flipped since prior archive")
+    for q, w in tracker["writes"].items():
+        st_val = getattr(st, q)
+        exp_dig = _sha256_hex(
+            _canonical_json_bytes(
+                {
+                    "unit_id": st.unit_id,
+                    "campaign_id": st.campaign_id,
+                    "equipment_id": st.equipment_id,
+                    "quantity": q,
+                    "value": st_val,
+                }
+            )
+        )
+        if w.payload_digest != exp_dig:
+            raise ValueError(
+                f"{label} {k}.{q}={st_val!r} disagrees with producer_writes payload_digest "
+                f"from [{w.start_utc}, {w.end_utc})"
+            )
+    exact_rf = tracker["exact_rf"]
+    if exact_rf is not None and not _strict_value_equal(st.rf_m2_k_w, exact_rf):
+        raise ValueError(
+            f"{label} {k}.rf_m2_k_w={st.rf_m2_k_w!r} disagrees with carried-forward "
+            f"CLEAN_EXCHANGER rf_after_m2_k_w={exact_rf!r}"
+        )
+    rf_floor = tracker["rf_min_floor"]
+    if rf_floor is not None and (st.rf_m2_k_w is None or st.rf_m2_k_w < rf_floor):
+        raise ValueError(
+            f"{label} {k}.rf_m2_k_w={st.rf_m2_k_w!r} fell below post-clean floor {rf_floor!r}"
+        )
+    wabt_floor = tracker["wabt_floor"]
+    if wabt_floor is not None and st.wabt_c is not None and st.wabt_c < wabt_floor:
+        raise ValueError(
+            f"{label} {k}.wabt_c={st.wabt_c!r} decreased below prior campaign floor {wabt_floor!r}"
+        )
+    accum = tracker["accum_on_h"]
+    if tracker["has_anchor"]:
+        exp_cum = tracker["anchor_cum"] + accum
+        if abs(st.cumulative_operating_hours - exp_cum) > _hours_tol(exp_cum):
+            raise ValueError(
+                f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
+                f"disagrees with expected {exp_cum!r}"
+            )
+        exp_camp = tracker["anchor_camp"] + accum
+        if abs(st.campaign_hours - exp_camp) > _hours_tol(exp_camp):
+            raise ValueError(
+                f"{label} {k}.campaign_hours={st.campaign_hours!r} disagrees with expected {exp_camp!r}"
+            )
+        anchor_ecat = tracker["anchor_ecat"]
+        if anchor_ecat is not None:
+            exp_ecat = anchor_ecat + accum
+            if st.ecat_age_hours is None or abs(st.ecat_age_hours - exp_ecat) > _hours_tol(exp_ecat):
+                raise ValueError(
+                    f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} disagrees with expected {exp_ecat!r}"
+                )
+    else:
+        if st.cumulative_operating_hours + _hours_tol(accum) < accum:
+            raise ValueError(
+                f"{label} {k}.cumulative_operating_hours={st.cumulative_operating_hours!r} "
+                f"is less than accumulated on_stream_hours={accum!r}"
+            )
+        if st.campaign_hours + _hours_tol(accum) < accum:
+            raise ValueError(
+                f"{label} {k}.campaign_hours={st.campaign_hours!r} "
+                f"is less than accumulated on_stream_hours={accum!r}"
+            )
+        if st.ecat_age_hours is not None and st.ecat_age_hours + _hours_tol(accum) < accum:
+            raise ValueError(
+                f"{label} {k}.ecat_age_hours={st.ecat_age_hours!r} "
+                f"is less than accumulated on_stream_hours={accum!r}"
+            )
 
 
 def _d05_digest(d05_record: D05Record | None) -> str | None:
@@ -1077,51 +1198,121 @@ class EquipmentHistoryLedger:
                 raise ValueError(f"Lineage event {idx} must be a mapping")
             copied_events.append(copy.deepcopy(dict(ev)))
         _validate_lineage_events(copied_events)
-        # Cross-table integrity: enforce on BOTH direct construction and checkpoint deserialization.
+        # Cross-table integrity: single cohesive per-key forward state-machine pass.
         snap_by_id = {a.archive_id: a for a in arch_snaps_t}
         camp_by_id = {a.archive_id: a for a in arch_camps_t}
         used_snap_ids: set[str] = set()
         used_camp_ids: set[str] = set()
         adv_events_by_slot: dict[tuple[HistoryKey, str, str], dict[str, Any]] = {}
         state_by_key = {k: s for k, s in states_list}
-        registered_keys: set[HistoryKey] = set()
-        last_event_by_key: dict[HistoryKey, dict[str, Any]] = {}
-        last_campaign_index_by_key: dict[HistoryKey, int] = {}
-        last_d05_digest_by_key: dict[HistoryKey, str] = {}
         for ev in copied_events:
-            act = ev.get("action")
-            aid = ev.get("archive_id")
-            ev_key = tuple(ev.get("key") or ())
+            ev_key = tuple(ev["key"])
             if ev_key not in state_by_key:
                 raise ValueError(f"Orphan lineage event for unknown state key: {ev_key}")
+            if ev["action"] == "ADVANCE_INTERVAL":
+                slot = (ev_key, str(ev["start_utc"]), str(ev["end_utc"]))
+                if slot in adv_events_by_slot:
+                    raise ValueError(f"Duplicate ADVANCE_INTERVAL lineage slot: {slot}")
+                adv_events_by_slot[slot] = ev
+
+        writes_by_slot: dict[tuple[HistoryKey, str, str], list[ProducerWriteRecord]] = {}
+        for w in checked_writes:
+            w_slot = ((w.unit_id, w.campaign_id, w.equipment_id), w.start_utc, w.end_utc)
+            if w_slot not in adv_events_by_slot:
+                raise ValueError(f"Orphan ProducerWriteRecord with no ADVANCE_INTERVAL event: {w_slot}")
+            ev = adv_events_by_slot[w_slot]
+            if w.producer_id != ev["producer_id"] or w.provenance_class != ev["provenance_class"]:
+                raise ValueError(f"producer_writes/lineage mismatch for {w_slot}")
+            writes_by_slot.setdefault(w_slot, []).append(w)
+
+        for slot, ev in adv_events_by_slot.items():
+            ev_writes = writes_by_slot.get(slot, [])
+            quantities = {w.quantity for w in ev_writes}
+            st = state_by_key[slot[0]]
+            required_qs = {"campaign_hours", "cumulative_operating_hours"}
+            if st.ecat_age_hours is not None:
+                required_qs.add("ecat_age_hours")
+            allowed_qs = required_qs | {f for f in _MUTABLE_QUANTITY_FIELDS if getattr(st, f) is not None}
+            if not required_qs.issubset(quantities) or not quantities.issubset(allowed_qs):
+                raise ValueError(
+                    f"ADVANCE_INTERVAL {slot} invalid producer_writes quantities: "
+                    f"required={sorted(required_qs)}, allowed={sorted(allowed_qs)}, got={sorted(quantities)}"
+                )
+
+        trackers: dict[HistoryKey, dict[str, Any]] = {}
+        for ev in copied_events:
+            act = ev["action"]
+            ev_key = tuple(ev["key"])
             if act == "REGISTER":
-                if ev_key in registered_keys:
+                if ev_key in trackers:
                     raise ValueError(f"Duplicate REGISTER lineage event for {ev_key}")
-                registered_keys.add(ev_key)
-                last_event_by_key[ev_key] = ev
+                trackers[ev_key] = {
+                    "prev_ev": ev,
+                    "campaign_index": ev["campaign_index"],
+                    "d05_digest": ev["d05_digest"],
+                    "writes": {},
+                    "exact_rf": None,
+                    "rf_min_floor": None,
+                    "wabt_floor": None,
+                    "last_archive_snapshot": None,
+                    "has_anchor": False,
+                    "anchor_cum": 0.0,
+                    "anchor_camp": 0.0,
+                    "anchor_ecat": None,
+                    "accum_on_h": 0.0,
+                }
                 continue
-            if ev_key not in registered_keys:
+            if ev_key not in trackers:
                 raise ValueError(f"Lineage event {act} precedes REGISTER for {ev_key}")
-            prev_ev = last_event_by_key[ev_key]
-            prev_end = prev_ev.get("end_utc") if prev_ev.get("action") == "ADVANCE_INTERVAL" else prev_ev.get("as_of_utc")
-            cur_time = ev.get("start_utc") if act == "ADVANCE_INTERVAL" else ev.get("as_of_utc")
+            tr = trackers[ev_key]
+            prev_ev = tr["prev_ev"]
+            prev_end = prev_ev["end_utc"] if prev_ev["action"] == "ADVANCE_INTERVAL" else prev_ev["as_of_utc"]
+            cur_time = ev["start_utc"] if act == "ADVANCE_INTERVAL" else ev["as_of_utc"]
             if act == "ADVANCE_INTERVAL" and cur_time != prev_end:
                 raise ValueError(f"Non-contiguous ADVANCE_INTERVAL for {ev_key}: {cur_time!r} != {prev_end!r}")
             if act != "ADVANCE_INTERVAL" and parse_strict_utc(cur_time) < parse_strict_utc(prev_end):
                 raise ValueError(f"Non-monotonic event {act} for {ev_key}: {cur_time!r} < {prev_end!r}")
-            if act == "CLEAN_EXCHANGER":
+
+            if act == "ADVANCE_INTERVAL":
+                slot = (ev_key, str(ev["start_utc"]), str(ev["end_utc"]))
+                for w in writes_by_slot.get(slot, []):
+                    tr["writes"][w.quantity] = w
+                    if w.quantity == "rf_m2_k_w":
+                        tr["exact_rf"] = None
+                if ev["d05_digest"] is not None:
+                    tr["d05_digest"] = ev["d05_digest"]
+                tr["accum_on_h"] += ev["on_stream_hours"]
+                tr["prev_ev"] = ev
+            elif act == "CLEAN_EXCHANGER":
+                aid = ev["archive_id"]
                 if aid not in snap_by_id or aid in used_snap_ids:
                     raise ValueError(f"CLEAN_EXCHANGER archive_id missing or reused: {aid!r}")
                 rec = snap_by_id[aid]
                 if (
                     rec.snapshot.key != ev_key
-                    or rec.archived_at_utc != ev.get("as_of_utc")
-                    or rec.producer_id != ev.get("producer_id")
+                    or rec.archived_at_utc != ev["as_of_utc"]
+                    or rec.producer_id != ev["producer_id"]
                 ):
                     raise ValueError(f"CLEAN_EXCHANGER archive metadata mismatch for {aid!r}")
                 _validate_clean_archive_record(rec, ev)
+                # Verify pre-clean snapshot BEFORE updating the tracker.
+                _verify_state_against_tracker(ev_key, rec.snapshot, tr, label="CLEAN_EXCHANGER snapshot")
                 used_snap_ids.add(aid)
+                tr["writes"].pop("rf_m2_k_w", None)
+                tr["exact_rf"] = rec.details["rf_after_m2_k_w"]
+                tr["rf_min_floor"] = rec.details["rf_after_m2_k_w"]
+                if ev["d05_digest"] is not None:
+                    tr["d05_digest"] = ev["d05_digest"]
+                tr["has_anchor"] = True
+                tr["anchor_cum"] = rec.snapshot.cumulative_operating_hours
+                tr["anchor_camp"] = rec.snapshot.campaign_hours
+                tr["anchor_ecat"] = rec.snapshot.ecat_age_hours
+                tr["accum_on_h"] = 0.0
+                tr["wabt_floor"] = rec.snapshot.wabt_c
+                tr["last_archive_snapshot"] = rec.snapshot
+                tr["prev_ev"] = ev
             elif act == "REPLACE_CATALYST_OR_REGENERATE":
+                aid = ev["archive_id"]
                 if aid not in camp_by_id or aid in used_camp_ids:
                     raise ValueError(
                         f"REPLACE_CATALYST_OR_REGENERATE archive_id missing or reused: {aid!r}"
@@ -1129,67 +1320,49 @@ class EquipmentHistoryLedger:
                 rec = camp_by_id[aid]
                 if (
                     rec.snapshot.key != ev_key
-                    or rec.archived_at_utc != ev.get("as_of_utc")
-                    or rec.producer_id != ev.get("producer_id")
-                    or rec.snapshot.campaign_index != ev.get("prior_campaign_index")
+                    or rec.archived_at_utc != ev["as_of_utc"]
+                    or rec.producer_id != ev["producer_id"]
+                    or rec.snapshot.campaign_index != ev["prior_campaign_index"]
                 ):
                     raise ValueError(
                         f"REPLACE_CATALYST_OR_REGENERATE archive metadata mismatch for {aid!r}"
                     )
                 _validate_replace_archive_record(rec, ev)
-                if (
-                    ev_key in last_campaign_index_by_key
-                    and ev["prior_campaign_index"] != last_campaign_index_by_key[ev_key]
-                ):
-                    raise ValueError(
-                        f"Non-contiguous campaign_index across replacements for {ev_key}: "
-                        f"{last_campaign_index_by_key[ev_key]} -> {ev['prior_campaign_index']}"
-                    )
-                last_campaign_index_by_key[ev_key] = ev["new_campaign_index"]
-                used_camp_ids.add(aid)
-            elif act == "ADVANCE_INTERVAL":
-                slot = (ev_key, str(ev.get("start_utc")), str(ev.get("end_utc")))
-                if slot in adv_events_by_slot:
-                    raise ValueError(f"Duplicate ADVANCE_INTERVAL lineage slot: {slot}")
-                adv_events_by_slot[slot] = ev
-            if ev.get("d05_digest") is not None:
-                last_d05_digest_by_key[ev_key] = ev["d05_digest"]
-            last_event_by_key[ev_key] = ev
-        if set(state_by_key) != registered_keys:
-            raise ValueError(
-                f"Ledger states missing REGISTER lineage events: {sorted(set(state_by_key) - registered_keys)}"
-            )
-        for k, st in state_by_key.items():
-            last_ev = last_event_by_key[k]
-            l_act = last_ev.get("action")
-            expected_as_of = last_ev.get("end_utc") if l_act == "ADVANCE_INTERVAL" else last_ev.get("as_of_utc")
-            if (
-                st.state_id != last_ev.get("state_id")
-                or st.as_of_utc != expected_as_of
-                or st.producer_id != last_ev.get("producer_id")
-                or st.provenance_class != last_ev.get("provenance_class")
-                or (l_act != "REGISTER" and st.parent_checkpoint_digest != last_ev.get("parent_checkpoint_digest"))
-            ):
-                raise ValueError(f"Ledger state {k} disagrees with its latest lineage event {last_ev.get('state_id')!r}")
-            if k in last_campaign_index_by_key and st.campaign_index != last_campaign_index_by_key[k]:
-                raise ValueError(
-                    f"Ledger state {k} campaign_index {st.campaign_index} disagrees with "
-                    f"latest replacement campaign_index {last_campaign_index_by_key[k]}"
+                # Verify pre-replacement snapshot BEFORE resetting catalyst/campaign state.
+                _verify_state_against_tracker(
+                    ev_key, rec.snapshot, tr, label="REPLACE_CATALYST_OR_REGENERATE snapshot"
                 )
-            if k in last_d05_digest_by_key and _d05_digest(st.d05_record) != last_d05_digest_by_key[k]:
-                raise ValueError(f"Ledger state {k} d05_record digest disagrees with lineage history")
+                used_camp_ids.add(aid)
+                for reset_q in ("campaign_hours", "wabt_c", "activity", "ni_ppmw", "v_ppmw", "ecat_age_hours"):
+                    tr["writes"].pop(reset_q, None)
+                tr["campaign_index"] = ev["new_campaign_index"]
+                if ev["d05_digest"] is not None:
+                    tr["d05_digest"] = ev["d05_digest"]
+                tr["has_anchor"] = True
+                tr["anchor_cum"] = rec.snapshot.cumulative_operating_hours
+                tr["anchor_camp"] = 0.0
+                tr["anchor_ecat"] = 0.0 if rec.snapshot.ecat_age_hours is not None else None
+                tr["accum_on_h"] = 0.0
+                tr["wabt_floor"] = None
+                tr["last_archive_snapshot"] = rec.snapshot
+                tr["prev_ev"] = ev
+
+        if set(state_by_key) != set(trackers):
+            raise ValueError(
+                f"Ledger states missing REGISTER lineage events: {sorted(set(state_by_key) - set(trackers))}"
+            )
+        if used_snap_ids != set(snap_by_id):
+            raise ValueError(f"Orphan archived_snapshots entries: {sorted(set(snap_by_id) - used_snap_ids)}")
+        if used_camp_ids != set(camp_by_id):
+            raise ValueError(f"Orphan archived_campaigns entries: {sorted(set(camp_by_id) - used_camp_ids)}")
+
+        for k, st in state_by_key.items():
+            tr = trackers[k]
+            _verify_state_against_tracker(k, st, tr, label="Ledger state")
+            last_ev = tr["prev_ev"]
+            l_act = last_ev["action"]
             if l_act == "CLEAN_EXCHANGER":
                 c_rec = snap_by_id[last_ev["archive_id"]]
-                if (
-                    st.rf_m2_k_w is None
-                    or not _strict_value_equal(st.rf_m2_k_w, c_rec.details["rf_after_m2_k_w"])
-                    or not _strict_value_equal(st.campaign_hours, c_rec.snapshot.campaign_hours)
-                    or not _strict_value_equal(
-                        st.cumulative_operating_hours, c_rec.snapshot.cumulative_operating_hours
-                    )
-                    or not _strict_value_equal(st.campaign_index, c_rec.snapshot.campaign_index)
-                ):
-                    raise ValueError(f"Ledger state {k} disagrees with CLEAN_EXCHANGER archive {c_rec.archive_id!r}")
                 for untouched in (
                     "stream_id",
                     "wabt_c",
@@ -1206,103 +1379,11 @@ class EquipmentHistoryLedger:
                         )
             elif l_act == "REPLACE_CATALYST_OR_REGENERATE":
                 r_rec = camp_by_id[last_ev["archive_id"]]
-                ecat_ok = (
-                    st.ecat_age_hours is None
-                    if r_rec.snapshot.ecat_age_hours is None
-                    else (type(st.ecat_age_hours) is float and st.ecat_age_hours == 0.0)
-                )
-                if (
-                    st.campaign_index != last_ev.get("new_campaign_index")
-                    or type(st.campaign_hours) is not float
-                    or st.campaign_hours != 0.0
-                    or not ecat_ok
-                    or not _strict_value_equal(
-                        st.cumulative_operating_hours, r_rec.snapshot.cumulative_operating_hours
-                    )
-                ):
-                    raise ValueError(
-                        f"Ledger state {k} disagrees with REPLACE_CATALYST_OR_REGENERATE archive {r_rec.archive_id!r}"
-                    )
                 for untouched in ("stream_id", "rf_m2_k_w", "sor_wabt_c", "eor_wabt_c"):
                     if not _strict_value_equal(getattr(st, untouched), getattr(r_rec.snapshot, untouched)):
                         raise ValueError(
                             f"Ledger state {k}.{untouched} mutated across replacement {r_rec.archive_id!r}"
                         )
-                for tracked in ("wabt_c", "activity", "ni_ppmw", "v_ppmw"):
-                    if (getattr(r_rec.snapshot, tracked) is None) != (getattr(st, tracked) is None):
-                        raise ValueError(
-                            f"Ledger state {k}.{tracked} tracking flipped across replacement {r_rec.archive_id!r}"
-                        )
-        if used_snap_ids != set(snap_by_id):
-            raise ValueError(f"Orphan archived_snapshots entries: {sorted(set(snap_by_id) - used_snap_ids)}")
-        if used_camp_ids != set(camp_by_id):
-            raise ValueError(f"Orphan archived_campaigns entries: {sorted(set(camp_by_id) - used_camp_ids)}")
-        writes_by_slot: dict[tuple[HistoryKey, str, str], list[ProducerWriteRecord]] = {}
-        for w in checked_writes:
-            w_slot = ((w.unit_id, w.campaign_id, w.equipment_id), w.start_utc, w.end_utc)
-            if w_slot not in adv_events_by_slot:
-                raise ValueError(f"Orphan ProducerWriteRecord with no ADVANCE_INTERVAL event: {w_slot}")
-            ev = adv_events_by_slot[w_slot]
-            if w.producer_id != ev.get("producer_id") or w.provenance_class != ev.get("provenance_class"):
-                raise ValueError(f"producer_writes/lineage mismatch for {w_slot}")
-            writes_by_slot.setdefault(w_slot, []).append(w)
-        for slot, ev in adv_events_by_slot.items():
-            ev_writes = writes_by_slot.get(slot, [])
-            quantities = {w.quantity for w in ev_writes}
-            st = state_by_key[slot[0]]
-            required_qs = {"campaign_hours", "cumulative_operating_hours"}
-            if st.ecat_age_hours is not None:
-                required_qs.add("ecat_age_hours")
-            allowed_qs = required_qs | {f for f in _MUTABLE_QUANTITY_FIELDS if getattr(st, f) is not None}
-            if not required_qs.issubset(quantities) or not quantities.issubset(allowed_qs):
-                raise ValueError(
-                    f"ADVANCE_INTERVAL {slot} invalid producer_writes quantities: "
-                    f"required={sorted(required_qs)}, allowed={sorted(allowed_qs)}, got={sorted(quantities)}"
-                )
-        # Carry-forward check: verify each mutable/operating quantity on st matches its latest governing write/clean.
-        latest_write_by_key_qty: dict[tuple[HistoryKey, str], ProducerWriteRecord] = {}
-        expected_rf_after_clean: dict[HistoryKey, float] = {}
-        for ev in copied_events:
-            act = ev["action"]
-            ev_key = tuple(ev["key"])
-            if act == "ADVANCE_INTERVAL":
-                slot = (ev_key, str(ev["start_utc"]), str(ev["end_utc"]))
-                for w in writes_by_slot.get(slot, []):
-                    latest_write_by_key_qty[(ev_key, w.quantity)] = w
-                    if w.quantity == "rf_m2_k_w":
-                        expected_rf_after_clean.pop(ev_key, None)
-            elif act == "CLEAN_EXCHANGER":
-                latest_write_by_key_qty.pop((ev_key, "rf_m2_k_w"), None)
-                expected_rf_after_clean[ev_key] = snap_by_id[ev["archive_id"]].details["rf_after_m2_k_w"]
-            elif act == "REPLACE_CATALYST_OR_REGENERATE":
-                for reset_q in ("campaign_hours", "wabt_c", "activity", "ni_ppmw", "v_ppmw", "ecat_age_hours"):
-                    latest_write_by_key_qty.pop((ev_key, reset_q), None)
-        for (k, q), w in latest_write_by_key_qty.items():
-            st = state_by_key[k]
-            st_val = getattr(st, q)
-            exp_dig = _sha256_hex(
-                _canonical_json_bytes(
-                    {
-                        "unit_id": st.unit_id,
-                        "campaign_id": st.campaign_id,
-                        "equipment_id": st.equipment_id,
-                        "quantity": q,
-                        "value": st_val,
-                    }
-                )
-            )
-            if w.payload_digest != exp_dig:
-                raise ValueError(
-                    f"Ledger state {k}.{q}={st_val!r} disagrees with "
-                    f"carried-forward producer_writes payload_digest from [{w.start_utc}, {w.end_utc})"
-                )
-        for k, exp_rf in expected_rf_after_clean.items():
-            st = state_by_key[k]
-            if not _strict_value_equal(st.rf_m2_k_w, exp_rf):
-                raise ValueError(
-                    f"Ledger state {k}.rf_m2_k_w={st.rf_m2_k_w!r} disagrees with carried-forward "
-                    f"CLEAN_EXCHANGER rf_after_m2_k_w={exp_rf!r}"
-                )
         object.__setattr__(self, "states", tuple(states_list))
         object.__setattr__(self, "producer_writes", tuple(checked_writes))
         object.__setattr__(self, "archived_snapshots", arch_snaps_t)
@@ -1449,6 +1530,8 @@ class EquipmentHistoryLedger:
             "key": list(state.key),
             "state_id": state.state_id,
             "as_of_utc": state.as_of_utc,
+            "campaign_index": state.campaign_index,
+            "d05_digest": _d05_digest(state.d05_record),
             "producer_id": state.producer_id,
             "parent_checkpoint_digest": self.checkpoint_digest() if self.lineage_events else None,
             "provenance_class": state.provenance_class,
@@ -1851,6 +1934,8 @@ _LINEAGE_EVENT_KEYS: dict[str, frozenset[str]] = {
             "key",
             "state_id",
             "as_of_utc",
+            "campaign_index",
+            "d05_digest",
             "producer_id",
             "parent_checkpoint_digest",
             "provenance_class",
@@ -1981,6 +2066,13 @@ def _validate_lineage_events(events: Sequence[Mapping[str, Any]]) -> None:
             ev_dt = parse_strict_utc(ev_ts, f"lineage_events[{idx}].as_of_utc")
             if ev_ts != format_canonical_utc(ev_dt):
                 raise ValueError(f"Lineage event {idx} as_of_utc must be canonical UTC")
+            if action == "REGISTER":
+                c_idx = require_exact_int(ev["campaign_index"], f"lineage_events[{idx}].campaign_index")
+                if c_idx < 1:
+                    raise ValueError(f"Lineage event {idx} campaign_index must be >= 1")
+                d05_d = ev["d05_digest"]
+                if d05_d is not None and (type(d05_d) is not str or not _SHA256_RE.fullmatch(d05_d)):
+                    raise ValueError(f"Lineage event {idx} invalid d05_digest")
             if action in ("CLEAN_EXCHANGER", "REPLACE_CATALYST_OR_REGENERATE"):
                 require_identity(ev["archive_id"], f"lineage_events[{idx}].archive_id")
                 d05_d = ev["d05_digest"]

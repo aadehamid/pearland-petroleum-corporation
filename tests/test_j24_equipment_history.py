@@ -1439,6 +1439,358 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
                 lineage_events=rep.lineage_events,
             )
 
+    def test_round7_archive_snapshot_and_operating_hour_regressions(self) -> None:
+        def _resign(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        def _wdig(unit_id: str, camp_id: str, eq_id: str, qty: str, val: float) -> str:
+            return hashlib.sha256(
+                json.dumps(
+                    {"unit_id": unit_id, "campaign_id": camp_id, "equipment_id": eq_id, "quantity": qty, "value": val},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            ).hexdigest()
+
+        # 1. Cleaning increases fouling via mutated c_rec.snapshot (re-signed).
+        e101 = eh.EquipmentState(
+            state_id="st-e101-r7",
+            equipment_id="E-101",
+            unit_id="CDU-100",
+            campaign_id="c-r7",
+            stream_id="S-R7",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.0024,
+        )
+        l_clean = (
+            eh.EquipmentHistoryLedger()
+            .register_equipment(e101)
+            .advance_interval(
+                e101.key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-01-02T00:00:00Z",
+                producer_id="prod",
+                quantity_updates={"rf_m2_k_w": 0.0030},
+            )
+            .clean_exchanger(e101.key, recovery_fraction=0.5, event_utc="2028-01-02T00:00:00Z", producer_id="ops")
+        )
+        def _clean_raises_rf(p: dict) -> None:
+            p["archived_snapshots"][0]["snapshot"]["rf_m2_k_w"] = 0.5
+            p["archived_snapshots"][0]["details"]["rf_before_m2_k_w"] = 0.5
+            p["archived_snapshots"][0]["details"]["rf_after_m2_k_w"] = 0.25
+            p["states"][0]["rf_m2_k_w"] = 0.25
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_clean, _clean_raises_rf))
+
+        # 2. REPLACE -> CLEAN wiping cumulative_operating_hours rejected.
+        combo = eh.EquipmentState(
+            state_id="st-combo-r7",
+            equipment_id="R-5105",
+            unit_id="5A",
+            campaign_id="c-combo",
+            stream_id="S-COMBO",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.0020,
+            wabt_c=350.0,
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+        )
+        l_rc = (
+            eh.EquipmentHistoryLedger()
+            .register_equipment(combo)
+            .replace_catalyst_or_regenerate(combo.key, event_utc="2028-01-02T00:00:00Z", producer_id="ops")
+            .clean_exchanger(combo.key, recovery_fraction=0.5, event_utc="2028-01-03T00:00:00Z", producer_id="ops")
+        )
+        def _wipe_cum(p: dict) -> None:
+            p["archived_snapshots"][0]["snapshot"]["cumulative_operating_hours"] = 0.0
+            p["states"][0]["cumulative_operating_hours"] = 0.0
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_rc, _wipe_cum))
+
+        # 3. CLEAN -> CLEAN increasing rf_m2_k_w above prior rf_after_m2_k_w rejected.
+        l_cc = l_clean.clean_exchanger(
+            e101.key, recovery_fraction=0.5, event_utc="2028-01-03T00:00:00Z", producer_id="ops"
+        )
+        def _cc_increase(p: dict) -> None:
+            p["archived_snapshots"][1]["snapshot"]["rf_m2_k_w"] = 0.010
+            p["archived_snapshots"][1]["details"]["rf_before_m2_k_w"] = 0.010
+            p["archived_snapshots"][1]["details"]["rf_after_m2_k_w"] = 0.005
+            p["states"][0]["rf_m2_k_w"] = 0.005
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_cc, _cc_increase))
+
+        # 4. Forged r_rec.snapshot.campaign_hours / wabt_c after ADVANCE_INTERVAL rejected.
+        base = _seed_ledger()
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        l_ar = base.advance_interval(
+            r5102_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+        ).replace_catalyst_or_regenerate(r5102_key, event_utc="2028-02-01T00:00:00Z", producer_id="ops")
+        def _forge_camp(p: dict) -> None:
+            p["archived_campaigns"][0]["snapshot"]["campaign_hours"] = 0.0
+            p["archived_campaigns"][0]["details"]["prior_campaign_hours"] = 0.0
+            p["archived_campaigns"][0]["snapshot"]["wabt_c"] = 335.0
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_ar, _forge_camp))
+
+        # 5. REPLACE -> ADVANCE(+24) dropping prior 17500 cumulative hours rejected.
+        l_ra = base.replace_catalyst_or_regenerate(
+            r5102_key, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        ).advance_interval(
+            r5102_key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"wabt_c": 336.0},
+        )
+        def _drop_prior_cum(p: dict) -> None:
+            for s in p["states"]:
+                if s["equipment_id"] == "R-5102":
+                    s["cumulative_operating_hours"] = 24.0
+            for w in p["producer_writes"]:
+                if w["equipment_id"] == "R-5102" and w["quantity"] == "cumulative_operating_hours":
+                    w["payload_digest"] = _wdig("5A", "unit5a-v2-2027-2028", "R-5102", "cumulative_operating_hours", 24.0)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_ra, _drop_prior_cum))
+
+        # 6. Zero-hour ADVANCE_INTERVAL despite positive on_stream_hours=744.0 rejected.
+        e_zero = eh.EquipmentState(
+            state_id="st-zero-r7",
+            equipment_id="E-999",
+            unit_id="CDU-100",
+            campaign_id="c-zero-r7",
+            stream_id="S-Z",
+            campaign_index=1,
+            campaign_hours=0.0,
+            cumulative_operating_hours=0.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.001,
+        )
+        l_zadv = eh.EquipmentHistoryLedger().register_equipment(e_zero).advance_interval(
+            e_zero.key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="prod",
+        )
+        def _zero_adv_hours(p: dict) -> None:
+            p["states"][0]["campaign_hours"] = 0.0
+            p["states"][0]["cumulative_operating_hours"] = 0.0
+            for w in p["producer_writes"]:
+                if w["quantity"] in ("campaign_hours", "cumulative_operating_hours"):
+                    w["payload_digest"] = _wdig("CDU-100", "c-zero-r7", "E-999", w["quantity"], 0.0)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_zadv, _zero_adv_hours))
+
+        # 7. ADVANCE_INTERVAL decreasing rf_m2_k_w below post-clean floor rejected.
+        l_ca = l_clean.advance_interval(
+            e101.key,
+            start_utc="2028-01-02T00:00:00Z",
+            end_utc="2028-01-03T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"rf_m2_k_w": 0.0020},
+        )
+        def _drop_rf(p: dict) -> None:
+            p["states"][0]["rf_m2_k_w"] = 0.0005
+            for w in p["producer_writes"]:
+                if w["quantity"] == "rf_m2_k_w" and w["start_utc"] == "2028-01-02T00:00:00Z":
+                    w["payload_digest"] = _wdig("CDU-100", "c-r7", "E-101", "rf_m2_k_w", 0.0005)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(l_ca, _drop_rf))
+
+        # 8. Negative zero (-0.0) in ArchivedRecord.details rejected directly and on re-signed load.
+        l_full_clean = eh.EquipmentHistoryLedger().register_equipment(e101).clean_exchanger(
+            e101.key, recovery_fraction=1.0, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        )
+        with self.assertRaises(ValueError):
+            eh.ArchivedRecord.from_dict(
+                {**l_full_clean.archived_snapshots[0].to_dict(), "details": {**l_full_clean.archived_snapshots[0].details, "rf_after_m2_k_w": -0.0}}
+            )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                _resign(l_full_clean, lambda p: p["archived_snapshots"][0]["details"].__setitem__("rf_after_m2_k_w", -0.0))
+            )
+
+        # Negative zero in REPLACE details (prior_campaign_hours / preserved_cumulative_operating_hours).
+        e_cat_zero = eh.EquipmentState(
+            state_id="st-cat-zero",
+            equipment_id="R-5109",
+            unit_id="5A",
+            campaign_id="c-cz",
+            stream_id="S-CZ",
+            campaign_index=1,
+            campaign_hours=0.0,
+            cumulative_operating_hours=0.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            wabt_c=335.0,
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+        )
+        l_rep_zero = eh.EquipmentHistoryLedger().register_equipment(e_cat_zero).replace_catalyst_or_regenerate(
+            e_cat_zero.key, event_utc="2028-01-02T00:00:00Z", producer_id="ops"
+        )
+        for bad_k in ("prior_campaign_hours", "preserved_cumulative_operating_hours"):
+            with self.subTest(bad_k=bad_k), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                    _resign(l_rep_zero, lambda p, k=bad_k: p["archived_campaigns"][0]["details"].__setitem__(k, -0.0))
+                )
+
+    def test_round7_d05_campaign_index_and_sor_wabt_positive_path(self) -> None:
+        from dataclasses import replace as dc_replace
+
+        def _resign(ledger: eh.EquipmentHistoryLedger, mutator) -> bytes:
+            env = json.loads(ledger.to_checkpoint_bytes().decode("utf-8"))
+            mutator(env["payload"])
+            env["digest_sha256"] = hashlib.sha256(
+                json.dumps(env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(env).encode("utf-8")
+
+        base = _seed_ledger()
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        r5101_key = ("5A", "unit5a-v2-2027-2028", "R-5101")
+        e101_key = ("CDU-100", "wm3-180d", "E-101")
+        forged_d05 = _make_d05(on_stream_hours=123.0)
+
+        # 1. REGISTER(d05) -> REPLACE(d05=None): wiping or forging st.d05_record rejected.
+        rep_r = base.replace_catalyst_or_regenerate(
+            r5102_key, event_utc="2028-01-02T00:00:00Z", producer_id="ops", d05_record=None
+        )
+        for bad_d05 in (None, forged_d05):
+            mr = rep_r._state_map()
+            mr[r5102_key] = dc_replace(mr[r5102_key], d05_record=bad_d05)
+            with self.subTest(bad_d05=bad_d05 is None), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(
+                    states=tuple(sorted(mr.items())),
+                    producer_writes=rep_r.producer_writes,
+                    archived_campaigns=rep_r.archived_campaigns,
+                    lineage_events=rep_r.lineage_events,
+                )
+
+        # 2. REGISTER(d05=None) -> ADVANCE(d05=None): injecting st.d05_record rejected.
+        adv_no_d05 = base.advance_interval(
+            r5101_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-02T00:00:00Z",
+            producer_id="prod",
+            quantity_updates={"wabt_c": 360.0},
+            d05_record=None,
+        )
+        m_inj = adv_no_d05._state_map()
+        m_inj[r5101_key] = dc_replace(m_inj[r5101_key], d05_record=forged_d05)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=tuple(sorted(m_inj.items())),
+                producer_writes=adv_no_d05.producer_writes,
+                lineage_events=adv_no_d05.lineage_events,
+            )
+
+        # 3. REGISTER -> CLEAN -> ADVANCE jumping campaign_index rejected.
+        l_ca = (
+            eh.EquipmentHistoryLedger()
+            .register_equipment(base.get_state(e101_key))
+            .clean_exchanger(e101_key, recovery_fraction=0.5, event_utc="2028-01-01T00:00:00Z", producer_id="ops")
+            .advance_interval(e101_key, start_utc="2028-01-01T00:00:00Z", end_utc="2028-01-02T00:00:00Z", producer_id="prod")
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=((e101_key, dc_replace(l_ca.get_state(e101_key), campaign_index=99)),),
+                producer_writes=l_ca.producer_writes,
+                archived_snapshots=l_ca.archived_snapshots,
+                lineage_events=l_ca.lineage_events,
+            )
+
+        # 4. REGISTER -> ADVANCE tampering campaign_index rejected.
+        m_ci = adv_no_d05._state_map()
+        m_ci[r5101_key] = dc_replace(m_ci[r5101_key], campaign_index=4)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=tuple(sorted(m_ci.items())),
+                producer_writes=adv_no_d05.producer_writes,
+                lineage_events=adv_no_d05.lineage_events,
+            )
+
+        # 5. REPLACE(1 -> 2) -> CLEAN(snapshot.campaign_index=99) -> ADVANCE(st.campaign_index=2) rejected.
+        combo = eh.EquipmentState(
+            state_id="st-combo-ci",
+            equipment_id="R-5110",
+            unit_id="5A",
+            campaign_id="c-ci",
+            stream_id="S-CI",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            rf_m2_k_w=0.002,
+            wabt_c=350.0,
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+        )
+        l_rca = (
+            eh.EquipmentHistoryLedger()
+            .register_equipment(combo)
+            .replace_catalyst_or_regenerate(combo.key, event_utc="2028-01-02T00:00:00Z", producer_id="ops")
+            .clean_exchanger(combo.key, recovery_fraction=0.5, event_utc="2028-01-02T00:00:00Z", producer_id="ops")
+            .advance_interval(combo.key, start_utc="2028-01-02T00:00:00Z", end_utc="2028-01-03T00:00:00Z", producer_id="prod")
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(
+                _resign(l_rca, lambda p: p["archived_snapshots"][0]["snapshot"].__setitem__("campaign_index", 99))
+            )
+
+        # 6. Positive path: sor_wabt_c=335.0, wabt_c=None, activity=0.72 replaces activity and keeps wabt_c=None.
+        act_with_bounds = eh.EquipmentState(
+            state_id="st-act-bounds",
+            equipment_id="R-5120",
+            unit_id="5A",
+            campaign_id="c-act",
+            stream_id="S-ACT",
+            campaign_index=1,
+            campaign_hours=100.0,
+            cumulative_operating_hours=100.0,
+            as_of_utc="2028-01-01T00:00:00Z",
+            producer_id="prod",
+            sor_wabt_c=335.0,
+            eor_wabt_c=385.0,
+            wabt_c=None,
+            activity=0.72,
+        )
+        rep_pos = (
+            eh.EquipmentHistoryLedger()
+            .register_equipment(act_with_bounds)
+            .replace_catalyst_or_regenerate(
+                act_with_bounds.key,
+                event_utc="2028-01-02T00:00:00Z",
+                producer_id="ops",
+                new_activity=0.98,
+            )
+        )
+        st_pos = rep_pos.get_state(act_with_bounds.key)
+        self.assertIsNone(st_pos.wabt_c)
+        self.assertEqual(st_pos.activity, 0.98)
+        self.assertEqual(st_pos.campaign_index, 2)
+        self.assertEqual(st_pos.campaign_hours, 0.0)
+        self.assertEqual(st_pos.cumulative_operating_hours, 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()
