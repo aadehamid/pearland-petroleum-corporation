@@ -447,7 +447,12 @@ def check_producer_write(
         exact_same_interval = c_start == r_start and c_end == r_end
         same_producer = rec.producer_id == candidate.producer_id
         same_payload = rec.payload_digest == candidate.payload_digest
-        if exact_same_interval and classify_producer_write(same_producer, same_payload) == "ACCEPT_IDEMPOTENT":
+        same_provenance = rec.provenance_class == candidate.provenance_class
+        if (
+            exact_same_interval
+            and same_provenance
+            and classify_producer_write(same_producer, same_payload) == "ACCEPT_IDEMPOTENT"
+        ):
             return "ACCEPT_IDEMPOTENT"
         raise ValueError(
             f"Producer write conflict for "
@@ -897,11 +902,12 @@ class EquipmentHistoryLedger:
             if key in seen:
                 raise ValueError(f"Duplicate ledger key: {key}")
             seen.add(key)
-        object.__setattr__(
-            self,
-            "lineage_events",
-            tuple(copy.deepcopy(dict(ev)) for ev in self.lineage_events),
-        )
+        copied_events: list[dict[str, Any]] = []
+        for idx, ev in enumerate(self.lineage_events):
+            if not isinstance(ev, Mapping):
+                raise ValueError(f"Lineage event {idx} must be a mapping")
+            copied_events.append(copy.deepcopy(dict(ev)))
+        object.__setattr__(self, "lineage_events", tuple(copied_events))
 
     def _state_map(self) -> dict[HistoryKey, EquipmentState]:
         return dict(self.states)
@@ -1012,8 +1018,8 @@ class EquipmentHistoryLedger:
 
         if not isinstance(payload["lineage_events"], list):
             raise ValueError("Checkpoint lineage_events must be a list")
+        _validate_lineage_events(payload["lineage_events"])
         lineage = tuple(copy.deepcopy(dict(ev)) for ev in payload["lineage_events"])
-        _validate_lineage_events(lineage)
 
         reloaded = cls(
             states=tuple(states_list),
@@ -1074,6 +1080,10 @@ class EquipmentHistoryLedger:
         current = self.get_state(key)
         require_identity(producer_id, "producer_id")
         require_provenance_class(provenance_class)
+        if type(allow_offline) is not bool:
+            raise ValueError("allow_offline must be a strict bool")
+        if quantity_updates is not None and not isinstance(quantity_updates, Mapping):
+            raise ValueError("quantity_updates must be a mapping or None")
         s_norm = format_canonical_utc(start_utc, "start_utc")
         e_norm = format_canonical_utc(end_utc, "end_utc")
         elapsed_h = exact_interval_hours(s_norm, e_norm)
@@ -1088,7 +1098,7 @@ class EquipmentHistoryLedger:
         if on_h == 0.0 and not allow_offline:
             raise ValueError("Zero on_stream_hours requires allow_offline=True")
 
-        updates_in = dict(quantity_updates or {})
+        updates_in = dict(quantity_updates) if quantity_updates is not None else {}
         for q_name in updates_in:
             if q_name not in _MUTABLE_QUANTITY_FIELDS:
                 raise ValueError(f"Unsupported or protected quantity update field: {q_name!r}")
@@ -1118,7 +1128,7 @@ class EquipmentHistoryLedger:
             same_on_h = on_h == prior_ev.get("on_stream_hours")
             same_prov = provenance_class == prior_ev.get("provenance_class")
             same_d05 = cand_d05_digest == prior_ev.get("d05_digest")
-            same_allow_offline = bool(allow_offline) == bool(prior_ev.get("allow_offline", False))
+            same_allow_offline = allow_offline is prior_ev.get("allow_offline")
             same_producer_all = all(w.producer_id == producer_id for w in matching_interval_writes)
             expected_explicit = set(updates_in.keys())
             explicit_ok = all(
@@ -1241,7 +1251,7 @@ class EquipmentHistoryLedger:
             "end_utc": e_norm,
             "on_stream_hours": on_h,
             "elapsed_utc_hours": elapsed_h,
-            "allow_offline": bool(allow_offline),
+            "allow_offline": allow_offline,
             "d05_digest": cand_d05_digest,
             "producer_id": producer_id,
             "parent_checkpoint_digest": parent_digest,
@@ -1414,72 +1424,150 @@ class EquipmentHistoryLedger:
         )
 
 
+_LINEAGE_EVENT_KEYS: dict[str, frozenset[str]] = {
+    "REGISTER": frozenset(
+        {
+            "seq",
+            "action",
+            "key",
+            "state_id",
+            "as_of_utc",
+            "producer_id",
+            "parent_checkpoint_digest",
+            "provenance_class",
+        }
+    ),
+    "ADVANCE_INTERVAL": frozenset(
+        {
+            "seq",
+            "action",
+            "key",
+            "state_id",
+            "start_utc",
+            "end_utc",
+            "on_stream_hours",
+            "elapsed_utc_hours",
+            "allow_offline",
+            "d05_digest",
+            "producer_id",
+            "parent_checkpoint_digest",
+            "provenance_class",
+        }
+    ),
+    "CLEAN_EXCHANGER": frozenset(
+        {
+            "seq",
+            "action",
+            "key",
+            "state_id",
+            "archive_id",
+            "as_of_utc",
+            "producer_id",
+            "parent_checkpoint_digest",
+            "provenance_class",
+        }
+    ),
+    "REPLACE_CATALYST_OR_REGENERATE": frozenset(
+        {
+            "seq",
+            "action",
+            "key",
+            "state_id",
+            "archive_id",
+            "prior_campaign_index",
+            "new_campaign_index",
+            "as_of_utc",
+            "producer_id",
+            "parent_checkpoint_digest",
+            "provenance_class",
+        }
+    ),
+}
+
+
+def _require_canonical_nonneg_float(value: Any, name: str) -> float:
+    if type(value) is not float or not math.isfinite(value) or value < 0.0:
+        raise ValueError(f"{name} must be a canonical non-negative float, got {value!r}")
+    if value == 0.0 and math.copysign(1.0, value) < 0.0:
+        raise ValueError(f"{name} must not be negative zero (-0.0)")
+    return value
+
+
 def _validate_lineage_events(events: Sequence[Mapping[str, Any]]) -> None:
-    expected_actions = {
-        "REGISTER",
-        "ADVANCE_INTERVAL",
-        "CLEAN_EXCHANGER",
-        "REPLACE_CATALYST_OR_REGENERATE",
-    }
     for idx, ev in enumerate(events):
         if not isinstance(ev, Mapping):
-            raise ValueError("Lineage event must be a mapping")
+            raise ValueError(f"Lineage event {idx} must be a mapping")
         _validate_json_values(ev, f"lineage_events[{idx}]")
         seq = ev.get("seq")
         if isinstance(seq, bool) or type(seq) is not int or seq != idx:
             raise ValueError(f"Lineage sequence error at index {idx}: {seq!r}")
         action = ev.get("action")
-        if action not in expected_actions:
+        if type(action) is not str or action not in _LINEAGE_EVENT_KEYS:
             raise ValueError(f"Unknown lineage action: {action!r}")
-        key = ev.get("key")
+        expected_keys = _LINEAGE_EVENT_KEYS[action]
+        if set(ev.keys()) != expected_keys:
+            missing = sorted(expected_keys - set(ev.keys()))
+            extra = sorted(set(ev.keys()) - expected_keys)
+            raise ValueError(
+                f"Lineage event {idx} ({action}) keys mismatch: missing={missing}, extra={extra}"
+            )
+        key = ev["key"]
         if not isinstance(key, list) or len(key) != 3:
             raise ValueError(f"Lineage event {idx} key must be a 3-item list")
         for part in key:
             require_identity(part, f"lineage_events[{idx}].key")
-        require_identity(ev.get("state_id"), f"lineage_events[{idx}].state_id")
-        require_identity(ev.get("producer_id"), f"lineage_events[{idx}].producer_id")
-        parent_d = ev.get("parent_checkpoint_digest")
+        require_identity(ev["state_id"], f"lineage_events[{idx}].state_id")
+        require_identity(ev["producer_id"], f"lineage_events[{idx}].producer_id")
+        parent_d = ev["parent_checkpoint_digest"]
         if idx == 0:
             if parent_d is not None and (type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d)):
                 raise ValueError(f"Invalid parent_checkpoint_digest in lineage event {idx}")
         else:
             if type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d):
                 raise ValueError(f"Missing or invalid parent_checkpoint_digest in lineage event {idx}")
-        require_provenance_class(ev.get("provenance_class"))
+        require_provenance_class(ev["provenance_class"])
 
         if action == "ADVANCE_INTERVAL":
-            s_utc = ev.get("start_utc")
-            e_utc = ev.get("end_utc")
+            s_utc = ev["start_utc"]
+            e_utc = ev["end_utc"]
             s_dt = parse_strict_utc(s_utc, f"lineage_events[{idx}].start_utc")
             e_dt = parse_strict_utc(e_utc, f"lineage_events[{idx}].end_utc")
             if s_utc != format_canonical_utc(s_dt) or e_utc != format_canonical_utc(e_dt):
                 raise ValueError(f"Lineage event {idx} timestamps must be canonical UTC")
             if e_dt <= s_dt:
                 raise ValueError(f"Lineage event {idx} end_utc must follow start_utc")
-            on_h = require_nonneg_number(ev.get("on_stream_hours"), f"lineage_events[{idx}].on_stream_hours")
-            el_h = require_positive_number(ev.get("elapsed_utc_hours"), f"lineage_events[{idx}].elapsed_utc_hours")
+            on_h = _require_canonical_nonneg_float(
+                ev["on_stream_hours"], f"lineage_events[{idx}].on_stream_hours"
+            )
+            el_h = _require_canonical_nonneg_float(
+                ev["elapsed_utc_hours"], f"lineage_events[{idx}].elapsed_utc_hours"
+            )
+            if el_h <= 0.0:
+                raise ValueError(f"Lineage event {idx} elapsed_utc_hours must be positive")
             if on_h > el_h:
                 raise ValueError(f"Lineage event {idx} on_stream_hours exceeds elapsed_utc_hours")
             if el_h != exact_interval_hours(s_dt, e_dt):
                 raise ValueError(f"Lineage event {idx} elapsed_utc_hours mismatch")
-            if "allow_offline" in ev and type(ev["allow_offline"]) is not bool:
+            if type(ev["allow_offline"]) is not bool:
                 raise ValueError(f"Lineage event {idx} allow_offline must be bool")
-            d05_d = ev.get("d05_digest")
+            if on_h == 0.0 and ev["allow_offline"] is not True:
+                raise ValueError(f"Lineage event {idx} zero on_stream_hours requires allow_offline=True")
+            d05_d = ev["d05_digest"]
             if d05_d is not None and (type(d05_d) is not str or not _SHA256_RE.fullmatch(d05_d)):
                 raise ValueError(f"Lineage event {idx} invalid d05_digest")
         else:
-            ev_ts = ev.get("as_of_utc")
+            ev_ts = ev["as_of_utc"]
             ev_dt = parse_strict_utc(ev_ts, f"lineage_events[{idx}].as_of_utc")
             if ev_ts != format_canonical_utc(ev_dt):
                 raise ValueError(f"Lineage event {idx} as_of_utc must be canonical UTC")
             if action in ("CLEAN_EXCHANGER", "REPLACE_CATALYST_OR_REGENERATE"):
-                require_identity(ev.get("archive_id"), f"lineage_events[{idx}].archive_id")
+                require_identity(ev["archive_id"], f"lineage_events[{idx}].archive_id")
             if action == "REPLACE_CATALYST_OR_REGENERATE":
                 p_idx = require_exact_int(
-                    ev.get("prior_campaign_index"), f"lineage_events[{idx}].prior_campaign_index"
+                    ev["prior_campaign_index"], f"lineage_events[{idx}].prior_campaign_index"
                 )
                 n_idx = require_exact_int(
-                    ev.get("new_campaign_index"), f"lineage_events[{idx}].new_campaign_index"
+                    ev["new_campaign_index"], f"lineage_events[{idx}].new_campaign_index"
                 )
                 if p_idx < 1 or n_idx != p_idx + 1:
                     raise ValueError(f"Lineage event {idx} invalid campaign_index transition")

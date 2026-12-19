@@ -690,6 +690,118 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.ArchivedRecord.from_dict(bad_big_int)
 
+    def test_lineage_event_non_mapping_schema_offline_and_canonical_numbers(self) -> None:
+        base = _seed_ledger()
+        advanced = base.advance_interval(
+            ("5A", "unit5a-v2-2027-2028", "R-5102"),
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+        )
+        env = json.loads(advanced.to_checkpoint_bytes().decode("utf-8"))
+
+        def _resign(envelope: dict) -> str:
+            envelope["digest_sha256"] = hashlib.sha256(
+                json.dumps(envelope["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()
+            return json.dumps(envelope)
+
+        # Non-mapping lineage entries raise ValueError (not TypeError) on load and construction.
+        for bad_entries in ([None], [123], [True]):
+            bad_env = copy.deepcopy(env)
+            bad_env["payload"]["lineage_events"] = bad_entries
+            with self.subTest(bad_entries=bad_entries), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(bad_env))
+        for bad_direct in ((None,), (123,), ([["seq", 0]],)):
+            with self.subTest(bad_direct=bad_direct), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger(lineage_events=bad_direct)  # type: ignore[arg-type]
+
+        # Offline-interval invariant: on_stream_hours == 0.0 with allow_offline=False rejected on load.
+        bad_offline = copy.deepcopy(env)
+        bad_offline["payload"]["lineage_events"][-1]["on_stream_hours"] = 0.0
+        bad_offline["payload"]["lineage_events"][-1]["allow_offline"] = False
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(bad_offline))
+
+        # Missing required keys rejected.
+        for missing_key in ("allow_offline", "d05_digest"):
+            miss_env = copy.deepcopy(env)
+            del miss_env["payload"]["lineage_events"][-1][missing_key]
+            with self.subTest(missing_key=missing_key), self.assertRaises(ValueError):
+                eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(miss_env))
+        miss_parent0 = copy.deepcopy(env)
+        del miss_parent0["payload"]["lineage_events"][0]["parent_checkpoint_digest"]
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(miss_parent0))
+
+        # Extra unknown key rejected.
+        extra_env = copy.deepcopy(env)
+        extra_env["payload"]["lineage_events"][0]["extra_field"] = "injected"
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(extra_env))
+
+        # Non-canonical numbers (int instead of float, -0.0) rejected.
+        int_hours_env = copy.deepcopy(env)
+        int_hours_env["payload"]["lineage_events"][-1]["elapsed_utc_hours"] = 744
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(int_hours_env))
+
+        neg_zero_env = copy.deepcopy(env)
+        neg_zero_env["payload"]["lineage_events"][-1]["on_stream_hours"] = -0.0
+        neg_zero_env["payload"]["lineage_events"][-1]["allow_offline"] = True
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(_resign(neg_zero_env))
+
+    def test_strict_allow_offline_non_mapping_updates_and_producer_provenance_conflict(self) -> None:
+        base = _seed_ledger()
+        key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        for bad_flag in ("false", 1):
+            with self.subTest(bad_flag=bad_flag), self.assertRaises(ValueError):
+                base.advance_interval(
+                    key,
+                    start_utc="2028-01-01T00:00:00Z",
+                    end_utc="2028-01-02T00:00:00Z",
+                    producer_id="wm3.HydroprocessingWABTAgingModel",
+                    on_stream_hours=0.0,
+                    allow_offline=bad_flag,  # type: ignore[arg-type]
+                )
+        with self.assertRaises(ValueError):
+            base.advance_interval(
+                key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-02-01T00:00:00Z",
+                producer_id="wm3.HydroprocessingWABTAgingModel",
+                quantity_updates=[("wabt_c", 368.1)],  # type: ignore[arg-type]
+            )
+        digest = "a" * 64
+        existing = (
+            eh.ProducerWriteRecord(
+                unit_id="5A",
+                campaign_id="unit5a-v2-2027-2028",
+                equipment_id="R-5102",
+                quantity="wabt_c",
+                producer_id="wm3.HydroprocessingWABTAgingModel",
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-02-01T00:00:00Z",
+                payload_digest=digest,
+                provenance_class="SYNTHETIC",
+            ),
+        )
+        mismatched = eh.ProducerWriteRecord(
+            unit_id="5A",
+            campaign_id="unit5a-v2-2027-2028",
+            equipment_id="R-5102",
+            quantity="wabt_c",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            payload_digest=digest,
+            provenance_class="DERIVED",
+        )
+        with self.assertRaises(ValueError):
+            eh.check_producer_write(existing, mismatched)
+
     def test_d05_record_validation(self) -> None:
         rec = _make_d05()
         roundtrip = eh.D05Record.from_dict(rec.to_dict())
