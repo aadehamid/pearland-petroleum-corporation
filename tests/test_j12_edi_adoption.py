@@ -914,7 +914,7 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                 """
             )
             legacy_receipt = {
-                "status": "ADOPTED",
+                "outcome": "ADOPTED",
                 "request_id": "REQ-LEGACY-1",
                 "world_id": "WORLD-PPC-V1",
                 "branch_id": "baseline",
@@ -959,6 +959,18 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                 self.assertEqual(rec["effective_at_utc"], "2026-06-15T00:00:00Z")
                 self.assertEqual(rec["known_at_utc"], "2026-06-15T00:00:00Z")
 
+                from integration.edi_adoption import _row_to_binding
+
+                migrated_row = reg.conn.execute(
+                    "SELECT * FROM edi_adoption_receipts WHERE request_id = ?",
+                    ("REQ-LEGACY-1",),
+                ).fetchone()
+                self.assertIsNotNone(migrated_row)
+                assert migrated_row is not None
+                expected_digest = compute_adoption_request_digest(_row_to_binding(migrated_row))
+                self.assertEqual(migrated_row["request_digest"], expected_digest)
+                self.assertEqual(migrated_row["pin_source"], "legacy_migrated")
+
                 allowed_explicit = gate_operation_on_edi_adoption(
                     reg,
                     world_id="WORLD-PPC-V1",
@@ -991,7 +1003,204 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                     expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
                     pin_source="legacy_migrated",
                 )
-                self.assertEqual(replay["request_id"], "REQ-LEGACY-1")
+                self.assertEqual(replay["outcome"], "ADOPTED")
+                self.assertEqual(replay, legacy_receipt)
+
+                conflict_default = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-LEGACY-1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                )
+                self.assertEqual(conflict_default["outcome"], "CONFLICT")
+                self.assertEqual(conflict_default["prior_request_digest"], expected_digest)
+            finally:
+                reg.close()
+
+    def test_legacy_migration_rejects_bad_timestamps_and_backfills_partial_schema(self) -> None:
+        import sqlite3
+        from integration.edi_adoption import _row_to_binding
+
+        # 1. Missing/malformed timestamps fail closed without committing partial updates.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-bad-ts-") as tmp:
+            db_path = Path(tmp) / "bad_ts.db"
+            conn = sqlite3.connect(str(db_path))
+            conn.executescript(
+                """
+                CREATE TABLE edi_adoption_receipts (
+                    request_id TEXT PRIMARY KEY,
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    receipt_json TEXT NOT NULL
+                );
+                CREATE TABLE edi_branch_configurations (
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    active_configuration_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (world_id, branch_id)
+                );
+                """
+            )
+            conn.execute(
+                "INSERT INTO edi_adoption_receipts VALUES (?, ?, ?, ?, ?)",
+                (
+                    "REQ-BAD-TS",
+                    "WORLD-PPC-V1",
+                    "baseline",
+                    PINNED_WP1B_CFG0_DIGEST,
+                    json.dumps({"outcome": "ADOPTED", "effective_at_utc": "not-a-timestamp"}),
+                ),
+            )
+            conn.execute(
+                "INSERT INTO edi_branch_configurations VALUES (?, ?, ?, ?, ?)",
+                ("WORLD-PPC-V1", "baseline", "CFG-0", PINNED_WP1B_CFG0_DIGEST, "2026-06-15T00:00:00Z"),
+            )
+            conn.commit()
+            conn.close()
+
+            with self.assertRaises(ValueError):
+                EDIAdoptionRegistry(db_path)
+
+            verify_conn = sqlite3.connect(str(db_path))
+            cols = {
+                str(r[1])
+                for r in verify_conn.execute("PRAGMA table_info(edi_adoption_receipts)").fetchall()
+            }
+            verify_conn.close()
+            self.assertNotIn("request_digest", cols)
+
+        # 2. Missing receipt timestamps fall back cleanly to valid branch updated_at_utc.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-fallback-ts-") as tmp:
+            db_path = Path(tmp) / "fallback_ts.db"
+            conn = sqlite3.connect(str(db_path))
+            conn.executescript(
+                """
+                CREATE TABLE edi_adoption_receipts (
+                    request_id TEXT PRIMARY KEY,
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    receipt_json TEXT NOT NULL
+                );
+                CREATE TABLE edi_branch_configurations (
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    active_configuration_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (world_id, branch_id)
+                );
+                """
+            )
+            conn.execute(
+                "INSERT INTO edi_adoption_receipts VALUES (?, ?, ?, ?, ?)",
+                (
+                    "REQ-FALLBACK-TS",
+                    "WORLD-PPC-V1",
+                    "baseline",
+                    PINNED_WP1B_CFG0_DIGEST,
+                    json.dumps({"outcome": "ADOPTED", "configuration_id": "CFG-0", "authorized_actor": "usr-ref-ops"}),
+                ),
+            )
+            conn.execute(
+                "INSERT INTO edi_branch_configurations VALUES (?, ?, ?, ?, ?)",
+                ("WORLD-PPC-V1", "baseline", "CFG-0", PINNED_WP1B_CFG0_DIGEST, "2026-06-15T00:00:00Z"),
+            )
+            conn.commit()
+            conn.close()
+
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                row = reg.conn.execute(
+                    "SELECT * FROM edi_adoption_receipts WHERE request_id = ?",
+                    ("REQ-FALLBACK-TS",),
+                ).fetchone()
+                self.assertIsNotNone(row)
+                assert row is not None
+                self.assertEqual(row["effective_at_utc"], "2026-06-15T00:00:00Z")
+                self.assertEqual(row["known_at_utc"], "2026-06-15T00:00:00Z")
+                self.assertEqual(row["request_digest"], compute_adoption_request_digest(_row_to_binding(row)))
+            finally:
+                reg.close()
+
+        # 3. Partial-schema DB with request_digest/effective/known already populated but missing action/pin_source.
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-partial-") as tmp:
+            db_path = Path(tmp) / "partial.db"
+            conn = sqlite3.connect(str(db_path))
+            conn.executescript(
+                """
+                CREATE TABLE edi_adoption_receipts (
+                    request_id TEXT PRIMARY KEY,
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    receipt_json TEXT NOT NULL,
+                    effective_at_utc TEXT,
+                    known_at_utc TEXT,
+                    request_digest TEXT
+                );
+                CREATE TABLE edi_branch_configurations (
+                    world_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    active_configuration_id TEXT NOT NULL,
+                    adopted_digest TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    effective_at_utc TEXT,
+                    known_at_utc TEXT,
+                    PRIMARY KEY (world_id, branch_id)
+                );
+                """
+            )
+            conn.execute(
+                "INSERT INTO edi_adoption_receipts VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "REQ-PARTIAL-1",
+                    "WORLD-PPC-V1",
+                    "baseline",
+                    PINNED_WP1B_CFG0_DIGEST,
+                    json.dumps(
+                        {
+                            "outcome": "ADOPTED",
+                            "configuration_id": "CFG-0",
+                            "authorized_actor": "usr-ref-ops",
+                            "edi_publication_id": "EDI-PUB-CFG0-V1",
+                            "source_approval_evidence": "ADR-0054",
+                        }
+                    ),
+                    "2026-06-15T00:00:00Z",
+                    "2026-06-15T00:00:00Z",
+                    "stale-digest",
+                ),
+            )
+            conn.execute(
+                "INSERT INTO edi_branch_configurations VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("WORLD-PPC-V1", "baseline", "CFG-0", PINNED_WP1B_CFG0_DIGEST, "2026-06-15T00:00:00Z", None, None),
+            )
+            conn.commit()
+            conn.close()
+
+            reg = EDIAdoptionRegistry(db_path)
+            try:
+                row = reg.conn.execute(
+                    "SELECT * FROM edi_adoption_receipts WHERE request_id = ?",
+                    ("REQ-PARTIAL-1",),
+                ).fetchone()
+                self.assertIsNotNone(row)
+                assert row is not None
+                self.assertEqual(row["action"], "ADOPT")
+                self.assertEqual(row["pin_source"], "legacy_migrated")
+                self.assertEqual(row["configuration_id"], "CFG-0")
+                self.assertEqual(row["request_digest"], compute_adoption_request_digest(_row_to_binding(row)))
+                rec = reg.active_record("WORLD-PPC-V1", "baseline")
+                self.assertIsNotNone(rec)
+                assert rec is not None
+                self.assertEqual(rec["effective_at_utc"], "2026-06-15T00:00:00Z")
+                self.assertEqual(rec["known_at_utc"], "2026-06-15T00:00:00Z")
             finally:
                 reg.close()
 
@@ -1027,6 +1236,30 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
                     as_of_utc="2026-06-15T00:00:00Z",
                 )
                 self.assertEqual(explicit["status"], "DENIED_NOT_YET_KNOWN")
+            finally:
+                reg.close()
+
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-future-eff-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                res = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-FUTURE-EFF-2099",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    effective_at_utc="2099-01-01T00:00:00Z",
+                    known_at_utc="2026-06-15T00:00:00Z",
+                )
+                self.assertEqual(res["outcome"], "ADOPTED")
+
+                omitted = gate_operation_on_edi_adoption(
+                    reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                )
+                self.assertEqual(omitted["status"], "DENIED_NOT_YET_EFFECTIVE")
             finally:
                 reg.close()
 

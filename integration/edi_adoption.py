@@ -516,10 +516,13 @@ class EDIAdoptionRegistry:
         self._migrate_legacy_schema()
 
     def _migrate_legacy_schema(self) -> None:
-        receipt_cols = {
-            str(row[1])
-            for row in self.conn.execute("PRAGMA table_info(edi_adoption_receipts)").fetchall()
-        }
+        """Upgrade pre-J12 or partially migrated SQLite registries in one locked transaction.
+
+        Legacy rows without a recorded ``pin_source`` are backfilled with
+        ``"legacy_migrated"`` rather than fabricating ``"pinned_manifest"``
+        attestation, so callers retrying with the default ``pin_source`` receive
+        an explicit ``CONFLICT`` instead of silently replaying an unattested row.
+        """
         receipt_additions = (
             ("action", "TEXT"),
             ("edi_publication_id", "TEXT"),
@@ -534,51 +537,151 @@ class EDIAdoptionRegistry:
             ("request_digest", "TEXT"),
             ("topology_diff_json", "TEXT"),
         )
-        missing_receipt = [(name, typ) for name, typ in receipt_additions if name not in receipt_cols]
-
-        branch_cols = {
-            str(row[1])
-            for row in self.conn.execute("PRAGMA table_info(edi_branch_configurations)").fetchall()
-        }
+        required_receipt_cols = (
+            "action",
+            "edi_publication_id",
+            "configuration_id",
+            "authorized_actor",
+            "source_approval_evidence",
+            "effective_at_utc",
+            "known_at_utc",
+            "expected_cfg0_digest",
+            "pin_source",
+            "request_digest",
+        )
         branch_additions = (
             ("effective_at_utc", "TEXT"),
             ("known_at_utc", "TEXT"),
         )
-        missing_branch = [(name, typ) for name, typ in branch_additions if name not in branch_cols]
 
-        if not missing_receipt and not missing_branch:
+        def _missing_and_nulls(conn_or_cur: sqlite3.Connection | sqlite3.Cursor) -> tuple[list[tuple[str, str]], list[tuple[str, str]], bool, bool]:
+            r_cols = {
+                str(r[1])
+                for r in conn_or_cur.execute("PRAGMA table_info(edi_adoption_receipts)").fetchall()
+            }
+            b_cols = {
+                str(r[1])
+                for r in conn_or_cur.execute("PRAGMA table_info(edi_branch_configurations)").fetchall()
+            }
+            miss_r = [(name, typ) for name, typ in receipt_additions if name not in r_cols]
+            miss_b = [(name, typ) for name, typ in branch_additions if name not in b_cols]
+            has_null_r = bool(miss_r) or (
+                conn_or_cur.execute(
+                    "SELECT 1 FROM edi_adoption_receipts WHERE "
+                    + " OR ".join(f"{col} IS NULL" for col in required_receipt_cols)
+                    + " LIMIT 1"
+                ).fetchone()
+                is not None
+            )
+            has_null_b = bool(miss_b) or (
+                conn_or_cur.execute(
+                    "SELECT 1 FROM edi_branch_configurations "
+                    "WHERE effective_at_utc IS NULL OR known_at_utc IS NULL LIMIT 1"
+                ).fetchone()
+                is not None
+            )
+            return miss_r, miss_b, has_null_r, has_null_b
+
+        def _nonempty_str(val: Any) -> str | None:
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+            return None
+
+        # Fast path avoids taking a write lock on already-migrated databases.
+        _, _, fast_null_r, fast_null_b = _missing_and_nulls(self.conn)
+        if not fast_null_r and not fast_null_b:
             return
 
         cur = self.conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         try:
+            # Re-inspect inside BEGIN IMMEDIATE to avoid TOCTOU races across concurrent opens.
+            missing_receipt, missing_branch, needs_receipt_backfill, needs_branch_backfill = _missing_and_nulls(cur)
+            if not needs_receipt_backfill and not needs_branch_backfill:
+                cur.execute("COMMIT")
+                return
+
             for col_name, col_type in missing_receipt:
                 cur.execute(f"ALTER TABLE edi_adoption_receipts ADD COLUMN {col_name} {col_type}")
             for col_name, col_type in missing_branch:
                 cur.execute(f"ALTER TABLE edi_branch_configurations ADD COLUMN {col_name} {col_type}")
 
-            if missing_receipt:
+            if needs_receipt_backfill:
+                null_where = " OR ".join(f"{col} IS NULL" for col in required_receipt_cols)
                 rows = cur.execute(
-                    """
+                    f"""
                     SELECT request_id, world_id, branch_id, adopted_digest, receipt_json,
-                           effective_at_utc, known_at_utc, request_digest
+                           action, edi_publication_id, configuration_id,
+                           expected_prior_configuration, authorized_actor,
+                           source_approval_evidence, effective_at_utc, known_at_utc,
+                           expected_cfg0_digest, pin_source, request_digest
                     FROM edi_adoption_receipts
+                    WHERE {null_where}
                     """
                 ).fetchall()
                 for row in rows:
-                    if row[7] is not None and row[5] is not None and row[6] is not None:
-                        continue
                     receipt = json.loads(str(row[4]))
-                    eff_ts = str(receipt.get("effective_at_utc") or receipt.get("recorded_at_utc") or "")
-                    known_ts = str(receipt.get("known_at_utc") or eff_ts)
-                    action = str(receipt.get("action") or "ADOPT")
-                    pub_id = str(receipt.get("edi_publication_id") or "")
-                    cfg_id = str(receipt.get("configuration_id") or receipt.get("active_configuration_id") or "")
-                    prior_cfg = receipt.get("expected_prior_configuration")
-                    actor = str(receipt.get("authorized_actor") or "")
-                    approval = str(receipt.get("source_approval_evidence") or "")
-                    exp_digest = str(receipt.get("expected_cfg0_digest") or row[3])
-                    pin_src = str(receipt.get("pin_source") or "legacy_migrated")
+                    if not isinstance(receipt, dict):
+                        raise ValueError(
+                            f"EDI-001 migration: receipt_json for {row[0]!r} must be a JSON object"
+                        )
+                    branch_ts_row = cur.execute(
+                        """
+                        SELECT updated_at_utc
+                        FROM edi_branch_configurations
+                        WHERE world_id = ? AND branch_id = ? AND adopted_digest = ?
+                        """,
+                        (str(row[1]), str(row[2]), str(row[3])),
+                    ).fetchone()
+                    branch_updated_at = _nonempty_str(branch_ts_row[0]) if branch_ts_row is not None else None
+
+                    eff_ts = (
+                        _nonempty_str(row[11])
+                        or _nonempty_str(receipt.get("effective_at_utc"))
+                        or _nonempty_str(receipt.get("recorded_at_utc"))
+                        or branch_updated_at
+                    )
+                    if eff_ts is None:
+                        raise ValueError(
+                            f"EDI-001 migration: missing effective_at_utc for legacy receipt {row[0]!r}"
+                        )
+                    parse_utc_timestamp(eff_ts)
+
+                    known_ts = (
+                        _nonempty_str(row[12])
+                        or _nonempty_str(receipt.get("known_at_utc"))
+                        or eff_ts
+                    )
+                    parse_utc_timestamp(known_ts)
+
+                    action = row[5] if row[5] is not None else str(receipt.get("action") or "ADOPT")
+                    pub_id = row[6] if row[6] is not None else str(receipt.get("edi_publication_id") or "")
+                    cfg_id = (
+                        row[7]
+                        if row[7] is not None
+                        else str(receipt.get("configuration_id") or receipt.get("active_configuration_id") or "")
+                    )
+                    prior_cfg = (
+                        row[8]
+                        if row[8] is not None
+                        else receipt.get("expected_prior_configuration")
+                    )
+                    actor = row[9] if row[9] is not None else str(receipt.get("authorized_actor") or "")
+                    approval = (
+                        row[10]
+                        if row[10] is not None
+                        else str(receipt.get("source_approval_evidence") or "")
+                    )
+                    exp_digest = (
+                        row[13]
+                        if row[13] is not None
+                        else str(receipt.get("expected_cfg0_digest") or row[3])
+                    )
+                    pin_src = (
+                        row[14]
+                        if row[14] is not None
+                        else str(receipt.get("pin_source") or "legacy_migrated")
+                    )
                     binding = {
                         "action": action,
                         "request_id": str(row[0]),
@@ -595,9 +698,7 @@ class EDIAdoptionRegistry:
                         "adopted_digest": str(row[3]),
                         "pin_source": pin_src,
                     }
-                    req_digest = hashlib.sha256(
-                        json.dumps(binding, sort_keys=True, separators=(",", ":")).encode("utf-8")
-                    ).hexdigest()
+                    req_digest = compute_adoption_request_digest(binding)
                     cur.execute(
                         """
                         UPDATE edi_adoption_receipts
@@ -614,16 +715,15 @@ class EDIAdoptionRegistry:
                         ),
                     )
 
-            if missing_branch:
+            if needs_branch_backfill:
                 b_rows = cur.execute(
                     """
                     SELECT world_id, branch_id, adopted_digest, effective_at_utc, known_at_utc, updated_at_utc
                     FROM edi_branch_configurations
+                    WHERE effective_at_utc IS NULL OR known_at_utc IS NULL
                     """
                 ).fetchall()
                 for b_row in b_rows:
-                    if b_row[3] is not None and b_row[4] is not None:
-                        continue
                     rec_row = cur.execute(
                         """
                         SELECT effective_at_utc, known_at_utc
@@ -633,8 +733,22 @@ class EDIAdoptionRegistry:
                         """,
                         (str(b_row[0]), str(b_row[1]), str(b_row[2])),
                     ).fetchone()
-                    eff_ts = str((rec_row[0] if rec_row and rec_row[0] else None) or b_row[5])
-                    known_ts = str((rec_row[1] if rec_row and rec_row[1] else None) or eff_ts)
+                    eff_ts = (
+                        _nonempty_str(b_row[3])
+                        or (_nonempty_str(rec_row[0]) if rec_row is not None else None)
+                        or _nonempty_str(b_row[5])
+                    )
+                    if eff_ts is None:
+                        raise ValueError(
+                            f"EDI-001 migration: missing effective_at_utc for legacy branch {b_row[0]}/{b_row[1]}"
+                        )
+                    parse_utc_timestamp(eff_ts)
+                    known_ts = (
+                        _nonempty_str(b_row[4])
+                        or (_nonempty_str(rec_row[1]) if rec_row is not None else None)
+                        or eff_ts
+                    )
+                    parse_utc_timestamp(known_ts)
                     cur.execute(
                         """
                         UPDATE edi_branch_configurations
@@ -645,7 +759,8 @@ class EDIAdoptionRegistry:
                     )
             cur.execute("COMMIT")
         except Exception:
-            cur.execute("ROLLBACK")
+            if self.conn.in_transaction:
+                cur.execute("ROLLBACK")
             raise
 
     def active_record(self, world_id: str, branch_id: str) -> dict[str, Any] | None:
