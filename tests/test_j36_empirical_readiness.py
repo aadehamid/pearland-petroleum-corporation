@@ -450,6 +450,19 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         bad_receipts["receipt_times"] = {"sampled_at_utc": "not-a-timestamp"}
         self.assertEqual(validate_d03_cut_record(bad_receipts)["field_status"]["receipt_times"], "INVALID")
 
+        for bad_rt in (
+            {"": "2026-12-01T00:00:00Z"},
+            {"  ": "2026-12-01T00:00:00Z"},
+            {123: "2026-12-01T00:00:00Z"},
+        ):
+            rec_brt = _valid_d03_record()
+            rec_brt["receipt_times"] = bad_rt
+            with self.subTest(bad_rt=bad_rt):
+                res_brt = validate_d03_cut_record(rec_brt)
+                self.assertFalse(res_brt["complete"])
+                self.assertEqual(res_brt["field_status"]["receipt_times"], "INVALID")
+                self.assertIn("INVALID_RECEIPT_TIMES", res_brt["violations"])
+
     def test_d09_claim_validator_rules(self) -> None:
         for lbl in ("supported", "contradicted", "stale", "unknown"):
             self.assertTrue(validate_d09_claim(_valid_d09_claim(label=lbl)))
@@ -663,6 +676,11 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             ("unpadded_11_punct", "(c2FsdF9oZXg)"),
             ("unpadded_11_prefix", "xc2FsdF9oZXg"),
             ("corrupt_zlib_header", b"\x78\x9c\x41\x41\x42\x42"),
+            ("b64_garbage_prefix_gzip", base64.b64encode(b"!" + gzip.compress(b"hidden_scoring_key")).decode("ascii")),
+            ("b64_gzip_gap_gzip", base64.b64encode(gzip.compress(b"ok") + b"!" + gzip.compress(b"c2VlZF9zYWx0")).decode("ascii")),
+            ("wrapped_b64_in_prose", "note: aGlkZGVu\nX3Njb3Jp\nbmdfa2V5"),
+            ("wrapped_12char_b64_in_prose", "note: c2Vl\nZF9z\nYWx0"),
+            ("wrapped_hex_in_prose", "note: 73656564\n5f73616c\n74"),
         ):
             mutated = copy.deepcopy(pkg)
             mutated["notes"] = bad_val
@@ -670,10 +688,21 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 hits = scan_j36_readiness_payload(mutated)
                 self.assertGreater(len(hits), 0, msg=f"Missed {label}")
 
-        # Clean BOM-less UTF-16-LE ASCII text must not trigger false DECOMPRESSION_ERROR_UNSCANNED.
+        # Exact 1 MiB compressed stream must not crash decoder.flush(0).
+        exact_1mib_gz = gzip.compress(b"A" * 1_048_576)
+        exact_1mib_payload = copy.deepcopy(pkg)
+        exact_1mib_payload["notes"] = exact_1mib_gz
+        # Must not raise ValueError; either returns clean or budget sentinel.
+        _ = scan_j36_readiness_payload(exact_1mib_payload)
+
+        # Clean BOM-less UTF-16-LE ASCII text and ASCII math starting with "x^" must not false-positive.
         clean_utf16 = copy.deepcopy(pkg)
         clean_utf16["notes"] = "clean refinery summary".encode("utf-16-le")
         self.assertEqual(scan_j36_readiness_payload(clean_utf16), [])
+
+        clean_math = copy.deepcopy(pkg)
+        clean_math["notes"] = "x^2 correlation check"
+        self.assertEqual(scan_j36_readiness_payload(clean_math), [])
 
         # When v2_boundary_audit is importable, confirm scan_j36_readiness_payload actually invokes it.
         try:
@@ -866,6 +895,16 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 "evidence_digest_sha256",
                 lambda d: d.update({"formal_e7_blind_panel_executed": 0}),
             ),
+            (
+                "wm3_blind_turing_attestation.json",
+                "evidence_digest_sha256",
+                lambda d: d.pop("formal_e7_protocol_qualified"),
+            ),
+            (
+                "wm3_plantwide_validation_evidence.json",
+                "evidence_digest_sha256",
+                lambda d: d.pop("formal_e7_blind_panel_executed"),
+            ),
         ):
             with tempfile.TemporaryDirectory(prefix="ppc-j36-badbool-") as td:
                 root = Path(td)
@@ -875,6 +914,34 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 mutate_fn(data)
                 fpath.write_text(json.dumps(_reseal_digest(data, digest_key)), encoding="utf-8")
                 with self.subTest(filename=filename), self.assertRaisesRegex(ValueError, "must be bool"):
+                    build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+
+        # String blocking_protocol_gaps and non-mapping hidden_answer_key_r2_publication fail closed.
+        for label, mutate_fn, err_re in (
+            (
+                "blocking_gaps_str",
+                lambda d: d["source_archive_disclosure"].update({"blocking_protocol_gaps": "gap"}),
+                "blocking_protocol_gaps must be list",
+            ),
+            (
+                "hidden_pub_not_mapping",
+                lambda d: d.update({"hidden_answer_key_r2_publication": "invalid"}),
+                "hidden_answer_key_r2_publication must be a mapping",
+            ),
+            (
+                "e7_template_not_mapping",
+                lambda d: d.update({"e7_protocol_template": []}),
+                "e7_protocol_template must be a mapping",
+            ),
+        ):
+            with tempfile.TemporaryDirectory(prefix=f"ppc-j36-{label}-") as td:
+                root = Path(td)
+                dst = _copy_golden_fixtures(root)
+                fpath = dst / "wm2_e7_r2_publication_evidence.json"
+                data = json.loads(fpath.read_text(encoding="utf-8"))
+                mutate_fn(data)
+                fpath.write_text(json.dumps(_reseal_digest(data, "evidence_digest_sha256")), encoding="utf-8")
+                with self.subTest(label=label), self.assertRaisesRegex(ValueError, err_re):
                     build_j36_readiness_package(checked_revision="3635566", repo_root=root)
 
     def test_benchmark_cases_are_deep_copied(self) -> None:

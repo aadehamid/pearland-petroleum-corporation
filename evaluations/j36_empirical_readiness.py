@@ -154,13 +154,21 @@ _UNSCANNED_SENTINELS: frozenset[str] = frozenset(
 )
 
 _B64_TOKEN_RE = re.compile(rb"[A-Za-z0-9+/_-]{11,}(?:={0,2})")
-_HEX_TOKEN_RE = re.compile(rb"[0-9a-fA-F]{12,}")
+_HEX_TOKEN_RE = re.compile(rb"[0-9a-fA-F]{16,}")
 _HEX64_RE = re.compile(r"[0-9a-f]{64}")
 _MIN_ENCODED_SCAN_LEN = 11
+_MIN_HEX_SCAN_LEN = 16
 _COMPRESSED_MAGIC_PREFIXES: tuple[bytes, ...] = (
     b"\x1f\x8b",
     b"\x78\x01",
     b"\x78\x5e",
+    b"\x78\x9c",
+    b"\x78\xda",
+)
+# Exclude b"\x78\x5e" ("x^") from bypassing clean-text checks so ASCII math like "x^2" passes.
+_NON_TEXT_MAGIC_PREFIXES: tuple[bytes, ...] = (
+    b"\x1f\x8b",
+    b"\x78\x01",
     b"\x78\x9c",
     b"\x78\xda",
 )
@@ -571,7 +579,10 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 continue
             bad_ts = False
             missing_ts = False
-            for ts_val in raw.values():
+            for ts_key, ts_val in raw.items():
+                if not isinstance(ts_key, str) or not ts_key.strip():
+                    bad_ts = True
+                    continue
                 if ts_val is None:
                     missing_ts = True
                     continue
@@ -875,16 +886,29 @@ def _recover_partial_zlib_stream(wbits: int, data: bytes, remaining_budget: int)
     try:
         rem_cap = remaining_budget - len(out)
         if rem_cap > 0 and not budget_hit:
-            flushed = dobj.flush(rem_cap)
-            if flushed:
+            flushed = dobj.flush()
+            if len(flushed) > rem_cap:
+                budget_hit = True
                 out.extend(flushed[:rem_cap])
+            elif flushed:
+                out.extend(flushed)
     except zlib.error:
         pass
     return bytes(out), budget_hit
 
 
+def _find_next_magic_offset(buf: bytes) -> int | None:
+    """Return earliest offset > 0 of an embedded gzip/zlib header inside buf, or None."""
+    best: int | None = None
+    for magic in _COMPRESSED_MAGIC_PREFIXES:
+        idx = buf.find(magic, 1)
+        if idx != -1 and (best is None or idx < best):
+            best = idx
+    return best
+
+
 def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]], bool, bool]:
-    """Decompress concatenated gzip/zlib/raw-deflate members, join multi-member output, and recover partials."""
+    """Decompress concatenated gzip/zlib/raw-deflate members, skip garbage gaps, and recover partials."""
     out: list[tuple[bytes, bool]] = []
     budget_exceeded = False
     clean_eof = False
@@ -893,6 +917,7 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
         (zlib.MAX_WBITS, False),
         (-zlib.MAX_WBITS, False),
     ):
+        is_raw_probe = mode == -zlib.MAX_WBITS
         tail = buf
         members: list[bytes] = []
         remaining = _MAX_FALLBACK_BYTES
@@ -911,7 +936,18 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
                     if chunk:
                         members.append(chunk)
                     break
-                chunk += decoder.flush(max(0, remaining - len(chunk)))
+                rem_after = remaining - len(chunk)
+                if rem_after > 0:
+                    flushed = decoder.flush()
+                    if len(flushed) > rem_after:
+                        budget_exceeded = True
+                        mode_clean = False
+                        chunk += flushed[:rem_after]
+                    elif flushed:
+                        chunk += flushed
+                elif decoder.flush():
+                    budget_exceeded = True
+                    mode_clean = False
             except zlib.error:
                 mode_clean = False
                 partial, p_budget = _recover_partial_zlib_stream(mode, tail, remaining)
@@ -920,6 +956,10 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
                 if partial:
                     members.append(partial)
                     remaining -= len(partial)
+                next_off = _find_next_magic_offset(tail) if not is_raw_probe else None
+                if next_off is not None:
+                    tail = tail[next_off:]
+                    continue
                 break
             if chunk:
                 remaining -= len(chunk)
@@ -933,11 +973,18 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
                 break
             tail = nxt
         if mode_clean and members:
+            joined = b"".join(members)
+            if is_raw_probe and not _is_clean_text_bytes(joined):
+                for mem in members:
+                    out.append((mem, True))
+                if len(members) > 1:
+                    out.append((joined, True))
+                continue
             clean_eof = True
             for mem in members:
                 out.append((mem, False))
             if len(members) > 1:
-                out.append((b"".join(members), False))
+                out.append((joined, False))
             break
         if members:
             spec = not is_gzip_mode
@@ -949,7 +996,7 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
 
 
 def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
-    """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex, and archive scan."""
+    """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex (len>=16, offsets 0..1), and archive scan."""
     queue: list[tuple[bytes, bool, int]] = [(raw, False, 0)]
     seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
     total_bytes = len(raw)
@@ -990,14 +1037,21 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
             continue
         if (not speculative) and buf and (not clean_eof) and (not _is_clean_text_bytes(buf)):
             hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
-        if (not speculative) and buf.startswith(_COMPRESSED_MAGIC_PREFIXES) and not clean_eof:
+        if (not speculative) and buf.startswith(_NON_TEXT_MAGIC_PREFIXES) and not clean_eof:
             hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
 
-        candidates: list[tuple[bytes, bool]] = list(decompressed)
+        candidates: list[tuple[bytes, bool]] = [
+            (child, speculative or child_spec) for child, child_spec in decompressed
+        ]
 
         stripped = re.sub(rb"\s+", b"", buf)
         stripped_b64_parts = [p for p in stripped.split(b"=") if len(p) >= _MIN_ENCODED_SCAN_LEN]
-        b64_tokens = (stripped, *stripped_b64_parts, *_B64_TOKEN_RE.findall(buf))
+        b64_tokens = (
+            stripped,
+            *stripped_b64_parts,
+            *_B64_TOKEN_RE.findall(stripped),
+            *_B64_TOKEN_RE.findall(buf),
+        )
         for tok in b64_tokens:
             for offset in (0, 1, 2, 3):
                 sub = tok[offset:]
@@ -1014,12 +1068,16 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
                 if decoded and len(decoded) >= 8:
                     candidates.append((decoded, True))
 
-        hex_tokens = (stripped, *_HEX_TOKEN_RE.findall(buf))
+        hex_tokens = (
+            stripped,
+            *_HEX_TOKEN_RE.findall(stripped),
+            *_HEX_TOKEN_RE.findall(buf),
+        )
         for tok in hex_tokens:
             for offset in (0, 1):
                 sub = tok[offset:]
                 even_len = len(sub) - (len(sub) % 2)
-                if even_len < _MIN_ENCODED_SCAN_LEN:
+                if even_len < _MIN_HEX_SCAN_LEN:
                     continue
                 try:
                     dec_hex = bytes.fromhex(sub[:even_len].decode("ascii"))
@@ -1054,8 +1112,8 @@ def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
         # Pass explicit markers so load_hidden_realism_priors_v2() is never invoked.
         for hit in scan_observable_bytes_v2(raw, markers=markers):
             hits[hit] = None
-    # Always run our len>=12 base64/hex fail-closed scanner so 8-9 byte markers
-    # (12-char base64) are caught even though frozen v1/v2 inherits a 16-char floor.
+    # Always run our base64 len >= 11, hex len >= 16 fail-closed scanner so 8-9 byte
+    # markers (11-12 char base64) are caught even though frozen v1/v2 inherits a 16-char floor.
     for hit in _scan_bytes_for_markers_fallback(raw, markers):
         hits[hit] = None
     return list(hits)
@@ -1274,7 +1332,9 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
             if meta_field == "receipt_times":
                 if not isinstance(val, Mapping) or len(val) == 0:
                     return False
-                for ts_val in val.values():
+                for ts_key, ts_val in val.items():
+                    if not isinstance(ts_key, str) or not ts_key.strip():
+                        return False
                     if not isinstance(ts_val, str) or not ts_val.strip():
                         return False
                     try:
@@ -1460,16 +1520,27 @@ def build_j36_readiness_package(
         )
     # Fail closed: treat anything other than explicit False as public.
     is_public_mit = raw_public_mit is not False
+    hidden_pub = wm2_e7.get("hidden_answer_key_r2_publication")
+    if not isinstance(hidden_pub, Mapping):
+        raise ValueError("wm2_e7 hidden_answer_key_r2_publication must be a mapping")
+    e7_tpl = wm2_e7.get("e7_protocol_template")
+    if not isinstance(e7_tpl, Mapping):
+        raise ValueError("wm2_e7 e7_protocol_template must be a mapping")
     formal_e7_check = check_formal_e7_eligibility(
         source_archive_public=is_public_mit,
         labelled_normal_operation=False,
         reviewer_count=0,
         author_overlap=False,
-        bucket_name=str(wm2_e7.get("hidden_answer_key_r2_publication", {}).get("bucket", "")),
-        key_prefix=str(wm2_e7.get("e7_protocol_template", {}).get("answer_key_prefix", "")),
+        bucket_name=str(hidden_pub.get("bucket", "")),
+        key_prefix=str(e7_tpl.get("answer_key_prefix", "")),
         has_secret_or_seed_marker=has_secret_marker,
     )
 
+    blocking_gaps = disc.get("blocking_protocol_gaps")
+    if not isinstance(blocking_gaps, list):
+        raise ValueError(
+            f"source_archive_disclosure.blocking_protocol_gaps must be list, got {blocking_gaps!r}"
+        )
     package: dict[str, Any] = {
         "package_id": "PPC-J36-EMPIRICAL-READINESS",
         "issue_number": 154,
@@ -1570,7 +1641,7 @@ def build_j36_readiness_package(
                     disc.get("formal_e7_panel_executed"),
                     "source_archive_disclosure.formal_e7_panel_executed",
                 ),
-                "blocking_protocol_gaps": list(disc.get("blocking_protocol_gaps", [])),
+                "blocking_protocol_gaps": list(blocking_gaps),
             },
             "single_reviewer_turing": {
                 "panel_id": wm3_turing.get("panel_id"),
@@ -1581,11 +1652,11 @@ def build_j36_readiness_package(
                 "evidence_digest_sha256": wm3_turing.get("evidence_digest_sha256"),
                 "reviewer_count": 1,
                 "formal_e7_protocol_qualified": _require_strict_bool(
-                    wm3_turing.get("formal_e7_protocol_qualified", False),
+                    wm3_turing.get("formal_e7_protocol_qualified"),
                     "wm3_blind_turing_attestation.formal_e7_protocol_qualified",
                 ),
                 "formal_e7_blind_panel_executed": _require_strict_bool(
-                    wm3_val.get("formal_e7_blind_panel_executed", False),
+                    wm3_val.get("formal_e7_blind_panel_executed"),
                     "wm3_plantwide_validation_evidence.formal_e7_blind_panel_executed",
                 ),
             },
