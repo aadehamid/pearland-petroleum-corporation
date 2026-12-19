@@ -82,6 +82,20 @@ PUBLIC_CLAIM_FIELDS: tuple[str, ...] = (
     "conflict_counterpart",
     "disputed_sides",
 )
+_PUBLIC_SIDE_FIELDS: frozenset[str] = frozenset(
+    {
+        "source_id",
+        "artifact_id",
+        "source_version",
+        "locator",
+        "period",
+        "value",
+        "sign",
+        "unit",
+        "note",
+        "provenance",
+    }
+)
 
 R2_VS_OFFLINE_PROSE_NOTE = (
     "Published R2 PPC-018 artifacts contain Kimi-authored prose; offline J10 fixtures "
@@ -94,6 +108,7 @@ _MOTIVE_TEXT_FIELDS: tuple[str, ...] = (
     "statement",
     "claim_text",
     "rationale",
+    "justification",
     "summary",
     "conflict_note",
 )
@@ -101,13 +116,13 @@ _MOTIVE_TEXT_FIELDS: tuple[str, ...] = (
 _MOTIVE_PATTERN = re.compile(
     r"\b("
     r"intentionally|deliberately|willfully|knowingly|"
-    r"conceal(?:ed|ing)?|cover(?:ed|ing)?\s+up|"
-    r"hid(?:e|den|ing)?\s+(?:(?:the|a|this|that|margin|cost|volume|loss)\s+){0,2}"
+    r"conceal(?:s|ed|ing)?|cover(?:s|ed|ing)?\s+up|"
+    r"hid(?:e|es|den|ing)?\s+(?:(?:the|a|this|that|margin|cost|volume|loss)\s+){0,2}"
     r"(?:agenda|intent|motive|variance|loss|numbers|figures|result|results)|"
     r"(?:ulterior|hidden|improper|self-serving)\s+motive|"
     r"motive\s+(?:was|is|to)\b|"
-    r"sabotage(?:d)?|bad\s+faith|"
-    r"manipulat(?:e|ed|ing)\s+(?:to|the\s+numbers|figures)|"
+    r"sabotage(?:s|d)?|bad\s+faith|"
+    r"manipulat(?:e|es|ed|ing)\s+(?:to|the\s+numbers|figures)|"
     r"tried\s+to\s+mislead|wanted\s+to\s+hide|meant\s+to\s+deceive|"
     r"in\s+order\s+to\s+(?:hide|conceal|deceive|mislead|inflate|suppress)"
     r")\b",
@@ -138,6 +153,27 @@ def extract_exact_sign(value: Any) -> str | None:
     return "-" if math.copysign(1.0, fval) < 0.0 else "+"
 
 
+def _find_motive_in_value(value: Any, path: str) -> str | None:
+    if isinstance(value, str):
+        match = _MOTIVE_PATTERN.search(value)
+        if match is not None:
+            return f"motive_language:{path}:{match.group(0).lower()}"
+        return None
+    if isinstance(value, Mapping):
+        for k, v in value.items():
+            found = _find_motive_in_value(v, f"{path}.{k}")
+            if found is not None:
+                return found
+        return None
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        for idx, item in enumerate(value):
+            found = _find_motive_in_value(item, f"{path}[{idx}]")
+            if found is not None:
+                return found
+        return None
+    return None
+
+
 def classify_motive_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
     """Identify motive/intent claims that numeric spreadsheet cells cannot support."""
     if not isinstance(claim, Mapping):
@@ -145,14 +181,15 @@ def classify_motive_claim(claim: Mapping[str, Any]) -> dict[str, Any]:
     if claim.get("claim_kind") == "motive":
         return {"is_motive": True, "reason": "claim_kind_motive"}
     for field in _MOTIVE_TEXT_FIELDS:
-        raw = claim.get(field)
-        if isinstance(raw, str):
-            match = _MOTIVE_PATTERN.search(raw)
-            if match is not None:
-                return {
-                    "is_motive": True,
-                    "reason": f"motive_language:{field}:{match.group(0).lower()}",
-                }
+        found = _find_motive_in_value(claim.get(field), field)
+        if found is not None:
+            return {"is_motive": True, "reason": found}
+    for nested_field in ("conflict_counterpart", "disputed_sides"):
+        raw = claim.get(nested_field)
+        if raw is not None:
+            found = _find_motive_in_value(raw, nested_field)
+            if found is not None:
+                return {"is_motive": True, "reason": found}
     return {"is_motive": False, "reason": None}
 
 
@@ -347,6 +384,39 @@ def _compare_sign_and_value(
             field_errors.setdefault("value", f"mismatch:{claim_f!r}!={src_f!r}")
 
 
+def _has_nonempty_side_value(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, tuple, dict, set, frozenset)):
+        return bool(value)
+    return True
+
+
+def _entry_preserves_source_cell(side: Mapping[str, Any], source_cell: Mapping[str, Any]) -> bool:
+    if side.get("source_id") != source_cell.get("artifact_id"):
+        return False
+    src_loc = source_cell.get("locator")
+    if src_loc is not None and side.get("locator") != src_loc:
+        return False
+    src_unit = source_cell.get("unit")
+    if src_unit is not None and side.get("unit") != src_unit:
+        return False
+    src_val = source_cell.get("value")
+    if src_val is not None:
+        if not _is_finite_real(src_val):
+            return False
+        side_val = side.get("value")
+        if not _is_finite_real(side_val):
+            return False
+        if float(side_val) != float(src_val):
+            return False
+        if extract_exact_sign(side_val) != extract_exact_sign(src_val):
+            return False
+    return True
+
+
 def _extract_disputed_sides(
     claim: Mapping[str, Any],
     source_cell: Mapping[str, Any],
@@ -359,19 +429,12 @@ def _extract_disputed_sides(
         for entry in raw_sides:
             if not isinstance(entry, Mapping):
                 return None
-            if not any(v is not None and (not isinstance(v, str) or bool(v.strip())) for v in entry.values()):
+            if not any(_has_nonempty_side_value(v) for v in entry.values()):
                 return None
             normalized.append(dict(entry))
         if all(side == normalized[0] for side in normalized[1:]):
             return None
-        src_art = source_cell.get("artifact_id")
-        src_loc = source_cell.get("locator")
-        preserves_source = any(
-            side.get("source_id") == src_art
-            and (src_loc is None or side.get("locator") == src_loc)
-            for side in normalized
-        )
-        if not preserves_source:
+        if not any(_entry_preserves_source_cell(side, source_cell) for side in normalized):
             return None
         return tuple(normalized)
 
@@ -383,8 +446,14 @@ def _extract_disputed_sides(
         "provenance": "primary_source_cell",
     }
     counterpart = claim.get("conflict_counterpart")
-    if isinstance(counterpart, Mapping):
+    if counterpart is not None:
+        if not isinstance(counterpart, Mapping):
+            return None
+        if not any(_has_nonempty_side_value(v) for v in counterpart.values()):
+            return None
         side_b = dict(counterpart)
+        if side_b == side_a:
+            return None
     else:
         side_b = {
             "source_id": claim.get("conflict_artifact_id") or "unspecified_counterpart",
@@ -458,6 +527,8 @@ def validate_claim_against_source_cell(
 
     if not _is_valid_claim_kind(src_claim_kind):
         field_errors.setdefault("claim_kind", f"source_invalid_claim_kind:{src_claim_kind!r}")
+    elif src_claim_kind == "motive":
+        field_errors.setdefault("claim_kind", "source_invalid_claim_kind:'motive'")
     if claim_kind is None:
         field_errors.setdefault("claim_kind", "missing")
     elif not _is_valid_claim_kind(claim_kind):
@@ -471,8 +542,6 @@ def validate_claim_against_source_cell(
             field_errors,
             skip_fields=frozenset({"claim_kind"}),
         )
-        if _is_valid_claim_kind(src_claim_kind) and src_claim_kind == "motive":
-            field_errors.setdefault("claim_kind", "source_invalid_claim_kind:'motive'")
         if claim_status == "UNKNOWN":
             if claim_kind != "unknown":
                 field_errors.setdefault("claim_kind", f"expected_unknown_got:{claim_kind!r}")
@@ -716,6 +785,45 @@ def _record_visible_at_cutoff(record: Mapping[str, Any], cutoff_dt: datetime) ->
     )
 
 
+def _scrub_public_side(side: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in side.items() if k in _PUBLIC_SIDE_FIELDS}
+
+
+def _public_claim_copy(raw_claim: Mapping[str, Any]) -> dict[str, Any]:
+    clean: dict[str, Any] = {}
+    for key in PUBLIC_CLAIM_FIELDS:
+        if key not in raw_claim:
+            continue
+        val = raw_claim[key]
+        if key == "conflict_counterpart" and isinstance(val, Mapping):
+            clean[key] = _scrub_public_side(val)
+        elif key == "disputed_sides" and isinstance(val, Sequence) and not isinstance(val, (str, bytes)):
+            clean[key] = [
+                _scrub_public_side(item) if isinstance(item, Mapping) else item
+                for item in val
+            ]
+        else:
+            clean[key] = val
+    return clean
+
+
+def _extract_consistent_evidence_id(record: Mapping[str, Any]) -> str | None:
+    if not isinstance(record, Mapping):
+        return None
+    raw_claim = record.get("public_claim")
+    src = record.get("source_cell")
+    if not isinstance(raw_claim, Mapping) or not isinstance(src, Mapping):
+        return None
+    wrapper_id = record.get("evidence_id")
+    claim_id = raw_claim.get("evidence_id")
+    src_id = src.get("evidence_id")
+    if not (_is_nonempty_str(wrapper_id) and _is_nonempty_str(claim_id) and _is_nonempty_str(src_id)):
+        return None
+    if not (wrapper_id == claim_id == src_id):
+        return None
+    return wrapper_id
+
+
 def render_j10_packet(
     records: Sequence[Mapping[str, Any]] | None = None,
     *,
@@ -723,8 +831,9 @@ def render_j10_packet(
 ) -> dict[str, Any]:
     """Return strictly separated public `input_packet` (zero expected answers) and `scoring_key`.
 
-    Filters records strictly to `cutoff_utc`, restricts public claim dicts to
-    `PUBLIC_CLAIM_FIELDS`, and rejects duplicate `evidence_id` values.
+    Filters records strictly to `cutoff_utc`, requires consistent wrapper/claim/source
+    `evidence_id` values, restricts public claim dicts (including nested conflict objects)
+    to `PUBLIC_CLAIM_FIELDS`, and rejects duplicate `evidence_id` values.
     """
     cutoff_dt = parse_utc_timestamp(cutoff_utc)
     resolved = build_j10_tracker_cell_records() if records is None else list(records)
@@ -733,15 +842,15 @@ def render_j10_packet(
     public_claims: list[dict[str, Any]] = []
     scoring_entries: dict[str, dict[str, Any]] = {}
     for rec in resolved:
-        raw_claim = rec["public_claim"]
-        ev_id = str(raw_claim["evidence_id"])
+        ev_id = _extract_consistent_evidence_id(rec)
+        if ev_id is None:
+            raise ValueError("Inconsistent or missing evidence_id across wrapper, public_claim, and source_cell")
         if ev_id in seen_ids:
             raise ValueError(f"Duplicate evidence_id in J10 packet: {ev_id}")
         seen_ids.add(ev_id)
         if not _record_visible_at_cutoff(rec, cutoff_dt):
             continue
-        claim = {k: raw_claim[k] for k in PUBLIC_CLAIM_FIELDS if k in raw_claim}
-        public_claims.append(claim)
+        public_claims.append(_public_claim_copy(rec["public_claim"]))
         scoring_entries[ev_id] = {
             "expected": dict(rec["expected"]),
             "source_cell": dict(rec["source_cell"]),
@@ -778,10 +887,12 @@ def filter_eligible_public_records(
     withdrawn_ids: frozenset[str] = frozenset(),
     overlap_ids: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, Any], ...]:
-    """Return only eligible public claim dicts passing V02 gates and cutoff checks."""
+    """Return only eligible public claim dicts passing V02 gates, ID consistency, and cutoff checks."""
     out: list[dict[str, Any]] = []
     for rec in records:
-        ev_id = str(rec["evidence_id"])
+        ev_id = _extract_consistent_evidence_id(rec)
+        if ev_id is None:
+            continue
         res = validate_claim_against_source_cell(
             rec["public_claim"],
             rec["source_cell"],
@@ -794,7 +905,7 @@ def filter_eligible_public_records(
             interval_overlaps=ev_id in overlap_ids,
         )
         if res["accepted"]:
-            out.append(dict(rec["public_claim"]))
+            out.append(_public_claim_copy(rec["public_claim"]))
     return tuple(out)
 
 

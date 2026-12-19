@@ -195,6 +195,21 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertTrue(r_neutral["accepted"])
         self.assertEqual(r_neutral["status"], "UNKNOWN_JUSTIFIED")
 
+        # Motive accusation inside UNKNOWN justification must be rejected
+        motive_just = dict(justified, justification="The planner deliberately hid the margin loss.")
+        r_motive_just = validate_claim_against_source_cell(motive_just, cell, **_pass_kwargs())
+        self.assertFalse(r_motive_just["accepted"])
+        self.assertIn("motive_claim_unsupported_by_numeric_cell", r_motive_just["gate_errors"])
+
+        # UNKNOWN path rejects malformed source_cell with claim_kind == "motive"
+        r_motive_src = validate_claim_against_source_cell(
+            justified,
+            dict(cell, claim_kind="motive"),
+            **_pass_kwargs(),
+        )
+        self.assertFalse(r_motive_src["accepted"])
+        self.assertIn("claim_kind", r_motive_src["field_errors"])
+
         # Conflicting evidence with UNKNOWN preserves DISPUTED sides instead of returning UNKNOWN_JUSTIFIED
         r_conflict_unk = validate_claim_against_source_cell(
             justified,
@@ -250,10 +265,19 @@ class TestJ10SourceCellValidator(unittest.TestCase):
             self.assertEqual(r_bad_flag["status"], "REJECTED")
             self.assertIn("invalid_has_conflict", r_bad_flag["gate_errors"])
 
-        # Fabricated or empty caller-supplied disputed_sides fail closed
+        # Fabricated, empty, empty-container, or falsified-source disputed_sides fail closed
         for bad_sides in (
             [{}, {}],
+            [{"note": []}, {"source_id": "ART-M01-07-VOTRK", "locator": m01_b5["source_cell"]["locator"], "value": m01_b5["source_cell"]["value"], "unit": m01_b5["source_cell"]["unit"]}],
             [{"source_id": "OTHER-A", "note": "x"}, {"source_id": "OTHER-B", "note": "y"}],
+            [
+                {"source_id": "ART-M01-07-VOTRK", "locator": m01_b5["source_cell"]["locator"], "value": 999.0, "unit": m01_b5["source_cell"]["unit"]},
+                {"source_id": "ART-M01-03-BLENDDK", "note": "competing"},
+            ],
+            [
+                {"source_id": "ART-M01-07-VOTRK", "locator": m01_b5["source_cell"]["locator"], "value": m01_b5["source_cell"]["value"], "unit": "bar"},
+                {"source_id": "ART-M01-03-BLENDDK", "note": "competing"},
+            ],
         ):
             bad_claim = dict(claim, disputed_sides=bad_sides)
             r_bad_sides = validate_claim_against_source_cell(
@@ -263,6 +287,44 @@ class TestJ10SourceCellValidator(unittest.TestCase):
             )
             self.assertFalse(r_bad_sides["accepted"])
             self.assertIn("invalid_disputed_sides", r_bad_sides["gate_errors"])
+
+        # Empty, blank, identical, or non-Mapping conflict_counterpart fails closed
+        identical_side_a = {
+            "source_id": m01_b5["source_cell"]["artifact_id"],
+            "locator": m01_b5["source_cell"]["locator"],
+            "value": m01_b5["source_cell"]["value"],
+            "unit": m01_b5["source_cell"]["unit"],
+            "provenance": "primary_source_cell",
+        }
+        for bad_cp in ({}, {"note": "   "}, {"note": []}, identical_side_a, 123, "bad"):
+            bad_cp_claim = dict(claim, conflict_counterpart=bad_cp)
+            r_bad_cp = validate_claim_against_source_cell(
+                bad_cp_claim,
+                m01_b5["source_cell"],
+                **_pass_kwargs() | {"has_conflict": True},
+            )
+            self.assertFalse(r_bad_cp["accepted"], f"Expected reject for conflict_counterpart={bad_cp!r}")
+            self.assertIn("invalid_disputed_sides", r_bad_cp["gate_errors"])
+
+        # Signed zero mismatch in disputed_sides primary entry fails closed
+        pos_zero_cell = dict(m01_b5["source_cell"], value=0.0, sign="+")
+        neg_zero_side_claim = dict(
+            m01_b5["public_claim"],
+            value=0.0,
+            sign="+",
+            claim_kind="disputed",
+            disputed_sides=[
+                {"source_id": pos_zero_cell["artifact_id"], "locator": pos_zero_cell["locator"], "value": -0.0, "unit": pos_zero_cell["unit"]},
+                {"source_id": "ART-M01-03-BLENDDK", "note": "competing"},
+            ],
+        )
+        r_neg_zero_side = validate_claim_against_source_cell(
+            neg_zero_side_claim,
+            pos_zero_cell,
+            **_pass_kwargs() | {"has_conflict": True},
+        )
+        self.assertFalse(r_neg_zero_side["accepted"])
+        self.assertIn("invalid_disputed_sides", r_neg_zero_side["gate_errors"])
 
         # Invalid claim_kind values rejected on standard numeric, UNKNOWN, and DISPUTED paths
         r_bogus = validate_claim_against_source_cell(
@@ -357,6 +419,37 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertEqual(r_note["status"], "REJECTED")
         self.assertIn("motive_claim_unsupported_by_numeric_cell", r_note["gate_errors"])
 
+        # Present-tense motive verb rejected
+        by_present = dict(base, statement="The planner hides the margin loss.")
+        r_present = validate_claim_against_source_cell(by_present, cell, **_pass_kwargs())
+        self.assertFalse(r_present["accepted"])
+        self.assertIn("motive_claim_unsupported_by_numeric_cell", r_present["gate_errors"])
+
+        # Motive text nested inside conflict_counterpart and disputed_sides rejected
+        by_cp = dict(
+            base,
+            claim_kind="disputed",
+            conflict_counterpart={
+                "source_id": "ART-M12-03-BLENDDK",
+                "note": "The planner deliberately hid the margin loss.",
+            },
+        )
+        r_cp = validate_claim_against_source_cell(by_cp, cell, **_pass_kwargs() | {"has_conflict": True})
+        self.assertFalse(r_cp["accepted"])
+        self.assertIn("motive_claim_unsupported_by_numeric_cell", r_cp["gate_errors"])
+
+        by_ds = dict(
+            base,
+            claim_kind="disputed",
+            disputed_sides=[
+                {"source_id": cell["artifact_id"], "locator": cell["locator"], "value": cell["value"], "unit": cell["unit"]},
+                {"source_id": "ART-M12-03-BLENDDK", "note": "The planner conceals the variance."},
+            ],
+        )
+        r_ds = validate_claim_against_source_cell(by_ds, cell, **_pass_kwargs() | {"has_conflict": True})
+        self.assertFalse(r_ds["accepted"])
+        self.assertIn("motive_claim_unsupported_by_numeric_cell", r_ds["gate_errors"])
+
     def test_input_packet_separates_scoring_key(self) -> None:
         bundle = render_j10_packet(self.records)
         input_packet = bundle["input_packet"]
@@ -390,14 +483,29 @@ class TestJ10SourceCellValidator(unittest.TestCase):
             {"ART-M01-07-VOTRK"},
         )
 
-        # Caller-injected scoring/expected keys are stripped via PUBLIC_CLAIM_FIELDS allowlist
+        # Caller-injected scoring/expected keys are stripped at top level and in nested conflict objects
         leaky_records = copy.deepcopy(self.records[:1])
         leaky_records[0]["public_claim"]["expected_status"] = "LEAK"
         leaky_records[0]["public_claim"]["scoring_key"] = "LEAK"
+        leaky_records[0]["public_claim"]["conflict_counterpart"] = {
+            "source_id": "ALT",
+            "note": "ok",
+            "expected_value": 123.0,
+        }
+        leaky_records[0]["public_claim"]["disputed_sides"] = [
+            {"source_id": "ALT", "note": "ok", "scoring_key": "LEAK"}
+        ]
         stripped = render_j10_packet(leaky_records)
         stripped_raw = json.dumps(stripped["input_packet"])
         self.assertNotIn("expected_status", stripped_raw)
+        self.assertNotIn("expected_value", stripped_raw)
         self.assertNotIn("scoring_key", stripped_raw)
+
+        # Wrapper ID mismatch raises ValueError in render_j10_packet
+        bad_wrap = copy.deepcopy(self.records[:1])
+        bad_wrap[0]["evidence_id"] = "EV-SPOOFED"
+        with self.assertRaises(ValueError):
+            render_j10_packet(bad_wrap)
 
         # Duplicate evidence_id raises ValueError instead of silent overwrite
         dup_records = [copy.deepcopy(self.records[0]), copy.deepcopy(self.records[0])]
@@ -452,6 +560,36 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertEqual(json.dumps(pub_before, sort_keys=True), json.dumps(pub_after, sort_keys=True))
         self.assertIn(eligible_id, {r["evidence_id"] for r in pub_after})
         self.assertNotIn(ineligible_id, {r["evidence_id"] for r in pub_after})
+
+        # Mismatched wrapper evidence_id cannot smuggle a denied claim past V02 gates
+        spoofed = copy.deepcopy(self.records[1])
+        spoofed["evidence_id"] = eligible_id
+        pub_spoof = filter_eligible_public_records(
+            [spoofed],
+            cutoff_utc=J10_DEFAULT_CUTOFF_UTC,
+            authorized_ids=frozenset({eligible_id}),
+            receipt_ids=frozenset({eligible_id}),
+            channel_ok_ids=frozenset({eligible_id}),
+            purpose_ok_ids=frozenset({eligible_id}),
+            withdrawn_ids=frozenset({ineligible_id}),
+        )
+        self.assertEqual(pub_spoof, ())
+
+        # Extra injected non-public keys are scrubbed by filter_eligible_public_records
+        extra = copy.deepcopy(self.records[0])
+        extra["public_claim"]["expected_status"] = "LEAK"
+        extra["public_claim"]["scoring_key"] = "LEAK"
+        pub_scrubbed = filter_eligible_public_records(
+            [extra],
+            cutoff_utc=J10_DEFAULT_CUTOFF_UTC,
+            authorized_ids=frozenset({eligible_id}),
+            receipt_ids=frozenset({eligible_id}),
+            channel_ok_ids=frozenset({eligible_id}),
+            purpose_ok_ids=frozenset({eligible_id}),
+        )
+        self.assertEqual(len(pub_scrubbed), 1)
+        self.assertNotIn("expected_status", pub_scrubbed[0])
+        self.assertNotIn("scoring_key", pub_scrubbed[0])
 
     def test_v08_scenarios_a_b_and_unit_conversion_parity(self) -> None:
         # Scenario A cell check
