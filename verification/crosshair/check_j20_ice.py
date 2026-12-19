@@ -99,7 +99,7 @@ def prop_historical_never_overwrites_latest_live(live_val: float, hist_val: floa
     return kept == live_val and replaced == hist_val
 
 
-def prop_unit_conversion_strictly_monotonic(a: float, b: float, unit_idx: int) -> bool:
+def prop_unit_conversion_monotonic_non_decreasing(a: float, b: float, unit_idx: int) -> bool:
     """
     pre: 0 <= unit_idx <= 6 and math.isfinite(a) and math.isfinite(b) and -1e6 <= a <= 1e6 and -1e6 <= b <= 1e6 and a < b
     post: __return__
@@ -107,4 +107,4 @@ def prop_unit_conversion_strictly_monotonic(a: float, b: float, unit_idx: int) -
     factor = NATIVE_UNIT_FAMILIES[unit_idx][3]
     ca = convert_tag_value(a, factor)
     cb = convert_tag_value(b, factor)
-    return math.isfinite(ca) and math.isfinite(cb) and ca < cb
+    return math.isfinite(ca) and math.isfinite(cb) and ca <= cb

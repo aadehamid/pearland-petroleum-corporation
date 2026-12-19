@@ -134,6 +134,55 @@ class TestJ20IceCrosswalk(unittest.TestCase):
             with self.assertRaises(LatestSampleStoreError):
                 LatestSampleStore(corrupt_path)
 
+            # 309-digit integer fails closed with LatestSampleStoreError (not OverflowError) and sets corrupt=True.
+            huge_int_path = Path(td) / "huge_int.json"
+            huge_int_path.write_text(
+                '{"schema_version":"1.0.0","samples":{"T":{"value":' + ("9" * 310) + ',"unit":"KPA",'
+                '"raw_status":"0x00000000","severity":"Good",'
+                '"recorded_at_utc":"2026-12-19T00:00:00Z","published_at_utc":"2026-12-19T00:00:01Z",'
+                '"seq":1,"bd_seq":0}}}',
+                encoding="utf-8",
+            )
+            huge_store = LatestSampleStore.__new__(LatestSampleStore)
+            huge_store.path = huge_int_path
+            huge_store.corrupt = False
+            huge_store.error = None
+            huge_store._samples = {}
+            with self.assertRaises(LatestSampleStoreError):
+                huge_store._load()
+            self.assertTrue(huge_store.corrupt)
+
+            # Persist failure leaves in-memory state consistent with disk.
+            with mock.patch.object(s2, "_persist", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    s2.record(
+                        tag_id="REFA.HCU.PI_4103.PV",
+                        value=15555.0,
+                        unit="KPA",
+                        raw_status="0x00000000",
+                        recorded_at_utc="2026-12-19T00:01:00Z",
+                        published_at_utc="2026-12-19T00:01:01Z",
+                        seq=3,
+                        bd_seq=0,
+                        is_historical=False,
+                    )
+            after_fail = s2.get("REFA.HCU.PI_4103.PV")
+            assert after_fail is not None
+            self.assertEqual(after_fail["value"], 14000.0)
+
+            # Underscore hex strings fail closed to Bad and fail severity="Good" validation.
+            for bad_hex in ("0x8000_000", "0x4000_000", "0x_0000000"):
+                bad_hex_path = Path(td) / f"bad_{bad_hex}.json"
+                bad_hex_path.write_text(
+                    '{"schema_version":"1.0.0","samples":{"T":{"value":1.0,"unit":"KPA",'
+                    f'"raw_status":"{bad_hex}","severity":"Good",'
+                    '"recorded_at_utc":"2026-12-19T00:00:00Z","published_at_utc":"2026-12-19T00:00:01Z",'
+                    '"seq":1,"bd_seq":0}}}',
+                    encoding="utf-8",
+                )
+                with self.assertRaises(LatestSampleStoreError):
+                    LatestSampleStore(bad_hex_path)
+
             # Severity mismatch fails closed.
             bad_sev_path = Path(td) / "bad_sev.json"
             bad_sev_path.write_text(
@@ -152,6 +201,10 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         self.assertEqual(map_raw_status_to_severity("0x80000000"), "Bad")
         self.assertEqual(map_raw_status_to_severity("0x80010000"), "Bad")
         self.assertEqual(map_raw_status_to_severity("not-a-code"), "Bad")
+        # PEP 515 underscore hex literals must fail closed to Bad (never parse as 28-bit Good).
+        self.assertEqual(map_raw_status_to_severity("0x8000_000"), "Bad")
+        self.assertEqual(map_raw_status_to_severity("0x4000_000"), "Bad")
+        self.assertEqual(map_raw_status_to_severity("0x_0000000"), "Bad")
 
         ref = [(0.0, 100.0, "0x00000000"), (60.0, 100.0, "0x80000000"), (120.0, 100.0, "0x00000000")]
         obs_subcode = [(0.0, 100.0, "0x00000000"), (60.0, 100.0, "0x80010000"), (120.0, 100.0, "0x00000000")]
@@ -220,6 +273,47 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         )
         self.assertFalse(r_hist_uns["passed"])
 
+        # 6b. Malformed UNS topics with empty segments must fail 7-level check.
+        for bad_uns in ("/a//b/c/d/e/f/g/", "a/b/c/d/e/f/", "a/b//d/e/f/g"):
+            r_bad_uns = verify_sparkplug_session_frames(
+                [{"frame_type": "UNS", "topic": bad_uns, "retain": True, "is_historical": False, "value": 1.0}]
+            )
+            self.assertFalse(r_bad_uns["passed"], msg=f"Expected failure for {bad_uns!r}")
+
+        # 6c. DDATA(is_historical=True) with NO later UNS write leaves live_uns_state untouched.
+        r_hist_ddata = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B", "metrics": ["4B/p"]},
+                {"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": 2, "device_id": "4B", "metrics": ["4B/p"], "is_historical": False, "uns_topic": uns, "value": 14002.0},
+                {"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": 3, "device_id": "4B", "metrics": ["4B/p"], "is_historical": True, "uns_topic": uns, "value": 9999.0},
+            ]
+        )
+        self.assertTrue(r_hist_ddata["passed"])
+        self.assertEqual(r_hist_ddata["live_uns_state"][uns], 14002.0)
+        self.assertEqual(r_hist_ddata["historical_count"], 1)
+
+        # 6d. DDATA carrying an undeclared metric not in DBIRTH fails (requires DDEATH + expanded DBIRTH).
+        r_undeclared = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+                {"frame_type": "DBIRTH", "topic": f"{base}/DBIRTH/edge/4B", "retain": False, "seq": 1, "device_id": "4B", "metrics": ["4B/p"]},
+                {"frame_type": "DDATA", "topic": f"{base}/DDATA/edge/4B", "retain": False, "seq": 2, "device_id": "4B", "metrics": ["4B/p", "4B/new_metric"]},
+            ]
+        )
+        self.assertFalse(r_undeclared["passed"])
+
+        # 6e. bd_seq 255 -> 0 wrap through verify_sparkplug_session_frames.
+        r_bd_wrap = verify_sparkplug_session_frames(
+            [
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 255},
+                {"frame_type": "NDEATH", "topic": f"{base}/NDEATH/edge", "retain": False, "bd_seq": 255},
+                {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
+            ]
+        )
+        self.assertTrue(r_bd_wrap["passed"])
+        self.assertEqual(r_bd_wrap["bd_seq_wraps_observed"], 1)
+
         # 7. Wrong seq wrap (255 -> 1 instead of 255 -> 0).
         frames = [
             {"frame_type": "NBIRTH", "topic": f"{base}/NBIRTH/edge", "retain": False, "seq": 0, "bd_seq": 0},
@@ -250,7 +344,16 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         self.assertEqual(smoke["bad_subcode_distinction_check"]["severity_quality_mismatch_count"], 0)
         self.assertTrue(smoke["bad_subcode_distinction_check"]["raw_subcode_loss_detected"])
         self.assertEqual(smoke["leak_check"]["finding_count"], 0)
-        self.assertEqual(smoke["live_ice_probe"]["status"], "UNTESTED_BROKER_UNAVAILABLE")
+        self.assertEqual(smoke["live_ice_probe"]["status"], "UNTESTED_NOT_REQUESTED")
+
+        # Tampered conversion factor in units.yaml must fail independent physical reference check.
+        with tempfile.TemporaryDirectory() as td:
+            tampered_units = Path(td) / "units.yaml"
+            orig_units = (REPO_ROOT / "semantic" / "adapters" / "contracts" / "ice" / "units.yaml").read_text(encoding="utf-8")
+            tampered_units.write_text(orig_units.replace("conversion_to_canonical: 100.0", "conversion_to_canonical: 10.0", 1), encoding="utf-8")
+            tampered_report = run_j20_verification(units_path=tampered_units, run_live_ice=False)
+            self.assertFalse(tampered_report["json_transport_smoke"]["unit_family_checks"]["BAR->KPA"])
+            self.assertEqual(tampered_report["json_transport_smoke"]["status"], "FAILED")
 
         capture = report["site_wire_capture"]
         self.assertEqual(capture["status"], "UNTESTED_CAPTURE_UNAVAILABLE")
@@ -292,9 +395,13 @@ class TestJ20IceCrosswalk(unittest.TestCase):
                 for alias in node.names:
                     for tok in forbidden:
                         self.assertNotIn(tok, alias.name.lower())
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                for tok in forbidden:
-                    self.assertNotIn(tok, node.module.lower())
+            elif isinstance(node, ast.ImportFrom):
+                if node.module:
+                    for tok in forbidden:
+                        self.assertNotIn(tok, node.module.lower())
+                for alias in node.names:
+                    for tok in forbidden:
+                        self.assertNotIn(tok, alias.name.lower())
 
 
 if __name__ == "__main__":

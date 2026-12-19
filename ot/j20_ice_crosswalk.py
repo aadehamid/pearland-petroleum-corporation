@@ -81,7 +81,10 @@ def _is_strict_int(value: Any) -> bool:
 def _is_finite_real(value: Any) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
-    return math.isfinite(float(value))
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
 
 
 def next_sparkplug_seq(seq: int) -> int:
@@ -148,11 +151,12 @@ def map_raw_status_to_severity(raw_status: str) -> str:
     lower = text.lower()
     if lower in QUALITY_HEX_TO_SEVERITY:
         return QUALITY_HEX_TO_SEVERITY[lower]
-    if lower.startswith("0x") and len(lower) == 10:
-        try:
-            code = int(lower, 16)
-        except ValueError:
-            return "Bad"
+    if (
+        lower.startswith("0x")
+        and len(lower) == 10
+        and all(ch in "0123456789abcdef" for ch in lower[2:])
+    ):
+        code = int(lower, 16)
         top2 = (code >> 30) & 0x3
         if top2 == 0:
             return "Good"
@@ -307,9 +311,11 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
         if ftype == "UNS":
             if topic.startswith("spBv1.0/"):
                 errors.append(f"frame[{idx}]: UNS topic must not live under 'spBv1.0/', got {topic!r}")
-            levels = [seg for seg in topic.split("/") if seg]
-            if len(levels) != 7:
-                errors.append(f"frame[{idx}]: UNS topic must have exactly 7 levels, got {len(levels)} ({topic!r})")
+            levels = topic.split("/")
+            if len(levels) != 7 or not all(levels):
+                errors.append(
+                    f"frame[{idx}]: UNS topic must have exactly 7 non-empty levels, got {topic!r}"
+                )
             if not retain_policy_valid(False, retain):
                 errors.append(f"frame[{idx}]: enterprise UNS topic must set retain=True")
             is_hist = frame.get("is_historical", False)
@@ -415,6 +421,26 @@ def verify_sparkplug_session_frames(frames: Sequence[Mapping[str, Any]]) -> dict
         elif ftype == "DDATA":
             if not can_emit_ddata(node_online, device_id in birthed_devices):
                 errors.append(f"frame[{idx}]: DDATA for device {device_id!r} before DBIRTH")
+            else:
+                declared = birthed_devices[device_id]
+                raw_metrics = frame.get("metrics")
+                if raw_metrics is not None:
+                    if not isinstance(raw_metrics, (list, tuple, set)):
+                        errors.append(f"frame[{idx}]: DDATA metrics must be a sequence, got {type(raw_metrics).__name__}")
+                    else:
+                        undeclared = sorted({str(m) for m in raw_metrics} - declared)
+                        if undeclared:
+                            errors.append(
+                                f"frame[{idx}]: DDATA for device {device_id!r} contains undeclared metrics "
+                                f"{undeclared} (DDEATH + expanded DBIRTH required)"
+                            )
+                elif frame.get("metric") is not None:
+                    metric_name = str(frame["metric"])
+                    if metric_name not in declared:
+                        errors.append(
+                            f"frame[{idx}]: DDATA for device {device_id!r} contains undeclared metric "
+                            f"{metric_name!r} (DDEATH + expanded DBIRTH required)"
+                        )
             is_hist = frame.get("is_historical", False)
             if not isinstance(is_hist, bool):
                 errors.append(f"frame[{idx}]: DDATA is_historical must be bool, got {is_hist!r}")
@@ -541,14 +567,15 @@ class LatestSampleStore:
                     raise LatestSampleStoreError(f"Invalid tag_id key: {tag_id!r}")
                 validated[tag_id] = self._validate_record(tag_id, entry)
             self._samples = validated
-        except (json.JSONDecodeError, OSError, LatestSampleStoreError, ValueError, TypeError) as exc:
+        except (json.JSONDecodeError, OSError, LatestSampleStoreError, ValueError, TypeError, OverflowError) as exc:
             self.corrupt = True
             self.error = str(exc)
             raise LatestSampleStoreError(f"CORRUPT_LATEST_SAMPLE_STORE: {exc}") from exc
 
-    def _persist(self) -> None:
+    def _persist(self, samples: Mapping[str, dict[str, Any]] | None = None) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"schema_version": "1.0.0", "samples": self._samples}
+        target_samples = self._samples if samples is None else samples
+        payload = {"schema_version": "1.0.0", "samples": dict(target_samples)}
         raw = json.dumps(payload, sort_keys=True, indent=2) + "\n"
         fd, tmp_name = tempfile.mkstemp(prefix=".j20_store_", suffix=".tmp", dir=str(self.path.parent))
         try:
@@ -598,8 +625,9 @@ class LatestSampleStore:
         )
         if is_historical:
             return False
-        self._samples[tag_id] = entry
-        self._persist()
+        candidate = {**self._samples, tag_id: entry}
+        self._persist(candidate)
+        self._samples = candidate
         return True
 
     def get(self, tag_id: str) -> dict[str, Any] | None:

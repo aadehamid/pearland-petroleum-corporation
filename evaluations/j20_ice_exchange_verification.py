@@ -22,6 +22,7 @@ import json
 import math
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,18 @@ from ot.j20_ice_crosswalk import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ICE_RUNTIME_COMMIT = "5dbb953319dbbe4b59a19e2e947effc1d1364479"
+
+# Independent physical conversion constants (UNECE Rec 20) kept separate from units.yaml
+# so unit_family_checks cannot pass tautologically when units.yaml has a wrong factor.
+_INDEPENDENT_UNIT_FACTORS: dict[str, float] = {
+    "J62->MQH": 42.0 * 0.003785411784,  # 42 US gal/bbl * 3.785411784 L/gal * 1e-3 m3/L
+    "CEL->CEL": 1.0,
+    "BAR->KPA": 100.0,
+    "P1->P1": 1.0,
+    "L71->KGS": 1000.0 / 86400.0,  # 1 metric tonne / 86,400 s
+    "C16->C16": 1.0,
+    "BLL->MTQ": 42.0 * 0.003785411784,
+}
 
 
 def _nominal_in_range_value(row: Mapping[str, Any]) -> float:
@@ -112,7 +125,18 @@ def _build_session_lifecycle_frames(crosswalk: list[dict[str, Any]]) -> list[dic
                 "value": val,
             }
         )
-    # Historical backfill frame must not overwrite live_uns_state.
+    # Retained 7-level UNS live frame matches latest non-historical value (14002.0 at step 257).
+    # Placed BEFORE the historical DDATA backfill so an overwrite bug in DDATA is never masked.
+    frames.append(
+        {
+            "frame_type": "UNS",
+            "topic": hcu["uns_topic"],
+            "retain": True,
+            "is_historical": False,
+            "value": 14002.0,
+        }
+    )
+    # Historical backfill frame must not overwrite live_uns_state (no later UNS write follows).
     seq = next_sparkplug_seq(seq)
     frames.append(
         {
@@ -122,18 +146,9 @@ def _build_session_lifecycle_frames(crosswalk: list[dict[str, Any]]) -> list[dic
             "seq": seq,
             "device_id": "4B",
             "is_historical": True,
+            "metrics": [hcu["sparkplug_metric_path"]],
             "uns_topic": hcu["uns_topic"],
             "value": 9999.0,
-        }
-    )
-    # Retained 7-level UNS live frame matches latest non-historical value (14002.0 at step 257).
-    frames.append(
-        {
-            "frame_type": "UNS",
-            "topic": hcu["uns_topic"],
-            "retain": True,
-            "is_historical": False,
-            "value": 14002.0,
         }
     )
     # Session 1 clean death and Session 2 reconnect (bd_seq 0 -> 1).
@@ -231,7 +246,7 @@ def _run_optional_live_ice_probe(
     )
 
     snippet = r'''
-import json, math, os, signal, socket, subprocess, sys, threading, time
+import json, math, os, signal, socket, subprocess, sys, threading, time, uuid
 from pathlib import Path
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
@@ -266,11 +281,11 @@ conf.write_text(
     f"listener {port} 127.0.0.1\nallow_anonymous true\npersistence false\n",
     encoding="utf-8",
 )
+# Keep mosquitto in the outer runner's process group so outer timeout killpg reaps both.
 proc = subprocess.Popen(
     [mosquitto_bin, "-c", str(conf)],
     stdout=subprocess.DEVNULL,
     stderr=subprocess.DEVNULL,
-    start_new_session=True,
 )
 try:
     deadline = time.monotonic() + 5.0
@@ -283,17 +298,31 @@ try:
     else:
         raise TimeoutError(f"mosquitto failed to listen on 127.0.0.1:{port}")
 
+    barrier_topic = f"__j20_probe/barrier/{uuid.uuid4().hex}"
+    live_suback = threading.Event()
+    live_barrier = threading.Event()
     captured = []
     lock = threading.Lock()
     sub = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+    def on_sub_connect(client, _u, _f, rc, _p=None):
+        if getattr(rc, "is_failure", rc != 0):
+            raise RuntimeError(f"live subscriber connect failed: {rc}")
+        client.subscribe("#", qos=1)
+    def on_sub_suback(_c, _u, _mid, _rcs, _p=None):
+        live_suback.set()
     def on_msg(_c, _u, msg):
+        if msg.topic == barrier_topic:
+            live_barrier.set()
+            return
         with lock:
             captured.append((msg.topic, bool(msg.retain)))
+    sub.on_connect = on_sub_connect
+    sub.on_subscribe = on_sub_suback
     sub.on_message = on_msg
     sub.connect("127.0.0.1", port, keepalive=30)
-    sub.subscribe("#", qos=1)
     sub.loop_start()
-    time.sleep(0.15)
+    if not live_suback.wait(timeout=5.0):
+        raise TimeoutError("live subscriber failed to receive SUBACK")
 
     cfg = MqttBrokerConfig(host="127.0.0.1", port=port, client_id="ppc-j20-edge")
     transport = PahoMqttTransport(cfg)
@@ -315,28 +344,57 @@ try:
             observations=raw_obs,
             emit_death_on_complete=True,
         )
-        time.sleep(0.35)
+        # Publish a non-retained QoS 1 barrier after the stream completes to drain live delivery.
+        transport.publish(barrier_topic, b"done", qos=1, retain=False)
+        if not live_barrier.wait(timeout=5.0):
+            raise TimeoutError("live subscriber barrier not received")
     finally:
         transport.close()
-        sub.loop_stop()
         sub.disconnect()
+        sub.loop_stop()
 
-    # Verify broker retained state with a late-joining subscriber (MQTT sets retain=True
-    # on messages delivered from the broker's retained store, not live fan-out).
+    # Verify broker retained state with a late-joining subscriber synced via SUBACK + barrier.
+    # MQTT delivers broker-retained messages on subscribe before subsequent QoS 1 publishes.
+    late_suback = threading.Event()
+    late_barrier = threading.Event()
     late_retained = []
     late_lock = threading.Lock()
     late = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+    def on_late_connect(client, _u, _f, rc, _p=None):
+        if getattr(rc, "is_failure", rc != 0):
+            raise RuntimeError(f"late subscriber connect failed: {rc}")
+        client.subscribe("#", qos=1)
+    def on_late_suback(_c, _u, _mid, _rcs, _p=None):
+        late_suback.set()
     def on_late(_c, _u, msg):
+        if msg.topic == barrier_topic:
+            late_barrier.set()
+            return
         if msg.retain:
             with late_lock:
                 late_retained.append(msg.topic)
+    late.on_connect = on_late_connect
+    late.on_subscribe = on_late_suback
     late.on_message = on_late
     late.connect("127.0.0.1", port, keepalive=30)
-    late.subscribe("#", qos=1)
     late.loop_start()
-    time.sleep(0.4)
-    late.loop_stop()
-    late.disconnect()
+    try:
+        if not late_suback.wait(timeout=5.0):
+            raise TimeoutError("late subscriber failed to receive SUBACK")
+        fence = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
+        fence.connect("127.0.0.1", port, keepalive=30)
+        fence.loop_start()
+        try:
+            info = fence.publish(barrier_topic, b"late-done", qos=1, retain=False)
+            info.wait_for_publish(timeout=5.0)
+        finally:
+            fence.disconnect()
+            fence.loop_stop()
+        if not late_barrier.wait(timeout=5.0):
+            raise TimeoutError("late subscriber barrier not received")
+    finally:
+        late.disconnect()
+        late.loop_stop()
 
     with lock:
         live_sp_retained = [t for t, r in captured if t.startswith("spBv1.0/") and not t.startswith("spBv1.0/STATE/") and r]
@@ -351,18 +409,16 @@ try:
         "retained_sparkplug_operational_count": len(set(live_sp_retained) | set(late_sp)),
         "retained_uns_topic_count": len(retained_uns),
         "retained_state_count": len(retained_state),
-        "unique_uns_topics": summary.unique_uns_topics,
+        "unique_uns_topics": list(summary.unique_uns_topics),
     }
     print(json.dumps(out))
 finally:
+    proc.terminate()
     try:
-        os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=3.0)
     except Exception:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except Exception:
-            pass
+        proc.kill()
+        proc.wait(timeout=3.0)
 '''
     with tempfile.TemporaryDirectory(prefix="ppc_j20_ice_") as td:
         td_path = Path(td)
@@ -371,22 +427,43 @@ finally:
         payload_path.write_bytes(payload_bytes)
         env = dict(os.environ)
         env["PYTHONPATH"] = str(extracted / "src")
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             [sys.executable, "-c", snippet, str(payload_path), str(units_path), mosquitto_bin, str(td_path)],
             env=env,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=30,
-            check=False,
+            start_new_session=True,
         )
-        if proc.returncode != 0:
+        try:
+            stdout, stderr = proc.communicate(timeout=30)
+            returncode = proc.returncode
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait(timeout=3.0)
             return {
                 "status": "FAILED",
                 "ice_commit": ICE_RUNTIME_COMMIT,
-                "returncode": proc.returncode,
-                "stderr": proc.stderr[-1000:],
+                "reason": "live_ice_probe_timeout",
             }
-        data = json.loads(proc.stdout.strip().splitlines()[-1])
+        if returncode != 0:
+            return {
+                "status": "FAILED",
+                "ice_commit": ICE_RUNTIME_COMMIT,
+                "returncode": returncode,
+                "stderr": stderr[-1000:],
+            }
+        data = json.loads(stdout.strip().splitlines()[-1])
         passed = (
             data["conformed_count"] == 22
             and data["published_count"] == 22
@@ -437,7 +514,10 @@ def run_j20_verification(
                 all_within_eu_range = False
             conv_val = convert_tag_value(raw_val, float(row["factor"]))
             unit_key = f"{row['source_unit']}->{row['canonical_unit']}"
-            expected_close = math.isclose(conv_val, raw_val * float(row["factor"]), rel_tol=1e-12, abs_tol=1e-12)
+            expected_factor = _INDEPENDENT_UNIT_FACTORS.get(unit_key)
+            expected_close = expected_factor is not None and math.isclose(
+                conv_val, raw_val * expected_factor, rel_tol=1e-12, abs_tol=1e-12
+            )
             unit_family_checks[unit_key] = unit_family_checks.get(unit_key, True) and expected_close
 
             observations.append(
@@ -541,7 +621,7 @@ def run_j20_verification(
         )
     else:
         live_ice = {
-            "status": "UNTESTED_BROKER_UNAVAILABLE",
+            "status": "UNTESTED_NOT_REQUESTED",
             "reason": "live_ice_not_requested",
             "ice_commit": ICE_RUNTIME_COMMIT,
         }
