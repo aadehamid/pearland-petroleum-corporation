@@ -1877,21 +1877,21 @@ def build_june_2026_ledger_export(
     visible_expected_receipts = {r.receipt_id for r in visible_d01 if r.receipt_id} | {
         r.receipt_id for r in visible_d07 if r.receipt_id
     }
-    visible_d01_by_id: dict[str, list[D01MovementRecord]] = {}
+    visible_d01_by_key: dict[tuple[str, str], list[D01MovementRecord]] = {}
     for r in visible_d01:
-        visible_d01_by_id.setdefault(r.movement_id, []).append(r)
+        visible_d01_by_key.setdefault((r.movement_id, r.branch_id), []).append(r)
 
     movement_commercial_joins: list[dict[str, Any]] = []
-    joined_movement_ids: set[str] = set()
+    joined_movement_keys: set[tuple[str, str]] = set()
     for d07 in visible_d07:
         if d07.movement_id is None:
             continue
+        mv_key = (d07.movement_id, d07.branch_id)
         linked_d01 = sorted(
             (
                 r
-                for r in visible_d01_by_id.get(d07.movement_id, [])
-                if r.branch_id == d07.branch_id
-                and parse_utc_strict(r.delivered_at_utc) <= parse_utc_strict(d07.delivered_at_utc)
+                for r in visible_d01_by_key.get(mv_key, [])
+                if parse_utc_strict(r.delivered_at_utc) <= parse_utc_strict(d07.delivered_at_utc)
             ),
             key=lambda r: r.revision,
         )
@@ -1899,7 +1899,7 @@ def build_june_2026_ledger_export(
             raise ValueError(
                 f"D07 record {d07.nomination_id!r} references missing/incompatible movement_id {d07.movement_id!r}"
             )
-        joined_movement_ids.add(d07.movement_id)
+        joined_movement_keys.add(mv_key)
         movement_commercial_joins.append(
             {
                 "movement_id": d07.movement_id,
@@ -1925,16 +1925,17 @@ def build_june_2026_ledger_export(
 
     # Every visible physical D01 movement gets an explicit row in movement_commercial_joins
     # using exact original IDs/versions without inventing fake commercial invoices.
-    for movement_id in sorted(visible_d01_by_id):
-        if movement_id in joined_movement_ids:
+    for mv_key in sorted(visible_d01_by_key):
+        if mv_key in joined_movement_keys:
             continue
-        rows = sorted(visible_d01_by_id[movement_id], key=lambda r: r.revision)
+        movement_id, branch_id = mv_key
+        rows = sorted(visible_d01_by_key[mv_key], key=lambda r: r.revision)
         latest = rows[-1]
-        is_s2_receipt = movement_id == "S2-M1" and latest.branch_id == "scn-b-s2"
+        is_s2_receipt = movement_id == "S2-M1" and branch_id == "scn-b-s2"
         movement_commercial_joins.append(
             {
                 "movement_id": movement_id,
-                "branch_id": latest.branch_id,
+                "branch_id": branch_id,
                 "join_status": (
                     "INTERNAL_RECEIPT_NO_D07_INVOICE"
                     if is_s2_receipt
@@ -1948,18 +1949,16 @@ def build_june_2026_ledger_export(
                 "d01_disposition_ids": [r.disposition_id for r in rows],
                 "nomination_id": None,
                 "confirmed_delivery_id": None,
-                "eligible_stock_id": (
-                    f"TK-101H/{latest.lot_id}" if is_s2_receipt else latest.lot_id
-                ),
+                "eligible_stock_id": None,
                 "settlement_id": None,
                 "invoice_id": None,
-                "posting_revision": latest.revision,
+                "posting_revision": None,
                 "outcome_kind": "REALIZED_MOVEMENT",
                 "provenance_class": latest.provenance_class,
                 "join_note": (
-                    "Segregated crude receipt into TK-101H; no customer invoice or settlement exists in the source repo."
+                    "Segregated crude receipt into TK-101H; no customer invoice or settlement is visible at this cutoff."
                     if is_s2_receipt
-                    else "No matching D07 commercial record exists in the source repo; pending Planning and Finance review."
+                    else "No matching D07 commercial record is visible at this cutoff."
                 ),
             }
         )
@@ -2060,17 +2059,28 @@ def build_june_2026_ledger_export(
         (
             j
             for j in movement_commercial_joins
-            if j["join_status"] == "JOINED_D07" and j["invoice_id"] is not None
+            if j["join_status"] == "JOINED_D07"
+            and j["outcome_kind"] == "REALIZED_OUTCOME"
+            and j["invoice_id"] is not None
         ),
         None,
     )
+    active_d01 = [
+        t
+        for t in rebuild["active_realized_transactions"]
+        if t["record_type"] == "D01_MOVEMENT"
+    ]
     if first_joined is not None:
         passing_id = (
             f"{first_joined['movement_id']}-R{first_joined['d01_revisions'][-1]}"
             f"+{first_joined['invoice_id']}"
         )
+    elif active_d01:
+        latest_active = max(active_d01, key=lambda t: (t["revision"], t["source_id"]))
+        passing_id = f"{latest_active['source_id']}-R{latest_active['revision']}"
     elif visible_d01:
-        passing_id = f"{visible_d01[0].movement_id}-R{visible_d01[0].revision}"
+        latest_visible = max(visible_d01, key=lambda r: (r.revision, r.movement_id))
+        passing_id = f"{latest_visible.movement_id}-R{latest_visible.revision}"
     else:
         passing_id = "NONE_VISIBLE_AT_CUTOFF"
 

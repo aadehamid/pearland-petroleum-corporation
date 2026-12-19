@@ -747,8 +747,11 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertEqual(early_join["join_status"], "INTERNAL_RECEIPT_NO_D07_INVOICE")
         self.assertEqual(early_join["d01_revisions"], [1])
         self.assertEqual(early_join["d01_release_ids"], [None])
+        self.assertIsNone(early_join["eligible_stock_id"])
+        self.assertIsNone(early_join["posting_revision"])
         self.assertIsNone(early_join["invoice_id"])
         self.assertIsNone(early_join["settlement_id"])
+        self.assertIn("visible at this cutoff", early_join["join_note"])
         self.assertEqual(early_exp["passing_control"]["id"], "S2-M1-R1")
         self.assertIsNone(early_exp["first_failing_example"])
 
@@ -771,6 +774,12 @@ class TestJ26V05V06AndExport(unittest.TestCase):
                 mid_json = json.dumps(mid_exp, allow_nan=False)
                 self.assertIsNone(mid_exp["v06_checks"])
                 self.assertEqual(mid_exp["period_anchor"]["theme"], "June 2026 (M12)")
+                self.assertEqual(mid_exp["passing_control"]["id"], "S2-M1-R2")
+                mid_joins = {(j["movement_id"], j["branch_id"]): j for j in mid_exp["movement_commercial_joins"]}
+                self.assertIsNone(mid_joins[("M12-MV-ULSD-01", "ops-2026-06")]["eligible_stock_id"])
+                self.assertIsNone(mid_joins[("M12-MV-ULSD-01", "ops-2026-06")]["posting_revision"])
+                self.assertIn("visible at this cutoff", mid_joins[("M12-MV-ULSD-01", "ops-2026-06")]["join_note"])
+                self.assertNotIn("source repo", mid_joins[("M12-MV-ULSD-01", "ops-2026-06")]["join_note"])
                 for forbidden_mid in ("backcast", "-4821712", "10729439"):
                     self.assertNotIn(forbidden_mid, mid_json.lower())
         # June 22 15:00:59Z stays withheld (60s indexing lag); 15:01:00Z unlocks V06 D+7 backcast.
@@ -810,35 +819,42 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertAlmostEqual(pb["final_balances_kg"]["TK-101H"], 50000.0 + 69170.84, places=2)
         self.assertAlmostEqual(pb["final_balances_kg"]["OFFSITE_CRUDE_RECEIPT"], 100000.0 - 69170.84, places=2)
 
-        # Every visible D01 physical movement has a matching row in movement_commercial_joins,
-        # and passing_control pairs only a movement with its own invoice (no cross-wiring).
-        joins_by_mv = {j["movement_id"]: j for j in exp["movement_commercial_joins"]}
+        # Every visible D01 physical (movement_id, branch_id) has a matching row in
+        # movement_commercial_joins, and passing_control pairs only a realized movement
+        # with its own invoice (no cross-wiring).
+        join_keys = [(j["movement_id"], j["branch_id"]) for j in exp["movement_commercial_joins"]]
+        self.assertEqual(len(join_keys), len(set(join_keys)))
+        joins_by_mv = {(j["movement_id"], j["branch_id"]): j for j in exp["movement_commercial_joins"]}
         self.assertEqual(
             set(joins_by_mv.keys()),
-            {r["movement_id"] for r in exp["d01_movements"]},
+            {(r["movement_id"], r["branch_id"]) for r in exp["d01_movements"]},
         )
         self.assertEqual(exp["passing_control"]["id"], "M12-MV-ULSD-01-R1+INV-M12-ULSD-01")
         self.assertNotIn("S2-M1-R2+INV-M12-ULSD-01", exp["passing_control"]["id"])
 
-        mv_ulsd = joins_by_mv["M12-MV-ULSD-01"]
-        self.assertEqual(mv_ulsd["branch_id"], "ops-2026-06")
+        mv_ulsd = joins_by_mv[("M12-MV-ULSD-01", "ops-2026-06")]
         self.assertEqual(mv_ulsd["join_status"], "JOINED_D07")
+        self.assertEqual(mv_ulsd["eligible_stock_id"], "TK-301")
+        self.assertEqual(mv_ulsd["posting_revision"], 1)
         self.assertEqual(mv_ulsd["invoice_id"], "INV-M12-ULSD-01")
         self.assertEqual(mv_ulsd["settlement_id"], "SETTLE-M12-01")
         self.assertEqual(mv_ulsd["d01_revisions"], [1])
 
-        mv_s2 = joins_by_mv["S2-M1"]
-        self.assertEqual(mv_s2["branch_id"], "scn-b-s2")
+        mv_s2 = joins_by_mv[("S2-M1", "scn-b-s2")]
         self.assertEqual(mv_s2["join_status"], "INTERNAL_RECEIPT_NO_D07_INVOICE")
-        self.assertEqual(mv_s2["eligible_stock_id"], "TK-101H/LOT-44")
+        self.assertEqual(mv_s2["d01_lot_ids"], ["LOT-44"])
+        self.assertIsNone(mv_s2["eligible_stock_id"])
+        self.assertIsNone(mv_s2["posting_revision"])
         self.assertEqual(mv_s2["d01_revisions"], [1, 2])
         self.assertEqual(mv_s2["d01_release_ids"], [None, "REL-S2-L2"])
         self.assertIsNone(mv_s2["invoice_id"])
         self.assertIsNone(mv_s2["settlement_id"])
 
-        mv_adj = joins_by_mv["M12-ADJ-01"]
-        self.assertEqual(mv_adj["branch_id"], "ops-2026-06")
+        mv_adj = joins_by_mv[("M12-ADJ-01", "ops-2026-06")]
         self.assertEqual(mv_adj["join_status"], "UNMATCHED_NO_D07_COMMERCIAL_RECORD")
+        self.assertEqual(mv_adj["d01_lot_ids"], ["LOT-M12-UNPRICED"])
+        self.assertIsNone(mv_adj["eligible_stock_id"])
+        self.assertIsNone(mv_adj["posting_revision"])
         self.assertEqual(mv_adj["d01_revisions"], [1])
         self.assertIsNone(mv_adj["invoice_id"])
         self.assertIsNone(mv_adj["settlement_id"])
