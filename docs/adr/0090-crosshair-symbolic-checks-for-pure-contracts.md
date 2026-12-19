@@ -14,7 +14,13 @@ source_answers: docs/adr/answers/2026-12-18-crosshair-symbolic-checks.md
 
 ## Decision
 
-The owner replied to the agent's Turn 1 recommendation (quoted in full in [answers/2026-12-18-crosshair-symbolic-checks.md](answers/2026-12-18-crosshair-symbolic-checks.md)):
+The full exchange is saved verbatim in [answers/2026-12-18-crosshair-symbolic-checks.md](answers/2026-12-18-crosshair-symbolic-checks.md).
+
+Owner question (Turn 1):
+
+> so it looks like we need crosshaor in our toolset. correct?
+
+Agent recommendation answered by Turn 2 (middle paragraphs elided; full text in the answers file):
 
 > Yes, as a targeted dev-only check for pure Python contract functions, not as a replacement for Z3, dReal4, or Quint.
 >
