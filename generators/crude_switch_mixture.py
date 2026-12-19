@@ -28,6 +28,10 @@ MAX_EXACT_INT: int = 1 << 53
 # Locked registered C7/C8 limits (evaluations/wm3_acceptance_checks.py, evaluations/wm3_validation.py,
 # generators/wm3_plantwide_aging.py TabulatedPengRobinsonThermo.__init__)
 C7_MAX_REL_TOL: float = 1e-9
+C7_MAX_SULFUR_STEP_WT_PCT_PER_MIN: float = 0.03
+C7_MAX_API_STEP_PER_MIN: float = 0.15
+C7_FINAL_SULFUR_TOL_WT_PCT: float = 0.02
+C7_FINAL_API_TOL: float = 0.10
 C8_MIN_GRID_DIM: int = 5
 C8_ACCURACY_LIMITS: dict[str, float] = {
     "max_vf_abs_error": 0.05,
@@ -1686,6 +1690,9 @@ def load_registered_c7_c8_limits(
             f"(n_t - 1) * (n_p - 1) = {expected_centers} for grid_shape={c8_grid_ints}"
         )
     c7_check = c7["chsno_balance_check"]
+    c7_windows = require_exact_int(c7_check.get("windows_checked"), "c7.chsno_balance_check.windows_checked")
+    if c7_windows < 1:
+        raise ValueError(f"c7.chsno_balance_check.windows_checked must be >= 1, got {c7_windows}")
     c7_errors = c7_check.get("errors")
     if not isinstance(c7_errors, list) or len(c7_errors) != 0:
         raise ValueError(f"c7.chsno_balance_check.errors must be an empty list, got {c7_errors!r}")
@@ -1701,6 +1708,35 @@ def load_registered_c7_c8_limits(
         r_val = require_finite_real(rv, f"c7.chsno_max_rel_residuals.{sp}")
         if r_val < 0.0 or r_val > c7_tol:
             raise ValueError(f"c7 residual for {sp} ({r_val}) out of [0, {c7_tol}]")
+    c7_max_s_step = require_finite_real(
+        c7.get("max_sulfur_step_wt_pct_per_min"), "c7.max_sulfur_step_wt_pct_per_min"
+    )
+    if c7_max_s_step < 0.0 or c7_max_s_step > C7_MAX_SULFUR_STEP_WT_PCT_PER_MIN:
+        raise ValueError(
+            f"c7.max_sulfur_step_wt_pct_per_min ({c7_max_s_step}) must be in "
+            f"[0.0, {C7_MAX_SULFUR_STEP_WT_PCT_PER_MIN}]"
+        )
+    c7_max_api_step = require_finite_real(
+        c7.get("max_api_step_per_min"), "c7.max_api_step_per_min"
+    )
+    if c7_max_api_step < 0.0 or c7_max_api_step > C7_MAX_API_STEP_PER_MIN:
+        raise ValueError(
+            f"c7.max_api_step_per_min ({c7_max_api_step}) must be in [0.0, {C7_MAX_API_STEP_PER_MIN}]"
+        )
+    c7_final_s = require_finite_real(c7.get("final_sulfur_wt_pct"), "c7.final_sulfur_wt_pct")
+    c7_target_s = require_finite_real(c7.get("target_sgc_sulfur_wt_pct"), "c7.target_sgc_sulfur_wt_pct")
+    if abs(c7_final_s - c7_target_s) > C7_FINAL_SULFUR_TOL_WT_PCT:
+        raise ValueError(
+            f"|c7.final_sulfur_wt_pct - c7.target_sgc_sulfur_wt_pct| "
+            f"({abs(c7_final_s - c7_target_s)}) exceeds {C7_FINAL_SULFUR_TOL_WT_PCT}"
+        )
+    c7_final_api = require_finite_real(c7.get("final_api_gravity"), "c7.final_api_gravity")
+    c7_target_api = require_finite_real(c7.get("target_sgc_api_gravity"), "c7.target_sgc_api_gravity")
+    if abs(c7_final_api - c7_target_api) > C7_FINAL_API_TOL:
+        raise ValueError(
+            f"|c7.final_api_gravity - c7.target_sgc_api_gravity| "
+            f"({abs(c7_final_api - c7_target_api)}) exceeds {C7_FINAL_API_TOL}"
+        )
     c8_metrics: dict[str, float] = {}
     for m_key, m_limit in C8_ACCURACY_LIMITS.items():
         m_val = require_finite_real(c8[m_key], f"c8.{m_key}")
@@ -1718,6 +1754,7 @@ def load_registered_c7_c8_limits(
             "chsno_balance_passed": _require_strict_bool(
                 c7_check["passed"], "c7.chsno_balance_check.passed"
             ),
+            "windows_checked": c7_windows,
             "chsno_errors": list(c7_errors),
             "chsno_rel_tol": c7_tol,
             "chsno_max_rel_residuals": dict(c7_res_map),
@@ -1727,12 +1764,12 @@ def load_registered_c7_c8_limits(
             "api_monotone_non_increasing": _require_strict_bool(
                 c7["api_monotone_non_increasing"], "c7.api_monotone_non_increasing"
             ),
-            "target_sgc_api_gravity": require_finite_real(
-                c7["target_sgc_api_gravity"], "c7.target_sgc_api_gravity"
-            ),
-            "target_sgc_sulfur_wt_pct": require_finite_real(
-                c7["target_sgc_sulfur_wt_pct"], "c7.target_sgc_sulfur_wt_pct"
-            ),
+            "max_sulfur_step_wt_pct_per_min": c7_max_s_step,
+            "max_api_step_per_min": c7_max_api_step,
+            "final_sulfur_wt_pct": c7_final_s,
+            "final_api_gravity": c7_final_api,
+            "target_sgc_api_gravity": c7_target_api,
+            "target_sgc_sulfur_wt_pct": c7_target_s,
         },
         "c8": {
             "register_rule": c8["register_rule"],
@@ -1953,8 +1990,8 @@ def replay_crude_switch_mixture(
             m_holdup_delta[sp] += dm_sp
             m_holdup_raw = m_holdup_init[sp] + m_holdup_delta[sp]
             if m_holdup_raw < 0.0:
-                # Keep delta consistent with clamped inventory so any created mass shows up in accum_tot
-                m_holdup_delta[sp] += -m_holdup_raw
+                # Exact zero-cancellation assignment: clamped inventory is 0.0, so net change is -m_holdup_init
+                m_holdup_delta[sp] = -m_holdup_init[sp]
                 m_holdup[sp] = 0.0
             else:
                 m_holdup[sp] = m_holdup_raw

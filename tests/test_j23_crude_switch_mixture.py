@@ -663,6 +663,23 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
                     _load_mutated(lambda o, m=metric: o["tabulated_peng_robinson_thermo"].__setitem__(m, -1e-6))
                 with self.assertRaises(ValueError):
                     _load_mutated(lambda o, m=metric, lim=limit: o["tabulated_peng_robinson_thermo"].__setitem__(m, lim + 1e-4))
+            # Remaining 5 locked C7 limits (round-7): windows_checked, step limits, final settling
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"]["chsno_balance_check"].__setitem__("windows_checked", 0))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"]["chsno_balance_check"].__setitem__("windows_checked", True))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"].__setitem__("max_sulfur_step_wt_pct_per_min", 5.0))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"].__setitem__("max_sulfur_step_wt_pct_per_min", -0.01))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"].__setitem__("max_api_step_per_min", 10.0))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"].__setitem__("max_api_step_per_min", -0.01))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"].__setitem__("final_sulfur_wt_pct", 0.0))
+            with self.assertRaises(ValueError):
+                _load_mutated(lambda o: o["holdout_sgc_crude_switch_transient"].__setitem__("final_api_gravity", 50.0))
 
         # 2. Extreme tau sweep with non-tautological outlet integral balance + negative test
         for tau in (45.0, 1e9, 1e12, 1e15, 1e16, 2e16):
@@ -684,21 +701,48 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
             r_bad_dm = csm.replay_crude_switch_mixture(header_tau_min=45.0)
         self.assertFalse(r_bad_dm["chsno_closed_within_1e9"])
 
-        # Clamp-consistent accum_tot: corrupt only replay_crude_switch_mixture's pre-loop one_minus_decay
-        # so cstr_outlet_step_fractions stays valid while dm_sp drains m_holdup past 0.0 and triggers clamping.
+        # Un-confounded clamp-consistency negative control (round-7):
+        # Keep in - out == dm_sp identically on every step so the ONLY conservation error comes
+        # from clamping m_holdup to 0.0 (k=1.0 never clamps and closes; k=100.0 clamps and fails).
+        import inspect
+        from generators import wm3_plantwide_aging as wm3
+
         orig_expm1 = csm.math.expm1
-        call_count = {"n": 0}
 
-        def _bad_replay_expm1(v: float) -> float:
-            call_count["n"] += 1
-            if call_count["n"] == 1:
-                return -5.0
-            return orig_expm1(v)
+        def _run_consistent_k(k: float) -> dict:
+            calls = {"n": 0}
 
-        with mock.patch.object(csm.math, "expm1", side_effect=_bad_replay_expm1):
-            r_clamped = csm.replay_crude_switch_mixture(header_tau_min=45.0)
+            def _bad_expm1(v: float) -> float:
+                calls["n"] += 1
+                return -k if calls["n"] == 1 else orig_expm1(v)
+
+            def _consistent_out(m_prev: float, m_eq: float, x: float) -> float:
+                frame = inspect.currentframe().f_back
+                while frame is not None:
+                    if frame.f_code.co_name in ("cstr_outlet_step_fractions", "replay_crude_switch_mixture"):
+                        if frame.f_code.co_name == "replay_crude_switch_mixture":
+                            return m_eq * x - (m_eq - m_prev) * k
+                        break
+                    frame = frame.f_back
+                return orig_int(m_prev, m_eq, x)
+
+            with mock.patch.object(csm.math, "expm1", side_effect=_bad_expm1), \
+                 mock.patch.object(csm, "_cstr_outlet_integral_mass", side_effect=_consistent_out), \
+                 mock.patch.object(wm3, "compute_cdu_independent_product_streams", side_effect=lambda hdr, cuts: {"VGO": dict(hdr)}):
+                return csm.replay_crude_switch_mixture(header_tau_min=45.0)
+
+        r_no_clamp = _run_consistent_k(1.0)
+        self.assertTrue(r_no_clamp["chsno_closed_within_1e9"])
+        self.assertLess(max(r_no_clamp["chsno_max_rel_residual_by_species"].values()), 1e-12)
+
+        r_clamped = _run_consistent_k(100.0)
         self.assertFalse(r_clamped["chsno_closed_within_1e9"])
-        self.assertGreater(r_clamped["chsno_max_rel_residual_by_species"]["S"], 1e-3)
+        self.assertGreater(r_clamped["chsno_max_rel_residual_by_species"]["S"], 1.0)
+        # Confirm direct assignment -m_init avoids IEEE-754 cancellation when |delta| > 2^53 * init
+        m_init_ex = 1.0e4
+        m_delta_ex = -1.0e25
+        self.assertEqual(m_delta_ex + (-(m_init_ex + m_delta_ex)), 0.0)
+        self.assertEqual(-m_init_ex, -1.0e4)
 
         # 3. Near-boundary x sweep around 1e-15 confirms non-negative out_from_kg and out_to_kg
         for x_val in (1e-16, 1e-15, 1.2e-15, 1.5e-15, 1e-14, 1e-7, 1e-6, 1e-5):
