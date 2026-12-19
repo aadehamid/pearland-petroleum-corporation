@@ -392,6 +392,8 @@ The `J14` time-grid-stable tank integrator (`generators/time_grid_integrator.py`
 
 The `J21` FCC coke balance verifier (`generators/fcc_coke_stock_balance.py`, `#141`) couples dynamic stripper coke stock and spent-catalyst flux via the product rule (`<= 1e-12` peak mismatch), verifies algebraic residuals across `481` C5 samples, `243` grid points, and `121`-sample prefixes, and independently checks EQ-06 heat balances across all `108` cases on full-capacity and nominal-feed sweeps while keeping `owner_decision_status = "OPEN_STRIPPER_STATE_INTERPRETATION"` open.
 
+The `J23` crude-switch mixture companion module (`generators/crude_switch_mixture.py`, `#143`) replays the 720-minute Mars/Bakken to SGC switch with analytical CSTR outlet tracking across `CDU-100`, `TREATMENT`, `FCC-4A`, `HCU-4B`, `FLASH-ZONE`, and `QUALITY-ELIGIBILITY`, checks strict `VGO_SPLIT` conservation and V21 flash-mode gates, and verifies the PO-19 labelled graph (`80` states, `308` transitions, `1,292` refusals) against an independent transition table.
+
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
 Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
