@@ -1358,7 +1358,11 @@ def replay_po10_policy_authorization() -> ModelReplayResult:
 # ---------------------------------------------------------------------------
 
 
-def _run_po14_lifecycle_trace(*, interleave_unrelated: bool = False) -> list[StepRecord]:
+def _run_po14_lifecycle_trace(
+    *,
+    interleave_unrelated: bool = False,
+    unauth_violations: list[str] | None = None,
+) -> list[StepRecord]:
     from ot.sis_safety import (
         DEFAULT_REFINERY_A_SIF_CONFIGS,
         IsolatedSafetyInstrumentedSystem,
@@ -1391,6 +1395,13 @@ def _run_po14_lifecycle_trace(*, interleave_unrelated: bool = False) -> list[Ste
                 sis.attempt_write_or_reset(sid, layer, actor, act)
             except SisIsolationError:
                 pass
+            else:
+                if unauth_violations is not None:
+                    unauth_violations.append(f"{tag}:{layer}:{act}")
+                else:
+                    raise AssertionError(
+                        f"Expected SisIsolationError for {layer} {act} at {tag}"
+                    )
         # Exercise an unrelated SIF (SIF-HCU-BED-HIHI) through trip -> blocked reset -> clear -> reset -> restart
         sis.evaluate_sif(other_sid, [
             SafetyChannelReading("CH1", 440.0),
@@ -1458,12 +1469,14 @@ def _run_po14_lifecycle_trace(*, interleave_unrelated: bool = False) -> list[Ste
                               "ENABLED", {"latch_held": _st()["sis_state"] == "TRIPPED_LATCHED"}, _st()))
 
     # Step 5: authorized reset after clear -> READY_FOR_RESTART
+    _interleave("s5")
     s5 = _st()
     res = sis.attempt_write_or_reset(sid, "SIS_AUTHORIZED_OPERATOR", "op1", "RESET")
     records.append(StepRecord(5, s5, "authorized_reset_after_clear", {"actor": "op1"},
                               "ENABLED", {"accepted": res["accepted"]}, _st()))
 
     # Step 6: authorized restart -> NORMAL
+    _interleave("s6")
     s6 = _st()
     res = sis.attempt_write_or_reset(sid, "SIS_AUTHORIZED_OPERATOR", "op1", "RESTART")
     records.append(StepRecord(6, s6, "authorized_restart", {"actor": "op1"},
@@ -1499,9 +1512,12 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
             ce_mismatches.append(subset_mask)
 
     # 3. Cross-SIF & unauthorized-write invariance on the same IsolatedSafetyInstrumentedSystem instance
+    unauth_violations: list[str] = []
     trace_clean = _run_po14_lifecycle_trace(interleave_unrelated=False)
-    trace_interleaved = _run_po14_lifecycle_trace(interleave_unrelated=True)
-    cross_sif_invariant = _values_equal(
+    trace_interleaved = _run_po14_lifecycle_trace(
+        interleave_unrelated=True, unauth_violations=unauth_violations
+    )
+    cross_sif_invariant = (not unauth_violations) and _values_equal(
         [asdict(r) for r in trace_clean],
         [asdict(r) for r in trace_interleaved],
     )
@@ -1511,6 +1527,7 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
     ctrl_1oo3_caught = False
     ctrl_nolatch_caught = False
     ctrl_leak_caught = False
+    ctrl_partial_unauth_caught = False
     if _check_controls:
         orig_vote = sis_mod.evaluate_2oo3_vote
 
@@ -1562,6 +1579,15 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
             leak_b = _run_po14_lifecycle_trace(interleave_unrelated=True)
         ctrl_leak_caught = not _values_equal([asdict(r) for r in leak_a], [asdict(r) for r in leak_b])
 
+        def _mut_allow_agent_unknown(self, sif_id, actor_layer, actor_id, action):
+            if actor_layer in ("AGENT", "UNKNOWN"):
+                return {"accepted": False, "reason": "MUTANT_SWALLOWED"}
+            return orig_attempt(self, sif_id, actor_layer, actor_id, action)
+
+        with mock.patch.object(IsolatedSafetyInstrumentedSystem, "attempt_write_or_reset", _mut_allow_agent_unknown):
+            mut_res_unauth = replay_po14_sis_safety(_check_controls=False)
+        ctrl_partial_unauth_caught = not mut_res_unauth.passed
+
     safe_cmd = DEFAULT_REFINERY_A_SIF_CONFIGS[0].safe_state
     normal_cmd = "RUN_NORMAL"
     expected = [
@@ -1589,25 +1615,32 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
                    {"sis_state": "NORMAL", "cause_active": False, "final_element_command": normal_cmd}),
     ]
     actual = list(trace_clean)
-    if _check_controls:
-        expected.append(
-            StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
-                       {"votes": 64, "ce_cases": 16}, "ENABLED",
-                       {"vote_mismatches": [], "ce_mismatches": [],
-                        "negative_control_1oo3_caught": True,
-                        "negative_control_nolatch_caught": True,
-                        "negative_control_cross_sif_leak_caught": True},
-                       {"cross_sif_and_unauth_write_invariant": True})
-        )
-        actual.append(
-            StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
-                       {"votes": 64, "ce_cases": 16}, "ENABLED",
-                       {"vote_mismatches": vote_mismatches, "ce_mismatches": ce_mismatches,
-                        "negative_control_1oo3_caught": ctrl_1oo3_caught,
-                        "negative_control_nolatch_caught": ctrl_nolatch_caught,
-                        "negative_control_cross_sif_leak_caught": ctrl_leak_caught},
-                       {"cross_sif_and_unauth_write_invariant": cross_sif_invariant})
-        )
+    expected.append(
+        StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
+                   {"votes": 64, "ce_cases": 16}, "ENABLED",
+                   {"vote_mismatches": [], "ce_mismatches": [], "unauth_violations": [],
+                    "negative_control_1oo3_caught": True,
+                    "negative_control_nolatch_caught": True,
+                    "negative_control_cross_sif_leak_caught": True,
+                    "negative_control_partial_unauth_caught": True}
+                   if _check_controls
+                   else {"vote_mismatches": [], "ce_mismatches": [], "unauth_violations": []},
+                   {"cross_sif_and_unauth_write_invariant": True})
+    )
+    actual.append(
+        StepRecord(7, {"checks": "exhaustive_and_controls"}, "po14_exhaustive_and_isolation_summary",
+                   {"votes": 64, "ce_cases": 16}, "ENABLED",
+                   {"vote_mismatches": vote_mismatches, "ce_mismatches": ce_mismatches,
+                    "unauth_violations": unauth_violations,
+                    "negative_control_1oo3_caught": ctrl_1oo3_caught,
+                    "negative_control_nolatch_caught": ctrl_nolatch_caught,
+                    "negative_control_cross_sif_leak_caught": ctrl_leak_caught,
+                    "negative_control_partial_unauth_caught": ctrl_partial_unauth_caught}
+                   if _check_controls
+                   else {"vote_mismatches": vote_mismatches, "ce_mismatches": ce_mismatches,
+                         "unauth_violations": unauth_violations},
+                   {"cross_sif_and_unauth_write_invariant": cross_sif_invariant})
+    )
     return _pack_result(
         "po14_sis_safety",
         expected,
@@ -1617,10 +1650,12 @@ def replay_po14_sis_safety(*, _check_controls: bool = True) -> ModelReplayResult
             "vote_mismatches": vote_mismatches,
             "ce_matrix_cases_checked": 16,
             "ce_mismatches": ce_mismatches,
+            "unauth_violations": unauth_violations,
             "cross_sif_and_unauth_write_invariant": cross_sif_invariant,
             "negative_control_1oo3_caught": ctrl_1oo3_caught,
             "negative_control_nolatch_caught": ctrl_nolatch_caught,
             "negative_control_cross_sif_leak_caught": ctrl_leak_caught,
+            "negative_control_partial_unauth_caught": ctrl_partial_unauth_caught,
             "condition_14_2_note": CONDITION_14_2_NOTE,
         },
     )
@@ -1704,14 +1739,22 @@ def _independent_sparkplug_raw_check(
                         errors.append(
                             f"device_id mismatch for {f.tag_id} at frame {f.frame_index}: {f.device_id!r} vs {exp_dev!r}"
                         )
-                if observed_samples is not None and val_ok:
-                    sample = (f.tag_id, float(f.value), str(f.quality_code), float(f.effective_at_s))
-                    if sample not in observed_samples:
-                        errors.append(f"invented sample at frame {f.frame_index}: {sample!r}")
-                prev_eff = last_eff_by_tag.get(f.tag_id)
-                if prev_eff is not None and f.effective_at_s < prev_eff:
-                    errors.append(f"non-monotonic effective_at_s for {f.tag_id} at frame {f.frame_index}")
-                last_eff_by_tag[f.tag_id] = f.effective_at_s
+                eff_ok = (
+                    not isinstance(f.effective_at_s, bool)
+                    and isinstance(f.effective_at_s, (int, float))
+                    and math.isfinite(float(f.effective_at_s))
+                )
+                if not eff_ok:
+                    errors.append(f"invalid effective_at_s for {f.tag_id} at frame {f.frame_index}: {f.effective_at_s!r}")
+                else:
+                    if observed_samples is not None and val_ok:
+                        sample = (f.tag_id, float(f.value), str(f.quality_code), float(f.effective_at_s))
+                        if sample not in observed_samples:
+                            errors.append(f"invented sample at frame {f.frame_index}: {sample!r}")
+                    prev_eff = last_eff_by_tag.get(f.tag_id)
+                    if prev_eff is not None and f.effective_at_s < prev_eff:
+                        errors.append(f"non-monotonic effective_at_s for {f.tag_id} at frame {f.frame_index}")
+                    last_eff_by_tag[f.tag_id] = f.effective_at_s
                 if f.message_type == "DBIRTH":
                     birthed.add(f.tag_id)
                 elif f.tag_id not in birthed:

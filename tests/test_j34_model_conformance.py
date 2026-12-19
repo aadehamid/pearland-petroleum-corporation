@@ -159,11 +159,29 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertEqual(ex["vote_mismatches"], [])
         self.assertEqual(ex["ce_matrix_cases_checked"], 16)
         self.assertEqual(ex["ce_mismatches"], [])
+        self.assertEqual(ex["unauth_violations"], [])
         self.assertTrue(ex["cross_sif_and_unauth_write_invariant"])
         self.assertTrue(ex["negative_control_1oo3_caught"])
         self.assertTrue(ex["negative_control_nolatch_caught"])
         self.assertTrue(ex["negative_control_cross_sif_leak_caught"])
+        self.assertTrue(ex["negative_control_partial_unauth_caught"])
         self.assertIn("14.2", ex["condition_14_2_note"])
+
+        # Direct test: allowing AGENT/UNKNOWN while rejecting BPCS fails replay_po14_sis_safety()
+        from ot.sis_safety import IsolatedSafetyInstrumentedSystem
+
+        orig_attempt = IsolatedSafetyInstrumentedSystem.attempt_write_or_reset
+
+        def _mut_only_bpcs_rejected(self, sif_id, actor_layer, actor_id, action):
+            if actor_layer in ("AGENT", "UNKNOWN"):
+                return {"accepted": False, "reason": "MUTANT_ALLOWED"}
+            return orig_attempt(self, sif_id, actor_layer, actor_id, action)
+
+        with mock.patch.object(IsolatedSafetyInstrumentedSystem, "attempt_write_or_reset", _mut_only_bpcs_rejected):
+            mut_res = mw.replay_po14_sis_safety(_check_controls=False)
+        self.assertFalse(mut_res.passed)
+        self.assertTrue(mut_res.extra["unauth_violations"])
+        self.assertFalse(mut_res.extra["cross_sif_and_unauth_write_invariant"])
 
         # Two-way AST isolation check (ADR-0072 Condition 14.2)
         sis_tokens = _collect_imported_tokens(REPO_ROOT / "ot" / "sis_safety.py")
@@ -305,6 +323,19 @@ class TestJ34ModelConformance(unittest.TestCase):
             ),
         ]
         self.assertTrue(mw._independent_sparkplug_raw_check(bad_reconnect))
+
+        for bad_eff in (math.nan, None):
+            bad_eff_frames = [
+                SimpleNamespace(
+                    frame_index=0, message_type="NBIRTH", bd_seq=0, seq=0,
+                    tag_id=None, device_id=None, value=None, quality_code=None, effective_at_s=0.0,
+                ),
+                SimpleNamespace(
+                    frame_index=1, message_type="DBIRTH", bd_seq=0, seq=1,
+                    tag_id="T1", device_id="D1", value=1.0, quality_code="0x00000000", effective_at_s=bad_eff,
+                ),
+            ]
+            self.assertTrue(mw._independent_sparkplug_raw_check(bad_eff_frames))
 
     def test_helper_numeric_and_type_edge_cases(self) -> None:
         for bad_mask in (True, False, -1, 64, 1.5, math.nan, math.inf, (1 << 53) + 1):
