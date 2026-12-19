@@ -700,6 +700,51 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
                 self.assertEqual(rej["cell_info"]["provenance_class"], "DERIVED")
         self.assertEqual(lookup_calls, 0)
 
+        # 5. Mismatched monotone ln_p_grid (e.g. ln(p_bar)) and negative t_grid_k rejected
+        ln_bar_tbl = _make_tbl(ln_p_grid=[math.log(1.0), math.log(10.0), math.log(25.0)])
+        neg_t_tbl = _make_tbl(t_grid_k=[-100.0, 500.0, 640.0])
+        for bad_tbl in (ln_bar_tbl, neg_t_tbl):
+            with self.assertRaises(ValueError):
+                lookup_pr_cell_crossing(bad_tbl, 500.0, 5.0e5)
+            with self.assertRaises(ValueError):
+                evaluate_pr_thermo_guarded(bad_tbl, 500.0, 5.0e5)
+        self.assertEqual(lookup_calls, 0)
+
+        # 6. Narrower bounds than grid span synthesize out_of_box (not straddling) and avoid double counting
+        from generators.phase_boundary_guard import _GuardedPRThermoAdapter
+
+        narrow_tbl = _make_tbl(
+            bounds={"t_min_k": 400.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5}
+        )
+        narrow_res = evaluate_pr_thermo_guarded(narrow_tbl, 380.0, 5.0e5, allow_direct_flash=True)
+        self.assertTrue(narrow_res["extrapolated"])
+        self.assertTrue(narrow_res["cell_info"]["out_of_box"])
+        self.assertFalse(narrow_res["cell_info"]["crosses_phase"])
+        self.assertEqual(narrow_res["cell_info"]["phase_class"], "out_of_box")
+
+        adapter = _GuardedPRThermoAdapter(narrow_tbl, density_sensitive=True, allow_direct_flash=True)
+        adapter.lookup(380.0, 5.0e5)
+        summary = adapter.summary()
+        self.assertEqual(summary["extrapolated_count"], 1)
+        self.assertEqual(summary["straddling_count"], 0)
+        self.assertEqual(lookup_calls, 0)
+
+        # 7. audit_pr_phase_boundaries rejects negative/infinite h_span_j_mol and mismatched rho_grid shape
+        import numpy as np
+
+        for bad_h_span in (-1.0, float("inf"), 0.0):
+            with self.subTest(bad_h_span=bad_h_span):
+                bad_audit_tbl = _make_tbl(h_span_j_mol=bad_h_span)
+                with self.assertRaises(ValueError):
+                    audit_pr_phase_boundaries(bad_audit_tbl, [(0, 0)])
+
+        bad_rho_tbl = SimpleNamespace(
+            vf_grid=np.array([[0.0, 0.5], [0.0, 0.5]]),
+            rho_grid_kg_m3=np.array([[700.0, 50.0, 10.0], [700.0, 50.0, 10.0]]),
+        )
+        with self.assertRaises(ValueError):
+            select_representative_pr_cells(bad_rho_tbl)
+
 
 if __name__ == "__main__":
     unittest.main()
