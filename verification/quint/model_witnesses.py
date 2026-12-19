@@ -133,6 +133,8 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "rule_block_not_separate_in_qnt",
             "loss_rate_kg_s_abstracted_in_qnt",
             "step_tank_non_finite_input_not_explicitly_guarded_in_python",
+            "negative_outflow_refusal_modeled_in_qnt_not_replayed",
+            "cumulative_multistep_conservation_modeled_in_qnt_not_replayed",
         ),
     ),
     "po03_idempotency": ModelRegistryEntry(
@@ -169,6 +171,7 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "supersession_chain_cycles_and_forks_abstracted_in_qnt",
             "multi_row_effective_interval_windows_abstracted_in_qnt",
             "channel_and_purpose_grant_dimensions_collapsed_to_bool_in_qnt",
+            "post_cutoff_retraction_retention_modeled_in_qnt_not_replayed",
         ),
     ),
     "po09_branch_isolation": ModelRegistryEntry(
@@ -228,6 +231,7 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "analog_trip_setpoint_and_non_finite_bad_conversion_outside_qnt",
             "caller_declared_bpcs_isolation_per_adr0072_14_4",
             "isolated_from_kernel_and_wm2_per_adr0072_14_2",
+            "authorized_restart_refusal_modeled_in_qnt_not_replayed",
         ),
     ),
     "po15_sparkplug_lifecycle": ModelRegistryEntry(
@@ -246,6 +250,8 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "ddeath_message_not_modeled_in_qnt",
             "two_tag_abstraction_vs_22_tag_v2_contract",
             "uncertain_quality_collapsed_with_bad_in_qnt",
+            "connect_noop_while_online_modeled_in_qnt_not_replayed",
+            "disconnect_noop_while_offline_modeled_in_qnt_not_replayed",
         ),
     ),
     "po19_tank_cert_and_crude_switch": ModelRegistryEntry(
@@ -1852,7 +1858,19 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         StepRecord(5, {"online": True}, "disconnect_outage", {"now_s": 20.0},
                    "ENABLED", {"emitted_types": ["NDEATH"], "bd_seq": 0}, {"online": False}),
         StepRecord(6, {"online": False}, "fresh_instance_reconnect", {"fresh_instance": True},
-                   "ENABLED", {"emitted_types": ["NBIRTH", "DBIRTH", "DDATA"], "bd_seq": 0, "birthed_tags": 1},
+                   "ENABLED",
+                   {
+                       "conn_types": ["NBIRTH"],
+                       "conn_seqs": [0],
+                       "birth_types": ["DBIRTH"],
+                       "birth_seqs": [1],
+                       "birth_payloads": [(tag_cdu, 4500.0, QUALITY_GOOD, 26.0)],
+                       "data_types": ["DDATA"],
+                       "data_seqs": [2],
+                       "data_payloads": [(tag_cdu, 5000.0, QUALITY_GOOD, 27.0)],
+                       "bd_seq": 0,
+                       "birthed_tags": 1,
+                   },
                    {"online": True}),
         StepRecord(7, {"online": True}, "refuse_unregistered_tag", {"tag": "UNKNOWN.TAG"},
                    "REFUSED", {"error_type": "ValueError"}, {"online": True}),
@@ -1862,8 +1880,12 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
                        "bd_seq_wrap_sequence": [255, 0, 1],
                        "live_seq_wrap_sequence": [254, 255, 0, 1],
                        "independent_raw_errors": [],
-                       "same_reconn_types": ["NBIRTH", "DBIRTH", "DDATA"],
-                       "same_reconn_seqs": [0, 1, 2],
+                       "same_reconn_conn_types": ["NBIRTH", "DBIRTH"],
+                       "same_reconn_conn_seqs": [0, 1],
+                       "same_reconn_conn_birth_payloads": [(tag_cdu, 4100.0, QUALITY_GOOD, 1.0)],
+                       "same_reconn_pub_types": ["DDATA"],
+                       "same_reconn_pub_seqs": [2],
+                       "same_reconn_pub_payloads": [(tag_cdu, 4200.0, QUALITY_GOOD, 11.0)],
                    },
                    {
                        "verify_sparkplug_trace_passed": True,
@@ -1927,14 +1949,26 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
 
     # Same-instance reconnect on a publisher that already birthed/published tags:
     # connect() resets seq to 0 and emits NBIRTH(seq=0), DBIRTH(seq=1), then publish emits DDATA(seq=2).
+    # Verify call boundaries separately so a dropped rebirth DBIRTH or spurious DDATA cannot hide in a flat list.
     same_reconn_pub = SparkplugBOutagePublisherV2(contract)
     same_reconn_pub.connect(0.0)
     same_reconn_pub.publish_sample(tag_cdu, 4100.0, QUALITY_GOOD, 1.0)
     same_reconn_pub.disconnect_outage(5.0)
     sr_conn = same_reconn_pub.connect(10.0)
     sr_pub = same_reconn_pub.publish_sample(tag_cdu, 4200.0, QUALITY_GOOD, 11.0)
-    same_reconn_types = [f.message_type for f in [*sr_conn, *sr_pub]]
-    same_reconn_seqs = [f.seq for f in [*sr_conn, *sr_pub]]
+    same_reconn_conn_types = [f.message_type for f in sr_conn]
+    same_reconn_conn_seqs = [f.seq for f in sr_conn]
+    same_reconn_conn_birth_payloads = [
+        (f.tag_id, f.value, f.quality_code, f.effective_at_s)
+        for f in sr_conn
+        if f.message_type == "DBIRTH"
+    ]
+    same_reconn_pub_types = [f.message_type for f in sr_pub]
+    same_reconn_pub_seqs = [f.seq for f in sr_pub]
+    same_reconn_pub_payloads = [
+        (f.tag_id, f.value, f.quality_code, f.effective_at_s)
+        for f in sr_pub
+    ]
 
     # Same-instance reconnect seeded at bd_seq=254: emitted NBIRTH/NDEATH bd_seq sequence is 255 -> 0 -> 1
     bd_pub = SparkplugBOutagePublisherV2(contract)
@@ -1946,16 +1980,22 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
         bd_seq_wrap_sequence.append(nb[0].bd_seq)
         bd_pub.disconnect_outage(t_c + 5.0)
 
-    # Fresh instance after disconnect: connect, then DBIRTH -> DDATA on a real sample
+    # Fresh instance after disconnect: assert connect(), DBIRTH, and DDATA call boundaries separately
     fresh_pub = SparkplugBOutagePublisherV2(contract)
     f6_conn = fresh_pub.connect(25.0)
     f6_birth = fresh_pub.publish_sample(tag_cdu, 4500.0, QUALITY_GOOD, 26.0)
     f6_data = fresh_pub.publish_sample(tag_cdu, 5000.0, QUALITY_GOOD, 27.0)
-    f6 = [*f6_conn, *f6_birth, *f6_data]
     actual.append(StepRecord(
         6, {"online": False}, "fresh_instance_reconnect", {"fresh_instance": True}, "ENABLED",
         {
-            "emitted_types": [f.message_type for f in f6],
+            "conn_types": [f.message_type for f in f6_conn],
+            "conn_seqs": [f.seq for f in f6_conn],
+            "birth_types": [f.message_type for f in f6_birth],
+            "birth_seqs": [f.seq for f in f6_birth],
+            "birth_payloads": [(f.tag_id, f.value, f.quality_code, f.effective_at_s) for f in f6_birth],
+            "data_types": [f.message_type for f in f6_data],
+            "data_seqs": [f.seq for f in f6_data],
+            "data_payloads": [(f.tag_id, f.value, f.quality_code, f.effective_at_s) for f in f6_data],
             "bd_seq": f6_conn[0].bd_seq if f6_conn else None,
             "birthed_tags": len(fresh_pub._birthed_tags),
         },
@@ -2011,8 +2051,12 @@ def replay_po15_sparkplug_lifecycle() -> ModelReplayResult:
                 "bd_seq_wrap_sequence": bd_seq_wrap_sequence,
                 "live_seq_wrap_sequence": live_seq_wrap_sequence,
                 "independent_raw_errors": raw_errors,
-                "same_reconn_types": same_reconn_types,
-                "same_reconn_seqs": same_reconn_seqs,
+                "same_reconn_conn_types": same_reconn_conn_types,
+                "same_reconn_conn_seqs": same_reconn_conn_seqs,
+                "same_reconn_conn_birth_payloads": same_reconn_conn_birth_payloads,
+                "same_reconn_pub_types": same_reconn_pub_types,
+                "same_reconn_pub_seqs": same_reconn_pub_seqs,
+                "same_reconn_pub_payloads": same_reconn_pub_payloads,
             },
             {
                 "verify_sparkplug_trace_passed": verifier_res["passed"],
@@ -2711,6 +2755,10 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 elif entry.get("status") != "passed":
                     errors.append(f"Model {model!r} did not pass live (status={entry.get('status')!r})")
                 else:
+                    if entry.get("model") != model:
+                        errors.append(
+                            f"Model {model!r} model field mismatch: expected {model!r}, got {entry.get('model')!r}"
+                        )
                     depth = entry.get("depth")
                     if type(depth) is not int or depth < min_depth:
                         errors.append(

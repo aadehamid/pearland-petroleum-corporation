@@ -56,6 +56,7 @@ def _build_valid_quint_report() -> dict[str, object]:
     for model, (inv, depth) in mw.EXPECTED_MODEL_DEPTHS.items():
         results[model] = {
             "status": "passed",
+            "model": model,
             "depth": depth,
             "invariant": inv,
             "exit_code": 0,
@@ -177,6 +178,76 @@ class TestJ34ModelConformance(unittest.TestCase):
             res.uncovered_or_abstracted_labels,
         )
 
+    def test_v18_po15_call_boundary_mutations_caught(self) -> None:
+        from ot.opcua_sparkplug_v2 import QUALITY_GOOD, SparkplugBOutagePublisherV2
+
+        tag_cdu = "REFA.CDU.FI_1001.PV"
+        orig_connect = SparkplugBOutagePublisherV2.connect
+        orig_publish = SparkplugBOutagePublisherV2.publish_sample
+
+        # Bug 1: same_reconn_pub connect(10.0) omits rebirth DBIRTH; publish(4200.0, 11.0) emits [DBIRTH, DDATA]
+        # Scope to self.bd_seq == 0 so pub's first connect(10.0) (bd_seq == -1) stays untouched.
+        def _conn_omit_dbirth(self, now_s):
+            if now_s == 10.0 and self.bd_seq == 0 and tag_cdu in self._latest_real_sample:
+                saved = self._latest_real_sample.pop(tag_cdu)
+                out = orig_connect(self, now_s)
+                self._latest_real_sample[tag_cdu] = saved
+                return out
+            return orig_connect(self, now_s)
+
+        def _pub_birth_and_ddata(self, tag_id, value, quality_code, effective_at_s, published_at_s=None):
+            out = orig_publish(self, tag_id, value, quality_code, effective_at_s, published_at_s=published_at_s)
+            if tag_id == tag_cdu and value == 4200.0 and effective_at_s == 11.0:
+                self.seq = (self.seq + 1) % 256
+                out.append(self._append("DDATA", "CDU", self.seq, tag_id, float(value), quality_code, float(effective_at_s), float(effective_at_s)))
+            return out
+
+        with (
+            mock.patch.object(SparkplugBOutagePublisherV2, "connect", _conn_omit_dbirth),
+            mock.patch.object(SparkplugBOutagePublisherV2, "publish_sample", _pub_birth_and_ddata),
+        ):
+            res_b1 = mw.replay_po15_sparkplug_lifecycle()
+        self.assertFalse(res_b1.passed)
+        self.assertEqual(res_b1.first_divergence["step_index"], 8)
+
+        # Bug 2: same_reconn_pub connect(10.0) emits spurious DDATA for (4100.0, 1.0); publish(4200.0, 11.0) drops it
+        def _conn_spurious_ddata(self, now_s):
+            is_reconn = self.bd_seq == 0
+            out = orig_connect(self, now_s)
+            if now_s == 10.0 and is_reconn and tag_cdu in self._birthed_tags:
+                self.seq = (self.seq + 1) % 256
+                out.append(self._append("DDATA", "CDU", self.seq, tag_cdu, 4100.0, QUALITY_GOOD, 1.0, now_s))
+            return out
+
+        def _pub_drop_4200(self, tag_id, value, quality_code, effective_at_s, published_at_s=None):
+            if tag_id == tag_cdu and value == 4200.0 and effective_at_s == 11.0:
+                return []
+            return orig_publish(self, tag_id, value, quality_code, effective_at_s, published_at_s=published_at_s)
+
+        with (
+            mock.patch.object(SparkplugBOutagePublisherV2, "connect", _conn_spurious_ddata),
+            mock.patch.object(SparkplugBOutagePublisherV2, "publish_sample", _pub_drop_4200),
+        ):
+            res_b2 = mw.replay_po15_sparkplug_lifecycle()
+        self.assertFalse(res_b2.passed)
+        self.assertEqual(res_b2.first_divergence["step_index"], 8)
+
+        # Bug 3: fresh_pub f6_birth emits [DBIRTH, DDATA] for 4500.0 and f6_data drops 5000.0
+        def _pub_fresh_shift(self, tag_id, value, quality_code, effective_at_s, published_at_s=None):
+            if tag_id == tag_cdu and value == 4500.0 and effective_at_s == 26.0:
+                out = orig_publish(self, tag_id, value, quality_code, effective_at_s, published_at_s=published_at_s)
+                self.seq = (self.seq + 1) % 256
+                out.append(self._append("DDATA", "CDU", self.seq, tag_id, 4500.0, quality_code, 26.0, 26.0))
+                return out
+            if tag_id == tag_cdu and value == 5000.0 and effective_at_s == 27.0:
+                return []
+            return orig_publish(self, tag_id, value, quality_code, effective_at_s, published_at_s=published_at_s)
+
+        with mock.patch.object(SparkplugBOutagePublisherV2, "publish_sample", _pub_fresh_shift):
+            res_b3 = mw.replay_po15_sparkplug_lifecycle()
+        self.assertFalse(res_b3.passed)
+        self.assertEqual(res_b3.first_divergence["step_index"], 6)
+
     def test_v24_po14_all_64_votes_16_ce_cases_and_condition_14_2_isolation(self) -> None:
         res = mw.replay_po14_sis_safety()
         self.assertTrue(res.passed, msg=str(res.first_divergence))
@@ -239,36 +310,84 @@ class TestJ34ModelConformance(unittest.TestCase):
         rep_rec = dict(valid, recorded_status="passed")
         self.assertFalse(mw.verify_quint_gate_integrity(rep_rec)["ok"])
 
-        # Reject skipped/replayed/extra stale/failed rows
-        bad_results = dict(valid["results"])
-        bad_results["po01_tank_bounds"] = {"status": "skipped", "depth": 8}
-        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+        # Reject skipped/replayed/extra stale/failed rows by mutating ONLY one field on a copy
+        def _mutate_entry(key: str, **updates: object) -> dict[str, object]:
+            results = dict(valid["results"])
+            entry = dict(results[key])
+            entry.update(updates)
+            results[key] = entry
+            return dict(valid, results=results)
 
-        bad_results = dict(valid["results"])
-        bad_results["po09_branch_isolation"] = {"status": "passed", "depth": 10, "replayed": True}
-        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+        def _drop_field(key: str, field: str) -> dict[str, object]:
+            results = dict(valid["results"])
+            entry = dict(results[key])
+            entry.pop(field, None)
+            results[key] = entry
+            return dict(valid, results=results)
 
+        def _assert_rejected(rep: dict[str, object], expected_substr: str, label: str) -> None:
+            res = mw.verify_quint_gate_integrity(rep)
+            self.assertFalse(res["ok"], msg=f"{label} unexpectedly passed")
+            self.assertTrue(
+                any(expected_substr in err for err in res["errors"]),
+                msg=f"{label}: expected {expected_substr!r} in {res['errors']}",
+            )
+
+        _assert_rejected(_mutate_entry("po01_tank_bounds", status="skipped"), "cannot count as live", "po01 skipped")
+        _assert_rejected(_mutate_entry("po09_branch_isolation", replayed=True), "replayed=True", "po09 replayed")
         bad_results = dict(valid["results"])
         bad_results["extra_stale"] = {"status": "stale", "depth": 8}
-        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
-
-        bad_results = dict(valid["results"])
-        bad_results["po14_mutant_1oo3"] = {"status": "passed", "depth": 4}
-        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+        _assert_rejected(dict(valid, results=bad_results), "Unexpected extra entries", "extra_stale")
+        _assert_rejected(
+            _mutate_entry("po14_mutant_1oo3", status="passed"),
+            "did not execute counterexample",
+            "mutant status passed",
+        )
 
         # Reject non-int depths: None, NaN, Inf, "10", 10.5, True
         for bad_depth in (None, math.nan, math.inf, "10", 10.5, True):
-            bad_results = dict(valid["results"])
-            bad_results["po19_tank_cert_and_crude_switch"] = {"status": "passed", "depth": bad_depth}
-            self.assertFalse(
-                mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"],
-                msg=f"Accepted depth={bad_depth!r}",
+            _assert_rejected(
+                _mutate_entry("po19_tank_cert_and_crude_switch", depth=bad_depth),
+                "depth must be int >= 12",
+                f"po19 depth={bad_depth!r}",
             )
 
         # Reject shallow depth
-        bad_results = dict(valid["results"])
-        bad_results["po19_tank_cert_and_crude_switch"] = {"status": "passed", "depth": 8}
-        self.assertFalse(mw.verify_quint_gate_integrity(dict(valid, results=bad_results))["ok"])
+        _assert_rejected(
+            _mutate_entry("po19_tank_cert_and_crude_switch", depth=8),
+            "depth must be int >= 12",
+            "po19 shallow depth",
+        )
+
+        # Isolated single-field negative tests for every newly mandatory field
+        _assert_rejected(_mutate_entry("quint-cli", version="0.0.0"), "quint-cli version must be", "cli wrong version")
+        _assert_rejected(_drop_field("quint-cli", "version"), "quint-cli version must be", "cli missing version")
+
+        _assert_rejected(_mutate_entry("po09-traces", traces=31), "po09-traces traces must be int 32", "traces wrong count")
+        _assert_rejected(_mutate_entry("po09-traces", traces=True), "po09-traces traces must be int 32", "traces bool")
+        _assert_rejected(_mutate_entry("po09-traces", steps=319), "po09-traces steps must be int 320", "steps wrong count")
+        _assert_rejected(_mutate_entry("po09-traces", steps=False), "po09-traces steps must be int 320", "steps bool")
+        _assert_rejected(_mutate_entry("po09-traces", version="0.0.0"), "po09-traces version must be", "traces wrong version")
+        _assert_rejected(_drop_field("po09-traces", "version"), "po09-traces version must be", "traces missing version")
+
+        _assert_rejected(
+            _mutate_entry("po01_tank_bounds", model="po19_tank_cert_and_crude_switch"),
+            "model field mismatch",
+            "model wrong model",
+        )
+        _assert_rejected(_drop_field("po01_tank_bounds", "model"), "model field mismatch", "model missing model")
+        _assert_rejected(_mutate_entry("po01_tank_bounds", invariant="wrong_inv"), "invariant mismatch", "model wrong invariant")
+        _assert_rejected(_mutate_entry("po01_tank_bounds", exit_code=1), "exit_code must be int 0", "model exit_code=1")
+        _assert_rejected(_mutate_entry("po01_tank_bounds", exit_code=False), "exit_code must be int 0", "model exit_code=False")
+        _assert_rejected(_mutate_entry("po01_tank_bounds", version="0.0.0"), "Quint version mismatch", "model wrong version")
+        _assert_rejected(_mutate_entry("po01_tank_bounds", apalache="0.0.0"), "Apalache version mismatch", "model wrong apalache")
+
+        _assert_rejected(_mutate_entry("po14_mutant_1oo3", model="po01_tank_bounds"), "model mismatch", "mutant wrong model")
+        _assert_rejected(_mutate_entry("po14_mutant_1oo3", invariant="wrong_inv"), "invariant mismatch", "mutant wrong invariant")
+        _assert_rejected(_mutate_entry("po14_mutant_1oo3", exit_code=0), "exit_code must be int 1", "mutant exit_code=0")
+        _assert_rejected(_mutate_entry("po14_mutant_1oo3", exit_code=True), "exit_code must be int 1", "mutant exit_code=True")
+        _assert_rejected(_mutate_entry("po14_mutant_1oo3", version="0.0.0"), "Quint version mismatch", "mutant wrong version")
+        _assert_rejected(_mutate_entry("po14_mutant_1oo3", apalache="0.0.0"), "Apalache version mismatch", "mutant wrong apalache")
 
         # Reject forged omissions, not_run, non-zero/bool exits, duplicate/unhashable expected
         self.assertFalse(
@@ -400,6 +519,30 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J19"], "#139 (CLOSED)")
         self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J20"], "#140 (CLOSED)")
         self.assertEqual(mw.OPEN_PREREQUISITE_ISSUES["J23"], "#143 (OPEN)")
+        self.assertIn(
+            "negative_outflow_refusal_modeled_in_qnt_not_replayed",
+            mw.MODEL_REGISTRY["po01_tank_bounds"].uncovered_or_abstracted_labels,
+        )
+        self.assertIn(
+            "cumulative_multistep_conservation_modeled_in_qnt_not_replayed",
+            mw.MODEL_REGISTRY["po01_tank_bounds"].uncovered_or_abstracted_labels,
+        )
+        self.assertIn(
+            "post_cutoff_retraction_retention_modeled_in_qnt_not_replayed",
+            mw.MODEL_REGISTRY["po08_noninterference"].uncovered_or_abstracted_labels,
+        )
+        self.assertIn(
+            "authorized_restart_refusal_modeled_in_qnt_not_replayed",
+            mw.MODEL_REGISTRY["po14_sis_safety"].uncovered_or_abstracted_labels,
+        )
+        self.assertIn(
+            "connect_noop_while_online_modeled_in_qnt_not_replayed",
+            mw.MODEL_REGISTRY["po15_sparkplug_lifecycle"].uncovered_or_abstracted_labels,
+        )
+        self.assertIn(
+            "disconnect_noop_while_offline_modeled_in_qnt_not_replayed",
+            mw.MODEL_REGISTRY["po15_sparkplug_lifecycle"].uncovered_or_abstracted_labels,
+        )
 
 
 if __name__ == "__main__":
