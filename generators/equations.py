@@ -1204,6 +1204,7 @@ def evaluate_bob_and_e10_release(
 
 
 _APPROVED_TREATMENTS_BY_GRADE: dict[str, frozenset[str]] = {
+    "CRUDE_FEEDSTOCK": frozenset({"CRUDE_ASSAY_VERIFIED", "CDU_CHARGE_APPROVED"}),
     "ULSD": frozenset({"DHT_HYDROTREATED", "HCU_HYDROTREATED", "HYDROTREATED"}),
     "REGULAR": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
     "PREMIUM": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
@@ -1298,8 +1299,14 @@ def evaluate_lot_release_eligibility(
         reasons.append("ROUTE_MISMATCH")
     if disposition_treatment != treatment:
         reasons.append("TREATMENT_MISMATCH")
-    if isinstance(route, str) and ("BYPASS" in route.upper() or "UNAPPROVED" in route.upper()):
-        reasons.append("FORBIDDEN_ROUTE")
+    if isinstance(route, str):
+        route_upper = route.upper()
+        if "BYPASS" in route_upper or "UNAPPROVED" in route_upper:
+            reasons.append("FORBIDDEN_ROUTE")
+        elif grade == "CRUDE_FEEDSTOCK" and "->TERM-" in route_upper:
+            reasons.append("FORBIDDEN_ROUTE")
+        elif grade in ("ULSD", "REGULAR", "PREMIUM") and "->CDU" in route_upper:
+            reasons.append("FORBIDDEN_ROUTE")
 
     if (
         type(assay_revision) is not int

@@ -98,6 +98,8 @@ class TestWP6ScenarioB(unittest.TestCase):
         self.assertEqual(ev["evidence_sha256"], ev2["evidence_sha256"])
 
         # J08 (#129): physical and usable balances at both S2-L1 and S2-L2 match the release gate.
+        self.assertEqual(report["lot_release_gates"]["S2-L1"]["disposition"], "QUALITY_HOLD")
+        self.assertEqual(report["lot_release_gates"]["S2-L2"]["disposition"], "RELEASE")
         self.assertAlmostEqual(report["balances"]["S2-L1"]["physical_bbl"], 500.0, places=9)
         self.assertEqual(report["balances"]["S2-L1"]["usable_bbl"], 0.0)
         self.assertAlmostEqual(report["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
@@ -106,14 +108,24 @@ class TestWP6ScenarioB(unittest.TestCase):
         self.assertEqual(kpis_by_rel["S2-L1"], 0.0)
         self.assertAlmostEqual(kpis_by_rel["S2-L2"], 500.0 / 180000.0, places=12)
 
+        # Custom positive basis_denominator flows consistently through gate validation and KPI calculation.
+        custom_report: dict = {}
+        custom_ev = run_scenario_b_walkthrough(
+            s2_p2_overrides={"basis_denominator": 90000.0}, gate_report=custom_report
+        )
+        custom_kpis = {r["release_id"]: r["value"] for r in custom_ev["kpi_rows"]}
+        self.assertAlmostEqual(custom_kpis["S2-L2"], 500.0 / 90000.0, places=12)
+
     def test_scenario_b_blocks_usable_stock_on_invalid_s2_p2_release(self):
         cases = [
             ("wrong_lot", {"disposition_lot_id": "LOT-99"}, "LOT_MISMATCH"),
             ("passing_assay_alone", {"disposition_status": "PENDING"}, "MISSING_INDEPENDENT_RELEASE"),
             ("failed_retest", {"is_retest_failed": True}, "FAILED_RETEST"),
             ("stale_certificate", {"certificate_stale": True}, "STALE_CERTIFICATE"),
-            ("missing_method", {"observed_methods": ("ASTM_D5453",)}, "MISSING_REQUIRED_METHOD"),
+            ("missing_method", {"observed_methods": ("ASTM_D4294",)}, "MISSING_REQUIRED_METHOD"),
             ("wrong_revision", {"disposition_assay_revision": 1}, "REVISION_MISMATCH"),
+            ("zero_denominator", {"basis_denominator": 0.0}, "INVALID_BASIS_DENOMINATOR"),
+            ("ulsd_grade_on_cdu_route", {"grade": "ULSD", "treatment": "DHT_HYDROTREATED", "disposition_treatment": "DHT_HYDROTREATED"}, "FORBIDDEN_ROUTE"),
         ]
         for label, overrides, expected_reason in cases:
             with self.subTest(case=label):
@@ -127,6 +139,8 @@ class TestWP6ScenarioB(unittest.TestCase):
                 kpis_by_rel = {r["release_id"]: r["value"] for r in ev["kpi_rows"]}
                 self.assertEqual(kpis_by_rel["S2-L1"], 0.0)
                 self.assertEqual(kpis_by_rel["S2-L2"], 0.0)
+                self.assertEqual(ev["pre_release_1312"]["payload"]["disposition"], "QUALITY_HOLD")
+                self.assertEqual(ev["restated_1315"]["payload"]["disposition"], "QUALITY_HOLD")
                 self.assertEqual(ev["restated_1315"]["release_payload"]["lot_disposition"], "QUALITY_HOLD")
 
 

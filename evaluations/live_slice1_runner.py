@@ -786,8 +786,11 @@ def build_wp5_persistent_kpi_rows(
     Rows computed from live physics/tank calculations carry `provenance_class="DERIVED"`; static
     reference/fixture benchmark inputs carry `provenance_class="SYNTHETIC"` (matching ADR-0065).
     """
-    nominal_crude_bpd = 180000.0
-    l2_cover_days = round(float(tk101h_bbl) / nominal_crude_bpd, 8)
+    from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
+
+    _l1_gate, _l2_gate, l1_cover_days, l2_cover_days = evaluate_scenario_b_lot_gates(float(tk101h_bbl))
+    l1_cover_days = round(l1_cover_days, 8)
+    l2_cover_days = round(l2_cover_days, 8)
     return [
         {
             "release_id": "SCN-A-REL-1",
@@ -943,7 +946,7 @@ def build_wp5_persistent_kpi_rows(
             "effective_at_utc": "2026-06-15T09:40:00Z",
             "unit": "days",
             "calc_mode": "DIRECT",
-            "numerator_val": 0.0,
+            "numerator_val": l1_cover_days,
             "denominator_val": 1.0,
             "threshold_direction": "HIGHER_IS_BETTER",
             "green_limit": 7.0,
@@ -1701,6 +1704,12 @@ def run_live_slice1_r5_execution(
             rule="block",
         )
         live_tk101h_bbl = eq.mass_kg_to_volume_bbl(live_tk_step.closing_mass_kg, sg)
+        from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates, max_crude_sulfur_wt_pct_from_basis
+
+        s2_l1_gate, s2_l2_gate, live_l1_cover_days, live_l2_cover_days = evaluate_scenario_b_lot_gates(
+            live_tk101h_bbl,
+            max_crude_sulfur_wt_pct=max_crude_sulfur_wt_pct_from_basis(basis),
+        )
         s2_grants = [
             AccessGrant(
                 role="Planner",
@@ -1723,7 +1732,7 @@ def run_live_slice1_r5_execution(
                 published_at_utc="2026-06-15T09:20:00Z",
                 allowed_roles=("Planner",),
                 supersedes_publication_id=None,
-                payload={"lot_status": "QUALITY_HOLD"},
+                payload={"lot_status": s2_l1_gate["disposition"]},
             ),
             PublicationRecord(
                 publication_id="S2-P2",
@@ -1736,7 +1745,7 @@ def run_live_slice1_r5_execution(
                 published_at_utc="2026-06-15T12:30:00Z",
                 allowed_roles=("Planner",),
                 supersedes_publication_id="S2-P1",
-                payload={"lot_status": "RELEASE"},
+                payload={"lot_status": s2_l2_gate["disposition"]},
             ),
             PublicationRecord(
                 publication_id="S2-L1",
@@ -1749,7 +1758,7 @@ def run_live_slice1_r5_execution(
                 published_at_utc="2026-06-15T09:45:00Z",
                 allowed_roles=("Planner",),
                 supersedes_publication_id=None,
-                payload={"inventory_days_of_cover": 0.0},
+                payload={"inventory_days_of_cover": round(live_l1_cover_days, 8)},
             ),
             PublicationRecord(
                 publication_id="S2-L2",
@@ -1762,7 +1771,7 @@ def run_live_slice1_r5_execution(
                 published_at_utc="2026-06-15T13:10:00Z",
                 allowed_roles=("Planner",),
                 supersedes_publication_id="S2-L1",
-                payload={"inventory_days_of_cover": round(live_tk101h_bbl / 180000.0, 8)},
+                payload={"inventory_days_of_cover": round(live_l2_cover_days, 8)},
             ),
         ]
         s2_rcpts = [

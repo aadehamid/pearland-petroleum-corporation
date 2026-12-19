@@ -23,15 +23,15 @@ def _valid_lot_kwargs() -> dict:
         "disposition_status": "RELEASE",
         "branch_id": "scn-b-s2",
         "disposition_branch_id": "scn-b-s2",
-        "route": "TK-101H->CDU",
-        "disposition_route": "TK-101H->CDU",
+        "route": "TK-301->TERM-01",
+        "disposition_route": "TK-301->TERM-01",
         "treatment": "DHT_HYDROTREATED",
         "disposition_treatment": "DHT_HYDROTREATED",
         "grade": "ULSD",
         "required_methods": ("ASTM_D5453", "ASTM_D613", "ASTM_D93"),
         "observed_methods": ("ASTM_D5453", "ASTM_D613", "ASTM_D93", "ASTM_D2500"),
         "quantity_bbl": 500.0,
-        "basis_denominator": 500.0,
+        "basis_denominator": 180000.0,
         "quantity_basis": "NET_STD_BBL_60F",
         "assay_passed": True,
         "spec_gate_passed": True,
@@ -160,6 +160,21 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
         self.assertEqual(ok["physical_bbl"], 500.0)
         self.assertEqual(ok["usable_bbl"], 500.0)
 
+        # Positive control: crude feedstock lot on TK-101H->CDU with crude assay verification passes.
+        crude_kw = _valid_lot_kwargs()
+        crude_kw.update(
+            route="TK-101H->CDU",
+            disposition_route="TK-101H->CDU",
+            grade="CRUDE_FEEDSTOCK",
+            treatment="CRUDE_ASSAY_VERIFIED",
+            disposition_treatment="CRUDE_ASSAY_VERIFIED",
+            required_methods=("ASTM_D4294", "ASTM_D2892"),
+            observed_methods=("ASTM_D4294", "ASTM_D2892"),
+        )
+        crude_ok = eq.evaluate_lot_release_eligibility(**crude_kw)
+        self.assertEqual(crude_ok["disposition"], "RELEASE")
+        self.assertEqual(crude_ok["usable_bbl"], 500.0)
+
         # Negative matrix: every invalid condition preserves physical_bbl while setting usable_bbl = 0.0.
         cases = [
             ("passing_assay_alone", {"disposition_status": "PENDING"}, "MISSING_INDEPENDENT_RELEASE", 500.0),
@@ -187,6 +202,19 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
             ("untreated_lsr_bob", {"grade": "REGULAR", "treatment": "UNTREATED_LSR", "disposition_treatment": "UNTREATED_LSR"}, "FORBIDDEN_TREATMENT", 500.0),
             ("route_mismatch", {"disposition_route": "TK-101H->BYPASS"}, "ROUTE_MISMATCH", 500.0),
             ("forbidden_route", {"route": "BYPASS_DHT", "disposition_route": "BYPASS_DHT"}, "FORBIDDEN_ROUTE", 500.0),
+            ("ulsd_on_cdu_route", {"route": "TK-101H->CDU", "disposition_route": "TK-101H->CDU"}, "FORBIDDEN_ROUTE", 500.0),
+            (
+                "crude_on_terminal_route",
+                {
+                    "grade": "CRUDE_FEEDSTOCK",
+                    "treatment": "CRUDE_ASSAY_VERIFIED",
+                    "disposition_treatment": "CRUDE_ASSAY_VERIFIED",
+                    "required_methods": ("ASTM_D4294", "ASTM_D2892"),
+                    "observed_methods": ("ASTM_D4294", "ASTM_D2892"),
+                },
+                "FORBIDDEN_ROUTE",
+                500.0,
+            ),
             ("treatment_mismatch", {"disposition_treatment": "HCU_HYDROTREATED"}, "TREATMENT_MISMATCH", 500.0),
             ("corrupt_required_methods", {"required_methods": ("ASTM_D5453", "", None)}, "INVALID_REQUIRED_METHODS", 500.0),
             ("string_required_methods", {"required_methods": "ASTM_D5453", "observed_methods": "MAST_345D"}, "INVALID_REQUIRED_METHODS", 500.0),
