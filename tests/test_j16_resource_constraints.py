@@ -348,12 +348,52 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             fuel_gas_boiler_lhv_ratio=0.05,
         )
         self.assertEqual(steam_slack["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(steam_slack["termination_condition"], "pre_solve_steam_cap_exceeded")
         pwr_slack = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="PWR-SLACK", branch_id="b"),
             power_intensity_mw_per_kbbl=0.2,
             power_available_mw=21.0 - 5e-8,
         )
         self.assertEqual(pwr_slack["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(pwr_slack["termination_condition"], "pre_solve_power_cap_exceeded")
+
+        # SRU cap 5e-8 below minimum possible crude-slate sulfur at cdu_min_bpd fails closed.
+        min_sru_val = 80000.0 * sl_va + 25000.0 * sm_va
+        sru_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="SRU-SLACK", branch_id="b"),
+            sru_capacity_t_per_day=min_sru_val - 5e-8,
+        )
+        self.assertEqual(sru_slack["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(sru_slack["termination_condition"], "pre_solve_sru_cap_exceeded")
+
+        # H2 supply 5e-8 below fixed_hcu_bpd floor fails closed (never mutates h2_used below min_hcu_h2_t).
+        h2_floor_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="H2-FLOOR-SLACK", branch_id="b", fixed_hcu_bpd=30000.0),
+            smr_h2_t_per_day=68.721 - 5e-8,
+        )
+        self.assertEqual(h2_floor_slack["feasibility_status"], "INFEASIBLE")
+        self.assertIsNone(h2_floor_slack["setpoints"])
+
+        # Exact Fraction mandatory_h2_t rounding counterexample (49 + 2^-47 + 15 > 64.0).
+        h2_ulp_round = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="H2-ULP-ROUND", branch_id="b"),
+            reformer_h2_t_per_day=0.0,
+            dht_h2_t_per_day=49.0 + 2.0**-47,
+            fuel_gas_available_t_per_day=224.0,
+        )
+        self.assertEqual(h2_ulp_round["feasibility_status"], "INFEASIBLE")
+
+        # Pre-solve boiler fuel-gas floor catches sub-minimum fuel gas even during SMR outage.
+        smr_boiler_slack = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="SMR-BOILER-SLACK", branch_id="b"),
+            outage_unit="SMR",
+            steam_intensity_t_per_kbbl=1000.0,
+            steam_available_t_per_day=200000.0,
+            fuel_gas_boiler_lhv_ratio=1.0,
+            fuel_gas_available_t_per_day=105000.0 / 0.88 - 5e-8,
+        )
+        self.assertEqual(smr_boiler_slack["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(smr_boiler_slack["termination_condition"], "pre_solve_fuel_gas_cap_exceeded")
 
         # All half-specified steam/power utility pairs (including 0.0 intensity) fail closed (INFEASIBLE, setpoints=None).
         for kwargs in (
