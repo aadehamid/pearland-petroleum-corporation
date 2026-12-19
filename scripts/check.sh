@@ -37,6 +37,7 @@ echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook)
 python3 -m unittest tests/test_verification_reports.py tests/test_j36_empirical_readiness.py
+uv run --no-project --with jsonschema --with pyyaml python3 -m unittest tests/test_j36_empirical_readiness.py
 
 echo
 command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip."

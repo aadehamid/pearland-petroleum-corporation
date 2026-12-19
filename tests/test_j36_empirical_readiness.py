@@ -326,10 +326,35 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 self.assertTrue(res_ep["complete"], res_ep)
                 self.assertEqual(res_ep["field_status"]["native_boiling_interval"], "PRESENT")
 
-        # Reversed symbolic endpoints rejected.
-        bad_sym = _valid_d03_record()
-        bad_sym["native_boiling_interval"] = {"start_c": "FBP", "end_c": "IBP"}
-        self.assertEqual(validate_d03_cut_record(bad_sym)["field_status"]["native_boiling_interval"], "INVALID")
+        # Reversed and zero-width boiling intervals rejected.
+        for bad_start, bad_end in (("FBP", "IBP"), ("550", "550"), ("FBP", "FBP")):
+            bad_sym = _valid_d03_record()
+            bad_sym["native_boiling_interval"] = {"start_c": bad_start, "end_c": bad_end}
+            with self.subTest(bad_start=bad_start, bad_end=bad_end):
+                res_sym = validate_d03_cut_record(bad_sym)
+                self.assertFalse(res_sym["complete"])
+                self.assertEqual(res_sym["field_status"]["native_boiling_interval"], "INVALID")
+                self.assertIn("INVALID_NATIVE_BOILING_INTERVAL", res_sym["violations"])
+
+        # INVALID takes precedence over MISSING on partial malformed structured fields.
+        for bad_iv in (
+            {"start_c": None, "end_c": "NOT_A_TEMP"},
+            {"start_c": float("nan"), "end_c": None},
+        ):
+            rec_iv = _valid_d03_record()
+            rec_iv["native_boiling_interval"] = bad_iv
+            with self.subTest(bad_iv=bad_iv):
+                res_iv = validate_d03_cut_record(rec_iv)
+                self.assertFalse(res_iv["complete"])
+                self.assertEqual(res_iv["field_status"]["native_boiling_interval"], "INVALID")
+                self.assertIn("INVALID_NATIVE_BOILING_INTERVAL", res_iv["violations"])
+
+        rec_partial_cov = _valid_d03_record()
+        rec_partial_cov["s_n_h_coverage"] = {"S": "GARBAGE", "N": True}
+        res_pc = validate_d03_cut_record(rec_partial_cov)
+        self.assertFalse(res_pc["complete"])
+        self.assertEqual(res_pc["field_status"]["s_n_h_coverage"], "INVALID")
+        self.assertIn("INVALID_S_N_H_COVERAGE", res_pc["violations"])
 
         # Non-canonical s_n_h_coverage values rejected.
         for bad_cov in (
@@ -569,10 +594,48 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             ("hex_payload", b"canonical_world_truth".hex()),
             ("utf16_bytes", "blind_eval_key".encode("utf-16-le")),
             ("gzip_bytes", gzip.compress(b"white_noise_pct_span")),
+            ("prefixed_b64", "x_" + base64.b64encode(b"hidden_scoring_key").decode("ascii")),
+            ("odd_hex", "a" + b"canonical_world_truth".hex()),
+            ("multiline_b64", "\n".join(base64.b64encode(b"hidden_scoring_key").decode("ascii")[i:i + 12] for i in range(0, 24, 12))),
+            ("short_b64_seed_salt", "c2VlZF9zYWx0"),
+            ("short_b64_salt_hex", "c2FsdF9oZXg="),
+            ("short_b64_real_cep", "cmVhbF9jZXA="),
+            ("short_b64_feature", "ZmVhdHVyZV8="),
+            ("truncated_gzip", gzip.compress(b"hidden_scoring_key")[:-4]),
+            ("hidden_bucket_uri", "r2://pearland-petroleum-hidden/e7_answer_key"),
         ):
             mutated = copy.deepcopy(pkg)
             mutated[injected_key] = injected_val
             with self.subTest(injected_key=injected_key, injected_val=injected_val):
+                self.assertGreater(len(scan_j36_readiness_payload(mutated)), 0)
+
+        # Deeply nested base64 (5 layers and 9 layers) fails closed, never suppressed by sentinel text.
+        b64_5 = b"hidden_scoring_key"
+        for _ in range(5):
+            b64_5 = base64.b64encode(b64_5)
+        b64_9 = b64_5
+        for _ in range(4):
+            b64_9 = base64.b64encode(b64_9)
+        for label, val in (
+            ("b64_5_layers", b64_5.decode("ascii")),
+            ("b64_9_with_sentinel_text", "decode_depth_exceeded_unscanned " + b64_9.decode("ascii")),
+        ):
+            mutated = copy.deepcopy(pkg)
+            mutated["notes"] = val
+            with self.subTest(label=label):
+                hits = scan_j36_readiness_payload(mutated)
+                self.assertGreater(len(hits), 0)
+
+        # Encoded and byte mapping keys are scanned just like values.
+        for bad_key in (
+            base64.b64encode(b"hidden_scoring_key").decode("ascii"),
+            b"canonical_world_truth".hex(),
+            "blind_eval_key".encode("utf-16-le"),
+            "c2VlZF9zYWx0",
+        ):
+            mutated = copy.deepcopy(pkg)
+            mutated[bad_key] = 1
+            with self.subTest(bad_key=bad_key):
                 self.assertGreater(len(scan_j36_readiness_payload(mutated)), 0)
 
         # Spoofed nested legacy_flagged_tracked_files path must NOT bypass the allowlist.
@@ -639,6 +702,81 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             pkg = build_j36_readiness_package(checked_revision="3635566", repo_root=root)
             reasons = pkg["e7_and_turing_separation"]["formal_e7_eligibility_check"]["open_reason_codes"]
             self.assertIn("SECRET_OR_SEED_MARKER_PRESENT", reasons)
+
+        # upstream_archive_public_mit=None fails closed as public; non-bool raises ValueError.
+        with tempfile.TemporaryDirectory(prefix="ppc-j36-pubmit-") as td:
+            root = Path(td)
+            dst = _copy_golden_fixtures(root)
+            wm2_path = dst / "wm2_e7_r2_publication_evidence.json"
+            wm2 = json.loads(wm2_path.read_text(encoding="utf-8"))
+            wm2["source_archive_disclosure"]["upstream_archive_public_mit"] = None
+            wm2_path.write_text(
+                json.dumps(_reseal_digest(wm2, "evidence_digest_sha256")),
+                encoding="utf-8",
+            )
+            pkg = build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+            self.assertTrue(pkg["e7_and_turing_separation"]["staging_public_pack"]["upstream_archive_public_mit"])
+            self.assertIn(
+                "PUBLIC_SOURCE_ARCHIVE",
+                pkg["e7_and_turing_separation"]["formal_e7_eligibility_check"]["open_reason_codes"],
+            )
+            for non_bool in ("", 0, "false"):
+                wm2["source_archive_disclosure"]["upstream_archive_public_mit"] = non_bool
+                wm2_path.write_text(
+                    json.dumps(_reseal_digest(wm2, "evidence_digest_sha256")),
+                    encoding="utf-8",
+                )
+                with self.subTest(non_bool=non_bool), self.assertRaisesRegex(ValueError, "must be bool"):
+                    build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+
+        # Zero-width boiling interval, omitted/malformed S/N/H, invalid receipt_times, and malformed metadata fail closed.
+        for label, mutate in (
+            (
+                "zero_width_interval",
+                lambda eq: eq["assays"]["bakken"]["observed_tbp_cuts"][1].update({"start_c": "550", "end_c": "550"}),
+            ),
+            (
+                "omitted_sulphur",
+                lambda eq: eq["assays"]["bakken"]["observed_tbp_cuts"][1].pop("sulphur_wt_pct"),
+            ),
+            (
+                "malformed_hydrogen",
+                lambda eq: eq["assays"]["bakken"]["observed_tbp_cuts"][1].update({"hydrogen_wt_pct": "-"}),
+            ),
+            (
+                "bool_nitrogen",
+                lambda eq: eq["assays"]["bakken"]["observed_tbp_cuts"][1].update({"nitrogen_ppm": True}),
+            ),
+            (
+                "receipt_times_string",
+                lambda eq: eq["assays"]["bakken"]["metadata"].update({"receipt_times": "TBD"}),
+            ),
+            (
+                "receipt_times_int",
+                lambda eq: eq["assays"]["bakken"]["metadata"].update({"receipt_times": 42}),
+            ),
+            (
+                "receipt_times_bad_ts",
+                lambda eq: eq["assays"]["bakken"]["metadata"].update({"receipt_times": {"sampled_at_utc": "not-a-timestamp"}}),
+            ),
+            (
+                "receipt_times_null_ts",
+                lambda eq: eq["assays"]["bakken"]["metadata"].update({"receipt_times": {"sampled_at_utc": None}}),
+            ),
+            (
+                "metadata_bool",
+                lambda eq: eq["assays"]["bakken"]["metadata"].update({"method_and_basis": False}),
+            ),
+        ):
+            with tempfile.TemporaryDirectory(prefix=f"ppc-j36-{label}-") as td:
+                root = Path(td)
+                dst = _copy_golden_fixtures(root)
+                eq_path = dst / "equinor_crude_assays_vintage.json"
+                eq = json.loads(eq_path.read_text(encoding="utf-8"))
+                mutate(eq)
+                eq_path.write_text(json.dumps(_reseal_digest(eq, "manifest_sha256")), encoding="utf-8")
+                with self.subTest(label=label), self.assertRaisesRegex(ValueError, "failed structural audit"):
+                    build_j36_readiness_package(checked_revision="3635566", repo_root=root)
 
     def test_benchmark_cases_are_deep_copied(self) -> None:
         pkg1 = build_j36_readiness_package(checked_revision="3635566")

@@ -138,14 +138,27 @@ _COMMON_FORBIDDEN_SUBSTRINGS: tuple[str, ...] = (
 _FORBIDDEN_KEY_SUBSTRINGS: tuple[str, ...] = (
     "answer_key",
     "evaluation/hidden",
+    "pearland-petroleum-hidden",
     *_COMMON_FORBIDDEN_SUBSTRINGS,
 )
 
 _FORBIDDEN_VALUE_SUBSTRINGS: tuple[str, ...] = _COMMON_FORBIDDEN_SUBSTRINGS
 
-_B64_TOKEN_RE = re.compile(rb"[A-Za-z0-9+/=_-]{16,}")
-_HEX_TOKEN_RE = re.compile(rb"[0-9a-fA-F]{16,}")
+_UNSCANNED_SENTINELS: frozenset[str] = frozenset(
+    {
+        "DECODE_DEPTH_EXCEEDED_UNSCANNED",
+        "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED",
+        "DECOMPRESSION_ERROR_UNSCANNED",
+    }
+)
+
+_B64_TOKEN_RE = re.compile(rb"[A-Za-z0-9+/=_-]{12,}")
+_HEX_TOKEN_RE = re.compile(rb"[0-9a-fA-F]{12,}")
 _HEX64_RE = re.compile(r"[0-9a-f]{64}")
+_MIN_ENCODED_SCAN_LEN = 12
+_MAX_FALLBACK_DEPTH = 4
+_MAX_FALLBACK_BUFFERS = 256
+_MAX_FALLBACK_BYTES = 1_048_576
 
 PO12A_BENCHMARK_CASES: tuple[dict[str, Any], ...] = (
     {
@@ -471,18 +484,30 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_NATIVE_BOILING_INTERVAL")
                 continue
-            if raw["start_c"] is None or raw["end_c"] is None:
-                field_status[field] = "MISSING"
-                missing_fields.append(field)
-                continue
-            try:
-                start_rank = _validate_boiling_endpoint(raw["start_c"])
-                end_rank = _validate_boiling_endpoint(raw["end_c"])
-            except ValueError:
+            start_raw = raw["start_c"]
+            end_raw = raw["end_c"]
+            start_rank: tuple[int, float] | None = None
+            end_rank: tuple[int, float] | None = None
+            interval_invalid = False
+            if start_raw is not None:
+                try:
+                    start_rank = _validate_boiling_endpoint(start_raw)
+                except ValueError:
+                    interval_invalid = True
+            if end_raw is not None:
+                try:
+                    end_rank = _validate_boiling_endpoint(end_raw)
+                except ValueError:
+                    interval_invalid = True
+            if interval_invalid:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_NATIVE_BOILING_INTERVAL")
                 continue
-            if start_rank > end_rank:
+            if start_rank is None or end_rank is None:
+                field_status[field] = "MISSING"
+                missing_fields.append(field)
+                continue
+            if start_rank >= end_rank:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_NATIVE_BOILING_INTERVAL")
                 continue
@@ -494,17 +519,14 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_S_N_H_COVERAGE")
                 continue
-            if not {"S", "N", "H"}.issubset(set(raw.keys())):
-                field_status[field] = "MISSING"
-                missing_fields.append(field)
-                continue
             nested_missing = False
             nested_invalid = False
             for elem in ("S", "N", "H"):
-                elem_val = raw[elem]
-                if elem_val is None:
+                if elem not in raw or raw[elem] is None:
                     nested_missing = True
-                elif (
+                    continue
+                elem_val = raw[elem]
+                if (
                     not isinstance(elem_val, str)
                     or elem_val not in VALID_PROVENANCE_CLASSES
                 ):
@@ -685,6 +707,21 @@ def _is_allowed_required_hidden_prefix(
     )
 
 
+def _is_allowed_required_hidden_bucket(
+    struct_path: tuple[tuple[str, Any], ...],
+    value: str,
+) -> bool:
+    return (
+        struct_path
+        == (
+            ("key", "e7_and_turing_separation"),
+            ("key", "formal_e7_eligibility_check"),
+            ("key", "required_bucket"),
+        )
+        and value == FORMAL_E7_HIDDEN_BUCKET
+    )
+
+
 def _format_struct_path(struct_path: tuple[tuple[str, Any], ...]) -> str:
     parts: list[str] = []
     for kind, token in struct_path:
@@ -698,15 +735,82 @@ def _format_struct_path(struct_path: tuple[tuple[str, Any], ...]) -> str:
     return ".".join(parts)
 
 
+def _is_clean_text_bytes(buf: bytes) -> bool:
+    try:
+        text = buf.decode("utf-8")
+    except UnicodeDecodeError:
+        for enc in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
+            try:
+                text = buf.decode(enc)
+                if all(ch.isprintable() or ch in "\r\n\t" for ch in text):
+                    return True
+            except UnicodeDecodeError:
+                pass
+        return False
+    return all(ch.isprintable() or ch in "\r\n\t" for ch in text)
+
+
+def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]], bool, bool]:
+    """Decompress concatenated gzip/zlib/raw-deflate members while inspecting unused_data."""
+    out: list[tuple[bytes, bool]] = []
+    budget_exceeded = False
+    clean_eof = False
+    for mode, is_gzip_mode in (
+        (16 + zlib.MAX_WBITS, True),
+        (zlib.MAX_WBITS, False),
+        (-zlib.MAX_WBITS, False),
+    ):
+        tail = buf
+        members: list[bytes] = []
+        remaining = _MAX_FALLBACK_BYTES
+        mode_clean = True
+        while tail:
+            if remaining <= 0:
+                budget_exceeded = True
+                mode_clean = False
+                break
+            decoder = zlib.decompressobj(mode)
+            try:
+                chunk = decoder.decompress(tail, remaining)
+            except zlib.error:
+                mode_clean = False
+                break
+            if decoder.unconsumed_tail:
+                budget_exceeded = True
+                mode_clean = False
+                break
+            if chunk:
+                remaining -= len(chunk)
+                members.append(chunk)
+            if not decoder.eof:
+                mode_clean = False
+                break
+            tail = decoder.unused_data
+        if mode_clean and members:
+            clean_eof = True
+            for mem in members:
+                out.append((mem, False))
+            break
+        if members:
+            spec = not is_gzip_mode
+            for mem in members:
+                out.append((mem, spec))
+    return out, budget_exceeded, clean_eof
+
+
 def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
-    """Pure-stdlib multi-encoding and encoded-payload marker scan."""
-    queue: list[tuple[bytes, int]] = [(raw, 0)]
-    seen: set[bytes] = {raw}
+    """Fail-closed pure-stdlib multi-encoding, base64 (len>=12, offsets 0..3), hex, and archive scan."""
+    queue: list[tuple[bytes, bool, int]] = [(raw, False, 0)]
+    seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
+    total_bytes = len(raw)
     hits: dict[str, None] = {}
     needles = [(m, m.lower()) for m in markers]
+    if total_bytes > _MAX_FALLBACK_BYTES:
+        return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"]
     while queue:
-        buf, depth = queue.pop(0)
-        if depth > 4:
+        buf, speculative, depth = queue.pop(0)
+        if depth > _MAX_FALLBACK_DEPTH:
+            hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
             continue
         views = [
             buf.decode("utf-8", errors="replace").lower(),
@@ -729,77 +833,134 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
         for marker, needle in needles:
             if any(needle in view for view in views):
                 hits[marker] = None
-        if depth >= 4:
+
+        decompressed, budget_exceeded, clean_eof = _decompress_members_fail_closed(buf)
+        if budget_exceeded:
+            hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
             continue
-        candidates: list[bytes] = []
-        if buf.startswith(b"\x1f\x8b"):
-            try:
-                candidates.append(gzip.decompress(buf))
-            except OSError:
-                pass
-        for mode in (16 + zlib.MAX_WBITS, zlib.MAX_WBITS, -zlib.MAX_WBITS):
-            try:
-                candidates.append(zlib.decompress(buf, mode))
-            except zlib.error:
-                pass
-        for m in _B64_TOKEN_RE.finditer(buf):
-            tok = m.group(0)
-            padded = tok + b"=" * ((4 - len(tok) % 4) % 4)
-            try:
-                dec = base64.b64decode(padded, validate=False)
-                if len(dec) >= 8:
-                    candidates.append(dec)
-            except (binascii.Error, ValueError):
-                pass
-            try:
-                dec_url = base64.urlsafe_b64decode(padded)
-                if len(dec_url) >= 8:
-                    candidates.append(dec_url)
-            except (binascii.Error, ValueError):
-                pass
-        for m in _HEX_TOKEN_RE.finditer(buf):
-            tok = m.group(0)
-            if len(tok) % 2 == 0:
+        if (not speculative) and buf and (not clean_eof) and (not _is_clean_text_bytes(buf)):
+            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
+        if (not speculative) and buf.startswith(b"\x1f\x8b") and not clean_eof:
+            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
+
+        candidates: list[tuple[bytes, bool]] = list(decompressed)
+
+        stripped = re.sub(rb"\s+", b"", buf)
+        b64_tokens = (stripped, *_B64_TOKEN_RE.findall(buf))
+        for tok in b64_tokens:
+            for offset in (0, 1, 2, 3):
+                sub = tok[offset:]
+                if len(sub) < _MIN_ENCODED_SCAN_LEN:
+                    continue
+                norm = sub.replace(b"-", b"+").replace(b"_", b"/").rstrip(b"=")
+                if len(norm) % 4 == 1:
+                    continue
+                padded = norm + b"=" * ((-len(norm)) % 4)
                 try:
-                    dec_hex = bytes.fromhex(tok.decode("ascii"))
-                    if len(dec_hex) >= 8:
-                        candidates.append(dec_hex)
+                    decoded = base64.b64decode(padded, validate=True)
+                except (binascii.Error, ValueError):
+                    continue
+                if decoded and len(decoded) >= 8:
+                    candidates.append((decoded, True))
+
+        hex_tokens = (stripped, *_HEX_TOKEN_RE.findall(buf))
+        for tok in hex_tokens:
+            for offset in (0, 1):
+                sub = tok[offset:]
+                even_len = len(sub) - (len(sub) % 2)
+                if even_len < _MIN_ENCODED_SCAN_LEN:
+                    continue
+                try:
+                    dec_hex = bytes.fromhex(sub[:even_len].decode("ascii"))
                 except ValueError:
-                    pass
-        for cand in candidates:
-            if cand not in seen and len(seen) < 256 and len(cand) <= 1_048_576:
-                seen.add(cand)
-                queue.append((cand, depth + 1))
+                    continue
+                if dec_hex and len(dec_hex) >= 8:
+                    candidates.append((dec_hex, True))
+
+        for cand, cand_spec in candidates:
+            next_depth = depth + 1
+            if seen.get((cand, False), next_depth + 1) <= next_depth:
+                continue
+            if cand_spec and seen.get((cand, True), next_depth + 1) <= next_depth:
+                continue
+            total_bytes += len(cand)
+            if len(seen) >= _MAX_FALLBACK_BUFFERS or total_bytes > _MAX_FALLBACK_BYTES:
+                hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
+                return list(hits)
+            seen[(cand, cand_spec)] = next_depth
+            queue.append((cand, cand_spec, next_depth))
     return list(hits)
 
 
 def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
-    """Use v2_boundary_audit.scan_observable_bytes_v2 when deps exist, else stdlib fallback."""
+    """Run both v2_boundary_audit (when deps exist) and the short-token fail-closed scanner."""
+    hits: dict[str, None] = {}
     try:
         from evaluations.v2_boundary_audit import scan_observable_bytes_v2
     except ImportError:
-        return _scan_bytes_for_markers_fallback(raw, markers)
-    # Pass explicit markers so load_hidden_realism_priors_v2() is never invoked.
-    return scan_observable_bytes_v2(raw, markers=markers)
+        pass
+    else:
+        # Pass explicit markers so load_hidden_realism_priors_v2() is never invoked.
+        for hit in scan_observable_bytes_v2(raw, markers=markers):
+            hits[hit] = None
+    # Always run our len>=12 base64/hex fail-closed scanner so 8-9 byte markers
+    # (12-char base64) are caught even though frozen v1/v2 inherits a 16-char floor.
+    for hit in _scan_bytes_for_markers_fallback(raw, markers):
+        hits[hit] = None
+    return list(hits)
 
 
 def scan_j36_readiness_payload(payload: Any) -> list[str]:
     """Scan an emitted readiness payload for holdout, answer-key, seed, offset, or encoded leaks."""
     findings: list[str] = []
     markers_with_hidden_paths = tuple(
-        dict.fromkeys(("answer_key", "evaluation/hidden", *_FORBIDDEN_VALUE_SUBSTRINGS))
+        dict.fromkeys(
+            (
+                "answer_key",
+                "evaluation/hidden",
+                "pearland-petroleum-hidden",
+                *_FORBIDDEN_VALUE_SUBSTRINGS,
+            )
+        )
     )
+
+    def _record_encoded_hits(raw_bytes: bytes, formatted: str, val_lower: str | None) -> None:
+        for hit in _scan_bytes_canonical(raw_bytes, markers_with_hidden_paths):
+            # Never suppress fail-closed *_UNSCANNED sentinels.
+            if hit in _UNSCANNED_SENTINELS:
+                msg = f"forbidden unscanned sentinel {hit!r} at {formatted}"
+                if msg not in findings:
+                    findings.append(msg)
+                continue
+            if val_lower is not None and hit.lower() in val_lower:
+                continue
+            msg = f"forbidden encoded marker {hit!r} at {formatted}"
+            if msg not in findings:
+                findings.append(msg)
 
     def _walk(node: Any, struct_path: tuple[tuple[str, Any], ...]) -> None:
         if isinstance(node, Mapping):
             for k, v in node.items():
-                key_str = str(k)
-                key_lower = key_str.lower()
-                child_path = (*struct_path, ("key", key_str))
-                formatted = _format_struct_path(child_path)
-                for marker in _FORBIDDEN_KEY_SUBSTRINGS:
-                    if marker in key_lower:
-                        findings.append(f"forbidden key marker {marker!r} at {formatted}")
+                if isinstance(k, (bytes, bytearray)):
+                    key_raw = bytes(k)
+                    key_str = key_raw.decode("utf-8", errors="replace")
+                    child_path = (*struct_path, ("key", key_str))
+                    formatted = _format_struct_path(child_path)
+                    _record_encoded_hits(key_raw, f"key:{formatted}", None)
+                else:
+                    key_str = str(k)
+                    key_lower = key_str.lower()
+                    child_path = (*struct_path, ("key", key_str))
+                    formatted = _format_struct_path(child_path)
+                    for marker in _FORBIDDEN_KEY_SUBSTRINGS:
+                        if marker in key_lower:
+                            findings.append(f"forbidden key marker {marker!r} at {formatted}")
+                    if len(key_str) >= _MIN_ENCODED_SCAN_LEN:
+                        _record_encoded_hits(
+                            key_str.encode("utf-8", errors="replace"),
+                            f"key:{formatted}",
+                            key_lower,
+                        )
                 _walk(v, child_path)
         elif isinstance(node, (list, tuple, set, frozenset)):
             for idx, item in enumerate(node):
@@ -807,13 +968,11 @@ def scan_j36_readiness_payload(payload: Any) -> list[str]:
         elif isinstance(node, (bytes, bytearray)):
             raw_bytes = bytes(node)
             formatted = _format_struct_path(struct_path)
-            for hit in _scan_bytes_canonical(raw_bytes, markers_with_hidden_paths):
-                findings.append(f"forbidden encoded/byte marker {hit!r} at {formatted}")
+            _record_encoded_hits(raw_bytes, formatted, None)
         elif isinstance(node, str):
             val_lower = node.lower()
             formatted = _format_struct_path(struct_path)
-            is_allowed_legacy = _is_allowed_legacy_flagged_path(struct_path, node)
-            if is_allowed_legacy:
+            if _is_allowed_legacy_flagged_path(struct_path, node):
                 return
             for marker in _FORBIDDEN_VALUE_SUBSTRINGS:
                 if marker in val_lower:
@@ -824,16 +983,18 @@ def scan_j36_readiness_payload(payload: Any) -> list[str]:
                 struct_path, node
             ):
                 findings.append(f"forbidden value marker 'evaluation/hidden' at {formatted}")
-            # Scan encoded strings (base64, hex, compressed) using the canonical scanner.
-            if len(node) >= 16:
-                encoded_hits = _scan_bytes_canonical(
-                    node.encode("utf-8", errors="replace"),
-                    markers_with_hidden_paths,
+            if "pearland-petroleum-hidden" in val_lower and not _is_allowed_required_hidden_bucket(
+                struct_path, node
+            ):
+                findings.append(
+                    f"forbidden value marker 'pearland-petroleum-hidden' at {formatted}"
                 )
-                for hit in encoded_hits:
-                    msg = f"forbidden encoded marker {hit!r} at {formatted}"
-                    if hit.lower() not in val_lower and msg not in findings:
-                        findings.append(msg)
+            if len(node) >= _MIN_ENCODED_SCAN_LEN:
+                _record_encoded_hits(
+                    node.encode("utf-8", errors="replace"),
+                    formatted,
+                    val_lower,
+                )
 
     _walk(payload, ())
     return findings
@@ -910,11 +1071,28 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                 try:
                     start_rank = _validate_boiling_endpoint(cut["start_c"])
                     end_rank = _validate_boiling_endpoint(cut["end_c"])
-                    if start_rank > end_rank:
-                        structural_issues.append(f"CUT_{label}_INVERTED_BOILING_ENDPOINTS")
+                    if start_rank >= end_rank:
+                        structural_issues.append(f"CUT_{label}_NON_INCREASING_BOILING_ENDPOINTS")
                         all_cuts_d03_complete = False
                 except ValueError:
                     structural_issues.append(f"CUT_{label}_INVALID_BOILING_ENDPOINTS")
+                    all_cuts_d03_complete = False
+
+            for snh_col in ("sulphur_wt_pct", "nitrogen_ppm", "hydrogen_wt_pct"):
+                if snh_col not in cut:
+                    structural_issues.append(f"CUT_{label}_MISSING_{snh_col.upper()}")
+                    all_cuts_d03_complete = False
+                    continue
+                snh_val = cut[snh_col]
+                if snh_val is None:
+                    continue
+                try:
+                    num = _require_strict_real(snh_val, f"{label}.{snh_col}")
+                    if num < 0.0:
+                        structural_issues.append(f"CUT_{label}_NEGATIVE_{snh_col.upper()}")
+                        all_cuts_d03_complete = False
+                except ValueError:
+                    structural_issues.append(f"CUT_{label}_INVALID_{snh_col.upper()}")
                     all_cuts_d03_complete = False
 
             for field, val in sorted(cut.items()):
@@ -932,24 +1110,46 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
         if not isinstance(field_prov, Mapping):
             field_prov = {}
 
+        def _is_valid_audit_meta(meta_field: str, val: Any) -> bool:
+            if meta_field == "receipt_times":
+                if not isinstance(val, Mapping) or len(val) == 0:
+                    return False
+                for ts_val in val.values():
+                    if not isinstance(ts_val, str) or not ts_val.strip():
+                        return False
+                    try:
+                        parse_utc_timestamp(ts_val)
+                    except ValueError:
+                        return False
+                return True
+            return _is_informative_metadata_value(val, field_name=meta_field)
+
         # Compute missing D03 metadata dynamically across assay, metadata, observed_properties, and cuts.
         missing_meta: list[str] = []
         for meta_field in D03_MISSING_EQUINOR_VINTAGE_METADATA:
             found = False
+            saw_invalid = False
             for container in (assay, metadata, obs_props):
-                if meta_field in container and _is_informative_metadata_value(
-                    container[meta_field], field_name=meta_field
-                ):
-                    found = True
-                    break
+                if meta_field in container:
+                    if _is_valid_audit_meta(meta_field, container[meta_field]):
+                        found = True
+                        break
+                    if container[meta_field] is not None:
+                        saw_invalid = True
             if not found and cuts:
-                if all(
-                    isinstance(c, Mapping)
-                    and meta_field in c
-                    and _is_informative_metadata_value(c[meta_field], field_name=meta_field)
-                    for c in cuts
-                ):
+                all_present = True
+                for c in cuts:
+                    if not isinstance(c, Mapping) or meta_field not in c:
+                        all_present = False
+                        continue
+                    if not _is_valid_audit_meta(meta_field, c[meta_field]):
+                        all_present = False
+                        if c[meta_field] is not None:
+                            saw_invalid = True
+                if all_present:
                     found = True
+            if saw_invalid and not found:
+                structural_issues.append(f"INVALID_METADATA_{meta_field.upper()}")
             if not found:
                 missing_meta.append(meta_field)
                 if meta_field not in union_missing_meta:
@@ -1091,8 +1291,17 @@ def build_j36_readiness_package(
     )
 
     disc = wm2_e7.get("source_archive_disclosure", {})
+    if not isinstance(disc, Mapping):
+        disc = {}
+    raw_public_mit = disc.get("upstream_archive_public_mit")
+    if raw_public_mit is not None and not isinstance(raw_public_mit, bool):
+        raise ValueError(
+            f"upstream_archive_public_mit must be bool when present, got {raw_public_mit!r}"
+        )
+    # Fail closed: treat anything other than explicit False as public.
+    is_public_mit = raw_public_mit is not False
     formal_e7_check = check_formal_e7_eligibility(
-        source_archive_public=bool(disc.get("upstream_archive_public_mit", True)),
+        source_archive_public=is_public_mit,
         labelled_normal_operation=False,
         reviewer_count=0,
         author_overlap=False,
@@ -1191,7 +1400,7 @@ def build_j36_readiness_package(
                 "panel_stage": disc.get("panel_stage"),
                 "source_evidence_path": "fixtures/golden/wm2_e7_r2_publication_evidence.json",
                 "evidence_digest_sha256": wm2_e7.get("evidence_digest_sha256"),
-                "upstream_archive_public_mit": bool(disc.get("upstream_archive_public_mit")),
+                "upstream_archive_public_mit": is_public_mit,
                 "formal_reviewer_count": 0,
                 "formal_e7_protocol_qualified": bool(disc.get("formal_e7_protocol_qualified")),
                 "formal_e7_panel_executed": bool(disc.get("formal_e7_panel_executed")),
