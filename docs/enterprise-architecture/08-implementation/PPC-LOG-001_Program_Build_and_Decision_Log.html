@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (1476ddcc09e6)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9002d6f87e3d)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (55 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (56 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (55)</button>
+      <button class="filter-btn active" data-filter="all">All (56)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -730,6 +730,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="../../adr/0089-ppc-code-review.md">ADR-0089</a> amends ADR-0063.</td>
           <td>The owner selected Gemini 4 Neon High for independent code review and Cursor for pull request review. He excluded local Qwen. See Cursor’s merge verdicts on <a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/157#pullrequestreview-6316769266">PR 157</a> and <a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/158#pullrequestreview-6316988071">PR 158</a>.</td>
           <td>The change preserves historical reviews, delegated decisions and release authority.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-18</td>
+          <td><span class="badge muted-badge">Evidence cutoffs</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/128">#128</a>, <code>fix/j07-reader-as-of-cutoff-integrity</code></td>
+          <td>The reader selects whole eligible publication snapshots before reading <code>event_time_utc</code>, checks grants before checking subject existence, rejects duplicate ordinals, inconsistent multi-row snapshots, invalid or overlapping intervals, and backdated records (<code>recorded_at &gt; published_at</code>). <code>world_export_bundle_v2.py</code> rejects sub-microsecond timestamps through <code>parse_utc_timestamp</code> and checks exact flat manifest artifact keys, <code>relative_path</code> filenames, and included publication and release IDs. <code>evidence_service.py</code> rejects naive <code>effective_cutoff</code> datetimes fail-closed.</td>
+          <td>Tests cover reversed arrival order, 1-second cutoff boundaries, interval gaps that do not revive stale versions, restricted rows withholding multi-row snapshots, byte-identical non-interference with a positive control, and manifest tampering. Historical evidence and signed artifacts stay unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -742,7 +749,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">1476ddcc09e6</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9002d6f87e3d</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d17346ae2d17</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

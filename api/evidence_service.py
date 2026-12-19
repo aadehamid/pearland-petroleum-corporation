@@ -94,6 +94,8 @@ def format_utc(dt: datetime) -> str:
 
 def to_utc_micros(dt: datetime) -> int:
     """Convert timezone-aware UTC datetime to exact integer microseconds since Unix epoch."""
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(f"Expected timezone-aware datetime, got naive {dt!r}")
     delta = dt.astimezone(timezone.utc) - _UTC_EPOCH
     return delta // timedelta(microseconds=1)
 
@@ -222,6 +224,8 @@ def admit_evidence_artifact(
     """
     if not isinstance(reader_role, str) or not reader_role.strip():
         return False, "INVALID_ROLE"
+    if not isinstance(effective_cutoff, datetime) or effective_cutoff.tzinfo is None or effective_cutoff.utcoffset() is None:
+        return False, "INVALID_CUTOFF"
 
     timestamps = artifact.get("timestamps")
     if not isinstance(timestamps, Mapping):

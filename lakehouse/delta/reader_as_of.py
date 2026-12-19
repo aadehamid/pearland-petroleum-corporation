@@ -14,9 +14,13 @@ Enforces strict temporal and authorization non-interference matching `check_pack
   5. When `event_time_utc` is supplied, the publication's effective window `[effective_at_utc, effective_end_utc)`
      covers `event_time_utc`.
 - Selects by immutable `supersession_ordinal` within `(subject_key, branch_id)` — rejecting cycles,
-  forked successors, or ordinal ties (`NON_UNIQUE`) rather than guessing by delivery time.
-- Returns `UNKNOWN` only when no publication exists at all for `(subject_key, branch_id)`, and opaque
-  `UNRESOLVED` with zero payload disclosure when records exist but none are eligible at `cutoff`.
+  forked successors, duplicate ordinals (`NON_UNIQUE`), invalid/overlapping intervals, or inconsistent
+  multi-row snapshots rather than guessing by delivery time.
+- Evaluates whole-publication eligibility (all rows of a `publication_id`) before reading
+  `event_time_utc`, so a gap in a newer eligible publication returns `UNRESOLVED` and never revives
+  a stale earlier publication, while multi-row snapshots matching `PPC-INFO-001 §3` resolve cleanly.
+- Checks reader grant eligibility before checking subject existence, so unauthorized readers get an
+  identical opaque `UNRESOLVED` response for missing, future, restricted, or malformed subjects.
 """
 from __future__ import annotations
 
@@ -88,19 +92,36 @@ class PublicationRecord:
     effective_end_utc: str | None = None
 
 
-def _validate_supersession_chain(pubs: Sequence[PublicationRecord]) -> str | None:
-    """Return an error tag if the scope's supersession chain has a cycle, fork, or invalid ordinal."""
+def _snapshot_signature(p: PublicationRecord) -> tuple[Any, ...]:
+    """Return canonical snapshot-level identity metadata that all rows of a publication must share."""
+    return (
+        p.release_id,
+        p.supersession_ordinal,
+        p.supersedes_publication_id,
+        parse_utc_timestamp(p.recorded_at_utc),
+        parse_utc_timestamp(p.published_at_utc),
+        tuple(sorted(p.allowed_roles)),
+    )
+
+
+def _validate_supersession_chain(
+    grouped: Mapping[str, Sequence[PublicationRecord]],
+) -> str | None:
+    """Return an error tag if eligible publication snapshots have a cycle, fork, tie, or invalid ordinal."""
     by_id: dict[str, PublicationRecord] = {}
     children_of: dict[str, list[str]] = {}
-    for p in pubs:
-        if p.supersession_ordinal < 0:
+    for pid, rows in grouped.items():
+        first = rows[0]
+        if first.supersession_ordinal < 0:
             return "INVALID_ORDINAL"
-        if p.publication_id in by_id:
-            return "NON_UNIQUE"
-        by_id[p.publication_id] = p
-        if p.supersedes_publication_id is not None:
-            children_of.setdefault(p.supersedes_publication_id, []).append(p.publication_id)
-            if len(children_of[p.supersedes_publication_id]) > 1:
+        sig = _snapshot_signature(first)
+        for row in rows[1:]:
+            if _snapshot_signature(row) != sig:
+                return "INCOMPLETE_PUBLICATION"
+        by_id[pid] = first
+        if first.supersedes_publication_id is not None:
+            children_of.setdefault(first.supersedes_publication_id, []).append(pid)
+            if len(children_of[first.supersedes_publication_id]) > 1:
                 return "FORKED_SUCCESSOR"
 
     # Detect cycles via walk
@@ -115,6 +136,33 @@ def _validate_supersession_chain(pubs: Sequence[PublicationRecord]) -> str | Non
             if node is None:
                 break
             cur = node.supersedes_publication_id
+
+    # Reject duplicate supersession ordinals across distinct publication IDs (even below the top ordinal).
+    seen_ordinals: dict[int, str] = {}
+    for pid, first in by_id.items():
+        prev_pid = seen_ordinals.get(first.supersession_ordinal)
+        if prev_pid is not None and prev_pid != pid:
+            return "NON_UNIQUE"
+        seen_ordinals[first.supersession_ordinal] = pid
+    return None
+
+
+def _validate_publication_intervals(rows: Sequence[PublicationRecord]) -> str | None:
+    """Verify every row has a non-empty half-open interval and no two rows overlap."""
+    intervals: list[tuple[datetime, datetime | None]] = []
+    for row in rows:
+        start = parse_utc_timestamp(row.effective_at_utc)
+        end = parse_utc_timestamp(row.effective_end_utc) if row.effective_end_utc is not None else None
+        if end is not None and end <= start:
+            return "INVALID_INTERVAL"
+        intervals.append((start, end))
+
+    intervals.sort(key=lambda iv: (iv[0], iv[1] is None, iv[1] or iv[0]))
+    for i in range(1, len(intervals)):
+        _prev_start, prev_end = intervals[i - 1]
+        cur_start, _cur_end = intervals[i]
+        if prev_end is None or cur_start < prev_end:
+            return "OVERLAPPING_INTERVAL"
     return None
 
 
@@ -141,6 +189,10 @@ def grant_allows(
             continue
         start = parse_utc_timestamp(g.valid_from_utc)
         end = parse_utc_timestamp(g.valid_until_utc) if g.valid_until_utc is not None else None
+        if end is not None and end <= start:
+            if g.effect == "DENY":
+                return False
+            continue
         if start <= cutoff and (end is None or cutoff < end):
             applicable.append(g)
     if not applicable:
@@ -202,6 +254,19 @@ def select_reader_as_of(
     """Select the single authoritative publication visible to (reader_role, channel, purpose, cutoff)."""
     cutoff = parse_utc_timestamp(reader_cutoff_utc)
     event_dt = parse_utc_timestamp(event_time_utc) if event_time_utc is not None else None
+    unresolved = {
+        "status": "UNRESOLVED",
+        "subject_key": subject_key,
+        "branch_id": branch_id,
+        "reader_cutoff_utc": reader_cutoff_utc,
+        "publication_id": None,
+        "payload": None,
+    }
+
+    # Check grant eligibility at cutoff FIRST so unauthorized readers never learn existence or chain metadata (PO-08)
+    if not grant_allows(grants, reader_role, channel, purpose, cutoff):
+        return unresolved
+
     branch_pubs = [p for p in publications if p.subject_key == subject_key and p.branch_id == branch_id]
     if not branch_pubs:
         return {
@@ -213,55 +278,44 @@ def select_reader_as_of(
             "payload": None,
         }
 
-    # Check grant eligibility at cutoff FIRST so unauthorized readers never learn chain/fork metadata (PO-08)
-    if not grant_allows(grants, reader_role, channel, purpose, cutoff):
-        return {
-            "status": "UNRESOLVED",
-            "subject_key": subject_key,
-            "branch_id": branch_id,
-            "reader_cutoff_utc": reader_cutoff_utc,
-            "publication_id": None,
-            "payload": None,
-        }
-
-    eligible: list[PublicationRecord] = []
+    # Group by publication_id so whole-publication eligibility applies across all rows of a snapshot (INFO-001 §3).
+    grouped: dict[str, list[PublicationRecord]] = {}
     for p in branch_pubs:
-        if reader_role not in p.allowed_roles:
-            continue
-        rec_dt = parse_utc_timestamp(p.recorded_at_utc)
-        pub_dt = parse_utc_timestamp(p.published_at_utc)
-        if rec_dt > cutoff or pub_dt > cutoff:
-            continue
-        has_receipt = any(
-            r.publication_id == p.publication_id
-            and r.recipient_role == reader_role
-            and r.channel == channel
-            and pub_dt <= parse_utc_timestamp(r.delivered_at_utc) <= cutoff
-            for r in receipts
-        )
-        if not has_receipt:
-            continue
-        if not _release_is_active_at_cutoff(p.release_id, release_events, cutoff):
-            continue
-        if event_dt is not None:
-            eff_start = parse_utc_timestamp(p.effective_at_utc)
-            eff_end = parse_utc_timestamp(p.effective_end_utc) if p.effective_end_utc is not None else None
-            if not (eff_start <= event_dt and (eff_end is None or event_dt < eff_end)):
-                continue
-        eligible.append(p)
+        grouped.setdefault(p.publication_id, []).append(p)
 
-    if not eligible:
-        return {
-            "status": "UNRESOLVED",
-            "subject_key": subject_key,
-            "branch_id": branch_id,
-            "reader_cutoff_utc": reader_cutoff_utc,
-            "publication_id": None,
-            "payload": None,
-        }
+    eligible_groups: dict[str, list[PublicationRecord]] = {}
+    for pid, rows in grouped.items():
+        all_rows_eligible = True
+        for p in rows:
+            if reader_role not in p.allowed_roles:
+                all_rows_eligible = False
+                break
+            rec_dt = parse_utc_timestamp(p.recorded_at_utc)
+            pub_dt = parse_utc_timestamp(p.published_at_utc)
+            if rec_dt > cutoff or pub_dt > cutoff or rec_dt > pub_dt:
+                all_rows_eligible = False
+                break
+            has_receipt = any(
+                r.publication_id == p.publication_id
+                and r.recipient_role == reader_role
+                and r.channel == channel
+                and pub_dt <= parse_utc_timestamp(r.delivered_at_utc) <= cutoff
+                for r in receipts
+            )
+            if not has_receipt:
+                all_rows_eligible = False
+                break
+            if not _release_is_active_at_cutoff(p.release_id, release_events, cutoff):
+                all_rows_eligible = False
+                break
+        if all_rows_eligible:
+            eligible_groups[pid] = rows
+
+    if not eligible_groups:
+        return unresolved
 
     # Check supersession chain integrity strictly over ELIGIBLE publications so future/ineligible forks never leak (PO-08)
-    chain_err = _validate_supersession_chain(eligible)
+    chain_err = _validate_supersession_chain(eligible_groups)
     if chain_err is not None:
         return {
             "status": "NON_UNIQUE" if chain_err == "NON_UNIQUE" else "REJECTED_CHAIN",
@@ -273,9 +327,10 @@ def select_reader_as_of(
             "payload": None,
         }
 
-    highest_ordinal = max(p.supersession_ordinal for p in eligible)
-    top = [p for p in eligible if p.supersession_ordinal == highest_ordinal]
-    if len(top) != 1:
+    # Select the winning publication BEFORE inspecting event_time_utc so a gap never revives a stale version.
+    highest_ordinal = max(rows[0].supersession_ordinal for rows in eligible_groups.values())
+    top_pids = [pid for pid, rows in eligible_groups.items() if rows[0].supersession_ordinal == highest_ordinal]
+    if len(top_pids) != 1:
         return {
             "status": "NON_UNIQUE",
             "subject_key": subject_key,
@@ -285,7 +340,52 @@ def select_reader_as_of(
             "payload": None,
         }
 
-    chosen = top[0]
+    winning_rows = eligible_groups[top_pids[0]]
+    interval_err = _validate_publication_intervals(winning_rows)
+    if interval_err is not None:
+        return {
+            "status": "NON_UNIQUE" if interval_err == "OVERLAPPING_INTERVAL" else "REJECTED_CHAIN",
+            "reason": interval_err,
+            "subject_key": subject_key,
+            "branch_id": branch_id,
+            "reader_cutoff_utc": reader_cutoff_utc,
+            "publication_id": None,
+            "payload": None,
+        }
+
+    if event_dt is not None:
+        matching_rows = [
+            p
+            for p in winning_rows
+            if parse_utc_timestamp(p.effective_at_utc) <= event_dt
+            and (p.effective_end_utc is None or event_dt < parse_utc_timestamp(p.effective_end_utc))
+        ]
+        if not matching_rows:
+            return unresolved
+        if len(matching_rows) != 1:
+            return {
+                "status": "NON_UNIQUE",
+                "reason": "OVERLAPPING_INTERVAL",
+                "subject_key": subject_key,
+                "branch_id": branch_id,
+                "reader_cutoff_utc": reader_cutoff_utc,
+                "publication_id": None,
+                "payload": None,
+            }
+        chosen = matching_rows[0]
+    else:
+        if len(winning_rows) != 1:
+            return {
+                "status": "NON_UNIQUE",
+                "reason": "MULTIPLE_ROWS_WITHOUT_EVENT_TIME",
+                "subject_key": subject_key,
+                "branch_id": branch_id,
+                "reader_cutoff_utc": reader_cutoff_utc,
+                "publication_id": None,
+                "payload": None,
+            }
+        chosen = winning_rows[0]
+
     return {
         "status": "RESOLVED",
         "subject_key": subject_key,

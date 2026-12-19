@@ -377,7 +377,7 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
         )
         self.assertEqual(late_grant["status"], "UNRESOLVED")
 
-        # 8. 0-based ordinal + event_time_utc selection matching INFO-001 §3 (09:59 -> A, 10:30 -> B)
+        # 8. 0-based ordinal + multi-row snapshot + event_time_utc matching INFO-001 §3 (09:59 -> A, 10:00/10:30 -> B)
         et_pubs = [
             PublicationRecord(
                 publication_id="P0",
@@ -386,11 +386,25 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
                 release_id="S2-L1",
                 supersession_ordinal=0,
                 effective_at_utc="2026-06-15T08:00:00Z",
-                effective_end_utc="2026-06-15T10:00:00Z",
+                effective_end_utc=None,
                 recorded_at_utc="2026-06-15T08:05:00Z",
                 published_at_utc="2026-06-15T08:10:00Z",
                 allowed_roles=("PLANNER",),
                 supersedes_publication_id=None,
+                payload={"occupant": "A"},
+            ),
+            PublicationRecord(
+                publication_id="P1",
+                subject_key="SLOT:S",
+                branch_id="baseline",
+                release_id="S2-L2",
+                supersession_ordinal=1,
+                effective_at_utc="2026-06-15T08:00:00Z",
+                effective_end_utc="2026-06-15T10:00:00Z",
+                recorded_at_utc="2026-06-15T10:05:00Z",
+                published_at_utc="2026-06-15T11:30:00Z",
+                allowed_roles=("PLANNER",),
+                supersedes_publication_id="P0",
                 payload={"occupant": "A"},
             ),
             PublicationRecord(
@@ -427,6 +441,17 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
             receipts=et_rcpts,
             grants=grants,
         )
+        res_at_swap = select_reader_as_of(
+            subject_key="SLOT:S",
+            branch_id="baseline",
+            reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T13:00:00Z",
+            event_time_utc="2026-06-15T10:00:00Z",
+            publications=et_pubs,
+            release_events=et_rels,
+            receipts=et_rcpts,
+            grants=grants,
+        )
         res_b = select_reader_as_of(
             subject_key="SLOT:S",
             branch_id="baseline",
@@ -438,8 +463,231 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
             receipts=et_rcpts,
             grants=grants,
         )
+        self.assertEqual(res_a["publication_id"], "P1")
         self.assertEqual(res_a["payload"]["occupant"], "A")
+        self.assertEqual(res_at_swap["publication_id"], "P1")
+        self.assertEqual(res_at_swap["payload"]["occupant"], "B")
         self.assertEqual(res_b["payload"]["occupant"], "B")
+
+    def test_j07_cutoff_non_interference_arrival_order_gaps_overlaps_and_submicrosecond(self):
+        import json
+
+        grants = [
+            AccessGrant(
+                "PLANNER", "portal", "operations",
+                "2026-06-15T00:00:00Z", None, "ALLOW",
+                recorded_at_utc="2026-06-15T00:00:00Z",
+            )
+        ]
+        rels = [
+            ReleaseEvent("R1", "PUBLISHED", "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z"),
+            ReleaseEvent("R2", "PUBLISHED", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z"),
+        ]
+        rcpts_in_order = [
+            DeliveryReceipt("P1", "PLANNER", "portal", "2026-06-15T08:01:00Z"),
+            DeliveryReceipt("P2", "PLANNER", "portal", "2026-06-15T09:01:00Z"),
+        ]
+        # Reversed delivery order: P1 arrives after P2, both before cutoff 10:30.
+        rcpts_reversed = [
+            DeliveryReceipt("P2", "PLANNER", "portal", "2026-06-15T09:00:00Z"),
+            DeliveryReceipt("P1", "PLANNER", "portal", "2026-06-15T09:05:00Z"),
+        ]
+        p1 = PublicationRecord(
+            "P1", "SLOT:J07", "baseline", "R1", 1,
+            "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z",
+            ("PLANNER",), None, {"occ": "A"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        p2 = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T08:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+
+        # 1. Reversed publication AND receipt arrival order yield byte-identical responses.
+        def _dump(res: dict) -> bytes:
+            return json.dumps(res, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+        r_fwd = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        r_rev = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p2, p1], release_events=list(reversed(rels)), receipts=rcpts_reversed, grants=grants,
+        )
+        self.assertEqual(r_fwd["publication_id"], "P2")
+        self.assertEqual(_dump(r_fwd), _dump(r_rev))
+
+        # 2. Exact 1-second boundary around P2 receipt delivery (09:01:00Z).
+        r_before = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T09:00:59Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        r_at = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T09:01:00Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        r_after = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T09:01:01Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_before["publication_id"], "P1")
+        self.assertEqual(r_at["publication_id"], "P2")
+        self.assertEqual(r_after["publication_id"], "P2")
+
+        # 3. Future ineligible mutation alters zero public bytes; eligible change alters bytes (positive control).
+        p2_mut = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T08:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "FUTURE_SECRET"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_before_mut = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T09:00:59Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2_mut], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(_dump(r_before), _dump(r_before_mut))
+        p1_ctrl = PublicationRecord(
+            "P1", "SLOT:J07", "baseline", "R1", 1,
+            "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z",
+            ("PLANNER",), None, {"occ": "A_CHANGED"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_ctrl = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T09:00:59Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1_ctrl, p2_mut], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertNotEqual(_dump(r_before), _dump(r_ctrl))
+
+        # 4. Eligible newer P2 with an interval gap preserves the gap (never revives stale P1).
+        p2_gap = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T10:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_gap = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2_gap], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_gap["status"], "UNRESOLVED")
+        self.assertIsNone(r_gap["publication_id"])
+
+        # 5. Restricted row inside multi-row P2 withholds all of P2 (falls back to eligible P1).
+        p2_row1 = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T08:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B1"}, effective_end_utc="2026-06-15T10:00:00Z",
+        )
+        p2_row2_restricted = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T10:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("AUDITOR",), "P1", {"occ": "B2_SECRET"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_partial = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p1, p2_row1, p2_row2_restricted], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_partial["status"], "RESOLVED")
+        self.assertEqual(r_partial["publication_id"], "P1")
+
+        # 6. Overlapping rows and invalid inverted intervals inside winning P2 are rejected.
+        p2_overlap = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T09:30:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B2"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_ov = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T08:30:00Z",
+            publications=[p1, p2_row1, p2_overlap], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_ov["status"], "NON_UNIQUE")
+        self.assertEqual(r_ov["reason"], "OVERLAPPING_INTERVAL")
+
+        p2_inv = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 2,
+            "2026-06-15T10:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B_BAD"}, effective_end_utc="2026-06-15T10:00:00Z",
+        )
+        r_inv = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T10:00:00Z",
+            publications=[p2_inv], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_inv["status"], "REJECTED_CHAIN")
+        self.assertEqual(r_inv["reason"], "INVALID_INTERVAL")
+
+        # 7. Duplicate lower ordinal and inconsistent snapshot metadata both fail closed.
+        p1_tie = PublicationRecord(
+            "P1B", "SLOT:J07", "baseline", "R1", 1,
+            "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z",
+            ("PLANNER",), None, {"occ": "A2"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_tie = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[p1, p1_tie, p2], release_events=rels,
+            receipts=rcpts_in_order + [DeliveryReceipt("P1B", "PLANNER", "portal", "2026-06-15T08:01:00Z")],
+            grants=grants,
+        )
+        self.assertEqual(r_tie["status"], "NON_UNIQUE")
+
+        p2_bad_meta = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R1", 2,
+            "2026-06-15T10:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B2"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_bad_meta = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z", event_time_utc="2026-06-15T09:30:00Z",
+            publications=[p2_row1, p2_bad_meta], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_bad_meta["status"], "REJECTED_CHAIN")
+        self.assertEqual(r_bad_meta["reason"], "INCOMPLETE_PUBLICATION")
+
+        # 8. Unauthorized reader gets identical opaque UNRESOLVED for missing vs existing subjects.
+        u_missing = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[], release_events=rels, receipts=rcpts_in_order, grants=[],
+        )
+        u_present = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[p1, p2], release_events=rels, receipts=rcpts_in_order, grants=[],
+        )
+        self.assertEqual(u_missing["status"], "UNRESOLVED")
+        self.assertEqual(_dump(u_missing), _dump(u_present))
+
+        # 9. Backdated publication (recorded > published) remains ineligible even past recorded_at_utc.
+        p_backdated = PublicationRecord(
+            "P_BACK", "SLOT:J07", "baseline", "R1", 1,
+            "2026-06-15T08:00:00Z", "2026-06-15T15:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), None, {"occ": "BAD"},
+        )
+        r_backdated = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T16:00:00Z",
+            publications=[p_backdated], release_events=rels,
+            receipts=[DeliveryReceipt("P_BACK", "PLANNER", "portal", "2026-06-15T09:01:00Z")],
+            grants=grants,
+        )
+        self.assertEqual(r_backdated["status"], "UNRESOLVED")
+
+        # 10. Sub-microsecond timestamp raises ValueError (no silent truncation collision).
+        with self.assertRaises(ValueError):
+            select_reader_as_of(
+                subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+                reader_cutoff_utc="2026-06-15T10:30:00.1234567Z",
+                publications=[p1], release_events=rels, receipts=rcpts_in_order, grants=grants,
+            )
 
     def test_rdf_pyshacl_to_neo4j_cypher_projection_and_loss_report(self):
         ttl = REPO_ROOT / "semantic" / "ontology" / "ppc_core.ttl"

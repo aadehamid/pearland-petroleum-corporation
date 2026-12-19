@@ -60,6 +60,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from evaluations.v2_boundary_audit import scan_observable_bytes_v2, v2_forbidden_observable_markers
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
 
 REQUIRED_TIMESTAMP_FIELDS: tuple[str, ...] = (
     "effective_at_utc",
@@ -80,16 +81,8 @@ REQUIRED_CUTOFF_ARTIFACTS: tuple[str, ...] = (
 
 
 def parse_utc_iso(ts: str) -> datetime:
-    """Parse an ISO-8601 UTC timestamp strictly into a timezone-aware UTC datetime."""
-    if not isinstance(ts, str) or not ts.strip():
-        raise ValueError(f"Expected non-empty ISO-8601 UTC string, got {ts!r}")
-    norm = ts.strip()
-    if norm.endswith("Z"):
-        norm = norm[:-1] + "+00:00"
-    dt = datetime.fromisoformat(norm)
-    if dt.tzinfo is None:
-        raise ValueError(f"Timestamp must include explicit timezone/UTC offset: {ts!r}")
-    return dt.astimezone(timezone.utc)
+    """Parse an ISO-8601 UTC timestamp strictly at microsecond resolution without silent truncation."""
+    return parse_utc_timestamp(ts)
 
 
 def _compute_commitment_sha256(
@@ -1284,14 +1277,31 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
             if not isinstance(artifacts_map, Mapping):
                 violations.append("cutoff_manifest.json 'artifacts' must be a JSON object")
                 artifacts_map = {}
-            for fname in ("tank_movements.parquet", "assay_publications.parquet", "kpi_facts.parquet", "epm_kpi_fixture.json"):
+            expected_artifact_names = {
+                "tank_movements.parquet",
+                "assay_publications.parquet",
+                "kpi_facts.parquet",
+                "epm_kpi_fixture.json",
+            }
+            actual_artifact_names = {str(k) for k in artifacts_map.keys()}
+            extra_manifest_entries = sorted(actual_artifact_names - expected_artifact_names)
+            if extra_manifest_entries:
+                violations.append(
+                    f"cutoff_manifest.json unexpected extra artifact entries: {extra_manifest_entries}"
+                )
+            for fname in sorted(expected_artifact_names):
                 fpath = cdir / fname
                 entry = artifacts_map.get(fname)
                 if not isinstance(entry, Mapping):
                     violations.append(f"cutoff_manifest.json missing artifact digest for {fname}")
                 else:
                     rel_p = str(entry.get("relative_path", ""))
-                    if not rel_p or rel_p.startswith("/") or ".." in Path(rel_p).parts:
+                    if (
+                        not rel_p
+                        or rel_p.startswith("/")
+                        or ".." in Path(rel_p).parts
+                        or Path(rel_p).name != fname
+                    ):
                         violations.append(f"cutoff_manifest.json invalid relative_path for {fname}: {rel_p!r}")
                     if fpath.is_file():
                         raw_bytes = fpath.read_bytes()
@@ -1324,6 +1334,14 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
             violations.append("Manifest assay_publications_count mismatch")
         if "kpi_facts.parquet" in parquet_rows_by_name and manifest.get("kpi_facts_count") != len(parquet_rows_by_name["kpi_facts.parquet"]):
             violations.append("Manifest kpi_facts_count mismatch")
+        if "assay_publications.parquet" in parquet_rows_by_name:
+            actual_pubs = [str(r.get("publication_id", "")) for r in parquet_rows_by_name["assay_publications.parquet"]]
+            if manifest.get("included_publication_ids") != actual_pubs:
+                violations.append("Manifest included_publication_ids mismatch")
+        if "kpi_facts.parquet" in parquet_rows_by_name:
+            actual_rels = [str(r.get("release_id", "")) for r in parquet_rows_by_name["kpi_facts.parquet"]]
+            if manifest.get("included_release_ids") != actual_rels:
+                violations.append("Manifest included_release_ids mismatch")
 
     epm_path = cdir / "epm_kpi_fixture.json"
     if epm_path.is_file():

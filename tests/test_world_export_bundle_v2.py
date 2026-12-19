@@ -798,6 +798,64 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 p2_pub._cf_r2_object_exists("pearland-petroleum-hidden", "missing")
 
+    def test_j07_submicrosecond_rejection_and_flat_manifest_parity(self) -> None:
+        from evaluations.world_export_bundle_v2 import parse_utc_iso
+
+        # Sub-microsecond timestamps must raise rather than silently truncate in Python 3.12+.
+        with self.assertRaises(ValueError):
+            parse_utc_iso("2026-06-15T08:00:00.1234567Z")
+
+        records = build_canonical_scenario_b_observable_records()
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                export_cutoff_scoped_observable_bundle(
+                    tmp,
+                    as_of_utc="2026-06-15T10:00:00.1234567Z",
+                    cutoff_slug="bad_ts",
+                    **records,
+                )
+
+            export_cutoff_scoped_observable_bundle(
+                tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug="c", **records
+            )
+            cdir = Path(tmp) / "observable" / "cutoffs" / "c"
+            mpath = cdir / "cutoff_manifest.json"
+            original = json.loads(mpath.read_text(encoding="utf-8"))
+
+            # Extra manifest entry rejected.
+            bad_extra = json.loads(json.dumps(original))
+            bad_extra["artifacts"]["ghost.parquet"] = {
+                "relative_path": "observable/cutoffs/c/ghost.parquet",
+                "bytes": 0,
+                "sha256": "0" * 64,
+            }
+            mpath.write_text(json.dumps(bad_extra), encoding="utf-8")
+            chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(chk["passed"])
+            self.assertTrue(any("extra artifact entries" in v for v in chk["violations"]), chk["violations"])
+
+            # Wrong included_publication_ids / included_release_ids rejected.
+            bad_ids = json.loads(json.dumps(original))
+            bad_ids["included_publication_ids"] = ["WRONG"]
+            bad_ids["included_release_ids"] = ["WRONG"]
+            mpath.write_text(json.dumps(bad_ids), encoding="utf-8")
+            chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(chk["passed"])
+            self.assertTrue(any("included_publication_ids" in v for v in chk["violations"]), chk["violations"])
+            self.assertTrue(any("included_release_ids" in v for v in chk["violations"]), chk["violations"])
+
+            # Mismatched relative_path filename rejected.
+            bad_rel = json.loads(json.dumps(original))
+            bad_rel["artifacts"]["kpi_facts.parquet"]["relative_path"] = "observable/cutoffs/c/other.parquet"
+            mpath.write_text(json.dumps(bad_rel), encoding="utf-8")
+            chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+            self.assertFalse(chk["passed"])
+            self.assertTrue(any("invalid relative_path" in v for v in chk["violations"]), chk["violations"])
+
+            # Unmodified bundle still passes cleanly.
+            mpath.write_text(json.dumps(original), encoding="utf-8")
+            self.assertTrue(verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()
