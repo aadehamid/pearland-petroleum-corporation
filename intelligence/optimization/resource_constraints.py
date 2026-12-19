@@ -213,7 +213,7 @@ class PlanResourceReport:
 
 
 def _float_down_from_fraction(target: Fraction) -> float:
-    """Return the greatest IEEE-754 float64 <= ``target`` (non-negative)."""
+    """Return the greatest IEEE-754 float64 <= ``target`` (non-negative, O(1))."""
     if target <= 0:
         return 0.0
     try:
@@ -222,7 +222,8 @@ def _float_down_from_fraction(target: Fraction) -> float:
         return sys.float_info.max
     if not math.isfinite(val):
         return sys.float_info.max
-    while val > 0.0 and Fraction(val) > target:
+    # float(target) rounds to nearest float64, so at most one step down reaches <= target.
+    if val > 0.0 and Fraction(val) > target:
         val = math.nextafter(val, 0.0)
     return val
 
@@ -232,12 +233,17 @@ def verify_allocation_conservation(
     loss: float,
     allocation_pairs: Sequence[tuple[str, float]],
 ) -> tuple[bool, tuple[str, ...]]:
-    """Reject duplicate consumers, negative allocations, and any supply over-commitment."""
+    """Reject duplicate consumers, negative allocations, and any supply over-commitment.
+
+    Uses exact ``fractions.Fraction`` accounting plus ``math.fsum`` so the check is
+    order-independent and immune to float64 rounding or overflow masking.
+    """
     avail = _require_nonneg_finite("available", available)
     loss_val = _require_nonneg_finite("loss", loss)
     reasons: list[str] = []
     seen: set[str] = set()
-    total_alloc = 0.0
+    exact_alloc = Fraction(0)
+    finite_vals: list[float] = []
     for consumer_id, qty in allocation_pairs:
         _require_nonempty_id("consumer_id", consumer_id)
         if consumer_id in seen:
@@ -247,9 +253,14 @@ def verify_allocation_conservation(
         if q < 0.0:
             reasons.append(f"NEGATIVE_ALLOCATION:{consumer_id}")
         else:
-            total_alloc += q
+            exact_alloc += Fraction(q)
+            finite_vals.append(q)
     effective_loss = min(avail, loss_val)
-    if not math.isfinite(total_alloc) or total_alloc + effective_loss > avail:
+    try:
+        fsum_total = math.fsum([*finite_vals, effective_loss])
+    except OverflowError:
+        fsum_total = math.inf
+    if not math.isfinite(fsum_total) or exact_alloc + Fraction(effective_loss) > Fraction(avail):
         reasons.append("SUPPLY_OVERALLOCATED")
     return (not reasons, tuple(reasons))
 
@@ -316,14 +327,10 @@ def allocate_shared_utility(
         )
 
     effective_loss = loss_val
-    initial_rem = avail - effective_loss
-    if initial_rem < 0.0:
-        initial_rem = 0.0
-    while initial_rem > 0.0 and (
-        not math.isfinite(initial_rem + effective_loss) or initial_rem + effective_loss > avail
-    ):
-        initial_rem = math.nextafter(initial_rem, 0.0)
-    rem = initial_rem
+    avail_exact = Fraction(avail)
+    loss_exact = Fraction(effective_loss)
+    budget_exact = max(Fraction(0), avail_exact - loss_exact)
+    rem_exact = budget_exact
 
     # Group strictly by ascending priority, sorting keys deterministically inside each tier.
     tiers: dict[int, list[UtilityDemand]] = {}
@@ -332,153 +339,63 @@ def allocate_shared_utility(
 
     for prio in sorted(tiers):
         group = sorted(tiers[prio], key=lambda x: x.consumer_id)
-        max_req = max(d.requested_qty for d in group)
+        group_req_exact = sum((Fraction(d.requested_qty) for d in group), Fraction(0))
 
-        if max_req == 0.0:
+        if group_req_exact == 0:
             for d in group:
                 allocated[d.consumer_id] = 0.0
                 unserved[d.consumer_id] = 0.0
             continue
 
-        # Scale requests by max_req so large finite demands (e.g. 1e308) never overflow to inf.
-        weights = [d.requested_qty / max_req for d in group]
-        scaled_tot = 0.0
-        for w in weights:
-            scaled_tot += w
-
-        tier_fits = max_req <= rem and scaled_tot <= (rem / max_req)
-        if tier_fits:
-            tier_used = 0.0
+        if rem_exact >= group_req_exact:
             for d in group:
                 allocated[d.consumer_id] = d.requested_qty
                 unserved[d.consumer_id] = 0.0
-                tier_used += d.requested_qty
-            rem = max(0.0, rem - tier_used)
-        elif rem <= 0.0:
+            rem_exact -= group_req_exact
+        elif rem_exact <= 0:
             for d in group:
                 allocated[d.consumer_id] = 0.0
                 unserved[d.consumer_id] = d.requested_qty
         else:
-            # Equal-priority proportional fair share; overflow-safe and permutation invariant.
-            tier_alloc: list[float] = []
-            tier_sum = 0.0
-            for d, w in zip(group, weights):
-                share = rem * (w / scaled_tot)
-                if share > d.requested_qty:
-                    share = d.requested_qty
-                if share < 0.0:
-                    share = 0.0
-                tier_alloc.append(share)
-                tier_sum += share
-
-            # Guard against rounding overshoot above remaining supply, trimming optional first.
-            if not math.isfinite(tier_sum) or tier_sum > rem:
-                trim_indices = sorted(
-                    range(len(group)),
-                    key=lambda idx: (0 if group[idx].mandatory else 1, group[idx].consumer_id),
-                    reverse=True,
-                )
-                rem_exact = Fraction(rem)
-                if not math.isfinite(tier_sum):
-                    left_exact = rem_exact
-                    tier_alloc = [0.0] * len(group)
-                    for idx in reversed(trim_indices):
-                        cap = min(Fraction(group[idx].requested_qty), left_exact)
-                        val = _float_down_from_fraction(cap)
-                        tier_alloc[idx] = val
-                        left_exact = max(Fraction(0), left_exact - Fraction(val))
-                else:
-                    total_exact = sum((Fraction(v) for v in tier_alloc), Fraction(0))
-                    excess_exact = total_exact - rem_exact
-                    for idx in trim_indices:
-                        if excess_exact <= 0:
-                            break
-                        cur_exact = Fraction(tier_alloc[idx])
-                        if cur_exact <= 0:
-                            continue
-                        new_val = _float_down_from_fraction(max(Fraction(0), cur_exact - excess_exact))
-                        tier_alloc[idx] = new_val
-                        excess_exact -= cur_exact - Fraction(new_val)
-                tier_sum = sum(tier_alloc)
-                while not math.isfinite(tier_sum) or tier_sum > rem:
-                    stepped = False
-                    for idx in trim_indices:
-                        cur = tier_alloc[idx]
-                        if cur > 0.0:
-                            tier_alloc[idx] = math.nextafter(cur, 0.0)
-                            stepped = True
-                            break
-                    if not stepped:
-                        break
-                    tier_sum = sum(tier_alloc)
-
-            tier_used = 0.0
-            for d, share in zip(group, tier_alloc):
+            # Exact rational proportional fair share rounded down per consumer so the
+            # tier sum is strictly <= rem_exact, order-independent, and overflow-safe.
+            tier_used_exact = Fraction(0)
+            for d in group:
+                share_exact = (rem_exact * Fraction(d.requested_qty)) / group_req_exact
+                share = _float_down_from_fraction(min(Fraction(d.requested_qty), share_exact))
                 allocated[d.consumer_id] = share
                 unserved[d.consumer_id] = max(0.0, d.requested_qty - share)
-                tier_used += share
-            rem = max(0.0, rem - tier_used)
+                tier_used_exact += Fraction(share)
+            rem_exact = max(Fraction(0), rem_exact - tier_used_exact)
 
-    # Final strict conservation trim: lower priority first, then optional before mandatory,
-    # then reverse consumer_id so rounding never penalizes a mandatory higher-priority consumer.
+    # Exact, order-independent conservation verification and defense-in-depth trim.
     ordered_ids = sorted(allocated)
-    total_alloc = 0.0
-    for cid in ordered_ids:
-        total_alloc += allocated[cid]
-
-    if (
-        not math.isfinite(total_alloc)
-        or not math.isfinite(total_alloc + effective_loss)
-        or total_alloc + effective_loss > avail
-    ):
+    total_exact = sum((Fraction(allocated[cid]) for cid in ordered_ids), Fraction(0))
+    if total_exact > budget_exact:
         trim_demands = sorted(
             clean_demands,
             key=lambda d: (d.priority, 0 if d.mandatory else 1, d.consumer_id),
             reverse=True,
         )
-        budget_exact = max(Fraction(0), Fraction(avail) - Fraction(effective_loss))
-        total_exact = sum((Fraction(allocated[d.consumer_id]) for d in clean_demands), Fraction(0))
-        if total_exact > budget_exact:
-            excess_exact = total_exact - budget_exact
-            for d in trim_demands:
-                if excess_exact <= 0:
-                    break
-                cur_exact = Fraction(allocated[d.consumer_id])
-                if cur_exact <= 0:
-                    continue
-                new_val = _float_down_from_fraction(max(Fraction(0), cur_exact - excess_exact))
-                allocated[d.consumer_id] = new_val
-                unserved[d.consumer_id] = max(0.0, d.requested_qty - new_val)
-                excess_exact -= cur_exact - Fraction(new_val)
-        total_alloc = 0.0
-        for cid in ordered_ids:
-            total_alloc += allocated[cid]
-        while (
-            not math.isfinite(total_alloc)
-            or not math.isfinite(total_alloc + effective_loss)
-            or total_alloc + effective_loss > avail
-        ):
-            stepped = False
-            for d in trim_demands:
-                cur = allocated[d.consumer_id]
-                if cur > 0.0:
-                    new_val = math.nextafter(cur, 0.0)
-                    allocated[d.consumer_id] = new_val
-                    unserved[d.consumer_id] = max(0.0, d.requested_qty - new_val)
-                    stepped = True
-                    break
-            if not stepped:
+        excess_exact = total_exact - budget_exact
+        for d in trim_demands:
+            if excess_exact <= 0:
                 break
-            total_alloc = 0.0
-            for cid in ordered_ids:
-                total_alloc += allocated[cid]
+            cur_exact = Fraction(allocated[d.consumer_id])
+            if cur_exact <= 0:
+                continue
+            new_val = _float_down_from_fraction(max(Fraction(0), cur_exact - excess_exact))
+            allocated[d.consumer_id] = new_val
+            unserved[d.consumer_id] = max(0.0, d.requested_qty - new_val)
+            excess_exact -= cur_exact - Fraction(new_val)
+        total_exact = sum((Fraction(allocated[cid]) for cid in ordered_ids), Fraction(0))
 
-    remaining_supply = max(0.0, avail - effective_loss - total_alloc)
-    no_double_alloc = (
-        math.isfinite(total_alloc)
-        and math.isfinite(total_alloc + effective_loss)
-        and (total_alloc + effective_loss <= avail)
-    )
+    remaining_supply = _float_down_from_fraction(max(Fraction(0), budget_exact - total_exact))
+    try:
+        fsum_total = math.fsum([*(allocated[cid] for cid in ordered_ids), effective_loss])
+    except OverflowError:
+        fsum_total = math.inf
+    no_double_alloc = math.isfinite(fsum_total) and (total_exact + loss_exact <= avail_exact)
 
     mandatory_shortfall_res: str | None = None
     optional_shortfall_res: str | None = None

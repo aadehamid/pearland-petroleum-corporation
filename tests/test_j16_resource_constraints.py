@@ -6,7 +6,9 @@ import itertools
 import math
 import sys
 import tempfile
+import time
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 from generators import equations as eq
@@ -269,6 +271,101 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertTrue(cx_c.feasible)
         self.assertTrue(cx_c.no_double_allocation)
         self.assertLessEqual(total_c, avail_c)
+
+        # Round-4 Finding 1 regressions: both hang counterexamples finish cleanly in < 1 ms.
+        t0 = time.perf_counter()
+        hang_1 = allocate_shared_utility(
+            1.0 + 2.0**-51,
+            0.0,
+            (
+                UtilityDemand("A", "H2", 1.0, mandatory=True, priority=0),
+                UtilityDemand("B", "H2", 2.0**-53 + 2.0**-60, mandatory=True, priority=1),
+                UtilityDemand("C", "H2", 2.0**-53 + 2.0**-60, mandatory=True, priority=2),
+                UtilityDemand("D", "H2", 2.0**-53 + 2.0**-60, mandatory=True, priority=3),
+                UtilityDemand("Z", "H2", 1e-20, mandatory=False, priority=4),
+            ),
+        )
+        hang_2 = allocate_shared_utility(
+            avail_max,
+            0.0,
+            (
+                UtilityDemand("A", "H2", avail_max - 2.0 * 2.0**971, mandatory=True, priority=0),
+                UtilityDemand("B", "H2", float(2**970 + 2**963), mandatory=True, priority=1),
+                UtilityDemand("C", "H2", float(2**970 + 2**963), mandatory=True, priority=2),
+                UtilityDemand("D", "H2", float(2**970 + 2**963), mandatory=True, priority=3),
+                UtilityDemand("Z", "H2", 1.0, mandatory=False, priority=4),
+            ),
+        )
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        self.assertLess(elapsed_ms, 50.0)
+        for res, av in ((hang_1, 1.0 + 2.0**-51), (hang_2, avail_max)):
+            self.assertTrue(res.no_double_allocation)
+            exact_sum = sum((Fraction(v) for v in res.allocated_by_consumer.values()), Fraction(0))
+            self.assertLessEqual(exact_sum, Fraction(av))
+
+        # Round-4 Finding 2 regressions: renamed "0_E" / "0_C" sorting first + 1e16 absorption.
+        for label, av, ls, dms in (
+            (
+                "cx_a_0e",
+                avail_max,
+                loss_huge,
+                (
+                    UtilityDemand("A", "H2", q_small_big, mandatory=True, priority=0),
+                    UtilityDemand("B", "H2", q_small_big, mandatory=True, priority=1),
+                    UtilityDemand("C", "H2", q_small_big, mandatory=True, priority=2),
+                    UtilityDemand("D", "H2", q_small_big, mandatory=True, priority=3),
+                    UtilityDemand("0_E", "H2", avail_max, mandatory=False, priority=4),
+                ),
+            ),
+            (
+                "cx_b_0c",
+                avail_max,
+                0.0,
+                (
+                    UtilityDemand("A", "H2", q_small_big, mandatory=True, priority=0),
+                    UtilityDemand("B", "H2", q_small_big, mandatory=True, priority=1),
+                    UtilityDemand("0_C", "H2", avail_max, mandatory=False, priority=2),
+                ),
+            ),
+            (
+                "cx_c_0e",
+                avail_c,
+                0.0,
+                (
+                    UtilityDemand("A", "H2", q_c, mandatory=True, priority=0),
+                    UtilityDemand("B", "H2", q_c, mandatory=True, priority=1),
+                    UtilityDemand("C", "H2", q_c, mandatory=True, priority=2),
+                    UtilityDemand("D", "H2", q_c, mandatory=True, priority=3),
+                    UtilityDemand("0_E", "H2", avail_c, mandatory=False, priority=4),
+                ),
+            ),
+        ):
+            with self.subTest(case=label):
+                r = allocate_shared_utility(av, ls, dms)
+                self.assertTrue(r.feasible)
+                self.assertTrue(r.no_double_allocation)
+                exact_tot = sum((Fraction(v) for v in r.allocated_by_consumer.values()), Fraction(0))
+                self.assertLessEqual(exact_tot + Fraction(ls), Fraction(av))
+
+        big_1e16_demands = [UtilityDemand("A_BIG", "H2", 1e16, mandatory=True, priority=0)] + [
+            UtilityDemand(f"B{i:03d}", "H2", 1.0, mandatory=False, priority=1) for i in range(1, 101)
+        ]
+        r_1e16 = allocate_shared_utility(1e16, 0.0, big_1e16_demands)
+        exact_1e16 = sum((Fraction(v) for v in r_1e16.allocated_by_consumer.values()), Fraction(0))
+        self.assertLessEqual(exact_1e16, Fraction(1e16))
+        self.assertTrue(r_1e16.feasible)
+
+        # verify_allocation_conservation must catch 1e16 + 100*1.0 in BOTH pair orders.
+        pairs_fwd = [("A_BIG", 1e16)] + [(f"B{i:03d}", 1.0) for i in range(1, 101)]
+        pairs_rev = list(reversed(pairs_fwd))
+        self.assertEqual(
+            verify_allocation_conservation(1e16, 0.0, pairs_fwd),
+            (False, ("SUPPLY_OVERALLOCATED",)),
+        )
+        self.assertEqual(
+            verify_allocation_conservation(1e16, 0.0, pairs_rev),
+            (False, ("SUPPLY_OVERALLOCATED",)),
+        )
 
     def test_scn_a_t125_and_h2cont_and_no_upward_smr_clamping(self) -> None:
         t125 = evaluate_h2_ledger(107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 86.72)
