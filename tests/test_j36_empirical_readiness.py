@@ -844,7 +844,6 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 )
 
         # Heavy "x^" and non-zero offset corrupt-header raw-deflate recovery + PAR1 fail-closed.
-        import importlib.util
         co_xc = zlib.compressobj(wbits=-zlib.MAX_WBITS)
         raw_xc_secret = co_xc.compress(b"hidden_scoring_key") + co_xc.flush()
         corrupt_gz_prefixed = base64.b64encode(
@@ -898,20 +897,21 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"{label}: expected {expect_substr!r}, got {xc_b_hits}",
                 )
 
-        # Base64 PAR1 without "x^" * 257 must fail closed when pyarrow is absent.
-        if importlib.util.find_spec("pyarrow") is None:
-            par1_payload = copy.deepcopy(pkg)
-            par1_payload["notes"] = b64_par1
-            par1_hits = scan_j36_readiness_payload(par1_payload)
-            self.assertTrue(
-                any("DECOMPRESSION_ERROR_UNSCANNED" in h for h in par1_hits),
-                msg=f"Expected PAR1 fail-closed without pyarrow, got {par1_hits}",
-            )
+        # Base64 PAR1 without "x^" * 257 always fails closed even when pyarrow is installed.
+        par1_payload = copy.deepcopy(pkg)
+        par1_payload["notes"] = b64_par1
+        par1_hits = scan_j36_readiness_payload(par1_payload)
+        self.assertTrue(
+            any("DECOMPRESSION_ERROR_UNSCANNED" in h for h in par1_hits),
+            msg=f"Expected unconditional PAR1 fail-closed, got {par1_hits}",
+        )
 
-        # Clean ASCII containing "PAR1" and >256 "x^" must not false-positive.
+        # Clean ASCII containing "PAR1" (including starting and ending with "PAR1") must not false-positive.
         for label, clean_par1_text in (
+            ("par1_vs_par1", "PAR1 vs PAR1"),
             ("xcaret_param_par1", "x^2 + " * 257 + " parameter PAR1"),
             ("xcaret_two_par1_text", "x^2 + " * 257 + " PAR1 vs PAR1"),
+            ("xcaret_bounded_par1_text", "PAR1 " + "x^2 + " * 257 + " PAR1"),
         ):
             clean_par1_payload = copy.deepcopy(pkg)
             clean_par1_payload["notes"] = clean_par1_text

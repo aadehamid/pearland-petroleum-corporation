@@ -20,7 +20,6 @@ from collections.abc import Mapping
 import copy
 import gzip
 import hashlib
-import importlib.util
 import json
 import math
 from pathlib import Path
@@ -1315,10 +1314,7 @@ def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) ->
             return list(hits), saw_heavy_xcaret, saw_par1
         if buf.count(b"\x78\x5e") > _MAX_GZIP_MEMBER_STEPS:
             saw_heavy_xcaret = True
-        if (
-            (len(buf) >= 8 and buf.startswith(b"PAR1") and buf.endswith(b"PAR1"))
-            or (buf.count(b"PAR1") >= 2 and not _is_clean_text_bytes(buf))
-        ):
+        if buf.count(b"PAR1") >= 2 and not _is_clean_text_bytes(buf):
             saw_par1 = True
         views = [
             buf.decode("utf-8", errors="replace").lower(),
@@ -1441,22 +1437,19 @@ def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
     fb_hits, saw_heavy_xcaret, saw_par1 = _scan_bytes_for_markers_fallback_ex(raw, markers)
     for hit in fb_hits:
         hits[hit] = None
+    if saw_par1:
+        hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
     if (
         "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in hits
         or "DECODE_DEPTH_EXCEEDED_UNSCANNED" in hits
         or saw_heavy_xcaret
     ):
-        if saw_par1:
-            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
         return list(hits)
     try:
         from evaluations.v2_boundary_audit import scan_observable_bytes_v2
     except ImportError:
-        if saw_par1:
-            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
+        pass
     else:
-        if saw_par1 and importlib.util.find_spec("pyarrow") is None:
-            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
         # Pass explicit markers so load_hidden_realism_priors_v2() is never invoked.
         for hit in scan_observable_bytes_v2(raw, markers=markers):
             hits[hit] = None
