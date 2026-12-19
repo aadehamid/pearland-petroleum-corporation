@@ -46,7 +46,7 @@ from api.auth_and_context import PostgresAuthRBACStore
 from generators.world_kernel import RefineryWorldKernel, WorldEvent, WorldState
 from integration.edi_adoption import (
     EDIAdoptionRegistry,
-    canonical_cfg0_digest,
+    PINNED_WP1B_CFG0_DIGEST,
     gate_operation_on_edi_adoption,
 )
 from integration.outbox_inbox_service import (
@@ -263,7 +263,7 @@ def _case1_edi_adoption_live_pg_neo4j(tmp_dir: Path) -> dict[str, Any]:
     import psycopg
 
     cfg0_raw = json.loads(CFG0_PATH.read_text(encoding="utf-8"))
-    true_digest = canonical_cfg0_digest(cfg0_raw)
+    true_digest = PINNED_WP1B_CFG0_DIGEST
     world_id = "world-v1.0.0"
     branch_id = "scn-a-baseline"
     req_id = "REQ-EDI-CFG0-LIVE-001"

@@ -1,0 +1,590 @@
+#!/usr/bin/env python3
+"""J12 regression tests for EDI CFG-0 adoption guards, keyed topology diffs, replay binding, and rollback."""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from integration.edi_adoption import (
+    ADOPTION_BINDING_FIELDS,
+    EDIAdoptionRegistry,
+    PINNED_WP1B_CFG0_DIGEST,
+    canonical_cfg0_digest,
+    check_adoption_temporal_window,
+    classify_adoption_replay,
+    compute_adoption_request_digest,
+    diff_cfg0_topologies,
+    gate_operation_on_edi_adoption,
+    is_self_pinned,
+    validate_cfg0_integrity,
+)
+
+CFG0_PATH = REPO_ROOT / "fixtures" / "golden" / "cfg0_dexpi_topology.json"
+
+
+def _load_cfg0() -> dict:
+    return json.loads(CFG0_PATH.read_text(encoding="utf-8"))
+
+
+def _write_json(path: Path, data: dict) -> Path:
+    path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    return path
+
+
+def _find_eq(topo: dict, tag: str) -> dict:
+    for item in topo["equipment"]:
+        if item["tag"] == tag:
+            return item
+    raise KeyError(tag)
+
+
+def _find_conn(topo: dict, cid: str) -> dict:
+    for item in topo["piping_connections"]:
+        if item["id"] == cid:
+            return item
+    raise KeyError(cid)
+
+
+class TestJ12EDIAdoptionGuard(unittest.TestCase):
+    def test_pinned_cfg0_digest_matches_golden_fixture_and_passes_control(self) -> None:
+        cfg0 = _load_cfg0()
+        self.assertEqual(canonical_cfg0_digest(cfg0), PINNED_WP1B_CFG0_DIGEST)
+        validate_cfg0_integrity(cfg0)
+        self.assertTrue(diff_cfg0_topologies(cfg0, copy.deepcopy(cfg0))["identical"])
+
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-ctrl-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                receipt = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-J12-CTRL",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    expected_prior_configuration=None,
+                    edi_publication_id="EDI-PUB-CFG0-V1",
+                    source_approval_evidence="ADR-0054",
+                    pin_source="WP-1b_ADR-0054_manifest",
+                    effective_at_utc="2026-06-15T08:00:00Z",
+                    known_at_utc="2026-06-15T07:55:00Z",
+                    recorded_at_utc="2026-06-15T07:55:00Z",
+                    expected_topology=cfg0,
+                )
+                self.assertEqual(receipt["outcome"], "ADOPTED")
+                self.assertTrue(receipt["b7_digest_parity"])
+                self.assertEqual(
+                    gate_operation_on_edi_adoption(
+                        reg,
+                        world_id="WORLD-PPC-V1",
+                        branch_id="baseline",
+                        as_of_utc="2026-06-15T08:00:00Z",
+                    )["status"],
+                    "ALLOWED",
+                )
+            finally:
+                reg.close()
+
+    def test_equal_count_mutations_detected_by_diff_and_rejected(self) -> None:
+        base = _load_cfg0()
+
+        # 1. Pump swap (consistent bidirectional line_id swap, equal counts)
+        pump_swap = copy.deepcopy(base)
+        c_crude = _find_conn(pump_swap, "LINE-CRUDE-CHG")
+        c_vgo = _find_conn(pump_swap, "LINE-VGO-HCU")
+        c_crude["pumps"], c_vgo["pumps"] = c_vgo["pumps"], c_crude["pumps"]
+        for tag in ("P-101A", "P-101B"):
+            _find_eq(pump_swap, tag)["line_id"] = "LINE-VGO-HCU"
+        for tag in ("P-201A", "P-201B"):
+            _find_eq(pump_swap, tag)["line_id"] = "LINE-CRUDE-CHG"
+        validate_cfg0_integrity(pump_swap)
+        diff_swap = diff_cfg0_topologies(base, pump_swap)
+        self.assertFalse(diff_swap["identical"])
+        self.assertIn("LINE-CRUDE-CHG", diff_swap["piping_connections"]["changed"])
+        self.assertIn("LINE-VGO-HCU", diff_swap["piping_connections"]["changed"])
+        self.assertIn("P-101A", diff_swap["equipment"]["changed"])
+        self.assertIn("P-201A", diff_swap["equipment"]["changed"])
+        self.assertNotEqual(canonical_cfg0_digest(pump_swap), PINNED_WP1B_CFG0_DIGEST)
+
+        # 2. Reversed line (from/to swapped, equal counts)
+        reversed_line = copy.deepcopy(base)
+        c_rev = _find_conn(reversed_line, "LINE-CRUDE-CHG")
+        c_rev["from"], c_rev["to"] = c_rev["to"], c_rev["from"]
+        validate_cfg0_integrity(reversed_line)
+        diff_rev = diff_cfg0_topologies(base, reversed_line)
+        self.assertFalse(diff_rev["identical"])
+        self.assertEqual(diff_rev["piping_connections"]["reversed"], ["LINE-CRUDE-CHG"])
+        self.assertIn("from", diff_rev["piping_connections"]["changed"]["LINE-CRUDE-CHG"])
+        self.assertIn("to", diff_rev["piping_connections"]["changed"]["LINE-CRUDE-CHG"])
+
+        # 3. Changed endpoint (equal counts)
+        changed_ep = copy.deepcopy(base)
+        _find_conn(changed_ep, "LINE-ULSD-DISP")["to"] = "TERM-02"
+        validate_cfg0_integrity(changed_ep)
+        diff_ep = diff_cfg0_topologies(base, changed_ep)
+        self.assertFalse(diff_ep["identical"])
+        self.assertEqual(
+            diff_ep["piping_connections"]["changed"]["LINE-ULSD-DISP"]["to"],
+            {"expected": "TERM-01", "candidate": "TERM-02"},
+        )
+
+        # 4. Changed parent_unit (equal counts)
+        changed_parent = copy.deepcopy(base)
+        _find_eq(changed_parent, "K-201")["parent_unit"] = "4A"
+        validate_cfg0_integrity(changed_parent)
+        diff_parent = diff_cfg0_topologies(base, changed_parent)
+        self.assertFalse(diff_parent["identical"])
+        self.assertEqual(
+            diff_parent["equipment"]["changed"]["K-201"]["parent_unit"],
+            {"expected": "4B", "candidate": "4A"},
+        )
+
+        # All four valid-graph mutations MUST be rejected against pinned digest and approved topology
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-mut-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                for label, mutated in (
+                    ("pump-swap", pump_swap),
+                    ("reversed-line", reversed_line),
+                    ("changed-ep", changed_ep),
+                    ("changed-parent", changed_parent),
+                ):
+                    p = _write_json(Path(tmp) / f"{label}.json", mutated)
+                    with self.assertRaises(ValueError, msg=label):
+                        reg.adopt_cfg0_topology(
+                            p,
+                            request_id=f"REQ-PIN-{label}",
+                            world_id="WORLD-PPC-V1",
+                            branch_id="baseline",
+                            authorized_actor="usr-ref-ops",
+                            expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                        )
+                    with self.assertRaises(ValueError, msg=f"expected_topology {label}"):
+                        reg.adopt_cfg0_topology(
+                            p,
+                            request_id=f"REQ-DIFF-{label}",
+                            world_id="WORLD-PPC-V1",
+                            branch_id="baseline",
+                            authorized_actor="usr-ref-ops",
+                            expected_cfg0_digest=canonical_cfg0_digest(mutated),
+                            expected_topology=base,
+                        )
+            finally:
+                reg.close()
+
+        # 5. Mismatched pump.line_id <-> conn["pumps"] (both directions)
+        mismatch_a = copy.deepcopy(base)
+        _find_eq(mismatch_a, "P-101A")["line_id"] = "LINE-VGO-HCU"
+        with self.assertRaises(ValueError) as ctx_a:
+            validate_cfg0_integrity(mismatch_a)
+        self.assertIn("line_id", str(ctx_a.exception))
+
+        mismatch_b = copy.deepcopy(base)
+        _find_conn(mismatch_b, "LINE-CRUDE-CHG")["pumps"].remove("P-101A")
+        with self.assertRaises(ValueError) as ctx_b:
+            validate_cfg0_integrity(mismatch_b)
+        self.assertIn("omits pump", str(ctx_b.exception))
+
+    def test_crosswalk_omissions_report_removed_node_and_line(self) -> None:
+        base = _load_cfg0()
+        omitted = copy.deepcopy(base)
+        omitted["equipment"] = [e for e in omitted["equipment"] if e["tag"] != "TK-101"]
+        omitted["piping_connections"] = [c for c in omitted["piping_connections"] if c["id"] != "LINE-RESID-EXP"]
+        # Keep P-402 consistent with removed line? Check diff regardless of integrity check.
+        diff = diff_cfg0_topologies(base, omitted)
+        self.assertFalse(diff["identical"])
+        self.assertEqual(diff["equipment"]["removed"], ["TK-101"])
+        self.assertEqual(diff["piping_connections"]["removed"], ["LINE-RESID-EXP"])
+        self.assertIn({"kind": "equipment", "tag": "TK-101"}, diff["crosswalk_omissions"])
+        self.assertIn({"kind": "piping_connection", "id": "LINE-RESID-EXP"}, diff["crosswalk_omissions"])
+
+    def test_integrity_rejects_empty_duplicates_and_dangling_refs(self) -> None:
+        base = _load_cfg0()
+
+        empty_eq = copy.deepcopy(base)
+        empty_eq["equipment"] = []
+        with self.assertRaises(ValueError):
+            validate_cfg0_integrity(empty_eq)
+
+        empty_conn = copy.deepcopy(base)
+        empty_conn["piping_connections"] = []
+        with self.assertRaises(ValueError):
+            validate_cfg0_integrity(empty_conn)
+
+        dup_tag = copy.deepcopy(base)
+        dup_tag["equipment"].append(copy.deepcopy(dup_tag["equipment"][0]))
+        with self.assertRaises(ValueError) as ctx_tag:
+            validate_cfg0_integrity(dup_tag)
+        self.assertIn("duplicate equipment tag", str(ctx_tag.exception))
+
+        dup_id = copy.deepcopy(base)
+        dup_id["piping_connections"].append(copy.deepcopy(dup_id["piping_connections"][0]))
+        with self.assertRaises(ValueError) as ctx_id:
+            validate_cfg0_integrity(dup_id)
+        self.assertIn("duplicate piping_connection id", str(ctx_id.exception))
+
+        dangling_parent = copy.deepcopy(base)
+        _find_eq(dangling_parent, "K-201")["parent_unit"] = "MISSING-UNIT"
+        with self.assertRaises(ValueError) as ctx_parent:
+            validate_cfg0_integrity(dangling_parent)
+        self.assertIn("parent_unit", str(ctx_parent.exception))
+
+        dangling_from = copy.deepcopy(base)
+        _find_conn(dangling_from, "LINE-CRUDE-CHG")["from"] = "MISSING-SRC"
+        with self.assertRaises(ValueError):
+            validate_cfg0_integrity(dangling_from)
+
+        dangling_to = copy.deepcopy(base)
+        _find_conn(dangling_to, "LINE-CRUDE-CHG")["to"] = "MISSING-DST"
+        with self.assertRaises(ValueError):
+            validate_cfg0_integrity(dangling_to)
+
+        dangling_pump = copy.deepcopy(base)
+        _find_conn(dangling_pump, "LINE-CRUDE-CHG")["pumps"].append("P-999")
+        with self.assertRaises(ValueError):
+            validate_cfg0_integrity(dangling_pump)
+
+        dangling_line = copy.deepcopy(base)
+        _find_eq(dangling_line, "P-101A")["line_id"] = "LINE-MISSING"
+        with self.assertRaises(ValueError):
+            validate_cfg0_integrity(dangling_line)
+
+    def test_self_pin_rejection(self) -> None:
+        self.assertTrue(is_self_pinned(None))
+        self.assertTrue(is_self_pinned(""))
+        self.assertTrue(is_self_pinned("   "))
+        self.assertTrue(is_self_pinned("self"))
+        self.assertTrue(is_self_pinned("SELF_PINNED"))
+        self.assertTrue(is_self_pinned("EDI-PUB-CFG0-V1", candidate_source_id="EDI-PUB-CFG0-V1"))
+        self.assertTrue(
+            is_self_pinned(
+                PINNED_WP1B_CFG0_DIGEST,
+                candidate_source_id="EDI-PUB-CFG0-V1",
+                expected_digest=PINNED_WP1B_CFG0_DIGEST,
+                candidate_digest=PINNED_WP1B_CFG0_DIGEST,
+            )
+        )
+        self.assertTrue(is_self_pinned("pinned_manifest", expected_digest=""))
+        self.assertFalse(
+            is_self_pinned(
+                "pinned_manifest",
+                candidate_source_id="EDI-PUB-CFG0-V1",
+                expected_digest=PINNED_WP1B_CFG0_DIGEST,
+                candidate_digest=PINNED_WP1B_CFG0_DIGEST,
+            )
+        )
+
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-selfpin-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                for bad_source in ("", "   ", "self", "EDI-PUB-CFG0-V1", PINNED_WP1B_CFG0_DIGEST):
+                    with self.assertRaises(ValueError, msg=f"pin_source={bad_source!r}"):
+                        reg.adopt_cfg0_topology(
+                            CFG0_PATH,
+                            request_id="REQ-SELFPIN",
+                            world_id="WORLD-PPC-V1",
+                            branch_id="baseline",
+                            authorized_actor="usr-ref-ops",
+                            expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                            edi_publication_id="EDI-PUB-CFG0-V1",
+                            pin_source=bad_source,
+                        )
+            finally:
+                reg.close()
+
+    def test_temporal_gating_rejects_early_use(self) -> None:
+        self.assertEqual(
+            check_adoption_temporal_window(
+                "2026-06-15T10:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T08:59:59Z"
+            ),
+            "DENIED_NOT_YET_KNOWN",
+        )
+        self.assertEqual(
+            check_adoption_temporal_window(
+                "2026-06-15T10:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:30:00Z"
+            ),
+            "DENIED_NOT_YET_EFFECTIVE",
+        )
+        self.assertEqual(
+            check_adoption_temporal_window(
+                "2026-06-15T10:00:00+02:00", "2026-06-15T07:30:00Z", "2026-06-15T08:00:00Z"
+            ),
+            "ALLOWED",
+        )
+        with self.assertRaises(ValueError):
+            check_adoption_temporal_window("2026-06-15T10:00:00", "2026-06-15T09:00:00Z", "2026-06-15T10:00:00Z")
+
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-time-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-TIME-1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    effective_at_utc="2026-06-15T10:00:00Z",
+                    known_at_utc="2026-06-15T09:00:00Z",
+                    recorded_at_utc="2026-06-15T09:00:00Z",
+                )
+                self.assertEqual(
+                    gate_operation_on_edi_adoption(
+                        reg, world_id="WORLD-PPC-V1", branch_id="baseline", as_of_utc="2026-06-15T08:59:59Z"
+                    )["status"],
+                    "DENIED_NOT_YET_KNOWN",
+                )
+                self.assertEqual(
+                    gate_operation_on_edi_adoption(
+                        reg, world_id="WORLD-PPC-V1", branch_id="baseline", as_of_utc="2026-06-15T09:30:00Z"
+                    )["status"],
+                    "DENIED_NOT_YET_EFFECTIVE",
+                )
+                self.assertEqual(
+                    gate_operation_on_edi_adoption(
+                        reg, world_id="WORLD-PPC-V1", branch_id="baseline", as_of_utc="2026-06-15T10:00:00Z"
+                    )["status"],
+                    "ALLOWED",
+                )
+            finally:
+                reg.close()
+
+    def test_changed_retry_on_every_bound_field_returns_conflict(self) -> None:
+        base_binding = {
+            "world_id": "WORLD-PPC-V1",
+            "branch_id": "baseline",
+            "request_id": "REQ-BIND-1",
+            "edi_publication_id": "EDI-PUB-CFG0-V1",
+            "configuration_id": "CFG-0",
+            "expected_prior_configuration": None,
+            "authorized_actor": "usr-ref-ops",
+            "source_approval_evidence": "ADR-0054",
+            "effective_at_utc": "2026-06-15T08:00:00Z",
+            "known_at_utc": "2026-06-15T07:55:00Z",
+            "expected_cfg0_digest": PINNED_WP1B_CFG0_DIGEST,
+            "adopted_digest": PINNED_WP1B_CFG0_DIGEST,
+            "pin_source": "WP-1b_ADR-0054_manifest",
+        }
+        self.assertEqual(classify_adoption_replay(base_binding, dict(base_binding)), "REPLAY")
+
+        # Equivalent UTC representation produces identical digest
+        alt_tz = dict(base_binding)
+        alt_tz["effective_at_utc"] = "2026-06-15T10:00:00+02:00"
+        self.assertEqual(
+            compute_adoption_request_digest(base_binding),
+            compute_adoption_request_digest(alt_tz),
+        )
+
+        # Mutating every single bound field MUST yield CONFLICT
+        mutations = {
+            "world_id": "WORLD-OTHER",
+            "branch_id": "child-1",
+            "request_id": "REQ-BIND-2",
+            "edi_publication_id": "EDI-PUB-CFG0-V2",
+            "configuration_id": "CFG-1",
+            "expected_prior_configuration": "CFG-0",
+            "authorized_actor": "usr-other",
+            "source_approval_evidence": "ADR-0099",
+            "effective_at_utc": "2026-06-15T08:00:01Z",
+            "known_at_utc": "2026-06-15T07:55:01Z",
+            "expected_cfg0_digest": "a" * 64,
+            "adopted_digest": "b" * 64,
+            "pin_source": "other_manifest",
+        }
+        self.assertEqual(set(mutations), set(ADOPTION_BINDING_FIELDS))
+        for field, new_val in mutations.items():
+            incoming = dict(base_binding)
+            incoming[field] = new_val
+            self.assertEqual(
+                classify_adoption_replay(base_binding, incoming),
+                "CONFLICT",
+                f"Expected CONFLICT when {field} changes",
+            )
+
+        # Registry-level conflict check when non-payload fields change on retry
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-replay-") as tmp:
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                first = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-R1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    expected_prior_configuration=None,
+                    edi_publication_id="EDI-PUB-CFG0-V1",
+                    source_approval_evidence="ADR-0054",
+                    effective_at_utc="2026-06-15T08:00:00Z",
+                    known_at_utc="2026-06-15T07:55:00Z",
+                    recorded_at_utc="2026-06-15T07:55:00Z",
+                    pin_source="WP-1b_manifest",
+                )
+                replay = reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-R1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    expected_prior_configuration=None,
+                    edi_publication_id="EDI-PUB-CFG0-V1",
+                    source_approval_evidence="ADR-0054",
+                    effective_at_utc="2026-06-15T08:00:00Z",
+                    known_at_utc="2026-06-15T07:55:00Z",
+                    recorded_at_utc="2026-06-15T07:55:00Z",
+                    pin_source="WP-1b_manifest",
+                )
+                self.assertEqual(replay, first)
+
+                for label, override in (
+                    ("actor", {"authorized_actor": "usr-impostor"}),
+                    ("publication", {"edi_publication_id": "EDI-PUB-CFG0-V2"}),
+                    ("approval", {"source_approval_evidence": "ADR-9999"}),
+                    ("effective", {"effective_at_utc": "2026-06-15T09:00:00Z"}),
+                    ("known", {"known_at_utc": "2026-06-15T07:59:00Z"}),
+                    ("prior", {"expected_prior_configuration": "CFG-0"}),
+                    ("pin_source", {"pin_source": "other_manifest"}),
+                ):
+                    kwargs = {
+                        "request_id": "REQ-R1",
+                        "world_id": "WORLD-PPC-V1",
+                        "branch_id": "baseline",
+                        "authorized_actor": "usr-ref-ops",
+                        "expected_cfg0_digest": PINNED_WP1B_CFG0_DIGEST,
+                        "expected_prior_configuration": None,
+                        "edi_publication_id": "EDI-PUB-CFG0-V1",
+                        "source_approval_evidence": "ADR-0054",
+                        "effective_at_utc": "2026-06-15T08:00:00Z",
+                        "known_at_utc": "2026-06-15T07:55:00Z",
+                        "recorded_at_utc": "2026-06-15T07:55:00Z",
+                        "pin_source": "WP-1b_manifest",
+                    }
+                    kwargs.update(override)
+                    res = reg.adopt_cfg0_topology(CFG0_PATH, **kwargs)
+                    self.assertEqual(res["outcome"], "CONFLICT", label)
+            finally:
+                reg.close()
+
+    def test_rollback_to_previously_adopted_predecessor_and_rejections(self) -> None:
+        cfg0 = _load_cfg0()
+        cfg1 = copy.deepcopy(cfg0)
+        cfg1["configuration_id"] = "CFG-1"
+        cfg1["equipment"].append({"tag": "TK-501", "class": "StorageTank", "site_id": "SITE-REF-A"})
+        cfg1_digest = canonical_cfg0_digest(cfg1)
+
+        with tempfile.TemporaryDirectory(prefix="ppc-j12-rb-") as tmp:
+            cfg1_path = _write_json(Path(tmp) / "cfg1.json", cfg1)
+            reg = EDIAdoptionRegistry(Path(tmp) / "edi.db")
+            try:
+                reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-RB-CFG0",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    expected_prior_configuration=None,
+                    recorded_at_utc="2026-06-15T00:00:00Z",
+                )
+                reg.adopt_cfg0_topology(
+                    cfg1_path,
+                    request_id="REQ-RB-CFG1",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=cfg1_digest,
+                    expected_prior_configuration="CFG-0",
+                    recorded_at_utc="2026-06-15T01:00:00Z",
+                )
+                self.assertEqual(reg.active_configuration("WORLD-PPC-V1", "baseline"), "CFG-1")
+
+                # Unadopted target MUST fail
+                with self.assertRaises(ValueError):
+                    reg.rollback_to_predecessor(
+                        request_id="REQ-RB-BAD-TARGET",
+                        world_id="WORLD-PPC-V1",
+                        branch_id="baseline",
+                        target_configuration_id="CFG-99",
+                        expected_prior_configuration="CFG-1",
+                        authorized_actor="usr-ref-ops",
+                        recorded_at_utc="2026-06-15T02:00:00Z",
+                    )
+
+                # Target adopted only on another branch MUST fail
+                reg.adopt_cfg0_topology(
+                    CFG0_PATH,
+                    request_id="REQ-OTHER-CFG0",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="other-branch",
+                    authorized_actor="usr-ref-ops",
+                    expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
+                    expected_prior_configuration=None,
+                    recorded_at_utc="2026-06-15T00:00:00Z",
+                )
+                with self.assertRaises(ValueError):
+                    reg.rollback_to_predecessor(
+                        request_id="REQ-RB-CROSS-BRANCH",
+                        world_id="WORLD-PPC-V1",
+                        branch_id="other-branch",
+                        target_configuration_id="CFG-1",
+                        expected_prior_configuration="CFG-0",
+                        authorized_actor="usr-ref-ops",
+                        recorded_at_utc="2026-06-15T02:00:00Z",
+                    )
+
+                # Stale expected_prior_configuration MUST fail
+                with self.assertRaises(ValueError):
+                    reg.rollback_to_predecessor(
+                        request_id="REQ-RB-STALE-PRIOR",
+                        world_id="WORLD-PPC-V1",
+                        branch_id="baseline",
+                        target_configuration_id="CFG-0",
+                        expected_prior_configuration="CFG-0",
+                        authorized_actor="usr-ref-ops",
+                        recorded_at_utc="2026-06-15T02:00:00Z",
+                    )
+
+                # Valid rollback to CFG-0 records keyed diff and updates active row
+                rb = reg.rollback_to_predecessor(
+                    request_id="REQ-RB-OK",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    target_configuration_id="CFG-0",
+                    expected_prior_configuration="CFG-1",
+                    authorized_actor="usr-ref-ops",
+                    effective_at_utc="2026-06-15T02:00:00Z",
+                    recorded_at_utc="2026-06-15T02:00:00Z",
+                )
+                self.assertEqual(rb["outcome"], "ROLLED_BACK")
+                self.assertEqual(rb["rolled_back_from"], "CFG-1")
+                self.assertEqual(rb["configuration_id"], "CFG-0")
+                self.assertEqual(rb["topology_diff"]["equipment"]["removed"], ["TK-501"])
+                self.assertEqual(reg.active_configuration("WORLD-PPC-V1", "baseline"), "CFG-0")
+
+                # Identical replay of rollback returns identical receipt even though active is now CFG-0
+                rb_replay = reg.rollback_to_predecessor(
+                    request_id="REQ-RB-OK",
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                    target_configuration_id="CFG-0",
+                    expected_prior_configuration="CFG-1",
+                    authorized_actor="usr-ref-ops",
+                    effective_at_utc="2026-06-15T02:00:00Z",
+                    recorded_at_utc="2026-06-15T02:00:00Z",
+                )
+                self.assertEqual(rb_replay, rb)
+            finally:
+                reg.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
