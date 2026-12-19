@@ -467,7 +467,6 @@ def integrate_linear_ramp_segment(
     events = 0
     mode = "FREE"
     time_eps = _TIME_TOL * max(1.0, dt)
-    mass_eps = _MASS_TOL * max(1.0, hi)
 
     if latch is not None:
         mode = "MAX_BLOCK" if latch.bound == "MAX" else "MIN_BLOCK"
@@ -523,7 +522,7 @@ def integrate_linear_ramp_segment(
                 latch = None
                 mode = "FREE"
                 continue
-            if m <= lo + mass_eps:
+            if m <= lo:
                 # At MIN with inflow blocked: neither outflow nor loss can proceed.
                 blocked += _integrate_linear(qi, s_in, h_block)
                 i_out = _integrate_linear(qo, s_out, h_block)
@@ -566,7 +565,7 @@ def integrate_linear_ramp_segment(
             # Use midpoint sign over (0, u_lim) so 0 < u_cross <= time_eps rounding never flips the regime.
             loss_exceeds_in = (d_loss_0 + 0.5 * d_loss_s * u_lim) < 0.0
 
-            if m <= lo + mass_eps and loss_exceeds_in:
+            if m <= lo and loss_exceeds_in:
                 i_in = _integrate_linear(qi, s_in, u_lim)
                 i_out = _integrate_linear(qo, s_out, u_lim)
                 acc_in += i_in
@@ -576,7 +575,7 @@ def integrate_linear_ramp_segment(
                 m = lo
                 tau += u_lim
                 continue
-            if m >= hi - mass_eps and not loss_exceeds_in:
+            if m >= hi and not loss_exceeds_in:
                 i_in = _integrate_linear(qi, s_in, u_lim)
                 i_out = _integrate_linear(qo, s_out, u_lim)
                 i_loss = _integrate_linear(ql, s_loss, u_lim)
@@ -590,8 +589,8 @@ def integrate_linear_ramp_segment(
                 tau += u_lim
                 continue
 
-            leaving_lo_blk = m <= lo + mass_eps and not loss_exceeds_in
-            leaving_hi_blk = m >= hi - mass_eps and loss_exceeds_in
+            leaving_lo_blk = m <= lo and not loss_exceeds_in
+            leaving_hi_blk = m >= hi and loss_exceeds_in
             t_max = None if leaving_hi_blk else solve_earliest_quadratic_crossing(m, hi, d_loss_s, d_loss_0, u_lim)
             t_min = None if leaving_lo_blk else solve_earliest_quadratic_crossing(m, lo, d_loss_s, d_loss_0, u_lim)
             u_seg = u_lim
@@ -616,7 +615,8 @@ def integrate_linear_ramp_segment(
                 m = lo
                 _record_crossing(tau + u_seg, "MIN")
             else:
-                m = _clamp_mass(m + i_in - i_loss, lo, hi)
+                dm = ((qi - ql) + 0.5 * (s_in - s_loss) * u_seg) * u_seg
+                m = _clamp_mass(m + dm, lo, hi)
             tau += u_seg
             continue
 
@@ -749,8 +749,8 @@ def integrate_linear_ramp_segment(
                 tau += h
             continue
 
-        at_hi_push = m >= hi - mass_eps and ((b_net > 0.0 and not flip_hi_now) or (b_net == 0.0 and a_net > 0.0))
-        at_lo_push = m <= lo + mass_eps and ((b_net < 0.0 and not flip_lo_now) or (b_net == 0.0 and a_net < 0.0))
+        at_hi_push = m >= hi and ((b_net > 0.0 and not flip_hi_now) or (b_net == 0.0 and a_net > 0.0))
+        at_lo_push = m <= lo and ((b_net < 0.0 and not flip_lo_now) or (b_net == 0.0 and a_net < 0.0))
 
         if at_hi_push:
             m = hi
@@ -774,8 +774,8 @@ def integrate_linear_ramp_segment(
                 mode = "MIN_CLAMP"
             continue
 
-        leaving_hi = m >= hi - mass_eps and ((b_net == 0.0 and a_net < 0.0) or flip_hi_now)
-        leaving_lo = m <= lo + mass_eps and ((b_net == 0.0 and a_net > 0.0) or flip_lo_now)
+        leaving_hi = m >= hi and ((b_net == 0.0 and a_net < 0.0) or flip_hi_now)
+        leaving_lo = m <= lo and ((b_net == 0.0 and a_net > 0.0) or flip_lo_now)
         t_max = None if leaving_hi else solve_earliest_quadratic_crossing(m, hi, a_net, b_net, h)
         t_min = None if leaving_lo else solve_earliest_quadratic_crossing(m, lo, a_net, b_net, h)
         u_seg = h
@@ -813,7 +813,8 @@ def integrate_linear_ramp_segment(
             else:
                 mode = "MIN_CLAMP"
         else:
-            m = _clamp_mass(m + i_in - i_out - i_loss, lo, hi)
+            dm = (b_net + 0.5 * a_net * u_seg) * u_seg
+            m = _clamp_mass(m + dm, lo, hi)
             tau += u_seg
 
     # Only keep the latch if it remains active past the end of this segment.

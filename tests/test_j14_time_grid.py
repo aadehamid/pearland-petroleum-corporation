@@ -898,6 +898,124 @@ class TestReviewRegressionFixes(unittest.TestCase):
         self.assertAlmostEqual(r_min["mass_residual_kg"], 0.0, places=9)
         self.assertAlmostEqual(r_min["throttled_or_deferred_kg"], 5e-5, places=9)
 
+    def test_round3_exact_bound_contact_no_mass_eps_snap(self) -> None:
+        """Exact bound contact avoids premature snapping inside mass_eps bands."""
+        # 1. Grid parity (60s vs 1s) when opening sits just below max_kg within 1.8e-9 kg.
+        t0 = "2026-06-15T11:00:00+00:00"
+        t1 = "2026-06-15T11:01:00+00:00"
+        op1 = 1000.0 - 1.8e-9
+        in1 = 1000.0 + 5e-10
+        whole = integrate_linear_ramp_segment(
+            opening_kg=op1, min_kg=0.0, max_kg=1000.0,
+            in0=in1, in_slope=0.0, out0=1000.0, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=60.0, rule="block",
+            t_offset_s=0.0, block_expires_at_s=60.0, tank_id="TK-1",
+        )
+        t_star_f64 = (1000.0 - op1) / (in1 - 1000.0)
+        self.assertEqual(whole["crossing_bounds"], ["MAX", "MIN"])
+        self.assertAlmostEqual(whole["crossing_times_s"][0], t_star_f64, places=9)
+        self.assertAlmostEqual(whole["crossing_times_s"][1], t_star_f64 + 1.0, places=9)
+        self.assertAlmostEqual(whole["accepted_kg"], in1 * t_star_f64, places=6)
+        self.assertAlmostEqual(whole["accepted_outflow_kg"], 1000.0 * (t_star_f64 + 1.0), places=6)
+
+        m = op1
+        latch = None
+        acc_in = 0.0
+        acc_out = 0.0
+        blk = 0.0
+        crossings: list[float] = []
+        for sec in range(60):
+            st = integrate_linear_ramp_segment(
+                opening_kg=m, min_kg=0.0, max_kg=1000.0,
+                in0=in1, in_slope=0.0, out0=1000.0, out_slope=0.0,
+                loss0=0.0, loss_slope=0.0, dt_s=1.0, rule="block",
+                active_block=latch, t_offset_s=float(sec), block_expires_at_s=60.0, tank_id="TK-1",
+            )
+            m = st["closing_kg"]
+            latch = st["active_block"]
+            acc_in += st["accepted_kg"]
+            acc_out += st["accepted_outflow_kg"]
+            blk += st["blocked_kg"]
+            crossings.extend(st["crossing_times_s"])
+        parity = check_grid_parity({
+            "60s": {
+                "start_utc": t0, "end_utc": t1,
+                "tank_totals": {
+                    "closing_kg": whole["closing_kg"],
+                    "accepted_kg": whole["accepted_kg"],
+                    "accepted_outflow_kg": whole["accepted_outflow_kg"],
+                    "blocked_kg": whole["blocked_kg"],
+                },
+                "crossing_times_s": whole["crossing_times_s"],
+                "decisions": ["block"],
+            },
+            "1s": {
+                "start_utc": t0, "end_utc": t1,
+                "tank_totals": {
+                    "closing_kg": m,
+                    "accepted_kg": acc_in,
+                    "accepted_outflow_kg": acc_out,
+                    "blocked_kg": blk,
+                },
+                "crossing_times_s": crossings,
+                "decisions": ["block"],
+            },
+        })
+        self.assertTrue(parity["ok"], parity["reasons"])
+
+        # 2. No false crossing or MAX_BLOCK latch when mass stays strictly below max_kg.
+        snap = constant_rate_parity_snapshot(
+            1000.0 - 5e-10, 0.0, 1000.0, 1000.0 + 1e-12, 1000.0, 0.0, 60.0, "block"
+        )
+        j14, j13, eq02 = snap["j14"], snap["j13"], snap["eq02"]
+        self.assertFalse(j14["crossing_occurred"])
+        self.assertEqual(j14["blocked_kg"], 0.0)
+        self.assertIsNone(j14["active_block"])
+        self.assertEqual(j14["crossing_occurred"], j13["crossing_occurred"])
+        self.assertAlmostEqual(j14["closing_kg"], eq02.closing_mass_kg, places=9)
+
+        # 3. Large-tank mass conservation (1e9 - 5e-4 is strictly inside [0, 1e9]).
+        large = integrate_linear_ramp_segment(
+            opening_kg=1e9 - 5e-4, min_kg=0.0, max_kg=1e9,
+            in0=1.0, in_slope=0.0, out0=0.0, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=1.0, rule="throttle",
+        )
+        expected_large_dt = 1e9 - (1e9 - 5e-4)
+        self.assertTrue(large["crossing_occurred"])
+        self.assertAlmostEqual(large["crossing_times_s"][0], expected_large_dt, places=12)
+        self.assertAlmostEqual(large["crossing_times_s"][0], 5e-4, places=6)
+        self.assertAlmostEqual(large["closing_kg"], 1e9, places=9)
+        self.assertLess(abs(large["mass_residual_kg"]), 1e-6)
+        self.assertAlmostEqual(large["accepted_kg"], expected_large_dt, places=12)
+        self.assertAlmostEqual(large["throttled_or_deferred_kg"], 1.0 - expected_large_dt, places=12)
+
+        # 4. MAX_BLOCK starting strictly inside (lo, lo + 1e-12 * hi) drains to lo and records MIN crossing.
+        max_latch = BlockLatch(bound="MAX", rule="block", latched_at_s=0.0, expires_at_s=10.0, tank_id="TK-1")
+        draining = integrate_linear_ramp_segment(
+            opening_kg=5e-10, min_kg=0.0, max_kg=1000.0,
+            in0=2.0, in_slope=0.0, out0=1e-9, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=10.0, rule="block",
+            active_block=max_latch, t_offset_s=0.0, block_expires_at_s=10.0, tank_id="TK-1",
+        )
+        self.assertEqual(draining["crossing_bounds"], ["MIN"])
+        self.assertAlmostEqual(draining["crossing_times_s"][0], 0.5, places=9)
+        self.assertAlmostEqual(draining["closing_kg"], 0.0, places=9)
+        self.assertAlmostEqual(draining["accepted_outflow_kg"], 5e-10, places=15)
+
+        # Symmetric MIN_BLOCK starting strictly inside (hi - 1e-12 * hi, hi) refills to hi and records MAX crossing.
+        min_latch = BlockLatch(bound="MIN", rule="block", latched_at_s=0.0, expires_at_s=10.0, tank_id="TK-1")
+        filling = integrate_linear_ramp_segment(
+            opening_kg=1000.0 - 5e-10, min_kg=0.0, max_kg=1000.0,
+            in0=1e-9, in_slope=0.0, out0=2.0, out_slope=0.0,
+            loss0=0.0, loss_slope=0.0, dt_s=10.0, rule="block",
+            active_block=min_latch, t_offset_s=0.0, block_expires_at_s=10.0, tank_id="TK-1",
+        )
+        expected_fill_dt = (1000.0 - (1000.0 - 5e-10)) / 1e-9
+        self.assertEqual(filling["crossing_bounds"], ["MAX"])
+        self.assertAlmostEqual(filling["crossing_times_s"][0], expected_fill_dt, places=12)
+        self.assertAlmostEqual(filling["closing_kg"], 1000.0, places=9)
+        self.assertAlmostEqual(filling["accepted_kg"], 1e-9 * expected_fill_dt, places=15)
+
 
 if __name__ == "__main__":
     unittest.main()
