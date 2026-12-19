@@ -785,6 +785,76 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             {"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
         )
 
+        # 10. lookup_pr_cell_crossing enforces intersected effective bounds & rejects malformed bounds
+        narrow_lookup = lookup_pr_cell_crossing(narrow_audit_tbl, 380.0, 5.0e5)
+        self.assertTrue(narrow_lookup["out_of_box"])
+        self.assertIsNone(narrow_lookup["cell"])
+        self.assertFalse(narrow_lookup["crosses_phase"])
+        bad_bounds_tbl = _make_tbl(
+            bounds={"t_min_k": 640.0, "t_max_k": 360.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5}
+        )
+        with self.assertRaises(ValueError):
+            lookup_pr_cell_crossing(bad_bounds_tbl, 500.0, 5.0e5)
+
+        # select_representative_pr_cells skips cells outside narrower effective bounds
+        narrow_sel_tbl = _make_tbl(
+            rho_grid_kg_m3=[[700.0, 700.0, 700.0], [200.0, 200.0, 200.0], [50.0, 50.0, 50.0]],
+            bounds={"t_min_k": 500.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+        )
+        sel_narrow = select_representative_pr_cells(narrow_sel_tbl)
+        for coord in sel_narrow.values():
+            self.assertGreaterEqual(coord[0], 1)
+
+        # 11. Non-2D / non-list vf_grid values rejected by _validate_pr_grid
+        for bad_vf in (["01", "10", "11"], {"01": 0, "10": 1, "11": 2}, None, [0.0, 0.5]):
+            with self.subTest(bad_vf=bad_vf):
+                with self.assertRaises(ValueError):
+                    lookup_pr_cell_crossing(_make_tbl(vf_grid=bad_vf), 500.0, 5.0e5)
+
+        # 12. bool and float cell indices rejected in audit_pr_phase_boundaries
+        for bad_cell in ((False, False), (0.0, 0.0)):
+            with self.subTest(bad_cell=bad_cell):
+                with self.assertRaises(ValueError):
+                    audit_pr_phase_boundaries(ok_list_tbl, [bad_cell])  # type: ignore[list-item]
+
+        # 13. Non-mapping callback output, h_err overflow, and bad adapter.flash_exact fail closed
+        none_res = evaluate_guarded_thermo(
+            500.0,
+            5.0e5,
+            lookup_fn=lambda _t, _p: None,  # type: ignore[return-value]
+            direct_flash_fn=lambda _t, _p: None,  # type: ignore[return-value]
+        )
+        self.assertFalse(none_res["decision_available"])
+        self.assertEqual(none_res["status"], "REJECTED_INVALID_CALLBACK_OUTPUT")
+
+        none_fb = evaluate_guarded_thermo(
+            500.0,
+            5.0e5,
+            lookup_fn=_counting_lookup,
+            direct_flash_fn=lambda _t, _p: None,  # type: ignore[return-value]
+            crosses_phase=True,
+        )
+        self.assertFalse(none_fb["decision_available"])
+        self.assertEqual(none_fb["status"], "REJECTED_INVALID_CALLBACK_OUTPUT")
+
+        ovf_tbl = _make_tbl(
+            h_span_j_mol=1.0,
+            lookup=lambda _t, _p: {"vapor_fraction": 0.5, "enthalpy_j_mol": 1e308, "density_kg_m3": 200.0},
+            flash_exact=lambda _t, _p: {"vapor_fraction": 0.5, "enthalpy_j_mol": -1e308, "density_kg_m3": 200.0},
+        )
+        with self.assertRaises(ValueError):
+            audit_pr_phase_boundaries(ovf_tbl, [(0, 0)])
+
+        bad_flash_adapter = _GuardedPRThermoAdapter(
+            _make_tbl(flash_exact=lambda _t, _p: None),
+            density_sensitive=True,
+            allow_direct_flash=True,
+        )
+        with self.assertRaises(ValueError):
+            bad_flash_adapter.flash_exact(500.0, 5.0e5)
+        with self.assertRaises(ValueError):
+            bad_flash_adapter.flash_exact(-10.0, 5.0e5)
+
 
 if __name__ == "__main__":
     unittest.main()

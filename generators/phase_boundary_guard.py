@@ -816,7 +816,14 @@ def evaluate_guarded_thermo(
 
     def _run_direct(status_ok: str, basis_ok: str, phase_hint: str) -> dict[str, Any]:
         assert direct_flash_fn is not None
-        res = dict(direct_flash_fn(t_val, p_val))
+        raw_res = direct_flash_fn(t_val, p_val)
+        if not isinstance(raw_res, Mapping):
+            return _reject_callback_output(
+                "direct_flash_fn",
+                f"direct_flash_fn must return a mapping, got {type(raw_res).__name__}",
+                fallback_used=True,
+            )
+        res = dict(raw_res)
         vf_val, err = _validate_callback_output(res, "direct_flash_fn")
         if err is not None or vf_val is None:
             return _reject_callback_output("direct_flash_fn", err or "invalid output", fallback_used=True)
@@ -905,7 +912,14 @@ def evaluate_guarded_thermo(
             }
         return _run_direct("DIRECT_FLASH_NEAR_BOUNDARY", "direct_flash_fallback_near_boundary", "near_phase_boundary")
 
-    table_res = dict(lookup_fn(t_val, p_val))
+    raw_table_res = lookup_fn(t_val, p_val)
+    if not isinstance(raw_table_res, Mapping):
+        return _reject_callback_output(
+            "lookup_fn",
+            f"lookup_fn must return a mapping, got {type(raw_table_res).__name__}",
+            fallback_used=False,
+        )
+    table_res = dict(raw_table_res)
     vf_tab, err = _validate_callback_output(table_res, "lookup_fn")
     if err is not None or vf_tab is None:
         return _reject_callback_output("lookup_fn", err or "invalid output", fallback_used=False)
@@ -970,10 +984,12 @@ def _grid_shape(grid: Any) -> tuple[int, int]:
 
 
 def _validate_thermo_output(
-    res: Mapping[str, Any],
+    res: Any,
     source: str,
 ) -> tuple[float, float, float]:
     """Validate `(vapor_fraction, density_kg_m3, enthalpy_j_mol)` returned by a thermo callback."""
+    if not isinstance(res, Mapping):
+        raise ValueError(f"{source} must return a mapping, got {type(res).__name__}")
     vf_val = require_finite_real(res.get("vapor_fraction"), f"{source}.vapor_fraction")
     if not (0.0 <= vf_val <= 1.0):
         raise ValueError(f"{source} returned vapor_fraction outside [0.0, 1.0]")
@@ -1013,6 +1029,13 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
     if n_t < 2 or n_p < 2:
         raise ValueError(f"PR table grid must have at least 2 points along each axis; got {vf_shape}")
 
+    eff_box: tuple[float, float, float, float] | None = None
+    t_grid_opt: list[float] | None = None
+    p_grid_opt: list[float] | None = None
+    if hasattr(pr_thermo, "bounds") and hasattr(pr_thermo, "t_grid_k") and hasattr(pr_thermo, "p_grid_pa"):
+        t_grid_opt, p_grid_opt, _ln_p_opt = _validate_pr_grid(pr_thermo)
+        eff_box = _intersect_pr_bounds_and_grid(pr_thermo, t_grid_opt, p_grid_opt)
+
     liquid: tuple[int, int] | None = None
     vapor: tuple[int, int] | None = None
     endpoint_dew: tuple[int, int] | None = None
@@ -1022,6 +1045,15 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
 
     for i in range(n_t - 1):
         for j in range(n_p - 1):
+            if eff_box is not None and t_grid_opt is not None and p_grid_opt is not None:
+                eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = eff_box
+                if not (
+                    eff_t_lo <= t_grid_opt[i]
+                    and t_grid_opt[i + 1] <= eff_t_hi
+                    and eff_p_lo <= p_grid_opt[j]
+                    and p_grid_opt[j + 1] <= eff_p_hi
+                ):
+                    continue
             c_vfs = (
                 require_finite_real(_vf_grid_value(vf_grid, i, j), "vf_grid[i, j]"),
                 require_finite_real(_vf_grid_value(vf_grid, i, j + 1), "vf_grid[i, j+1]"),
@@ -1084,19 +1116,7 @@ def audit_pr_phase_boundaries(
     h_span = require_finite_real(pr_thermo.h_span_j_mol, "h_span_j_mol")
     if h_span <= 0.0:
         raise ValueError(f"h_span_j_mol must be finite and positive, got {h_span}")
-    bounds = pr_thermo.bounds
-    t_lo = require_finite_real(bounds["t_min_k"], "t_min_k")
-    t_hi = require_finite_real(bounds["t_max_k"], "t_max_k")
-    p_lo = require_finite_real(bounds["p_min_pa"], "p_min_pa")
-    p_hi = require_finite_real(bounds["p_max_pa"], "p_max_pa")
-    if not (0.0 < t_lo < t_hi and 0.0 < p_lo < p_hi):
-        raise ValueError("PR bounds must satisfy 0 < t_min_k < t_max_k and 0 < p_min_pa < p_max_pa")
-    eff_t_lo = max(t_lo, t_grid[0])
-    eff_t_hi = min(t_hi, t_grid[-1])
-    eff_p_lo = max(p_lo, p_grid[0])
-    eff_p_hi = min(p_hi, p_grid[-1])
-    if not (0.0 < eff_t_lo < eff_t_hi and 0.0 < eff_p_lo < eff_p_hi):
-        raise ValueError("PR table bounds and grid span do not overlap")
+    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid)
     n_t = len(t_grid)
     n_p = len(p_grid)
 
@@ -1108,6 +1128,8 @@ def audit_pr_phase_boundaries(
     straddling_count = 0
 
     for i, j in selected_cells:
+        if type(i) is not int or type(j) is not int:
+            raise ValueError(f"Cell index ({i!r}, {j!r}) must contain plain ints")
         if not (0 <= i < n_t - 1 and 0 <= j < n_p - 1):
             raise ValueError(f"Cell index ({i}, {j}) out of range for grid shape ({n_t}, {n_p})")
         t0, t1 = float(t_grid[i]), float(t_grid[i + 1])
@@ -1117,7 +1139,7 @@ def audit_pr_phase_boundaries(
                 f"Cell ({i}, {j}) [{t0}, {t1}] K x [{p0}, {p1}] Pa lies outside effective bounds "
                 f"[{eff_t_lo}, {eff_t_hi}] K x [{eff_p_lo}, {eff_p_hi}] Pa"
             )
-        t_mid = 0.5 * (t0 + t1)
+        t_mid = t0 + 0.5 * (t1 - t0)
         p_mid = math.exp(0.5 * (float(ln_p_grid[j]) + float(ln_p_grid[j + 1])))
 
         corner_vfs = (
@@ -1152,7 +1174,11 @@ def audit_pr_phase_boundaries(
             ex_vf, ex_rho, ex_h = _validate_thermo_output(ex, "flash_exact")
             vf_err = abs(tab_vf - ex_vf)
             h_err = abs(tab_h - ex_h) / h_span
+            if not math.isfinite(h_err):
+                raise ValueError("Enthalpy span error overflowed to non-finite value")
             rho_err = abs(tab_rho - ex_rho) / max(1.0, abs(ex_rho))
+            if not math.isfinite(rho_err):
+                raise ValueError("Density relative error overflowed to non-finite value")
             cell_vf_errs.append(vf_err)
             cell_h_errs.append(h_err)
             cell_rho_errs.append(rho_err)
@@ -1496,13 +1522,8 @@ def _validate_pr_grid(pr_thermo: Any) -> tuple[list[float], list[float], list[fl
             raise ValueError(f"ln_p_grid[{idx}] does not match math.log(p_grid_pa[{idx}])")
 
     vf_grid = pr_thermo.vf_grid
-    shape = getattr(vf_grid, "shape", None)
-    if shape is not None:
-        if tuple(shape) != (n_t, n_p):
-            raise ValueError(f"vf_grid shape {tuple(shape)} must equal ({n_t}, {n_p})")
-    else:
-        if len(vf_grid) != n_t or any(len(row) != n_p for row in vf_grid):
-            raise ValueError(f"vf_grid shape must equal ({n_t}, {n_p})")
+    if _grid_shape(vf_grid) != (n_t, n_p):
+        raise ValueError(f"vf_grid shape {_grid_shape(vf_grid)} must equal ({n_t}, {n_p})")
 
     return t_grid, p_grid, ln_p_grid
 
@@ -1533,10 +1554,11 @@ def lookup_pr_cell_crossing(
         raise ValueError("Absolute pressure p_pa must be positive")
 
     t_grid, p_grid, ln_p_grid = _validate_pr_grid(pr_thermo)
+    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid)
     n_t = len(t_grid)
     n_p = len(p_grid)
 
-    if not (t_grid[0] <= t_val <= t_grid[-1] and p_grid[0] <= p_val <= p_grid[-1]):
+    if not (eff_t_lo <= t_val <= eff_t_hi and eff_p_lo <= p_val <= eff_p_hi):
         return {
             "cell": None,
             "out_of_box": True,
@@ -1585,21 +1607,8 @@ def evaluate_pr_thermo_guarded(
     if not (0.0 <= tol_f < 0.5):
         raise ValueError("ep_tol must be in [0.0, 0.5)")
 
-    bounds = pr_thermo.bounds
-    t_lo = require_finite_real(bounds["t_min_k"], "t_min_k")
-    t_hi = require_finite_real(bounds["t_max_k"], "t_max_k")
-    p_lo = require_finite_real(bounds["p_min_pa"], "p_min_pa")
-    p_hi = require_finite_real(bounds["p_max_pa"], "p_max_pa")
-    if not (0.0 < t_lo < t_hi and 0.0 < p_lo < p_hi):
-        raise ValueError("PR bounds must satisfy 0 < t_min_k < t_max_k and 0 < p_min_pa < p_max_pa")
-
     t_grid, p_grid, _ln_p_grid = _validate_pr_grid(pr_thermo)
-    eff_t_lo = max(t_lo, t_grid[0])
-    eff_t_hi = min(t_hi, t_grid[-1])
-    eff_p_lo = max(p_lo, p_grid[0])
-    eff_p_hi = min(p_hi, p_grid[-1])
-    if not (0.0 < eff_t_lo < eff_t_hi and 0.0 < eff_p_lo < eff_p_hi):
-        raise ValueError("PR table bounds and grid span do not overlap")
+    eff_t_lo, eff_t_hi, eff_p_lo, eff_p_hi = _intersect_pr_bounds_and_grid(pr_thermo, t_grid, p_grid)
 
     tp_valid = True
     try:
@@ -1715,7 +1724,15 @@ class _GuardedPRThermoAdapter:
         return dict(res["properties"])
 
     def flash_exact(self, t_k: float, p_pa: float) -> dict[str, float]:
-        return dict(self._pr.flash_exact(t_k, p_pa))
+        t_val = require_finite_real(t_k, "t_k")
+        p_val = require_finite_real(p_pa, "p_pa")
+        if t_val <= 0.0:
+            raise ValueError("Absolute temperature t_k must be positive")
+        if p_val <= 0.0:
+            raise ValueError("Absolute pressure p_pa must be positive")
+        res = self._pr.flash_exact(t_val, p_val)
+        _validate_thermo_output(res, "flash_exact")
+        return dict(res)
 
     def summary(self) -> dict[str, Any]:
         return {
