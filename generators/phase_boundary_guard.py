@@ -1038,13 +1038,11 @@ def select_representative_pr_cells(pr_thermo: Any) -> dict[str, tuple[int, int]]
     eff_box: tuple[float, float, float, float] | None = None
     t_grid_opt: list[float] | None = None
     p_grid_opt: list[float] | None = None
-    if (
-        hasattr(pr_thermo, "bounds")
-        and hasattr(pr_thermo, "t_grid_k")
-        and hasattr(pr_thermo, "p_grid_pa")
-        and hasattr(pr_thermo, "ln_p_grid")
-    ):
-        t_grid_opt, p_grid_opt, _ln_p_opt = _validate_pr_grid(pr_thermo)
+    if hasattr(pr_thermo, "bounds") and hasattr(pr_thermo, "t_grid_k") and hasattr(pr_thermo, "p_grid_pa"):
+        t_grid_opt, p_grid_opt, _ln_p_opt = _validate_pr_grid(
+            pr_thermo,
+            require_ln_p=hasattr(pr_thermo, "ln_p_grid"),
+        )
         eff_box = _intersect_pr_bounds_and_grid(pr_thermo, t_grid_opt, p_grid_opt)
 
     liquid: tuple[int, int] | None = None
@@ -1504,22 +1502,22 @@ def verify_minute_180_sgc_accounting(
     }
 
 
-def _validate_pr_grid(pr_thermo: Any) -> tuple[list[float], list[float], list[float]]:
+def _validate_pr_grid(
+    pr_thermo: Any,
+    *,
+    require_ln_p: bool = True,
+) -> tuple[list[float], list[float], list[float]]:
     """Validate PR grid axes are finite, strictly increasing, positive in P, and shape-matched."""
     raw_t = pr_thermo.t_grid_k
     raw_p = pr_thermo.p_grid_pa
-    raw_ln_p = pr_thermo.ln_p_grid
 
     t_grid = [require_finite_real(x, f"t_grid_k[{idx}]") for idx, x in enumerate(raw_t)]
     p_grid = [require_finite_real(x, f"p_grid_pa[{idx}]") for idx, x in enumerate(raw_p)]
-    ln_p_grid = [require_finite_real(x, f"ln_p_grid[{idx}]") for idx, x in enumerate(raw_ln_p)]
 
     n_t = len(t_grid)
     n_p = len(p_grid)
     if n_t < 2 or n_p < 2:
         raise ValueError("PR table grid must have at least 2 points along each axis")
-    if len(ln_p_grid) != n_p:
-        raise ValueError(f"ln_p_grid length ({len(ln_p_grid)}) must match p_grid_pa length ({n_p})")
     if t_grid[0] <= 0.0:
         raise ValueError("t_grid_k entries must be strictly positive")
     if p_grid[0] <= 0.0:
@@ -1531,12 +1529,21 @@ def _validate_pr_grid(pr_thermo: Any) -> tuple[list[float], list[float], list[fl
     for idx in range(1, n_p):
         if not (p_grid[idx] > p_grid[idx - 1]):
             raise ValueError("p_grid_pa must be strictly increasing")
-        if not (ln_p_grid[idx] > ln_p_grid[idx - 1]):
-            raise ValueError("ln_p_grid must be strictly increasing")
-    for idx in range(n_p):
-        expected_ln_p = math.log(p_grid[idx])
-        if not math.isclose(ln_p_grid[idx], expected_ln_p, rel_tol=1e-9, abs_tol=1e-9):
-            raise ValueError(f"ln_p_grid[{idx}] does not match math.log(p_grid_pa[{idx}])")
+
+    if require_ln_p:
+        raw_ln_p = pr_thermo.ln_p_grid
+        ln_p_grid = [require_finite_real(x, f"ln_p_grid[{idx}]") for idx, x in enumerate(raw_ln_p)]
+        if len(ln_p_grid) != n_p:
+            raise ValueError(f"ln_p_grid length ({len(ln_p_grid)}) must match p_grid_pa length ({n_p})")
+        for idx in range(1, n_p):
+            if not (ln_p_grid[idx] > ln_p_grid[idx - 1]):
+                raise ValueError("ln_p_grid must be strictly increasing")
+        for idx in range(n_p):
+            expected_ln_p = math.log(p_grid[idx])
+            if not math.isclose(ln_p_grid[idx], expected_ln_p, rel_tol=1e-9, abs_tol=1e-9):
+                raise ValueError(f"ln_p_grid[{idx}] does not match math.log(p_grid_pa[{idx}])")
+    else:
+        ln_p_grid = [math.log(p_val) for p_val in p_grid]
 
     vf_grid = pr_thermo.vf_grid
     if _grid_shape(vf_grid) != (n_t, n_p):
@@ -1585,9 +1592,8 @@ def lookup_pr_cell_crossing(
             "provenance_class": "DERIVED",
         }
 
-    ln_p_val = math.log(p_val)
     i = bisect.bisect_right(t_grid, t_val) - 1
-    j = bisect.bisect_right(ln_p_grid, ln_p_val) - 1
+    j = bisect.bisect_right(p_grid, p_val) - 1
     i = max(0, min(i, n_t - 2))
     j = max(0, min(j, n_p - 2))
 

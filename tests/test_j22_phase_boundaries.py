@@ -879,6 +879,8 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
         )
         audit_pr_phase_boundaries(shifted_ln_tbl, [(0, 0)])
         self.assertTrue(all(p0_s <= p <= p1_s for p in seen_p), seen_p)
+        shifted_lookup = lookup_pr_cell_crossing(shifted_ln_tbl, 500.0, p1_s * (1.0 + 2e-10))
+        self.assertEqual(shifted_lookup["cell"], [1, 1])
 
         for bad_bounds in (None, [], {"t_min_k": 360.0, "t_max_k": 640.0}):
             with self.subTest(bad_bounds=bad_bounds):
@@ -890,9 +892,14 @@ class TestJ22PhaseBoundaries(unittest.TestCase):
             p_grid_pa=[1.0e5, 10.0e5, 25.0e5],
             vf_grid=[[0.0, 0.0, 0.0], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0]],
             rho_grid_kg_m3=[[700.0, 700.0, 700.0], [200.0, 200.0, 200.0], [50.0, 50.0, 50.0]],
-            bounds={"t_min_k": 360.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
+            bounds={"t_min_k": 500.0, "t_max_k": 640.0, "p_min_pa": 1.0e5, "p_max_pa": 25.0e5},
         )
-        self.assertTrue(select_representative_pr_cells(partial_mock))
+        sel_partial = select_representative_pr_cells(partial_mock)
+        self.assertTrue(sel_partial)
+        self.assertTrue(all(coord[0] >= 1 for coord in sel_partial.values()), sel_partial)
+        partial_bad = SimpleNamespace(**{**partial_mock.__dict__, "bounds": None})
+        with self.assertRaises(ValueError):
+            select_representative_pr_cells(partial_bad)
 
 
 if __name__ == "__main__":
