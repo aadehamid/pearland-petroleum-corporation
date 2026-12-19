@@ -131,7 +131,7 @@ def prop_pair_mass_small_throughput_floor(debit_kg: float) -> bool:
 
 def prop_d02_rejects_bad_utc(choice: int) -> bool:
     """
-    pre: 0 <= choice < 5
+    pre: 0 <= choice < 6
     post: __return__
     """
     ts = (
@@ -140,6 +140,7 @@ def prop_d02_rejects_bad_utc(choice: int) -> bool:
         "2026-06-15T08:25:00",
         "2026-06-15T08:25:00.1234567Z",
         "2026-02-30T08:25:00Z",
+        "\u0662\u0660\u0662\u0666-\u0660\u0666-\u0661\u0665T\u0660\u0668:\u0662\u0665:\u0660\u0660Z",
     )[choice]
     rec = _valid_d02()
     rec["work_order_at_utc"] = ts

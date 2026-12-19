@@ -85,8 +85,13 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(d02_record_is_complete(missing))
         bad_range = {**valid_d02, "calibrated_range": [100.0, 100.0]}
         self.assertFalse(d02_record_is_complete(bad_range))
-        # Reject invalid, naive, and 7-digit fractional UTC timestamps
-        for bad_ts in ("not-a-date", "2026-06-15T08:25:00", "2026-06-15T08:25:00.1234567Z"):
+        # Reject invalid, naive, 7-digit fractional, and non-ASCII Unicode-digit UTC timestamps
+        for bad_ts in (
+            "not-a-date",
+            "2026-06-15T08:25:00",
+            "2026-06-15T08:25:00.1234567Z",
+            "\u0662\u0660\u0662\u0666-\u0660\u0666-\u0661\u0665T\u0660\u0668:\u0662\u0665:\u0660\u0660Z",
+        ):
             self.assertFalse(d02_record_is_complete({**valid_d02, "work_order_at_utc": bad_ts}))
             self.assertFalse(d02_record_is_complete({**valid_d02, "handover_ack_at_utc": bad_ts}))
 
@@ -171,6 +176,19 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7["race_statuses"], ["DENIED", "DENIED"])
         self.assertEqual(s7["effects_after_race"], 0)
         self.assertEqual(s7["receipts_after_race"], 0)
+
+        # J16 binding compressor cap (30,000 bpd) overrides a higher caller cap (32,000 bpd)
+        trace_over = run_j17_scenario_a_trace(cap_after_cutoff_bpd=32000.0, proposed_feed_bpd=31000.0)
+        self.assertFalse(trace_over["stages"]["stage5_cap_bounds_j16"]["j16_base_feasible"])
+        self.assertFalse(trace_over["stages"]["stage5_cap_bounds_j16"]["proposed_within_cap"])
+        self.assertEqual(trace_over["stages"]["stage7_v04_authorized_effects"]["effects_after_race"], 0)
+
+        # proposed_feed_bpd == 29500.0 does not collide with mutated_qty negative control
+        trace_295 = run_j17_scenario_a_trace(proposed_feed_bpd=29500.0)
+        s7_295 = trace_295["stages"]["stage7_v04_authorized_effects"]
+        self.assertTrue(s7_295["zero_effects_before_valid_exec"])
+        self.assertEqual(s7_295["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
+        self.assertEqual(s7_295["race_statuses"], ["EXECUTED", "IDEMPOTENT_REPLAY"])
 
 
 if __name__ == "__main__":

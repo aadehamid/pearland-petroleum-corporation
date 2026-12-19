@@ -56,7 +56,8 @@ D02_ALL_KEYS = frozenset(
 _J17_PINNED_CFG0_DIGEST = "83c04b5b2163bc302e5c04ae72f7edd79149616e28ad0d551a5c302ec0fe459f"
 
 _STRICT_UTC_ISO_RE = re.compile(
-    r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|\+00:00)$"
+    r"^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?(Z|\+00:00)$",
+    re.ASCII,
 )
 
 
@@ -237,6 +238,8 @@ def _sha256_hex(data: bytes) -> str:
 
 
 def _dt_to_us(dt: datetime) -> int:
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError("datetime must be timezone-aware")
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     delta = dt.astimezone(timezone.utc) - epoch
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
@@ -353,7 +356,7 @@ def _run_stage1_source_and_d02(
         "effective_at_utc": "2026-06-15T08:14:00Z",
         "recorded_at_utc": "2026-06-15T08:14:00Z",
         "published_at_utc": "2026-06-15T08:14:00Z",
-        "delivered_at_utc": "2026-06-15T08:15:00Z",
+        "delivered_at_utc": "2026-06-15T08:14:00Z",
         "indexed_at_utc": "2026-06-15T08:15:00Z",
     }
     work_order_doc = {
@@ -361,7 +364,7 @@ def _run_stage1_source_and_d02(
         "effective_at_utc": "2026-06-15T08:25:00Z",
         "recorded_at_utc": "2026-06-15T08:25:00Z",
         "published_at_utc": "2026-06-15T08:25:00Z",
-        "delivered_at_utc": "2026-06-15T08:26:00Z",
+        "delivered_at_utc": "2026-06-15T08:25:00Z",
         "indexed_at_utc": "2026-06-15T08:26:00Z",
     }
     d02 = {
@@ -643,11 +646,17 @@ def _run_stage5_cap_bounds_j16(
         extra_bounds_t_per_day={"downstream_quench": 2500.0},
         fixture_mode=True,
     )
-    # Derive mechanical and H2 caps directly from J16's returned bounds (no fabricated constants)
+    # Derive mechanical, H2, and overall J16 binding cap (includes compressor_circulation_cap) directly
     bt = base_bounds["bounds_t_per_day"]
     mech_bpd = eq.mass_kg_to_volume_bbl(float(bt["mechanical_cap"]) * 1000.0, feed_sg)
     h2_bpd = eq.mass_kg_to_volume_bbl(float(bt["shared_h2_cap"]) * 1000.0, feed_sg)
-    eff_cap_bpd = effective_cap_at_execution(75.0, cap_after_cutoff_bpd, mech_bpd, h2_bpd)
+    j16_max_bpd = eq.mass_kg_to_volume_bbl(float(base_bounds["max_feed_t_per_day"]) * 1000.0, feed_sg)
+    eff_cap_bpd = effective_cap_at_execution(
+        75.0,
+        min(cap_after_cutoff_bpd, j16_max_bpd),
+        mech_bpd,
+        h2_bpd,
+    )
 
     base_max_t = float(base_bounds["max_feed_t_per_day"])
     tight_max_t = float(tightened_bounds["max_feed_t_per_day"])
@@ -658,8 +667,10 @@ def _run_stage5_cap_bounds_j16(
         "probe_feed_bpd": probe_feed_bpd,
         "proposed_within_cap": is_feed_within_cap(proposed_feed_bpd, eff_cap_bpd),
         "probe_within_cap": is_feed_within_cap(probe_feed_bpd, eff_cap_bpd),
+        "j16_base_feasible": bool(base_bounds["feasible"]),
         "j16_probe_feasible": bool(probe_bounds["feasible"]),
         "j16_max_feed_t_per_day": base_max_t,
+        "j16_max_feed_bpd": j16_max_bpd,
         "j16_tightened_max_feed_t_per_day": tight_max_t,
         "j16_strictly_tightened": 0.0 < tight_max_t < base_max_t,
         "j16_mech_cap_bpd": mech_bpd,
@@ -905,15 +916,16 @@ def _run_stage7_v04_authorized_effects(
         if auth["status"] != "AUTHORIZED":
             raise RuntimeError(f"J17 authorization failed: {auth!r}")
 
-        early_denied = execute_with_cap_recheck(
-            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved - tick,
-            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+        # Exercise PolicyGateService's own half-open window and non-leak behavior directly
+        early_denied = gate.execute_authorized_action(
+            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, now_utc=approved - tick,
+            current_source_revision="rev-42",
         )
-        late_denied = execute_with_cap_recheck(
-            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=expires,
-            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+        late_denied = gate.execute_authorized_action(
+            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, now_utc=expires,
+            current_source_revision="rev-42",
         )
         rev_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
@@ -925,7 +937,12 @@ def _run_stage7_v04_authorized_effects(
             branch_id="other-branch", payload=payload, auth_at_utc=approved, now_utc=approved,
             expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
-        mutated_qty = {**payload, "feed_bbl_per_day": effective_cap_bpd - 500.0}
+        # Guaranteed distinct in-cap mutated quantity (never collides with proposed_feed_bpd)
+        base_qty = proposed_feed_bpd if is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd) else effective_cap_bpd
+        alt_qty = max(0.0, base_qty - 100.0) if base_qty >= 200.0 else base_qty + 100.0
+        if alt_qty == proposed_feed_bpd:
+            alt_qty = max(0.0, effective_cap_bpd - 200.0)
+        mutated_qty = {**payload, "feed_bbl_per_day": alt_qty}
         qty_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
             branch_id="baseline", payload=mutated_qty, auth_at_utc=approved, now_utc=approved,
