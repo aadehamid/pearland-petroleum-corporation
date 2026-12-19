@@ -86,6 +86,7 @@ def run_scenario_b_walkthrough(
     work_dir: str | Path | None = None,
     *,
     s2_p2_overrides: dict[str, Any] | None = None,
+    gate_report: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute deterministic Scenario B S2-* vertical slice across WP-1b/1c/2/3 and return RunEvidence."""
     outbox_mod = _load_outbox_store_module()
@@ -269,6 +270,12 @@ def run_scenario_b_walkthrough(
             if s2_p2_overrides:
                 s2_l2_gate_kwargs.update(s2_p2_overrides)
             s2_l2_gate = eq.evaluate_lot_release_eligibility(**s2_l2_gate_kwargs)
+            if gate_report is not None:
+                gate_report["lot_release_gates"] = {"S2-L1": s2_l1_gate, "S2-L2": s2_l2_gate}
+                gate_report["balances"] = {
+                    "S2-L1": {"physical_bbl": s2_l1_gate["physical_bbl"], "usable_bbl": s2_l1_gate["usable_bbl"]},
+                    "S2-L2": {"physical_bbl": s2_l2_gate["physical_bbl"], "usable_bbl": s2_l2_gate["usable_bbl"]},
+                }
 
             kpi_l1 = [
                 KPIFactRow(
@@ -549,14 +556,6 @@ def run_scenario_b_walkthrough(
                 "release_manifests": {
                     "S2-L1_sha256": manifest_l1["manifest_sha256"],
                     "S2-L2_sha256": manifest_l2["manifest_sha256"],
-                },
-                "lot_release_gates": {
-                    "S2-L1": s2_l1_gate,
-                    "S2-L2": s2_l2_gate,
-                },
-                "balances": {
-                    "S2-L1": {"physical_bbl": s2_l1_gate["physical_bbl"], "usable_bbl": s2_l1_gate["usable_bbl"]},
-                    "S2-L2": {"physical_bbl": s2_l2_gate["physical_bbl"], "usable_bbl": s2_l2_gate["usable_bbl"]},
                 },
                 "pre_receipt_0925": pre_receipt_0925,
                 "pre_release_delivery_0947": pre_release_delivery_0947,

@@ -93,14 +93,15 @@ class TestWP6ScenarioB(unittest.TestCase):
         self.assertIsNone(ev["unauthorized_view"]["release_id"])
 
         # Determinism check: second independent run produces identical evidence SHA-256
-        ev2 = run_scenario_b_walkthrough()
+        report: dict = {}
+        ev2 = run_scenario_b_walkthrough(gate_report=report)
         self.assertEqual(ev["evidence_sha256"], ev2["evidence_sha256"])
 
         # J08 (#129): physical and usable balances at both S2-L1 and S2-L2 match the release gate.
-        self.assertAlmostEqual(ev["balances"]["S2-L1"]["physical_bbl"], 500.0, places=9)
-        self.assertEqual(ev["balances"]["S2-L1"]["usable_bbl"], 0.0)
-        self.assertAlmostEqual(ev["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
-        self.assertAlmostEqual(ev["balances"]["S2-L2"]["usable_bbl"], 500.0, places=9)
+        self.assertAlmostEqual(report["balances"]["S2-L1"]["physical_bbl"], 500.0, places=9)
+        self.assertEqual(report["balances"]["S2-L1"]["usable_bbl"], 0.0)
+        self.assertAlmostEqual(report["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
+        self.assertAlmostEqual(report["balances"]["S2-L2"]["usable_bbl"], 500.0, places=9)
         kpis_by_rel = {r["release_id"]: r["value"] for r in ev["kpi_rows"]}
         self.assertEqual(kpis_by_rel["S2-L1"], 0.0)
         self.assertAlmostEqual(kpis_by_rel["S2-L2"], 500.0 / 180000.0, places=12)
@@ -116,12 +117,13 @@ class TestWP6ScenarioB(unittest.TestCase):
         ]
         for label, overrides, expected_reason in cases:
             with self.subTest(case=label):
-                ev = run_scenario_b_walkthrough(s2_p2_overrides=overrides)
-                gate = ev["lot_release_gates"]["S2-L2"]
+                report: dict = {}
+                ev = run_scenario_b_walkthrough(s2_p2_overrides=overrides, gate_report=report)
+                gate = report["lot_release_gates"]["S2-L2"]
                 self.assertEqual(gate["disposition"], "QUALITY_HOLD")
                 self.assertIn(expected_reason, gate["reasons"])
-                self.assertAlmostEqual(ev["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
-                self.assertEqual(ev["balances"]["S2-L2"]["usable_bbl"], 0.0)
+                self.assertAlmostEqual(report["balances"]["S2-L2"]["physical_bbl"], 500.0, places=9)
+                self.assertEqual(report["balances"]["S2-L2"]["usable_bbl"], 0.0)
                 kpis_by_rel = {r["release_id"]: r["value"] for r in ev["kpi_rows"]}
                 self.assertEqual(kpis_by_rel["S2-L1"], 0.0)
                 self.assertEqual(kpis_by_rel["S2-L2"], 0.0)
