@@ -52,8 +52,11 @@ DecisionTime = datetime | Callable[[], datetime]
 SessionLookup = Callable[[], Mapping[str, Any] | None]
 
 
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
+
 def _parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parse_utc_timestamp(value)
 
 
 def _decision_time(source: DecisionTime) -> datetime:

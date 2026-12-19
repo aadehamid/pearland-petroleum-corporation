@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9002d6f87e3d)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9722a07c7f5b)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -735,8 +735,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-18</td>
           <td><span class="badge muted-badge">Evidence cutoffs</span></td>
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/128">#128</a>, <code>fix/j07-reader-as-of-cutoff-integrity</code></td>
-          <td>The reader selects whole eligible publication snapshots before reading <code>event_time_utc</code>, checks grants before checking subject existence, rejects duplicate ordinals, inconsistent multi-row snapshots, invalid or overlapping intervals, and backdated records (<code>recorded_at &gt; published_at</code>). <code>world_export_bundle_v2.py</code> rejects sub-microsecond timestamps through <code>parse_utc_timestamp</code> and checks exact flat manifest artifact keys, <code>relative_path</code> filenames, and included publication and release IDs. <code>evidence_service.py</code> rejects naive <code>effective_cutoff</code> datetimes fail-closed.</td>
-          <td>Tests cover reversed arrival order, 1-second cutoff boundaries, interval gaps that do not revive stale versions, restricted rows withholding multi-row snapshots, byte-identical non-interference with a positive control, and manifest tampering. Historical evidence and signed artifacts stay unchanged.</td>
+          <td>The reader selects whole eligible publication snapshots before reading <code>event_time_utc</code>, returns opaque <code>UNRESOLVED</code> for both missing and ineligible scopes, and rejects duplicate or inverted ordinals, inconsistent multi-row snapshots, invalid or overlapping intervals, and backdated records (<code>recorded_at &gt; published_at</code>). <code>world_export_bundle_v2.py</code>, <code>unit5a_access.py</code>, <code>policy/engine.py</code>, and <code>ppc018_ece_live_replay.py</code> parse cutoff timestamps through <code>parse_utc_timestamp</code>. Both flat and Delta cutoff verifiers require exact <code>observable/cutoffs/&lt;slug&gt;/&lt;key&gt;</code> relative paths, and flat verification checks exact manifest artifact keys and included publication and release IDs. <code>evidence_service.py</code> rejects naive <code>effective_cutoff</code> datetimes fail-closed.</td>
+          <td>Tests cover reversed arrival order, 1-second cutoff boundaries, interval gaps that do not revive stale versions, restricted rows withholding multi-row snapshots, authorized and unauthorized <code>UNRESOLVED</code> non-interference, inverted ordinals, byte-identical catalog mutation with a positive control, and manifest path/key tampering. Updated <code>verification/changed_proof_inputs.json</code> for <code>tests/test_wp3_lakehouse_semantic_evidence.py</code> and regenerated <code>PPC-REVIEW-008</code> and <code>PPC-LOG-001</code>. Historical evidence and signed artifacts stay unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -749,8 +749,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9002d6f87e3d</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d17346ae2d17</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9722a07c7f5b</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">b60456c4cb4a</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

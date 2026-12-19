@@ -844,17 +844,44 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
             self.assertTrue(any("included_publication_ids" in v for v in chk["violations"]), chk["violations"])
             self.assertTrue(any("included_release_ids" in v for v in chk["violations"]), chk["violations"])
 
-            # Mismatched relative_path filename rejected.
-            bad_rel = json.loads(json.dumps(original))
-            bad_rel["artifacts"]["kpi_facts.parquet"]["relative_path"] = "observable/cutoffs/c/other.parquet"
-            mpath.write_text(json.dumps(bad_rel), encoding="utf-8")
-            chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
-            self.assertFalse(chk["passed"])
-            self.assertTrue(any("invalid relative_path" in v for v in chk["violations"]), chk["violations"])
+            # Mismatched filename, URI scheme, backslash, and cross-cutoff slug rejected on flat verifier.
+            for bad_path in (
+                "observable/cutoffs/c/other.parquet",
+                "file:///tmp/evil/kpi_facts.parquet",
+                "observable/cutoffs/wrong_slug/kpi_facts.parquet",
+                "observable\\cutoffs\\c\\kpi_facts.parquet",
+            ):
+                bad_rel = json.loads(json.dumps(original))
+                bad_rel["artifacts"]["kpi_facts.parquet"]["relative_path"] = bad_path
+                mpath.write_text(json.dumps(bad_rel), encoding="utf-8")
+                chk = verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")
+                self.assertFalse(chk["passed"], bad_path)
+                self.assertTrue(any("invalid relative_path" in v for v in chk["violations"]), chk["violations"])
 
             # Unmodified bundle still passes cleanly.
             mpath.write_text(json.dumps(original), encoding="utf-8")
             self.assertTrue(verify_cutoff_scoped_delivery(cdir, as_of_utc="2026-06-15T10:00:00Z")["passed"])
+
+            # Sibling Delta cutoff verifier enforces the same exact relative_path contract.
+            export_cutoff_scoped_delta_bundle(
+                tmp, as_of_utc="2026-06-15T10:00:00Z", cutoff_slug="d", **records
+            )
+            ddir = Path(tmp) / "observable" / "cutoffs" / "d"
+            dmpath = ddir / "cutoff_manifest.json"
+            dorig = json.loads(dmpath.read_text(encoding="utf-8"))
+            for bad_path in (
+                "observable/cutoffs/d/other.json",
+                "file:///tmp/evil/epm_kpi_fixture.json",
+                "observable/cutoffs/wrong_slug/epm_kpi_fixture.json",
+            ):
+                bad_d = json.loads(json.dumps(dorig))
+                bad_d["files"]["epm_kpi_fixture.json"]["relative_path"] = bad_path
+                dmpath.write_text(json.dumps(bad_d), encoding="utf-8")
+                dchk = verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")
+                self.assertFalse(dchk["passed"], bad_path)
+                self.assertTrue(any("relative_path" in v for v in dchk["violations"]), dchk["violations"])
+            dmpath.write_text(json.dumps(dorig), encoding="utf-8")
+            self.assertTrue(verify_cutoff_scoped_delta_delivery(ddir, as_of_utc="2026-06-15T10:00:00Z")["passed"])
 
 
 if __name__ == "__main__":

@@ -1039,6 +1039,17 @@ def detect_value_and_series_leaks(
     }
 
 
+def _is_valid_cutoff_relative_path(rel_p: str, expected_key: str, cutoff_slug: Any, cdir_name: str) -> bool:
+    """Require exact `observable/cutoffs/<slug>/<key>` relative path with no URI scheme, traversal, or cross-slug redirect."""
+    if not isinstance(rel_p, str) or not rel_p:
+        return False
+    if not isinstance(cutoff_slug, str) or not cutoff_slug or cutoff_slug != cdir_name:
+        return False
+    if rel_p.startswith("/") or "\\" in rel_p or ":" in rel_p or ".." in Path(rel_p).parts:
+        return False
+    return rel_p == f"observable/cutoffs/{cutoff_slug}/{expected_key}"
+
+
 def _validate_and_check_cutoff(row: Mapping[str, Any], cutoff_dt: datetime, label: str) -> tuple[bool, list[str]]:
     """Fail-closed check: EVERY row MUST supply all 4 required UTC timestamps and be <= cutoff_dt."""
     errs: list[str] = []
@@ -1296,12 +1307,7 @@ def verify_cutoff_scoped_delivery(cutoff_dir: str | Path, *, as_of_utc: str) -> 
                     violations.append(f"cutoff_manifest.json missing artifact digest for {fname}")
                 else:
                     rel_p = str(entry.get("relative_path", ""))
-                    if (
-                        not rel_p
-                        or rel_p.startswith("/")
-                        or ".." in Path(rel_p).parts
-                        or Path(rel_p).name != fname
-                    ):
+                    if not _is_valid_cutoff_relative_path(rel_p, fname, manifest.get("cutoff_slug"), cdir.name):
                         violations.append(f"cutoff_manifest.json invalid relative_path for {fname}: {rel_p!r}")
                     if fpath.is_file():
                         raw_bytes = fpath.read_bytes()
@@ -1611,7 +1617,7 @@ def verify_cutoff_scoped_delta_delivery(cutoff_dir: str | Path, *, as_of_utc: st
                 violations.append(f"cutoff_manifest.json files[{rel_k!r}] must be an object")
                 continue
             rel_p = str(entry.get("relative_path", ""))
-            if not rel_p or rel_p.startswith("/") or ".." in Path(rel_p).parts:
+            if not _is_valid_cutoff_relative_path(rel_p, rel_k, manifest.get("cutoff_slug"), cdir.name):
                 violations.append(f"Invalid relative_path for {rel_k!r}: {rel_p!r}")
             fpath = cdir / rel_k
             if fpath.is_file():

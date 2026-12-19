@@ -180,7 +180,7 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
             AccessGrant("OPERATOR", "portal", "operations", "2026-06-15T00:00:00Z", None, "ALLOW", recorded_at_utc="2026-06-15T00:00:00Z"),
         ]
 
-        # 1. Unknown subject -> UNKNOWN (true epistemic gap, P2)
+        # 1. Unknown subject -> opaque UNRESOLVED (never leaks existence vs ineligible records, PO-08)
         unk = select_reader_as_of(
             subject_key="LOT:NONEXISTENT",
             branch_id="baseline",
@@ -191,7 +191,8 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
             receipts=receipts,
             grants=grants,
         )
-        self.assertEqual(unk["status"], "UNKNOWN")
+        self.assertEqual(unk["status"], "UNRESOLVED")
+        self.assertIsNone(unk["payload"])
 
         # 2. DATA-001 §2 L1/X1 cutoff-scoped retraction:
         # At 10:00 AND at 11:14 (before retraction delivery at 11:15), replay RETAINS S2-P1!
@@ -652,7 +653,7 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
         self.assertEqual(r_bad_meta["status"], "REJECTED_CHAIN")
         self.assertEqual(r_bad_meta["reason"], "INCOMPLETE_PUBLICATION")
 
-        # 8. Unauthorized reader gets identical opaque UNRESOLVED for missing vs existing subjects.
+        # 8. Both unauthorized AND authorized readers get identical opaque UNRESOLVED for missing vs ineligible subjects.
         u_missing = select_reader_as_of(
             subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
             reader_cutoff_utc="2026-06-15T10:30:00Z",
@@ -665,6 +666,49 @@ class TestWP3LakehouseSemanticEvidence(unittest.TestCase):
         )
         self.assertEqual(u_missing["status"], "UNRESOLVED")
         self.assertEqual(_dump(u_missing), _dump(u_present))
+
+        a_missing = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T07:59:59Z",
+            publications=[], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        a_future_only = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T07:59:59Z",
+            publications=[p1, p2], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        a_restricted_only = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[p2_row2_restricted], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        a_restricted_empty = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(a_missing["status"], "UNRESOLVED")
+        self.assertEqual(_dump(a_missing), _dump(a_future_only))
+        self.assertEqual(_dump(a_restricted_empty), _dump(a_restricted_only))
+
+        # 8b. Inverted supersession ordinal along supersedes_publication_id fails closed.
+        p1_high = PublicationRecord(
+            "P1", "SLOT:J07", "baseline", "R1", 2,
+            "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z", "2026-06-15T08:00:00Z",
+            ("PLANNER",), None, {"occ": "A"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        p2_low = PublicationRecord(
+            "P2", "SLOT:J07", "baseline", "R2", 1,
+            "2026-06-15T08:00:00Z", "2026-06-15T09:00:00Z", "2026-06-15T09:00:00Z",
+            ("PLANNER",), "P1", {"occ": "B"}, effective_end_utc="2026-06-15T12:00:00Z",
+        )
+        r_inv_ord = select_reader_as_of(
+            subject_key="SLOT:J07", branch_id="baseline", reader_role="PLANNER",
+            reader_cutoff_utc="2026-06-15T10:30:00Z",
+            publications=[p1_high, p2_low], release_events=rels, receipts=rcpts_in_order, grants=grants,
+        )
+        self.assertEqual(r_inv_ord["status"], "REJECTED_CHAIN")
+        self.assertEqual(r_inv_ord["reason"], "INVALID_ORDINAL_ORDER")
 
         # 9. Backdated publication (recorded > published) remains ineligible even past recorded_at_utc.
         p_backdated = PublicationRecord(

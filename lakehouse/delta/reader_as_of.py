@@ -19,8 +19,9 @@ Enforces strict temporal and authorization non-interference matching `check_pack
 - Evaluates whole-publication eligibility (all rows of a `publication_id`) before reading
   `event_time_utc`, so a gap in a newer eligible publication returns `UNRESOLVED` and never revives
   a stale earlier publication, while multi-row snapshots matching `PPC-INFO-001 §3` resolve cleanly.
-- Checks reader grant eligibility before checking subject existence, so unauthorized readers get an
-  identical opaque `UNRESOLVED` response for missing, future, restricted, or malformed subjects.
+- Checks reader grant eligibility before checking subject existence, and returns opaque `UNRESOLVED`
+  (never `UNKNOWN`) whenever no eligible publication exists so missing, future, or restricted records
+  remain indistinguishable to every reader.
 """
 from __future__ import annotations
 
@@ -136,6 +137,13 @@ def _validate_supersession_chain(
             if node is None:
                 break
             cur = node.supersedes_publication_id
+
+    # Reject inverted or equal ordinals along any explicit supersession link between eligible snapshots.
+    for pid, first in by_id.items():
+        parent_id = first.supersedes_publication_id
+        if parent_id is not None and parent_id in by_id:
+            if first.supersession_ordinal <= by_id[parent_id].supersession_ordinal:
+                return "INVALID_ORDINAL_ORDER"
 
     # Reject duplicate supersession ordinals across distinct publication IDs (even below the top ordinal).
     seen_ordinals: dict[int, str] = {}
@@ -269,14 +277,7 @@ def select_reader_as_of(
 
     branch_pubs = [p for p in publications if p.subject_key == subject_key and p.branch_id == branch_id]
     if not branch_pubs:
-        return {
-            "status": "UNKNOWN",
-            "subject_key": subject_key,
-            "branch_id": branch_id,
-            "reader_cutoff_utc": reader_cutoff_utc,
-            "publication_id": None,
-            "payload": None,
-        }
+        return unresolved
 
     # Group by publication_id so whole-publication eligibility applies across all rows of a snapshot (INFO-001 §3).
     grouped: dict[str, list[PublicationRecord]] = {}

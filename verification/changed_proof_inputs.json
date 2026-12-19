@@ -1,5 +1,6 @@
 {
   "tests/test_wp2_integration.py": "631c6161b4877ae1ceaf242cba2bbe96009aa7eccf91c04a6b87bfd1ccbb8867",
+  "tests/test_wp3_lakehouse_semantic_evidence.py": "4e7912b35380e211e60308f8f1214dfa0baf9d4d19e70b64e6cbac0859d94700",
   "verification/quint/po03_idempotency.qnt": "b22b76439ae36aedce6d2ee1c50ffc28bc4e7f7bfdcc7b80424dfdf29357f306",
   "verification/quint/po09_branch_isolation.qnt": "a006e65962e40170cd9a10756f493ab30fedb60e73f0e3973639e5453be56288",
   "verification/quint/po10_policy_authorization.qnt": "168ea4ba4139290e15fbbaa3bc997dc1407537e5a833ca1807795fb1f975ff54"

@@ -18,13 +18,13 @@ CONTEXT = {
 }
 
 
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
+
 def instant(raw: str) -> datetime:
     if not isinstance(raw, str):
         raise ValueError("Missing instant")
-    dt = datetime.fromisoformat(raw.removesuffix("Z") + "+00:00" if raw.endswith("Z") else raw)
-    if dt.tzinfo is None:
-        raise ValueError("Missing time zone")
-    return dt.astimezone(timezone.utc)
+    return parse_utc_timestamp(raw)
 
 
 def _authorized(history: Any, role: str, cutoff: datetime) -> bool:
