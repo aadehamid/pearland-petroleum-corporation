@@ -770,8 +770,57 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
             nom["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
             shifted["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
         )
-        self.assertEqual(nom["inlet_sulfur_basis"], "measured_bulk_reconciled")
-        self.assertEqual(shifted["inlet_sulfur_basis"], "measured_bulk_reconciled")
+        self.assertEqual(nom["inlet_sulfur_basis"], "measured_bulk_discrepancy")
+        self.assertEqual(shifted["inlet_sulfur_basis"], "measured_bulk_discrepancy")
+
+        # Mutating TBP curve changes frozen_assay_digests even when bulk sulfur stays fixed.
+        import copy
+
+        mut_assays = copy.deepcopy(assays_by_id)
+        mut_assays["ASSAY-MEDIUM-SOUR"]["tbp_points_vol_pct_c"][5][0] += 2.0
+        mut_res = eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": 1000.0}, mut_assays)
+        self.assertNotEqual(
+            mut_res["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
+            nom["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
+        )
+
+        # Chained overlap draining a thin cut below its pre-overlap mass fails closed (OutOfEnvelopeError).
+        with self.assertRaises(eq.OutOfEnvelopeError):
+            eq.cdu_vdu_cut_split(
+                {"ASSAY-HEAVY-SOUR": 1000.0},
+                assays_by_id,
+                cut_points_c=(40.0, 85.0, 175.0, 240.0, 360.0, 565.0),
+                overlap_shifts=(-0.005, -0.015, 0.020, 0.0, 0.0, 0.0, 0.0),
+            )
+
+        # Mixed assays (one missing target_sulfur_wt_pct) preserve proven False discrepancy.
+        no_bulk = copy.deepcopy(assays_by_id["ASSAY-LIGHT-SWEET"])
+        no_bulk.pop("target_sulfur_wt_pct")
+        mixed_assays = {"ASSAY-MEDIUM-SOUR": assays_by_id["ASSAY-MEDIUM-SOUR"], "NO-BULK": no_bulk}
+        mixed = eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": 500.0, "NO-BULK": 500.0}, mixed_assays)
+        self.assertIsNone(mixed["measured_bulk_sulfur_t_per_day"])
+        self.assertIs(mixed["independent_bulk_sulfur_reconciled"], False)
+        self.assertEqual(mixed["inlet_sulfur_basis"], "partial_measured_bulk_discrepancy")
+
+        # Fail-closed input validation: bool/NaN feed_t, blank split_role, annotated/invalid provenance.
+        for bad_feed in (True, False, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": bad_feed}, assays_by_id)
+        bad_role = copy.deepcopy(assays_by_id)
+        bad_role["ASSAY-MEDIUM-SOUR"]["split_role"] = ""
+        with self.assertRaises(ValueError):
+            eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": 1000.0}, bad_role)
+        bad_prov = copy.deepcopy(assays_by_id)
+        bad_prov["ASSAY-MEDIUM-SOUR"]["provenance_class"] = "UNKNOWN"
+        with self.assertRaises(ValueError):
+            eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": 1000.0}, bad_prov)
+        obs_prov = copy.deepcopy(assays_by_id)
+        obs_prov["ASSAY-MEDIUM-SOUR"]["provenance_class"] = "OBSERVED (ASTM D4294)"
+        obs_res = eq.cdu_vdu_cut_split({"ASSAY-MEDIUM-SOUR": 1000.0}, obs_prov)
+        self.assertNotEqual(
+            obs_res["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
+            nom["frozen_assay_digests"]["ASSAY-MEDIUM-SOUR"],
+        )
 
         # Cut-derived inlet sulfur moves with the +10 C shift, while EQ-04's cut-split residual stays ~0.
         self.assertAlmostEqual(nom["cut_derived_inlet_sulfur_t_per_day"], 16.014288, places=4)

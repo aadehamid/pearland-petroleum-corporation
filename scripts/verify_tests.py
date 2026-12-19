@@ -32,7 +32,7 @@ SUITES = {
                      "tests/test_checkpoint_recovery.py", "verification/z3/test_proof_obligations.py"),
                     ("z3-solver", "hypothesis", "numpy"),
                     ("generators/world_kernel.py", "generators/world_checkpoint.py", "generators/equations.py",
-                     "verification/quint/po09_trace.py")),
+                     "generators/crude_inlet_reconciliation.py", "verification/quint/po09_trace.py")),
     "policy": Suite("PO-10 · approval and retry",
                     ("tests/test_wp3b_policy_auth_agent.py", "tests/test_authorized_effects.py"),
                     ("pyyaml",), ("policy/engine.py", "schemas/policy_thresholds.yaml")),
