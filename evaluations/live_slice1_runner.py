@@ -2115,8 +2115,20 @@ def run_live_slice1_r5_execution(
             and abs(float(live_tk_step.mass_residual_kg)) <= 1e-9
             and s2_d1_1000["publication_id"] == "S2-P1"
             and s2_d1_1000["release_id"] == "S2-L1"
+            and (s2_d1_1000_assay.get("payload") or {}).get("lot_status") == "QUALITY_HOLD"
+            and (s2_d1_1000_rel.get("payload") or {}).get("inventory_days_of_cover") == 0.0
             and s2_restated_1315["publication_id"] == "S2-P2"
             and s2_restated_1315["release_id"] == "S2-L2"
+            and (s2_restated_1315_assay.get("payload") or {}).get("lot_status") == "RELEASE"
+            and abs(
+                float((s2_restated_1315_rel.get("payload") or {}).get("inventory_days_of_cover", -1.0))
+                - round(live_tk101h_bbl / 180000.0, 8)
+            )
+            <= 1e-12
+            and s2_l1_gate["disposition"] == "QUALITY_HOLD"
+            and live_l1_cover_days == 0.0
+            and s2_l2_gate["disposition"] == "RELEASE"
+            and abs(live_l2_cover_days - live_tk101h_bbl / 180000.0) <= 1e-12
             and s2_unauth["status"] == "UNRESOLVED"
             and s2_unauth["payload"] is None
             and neo_wasm_exact

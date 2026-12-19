@@ -143,6 +143,42 @@ class TestWP6ScenarioB(unittest.TestCase):
                 self.assertEqual(ev["restated_1315"]["payload"]["disposition"], "QUALITY_HOLD")
                 self.assertEqual(ev["restated_1315"]["release_payload"]["lot_disposition"], "QUALITY_HOLD")
 
+    def test_evaluate_scenario_b_lot_gates_numeric_boundaries(self):
+        from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
+
+        # Exact crude sulfur limit passes.
+        _, ok_gate, _, ok_days = evaluate_scenario_b_lot_gates(500.0, max_crude_sulfur_wt_pct=2.60, s2_p2_sulfur_wt_pct=2.60)
+        self.assertEqual(ok_gate["disposition"], "RELEASE")
+        self.assertAlmostEqual(ok_days, 500.0 / 180000.0, places=12)
+
+        # Every invalid sulfur or limit input fails closed without overflowing.
+        invalid_cases = [
+            ("over_limit", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": 2.60 + 1e-9}),
+            ("negative_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": -0.1}),
+            ("nan_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": float("nan")}),
+            ("inf_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": float("inf")}),
+            ("inf_limit", {"max_crude_sulfur_wt_pct": float("inf"), "s2_p2_sulfur_wt_pct": 3.45}),
+            ("bool_limit", {"max_crude_sulfur_wt_pct": True, "s2_p2_sulfur_wt_pct": 1.0}),
+            ("huge_int_sulfur", {"max_crude_sulfur_wt_pct": 2.60, "s2_p2_sulfur_wt_pct": 10**400}),
+            ("precision_loss_int", {"max_crude_sulfur_wt_pct": 2**53, "s2_p2_sulfur_wt_pct": 2**53 + 1}),
+        ]
+        for label, kw in invalid_cases:
+            with self.subTest(case=label):
+                _, l2_gate, _, l2_days = evaluate_scenario_b_lot_gates(500.0, **kw)
+                self.assertEqual(l2_gate["disposition"], "QUALITY_HOLD")
+                self.assertEqual(l2_gate["usable_bbl"], 0.0)
+                self.assertEqual(l2_days, 0.0)
+
+        # Overflowing cover-days quotient fails closed instead of emitting inf.
+        _, ov_gate, _, ov_days = evaluate_scenario_b_lot_gates(
+            1e300,
+            s2_p2_overrides={"basis_denominator": 1e-300},
+        )
+        self.assertEqual(ov_gate["disposition"], "QUALITY_HOLD")
+        self.assertIn("INVALID_COVER_DAYS", ov_gate["reasons"])
+        self.assertEqual(ov_gate["usable_bbl"], 0.0)
+        self.assertEqual(ov_days, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

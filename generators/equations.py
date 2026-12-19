@@ -1210,6 +1210,13 @@ _APPROVED_TREATMENTS_BY_GRADE: dict[str, frozenset[str]] = {
     "PREMIUM": frozenset({"NHT_TREATED", "TREATED", "HYDROTREATED", "REFORMED", "ALKYLATE"}),
 }
 
+_APPROVED_ROUTE_DESTINATIONS_BY_GRADE: dict[str, frozenset[str]] = {
+    "CRUDE_FEEDSTOCK": frozenset({"CDU"}),
+    "ULSD": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
+    "REGULAR": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
+    "PREMIUM": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
+}
+
 
 def _validate_method_list(raw: Any, label: str, reasons: list[str]) -> set[str] | None:
     if isinstance(raw, (str, bytes, bytearray, Mapping)) or not isinstance(raw, (Sequence, set, frozenset)):
@@ -1301,11 +1308,17 @@ def evaluate_lot_release_eligibility(
         reasons.append("TREATMENT_MISMATCH")
     if isinstance(route, str):
         route_upper = route.upper()
-        if "BYPASS" in route_upper or "UNAPPROVED" in route_upper:
+        parts = route_upper.split("->")
+        if (
+            "BYPASS" in route_upper
+            or "UNAPPROVED" in route_upper
+            or any(ch.isspace() for ch in route)
+            or len(parts) != 2
+            or not parts[0]
+            or not parts[1]
+        ):
             reasons.append("FORBIDDEN_ROUTE")
-        elif grade == "CRUDE_FEEDSTOCK" and "->TERM-" in route_upper:
-            reasons.append("FORBIDDEN_ROUTE")
-        elif grade in ("ULSD", "REGULAR", "PREMIUM") and "->CDU" in route_upper:
+        elif grade in _APPROVED_ROUTE_DESTINATIONS_BY_GRADE and parts[1] not in _APPROVED_ROUTE_DESTINATIONS_BY_GRADE[grade]:
             reasons.append("FORBIDDEN_ROUTE")
 
     if (

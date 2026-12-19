@@ -110,12 +110,13 @@ def evaluate_scenario_b_lot_gates(
     if max_crude_sulfur_wt_pct is None:
         max_crude_sulfur_wt_pct = max_crude_sulfur_wt_pct_from_basis()
 
+    limit_ok = eq._is_finite_real(max_crude_sulfur_wt_pct) and float(max_crude_sulfur_wt_pct) >= 0.0
+
     def _sulfur_spec_ok(sulfur_wt_pct: float) -> bool:
         return (
-            not isinstance(sulfur_wt_pct, bool)
-            and isinstance(sulfur_wt_pct, (int, float))
-            and math.isfinite(float(sulfur_wt_pct))
-            and 0.0 <= float(sulfur_wt_pct) <= max_crude_sulfur_wt_pct
+            limit_ok
+            and eq._is_finite_real(sulfur_wt_pct)
+            and 0.0 <= float(sulfur_wt_pct) <= float(max_crude_sulfur_wt_pct)
         )
 
     p1_ok = _sulfur_spec_ok(s2_p1_sulfur_wt_pct)
@@ -182,12 +183,24 @@ def evaluate_scenario_b_lot_gates(
     if s2_p2_overrides:
         s2_l2_gate_kwargs.update(s2_p2_overrides)
     s2_l2_gate = eq.evaluate_lot_release_eligibility(**s2_l2_gate_kwargs)
-    l1_cover_days = 0.0 if s2_l1_gate["usable_bbl"] == 0.0 else s2_l1_gate["usable_bbl"] / float(nominal_crude_bpd)
-    l2_cover_days = (
-        0.0
-        if s2_l2_gate["usable_bbl"] == 0.0
-        else s2_l2_gate["usable_bbl"] / float(s2_l2_gate_kwargs["basis_denominator"])
-    )
+
+    def _safe_cover_days(gate: dict[str, Any], denom: Any) -> float:
+        if gate["usable_bbl"] == 0.0:
+            return 0.0
+        try:
+            cover = gate["usable_bbl"] / float(denom)
+        except (OverflowError, ZeroDivisionError, ValueError, TypeError):
+            cover = float("inf")
+        if not math.isfinite(cover):
+            gate["disposition"] = "QUALITY_HOLD"
+            gate["passed"] = False
+            gate["usable_bbl"] = 0.0
+            gate["reasons"].append("INVALID_COVER_DAYS")
+            return 0.0
+        return cover
+
+    l1_cover_days = _safe_cover_days(s2_l1_gate, nominal_crude_bpd)
+    l2_cover_days = _safe_cover_days(s2_l2_gate, s2_l2_gate_kwargs["basis_denominator"])
     return s2_l1_gate, s2_l2_gate, l1_cover_days, l2_cover_days
 
 

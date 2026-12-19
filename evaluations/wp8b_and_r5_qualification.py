@@ -598,6 +598,7 @@ def _evaluate_scenario_b_gate(scenario_b_evidence: Mapping[str, Any]) -> bool:
     d1_1000 = scenario_b_evidence["decision_s2_d1_1000"]
     r_1315 = scenario_b_evidence["restated_1315"]
     unauth = scenario_b_evidence["unauthorized_view"]
+    kpis_by_release = {r.get("release_id"): r.get("value") for r in scenario_b_evidence.get("kpi_rows", [])}
     return (
         abs(float(scenario_b_evidence["tank_tk101h_bbl"]) - 500.0) <= 1e-6
         and abs(float(scenario_b_evidence["tank_mass_residual_kg"])) <= 1e-9
@@ -612,10 +613,16 @@ def _evaluate_scenario_b_gate(scenario_b_evidence: Mapping[str, Any]) -> bool:
         and d1_1000.get("release_status") == "RESOLVED"
         and d1_1000.get("publication_id") == "S2-P1"
         and d1_1000.get("release_id") == "S2-L1"
+        and (d1_1000.get("payload") or {}).get("disposition") == "QUALITY_HOLD"
+        and (d1_1000.get("release_payload") or {}).get("lot_disposition") == "QUALITY_HOLD"
         and r_1315.get("status") == "RESOLVED"
         and r_1315.get("release_status") == "RESOLVED"
         and r_1315.get("publication_id") == "S2-P2"
         and r_1315.get("release_id") == "S2-L2"
+        and (r_1315.get("payload") or {}).get("disposition") == "RELEASE"
+        and (r_1315.get("release_payload") or {}).get("lot_disposition") == "RELEASE"
+        and kpis_by_release.get("S2-L1") == 0.0
+        and abs(float(kpis_by_release.get("S2-L2", -1.0)) - 500.0 / 180000.0) <= 1e-12
         and scenario_b_evidence.get("replay_exact_match") is True
         and unauth.get("status") == "UNRESOLVED"
         and "payload" in unauth
