@@ -638,6 +638,20 @@ def rebuild_ledger_from_transactions(
     delayed_postings: list[dict[str, Any]] = []
     missing_receipts: list[dict[str, Any]] = []
     provisional_differences: list[ProvisionalDifference] = []
+    has_realized_provisional = False
+
+    def _is_forecast_outcome(rec_obj: Any) -> bool:
+        return (
+            isinstance(rec_obj, D07CommercialJoinRecord)
+            and rec_obj.outcome_kind == "FORECAST_PROBABILITY"
+        )
+
+    def _record_diff(diff: ProvisionalDifference, *, is_forecast: bool) -> None:
+        nonlocal has_realized_provisional
+        provisional_differences.append(diff)
+        if not is_forecast:
+            has_realized_provisional = True
+
     issues: list[str] = []
 
     eligible_by_key: dict[tuple[str, str, int], D01MovementRecord | D07CommercialJoinRecord] = {}
@@ -669,7 +683,7 @@ def rebuild_ledger_from_transactions(
             issues.append(f"{dup_kind}:{rec_type}:{src_id}:r{rev}")
             if dup_kind == "DUPLICATE_CONFLICT":
                 conflicted_keys.add(key)
-                provisional_differences.append(
+                _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-DUP-{src_id}-R{rev}",
                         record_type=rec_type,
@@ -679,7 +693,8 @@ def rebuild_ledger_from_transactions(
                         detail=f"Conflicting duplicate payload for ({rec_type}, {src_id}, {rev}); never double-counted",
                         expected_cents=None,
                         observed_cents=line_cents,
-                    )
+                    ),
+                    is_forecast=(_is_forecast_outcome(_first_rec) and _is_forecast_outcome(rec)),
                 )
             # Never double-count either exact or conflicting duplicates.
             continue
@@ -722,7 +737,7 @@ def rebuild_ledger_from_transactions(
                 }
             )
             issues.append(f"DELAYED_POSTING_AFTER_CUTOFF:{rec_type}:{src_id}:r{rev}")
-            provisional_differences.append(
+            _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-LATE-{src_id}-R{rev}",
                     record_type=rec_type,
@@ -732,7 +747,8 @@ def rebuild_ledger_from_transactions(
                     detail=f"Posting arrived after cutoff {cutoff_utc}; excluded from active close balance",
                     expected_cents=None,
                     observed_cents=line_cents,
-                )
+                ),
+                is_forecast=_is_forecast_outcome(rec),
             )
             continue
 
@@ -746,7 +762,7 @@ def rebuild_ledger_from_transactions(
                 }
             )
             issues.append(f"MISSING_RECEIPT:{rec_type}:{src_id}:r{rev}")
-            provisional_differences.append(
+            _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-RCPT-{src_id}-R{rev}",
                     record_type=rec_type,
@@ -756,7 +772,8 @@ def rebuild_ledger_from_transactions(
                     detail=f"Receipt missing or unlinked for ({rec_type}, {src_id}, {rev})",
                     expected_cents=None,
                     observed_cents=line_cents,
-                )
+                ),
+                is_forecast=_is_forecast_outcome(rec),
             )
             continue
 
@@ -777,7 +794,7 @@ def rebuild_ledger_from_transactions(
                     f"INVALID_SUPERSESSION_CONFLICTED_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
                 )
                 excluded_keys.add(key)
-                provisional_differences.append(
+                _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-SUP-CONF-{key[1]}-R{key[2]}",
                         record_type=key[0],
@@ -787,7 +804,14 @@ def rebuild_ledger_from_transactions(
                         detail=f"Cannot supersede conflicted parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
                         expected_cents=None,
                         observed_cents=None,
-                    )
+                    ),
+                    is_forecast=(
+                        _is_forecast_outcome(rec)
+                        and (
+                            parent_key not in seen_by_key
+                            or _is_forecast_outcome(seen_by_key[parent_key][1])
+                        )
+                    ),
                 )
                 continue
             if parent_key not in eligible_by_key:
@@ -795,7 +819,7 @@ def rebuild_ledger_from_transactions(
                     f"INVALID_SUPERSESSION_MISSING_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
                 )
                 excluded_keys.add(key)
-                provisional_differences.append(
+                _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-SUP-MISS-{key[1]}-R{key[2]}",
                         record_type=key[0],
@@ -805,7 +829,8 @@ def rebuild_ledger_from_transactions(
                         detail=f"Supersedes missing or ineligible parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]})",
                         expected_cents=None,
                         observed_cents=None,
-                    )
+                    ),
+                    is_forecast=_is_forecast_outcome(rec),
                 )
                 continue
             parent_rec = eligible_by_key[parent_key]
@@ -814,7 +839,7 @@ def rebuild_ledger_from_transactions(
                     f"INVALID_SUPERSESSION_CROSS_BRANCH:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
                 )
                 excluded_keys.add(key)
-                provisional_differences.append(
+                _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-SUP-BR-{key[1]}-R{key[2]}",
                         record_type=key[0],
@@ -824,7 +849,8 @@ def rebuild_ledger_from_transactions(
                         detail=f"Cannot supersede across branches ({rec.branch_id!r} -> {parent_rec.branch_id!r})",
                         expected_cents=None,
                         observed_cents=None,
-                    )
+                    ),
+                    is_forecast=(_is_forecast_outcome(rec) and _is_forecast_outcome(parent_rec)),
                 )
                 continue
             parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
@@ -834,7 +860,7 @@ def rebuild_ledger_from_transactions(
                     f"INVALID_SUPERSESSION_CROSS_OUTCOME:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
                 )
                 excluded_keys.add(key)
-                provisional_differences.append(
+                _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-SUP-KIND-{key[1]}-R{key[2]}",
                         record_type=key[0],
@@ -844,7 +870,8 @@ def rebuild_ledger_from_transactions(
                         detail=f"Cannot supersede across outcome kinds ({child_kind} -> {parent_kind})",
                         expected_cents=None,
                         observed_cents=None,
-                    )
+                    ),
+                    is_forecast=False,
                 )
                 continue
             parent_of[key] = parent_key
@@ -867,7 +894,7 @@ def rebuild_ledger_from_transactions(
         for ckey in sorted(cycle_keys):
             excluded_keys.add(ckey)
             issues.append(f"INVALID_SUPERSESSION_CYCLE:{ckey[0]}:{ckey[1]}:r{ckey[2]}")
-            provisional_differences.append(
+            _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-SUP-CYC-{ckey[1]}-R{ckey[2]}",
                     record_type=ckey[0],
@@ -877,20 +904,36 @@ def rebuild_ledger_from_transactions(
                     detail=f"Supersession cycle includes ({ckey[0]}, {ckey[1]}, r{ckey[2]})",
                     expected_cents=None,
                     observed_cents=None,
-                )
+                ),
+                is_forecast=_is_forecast_outcome(eligible_by_key[ckey]),
             )
+        forked_parents: list[tuple[str, str, int]] = []
         for parent_key, children in sorted(children_by_parent.items()):
             if parent_key in cycle_keys or parent_key in conflicted_keys:
                 continue
             valid_children = [c for c in children if c not in cycle_keys]
             if len(valid_children) > 1:
+                forked_parents.append(parent_key)
                 excluded_keys.add(parent_key)
                 issues.append(
                     f"INVALID_SUPERSESSION_FORK:{parent_key[0]}:{parent_key[1]}:r{parent_key[2]}"
                 )
+                _record_diff(
+                    ProvisionalDifference(
+                        item_id=f"PROV-SUP-FORK-P-{parent_key[1]}-R{parent_key[2]}",
+                        record_type=parent_key[0],
+                        source_id=parent_key[1],
+                        revision=parent_key[2],
+                        reason_code="INVALID_SUPERSESSION_FORK",
+                        detail=f"Supersession parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}) has competing children; excluded from totals",
+                        expected_cents=None,
+                        observed_cents=None,
+                    ),
+                    is_forecast=_is_forecast_outcome(eligible_by_key[parent_key]),
+                )
                 for child_key in sorted(valid_children):
                     excluded_keys.add(child_key)
-                    provisional_differences.append(
+                    _record_diff(
                         ProvisionalDifference(
                             item_id=f"PROV-SUP-FORK-{child_key[1]}-R{child_key[2]}",
                             record_type=child_key[0],
@@ -900,8 +943,37 @@ def rebuild_ledger_from_transactions(
                             detail=f"Competing supersession child of ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals",
                             expected_cents=None,
                             observed_cents=None,
-                        )
+                        ),
+                        is_forecast=_is_forecast_outcome(eligible_by_key[child_key]),
                     )
+        # Quarantine ancestors of forked parents upward so previously superseded revisions never resurrect.
+        for fp in forked_parents:
+            anc = parent_of.get(fp)
+            seen_anc: set[tuple[str, str, int]] = set()
+            while anc is not None and anc not in seen_anc:
+                seen_anc.add(anc)
+                if anc not in excluded_keys:
+                    excluded_keys.add(anc)
+                    issues.append(
+                        f"INVALID_SUPERSESSION_FORK_ANCESTOR:{anc[0]}:{anc[1]}:r{anc[2]}"
+                    )
+                    _record_diff(
+                        ProvisionalDifference(
+                            item_id=f"PROV-SUP-FORKANC-{anc[1]}-R{anc[2]}",
+                            record_type=anc[0],
+                            source_id=anc[1],
+                            revision=anc[2],
+                            reason_code="INVALID_SUPERSESSION_FORK_ANCESTOR",
+                            detail=f"Ancestor of forked supersession node ({fp[0]}, {fp[1]}, r{fp[2]}); excluded so superseded revision cannot resurrect",
+                            expected_cents=None,
+                            observed_cents=None,
+                        ),
+                        is_forecast=(
+                            anc not in eligible_by_key
+                            or _is_forecast_outcome(eligible_by_key[anc])
+                        ),
+                    )
+                anc = parent_of.get(anc)
         changed = True
         while changed:
             changed = False
@@ -911,7 +983,7 @@ def rebuild_ledger_from_transactions(
                     issues.append(
                         f"INVALID_SUPERSESSION_EXCLUDED_ANCESTOR:{child_key[0]}:{child_key[1]}:r{child_key[2]}->{parent_key[1]}:r{parent_key[2]}"
                     )
-                    provisional_differences.append(
+                    _record_diff(
                         ProvisionalDifference(
                             item_id=f"PROV-SUP-ANC-{child_key[1]}-R{child_key[2]}",
                             record_type=child_key[0],
@@ -921,7 +993,8 @@ def rebuild_ledger_from_transactions(
                             detail=f"Descends from quarantined parent ({parent_key[0]}, {parent_key[1]}, r{parent_key[2]}); excluded from totals",
                             expected_cents=None,
                             observed_cents=None,
-                        )
+                        ),
+                        is_forecast=_is_forecast_outcome(eligible_by_key[child_key]),
                     )
                     changed = True
         for parent_key, children in sorted(children_by_parent.items()):
@@ -950,7 +1023,7 @@ def rebuild_ledger_from_transactions(
         if not matching_d01:
             issues.append(f"INVALID_MOVEMENT_JOIN:{key[0]}:{key[1]}:r{key[2]}")
             excluded_keys.add(key)
-            provisional_differences.append(
+            _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-JOIN-{key[1]}-R{key[2]}",
                     record_type=key[0],
@@ -963,7 +1036,8 @@ def rebuild_ledger_from_transactions(
                     ),
                     expected_cents=None,
                     observed_cents=None,
-                )
+                ),
+                is_forecast=_is_forecast_outcome(rec),
             )
 
     # Phase 3: resolve D07 supersession (invalid-join D07 children are already excluded).
@@ -997,13 +1071,26 @@ def rebuild_ledger_from_transactions(
             forecast_values.append(line_cents)
             if cost_status == "UNKNOWN_COST":
                 issues.append(f"UNKNOWN_COST_FORECAST:{key[0]}:{key[1]}:r{key[2]}")
+                _record_diff(
+                    ProvisionalDifference(
+                        item_id=f"PROV-FCOST-{key[1]}-R{key[2]}",
+                        record_type=key[0],
+                        source_id=key[1],
+                        revision=key[2],
+                        reason_code="UNKNOWN_COST_FORECAST",
+                        detail=f"Unit cost missing for forecast ({key[0]}, {key[1]}, {key[2]}); kept as None, never zero",
+                        expected_cents=None,
+                        observed_cents=None,
+                    ),
+                    is_forecast=True,
+                )
             continue
 
         active_realized.append(entry)
         realized_values.append(line_cents)
         if cost_status == "UNKNOWN_COST":
             issues.append(f"UNKNOWN_COST:{key[0]}:{key[1]}:r{key[2]}")
-            provisional_differences.append(
+            _record_diff(
                 ProvisionalDifference(
                     item_id=f"PROV-COST-{key[1]}-R{key[2]}",
                     record_type=key[0],
@@ -1013,7 +1100,8 @@ def rebuild_ledger_from_transactions(
                     detail=f"Unit cost missing for ({key[0]}, {key[1]}, {key[2]}); kept as None, never zero",
                     expected_cents=None,
                     observed_cents=None,
-                )
+                ),
+                is_forecast=False,
             )
 
     realized_summary = summarize_cent_totals(realized_values)
@@ -1026,7 +1114,7 @@ def rebuild_ledger_from_transactions(
     )
     settled_total_cents = (
         realized_summary["settled_total_cents"]
-        if (not provisional_differences and realized_summary["reconciled_cost_complete"])
+        if (not has_realized_provisional and realized_summary["reconciled_cost_complete"])
         else None
     )
     return {
@@ -1788,11 +1876,12 @@ def build_june_2026_ledger_export(
         expected_receipt_ids=visible_expected_receipts,
     )
 
-    # Derive all visibility flags strictly from the _is_visible_at_cutoff-filtered lists.
+    # Derive visibility flags from cutoff-filtered lists and canonical publication timestamps.
     visible_d01_ids = {(r.movement_id, r.revision) for r in visible_d01}
     visible_inv_ids = {r.invoice_id for r in visible_d07}
     s2_m1_visible = ("S2-M1", 1) in visible_d01_ids
-    jun15_full_visible = "FCST-M12-H2CONT-01" in visible_inv_ids
+    # Canonical D+7 UC-3 backcast (DEC-SCNA-05 / ART-SCNA-25-BC-PDF) publishes 2026-06-22T15:00:00Z.
+    backcast_visible = cutoff_dt >= parse_utc_strict("2026-06-22T15:00:00Z")
     v05_passing: dict[str, Any] | None = None
     v05_rollback: dict[str, Any] | None = None
     if s2_m1_visible:
@@ -1846,7 +1935,7 @@ def build_june_2026_ledger_export(
                 ),
             ],
         )
-    v06: dict[str, Any] | None = run_j26_v06_ledger_check() if jun15_full_visible else None
+    v06: dict[str, Any] | None = run_j26_v06_ledger_check() if backcast_visible else None
 
     # Build cutoff-scoped anchors and summary labels strictly from visible records (zero future leaks).
     visible_releases = sorted({r.release_id for r in [*visible_d01, *visible_d07] if r.release_id})
@@ -1880,7 +1969,7 @@ def build_june_2026_ledger_export(
             "period_code": JUNE_2026_PERIOD_CODE,
             "period_ym": JUNE_2026_YM,
             "season": m12_entry["season"],
-            "theme": m12_entry["theme"] if jun15_full_visible else "June 2026 (M12)",
+            "theme": m12_entry["theme"] if has_m12_adj else "June 2026 (M12)",
             "calendar_trap_guard": {
                 "m06_actual_ym": m06_entry["ym"],
                 "m12_actual_ym": m12_entry["ym"],

@@ -756,10 +756,27 @@ class TestJ26V05V06AndExport(unittest.TestCase):
                 self.assertEqual(len(snap["d07_commercial_joins"]), expected_d07_n)
                 self.assertEqual(snap["transaction_once_rebuild"]["delayed_postings"], [])
 
-        # June 30 cutoff excludes M12-ADJ-01 and ART-M12-07-VOTRK everywhere, and pre-June-1 hides D08/V05/V06/dates.
+        # June 15 14:41Z and June 16 02:20Z must not leak D+7 backcast (2026-06-22T15:00:00Z) or M12 close theme (2026-07-01T15:00:00Z).
+        for mid_ts in ("2026-06-15T14:41:00Z", "2026-06-16T02:20:00Z"):
+            with self.subTest(mid_cutoff=mid_ts):
+                mid_exp = build_june_2026_ledger_export(cutoff_utc=mid_ts)
+                mid_json = json.dumps(mid_exp, allow_nan=False)
+                self.assertIsNone(mid_exp["v06_checks"])
+                self.assertEqual(mid_exp["period_anchor"]["theme"], "June 2026 (M12)")
+                for forbidden_mid in ("backcast", "-4821712", "10729439"):
+                    self.assertNotIn(forbidden_mid, mid_json.lower())
+        # June 22 15:00Z unlocks V06 D+7 backcast while still withholding the July 1 close theme.
+        jun22_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-22T15:00:00Z")
+        self.assertIsNotNone(jun22_exp["v06_checks"])
+        self.assertEqual(jun22_exp["period_anchor"]["theme"], "June 2026 (M12)")
+
+        # June 30 cutoff excludes M12-ADJ-01, ART-M12-07-VOTRK, and fiscal-year close theme everywhere; pre-June-1 hides D08/V05/V06/dates.
         june30_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-30T23:59:59Z")
-        self.assertNotIn("M12-ADJ-01", json.dumps(june30_exp, allow_nan=False))
-        self.assertNotIn("ART-M12-07-VOTRK", json.dumps(june30_exp, allow_nan=False))
+        june30_json = json.dumps(june30_exp, allow_nan=False)
+        self.assertNotIn("M12-ADJ-01", june30_json)
+        self.assertNotIn("ART-M12-07-VOTRK", june30_json)
+        self.assertEqual(june30_exp["period_anchor"]["theme"], "June 2026 (M12)")
+        self.assertNotIn("fiscal year backcast", june30_json.lower())
         pre_d08 = build_june_2026_ledger_export(cutoff_utc="2026-05-31T23:59:59Z")
         pre_json = json.dumps(pre_d08, allow_nan=False)
         self.assertEqual(pre_d08["d08_utility_cost_factors"], [])
@@ -908,21 +925,28 @@ class TestJ26V05V06AndExport(unittest.TestCase):
             )
             self.assertIsNone(dup_reb["forecast_total_cents"])
 
-        # Forked D01 parent is excluded (never superseded), so D07 joining it fails INVALID_MOVEMENT_JOIN.
-        fk_p = _sample_d01(movement_id="MV-FK", revision=1, receipt_id="R-FKP", branch_id="ops-2026-06", delivered_at_utc="2026-06-15T10:00:00Z", indexed_at_utc="2026-06-15T10:01:00Z")
-        fk_a = _sample_d01(movement_id="MV-FK", revision=2, receipt_id="R-FKA", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=1, quantity_num=501, delivered_at_utc="2026-06-15T10:02:00Z", indexed_at_utc="2026-06-15T10:03:00Z")
-        fk_b = _sample_d01(movement_id="MV-FK", revision=3, receipt_id="R-FKB", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=1, quantity_num=502, delivered_at_utc="2026-06-15T10:02:00Z", indexed_at_utc="2026-06-15T10:03:00Z")
+        # Depth-2 forked D01 chain quarantines ancestor GP, forked parent P, and both children so GP never resurrects.
+        fk_gp = _sample_d01(movement_id="MV-FK", revision=1, receipt_id="R-FKGP", branch_id="ops-2026-06", recorded_at_utc="2026-06-15T08:50:00Z", published_at_utc="2026-06-15T08:55:00Z", delivered_at_utc="2026-06-15T09:00:00Z", indexed_at_utc="2026-06-15T09:01:00Z")
+        fk_p = _sample_d01(movement_id="MV-FK", revision=2, receipt_id="R-FKP", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=1, delivered_at_utc="2026-06-15T10:00:00Z", indexed_at_utc="2026-06-15T10:01:00Z")
+        fk_a = _sample_d01(movement_id="MV-FK", revision=3, receipt_id="R-FKA", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=2, quantity_num=501, delivered_at_utc="2026-06-15T10:02:00Z", indexed_at_utc="2026-06-15T10:03:00Z")
+        fk_b = _sample_d01(movement_id="MV-FK", revision=4, receipt_id="R-FKB", branch_id="ops-2026-06", supersedes_id="MV-FK", supersedes_revision=2, quantity_num=502, delivered_at_utc="2026-06-15T10:02:00Z", indexed_at_utc="2026-06-15T10:03:00Z")
         fk_d07 = _sample_d07(nomination_id="NOM-FK", invoice_id="INV-FK", receipt_id="R-FKD", movement_id="MV-FK", branch_id="ops-2026-06", delivered_at_utc="2026-06-16T02:20:00Z", indexed_at_utc="2026-06-16T02:21:00Z")
         fk_reb = rebuild_ledger_from_transactions(
-            [fk_p, fk_a, fk_b, fk_d07],
+            [fk_gp, fk_p, fk_a, fk_b, fk_d07],
             cutoff_utc="2026-07-02T23:59:59Z",
-            expected_receipt_ids={"R-FKP", "R-FKA", "R-FKB", "R-FKD"},
+            expected_receipt_ids={"R-FKGP", "R-FKP", "R-FKA", "R-FKB", "R-FKD"},
         )
         self.assertEqual(fk_reb["superseded_keys"], [])
         self.assertEqual(fk_reb["active_realized_transactions"], [])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_FORK_ANCESTOR:") for i in fk_reb["issues"]))
         self.assertTrue(any(i.startswith("INVALID_MOVEMENT_JOIN:") for i in fk_reb["issues"]))
+        fork_diff_revs = {(d["source_id"], d["revision"], d["reason_code"]) for d in fk_reb["provisional_differences"]}
+        self.assertIn(("MV-FK", 1, "INVALID_SUPERSESSION_FORK_ANCESTOR"), fork_diff_revs)
+        self.assertIn(("MV-FK", 2, "INVALID_SUPERSESSION_FORK"), fork_diff_revs)
+        self.assertIn(("MV-FK", 3, "INVALID_SUPERSESSION_FORK"), fork_diff_revs)
+        self.assertIn(("MV-FK", 4, "INVALID_SUPERSESSION_FORK"), fork_diff_revs)
 
-        # Active FORECAST_PROBABILITY line with UNKNOWN_COST marks reconciled=False without nulling realized total.
+        # Active FORECAST_PROBABILITY line with UNKNOWN_COST records ProvisionalDifference without nulling realized total.
         fcst_unk = _sample_d07(nomination_id="FCST-UNK", invoice_id="INV-FCST-UNK", receipt_id="R-FUNK", outcome_kind="FORECAST_PROBABILITY", movement_id=None, benchmark_price_cents_per_bbl=None)
         funk_reb = rebuild_ledger_from_transactions(
             [d01_ok, fcst_unk],
@@ -934,6 +958,19 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertIsNone(funk_reb["forecast_total_cents"])
         self.assertEqual(funk_reb["settled_total_cents"], d01_ok_cents)
         self.assertTrue(any(i.startswith("UNKNOWN_COST_FORECAST:") for i in funk_reb["issues"]))
+        self.assertTrue(any(d["reason_code"] == "UNKNOWN_COST_FORECAST" for d in funk_reb["provisional_differences"]))
+
+        # Forecast-only missing-receipt exception fails closed and nulls forecast_total_cents without nulling realized total.
+        fcst_miss = _sample_d07(nomination_id="FCST-MISS", invoice_id="INV-FCST-MISS", receipt_id="R-MISSING", outcome_kind="FORECAST_PROBABILITY", movement_id=None, benchmark_price_cents_per_bbl=10000)
+        fmiss_reb = rebuild_ledger_from_transactions(
+            [d01_ok, fcst_miss],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={d01_ok.receipt_id},
+        )
+        self.assertFalse(fmiss_reb["reconciled"])
+        self.assertIsNone(fmiss_reb["forecast_total_cents"])
+        self.assertEqual(fmiss_reb["settled_total_cents"], d01_ok_cents)
+        self.assertTrue(any(d["reason_code"] == "MISSING_RECEIPT" for d in fmiss_reb["provisional_differences"]))
 
         # Override leaves checked_revision_dirty=None unless explicitly attested; dirty without SHA or invalid type rejected.
         from unittest.mock import patch
