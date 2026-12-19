@@ -2,13 +2,16 @@
 """Tests for J17 (#138): Scenario A end-to-end capacity change trace."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import json
 import unittest
 
 from evaluations.j17_scenario_a_trace import (
+    _dt_to_us,
     compare_cutoff_views_byte_identical,
     d02_record_is_complete,
     effective_cap_at_execution,
+    execute_with_cap_recheck,
     is_execution_window_open,
     is_feed_within_cap,
     pair_mass_residual_ok,
@@ -137,6 +140,7 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertTrue(s4["corrupt_checkpoint_rejected"])
 
         s5 = st["stage5_cap_bounds_j16"]
+        self.assertTrue(s5["j16_base_feasible"])
         self.assertTrue(s5["proposed_within_cap"])
         self.assertFalse(s5["probe_within_cap"])
         self.assertFalse(s5["j16_probe_feasible"])
@@ -189,6 +193,47 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertTrue(s7_295["zero_effects_before_valid_exec"])
         self.assertEqual(s7_295["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
         self.assertEqual(s7_295["race_statuses"], ["EXECUTED", "IDEMPOTENT_REPLAY"])
+
+        # Small cap (150 bpd, 140 bpd proposed) keeps mutated_qty in-cap so digest check fires
+        trace_small = run_j17_scenario_a_trace(cap_after_cutoff_bpd=150.0, proposed_feed_bpd=140.0)
+        s7_small = trace_small["stages"]["stage7_v04_authorized_effects"]
+        self.assertEqual(s7_small["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
+        self.assertEqual(s7_small["race_statuses"], ["EXECUTED", "IDEMPOTENT_REPLAY"])
+
+        # Non-finite cap_after_cutoff_bpd raises ValueError (never swallowed by min)
+        with self.assertRaises(ValueError):
+            run_j17_scenario_a_trace(cap_after_cutoff_bpd=float("inf"))
+
+        # _dt_to_us rejects naive datetimes and normalizes aware non-UTC offsets
+        with self.assertRaises(ValueError):
+            _dt_to_us(datetime(2026, 6, 15, 8, 40, 0))
+        tz_plus2 = timezone(timedelta(hours=2))
+        self.assertEqual(
+            _dt_to_us(datetime(2026, 6, 15, 10, 40, 0, tzinfo=tz_plus2)),
+            _dt_to_us(datetime(2026, 6, 15, 8, 40, 0, tzinfo=timezone.utc)),
+        )
+
+        # Direct execute_with_cap_recheck window denial checks
+        t_auth = datetime(2026, 6, 15, 8, 41, 0, tzinfo=timezone.utc)
+        t_exp = datetime(2026, 6, 15, 9, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            execute_with_cap_recheck(
+                None, idempotency_key="K", proposal_id="P", auth_id="A", branch_id="b",
+                payload={"feed_bbl_per_day": 100.0}, auth_at_utc=t_auth,
+                now_utc=t_auth - timedelta(microseconds=1), expiry_utc=t_exp,
+                current_source_revision="r", effective_cap_bpd=200.0,
+            ),
+            {"status": "DENIED", "reason": "AUTHORIZATION_NOT_YET_VALID"},
+        )
+        self.assertEqual(
+            execute_with_cap_recheck(
+                None, idempotency_key="K", proposal_id="P", auth_id="A", branch_id="b",
+                payload={"feed_bbl_per_day": 100.0}, auth_at_utc=t_auth,
+                now_utc=t_exp, expiry_utc=t_exp,
+                current_source_revision="r", effective_cap_bpd=200.0,
+            ),
+            {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"},
+        )
 
 
 if __name__ == "__main__":

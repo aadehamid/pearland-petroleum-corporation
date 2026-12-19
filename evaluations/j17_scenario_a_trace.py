@@ -651,12 +651,9 @@ def _run_stage5_cap_bounds_j16(
     mech_bpd = eq.mass_kg_to_volume_bbl(float(bt["mechanical_cap"]) * 1000.0, feed_sg)
     h2_bpd = eq.mass_kg_to_volume_bbl(float(bt["shared_h2_cap"]) * 1000.0, feed_sg)
     j16_max_bpd = eq.mass_kg_to_volume_bbl(float(base_bounds["max_feed_t_per_day"]) * 1000.0, feed_sg)
-    eff_cap_bpd = effective_cap_at_execution(
-        75.0,
-        min(cap_after_cutoff_bpd, j16_max_bpd),
-        mech_bpd,
-        h2_bpd,
-    )
+    # Validate cap_after_cutoff_bpd, j16_max_bpd, mech_bpd, and h2_bpd BEFORE any min()
+    j16_cap_checked = effective_cap_at_execution(75.0, j16_max_bpd, mech_bpd, h2_bpd)
+    eff_cap_bpd = effective_cap_at_execution(75.0, cap_after_cutoff_bpd, j16_cap_checked, h2_bpd)
 
     base_max_t = float(base_bounds["max_feed_t_per_day"])
     tight_max_t = float(tightened_bounds["max_feed_t_per_day"])
@@ -937,11 +934,12 @@ def _run_stage7_v04_authorized_effects(
             branch_id="other-branch", payload=payload, auth_at_utc=approved, now_utc=approved,
             expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
-        # Guaranteed distinct in-cap mutated quantity (never collides with proposed_feed_bpd)
+        # Guaranteed distinct in-cap mutated quantity for any effective_cap_bpd > 0
         base_qty = proposed_feed_bpd if is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd) else effective_cap_bpd
-        alt_qty = max(0.0, base_qty - 100.0) if base_qty >= 200.0 else base_qty + 100.0
-        if alt_qty == proposed_feed_bpd:
-            alt_qty = max(0.0, effective_cap_bpd - 200.0)
+        step = min(100.0, effective_cap_bpd * 0.5)
+        alt_qty = (base_qty - step) if base_qty >= step else (base_qty + step)
+        if alt_qty > effective_cap_bpd:
+            alt_qty = max(0.0, effective_cap_bpd - step)
         mutated_qty = {**payload, "feed_bbl_per_day": alt_qty}
         qty_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
@@ -978,6 +976,17 @@ def _run_stage7_v04_authorized_effects(
             branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=expires - tick,
             expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
+        # Re-check window denials AFTER a receipt exists to prove committed receipts do not leak
+        post_early_denied = gate.execute_authorized_action(
+            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, now_utc=approved - tick,
+            current_source_revision="rev-42",
+        )
+        post_late_denied = gate.execute_authorized_action(
+            idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload=payload, now_utc=expires,
+            current_source_revision="rev-42",
+        )
         effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
         receipts_after = len(gate.list_receipts())
 
@@ -989,8 +998,8 @@ def _run_stage7_v04_authorized_effects(
         "branch_reason": branch_denied.get("reason"),
         "quantity_reason": qty_denied.get("reason"),
         "cap_exceeded_reason": cap_exceeded_denied.get("reason"),
-        "early_no_receipt_leak": set(early_denied) == {"status", "reason"},
-        "late_no_receipt_leak": set(late_denied) == {"status", "reason"},
+        "early_no_receipt_leak": set(early_denied) == {"status", "reason"} and set(post_early_denied) == {"status", "reason"} and post_early_denied["status"] == "DENIED",
+        "late_no_receipt_leak": set(late_denied) == {"status", "reason"} and set(post_late_denied) == {"status", "reason"} and post_late_denied["status"] == "DENIED",
         "zero_effects_before_valid_exec": effects_before == 0 and receipts_before == 0,
         "race_statuses": race_statuses,
         "effects_after_race": effects_after,
