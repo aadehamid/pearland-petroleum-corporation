@@ -109,7 +109,8 @@ for ch_mod in \
   verification.crosshair.check_j15_assay \
   verification.crosshair.check_j19_ot \
   verification.crosshair.check_j10_source_cells \
-  verification.crosshair.check_j13_paired_transfers; do
+  verification.crosshair.check_j13_paired_transfers \
+  verification.crosshair.check_j20_ice; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -254,7 +255,7 @@ uv run --no-project --with pyyaml \
 echo
 echo "== WP-7A Machine-Readable Approved Upstream Contract Validation (EDI, ECE, ICE; EPM provisional) =="
 uv run --no-project --with jsonschema --with referencing --with rfc3339-validator --with pyyaml --with pyarrow --with numpy --with pyomo --with highspy --with duckdb --with deltalake \
-  python3 -m unittest tests/test_wp7a_v1_contract_validation.py
+  python3 -m unittest tests/test_wp7a_v1_contract_validation.py tests/test_j20_ice_exchange.py
 
 echo
 echo "== WP-7A Live Sibling Runtime Interoperability (ICE + Mosquitto, ECE CLI, EDI M2; EPM untouched) =="
