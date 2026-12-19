@@ -1060,14 +1060,39 @@ class EquipmentHistoryLedger:
             )
         for k, st in state_by_key.items():
             last_ev = last_event_by_key[k]
-            expected_as_of = last_ev.get("end_utc") if last_ev.get("action") == "ADVANCE_INTERVAL" else last_ev.get("as_of_utc")
+            l_act = last_ev.get("action")
+            expected_as_of = last_ev.get("end_utc") if l_act == "ADVANCE_INTERVAL" else last_ev.get("as_of_utc")
             if (
                 st.state_id != last_ev.get("state_id")
                 or st.as_of_utc != expected_as_of
                 or st.producer_id != last_ev.get("producer_id")
                 or st.provenance_class != last_ev.get("provenance_class")
+                or (l_act != "REGISTER" and st.parent_checkpoint_digest != last_ev.get("parent_checkpoint_digest"))
             ):
                 raise ValueError(f"Ledger state {k} disagrees with its latest lineage event {last_ev.get('state_id')!r}")
+            if l_act == "CLEAN_EXCHANGER":
+                c_rec = snap_by_id[last_ev["archive_id"]]
+                if (
+                    st.rf_m2_k_w != c_rec.details.get("rf_after_m2_k_w")
+                    or st.campaign_hours != c_rec.snapshot.campaign_hours
+                    or st.cumulative_operating_hours != c_rec.snapshot.cumulative_operating_hours
+                    or st.campaign_index != c_rec.snapshot.campaign_index
+                ):
+                    raise ValueError(f"Ledger state {k} disagrees with CLEAN_EXCHANGER archive {c_rec.archive_id!r}")
+            elif l_act == "REPLACE_CATALYST_OR_REGENERATE":
+                r_rec = camp_by_id[last_ev["archive_id"]]
+                if (
+                    st.campaign_index != last_ev.get("new_campaign_index")
+                    or st.campaign_hours != 0.0
+                    or st.ecat_age_hours not in (None, 0.0)
+                    or st.cumulative_operating_hours != r_rec.snapshot.cumulative_operating_hours
+                ):
+                    raise ValueError(
+                        f"Ledger state {k} disagrees with REPLACE_CATALYST_OR_REGENERATE archive {r_rec.archive_id!r}"
+                    )
+            elif l_act == "ADVANCE_INTERVAL" and last_ev.get("d05_digest") is not None:
+                if _d05_digest(st.d05_record) != last_ev.get("d05_digest"):
+                    raise ValueError(f"Ledger state {k} d05_record digest disagrees with latest ADVANCE_INTERVAL")
         if used_snap_ids != set(snap_by_id):
             raise ValueError(f"Orphan archived_snapshots entries: {sorted(set(snap_by_id) - used_snap_ids)}")
         if used_camp_ids != set(camp_by_id):
@@ -1088,12 +1113,36 @@ class EquipmentHistoryLedger:
             required_qs = {"campaign_hours", "cumulative_operating_hours"}
             if st.ecat_age_hours is not None:
                 required_qs.add("ecat_age_hours")
-            allowed_qs = required_qs | _MUTABLE_QUANTITY_FIELDS
+            allowed_qs = required_qs | {f for f in _MUTABLE_QUANTITY_FIELDS if getattr(st, f) is not None}
             if not required_qs.issubset(quantities) or not quantities.issubset(allowed_qs):
                 raise ValueError(
                     f"ADVANCE_INTERVAL {slot} invalid producer_writes quantities: "
                     f"required={sorted(required_qs)}, allowed={sorted(allowed_qs)}, got={sorted(quantities)}"
                 )
+            last_ev = last_event_by_key[slot[0]]
+            if (
+                last_ev.get("action") == "ADVANCE_INTERVAL"
+                and last_ev.get("start_utc") == slot[1]
+                and last_ev.get("end_utc") == slot[2]
+            ):
+                for w in ev_writes:
+                    st_val = getattr(st, w.quantity)
+                    exp_dig = _sha256_hex(
+                        _canonical_json_bytes(
+                            {
+                                "unit_id": st.unit_id,
+                                "campaign_id": st.campaign_id,
+                                "equipment_id": st.equipment_id,
+                                "quantity": w.quantity,
+                                "value": st_val,
+                            }
+                        )
+                    )
+                    if w.payload_digest != exp_dig:
+                        raise ValueError(
+                            f"Ledger state {slot[0]}.{w.quantity}={st_val!r} disagrees with "
+                            f"producer_writes payload_digest on latest slot {slot}"
+                        )
         object.__setattr__(self, "states", tuple(states_list))
         object.__setattr__(self, "producer_writes", tuple(checked_writes))
         object.__setattr__(self, "archived_snapshots", arch_snaps_t)
@@ -1545,6 +1594,21 @@ class EquipmentHistoryLedger:
     ) -> "EquipmentHistoryLedger":
         """Archive prior campaign and reset campaign_hours/catalyst state ONLY on target equipment."""
         current = self.get_state(key)
+        if all(
+            getattr(current, f) is None
+            for f in ("wabt_c", "sor_wabt_c", "activity", "ni_ppmw", "v_ppmw", "ecat_age_hours")
+        ):
+            raise ValueError(f"Equipment {current.equipment_id} tracks no catalyst state for replacement/regeneration")
+        for arg_name, field_name, arg_val in (
+            ("new_wabt_c", "wabt_c", new_wabt_c),
+            ("new_activity", "activity", new_activity),
+            ("new_ni_ppmw", "ni_ppmw", new_ni_ppmw),
+            ("new_v_ppmw", "v_ppmw", new_v_ppmw),
+        ):
+            if arg_val is not None and getattr(current, field_name) is None:
+                raise ValueError(
+                    f"Cannot set {arg_name} on {current.equipment_id}: untracked field {field_name} is None"
+                )
         require_identity(producer_id, "producer_id")
         require_provenance_class(provenance_class)
         ev_norm = format_canonical_utc(event_utc, "event_utc")
@@ -1714,8 +1778,8 @@ def _validate_lineage_events(events: Sequence[Mapping[str, Any]]) -> None:
         require_identity(ev["producer_id"], f"lineage_events[{idx}].producer_id")
         parent_d = ev["parent_checkpoint_digest"]
         if idx == 0:
-            if parent_d is not None and (type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d)):
-                raise ValueError(f"Invalid parent_checkpoint_digest in lineage event {idx}")
+            if parent_d is not None:
+                raise ValueError(f"Genesis lineage event 0 must have parent_checkpoint_digest=None, got {parent_d!r}")
         else:
             if type(parent_d) is not str or not _SHA256_RE.fullmatch(parent_d):
                 raise ValueError(f"Missing or invalid parent_checkpoint_digest in lineage event {idx}")

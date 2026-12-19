@@ -962,7 +962,8 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
         with self.assertRaises(ValueError):
             eh.assert_no_silent_age_reset(e101, dc_replace(e101, ni_ppmw=50.0))
 
-        # 5. Direct EquipmentHistoryLedger construction rejects stripped history, tampered states, list aliasing, and bogus quantities.
+        # 5. Direct EquipmentHistoryLedger construction rejects stripped history, tampered state values/metadata,
+        # list aliasing, untracked/bogus producer_writes quantities, and non-None genesis parent_checkpoint_digest.
         with self.assertRaises(ValueError):
             eh.EquipmentHistoryLedger(states=((e101.key, e101),))
         with self.assertRaises(ValueError):
@@ -977,7 +978,50 @@ class TestCheckpointCorruptionAndD05(unittest.TestCase):
                 producer_writes=l_z.producer_writes,
                 lineage_events=l_z.lineage_events,
             )
-        # Generator inputs materialize safely as tuples and cannot exhaust silently.
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=((e_zero.key, dc_replace(l_z.get_state(e_zero.key), campaign_hours=0.0)),),
+                producer_writes=l_z.producer_writes,
+                lineage_events=l_z.lineage_events,
+            )
+        bogus_wr = eh.ProducerWriteRecord(
+            unit_id=e_zero.unit_id,
+            campaign_id=e_zero.campaign_id,
+            equipment_id=e_zero.equipment_id,
+            quantity="wabt_c",
+            producer_id="prod",
+            start_utc="2026-01-01T00:00:00Z",
+            end_utc="2026-01-02T00:00:00Z",
+            payload_digest="c" * 64,
+            provenance_class="SYNTHETIC",
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=l_z.states,
+                producer_writes=(*l_z.producer_writes, bogus_wr),
+                lineage_events=l_z.lineage_events,
+            )
+        with self.assertRaises(ValueError):
+            l_ex.replace_catalyst_or_regenerate(
+                e101.key,
+                event_utc="2026-01-02T00:00:00Z",
+                producer_id="prod",
+            )
+        bad_gen_ev = copy.deepcopy(dict(l_z.lineage_events[0]))
+        bad_gen_ev["parent_checkpoint_digest"] = "0" * 64
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger(
+                states=l_z.states,
+                producer_writes=l_z.producer_writes,
+                lineage_events=(bad_gen_ev, *l_z.lineage_events[1:]),
+            )
+        # List aliasing and generator inputs materialize safely as immutable tuples.
+        st_list = list(l_z.states)
+        wr_list = list(l_z.producer_writes)
+        l_list = eh.EquipmentHistoryLedger(states=st_list, producer_writes=wr_list, lineage_events=list(l_z.lineage_events))
+        st_list.clear()
+        wr_list.clear()
+        self.assertEqual(l_list.checkpoint_digest(), l_z.checkpoint_digest())
         l_gen = eh.EquipmentHistoryLedger(
             states=(p for p in l_z.states),
             producer_writes=(w for w in l_z.producer_writes),
