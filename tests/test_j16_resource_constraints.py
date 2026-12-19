@@ -384,6 +384,15 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         h2_no_leak = evaluate_h2_ledger(54.0, 0.0, 30.0, 20.0, 18.0, 1e-15, 0.0)
         self.assertEqual(h2_no_leak["allocated_by_consumer"]["DHT"], 0.0)
         self.assertEqual(h2_no_leak["unserved_by_consumer"]["DHT"], 1e-15)
+        self.assertEqual(h2_no_leak["hcu_headroom_t_per_day"], 0.0)
+
+        h2_no_leak_hcu = evaluate_h2_ledger(54.0, 0.0, 30.0, 20.0, 18.0, 1e-15, 2e-15)
+        self.assertEqual(h2_no_leak_hcu["hcu_headroom_t_per_day"], 0.0)
+        self.assertEqual(h2_no_leak_hcu["allocated_by_consumer"]["HCU"], 0.0)
+
+        h2_no_leak_big = evaluate_h2_ledger(7e15, 0.0, 3e15, 6e15, 0.0, 0.0, 1.0, smr_max_t=1e16)
+        self.assertEqual(h2_no_leak_big["hcu_headroom_t_per_day"], 0.0)
+        self.assertEqual(h2_no_leak_big["allocated_by_consumer"]["HCU"], 0.0)
 
         subnormal = allocate_shared_utility(
             5e-324,

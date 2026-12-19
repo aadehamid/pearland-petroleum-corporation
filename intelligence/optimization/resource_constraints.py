@@ -525,20 +525,35 @@ def evaluate_h2_ledger(
         reasons.append(reason)
 
     net_plant_supply = gross_supply - nht_req - fds_req
-    extra_prior_alloc = 0.0
-    for d in extra_demands:
-        if d.priority <= 2:
-            extra_prior_alloc += alloc.allocated_by_consumer[d.consumer_id]
-
-    hcu_headroom = max(
-        0.0,
-        gross_supply
-        - alloc.effective_loss
-        - alloc.allocated_by_consumer["NHT"]
-        - alloc.allocated_by_consumer["FCC_HDS"]
-        - alloc.allocated_by_consumer["DHT"]
-        - extra_prior_alloc,
+    higher_unserved = any(
+        alloc.unserved_by_consumer[d.consumer_id] > 0.0
+        for d in demands
+        if d.priority < 2
     )
+    peer_extra_unserved = any(
+        alloc.unserved_by_consumer[d.consumer_id] > 0.0
+        for d in extra_demands
+        if d.priority == 2
+    )
+    if gross_supply < loss_req or higher_unserved:
+        hcu_headroom = 0.0
+    elif peer_extra_unserved:
+        hcu_headroom = alloc.allocated_by_consumer["HCU"]
+    else:
+        prior_exact = sum(
+            (
+                Fraction(alloc.allocated_by_consumer[d.consumer_id])
+                for d in demands
+                if d.priority < 2 or (d.priority == 2 and d.consumer_id != "HCU")
+            ),
+            Fraction(0),
+        )
+        hcu_headroom = _float_down_from_fraction(
+            max(
+                Fraction(0),
+                Fraction(gross_supply) - Fraction(alloc.effective_loss) - prior_exact,
+            )
+        )
 
     total_demand = nht_req + fds_req + loss_req + dht_req + hcu_req
     for d in extra_demands:
