@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c8feb16fd898)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (31ba44180d3a)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (68 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (67 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (68)</button>
+      <button class="filter-btn active" data-filter="all">All (67)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -810,13 +810,6 @@ a:hover { text-decoration: underline; }
         </tr>
 <tr data-track="slice1">
           <td class="mono">2026-12-19</td>
-          <td><span class="badge muted-badge">Scenario B / Timeline replay</span></td>
-          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/130">#130</a>, <code>feat/j09-lot44-timeline</code></td>
-          <td>Added <code>evaluations/j09_lot44_timeline.py</code>, <code>tests/test_j09_lot44_timeline.py</code>, and <code>verification/crosshair/check_j09_timeline.py</code> to replay the <code>LOT-44</code> movement, release, and restated document timeline with D01 metadata, strict UTC parsing, recipient- and channel-scoped receipts (no cross-recipient fallback and duplicate rows rejected), monotonic lifecycle ordering (<code>recorded &lt;= published &lt;= delivered &lt;= indexed</code>), consistent zeroing when cover fails closed, and cutoff gating for delayed <code>s2_p2_overrides</code>. Wired both suites into the existing Scenario B and CrossHair sections of <code>scripts/check.sh</code> (<code>52</code> sections unchanged) and kept the fail-closed <code>contain no checkable functions</code> guard across both CrossHair modules.</td>
-          <td>Frozen <code>run_scenario_b_walkthrough</code> digest stays unchanged (<code>4e95eee4...</code>). Unit tests (<code>12/12</code>) and CrossHair checks exit <code>0</code>; deliberate mutants for constant <code>(0.0, 0.0)</code> cover, inverted document timestamps, and <code>delivered_dt &lt; cutoff_dt</code> exit <code>1</code> with counterexamples. Under <code>--report_all</code>, <code>9/13</code> J09 properties confirm over all paths; the 4 <code>Not confirmed.</code> properties are symbolic regex or float-division checks.</td>
-        </tr>
-<tr data-track="slice1">
-          <td class="mono">2026-12-19</td>
           <td><span class="badge muted-badge">Evidence validation / Source cells</span></td>
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/131">#131</a>, <code>feat/j10-source-cell-validator</code></td>
           <td>Added <code>evaluations/j10_source_cell_validator.py</code>, <code>tests/test_j10_source_cell_validator.py</code>, and <code>verification/crosshair/check_j10_source_cells.py</code> to validate candidate claims against canonical source cells before ECE handoff across 13 independent fields, strict UTC and monotonic lifecycle rules, V02 access and denial gates (denial wins), justified versus unjustified <code>UNKNOWN</code>, <code>DISPUTED</code> conflict preservation without picking a winner (including when <code>claim_status == &quot;UNKNOWN&quot;</code>, with strict boolean <code>has_conflict</code> and validated <code>disputed_sides</code>), <code>VALID_CLAIM_KINDS</code> enforcement across all paths, safe <code>isinstance(..., str)</code> sign checks, and motive/intent claim rejection even when numeric citations match (including past-tense <code>&quot;hid&quot;</code> and <code>conflict_note</code>, without rejecting neutral <code>UNKNOWN</code> justifications). Built the 84 canonical <code>Variance_Calc</code> row records across all 12 monthly <code>value_opportunity_tracker</code> workbooks (<code>ART-M01-07-VOTRK</code> through <code>ART-M12-07-VOTRK</code>) offline with deterministic CI prose and separated the cutoff-filtered public <code>input_packet</code> (<code>PUBLIC_CLAIM_FIELDS</code> allowlist, duplicate IDs rejected) from the <code>scoring_key</code> (noting R2 Kimi prose vs offline prose and D09 E7 references out of scope). Wired both suites into existing sections of <code>scripts/check.sh</code> (<code>52</code> sections unchanged) with <code>--with deltalake --with pyarrow --with duckdb</code> on the corpus line.</td>
@@ -833,7 +826,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c8feb16fd898</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">31ba44180d3a</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
