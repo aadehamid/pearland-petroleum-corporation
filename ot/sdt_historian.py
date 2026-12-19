@@ -329,7 +329,15 @@ def reconstruct_linear(archived: Sequence[HistorianSample], query_timestamps: Se
     out: list[float] = []
     idx = 0
     n = len(archived)
-    for tq in query_timestamps:
+    prev_tq: float | None = None
+    for q_idx, tq in enumerate(query_timestamps):
+        if not math.isfinite(tq):
+            raise ValueError(f"Non-finite query timestamp at index {q_idx}: {tq!r}")
+        if prev_tq is not None and tq < prev_tq:
+            raise ValueError(
+                f"Non-monotonic query_timestamps at index {q_idx}: {tq} < {prev_tq}"
+            )
+        prev_tq = tq
         while idx + 1 < n and archived[idx + 1].t_seconds <= tq:
             idx += 1
         a0 = archived[idx]
@@ -463,7 +471,13 @@ def read_sdt_parquet_archive(parquet_file: str | Path) -> list[HistorianSample]:
 
 
 def _validate_monotonic_samples(samples: Sequence[HistorianSample]) -> None:
+    if not samples:
+        return
+    if not math.isfinite(samples[0].t_seconds):
+        raise ValueError(f"Non-finite timestamp at index 0: {samples[0].t_seconds!r}")
     for i in range(1, len(samples)):
+        if not math.isfinite(samples[i].t_seconds):
+            raise ValueError(f"Non-finite timestamp at index {i}: {samples[i].t_seconds!r}")
         if samples[i].t_seconds <= samples[i - 1].t_seconds:
             raise ValueError(
                 f"Non-strictly-increasing timestamps at index {i}: {samples[i].t_seconds} <= {samples[i - 1].t_seconds}"
