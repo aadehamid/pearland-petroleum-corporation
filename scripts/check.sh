@@ -36,7 +36,10 @@ python3 docs/enterprise-architecture/check_package.py
 echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook)
-python3 -m unittest tests/test_verification_reports.py tests/test_j36_empirical_readiness.py
+python3 -m unittest tests/test_verification_reports.py
+uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow \
+  python3 -m unittest tests/test_j34_model_conformance.py
+python3 -m unittest tests/test_j36_empirical_readiness.py
 uv run --no-project --with jsonschema --with pyyaml python3 -m unittest tests/test_j36_empirical_readiness.py
 
 echo
@@ -114,7 +117,9 @@ for ch_mod in \
   verification.crosshair.check_j13_paired_transfers \
   verification.crosshair.check_j20_ice \
   verification.crosshair.check_j14_time_grid \
-  verification.crosshair.check_j21_fcc_balance; do
+  verification.crosshair.check_j21_fcc_balance \
+  verification.crosshair.check_j23_crude_switch \
+  verification.crosshair.check_j26_ledger; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -126,6 +131,51 @@ for ch_mod in \
   fi
 done
 rm -f "$crosshair_out"
+j34_ch_out="$(mktemp)"
+j34_ch_err="$(mktemp)"
+uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j34_model_links \
+  >"$j34_ch_out" 2>"$j34_ch_err" || { cat "$j34_ch_out" >&2; cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
+cat "$j34_ch_out"
+python3 - "$j34_ch_out" verification/crosshair/check_j34_model_links.py <<'PY' || { cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
+import ast
+from pathlib import Path
+import re
+import sys
+
+out_path, src_path = Path(sys.argv[1]), Path(sys.argv[2])
+text = out_path.read_text(encoding="utf-8")
+lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+tree = ast.parse(src_path.read_text(encoding="utf-8"))
+expected_lines: set[int] = set()
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+        doc = ast.get_docstring(node, clean=False)
+        if not doc:
+            raise SystemExit(f"FAIL: {node.name} is missing a docstring contract")
+        post_offsets = [i for i, doc_line in enumerate(doc.splitlines()) if doc_line.strip().startswith("post:")]
+        if not post_offsets:
+            raise SystemExit(f"FAIL: {node.name} is missing a post: contract line")
+        for offset in post_offsets:
+            expected_lines.add(node.body[0].lineno + offset)
+if not expected_lines:
+    raise SystemExit("FAIL: No prop_* post: lines discovered")
+pattern = re.compile(r"(?:.*[/\\])?check_j34_model_links\.py:(\d+): info: Confirmed over all paths\.")
+seen: list[int] = []
+for ln in lines:
+    if "Not confirmed." in ln or "contain no checkable functions" in ln or ": warning:" in ln or ": error:" in ln:
+        raise SystemExit(f"FAIL: unexpected CrossHair diagnostic: {ln}")
+    m = pattern.fullmatch(ln)
+    if not m:
+        raise SystemExit(f"FAIL: unrecognized CrossHair output line: {ln}")
+    seen.append(int(m.group(1)))
+if len(seen) != len(set(seen)):
+    raise SystemExit(f"FAIL: duplicate CrossHair line reports: {seen}")
+if set(seen) != expected_lines:
+    raise SystemExit(f"FAIL: CrossHair line mismatch: expected={sorted(expected_lines)} got={sorted(seen)}")
+print(f"  ok  check_j34_model_links confirmed {len(seen)}/{len(expected_lines)} prop_* post: lines")
+PY
+rm -f "$j34_ch_out" "$j34_ch_err"
 j36_crosshair_out="$(mktemp)"
 PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j36_readiness \
@@ -208,6 +258,8 @@ echo
 echo "== WP-3A reduced Pyomo+HiGHS Planning LP, UC-3 backcasting (PO-12b), and closed-loop WP-1 checks =="
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --with z3-solver --with hypothesis \
   python3 -m scripts.verify_tests planning
+uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml \
+  python3 -m unittest tests/test_j26_june_ledger.py
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="
@@ -269,6 +321,8 @@ echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
 uv run --no-project --with pyyaml --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
   python3 -m scripts.verify_tests wm3
+uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
+  python3 -m unittest tests/test_j23_crude_switch_mixture.py
 
 echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
