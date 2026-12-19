@@ -886,9 +886,17 @@ class PairedTransferState:
             if not isinstance(accts, dict) or set(accts.keys()) != set(LEDGER_ACCOUNTS):
                 raise ValueError(f"route_ledgers[{rid!r}] has unexpected accounts")
             ledgers[rid] = {acct: AccountLedger.from_dict(accts[acct]) for acct in LEDGER_ACCOUNTS}
-        endpoints = raw.get("route_endpoints", {})
+        endpoints = raw.get("route_endpoints")
         if not isinstance(endpoints, dict):
             raise ValueError("route_endpoints must be a dict")
+        for rid in ledgers:
+            meta = endpoints.get(rid)
+            if not isinstance(meta, dict) or set(meta.keys()) != {"source_id", "destination_id", "diversion_sink_id"}:
+                raise ValueError(f"route_endpoints[{rid!r}] missing or malformed")
+            _require_nonblank_str(meta["source_id"], f"route_endpoints[{rid!r}].source_id")
+            _require_nonblank_str(meta["destination_id"], f"route_endpoints[{rid!r}].destination_id")
+            if meta["diversion_sink_id"] is not None:
+                _require_nonblank_str(meta["diversion_sink_id"], f"route_endpoints[{rid!r}].diversion_sink_id")
         itb = {
             tid: BalancePair.from_dict(pair_data)
             for tid, pair_data in raw["initial_tank_balances"].items()
@@ -945,13 +953,22 @@ def _movement_binding(leg: TransferLeg, route: RouteSpec) -> dict[str, Any]:
 
 
 def _ensure_route_ledger(state: PairedTransferState, route: RouteSpec) -> dict[str, AccountLedger]:
-    if route.route_id not in state.route_ledgers:
-        state.route_ledgers[route.route_id] = _empty_route_ledgers()
-        state.route_endpoints[route.route_id] = {
-            "source_id": route.source_id,
-            "destination_id": route.destination_id,
-            "diversion_sink_id": route.diversion_sink_id,
-        }
+    expected_meta = {
+        "source_id": route.source_id,
+        "destination_id": route.destination_id,
+        "diversion_sink_id": route.diversion_sink_id,
+    }
+    existing_meta = state.route_endpoints.get(route.route_id)
+    if route.route_id in state.route_ledgers or existing_meta is not None:
+        if existing_meta != expected_meta:
+            raise ValueError(
+                f"Route {route.route_id!r} endpoints changed from {existing_meta!r} to {expected_meta!r}"
+            )
+        if route.route_id not in state.route_ledgers:
+            state.route_ledgers[route.route_id] = _empty_route_ledgers()
+        return state.route_ledgers[route.route_id]
+    state.route_ledgers[route.route_id] = _empty_route_ledgers()
+    state.route_endpoints[route.route_id] = expected_meta
     return state.route_ledgers[route.route_id]
 
 
@@ -969,12 +986,18 @@ def _settle_arrivals(
     arrivals: list[dict[str, Any]] = []
     touched: set[str] = set()
     remaining: list[TransitEntry] = []
+    due: list[tuple[tuple[datetime, datetime, str], TransitEntry]] = []
 
     for entry in state.transit_queue:
         t_arr = _parse_utc_iso(entry.arrive_time_utc, "arrive_time_utc")
         if t_arr > candidate_clock_dt:
             remaining.append(entry)
             continue
+        t_dep = _parse_utc_iso(entry.depart_time_utc, "depart_time_utc")
+        due.append(((t_arr, t_dep, entry.movement_id), entry))
+
+    due.sort(key=lambda item: item[0])
+    for _, entry in due:
 
         route = routes.get(entry.route_id)
         if route is None:
@@ -1028,6 +1051,19 @@ def _settle_arrivals(
             if diverted == 0.0:
                 acc_sulf = entry.sulfur_kg
                 div_sulf = 0.0
+            else:
+                if acc_sulf > accepted and (acc_sulf - accepted) <= 1e-12 * max(1.0, accepted):
+                    acc_sulf = accepted
+                    div_sulf = entry.sulfur_kg - acc_sulf
+                if div_sulf > diverted and (div_sulf - diverted) <= 1e-12 * max(1.0, diverted):
+                    div_sulf = diverted
+                    acc_sulf = entry.sulfur_kg - div_sulf
+                if acc_sulf < 0.0 and abs(acc_sulf) <= 1e-12 * max(1.0, entry.sulfur_kg):
+                    acc_sulf = 0.0
+                    div_sulf = entry.sulfur_kg
+                if div_sulf < 0.0 and abs(div_sulf) <= 1e-12 * max(1.0, entry.sulfur_kg):
+                    div_sulf = 0.0
+                    acc_sulf = entry.sulfur_kg
             sink_id = route.diversion_sink_id
             sink = state.kernel.state.tanks[sink_id]
             if diverted > sink.max_mass_kg - sink.mass_kg:
@@ -1036,6 +1072,10 @@ def _settle_arrivals(
             dst_sulf_new = state.element_balances.get(dst_id, 0.0) + acc_sulf
             sink_mass_new = sink.mass_kg + diverted
             sink_sulf_new = state.element_balances.get(sink_id, 0.0) + div_sulf
+            if dst_sulf_new > dst_mass_new and (dst_sulf_new - dst_mass_new) <= 1e-12 * max(1.0, dst_mass_new):
+                dst_sulf_new = dst_mass_new
+            if sink_sulf_new > sink_mass_new and (sink_sulf_new - sink_mass_new) <= 1e-12 * max(1.0, sink_mass_new):
+                sink_sulf_new = sink_mass_new
             if not check_sulfur_bounds(dst_mass_new, dst_sulf_new) or not check_sulfur_bounds(sink_mass_new, sink_sulf_new):
                 return [], touched, "SULFUR_BALANCE_VIOLATION", {"movement_id": entry.movement_id}
             dst.mass_kg = dst_mass_new
@@ -1346,6 +1386,22 @@ def apply_transfer_batch(
             return _abort("INVALID_ADVANCE_CLOCK", details={"error": str(exc)})
 
         current_clock_dt = _parse_utc_iso(state.clock_utc, "clock_utc")
+        active_branch_id = state.kernel.state.branch_id
+        if branch_id is not None and branch_id != active_branch_id:
+            return _abort(
+                "BRANCH_MISMATCH",
+                details={"requested_branch_id": branch_id, "state_branch_id": active_branch_id},
+            )
+        if as_of_utc is not None:
+            try:
+                req_as_of_dt = _parse_utc_iso(as_of_utc, "as_of_utc")
+            except ValueError as exc:
+                return _abort("INVALID_AS_OF_UTC", details={"error": str(exc)})
+            if req_as_of_dt > current_clock_dt:
+                return _abort(
+                    "FUTURE_AS_OF_UTC",
+                    details={"as_of_utc": req_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
+                )
         seen_in_batch: dict[str, dict[str, Any]] = {}
         leg_plans: list[tuple[TransferLeg, RouteSpec | None, str, dict[str, Any] | None]] = []
         est_total_dur_td = timedelta(0)
@@ -1362,6 +1418,18 @@ def apply_transfer_batch(
                 return _abort("UNKNOWN_DESTINATION_TANK", movement_id=leg.movement_id, details={"tank_id": route.destination_id})
             if route.diversion_sink_id is not None and route.diversion_sink_id not in state.kernel.state.tanks:
                 return _abort("UNKNOWN_DIVERSION_SINK", movement_id=leg.movement_id, details={"tank_id": route.diversion_sink_id})
+            existing_meta = state.route_endpoints.get(route.route_id)
+            expected_meta = {
+                "source_id": route.source_id,
+                "destination_id": route.destination_id,
+                "diversion_sink_id": route.diversion_sink_id,
+            }
+            if (route.route_id in state.route_ledgers or existing_meta is not None) and existing_meta != expected_meta:
+                return _abort(
+                    "ROUTE_ENDPOINT_MISMATCH",
+                    movement_id=leg.movement_id,
+                    details={"route_id": route.route_id, "existing": existing_meta, "incoming": expected_meta},
+                )
 
             binding = _movement_binding(leg, route)
             existing_entry = state.committed_movements.get(leg.movement_id)
@@ -1394,7 +1462,7 @@ def apply_transfer_batch(
                         movement_id=leg.movement_id,
                         details={"cert_grade": ckw.get("grade"), "allowed_grade": route.allowed_grade},
                     )
-                expected_branch = branch_id if (edi_registry is not None and branch_id is not None) else state.kernel.state.branch_id
+                expected_branch = active_branch_id
                 if ckw.get("branch_id") != expected_branch or ckw.get("disposition_branch_id") != expected_branch:
                     return _abort(
                         "CERTIFICATION_BRANCH_MISMATCH",
@@ -1448,22 +1516,25 @@ def apply_transfer_batch(
                 return _abort("INVALID_DURATION", movement_id=leg.movement_id, details={"error": str(exc)})
 
             if route.line_params is not None:
-                flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
                 try:
+                    flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
                     hres = eq.check_transfer_hydraulics(
                         flow_bbl_per_day=flow_bbl_day,
                         sg_60_60=leg.sg_60_60,
                         **route.line_params,
                     )
-                except (TypeError, ValueError) as exc:
-                    return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details={"error": str(exc)})
+                except (TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
+                    return _abort("HYDRAULICS_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
                 if not hres.get("feasible", False):
                     return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
 
             leg_plans.append((leg, route, "NEW", binding))
 
         # Check J12 EDI gate and active topology for BOTH new legs and due transit arrivals
-        est_end_dt = current_clock_dt + est_total_dur_td + adv_td
+        try:
+            est_end_dt = current_clock_dt + est_total_dur_td + adv_td
+        except OverflowError as exc:
+            return _abort("INVALID_DURATION", details={"error": str(exc)})
         referenced_rids = {
             leg.route_id for leg, _, status, _ in leg_plans if status == "NEW"
         }
@@ -1476,7 +1547,7 @@ def apply_transfer_batch(
             edi_err, edi_details = _check_edi_gate_and_topology(
                 edi_registry,
                 world_id=world_id,
-                branch_id=branch_id,
+                branch_id=active_branch_id,
                 as_of_utc=eff_as_of,
                 routes=routes,
                 referenced_route_ids=referenced_rids,
@@ -1514,6 +1585,7 @@ def apply_transfer_batch(
             try:
                 leg_end_dt = leg_start_dt + _safe_timedelta(leg.duration_s, "duration_s")
                 transit_td = _safe_timedelta(route.transit_delay_s, "transit_delay_s")
+                arrive_dt = leg_start_dt + transit_td
             except (ValueError, OverflowError) as exc:
                 return _abort("INVALID_DURATION", movement_id=leg.movement_id, details={"error": str(exc)})
 
@@ -1587,7 +1659,6 @@ def apply_transfer_batch(
 
                 src.mass_kg = src_mass_new
                 state.element_balances[route.source_id] = src_sulf_new
-                arrive_dt = leg_start_dt + transit_td
                 state.transit_queue.append(
                     TransitEntry(
                         movement_id=leg.movement_id,
@@ -1763,7 +1834,7 @@ def apply_transfer_batch(
                 "crossing_time_s": crossing_time_s,
                 "crossing_bound": crossing_bound,
                 "depart_time_utc": leg_start_dt.isoformat(),
-                "arrive_time_utc": (leg_start_dt + transit_td).isoformat(),
+                "arrive_time_utc": arrive_dt.isoformat(),
             }
             state.committed_movements[leg.movement_id] = {
                 "binding": binding,
@@ -1773,7 +1844,10 @@ def apply_transfer_batch(
             staged_clock_dt = leg_end_dt
 
         # Advance clock by optional explicit advance_clock_s and settle due arrivals
-        staged_clock_dt = staged_clock_dt + adv_td
+        try:
+            staged_clock_dt = staged_clock_dt + adv_td
+        except OverflowError as exc:
+            return _abort("INVALID_DURATION", details={"error": str(exc)})
         post_arr, post_touched, arr_err, arr_details = _settle_arrivals(state, staged_clock_dt, routes)
         if arr_err is not None:
             return _abort(arr_err, details=arr_details)

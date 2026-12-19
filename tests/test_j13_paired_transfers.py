@@ -586,6 +586,173 @@ class TestJ13PairedTransfers(unittest.TestCase):
         self.assertEqual(state.to_checkpoint_bytes(), raw)
         self.assertNotEqual(fork.to_checkpoint_bytes(), raw)
 
+    def test_round2_finding1_reused_route_id_and_checkpoint_endpoints(self) -> None:
+        state = _make_state({
+            "TK-A": (0.0, 200.0, 5000.0),
+            "TK-B": (0.0, 200.0, 1000.0),
+            "TK-DIV": (0.0, 200.0, 0.0),
+        })
+        r_no_div = RouteSpec("R-1", "TK-A", "TK-B", diversion_sink_id=None)
+        self.assertEqual(
+            apply_transfer_batch(
+                state,
+                [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)],
+                routes={"R-1": r_no_div},
+            )["status"],
+            "COMMITTED",
+        )
+        pre = state.to_checkpoint_bytes()
+        r_with_div = RouteSpec("R-1", "TK-A", "TK-B", diversion_sink_id="TK-DIV")
+        res = apply_transfer_batch(
+            state,
+            [TransferLeg("M-2", "R-1", 5.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert")],
+            routes={"R-1": r_with_div},
+        )
+        self.assertEqual(res["status"], "REJECTED")
+        self.assertEqual(res["reason"], "ROUTE_ENDPOINT_MISMATCH")
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        # Missing route_endpoints for existing route_ledgers rejected on restore
+        import hashlib
+        raw = json.loads(pre)
+        raw["route_endpoints"] = {}
+        raw.pop("envelope_digest", None)
+        body = json.dumps(raw, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        raw["envelope_digest"] = hashlib.sha256(body).hexdigest()
+        bad_bytes = json.dumps(raw, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        with self.assertRaises(ValueError):
+            PairedTransferState.from_checkpoint_bytes(bad_bytes)
+
+    def test_round2_finding2_chronological_arrival_order_step_invariance(self) -> None:
+        def _setup() -> tuple[PairedTransferState, dict[str, RouteSpec]]:
+            max_dst = eq.volume_bbl_to_mass_kg(100.0, SG_ULSD)
+            st = _make_state({
+                "TK-S1": (0.0, 200.0, 5000.0),
+                "TK-S2": (0.0, 200.0, 5000.0),
+                "TK-DST": (0.0, 100.0, max_dst - 600.0),
+                "TK-DIV": (0.0, 200.0, 0.0),
+            })
+            rts = {
+                "R-SLOW": RouteSpec("R-SLOW", "TK-S1", "TK-DST", transit_delay_s=600.0),
+                "R-FAST": RouteSpec("R-FAST", "TK-S2", "TK-DST", transit_delay_s=120.0, diversion_sink_id="TK-DIV"),
+            }
+            # M-SLOW departs 12:00Z -> arrives 12:10Z (block, 500 kg)
+            # M-FAST departs 12:01Z -> arrives 12:03Z (divert, 500 kg)
+            # Both remain queued at batch end (12:02Z).
+            res0 = apply_transfer_batch(
+                st,
+                [
+                    TransferLeg("M-SLOW", "R-SLOW", 500.0 / 60.0, 60.0, 0.01, SG_ULSD, crossing_rule="block"),
+                    TransferLeg("M-FAST", "R-FAST", 500.0 / 60.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert"),
+                ],
+                routes=rts,
+            )
+            self.assertEqual(res0["status"], "COMMITTED", res0)
+            return st, rts
+
+        # Single-step advance to 12:15Z (advance_clock_s=780 from 12:02Z) -> REJECTED
+        s_one, r_one = _setup()
+        res_one = apply_transfer_batch(s_one, [], routes=r_one, advance_clock_s=780.0)
+        self.assertEqual(res_one["status"], "REJECTED")
+        self.assertEqual(res_one["reason"], "DESTINATION_FULL_ON_ARRIVAL")
+
+        # Two-step advance (12:05Z then 12:15Z) -> step 1 commits, step 2 REJECTED
+        s_two, r_two = _setup()
+        res_a = apply_transfer_batch(s_two, [], routes=r_two, advance_clock_s=180.0)
+        self.assertEqual(res_a["status"], "COMMITTED", res_a)
+        res_b = apply_transfer_batch(s_two, [], routes=r_two, advance_clock_s=600.0)
+        self.assertEqual(res_b["status"], "REJECTED")
+        self.assertEqual(res_b["reason"], "DESTINATION_FULL_ON_ARRIVAL")
+
+    def test_round2_finding3_branch_and_future_as_of_binding(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            reg = EDIAdoptionRegistry(db_path=tmp_path / "edi.sqlite")
+            try:
+                _adopt_test_cfg0(reg, tmp_path, branch_id="baseline", edges=[("TK-SRC", "TK-DST")])
+                base = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 1000.0)}, branch_id="baseline")
+                fork = PairedTransferState.from_checkpoint_bytes(base.to_checkpoint_bytes(), branch_id="fork-unadopted")
+                route = RouteSpec("R-1", "TK-SRC", "TK-DST")
+                leg = TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=_valid_j08_kwargs())
+
+                # Cannot borrow baseline's EDI/J08 credentials on fork-unadopted
+                res_br = apply_transfer_batch(
+                    fork, [leg], routes={"R-1": route}, edi_registry=reg,
+                    world_id="WORLD-PPC-V1", branch_id="baseline",
+                )
+                self.assertEqual(res_br["status"], "REJECTED")
+                self.assertEqual(res_br["reason"], "BRANCH_MISMATCH")
+
+                # Future as_of_utc rejected
+                res_fut = apply_transfer_batch(
+                    base, [leg], routes={"R-1": route}, edi_registry=reg,
+                    world_id="WORLD-PPC-V1", branch_id="baseline",
+                    as_of_utc="2026-06-15T18:00:00Z",
+                )
+                self.assertEqual(res_fut["status"], "REJECTED")
+                self.assertEqual(res_fut["reason"], "FUTURE_AS_OF_UTC")
+            finally:
+                reg.close()
+
+    def test_round2_finding4_pure_sulfur_delayed_diversion_clamp(self) -> None:
+        max_dst = eq.volume_bbl_to_mass_kg(100.0, SG_ULSD)
+        state = _make_state(
+            {
+                "TK-SRC": (0.0, 200.0, 5000.0),
+                "TK-DST": (0.0, 100.0, max_dst - 1.0),
+                "TK-DIV": (0.0, 100.0, 0.0),
+            },
+            sulfur_fracs={"TK-SRC": 1.0, "TK-DST": 0.0, "TK-DIV": 0.0},
+        )
+        route = RouteSpec("R-D", "TK-SRC", "TK-DST", transit_delay_s=120.0, diversion_sink_id="TK-DIV")
+        res1 = apply_transfer_batch(
+            state,
+            [TransferLeg("M-S", "R-D", 49.0, 1.0, 1.0, SG_ULSD, crossing_rule="divert")],
+            routes={"R-D": route},
+        )
+        self.assertEqual(res1["status"], "COMMITTED", res1)
+        res2 = apply_transfer_batch(state, [], routes={"R-D": route}, advance_clock_s=180.0)
+        self.assertEqual(res2["status"], "COMMITTED", res2)
+        self.assertAlmostEqual(state.kernel.state.tanks["TK-DST"].mass_kg, max_dst, places=9)
+        self.assertAlmostEqual(state.kernel.state.tanks["TK-DIV"].mass_kg, 48.0, places=9)
+        self.assertTrue(reconcile_route(state, "R-D")["ok"])
+
+    def test_round2_finding5_timedelta_sum_and_hydraulics_zero_div(self) -> None:
+        state = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 1000.0)})
+        pre = state.to_checkpoint_bytes()
+        r = RouteSpec("R-1", "TK-SRC", "TK-DST")
+        res_td = apply_transfer_batch(
+            state,
+            [
+                TransferLeg("M-1", "R-1", 1e-10, 1e11, 0.01, SG_ULSD),
+                TransferLeg("M-2", "R-1", 1e-10, 1e11, 0.01, SG_ULSD),
+                TransferLeg("M-3", "R-1", 1e-10, 1e11, 0.01, SG_ULSD),
+            ],
+            routes={"R-1": r},
+        )
+        self.assertEqual(res_td["status"], "REJECTED")
+        self.assertEqual(res_td["reason"], "INVALID_DURATION")
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
+        r_zero_d = RouteSpec(
+            "R-Z",
+            "TK-SRC",
+            "TK-DST",
+            line_params={
+                "diameter_m": 0.0, "length_m": 100.0, "roughness_m": 4.5e-5,
+                "k_fittings": 2.0, "delta_z_m": 1.0, "delta_p_pa": 10000.0,
+                "viscosity_pa_s": 0.002, "pump_h0_m": 50.0, "pump_cp_s2_m5": 100.0,
+            },
+        )
+        res_hyd = apply_transfer_batch(
+            state,
+            [TransferLeg("M-Z", "R-Z", 5.0, 60.0, 0.01, SG_ULSD)],
+            routes={"R-Z": r_zero_d},
+        )
+        self.assertEqual(res_hyd["status"], "REJECTED")
+        self.assertEqual(res_hyd["reason"], "HYDRAULICS_FAILED")
+        self.assertEqual(state.to_checkpoint_bytes(), pre)
+
 
 if __name__ == "__main__":
     unittest.main()
