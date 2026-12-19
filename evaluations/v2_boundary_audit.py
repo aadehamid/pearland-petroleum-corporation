@@ -78,14 +78,24 @@ def _partial_outputs(buf: bytes) -> set[bytes]:
     if exceeded or clean:
         return set()
     partial = {data for data, speculative in members if speculative}
-    if partial:
+    # An EOF proves only that member complete, never the remaining bytes.
+    complete = []
+    remaining = _MAX_DECOMPRESSED_BYTES
+    while partial and buf and remaining:
         decoder = zlib.decompressobj(-zlib.MAX_WBITS)
         try:
-            decoder.decompress(buf, _MAX_DECOMPRESSED_BYTES)
+            member = decoder.decompress(buf, remaining)
         except zlib.error:
-            pass
-        if decoder.eof:
-            return set()
+            break
+        if not decoder.eof or decoder.unconsumed_tail:
+            break
+        if member:
+            complete.append(member)
+            partial.discard(member)
+            remaining -= len(member)
+        buf = decoder.unused_data
+    if len(complete) > 1:
+        partial.discard(b"".join(complete))
     return partial
 
 
@@ -101,14 +111,19 @@ def scan_observable_bytes_v2(
     if remaining < 0:
         return [budget_error]
     queue = deque([(root, False, 0)])
-    seen = {root: False}
+    # Partial recovery costs zero layers. Process it before the next complete
+    # layer, and retain the shallowest visit for each validation mode.
+    best = {(root, False): 0}
     admitted = 1
     hits: dict[str, None] = {}
     while queue:
         buf, speculative, depth = queue.popleft()
+        if best[buf, speculative] < depth:
+            continue
         views = _text_views_from_bytes(buf)
         for marker in active_markers:
-            if any(marker.lower() in view for view in views):
+            needle = marker.lower()
+            if any(needle in view for view in views):
                 hits[marker] = None
         children, exceeded, corrupt = _decode_one_layer(buf, speculative=speculative)
         if exceeded:
@@ -119,10 +134,12 @@ def scan_observable_bytes_v2(
         # Scan them, but do not mistake each fragment for a complete layer.
         fragments = _partial_outputs(buf) if children else set()
         for child, child_spec in children:
-            # As in v1, a speculative visit cannot suppress a later direct scan.
-            if child in seen and (not seen[child] or child_spec):
-                continue
             child_depth = depth if child_spec and child in fragments else depth + 1
+            # A direct visit also checks corruption. The reverse is not true.
+            if best.get((child, False), child_depth + 1) <= child_depth:
+                continue
+            if child_spec and best.get((child, True), child_depth + 1) <= child_depth:
+                continue
             if child_depth > _MAX_LAYERS:
                 hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
                 continue
@@ -130,6 +147,7 @@ def scan_observable_bytes_v2(
             admitted += 1
             if admitted > _MAX_SCAN_BUFFERS or remaining < 0:
                 return [budget_error, *hits]
-            seen[child] = child_spec
-            queue.append((child, child_spec, child_depth))
+            best[child, child_spec] = child_depth
+            enqueue = queue.appendleft if child_depth == depth else queue.append
+            enqueue((child, child_spec, child_depth))
     return list(hits)

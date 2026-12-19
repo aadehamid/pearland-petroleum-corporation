@@ -10,6 +10,7 @@ import io
 import json
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -90,6 +91,9 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
         self.assertNotIn(b"hidden_truth", _partial_outputs(complete))
         truncated = complete[:-3]
         self.assertIn(b"hidden_truth", _partial_outputs(truncated))
+        self.assertIn(b"hidden_truth", _partial_outputs(b"\x03\x00" + truncated))
+        raw = zlib.compress(b"hidden_")[2:-4] + zlib.compress(b"truth")[2:-4]
+        self.assertNotIn(b"hidden_truth", _partial_outputs(raw + b"trailing"))
         hits = scan_observable_bytes_v2(truncated)
         self.assertIn("hidden_truth", hits)
         self.assertIn("DECOMPRESSION_ERROR_UNSCANNED", hits)
@@ -107,11 +111,26 @@ class TestWorldExportBundleV2Conditions11And12(unittest.TestCase):
     def test_scan_budget_stops_before_decoding_the_next_buffer(self) -> None:
         from evaluations import v2_boundary_audit as audit
         payload = base64.b64encode(b"ordinary synthetic metadata")
-        for limit in ("_MAX_SCAN_BYTES", "_MAX_SCAN_BUFFERS"):
-            with self.subTest(limit=limit), mock.patch.object(audit, limit, 1), \
+        for limit, value in (("_MAX_SCAN_BYTES", len(payload)), ("_MAX_SCAN_BUFFERS", 1)):
+            with self.subTest(limit=limit), mock.patch.object(audit, limit, value), \
                     mock.patch.object(audit, "_decode_one_layer", wraps=audit._decode_one_layer) as decode:
                 self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", scan_observable_bytes_v2(payload))
-                self.assertLessEqual(decode.call_count, 1)
+                self.assertEqual(decode.call_count, 1)
+
+    def test_recovered_path_can_reach_shared_content_at_a_shallower_depth(self) -> None:
+        from evaluations import v2_boundary_audit as audit
+        # Both paths reach the same content. The longer path consists of fragments.
+        edges = {b"root": [b"one", b"frag1"], b"one": [b"shared"],
+                 b"frag1": [b"frag2"], b"frag2": [b"shared"], b"shared": [b"end"]}
+        fragments = {b"root": {b"frag1"}, b"frag1": {b"frag2"}, b"frag2": {b"shared"}}
+
+        def decode(buf, *, speculative):
+            return [(child, True) for child in edges.get(buf, [])], False, False
+
+        with mock.patch.object(audit, "_MAX_LAYERS", 2), \
+                mock.patch.object(audit, "_decode_one_layer", side_effect=decode), \
+                mock.patch.object(audit, "_partial_outputs", side_effect=lambda b: fragments.get(b, set())):
+            self.assertEqual(scan_observable_bytes_v2(b"root", markers=("end",)), ["end"])
 
     def test_v1_bundle_markers_untouched(self) -> None:
         from evaluations.world_export_bundle_v1 import FORBIDDEN_OBSERVABLE_MARKERS
