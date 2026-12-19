@@ -708,12 +708,15 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"Unexpected hits for {label}: {hits}",
                 )
 
-        # Repeated unclosed/closed/flagless gzip header bombs must hit budget fast through the
+        # Repeated unclosed/closed/flagless/2-byte gzip header bombs must hit budget fast through the
         # PUBLIC scan_j36_readiness_payload API (aborting before frozen v1/v2 loops).
+        two_byte_magic_bomb = b"\x1f\x8b\x00\x00" * 100_000
         for label, bomb in (
             ("unclosed_fname_bomb", b"\x1f\x8b\x08\x08\x01\x01\x01\x01\x01\x01" * 5000),
             ("closed_fname_bomb", b"\x1f\x8b\x08\x08\x01\x01\x01\x01\x01\x01A\x00" * 50_000),
             ("flagless_gz_bomb", b"\x1f\x8b\x08\x00\x01\x01\x01\x01\x01\x01" * 50_000),
+            ("two_byte_magic_bomb_raw", two_byte_magic_bomb),
+            ("two_byte_magic_bomb_b64", base64.b64encode(two_byte_magic_bomb).decode("ascii")),
         ):
             with self.subTest(label=label):
                 bomb_payload = copy.deepcopy(pkg)
@@ -724,35 +727,43 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg=f"{label}: {bomb_hits}",
                 )
 
-        # Gzip where len(buf) + len(fname) == 1_048_576 EXACTLY with large deflate body must NOT pass 0.
-        raw_z_body = gzip.compress(b"Z" * 200_000)[10:]
-        if (1_048_576 - 11 - len(raw_z_body)) % 2 != 0:
-            raw_z_body = gzip.compress(b"Z" * 200_001)[10:]
-            if (1_048_576 - 11 - len(raw_z_body)) % 2 != 0:
-                raw_z_body = gzip.compress(b"Z" * 200_000 + b"Q")[10:]
-        if (1_048_576 - 11 - len(raw_z_body)) % 2 != 0:
-            # Use FCOMMENT="" (1 byte \x00) to flip parity of len(buf) by +1 so len(buf) + len(fname) == 1 MiB.
-            exact_fname_len = (1_048_576 - 11 - len(raw_z_body)) // 2
-            large_body = raw_z_body
-            exact_gz_buf = (
-                b"\x1f\x8b\x08\x18\x00\x00\x00\x00\x00\xff"
-                + (b"F" * exact_fname_len)
-                + b"\x00\x00"
-                + large_body
-            )
-            self.assertEqual(len(exact_gz_buf) + exact_fname_len, 1_048_576)
-        else:
-            large_body = raw_z_body
-            exact_fname_len = (1_048_576 - 11 - len(large_body)) // 2
-            exact_gz_buf = (
-                b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff"
-                + (b"F" * exact_fname_len)
-                + b"\x00"
-                + large_body
-            )
-            self.assertEqual(len(exact_gz_buf) + exact_fname_len, 1_048_576)
+        # Gzip where emitted FNAME + decompressed body == 1_048_576 EXACTLY must fail closed on budget.
+        exact_body_plain_len = 600_000
+        exact_fname_len = 1_048_576 - exact_body_plain_len
+        exact_gz_buf = (
+            b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff"
+            + (b"F" * exact_fname_len)
+            + b"\x00"
+            + gzip.compress(b"Z" * exact_body_plain_len)[10:]
+        )
+        self.assertEqual(exact_fname_len + exact_body_plain_len, 1_048_576)
         exact_hits = _scan_bytes_for_markers_fallback(exact_gz_buf, ("hidden_scoring_key",))
         self.assertIn("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED", exact_hits)
+
+        # End-to-end zero-budget bypass regression: outer gzip FNAME with \n-wrapped (every 8 chars)
+        # base64 of truncated zlib stream + benign body pushing total_bytes == 1_048_576.
+        trunc_zlib_secret = zlib.compress(b"hidden_scoring_key", level=3)[:-2]
+        trunc_b64_raw = base64.b64encode(trunc_zlib_secret)
+        wrapped_trunc_b64 = b"\n".join(
+            trunc_b64_raw[i : i + 8] for i in range(0, len(trunc_b64_raw), 8)
+        )
+        pad_body_len = 1_048_576 - len(wrapped_trunc_b64) - len(trunc_zlib_secret)
+        e2e_zero_gz = (
+            b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\xff"
+            + wrapped_trunc_b64
+            + b"\x00"
+            + gzip.compress(b"! " * (pad_body_len // 2) + (b"!" if pad_body_len % 2 else b""))[10:]
+        )
+        e2e_payload = copy.deepcopy(pkg)
+        e2e_payload["notes"] = e2e_zero_gz
+        e2e_hits = scan_j36_readiness_payload(e2e_payload)
+        self.assertTrue(
+            any(
+                "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in h or "hidden_scoring_key" in h
+                for h in e2e_hits
+            ),
+            msg=f"Missed zero-budget truncated-zlib FNAME bypass: {e2e_hits}",
+        )
 
         # Plain uncompressed 1 MiB ASCII text (including "x^2") must return [].
         plain_1mib = b"! " * 524_288
@@ -763,6 +774,13 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         self.assertEqual(len(plain_1mib_xcaret), 1_048_576)
         self.assertEqual(_scan_bytes_for_markers_fallback(plain_1mib_xcaret, ("hidden_scoring_key",)), [])
 
+        # Large ~1.04 MB ASCII with 10,000 "x^2 + " runs must stay O(N) and return [].
+        big_xcaret = (b"x^2 + " * 10_000) + (b"! " * 490_000)
+        self.assertLessEqual(len(big_xcaret), 1_048_576)
+        big_xc_payload = copy.deepcopy(pkg)
+        big_xc_payload["notes"] = big_xcaret
+        self.assertEqual(scan_j36_readiness_payload(big_xc_payload), [])
+
         # Repeated ASCII "x^2 + " must not trip _MAX_GZIP_MEMBER_STEPS.
         for reps in (260, 1000):
             xc_payload = copy.deepcopy(pkg)
@@ -770,8 +788,26 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             with self.subTest(reps=reps):
                 self.assertEqual(scan_j36_readiness_payload(xc_payload), [])
 
-        # Zero-remaining-budget probe must still fail closed on a real compressed stream.
+        # Valid empty gzip and zlib streams must return [] (not DECOMPRESSION_ERROR_UNSCANNED).
+        for label, empty_stream in (
+            ("empty_gzip", gzip.compress(b"")),
+            ("empty_zlib", zlib.compress(b"")),
+        ):
+            empty_payload = copy.deepcopy(pkg)
+            empty_payload["notes"] = empty_stream
+            with self.subTest(label=label):
+                self.assertEqual(scan_j36_readiness_payload(empty_payload), [])
+
+        # _MAX_GZIP_MEMBER_STEPS must count each gzip member exactly once (129 ok, 257 over budget).
         from evaluations.j36_empirical_readiness import _decompress_members_fail_closed
+        _, flag_129, clean_129 = _decompress_members_fail_closed(gzip.compress(b"a") * 129)
+        self.assertFalse(flag_129)
+        self.assertTrue(clean_129)
+        self.assertEqual(_scan_bytes_for_markers_fallback(gzip.compress(b"a") * 129, ("hidden_scoring_key",)), [])
+        _, flag_257, _ = _decompress_members_fail_closed(gzip.compress(b"a") * 257)
+        self.assertTrue(flag_257)
+
+        # Zero remaining budget must fail closed immediately on any stream without probing.
         co_zero = zlib.compressobj(wbits=-zlib.MAX_WBITS)
         real_raw_secret = co_zero.compress(b"hidden_scoring_key") + co_zero.flush()
         _, zero_budget_flag, _ = _decompress_members_fail_closed(
@@ -786,6 +822,11 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             remaining_bytes=0,
         )
         self.assertTrue(zero_zlib_flag)
+        _, zero_trunc_flag, _ = _decompress_members_fail_closed(
+            trunc_zlib_secret,
+            remaining_bytes=0,
+        )
+        self.assertTrue(zero_trunc_flag)
 
         # Raw bytes and base64-wrapped valid gzip with corrupt/opaque FNAME, FCOMMENT, prefixed
         # raw-deflate FEXTRA subfield, or opaque/prefixed gzip BODY must fail closed.
@@ -813,33 +854,65 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         )
         gz_body_prefixed_raw = gzip.compress(b"!" + raw_secret)
         gz_body_opaque = gzip.compress(b"\x78\x9cAABB")
+        zlib_body_prefixed_raw = zlib.compress(b"!" + raw_secret)
+        zlib_body_opaque = zlib.compress(b"\x78\x9cAABB")
+        fextra_split_payload = b"PP\x07\x00hidden_PP\x0b\x00scoring_key"
+        gz_fextra_split_payload = (
+            b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff"
+            + len(fextra_split_payload).to_bytes(2, "little")
+            + fextra_split_payload
+            + clean_body
+        )
+        fextra_split_b64 = b"PP\x06\x00c2VlZFPP\x06\x009zYWx0"
+        gz_fextra_split_b64 = (
+            b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff"
+            + len(fextra_split_b64).to_bytes(2, "little")
+            + fextra_split_b64
+            + clean_body
+        )
         for label, payload_val in (
             ("raw_gz_fname_opaque", gz_fname_opaque),
             ("raw_gz_fcomment_opaque", gz_fcomment_opaque),
             ("raw_gz_fextra_prefixed_raw", gz_fextra_prefixed),
             ("raw_gz_fextra_opaque_si", gz_fextra_opaque_si),
             ("raw_gz_fextra_split_si", gz_fextra_split_si),
+            ("raw_gz_fextra_split_payload", gz_fextra_split_payload),
+            ("raw_gz_fextra_split_b64", gz_fextra_split_b64),
             ("b64_gz_fname_opaque", base64.b64encode(gz_fname_opaque).decode("ascii")),
             ("b64_gz_fcomment_opaque", base64.b64encode(gz_fcomment_opaque).decode("ascii")),
             ("b64_gz_fextra_prefixed_raw", base64.b64encode(gz_fextra_prefixed).decode("ascii")),
             ("b64_gz_fextra_opaque_si", base64.b64encode(gz_fextra_opaque_si).decode("ascii")),
             ("b64_gz_fextra_split_si", base64.b64encode(gz_fextra_split_si).decode("ascii")),
+            ("b64_gz_fextra_split_payload", base64.b64encode(gz_fextra_split_payload).decode("ascii")),
+            ("b64_gz_fextra_split_b64", base64.b64encode(gz_fextra_split_b64).decode("ascii")),
             ("b64_gz_body_prefixed_raw", base64.b64encode(gz_body_prefixed_raw).decode("ascii")),
             ("b64_gz_body_opaque", base64.b64encode(gz_body_opaque).decode("ascii")),
+            ("b64_zlib_body_prefixed_raw", base64.b64encode(zlib_body_prefixed_raw).decode("ascii")),
+            ("b64_zlib_body_opaque", base64.b64encode(zlib_body_opaque).decode("ascii")),
         ):
             mutated = copy.deepcopy(pkg)
             mutated["notes"] = payload_val
             with self.subTest(label=label):
                 hits = scan_j36_readiness_payload(mutated)
                 self.assertTrue(
-                    any("DECOMPRESSION_ERROR_UNSCANNED" in h or "hidden_scoring_key" in h for h in hits),
+                    any(
+                        "DECOMPRESSION_ERROR_UNSCANNED" in h
+                        or "hidden_scoring_key" in h
+                        or "seed_salt" in h
+                        for h in hits
+                    ),
                     msg=f"{label}: {hits}",
                 )
 
-        # Benign base64-wrapped valid gzip body returns [].
-        clean_b64_gz = copy.deepcopy(pkg)
-        clean_b64_gz["notes"] = base64.b64encode(gzip.compress(b"clean text")).decode("ascii")
-        self.assertEqual(scan_j36_readiness_payload(clean_b64_gz), [])
+        # Benign base64-wrapped valid gzip and zlib bodies return [].
+        for label, clean_stream in (
+            ("clean_b64_gz", gzip.compress(b"clean text")),
+            ("clean_b64_zlib", zlib.compress(b"clean text")),
+        ):
+            clean_b64_stream = copy.deepcopy(pkg)
+            clean_b64_stream["notes"] = base64.b64encode(clean_stream).decode("ascii")
+            with self.subTest(label=label):
+                self.assertEqual(scan_j36_readiness_payload(clean_b64_stream), [])
 
         # Real 2060-byte gzip stream whose first 4 bytes (\x1f\x8b\x08\x08) superficially frame as an
         # RFC 1952 subfield (SI1=0x1f, SI2=0x8b, LEN=0x0808 -> 2056 bytes after the 4-byte header).

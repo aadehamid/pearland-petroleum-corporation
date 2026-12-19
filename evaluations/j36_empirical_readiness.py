@@ -848,7 +848,11 @@ def _is_clean_text_bytes(buf: bytes) -> bool:
     return False
 
 
-def _recover_partial_zlib_stream(wbits: int, data: bytes, remaining_budget: int) -> tuple[bytes, bool]:
+def _recover_partial_zlib_stream(
+    wbits: int,
+    data: bytes | memoryview,
+    remaining_budget: int,
+) -> tuple[bytes, bool]:
     """Recover bytes decompressed before a corrupt CRC trailer or mid-stream zlib error."""
     if remaining_budget <= 0 or not data:
         return b"", False
@@ -914,56 +918,26 @@ def _recover_partial_zlib_stream(wbits: int, data: bytes, remaining_budget: int)
     return bytes(out), budget_hit
 
 
-def _find_next_magic_offset(
-    buf: bytes,
-    prefixes: tuple[bytes, ...] = _COMPRESSED_MAGIC_PREFIXES,
-) -> int | None:
-    """Return earliest offset > 0 of any prefix in `prefixes` inside `buf`, or None."""
-    best: int | None = None
-    for magic in prefixes:
-        idx = buf.find(magic, 1)
-        if idx != -1 and (best is None or idx < best):
-            best = idx
-    return best
-
-
-def _probe_compressed_at_zero_budget(mode: int, tail: bytes) -> bool:
-    """Return True iff `tail` decodes as a real compressed stream when remaining budget is 0.
-
-    Never passes max_length=0 (unlimited in Python zlib). Uses max_length=64 so short ASCII
-    false starts like b"x^2 + " raise zlib.error instead of tripping the budget sentinel.
-    """
-    try:
-        probe = zlib.decompressobj(mode)
-        probe_out = probe.decompress(tail, 64)
-        if probe.unconsumed_tail:
-            return True
-        if probe.eof:
-            return bool(probe_out) or len(tail) > 0
-        if len(probe_out) >= 64:
-            return True
-        return False
-    except zlib.error:
-        return False
-
-
 def _extract_gzip_header_fields(
     buf: bytes,
     *,
+    start: int = 0,
     remaining: int = _MAX_FALLBACK_BYTES,
     max_buffers: int = _MAX_FALLBACK_BUFFERS,
 ) -> tuple[list[tuple[bytes, bool]], bool]:
     """Extract RFC 1952 optional header fields as (field_bytes, force_speculative) pairs.
 
     Enforces `remaining` bytes and `max_buffers` inline to prevent quadratic allocations on
-    repeated unclosed headers. For cleanly framed FEXTRA, emits each non-empty subfield payload
-    (non-speculative when the outer gzip member reaches EOF) AND the raw FEXTRA slice as
-    speculative so nested headers/streams inside framing (including zero-length subfields like
-    b"PP\\x00\\x00") are still scanned without false-positiving benign framing.
+    repeated unclosed headers. For cleanly framed FEXTRA, emits each non-empty subfield payload,
+    joined subfield payloads (when >1 subfield), joined SI1+SI2 IDs (non-speculative when the
+    outer gzip member reaches EOF), AND the raw FEXTRA slice as speculative so nested
+    headers/streams inside framing (including zero-length subfields like b"PP\\x00\\x00") are
+    still scanned without false-positiving benign framing.
     """
     fields: list[tuple[bytes, bool]] = []
     budget_hit = False
-    if len(buf) < 10 or buf[:3] != b"\x1f\x8b\x08":
+    n = len(buf)
+    if n - start < 10 or buf[start : start + 3] != b"\x1f\x8b\x08":
         return fields, budget_hit
     if remaining <= 0 or max_buffers <= 0:
         return fields, True
@@ -979,9 +953,8 @@ def _extract_gzip_header_fields(
         fields.append((item, force_speculative))
         return True
 
-    flg = buf[3]
-    pos = 10
-    n = len(buf)
+    flg = buf[start + 3]
+    pos = start + 10
     if flg & 0x04:  # FEXTRA
         if pos + 2 > n:
             return fields, budget_hit
@@ -1014,6 +987,8 @@ def _extract_gzip_header_fields(
                 for sf_data in subfields:
                     if not _emit(sf_data, False):
                         return fields, budget_hit
+                if len(subfields) > 1 and not _emit(b"".join(subfields), False):
+                    return fields, budget_hit
                 if si_ids and not _emit(b"".join(si_ids), False):
                     return fields, budget_hit
                 if not _emit(fextra, True):
@@ -1059,32 +1034,59 @@ def _decompress_members_fail_closed(
     """Decompress concatenated gzip/zlib/raw-deflate members, skip garbage gaps, and recover partials.
 
     Returns (list[_DecodedChild], budget_exceeded, clean_eof).
+    - Fails closed immediately (budget_exceeded=True) when remaining_bytes <= 0.
+    - Uses integer offset + memoryview slicing to stay O(N) across garbage-skip loops.
     - `is_partial_fragment=True` is set only for truncated or error-recovered fragments (eof == False).
     - `validated_member=True` marks headers and decompressed bodies from a clean-EOF RFC 1952 gzip
-      member so they remain non-speculative even inside a speculative outer wrapper (e.g. base64).
+      or RFC 1950 zlib member so they remain non-speculative even inside a speculative outer wrapper.
     """
+    if remaining_bytes <= 0:
+        return [], True, False
     out: list[_DecodedChild] = []
+    seen_out: set[_DecodedChild] = set()
     seen_hdr_fields: set[tuple[bytes, bool, bool]] = set()
     budget_exceeded = False
     clean_eof = False
-    for mode, is_gzip_mode, mode_prefixes in (
-        (16 + zlib.MAX_WBITS, True, _GZIP_MAGIC_PREFIXES),
-        (zlib.MAX_WBITS, False, _ZLIB_MAGIC_PREFIXES),
-        (-zlib.MAX_WBITS, False, ()),
+    n = len(buf)
+    mv = memoryview(buf)
+
+    def _emit_child(child: _DecodedChild) -> None:
+        if child not in seen_out:
+            seen_out.add(child)
+            out.append(child)
+
+    for mode, is_gzip_mode, is_zlib_mode, mode_prefixes in (
+        (16 + zlib.MAX_WBITS, True, False, _GZIP_MAGIC_PREFIXES),
+        (zlib.MAX_WBITS, False, True, _ZLIB_MAGIC_PREFIXES),
+        (-zlib.MAX_WBITS, False, False, ()),
     ):
+        is_validated_mode = is_gzip_mode or is_zlib_mode
         is_raw_probe = mode == -zlib.MAX_WBITS
-        tail = buf
+        pos = 0
         members: list[tuple[bytes, bool]] = []
+        had_clean_member = False
         remaining = remaining_bytes
         mode_clean = True
         steps = 0
         zlib_text_skips = 0
-        while tail:
+        next_magic_cache: dict[bytes, int] = {}
+
+        def _next_magic(start: int, _prefixes: tuple[bytes, ...] = mode_prefixes, _cache: dict[bytes, int] = next_magic_cache) -> int | None:
+            best: int | None = None
+            for magic in _prefixes:
+                idx = _cache.get(magic, -2)
+                if idx != -1 and idx < start:
+                    idx = buf.find(magic, start)
+                    _cache[magic] = idx
+                if idx != -1 and (best is None or idx < best):
+                    best = idx
+            return best
+        while pos < n:
             if len(out) >= max_buffers:
                 budget_exceeded = True
                 mode_clean = False
                 break
-            is_gz_header = is_gzip_mode and tail.startswith(b"\x1f\x8b\x08")
+            is_gz_header = is_gzip_mode and buf.startswith(b"\x1f\x8b\x08", pos)
             if is_gz_header:
                 steps += 1
                 if steps > _MAX_GZIP_MEMBER_STEPS:
@@ -1094,7 +1096,8 @@ def _decompress_members_fail_closed(
             pending_hdr_fields: list[tuple[bytes, bool]] = []
             if is_gz_header:
                 hdr_fields, hdr_budget = _extract_gzip_header_fields(
-                    tail,
+                    buf,
+                    start=pos,
                     remaining=remaining,
                     max_buffers=max(0, max_buffers - len(out)),
                 )
@@ -1117,41 +1120,19 @@ def _decompress_members_fail_closed(
 
             if remaining <= 0:
                 # Never pass max_length=0 (unlimited) to zlib.decompress.
-                if _probe_compressed_at_zero_budget(mode, tail):
-                    for hdr_field, force_spec in pending_hdr_fields:
-                        key = (hdr_field, speculative or force_spec, False)
-                        if key not in seen_hdr_fields:
-                            seen_hdr_fields.add(key)
-                            out.append(_DecodedChild(hdr_field, speculative or force_spec, False, False))
-                    budget_exceeded = True
-                    mode_clean = False
-                    break
                 for hdr_field, force_spec in pending_hdr_fields:
                     key = (hdr_field, speculative or force_spec, False)
                     if key not in seen_hdr_fields:
                         seen_hdr_fields.add(key)
                         out.append(_DecodedChild(hdr_field, speculative or force_spec, False, False))
+                budget_exceeded = True
                 mode_clean = False
-                next_off = _find_next_magic_offset(tail, mode_prefixes) if mode_prefixes else None
-                if next_off is not None:
-                    if is_gzip_mode or not tail[next_off : next_off + 2] == b"x^":
-                        steps += 1
-                        if steps > _MAX_GZIP_MEMBER_STEPS:
-                            budget_exceeded = True
-                            break
-                    else:
-                        zlib_text_skips += 1
-                        if zlib_text_skips > _MAX_ZLIB_TEXT_SKIPS:
-                            budget_exceeded = True
-                            break
-                    tail = tail[next_off:]
-                    continue
                 break
 
             decoder = zlib.decompressobj(mode)
             member_eof = False
             try:
-                chunk = decoder.decompress(tail, remaining)
+                chunk = decoder.decompress(mv[pos:], remaining)
                 if decoder.unconsumed_tail:
                     budget_exceeded = True
                     mode_clean = False
@@ -1183,28 +1164,29 @@ def _decompress_members_fail_closed(
                     if key not in seen_hdr_fields:
                         seen_hdr_fields.add(key)
                         out.append(_DecodedChild(hdr_field, speculative or force_spec, False, False))
-                partial, p_budget = _recover_partial_zlib_stream(mode, tail, remaining)
+                partial, p_budget = _recover_partial_zlib_stream(mode, mv[pos:], remaining)
                 if p_budget:
                     budget_exceeded = True
                 if partial:
                     members.append((partial, False))
                     remaining -= len(partial)
-                next_off = _find_next_magic_offset(tail, mode_prefixes) if mode_prefixes else None
+                next_off = _next_magic(pos + 1) if mode_prefixes else None
                 if next_off is not None:
-                    if remaining <= 0 and _probe_compressed_at_zero_budget(mode, tail[next_off:]):
+                    if remaining <= 0:
                         budget_exceeded = True
                         break
-                    if is_gzip_mode or tail[next_off : next_off + 2] != b"x^":
-                        steps += 1
-                        if steps > _MAX_GZIP_MEMBER_STEPS:
-                            budget_exceeded = True
-                            break
-                    else:
-                        zlib_text_skips += 1
-                        if zlib_text_skips > _MAX_ZLIB_TEXT_SKIPS:
-                            budget_exceeded = True
-                            break
-                    tail = tail[next_off:]
+                    if not is_gzip_mode:
+                        if buf[next_off : next_off + 2] == b"x^":
+                            zlib_text_skips += 1
+                            if zlib_text_skips > _MAX_ZLIB_TEXT_SKIPS:
+                                budget_exceeded = True
+                                break
+                        else:
+                            steps += 1
+                            if steps > _MAX_GZIP_MEMBER_STEPS:
+                                budget_exceeded = True
+                                break
+                    pos = next_off
                     continue
                 break
             for hdr_field, force_spec in pending_hdr_fields:
@@ -1219,68 +1201,75 @@ def _decompress_members_fail_closed(
                 if chunk:
                     members.append((chunk, False))
                     remaining -= len(chunk)
-                next_off = _find_next_magic_offset(tail, mode_prefixes) if mode_prefixes else None
+                next_off = _next_magic(pos + 1) if mode_prefixes else None
                 if next_off is not None:
-                    if remaining <= 0 and _probe_compressed_at_zero_budget(mode, tail[next_off:]):
+                    if remaining <= 0:
                         budget_exceeded = True
                         break
-                    if is_gzip_mode or tail[next_off : next_off + 2] != b"x^":
-                        steps += 1
-                        if steps > _MAX_GZIP_MEMBER_STEPS:
-                            budget_exceeded = True
-                            break
-                    else:
-                        zlib_text_skips += 1
-                        if zlib_text_skips > _MAX_ZLIB_TEXT_SKIPS:
-                            budget_exceeded = True
-                            break
-                    tail = tail[next_off:]
+                    if not is_gzip_mode:
+                        if buf[next_off : next_off + 2] == b"x^":
+                            zlib_text_skips += 1
+                            if zlib_text_skips > _MAX_ZLIB_TEXT_SKIPS:
+                                budget_exceeded = True
+                                break
+                        else:
+                            steps += 1
+                            if steps > _MAX_GZIP_MEMBER_STEPS:
+                                budget_exceeded = True
+                                break
+                    pos = next_off
                     continue
                 break
-            steps += 1
-            if steps > _MAX_GZIP_MEMBER_STEPS:
-                budget_exceeded = True
-                mode_clean = False
-                if chunk:
-                    members.append((chunk, True))
-                break
+            had_clean_member = True
+            if not is_gzip_mode:
+                steps += 1
+                if steps > _MAX_GZIP_MEMBER_STEPS:
+                    budget_exceeded = True
+                    mode_clean = False
+                    if chunk:
+                        members.append((chunk, True))
+                    break
             if chunk:
                 remaining -= len(chunk)
                 members.append((chunk, True))
-            nxt = decoder.unused_data
-            if nxt and len(nxt) >= len(tail):
+            unused_len = len(decoder.unused_data)
+            if unused_len == 0:
+                pos = n
+                break
+            consumed = (n - pos) - unused_len
+            if consumed <= 0:
                 mode_clean = False
                 break
-            tail = nxt
-        if mode_clean and members:
+            pos += consumed
+        if mode_clean and had_clean_member:
             joined = b"".join(m for m, _ in members)
             if is_raw_probe and not _is_clean_text_bytes(joined):
                 # Complete raw-deflate layer: speculative, NOT partial (must charge depth + 1).
                 for mem, _ in members:
-                    out.append(_DecodedChild(mem, True, False, False))
+                    _emit_child(_DecodedChild(mem, True, False, False))
                 if len(members) > 1:
-                    out.append(_DecodedChild(joined, True, False, False))
+                    _emit_child(_DecodedChild(joined, True, False, False))
                 continue
             clean_eof = True
             for mem, _ in members:
-                out.append(_DecodedChild(mem, False, False, is_gzip_mode))
+                _emit_child(_DecodedChild(mem, False, False, is_validated_mode))
             if len(members) > 1:
-                out.append(_DecodedChild(joined, False, False, is_gzip_mode))
+                _emit_child(_DecodedChild(joined, False, False, is_validated_mode))
             break
         if members:
             for mem, mem_eof in members:
-                mem_spec = (not is_gzip_mode) or (not mem_eof)
-                mem_validated = is_gzip_mode and mem_eof
-                out.append(_DecodedChild(mem, mem_spec, not mem_eof, mem_validated))
+                mem_spec = (not is_validated_mode) or (not mem_eof)
+                mem_validated = is_validated_mode and mem_eof
+                _emit_child(_DecodedChild(mem, mem_spec, not mem_eof, mem_validated))
             if len(members) > 1:
                 joined = b"".join(m for m, _ in members)
                 all_eof = all(e for _, e in members)
-                out.append(
+                _emit_child(
                     _DecodedChild(
                         joined,
-                        (not is_gzip_mode) or (not all_eof),
+                        (not is_validated_mode) or (not all_eof),
                         not all_eof,
-                        is_gzip_mode and all_eof,
+                        is_validated_mode and all_eof,
                     )
                 )
     return out, budget_exceeded, clean_eof
@@ -1290,10 +1279,11 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
     """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex (len>=16, offsets 0..1), and archive scan."""
     queue: deque[tuple[bytes, bool, int]] = deque([(raw, False, 0)])
     seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
-    total_bytes = len(raw)
+    # Track decoded/emitted child output bytes so a <=1 MiB root buffer gets full output budget.
+    total_bytes = 0
     hits: dict[str, None] = {}
     needles = [(m, m.lower()) for m in markers]
-    if total_bytes > _MAX_FALLBACK_BYTES:
+    if len(raw) > _MAX_FALLBACK_BYTES:
         return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"]
     while queue:
         buf, speculative, depth = queue.popleft()
@@ -1304,6 +1294,9 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
         if depth > _MAX_FALLBACK_DEPTH:
             hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
             continue
+        if buf.count(b"\x1f\x8b") > _MAX_GZIP_MEMBER_STEPS:
+            hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
+            return list(hits)
         views = [
             buf.decode("utf-8", errors="replace").lower(),
             buf.decode("utf-8", errors="ignore").lower(),
@@ -1412,10 +1405,14 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
 def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
     """Run the bounded fail-closed scanner first, then v2_boundary_audit when available."""
     hits: dict[str, None] = {}
-    # Run the bounded scanner first so header/depth bombs abort before frozen v1/v2 loops.
+    # Abort before frozen v1/v2 quadratic loops on budget/depth bombs or heavy x^ runs.
     for hit in _scan_bytes_for_markers_fallback(raw, markers):
         hits[hit] = None
-    if "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in hits:
+    if (
+        "DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in hits
+        or "DECODE_DEPTH_EXCEEDED_UNSCANNED" in hits
+        or raw.count(b"\x78\x5e") > _MAX_GZIP_MEMBER_STEPS
+    ):
         return list(hits)
     try:
         from evaluations.v2_boundary_audit import scan_observable_bytes_v2
