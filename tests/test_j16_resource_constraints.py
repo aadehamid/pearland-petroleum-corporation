@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -115,6 +116,12 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertIn("MANDATORY_DEFICIT:HCU", rep.disqualification_reasons)
         self.assertIn("H2:HCU", rep.unserved_by_consumer)
         self.assertIn("H2_HEADROOM_T_PER_DAY", rep.inventory_delta)
+        self.assertLessEqual(rep.utility_ledgers["utilities"]["h2_consumed_t_per_day"], 73.0)
+        self.assertAlmostEqual(
+            rep.utility_ledgers["utilities"]["h2_consumed_t_per_day"],
+            sum(rep.utility_ledgers["h2"]["allocated_by_consumer"].values()),
+            places=9,
+        )
 
         hcu_out = audit_monthly_plan_constraints(month_index=1, outage_unit="HCU")
         hcu_rep = hcu_out["reports"][0]
@@ -194,6 +201,21 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertEqual(trim_check.allocated_by_consumer["Z_MAND"], 0.1)
         self.assertTrue(trim_check.no_double_allocation)
 
+        # Round-2 Finding 1 regression: float_info.max minus huge loss must not overflow overshoot to inf.
+        avail_max = sys.float_info.max
+        loss_huge = float(2**1022 + 3 * 2**970)
+        extreme = allocate_shared_utility(
+            avail_max,
+            loss_huge,
+            (
+                UtilityDemand("MAND", "H2", 1.0, mandatory=True, priority=0),
+                UtilityDemand("OPT", "H2", avail_max, mandatory=False, priority=1),
+            ),
+        )
+        self.assertTrue(extreme.feasible)
+        self.assertEqual(extreme.allocated_by_consumer["MAND"], 1.0)
+        self.assertTrue(extreme.no_double_allocation)
+
     def test_scn_a_t125_and_h2cont_and_no_upward_smr_clamping(self) -> None:
         t125 = evaluate_h2_ledger(107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 86.72)
         self.assertEqual(t125["provenance_class"], "DERIVED")
@@ -213,6 +235,7 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertEqual(zero_smr["gross_supply_t_per_day"], 73.0)
         self.assertAlmostEqual(zero_smr["hcu_headroom_t_per_day"], 18.0, places=9)
         self.assertIn("SMR_BELOW_MIN_TURNDOWN", zero_smr["disqualification_reasons"])
+        self.assertEqual(zero_smr["limiting_constraint"], "SMR_BELOW_MIN_TURNDOWN")
 
         # Finding 1 regression: mandatory deficit at smr_t=10.0, ref=0.0 MUST stay infeasible.
         low_def = evaluate_h2_ledger(10.0, 0.0, 5.0, 5.0, 5.0, 35.0, 0.0)
@@ -403,6 +426,20 @@ class TestJ16UtilityPricingAndAccounts(unittest.TestCase):
             60.0 * 20.0 + expected_fg * 10.0 + (5.0 * 24.0) * 50.0,
             places=9,
         )
+
+        # Round-2 Finding 4 regression: strict SRU capacity check (no +1e-9 slack).
+        sru_tiny = evaluate_steam_fuel_power_sru_accounts(
+            smr_h2_t_per_day=0.0,
+            steam_demand_t_per_day=0.0,
+            fuel_gas_available_t_per_day=100.0,
+            power_demand_mw=0.0,
+            power_available_mw=10.0,
+            sulfur_to_sru_t_per_day=250.0 + 5e-10,
+        )
+        self.assertFalse(sru_tiny["sru"]["feasible"])
+        self.assertGreater(sru_tiny["sru"]["unprocessed_sulfur_t_per_day"], 0.0)
+        self.assertFalse(sru_tiny["feasible"])
+        self.assertEqual(sru_tiny["limiting_constraint"], "SRU_CAPACITY_EXCEEDED")
 
 
 class TestJ16V22HcuAndV23Fcc(unittest.TestCase):

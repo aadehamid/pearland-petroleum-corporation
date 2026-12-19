@@ -299,9 +299,14 @@ def allocate_shared_utility(
         )
 
     effective_loss = loss_val
-    rem = avail - effective_loss
-    if rem < 0.0:
-        rem = 0.0
+    initial_rem = avail - effective_loss
+    if initial_rem < 0.0:
+        initial_rem = 0.0
+    while initial_rem > 0.0 and (
+        not math.isfinite(initial_rem + effective_loss) or initial_rem + effective_loss > avail
+    ):
+        initial_rem = math.nextafter(initial_rem, 0.0)
+    rem = initial_rem
 
     # Group strictly by ascending priority, sorting keys deterministically inside each tier.
     tiers: dict[int, list[UtilityDemand]] = {}
@@ -387,14 +392,18 @@ def allocate_shared_utility(
     for cid in ordered_ids:
         total_alloc += allocated[cid]
 
-    if not math.isfinite(total_alloc) or total_alloc + effective_loss > avail:
+    if (
+        not math.isfinite(total_alloc)
+        or not math.isfinite(total_alloc + effective_loss)
+        or total_alloc + effective_loss > avail
+    ):
         trim_demands = sorted(
             clean_demands,
             key=lambda d: (d.priority, 0 if d.mandatory else 1, d.consumer_id),
             reverse=True,
         )
-        if not math.isfinite(total_alloc):
-            left = max(0.0, avail - effective_loss)
+        if not math.isfinite(total_alloc) or not math.isfinite(total_alloc + effective_loss):
+            left = initial_rem
             for d in reversed(trim_demands):
                 take = min(allocated[d.consumer_id], left)
                 allocated[d.consumer_id] = take
@@ -566,10 +575,11 @@ def evaluate_h2_ledger(
         total_demand += d.requested_qty
 
     limiting = alloc.limiting_constraint
-    if not smr_bounds_ok and limiting is None:
-        limiting = "SMR_BELOW_MIN_TURNDOWN" if smr_req < lo else "SMR_ABOVE_MAX_CAP"
-    elif not smr_ramp_feasible and limiting is None:
-        limiting = "SMR_RAMP_LIMIT_EXCEEDED"
+    if alloc.feasible:
+        if not smr_bounds_ok:
+            limiting = "SMR_BELOW_MIN_TURNDOWN" if smr_req < lo else "SMR_ABOVE_MAX_CAP"
+        elif not smr_ramp_feasible:
+            limiting = "SMR_RAMP_LIMIT_EXCEEDED"
 
     feasible = alloc.feasible and smr_bounds_ok and smr_ramp_feasible
     return {
@@ -757,7 +767,7 @@ def evaluate_steam_fuel_power_sru_accounts(
         missing_factors.append("power_supply_or_demand_mw")
 
     # 4. SRU capacity and recovery account
-    sru_feasible = s_to_sru <= sru_cap + 1e-9
+    sru_feasible = s_to_sru <= sru_cap
     sru_processed = min(s_to_sru, sru_cap)
     sulfur_recovered = sru_processed * sru_rec
     sulfur_unprocessed = max(0.0, s_to_sru - sru_cap)
@@ -823,6 +833,7 @@ def evaluate_steam_fuel_power_sru_accounts(
         },
         "smr_gas_t_per_day": smr_gas_t,
         "boiler_fuel_gas_t_per_day": boiler_fg_t,
+        "h2_consumed_t_per_day": h2_used,
         "fuel_gas_allocation": asdict(fg_alloc),
         "steam_allocation": asdict(steam_alloc) if steam_alloc is not None else None,
         "power_allocation": asdict(power_alloc) if power_alloc is not None else None,
@@ -1359,7 +1370,7 @@ def audit_monthly_plan_constraints(
             steam_demand_t_per_day=0.0,
             fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
             sulfur_to_sru_t_per_day=sulfur_to_sru_t_per_day,
-            h2_consumed_t_per_day=nht_h2_t_per_day + fcc_hds_h2_t_per_day + eff_dht_h2 + hcu_req_h2_t,
+            h2_consumed_t_per_day=sum(h2_ledger["allocated_by_consumer"].values()),
             price_book=book,
         )
         for k, v in util_acct["unserved_by_consumer"].items():
