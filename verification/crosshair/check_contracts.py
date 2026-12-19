@@ -5,7 +5,7 @@ values) so CrossHair explores the branch thoroughly within `--per_condition_time
 than exhausting its budget formatting multi-argument failure messages.
 
 Run via:
-    PYTHONDONTWRITEBYTECODE=1 uv run --no-project \
+    PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 \
         --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
         python -m crosshair check --per_condition_timeout=10 verification.crosshair.check_contracts
 
@@ -158,19 +158,14 @@ def prop_blend_density_ideal_positive_finite(m1: float, m2: float, r1: float, r2
     )
 
 
-def prop_lot_release_route_allowlist(grade: str, route: str) -> bool:
-    """
-    post: __return__
-    """
+def _lot_release_for_route(grade: str, route: str) -> dict:
     if grade == "CRUDE_FEEDSTOCK":
         treatment = "CRUDE_ASSAY_VERIFIED"
         methods = ("ASTM_D4294", "ASTM_D2892")
-    elif grade in ("ULSD", "REGULAR", "PREMIUM"):
+    else:
         treatment = "HYDROTREATED"
         methods = ("ASTM_D5453", "ASTM_D613", "ASTM_D93")
-    else:
-        return True
-    res = eq.evaluate_lot_release_eligibility(
+    return eq.evaluate_lot_release_eligibility(
         lot_id="LOT-44",
         sample_lot_id="LOT-44",
         sample_id="S2-SMP-2",
@@ -199,17 +194,37 @@ def prop_lot_release_route_allowlist(grade: str, route: str) -> bool:
         release_time_utc="2026-06-15T13:00:00Z",
         as_of_utc="2026-06-15T13:05:00Z",
     )
+
+
+def prop_crude_route_destination(dst: str) -> bool:
+    """
+    post: __return__
+    """
+    route = f"TK-101H->{dst}"
+    res = _lot_release_for_route("CRUDE_FEEDSTOCK", route)
     if res["disposition"] == "RELEASE":
-        if any(ch.isspace() for ch in route):
-            return False
-        route_upper = route.upper()
-        if "BYPASS" in route_upper or "UNAPPROVED" in route_upper:
-            return False
-        parts = route_upper.split("->")
-        if len(parts) != 2 or not parts[0] or not parts[1]:
-            return False
-        if grade == "CRUDE_FEEDSTOCK" and parts[1] != "CDU":
-            return False
-        if grade in ("ULSD", "REGULAR", "PREMIUM") and parts[1] not in ("TERM-01", "TERM-02", "TERM-03", "FT"):
-            return False
+        return not any(ch.isspace() for ch in route) and dst.upper() == "CDU"
     return True
+
+
+def prop_ulsd_route_destination(dst: str) -> bool:
+    """
+    post: __return__
+    """
+    route = f"TK-301->{dst}"
+    res = _lot_release_for_route("ULSD", route)
+    if res["disposition"] == "RELEASE":
+        return (
+            not any(ch.isspace() for ch in route)
+            and dst.upper() in ("TERM-01", "TERM-02", "TERM-03", "FT")
+        )
+    return True
+
+
+def prop_lot_release_rejects_bypass_source(bad_source: bool) -> bool:
+    """
+    post: __return__
+    """
+    src = "BYPASS" if bad_source else "UNAPPROVED_TK"
+    res = _lot_release_for_route("ULSD", f"{src}->TERM-01")
+    return res["disposition"] == "QUALITY_HOLD"

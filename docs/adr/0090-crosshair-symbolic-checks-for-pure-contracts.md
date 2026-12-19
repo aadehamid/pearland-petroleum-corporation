@@ -38,11 +38,11 @@ Add `verification/crosshair/check_contracts.py` with side-effect-free PEP 316 `p
 Run the module from `scripts/check.sh` with pinned dev-only packages and no runtime dependency change:
 
 ```bash
-uv run --no-project --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python -m crosshair check --per_condition_timeout=10 verification.crosshair.check_contracts
 ```
 
-The check step fails closed if stderr reports `WARNING: Targets found, but contain no checkable functions.`, so the gate cannot pass vacuously.
+The check step captures combined `stdout` and `stderr` and fails closed if output reports `contain no checkable functions`, so the gate cannot pass vacuously when zero functions are analyzable.
 
 ## Considered options and limits
 

@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ea124dc13643)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ce6ea9c86fb6)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -749,8 +749,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-18</td>
           <td><span class="badge muted-badge">Verification / CrossHair</span></td>
           <td class="mono"><a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a> extends ADR-0050.</td>
-          <td>Added <code>verification/crosshair/check_contracts.py</code> (single-concern PEP 316 <code>post:</code> checks over <code>parse_utc_timestamp</code>, <code>evaluate_ulsd_release</code>, <code>evaluate_bob_and_e10_release</code>, <code>blend_sulfur_ppmw</code>, <code>blend_density_ideal_kg_m3</code>, and <code>evaluate_lot_release_eligibility</code> route allowlists) and wired it into <code>scripts/check.sh</code> using pinned dev-only <code>crosshair-tool==0.0.118</code> and <code>z3-solver==5.5.0.0</code>, failing closed if stderr warns of zero checkable functions.</td>
-          <td>Zero added runtime dependencies; Z3, dReal4, Quint/Apalache, and Hypothesis keep their ADR-0050 roles. Clean run exits <code>0</code>; deliberate mutants (<code>s_val &gt; 150.0</code> and <code>fl_val &lt; 42.0</code>) exit <code>1</code> with counterexamples <code>16.0</code> and <code>42.0</code>.</td>
+          <td>Added <code>verification/crosshair/check_contracts.py</code> (single-concern PEP 316 <code>post:</code> checks over <code>parse_utc_timestamp</code>, <code>evaluate_ulsd_release</code>, <code>evaluate_bob_and_e10_release</code>, <code>blend_sulfur_ppmw</code>, <code>blend_density_ideal_kg_m3</code>, and <code>evaluate_lot_release_eligibility</code> route allowlists) and wired it into <code>scripts/check.sh</code> using pinned dev-only <code>--python 3.12</code>, <code>crosshair-tool==0.0.118</code>, and <code>z3-solver==5.5.0.0</code>, failing closed if combined <code>stdout</code>/<code>stderr</code> warns of zero checkable functions. Regenerated <code>PPC-DECK-001</code> (<code>52</code> sections in <code>scripts/check.sh</code>).</td>
+          <td>Zero added runtime dependencies; Z3, dReal4, Quint/Apalache, and Hypothesis keep their ADR-0050 roles. Clean run exits <code>0</code>; deliberate mutants (<code>s_val &gt; 150.0</code>, <code>fl_val &lt; 42.0</code>, <code>s_val &gt; 800.0</code> on BOB, negative mass in <code>blend_sulfur_ppmw</code>, and bypass/unapproved source routes) exit <code>1</code> with counterexamples.</td>
         </tr></tbody>
       </table>
     </div>
@@ -763,7 +763,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ea124dc13643</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ce6ea9c86fb6</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7683c112748e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
