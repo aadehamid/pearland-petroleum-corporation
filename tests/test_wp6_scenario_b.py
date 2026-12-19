@@ -125,6 +125,7 @@ class TestWP6ScenarioB(unittest.TestCase):
             ("missing_method", {"observed_methods": ("ASTM_D4294",)}, "MISSING_REQUIRED_METHOD"),
             ("wrong_revision", {"disposition_assay_revision": 1}, "REVISION_MISMATCH"),
             ("zero_denominator", {"basis_denominator": 0.0}, "INVALID_BASIS_DENOMINATOR"),
+            ("wrong_basis", {"quantity_basis": "kg"}, "UNSUPPORTED_QUANTITY_BASIS"),
             ("ulsd_grade_on_cdu_route", {"grade": "ULSD", "treatment": "DHT_HYDROTREATED", "disposition_treatment": "DHT_HYDROTREATED"}, "FORBIDDEN_ROUTE"),
         ]
         for label, overrides, expected_reason in cases:
