@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from collections import deque
 from collections.abc import Mapping
 import copy
 import gzip
@@ -172,8 +173,8 @@ _NON_TEXT_MAGIC_PREFIXES: tuple[bytes, ...] = (
     b"\x78\x9c",
     b"\x78\xda",
 )
-_MAX_FALLBACK_DEPTH = 4
-_MAX_FALLBACK_BUFFERS = 256
+_MAX_FALLBACK_DEPTH = 8
+_MAX_FALLBACK_BUFFERS = 8192
 _MAX_FALLBACK_BYTES = 1_048_576
 _D03_AUDIT_SNH_BOUNDS: dict[str, tuple[float, float]] = {
     "sulphur_wt_pct": (0.0, 100.0),
@@ -907,9 +908,12 @@ def _find_next_magic_offset(buf: bytes) -> int | None:
     return best
 
 
-def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]], bool, bool]:
-    """Decompress concatenated gzip/zlib/raw-deflate members, skip garbage gaps, and recover partials."""
-    out: list[tuple[bytes, bool]] = []
+def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool, bool]], bool, bool]:
+    """Decompress concatenated gzip/zlib/raw-deflate members, skip garbage gaps, and recover partials.
+
+    Returns ([(child_bytes, is_speculative, is_partial_raw_fragment), ...], budget_exceeded, clean_eof).
+    """
+    out: list[tuple[bytes, bool, bool]] = []
     budget_exceeded = False
     clean_eof = False
     for mode, is_gzip_mode in (
@@ -957,7 +961,7 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
                     members.append(partial)
                     remaining -= len(partial)
                 next_off = _find_next_magic_offset(tail) if not is_raw_probe else None
-                if next_off is not None:
+                if next_off is not None and remaining > 0:
                     tail = tail[next_off:]
                     continue
                 break
@@ -966,6 +970,10 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
                 members.append(chunk)
             if not decoder.eof:
                 mode_clean = False
+                next_off = _find_next_magic_offset(tail) if not is_raw_probe else None
+                if next_off is not None and remaining > 0:
+                    tail = tail[next_off:]
+                    continue
                 break
             nxt = decoder.unused_data
             if nxt and len(nxt) >= len(tail):
@@ -976,28 +984,29 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
             joined = b"".join(members)
             if is_raw_probe and not _is_clean_text_bytes(joined):
                 for mem in members:
-                    out.append((mem, True))
+                    out.append((mem, True, True))
                 if len(members) > 1:
-                    out.append((joined, True))
+                    out.append((joined, True, True))
                 continue
             clean_eof = True
             for mem in members:
-                out.append((mem, False))
+                out.append((mem, False, False))
             if len(members) > 1:
-                out.append((joined, False))
+                out.append((joined, False, False))
             break
         if members:
             spec = not is_gzip_mode
+            is_partial = not is_gzip_mode
             for mem in members:
-                out.append((mem, spec))
+                out.append((mem, spec, is_partial))
             if len(members) > 1:
-                out.append((b"".join(members), spec))
+                out.append((b"".join(members), spec, is_partial))
     return out, budget_exceeded, clean_eof
 
 
 def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
     """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex (len>=16, offsets 0..1), and archive scan."""
-    queue: list[tuple[bytes, bool, int]] = [(raw, False, 0)]
+    queue: deque[tuple[bytes, bool, int]] = deque([(raw, False, 0)])
     seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
     total_bytes = len(raw)
     hits: dict[str, None] = {}
@@ -1005,7 +1014,11 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
     if total_bytes > _MAX_FALLBACK_BYTES:
         return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"]
     while queue:
-        buf, speculative, depth = queue.pop(0)
+        buf, speculative, depth = queue.popleft()
+        if seen.get((buf, speculative), depth + 1) < depth:
+            continue
+        if speculative and seen.get((buf, False), depth + 1) <= depth:
+            continue
         if depth > _MAX_FALLBACK_DEPTH:
             hits["DECODE_DEPTH_EXCEEDED_UNSCANNED"] = None
             continue
@@ -1040,8 +1053,9 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
         if (not speculative) and buf.startswith(_NON_TEXT_MAGIC_PREFIXES) and not clean_eof:
             hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
 
-        candidates: list[tuple[bytes, bool]] = [
-            (child, speculative or child_spec) for child, child_spec in decompressed
+        candidates: list[tuple[bytes, bool, bool]] = [
+            (child, speculative or child_spec, child_spec and is_partial)
+            for child, child_spec, is_partial in decompressed
         ]
 
         stripped = re.sub(rb"\s+", b"", buf)
@@ -1066,7 +1080,7 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
                 except (binascii.Error, ValueError):
                     continue
                 if decoded and len(decoded) >= 8:
-                    candidates.append((decoded, True))
+                    candidates.append((decoded, True, False))
 
         hex_tokens = (
             stripped,
@@ -1084,10 +1098,10 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
                 except ValueError:
                     continue
                 if dec_hex and len(dec_hex) >= 8:
-                    candidates.append((dec_hex, True))
+                    candidates.append((dec_hex, True, False))
 
-        for cand, cand_spec in candidates:
-            next_depth = depth + 1
+        for cand, cand_spec, zero_cost in candidates:
+            next_depth = depth if zero_cost else depth + 1
             if seen.get((cand, False), next_depth + 1) <= next_depth:
                 continue
             if cand_spec and seen.get((cand, True), next_depth + 1) <= next_depth:
@@ -1097,7 +1111,10 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
                 hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
                 return list(hits)
             seen[(cand, cand_spec)] = next_depth
-            queue.append((cand, cand_spec, next_depth))
+            if next_depth == depth:
+                queue.appendleft((cand, cand_spec, next_depth))
+            else:
+                queue.append((cand, cand_spec, next_depth))
     return list(hits)
 
 

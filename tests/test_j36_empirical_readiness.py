@@ -678,6 +678,13 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             ("corrupt_zlib_header", b"\x78\x9c\x41\x41\x42\x42"),
             ("b64_garbage_prefix_gzip", base64.b64encode(b"!" + gzip.compress(b"hidden_scoring_key")).decode("ascii")),
             ("b64_gzip_gap_gzip", base64.b64encode(gzip.compress(b"ok") + b"!" + gzip.compress(b"c2VlZF9zYWx0")).decode("ascii")),
+            (
+                "b64_fextra_incomplete_gzip_prefix",
+                base64.b64encode(
+                    b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff\xff\xff"
+                    + gzip.compress(b"hidden_scoring_key")
+                ).decode("ascii"),
+            ),
             ("wrapped_b64_in_prose", "note: aGlkZGVu\nX3Njb3Jp\nbmdfa2V5"),
             ("wrapped_12char_b64_in_prose", "note: c2Vl\nZF9z\nYWx0"),
             ("wrapped_hex_in_prose", "note: 73656564\n5f73616c\n74"),
@@ -688,12 +695,34 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 hits = scan_j36_readiness_payload(mutated)
                 self.assertGreater(len(hits), 0, msg=f"Missed {label}")
 
-        # Exact 1 MiB compressed stream must not crash decoder.flush(0).
+        # Exact 1 MiB compressed stream must not crash decoder.flush(0) and fails closed on budget
+        # (compressed input bytes + 1 MiB decompressed output exceeds the 1 MiB total scan budget).
         exact_1mib_gz = gzip.compress(b"A" * 1_048_576)
         exact_1mib_payload = copy.deepcopy(pkg)
         exact_1mib_payload["notes"] = exact_1mib_gz
-        # Must not raise ValueError; either returns clean or budget sentinel.
-        _ = scan_j36_readiness_payload(exact_1mib_payload)
+        exact_1mib_hits = scan_j36_readiness_payload(exact_1mib_payload)
+        self.assertTrue(
+            any("DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED" in h for h in exact_1mib_hits),
+            msg=f"Expected budget sentinel, got {exact_1mib_hits}",
+        )
+
+        # Clean regression SHA-256, 40-hex commit SHA, and ~600-char prose string must not false-positive.
+        clean_sha256_payload = copy.deepcopy(pkg)
+        clean_sha256_payload["notes"] = "0275ced0dcedf4e1a567a5b19724241be382659a152c3b22ebfb8a914819a3cd"
+        self.assertEqual(scan_j36_readiness_payload(clean_sha256_payload), [])
+
+        clean_commit_payload = copy.deepcopy(pkg)
+        clean_commit_payload["notes"] = "c49639c94077514c718d6b5f0b8639b403e7de18"
+        self.assertEqual(scan_j36_readiness_payload(clean_commit_payload), [])
+
+        clean_prose_payload = copy.deepcopy(pkg)
+        clean_prose_payload["notes"] = (
+            "This readiness package records the five approved benchmark operating modes, "
+            "the restated processing-gain basis, the single narrow high-severity FCC gas "
+            "yield regression envelope, and the Equinor crude assay cut-level audit. "
+        ) * 3
+        self.assertGreaterEqual(len(clean_prose_payload["notes"]), 600)
+        self.assertEqual(scan_j36_readiness_payload(clean_prose_payload), [])
 
         # Clean BOM-less UTF-16-LE ASCII text and ASCII math starting with "x^" must not false-positive.
         clean_utf16 = copy.deepcopy(pkg)
