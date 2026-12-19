@@ -6,11 +6,13 @@ and symbolically check the core allocation, hydrogen-ledger, pricing, and bound 
 without loading numpy, Pyomo, or YAML. Adapter functions lazy-import ``equations``,
 ``ppc018_world_alignment``, ``planning_lp``, ``backcasting``, and ``yaml``.
 
-All values carry explicit non-bool finite float validation. Unknown or missing utility
-prices and intensity factors stay ``None`` (``UNKNOWN_PRICE``) rather than defaulting to
-``0.0``. Frozen baseline files are never mutated; factor discrepancies between
+All values carry explicit non-bool finite float validation and provenance classification
+per ``AGENTS.md`` (``OBSERVED``, ``DERIVED``, ``ESTIMATED``, ``SYNTHETIC``, or
+``SCENARIO_ASSUMPTION``). Unknown or missing utility prices and intensity factors stay
+``None`` (``UNKNOWN_PRICE``) rather than defaulting to ``0.0``, and missing capacities or
+factors fail closed. Frozen baseline files are never mutated; factor discrepancies between
 ``generators/world_kernel.py`` and ``fixtures/golden/refinery_a_design_basis.yaml`` are
-reported explicitly.
+reported explicitly and fail closed if extraction misses.
 """
 from __future__ import annotations
 
@@ -21,6 +23,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+
+ALLOWED_PROVENANCE_CLASSES = frozenset(
+    {"OBSERVED", "DERIVED", "ESTIMATED", "SYNTHETIC", "SCENARIO_ASSUMPTION"}
+)
 
 # Refinery A design-basis constants (fixtures/golden/refinery_a_design_basis.yaml)
 SMR_MIN_H2_T_PER_DAY = 54.0
@@ -37,6 +43,7 @@ FCC_NOMINAL_FEED_BBL_PER_DAY = 21600.0
 
 ALLOWED_UTILITY_RESOURCES = frozenset({"H2", "STEAM", "FUEL_GAS", "POWER", "SRU"})
 PRICE_BOOK_FIELDS = ("h2", "steam", "fuel_gas", "power", "sulfur_credit")
+SUPPORTED_OUTAGE_UNITS = frozenset({"6", "SMR", "4B", "HCU", "4A", "FCC", "5A", "DHT"})
 
 APPROVED_ROUTES_BY_GRADE: dict[str, frozenset[str]] = {
     "CRUDE_FEEDSTOCK": frozenset({"TK-101H->CDU", "TK-102->CDU", "TK-103->CDU", "TK-104->CDU"}),
@@ -116,6 +123,12 @@ def _require_optional_nonneg(name: str, value: Any) -> float | None:
     return _require_nonneg_finite(name, value)
 
 
+def _require_optional_pos(name: str, value: Any) -> float | None:
+    if value is None:
+        return None
+    return _require_pos_finite(name, value)
+
+
 def _require_nonempty_id(name: str, value: Any) -> str:
     if not isinstance(value, str) or not value or value != value.strip():
         raise ValueError(f"{name} must be a non-empty unpadded string, got {value!r}")
@@ -187,6 +200,14 @@ class PlanResourceReport:
     total_cost_usd: float | None
     disqualification_reasons: tuple[str, ...]
     factor_discrepancies: tuple[dict[str, Any], ...]
+    provenance_class: str = "DERIVED"
+
+    def __post_init__(self) -> None:
+        if self.provenance_class not in ALLOWED_PROVENANCE_CLASSES:
+            raise ValueError(
+                f"provenance_class must be one of {sorted(ALLOWED_PROVENANCE_CLASSES)}, "
+                f"got {self.provenance_class!r}"
+            )
 
 
 def verify_allocation_conservation(
@@ -194,7 +215,7 @@ def verify_allocation_conservation(
     loss: float,
     allocation_pairs: Sequence[tuple[str, float]],
 ) -> tuple[bool, tuple[str, ...]]:
-    """Reject duplicate consumers, negative allocations, and supply over-commitment."""
+    """Reject duplicate consumers, negative allocations, and any supply over-commitment."""
     avail = _require_nonneg_finite("available", available)
     loss_val = _require_nonneg_finite("loss", loss)
     reasons: list[str] = []
@@ -211,7 +232,7 @@ def verify_allocation_conservation(
         else:
             total_alloc += q
     effective_loss = min(avail, loss_val)
-    if total_alloc + effective_loss > avail + 1e-9:
+    if not math.isfinite(total_alloc) or total_alloc + effective_loss > avail:
         reasons.append("SUPPLY_OVERALLOCATED")
     return (not reasons, tuple(reasons))
 
@@ -223,22 +244,36 @@ def allocate_shared_utility(
 ) -> AllocationResult:
     """Allocate ``available`` supply after ``loss`` in one deterministic priority pass.
 
-    Lower integer ``priority`` values are served first. Equal-priority demands receive a
-    deterministic fair share sorted by ``consumer_id`` so the result is invariant under any
-    permutation of ``demands``. Duplicate ``consumer_id`` entries raise ``ValueError`` so
-    no consumer can be double-allocated or counted twice.
+    All demands must target a single utility ``resource``; mixed resources raise
+    ``ValueError``. Lower integer ``priority`` values are served first. Equal-priority
+    demands receive a deterministic overflow-safe proportional fair share sorted by
+    ``consumer_id`` so the result is invariant under any permutation of ``demands``.
+    Any final conservation trim runs in descending ``(priority, not mandatory,
+    consumer_id)`` order so optional/lower-priority consumers absorb rounding before
+    mandatory/higher-priority consumers. Duplicate ``consumer_id`` entries raise
+    ``ValueError``.
     """
     avail = _require_nonneg_finite("available", available)
     loss_val = _require_nonneg_finite("loss", loss)
 
     seen_ids: set[str] = set()
+    demand_by_id: dict[str, UtilityDemand] = {}
+    resource_seen: str | None = None
     clean_demands: list[UtilityDemand] = []
     for d in demands:
         if not isinstance(d, UtilityDemand):
             raise ValueError(f"Expected UtilityDemand, got {d!r}")
         if d.consumer_id in seen_ids:
             raise ValueError(f"DUPLICATE_CONSUMER_ID:{d.consumer_id}")
+        if resource_seen is None:
+            resource_seen = d.resource
+        elif d.resource != resource_seen:
+            raise ValueError(
+                f"MIXED_RESOURCE_DEMANDS: expected {resource_seen!r}, got {d.resource!r} "
+                f"for {d.consumer_id!r}"
+            )
         seen_ids.add(d.consumer_id)
+        demand_by_id[d.consumer_id] = d
         clean_demands.append(d)
 
     allocated: dict[str, float] = {}
@@ -275,31 +310,38 @@ def allocate_shared_utility(
 
     for prio in sorted(tiers):
         group = sorted(tiers[prio], key=lambda x: x.consumer_id)
-        group_req = 0.0
-        for d in group:
-            group_req += d.requested_qty
+        max_req = max(d.requested_qty for d in group)
 
-        if group_req == 0.0:
+        if max_req == 0.0:
             for d in group:
                 allocated[d.consumer_id] = 0.0
                 unserved[d.consumer_id] = 0.0
             continue
 
-        if rem >= group_req:
+        # Scale requests by max_req so large finite demands (e.g. 1e308) never overflow to inf.
+        weights = [d.requested_qty / max_req for d in group]
+        scaled_tot = 0.0
+        for w in weights:
+            scaled_tot += w
+
+        tier_fits = max_req <= rem and scaled_tot <= (rem / max_req)
+        if tier_fits:
+            tier_used = 0.0
             for d in group:
                 allocated[d.consumer_id] = d.requested_qty
                 unserved[d.consumer_id] = 0.0
-            rem = max(0.0, rem - group_req)
+                tier_used += d.requested_qty
+            rem = max(0.0, rem - tier_used)
         elif rem <= 0.0:
             for d in group:
                 allocated[d.consumer_id] = 0.0
                 unserved[d.consumer_id] = d.requested_qty
         else:
-            # Equal-priority proportional fair share; deterministic under input permutation.
+            # Equal-priority proportional fair share; overflow-safe and permutation invariant.
             tier_alloc: list[float] = []
             tier_sum = 0.0
-            for d in group:
-                share = rem * (d.requested_qty / group_req)
+            for d, w in zip(group, weights):
+                share = rem * (w / scaled_tot)
                 if share > d.requested_qty:
                     share = d.requested_qty
                 if share < 0.0:
@@ -307,15 +349,29 @@ def allocate_shared_utility(
                 tier_alloc.append(share)
                 tier_sum += share
 
-            # Guard against rounding overshoot above remaining supply.
-            if tier_sum > rem:
-                excess = tier_sum - rem
-                for idx in range(len(group) - 1, -1, -1):
-                    if excess <= 0.0:
-                        break
-                    take = min(tier_alloc[idx], excess)
-                    tier_alloc[idx] -= take
-                    excess -= take
+            # Guard against rounding overshoot above remaining supply, trimming optional first.
+            if not math.isfinite(tier_sum) or tier_sum > rem:
+                trim_indices = sorted(
+                    range(len(group)),
+                    key=lambda idx: (0 if group[idx].mandatory else 1, group[idx].consumer_id),
+                    reverse=True,
+                )
+                if not math.isfinite(tier_sum):
+                    # Safe fallback: allocate sequentially in reverse trim order capped at rem.
+                    left = rem
+                    tier_alloc = [0.0] * len(group)
+                    for idx in reversed(trim_indices):
+                        take = min(group[idx].requested_qty, left)
+                        tier_alloc[idx] = take
+                        left = max(0.0, left - take)
+                else:
+                    excess = tier_sum - rem
+                    for idx in trim_indices:
+                        if excess <= 0.0:
+                            break
+                        take = min(tier_alloc[idx], excess)
+                        tier_alloc[idx] -= take
+                        excess -= take
 
             tier_used = 0.0
             for d, share in zip(group, tier_alloc):
@@ -324,32 +380,44 @@ def allocate_shared_utility(
                 tier_used += share
             rem = max(0.0, rem - tier_used)
 
-    # Final strict conservation trim so sum(allocated) + effective_loss <= avail always holds.
+    # Final strict conservation trim: lower priority first, then optional before mandatory,
+    # then reverse consumer_id so rounding never penalizes a mandatory higher-priority consumer.
     ordered_ids = sorted(allocated)
     total_alloc = 0.0
     for cid in ordered_ids:
         total_alloc += allocated[cid]
 
-    if total_alloc + effective_loss > avail:
-        overshoot = (total_alloc + effective_loss) - avail
-        for cid in reversed(ordered_ids):
-            if overshoot <= 0.0:
-                break
-            cur = allocated[cid]
-            if cur <= 0.0:
-                continue
-            take = min(cur, overshoot)
-            allocated[cid] = cur - take
-            # Keep unserved aligned with trimmed allocation.
-            req = next(d.requested_qty for d in clean_demands if d.consumer_id == cid)
-            unserved[cid] = max(0.0, req - allocated[cid])
-            overshoot -= take
+    if not math.isfinite(total_alloc) or total_alloc + effective_loss > avail:
+        trim_demands = sorted(
+            clean_demands,
+            key=lambda d: (d.priority, 0 if d.mandatory else 1, d.consumer_id),
+            reverse=True,
+        )
+        if not math.isfinite(total_alloc):
+            left = max(0.0, avail - effective_loss)
+            for d in reversed(trim_demands):
+                take = min(allocated[d.consumer_id], left)
+                allocated[d.consumer_id] = take
+                unserved[d.consumer_id] = max(0.0, d.requested_qty - take)
+                left = max(0.0, left - take)
+        else:
+            overshoot = (total_alloc + effective_loss) - avail
+            for d in trim_demands:
+                if overshoot <= 0.0:
+                    break
+                cur = allocated[d.consumer_id]
+                if cur <= 0.0:
+                    continue
+                take = min(cur, overshoot)
+                allocated[d.consumer_id] = cur - take
+                unserved[d.consumer_id] = max(0.0, d.requested_qty - allocated[d.consumer_id])
+                overshoot -= take
         total_alloc = 0.0
         for cid in ordered_ids:
             total_alloc += allocated[cid]
 
     remaining_supply = max(0.0, avail - effective_loss - total_alloc)
-    no_double_alloc = total_alloc + effective_loss <= avail
+    no_double_alloc = math.isfinite(total_alloc) and (total_alloc + effective_loss <= avail)
 
     mandatory_shortfall_res: str | None = None
     optional_shortfall_res: str | None = None
@@ -376,7 +444,6 @@ def allocate_shared_utility(
 
     feasible = no_double_alloc and (mandatory_shortfall_res is None)
 
-    # Return dicts in deterministic sorted consumer_id order.
     return AllocationResult(
         feasible=feasible,
         allocated_by_consumer={k: allocated[k] for k in ordered_ids},
@@ -410,8 +477,9 @@ def evaluate_h2_ledger(
 
     Reproduces ``SCN-A-T125`` (``125.0 t/day`` headroom) and ``SCN-A-H2CONT``
     (``75.0 t/day`` headroom), checks SMR bounds ``[54.0, 120.0]`` and ``2%/min`` ramp
-    when ``prev_smr_t`` and ``dt_min`` are supplied, reserves H2 once per consumer, and
-    marks any mandatory deficit ``INFEASIBLE``.
+    against the unclamped ``smr_t`` (never fabricating upward H2 when ``smr_t < smr_min_t``),
+    rejects non-``H2`` extra demands, deducts higher/equal-priority extra allocations from
+    ``hcu_headroom_t_per_day``, and marks any mandatory deficit ``INFEASIBLE``.
     """
     smr_req = _require_nonneg_finite("smr_t", smr_t)
     ref_t = _require_nonneg_finite("reformer_t", reformer_t)
@@ -428,30 +496,44 @@ def evaluate_h2_ledger(
     if (prev_smr_t is None) != (dt_min is None):
         raise ValueError("prev_smr_t and dt_min must be supplied together")
 
+    for d in extra_demands:
+        if not isinstance(d, UtilityDemand):
+            raise ValueError(f"Expected UtilityDemand in extra_demands, got {d!r}")
+        if d.resource != "H2":
+            raise ValueError(
+                f"NON_H2_DEMAND: evaluate_h2_ledger accepts only resource='H2', got {d.resource!r} "
+                f"for {d.consumer_id!r}"
+            )
+
     reasons: list[str] = []
     smr_bounds_ok = True
-    smr_effective = smr_req
-    if smr_req < lo or smr_req > hi:
+    if smr_req < lo:
         smr_bounds_ok = False
         reasons.append("SMR_OUT_OF_BOUNDS")
-        if smr_effective < lo:
-            smr_effective = lo
-        elif smr_effective > hi:
-            smr_effective = hi
+        reasons.append("SMR_BELOW_MIN_TURNDOWN")
+    elif smr_req > hi:
+        smr_bounds_ok = False
+        reasons.append("SMR_OUT_OF_BOUNDS")
+        reasons.append("SMR_ABOVE_MAX_CAP")
 
+    # Check ramp against the UNCLAMPED requested SMR rate. Never clamp upward to smr_min_t.
     smr_ramp_feasible = True
+    smr_after_ramp = smr_req
     if prev_smr_t is not None and dt_min is not None:
         prev_val = _require_nonneg_finite("prev_smr_t", prev_smr_t)
         dt_val = _require_nonneg_finite("dt_min", dt_min)
         max_delta = hi * (ramp_pct / 100.0) * dt_val
-        delta = smr_effective - prev_val
+        delta = smr_req - prev_val
         if abs(delta) > max_delta + 1e-9:
             smr_ramp_feasible = False
             reasons.append("SMR_RAMP_LIMIT_EXCEEDED")
             step = max_delta if delta >= 0.0 else -max_delta
-            smr_effective = max(0.0, prev_val + step)
+            smr_after_ramp = max(0.0, prev_val + step)
 
+    # Cap supply only downward at nameplate; never fabricate H2 above smr_req or below lo.
+    smr_effective = min(smr_after_ramp, hi)
     gross_supply = smr_effective + ref_t
+
     demands: list[UtilityDemand] = [
         UtilityDemand("NHT", "H2", nht_req, mandatory=True, priority=0),
         UtilityDemand("FCC_HDS", "H2", fds_req, mandatory=True, priority=0),
@@ -464,21 +546,34 @@ def evaluate_h2_ledger(
         reasons.append(reason)
 
     net_plant_supply = gross_supply - nht_req - fds_req
-    hcu_headroom = max(0.0, net_plant_supply - loss_req - alloc.allocated_by_consumer["DHT"])
+    extra_prior_alloc = 0.0
+    for d in extra_demands:
+        if d.priority <= 2:
+            extra_prior_alloc += alloc.allocated_by_consumer[d.consumer_id]
 
-    # Double-check conservation using the raw allocated entries.
+    hcu_headroom = max(
+        0.0,
+        gross_supply
+        - alloc.effective_loss
+        - alloc.allocated_by_consumer["NHT"]
+        - alloc.allocated_by_consumer["FCC_HDS"]
+        - alloc.allocated_by_consumer["DHT"]
+        - extra_prior_alloc,
+    )
+
     total_demand = nht_req + fds_req + loss_req + dht_req + hcu_req
     for d in extra_demands:
         total_demand += d.requested_qty
 
     limiting = alloc.limiting_constraint
     if not smr_bounds_ok and limiting is None:
-        limiting = "SMR_OUT_OF_BOUNDS"
+        limiting = "SMR_BELOW_MIN_TURNDOWN" if smr_req < lo else "SMR_ABOVE_MAX_CAP"
     elif not smr_ramp_feasible and limiting is None:
         limiting = "SMR_RAMP_LIMIT_EXCEEDED"
 
     feasible = alloc.feasible and smr_bounds_ok and smr_ramp_feasible
     return {
+        "provenance_class": "DERIVED",
         "feasible": feasible,
         "status": "FEASIBLE" if feasible else "INFEASIBLE",
         "smr_effective_t_per_day": smr_effective,
@@ -507,17 +602,28 @@ def evaluate_utility_cost(
     quantities: Mapping[str, float],
     price_book: UtilityPriceBook,
 ) -> tuple[str, float | None]:
-    """Price consumed utility quantities without ever fabricating ``0.0`` for missing prices."""
+    """Price consumed utility quantities without ever fabricating ``0.0`` for missing prices.
+
+    Rejects non-string keys, case-variant duplicate keys, and non-finite arithmetic overflow.
+    """
     if not isinstance(price_book, UtilityPriceBook):
         raise ValueError(f"Expected UtilityPriceBook, got {price_book!r}")
 
-    missing_price = False
-    total = 0.0
-    for raw_key in sorted(quantities):
-        key = raw_key.lower() if isinstance(raw_key, str) else ""
+    normalized: dict[str, float] = {}
+    for raw_key, raw_qty in quantities.items():
+        if not isinstance(raw_key, str):
+            raise ValueError(f"Utility cost key must be str, got {raw_key!r}")
+        key = raw_key.lower()
         if key not in PRICE_BOOK_FIELDS:
             raise ValueError(f"Unknown utility cost key: {raw_key!r}")
-        qty = _require_nonneg_finite(f"quantities[{key}]", quantities[raw_key])
+        if key in normalized:
+            raise ValueError(f"DUPLICATE_COST_KEY:{key}")
+        normalized[key] = _require_nonneg_finite(f"quantities[{key}]", raw_qty)
+
+    missing_price = False
+    total = 0.0
+    for key in sorted(normalized):
+        qty = normalized[key]
         if qty == 0.0:
             continue
         price = getattr(price_book, key)
@@ -525,7 +631,12 @@ def evaluate_utility_cost(
             missing_price = True
             continue
         term = qty * price
-        total = total - term if key == "sulfur_credit" else total + term
+        if not math.isfinite(term):
+            raise ValueError(f"NONFINITE_COST_TERM:{key}")
+        next_total = total - term if key == "sulfur_credit" else total + term
+        if not math.isfinite(next_total):
+            raise ValueError(f"NONFINITE_COST_TOTAL:{key}")
+        total = next_total
 
     if missing_price:
         return ("UNKNOWN_PRICE", None)
@@ -550,12 +661,17 @@ def evaluate_steam_fuel_power_sru_accounts(
     sru_capacity_t_per_day: float = SRU_CAPACITY_T_PER_DAY,
     sru_recovery_frac: float = SRU_RECOVERY_FRAC,
 ) -> dict[str, Any]:
-    """Compute compact steam, fuel gas, power, and SRU accounts using design-basis factors."""
+    """Compute steam, fuel gas, power, and SRU accounts using design-basis factors.
+
+    Fails closed (``feasible=False``, ``status="UNKNOWN_CONSTRAINTS"``) when required
+    utility capacities or intensity factors are missing, and prices allocated consumption
+    consistently across fuel gas, steam, and power.
+    """
     smr_h2 = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     steam_req = _require_nonneg_finite("steam_demand_t_per_day", steam_demand_t_per_day)
     fg_avail = _require_nonneg_finite("fuel_gas_available_t_per_day", fuel_gas_available_t_per_day)
     steam_avail = _require_optional_nonneg("steam_available_t_per_day", steam_available_t_per_day)
-    boiler_lhv_ratio = _require_optional_nonneg("fuel_gas_boiler_lhv_ratio", fuel_gas_boiler_lhv_ratio)
+    boiler_lhv_ratio = _require_optional_pos("fuel_gas_boiler_lhv_ratio", fuel_gas_boiler_lhv_ratio)
     heater_fg = _require_nonneg_finite("fuel_gas_fired_heater_t_per_day", fuel_gas_fired_heater_t_per_day)
     pwr_req = _require_optional_nonneg("power_demand_mw", power_demand_mw)
     pwr_avail = _require_optional_nonneg("power_available_mw", power_available_mw)
@@ -598,25 +714,30 @@ def evaluate_steam_fuel_power_sru_accounts(
     if fg_alloc.limiting_constraint is not None and limiting is None:
         limiting = fg_alloc.limiting_constraint
 
-    # 2. Steam header account
+    # 2. Steam header account (fail closed when steam demand > 0 and supply is unknown)
     steam_alloc: AllocationResult | None = None
+    steam_check_ok = False
     if steam_avail is not None:
         steam_alloc = allocate_shared_utility(
             steam_avail,
             0.0,
             [UtilityDemand("STEAM_HEADER", "STEAM", steam_req, mandatory=True, priority=0)],
         )
+        steam_check_ok = steam_alloc.feasible
         for k, v in steam_alloc.unserved_by_consumer.items():
             if v > 0.0:
                 unserved[k] = v
         reasons.extend(steam_alloc.disqualification_reasons)
         if steam_alloc.limiting_constraint is not None and limiting is None:
             limiting = steam_alloc.limiting_constraint
-    elif steam_req > 0.0:
+    elif steam_req == 0.0:
+        steam_check_ok = True
+    else:
         missing_factors.append("steam_available_t_per_day")
 
-    # 3. Power account
+    # 3. Power account (fail closed when either intensity or supply is unknown)
     power_alloc: AllocationResult | None = None
+    power_check_ok = False
     if pwr_req is None and pwr_avail is None:
         missing_factors.append("power_intensity_mw")
     elif pwr_req is not None and pwr_avail is not None:
@@ -625,6 +746,7 @@ def evaluate_steam_fuel_power_sru_accounts(
             0.0,
             [UtilityDemand("PLANT_POWER", "POWER", pwr_req, mandatory=True, priority=0)],
         )
+        power_check_ok = power_alloc.feasible
         for k, v in power_alloc.unserved_by_consumer.items():
             if v > 0.0:
                 unserved[k] = v
@@ -646,30 +768,49 @@ def evaluate_steam_fuel_power_sru_accounts(
         if limiting is None:
             limiting = "SRU_CAPACITY_EXCEEDED"
 
-    # 5. Pricing: never fabricate zero for missing prices or missing intensity factors.
+    for mf in missing_factors:
+        reasons.append(f"MISSING_FACTOR:{mf}")
+        if limiting is None:
+            limiting = f"MISSING_FACTOR:{mf}"
+
+    # 5. Pricing: use ALLOCATED quantities consistently across fuel gas, steam, and power.
     total_fg_consumed = sum(fg_alloc.allocated_by_consumer.values())
+    steam_consumed = (
+        sum(steam_alloc.allocated_by_consumer.values()) if steam_alloc is not None else 0.0
+    )
+    power_consumed_mwh = (
+        sum(power_alloc.allocated_by_consumer.values()) * 24.0 if power_alloc is not None else 0.0
+    )
     qty_map: dict[str, float] = {
         "h2": h2_used,
-        "steam": steam_req,
+        "steam": steam_consumed,
         "fuel_gas": total_fg_consumed,
-        "power": (pwr_req * 24.0) if pwr_req is not None else 0.0,
+        "power": power_consumed_mwh,
         "sulfur_credit": sulfur_recovered,
     }
     cost_status, total_cost_usd = evaluate_utility_cost(qty_map, book)
     if missing_factors:
-        # Missing intensity factor prevents complete costing even if unit prices are supplied.
         cost_status = "UNKNOWN_PRICE"
         total_cost_usd = None
 
-    feasible = (
+    known_constraints_ok = (
         fg_alloc.feasible
         and (steam_alloc.feasible if steam_alloc is not None else True)
         and (power_alloc.feasible if power_alloc is not None else True)
         and sru_feasible
     )
+    feasible = known_constraints_ok and steam_check_ok and power_check_ok and not missing_factors
+    if not known_constraints_ok:
+        status = "INFEASIBLE"
+    elif missing_factors:
+        status = "UNKNOWN_CONSTRAINTS"
+    else:
+        status = "FEASIBLE"
+
     return {
+        "provenance_class": "DERIVED",
         "feasible": feasible,
-        "status": "FEASIBLE" if feasible else "INFEASIBLE",
+        "status": status,
         "limiting_constraint": limiting,
         "unserved_by_consumer": unserved,
         "disqualification_reasons": tuple(reasons),
@@ -732,15 +873,31 @@ def evaluate_hcu_independent_bounds(
     eta_p: float = 0.76,
     fixture_mode: bool = True,
 ) -> dict[str, Any]:
-    """Wrap EQ-05 HCU evaluation + GPSA §13 polytropic head with tightening monotonicity (V22)."""
+    """Wrap EQ-05 HCU evaluation + GPSA §13 polytropic head with tightening monotonicity (V22).
+
+    ``extra_bounds_t_per_day`` can only tighten existing physical HCU caps via ``min(...)``
+    and never relax them. Rejects unphysical ``compressor_circ_fraction > 1.0``,
+    ``k_gamma <= 1.0``, and ``p2_bar < p1_bar``.
+    """
     from generators import equations as eq
 
     req_bbl = _require_nonneg_finite("requested_feed_bbl_per_day", requested_feed_bbl_per_day)
+    circ_frac = _require_pos_finite("compressor_circ_fraction", compressor_circ_fraction)
+    if circ_frac > 1.0:
+        raise ValueError(f"compressor_circ_fraction must be in (0, 1], got {circ_frac!r}")
+    p1 = _require_pos_finite("p1_bar", p1_bar)
+    p2 = _require_pos_finite("p2_bar", p2_bar)
+    if p2 < p1:
+        raise ValueError(f"p2_bar ({p2}) must be >= p1_bar ({p1})")
+    gamma = _require_pos_finite("k_gamma", k_gamma)
+    if gamma <= 1.0:
+        raise ValueError(f"k_gamma must be > 1.0, got {gamma!r}")
+
     hcu_res = eq.hcu_evaluate(
         requested_feed_bbl_per_day=req_bbl,
         feed_sg_60_60=_require_pos_finite("feed_sg_60_60", feed_sg_60_60),
         mech_cap_bbl_per_day=_require_nonneg_finite("mech_cap_bbl_per_day", mech_cap_bbl_per_day),
-        compressor_circ_fraction=_require_pos_finite("compressor_circ_fraction", compressor_circ_fraction),
+        compressor_circ_fraction=circ_frac,
         h2_allocable_t_per_day=_require_nonneg_finite("h2_allocable_t_per_day", h2_allocable_t_per_day),
         feed_available_t_per_day=_require_optional_nonneg("feed_available_t_per_day", feed_available_t_per_day),
         downstream_cap_t_per_day=_require_optional_nonneg("downstream_cap_t_per_day", downstream_cap_t_per_day),
@@ -748,24 +905,28 @@ def evaluate_hcu_independent_bounds(
         fixture_mode=fixture_mode,
     )
     hp_j_kg = eq.hcu_polytropic_head_j_kg(
-        p1_bar=_require_pos_finite("p1_bar", p1_bar),
-        p2_bar=_require_pos_finite("p2_bar", p2_bar),
+        p1_bar=p1,
+        p2_bar=p2,
         t1_k=_require_pos_finite("t1_k", t1_k),
         mw_gas_kg_kmol=_require_pos_finite("mw_gas_kg_kmol", mw_gas_kg_kmol),
         z_avg=_require_pos_finite("z_avg", z_avg),
-        k_gamma=_require_pos_finite("k_gamma", k_gamma),
+        k_gamma=gamma,
         eta_p=_require_pos_finite("eta_p", eta_p),
     )
 
     bounds = dict(hcu_res["bounds_t_per_day"])
     if extra_bounds_t_per_day:
         for k, v in extra_bounds_t_per_day.items():
-            bounds[k] = _require_nonneg_finite(f"extra_bounds_t_per_day[{k}]", v)
+            _require_nonempty_id("extra_bound_name", k)
+            val = _require_nonneg_finite(f"extra_bounds_t_per_day[{k}]", v)
+            # Never allow extra bounds to relax an existing physical HCU cap.
+            bounds[k] = min(bounds[k], val) if k in bounds else val
 
     binding, max_feed_t = min_capacity_bound(bounds)
     req_t = eq.volume_bbl_to_mass_kg(req_bbl, feed_sg_60_60) / 1000.0
     feasible = req_t <= max_feed_t + 1e-9
     return {
+        "provenance_class": "DERIVED",
         "feasible": feasible,
         "status": "FEASIBLE" if feasible else "INFEASIBLE",
         "binding_constraint": binding,
@@ -878,6 +1039,7 @@ def sweep_fcc_108_envelope(
                     )
 
     return {
+        "provenance_class": "SYNTHETIC",
         "case_count": len(cases),
         "feed_t_per_day": feed_t,
         "max_feed_t_per_day": max_feed_t,
@@ -930,11 +1092,24 @@ def check_plan_route_and_treatment(
     return (not reasons, tuple(reasons))
 
 
+def _extract_const_multiplier(binop: ast.BinOp) -> float | None:
+    if not isinstance(binop.op, ast.Mult):
+        return None
+    for side in (binop.right, binop.left):
+        if isinstance(side, ast.Constant) and type(side.value) in (int, float):
+            return float(side.value)
+    return None
+
+
 def detect_world_kernel_factor_discrepancies(
     design_basis_path: Path = DESIGN_BASIS_PATH,
     world_kernel_path: Path = WORLD_KERNEL_PATH,
 ) -> tuple[dict[str, Any], ...]:
-    """Compare hardcoded NHT and FCC HDS uptake factors in ``world_kernel.py`` vs YAML."""
+    """Compare hardcoded NHT and FCC HDS uptake factors in ``world_kernel.py`` vs YAML.
+
+    Fails closed with ``ValueError`` if either factor cannot be extracted from
+    ``world_kernel.py`` so silent AST drift cannot hide discrepancies.
+    """
     import yaml
 
     basis = yaml.safe_load(design_basis_path.read_text(encoding="utf-8"))
@@ -949,11 +1124,11 @@ def detect_world_kernel_factor_discrepancies(
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             target = node.targets[0].id
             if target in ("nht_h2_t", "fcc_hds_h2_t") and isinstance(node.value, ast.BinOp):
-                if isinstance(node.value.op, ast.Mult) and isinstance(node.value.right, ast.Constant):
-                    if isinstance(node.value.right.value, (int, float)):
-                        found[target] = float(node.value.right.value)
+                mult = _extract_const_multiplier(node.value)
+                if mult is not None:
+                    found[target] = mult
 
-    # Regex fallback if AST shape ever changes (read-only inspection).
+    # Regex fallback if AST shape changes (read-only inspection).
     if "nht_h2_t" not in found:
         m = re.search(r"nht_h2_t\s*=\s*heavy_naphtha_t\s*\*\s*([0-9.eE+-]+)", source)
         if m:
@@ -965,11 +1140,16 @@ def detect_world_kernel_factor_discrepancies(
 
     discrepancies: list[dict[str, Any]] = []
     checks = (
-        ("5D", "NHT", "nht_h2_t", found.get("nht_h2_t"), yaml_nht),
-        ("5B", "FCC_HDS", "fcc_hds_h2_t", found.get("fcc_hds_h2_t"), yaml_fds),
+        ("5D", "NHT", "nht_h2_t", yaml_nht),
+        ("5B", "FCC_HDS", "fcc_hds_h2_t", yaml_fds),
     )
-    for unit_id, label, var_name, kernel_val, yaml_val in checks:
-        if kernel_val is not None and abs(kernel_val - yaml_val) > 1e-12:
+    for unit_id, label, var_name, yaml_val in checks:
+        kernel_val = found.get(var_name)
+        if kernel_val is None:
+            raise ValueError(
+                f"FACTOR_EXTRACTION_FAILED:{var_name} in {world_kernel_path}"
+            )
+        if abs(kernel_val - yaml_val) > 1e-12:
             discrepancies.append(
                 {
                     "unit_id": unit_id,
@@ -999,17 +1179,29 @@ def audit_monthly_plan_constraints(
     fuel_gas_available_t_per_day: float = 450.0,
     sulfur_to_sru_t_per_day: float = 120.0,
 ) -> dict[str, Any]:
-    """Trace M01 (or all 12 months M01..M12) against EQ-04 cuts, utilities, and HCU/FCC bounds.
+    """Trace M01 (or M01..M12) against EQ-04 cuts, H2/utilities, routes, HCU, and nominal FCC.
 
     Never mutates frozen baseline files. Reports ``LAGGED_CUTS`` vs EQ-04 ``nominal_design``
-    deltas, blendstock/residue shortfalls from ``assay_cut_balance``, outage effects,
-    ``UNKNOWN_PRICE`` when D08 utility prices are missing, and the live ``world_kernel.py``
-    vs ``refinery_a_design_basis.yaml`` factor discrepancies.
+    deltas, blendstock/residue shortfalls from ``assay_cut_balance``, explicit outage
+    impacts (for validated units ``6/SMR``, ``4B/HCU``, ``4A/FCC``, ``5A/DHT``),
+    ``UNKNOWN_PRICE`` / ``UNKNOWN_CONSTRAINTS`` when D08 prices or intensity factors are
+    missing, and live ``world_kernel.py`` vs ``refinery_a_design_basis.yaml`` factor
+    discrepancies.
     """
     from generators import equations as eq
     from generators.ppc018_world_alignment import MONTHLY_OPERATING_CALENDAR
     from intelligence.optimization.backcasting import assay_cut_balance, nominal_design
     from intelligence.optimization.planning_lp import LAGGED_CUTS, PlanningLPInputs, solve_planning_lp
+
+    norm_outage: str | None = None
+    if outage_unit is not None:
+        if not isinstance(outage_unit, str) or not outage_unit.strip():
+            raise ValueError(f"INVALID_OUTAGE_UNIT:{outage_unit!r}")
+        norm_outage = outage_unit.strip().upper()
+        if norm_outage not in SUPPORTED_OUTAGE_UNITS:
+            raise ValueError(
+                f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
+            )
 
     design_bytes = DESIGN_BASIS_PATH.read_bytes()
     basis, nom_rates = nominal_design(design_bytes)
@@ -1025,7 +1217,6 @@ def audit_monthly_plan_constraints(
             "delta": tuple(l - n for l, n in zip(lag, nom)),
         }
 
-    # Select requested month(s).
     selected: list[dict[str, Any]]
     if month_index is None:
         selected = list(MONTHLY_OPERATING_CALENDAR)
@@ -1042,7 +1233,7 @@ def audit_monthly_plan_constraints(
         raise ValueError(f"Invalid month_index: {month_index!r}")
 
     book = price_book if price_book is not None else UtilityPriceBook()
-    norm_outage = outage_unit.strip().upper() if isinstance(outage_unit, str) else None
+    report_provenance = "SCENARIO_ASSUMPTION" if norm_outage is not None else "DERIVED"
 
     reports: list[PlanResourceReport] = []
     month_records: list[dict[str, Any]] = []
@@ -1071,15 +1262,36 @@ def audit_monthly_plan_constraints(
         shortfalls: dict[str, float] = {}
         inventory_delta: dict[str, float] = {}
         hcu_req_h2_t = 0.0
+        hcu_feed_bpd = 0.0
+        fcc_feed_bpd = 0.0
+        ulsd_prod_bpd = 0.0
         reasons: list[str] = []
         unserved: dict[str, float] = {}
         limiting: str | None = None
 
+        if norm_outage is not None:
+            reasons.append(f"UNIT_OUTAGE:{norm_outage}")
+            if norm_outage in ("6", "SMR"):
+                limiting = "OUTAGE:SMR"
+            elif norm_outage in ("4B", "HCU"):
+                limiting = "OUTAGE:HCU"
+                inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = -m["hcu_bpd"]
+            elif norm_outage in ("4A", "FCC"):
+                limiting = "OUTAGE:FCC"
+                inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = -m["fcc_bpd"]
+            elif norm_outage in ("5A", "DHT"):
+                limiting = "OUTAGE:DHT"
+
         if lp_res["feasibility_status"] != "FEASIBLE" or lp_res["setpoints"] is None:
             reasons.append(f"PLANNING_LP_{lp_res['feasibility_status']}")
-            limiting = f"PLANNING_LP_{lp_res['feasibility_status']}"
+            if limiting is None:
+                limiting = f"PLANNING_LP_{lp_res['feasibility_status']}"
         else:
             sp = lp_res["setpoints"]
+            hcu_req_h2_t = float(sp["h2_used_hcu_t_per_day"])
+            hcu_feed_bpd = float(sp["hcu_feed_bpd"])
+            fcc_feed_bpd = float(sp["fcc_feed_bpd"])
+            ulsd_prod_bpd = float(sp["ulsd_bpd"])
             cut_balance = assay_cut_balance(sp, lp_in, basis)
             for cut_name, rec in cut_balance.items():
                 delta_bbl = float(rec["available_bpd"]) - float(rec["required_bpd"])
@@ -1094,24 +1306,8 @@ def audit_monthly_plan_constraints(
                 if limiting is None:
                     worst_cut = max(shortfalls, key=lambda k: shortfalls[k])
                     limiting = f"ASSAY_CUT_SHORTFALL:{worst_cut}"
-            hcu_req_h2_t = float(sp["h2_used_hcu_t_per_day"])
 
-        if norm_outage is not None:
-            reasons.append(f"UNIT_OUTAGE:{norm_outage}")
-            inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"] = (
-                -m["hcu_bpd"] if norm_outage in ("4B", "HCU")
-                else -m["fcc_bpd"] if norm_outage in ("4A", "FCC")
-                else 0.0
-            )
-            if norm_outage in ("6", "SMR"):
-                limiting = limiting or "OUTAGE:SMR"
-            elif norm_outage in ("4B", "HCU"):
-                limiting = limiting or "OUTAGE:HCU"
-            elif norm_outage in ("4A", "FCC"):
-                limiting = limiting or "OUTAGE:FCC"
-            elif norm_outage in ("5A", "DHT"):
-                limiting = limiting or "OUTAGE:DHT"
-
+        # When SMR is down, treat planned HCU H2 as mandatory so the outage forces h2_ledger infeasible.
         h2_ledger = evaluate_h2_ledger(
             smr_t=eff_smr,
             reformer_t=reformer_h2_t_per_day,
@@ -1121,6 +1317,7 @@ def audit_monthly_plan_constraints(
             dht_t=eff_dht_h2,
             hcu_req_t=hcu_req_h2_t,
             smr_min_t=0.0 if norm_outage in ("6", "SMR") else SMR_MIN_H2_T_PER_DAY,
+            hcu_mandatory=(norm_outage in ("6", "SMR") and hcu_req_h2_t > 0.0),
         )
         for k, v in h2_ledger["unserved_by_consumer"].items():
             if v > 0.0:
@@ -1131,8 +1328,31 @@ def audit_monthly_plan_constraints(
         if not h2_ledger["feasible"] and limiting is None:
             limiting = h2_ledger["limiting_constraint"]
 
-        # Record H2 inventory/headroom delta.
         inventory_delta["H2_HEADROOM_T_PER_DAY"] = float(h2_ledger["hcu_headroom_t_per_day"])
+
+        # Evaluate HCU independent bounds and nominal FCC check for the scheduled feeds.
+        hcu_check = evaluate_hcu_independent_bounds(
+            requested_feed_bbl_per_day=hcu_feed_bpd,
+            compressor_circ_fraction=1.0,
+            h2_allocable_t_per_day=float(h2_ledger["hcu_headroom_t_per_day"]),
+            mech_cap_bbl_per_day=hcu_max,
+        )
+        if not hcu_check["feasible"]:
+            reasons.append("HCU_BOUNDS_EXCEEDED")
+            if limiting is None:
+                limiting = hcu_check["binding_constraint"]
+
+        fcc_feed_t = eq.volume_bbl_to_mass_kg(fcc_feed_bpd, FCC_DEFAULT_FEED_SG) / 1000.0
+        fcc_check = eq.fcc_evaluate(
+            feed_t_per_day=fcc_feed_t,
+            w_ccr_feed=0.012,
+            max_feed_bbl_per_day=FCC_MAX_FEED_BBL_PER_DAY,
+            feed_sg_60_60=FCC_DEFAULT_FEED_SG,
+        )
+        if not fcc_check["feasible"]:
+            reasons.append("FCC_ENVELOPE_EXCEEDED")
+            if limiting is None:
+                limiting = "FCC_ENVELOPE_EXCEEDED"
 
         util_acct = evaluate_steam_fuel_power_sru_accounts(
             smr_h2_t_per_day=float(h2_ledger["smr_effective_t_per_day"]),
@@ -1151,27 +1371,33 @@ def audit_monthly_plan_constraints(
         if not util_acct["feasible"] and limiting is None:
             limiting = util_acct["limiting_constraint"]
 
-        # Check approved nominal routes for this month's products.
+        # Route & treatment eligibility: DHT outage makes scheduled ULSD unhydrotreated.
+        dht_down_with_ulsd = norm_outage in ("5A", "DHT") and ulsd_prod_bpd > 0.0
         route_ok_u, r_u = check_plan_route_and_treatment(
-            grade="ULSD", route="TK-301->TERM-01", treatment="DHT_HYDROTREATED"
+            grade="ULSD",
+            route="TK-301->TERM-01",
+            treatment="UNHYDROTREATED_LCO" if dht_down_with_ulsd else "DHT_HYDROTREATED",
+            contains_unhydrotreated_lco=dht_down_with_ulsd,
         )
+        if dht_down_with_ulsd:
+            unserved["ULSD:DHT_OUTAGE"] = ulsd_prod_bpd
         route_ok_g, r_g = check_plan_route_and_treatment(
             grade="REGULAR", route="TK-303->TERM-01", treatment="NHT_TREATED"
         )
-        if not (route_ok_u and route_ok_g):
-            reasons.extend(r_u)
-            reasons.extend(r_g)
+        for r in (*r_u, *r_g):
+            if r not in reasons:
+                reasons.append(r)
 
         feasible = (
             lp_res["feasibility_status"] == "FEASIBLE"
             and not shortfalls
             and bool(h2_ledger["feasible"])
+            and bool(hcu_check["feasible"])
+            and bool(fcc_check["feasible"])
             and bool(util_acct["feasible"])
             and route_ok_u
             and route_ok_g
         )
-        if norm_outage in ("6", "SMR") and not h2_ledger["feasible"]:
-            feasible = False
 
         report = PlanResourceReport(
             feasible=feasible,
@@ -1179,10 +1405,15 @@ def audit_monthly_plan_constraints(
             unserved_by_consumer=unserved,
             inventory_delta=inventory_delta,
             utility_ledgers={
-                "h2": {
-                    k: v for k, v in h2_ledger.items() if k != "allocation"
-                },
+                "h2": {k: v for k, v in h2_ledger.items() if k != "allocation"},
                 "utilities": util_acct,
+                "hcu_bounds": {k: v for k, v in hcu_check.items() if k != "hcu_result"},
+                "fcc_nominal": {
+                    "feasible": bool(fcc_check["feasible"]),
+                    "heat_balance_feasible": bool(fcc_check["heat_balance_feasible"]),
+                    "coke_burned_t_per_day": float(fcc_check["streams_t_per_day"]["coke_burned"]),
+                    "energy_residual_rel": float(fcc_check["energy_residual_rel"]),
+                },
                 "cut_balance": cut_balance,
                 "shortfalls_bpd": shortfalls,
             },
@@ -1190,6 +1421,7 @@ def audit_monthly_plan_constraints(
             total_cost_usd=util_acct["total_cost_usd"],
             disqualification_reasons=tuple(reasons),
             factor_discrepancies=discrepancies,
+            provenance_class=report_provenance,
         )
         reports.append(report)
         month_records.append(
@@ -1204,6 +1436,7 @@ def audit_monthly_plan_constraints(
         )
 
     return {
+        "provenance_class": "SCENARIO_ASSUMPTION",
         "months": month_records,
         "reports": reports,
         "shortfall_months": tuple(shortfall_months),

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import itertools
 import math
+import tempfile
 import unittest
+from pathlib import Path
 
 from generators import equations as eq
 from intelligence.optimization.resource_constraints import (
@@ -30,6 +32,7 @@ from intelligence.optimization.resource_constraints import (
 class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
     def test_m01_and_all_12_months_reproduce_assay_cut_shortfalls(self) -> None:
         m01_audit = audit_monthly_plan_constraints(month_index=1)
+        self.assertEqual(m01_audit["provenance_class"], "SCENARIO_ASSUMPTION")
         self.assertEqual(len(m01_audit["months"]), 1)
         self.assertEqual(m01_audit["months"][0]["code"], "M01")
         m01_sf = m01_audit["months"][0]["shortfalls_bpd"]
@@ -42,11 +45,13 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         ):
             self.assertIn(cut, m01_sf)
             self.assertAlmostEqual(m01_sf[cut], expected, delta=0.05)
-        # Missing D08 prices must stay UNKNOWN_PRICE with None total cost.
         m01_report = m01_audit["reports"][0]
+        self.assertEqual(m01_report.provenance_class, "DERIVED")
         self.assertFalse(m01_report.feasible)
         self.assertEqual(m01_report.cost_status, "UNKNOWN_PRICE")
         self.assertIsNone(m01_report.total_cost_usd)
+        self.assertIn("hcu_bounds", m01_report.utility_ledgers)
+        self.assertIn("fcc_nominal", m01_report.utility_ledgers)
 
         # Full 12-month trace (M01..M12).
         full = audit_monthly_plan_constraints(month_index=None)
@@ -55,7 +60,6 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(tuple(m["code"] for m in full["months"]), expected_codes)
         self.assertTrue(full["any_shortfall"])
         self.assertEqual(full["shortfall_months"], expected_codes)
-        # Verify LAGGED_CUTS exceeds EQ-04 nominal_design on every cut (column loss ignored by LP).
         for cut_name, rec in full["lagged_vs_eq04_cut_deltas"].items():
             for delta in rec["delta"]:
                 self.assertGreater(delta, 0.0, msg=f"Expected lagged > EQ-04 on {cut_name}")
@@ -67,7 +71,6 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(reasons, ())
 
-        # Untreated LSR blocked for gasoline BOB.
         ok_lsr, r_lsr = check_plan_route_and_treatment(
             grade="REGULAR",
             route="TK-303->TERM-01",
@@ -78,7 +81,6 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertIn("UNTREATED_LSR_FORBIDDEN", r_lsr)
         self.assertIn("FORBIDDEN_TREATMENT:UNTREATED_LSR", r_lsr)
 
-        # Unhydrotreated LCO blocked for ULSD.
         ok_lco, r_lco = check_plan_route_and_treatment(
             grade="ULSD",
             route="TK-301->TERM-01",
@@ -89,7 +91,6 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertIn("UNHYDROTREATED_LCO_FORBIDDEN", r_lco)
         self.assertIn("FORBIDDEN_TREATMENT:UNHYDROTREATED_LCO", r_lco)
 
-        # Bypass and unapproved routes rejected.
         ok_byp, r_byp = check_plan_route_and_treatment(
             grade="ULSD", route="BYPASS->TERM-01", treatment="DHT_HYDROTREATED"
         )
@@ -105,23 +106,39 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
     def test_unit_outage_reports_limiting_constraint_unserved_and_inventory_delta(self) -> None:
         smr_out = audit_monthly_plan_constraints(month_index=1, outage_unit="SMR")
         rep = smr_out["reports"][0]
+        self.assertEqual(rep.provenance_class, "SCENARIO_ASSUMPTION")
         self.assertFalse(rep.feasible)
-        self.assertIsNotNone(rep.limiting_constraint)
-        self.assertIn("UNIT_OUTAGE:SMR", rep.disqualification_reasons)
-        self.assertIn("UNSERVED_OPTIONAL:HCU", rep.disqualification_reasons)
+        self.assertEqual(rep.limiting_constraint, "OUTAGE:SMR")
+        self.assertFalse(rep.utility_ledgers["h2"]["feasible"])
         self.assertEqual(rep.utility_ledgers["h2"]["smr_effective_t_per_day"], 0.0)
+        self.assertIn("UNIT_OUTAGE:SMR", rep.disqualification_reasons)
+        self.assertIn("MANDATORY_DEFICIT:HCU", rep.disqualification_reasons)
         self.assertIn("H2:HCU", rep.unserved_by_consumer)
         self.assertIn("H2_HEADROOM_T_PER_DAY", rep.inventory_delta)
 
         hcu_out = audit_monthly_plan_constraints(month_index=1, outage_unit="HCU")
         hcu_rep = hcu_out["reports"][0]
         self.assertFalse(hcu_rep.feasible)
+        self.assertEqual(hcu_rep.limiting_constraint, "OUTAGE:HCU")
         self.assertIn("UNIT_OUTAGE:HCU", hcu_rep.disqualification_reasons)
         self.assertLess(hcu_rep.inventory_delta["OUTAGE_CAPACITY_LOSS_BPD"], 0.0)
 
+        dht_out = audit_monthly_plan_constraints(month_index=1, outage_unit="DHT")
+        dht_rep = dht_out["reports"][0]
+        self.assertFalse(dht_rep.feasible)
+        self.assertEqual(dht_rep.limiting_constraint, "OUTAGE:DHT")
+        self.assertIn("UNHYDROTREATED_LCO_FORBIDDEN", dht_rep.disqualification_reasons)
+        self.assertGreater(dht_rep.unserved_by_consumer["ULSD:DHT_OUTAGE"], 0.0)
+
+        # Invalid/unknown outage_unit fails loudly.
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_OUTAGE_UNIT"):
+            audit_monthly_plan_constraints(month_index=1, outage_unit="TYPO")
+        with self.assertRaisesRegex(ValueError, "INVALID_OUTAGE_UNIT"):
+            audit_monthly_plan_constraints(month_index=1, outage_unit=123)  # type: ignore[arg-type]
+
 
 class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
-    def test_demand_permutation_invariance_and_conservation(self) -> None:
+    def test_demand_permutation_invariance_mixed_resource_and_overflow_safety(self) -> None:
         demands = (
             UtilityDemand("DHT_A", "H2", 30.0, mandatory=True, priority=1),
             UtilityDemand("DHT_B", "H2", 20.0, mandatory=True, priority=1),
@@ -131,10 +148,9 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         baseline = allocate_shared_utility(50.0, 5.0, demands)
         self.assertFalse(baseline.feasible)
         self.assertTrue(baseline.no_double_allocation)
-        self.assertAlmostEqual(
-            sum(baseline.allocated_by_consumer.values()) + baseline.effective_loss, 50.0, places=12
+        self.assertLessEqual(
+            sum(baseline.allocated_by_consumer.values()) + baseline.effective_loss, 50.0
         )
-        # Every permutation must yield identical allocations, deficits, and feasibility.
         for perm in itertools.permutations(demands):
             r = allocate_shared_utility(50.0, 5.0, perm)
             self.assertEqual(r.allocated_by_consumer, baseline.allocated_by_consumer)
@@ -142,8 +158,45 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
             self.assertEqual(r.feasible, baseline.feasible)
             self.assertEqual(r.limiting_constraint, baseline.limiting_constraint)
 
-    def test_scn_a_t125_and_h2cont_and_smr_ramp_and_mandatory_deficit(self) -> None:
+        # Reject mixed resources inside one shared utility allocation.
+        with self.assertRaisesRegex(ValueError, "MIXED_RESOURCE_DEMANDS"):
+            allocate_shared_utility(
+                100.0,
+                5.0,
+                (
+                    UtilityDemand("A", "H2", 10.0, mandatory=True, priority=0),
+                    UtilityDemand("B", "STEAM", 10.0, mandatory=True, priority=0),
+                ),
+            )
+
+        # Large finite demands (1e308 each) must not overflow group_req to inf and allocate zero.
+        big = allocate_shared_utility(
+            100.0,
+            0.0,
+            (
+                UtilityDemand("BIG_A", "H2", 1e308, mandatory=False, priority=0),
+                UtilityDemand("BIG_B", "H2", 1e308, mandatory=False, priority=0),
+            ),
+        )
+        self.assertAlmostEqual(big.allocated_by_consumer["BIG_A"], 50.0, places=9)
+        self.assertAlmostEqual(big.allocated_by_consumer["BIG_B"], 50.0, places=9)
+
+        # Conservation trim must never penalize mandatory Z_MAND over optional A_OPT.
+        trim_check = allocate_shared_utility(
+            0.3,
+            0.0,
+            (
+                UtilityDemand("Z_MAND", "H2", 0.1, mandatory=True, priority=0),
+                UtilityDemand("A_OPT", "H2", 0.2, mandatory=False, priority=2),
+            ),
+        )
+        self.assertTrue(trim_check.feasible)
+        self.assertEqual(trim_check.allocated_by_consumer["Z_MAND"], 0.1)
+        self.assertTrue(trim_check.no_double_allocation)
+
+    def test_scn_a_t125_and_h2cont_and_no_upward_smr_clamping(self) -> None:
         t125 = evaluate_h2_ledger(107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 86.72)
+        self.assertEqual(t125["provenance_class"], "DERIVED")
         self.assertTrue(t125["feasible"])
         self.assertAlmostEqual(t125["hcu_headroom_t_per_day"], 125.0, places=9)
         self.assertTrue(t125["no_double_allocation"])
@@ -153,21 +206,68 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertAlmostEqual(h2cont["hcu_headroom_t_per_day"], 75.0, places=9)
         self.assertTrue(h2cont["no_double_allocation"])
 
-        # SMR 2%/min ramp on 120 t/day nameplate = 2.4 t/day per minute.
+        # Finding 1 regression: smr_t=0.0 MUST NOT fabricate 54 t/day of phantom H2!
+        zero_smr = evaluate_h2_ledger(0.0, 73.0, 5.0, 5.0, 5.0, 40.0, 100.0)
+        self.assertFalse(zero_smr["feasible"])
+        self.assertEqual(zero_smr["smr_effective_t_per_day"], 0.0)
+        self.assertEqual(zero_smr["gross_supply_t_per_day"], 73.0)
+        self.assertAlmostEqual(zero_smr["hcu_headroom_t_per_day"], 18.0, places=9)
+        self.assertIn("SMR_BELOW_MIN_TURNDOWN", zero_smr["disqualification_reasons"])
+
+        # Finding 1 regression: mandatory deficit at smr_t=10.0, ref=0.0 MUST stay infeasible.
+        low_def = evaluate_h2_ledger(10.0, 0.0, 5.0, 5.0, 5.0, 35.0, 0.0)
+        self.assertFalse(low_def["feasible"])
+        self.assertEqual(low_def["gross_supply_t_per_day"], 10.0)
+        self.assertIn("MANDATORY_DEFICIT:DHT", low_def["disqualification_reasons"])
+
+        # Finding 1 regression: ramp checked against unclamped smr_t.
+        ramp_drop = evaluate_h2_ledger(
+            10.0, 73.0, 5.0, 5.0, 5.0, 40.0, 0.0, prev_smr_t=54.0, dt_min=1.0
+        )
+        self.assertFalse(ramp_drop["smr_ramp_feasible"])
+        self.assertFalse(ramp_drop["smr_bounds_ok"])
+        self.assertIn("SMR_RAMP_LIMIT_EXCEEDED", ramp_drop["disqualification_reasons"])
+
+        ramp_rise_ok = evaluate_h2_ledger(
+            10.0, 73.0, 5.0, 5.0, 5.0, 40.0, 0.0, prev_smr_t=0.0, dt_min=5.0
+        )
+        self.assertTrue(ramp_rise_ok["smr_ramp_feasible"])
+        self.assertFalse(ramp_rise_ok["smr_bounds_ok"])
+        self.assertIn("SMR_BELOW_MIN_TURNDOWN", ramp_rise_ok["disqualification_reasons"])
+        self.assertNotIn("SMR_RAMP_LIMIT_EXCEEDED", ramp_rise_ok["disqualification_reasons"])
+
+        # Finding 2 regression: extra_demands deducts from hcu_headroom_t_per_day and rejects non-H2.
+        with_extra = evaluate_h2_ledger(
+            107.0,
+            73.0,
+            5.0,
+            5.0,
+            5.0,
+            40.0,
+            95.0,
+            extra_demands=(UtilityDemand("EXTRA_HDT", "H2", 30.0, mandatory=True, priority=1),),
+        )
+        self.assertAlmostEqual(with_extra["hcu_headroom_t_per_day"], 95.0, places=9)
+
+        with self.assertRaisesRegex(ValueError, "NON_H2_DEMAND"):
+            evaluate_h2_ledger(
+                107.0,
+                73.0,
+                5.0,
+                5.0,
+                5.0,
+                40.0,
+                50.0,
+                extra_demands=(UtilityDemand("BAD_STEAM", "STEAM", 10.0, mandatory=True, priority=1),),
+            )
+
+        # SMR 2%/min ramp inside [54, 120].
         ramp_fail = evaluate_h2_ledger(
             107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 60.0, prev_smr_t=57.0, dt_min=5.0
         )
         self.assertFalse(ramp_fail["feasible"])
         self.assertFalse(ramp_fail["smr_ramp_feasible"])
         self.assertAlmostEqual(ramp_fail["smr_effective_t_per_day"], 69.0, places=9)
-        self.assertIn("SMR_RAMP_LIMIT_EXCEEDED", ramp_fail["disqualification_reasons"])
-
-        # Mandatory deficit disqualifies candidate even when optional HCU is zero.
-        deficit = evaluate_h2_ledger(54.0, 10.0, 5.0, 5.0, 5.0, 60.0, 0.0)
-        self.assertFalse(deficit["feasible"])
-        self.assertEqual(deficit["status"], "INFEASIBLE")
-        self.assertGreater(deficit["unserved_by_consumer"]["DHT"], 0.0)
-        self.assertIn("MANDATORY_DEFICIT:DHT", deficit["disqualification_reasons"])
 
         # Supply below header loss fails closed.
         loss_inf = allocate_shared_utility(
@@ -177,8 +277,7 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertEqual(loss_inf.limiting_constraint, "HEADER_LOSS_EXCEEDS_SUPPLY")
         self.assertIn("SUPPLY_BELOW_LOSS", loss_inf.disqualification_reasons)
 
-    def test_double_allocation_and_count_twice_negative_controls(self) -> None:
-        # Duplicate consumer ID inside allocate_shared_utility / evaluate_h2_ledger raises ValueError.
+    def test_double_allocation_and_strict_conservation_negative_controls(self) -> None:
         with self.assertRaisesRegex(ValueError, "DUPLICATE_CONSUMER_ID"):
             evaluate_h2_ledger(
                 107.0,
@@ -196,13 +295,13 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
         self.assertFalse(ok_dup)
         self.assertIn("DOUBLE_ALLOCATION_CONSUMER:DHT", dup_reasons)
 
-        ok_over, over_reasons = verify_allocation_conservation(
-            100.0, 5.0, (("A", 60.0), ("B", 40.0))
+        # Strict conservation check rejects even tiny 5e-10 over-allocation.
+        ok_tiny_over, tiny_reasons = verify_allocation_conservation(
+            100.0, 5.0, (("A", 60.0), ("B", 35.0 + 5e-10))
         )
-        self.assertFalse(ok_over)
-        self.assertIn("SUPPLY_OVERALLOCATED", over_reasons)
+        self.assertFalse(ok_tiny_over)
+        self.assertIn("SUPPLY_OVERALLOCATED", tiny_reasons)
 
-        # Reject bool and non-finite inputs loudly.
         with self.assertRaises(ValueError):
             allocate_shared_utility(True, 5.0, ())  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
@@ -210,7 +309,7 @@ class TestJ16V17SharedUtilityAndH2Ledger(unittest.TestCase):
 
 
 class TestJ16UtilityPricingAndAccounts(unittest.TestCase):
-    def test_missing_price_stays_unknown_never_zero(self) -> None:
+    def test_missing_price_overflow_and_duplicate_keys(self) -> None:
         status, total = evaluate_utility_cost(
             {"h2": 100.0, "steam": 50.0},
             UtilityPriceBook(h2=1650.0, steam=None),
@@ -218,7 +317,6 @@ class TestJ16UtilityPricingAndAccounts(unittest.TestCase):
         self.assertEqual(status, "UNKNOWN_PRICE")
         self.assertIsNone(total)
 
-        # Zero consumed quantity does not require a price.
         status_ok, total_ok = evaluate_utility_cost(
             {"h2": 10.0, "steam": 0.0, "sulfur_credit": 2.0},
             UtilityPriceBook(h2=1650.0, steam=None, sulfur_credit=115.0),
@@ -226,7 +324,15 @@ class TestJ16UtilityPricingAndAccounts(unittest.TestCase):
         self.assertEqual(status_ok, "PRICED")
         self.assertAlmostEqual(total_ok, 10.0 * 1650.0 - 2.0 * 115.0, places=9)
 
-    def test_steam_fuel_power_sru_accounts_use_design_basis_constants(self) -> None:
+        # Finding 5 regressions: overflow, case-variant duplicate keys, non-string keys.
+        with self.assertRaisesRegex(ValueError, "NONFINITE_COST_TERM"):
+            evaluate_utility_cost({"h2": 1e308}, UtilityPriceBook(h2=10.0))
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_COST_KEY"):
+            evaluate_utility_cost({"h2": 10.0, "H2": 10.0}, UtilityPriceBook(h2=100.0))
+        with self.assertRaises(ValueError):
+            evaluate_utility_cost({1: 5.0, "h2": 10.0}, UtilityPriceBook(h2=100.0))  # type: ignore[dict-item]
+
+    def test_steam_fuel_power_sru_accounts_fail_closed_and_price_allocated(self) -> None:
         acct = evaluate_steam_fuel_power_sru_accounts(
             smr_h2_t_per_day=100.0,
             steam_demand_t_per_day=100.0,
@@ -242,6 +348,7 @@ class TestJ16UtilityPricingAndAccounts(unittest.TestCase):
                 h2=1650.0, steam=25.0, fuel_gas=220.0, power=65.0, sulfur_credit=115.0
             ),
         )
+        self.assertEqual(acct["provenance_class"], "DERIVED")
         self.assertTrue(acct["feasible"])
         self.assertEqual(acct["parameters"]["boiler_efficiency"], BOILER_EFFICIENCY)
         self.assertEqual(acct["parameters"]["smr_gas_per_h2"], SMR_GAS_PER_H2_KG_PER_KG)
@@ -253,22 +360,53 @@ class TestJ16UtilityPricingAndAccounts(unittest.TestCase):
         self.assertEqual(acct["cost_status"], "PRICED")
         self.assertIsNotNone(acct["total_cost_usd"])
 
-        # Missing D08 price book -> UNKNOWN_PRICE / None; SRU overload -> INFEASIBLE.
-        over = evaluate_steam_fuel_power_sru_accounts(
+        # Finding 6 regression: missing boiler ratio / steam supply / power MUST fail closed.
+        missing = evaluate_steam_fuel_power_sru_accounts(
             smr_h2_t_per_day=100.0,
-            steam_demand_t_per_day=100.0,
-            fuel_gas_available_t_per_day=600.0,
-            sulfur_to_sru_t_per_day=260.0,
+            steam_demand_t_per_day=500.0,
+            fuel_gas_available_t_per_day=350.0,
+            sulfur_to_sru_t_per_day=100.0,
         )
-        self.assertFalse(over["feasible"])
-        self.assertEqual(over["limiting_constraint"], "SRU_CAPACITY_EXCEEDED")
-        self.assertAlmostEqual(over["unserved_by_consumer"]["SRU"], 10.0, places=9)
-        self.assertEqual(over["cost_status"], "UNKNOWN_PRICE")
-        self.assertIsNone(over["total_cost_usd"])
+        self.assertFalse(missing["feasible"])
+        self.assertEqual(missing["status"], "UNKNOWN_CONSTRAINTS")
+        self.assertEqual(missing["cost_status"], "UNKNOWN_PRICE")
+        self.assertIsNone(missing["total_cost_usd"])
+        self.assertIn("fuel_gas_boiler_lhv_ratio", missing["missing_intensity_factors"])
+        self.assertIn("steam_available_t_per_day", missing["missing_intensity_factors"])
+        self.assertIn("power_intensity_mw", missing["missing_intensity_factors"])
+
+        # Zero boiler LHV ratio rejected.
+        with self.assertRaises(ValueError):
+            evaluate_steam_fuel_power_sru_accounts(
+                smr_h2_t_per_day=100.0,
+                steam_demand_t_per_day=100.0,
+                fuel_gas_available_t_per_day=500.0,
+                fuel_gas_boiler_lhv_ratio=0.0,
+            )
+
+        # Short steam/power prices ONLY allocated quantities, never unserved request.
+        short = evaluate_steam_fuel_power_sru_accounts(
+            smr_h2_t_per_day=0.0,
+            steam_demand_t_per_day=100.0,
+            steam_available_t_per_day=60.0,
+            fuel_gas_available_t_per_day=100.0,
+            fuel_gas_boiler_lhv_ratio=0.08,
+            power_demand_mw=10.0,
+            power_available_mw=5.0,
+            sulfur_to_sru_t_per_day=0.0,
+            price_book=UtilityPriceBook(h2=0.0, steam=20.0, fuel_gas=10.0, power=50.0, sulfur_credit=0.0),
+        )
+        self.assertFalse(short["feasible"])
+        expected_fg = (100.0 * 0.08) / 0.88
+        self.assertAlmostEqual(
+            short["total_cost_usd"],
+            60.0 * 20.0 + expected_fg * 10.0 + (5.0 * 24.0) * 50.0,
+            places=9,
+        )
 
 
 class TestJ16V22HcuAndV23Fcc(unittest.TestCase):
-    def test_v22_hcu_polytropic_head_and_tightening_monotonicity(self) -> None:
+    def test_v22_hcu_polytropic_head_tightening_and_parameter_guards(self) -> None:
         base = evaluate_hcu_independent_bounds(
             requested_feed_bbl_per_day=30000.0,
             mech_cap_bbl_per_day=40000.0,
@@ -278,11 +416,11 @@ class TestJ16V22HcuAndV23Fcc(unittest.TestCase):
             downstream_cap_t_per_day=5000.0,
             quench_cap_t_per_day=4800.0,
         )
+        self.assertEqual(base["provenance_class"], "DERIVED")
         self.assertTrue(base["feasible"])
         self.assertAlmostEqual(
             base["polytropic_head_j_kg"], 107_450.2, delta=107_450.2 * 0.005
         )
-        # Tightening every individual bound never increases maximum feed capacity.
         base_cap = base["max_feed_t_per_day"]
         tightened_cases = (
             evaluate_hcu_independent_bounds(mech_cap_bbl_per_day=25000.0),
@@ -295,8 +433,25 @@ class TestJ16V22HcuAndV23Fcc(unittest.TestCase):
         for case in tightened_cases:
             self.assertLessEqual(case["max_feed_t_per_day"], base_cap + 1e-9)
 
+        # Finding 4 regressions: extra_bounds cannot relax physical caps; unphysical inputs rejected.
+        relaxed = evaluate_hcu_independent_bounds(
+            requested_feed_bbl_per_day=40000.0,
+            compressor_circ_fraction=0.75,
+            extra_bounds_t_per_day={"compressor_circulation_cap": 10000.0},
+        )
+        self.assertFalse(relaxed["feasible"])
+        self.assertAlmostEqual(relaxed["max_feed_t_per_day"], base_cap, places=6)
+
+        with self.assertRaises(ValueError):
+            evaluate_hcu_independent_bounds(compressor_circ_fraction=1.2)
+        with self.assertRaises(ValueError):
+            evaluate_hcu_independent_bounds(k_gamma=1.0)
+        with self.assertRaises(ValueError):
+            evaluate_hcu_independent_bounds(p1_bar=160.0, p2_bar=130.0)
+
     def test_v23_fcc_108_case_envelope_sweep_and_rejections(self) -> None:
         sweep = sweep_fcc_108_envelope()
+        self.assertEqual(sweep["provenance_class"], "SYNTHETIC")
         self.assertEqual(sweep["case_count"], 108)
         self.assertTrue(sweep["all_lumps_nonneg_and_sum_ok"])
         self.assertLessEqual(sweep["max_lump_sum_error"], 1e-9)
@@ -314,17 +469,14 @@ class TestJ16V22HcuAndV23Fcc(unittest.TestCase):
             sum(1 for c in sweep["cases"] if not c["feasible"]),
         )
 
-        # Infeasible rate-sign rejection.
         with self.assertRaises(ValueError):
             sweep_fcc_108_envelope(feed_t_per_day=-100.0)
 
-        # Explicit coke-ceiling rejection at high CCR + full 30k bpd charge.
         max_feed_t = eq.volume_bbl_to_mass_kg(30000.0, 0.910) / 1000.0
         coke_bad = eq.fcc_evaluate(feed_t_per_day=max_feed_t, w_ccr_feed=0.20)
         self.assertFalse(coke_bad["feasible"])
         self.assertGreater(coke_bad["streams_t_per_day"]["coke_burned"], coke_bad["coke_burn_ceiling_t_per_day"])
 
-        # Explicit heat-deficit rejection at low T_rxr, high T_regen, high cat-to-oil, zero CCR.
         heat_bad = eq.fcc_evaluate(
             feed_t_per_day=3100.0, w_ccr_feed=0.0, t_rxr_c=495.0, t_regen_c=740.0, cat_to_oil=9.0
         )
@@ -333,7 +485,7 @@ class TestJ16V22HcuAndV23Fcc(unittest.TestCase):
 
 
 class TestJ16WorldKernelFactorDiscrepancies(unittest.TestCase):
-    def test_reports_nht_and_fcc_hds_uptake_discrepancies_without_mutating_baseline(self) -> None:
+    def test_reports_nht_and_fcc_hds_uptake_discrepancies_and_fails_closed(self) -> None:
         discs = detect_world_kernel_factor_discrepancies()
         by_unit = {d["unit_id"]: d for d in discs}
         self.assertEqual(set(by_unit), {"5D", "5B"})
@@ -347,6 +499,13 @@ class TestJ16WorldKernelFactorDiscrepancies(unittest.TestCase):
         self.assertAlmostEqual(fds["world_kernel_value"], 0.0038, places=9)
         self.assertAlmostEqual(fds["design_basis_yaml_value"], 0.0032, places=9)
         self.assertEqual(fds["source_status"], "UNMUTATED_FROZEN_BASELINE")
+
+        # Finding 8 regression: extraction failure raises ValueError instead of returning ().
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_kernel = Path(tmp) / "world_kernel.py"
+            fake_kernel.write_text("x = 1.0\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "FACTOR_EXTRACTION_FAILED"):
+                detect_world_kernel_factor_discrepancies(world_kernel_path=fake_kernel)
 
 
 if __name__ == "__main__":

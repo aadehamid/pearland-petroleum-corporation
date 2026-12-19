@@ -2,9 +2,9 @@
 
 Uses only Python stdlib + pure core functions from
 ``intelligence.optimization.resource_constraints`` (no numpy, Pyomo, YAML, or hashlib).
-Each property isolates 1-2 symbolic arguments and avoids ``math.isfinite`` inside PEP 316
-``pre:`` clauses (which causes CrossHair to fall back to concrete float realization) so
-Z3 confirms every branch quickly within ``--per_condition_timeout=10``.
+Each property isolates 1-2 symbolic arguments under ``--per_condition_timeout=10``.
+Discrete and exact properties confirm over all paths; bounded float properties guard
+against counterexamples within the 10-second per-condition budget.
 
 Run via:
     PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 \
@@ -32,21 +32,21 @@ def prop_allocate_conservation_and_nonneg(available: float, loss: float) -> bool
     post: __return__
     """
     demands = (
-        UtilityDemand("C_A", "H2", 20.0, mandatory=True, priority=0),
-        UtilityDemand("C_B", "H2", 30.0, mandatory=True, priority=1),
-        UtilityDemand("C_C", "H2", 40.0, mandatory=False, priority=2),
+        UtilityDemand("Z_MAND", "H2", 20.0, mandatory=True, priority=0),
+        UtilityDemand("M_MAND", "H2", 30.0, mandatory=True, priority=1),
+        UtilityDemand("A_OPT", "H2", 40.0, mandatory=False, priority=2),
     )
     try:
         res = allocate_shared_utility(available, loss, demands)
     except ValueError:
         return True
     allocs = res.allocated_by_consumer
-    total = allocs["C_A"] + allocs["C_B"] + allocs["C_C"]
+    total = allocs["Z_MAND"] + allocs["M_MAND"] + allocs["A_OPT"]
     return (
         res.no_double_allocation
-        and allocs["C_A"] >= 0.0
-        and allocs["C_B"] >= 0.0
-        and allocs["C_C"] >= 0.0
+        and allocs["Z_MAND"] >= 0.0
+        and allocs["M_MAND"] >= 0.0
+        and allocs["A_OPT"] >= 0.0
         and res.effective_loss >= 0.0
         and res.remaining_supply >= 0.0
         and total + res.effective_loss <= available
@@ -89,7 +89,7 @@ def prop_allocate_equal_priority_permutation_invariant(available: float) -> bool
     )
 
 
-def prop_h2_ledger_reproduces_headroom_and_rejects_deficit(smr_t: float) -> bool:
+def prop_h2_ledger_reproduces_headroom_and_no_fabrication(smr_t: float) -> bool:
     """
     post: __return__
     """
@@ -101,8 +101,31 @@ def prop_h2_ledger_reproduces_headroom_and_rejects_deficit(smr_t: float) -> bool
         return res["feasible"] is True and res["hcu_headroom_t_per_day"] == 125.0
     if smr_t == 57.0:
         return res["feasible"] is True and res["hcu_headroom_t_per_day"] == 75.0
-    if smr_t < 54.0 or smr_t > 120.0:
-        return res["feasible"] is False
+    if smr_t < 54.0:
+        return (
+            res["feasible"] is False
+            and res["smr_effective_t_per_day"] == smr_t
+            and res["gross_supply_t_per_day"] == smr_t + 73.0
+        )
+    if smr_t > 120.0:
+        return res["feasible"] is False and res["smr_effective_t_per_day"] == 120.0
+    return res["no_double_allocation"] is True
+
+
+def prop_h2_ledger_mandatory_deficit_reachable(smr_t: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        res = evaluate_h2_ledger(smr_t, 0.0, 5.0, 5.0, 5.0, 40.0, 0.0)
+    except ValueError:
+        return True
+    if smr_t < 55.0:
+        return (
+            res["feasible"] is False
+            and res["smr_effective_t_per_day"] == smr_t
+            and res["gross_supply_t_per_day"] == smr_t
+        )
     return res["no_double_allocation"] is True
 
 
@@ -135,7 +158,12 @@ def prop_utility_cost_zero_qty_ignores_missing_price(price: float) -> bool:
         status, total = evaluate_utility_cost({"h2": 10.0, "power": 0.0}, UtilityPriceBook(h2=price, power=None))
     except ValueError:
         return True
-    return status == "PRICED" and total is not None and total == 10.0 * price
+    return (
+        status == "PRICED"
+        and total is not None
+        and math.isfinite(total)
+        and total == 10.0 * price
+    )
 
 
 def prop_tightening_bound_never_raises_capacity(cap_a: float, tighten: float) -> bool:
