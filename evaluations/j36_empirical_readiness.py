@@ -24,6 +24,7 @@ import math
 from pathlib import Path
 import re
 from typing import Any
+import unicodedata
 import zlib
 
 from generators.crude_inlet_reconciliation import (
@@ -152,13 +153,25 @@ _UNSCANNED_SENTINELS: frozenset[str] = frozenset(
     }
 )
 
-_B64_TOKEN_RE = re.compile(rb"[A-Za-z0-9+/=_-]{12,}")
+_B64_TOKEN_RE = re.compile(rb"[A-Za-z0-9+/_-]{11,}(?:={0,2})")
 _HEX_TOKEN_RE = re.compile(rb"[0-9a-fA-F]{12,}")
 _HEX64_RE = re.compile(r"[0-9a-f]{64}")
-_MIN_ENCODED_SCAN_LEN = 12
+_MIN_ENCODED_SCAN_LEN = 11
+_COMPRESSED_MAGIC_PREFIXES: tuple[bytes, ...] = (
+    b"\x1f\x8b",
+    b"\x78\x01",
+    b"\x78\x5e",
+    b"\x78\x9c",
+    b"\x78\xda",
+)
 _MAX_FALLBACK_DEPTH = 4
 _MAX_FALLBACK_BUFFERS = 256
 _MAX_FALLBACK_BYTES = 1_048_576
+_D03_AUDIT_SNH_BOUNDS: dict[str, tuple[float, float]] = {
+    "sulphur_wt_pct": (0.0, 100.0),
+    "nitrogen_ppm": (0.0, 1_000_000.0),
+    "hydrogen_wt_pct": (0.0, 100.0),
+}
 
 PO12A_BENCHMARK_CASES: tuple[dict[str, Any], ...] = (
     {
@@ -535,13 +548,18 @@ def validate_d03_cut_record(record: Mapping[str, Any]) -> dict[str, Any]:
                 field_status[field] = "INVALID"
                 violations.append("INVALID_S_N_H_COVERAGE")
                 continue
+            if (
+                is_vr_550_fbp
+                and "H" in raw
+                and raw["H"] is not None
+                and raw["H"] != "ESTIMATED"
+            ):
+                field_status[field] = "INVALID"
+                violations.append("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED")
+                continue
             if nested_missing:
                 field_status[field] = "MISSING"
                 missing_fields.append(field)
-                continue
-            if is_vr_550_fbp and raw["H"] != "ESTIMATED":
-                field_status[field] = "INVALID"
-                violations.append("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED")
                 continue
             field_status[field] = "PRESENT"
             continue
@@ -735,23 +753,138 @@ def _format_struct_path(struct_path: tuple[tuple[str, Any], ...]) -> str:
     return ".".join(parts)
 
 
+def _is_printable_text(text: str) -> bool:
+    for idx, ch in enumerate(text):
+        if ch in ("\t", "\n", "\r"):
+            continue
+        if idx == 0 and ch == "\ufeff":
+            continue
+        if unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Co", "Cn"):
+            return False
+    return True
+
+
 def _is_clean_text_bytes(buf: bytes) -> bool:
-    try:
-        text = buf.decode("utf-8")
-    except UnicodeDecodeError:
-        for enc in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
+    """Match world_export_bundle_v1._is_clean_text: strict UTF-8, BOM UTF-16/32, or Latin-1 BOM-less."""
+    if len(buf) >= 4 and len(buf) % 4 == 0:
+        if buf.startswith(b"\xff\xfe\x00\x00"):
             try:
-                text = buf.decode(enc)
-                if all(ch.isprintable() or ch in "\r\n\t" for ch in text):
+                text = buf.decode("utf-32-le", errors="strict")
+                if len(text) > 1 and _is_printable_text(text):
                     return True
             except UnicodeDecodeError:
                 pass
-        return False
-    return all(ch.isprintable() or ch in "\r\n\t" for ch in text)
+        elif buf.startswith(b"\x00\x00\xfe\xff"):
+            try:
+                text = buf.decode("utf-32-be", errors="strict")
+                if len(text) > 1 and _is_printable_text(text):
+                    return True
+            except UnicodeDecodeError:
+                pass
+        elif not buf.startswith(_COMPRESSED_MAGIC_PREFIXES):
+            for enc in ("utf-32-le", "utf-32-be"):
+                try:
+                    text = buf.decode(enc, errors="strict")
+                    if text and _is_printable_text(text) and all(ord(c) < 0x0100 for c in text):
+                        return True
+                except UnicodeDecodeError:
+                    pass
+    if len(buf) >= 2 and len(buf) % 2 == 0 and not buf.startswith(_COMPRESSED_MAGIC_PREFIXES):
+        if buf.startswith(b"\xff\xfe"):
+            try:
+                text = buf.decode("utf-16-le", errors="strict")
+                if len(text) > 1 and _is_printable_text(text):
+                    return True
+            except UnicodeDecodeError:
+                pass
+        elif buf.startswith(b"\xfe\xff"):
+            try:
+                text = buf.decode("utf-16-be", errors="strict")
+                if len(text) > 1 and _is_printable_text(text):
+                    return True
+            except UnicodeDecodeError:
+                pass
+        else:
+            for enc in ("utf-16-le", "utf-16-be"):
+                try:
+                    text = buf.decode(enc, errors="strict")
+                    if text and _is_printable_text(text) and all(ord(c) < 0x0100 for c in text):
+                        return True
+                except UnicodeDecodeError:
+                    pass
+    try:
+        if _is_printable_text(buf.decode("utf-8", errors="strict")):
+            return True
+    except UnicodeDecodeError:
+        pass
+    return False
+
+
+def _recover_partial_zlib_stream(wbits: int, data: bytes, remaining_budget: int) -> tuple[bytes, bool]:
+    """Recover bytes decompressed before a corrupt CRC trailer or mid-stream zlib error."""
+    if remaining_budget <= 0 or not data:
+        return b"", False
+    dobj = zlib.decompressobj(wbits)
+    out = bytearray()
+    budget_hit = False
+    chunk_size = 1024
+    pos = 0
+    n = len(data)
+    while pos < n:
+        rem_cap = remaining_budget - len(out)
+        if rem_cap <= 0:
+            budget_hit = True
+            break
+        end = min(pos + chunk_size, n)
+        try:
+            piece = dobj.decompress(data[pos:end], rem_cap)
+            if piece:
+                out.extend(piece)
+            if dobj.unconsumed_tail:
+                budget_hit = True
+                break
+            if dobj.eof:
+                break
+            pos = end
+        except zlib.error:
+            dobj = zlib.decompressobj(wbits)
+            out = bytearray()
+            try:
+                if pos > 0:
+                    prefix_piece = dobj.decompress(data[:pos], remaining_budget)
+                    out.extend(prefix_piece)
+            except zlib.error:
+                break
+            for b_idx in range(pos, end):
+                rem_cap = remaining_budget - len(out)
+                if rem_cap <= 0:
+                    budget_hit = True
+                    break
+                try:
+                    piece = dobj.decompress(data[b_idx : b_idx + 1], rem_cap)
+                    if piece:
+                        out.extend(piece)
+                    if dobj.unconsumed_tail:
+                        budget_hit = True
+                        break
+                    if dobj.eof:
+                        break
+                except zlib.error:
+                    break
+            break
+    try:
+        rem_cap = remaining_budget - len(out)
+        if rem_cap > 0 and not budget_hit:
+            flushed = dobj.flush(rem_cap)
+            if flushed:
+                out.extend(flushed[:rem_cap])
+    except zlib.error:
+        pass
+    return bytes(out), budget_hit
 
 
 def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]], bool, bool]:
-    """Decompress concatenated gzip/zlib/raw-deflate members while inspecting unused_data."""
+    """Decompress concatenated gzip/zlib/raw-deflate members, join multi-member output, and recover partials."""
     out: list[tuple[bytes, bool]] = []
     budget_exceeded = False
     clean_eof = False
@@ -772,12 +905,21 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
             decoder = zlib.decompressobj(mode)
             try:
                 chunk = decoder.decompress(tail, remaining)
+                if decoder.unconsumed_tail:
+                    budget_exceeded = True
+                    mode_clean = False
+                    if chunk:
+                        members.append(chunk)
+                    break
+                chunk += decoder.flush(max(0, remaining - len(chunk)))
             except zlib.error:
                 mode_clean = False
-                break
-            if decoder.unconsumed_tail:
-                budget_exceeded = True
-                mode_clean = False
+                partial, p_budget = _recover_partial_zlib_stream(mode, tail, remaining)
+                if p_budget:
+                    budget_exceeded = True
+                if partial:
+                    members.append(partial)
+                    remaining -= len(partial)
                 break
             if chunk:
                 remaining -= len(chunk)
@@ -785,21 +927,29 @@ def _decompress_members_fail_closed(buf: bytes) -> tuple[list[tuple[bytes, bool]
             if not decoder.eof:
                 mode_clean = False
                 break
-            tail = decoder.unused_data
+            nxt = decoder.unused_data
+            if nxt and len(nxt) >= len(tail):
+                mode_clean = False
+                break
+            tail = nxt
         if mode_clean and members:
             clean_eof = True
             for mem in members:
                 out.append((mem, False))
+            if len(members) > 1:
+                out.append((b"".join(members), False))
             break
         if members:
             spec = not is_gzip_mode
             for mem in members:
                 out.append((mem, spec))
+            if len(members) > 1:
+                out.append((b"".join(members), spec))
     return out, budget_exceeded, clean_eof
 
 
 def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
-    """Fail-closed pure-stdlib multi-encoding, base64 (len>=12, offsets 0..3), hex, and archive scan."""
+    """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex, and archive scan."""
     queue: list[tuple[bytes, bool, int]] = [(raw, False, 0)]
     seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
     total_bytes = len(raw)
@@ -840,13 +990,14 @@ def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> li
             continue
         if (not speculative) and buf and (not clean_eof) and (not _is_clean_text_bytes(buf)):
             hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
-        if (not speculative) and buf.startswith(b"\x1f\x8b") and not clean_eof:
+        if (not speculative) and buf.startswith(_COMPRESSED_MAGIC_PREFIXES) and not clean_eof:
             hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
 
         candidates: list[tuple[bytes, bool]] = list(decompressed)
 
         stripped = re.sub(rb"\s+", b"", buf)
-        b64_tokens = (stripped, *_B64_TOKEN_RE.findall(buf))
+        stripped_b64_parts = [p for p in stripped.split(b"=") if len(p) >= _MIN_ENCODED_SCAN_LEN]
+        b64_tokens = (stripped, *stripped_b64_parts, *_B64_TOKEN_RE.findall(buf))
         for tok in b64_tokens:
             for offset in (0, 1, 2, 3):
                 sub = tok[offset:]
@@ -1078,7 +1229,7 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                     structural_issues.append(f"CUT_{label}_INVALID_BOILING_ENDPOINTS")
                     all_cuts_d03_complete = False
 
-            for snh_col in ("sulphur_wt_pct", "nitrogen_ppm", "hydrogen_wt_pct"):
+            for snh_col, (snh_lo, snh_hi) in _D03_AUDIT_SNH_BOUNDS.items():
                 if snh_col not in cut:
                     structural_issues.append(f"CUT_{label}_MISSING_{snh_col.upper()}")
                     all_cuts_d03_complete = False
@@ -1088,8 +1239,8 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                     continue
                 try:
                     num = _require_strict_real(snh_val, f"{label}.{snh_col}")
-                    if num < 0.0:
-                        structural_issues.append(f"CUT_{label}_NEGATIVE_{snh_col.upper()}")
+                    if num < snh_lo or num > snh_hi:
+                        structural_issues.append(f"CUT_{label}_OUT_OF_RANGE_{snh_col.upper()}")
                         all_cuts_d03_complete = False
                 except ValueError:
                     structural_issues.append(f"CUT_{label}_INVALID_{snh_col.upper()}")
@@ -1100,15 +1251,24 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                     null_counts[field] = null_counts.get(field, 0) + 1
                     null_cut_labels.setdefault(field, []).append(label)
 
-        obs_props = assay.get("observed_properties", {})
-        metadata = assay.get("metadata", {})
-        field_prov = assay.get("field_provenance", {})
-        if not isinstance(obs_props, Mapping):
-            obs_props = {}
-        if not isinstance(metadata, Mapping):
-            metadata = {}
-        if not isinstance(field_prov, Mapping):
-            field_prov = {}
+        raw_obs_props = assay.get("observed_properties", {})
+        raw_metadata = assay.get("metadata", {})
+        raw_field_prov = assay.get("field_provenance", {})
+        if not isinstance(raw_obs_props, Mapping):
+            structural_issues.append("INVALID_OBSERVED_PROPERTIES_NOT_MAPPING")
+            obs_props: Mapping[str, Any] = {}
+        else:
+            obs_props = raw_obs_props
+        if not isinstance(raw_metadata, Mapping):
+            structural_issues.append("INVALID_METADATA_NOT_MAPPING")
+            metadata: Mapping[str, Any] = {}
+        else:
+            metadata = raw_metadata
+        if not isinstance(raw_field_prov, Mapping):
+            structural_issues.append("INVALID_FIELD_PROVENANCE_NOT_MAPPING")
+            field_prov: Mapping[str, Any] = {}
+        else:
+            field_prov = raw_field_prov
 
         def _is_valid_audit_meta(meta_field: str, val: Any) -> bool:
             if meta_field == "receipt_times":
@@ -1124,7 +1284,8 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                 return True
             return _is_informative_metadata_value(val, field_name=meta_field)
 
-        # Compute missing D03 metadata dynamically across assay, metadata, observed_properties, and cuts.
+        # Compute missing D03 metadata dynamically across all containers without breaking early,
+        # so malformed values in any container always emit INVALID_METADATA_*.
         missing_meta: list[str] = []
         for meta_field in D03_MISSING_EQUINOR_VINTAGE_METADATA:
             found = False
@@ -1133,10 +1294,9 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                 if meta_field in container:
                     if _is_valid_audit_meta(meta_field, container[meta_field]):
                         found = True
-                        break
-                    if container[meta_field] is not None:
+                    elif container[meta_field] is not None:
                         saw_invalid = True
-            if not found and cuts:
+            if cuts:
                 all_present = True
                 for c in cuts:
                     if not isinstance(c, Mapping) or meta_field not in c:
@@ -1148,7 +1308,7 @@ def _audit_equinor_d03_vintage(vintage_path: Path) -> dict[str, Any]:
                             saw_invalid = True
                 if all_present:
                     found = True
-            if saw_invalid and not found:
+            if saw_invalid:
                 structural_issues.append(f"INVALID_METADATA_{meta_field.upper()}")
             if not found:
                 missing_meta.append(meta_field)
@@ -1402,8 +1562,14 @@ def build_j36_readiness_package(
                 "evidence_digest_sha256": wm2_e7.get("evidence_digest_sha256"),
                 "upstream_archive_public_mit": is_public_mit,
                 "formal_reviewer_count": 0,
-                "formal_e7_protocol_qualified": bool(disc.get("formal_e7_protocol_qualified")),
-                "formal_e7_panel_executed": bool(disc.get("formal_e7_panel_executed")),
+                "formal_e7_protocol_qualified": _require_strict_bool(
+                    disc.get("formal_e7_protocol_qualified"),
+                    "source_archive_disclosure.formal_e7_protocol_qualified",
+                ),
+                "formal_e7_panel_executed": _require_strict_bool(
+                    disc.get("formal_e7_panel_executed"),
+                    "source_archive_disclosure.formal_e7_panel_executed",
+                ),
                 "blocking_protocol_gaps": list(disc.get("blocking_protocol_gaps", [])),
             },
             "single_reviewer_turing": {
@@ -1414,11 +1580,13 @@ def build_j36_readiness_package(
                 "source_attestation_path": "fixtures/golden/wm3_blind_turing_attestation.json",
                 "evidence_digest_sha256": wm3_turing.get("evidence_digest_sha256"),
                 "reviewer_count": 1,
-                "formal_e7_protocol_qualified": bool(
-                    wm3_turing.get("formal_e7_protocol_qualified", False)
+                "formal_e7_protocol_qualified": _require_strict_bool(
+                    wm3_turing.get("formal_e7_protocol_qualified", False),
+                    "wm3_blind_turing_attestation.formal_e7_protocol_qualified",
                 ),
-                "formal_e7_blind_panel_executed": bool(
-                    wm3_val.get("formal_e7_blind_panel_executed", False)
+                "formal_e7_blind_panel_executed": _require_strict_bool(
+                    wm3_val.get("formal_e7_blind_panel_executed", False),
+                    "wm3_plantwide_validation_evidence.formal_e7_blind_panel_executed",
                 ),
             },
         },

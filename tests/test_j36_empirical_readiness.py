@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from evaluations.j36_empirical_readiness import (
     D03_MISSING_EQUINOR_VINTAGE_METADATA,
@@ -356,6 +357,14 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
         self.assertEqual(res_pc["field_status"]["s_n_h_coverage"], "INVALID")
         self.assertIn("INVALID_S_N_H_COVERAGE", res_pc["violations"])
 
+        # 550-FBP with missing S and non-ESTIMATED H must report INVALID (not MISSING).
+        rec_vr_partial = _valid_d03_record(cut_label="550-FBP")
+        rec_vr_partial["s_n_h_coverage"] = {"S": None, "N": "OBSERVED", "H": "OBSERVED"}
+        res_vp = validate_d03_cut_record(rec_vr_partial)
+        self.assertFalse(res_vp["complete"])
+        self.assertEqual(res_vp["field_status"]["s_n_h_coverage"], "INVALID")
+        self.assertIn("VR_550_FBP_COVERAGE_H_MUST_BE_ESTIMATED", res_vp["violations"])
+
         # Non-canonical s_n_h_coverage values rejected.
         for bad_cov in (
             {"S": "MISSING", "N": "MISSING", "H": "MISSING"},
@@ -638,6 +647,48 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
             with self.subTest(bad_key=bad_key):
                 self.assertGreater(len(scan_j36_readiness_payload(mutated)), 0)
 
+        # Split gzip members, corrupt-CRC gzip wrapped in base64, = boundary, 11-char unpadded b64,
+        # and corrupt zlib header must all fail closed.
+        corrupt_crc_gz = bytearray(gzip.compress(b"c2VlZF9zYWx0"))
+        corrupt_crc_gz[-5] ^= 0xFF
+        for label, bad_val in (
+            ("split_gzip_plaintext", gzip.compress(b"hidden_") + gzip.compress(b"scoring_key")),
+            ("split_gzip_b64", gzip.compress(b"c2VlZF9") + gzip.compress(b"zYWx0")),
+            ("b64_corrupt_crc_gzip", base64.b64encode(bytes(corrupt_crc_gz)).decode("ascii")),
+            ("b64_after_equals", "token=aGlkZGVuX3Njb3Jpbmdfa2V5"),
+            ("b64_padded_before_x", "c2FsdF9oZXg=x"),
+            ("unpadded_11_salt_hex", "c2FsdF9oZXg"),
+            ("unpadded_11_real_cep", "cmVhbF9jZXA"),
+            ("unpadded_11_feature", "ZmVhdHVyZV8"),
+            ("unpadded_11_punct", "(c2FsdF9oZXg)"),
+            ("unpadded_11_prefix", "xc2FsdF9oZXg"),
+            ("corrupt_zlib_header", b"\x78\x9c\x41\x41\x42\x42"),
+        ):
+            mutated = copy.deepcopy(pkg)
+            mutated["notes"] = bad_val
+            with self.subTest(label=label):
+                hits = scan_j36_readiness_payload(mutated)
+                self.assertGreater(len(hits), 0, msg=f"Missed {label}")
+
+        # Clean BOM-less UTF-16-LE ASCII text must not trigger false DECOMPRESSION_ERROR_UNSCANNED.
+        clean_utf16 = copy.deepcopy(pkg)
+        clean_utf16["notes"] = "clean refinery summary".encode("utf-16-le")
+        self.assertEqual(scan_j36_readiness_payload(clean_utf16), [])
+
+        # When v2_boundary_audit is importable, confirm scan_j36_readiness_payload actually invokes it.
+        try:
+            from evaluations import v2_boundary_audit
+        except ImportError:
+            pass
+        else:
+            with mock.patch.object(
+                v2_boundary_audit,
+                "scan_observable_bytes_v2",
+                wraps=v2_boundary_audit.scan_observable_bytes_v2,
+            ) as spy:
+                self.assertEqual(scan_j36_readiness_payload(pkg), [])
+                self.assertGreater(spy.call_count, 0)
+
         # Spoofed nested legacy_flagged_tracked_files path must NOT bypass the allowlist.
         spoofed = copy.deepcopy(pkg)
         spoofed["nested"] = {
@@ -767,6 +818,21 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 "metadata_bool",
                 lambda eq: eq["assays"]["bakken"]["metadata"].update({"method_and_basis": False}),
             ),
+            (
+                "shadowed_malformed_metadata",
+                lambda eq: (
+                    eq["assays"]["bakken"].update({"method_and_basis": "ASTM D2892"}),
+                    eq["assays"]["bakken"]["metadata"].update({"method_and_basis": False}),
+                ),
+            ),
+            (
+                "non_mapping_metadata",
+                lambda eq: eq["assays"]["bakken"].update({"metadata": "not-a-dict"}),
+            ),
+            (
+                "sulphur_above_100_wt_pct",
+                lambda eq: eq["assays"]["bakken"]["observed_tbp_cuts"][1].update({"sulphur_wt_pct": 500.0}),
+            ),
         ):
             with tempfile.TemporaryDirectory(prefix=f"ppc-j36-{label}-") as td:
                 root = Path(td)
@@ -776,6 +842,39 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 mutate(eq)
                 eq_path.write_text(json.dumps(_reseal_digest(eq, "manifest_sha256")), encoding="utf-8")
                 with self.subTest(label=label), self.assertRaisesRegex(ValueError, "failed structural audit"):
+                    build_j36_readiness_package(checked_revision="3635566", repo_root=root)
+
+        # Non-bool formal_e7_* flags in wm2_e7, wm3_turing, or wm3_val must raise ValueError.
+        for filename, digest_key, mutate_fn in (
+            (
+                "wm2_e7_r2_publication_evidence.json",
+                "evidence_digest_sha256",
+                lambda d: d["source_archive_disclosure"].update({"formal_e7_protocol_qualified": "false"}),
+            ),
+            (
+                "wm2_e7_r2_publication_evidence.json",
+                "evidence_digest_sha256",
+                lambda d: d["source_archive_disclosure"].update({"formal_e7_panel_executed": 0}),
+            ),
+            (
+                "wm3_blind_turing_attestation.json",
+                "evidence_digest_sha256",
+                lambda d: d.update({"formal_e7_protocol_qualified": "false"}),
+            ),
+            (
+                "wm3_plantwide_validation_evidence.json",
+                "evidence_digest_sha256",
+                lambda d: d.update({"formal_e7_blind_panel_executed": 0}),
+            ),
+        ):
+            with tempfile.TemporaryDirectory(prefix="ppc-j36-badbool-") as td:
+                root = Path(td)
+                dst = _copy_golden_fixtures(root)
+                fpath = dst / filename
+                data = json.loads(fpath.read_text(encoding="utf-8"))
+                mutate_fn(data)
+                fpath.write_text(json.dumps(_reseal_digest(data, digest_key)), encoding="utf-8")
+                with self.subTest(filename=filename), self.assertRaisesRegex(ValueError, "must be bool"):
                     build_j36_readiness_package(checked_revision="3635566", repo_root=root)
 
     def test_benchmark_cases_are_deep_copied(self) -> None:
