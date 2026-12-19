@@ -6,7 +6,7 @@ authority boundary (per ADR-0053, ADR-0057, ADR-0060):
 - Signed session RBAC: api/auth_and_context.py (AuthRBACStore; strictly ignores X-Role)
 - Service-side ACID Policy Gate: policy/engine.py (PolicyGateService; ADR-0056 / PO-10)
 - Server-filtered Relate WASM packages: apps/relate-wasm/graph_package.py (ADR-0052)
-- Reduced Planning LP & EQ-09 three-way attribution: intelligence/optimization/planning_lp.py
+- Constrained Planning LP (`intelligence/optimization/resource_constraints.py`) & EQ-09 three-way attribution (`intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`)
 - Reader-as-of selection: lakehouse/delta/reader_as_of.py (INFO-001 section 3)
 - Advisory agent & optional triage: automation/offline_agent.py & automation/openrouter_agent.py
 """
@@ -199,6 +199,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         )
 
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
+    lp_t125 = solve_constrained_planning_lp(lp_t125_in)
     lp_child_24k = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-CHILD-24K",
@@ -221,7 +222,8 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             branch_id="scn-a-h2cont",
             hcu_max_bpd=max_t125_bpd,
             h2_hcu_headroom_t_per_day=h2cont_headroom,
-        )
+        ),
+        smr_h2_t_per_day=57.0,
     )
     # The fixture supplies a difference from plan for the baseline only.
     backcast = run_uc3_three_way_backcast(
@@ -244,7 +246,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         "ulsd_bpd": issued_alt["setpoints"]["ulsd_bpd"],
         "quote_effect_usd_per_day": round(issued_alt["margin_usd_per_day"] - issued_ref["margin_usd_per_day"], 2),
     }
-    lp_t125 = backcast["cases"]["orig_plan"]
+    # Keep the live scn-a-baseline branch on solve_constrained_planning_lp (not backcast["cases"]["orig_plan"]).
     backcast["delta_pi_total_usd_per_day"] = backcast["total_delta_usd_per_day"]
 
     capacity_loss_bpd = round(36000.0 - max_t125_bpd, 4)
@@ -883,6 +885,7 @@ class WorkspaceService:
             "selected_lp_run": {
                 "case_id": lp_branch["case_id"],
                 "branch_id": lp_branch["branch_id"],
+                "method_class": lp_branch["method_class"],
                 "feasibility_status": lp_branch["feasibility_status"],
                 "margin_usd_per_day": round(float(lp_branch["margin_usd_per_day"]), 2),
                 "hcu_feed_bpd": round(float(lp_branch["setpoints"]["hcu_feed_bpd"]), 2),
@@ -966,7 +969,8 @@ class WorkspaceService:
                     hcu_max_bpd=30000.0,
                     h2_hcu_headroom_t_per_day=headroom,
                     fixed_hcu_bpd=requested_feed_bbl_per_day,
-                )
+                ),
+                smr_h2_t_per_day=57.0 if scenario_mode == "SCN-A-H2CONT" else 107.0,
             )
         lp_ok = lp_res["feasibility_status"] == "FEASIBLE"
         bound_ok = requested_feed_bbl_per_day <= cap_bpd + 1e-6

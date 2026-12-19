@@ -146,8 +146,11 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         dht_rep = dht_out["reports"][0]
         self.assertFalse(dht_rep.feasible)
         self.assertEqual(dht_rep.limiting_constraint, "OUTAGE:DHT")
-        self.assertIn("UNHYDROTREATED_LCO_FORBIDDEN", dht_rep.disqualification_reasons)
-        self.assertGreater(dht_rep.unserved_by_consumer["ULSD:DHT_OUTAGE"], 0.0)
+        self.assertIn("UNIT_OUTAGE:DHT", dht_rep.disqualification_reasons)
+        self.assertNotIn("UNHYDROTREATED_LCO_FORBIDDEN", dht_rep.disqualification_reasons)
+        self.assertNotIn("ULSD:DHT_OUTAGE", dht_rep.unserved_by_consumer)
+        dht_sp = dht_rep.utility_ledgers["constrained_lp"]["setpoints"]
+        self.assertLessEqual(dht_sp["ulsd_bpd"], 0.430 * dht_sp["hcu_feed_bpd"] + 1e-4)
 
         # Invalid/unknown outage_unit fails loudly.
         with self.assertRaisesRegex(ValueError, "UNKNOWN_OUTAGE_UNIT"):
@@ -314,13 +317,72 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             power_intensity_mw_per_kbbl=0.2,
             power_available_mw=15.0,
         )
-        u_pi = audit_pwr_inf["reports"][0].utility_ledgers["utilities"]
+        rep_pi = audit_pwr_inf["reports"][0]
+        u_pi = rep_pi.utility_ledgers["utilities"]
         self.assertEqual(u_pi["utility_account_plan_source"], "CONSTRAINED_LP_INFEASIBLE")
+        self.assertEqual(u_pi["status"], "INFEASIBLE")
         self.assertEqual(u_pi["cost_status"], "UNAVAILABLE_INFEASIBLE_PLAN")
         self.assertFalse(u_pi["feasible"])
-        self.assertNotIn("steam_demand_t_per_day", u_pi["missing_intensity_factors"])
-        self.assertNotIn("power_supply_or_demand_mw", u_pi["missing_intensity_factors"])
-        self.assertIn("POWER_CAP_EXCEEDED", audit_pwr_inf["reports"][0].disqualification_reasons)
+        self.assertEqual(rep_pi.limiting_constraint, "POWER_CAP_EXCEEDED")
+        self.assertIsNone(rep_pi.utility_ledgers["fcc_nominal"]["coke_burned_t_per_day"])
+        self.assertIsNone(rep_pi.utility_ledgers["fcc_nominal"]["energy_residual_rel"])
+        self.assertEqual(u_pi["missing_intensity_factors"], ())
+        self.assertIn("POWER_CAP_EXCEEDED", rep_pi.disqualification_reasons)
+
+        # Infeasible LP with omitted D08 factors keeps MISSING_FACTOR:* tags and canonical names.
+        audit_fg_inf = audit_monthly_plan_constraints(month_index=1, fuel_gas_available_t_per_day=150.0)
+        rep_fg_inf = audit_fg_inf["reports"][0]
+        u_fg_inf = rep_fg_inf.utility_ledgers["utilities"]
+        self.assertIn("steam_demand_t_per_day", u_fg_inf["missing_intensity_factors"])
+        self.assertIn("power_supply_or_demand_mw", u_fg_inf["missing_intensity_factors"])
+        self.assertIn("MISSING_FACTOR:steam_demand_t_per_day", u_fg_inf["disqualification_reasons"])
+        self.assertIn("MISSING_FACTOR:power_supply_or_demand_mw", u_fg_inf["disqualification_reasons"])
+        self.assertIn("MISSING_FACTOR:steam_intensity_t_per_kbbl", rep_fg_inf.disqualification_reasons)
+        self.assertIn("MISSING_FACTOR:power_intensity_mw_per_kbbl", rep_fg_inf.disqualification_reasons)
+
+        # Infeasible LP under SMR outage + mandatory H2 deficit preserves unserved H2 and headroom.
+        audit_smr_def = audit_monthly_plan_constraints(
+            month_index=1, outage_unit="SMR", reformer_h2_t_per_day=40.0
+        )
+        rep_smr_def = audit_smr_def["reports"][0]
+        self.assertFalse(rep_smr_def.feasible)
+        self.assertIn("H2:DHT", rep_smr_def.unserved_by_consumer)
+        self.assertAlmostEqual(rep_smr_def.unserved_by_consumer["H2:DHT"], 15.0, places=6)
+        self.assertIn("H2_HEADROOM_T_PER_DAY", rep_smr_def.inventory_delta)
+        self.assertIn("MANDATORY_DEFICIT:DHT", rep_smr_def.disqualification_reasons)
+
+        # Upfront validation rejects invalid sulfur_to_sru_t_per_day and price_book even when LP is infeasible.
+        for bad_s in (math.nan, -10.0, True):
+            with self.assertRaises(ValueError):
+                audit_monthly_plan_constraints(
+                    month_index=1,
+                    fuel_gas_available_t_per_day=150.0,
+                    sulfur_to_sru_t_per_day=bad_s,  # type: ignore[arg-type]
+                )
+        with self.assertRaises(TypeError):
+            audit_monthly_plan_constraints(
+                month_index=1,
+                fuel_gas_available_t_per_day=150.0,
+                price_book="not-a-book",  # type: ignore[arg-type]
+            )
+        audit_sru_over = audit_monthly_plan_constraints(
+            month_index=1,
+            fuel_gas_available_t_per_day=150.0,
+            sulfur_to_sru_t_per_day=300.0,
+        )
+        self.assertIn("SRU_CAPACITY_EXCEEDED", audit_sru_over["reports"][0].disqualification_reasons)
+
+        # Exact-Fraction cap check enforces eff_inputs.h2_hcu_headroom_t_per_day even if smr_h2_t_per_day is higher.
+        # HCU intensity = 0.0028907 t/bbl -> 75.0 / 0.0028907 bpd hits 75.0 t/day; +5e-8 t/day must reject.
+        from intelligence.optimization.planning_lp import PlanningLPInputs as _PLP
+        h2_int = _PLP(case_id="X", branch_id="b").hcu_h2_intensity_t_per_kbbl / 1000.0
+        h2_over_bpd = (75.0 + 5e-8) / h2_int
+        h2_slack = solve_constrained_planning_lp(
+            _PLP(case_id="H2-SLACK", branch_id="b", hcu_max_bpd=30000.0, h2_hcu_headroom_t_per_day=75.0, fixed_hcu_bpd=h2_over_bpd),
+            smr_h2_t_per_day=107.0,
+        )
+        self.assertEqual(h2_slack["feasibility_status"], "INFEASIBLE")
+        self.assertIsNone(h2_slack["setpoints"])
 
         # Exact Fraction fuel-gas conservation counterexample (fg_cap=246.0, heater_fg=1 - 7*2^-47).
         audit_ulp = audit_monthly_plan_constraints(

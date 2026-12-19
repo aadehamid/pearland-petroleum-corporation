@@ -209,7 +209,15 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(data["infeasible_probe_30001"]["feasibility_status"], "INFEASIBLE")
         b = data["backcast"]
         self.assertTrue(b["po12b_nonzero_calibration_proven"])
-        self.assertEqual(b["cases"]["orig_plan"]["input_digest"], data["selected_lp_run"]["input_digest"])
+        lp_runs = self.app.state.workspace_service.snapshot["lp_runs"]
+        self.assertEqual(data["selected_lp_run"]["method_class"], "CONSTRAINED_PLANNING_LP")
+        self.assertEqual(
+            data["selected_lp_run"]["input_digest"],
+            lp_runs["scn-a-baseline"]["input_digest"],
+        )
+        self.assertNotEqual(b["cases"]["orig_plan"]["input_digest"], data["selected_lp_run"]["input_digest"])
+        self.assertEqual(lp_runs["scn-a-h2cont"]["pre_h2_headroom_t_per_day"], 75.0)
+        self.assertEqual(lp_runs["scn-a-h2cont"]["pre_h2_ledger"]["smr_effective_t_per_day"], 57.0)
         self.assertEqual(b["realized_margin_basis"], "SCENARIO_ASSUMPTION")
         self.assertEqual(b["comparison_status"], "MODEL_COMPARISON")
         self.assertEqual(b["operating_difference_usd_per_day"], 0)

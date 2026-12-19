@@ -461,9 +461,11 @@ def run_scenario_c_slice(
     )
     uc4_swing["crude_cap_source"] = "pymc_posterior_p50_enveloped"
     uc4_swing["reconciliation_note"] = (
-        "The reduced EQ-09 Planning LP re-optimizes crude blend and HCU/FCC routing toward ULSD "
-        "(yielding ~36,300+ bbl/day ULSD at ~113k bbl/day crude), whereas the unmitigated proportional "
-        "curtailment baseline (27,090 bbl/day ULSD) measures pre-optimization disruption exposure."
+        "The constrained Planning LP (EQ-04 nominal cuts, H2 header, SRU sulfur, and fuel gas) "
+        "re-optimizes crude blend and HCU/FCC routing toward ULSD "
+        "(yielding 36,319.58 bbl/day ULSD in balanced mode at 113,400 bbl/day crude), whereas the "
+        "unmitigated proportional curtailment baseline (27,090 bbl/day ULSD) measures pre-optimization "
+        "disruption exposure."
     )
 
     # 4. World Kernel checkpoint + isolated child branch replay (PO-09)

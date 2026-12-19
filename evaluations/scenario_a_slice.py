@@ -297,13 +297,16 @@ def run_scenario_a_walkthrough(
                     fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
                 )
             )
-            lp_h2cont = lp_solver(
-                PlanningLPInputs(
-                    case_id="SCN-A-H2CONT",
-                    branch_id="scn-a-h2cont",
-                    hcu_max_bpd=30000.0,
-                    h2_hcu_headroom_t_per_day=float(h2cont_oracle["expected_hcu_headroom_t_per_day"]),
-                )
+            h2cont_in = PlanningLPInputs(
+                case_id="SCN-A-H2CONT",
+                branch_id="scn-a-h2cont",
+                hcu_max_bpd=30000.0,
+                h2_hcu_headroom_t_per_day=float(h2cont_oracle["expected_hcu_headroom_t_per_day"]),
+            )
+            lp_h2cont = (
+                solve_planning_lp(h2cont_in)
+                if replay_issued_calibration
+                else solve_constrained_planning_lp(h2cont_in, smr_h2_t_per_day=57.0)
             )
             circulation = float(t125_oracle["compressor_circ_fraction"])
             if replay_issued_calibration:
