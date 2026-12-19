@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4fbdfcf8ec72)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (81b240cebbb7)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (73 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (74 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (73)</button>
+      <button class="filter-btn active" data-filter="all">All (74)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -856,6 +856,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/141">#141</a>, <code>feat/j21-fcc-coke-balance</code></td>
           <td>Added pure-Python contracts (rejecting <code>bool</code>, <code>NaN</code>, <code>Inf</code>, and <code>abs(int) &gt; 2^53</code>) and V12/V15/V23 verifiers in <code>generators/fcc_coke_stock_balance.py</code> plus 8 non-vacuous CrossHair properties in <code>verification/crosshair/check_j21_fcc_balance.py</code>. V12 couples dynamic <code>W_strip(t)</code> and <code>F_cat_sc(t)</code> via the product rule, enforces peak instantaneous flux mismatch <code>&lt;= 1e-12</code>, and wraps domain/flux failures in <code>CokeBalanceError</code>. V15 checks algebraic residuals across all <code>481</code> C5 samples and <code>243</code> grid points, requires <code>&gt;= 3</code> C6 runs matching <code>c5[:121]</code>, and verifies <code>121</code>-sample prefixes. V23 independently recomputes EQ-06 heat balances across all <code>108</code> cases (including heat deficits) on full-capacity (<code>4,336.08 t/day</code>) and nominal-feed (<code>3,121.98 t/day</code>) sweeps using NaN-propagating maxima. Leaves <code>generators/fcc_dynamic_dae.py</code>, <code>scripts/verify_tests.py</code>, and frozen golden files unchanged; keeps <code>supported_production_boundary = &quot;riser_product_stoichiometry_and_converter_energy&quot;</code> and <code>owner_decision_status = &quot;OPEN_STRIPPER_STATE_INTERPRETATION&quot;</code>.</td>
           <td><code>tests/test_j21_fcc_coke_balance.py</code> (<code>4/4</code>), <code>tests/test_wm2_fcc_dynamic_dae.py</code> (<code>7/7</code>), <code>tests/test_po18_dreal4.py</code> (<code>5/6</code>, <code>1</code> dReal container skip), <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>), and CrossHair <code>check_j21_fcc_balance</code> (<code>0</code> counterexamples across <code>8</code> properties: <code>4</code> confirmed, <code>4</code> not confirmed; <code>3</code> float-contract mutants exited <code>1</code>). <code>scripts/check.sh</code> keeps <code>52</code> headers and fails closed on <code>&quot;contain no checkable functions&quot;</code>.</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">WM-3 / Equipment history ledger</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/144">#144</a>, <code>feat/j24-equipment-history</code></td>
+          <td>Added <code>generators/equipment_history.py</code>, <code>tests/test_j24_equipment_history.py</code>, and <code>verification/crosshair/check_j24_equipment_history.py</code> to keep equipment and catalyst history across restarts and month boundaries (V14, proposed PO-21). The stdlib-only module rejects <code>bool</code>, <code>NaN</code>, <code>Inf</code>, integers outside <code>±2^53</code>, naive or non-UTC timestamps, <code>fold=1</code>, and sub-microsecond precision loss. It uses exact Gregorian month hours (<code>672</code>, <code>696</code>, <code>720</code>, <code>744</code>), keeps Unit 5A campaigns isolated by <code>(unit_id, campaign_id, equipment_id)</code>, separates <code>advance_interval</code>, <code>clean_exchanger</code>, and <code>replace_catalyst_or_regenerate</code>, enforces one producer per <code>(equipment_id, quantity)</code> on overlapping half-open intervals, validates D05 provenance fields, and uses canonical SHA-256 checkpoints. Wired <code>tests/test_j24_equipment_history.py</code> under the existing WM-3 header and a strict AST-matched CrossHair completeness gate for <code>check_j24_equipment_history</code> in <code>scripts/check.sh</code> (<code>52</code> headers unchanged). Frozen generators stay untouched.</td>
+          <td><code>tests/test_j24_equipment_history.py</code> (<code>15/15</code>) and <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>) pass. Read-only AST audits report fixed-step drift of <code>8760</code> versus <code>8784</code> exact hours in <code>unit5a_v2_domain_bundle.py</code> (<code>-24.0</code> h) and <code>8640</code> versus <code>8760</code> exact hours in <code>ppc018_world_alignment.py</code> (<code>-120.0</code> h), plus separate Unit 5A configs (<code>sulfur_sensitivity</code> <code>0.22</code> versus <code>0.20</code>, flat <code>-6.8</code> C <code>R-5101</code> offset, <code>720</code> versus <code>730</code> h steps) with <code>lineage_merge_approved=False</code>. CrossHair (<code>0.0.118</code>) confirms <code>6/6</code> properties over all paths with zero warnings and zero <code>Not confirmed.</code> lines; six deliberate mutants (fixed <code>730</code> h month, cleaning increasing <code>rf</code>, recovery above <code>1.0</code>, closed-endpoint interval overlap, replacement dropping prior cumulative hours, and accepting producer conflicts) each exit <code>1</code> with counterexamples.</td>
         </tr></tbody>
       </table>
     </div>
@@ -868,7 +875,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4fbdfcf8ec72</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">81b240cebbb7</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

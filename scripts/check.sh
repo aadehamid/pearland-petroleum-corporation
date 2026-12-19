@@ -125,6 +125,46 @@ for ch_mod in \
   fi
 done
 rm -f "$crosshair_out"
+crosshair_j24_out="$(mktemp)"
+uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j24_equipment_history \
+  >"$crosshair_j24_out" 2>&1 || { cat "$crosshair_j24_out" >&2; rm -f "$crosshair_j24_out"; exit 1; }
+cat "$crosshair_j24_out"
+python3 - "$crosshair_j24_out" <<'PY' || { rm -f "$crosshair_j24_out"; exit 1; }
+import ast, pathlib, re, sys
+
+out = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+src = pathlib.Path("verification/crosshair/check_j24_equipment_history.py").read_text(encoding="utf-8")
+expected = {}
+for node in ast.parse(src).body:
+    if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+        doc = node.body[0]
+        contract = ast.get_docstring(node, clean=False)
+        if not contract:
+            raise SystemExit(f"FAIL: {node.name} has no contract docstring")
+        lines = [n for n, ln in enumerate(contract.splitlines(), start=doc.lineno) if ln.lstrip().startswith("post:")]
+        if not lines:
+            raise SystemExit(f"FAIL: {node.name} has no post: line")
+        for n in lines:
+            expected[n] = node.name
+if not expected:
+    raise SystemExit("FAIL: No prop_ postconditions found in check_j24_equipment_history.py")
+results = {}
+for line in out.splitlines():
+    if not line.strip():
+        continue
+    m = re.fullmatch(r"(?:.*[/\\])?check_j24_equipment_history\.py:(\d+): info: Confirmed over all paths\.", line)
+    if not m:
+        raise SystemExit(f"FAIL: Unexpected CrossHair output for check_j24_equipment_history: {line}")
+    ln = int(m.group(1))
+    if ln in results:
+        raise SystemExit(f"FAIL: Duplicate CrossHair result for line {ln}")
+    results[ln] = "CONFIRMED"
+if results.keys() != expected.keys():
+    raise SystemExit(f"FAIL: CrossHair result lines differ from AST post: lines: {sorted(results.keys() ^ expected.keys())}")
+print(f"CrossHair J24: {len(results)}/{len(expected)} confirmed over all paths.")
+PY
+rm -f "$crosshair_j24_out"
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
@@ -221,6 +261,7 @@ echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
 uv run --no-project --with pyyaml --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
   python3 -m scripts.verify_tests wm3
+python3 -m unittest tests/test_j24_equipment_history.py
 
 echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="

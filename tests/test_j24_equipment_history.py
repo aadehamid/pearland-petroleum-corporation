@@ -1,0 +1,543 @@
+"""Tests for J24 equipment and catalyst history across restarts and month boundaries (#144)."""
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+from generators import equipment_history as eh
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _make_d05(campaign_id: str = "unit5a-v2-2027-2028", on_stream_hours: float = 720.0) -> eh.D05Record:
+    return eh.D05Record(
+        campaign_id=eh.ProvenanceField(campaign_id, "SYNTHETIC"),
+        on_stream_hours=eh.ProvenanceField(on_stream_hours, "DERIVED"),
+        event_intervals=eh.ProvenanceField(
+            [
+                {
+                    "start_utc": "2028-02-01T00:00:00Z",
+                    "end_utc": "2028-02-02T00:00:00Z",
+                    "event_type": "ONLINE_MONITORING",
+                }
+            ],
+            "OBSERVED",
+        ),
+        limit_revision=eh.ProvenanceField("IOW-REV-2027.1", "SYNTHETIC"),
+        missing_data_duration_h=eh.ProvenanceField(0.5, "ESTIMATED"),
+        calibration_ref=eh.ProvenanceField("CAL-TT-5202-2027", "OBSERVED"),
+        measurement_uncertainty=eh.ProvenanceField(0.8, "ESTIMATED"),
+        finding_ref=eh.ProvenanceField("FND-5A-2028-004", "SYNTHETIC"),
+        disposition=eh.ProvenanceField("RETAIN_IN_SCOPE", "SCENARIO_ASSUMPTION"),
+        changed_scope=eh.ProvenanceField("R-5102 quench tray weld overlay", "SCENARIO_ASSUMPTION"),
+        post_work_outcome=eh.ProvenanceField("WABT restored to 335.0 C SOR", "SYNTHETIC"),
+    )
+
+
+def _seed_ledger() -> eh.EquipmentHistoryLedger:
+    ledger = eh.EquipmentHistoryLedger()
+    r5102 = eh.EquipmentState(
+        state_id="st-init-r5102",
+        equipment_id="R-5102",
+        unit_id="5A",
+        campaign_id="unit5a-v2-2027-2028",
+        stream_id="IOW-5A-R5102-WABT",
+        campaign_index=1,
+        campaign_hours=17500.0,
+        cumulative_operating_hours=17500.0,
+        as_of_utc="2028-01-01T00:00:00Z",
+        producer_id="wm3.HydroprocessingWABTAgingModel",
+        wabt_c=366.5,
+        sor_wabt_c=335.0,
+        eor_wabt_c=385.0,
+        provenance_class="SYNTHETIC",
+        d05_record=_make_d05(),
+    )
+    r5101 = eh.EquipmentState(
+        state_id="st-init-r5101",
+        equipment_id="R-5101",
+        unit_id="5A",
+        campaign_id="unit5a-v2-2027-2028",
+        stream_id="IOW-5A-R5101-WABT",
+        campaign_index=1,
+        campaign_hours=17500.0,
+        cumulative_operating_hours=17500.0,
+        as_of_utc="2028-01-01T00:00:00Z",
+        producer_id="wm3.HydroprocessingWABTAgingModel",
+        wabt_c=359.7,
+        sor_wabt_c=335.0,
+        eor_wabt_c=385.0,
+        provenance_class="SYNTHETIC",
+    )
+    e101 = eh.EquipmentState(
+        state_id="st-init-e101",
+        equipment_id="E-101",
+        unit_id="CDU-100",
+        campaign_id="wm3-180d",
+        stream_id="CDU-PREHEAT-RF",
+        campaign_index=1,
+        campaign_hours=2400.0,
+        cumulative_operating_hours=9600.0,
+        as_of_utc="2028-01-01T00:00:00Z",
+        producer_id="wm3.EbertPanchalPreheatTrain",
+        rf_m2_k_w=0.0024,
+        provenance_class="SYNTHETIC",
+    )
+    fcc = eh.EquipmentState(
+        state_id="st-init-fcc",
+        equipment_id="FCC-4A",
+        unit_id="4A",
+        campaign_id="wm3-180d",
+        stream_id="FCC-ECAT-STATE",
+        campaign_index=1,
+        campaign_hours=1200.0,
+        cumulative_operating_hours=14200.0,
+        as_of_utc="2028-01-01T00:00:00Z",
+        producer_id="wm3.FCCEcatDeactivationModel",
+        ni_ppmw=450.0,
+        v_ppmw=950.0,
+        activity=0.72,
+        ecat_age_hours=1200.0,
+        provenance_class="SYNTHETIC",
+    )
+    ledger = ledger.register_equipment(r5102)
+    ledger = ledger.register_equipment(r5101)
+    ledger = ledger.register_equipment(e101)
+    ledger = ledger.register_equipment(fcc)
+    return ledger
+
+
+class TestCalendarIntervalsAndDriftAudit(unittest.TestCase):
+    def test_exact_calendar_month_hours(self) -> None:
+        self.assertEqual(eh.calendar_month_hours(2026, 2), 672)
+        self.assertEqual(eh.calendar_month_hours(2028, 2), 696)
+        self.assertEqual(eh.calendar_month_hours(2027, 4), 720)
+        self.assertEqual(eh.calendar_month_hours(2028, 1), 744)
+        for bad_y, bad_m in ((True, 2), (2028, False), (0, 1), (10000, 1), (2028, 0), (2028, 13)):
+            with self.subTest(y=bad_y, m=bad_m), self.assertRaises(ValueError):
+                eh.calendar_month_hours(bad_y, bad_m)
+
+    def test_rejects_fixed_730_and_720_in_february(self) -> None:
+        with self.assertRaises(ValueError):
+            eh.validate_monthly_step_hours("2026-02", 720.0)
+        with self.assertRaises(ValueError):
+            eh.validate_monthly_step_hours("2026-02", 730.0)
+        with self.assertRaises(ValueError):
+            eh.validate_monthly_step_hours("2028-02", 730.0)
+        with self.assertRaises(ValueError):
+            eh.validate_monthly_step_hours("2028-02", 720.0)
+        self.assertEqual(eh.validate_monthly_step_hours("2026-02", 672.0), 672)
+        self.assertEqual(eh.validate_monthly_step_hours("2028-02", 696.0), 696)
+
+    def test_month_boundary_schedules_sum_to_exact_utc(self) -> None:
+        sched_p018 = eh.month_boundary_schedule("2025-07", 12)
+        self.assertEqual(len(sched_p018), 12)
+        self.assertEqual(sum(m["hours"] for m in sched_p018), 8760)
+        self.assertEqual(
+            eh.exact_interval_hours(sched_p018[0]["start_utc"], sched_p018[-1]["end_utc"]),
+            8760.0,
+        )
+        sched_u5a = eh.month_boundary_schedule("2027-04", 12)
+        self.assertEqual(len(sched_u5a), 12)
+        self.assertEqual(sum(m["hours"] for m in sched_u5a), 8784)
+        self.assertEqual(
+            eh.exact_interval_hours(sched_u5a[0]["start_utc"], sched_u5a[-1]["end_utc"]),
+            8784.0,
+        )
+
+    def test_read_only_drift_audit_frozen_generators(self) -> None:
+        drift = eh.audit_fixed_step_calendar_drift(REPO_ROOT)
+        self.assertEqual(drift["audit_mode"], "READ_ONLY")
+        u5a = drift["unit5a_v2_domain_bundle"]
+        self.assertEqual(u5a["fixed_step_hours"], 730.0)
+        self.assertEqual(u5a["fixed_total_hours"], 8760.0)
+        self.assertEqual(u5a["exact_total_hours"], 8784.0)
+        self.assertEqual(u5a["total_drift_hours"], -24.0)
+        p018 = drift["ppc018_world_alignment"]
+        self.assertEqual(p018["fixed_step_hours"], 720.0)
+        self.assertEqual(p018["fixed_total_hours"], 8640.0)
+        self.assertEqual(p018["exact_total_hours"], 8760.0)
+        self.assertEqual(p018["total_drift_hours"], -120.0)
+
+
+class TestNumericAndTimestampValidation(unittest.TestCase):
+    def test_strict_numeric_helpers_reject_bool_nan_inf_huge_int(self) -> None:
+        for bad in (True, False, float("nan"), float("inf"), float("-inf"), (1 << 53) + 1, -(1 << 53) - 1, "1.0"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                eh.require_finite_number(bad)
+        for bad_i in (True, False, 1.0, (1 << 53) + 1, -(1 << 53) - 1):
+            with self.subTest(bad_i=bad_i), self.assertRaises(ValueError):
+                eh.require_exact_int(bad_i)
+        self.assertEqual(eh.require_exact_int(1 << 53), 1 << 53)
+        self.assertEqual(eh.require_finite_number(-(1 << 53)), float(-(1 << 53)))
+
+    def test_strict_utc_parsing_rejects_naive_non_utc_fold1_and_submicro(self) -> None:
+        naive = datetime(2028, 2, 1, 0, 0, 0)
+        non_utc = datetime(2028, 2, 1, 0, 0, 0, tzinfo=timezone(timedelta(hours=2)))
+        fold1 = datetime(2028, 2, 1, 0, 0, 0, tzinfo=timezone.utc, fold=1)
+        for bad in (
+            naive,
+            non_utc,
+            fold1,
+            "2028-02-01T00:00:00",
+            "2028-02-01T00:00:00+02:00",
+            "2028-02-01T00:00:00-05:00",
+            "2028-02-01T00:00:00.1234567Z",
+            " 2028-02-01T00:00:00Z",
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                eh.parse_strict_utc(bad)
+        self.assertEqual(eh.format_canonical_utc("2028-02-01T00:00:00+00:00"), "2028-02-01T00:00:00Z")
+        self.assertEqual(eh.format_canonical_utc("2028-02-01T00:00:00.120000Z"), "2028-02-01T00:00:00.12Z")
+
+
+class TestLedgerLifecycleRestartAndIsolation(unittest.TestCase):
+    def test_uninterrupted_restart_subprocess_and_fork_agree_bit_identically(self) -> None:
+        key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        base = _seed_ledger()
+
+        # Uninterrupted run: Jan (744 h) -> Feb 2028 leap month (696 h) -> Mar (744 h)
+        uninterrupted = base.advance_interval(
+            key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+        )
+        uninterrupted = uninterrupted.advance_interval(
+            key,
+            start_utc="2028-02-01T00:00:00Z",
+            end_utc="2028-03-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 369.7},
+        )
+        uninterrupted = uninterrupted.advance_interval(
+            key,
+            start_utc="2028-03-01T00:00:00Z",
+            end_utc="2028-04-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 371.4},
+        )
+
+        # Restart across the leap-February boundary inside a clean Python subprocess.
+        mid = base.advance_interval(
+            key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 368.1},
+        )
+        mid_bytes = mid.to_checkpoint_bytes()
+        script = (
+            "import sys; "
+            "from generators.equipment_history import EquipmentHistoryLedger; "
+            "raw = sys.stdin.buffer.read(); "
+            "l = EquipmentHistoryLedger.from_checkpoint_bytes(raw); "
+            "k = ('5A', 'unit5a-v2-2027-2028', 'R-5102'); "
+            "l = l.advance_interval(k, start_utc='2028-02-01T00:00:00Z', end_utc='2028-03-01T00:00:00Z', "
+            "producer_id='wm3.HydroprocessingWABTAgingModel', quantity_updates={'wabt_c': 369.7}); "
+            "l = l.advance_interval(k, start_utc='2028-03-01T00:00:00Z', end_utc='2028-04-01T00:00:00Z', "
+            "producer_id='wm3.HydroprocessingWABTAgingModel', quantity_updates={'wabt_c': 371.4}); "
+            "sys.stdout.buffer.write(l.to_checkpoint_bytes())"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            input=mid_bytes,
+            capture_output=True,
+            cwd=REPO_ROOT,
+            check=True,
+        )
+        restarted_bytes = proc.stdout
+        self.assertEqual(restarted_bytes, uninterrupted.to_checkpoint_bytes())
+        self.assertEqual(
+            hashlib.sha256(restarted_bytes).hexdigest(),
+            hashlib.sha256(uninterrupted.to_checkpoint_bytes()).hexdigest(),
+        )
+        # Child fork diverges without mutating parent checkpoint.
+        child = mid.advance_interval(
+            key,
+            start_utc="2028-02-01T00:00:00Z",
+            end_utc="2028-03-01T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            quantity_updates={"wabt_c": 370.5},
+        )
+        self.assertEqual(mid.to_checkpoint_bytes(), mid_bytes)
+        self.assertNotEqual(child.checkpoint_digest(), uninterrupted.checkpoint_digest())
+        self.assertEqual(
+            uninterrupted.get_state(key).campaign_hours,
+            17500.0 + 744.0 + 696.0 + 744.0,
+        )
+
+    def test_offline_interval_requires_explicit_flag(self) -> None:
+        key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        base = _seed_ledger()
+        with self.assertRaises(ValueError):
+            base.advance_interval(
+                key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-01-05T00:00:00Z",
+                producer_id="wm3.HydroprocessingWABTAgingModel",
+                on_stream_hours=0.0,
+            )
+        offline = base.advance_interval(
+            key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-01-05T00:00:00Z",
+            producer_id="wm3.HydroprocessingWABTAgingModel",
+            on_stream_hours=0.0,
+            allow_offline=True,
+        )
+        self.assertEqual(offline.get_state(key).campaign_hours, 17500.0)
+        self.assertEqual(offline.get_state(key).as_of_utc, "2028-01-05T00:00:00Z")
+
+    def test_cleaning_archives_and_isolates_target_equipment(self) -> None:
+        e101_key = ("CDU-100", "wm3-180d", "E-101")
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        base = _seed_ledger()
+        before_other = base.get_state(r5102_key).to_dict()
+        for bad_rec in (0.0, -0.1, 1.01, float("nan"), True):
+            with self.subTest(bad_rec=bad_rec), self.assertRaises(ValueError):
+                base.clean_exchanger(
+                    e101_key,
+                    recovery_fraction=bad_rec,
+                    event_utc="2028-01-02T00:00:00Z",
+                    producer_id="ops.cleaning",
+                )
+        cleaned = base.clean_exchanger(
+            e101_key,
+            recovery_fraction=0.75,
+            event_utc="2028-01-02T00:00:00Z",
+            producer_id="ops.cleaning",
+        )
+        st = cleaned.get_state(e101_key)
+        self.assertAlmostEqual(st.rf_m2_k_w, 0.0006, places=12)
+        self.assertEqual(st.campaign_hours, 2400.0)
+        self.assertEqual(st.cumulative_operating_hours, 9600.0)
+        self.assertEqual(len(cleaned.archived_snapshots), 1)
+        self.assertEqual(cleaned.archived_snapshots[0].snapshot.rf_m2_k_w, 0.0024)
+        self.assertEqual(cleaned.get_state(r5102_key).to_dict(), before_other)
+
+    def test_replacement_archives_resets_only_target_and_preserves_cumulative(self) -> None:
+        r5102_key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        r5101_key = ("5A", "unit5a-v2-2027-2028", "R-5101")
+        e101_key = ("CDU-100", "wm3-180d", "E-101")
+        fcc_key = ("4A", "wm3-180d", "FCC-4A")
+        base = _seed_ledger()
+        untouched_before = {
+            k: base.get_state(k).to_dict() for k in (r5101_key, e101_key, fcc_key)
+        }
+        replaced = base.replace_catalyst_or_regenerate(
+            r5102_key,
+            event_utc="2028-04-01T00:00:00Z",
+            producer_id="tar.unit5a.reload",
+        )
+        st = replaced.get_state(r5102_key)
+        self.assertEqual(st.campaign_index, 2)
+        self.assertEqual(st.campaign_hours, 0.0)
+        self.assertEqual(st.cumulative_operating_hours, 17500.0)
+        self.assertEqual(st.wabt_c, 335.0)
+        self.assertEqual(len(replaced.archived_campaigns), 1)
+        self.assertEqual(replaced.archived_campaigns[0].snapshot.campaign_hours, 17500.0)
+        self.assertEqual(replaced.archived_campaigns[0].snapshot.wabt_c, 366.5)
+        for k, before_dict in untouched_before.items():
+            self.assertEqual(replaced.get_state(k).to_dict(), before_dict)
+
+    def test_rejects_silent_age_reset(self) -> None:
+        key = ("5A", "unit5a-v2-2027-2028", "R-5102")
+        base = _seed_ledger()
+        with self.assertRaises(ValueError):
+            base.advance_interval(
+                key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-02-01T00:00:00Z",
+                producer_id="wm3.HydroprocessingWABTAgingModel",
+                quantity_updates={"campaign_hours": 100.0},
+            )
+        with self.assertRaises(ValueError):
+            base.advance_interval(
+                key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-02-01T00:00:00Z",
+                producer_id="wm3.HydroprocessingWABTAgingModel",
+                quantity_updates={"cumulative_operating_hours": 1000.0},
+            )
+        prev = base.get_state(key)
+        regressed = eh.EquipmentState(
+            **{**prev.to_dict(), "campaign_hours": 0.0, "d05_record": prev.d05_record}
+        )
+        with self.assertRaises(ValueError):
+            eh.assert_no_silent_age_reset(prev, regressed)
+
+
+class TestSingleProducerRegistryAndSeparation(unittest.TestCase):
+    def test_dual_fcc_producers_and_conflicts_rejected_idempotent_allowed(self) -> None:
+        fcc_key = ("4A", "wm3-180d", "FCC-4A")
+        base = _seed_ledger()
+        after = base.advance_interval(
+            fcc_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.FCCEcatDeactivationModel",
+            quantity_updates={"activity": 0.71, "ni_ppmw": 460.0, "v_ppmw": 965.0},
+        )
+        # Idempotent same-producer same-payload retry returns unchanged ledger.
+        retried = after.advance_interval(
+            fcc_key,
+            start_utc="2028-01-01T00:00:00Z",
+            end_utc="2028-02-01T00:00:00Z",
+            producer_id="wm3.FCCEcatDeactivationModel",
+            quantity_updates={"activity": 0.71, "ni_ppmw": 460.0, "v_ppmw": 965.0},
+        )
+        self.assertEqual(retried.to_checkpoint_bytes(), after.to_checkpoint_bytes())
+
+        # Competing FCC producers on overlapping interval must fail.
+        for competing in ("equations.fcc_evaluate", "fcc_dynamic_dae.simulate_fcc_trajectory"):
+            with self.subTest(producer=competing), self.assertRaises(ValueError):
+                after.advance_interval(
+                    fcc_key,
+                    start_utc="2028-01-15T00:00:00Z",
+                    end_utc="2028-02-15T00:00:00Z",
+                    producer_id=competing,
+                    quantity_updates={"activity": 0.70},
+                )
+
+        # Same producer with conflicting payload on same interval must fail.
+        with self.assertRaises(ValueError):
+            after.advance_interval(
+                fcc_key,
+                start_utc="2028-01-01T00:00:00Z",
+                end_utc="2028-02-01T00:00:00Z",
+                producer_id="wm3.FCCEcatDeactivationModel",
+                quantity_updates={"activity": 0.69, "ni_ppmw": 460.0, "v_ppmw": 965.0},
+            )
+
+        # Half-open touching interval [Feb 1, Mar 1) succeeds.
+        next_m = after.advance_interval(
+            fcc_key,
+            start_utc="2028-02-01T00:00:00Z",
+            end_utc="2028-03-01T00:00:00Z",
+            producer_id="wm3.FCCEcatDeactivationModel",
+            quantity_updates={"activity": 0.70},
+        )
+        self.assertFalse(eh.intervals_overlap(0, 10, 10, 20))
+        self.assertEqual(next_m.get_state(fcc_key).as_of_utc, "2028-03-01T00:00:00Z")
+
+    def test_unit5a_history_separation_and_isolation(self) -> None:
+        audit = eh.audit_unit5a_history_separation(REPO_ROOT)
+        self.assertEqual(audit["status"], "SEPARATE_HISTORIES_REQUIRED")
+        self.assertIs(audit["lineage_merge_approved"], False)
+        self.assertEqual(audit["sulfur_sensitivity"]["HydroprocessingWABTConfig_default"], 0.22)
+        self.assertEqual(audit["sulfur_sensitivity"]["ppc018_world_alignment_5A_effective"], 0.22)
+        self.assertEqual(audit["sulfur_sensitivity"]["unit5a_v2_domain_bundle_5A"], 0.20)
+        self.assertEqual(audit["sulfur_sensitivity"]["wm3_plantwide_campaign_5A"], 0.20)
+        self.assertEqual(audit["r5101_flat_offset_c"], -6.8)
+        self.assertEqual(audit["fixed_step_hours"]["ppc018_world_alignment"], 720.0)
+        self.assertEqual(audit["fixed_step_hours"]["unit5a_v2_domain_bundle"], 730.0)
+        self.assertGreaterEqual(len(audit["flags"]), 5)
+
+        # Distinct Unit 5A campaign keys stay isolated in the ledger.
+        ledger = eh.EquipmentHistoryLedger()
+        for cid, eq_id, wabt in (
+            ("wm3-180d", "R-5102", 345.0),
+            ("ppc018-2025-2026", "R-5102", 357.0),
+            ("unit5a-v2-2027-2028", "R-5102", 366.5),
+            ("unit5a-v2-2027-2028", "R-5101", 359.7),
+        ):
+            ledger = ledger.register_equipment(
+                eh.EquipmentState(
+                    state_id=f"st-{cid}-{eq_id}",
+                    equipment_id=eq_id,
+                    unit_id="5A",
+                    campaign_id=cid,
+                    stream_id=f"S-{cid}-{eq_id}",
+                    campaign_index=1,
+                    campaign_hours=100.0,
+                    cumulative_operating_hours=100.0,
+                    as_of_utc="2027-04-01T00:00:00Z",
+                    producer_id="wm3.HydroprocessingWABTAgingModel",
+                    wabt_c=wabt,
+                    sor_wabt_c=335.0,
+                    eor_wabt_c=385.0,
+                )
+            )
+        self.assertEqual(len(ledger.states), 4)
+        self.assertEqual(ledger.get_state(("5A", "ppc018-2025-2026", "R-5102")).wabt_c, 357.0)
+        self.assertEqual(ledger.get_state(("5A", "unit5a-v2-2027-2028", "R-5102")).wabt_c, 366.5)
+
+
+class TestCheckpointCorruptionAndD05(unittest.TestCase):
+    def test_corrupt_checkpoint_digest_nan_duplicate_key_and_lineage_rejected(self) -> None:
+        base = _seed_ledger()
+        raw = base.to_checkpoint_bytes()
+        env = json.loads(raw.decode("utf-8"))
+
+        # 1. Tampered payload with stale digest.
+        bad_payload = copy.deepcopy(env)
+        bad_payload["payload"]["states"][0]["campaign_hours"] = 1.0
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(json.dumps(bad_payload))
+
+        # 2. Bad digest string.
+        bad_digest = copy.deepcopy(env)
+        bad_digest["digest_sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(json.dumps(bad_digest))
+
+        # 3. NaN JSON constant rejected.
+        nan_text = raw.decode("utf-8").replace("17500.0", "NaN", 1)
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(nan_text)
+
+        # 4. Duplicate JSON key rejected.
+        dup_text = raw.decode("utf-8").replace(
+            '"schema_version":"ppc.equipment_history.v1"',
+            '"schema_version":"ppc.equipment_history.v1","schema_version":"ppc.equipment_history.v1"',
+            1,
+        )
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(dup_text)
+
+        # 5. Naive timestamp inside payload (with recomputed digest) still rejected.
+        naive_env = copy.deepcopy(env)
+        naive_env["payload"]["states"][0]["as_of_utc"] = "2028-01-01T00:00:00"
+        naive_env["digest_sha256"] = hashlib.sha256(
+            json.dumps(naive_env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(json.dumps(naive_env))
+
+        # 6. Broken lineage sequence (with recomputed digest) rejected.
+        lin_env = copy.deepcopy(env)
+        lin_env["payload"]["lineage_events"][0]["seq"] = 99
+        lin_env["digest_sha256"] = hashlib.sha256(
+            json.dumps(lin_env["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        with self.assertRaises(ValueError):
+            eh.EquipmentHistoryLedger.from_checkpoint_bytes(json.dumps(lin_env))
+
+    def test_d05_record_validation(self) -> None:
+        rec = _make_d05()
+        roundtrip = eh.D05Record.from_dict(rec.to_dict())
+        self.assertEqual(roundtrip.to_dict(), rec.to_dict())
+
+        # Invalid provenance class rejected.
+        bad = copy.deepcopy(rec.to_dict())
+        bad["disposition"]["provenance_class"] = "GUESSED"
+        with self.assertRaises(ValueError):
+            eh.D05Record.from_dict(bad)
+
+        # Missing required field rejected.
+        missing = copy.deepcopy(rec.to_dict())
+        del missing["post_work_outcome"]
+        with self.assertRaises(ValueError):
+            eh.D05Record.from_dict(missing)
+
+
+if __name__ == "__main__":
+    unittest.main()
