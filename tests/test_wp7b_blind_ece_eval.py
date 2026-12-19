@@ -219,8 +219,8 @@ class TestWP7BBlindECEEval(unittest.TestCase):
         from evaluations.wp7b_blind_ece_eval import _scan_temporal_future_leaks
 
         sub_hits = _scan_temporal_future_leaks(
-            '{"seen":"2017-08-24T12:00:00.0000001Z"}',
-            {
+            serialized_output='{"seen":"2017-08-24T12:00:00.0000001Z"}',
+            future_specs={
                 "cutoff_date": "2017-08-24",
                 "cutoff_utc": "2017-08-24T12:00:00Z",
                 "forbidden_tokens": [],
