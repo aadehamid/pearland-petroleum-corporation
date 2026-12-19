@@ -112,7 +112,8 @@ for ch_mod in \
   verification.crosshair.check_j10_source_cells \
   verification.crosshair.check_j13_paired_transfers \
   verification.crosshair.check_j20_ice \
-  verification.crosshair.check_j14_time_grid \n  verification.crosshair.check_j16_resource_limits; do
+  verification.crosshair.check_j14_time_grid \
+  verification.crosshair.check_j16_resource_limits; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }

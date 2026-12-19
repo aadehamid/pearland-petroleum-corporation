@@ -390,6 +390,8 @@ The `J20` ICE tag exchange verifier (`ot/j20_ice_crosswalk.py`, `evaluations/j20
 
 The `J14` time-grid-stable tank integrator (`generators/time_grid_integrator.py`, `#135`) solves piecewise-linear inflow, outflow, and loss ramps with closed-form scaled Citardauq crossing roots, retains latched blocks and clamped bounds across substeps and checkpoint restarts within each logical control interval, handles `America/Chicago` `23`/`24`/`25`-hour DST windows, and compares `60 s`, `10 s`, and `1 s` grids with fail-closed drift limits (`1e-9` tank totals, `1e-4` nonlinear outputs, `1e-6 s` crossing times, zero decision flips).
 
+The `J16` resource-constraint checker (`intelligence/optimization/resource_constraints.py`, `#137`) enforces exact-`Fraction` priority-isolated shared-utility allocation with `math.fsum` conservation, hydrogen header and SMR/DHT outage accounting without upward clamping, strict `UNKNOWN_PRICE` propagation, steam/fuel/power/SRU accounts, independent tightening-only HCU bounds with GPSA §13 polytropic head, the 108-case FCC envelope sweep, and monthly `M01..M12` plan constraint audits.
+
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
 Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
