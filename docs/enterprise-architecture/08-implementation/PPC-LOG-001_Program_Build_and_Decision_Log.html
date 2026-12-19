@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (17abaa270a4c)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (8aebc4a2da34)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (61 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (62 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (61)</button>
+      <button class="filter-btn active" data-filter="all">All (62)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -759,6 +759,13 @@ a:hover { text-decoration: underline; }
           <td>The release check requires <code>NET_STD_BBL_60F</code>. It keeps the recorded physical volume on hold if the basis is missing, malformed or unsupported. It makes no unit conversion.</td>
           <td>In the synthetic Scenario B replay, a kilogram label gives zero usable barrels at 13:15. The same lot with the correct basis releases 500 barrels. Diesel and crude tests check both balances. CrossHair checks the exact label and the release decision.</td>
         </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-18</td>
+          <td><span class="badge muted-badge">Governance / CI</span></td>
+          <td class="mono">PR <code>#168</code>, <code>chore/raise-checks-ci-timeout</code></td>
+          <td>Raised <code>jobs.checks.timeout-minutes</code> in <code>.github/workflows/ci.yml</code> from <code>15</code> to <code>30</code> minutes so CI has headroom after the ADR-0090 CrossHair step. <code>quint</code> and <code>web-e2e</code> stay at <code>15</code> minutes.</td>
+          <td>PR <code>#166</code> <code>checks</code> ran in <code>11m57s</code> and the post-merge <code>main</code> run took <code>10m03s</code>. <code>yaml.safe_load</code> confirms <code>{&#x27;checks&#x27;: 30, &#x27;quint&#x27;: 15, &#x27;web-e2e&#x27;: 15}</code>.</td>
+        </tr>
 <tr data-track="slice1">
           <td class="mono">2026-12-18</td>
           <td><span class="badge muted-badge">WP-3B live triage</span></td>
@@ -784,7 +791,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">17abaa270a4c</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">8aebc4a2da34</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7683c112748e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
