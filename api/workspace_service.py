@@ -1448,10 +1448,27 @@ class WorkspaceService:
                 f"Task kind {task_kind!r} is outside advisory triage allowlist {sorted(ALLOWED_TRIAGE_TASKS)}"
             )
         if self.live_agent is not None:
-            res = self.live_agent.run_triage(task_kind=norm, state=state, questions=questions)
-            res["advisory_only"] = True
-            res["authorizes_action"] = False
-            return res
+            prompts: dict[str, dict[str, Any]] = {}
+            for question in questions:
+                qid = question["id"].strip()
+                if not qid or qid in prompts:
+                    raise ValueError("Triage question IDs must be non-empty and unique")
+                prompt = {
+                    "type": question["type"],
+                    "instructions": (question.get("question") or "").strip() or qid,
+                }
+                if question.get("criteria") is not None:
+                    prompt["criteria"] = question["criteria"]
+                prompts[qid] = prompt
+            result = self.live_agent.triage_event(task_kind=norm, state=state, questions=prompts)
+            return {
+                **result,
+                "answers": result["decisions"],
+                "adapter_mode": self.live_agent.mode,
+                "fallback_used": result["triage_backend"] == "fallback_primary_model",
+                "advisory_only": True,
+                "authorizes_action": False,
+            }
 
         answers: dict[str, Any] = {}
         state_low = state.lower()

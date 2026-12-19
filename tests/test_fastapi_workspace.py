@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from api.app import create_app, create_default_app
 from api.workspace_service import build_cypher_seed_statements
+from automation.openrouter_agent import OpenRouterAgentAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ORACLE_PATH = REPO_ROOT / "fixtures" / "golden" / "scn_a_t125_oracle.json"
@@ -510,6 +511,57 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         )
         self.assertEqual(expired_auth.status_code, 403)
         self.assertEqual(expired_auth.json()["detail"]["reason"], "PROPOSAL_EXPIRED")
+
+    def test_live_advisory_triage(self) -> None:
+        headers = {"Authorization": f"Bearer {self._login('planner_1')}"}
+        path = "/api/v1/triage"
+        criteria = {"hold": "Hold", "inspect": "Inspect"}
+        questions = [
+            {"id": " lane ", "type": "choice", "question": " Choose a lane ", "criteria": criteria},
+            {"id": "urgent", "type": "noul"},
+            {"id": "impact", "type": "score", "question": "Rate impact"},
+        ]
+        payload = {"state": "HCU derate", "questions": questions}
+        answers = {
+            "lane": {"type": "choice", "choice": "inspect"},
+            "urgent": {"type": "noul", "noul": 0.8},
+            "impact": {"type": "score", "score": 3},
+        }
+        transport = mock.Mock(return_value=(200, {"answers": answers}))
+        agent = OpenRouterAgentAdapter(api_key="fixture", env={}, env_file=None, http_post=transport)
+        self.app.state.workspace_service.live_agent = agent
+        response = self.client.post(path, json=payload, headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["answers"], answers)
+        self.assertEqual(body["decisions"], answers)
+        self.assertTrue(body["advisory_only"])
+        self.assertFalse(body["authorizes_action"])
+        self.assertFalse(body["fallback_used"])
+        transport.assert_called_once()
+        sent = transport.call_args.args[2]
+        self.assertEqual(sent["state"], payload["state"])
+        self.assertEqual(sent["questions"], {
+            "lane": {"type": "choice", "instructions": "Choose a lane", "criteria": criteria},
+            "urgent": {"type": "noul", "instructions": "urgent"},
+            "impact": {"type": "score", "instructions": "Rate impact"},
+        })
+        transport.reset_mock()
+        for bad in ([{"id": " ", "type": "score"}], [*questions, {"id": "lane", "type": "score"}],
+                    [{"id": "lane", "type": "choice"}]):
+            response = self.client.post(path, json=dict(payload, questions=bad), headers=headers)
+            self.assertEqual(response.status_code, 422, response.text)
+        blocked = self.client.post(path, json=dict(payload, task_kind="policy_authorization"), headers=headers)
+        self.assertEqual(blocked.status_code, 403)
+        transport.assert_not_called()
+        transport.side_effect = [(503, {}), (200, {"choices": [{"message": {"content": json.dumps({"answers": answers})}}]})]
+        fallback = self.client.post(path, json=payload, headers=headers)
+        self.assertEqual(fallback.status_code, 200, fallback.text)
+        self.assertEqual(fallback.json()["answers"], answers)
+        self.assertTrue(fallback.json()["fallback_used"])
+        self.assertFalse(fallback.json()["authorizes_action"])
+        transport.side_effect = [(200, {"answers": {}}), (503, {})]
+        self.assertEqual(self.client.post(path, json=payload, headers=headers).status_code, 503)
 
     def test_saved_investigation_nondisclosing_ids_channel_grant_and_triage_validation(self) -> None:
         planner_tok = self._login("planner_1")
