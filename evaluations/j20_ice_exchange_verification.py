@@ -243,8 +243,7 @@ def _check_decoded_uns_payload_map(
             values_match = False
         if payload.get("unit") != row["canonical_unit"]:
             units_match = False
-        q_raw = payload.get("quality")
-        if not isinstance(q_raw, str) or q_raw.upper() != "GOOD":
+        if payload.get("quality") != "Good":
             qualities_good = False
         got_ts = payload.get("timestamp_utc_ms")
         if isinstance(got_ts, bool) or not isinstance(got_ts, int) or got_ts != expected_ts_by_tag[sid]:
@@ -302,6 +301,8 @@ def _verify_live_ice_broker_exchange(
     ddata_fields_match = True
     ddata_routing_match = True
     ddata_no_unexpected_keys = True
+    ddata_aliases_unique = True
+    seen_aliases: set[int] = set()
     for mpath, row in expected_metric_paths.items():
         entry = ddata_metrics_map.get(mpath)
         if not isinstance(entry, dict):
@@ -332,14 +333,18 @@ def _verify_live_ice_broker_exchange(
         alias = metric.get("alias")
         if isinstance(alias, bool) or not isinstance(alias, int) or alias < 1:
             ddata_fields_match = False
+        elif alias in seen_aliases:
+            ddata_aliases_unique = False
+            ddata_fields_match = False
+        else:
+            seen_aliases.add(alias)
         if metric.get("datatype") != "Double":
             ddata_fields_match = False
         if metric.get("is_historical") is not False:
             ddata_fields_match = False
         if metric.get("unit") != row["canonical_unit"]:
             ddata_fields_match = False
-        q_raw = metric.get("quality")
-        if not isinstance(q_raw, str) or q_raw.upper() != "GOOD":
+        if metric.get("quality") != "Good":
             ddata_fields_match = False
         got_ts = metric.get("timestamp_utc_ms")
         if isinstance(got_ts, bool) or not isinstance(got_ts, int) or got_ts != expected_ts_by_tag[sid]:
@@ -373,6 +378,7 @@ def _verify_live_ice_broker_exchange(
         and ddata_fields_match
         and ddata_routing_match
         and ddata_no_unexpected_keys
+        and ddata_aliases_unique
     )
     return {
         "passed": passed,
@@ -392,6 +398,7 @@ def _verify_live_ice_broker_exchange(
         "live_ddata_fields_match": ddata_fields_match,
         "live_ddata_routing_match": ddata_routing_match,
         "live_ddata_no_unexpected_keys": ddata_no_unexpected_keys,
+        "live_ddata_aliases_unique": ddata_aliases_unique,
         "live_ddata_carries_value": False,
         "live_ddata_value_note": (
             "ICE 5dbb953 SparkplugMetricContract sets additionalProperties=false with no value "
@@ -628,6 +635,9 @@ try:
         if not isinstance(decoded, dict):
             retained_uns_decode_errors.append(f"{topic}: payload is not a JSON object")
             continue
+        if topic in retained_uns_payloads:
+            retained_uns_decode_errors.append(f"{topic}: duplicate retained UNS frame")
+            continue
         retained_uns_payloads[topic] = decoded
 
     live_uns_payloads = {}
@@ -639,7 +649,10 @@ try:
             continue
         if topic.startswith("spBv1.0/"):
             parts = topic.split("/")
-            if len(parts) == 5 and parts[2] == "DDATA":
+            if len(parts) >= 3 and parts[2] == "DDATA":
+                if len(parts) != 5:
+                    live_ddata_decode_errors.append(f"{topic}: malformed DDATA topic segment count")
+                    continue
                 try:
                     decoded = json.loads(raw_payload.decode("utf-8"))
                 except Exception as exc:
@@ -648,15 +661,27 @@ try:
                 if not isinstance(decoded, dict):
                     live_ddata_decode_errors.append(f"{topic}: payload is not a JSON object")
                     continue
+                if (
+                    decoded.get("group_id") != parts[1]
+                    or decoded.get("edge_node_id") != parts[3]
+                    or decoded.get("device_id") != parts[4]
+                    or decoded.get("msg_type") != "DDATA"
+                ):
+                    live_ddata_decode_errors.append(f"{topic}: JSON body routing mismatch")
+                    continue
                 metrics = decoded.get("metrics")
-                if not isinstance(metrics, list):
-                    live_ddata_decode_errors.append(f"{topic}: metrics is not a list")
+                if not isinstance(metrics, list) or len(metrics) == 0:
+                    live_ddata_decode_errors.append(f"{topic}: metrics must be a non-empty list")
                     continue
                 for metric in metrics:
                     if not isinstance(metric, dict) or not isinstance(metric.get("name"), str) or not metric.get("name"):
                         live_ddata_decode_errors.append(f"{topic}: malformed metric entry")
                         continue
-                    live_ddata_metrics[metric["name"]] = {
+                    mname = metric["name"]
+                    if mname in live_ddata_metrics:
+                        live_ddata_decode_errors.append(f"{topic}: duplicate DDATA metric {mname}")
+                        continue
+                    live_ddata_metrics[mname] = {
                         "group_id": parts[1],
                         "edge_node_id": parts[3],
                         "device_id": parts[4],
@@ -670,6 +695,9 @@ try:
             continue
         if not isinstance(decoded, dict):
             live_uns_decode_errors.append(f"{topic}: payload is not a JSON object")
+            continue
+        if topic in live_uns_payloads:
+            live_uns_decode_errors.append(f"{topic}: duplicate live UNS frame")
             continue
         live_uns_payloads[topic] = decoded
 

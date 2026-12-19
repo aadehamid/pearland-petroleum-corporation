@@ -489,7 +489,7 @@ class TestJ20IceCrosswalk(unittest.TestCase):
             row["uns_topic"]: {
                 "value": converted_by_tag[row["source_id"]]["canonical_value"],
                 "unit": row["canonical_unit"],
-                "quality": "GOOD",
+                "quality": "Good",
                 "timestamp_utc_ms": base_ts_ms + idx * 1000,
             }
             for idx, row in enumerate(crosswalk)
@@ -617,6 +617,28 @@ class TestJ20IceCrosswalk(unittest.TestCase):
         r_dd_route = _verify_live_ice_broker_exchange(d_dd_route, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
         self.assertFalse(r_dd_route["passed"])
         self.assertFalse(r_dd_route["live_ddata_routing_match"])
+
+        # Schema-invalid DDATA quality casing ("GOOD" instead of "Good") fails
+        d_dd_qcase = copy.deepcopy(valid_data)
+        d_dd_qcase["live_ddata_metrics"][sample_mpath]["metric"]["quality"] = "GOOD"
+        r_dd_qcase = _verify_live_ice_broker_exchange(d_dd_qcase, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_qcase["passed"])
+        self.assertFalse(r_dd_qcase["live_ddata_fields_match"])
+
+        # Duplicate alias across DDATA metrics fails
+        second_mpath = crosswalk[1]["sparkplug_metric_path"]
+        d_dd_alias = copy.deepcopy(valid_data)
+        d_dd_alias["live_ddata_metrics"][second_mpath]["metric"]["alias"] = d_dd_alias["live_ddata_metrics"][sample_mpath]["metric"]["alias"]
+        r_dd_alias = _verify_live_ice_broker_exchange(d_dd_alias, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_alias["passed"])
+        self.assertFalse(r_dd_alias["live_ddata_aliases_unique"])
+
+        # Non-empty live_ddata_decode_errors fails
+        d_dd_err = copy.deepcopy(valid_data)
+        d_dd_err["live_ddata_decode_errors"] = ["spBv1.0/x/DDATA/e/d: JSON body routing mismatch"]
+        r_dd_err = _verify_live_ice_broker_exchange(d_dd_err, crosswalk=crosswalk, converted_by_tag=converted_by_tag, observations=observations)
+        self.assertFalse(r_dd_err["passed"])
+        self.assertFalse(r_dd_err["decode_ok"])
 
     def test_ast_no_forbidden_imports_in_j20_crosswalk(self) -> None:
         forbidden = ("generators", "world_kernel", "evaluation", "hidden")
