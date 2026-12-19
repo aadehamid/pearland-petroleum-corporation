@@ -1203,6 +1203,8 @@ def evaluate_bob_and_e10_release(
     }
 
 
+LOT_QUANTITY_BASIS = "NET_STD_BBL_60F"
+
 _APPROVED_TREATMENTS_BY_GRADE: dict[str, frozenset[str]] = {
     "CRUDE_FEEDSTOCK": frozenset({"CRUDE_ASSAY_VERIFIED", "CDU_CHARGE_APPROVED"}),
     "ULSD": frozenset({"DHT_HYDROTREATED", "HCU_HYDROTREATED", "HYDROTREATED"}),
@@ -1216,6 +1218,10 @@ _APPROVED_ROUTE_DESTINATIONS_BY_GRADE: dict[str, frozenset[str]] = {
     "REGULAR": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
     "PREMIUM": frozenset({"TERM-01", "TERM-02", "TERM-03", "FT"}),
 }
+
+
+def _valid_lot_basis(value: str) -> bool:
+    return value == LOT_QUANTITY_BASIS
 
 
 def _validate_method_list(raw: Any, label: str, reasons: list[str]) -> set[str] | None:
@@ -1290,6 +1296,8 @@ def evaluate_lot_release_eligibility(
     for field, val in required_strings.items():
         if not isinstance(val, str) or not val or val != val.strip():
             reasons.append(f"MISSING_OR_PADDED_{field.upper()}")
+        elif field == "quantity_basis" and not _valid_lot_basis(val):
+            reasons.append("UNSUPPORTED_QUANTITY_BASIS")
 
     if not _is_finite_real(quantity_bbl) or float(quantity_bbl) <= 0.0:
         reasons.append("INVALID_QUANTITY")

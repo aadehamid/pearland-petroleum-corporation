@@ -2,6 +2,7 @@
 """J08 (#129) / PO-07 release eligibility, unrounded limits, nonfinite guards, and lot-binding tests."""
 from __future__ import annotations
 
+from itertools import product
 import math
 import unittest
 
@@ -175,6 +176,20 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
         self.assertEqual(crude_ok["disposition"], "RELEASE")
         self.assertEqual(crude_ok["usable_bbl"], 500.0)
 
+        invalid_bases = {
+            "UNSUPPORTED_QUANTITY_BASIS": ("kg", "bbl", "NET_STD_BBL_15C", "net_std_bbl_60f", "\x00", "NET_STD_BBL_60F\x00"),
+            "MISSING_OR_PADDED_QUANTITY_BASIS": (None, False, 60, [], "", "   ", "NET_STD_BBL_60F "),
+        }
+        for lot, (reason, bases) in product((_valid_lot_kwargs(), crude_kw), invalid_bases.items()):
+            for basis in bases:
+                with self.subTest(grade=lot["grade"], basis=basis):
+                    held = eq.evaluate_lot_release_eligibility(**{**lot, "quantity_basis": basis})
+                    self.assertEqual(held["disposition"], "QUALITY_HOLD")
+                    self.assertFalse(held["passed"])
+                    self.assertEqual(held["reasons"], [reason])
+                    self.assertEqual(held["physical_bbl"], 500.0)
+                    self.assertEqual(held["usable_bbl"], 0.0)
+
         # Negative matrix: every invalid condition preserves physical_bbl while setting usable_bbl = 0.0.
         cases = [
             ("passing_assay_alone", {"disposition_status": "PENDING"}, "MISSING_INDEPENDENT_RELEASE", 500.0),
@@ -184,7 +199,6 @@ class TestJ08LotReleaseEligibility(unittest.TestCase):
             ("wrong_revision", {"disposition_assay_revision": 1}, "REVISION_MISMATCH", 500.0),
             ("wrong_branch", {"disposition_branch_id": "other-branch"}, "BRANCH_MISMATCH", 500.0),
             ("missing_method", {"observed_methods": ("ASTM_D5453",)}, "MISSING_REQUIRED_METHOD", 500.0),
-            ("empty_basis", {"quantity_basis": "   "}, "MISSING_OR_PADDED_QUANTITY_BASIS", 500.0),
             ("padded_lot_id", {"lot_id": " LOT-44 "}, "MISSING_OR_PADDED_LOT_ID", 500.0),
             ("zero_denominator", {"basis_denominator": 0.0}, "INVALID_BASIS_DENOMINATOR", 500.0),
             ("nan_denominator", {"basis_denominator": float("nan")}, "INVALID_BASIS_DENOMINATOR", 500.0),
