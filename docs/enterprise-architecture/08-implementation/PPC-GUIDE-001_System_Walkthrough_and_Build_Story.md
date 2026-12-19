@@ -382,6 +382,8 @@ The `J15` crude inlet reconciliation module (`generators/crude_inlet_reconciliat
 
 The `J19` historian, alarm, and measurement baseline verification (`ot/sdt_historian.py`, `ot/alarm_manager.py`, `ot/j19_diff.py`, `evaluations/j19_baseline_verification.py`, `#139`) checks monotonic finite query timestamps, endpoint/step-hold SDT bounds, and strict alarm deadbands, and compares live `RefineryWorldKernel` truth intervals side-by-side with and without the measurement layer so missing bad-quality samples, reversed queries, and alarm controls cannot hide behind filtered history.
 
+The `J10` source-cell validator (`evaluations/j10_source_cell_validator.py`, `#131`) checks candidate claims against canonical source cells across 13 independent fields before ECE handoff, enforces strict UTC/monotonic lifecycles and denial-wins V02 access gates, keeps `DISPUTED` conflicts open without picking a winner, rejects motive or intent claims separately from numeric citations, and reproduces all 84 `Variance_Calc` cells across the 12 monthly trackers while rejecting all 2,184 field mutations and omissions.
+
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
 Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
