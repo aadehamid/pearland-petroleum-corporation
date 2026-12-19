@@ -210,14 +210,38 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertLessEqual(steam_tight["steam_demand_t_per_day"], 1200.0 + 1e-6)
         self.assertNotIn("fuel_gas_boiler_lhv_ratio", steam_tight["missing_intensity_factors"])
 
-        # Missing boiler LHV ratio is flagged honestly instead of silently defaulting boiler fuel to 0.0.
+        # Non-degenerate minimum required SMR H2 tracks solved HCU H2 and respects 54.0 t/day floor.
+        self.assertAlmostEqual(
+            clp["smr_h2_needed_t_per_day"],
+            max(54.0, 55.0 + clp["setpoints"]["h2_used_hcu_t_per_day"] - 73.0),
+            places=6,
+        )
+
+        # Missing boiler LHV ratio fails closed (INFEASIBLE, setpoints=None) instead of defaulting boiler fuel to 0.0.
         steam_no_lhv = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="STEAM-NO-LHV", branch_id="b"),
             steam_intensity_t_per_kbbl=10.0,
             steam_available_t_per_day=1200.0,
         )
+        self.assertEqual(steam_no_lhv["feasibility_status"], "INFEASIBLE")
+        self.assertIsNone(steam_no_lhv["setpoints"])
         self.assertIn("fuel_gas_boiler_lhv_ratio", steam_no_lhv["missing_intensity_factors"])
         self.assertIn("MISSING_FACTOR:fuel_gas_boiler_lhv_ratio", steam_no_lhv["disqualification_reasons"])
+
+        # Outage-masked parameters are validated before masking (no NaN/inf/bool/negative bypass).
+        for bad_val in (math.nan, math.inf, -1.0, True):
+            with self.assertRaises(ValueError):
+                solve_constrained_planning_lp(
+                    PlanningLPInputs(case_id="SMR-BAD", branch_id="b"),
+                    outage_unit="SMR",
+                    smr_h2_t_per_day=bad_val,  # type: ignore[arg-type]
+                )
+            with self.assertRaises(ValueError):
+                solve_constrained_planning_lp(
+                    PlanningLPInputs(case_id="DHT-BAD", branch_id="b"),
+                    outage_unit="DHT",
+                    dht_h2_t_per_day=bad_val,  # type: ignore[arg-type]
+                )
 
         # Online SMR turndown floor (54.0 t/day -> 189.0 t/day fuel gas): 150.0 is INFEASIBLE, 250.0 curtails legally.
         fg_below_floor = solve_constrained_planning_lp(
@@ -235,18 +259,28 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertLessEqual(fg_tight["smr_h2_needed_t_per_day"] * SMR_GAS_PER_H2_KG_PER_KG, 250.0 + 1e-6)
         self.assertLess(fg_tight["setpoints"]["hcu_feed_bpd"], 36000.0)
 
-        # DHT outage forbids unhydrotreated AGO/LCO from entering ULSD in the LP itself.
+        # DHT outage unconditionally solves FEASIBLE with ULSD capped at HCU output and excludes AGO sulfur from SRU.
         dht_clp = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="DHT-OUT", branch_id="b"),
             outage_unit="DHT",
         )
         self.assertEqual(dht_clp["provenance_class"], "SCENARIO_ASSUMPTION")
         self.assertEqual(dht_clp["output_provenance_class"], "ESTIMATED")
-        if dht_clp["feasibility_status"] == "FEASIBLE":
-            self.assertLessEqual(
-                dht_clp["setpoints"]["ulsd_bpd"],
-                0.430 * dht_clp["setpoints"]["hcu_feed_bpd"] + 1e-4,
-            )
+        self.assertEqual(dht_clp["feasibility_status"], "FEASIBLE")
+        self.assertLessEqual(
+            dht_clp["setpoints"]["ulsd_bpd"],
+            0.430 * dht_clp["setpoints"]["hcu_feed_bpd"] + 1e-4,
+        )
+        import yaml
+        from intelligence.optimization.resource_constraints import _lp_crude_sulfur_t_per_bbl
+        basis = yaml.safe_load(Path("fixtures/golden/refinery_a_design_basis.yaml").read_text(encoding="utf-8"))
+        sl_v, sm_v, sh_v = _lp_crude_sulfur_t_per_bbl(basis, cuts_routed_to_sru=("VGO",))
+        sl_va, sm_va, sh_va = _lp_crude_sulfur_t_per_bbl(basis, cuts_routed_to_sru=("VGO", "AGO"))
+        sp_d = dht_clp["setpoints"]
+        exp_vgo_s = sl_v * sp_d["crude_light_bpd"] + sm_v * sp_d["crude_med_bpd"] + sh_v * sp_d["crude_heavy_bpd"]
+        exp_both_s = sl_va * sp_d["crude_light_bpd"] + sm_va * sp_d["crude_med_bpd"] + sh_va * sp_d["crude_heavy_bpd"]
+        self.assertAlmostEqual(dht_clp["sulfur_to_sru_t_per_day"], exp_vgo_s, places=6)
+        self.assertLess(dht_clp["sulfur_to_sru_t_per_day"], exp_both_s)
 
         # Provenance and digest sensitivity across utility/outage parameters.
         self.assertEqual(m01["months"][0]["constrained_lp"]["provenance_class"], "ESTIMATED")

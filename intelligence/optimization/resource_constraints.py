@@ -1248,6 +1248,20 @@ def solve_constrained_planning_lp(
                 f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
             )
 
+    smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
+    reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
+    nht_h2_t_per_day = _require_nonneg_finite("nht_h2_t_per_day", nht_h2_t_per_day)
+    fcc_hds_h2_t_per_day = _require_nonneg_finite("fcc_hds_h2_t_per_day", fcc_hds_h2_t_per_day)
+    h2_header_loss_t_per_day = _require_nonneg_finite("h2_header_loss_t_per_day", h2_header_loss_t_per_day)
+    dht_h2_t_per_day = _require_nonneg_finite("dht_h2_t_per_day", dht_h2_t_per_day)
+
+    smr_h2_val = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
+    ref_h2_val = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
+    nht_h2_val = _require_nonneg_finite("nht_h2_t_per_day", nht_h2_t_per_day)
+    fcc_hds_val = _require_nonneg_finite("fcc_hds_h2_t_per_day", fcc_hds_h2_t_per_day)
+    loss_h2_val = _require_nonneg_finite("h2_header_loss_t_per_day", h2_header_loss_t_per_day)
+    dht_h2_val = _require_nonneg_finite("dht_h2_t_per_day", dht_h2_t_per_day)
+    smr_min_val = _require_nonneg_finite("smr_min_t_per_day", smr_min_t_per_day)
     steam_int = _require_optional_nonneg("steam_intensity_t_per_kbbl", steam_intensity_t_per_kbbl)
     steam_cap = _require_optional_nonneg("steam_available_t_per_day", steam_available_t_per_day)
     boiler_lhv = _require_optional_pos("fuel_gas_boiler_lhv_ratio", fuel_gas_boiler_lhv_ratio)
@@ -1257,17 +1271,17 @@ def solve_constrained_planning_lp(
     heater_fg = _require_nonneg_finite("heater_fuel_gas_t_per_day", heater_fuel_gas_t_per_day)
     sru_cap = _require_pos_finite("sru_capacity_t_per_day", sru_capacity_t_per_day)
 
-    eff_smr = 0.0 if norm_outage in ("6", "SMR") else smr_h2_t_per_day
-    eff_smr_min = 0.0 if norm_outage in ("6", "SMR") else smr_min_t_per_day
-    eff_dht = 0.0 if norm_outage in ("5A", "DHT") else dht_h2_t_per_day
+    eff_smr = 0.0 if norm_outage in ("6", "SMR") else smr_h2_val
+    eff_smr_min = 0.0 if norm_outage in ("6", "SMR") else smr_min_val
+    eff_dht = 0.0 if norm_outage in ("5A", "DHT") else dht_h2_val
 
     # 1. Pre-solve H2 header availability constrains the LP directly.
     pre_h2 = evaluate_h2_ledger(
         smr_t=eff_smr,
-        reformer_t=reformer_h2_t_per_day,
-        nht_t=nht_h2_t_per_day,
-        fcc_hds_t=fcc_hds_h2_t_per_day,
-        header_loss_t=h2_header_loss_t_per_day,
+        reformer_t=ref_h2_val,
+        nht_t=nht_h2_val,
+        fcc_hds_t=fcc_hds_val,
+        header_loss_t=loss_h2_val,
         dht_t=eff_dht,
         hcu_req_t=0.0,
         smr_min_t=eff_smr_min,
@@ -1293,13 +1307,13 @@ def solve_constrained_planning_lp(
     constrained_digest_payload = {
         "base_lp_input_digest": eff_inputs.input_digest(),
         "outage_unit": norm_outage,
-        "smr_h2_t_per_day": float(smr_h2_t_per_day),
-        "reformer_h2_t_per_day": float(reformer_h2_t_per_day),
-        "nht_h2_t_per_day": float(nht_h2_t_per_day),
-        "fcc_hds_h2_t_per_day": float(fcc_hds_h2_t_per_day),
-        "h2_header_loss_t_per_day": float(h2_header_loss_t_per_day),
-        "dht_h2_t_per_day": float(dht_h2_t_per_day),
-        "smr_min_t_per_day": float(smr_min_t_per_day),
+        "smr_h2_t_per_day": smr_h2_val,
+        "reformer_h2_t_per_day": ref_h2_val,
+        "nht_h2_t_per_day": nht_h2_val,
+        "fcc_hds_h2_t_per_day": fcc_hds_val,
+        "h2_header_loss_t_per_day": loss_h2_val,
+        "dht_h2_t_per_day": dht_h2_val,
+        "smr_min_t_per_day": smr_min_val,
         "fuel_gas_available_t_per_day": fg_cap,
         "heater_fuel_gas_t_per_day": heater_fg,
         "steam_intensity_t_per_kbbl": steam_int,
@@ -1311,7 +1325,7 @@ def solve_constrained_planning_lp(
         "use_nominal_eq04_cuts": bool(use_nominal_eq04_cuts),
     }
     constrained_input_digest = hashlib.sha256(
-        json.dumps(constrained_digest_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        json.dumps(constrained_digest_payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
     ).hexdigest()
     prov_class = "SCENARIO_ASSUMPTION" if norm_outage is not None else "ESTIMATED"
 
@@ -1369,6 +1383,26 @@ def solve_constrained_planning_lp(
             "input_digest": constrained_input_digest,
         }
 
+    # Populate disqualification reasons up front and fail closed on missing boiler LHV ratio.
+    disqual_reasons: list[str] = list(pre_h2["disqualification_reasons"])
+    if "fuel_gas_boiler_lhv_ratio" in missing_factors and "MISSING_FACTOR:fuel_gas_boiler_lhv_ratio" not in disqual_reasons:
+        disqual_reasons.append("MISSING_FACTOR:fuel_gas_boiler_lhv_ratio")
+    if "fuel_gas_boiler_lhv_ratio" in missing_factors:
+        return _build_result(
+            feasibility_status="INFEASIBLE",
+            termination_condition="missing_fuel_gas_boiler_lhv_ratio",
+            margin_usd_per_day=None,
+            setpoints=None,
+            reasons=list(dict.fromkeys(disqual_reasons)),
+            cut_bal={},
+            all_cuts_ok=False,
+            sulfur_val=None,
+            steam_val=None,
+            power_val=None,
+            smr_needed=0.0,
+            h2_consumed=None,
+        )
+
     m, flows = planning_problem(eff_inputs)
 
     # 2. During DHT outage, forbid unhydrotreated straight-run AGO and FCC LCO from entering finished ULSD.
@@ -1383,8 +1417,8 @@ def solve_constrained_planning_lp(
     m.c_j16_sru_cap = pyo.Constraint(expr=sru_expr <= sru_cap)
 
     # 4. Couple fuel gas header directly to exact SMR H2 (respecting online SMR turndown floor) and boiler fuel.
-    mandatory_h2_t = float(nht_h2_t_per_day + fcc_hds_h2_t_per_day + h2_header_loss_t_per_day + eff_dht)
-    reformer_t = float(reformer_h2_t_per_day)
+    mandatory_h2_t = float(nht_h2_val + fcc_hds_val + loss_h2_val + eff_dht)
+    reformer_t = float(ref_h2_val)
     if norm_outage in ("6", "SMR"):
         smr_h2_expr: Any = 0.0
     else:
@@ -1396,7 +1430,7 @@ def solve_constrained_planning_lp(
                 termination_condition="pre_solve_smr_bounds_infeasible",
                 margin_usd_per_day=None,
                 setpoints=None,
-                reasons=[*pre_h2["disqualification_reasons"], "SMR_BELOW_MIN_TURNDOWN"],
+                reasons=list(dict.fromkeys([*disqual_reasons, "SMR_BELOW_MIN_TURNDOWN"])),
                 cut_bal={},
                 all_cuts_ok=False,
                 sulfur_val=None,
@@ -1416,9 +1450,6 @@ def solve_constrained_planning_lp(
     if steam_expr is not None and boiler_lhv is not None:
         boiler_fg_expr = steam_expr * boiler_lhv / BOILER_EFFICIENCY
 
-    disqual_reasons: list[str] = list(pre_h2["disqualification_reasons"])
-    if "fuel_gas_boiler_lhv_ratio" in missing_factors:
-        disqual_reasons.append("MISSING_FACTOR:fuel_gas_boiler_lhv_ratio")
     fg_expr = SMR_GAS_PER_H2_KG_PER_KG * smr_h2_expr + heater_fg + boiler_fg_expr
     if isinstance(fg_expr, (int, float)):
         if float(fg_expr) > fg_cap:
@@ -1511,9 +1542,22 @@ def solve_constrained_planning_lp(
     s_to_sru_val = float(pyo.value(sru_expr))
     steam_val = float(pyo.value(steam_expr)) if steam_expr is not None else None
     power_val = float(pyo.value(power_expr)) if power_expr is not None else None
-    smr_needed_val = 0.0 if norm_outage in ("6", "SMR") else float(pyo.value(m.j16_smr_h2))
+    # Compute unique minimum physically required SMR H2 (avoids simplex degeneracy on zero-cost m.j16_smr_h2).
+    if norm_outage in ("6", "SMR"):
+        smr_needed_val = 0.0
+    else:
+        smr_needed_val = max(float(eff_smr_min), mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"] - reformer_t)
+        boiler_fg_val = (
+            float(pyo.value(boiler_fg_expr)) if not isinstance(boiler_fg_expr, (int, float)) else float(boiler_fg_expr)
+        )
+        if SMR_GAS_PER_H2_KG_PER_KG * smr_needed_val + heater_fg + boiler_fg_val > fg_cap:
+            fg_rem = Fraction(fg_cap) - Fraction(heater_fg) - Fraction(boiler_fg_val)
+            cap_smr_exact = fg_rem / Fraction(SMR_GAS_PER_H2_KG_PER_KG)
+            cap_smr = _float_down_from_fraction(cap_smr_exact) if cap_smr_exact > 0 else 0.0
+            if smr_needed_val - cap_smr <= 1e-6 * max(1.0, abs(smr_needed_val)) and cap_smr >= float(eff_smr_min):
+                smr_needed_val = cap_smr
     # Consumer H2 allocated (excludes header loss, matching evaluate_h2_ledger['allocated_by_consumer']).
-    consumer_mandatory_h2_t = float(nht_h2_t_per_day + fcc_hds_h2_t_per_day + eff_dht)
+    consumer_mandatory_h2_t = float(nht_h2_val + fcc_hds_val + eff_dht)
     h2_consumed_val = consumer_mandatory_h2_t + setpoints["h2_used_hcu_t_per_day"]
 
     return _build_result(
@@ -1575,6 +1619,13 @@ def audit_monthly_plan_constraints(
             raise ValueError(
                 f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
             )
+
+    smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
+    reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
+    nht_h2_t_per_day = _require_nonneg_finite("nht_h2_t_per_day", nht_h2_t_per_day)
+    fcc_hds_h2_t_per_day = _require_nonneg_finite("fcc_hds_h2_t_per_day", fcc_hds_h2_t_per_day)
+    h2_header_loss_t_per_day = _require_nonneg_finite("h2_header_loss_t_per_day", h2_header_loss_t_per_day)
+    dht_h2_t_per_day = _require_nonneg_finite("dht_h2_t_per_day", dht_h2_t_per_day)
 
     design_bytes = DESIGN_BASIS_PATH.read_bytes()
     basis, nom_rates = nominal_design(design_bytes)
