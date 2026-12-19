@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+import math
 from typing import Any, Mapping, Sequence
 
 
@@ -48,8 +49,32 @@ class AlarmConfig:
             raise ValueError(f"Unsupported alarm direction {self.direction!r} on {self.alarm_id}")
         if self.priority not in ("LOW", "MEDIUM", "HIGH"):
             raise ValueError(f"Unsupported alarm priority {self.priority!r} on {self.alarm_id}")
-        if self.deadband < 0.0:
-            raise ValueError(f"Negative deadband on {self.alarm_id}")
+        if not math.isfinite(self.setpoint):
+            raise ValueError(f"Non-finite setpoint {self.setpoint!r} on {self.alarm_id}")
+        if not math.isfinite(self.deadband) or self.deadband <= 0.0:
+            raise ValueError(f"Deadband must be finite and > 0, got {self.deadband!r} on {self.alarm_id}")
+        if self.direction in ("HI", "HIHI"):
+            clear_threshold = self.setpoint - self.deadband
+            if not math.isfinite(clear_threshold):
+                raise ValueError(
+                    f"Non-finite clear threshold {clear_threshold!r} for setpoint {self.setpoint!r}, "
+                    f"deadband {self.deadband!r} on {self.alarm_id}"
+                )
+            if clear_threshold >= self.setpoint:
+                raise ValueError(
+                    f"Sub-ULP deadband {self.deadband!r} at setpoint {self.setpoint!r} on {self.alarm_id}"
+                )
+        else:
+            clear_threshold = self.setpoint + self.deadband
+            if not math.isfinite(clear_threshold):
+                raise ValueError(
+                    f"Non-finite clear threshold {clear_threshold!r} for setpoint {self.setpoint!r}, "
+                    f"deadband {self.deadband!r} on {self.alarm_id}"
+                )
+            if clear_threshold <= self.setpoint:
+                raise ValueError(
+                    f"Sub-ULP deadband {self.deadband!r} at setpoint {self.setpoint!r} on {self.alarm_id}"
+                )
         if self.on_delay_seconds < 0 or self.off_delay_seconds < 0:
             raise ValueError(f"Negative delay on {self.alarm_id}")
 
@@ -226,6 +251,8 @@ class ISA182AlarmManager:
     def tick(self, timestamp_s: float) -> list[AlarmEvent]:
         """Advance alarm clock without new samples so shelved timers expire even on silent or Bad tags."""
         ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite alarm tick timestamp: {timestamp_s!r}")
         emitted: list[AlarmEvent] = []
         for aid in sorted(self._rt):
             rt = self._rt[aid]
@@ -241,6 +268,8 @@ class ISA182AlarmManager:
     ) -> list[AlarmEvent]:
         """Evaluate all ISA-18.2 alarms attached to `tag_id` at monotonic `timestamp_s`."""
         ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite alarm timestamp on {tag_id}: {timestamp_s!r}")
         prev_ts = self._last_ts_by_tag.get(tag_id)
         if prev_ts is not None and ts < prev_ts:
             raise ValueError(f"Non-monotonic alarm timestamp on {tag_id}: {ts} < {prev_ts}")
@@ -316,15 +345,18 @@ class ISA182AlarmManager:
         return emitted
 
     def acknowledge(self, alarm_id: str, operator_id: str, timestamp_s: float) -> AlarmEvent | None:
+        ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite acknowledge timestamp on {alarm_id}: {timestamp_s!r}")
         rt = self._rt[alarm_id]
         prev_st = rt.state
         if prev_st == STATE_UNACK_ACTIVE:
             rt.state = STATE_ACK_ACTIVE
-            return self._emit(rt, timestamp_s, "ACKNOWLEDGED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+            return self._emit(rt, ts, "ACKNOWLEDGED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
         if prev_st == STATE_RTN_UNACK:
             rt.state = STATE_NORMAL
             rt.activated_at_s = None
-            return self._emit(rt, timestamp_s, "ACKNOWLEDGED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+            return self._emit(rt, ts, "ACKNOWLEDGED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
         return None
 
     def shelve(
@@ -335,28 +367,38 @@ class ISA182AlarmManager:
         duration_seconds: float,
         reason: str = "OPERATOR_SHELVE",
     ) -> AlarmEvent:
-        if duration_seconds <= 0.0:
-            raise ValueError("Shelve duration must be > 0 seconds")
+        ts = float(timestamp_s)
+        dur = float(duration_seconds)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite shelve timestamp on {alarm_id}: {timestamp_s!r}")
+        if not math.isfinite(dur) or dur <= 0.0:
+            raise ValueError(f"Shelve duration must be finite and > 0 seconds, got {duration_seconds!r}")
+        shelved_until = ts + dur
+        if not math.isfinite(shelved_until):
+            raise ValueError(f"Non-finite shelve expiry on {alarm_id}: {timestamp_s!r} + {duration_seconds!r}")
         rt = self._rt[alarm_id]
         prev_st = rt.state
         rt.state = STATE_SHELVED
-        rt.shelved_until_s = float(timestamp_s) + float(duration_seconds)
-        return self._emit(rt, timestamp_s, "SHELVED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id, reason=reason)
+        rt.shelved_until_s = shelved_until
+        return self._emit(rt, ts, "SHELVED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id, reason=reason)
 
     def unshelve(self, alarm_id: str, operator_id: str, timestamp_s: float) -> AlarmEvent | None:
+        ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite unshelve timestamp on {alarm_id}: {timestamp_s!r}")
         rt = self._rt[alarm_id]
         if rt.state != STATE_SHELVED:
             return None
         prev_st = rt.state
         rt.shelved_until_s = None
         rt.state = STATE_UNACK_ACTIVE if rt.condition_active else STATE_NORMAL
-        ev = self._emit(rt, timestamp_s, "UNSHELVED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+        ev = self._emit(rt, ts, "UNSHELVED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
         if rt.state == STATE_UNACK_ACTIVE:
-            rt.activated_at_s = float(timestamp_s)
+            rt.activated_at_s = ts
             rt.activation_count += 1
             self._emit(
                 rt,
-                timestamp_s,
+                ts,
                 "ACTIVATED",
                 prev_st,
                 rt.state,
@@ -367,25 +409,31 @@ class ISA182AlarmManager:
         return ev
 
     def suppress(self, alarm_id: str, operator_id: str, timestamp_s: float, reason: str = "OUT_OF_SERVICE") -> AlarmEvent:
+        ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite suppress timestamp on {alarm_id}: {timestamp_s!r}")
         rt = self._rt[alarm_id]
         prev_st = rt.state
         rt.state = STATE_SUPPRESSED
         rt.shelved_until_s = None
-        return self._emit(rt, timestamp_s, "SUPPRESSED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id, reason=reason)
+        return self._emit(rt, ts, "SUPPRESSED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id, reason=reason)
 
     def unsuppress(self, alarm_id: str, operator_id: str, timestamp_s: float) -> AlarmEvent | None:
+        ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite unsuppress timestamp on {alarm_id}: {timestamp_s!r}")
         rt = self._rt[alarm_id]
         if rt.state != STATE_SUPPRESSED:
             return None
         prev_st = rt.state
         rt.state = STATE_UNACK_ACTIVE if rt.condition_active else STATE_NORMAL
-        ev = self._emit(rt, timestamp_s, "UNSUPPRESSED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
+        ev = self._emit(rt, ts, "UNSUPPRESSED", prev_st, rt.state, value=rt.last_value, operator_id=operator_id)
         if rt.state == STATE_UNACK_ACTIVE:
-            rt.activated_at_s = float(timestamp_s)
+            rt.activated_at_s = ts
             rt.activation_count += 1
             self._emit(
                 rt,
-                timestamp_s,
+                ts,
                 "ACTIVATED",
                 prev_st,
                 rt.state,
@@ -397,12 +445,18 @@ class ISA182AlarmManager:
 
     def evaluate_isa182_kpis(self, start_s: float, end_s: float) -> dict[str, Any]:
         """Compute ISA-18.2 E2, E3, and E4 metrics over `[start_s, end_s]`."""
-        duration_s = max(1.0, float(end_s) - float(start_s))
+        start_f = float(start_s)
+        end_f = float(end_s)
+        if not (math.isfinite(start_f) and math.isfinite(end_f)) or end_f <= start_f:
+            raise ValueError(f"Invalid evaluation horizon: [{start_s!r}, {end_s!r}]")
+        duration_s = end_f - start_f
+        if not math.isfinite(duration_s):
+            raise ValueError(f"Non-finite evaluation horizon duration for [{start_s!r}, {end_s!r}]")
         duration_days = duration_s / 86400.0
         consoles = sorted({c.console_id for c in self._configs.values()})
 
         activations = [
-            e for e in self._events if e.event_type == "ACTIVATED" and start_s <= e.timestamp_s <= end_s
+            e for e in self._events if e.event_type == "ACTIVATED" and start_f <= e.timestamp_s <= end_f
         ]
 
         # E2: Mean alarms per console per 10-min (PPC-REVIEW-004 E2: 0.5-2.0 when >=150 alarms/console,
@@ -418,7 +472,7 @@ class ISA182AlarmManager:
             per_console_counts[ev.console_id] = per_console_counts.get(ev.console_id, 0) + 1
             per_console_ts.setdefault(ev.console_id, []).append(ev.timestamp_s)
 
-        num_10min_bins = max(1, int(duration_s // 600.0) or 1)
+        num_10min_bins = max(1, int(math.ceil(duration_s / 600.0)))
         per_console_per_10min = {
             cid: round(cnt / (duration_s / 600.0), 4) for cid, cnt in per_console_counts.items()
         }
@@ -439,12 +493,14 @@ class ISA182AlarmManager:
         flood_bins_total = 0
         total_console_bins = num_10min_bins * max(1, len(consoles))
         for cid, ts_list in per_console_ts.items():
-            eps = detect_isa182_floods(ts_list, console_id=cid, end_s=end_s)
+            eps = detect_isa182_floods(ts_list, console_id=cid, end_s=end_f)
             flood_episodes.extend(eps)
             total_flood_seconds += sum(ep["duration_seconds"] for ep in eps)
             bin_counts: dict[int, int] = {}
             for t in ts_list:
-                b = int((t - start_s) // 600.0)
+                b = int((t - start_f) // 600.0)
+                if b >= num_10min_bins and t == end_f:
+                    b = num_10min_bins - 1
                 bin_counts[b] = bin_counts.get(b, 0) + 1
             flood_bins_total += sum(1 for c in bin_counts.values() if c > 10)
 
@@ -452,14 +508,14 @@ class ISA182AlarmManager:
         pct_10min_bins_in_flood = 100.0 * flood_bins_total / max(1, total_console_bins)
         e3_flood_bins_passed = pct_10min_bins_in_flood < 1.0
 
-        # E3b: Standing alarms (> 24 h active and not suppressed at end_s)
+        # E3b: Standing alarms (> 24 h active and not suppressed at end_f)
         standing_alarm_ids = sorted(
             aid
             for aid, rt in self._rt.items()
             if rt.state in (STATE_UNACK_ACTIVE, STATE_ACK_ACTIVE)
             and rt.condition_active
             and rt.activated_at_s is not None
-            and (end_s - rt.activated_at_s) > 86400.0
+            and (end_f - rt.activated_at_s) > 86400.0
         )
 
         # E3c: Chattering alarms (>= 3 activations of same alarm_id in any 60 s window)
@@ -524,7 +580,14 @@ def detect_isa182_floods(
     end_threshold_exclusive: int = 5,
 ) -> list[dict[str, Any]]:
     """Detect ISA-18.2 alarm floods: starts when > 10 alarms / 10 min, ends when < 5 alarms / 10 min."""
-    ts = sorted(float(t) for t in activation_timestamps_s)
+    raw_ts = [float(t) for t in activation_timestamps_s]
+    if any(not math.isfinite(t) for t in raw_ts):
+        raise ValueError("Non-finite activation timestamp in detect_isa182_floods")
+    if end_s is not None and not math.isfinite(float(end_s)):
+        raise ValueError(f"Non-finite end_s in detect_isa182_floods: {end_s!r}")
+    if not math.isfinite(float(window_seconds)) or window_seconds <= 0.0:
+        raise ValueError(f"Invalid window_seconds in detect_isa182_floods: {window_seconds!r}")
+    ts = sorted(raw_ts)
     if not ts:
         return []
 

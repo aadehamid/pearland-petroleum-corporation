@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c381e3e04e16)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9622d238e863)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (65 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (66 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (65)</button>
+      <button class="filter-btn active" data-filter="all">All (66)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -800,6 +800,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/136">#136</a>, <code>feat/j15-crude-inlet-reconciliation</code></td>
           <td>Added stdlib-only <code>generators/crude_inlet_reconciliation.py</code> to freeze measured bulk assays before cut shifting, reconcile bulk mass and elements against cuts and losses, transfer donor mass and tracked <code>C</code>/<code>H</code>/<code>S</code>/<code>N</code>/<code>O</code> elements with decremented <code>remaining_donor_inlet_limit_kg</code>, separate <code>sg_60_60</code> (<code>999.016 kg/m^3</code>) from <code>density_15c_g_cc</code> (<code>1000.0 kg/m^3</code>), block holdout IDs and non-<code>CALIBRATION</code> roles case-insensitively, and compute <code>math.fsum</code> D03 coverage and reporting-limit missingness records. <code>FrozenCrudeAssaySnapshot</code> validates and deep-freezes all fields, UTC timestamps, provenance coverage, endpoint alignment, finite JSON metadata, and <code>content_sha256</code> in <code>__post_init__</code>. Wired <code>freeze_crude_assay_snapshot</code> and <code>reconcile_crude_inlet_vs_cuts</code> directly into <code>generators/equations.py</code> (<code>cdu_vdu_cut_split</code>) to freeze measured bulk sulfur on nominal boundaries before cut shifts and return additive <code>measured_bulk_sulfur_t_per_day</code>, <code>cut_derived_inlet_sulfur_t_per_day</code>, <code>measured_bulk_sulfur_residual_t_per_day</code>, <code>independent_bulk_sulfur_reconciled</code>, <code>frozen_assay_digests</code>, and <code>assay_reconciliation</code> (surfaced in <code>generators/world_kernel.py</code> <code>plant_balance</code> without altering the existing cut-split conservation gate). Wired <code>tests/test_j15_crude_inlet_reconciliation.py</code> into <code>SUITES[&quot;wm3&quot;]</code> (<code>scripts/verify_tests.py</code>, with <code>--with pyyaml</code> in <code>scripts/check.sh</code>) and <code>verification.crosshair.check_j15_assay</code> into the existing CrossHair section of <code>scripts/check.sh</code> (<code>2&gt;&amp;1</code> capture restored so <code>contain no checkable functions</code> inspects stdout and stderr; <code>52</code> sections preserved).</td>
           <td>Unit tests (<code>tests/test_j15_crude_inlet_reconciliation.py</code>: <code>10/10</code>, <code>tests/test_world_kernel.py</code>: <code>11/11</code>, <code>tests/test_wm1b_realism_skin_and_bpcs.py</code>: <code>10/10</code>) and real Equinor/design-basis checks cover sulfur perturbation, <code>ASSAY-MEDIUM-SOUR</code> discrepancy, <code>+10 C</code> cut-point shift keeping frozen <code>16.0 t/d</code> measured bulk inlet while cut-derived inlet moves from <code>16.014288</code> to <code>15.522941 t/d</code>, donor transfer conservation and chained-export bounds, holdout bypasses, Python 3.12 <code>math.fsum</code> coverage, and snapshot immutability. CrossHair (<code>0.0.118</code>) finds zero counterexamples within <code>--per_condition_timeout=10</code>; four deliberate mutants fail with exit <code>1</code>. Regenerated <code>PPC-REVIEW-008</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code> after updating <code>PPC-GUIDE-001</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Historian and alarm baseline</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/139">#139</a>, <code>feat/j19-historian-alarm-baseline</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
+          <td>Validated monotonic and finite <code>query_timestamps</code> in <code>ot/sdt_historian.py</code>, added <code>verify_sdt_bounds</code> endpoint, finite-error, and step-hold quality checks, and hardened <code>AlarmConfig</code> against zero, sub-ULP, and non-finite deadbands or setpoints. Added stdlib-only <code>ot/j19_diff.py</code>, live side-by-side <code>RefineryWorldKernel</code> replay in <code>evaluations/j19_baseline_verification.py</code>, <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (wired into <code>SUITES[&quot;alarms&quot;]</code>), and <code>verification/crosshair/check_j19_ot.py</code> (wired into the existing CrossHair section of <code>scripts/check.sh</code>, keeping <code>52</code> sections).</td>
+          <td>Verified duplicate-timestamp reporting, non-transition and spurious quality detection, dict/object E3 trip-window checks with right-endpoint clamping and closed zero-bin horizons, aligned SDT slope tolerances, and live <code>k_off</code> vs <code>k_on</code> world/KPI digest parity with positive alarm activations. <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (<code>15/15</code>) and <code>tests/test_wm1c_sdt_alarms_lims_ot.py</code> (<code>6/6</code>) pass. Regenerated <code>PPC-REVIEW-008</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code> after updating <code>PPC-GUIDE-001</code>. Frozen WM-1 evidence and Condition 14.2 files stay unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -812,8 +819,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c381e3e04e16</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">a6674b8e452b</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9622d238e863</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>
