@@ -98,9 +98,38 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertIn("sign", r_neg["field_errors"])
         self.assertIn("value", r_neg["field_errors"])
 
-        # Signed zero distinction
+        # Signed zero distinction both in helper and directly through validator
         self.assertEqual(extract_exact_sign(0.0), "+")
         self.assertEqual(extract_exact_sign(-0.0), "-")
+        zero_cell = dict(cell, value=0.0, sign="+")
+        zero_ok = dict(base, value=0.0, sign="+")
+        zero_neg = dict(base, value=-0.0, sign="+")
+        self.assertTrue(validate_claim_against_source_cell(zero_ok, zero_cell, **_pass_kwargs())["accepted"])
+        r_zero = validate_claim_against_source_cell(zero_neg, zero_cell, **_pass_kwargs())
+        self.assertFalse(r_zero["accepted"])
+        self.assertIn("sign", r_zero["field_errors"])
+        self.assertIn("value", r_zero["field_errors"])
+        neg_zero_cell = dict(cell, value=-0.0, sign="-")
+        neg_zero_ok = dict(base, value=-0.0, sign="-")
+        self.assertTrue(
+            validate_claim_against_source_cell(neg_zero_ok, neg_zero_cell, **_pass_kwargs())["accepted"]
+        )
+
+        # Unhashable sign fails closed without raising TypeError
+        for bad_sign in (["+"], {"sign": "+"}):
+            r_unhash = validate_claim_against_source_cell(dict(base, sign=bad_sign), cell, **_pass_kwargs())
+            self.assertFalse(r_unhash["accepted"])
+            self.assertEqual(r_unhash["field_errors"].get("sign"), "invalid_sign")
+            r_src_unhash = validate_claim_against_source_cell(base, dict(cell, sign=bad_sign), **_pass_kwargs())
+            self.assertFalse(r_src_unhash["accepted"])
+            self.assertEqual(r_src_unhash["field_errors"].get("sign"), "source_invalid_sign")
+
+        # Negative huge integer fails closed
+        r_neg_huge = validate_claim_against_source_cell(
+            dict(base, value=-(2**53 + 1)), cell, **_pass_kwargs()
+        )
+        self.assertFalse(r_neg_huge["accepted"])
+        self.assertEqual(r_neg_huge["field_errors"].get("value"), "invalid_numeric")
 
         # 2. Changed amount
         c_amt = dict(base, value=base["value"] + 0.01)
@@ -160,6 +189,22 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertFalse(r_contra["accepted"])
         self.assertIn("unknown_asserts_numeric_value", r_contra["gate_errors"])
 
+        # Neutral mention of "motive" in UNKNOWN justification must still be accepted
+        neutral = dict(justified, justification="Cannot determine motive from cell values.")
+        r_neutral = validate_claim_against_source_cell(neutral, cell, **_pass_kwargs())
+        self.assertTrue(r_neutral["accepted"])
+        self.assertEqual(r_neutral["status"], "UNKNOWN_JUSTIFIED")
+
+        # Conflicting evidence with UNKNOWN preserves DISPUTED sides instead of returning UNKNOWN_JUSTIFIED
+        r_conflict_unk = validate_claim_against_source_cell(
+            justified,
+            cell,
+            **_pass_kwargs() | {"has_conflict": True},
+        )
+        self.assertFalse(r_conflict_unk["accepted"])
+        self.assertEqual(r_conflict_unk["status"], "DISPUTED")
+        self.assertEqual(len(r_conflict_unk["disputed_sides"]), 2)
+
     def test_disputed_evidence_preserves_both_sides_including_corpus_note(self) -> None:
         disputed_doc = next(
             d
@@ -193,6 +238,48 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertEqual(len(res["disputed_sides"]), 2)
         sources = {s["source_id"] for s in res["disputed_sides"]}
         self.assertEqual(sources, {"ART-M01-07-VOTRK", "ART-M01-03-BLENDDK"})
+
+        # Non-boolean has_conflict fails closed
+        for bad_flag in (1, "true", None):
+            r_bad_flag = validate_claim_against_source_cell(
+                m01_b5["public_claim"],
+                m01_b5["source_cell"],
+                **_pass_kwargs() | {"has_conflict": bad_flag},
+            )
+            self.assertFalse(r_bad_flag["accepted"])
+            self.assertEqual(r_bad_flag["status"], "REJECTED")
+            self.assertIn("invalid_has_conflict", r_bad_flag["gate_errors"])
+
+        # Fabricated or empty caller-supplied disputed_sides fail closed
+        for bad_sides in (
+            [{}, {}],
+            [{"source_id": "OTHER-A", "note": "x"}, {"source_id": "OTHER-B", "note": "y"}],
+        ):
+            bad_claim = dict(claim, disputed_sides=bad_sides)
+            r_bad_sides = validate_claim_against_source_cell(
+                bad_claim,
+                m01_b5["source_cell"],
+                **_pass_kwargs() | {"has_conflict": True},
+            )
+            self.assertFalse(r_bad_sides["accepted"])
+            self.assertIn("invalid_disputed_sides", r_bad_sides["gate_errors"])
+
+        # Invalid claim_kind values rejected on standard numeric, UNKNOWN, and DISPUTED paths
+        r_bogus = validate_claim_against_source_cell(
+            dict(m01_b5["public_claim"], claim_kind="bogus"),
+            dict(m01_b5["source_cell"], claim_kind="bogus"),
+            **_pass_kwargs(),
+        )
+        self.assertFalse(r_bogus["accepted"])
+        self.assertIn("claim_kind", r_bogus["field_errors"])
+
+        r_match_unk = validate_claim_against_source_cell(
+            dict(m01_b5["public_claim"], claim_kind="unknown"),
+            dict(m01_b5["source_cell"], claim_kind="unknown"),
+            **_pass_kwargs(),
+        )
+        self.assertFalse(r_match_unk["accepted"])
+        self.assertIn("claim_kind", r_match_unk["field_errors"])
 
     def test_four_original_ece_negative_controls_hermetic(self) -> None:
         res = verify_committed_replay_evidence(ECE_REPLAY_EVIDENCE_PATH)
@@ -247,7 +334,7 @@ class TestJ10SourceCellValidator(unittest.TestCase):
 
         by_text = dict(
             base,
-            statement="The planner deliberately hid the margin loss to protect the bonus.",
+            statement="The planner hid the margin loss.",
         )
         self.assertTrue(classify_motive_claim(by_text)["is_motive"])
         r_text = validate_claim_against_source_cell(by_text, cell, **_pass_kwargs())
@@ -255,6 +342,20 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         self.assertEqual(r_text["status"], "REJECTED")
         self.assertIn("motive_claim_unsupported_by_numeric_cell", r_text["gate_errors"])
         self.assertEqual(r_text["field_errors"].get("value"), None)
+
+        by_conflict_note = dict(
+            base,
+            claim_kind="disputed",
+            conflict_note="The planner deliberately hid the margin loss.",
+        )
+        r_note = validate_claim_against_source_cell(
+            by_conflict_note,
+            cell,
+            **_pass_kwargs() | {"has_conflict": True},
+        )
+        self.assertFalse(r_note["accepted"])
+        self.assertEqual(r_note["status"], "REJECTED")
+        self.assertIn("motive_claim_unsupported_by_numeric_cell", r_note["gate_errors"])
 
     def test_input_packet_separates_scoring_key(self) -> None:
         bundle = render_j10_packet(self.records)
@@ -278,6 +379,30 @@ class TestJ10SourceCellValidator(unittest.TestCase):
             "ground_truth",
         ):
             self.assertNotIn(forbidden, raw_public)
+
+        # Cutoff filtering excludes post-cutoff M02..M12 claims from both packet and scoring key
+        m01_only = render_j10_packet(self.records, cutoff_utc="2025-09-01T00:00:00Z")
+        self.assertEqual(m01_only["input_packet"]["claim_count"], 7)
+        self.assertEqual(m01_only["scoring_key"]["record_count"], 7)
+        self.assertEqual(m01_only["scoring_key"]["total_mutation_probes"], 7 * 26)
+        self.assertEqual(
+            {c["artifact_id"] for c in m01_only["input_packet"]["claims"]},
+            {"ART-M01-07-VOTRK"},
+        )
+
+        # Caller-injected scoring/expected keys are stripped via PUBLIC_CLAIM_FIELDS allowlist
+        leaky_records = copy.deepcopy(self.records[:1])
+        leaky_records[0]["public_claim"]["expected_status"] = "LEAK"
+        leaky_records[0]["public_claim"]["scoring_key"] = "LEAK"
+        stripped = render_j10_packet(leaky_records)
+        stripped_raw = json.dumps(stripped["input_packet"])
+        self.assertNotIn("expected_status", stripped_raw)
+        self.assertNotIn("scoring_key", stripped_raw)
+
+        # Duplicate evidence_id raises ValueError instead of silent overwrite
+        dup_records = [copy.deepcopy(self.records[0]), copy.deepcopy(self.records[0])]
+        with self.assertRaises(ValueError):
+            render_j10_packet(dup_records)
 
     def test_v02_gates_and_ineligible_edits_leave_public_bytes_unchanged(self) -> None:
         rec = self.june_b2
@@ -376,21 +501,27 @@ class TestJ10SourceCellValidator(unittest.TestCase):
         with self.assertRaises(ValueError):
             convert_unit_value(math.nan, "bbl", "gal")
 
-    def test_offline_xlsx_roundtrip_parity_for_art_m12_07_votrk(self) -> None:
-        doc, raw_bytes = render_tracker_xlsx_bytes(J10_JUNE_ARTIFACT_ID)
-        self.assertEqual(doc["artifact_id"], J10_JUNE_ARTIFACT_ID)
-        cells = read_variance_calc_cells(raw_bytes)
-        june_rows = [r for r in self.records if r["artifact_id"] == J10_JUNE_ARTIFACT_ID]
-        self.assertEqual(len(cells), 7)
-        self.assertEqual(len(june_rows), 7)
-        for rec in june_rows:
-            loc = rec["locator"]
-            self.assertIn(loc, cells)
-            parsed = cells[loc]
-            self.assertEqual(parsed["metric_label"], rec["source_cell"]["metric_label"])
-            self.assertAlmostEqual(parsed["value"], rec["source_cell"]["value"], places=9)
-            self.assertAlmostEqual(parsed["reference_value"], rec["source_cell"]["reference_value"], places=9)
-            self.assertEqual(parsed["unit"], rec["source_cell"]["unit"])
+    def test_offline_xlsx_roundtrip_parity_across_all_12_votrk_workbooks(self) -> None:
+        artifact_ids = sorted({r["artifact_id"] for r in self.records})
+        self.assertEqual(len(artifact_ids), 12)
+        total_verified = 0
+        for art_id in artifact_ids:
+            doc, raw_bytes = render_tracker_xlsx_bytes(art_id)
+            self.assertEqual(doc["artifact_id"], art_id)
+            cells = read_variance_calc_cells(raw_bytes)
+            art_rows = [r for r in self.records if r["artifact_id"] == art_id]
+            self.assertEqual(len(cells), 7)
+            self.assertEqual(len(art_rows), 7)
+            for rec in art_rows:
+                loc = rec["locator"]
+                self.assertIn(loc, cells)
+                parsed = cells[loc]
+                self.assertEqual(parsed["metric_label"], rec["source_cell"]["metric_label"])
+                self.assertAlmostEqual(parsed["value"], rec["source_cell"]["value"], places=9)
+                self.assertAlmostEqual(parsed["reference_value"], rec["source_cell"]["reference_value"], places=9)
+                self.assertEqual(parsed["unit"], rec["source_cell"]["unit"])
+                total_verified += 1
+        self.assertEqual(total_verified, 84)
 
 
 if __name__ == "__main__":

@@ -75,6 +75,30 @@ def prop_sign_flip_rejected(flip_sign_field: bool) -> bool:
     )
 
 
+def prop_signed_zero_rejected_in_validator(neg_claim: bool) -> bool:
+    """
+    post: __return__
+    """
+    zero_cell = dict(_BASE_CELL, value=0.0, sign="+")
+    claim = dict(zero_cell, claim_status="ASSERTED", value=(-0.0 if neg_claim else 0.0))
+    res = validate_claim_against_source_cell(
+        claim,
+        zero_cell,
+        cutoff_utc=_CUTOFF,
+        authorized=True,
+        has_receipt=True,
+        channel_matches=True,
+    )
+    if neg_claim:
+        return (
+            (not res["accepted"])
+            and res["status"] == "REJECTED"
+            and ("sign" in res["field_errors"])
+            and ("value" in res["field_errors"])
+        )
+    return res["accepted"] is True and res["status"] == "VALID"
+
+
 def prop_signed_zero_distinguished(is_negative: bool) -> bool:
     """
     post: __return__
@@ -275,11 +299,78 @@ def prop_motive_claim_rejected_even_with_matching_cell(use_kind: bool) -> bool:
     )
 
 
+def prop_indexed_after_cutoff_rejected(idx_min: int) -> bool:
+    """
+    pre: 15 <= idx_min <= 20
+    post: __return__
+    """
+    base_cell = dict(
+        _BASE_CELL,
+        recorded_at_utc="2026-07-01T15:00:00Z",
+        published_at_utc="2026-07-01T15:10:00Z",
+        delivered_at_utc="2026-07-01T15:15:00Z",
+        indexed_at_utc=f"2026-07-01T15:{idx_min:02d}:00Z",
+    )
+    claim = dict(base_cell, claim_status="ASSERTED")
+    res = validate_claim_against_source_cell(
+        claim,
+        base_cell,
+        cutoff_utc="2026-07-01T15:16:00Z",
+        authorized=True,
+        has_receipt=True,
+        channel_matches=True,
+    )
+    return res["accepted"] == (idx_min <= 16)
+
+
+def prop_has_conflict_returns_disputed(with_unknown: bool) -> bool:
+    """
+    post: __return__
+    """
+    if with_unknown:
+        claim = dict(
+            _BASE_CLAIM,
+            claim_status="UNKNOWN",
+            claim_kind="unknown",
+            justification="Conflicting source notes pending reconciliation.",
+        )
+        claim.pop("value")
+        claim.pop("sign")
+    else:
+        claim = dict(_BASE_CLAIM, claim_kind="disputed")
+    res = _validate(claim, has_conflict=True)
+    return (
+        (not res["accepted"])
+        and res["status"] == "DISPUTED"
+        and res["disputed_sides"] is not None
+        and len(res["disputed_sides"]) == 2
+    )
+
+
+def prop_non_bool_has_conflict_rejected(choice: int) -> bool:
+    """
+    pre: 0 <= choice <= 2
+    post: __return__
+    """
+    if choice == 0:
+        bad_flag = 1
+    elif choice == 1:
+        bad_flag = "true"
+    else:
+        bad_flag = None
+    res = _validate(_BASE_CLAIM, has_conflict=bad_flag)
+    return (
+        (not res["accepted"])
+        and res["status"] == "REJECTED"
+        and ("invalid_has_conflict" in res["gate_errors"])
+    )
+
+
 def prop_nan_inf_bool_and_huge_int_rejected(flag: bool) -> bool:
     """
     post: __return__
     """
-    bads = (math.nan, math.inf, -math.inf, flag, 2**53 + 1)
+    bads = (math.nan, math.inf, -math.inf, flag, 2**53 + 1, -(2**53 + 1))
     for bad in bads:
         claim = dict(_BASE_CLAIM, value=bad)
         res = _validate(claim)

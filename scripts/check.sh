@@ -300,7 +300,7 @@ uv run --no-project --python 3.12 --with pyyaml --with jsonschema --with numpy -
 
 echo
 echo "== PPC-018 12-Month Native Unstructured Evidence Corpus (World-Model Alignment, Native Formats & ECE v1.0.0) =="
-uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator \
+uv run --no-project --with pyyaml --with numpy --with scipy --with pyomo --with highspy --with openpyxl --with python-docx --with python-pptx --with reportlab --with pypdf --with plotly --with jsonschema --with referencing --with rfc3339-validator --with deltalake --with pyarrow --with duckdb \
   python3 -m unittest tests/test_ppc018_unstructured_corpus.py tests/test_j10_source_cell_validator.py
 
 echo
