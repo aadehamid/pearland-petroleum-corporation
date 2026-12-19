@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (abbaa1840bf3)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (da4cf2e820c0)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (72 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (73 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (72)</button>
+      <button class="filter-btn active" data-filter="all">All (73)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -849,6 +849,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/130">#130</a>, <code>fix/lot44-standard-volume</code></td>
           <td>The current ERP and ECE examples share one 500-barrel movement at 60 °F and 14.696 psia with J09. The Planner needs the matching receipt and the 13:15 analytical release. An assay override cannot change either identity or volume. Search requires a full minute after PDF delivery.</td>
           <td>Parquet readback checks both exports. CrossHair must confirm the J09 boundary cases, including fractional barrels and a 59-second search delay. The original Scenario B digest and qualification status stay unchanged.</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">World Model / FCC coke balance</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/141">#141</a>, <code>feat/j21-fcc-coke-balance</code></td>
+          <td>Added pure-Python contracts and V12/V15/V23 verifiers in <code>generators/fcc_coke_stock_balance.py</code> plus CrossHair checks in <code>verification/crosshair/check_j21_fcc_balance.py</code> while leaving <code>generators/fcc_dynamic_dae.py</code>, <code>scripts/verify_tests.py</code>, and frozen golden files unchanged. Reports <code>supported_production_boundary = &quot;riser_product_stoichiometry_and_converter_energy&quot;</code> and <code>owner_decision_status = &quot;OPEN_STRIPPER_STATE_INTERPRETATION&quot;</code> because no owner ruling resolves whether <code>C_sc</code> is a physical stock (<code>W_cat_strip_kg = 14,000 kg</code>) or a delay signal (<code>F_cat * tau_strip_s = 23,750 kg</code>).</td>
+          <td><code>tests/test_j21_fcc_coke_balance.py</code> (<code>4/4</code>), <code>tests/test_wm2_fcc_dynamic_dae.py</code> (<code>7/7</code>), <code>tests/test_po18_dreal4.py</code> (<code>5/6</code>, <code>1</code> dReal container skip), <code>tests/test_living_docs_sync.py</code> (<code>4/4</code>), and CrossHair <code>check_j21_fcc_balance</code> (<code>0</code> counterexamples). <code>scripts/check.sh</code> keeps <code>52</code> headers and fails closed on <code>&quot;contain no checkable functions&quot;</code>.</td>
         </tr></tbody>
       </table>
     </div>
@@ -861,7 +868,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">abbaa1840bf3</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">da4cf2e820c0</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
