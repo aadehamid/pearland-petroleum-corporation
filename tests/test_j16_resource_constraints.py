@@ -395,6 +395,23 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(smr_boiler_slack["feasibility_status"], "INFEASIBLE")
         self.assertEqual(smr_boiler_slack["termination_condition"], "pre_solve_fuel_gas_cap_exceeded")
 
+        # Odd-LSB fixed_hcu_bpd=31000.0 stays FEASIBLE (rounds smr_needed_val up past float(smr+reformer) loss).
+        hcu_31k = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="HCU-31K", branch_id="b", fixed_hcu_bpd=31000.0),
+        )
+        self.assertEqual(hcu_31k["feasibility_status"], "FEASIBLE")
+        self.assertAlmostEqual(hcu_31k["setpoints"]["hcu_feed_bpd"], 31000.0, places=3)
+
+        # Online SMR below turndown with ample reformer H2 reports pre_solve_smr_bounds_infeasible (no MANDATORY_H2_SHORTFALL).
+        smr_turndown = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="SMR-TURNDOWN", branch_id="b"),
+            smr_h2_t_per_day=50.0,
+        )
+        self.assertEqual(smr_turndown["feasibility_status"], "INFEASIBLE")
+        self.assertEqual(smr_turndown["termination_condition"], "pre_solve_smr_bounds_infeasible")
+        self.assertIn("SMR_BELOW_MIN_TURNDOWN", smr_turndown["disqualification_reasons"])
+        self.assertNotIn("MANDATORY_H2_SHORTFALL", smr_turndown["disqualification_reasons"])
+
         # All half-specified steam/power utility pairs (including 0.0 intensity) fail closed (INFEASIBLE, setpoints=None).
         for kwargs in (
             {"steam_intensity_t_per_kbbl": 10.0, "fuel_gas_boiler_lhv_ratio": 0.05},

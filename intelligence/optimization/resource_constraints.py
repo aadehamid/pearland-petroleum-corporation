@@ -1441,7 +1441,25 @@ def solve_constrained_planning_lp(
         else 0.0
     )
 
-    if norm_outage not in ("6", "SMR") and min_smr_req_exact > Fraction(eff_smr):
+    if norm_outage not in ("6", "SMR") and Fraction(eff_smr) < Fraction(eff_smr_min):
+        return _build_result(
+            feasibility_status="INFEASIBLE",
+            termination_condition="pre_solve_smr_bounds_infeasible",
+            margin_usd_per_day=None,
+            setpoints=None,
+            reasons=list(dict.fromkeys([*disqual_reasons, "SMR_BELOW_MIN_TURNDOWN"])),
+            cut_bal={},
+            all_cuts_ok=False,
+            sulfur_val=None,
+            steam_val=None,
+            power_val=None,
+            smr_needed=0.0,
+            h2_consumed=None,
+        )
+
+    if norm_outage not in ("6", "SMR") and (
+        mandatory_h2_exact + Fraction(min_hcu_h2_t) > Fraction(float(eff_smr + ref_h2_val))
+    ):
         disqual_reasons.append("MANDATORY_H2_SHORTFALL")
         return _build_result(
             feasibility_status="INFEASIBLE",
@@ -1518,21 +1536,6 @@ def solve_constrained_planning_lp(
     else:
         smr_lo = float(eff_smr_min)
         smr_hi = float(eff_smr)
-        if smr_lo > smr_hi:
-            return _build_result(
-                feasibility_status="INFEASIBLE",
-                termination_condition="pre_solve_smr_bounds_infeasible",
-                margin_usd_per_day=None,
-                setpoints=None,
-                reasons=list(dict.fromkeys([*disqual_reasons, "SMR_BELOW_MIN_TURNDOWN"])),
-                cut_bal={},
-                all_cuts_ok=False,
-                sulfur_val=None,
-                steam_val=None,
-                power_val=None,
-                smr_needed=0.0,
-                h2_consumed=None,
-            )
         m.j16_smr_h2 = pyo.Var(domain=pyo.NonNegativeReals, bounds=(smr_lo, smr_hi))
         m.c_j16_smr_bal = pyo.Constraint(
             expr=m.j16_smr_h2 >= mandatory_h2_t + flows["h2_used_hcu_t_per_day"] - reformer_t
@@ -1719,14 +1722,20 @@ def solve_constrained_planning_lp(
     if norm_outage in ("6", "SMR"):
         smr_needed_val = 0.0
     else:
-        raw_smr_exact = max(
-            Fraction(eff_smr_min),
-            mandatory_h2_exact + Fraction(setpoints["h2_used_hcu_t_per_day"]) - Fraction(reformer_t),
-        )
-        # Round up if raw_smr_exact is not an exact float64 so mandatory H2 is never understated.
+        target_gross = mandatory_h2_exact + Fraction(setpoints["h2_used_hcu_t_per_day"])
+        raw_smr_exact = max(Fraction(eff_smr_min), target_gross - Fraction(reformer_t))
+        # Round up for both raw_smr_exact and IEEE-754 float(raw_smr_up + reformer_t) >= target_gross.
         raw_smr_up = _float_down_from_fraction(raw_smr_exact)
         if Fraction(raw_smr_up) < raw_smr_exact:
             raw_smr_up = math.nextafter(raw_smr_up, math.inf)
+        if Fraction(float(raw_smr_up + reformer_t)) < target_gross:
+            gross_up = _float_down_from_fraction(target_gross)
+            if Fraction(gross_up) < target_gross:
+                gross_up = math.nextafter(gross_up, math.inf)
+            smr_needed_exact = max(Fraction(eff_smr_min), Fraction(gross_up) - Fraction(reformer_t))
+            raw_smr_up = _float_down_from_fraction(smr_needed_exact)
+            if Fraction(raw_smr_up) < smr_needed_exact:
+                raw_smr_up = math.nextafter(raw_smr_up, math.inf)
         smr_needed_val = min(float(eff_smr), raw_smr_up)
     if (
         Fraction(float(SMR_GAS_PER_H2_KG_PER_KG * smr_needed_val))
