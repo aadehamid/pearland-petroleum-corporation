@@ -13,9 +13,11 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import asdict
+from datetime import datetime
 import json
 import math
 from pathlib import Path
+import re
 from typing import Any, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +25,21 @@ DEFAULT_EQUINOR_VINTAGE_PATH = REPO_ROOT / "fixtures" / "golden" / "equinor_crud
 DEFAULT_WM3_EVIDENCE_PATH = REPO_ROOT / "fixtures" / "golden" / "wm3_plantwide_validation_evidence.json"
 
 MAX_EXACT_INT: int = 1 << 53
+VALID_PROVENANCE_CLASSES: frozenset[str] = frozenset(
+    {"OBSERVED", "DERIVED", "ESTIMATED", "SYNTHETIC", "SCENARIO_ASSUMPTION"}
+)
+_STRICT_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$")
+
+
+def _validate_strict_utc_iso(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not _STRICT_UTC_RE.match(value):
+        raise ValueError(f"{name} must be a strict UTC ISO-8601 timestamp ending in Z, got {value!r}")
+    iso_body = value[:-1] + "+00:00"
+    try:
+        datetime.fromisoformat(iso_body)
+    except ValueError as exc:
+        raise ValueError(f"{name} is not a valid calendar timestamp: {value!r}") from exc
+    return value
 ELEMENTS_CHSNO: tuple[str, ...] = ("mass", "C", "H", "S", "N", "O")
 PO19_SWITCH_STATES: tuple[str, ...] = ("IDLE", "LINED_UP", "OVERLAP_OPEN", "COMPLETE", "ABORTED")
 PO19_ACTIVE_SWITCH_STATES: frozenset[str] = frozenset({"LINED_UP", "OVERLAP_OPEN"})
@@ -189,18 +206,26 @@ def cstr_outlet_step_fractions(
     x = dt / tau_min
     if not math.isfinite(x) or x < 0.0:
         raise ValueError("Computed CSTR step ratio dt/tau_min must be finite and >= 0.0")
-    decay = math.exp(-x)
-    one_minus_decay = -math.expm1(-x)
-
     in_from_kg = mdot * dt * (1.0 - a)
     in_to_kg = mdot * dt * a
-    eq_from_kg = holdup * (1.0 - a)
-    eq_to_kg = holdup * a
-
-    out_from_kg = in_from_kg + (mf - eq_from_kg) * one_minus_decay
-    out_to_kg = in_to_kg + (mt - eq_to_kg) * one_minus_decay
-    m_from_next = mf * decay + eq_from_kg * one_minus_decay
-    m_to_next = mt * decay + eq_to_kg * one_minus_decay
+    if x < 1e-15:
+        # Exact x -> 0+ physical limit: outlet fraction equals header holdup fraction, never alpha.
+        f_from_hdr = mf / m_sum
+        f_to_hdr = mt / m_sum
+        out_total = mdot * dt
+        out_from_kg = out_total * f_from_hdr
+        out_to_kg = out_total * f_to_hdr
+        m_from_next = mf
+        m_to_next = mt
+    else:
+        decay = math.exp(-x)
+        one_minus_decay = -math.expm1(-x)
+        eq_from_kg = holdup * (1.0 - a)
+        eq_to_kg = holdup * a
+        out_from_kg = in_from_kg + (mf - eq_from_kg) * one_minus_decay
+        out_to_kg = in_to_kg + (mt - eq_to_kg) * one_minus_decay
+        m_from_next = mf * decay + eq_from_kg * one_minus_decay
+        m_to_next = mt * decay + eq_to_kg * one_minus_decay
 
     for nm, val in (
         ("in_from_kg", in_from_kg),
@@ -312,12 +337,20 @@ def build_d03_assay_record(
     rev = require_exact_int(assay_revision, "assay_revision")
     if rev < 1:
         raise ValueError(f"assay_revision must be >= 1, got {rev}")
-    if not isinstance(received_at_utc, str) or not received_at_utc.strip():
-        raise ValueError("received_at_utc must be a non-empty string")
-    if not isinstance(received_at_provenance_class, str) or not received_at_provenance_class.strip():
-        raise ValueError("received_at_provenance_class must be a non-empty string")
+    _validate_strict_utc_iso(received_at_utc, "received_at_utc")
+    if received_at_provenance_class not in VALID_PROVENANCE_CLASSES:
+        raise ValueError(
+            f"received_at_provenance_class must be one of {sorted(VALID_PROVENANCE_CLASSES)}, "
+            f"got {received_at_provenance_class!r}"
+        )
     if not isinstance(custody, str) or not custody.strip():
         raise ValueError("custody must be a non-empty string")
+    raw_prov = raw_assay_entry.get("provenance_class")
+    if not isinstance(raw_prov, str) or raw_prov not in VALID_PROVENANCE_CLASSES:
+        raise ValueError(
+            f"raw_assay_entry['provenance_class'] is required and must be one of "
+            f"{sorted(VALID_PROVENANCE_CLASSES)}, got {raw_prov!r}"
+        )
 
     cuts = list(raw_assay_entry.get("observed_tbp_cuts") or [])
     native_intervals: list[dict[str, Any]] = []
@@ -433,7 +466,7 @@ def build_d03_assay_record(
     return {
         "assay_id": str(raw_assay_entry.get("assay_id", derived.get("assay_id", ""))),
         "assay_revision": rev,
-        "provenance_class": str(raw_assay_entry.get("provenance_class", "OBSERVED")),
+        "provenance_class": raw_prov,
         "reference": str(metadata.get("reference", "")),
         "raw_xlsx_sha256": str(raw_assay_entry.get("raw_xlsx_sha256", "")),
         "native_boiling_intervals": native_intervals,
@@ -504,14 +537,25 @@ def check_outlet_mixture_consistent(
         if "f_from_out" in canonical
         else 1.0 - canon_f_to
     )
+    if abs(canon_f_to + canon_f_from - 1.0) > 1e-9:
+        raise ValueError(
+            f"canonical outlet fractions must sum to 1.0 within 1e-9: "
+            f"f_to_out={canon_f_to}, f_from_out={canon_f_from}"
+        )
     require_f_from = "f_from_out" in canonical
     canon_cuts_raw = canonical.get("cut_yields_wt_frac")
     canon_cuts: tuple[float, ...] | None = None
     if canon_cuts_raw is not None:
+        if isinstance(canon_cuts_raw, (str, bytes, Mapping)) or not isinstance(canon_cuts_raw, Sequence):
+            raise ValueError("canonical.cut_yields_wt_frac must be a non-empty sequence")
         canon_cuts = tuple(
             require_unit_fraction(y, f"canonical.cut_yields_wt_frac[{i}]")
             for i, y in enumerate(canon_cuts_raw)
         )
+        if not canon_cuts or abs(sum(canon_cuts) - 1.0) > 1e-6:
+            raise ValueError(
+                f"canonical.cut_yields_wt_frac must be non-empty and sum to 1.0 within 1e-6, got {canon_cuts}"
+            )
     cut_consumers = frozenset(canonical.get("cut_consumers") or ("CDU-100",))
     required_consumers = frozenset(canonical.get("required_consumers") or ())
     expected_destinations: Mapping[str, str] = dict(canonical.get("expected_destinations") or {})
@@ -610,7 +654,16 @@ def check_outlet_mixture_consistent(
         if canon_cuts is not None:
             if "cut_yields_wt_frac" in consumer:
                 got_cuts = consumer["cut_yields_wt_frac"]
-                if len(got_cuts) != len(canon_cuts):
+                if isinstance(got_cuts, (str, bytes, Mapping)) or not isinstance(got_cuts, Sequence):
+                    mismatches.append(
+                        {
+                            "consumer": name,
+                            "field": "cut_yields_wt_frac",
+                            "reason": "INVALID_SEQUENCE",
+                            "actual": type(got_cuts).__name__,
+                        }
+                    )
+                elif len(got_cuts) != len(canon_cuts):
                     mismatches.append(
                         {
                             "consumer": name,
@@ -678,16 +731,37 @@ def check_outlet_mixture_consistent(
         if canon_revisions is not None:
             if "assay_revisions" not in consumer:
                 mismatches.append({"consumer": name, "field": "assay_revisions", "reason": "MISSING_FIELD"})
-            elif dict(consumer["assay_revisions"]) != dict(canon_revisions):
+            elif not isinstance(consumer["assay_revisions"], Mapping) or not isinstance(canon_revisions, Mapping):
                 mismatches.append(
                     {
                         "consumer": name,
                         "field": "assay_revisions",
-                        "reason": "ASSAY_REVISION_MISMATCH",
-                        "actual": dict(consumer["assay_revisions"]),
-                        "expected": dict(canon_revisions),
+                        "reason": "INVALID_MAPPING",
+                        "actual": type(consumer["assay_revisions"]).__name__,
                     }
                 )
+            else:
+                got_revs = dict(consumer["assay_revisions"])
+                exp_revs = dict(canon_revisions)
+                revs_strict_ok = (
+                    got_revs.keys() == exp_revs.keys()
+                    and all(
+                        type(got_revs[k]) is int
+                        and type(exp_revs[k]) is int
+                        and got_revs[k] == exp_revs[k]
+                        for k in exp_revs
+                    )
+                )
+                if not revs_strict_ok:
+                    mismatches.append(
+                        {
+                            "consumer": name,
+                            "field": "assay_revisions",
+                            "reason": "ASSAY_REVISION_MISMATCH",
+                            "actual": got_revs,
+                            "expected": exp_revs,
+                        }
+                    )
 
         if canon_s_wt_pct is not None:
             if "s_out_wt_pct" not in consumer:
@@ -1363,10 +1437,24 @@ def diff_po19_labelled_graphs(
         expected.get("max_depth") is not None
         and candidate.get("max_depth") == expected.get("max_depth")
     )
+    exp_state_cnt = expected.get("state_count")
+    cand_state_cnt = candidate.get("state_count")
+    exp_tr_cnt = expected.get("transition_count")
+    cand_tr_cnt = candidate.get("transition_count")
+    exp_ref_cnt = expected.get("refusal_count")
+    cand_ref_cnt = candidate.get("refusal_count")
     counts_match = (
         len(exp_states) == len(cand_states)
-        and expected.get("transition_count") == candidate.get("transition_count")
-        and expected.get("refusal_count") == candidate.get("refusal_count")
+        and type(exp_state_cnt) is int
+        and type(cand_state_cnt) is int
+        and exp_state_cnt == cand_state_cnt == len(exp_states)
+        and type(exp_tr_cnt) is int
+        and type(cand_tr_cnt) is int
+        and exp_tr_cnt == cand_tr_cnt
+        and type(exp_ref_cnt) is int
+        and type(cand_ref_cnt) is int
+        and exp_ref_cnt == cand_ref_cnt
+        and expected.get("invariants_held") is True
     )
     differences = {
         "added_states": sorted(cand_states - exp_states),
@@ -1564,6 +1652,7 @@ def replay_crude_switch_mixture(
     inject_fault: str | None = None,
     rel_tol: float = 1e-9,
     vintage_path: Path = DEFAULT_EQUINOR_VINTAGE_PATH,
+    evidence_path: Path = DEFAULT_WM3_EVIDENCE_PATH,
     verify_manifest: bool = True,
 ) -> dict[str, Any]:
     """Replay the 720-minute Mars/Bakken -> SGC crude switch tracking conserved outlet mixture.
@@ -1598,6 +1687,14 @@ def replay_crude_switch_mixture(
         raise ValueError(f"Unknown inject_fault: {inject_fault!r}")
 
     raw_vintage = json.loads(vintage_path.read_text(encoding="utf-8"))
+    c7_c8 = load_registered_c7_c8_limits(evidence_path=evidence_path, verify_digest=verify_manifest)
+    if not (c7_c8["c7"]["passed"] and c7_c8["c8"]["passed"]):
+        raise ValueError(
+            f"Registered WM-3 C7/C8 limits must both pass before replay: "
+            f"c7={c7_c8['c7']['passed']!r}, c8={c7_c8['c8']['passed']!r}"
+        )
+    c8_bounds = c7_c8["c8"]["bounds"]
+    probe_minute = r_start + r_dur
     if verify_manifest:
         expected_sha = raw_vintage.get("manifest_sha256")
         computed_sha = canonical_json_sha256(raw_vintage, exclude_key="manifest_sha256")
@@ -1670,6 +1767,7 @@ def replay_crude_switch_mixture(
     window_end = min(duration_minutes - 1, ramp_start_min + ramp_duration_min + 60)
     window_trace: list[dict[str, Any]] = []
     minute_180_record: dict[str, Any] | None = None
+    probe_record: dict[str, Any] | None = None
     all_window_consistent = True
 
     s_out_series: list[float] = []
@@ -1744,21 +1842,29 @@ def replay_crude_switch_mixture(
             fcc_dest = "FCC-4A"
             hcu_dest = "HCU-4B"
             consumer_quality = quality_status
-            phase_dist_probe = 0.02 if minute == 180 else 0.20
-            flash_decision = select_flash_mode(560.0, 12.0e5, phase_distance=phase_dist_probe)
+            phase_dist_probe = 0.02 if minute == probe_minute else 0.20
+            flash_decision = select_flash_mode(
+                560.0,
+                12.0e5,
+                t_min_k=c8_bounds["t_min_k"],
+                t_max_k=c8_bounds["t_max_k"],
+                p_min_pa=c8_bounds["p_min_pa"],
+                p_max_pa=c8_bounds["p_max_pa"],
+                phase_distance=phase_dist_probe,
+            )
             executed_flash_mode = flash_decision["mode"]
 
-            if minute == 180 and inject_fault == "corrupt_cut":
+            if minute == probe_minute and inject_fault == "corrupt_cut":
                 # Keep sum == 1.0 and len == 7 while corrupting VACUUM_RESIDUE and AGO
                 cdu_cuts_for_consumer[4] -= 0.01
                 cdu_cuts_for_consumer[6] += 0.01
-            elif minute == 180 and inject_fault == "swap_destinations":
+            elif minute == probe_minute and inject_fault == "swap_destinations":
                 # Keep destination count == 2 while swapping FCC-4A and HCU-4B
                 fcc_dest = "HCU-4B"
                 hcu_dest = "FCC-4A"
-            elif minute == 180 and inject_fault == "alter_quality_status":
+            elif minute == probe_minute and inject_fault == "alter_quality_status":
                 consumer_quality = "QUALITY_HOLD"
-            elif minute == 180 and inject_fault == "bypass_direct_flash":
+            elif minute == probe_minute and inject_fault == "bypass_direct_flash":
                 executed_flash_mode = "TABULATED_LOOKUP"
 
             v_spec_downstream = ((1.0 - f_mix) / from_assay.sg_60_60) + (f_mix / to_assay.sg_60_60)
@@ -1895,6 +2001,8 @@ def replay_crude_switch_mixture(
             window_trace.append(step_rec)
             if minute == 180:
                 minute_180_record = step_rec
+            if minute == probe_minute:
+                probe_record = step_rec
 
     accum_tot = {sp: m_holdup[sp] - m_holdup_init[sp] for sp in ELEMENTS_CHSNO}
     max_rel_residual_by_species: dict[str, float] = {}
@@ -1914,6 +2022,8 @@ def replay_crude_switch_mixture(
         "duration_minutes": duration_minutes,
         "window_range": [window_start, window_end],
         "window_trace": window_trace,
+        "probe_minute": probe_minute,
+        "probe_record": probe_record,
         "minute_180": minute_180_record,
         "all_window_consistent": all_window_consistent,
         "chsno_max_rel_residual_by_species": max_rel_residual_by_species,

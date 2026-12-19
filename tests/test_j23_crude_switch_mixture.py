@@ -472,6 +472,101 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
         self.assertFalse(d_none_depth["passed"])
         self.assertFalse(d_none_depth["max_depth_ok"])
 
+    def test_neon_high_round3_regressions(self) -> None:
+        import json
+        import tempfile
+        from pathlib import Path
+
+        # 1. CSTR step-ratio underflow (x == 0.0) returns header holdup (0.0), never alpha (1.0)
+        step_res = csm.cstr_outlet_step_fractions(
+            m_from_kg=1e150,
+            m_to_kg=0.0,
+            m_dot_kg_per_min=1e-150,
+            holdup_mass_kg=1e150,
+            alpha=1.0,
+            dt_min=1e-50,
+        )
+        self.assertEqual(step_res["f_to_out"], 0.0)
+        self.assertEqual(step_res["f_from_out"], 1.0)
+
+        # 2. replay_crude_switch_mixture enforces registered C7/C8 limits (fails closed on narrowed/failed evidence)
+        ev_raw = json.loads(csm.DEFAULT_WM3_EVIDENCE_PATH.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td:
+            narrow_ev = dict(ev_raw)
+            narrow_c8 = dict(ev_raw["tabulated_peng_robinson_thermo"])
+            narrow_c8["bounds"] = {**narrow_c8["bounds"], "t_max_k": 500.0}
+            narrow_ev["tabulated_peng_robinson_thermo"] = narrow_c8
+            p_narrow = Path(td) / "ev_narrow.json"
+            p_narrow.write_text(json.dumps(narrow_ev), encoding="utf-8")
+            # At t=560K > narrowed t_max_k=500K, replay must choose DIRECT_FLASH (extrapolated=True)
+            r_narrow = csm.replay_crude_switch_mixture(evidence_path=p_narrow, verify_manifest=False)
+            self.assertTrue(r_narrow["probe_record"]["flash_decision"]["extrapolated"])
+            self.assertEqual(r_narrow["probe_record"]["flash_decision"]["mode"], "DIRECT_FLASH")
+
+            fail_ev = dict(ev_raw)
+            fail_c8 = dict(ev_raw["tabulated_peng_robinson_thermo"])
+            fail_c8["passed"] = False
+            fail_ev["tabulated_peng_robinson_thermo"] = fail_c8
+            p_fail = Path(td) / "ev_fail.json"
+            p_fail.write_text(json.dumps(fail_ev), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                csm.replay_crude_switch_mixture(evidence_path=p_fail, verify_manifest=False)
+
+        # 3. Non-default ramp schedule still probes and injects faults at ramp_start_min + ramp_duration_min
+        r_custom = csm.replay_crude_switch_mixture(
+            duration_minutes=150,
+            ramp_start_min=30,
+            ramp_duration_min=30,
+            inject_fault="corrupt_cut",
+        )
+        self.assertEqual(r_custom["probe_minute"], 60)
+        self.assertIsNotNone(r_custom["probe_record"])
+        self.assertFalse(r_custom["probe_record"]["consistency"]["passed"])
+        self.assertFalse(r_custom["all_window_consistent"])
+
+        # 4. Canonical conservation, strict int assay_revisions, and PO-19 count/invariant guards
+        with self.assertRaises(ValueError):
+            csm.check_outlet_mixture_consistent({"f_to_out": 0.4, "f_from_out": 0.4}, [])
+        with self.assertRaises(ValueError):
+            csm.check_outlet_mixture_consistent({"f_to_out": 0.5, "cut_yields_wt_frac": ()}, [])
+        r_bool_rev = csm.check_outlet_mixture_consistent(
+            {"f_to_out": 0.5, "assay_revisions": {"mars": 1}},
+            [{"consumer": "CDU-100", "f_to_out": 0.5, "assay_revisions": {"mars": True}}],
+        )
+        self.assertFalse(r_bool_rev["passed"])
+        r_dict_cuts = csm.check_outlet_mixture_consistent(
+            {"f_to_out": 0.5, "cut_yields_wt_frac": [0.5, 0.5]},
+            [{"consumer": "CDU-100", "f_to_out": 0.5, "cut_yields_wt_frac": {"a": 0.5, "b": 0.5}}],
+        )
+        self.assertFalse(r_dict_cuts["passed"])
+        graph = csm.build_po19_labelled_graph()
+        self.assertFalse(
+            csm.diff_po19_labelled_graphs(
+                {**graph, "transition_count": None},
+                {**graph, "transition_count": None},
+            )["passed"]
+        )
+        self.assertFalse(
+            csm.diff_po19_labelled_graphs(
+                {**graph, "invariants_held": False},
+                graph,
+            )["passed"]
+        )
+
+        # 5. build_d03_assay_record rejects missing provenance_class and invalid UTC timestamp
+        with self.assertRaises(ValueError):
+            csm.build_d03_assay_record(
+                {"assay_id": "X"},
+                received_at_utc="2026-06-01T00:00:00Z",
+                custody="LAB",
+            )
+        with self.assertRaises(ValueError):
+            csm.build_d03_assay_record(
+                {"assay_id": "X", "provenance_class": "OBSERVED"},
+                received_at_utc="not-a-timestamp",
+                custody="LAB",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
