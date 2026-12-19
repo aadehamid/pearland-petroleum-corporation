@@ -354,6 +354,30 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertNotIn("steam_demand_t_per_day", u_st_part["missing_intensity_factors"])
         self.assertIn("MISSING_FACTOR:steam_available_t_per_day", rep_st_part.disqualification_reasons)
         self.assertNotIn("MISSING_FACTOR:steam_demand_t_per_day", rep_st_part.disqualification_reasons)
+        self.assertIn(rep_st_part.limiting_constraint, rep_st_part.disqualification_reasons)
+
+        # Partial inputs whose raw LP names differ from canonical utility names must not leak into limiting_constraint.
+        _steam_ok = {
+            "steam_intensity_t_per_kbbl": 10.0,
+            "steam_available_t_per_day": 2000.0,
+            "fuel_gas_boiler_lhv_ratio": 0.05,
+        }
+        for kwargs, expected_limiting, expected_tag in (
+            ({"power_intensity_mw_per_kbbl": 0.2}, "MISSING_FACTOR:steam_demand_t_per_day", "MISSING_FACTOR:power_supply_or_demand_mw"),
+            ({**_steam_ok, "power_intensity_mw_per_kbbl": 0.2}, "MISSING_FACTOR:power_supply_or_demand_mw", "MISSING_FACTOR:power_supply_or_demand_mw"),
+            ({**_steam_ok, "power_available_mw": 25.0}, "MISSING_FACTOR:power_supply_or_demand_mw", "MISSING_FACTOR:power_supply_or_demand_mw"),
+            ({"steam_available_t_per_day": 1200.0}, "MISSING_FACTOR:steam_demand_t_per_day", "MISSING_FACTOR:steam_demand_t_per_day"),
+        ):
+            with self.subTest(partial_kwargs=kwargs):
+                part_rep = audit_monthly_plan_constraints(month_index=1, **kwargs)["reports"][0]
+                part_u = part_rep.utility_ledgers["utilities"]
+                self.assertEqual(part_rep.limiting_constraint, expected_limiting)
+                self.assertEqual(part_u["limiting_constraint"], expected_limiting)
+                self.assertEqual(part_rep.utility_ledgers["hcu_bounds"]["binding_constraint"], expected_limiting)
+                self.assertIn(expected_tag, part_rep.disqualification_reasons)
+                self.assertIn(expected_tag, part_u["disqualification_reasons"])
+                self.assertNotIn("MISSING_FACTOR:power_intensity_mw_per_kbbl", part_rep.disqualification_reasons)
+                self.assertNotIn("MISSING_FACTOR:power_available_mw", part_rep.disqualification_reasons)
 
         # Infeasible LP under SMR outage + mandatory H2 deficit preserves unserved H2 and headroom.
         audit_smr_def = audit_monthly_plan_constraints(

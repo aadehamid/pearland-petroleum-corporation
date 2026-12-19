@@ -2071,19 +2071,23 @@ def audit_monthly_plan_constraints(
                     "power_available_mw",
                 ) and mf not in util_missing:
                     util_missing.append(mf)
-            # Filter raw LP MISSING_FACTOR:* tags so reasons and util_acct share one canonical vocabulary.
+            # Filter raw LP MISSING_FACTOR:* tags so reasons, util_acct, and limiting share one canonical vocabulary.
             raw_mf_tags = {f"MISSING_FACTOR:{mf}" for mf in raw_missing}
             reasons = [r for r in reasons if r not in raw_mf_tags]
             for mf in util_missing:
                 tag = f"MISSING_FACTOR:{mf}"
                 if tag not in reasons:
                     reasons.append(tag)
+            util_reasons = [r for r in constrained_lp["disqualification_reasons"] if r not in raw_mf_tags]
+            for mf in util_missing:
+                tag = f"MISSING_FACTOR:{mf}"
+                if tag not in util_reasons:
+                    util_reasons.append(tag)
+            if sulfur_to_sru_val is not None and sulfur_to_sru_val > SRU_CAPACITY_T_PER_DAY:
+                if "SRU_CAPACITY_EXCEEDED" not in util_reasons:
+                    util_reasons.append("SRU_CAPACITY_EXCEEDED")
             if limiting is None:
-                limiting = (
-                    constrained_lp["disqualification_reasons"][0]
-                    if constrained_lp["disqualification_reasons"]
-                    else status_tag
-                )
+                limiting = util_reasons[0] if util_reasons else status_tag
             h2_ledger = evaluate_h2_ledger(
                 smr_t=eff_smr,
                 reformer_t=reformer_h2_t_per_day,
@@ -2113,14 +2117,6 @@ def audit_monthly_plan_constraints(
                 "streams_t_per_day": {"coke_burned": None},
                 "energy_residual_rel": None,
             }
-            util_reasons = [r for r in constrained_lp["disqualification_reasons"] if r not in raw_mf_tags]
-            for mf in util_missing:
-                tag = f"MISSING_FACTOR:{mf}"
-                if tag not in util_reasons:
-                    util_reasons.append(tag)
-            if sulfur_to_sru_val is not None and sulfur_to_sru_val > SRU_CAPACITY_T_PER_DAY:
-                if "SRU_CAPACITY_EXCEEDED" not in util_reasons:
-                    util_reasons.append("SRU_CAPACITY_EXCEEDED")
             util_acct: dict[str, Any] = {
                 "provenance_class": "DERIVED",
                 "feasible": False,
