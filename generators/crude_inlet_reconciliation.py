@@ -316,38 +316,42 @@ def _validate_and_freeze_snapshot_fields(
     for idx, row in enumerate(cut_rows):
         if not isinstance(row, Mapping):
             raise ValueError(f"cut_rows[{idx}] must be a mapping")
-        lbl = _require_non_empty_str(row.get("cut_label"), f"cut_rows[{idx}].cut_label")
+        norm_row: dict[str, Any] = {}
+        raw_row_keys: dict[str, Any] = {}
+        for rk, rv in row.items():
+            key = _require_non_empty_str(rk, f"cut_rows[{idx}] key")
+            if key in norm_row:
+                raise ValueError(
+                    f"cut_rows[{idx}] contains colliding keys {raw_row_keys[key]!r} and {rk!r}"
+                )
+            norm_row[key] = rv
+            raw_row_keys[key] = rk
+        lbl = _require_non_empty_str(norm_row.get("cut_label"), f"cut_rows[{idx}].cut_label")
         if lbl in cuts_by_label:
             raise ValueError(f"Duplicate cut row label: {lbl!r}")
         if lbl not in interval_by_label:
             raise ValueError(f"cut_rows label {lbl!r} not found in native_intervals")
         _, expected_lo, expected_hi = interval_by_label[lbl]
-        if "start_c" in row:
-            if row["start_c"] is None:
+        if "start_c" in norm_row:
+            if norm_row["start_c"] is None:
                 raise ValueError(f"cut_rows[{lbl!r}].start_c cannot be None")
-            row_lo = _parse_cut_endpoint(row["start_c"])
+            row_lo = _parse_cut_endpoint(norm_row["start_c"])
             if row_lo != expected_lo:
                 raise ValueError(
-                    f"cut_rows[{lbl!r}].start_c ({row['start_c']!r}) does not match "
+                    f"cut_rows[{lbl!r}].start_c ({norm_row['start_c']!r}) does not match "
                     f"native_intervals start ({expected_lo!r})"
                 )
-        if "end_c" in row:
-            if row["end_c"] is None:
+        if "end_c" in norm_row:
+            if norm_row["end_c"] is None:
                 raise ValueError(f"cut_rows[{lbl!r}].end_c cannot be None")
-            row_hi = _parse_cut_endpoint(row["end_c"])
+            row_hi = _parse_cut_endpoint(norm_row["end_c"])
             if row_hi != expected_hi:
                 raise ValueError(
-                    f"cut_rows[{lbl!r}].end_c ({row['end_c']!r}) does not match "
+                    f"cut_rows[{lbl!r}].end_c ({norm_row['end_c']!r}) does not match "
                     f"native_intervals end ({expected_hi!r})"
                 )
         copied: dict[str, Any] = {}
-        raw_row_keys: dict[str, Any] = {}
-        for rk, rv in row.items():
-            key = _require_non_empty_str(rk, f"cut_rows[{lbl!r}] key")
-            if key in copied:
-                raise ValueError(
-                    f"cut_rows[{lbl!r}] contains colliding keys {raw_row_keys[key]!r} and {rk!r}"
-                )
+        for key, rv in norm_row.items():
             if key == "element_wt_frac" and rv is not None:
                 norm_el = _normalize_element_map(
                     rv,
@@ -361,7 +365,6 @@ def _validate_and_freeze_snapshot_fields(
                 copied[key] = rv
             else:
                 copied[key] = _require_non_bool_number(rv, f"cut_rows[{lbl!r}][{key!r}]")
-            raw_row_keys[key] = rk
         cuts_by_label[lbl] = MappingProxyType(copied)
 
     interval_labels = set(interval_by_label.keys())
@@ -632,7 +635,7 @@ def transfer_donor_mass_and_elements(
     )
 
     element_sum = _safe_fsum(cleaned_elements.values(), "donor_elements sum")
-    tol = _require_finite_result(1e-9 * max(1.0, mass), "donor element tolerance")
+    tol = _require_finite_result(1e-9 * mass, "donor element tolerance")
     if element_sum > mass and _require_finite_result(element_sum - mass, "donor element excess") > tol:
         raise ValueError(
             f"Sum of donor element masses ({element_sum}) exceeds donor_mass_kg ({mass})"
@@ -960,7 +963,14 @@ def classify_missing_token(raw: Any) -> str:
         return "NOT_REPORTED_DASH"
     if token.upper() == "N/A":
         return "NOT_AVAILABLE"
-    if _BELOW_LIMIT_RE.match(token):
+    below = _BELOW_LIMIT_RE.match(token)
+    if below:
+        try:
+            limit_val = float(below.group(1))
+        except OverflowError as exc:
+            raise ValueError(f"Non-finite reporting limit token: {raw!r}") from exc
+        if not math.isfinite(limit_val):
+            raise ValueError(f"Non-finite reporting limit token: {raw!r}")
         return "BELOW_REPORTING_LIMIT"
     try:
         parsed = float(token)

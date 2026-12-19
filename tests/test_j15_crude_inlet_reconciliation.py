@@ -302,6 +302,8 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
             {"uncertainty": {"s_wt_frac": float("inf")}},
             {"missingness_records": [{"cut_label": "A", "reporting_limit": float("inf")}]},
             {"cut_rows": [{"cut_label": "A", "start_c": 70, "end_c": 100}]},  # endpoint mismatch
+            {"cut_rows": [{"cut_label": "A", " start_c ": 999, " end_c ": None}]},  # padded mismatch + None
+            {"cut_rows": [{"cut_label": "A", " start_c ": "GARBAGE"}]},  # padded invalid endpoint
             {"bulk_measured": {"s_wt_frac": 0.02, " s_wt_frac": 0.03}},  # strip collision
             {"bulk_measured": {"s_wt_frac": 10**400}},  # huge int -> ValueError, not OverflowError
         ):
@@ -594,6 +596,11 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
                 {"C": sys.float_info.max, "H": sys.float_info.max},
                 1.0,
             )
+        # Empty and sub-kg donors must not hold or transfer element mass above total mass
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(0.0, {"S": 1e-9}, 0.0)
+        with self.assertRaises(ValueError):
+            j15.transfer_donor_mass_and_elements(1e-12, {"S": 1e-9}, 1e-12)
 
     def test_explicit_provenance_for_estimated_o_vr_h_and_residual_c(self) -> None:
         vintage = _load_vintage()
@@ -707,7 +714,7 @@ class TestJ15CrudeInletReconciliation(unittest.TestCase):
         self.assertEqual(j15.classify_missing_token(""), "MISSING_EMPTY")
         self.assertEqual(j15.classify_missing_token(None), "MISSING_EMPTY")
         self.assertEqual(j15.classify_missing_token(1.23), "PRESENT_NUMERIC")
-        for bad_tok in (True, "<", "<.", "<-1", "<1e", "nan", "inf"):
+        for bad_tok in (True, "<", "<.", "<-1", "<1e", "<1e309", "<1e500", "nan", "inf"):
             with self.subTest(bad_tok=bad_tok):
                 with self.assertRaises(ValueError):
                     j15.classify_missing_token(bad_tok)

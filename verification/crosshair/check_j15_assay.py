@@ -51,7 +51,11 @@ def prop_reconcile_bulk_sulfur_delta_consistent(bulk_s_wt_frac: float, cut_s_wt_
     except ValueError:
         return True
     return (
-        res["reconciled"] == (abs(cut_s_wt_frac - bulk_s_wt_frac) <= 1e-6)
+        math.isfinite(bulk_s_wt_frac)
+        and math.isfinite(cut_s_wt_frac)
+        and 0.0 <= bulk_s_wt_frac <= 1.0
+        and 0.0 <= cut_s_wt_frac <= 1.0
+        and res["reconciled"] == (abs(cut_s_wt_frac - bulk_s_wt_frac) <= 1e-6)
         and res["bulk_vs_cuts_discrepancy"] == (not res["reconciled"])
     )
 
@@ -147,6 +151,29 @@ def prop_transfer_donor_mass_conserves_sulfur(donor_mass_kg: float, transfer_kg:
         and rem_s >= 0.0
         and abs((moved_s + rem_s) - sulfur_kg) <= 1e-9 * max(1.0, sulfur_kg)
     )
+
+
+def prop_transfer_donor_zero_mass_rejects_positive_sulfur(s_kg: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        j15.transfer_donor_mass_and_elements(0.0, {"S": s_kg}, 0.0)
+    except ValueError:
+        return True
+    return math.isfinite(s_kg) and s_kg == 0.0
+
+
+def prop_transfer_donor_small_mass_rejects_excess_sulfur(s_kg: float) -> bool:
+    """
+    post: __return__
+    """
+    mass = 1e-12
+    try:
+        j15.transfer_donor_mass_and_elements(mass, {"S": s_kg}, mass)
+    except ValueError:
+        return True
+    return math.isfinite(s_kg) and 0.0 <= s_kg <= mass * (1.0 + 1e-9)
 
 
 def prop_transfer_donor_inlet_limit_decremented(transfer_kg: float, limit_kg: float) -> bool:
@@ -272,4 +299,7 @@ def prop_classify_missing_token_symbolic_str(raw: str) -> bool:
         return cls == "NOT_REPORTED_DASH"
     if stripped.upper() == "N/A":
         return cls == "NOT_AVAILABLE"
+    if cls == "BELOW_REPORTING_LIMIT":
+        lim = j15._parse_reporting_limit(raw)
+        return lim is not None and math.isfinite(lim)
     return cls in _VALID_TOKEN_CLASSES
