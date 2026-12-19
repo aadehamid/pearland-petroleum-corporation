@@ -765,10 +765,17 @@ class TestJ26V05V06AndExport(unittest.TestCase):
                 self.assertEqual(mid_exp["period_anchor"]["theme"], "June 2026 (M12)")
                 for forbidden_mid in ("backcast", "-4821712", "10729439"):
                     self.assertNotIn(forbidden_mid, mid_json.lower())
-        # June 22 15:00Z unlocks V06 D+7 backcast while still withholding the July 1 close theme.
-        jun22_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-22T15:00:00Z")
+        # June 22 15:00:59Z stays withheld (60s indexing lag); 15:01:00Z unlocks V06 D+7 backcast.
+        jun22_pre = build_june_2026_ledger_export(cutoff_utc="2026-06-22T15:00:59Z")
+        self.assertIsNone(jun22_pre["v06_checks"])
+        jun22_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-22T15:01:00Z")
         self.assertIsNotNone(jun22_exp["v06_checks"])
         self.assertEqual(jun22_exp["period_anchor"]["theme"], "June 2026 (M12)")
+        # July 1 15:05:59Z still hides M12 close theme until M12-ADJ-01 is indexed at 15:06:00Z.
+        jul1_pre = build_june_2026_ledger_export(cutoff_utc="2026-07-01T15:05:59Z")
+        self.assertEqual(jul1_pre["period_anchor"]["theme"], "June 2026 (M12)")
+        jul1_post = build_june_2026_ledger_export(cutoff_utc="2026-07-01T15:06:00Z")
+        self.assertIn("fiscal year backcast", jul1_post["period_anchor"]["theme"].lower())
 
         # June 30 cutoff excludes M12-ADJ-01, ART-M12-07-VOTRK, and fiscal-year close theme everywhere; pre-June-1 hides D08/V05/V06/dates.
         june30_exp = build_june_2026_ledger_export(cutoff_utc="2026-06-30T23:59:59Z")
@@ -913,6 +920,19 @@ class TestJ26V05V06AndExport(unittest.TestCase):
         self.assertNotIn((xb_child.invoice_id, 2), {(r["source_id"], r["revision"]) for r in xb_reb["active_realized_transactions"]})
         self.assertEqual(xb_reb["known_realized_subtotal_cents"], d01_ok_cents + d07_ok.quantity_num * d07_ok.benchmark_price_cents_per_bbl)
         self.assertEqual(xb_reb["superseded_keys"], [])
+
+        # Reverse cross-outcome supersession (REALIZED -> FORECAST) fails BOTH settled and forecast totals closed.
+        rev_real = _sample_d07(nomination_id="REV-X", invoice_id="INV-REV-X", posting_revision=2, receipt_id="R-REV-R", outcome_kind="REALIZED_OUTCOME", supersedes_id="INV-FCST-REV", supersedes_revision=1, movement_id=None, benchmark_price_cents_per_bbl=10000)
+        rev_fcst = _sample_d07(nomination_id="FCST-REV", invoice_id="INV-FCST-REV", posting_revision=1, receipt_id="R-REV-F", outcome_kind="FORECAST_PROBABILITY", movement_id=None, benchmark_price_cents_per_bbl=10000)
+        rev_xo = rebuild_ledger_from_transactions(
+            [rev_fcst, rev_real],
+            cutoff_utc="2026-07-02T23:59:59Z",
+            expected_receipt_ids={"R-REV-F", "R-REV-R"},
+        )
+        self.assertFalse(rev_xo["reconciled"])
+        self.assertTrue(any(i.startswith("INVALID_SUPERSESSION_CROSS_OUTCOME:") for i in rev_xo["issues"]))
+        self.assertIsNone(rev_xo["settled_total_cents"])
+        self.assertIsNone(rev_xo["forecast_total_cents"])
 
         # Cross-outcome DUPLICATE_CONFLICT nulls forecast_total_cents regardless of input order.
         r_real = _sample_d07(nomination_id="DUP-N", invoice_id="INV-DUP", posting_revision=1, receipt_id="R-DUP1", outcome_kind="REALIZED_OUTCOME", movement_id=None, quantity_num=10, benchmark_price_cents_per_bbl=10000)

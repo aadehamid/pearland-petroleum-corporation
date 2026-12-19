@@ -639,6 +639,7 @@ def rebuild_ledger_from_transactions(
     missing_receipts: list[dict[str, Any]] = []
     provisional_differences: list[ProvisionalDifference] = []
     has_realized_provisional = False
+    has_forecast_provisional = False
 
     def _is_forecast_outcome(rec_obj: Any) -> bool:
         return (
@@ -646,10 +647,20 @@ def rebuild_ledger_from_transactions(
             and rec_obj.outcome_kind == "FORECAST_PROBABILITY"
         )
 
-    def _record_diff(diff: ProvisionalDifference, *, is_forecast: bool) -> None:
-        nonlocal has_realized_provisional
+    def _record_diff(
+        diff: ProvisionalDifference,
+        *,
+        is_forecast: bool,
+        affects_both: bool = False,
+    ) -> None:
+        nonlocal has_realized_provisional, has_forecast_provisional
         provisional_differences.append(diff)
-        if not is_forecast:
+        if affects_both:
+            has_realized_provisional = True
+            has_forecast_provisional = True
+        elif is_forecast:
+            has_forecast_provisional = True
+        else:
             has_realized_provisional = True
 
     issues: list[str] = []
@@ -683,6 +694,8 @@ def rebuild_ledger_from_transactions(
             issues.append(f"{dup_kind}:{rec_type}:{src_id}:r{rev}")
             if dup_kind == "DUPLICATE_CONFLICT":
                 conflicted_keys.add(key)
+                _f1 = _is_forecast_outcome(_first_rec)
+                _f2 = _is_forecast_outcome(rec)
                 _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-DUP-{src_id}-R{rev}",
@@ -694,7 +707,8 @@ def rebuild_ledger_from_transactions(
                         expected_cents=None,
                         observed_cents=line_cents,
                     ),
-                    is_forecast=(_is_forecast_outcome(_first_rec) and _is_forecast_outcome(rec)),
+                    is_forecast=(_f1 and _f2),
+                    affects_both=(_f1 != _f2),
                 )
             # Never double-count either exact or conflicting duplicates.
             continue
@@ -794,6 +808,12 @@ def rebuild_ledger_from_transactions(
                     f"INVALID_SUPERSESSION_CONFLICTED_PARENT:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
                 )
                 excluded_keys.add(key)
+                _f_rec = _is_forecast_outcome(rec)
+                _f_par = (
+                    _is_forecast_outcome(seen_by_key[parent_key][1])
+                    if parent_key in seen_by_key
+                    else None
+                )
                 _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-SUP-CONF-{key[1]}-R{key[2]}",
@@ -805,13 +825,8 @@ def rebuild_ledger_from_transactions(
                         expected_cents=None,
                         observed_cents=None,
                     ),
-                    is_forecast=(
-                        _is_forecast_outcome(rec)
-                        and (
-                            parent_key not in seen_by_key
-                            or _is_forecast_outcome(seen_by_key[parent_key][1])
-                        )
-                    ),
+                    is_forecast=(_f_rec and _f_par is True),
+                    affects_both=(_f_par is None or _f_rec != _f_par),
                 )
                 continue
             if parent_key not in eligible_by_key:
@@ -839,6 +854,8 @@ def rebuild_ledger_from_transactions(
                     f"INVALID_SUPERSESSION_CROSS_BRANCH:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
                 )
                 excluded_keys.add(key)
+                _fb1 = _is_forecast_outcome(rec)
+                _fb2 = _is_forecast_outcome(parent_rec)
                 _record_diff(
                     ProvisionalDifference(
                         item_id=f"PROV-SUP-BR-{key[1]}-R{key[2]}",
@@ -850,7 +867,8 @@ def rebuild_ledger_from_transactions(
                         expected_cents=None,
                         observed_cents=None,
                     ),
-                    is_forecast=(_is_forecast_outcome(rec) and _is_forecast_outcome(parent_rec)),
+                    is_forecast=(_fb1 and _fb2),
+                    affects_both=(_fb1 != _fb2),
                 )
                 continue
             parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
@@ -872,6 +890,7 @@ def rebuild_ledger_from_transactions(
                         observed_cents=None,
                     ),
                     is_forecast=False,
+                    affects_both=True,
                 )
                 continue
             parent_of[key] = parent_key
@@ -969,9 +988,10 @@ def rebuild_ledger_from_transactions(
                             observed_cents=None,
                         ),
                         is_forecast=(
-                            anc not in eligible_by_key
-                            or _is_forecast_outcome(eligible_by_key[anc])
+                            anc in eligible_by_key
+                            and _is_forecast_outcome(eligible_by_key[anc])
                         ),
+                        affects_both=(anc not in eligible_by_key),
                     )
                 anc = parent_of.get(anc)
         changed = True
@@ -1138,22 +1158,9 @@ def rebuild_ledger_from_transactions(
         "known_realized_subtotal_cents": realized_summary["known_subtotal_cents"],
         "unknown_cost_line_count": realized_summary["unknown_cost_line_count"],
         "forecast_total_cents": (
-            None
-            if any(
-                isinstance(rec, D07CommercialJoinRecord)
-                and rec.outcome_kind == "FORECAST_PROBABILITY"
-                and (
-                    rec.tx_key in (excluded_keys | conflicted_keys)
-                    or not _is_visible_at_cutoff(rec, cutoff_dt)
-                    or not (
-                        rec.receipt_id
-                        and rec.receipt_id.strip()
-                        and (expected_receipt_ids is None or rec.receipt_id in expected_receipt_ids)
-                    )
-                )
-                for rec in records
-            )
-            else forecast_summary["settled_total_cents"]
+            forecast_summary["settled_total_cents"]
+            if (not has_forecast_provisional and forecast_summary["reconciled_cost_complete"])
+            else None
         ),
         "forecast_unknown_cost_line_count": forecast_summary["unknown_cost_line_count"],
     }
@@ -1880,8 +1887,15 @@ def build_june_2026_ledger_export(
     visible_d01_ids = {(r.movement_id, r.revision) for r in visible_d01}
     visible_inv_ids = {r.invoice_id for r in visible_d07}
     s2_m1_visible = ("S2-M1", 1) in visible_d01_ids
-    # Canonical D+7 UC-3 backcast (DEC-SCNA-05 / ART-SCNA-25-BC-PDF) publishes 2026-06-22T15:00:00Z.
-    backcast_visible = cutoff_dt >= parse_utc_strict("2026-06-22T15:00:00Z")
+    # Canonical D+7 UC-3 backcast (ART-SCNA-25-BC-PDF): published/delivered 15:00Z, indexed 15:01Z (60s lag).
+    from types import SimpleNamespace
+
+    _backcast_artifact_ts = SimpleNamespace(
+        published_at_utc="2026-06-22T15:00:00Z",
+        delivered_at_utc="2026-06-22T15:00:00Z",
+        indexed_at_utc="2026-06-22T15:01:00Z",
+    )
+    backcast_visible = _is_visible_at_cutoff(_backcast_artifact_ts, cutoff_dt)
     v05_passing: dict[str, Any] | None = None
     v05_rollback: dict[str, Any] | None = None
     if s2_m1_visible:
