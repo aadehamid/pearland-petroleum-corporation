@@ -562,6 +562,29 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertFalse(fallback.json()["authorizes_action"])
         transport.side_effect = [(200, {"answers": {}}), (503, {})]
         self.assertEqual(self.client.post(path, json=payload, headers=headers).status_code, 503)
+        transport.side_effect = [(503, {}), (200, {"choices": [{"message": {"content": "{}"}}]})]
+        self.assertEqual(self.client.post(path, json=payload, headers=headers).status_code, 503)
+
+    def test_triage_rejects_invalid_questions_in_both_modes(self) -> None:
+        headers = {"Authorization": f"Bearer {self._login('planner_1')}"}
+        service = self.app.state.workspace_service
+        transport = mock.Mock(side_effect=AssertionError("Invalid input reached the provider"))
+        adapter = OpenRouterAgentAdapter(api_key="fixture", env={}, env_file=None, http_post=transport)
+        for agent in (None, adapter):
+            service.live_agent = agent
+            for questions in (
+                [{"id": " x", "type": "score"}, {"id": "x ", "type": "noul"}],
+                [{"id": "x", "type": "choice", "criteria": {" ": "Hold"}}],
+            ):
+                with self.subTest(live=agent is not None, questions=questions):
+                    response = self.client.post("/api/v1/triage", headers=headers,
+                                                json={"state": "HCU derate", "questions": questions})
+                    self.assertEqual(response.status_code, 422)
+            for bad in ([], [{}], [{"id": 1, "type": "score"}], [{"id": "x", "type": "score", "question": 1}]):
+                with self.subTest(live=agent is not None, bad=bad), self.assertRaises(ValueError):
+                    service.run_advisory_triage(ctx={"user_id": "planner_1"}, state="HCU derate",
+                                                task_kind="triage", questions=bad)
+        transport.assert_not_called()
 
     def test_saved_investigation_nondisclosing_ids_channel_grant_and_triage_validation(self) -> None:
         planner_tok = self._login("planner_1")

@@ -202,7 +202,7 @@ def _assert_allowed_task(task_kind: Any, allowed: frozenset[str]) -> str:
     return norm
 
 
-def _validate_decider_questions(questions: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+def validate_decider_questions(questions: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
     if not isinstance(questions, Mapping) or not questions:
         raise ValueError("Decisions API requires a non-empty questions mapping")
     validated: dict[str, dict[str, Any]] = {}
@@ -434,7 +434,7 @@ class OpenRouterAgentAdapter:
     ) -> dict[str, Any]:
         """Run optional front-end triage on perplexity/pplx-decider-v1.3:free with fallback to primary model."""
         norm_task = _assert_allowed_task(task_kind, ALLOWED_TRIAGE_TASKS)
-        validated_questions = _validate_decider_questions(questions)
+        validated_questions = validate_decider_questions(questions)
 
         fallback_reason: str | None = None
         if self.enable_decider_triage:

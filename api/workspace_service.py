@@ -31,6 +31,7 @@ from automation.openrouter_agent import (
     ALLOWED_TRIAGE_TASKS,
     OpenRouterAgentAdapter,
     PolicyBoundaryError,
+    validate_decider_questions,
 )
 from intelligence.optimization.backcasting import replay_scenario_a_quotes, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
@@ -1447,19 +1448,24 @@ class WorkspaceService:
             raise PolicyBoundaryError(
                 f"Task kind {task_kind!r} is outside advisory triage allowlist {sorted(ALLOWED_TRIAGE_TASKS)}"
             )
+        prompts: dict[str, dict[str, Any]] = {}
+        for question in questions:
+            if not isinstance(question, Mapping) or not isinstance(question.get("id"), str):
+                raise ValueError("Each triage question requires a string ID")
+            qid = question["id"].strip()
+            if not qid or qid in prompts:
+                raise ValueError("Triage question IDs must be non-empty and unique")
+            text = question.get("question")
+            if text is not None and not isinstance(text, str):
+                raise ValueError("Triage question text must be a string")
+            prompt = {"type": question.get("type"), "instructions": (text or "").strip() or qid}
+            criteria = question.get("criteria")
+            if criteria is not None:
+                if not isinstance(criteria, Mapping):
+                    raise ValueError("Triage criteria must be a mapping")
+                prompt["criteria"] = criteria
+            prompts[qid] = prompt
         if self.live_agent is not None:
-            prompts: dict[str, dict[str, Any]] = {}
-            for question in questions:
-                qid = question["id"].strip()
-                if not qid or qid in prompts:
-                    raise ValueError("Triage question IDs must be non-empty and unique")
-                prompt = {
-                    "type": question["type"],
-                    "instructions": (question.get("question") or "").strip() or qid,
-                }
-                if question.get("criteria") is not None:
-                    prompt["criteria"] = question["criteria"]
-                prompts[qid] = prompt
             result = self.live_agent.triage_event(task_kind=norm, state=state, questions=prompts)
             return {
                 **result,
@@ -1472,18 +1478,10 @@ class WorkspaceService:
 
         answers: dict[str, Any] = {}
         state_low = state.lower()
-        for q in questions:
-            if "id" not in q or "type" not in q:
-                raise ValueError("Each triage question must include 'id' and 'type'")
-            qid = str(q["id"]).strip()
-            qtype = str(q["type"]).strip()
-            if not qid:
-                raise ValueError("Triage question 'id' must be non-empty")
+        for qid, q in validate_decider_questions(prompts).items():
+            qtype = q["type"]
             if qtype == "choice":
-                criteria = dict(q.get("criteria") or {})
-                if not criteria:
-                    raise ValueError(f"Choice question {qid!r} requires non-empty criteria")
-                keys = sorted(criteria.keys())
+                keys = sorted(q["criteria"])
                 picked = keys[0]
                 for k in keys:
                     if k.lower().replace("_", " ") in state_low or ("derate" in state_low and "derate" in k.lower()):
