@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
 
 from evaluations.j09_lot44_timeline import (
     REQUIRED_D01_FIELDS,
@@ -12,7 +16,7 @@ from evaluations.j09_lot44_timeline import (
     replay_j09_lot44_timeline,
     resolve_movement_receipt_visibility,
 )
-from evaluations.scenario_b_slice import run_scenario_b_walkthrough
+from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates, run_scenario_b_walkthrough
 from lakehouse.delta.reader_as_of import (
     AccessGrant,
     DeliveryReceipt,
@@ -347,6 +351,186 @@ class TestJ09Lot44Timeline(unittest.TestCase):
         for usable, denom in bad_inputs:
             with self.subTest(usable=usable, denom=denom):
                 self.assertEqual(compute_lot_cover(usable, denom), (0.0, 0.0))
+
+    def test_both_receipts_carry_the_scenario_measurement_policy(self) -> None:
+        path = Path(__file__).resolve().parents[1] / "schemas" / "policy_thresholds.yaml"
+        policy = yaml.safe_load(path.read_text())["measurement_basis"]
+        bundle = build_j09_lot44_timeline_records()
+        receipts = [r for r in bundle["movement_receipts"] if r["has_receipt"]]
+        self.assertEqual(len(receipts), 2)
+        for row, receipt in zip(bundle["records"][:2], receipts, strict=True):
+            for record in (row, receipt):
+                self.assertEqual(record["units"], policy["volume_unit"])
+                self.assertEqual(record["quantity_basis"], "NET_STD_BBL_60F")
+                for field in ("volume_reference_temperature_f", "volume_reference_pressure_psia"):
+                    self.assertEqual(record[field], policy[field])
+                self.assertEqual(record["physical_bbl"], 500.0)
+
+    def test_invalid_receipt_holds_stock_even_with_a_passing_gate(self) -> None:
+        at = "2026-06-15T13:16:00Z"
+        receipts = build_j09_lot44_timeline_records()["movement_receipts"]
+        custom = {"S2-L2": {"disposition": "RELEASE", "passed": True, "usable_bbl": 500.0}}
+        for field, wrong in (
+            ("units", "bbl"), ("units", "kg"), ("quantity_basis", None),
+            ("quantity_basis", "bbl"), ("quantity_basis", "kg"), ("quantity_basis", " NET_STD_BBL_60F"),
+            ("volume_reference_temperature_f", 15), ("volume_reference_pressure_psia", 14.7),
+        ):
+            changed = dict(receipts[0])
+            if wrong is None:
+                changed.pop(field, None)
+            else:
+                changed[field] = wrong
+            for gate in (None, custom):
+                with self.subTest(field=field, value=wrong, custom=bool(gate)):
+                    result = replay_j09_lot44_timeline(
+                        [at], movement_receipts=[changed, *receipts[1:]], lot_gates=gate,
+                        s2_p2_overrides={"quantity_basis": "NET_STD_BBL_60F"},
+                    )[at]
+                    self.assertEqual(result["physical_bbl"], 500.0)
+                    self.assertEqual(result["usable_bbl"], 0.0)
+                    self.assertEqual(result["cover_minutes"], 0.0)
+
+    def test_bad_movement_metadata_cannot_be_repaired_by_the_receipt_copy(self) -> None:
+        at = "2026-06-15T13:15:00Z"
+        data = build_j09_lot44_timeline_records()
+        data["records"][0]["units"] = "bbl"
+        with patch("evaluations.j09_lot44_timeline.build_j09_lot44_timeline_records", return_value=data):
+            result = replay_j09_lot44_timeline([at])[at]
+        self.assertEqual(result["physical_bbl"], 500.0)
+        self.assertEqual(result["usable_bbl"], 0.0)
+
+    def test_analyst_copy_cannot_replace_the_erp_receipt(self) -> None:
+        at = "2026-06-15T13:16:00Z"
+        erp, analyst, none = build_j09_lot44_timeline_records()["movement_receipts"]
+        for key in ("branch_id", "movement_id", "tank_id", "lot_id", "receipt_id",
+                    "source_id", "subject_key", "record_id", "revision_ordinal", "sample_id"):
+            with self.subTest(field=key):
+                result = replay_j09_lot44_timeline(
+                    [at], movement_receipts=[erp | {key: "elsewhere"}, analyst, none])[at]
+                self.assertEqual(result["movement_visibility_by_recipient"]["Planner:erp-feed"], "UNRESOLVED")
+                self.assertEqual(result["physical_bbl"], 0.0)
+                self.assertEqual(result["usable_bbl"], 0.0)
+        other = replay_j09_lot44_timeline(
+            [at], movement_receipts=[erp, analyst | {"units": "kg"}, none])[at]
+        self.assertEqual(other["usable_bbl"], 500.0)
+
+    def test_a_pdf_cannot_supply_a_release_or_change_the_recipient(self) -> None:
+        doc = build_j09_lot44_timeline_records()["document_record"]
+        before, after = "2026-06-15T13:12:00Z", "2026-06-15T13:16:00Z"
+        early = {"delivered_at_utc": "2026-06-15T13:11:00Z", "indexed_at_utc": before}
+        for change in (early, early | {"source_id": "S2-L2"}, {"recipient_role": "Analyst"},
+                       {"branch_id": "other"}, {"lot_id": "LOT-99"}, {"receipt_id": None}):
+            with self.subTest(change=change):
+                result = replay_j09_lot44_timeline([before, after], doc_record=doc | change)
+                self.assertEqual(result[before]["usable_bbl"], 0.0)
+                self.assertNotIn("S2-L2", result[before]["visible_source_ids"])
+                self.assertFalse(result[after]["pdf_visible"])
+                self.assertEqual(result[after]["cover_minutes"], 4.0)
+
+    def test_supplied_gates_cannot_overrule_the_assay_or_change_its_basis(self) -> None:
+        held, released = "2026-06-15T12:00:00Z", "2026-06-15T13:16:00Z"
+        passing = {"disposition": "RELEASE", "passed": True, "usable_bbl": 500.0}
+        for gate_extra, overrides, expected in (
+            ({}, {}, 500.0), ({"quantity_basis": "kg"}, {}, 0.0),
+            ({}, {"quantity_basis": "kg"}, 0.0), ({}, {"disposition_status": "PENDING"}, 0.0),
+            ({"usable_bbl": 1000.0}, {}, 0.0), ({"passed": False}, {}, 0.0),
+        ):
+            with self.subTest(gate=gate_extra, overrides=overrides):
+                gates = {"S2-L1": passing, "S2-L2": passing | gate_extra}
+                result = replay_j09_lot44_timeline(
+                    [held, released], lot_gates=gates, s2_p2_overrides=overrides,
+                )
+                self.assertEqual(result[held]["usable_bbl"], 0.0)
+                self.assertEqual(result[released]["usable_bbl"], expected)
+
+    def test_direct_access_uses_the_delivery_not_search(self) -> None:
+        times = ["13:14:59", "13:15:00", "13:15:59.999999", "13:16:00"]
+        cutoffs = [f"2026-06-15T{t}Z" for t in times]
+        for indexed, first in ((False, 1), (True, 3)):
+            views = replay_j09_lot44_timeline(cutoffs, require_indexed=indexed)
+            for n, at in enumerate(cutoffs):
+                self.assertIs(views[at]["pdf_visible"], n >= first)
+                self.assertEqual(views[at]["usable_bbl"], 500.0 if n >= 1 else 0.0)
+
+    def test_flags_cannot_replace_a_failed_sulfur_measurement(self) -> None:
+        _, gate, _, days = evaluate_scenario_b_lot_gates(
+            500, max_crude_sulfur_wt_pct=2.60, s2_p2_sulfur_wt_pct=3.45,
+            s2_p2_overrides={"assay_passed": True, "spec_gate_passed": True},
+        )
+        self.assertEqual(gate["physical_bbl"], 500.0)
+        self.assertEqual(gate["usable_bbl"], 0.0)
+        self.assertEqual(days, 0.0)
+        self.assertIn("ASSAY_NOT_PASSED", gate["reasons"])
+        self.assertIn("SPEC_GATE_NOT_PASSED", gate["reasons"])
+
+    def test_no_rounding_or_nonfinite_receipt(self) -> None:
+        for value in (499.999999, 500.01, 500.5, float("nan"), float("inf"), -float("inf"), True):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "500-barrel"):
+                replay_j09_lot44_timeline(["2026-06-15T13:16:00Z"], physical_bbl=value)
+
+    def test_an_assay_cannot_replace_the_receipt_or_the_disposition(self) -> None:
+        at = "2026-06-15T13:16:00Z"
+        for overrides in (
+            {"quantity_bbl": 1000.0}, {"quantity_bbl": 250.0}, {"quantity_bbl": 500.01},
+            {"quantity_bbl": float("nan")}, {"quantity_bbl": True},
+            {"lot_id": "LOT-96", "sample_lot_id": "LOT-96", "disposition_lot_id": "LOT-96"},
+            {"sample_id": "X", "disposition_sample_id": "X"},
+            {"branch_id": "other", "disposition_branch_id": "other"},
+            {"disposition_id": "DISP-S2-1"}, {"assay_revision": 1, "disposition_assay_revision": 1},
+            {"route": "TK-601->CDU", "disposition_route": "TK-601->CDU"},
+        ):
+            with self.subTest(change=overrides):
+                _, gate, _, days = evaluate_scenario_b_lot_gates(500, s2_p2_overrides=overrides)
+                self.assertEqual(gate["physical_bbl"], 500.0)
+                self.assertEqual(gate["disposition"], "QUALITY_HOLD")
+                self.assertFalse(gate["passed"])
+                self.assertEqual(gate["usable_bbl"], 0.0)
+                self.assertEqual(days, 0.0)
+                result = replay_j09_lot44_timeline([at], s2_p2_overrides=overrides)[at]
+                self.assertEqual(result["physical_bbl"], 500.0)
+                self.assertEqual(result["cover_minutes"], 0.0)
+        _, gate, _, days = evaluate_scenario_b_lot_gates(500, s2_p2_overrides={"quantity_bbl": 500.0})
+        self.assertEqual(gate["usable_bbl"], 500.0)
+        self.assertEqual(days * 1440, 4.0)
+
+    def test_release_cannot_increase_the_receipted_volume(self) -> None:
+        custom = {"S2-L2": {"disposition": "RELEASE", "passed": True, "usable_bbl": 1000.0}}
+        for gate in (None, custom):
+            with self.subTest(custom=bool(gate)), self.assertRaisesRegex(ValueError, "physical volume"):
+                replay_j09_lot44_timeline(["2026-06-15T13:16:00Z"], physical_bbl=1000.0, lot_gates=gate)
+
+    def test_assay_override_cannot_replace_a_wrong_movement_basis(self) -> None:
+        for unit in ("kg", "bbl"):
+            first, second, cover1, cover2 = evaluate_scenario_b_lot_gates(
+                500, receipt_basis=unit, s2_p2_overrides={"quantity_basis": "NET_STD_BBL_60F"},
+            )
+            for gate in (first, second):
+                self.assertIn("UNSUPPORTED_QUANTITY_BASIS", gate["reasons"])
+                self.assertEqual(gate["usable_bbl"], 0)
+                self.assertEqual(gate["disposition"], "QUALITY_HOLD")
+            self.assertEqual((cover1, cover2), (0, 0))
+
+    def test_a_receipt_may_be_late_but_never_backdated(self) -> None:
+        erp, analyst, none = build_j09_lot44_timeline_records()["movement_receipts"]
+        early, late = "2026-06-15T08:07:00Z", "2026-06-15T08:12:00Z"
+        for delivered, expected in (("2026-06-15T08:04:59Z", 0), (late, 500)):
+            result = replay_j09_lot44_timeline(
+                [late, early], movement_receipts=[erp | {"delivered_at_utc": delivered}, analyst, none])
+            self.assertEqual(result[early]["physical_bbl"], 0.0)
+            self.assertEqual(result[late]["physical_bbl"], expected)
+
+    def test_search_needs_a_full_minute_after_delivery(self) -> None:
+        doc = build_j09_lot44_timeline_records()["document_record"]
+        at = "2026-06-15T13:17:00Z"
+        for time, expected in (("13:15:00", False), ("13:15:59.999999", False),
+                               ("13:16:00", True), ("13:17:00", True)):
+            with self.subTest(indexed=time):
+                changed = doc | {"indexed_at_utc": "2026-06-15T" + time + "Z"}
+                self.assertIs(is_document_visible_as_of(changed, at), expected)
+                result = replay_j09_lot44_timeline([at], doc_record=changed)[at]
+                self.assertIs(result["pdf_visible"], expected)
+                self.assertEqual(result["cover_minutes"], 4.0)
+                self.assertTrue(is_document_visible_as_of(changed, at, require_indexed=False))
 
     def test_all_d01_metadata_fields_present_and_non_empty(self) -> None:
         bundle = build_j09_lot44_timeline_records()

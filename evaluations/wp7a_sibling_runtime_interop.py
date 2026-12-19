@@ -898,22 +898,15 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
     adv30 = vintage["sources"]["nhc_advisory_030"]["parsed"]
 
     # Scenario B (PPC-SCENARIO-001 section 3 & evaluations/scenario_b_slice.py, 2026-06-15, EPM KPI: Inventory Days of Cover).
-    from evaluations.scenario_b_slice import evaluate_scenario_b_lot_gates
+    from evaluations.scenario_b_movement import ece_movement
+    from evaluations.scenario_b_slice import export_lot_gates
 
-    scn_b_l1_gate, scn_b_l2_gate, scn_b_l1_days, scn_b_l2_days = evaluate_scenario_b_lot_gates(500.0)
+    scn_b_movement = ece_movement()
+    scn_b_l1_gate, scn_b_l2_gate, scn_b_l1_days, scn_b_l2_days = export_lot_gates(
+        scn_b_movement, "volume_bbl",
+    )
     scn_b_hold_days = round(scn_b_l1_days, 6)
     scn_b_released_days = round(scn_b_l2_days, 6)
-    scn_b_movement = {
-        "movement_id": "S2-M1",
-        "lot_id": "LOT-44",
-        "tank_id": "TK-101H",
-        "volume_bbl": 500.0,
-        "provenance_class": "SYNTHETIC",
-        "effective_at_utc": "2026-06-15T08:00:00Z",
-        "recorded_at_utc": "2026-06-15T08:05:00Z",
-        "published_at_utc": "2026-06-15T08:05:00Z",
-        "delivered_at_utc": "2026-06-15T08:10:00Z",
-    }
     scn_b_assay_p1 = {
         "publication_id": "S2-P1",
         "assay_id": "S2-P1",
@@ -1130,6 +1123,8 @@ def _build_ece_cutoff_specs() -> list[dict[str, Any]]:
             "extra_claim_text": (
                 f"As of 2026-06-15T13:15:00Z, passing assay S2-P2 and release S2-L2 raise Inventory Days of Cover "
                 f"by {scn_b_released_days} days without altering 10:00Z replay."
+                if scn_b_l2_gate["passed"] else
+                "As of 2026-06-15T13:15:00Z, LOT-44 remains in QUALITY_HOLD with zero usable cover."
             ),
             "extra_ts": "2026-06-15T13:15:00Z",
             "future_ref_evidence_id": "EV-PPC-SCNB-1500-POST",

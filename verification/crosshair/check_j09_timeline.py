@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import math
 
+from evaluations.scenario_b_movement import same_quantity, standard_volume
 from evaluations.j09_lot44_timeline import (
     compute_lot_cover,
     is_document_visible_as_of,
+    matches_volume,
     resolve_movement_receipt_visibility,
 )
 from lakehouse.delta.reader_as_of import parse_utc_timestamp
@@ -29,6 +31,51 @@ _DOC_PDF_1 = {
     "delivered_at_utc": "2026-06-15T13:15:00Z",
     "indexed_at_utc": "2026-06-15T13:16:00Z",
 }
+
+
+def prop_receipt_quantity_boundary(requested: int, source: int) -> bool:
+    """
+    post: _ == (requested == 500 and source == 500)
+    """
+    return matches_volume(requested, source)
+
+
+def prop_receipt_quantity_float_boundary(requested: float, source: float) -> bool:
+    """
+    post: _ == (requested == 500.0 and source == 500.0)
+    """
+    return matches_volume(requested, source)
+
+
+def prop_correction_preserves_receipt_boundary(proposed: float) -> bool:
+    """
+    post: _ == (proposed == 500.0)
+    """
+    return same_quantity(proposed, 500.0)
+
+
+def prop_sub_barrel_excess_boundary(proposed: float) -> bool:
+    """
+    pre: 500.0 < proposed < 501.0
+    post: _
+    """
+    return (not same_quantity(proposed, 500.0)
+            and not matches_volume(proposed, 500.0)
+            and not matches_volume(500.0, proposed))
+
+
+def prop_standard_volume_boundary(units: str, basis: str) -> bool:
+    """
+    post: _ == (units == "bbl_60F" and basis == "NET_STD_BBL_60F")
+    """
+    return standard_volume(units, basis, 60.0, 14.696)
+
+
+def prop_reference_conditions_boundary(temp: float, pressure: float) -> bool:
+    """
+    post: _ == (temp == 60.0 and pressure == 14.696)
+    """
+    return standard_volume("bbl_60F", "NET_STD_BBL_60F", temp, pressure)
 
 
 def prop_movement_receipt_requires_receipt_and_channel(has_receipt: bool, channel_matches: bool) -> bool:
@@ -125,7 +172,17 @@ def prop_doc_visible_enforces_indexed_after_delivered(idx_min: int) -> bool:
         "indexed_at_utc": f"2026-06-15T13:{idx_min:02d}:00Z",
     }
     vis = is_document_visible_as_of(doc, "2026-06-15T13:20:00Z", require_indexed=True)
-    return vis == (15 <= idx_min <= 20)
+    return vis == (16 <= idx_min <= 20)
+
+
+def prop_doc_search_delay_seconds_boundary(lag: int) -> bool:
+    """
+    pre: 0 <= lag <= 60
+    post: _ == (lag == 60)
+    """
+    at = "13:16:00" if lag == 60 else f"13:15:{lag:02d}"
+    doc = dict(_DOC_PDF_1, indexed_at_utc=f"2026-06-15T{at}Z")
+    return is_document_visible_as_of(doc, "2026-06-15T13:16:00Z", require_indexed=True)
 
 
 def prop_doc_visible_indexed_minute_boundary(cutoff_minute: int) -> bool:
@@ -161,7 +218,8 @@ def prop_doc_visible_rejects_bad_indexed_ts(indexed_ts: str) -> bool:
             cutoff = parse_utc_timestamp("2026-06-15T13:16:00Z")
         except ValueError:
             return False
-        return dt <= cutoff
+        # This cutoff is exactly one minute after delivery, so only equality works.
+        return dt == cutoff
     return True
 
 

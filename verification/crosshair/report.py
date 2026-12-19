@@ -1,4 +1,5 @@
 """Require one explicit result per PPC postcondition from the pinned CrossHair CLI."""
+import argparse
 import ast
 from pathlib import Path
 import re
@@ -24,14 +25,15 @@ def postconditions(source: str) -> dict[int, str]:
     return expected
 
 
-def summarize(output: str, expected: dict[int, str]) -> tuple[int, list[str]]:
+def summarize(output: str, expected: dict[int, str], filename: str = "check_contracts.py") -> tuple[int, list[str]]:
     if not expected:
         raise ValueError("No PPC postconditions found")
     results = {}
+    pattern = re.compile(rf"(?:.*[/\\])?{re.escape(filename)}:(\d+): info: (Confirmed over all paths\.|Not confirmed\.)")
     for line in output.splitlines():
         if not line.strip():
             continue
-        match = re.fullmatch(r"(?:.*[/\\])?check_contracts\.py:(\d+): info: (Confirmed over all paths\.|Not confirmed\.)", line)
+        match = pattern.fullmatch(line)
         if not match or int(match[1]) in results:
             raise ValueError(f"Unexpected or duplicate CrossHair output: {line}")
         results[int(match[1])] = match[2]
@@ -45,10 +47,14 @@ def summarize(output: str, expected: dict[int, str]) -> tuple[int, list[str]]:
 
 
 if __name__ == "__main__":
-    source = Path(__file__).with_name("check_contracts.py").read_text(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("module", nargs="?", choices=("check_contracts", "check_j09_timeline"),
+                        default="check_contracts")
+    filename = parser.parse_args().module + ".py"
+    source = Path(__file__).with_name(filename).read_text(encoding="utf-8")
     output = sys.stdin.read()
     print(output, end="", flush=True)
-    confirmed, unresolved = summarize(output, postconditions(source))
+    confirmed, unresolved = summarize(output, postconditions(source), filename)
     print(f"CrossHair: {confirmed} confirmed, {len(unresolved)} inconclusive")
     for name in unresolved:
         print(f"  Inconclusive: {name}")

@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (d598a2caa6a4)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (1344909091ef)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (69 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (70 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (69)</button>
+      <button class="filter-btn active" data-filter="all">All (70)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -828,6 +828,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>fix/ppc-leak-evaluations</code></td>
           <td>The v2 scanner inspects incomplete decompression fragments without counting them as complete layers. It stops at eight complete layers and fails if a scan admits more than 8,192 buffers or 64 MiB. The blind ECE and Scenario C probes require the planted finding, not just any scan failure.</td>
           <td>One synthetic metadata field reproduced both failures. Regression tests cover clean metadata, nested encodings, truncated data, budget exhaustion and unrelated findings. The archived v1 scanner stays unchanged.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Scenario B / LOT-44</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/130">#130</a>, <code>fix/lot44-standard-volume</code></td>
+          <td>The current ERP and ECE examples share one 500-barrel movement at 60 °F and 14.696 psia with J09. The Planner needs the matching receipt and the 13:15 analytical release. An assay override cannot change either identity or volume. Search requires a full minute after PDF delivery.</td>
+          <td>Parquet readback checks both exports. CrossHair must confirm the J09 boundary cases, including fractional barrels and a 59-second search delay. The original Scenario B digest and qualification status stay unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -840,7 +847,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">d598a2caa6a4</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">1344909091ef</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">35a9e367151e</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

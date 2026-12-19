@@ -1090,27 +1090,18 @@ def _row_eligible_at_cutoff(row: Mapping[str, Any], cutoff_dt: datetime) -> bool
 
 def build_canonical_scenario_b_observable_records() -> dict[str, list[dict[str, Any]]]:
     """SCENARIO-001 §3 & `evaluations/scenario_b_slice.py` S2-* observable records."""
-    tank_movements = [
-        {
-            "movement_id": "S2-M1",
-            "branch_id": "scn-b-s2",
-            "tank_id": "TK-101H",
-            "event_type": "CRUDE_RECEIPT_HOLD",
-            "receipt_bbl": 500.0,
-            "provenance_class": "SYNTHETIC",
-            "effective_at_utc": "2026-06-15T08:00:00Z",
-            "recorded_at_utc": "2026-06-15T08:05:00Z",
-            "published_at_utc": "2026-06-15T08:05:00Z",
-            "delivered_at_utc": "2026-06-15T08:05:00Z",
-        }
-    ]
+    from evaluations.scenario_b_movement import erp_movement
+    from evaluations.scenario_b_slice import export_lot_gates
+
+    tank_movements = [erp_movement()]
+    first, second, hold_days, released_days = export_lot_gates(tank_movements[0], "receipt_bbl")
     assay_publications = [
         {
             "publication_id": "S2-P1",
             "branch_id": "scn-b-s2",
             "tank_id": "TK-101H",
             "lot_id": "LOT-44",
-            "disposition_status": "QUALITY_HOLD",
+            "disposition_status": first["disposition"],
             "revision_ordinal": 1,
             "supersedes": "",
             "provenance_class": "SYNTHETIC",
@@ -1124,7 +1115,7 @@ def build_canonical_scenario_b_observable_records() -> dict[str, list[dict[str, 
             "branch_id": "scn-b-s2",
             "tank_id": "TK-101H",
             "lot_id": "LOT-44",
-            "disposition_status": "RELEASE",
+            "disposition_status": second["disposition"],
             "revision_ordinal": 2,
             "supersedes": "S2-P1",
             "provenance_class": "SYNTHETIC",
@@ -1142,7 +1133,7 @@ def build_canonical_scenario_b_observable_records() -> dict[str, list[dict[str, 
             "kpi_name": "Inventory Days of Cover",
             "measure_class": "KPI",
             "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
-            "value": 0.0,
+            "value": hold_days,
             "unit": "days",
             "parent_kpi": "",
             "access_label": "OPERATIONS",
@@ -1161,7 +1152,7 @@ def build_canonical_scenario_b_observable_records() -> dict[str, list[dict[str, 
             "kpi_name": "Inventory Days of Cover",
             "measure_class": "KPI",
             "epm_artifact": "ontology/kpi_ontology_class_hierarchy.md",
-            "value": 500.0 / 180000.0,
+            "value": released_days,
             "unit": "days",
             "parent_kpi": "",
             "access_label": "OPERATIONS",
