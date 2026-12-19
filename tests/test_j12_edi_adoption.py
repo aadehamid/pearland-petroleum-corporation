@@ -1315,8 +1315,7 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
             finally:
                 reg.close()
 
-        # 3. Missing configuration_id in legacy receipt falls back to branch active_configuration_id,
-        #    and malformed updated_at_utc fails closed.
+        # 3. Missing configuration_id in legacy receipt falls back to branch active_configuration_id.
         with tempfile.TemporaryDirectory(prefix="ppc-j12-miss-cfg-") as tmp:
             db_path = Path(tmp) / "miss_cfg.db"
             conn = sqlite3.connect(str(db_path))
@@ -1646,6 +1645,7 @@ class TestJ12EDIAdoptionGuard(unittest.TestCase):
             with self.assertRaises(ValueError):
                 EDIAdoptionRegistry(db_path)
 
+        # 9. Malformed updated_at_utc on a branch row missing history fails closed.
         with tempfile.TemporaryDirectory(prefix="ppc-j12-bad-branch-ts-") as tmp:
             db_path = Path(tmp) / "bad_branch_ts.db"
             reg = EDIAdoptionRegistry(db_path)
