@@ -843,9 +843,15 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     msg="Expected gzip-wrapped heavy x^ payload to skip scan_observable_bytes_v2",
                 )
 
-        # Heavy "x^" bypass checks: corrupt-header zlib/gzip raw-deflate recovery and PAR1 fail-closed.
+        # Heavy "x^" and non-zero offset corrupt-header raw-deflate recovery + PAR1 fail-closed.
+        import importlib.util
         co_xc = zlib.compressobj(wbits=-zlib.MAX_WBITS)
         raw_xc_secret = co_xc.compress(b"hidden_scoring_key") + co_xc.flush()
+        corrupt_gz_prefixed = base64.b64encode(
+            b"!" + b"\x1f\x8b\x09\x00\x00\x00\x00\x00\x00\xff" + raw_xc_secret
+        ).decode("ascii")
+        corrupt_2b_gz_prefixed = base64.b64encode(b"!" + b"\x1f\x8b" + raw_xc_secret).decode("ascii")
+        b64_par1 = base64.b64encode(b"PAR1" + b"\x00" * 16 + b"PAR1").decode("ascii")
         for label, xc_bypass, expect_substr in (
             (
                 "xcaret_corrupt_zlib_header",
@@ -858,8 +864,28 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                 "hidden_scoring_key",
             ),
             (
+                "xcaret_corrupt_gzip_header_prefixed",
+                "x^" * 257 + " " + corrupt_gz_prefixed,
+                "hidden_scoring_key",
+            ),
+            (
+                "xcaret_corrupt_2b_gzip_prefixed",
+                "x^" * 257 + " " + corrupt_2b_gz_prefixed,
+                "hidden_scoring_key",
+            ),
+            (
+                "corrupt_gzip_header_prefixed_no_xcaret",
+                corrupt_gz_prefixed,
+                "hidden_scoring_key",
+            ),
+            (
+                "corrupt_2b_gzip_prefixed_no_xcaret",
+                corrupt_2b_gz_prefixed,
+                "hidden_scoring_key",
+            ),
+            (
                 "xcaret_b64_par1",
-                "x^" * 257 + " " + base64.b64encode(b"PAR1" + b"\x00" * 16 + b"PAR1").decode("ascii"),
+                "x^" * 257 + " " + b64_par1,
                 "DECOMPRESSION_ERROR_UNSCANNED",
             ),
         ):
@@ -871,6 +897,26 @@ class TestJ36EmpiricalReadiness(unittest.TestCase):
                     any(expect_substr in h for h in xc_b_hits),
                     msg=f"{label}: expected {expect_substr!r}, got {xc_b_hits}",
                 )
+
+        # Base64 PAR1 without "x^" * 257 must fail closed when pyarrow is absent.
+        if importlib.util.find_spec("pyarrow") is None:
+            par1_payload = copy.deepcopy(pkg)
+            par1_payload["notes"] = b64_par1
+            par1_hits = scan_j36_readiness_payload(par1_payload)
+            self.assertTrue(
+                any("DECOMPRESSION_ERROR_UNSCANNED" in h for h in par1_hits),
+                msg=f"Expected PAR1 fail-closed without pyarrow, got {par1_hits}",
+            )
+
+        # Clean ASCII containing "PAR1" and >256 "x^" must not false-positive.
+        for label, clean_par1_text in (
+            ("xcaret_param_par1", "x^2 + " * 257 + " parameter PAR1"),
+            ("xcaret_two_par1_text", "x^2 + " * 257 + " PAR1 vs PAR1"),
+        ):
+            clean_par1_payload = copy.deepcopy(pkg)
+            clean_par1_payload["notes"] = clean_par1_text
+            with self.subTest(label=label):
+                self.assertEqual(scan_j36_readiness_payload(clean_par1_payload), [])
 
         # Repeated ASCII "x^2 + " must not trip _MAX_GZIP_MEMBER_STEPS.
         for reps in (260, 1000):

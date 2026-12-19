@@ -20,6 +20,7 @@ from collections.abc import Mapping
 import copy
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 from pathlib import Path
@@ -166,8 +167,9 @@ _COMPRESSED_MAGIC_PREFIXES: tuple[bytes, ...] = (
     b"\x78\x9c",
     b"\x78\xda",
 )
-_GZIP_MAGIC_PREFIXES: tuple[bytes, ...] = (b"\x1f\x8b\x08",)
+_GZIP_MAGIC_PREFIXES: tuple[bytes, ...] = (b"\x1f\x8b",)
 _ZLIB_MAGIC_PREFIXES: tuple[bytes, ...] = (
+    b"\x1f\x8b",
     b"\x78\x01",
     b"\x78\x5e",
     b"\x78\x9c",
@@ -1086,8 +1088,9 @@ def _decompress_members_fail_closed(
                 budget_exceeded = True
                 mode_clean = False
                 break
+            is_gz_magic = is_gzip_mode and buf.startswith(b"\x1f\x8b", pos)
             is_gz_header = is_gzip_mode and buf.startswith(b"\x1f\x8b\x08", pos)
-            if is_gz_header:
+            if is_gz_magic:
                 steps += 1
                 if steps > _MAX_GZIP_MEMBER_STEPS:
                     budget_exceeded = True
@@ -1286,8 +1289,8 @@ def _decompress_members_fail_closed(
     return out, budget_exceeded, clean_eof
 
 
-def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) -> tuple[list[str], bool]:
-    """Fail-closed pure-stdlib scan returning (hits, saw_heavy_xcaret)."""
+def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) -> tuple[list[str], bool, bool]:
+    """Fail-closed pure-stdlib scan returning (hits, saw_heavy_xcaret, saw_par1)."""
     queue: deque[tuple[bytes, bool, int]] = deque([(raw, False, 0)])
     seen: dict[tuple[bytes, bool], int] = {(raw, False): 0}
     # Track decoded/emitted child output bytes so a <=1 MiB root buffer gets full output budget.
@@ -1297,7 +1300,7 @@ def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) ->
     saw_par1 = False
     needles = [(m, m.lower()) for m in markers]
     if len(raw) > _MAX_FALLBACK_BYTES:
-        return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"], False
+        return ["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"], False, False
     while queue:
         buf, speculative, depth = queue.popleft()
         if seen.get((buf, speculative), depth + 1) < depth:
@@ -1309,10 +1312,13 @@ def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) ->
             continue
         if buf.count(b"\x1f\x8b") > _MAX_GZIP_MEMBER_STEPS:
             hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
-            return list(hits), saw_heavy_xcaret
+            return list(hits), saw_heavy_xcaret, saw_par1
         if buf.count(b"\x78\x5e") > _MAX_GZIP_MEMBER_STEPS:
             saw_heavy_xcaret = True
-        if b"PAR1" in buf:
+        if (
+            (len(buf) >= 8 and buf.startswith(b"PAR1") and buf.endswith(b"PAR1"))
+            or (buf.count(b"PAR1") >= 2 and not _is_clean_text_bytes(buf))
+        ):
             saw_par1 = True
         views = [
             buf.decode("utf-8", errors="replace").lower(),
@@ -1410,22 +1416,20 @@ def _scan_bytes_for_markers_fallback_ex(raw: bytes, markers: tuple[str, ...]) ->
             total_bytes += len(cand)
             if len(seen) >= _MAX_FALLBACK_BUFFERS or total_bytes > _MAX_FALLBACK_BYTES:
                 hits["DECOMPRESSION_BUDGET_EXCEEDED_UNSCANNED"] = None
-                if saw_heavy_xcaret and saw_par1:
-                    hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
-                return list(hits), saw_heavy_xcaret
+                return list(hits), saw_heavy_xcaret, saw_par1
             seen[(cand, cand_spec)] = next_depth
             if next_depth == depth:
                 queue.appendleft((cand, cand_spec, next_depth))
             else:
                 queue.append((cand, cand_spec, next_depth))
-    if saw_heavy_xcaret and saw_par1:
-        hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
-    return list(hits), saw_heavy_xcaret
+    return list(hits), saw_heavy_xcaret, saw_par1
 
 
 def _scan_bytes_for_markers_fallback(raw: bytes, markers: tuple[str, ...]) -> list[str]:
     """Fail-closed pure-stdlib multi-encoding, base64 (len>=11, offsets 0..3), hex (len>=16, offsets 0..1), and archive scan."""
-    hits, _ = _scan_bytes_for_markers_fallback_ex(raw, markers)
+    hits, _, saw_par1 = _scan_bytes_for_markers_fallback_ex(raw, markers)
+    if saw_par1 and "DECOMPRESSION_ERROR_UNSCANNED" not in hits:
+        hits.append("DECOMPRESSION_ERROR_UNSCANNED")
     return hits
 
 
@@ -1434,7 +1438,7 @@ def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
     hits: dict[str, None] = {}
     # Abort before frozen v1/v2 quadratic loops on budget/depth bombs or >256 x^ runs in
     # root or decoded children (fallback handles corrupt-header recovery and fails closed on PAR1).
-    fb_hits, saw_heavy_xcaret = _scan_bytes_for_markers_fallback_ex(raw, markers)
+    fb_hits, saw_heavy_xcaret, saw_par1 = _scan_bytes_for_markers_fallback_ex(raw, markers)
     for hit in fb_hits:
         hits[hit] = None
     if (
@@ -1442,12 +1446,17 @@ def _scan_bytes_canonical(raw: bytes, markers: tuple[str, ...]) -> list[str]:
         or "DECODE_DEPTH_EXCEEDED_UNSCANNED" in hits
         or saw_heavy_xcaret
     ):
+        if saw_par1:
+            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
         return list(hits)
     try:
         from evaluations.v2_boundary_audit import scan_observable_bytes_v2
     except ImportError:
-        pass
+        if saw_par1:
+            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
     else:
+        if saw_par1 and importlib.util.find_spec("pyarrow") is None:
+            hits["DECOMPRESSION_ERROR_UNSCANNED"] = None
         # Pass explicit markers so load_hidden_realism_priors_v2() is never invoked.
         for hit in scan_observable_bytes_v2(raw, markers=markers):
             hits[hit] = None
