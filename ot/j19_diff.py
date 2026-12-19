@@ -487,6 +487,13 @@ def evaluate_e3_outside_trip_windows(
         raise ValueError(f"Invalid evaluation horizon: [{start_s!r}, {end_s!r}]")
     merged = _merge_windows(trip_windows)
 
+    explicit_consoles = (
+        sorted(set(str(c) for c in consoles))
+        if consoles is not None
+        else None
+    )
+    explicit_console_set = set(explicit_consoles) if explicit_consoles is not None else None
+
     in_horizon_activations: list[tuple[float, str]] = []
     for ev in events:
         if _event_field(ev, "event_type") != "ACTIVATED":
@@ -499,7 +506,13 @@ def evaluate_e3_outside_trip_windows(
             raise ValueError(f"Non-finite timestamp_s on ACTIVATED event: {raw_ts!r}")
         if start_s <= ts <= end_s:
             cid = _event_field(ev, "console_id")
-            in_horizon_activations.append((ts, str(cid)))
+            if not isinstance(cid, str) or not cid.strip():
+                raise ValueError(f"Missing or invalid console_id on ACTIVATED event: {ev!r}")
+            if explicit_console_set is not None and cid not in explicit_console_set:
+                raise ValueError(
+                    f"Unlisted console_id {cid!r} not in declared consoles {explicit_consoles!r}"
+                )
+            in_horizon_activations.append((ts, cid))
 
     outside_activations: list[tuple[float, str]] = []
     excluded_count = 0
@@ -510,8 +523,8 @@ def evaluate_e3_outside_trip_windows(
             outside_activations.append((ts, cid))
 
     console_list = (
-        sorted(set(str(c) for c in consoles))
-        if consoles is not None
+        explicit_consoles
+        if explicit_consoles is not None
         else sorted({cid for _ts, cid in in_horizon_activations})
     )
     num_consoles = max(1, len(console_list))

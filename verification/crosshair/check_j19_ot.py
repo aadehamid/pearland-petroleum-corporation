@@ -76,6 +76,22 @@ def prop_alarm_lo_never_violated_and_cleared(value: float, deadband: float) -> b
     return not (cfg.is_violated(value) and cfg.is_cleared(value))
 
 
+def prop_alarm_clear_threshold_finite(setpoint: float, deadband: float) -> bool:
+    """
+    pre: math.isfinite(setpoint) and math.isfinite(deadband) and deadband >= 0.0
+    post: __return__
+    """
+    for direction in ("HI", "LO"):
+        try:
+            cfg = AlarmConfig("ALM-CH-FIN", "T", "EQ", direction, setpoint, "LOW", deadband, 0, 0, "C1")
+        except ValueError:
+            continue
+        clear = (cfg.setpoint - cfg.deadband) if direction == "HI" else (cfg.setpoint + cfg.deadband)
+        if not math.isfinite(clear):
+            return False
+    return True
+
+
 def prop_reconstruct_linear_rejects_decreasing_query(t1: float, t2: float) -> bool:
     """
     pre: math.isfinite(t1) and math.isfinite(t2) and t2 < t1

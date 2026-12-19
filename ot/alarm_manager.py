@@ -54,12 +54,24 @@ class AlarmConfig:
         if not math.isfinite(self.deadband) or self.deadband <= 0.0:
             raise ValueError(f"Deadband must be finite and > 0, got {self.deadband!r} on {self.alarm_id}")
         if self.direction in ("HI", "HIHI"):
-            if (self.setpoint - self.deadband) >= self.setpoint:
+            clear_threshold = self.setpoint - self.deadband
+            if not math.isfinite(clear_threshold):
+                raise ValueError(
+                    f"Non-finite clear threshold {clear_threshold!r} for setpoint {self.setpoint!r}, "
+                    f"deadband {self.deadband!r} on {self.alarm_id}"
+                )
+            if clear_threshold >= self.setpoint:
                 raise ValueError(
                     f"Sub-ULP deadband {self.deadband!r} at setpoint {self.setpoint!r} on {self.alarm_id}"
                 )
         else:
-            if (self.setpoint + self.deadband) <= self.setpoint:
+            clear_threshold = self.setpoint + self.deadband
+            if not math.isfinite(clear_threshold):
+                raise ValueError(
+                    f"Non-finite clear threshold {clear_threshold!r} for setpoint {self.setpoint!r}, "
+                    f"deadband {self.deadband!r} on {self.alarm_id}"
+                )
+            if clear_threshold <= self.setpoint:
                 raise ValueError(
                     f"Sub-ULP deadband {self.deadband!r} at setpoint {self.setpoint!r} on {self.alarm_id}"
                 )
@@ -239,6 +251,8 @@ class ISA182AlarmManager:
     def tick(self, timestamp_s: float) -> list[AlarmEvent]:
         """Advance alarm clock without new samples so shelved timers expire even on silent or Bad tags."""
         ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite alarm tick timestamp: {timestamp_s!r}")
         emitted: list[AlarmEvent] = []
         for aid in sorted(self._rt):
             rt = self._rt[aid]
@@ -254,6 +268,8 @@ class ISA182AlarmManager:
     ) -> list[AlarmEvent]:
         """Evaluate all ISA-18.2 alarms attached to `tag_id` at monotonic `timestamp_s`."""
         ts = float(timestamp_s)
+        if not math.isfinite(ts):
+            raise ValueError(f"Non-finite alarm timestamp on {tag_id}: {timestamp_s!r}")
         prev_ts = self._last_ts_by_tag.get(tag_id)
         if prev_ts is not None and ts < prev_ts:
             raise ValueError(f"Non-monotonic alarm timestamp on {tag_id}: {ts} < {prev_ts}")
@@ -410,12 +426,16 @@ class ISA182AlarmManager:
 
     def evaluate_isa182_kpis(self, start_s: float, end_s: float) -> dict[str, Any]:
         """Compute ISA-18.2 E2, E3, and E4 metrics over `[start_s, end_s]`."""
-        duration_s = max(1.0, float(end_s) - float(start_s))
+        start_f = float(start_s)
+        end_f = float(end_s)
+        if not (math.isfinite(start_f) and math.isfinite(end_f)) or end_f <= start_f:
+            raise ValueError(f"Invalid evaluation horizon: [{start_s!r}, {end_s!r}]")
+        duration_s = end_f - start_f
         duration_days = duration_s / 86400.0
         consoles = sorted({c.console_id for c in self._configs.values()})
 
         activations = [
-            e for e in self._events if e.event_type == "ACTIVATED" and start_s <= e.timestamp_s <= end_s
+            e for e in self._events if e.event_type == "ACTIVATED" and start_f <= e.timestamp_s <= end_f
         ]
 
         # E2: Mean alarms per console per 10-min (PPC-REVIEW-004 E2: 0.5-2.0 when >=150 alarms/console,
@@ -431,7 +451,7 @@ class ISA182AlarmManager:
             per_console_counts[ev.console_id] = per_console_counts.get(ev.console_id, 0) + 1
             per_console_ts.setdefault(ev.console_id, []).append(ev.timestamp_s)
 
-        num_10min_bins = max(1, int(duration_s // 600.0) or 1)
+        num_10min_bins = max(1, int(math.ceil(duration_s / 600.0)))
         per_console_per_10min = {
             cid: round(cnt / (duration_s / 600.0), 4) for cid, cnt in per_console_counts.items()
         }

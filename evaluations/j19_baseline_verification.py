@@ -49,6 +49,7 @@ from ot.sdt_historian import (
     CompressionConfig,
     HistorianSample,
     QUALITY_BAD,
+    QUALITY_GOOD,
     TwoStageHistorianCompressor,
     verify_sdt_bounds,
 )
@@ -282,12 +283,24 @@ def independent_alarm_reference(
         if not math.isfinite(cfg.deadband) or cfg.deadband <= 0.0:
             raise ValueError(f"Deadband must be finite and > 0, got {cfg.deadband!r} on {cfg.alarm_id}")
         if cfg.direction in ("HI", "HIHI"):
-            if (cfg.setpoint - cfg.deadband) >= cfg.setpoint:
+            clear_threshold = cfg.setpoint - cfg.deadband
+            if not math.isfinite(clear_threshold):
+                raise ValueError(
+                    f"Non-finite clear threshold {clear_threshold!r} for setpoint {cfg.setpoint!r}, "
+                    f"deadband {cfg.deadband!r} on {cfg.alarm_id}"
+                )
+            if clear_threshold >= cfg.setpoint:
                 raise ValueError(
                     f"Sub-ULP deadband {cfg.deadband!r} at setpoint {cfg.setpoint!r} on {cfg.alarm_id}"
                 )
         else:
-            if (cfg.setpoint + cfg.deadband) <= cfg.setpoint:
+            clear_threshold = cfg.setpoint + cfg.deadband
+            if not math.isfinite(clear_threshold):
+                raise ValueError(
+                    f"Non-finite clear threshold {clear_threshold!r} for setpoint {cfg.setpoint!r}, "
+                    f"deadband {cfg.deadband!r} on {cfg.alarm_id}"
+                )
+            if clear_threshold <= cfg.setpoint:
                 raise ValueError(
                     f"Sub-ULP deadband {cfg.deadband!r} at setpoint {cfg.setpoint!r} on {cfg.alarm_id}"
                 )
@@ -382,6 +395,8 @@ def independent_alarm_reference(
 
     s_bound = float(start_s) if start_s is not None else (0.0 if t_min is None else t_min)
     e_bound = float(end_s) if end_s is not None else (s_bound + 600.0 if t_max is None else max(t_max, s_bound + 1.0))
+    if not (math.isfinite(s_bound) and math.isfinite(e_bound)) or e_bound <= s_bound:
+        raise ValueError(f"Invalid evaluation horizon: [{s_bound!r}, {e_bound!r}]")
 
     consoles = sorted({cfg.console_id for cfg in alarm_configs})
     act_by_console: dict[str, list[float]] = {cid: [] for cid in consoles}
@@ -457,6 +472,7 @@ def replay_measurement_layer(
     for sb in baseline.per_seed:
         tmap = sb.trace_map()
         max_null_rel_err = 0.0
+        null_quality_ok = True
         tag_sdt_passed = True
         tag_indep_passed = True
         tag_diff_violations: list[str] = []
@@ -496,8 +512,12 @@ def replay_measurement_layer(
                     if rec_t != t_s or rec_v != truth:
                         live_trace_matched = False
                     ms_null = null_skins[tid].step(truth)
+                    if ms_null.quality_code != QUALITY_GOOD:
+                        null_quality_ok = False
                     rel_err = abs(ms_null.measured_value - truth) / (abs(truth) if abs(truth) > 0.0 else 1.0)
-                    if rel_err > max_null_rel_err:
+                    if not math.isfinite(rel_err):
+                        max_null_rel_err = math.inf
+                    elif rel_err > max_null_rel_err:
                         max_null_rel_err = rel_err
                     ms_full = full_skins[tid].step(truth)
                     hs = HistorianSample(tid, float(t_s), float(ms_full.measured_value), str(ms_full.quality_code))
@@ -558,7 +578,7 @@ def replay_measurement_layer(
                 if diff[bucket]:
                     tag_diff_violations.append(f"{tid}:{bucket}={len(diff[bucket])}")
 
-        if max_null_rel_err > global_max_null_rel_err:
+        if not math.isfinite(max_null_rel_err) or max_null_rel_err > global_max_null_rel_err:
             global_max_null_rel_err = max_null_rel_err
 
         # Feed time-ordered samples through ISA182AlarmManager and independent reference.
@@ -605,6 +625,7 @@ def replay_measurement_layer(
                 "off_kpi_snapshot_digest": off_kpi_digest,
                 "seed_digests_unchanged": seed_digests_ok,
                 "max_null_relative_error": max_null_rel_err,
+                "null_quality_ok": null_quality_ok,
                 "sdt_bounds_passed": tag_sdt_passed,
                 "independent_sdt_audit_passed": tag_indep_passed,
                 "series_diff_violations": tag_diff_violations,
@@ -621,9 +642,11 @@ def replay_measurement_layer(
     )
     all_passed = (
         digests_unchanged
+        and math.isfinite(global_max_null_rel_err)
         and global_max_null_rel_err <= 1e-12
         and all(
-            r["sdt_bounds_passed"]
+            r["null_quality_ok"]
+            and r["sdt_bounds_passed"]
             and r["independent_sdt_audit_passed"]
             and not r["series_diff_violations"]
             and r["alarm_reference_parity_passed"]

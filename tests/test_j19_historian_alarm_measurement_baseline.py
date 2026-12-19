@@ -490,6 +490,120 @@ class TestJ19HistorianAlarmMeasurementBaseline(unittest.TestCase):
         self.assertEqual(aligned["missing_samples"], [])
         self.assertEqual(len(aligned["compressed_samples"]), 1)
 
+    def test_regression_round2_non_multiple_600_horizon_and_e3_console_guards(self):
+        # 1. False-positive guard on [0, 900]: 10 in [0, 600) + 1 at 900.0 -> 0 flood bins.
+        cfgs = [AlarmConfig(f"ALM-FP-{i}", f"FP.{i}", "EQ", "HI", 100.0, "LOW", 5.0, 0, 0, "C1") for i in range(11)]
+        samples_fp = [HistorianSample(cfgs[i].tag_id, 10.0 * i, 110.0, QUALITY_GOOD) for i in range(10)]
+        samples_fp.append(HistorianSample(cfgs[10].tag_id, 900.0, 110.0, QUALITY_GOOD))
+        mgr_fp = ISA182AlarmManager(cfgs)
+        for s in samples_fp:
+            mgr_fp.process_sample(s.tag_id, s.t_seconds, s.value, s.quality_code)
+        k_fp = mgr_fp.evaluate_isa182_kpis(0.0, 900.0)
+        indep_fp = independent_alarm_reference(samples_fp, cfgs, start_s=0.0, end_s=900.0)
+        e3_fp = evaluate_e3_outside_trip_windows(mgr_fp.events, [], start_s=0.0, end_s=900.0, consoles=["C1"])
+        self.assertEqual(k_fp["pct_10min_bins_in_flood"], 0.0)
+        self.assertEqual(indep_fp["flood_bins_total"], 0)
+        self.assertEqual(e3_fp["flood_bins_total"], 0)
+
+        # 2. Missed-flood guard on [0, 900]: 10 in [650, 740] + 1 at 900.0 -> 1 flood bin (50.0%).
+        samples_mf = [HistorianSample(cfgs[i].tag_id, 650.0 + 10.0 * i, 110.0, QUALITY_GOOD) for i in range(10)]
+        samples_mf.append(HistorianSample(cfgs[10].tag_id, 900.0, 110.0, QUALITY_GOOD))
+        mgr_mf = ISA182AlarmManager(cfgs)
+        for s in samples_mf:
+            mgr_mf.process_sample(s.tag_id, s.t_seconds, s.value, s.quality_code)
+        k_mf = mgr_mf.evaluate_isa182_kpis(0.0, 900.0)
+        indep_mf = independent_alarm_reference(samples_mf, cfgs, start_s=0.0, end_s=900.0)
+        e3_mf = evaluate_e3_outside_trip_windows(mgr_mf.events, [], start_s=0.0, end_s=900.0, consoles=["C1"])
+        self.assertEqual(k_mf["pct_10min_bins_in_flood"], 50.0)
+        self.assertEqual(indep_mf["flood_bins_total"], 1)
+        self.assertEqual(e3_mf["flood_bins_total"], 1)
+
+        # 3. <= 100% guard on [0, 900]: 11 in [0, 600) + 11 in [600, 899] -> 2/2 = 100.0% (never 200%).
+        cfgs22 = [AlarmConfig(f"ALM-22-{i}", f"T22.{i}", "EQ", "HI", 100.0, "LOW", 5.0, 0, 0, "C1") for i in range(22)]
+        mgr_22 = ISA182AlarmManager(cfgs22)
+        for i in range(11):
+            mgr_22.process_sample(cfgs22[i].tag_id, 10.0 * i, 110.0, QUALITY_GOOD)
+            mgr_22.process_sample(cfgs22[11 + i].tag_id, 610.0 + 10.0 * i, 110.0, QUALITY_GOOD)
+        k_22 = mgr_22.evaluate_isa182_kpis(0.0, 900.0)
+        self.assertEqual(k_22["pct_10min_bins_in_flood"], 100.0)
+
+        # 4. evaluate_e3_outside_trip_windows rejects missing/blank and unlisted console_id.
+        for bad_ev in (
+            {"event_type": "ACTIVATED", "timestamp_s": 100.0},
+            {"event_type": "ACTIVATED", "timestamp_s": 100.0, "console_id": ""},
+            {"event_type": "ACTIVATED", "timestamp_s": 100.0, "console_id": "   "},
+            {"event_type": "ACTIVATED", "timestamp_s": 100.0, "console_id": 123},
+            {"event_type": "ACTIVATED", "timestamp_s": 100.0, "console_id": "UNKNOWN-C"},
+        ):
+            with self.assertRaises(ValueError):
+                evaluate_e3_outside_trip_windows([bad_ev], [], start_s=0.0, end_s=900.0, consoles=["C1"])
+
+    def test_regression_round2_nan_and_quality_null_skin_fail_replay(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        baseline = record_world_baseline(seeds=(DEFAULT_SEEDS[0],), duration_seconds=120)
+
+        class _BadNullSkin:
+            def __init__(self, priors, root_seed):
+                self._is_null = priors.white_noise_pct_span == 0.0
+                self._mode = "nan"
+
+            def step(self, truth):
+                if self._is_null:
+                    return SimpleNamespace(measured_value=float("nan"), quality_code=QUALITY_GOOD)
+                return SimpleNamespace(measured_value=float(truth), quality_code=QUALITY_GOOD)
+
+        class _BadQualityNullSkin(_BadNullSkin):
+            def step(self, truth):
+                if self._is_null:
+                    return SimpleNamespace(measured_value=float(truth), quality_code=QUALITY_BAD)
+                return SimpleNamespace(measured_value=float(truth), quality_code=QUALITY_GOOD)
+
+        with patch("evaluations.j19_baseline_verification.TagSensorModel", _BadNullSkin):
+            rep_nan = replay_measurement_layer(baseline)
+            self.assertFalse(rep_nan["all_passed"])
+            self.assertFalse(float(rep_nan["global_max_null_relative_error"]) <= 1e-12)
+
+        with patch("evaluations.j19_baseline_verification.TagSensorModel", _BadQualityNullSkin):
+            rep_q = replay_measurement_layer(baseline)
+            self.assertFalse(rep_q["all_passed"])
+            self.assertFalse(rep_q["per_seed"][0]["null_quality_ok"])
+
+    def test_regression_round2_alarm_nan_timestamps_horizons_and_overflow_deadband(self):
+        cfg = AlarmConfig("ALM-R2", "T1", "EQ", "HI", 100.0, "LOW", 1.0, 0, 0, "C1")
+        mgr = ISA182AlarmManager([cfg])
+        with self.assertRaises(ValueError):
+            mgr.process_sample("T1", float("nan"), 90.0, QUALITY_GOOD)
+        with self.assertRaises(ValueError):
+            mgr.tick(float("inf"))
+        for bad_s, bad_e in ((float("nan"), 600.0), (0.0, float("inf")), (600.0, 600.0), (900.0, 600.0)):
+            with self.assertRaises(ValueError):
+                mgr.evaluate_isa182_kpis(bad_s, bad_e)
+            with self.assertRaises(ValueError):
+                independent_alarm_reference([], [cfg], start_s=bad_s, end_s=bad_e)
+
+        # Clear-threshold overflow pairs must be rejected by both AlarmConfig and independent_alarm_reference.
+        from types import SimpleNamespace
+
+        for direction, sp, db in (("HI", -1e308, 1e308), ("LO", 1e308, 1e308)):
+            with self.assertRaises(ValueError):
+                AlarmConfig("ALM-OVF", "T1", "EQ", direction, sp, "LOW", db, 0, 0, "C1")
+            raw_cfg = SimpleNamespace(
+                alarm_id="ALM-OVF",
+                tag_id="T1",
+                equipment_id="EQ",
+                direction=direction,
+                setpoint=sp,
+                priority="LOW",
+                deadband=db,
+                on_delay_seconds=0,
+                off_delay_seconds=0,
+                console_id="C1",
+            )
+            with self.assertRaises(ValueError):
+                independent_alarm_reference([], [raw_cfg])
+
 
 if __name__ == "__main__":
     unittest.main()
