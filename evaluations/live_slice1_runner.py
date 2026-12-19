@@ -68,7 +68,7 @@ from api.auth_and_context import AuthRBACStore, PostgresAuthRBACStore
 from automation.offline_agent import RecordedResponseAgentAdapter, redact_otel_attributes
 from generators import equations as eq
 from generators.world_kernel import RefineryWorldKernel, WorldEvent, WorldState
-from integration.edi_adoption import EDIAdoptionRegistry, canonical_cfg0_digest, gate_operation_on_edi_adoption
+from integration.edi_adoption import EDIAdoptionRegistry, PINNED_WP1B_CFG0_DIGEST, gate_operation_on_edi_adoption
 from integration.outbox_inbox_service import (
     AtomicStagingInboxService, FinancePostingOutboxAdapter, delivery_key, received_identity_json, valid_delivery_label,
 )
@@ -360,8 +360,7 @@ def run_dev_r5_06_adverse_and_shift_suite(work_dir: str | Path | None = None) ->
         # Case 1: Missing EDI adoption fail-closed + B7 digest tamper rejection + valid CFG-0 adoption
         edi_reg = EDIAdoptionRegistry(base_dir / "edi_adoption.db")
         try:
-            cfg0_raw = json.loads(CFG0_PATH.read_text(encoding="utf-8"))
-            true_digest = canonical_cfg0_digest(cfg0_raw)
+            true_digest = PINNED_WP1B_CFG0_DIGEST
             unadopted_gate = gate_operation_on_edi_adoption(
                 edi_reg, world_id="world-v1.0.0", branch_id="scn-a-baseline"
             )

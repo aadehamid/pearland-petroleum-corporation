@@ -43,7 +43,7 @@ from api.auth_and_context import AuthRBACStore
 from automation.offline_agent import RecordedResponseAgentAdapter
 from generators import equations as eq
 from generators.world_kernel import RefineryWorldKernel, WorldEvent, WorldState
-from integration.edi_adoption import EDIAdoptionRegistry, canonical_cfg0_digest, gate_operation_on_edi_adoption
+from integration.edi_adoption import EDIAdoptionRegistry, PINNED_WP1B_CFG0_DIGEST, gate_operation_on_edi_adoption
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from intelligence.optimization.backcasting import replay_slice1_calibration, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
@@ -148,14 +148,13 @@ def run_scenario_a_walkthrough(
         cfg0_path = REPO_ROOT / "fixtures" / "golden" / "cfg0_dexpi_topology.json"
         edi_reg = EDIAdoptionRegistry(base_dir / "edi_adoption.db")
         try:
-            cfg0_digest = canonical_cfg0_digest(json.loads(cfg0_path.read_text(encoding="utf-8")))
             edi_reg.adopt_cfg0_topology(
                 cfg0_path,
                 request_id="REQ-SCN-A-CFG0",
                 world_id="world-v1.0.0",
                 branch_id="scn-a-baseline",
                 authorized_actor="usr-shift-sup",
-                expected_cfg0_digest=cfg0_digest,
+                expected_cfg0_digest=PINNED_WP1B_CFG0_DIGEST,
                 expected_prior_configuration=None,
             )
             edi_gate = gate_operation_on_edi_adoption(
