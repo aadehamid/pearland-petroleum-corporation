@@ -755,14 +755,47 @@ def rebuild_ledger_from_transactions(
 
         eligible_by_key[key] = rec
 
-    # Resolve supersession chains without erasing history.
+    # Validate same-branch supersession and quarantine INVALID_MOVEMENT_JOIN D07 records BEFORE supersession
+    # so an invalid-join child can never supersede a valid parent or enter active totals/forecasts.
     superseded_keys: set[tuple[str, str, int]] = set()
     excluded_keys: set[tuple[str, str, int]] = set(conflicted_keys)
     children_by_parent: dict[tuple[str, str, int], list[tuple[str, str, int]]] = {}
     parent_of: dict[tuple[str, str, int], tuple[str, str, int]] = {}
 
+    for key, rec in list(eligible_by_key.items()):
+        if key in excluded_keys or not isinstance(rec, D07CommercialJoinRecord) or rec.movement_id is None:
+            continue
+        d07_del = parse_utc_strict(rec.delivered_at_utc)
+        matching_d01 = [
+            cand
+            for ckey, cand in eligible_by_key.items()
+            if ckey[0] == "D01_MOVEMENT"
+            and ckey not in excluded_keys
+            and ckey[1] == rec.movement_id
+            and cand.branch_id == rec.branch_id
+            and parse_utc_strict(cand.delivered_at_utc) <= d07_del
+        ]
+        if not matching_d01:
+            issues.append(f"INVALID_MOVEMENT_JOIN:{key[0]}:{key[1]}:r{key[2]}")
+            excluded_keys.add(key)
+            provisional_differences.append(
+                ProvisionalDifference(
+                    item_id=f"PROV-JOIN-{key[1]}-R{key[2]}",
+                    record_type=key[0],
+                    source_id=key[1],
+                    revision=key[2],
+                    reason_code="INVALID_MOVEMENT_JOIN",
+                    detail=(
+                        f"D07 record {key[1]} r{key[2]} references movement_id={rec.movement_id!r} "
+                        f"with no eligible same-branch causal D01_MOVEMENT on branch {rec.branch_id!r}"
+                    ),
+                    expected_cents=None,
+                    observed_cents=None,
+                )
+            )
+
     for key, rec in eligible_by_key.items():
-        if key in conflicted_keys or rec.supersedes_id is None:
+        if key in excluded_keys or rec.supersedes_id is None:
             continue
         parent_key = (rec.record_type, rec.supersedes_id, int(rec.supersedes_revision))
         if parent_key in conflicted_keys:
@@ -802,6 +835,26 @@ def rebuild_ledger_from_transactions(
             )
             continue
         parent_rec = eligible_by_key[parent_key]
+        if parent_rec.branch_id != rec.branch_id:
+            issues.append(
+                f"INVALID_SUPERSESSION_CROSS_BRANCH:{key[0]}:{key[1]}:r{key[2]}->{parent_key[1]}:r{parent_key[2]}"
+            )
+            excluded_keys.add(key)
+            provisional_differences.append(
+                ProvisionalDifference(
+                    item_id=f"PROV-SUP-BR-{key[1]}-R{key[2]}",
+                    record_type=key[0],
+                    source_id=key[1],
+                    revision=key[2],
+                    reason_code="INVALID_SUPERSESSION_CROSS_BRANCH",
+                    detail=(
+                        f"Cannot supersede across branches ({rec.branch_id!r} -> {parent_rec.branch_id!r})"
+                    ),
+                    expected_cents=None,
+                    observed_cents=None,
+                )
+            )
+            continue
         parent_kind = getattr(parent_rec, "outcome_kind", "REALIZED_MOVEMENT")
         child_kind = getattr(rec, "outcome_kind", "REALIZED_MOVEMENT")
         if parent_kind != child_kind:
@@ -942,35 +995,6 @@ def rebuild_ledger_from_transactions(
             "outcome_kind": getattr(rec, "outcome_kind", "REALIZED_MOVEMENT"),
             "payload_sha256": rec.payload_sha256(),
         }
-        if isinstance(rec, D07CommercialJoinRecord) and rec.movement_id is not None:
-            d07_del = parse_utc_strict(rec.delivered_at_utc)
-            matching_d01 = [
-                cand
-                for ckey, cand in eligible_by_key.items()
-                if ckey[0] == "D01_MOVEMENT"
-                and ckey not in excluded_keys
-                and ckey[1] == rec.movement_id
-                and cand.branch_id == rec.branch_id
-                and parse_utc_strict(cand.delivered_at_utc) <= d07_del
-            ]
-            if not matching_d01:
-                issues.append(f"INVALID_MOVEMENT_JOIN:{key[0]}:{key[1]}:r{key[2]}")
-                provisional_differences.append(
-                    ProvisionalDifference(
-                        item_id=f"PROV-JOIN-{key[1]}-R{key[2]}",
-                        record_type=key[0],
-                        source_id=key[1],
-                        revision=key[2],
-                        reason_code="INVALID_MOVEMENT_JOIN",
-                        detail=(
-                            f"D07 record {key[1]} r{key[2]} references movement_id={rec.movement_id!r} "
-                            f"with no eligible same-branch causal D01_MOVEMENT on branch {rec.branch_id!r}"
-                        ),
-                        expected_cents=None,
-                        observed_cents=None,
-                    )
-                )
-
         if isinstance(rec, D07CommercialJoinRecord) and rec.outcome_kind == "FORECAST_PROBABILITY":
             active_forecasts.append(entry)
             forecast_values.append(line_cents)
@@ -1025,7 +1049,11 @@ def rebuild_ledger_from_transactions(
         "settled_total_cents": settled_total_cents,
         "known_realized_subtotal_cents": realized_summary["known_subtotal_cents"],
         "unknown_cost_line_count": realized_summary["unknown_cost_line_count"],
-        "forecast_total_cents": forecast_summary["settled_total_cents"],
+        "forecast_total_cents": (
+            forecast_summary["settled_total_cents"]
+            if not any(i.startswith("INVALID_MOVEMENT_JOIN:D07_COMMERCIAL_JOIN:") for i in issues)
+            else None
+        ),
         "forecast_unknown_cost_line_count": forecast_summary["unknown_cost_line_count"],
     }
 
@@ -1643,7 +1671,21 @@ def load_monthly_operating_calendar() -> tuple[dict[str, Any], ...]:
     raise ValueError(f"MONTHLY_OPERATING_CALENDAR not found in {alignment_path}")
 
 
-def _resolve_checked_revision(override: str | None = None) -> tuple[str, bool]:
+def _is_visible_at_cutoff(rec: Any, cutoff_dt: datetime) -> bool:
+    """Single cutoff predicate matching rebuild_ledger_from_transactions (pub, del, and indexed <= cutoff)."""
+    pub_dt = parse_utc_strict(rec.published_at_utc)
+    if hasattr(rec, "delivered_at_utc"):
+        del_dt = parse_utc_strict(rec.delivered_at_utc)
+        idx_dt = parse_utc_strict(rec.indexed_at_utc)
+        return pub_dt <= cutoff_dt and del_dt <= cutoff_dt and idx_dt <= cutoff_dt
+    return pub_dt <= cutoff_dt
+
+
+def _resolve_checked_revision(
+    override: str | None = None,
+    *,
+    dirty_override: bool | None = None,
+) -> tuple[str, bool | None]:
     import re
     import subprocess
 
@@ -1652,7 +1694,9 @@ def _resolve_checked_revision(override: str | None = None) -> tuple[str, bool]:
         sha = require_non_empty_str("checked_revision", override)
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             raise ValueError(f"checked_revision must be a 40-hex commit SHA, got {override!r}")
-        return sha, False
+        if dirty_override is not None and not isinstance(dirty_override, bool):
+            raise ValueError(f"checked_revision_dirty must be bool or None, got {dirty_override!r}")
+        return sha, dirty_override
     try:
         sha = subprocess.check_output(
             ["git", "-C", str(repo), "rev-parse", "HEAD"],
@@ -1675,12 +1719,15 @@ def build_june_2026_ledger_export(
     *,
     cutoff_utc: str = "2026-07-02T23:59:59Z",
     checked_revision: str | None = None,
+    checked_revision_dirty: bool | None = None,
 ) -> dict[str, Any]:
     """Build the read-only, SHA-256-digested June 2026 (M12) movement & finance ledger."""
     from generators import equations as eq
 
     cutoff_dt = parse_utc_strict(cutoff_utc)
-    rev_sha, rev_dirty = _resolve_checked_revision(checked_revision)
+    rev_sha, rev_dirty = _resolve_checked_revision(
+        checked_revision, dirty_override=checked_revision_dirty
+    )
     cal_by_code = {m["code"]: m for m in load_monthly_operating_calendar()}
     m06_entry = cal_by_code[FORBIDDEN_DECEMBER_CODE]
     m12_entry = cal_by_code[JUNE_2026_PERIOD_CODE]
@@ -1689,10 +1736,14 @@ def build_june_2026_ledger_export(
             f"Unexpected calendar mapping: M06={m06_entry['ym']}, M12={m12_entry['ym']}"
         )
 
-    d01_records, d07_records, d08_records, expected_receipts = _build_june_2026_source_records()
-    # Strictly scope exported source arrays and movement_commercial_joins to cutoff_utc.
-    visible_d01 = [r for r in d01_records if parse_utc_strict(r.delivered_at_utc) <= cutoff_dt]
-    visible_d07 = [r for r in d07_records if parse_utc_strict(r.delivered_at_utc) <= cutoff_dt]
+    d01_records, d07_records, d08_records, _ = _build_june_2026_source_records()
+    # One shared cutoff predicate for EVERY exported array, rebuild input, and summary field (no future leaks).
+    visible_d01 = [r for r in d01_records if _is_visible_at_cutoff(r, cutoff_dt)]
+    visible_d07 = [r for r in d07_records if _is_visible_at_cutoff(r, cutoff_dt)]
+    visible_d08 = [r for r in d08_records if _is_visible_at_cutoff(r, cutoff_dt)]
+    visible_expected_receipts = {r.receipt_id for r in visible_d01 if r.receipt_id} | {
+        r.receipt_id for r in visible_d07 if r.receipt_id
+    }
     visible_d01_by_id: dict[str, list[D01MovementRecord]] = {}
     for r in visible_d01:
         visible_d01_by_id.setdefault(r.movement_id, []).append(r)
@@ -1727,9 +1778,9 @@ def build_june_2026_ledger_export(
             }
         )
     rebuild = rebuild_ledger_from_transactions(
-        [*d01_records, *d07_records],
+        [*visible_d01, *visible_d07],
         cutoff_utc=cutoff_utc,
-        expected_receipt_ids=expected_receipts,
+        expected_receipt_ids=visible_expected_receipts,
     )
 
     # Canonical Scenario B LOT-44 S2-M1 receipt into TK-101H: EQ-01 mass for 500 bbl at SG 0.871.
@@ -1784,6 +1835,31 @@ def build_june_2026_ledger_export(
     )
     v06 = run_j26_v06_ledger_check()
 
+    # Build cutoff-scoped anchors and summary labels strictly from visible records (zero future leaks).
+    visible_releases = sorted({r.release_id for r in [*visible_d01, *visible_d07] if r.release_id})
+    visible_scna_arts = [rid for rid in ("ART-SCNA-09-MEMO",) if rid in visible_releases]
+    visible_scnb_rels = [
+        rid for rid in ("REL-S2-P1", "S2-L1", "REL-S2-L1", "S2-P2", "S2-L2", "REL-S2-L2") if rid in visible_releases
+    ]
+    visible_m12_arts = [rid for rid in ("ART-M12-07-VOTRK",) if rid in visible_releases]
+    visible_d01_ids = {(r.movement_id, r.revision) for r in visible_d01}
+    visible_inv_ids = {r.invoice_id for r in visible_d07}
+    has_m12_adj = ("M12-ADJ-01", 1) in visible_d01_ids
+    first_failing = (
+        {
+            "id": "M12-ADJ-01",
+            "reason": "UNKNOWN_COST",
+            "detail": "Unit cost is None on M12-ADJ-01; ledger keeps settled_total_cents=None and reconciled=False",
+        }
+        if has_m12_adj
+        else None
+    )
+    passing_id = (
+        "S2-M1-R2+INV-M12-ULSD-01"
+        if (("S2-M1", 2) in visible_d01_ids and "INV-M12-ULSD-01" in visible_inv_ids)
+        else (f"{visible_d01[0].movement_id}-R{visible_d01[0].revision}" if visible_d01 else "NONE_VISIBLE_AT_CUTOFF")
+    )
+
     body: dict[str, Any] = {
         "export_schema": "ppc-j26-june-ledger-v1",
         "read_only": True,
@@ -1800,29 +1876,25 @@ def build_june_2026_ledger_export(
             },
         },
         "scenario_anchors": {
-            "SCN-A": {"event_date": "2026-06-15", "artifacts": ["ART-SCNA-09-MEMO"]},
+            "SCN-A": {"event_date": "2026-06-15", "artifacts": visible_scna_arts},
             "SCN-B": {
                 "event_date": "2026-06-15",
-                "releases": ["REL-S2-P1", "S2-L1", "REL-S2-L1", "REL-S2-P2", "S2-L2", "REL-S2-L2"],
-                "artifacts": ["ART-SCNB-01-RCPT", "ART-SCNB-13-L2PDF"],
+                "releases": visible_scnb_rels,
+                "artifacts": ["ART-SCNB-01-RCPT"] if visible_d01 else [],
             },
-            "M12": {"artifacts": ["ART-M12-07-VOTRK"]},
+            "M12": {"artifacts": visible_m12_arts},
         },
         "owner_confirmation_status": OWNER_STATUS_PENDING,
         "cutoff_utc": cutoff_utc,
         "d01_movements": [asdict(r) for r in visible_d01],
         "d07_commercial_joins": [asdict(r) for r in visible_d07],
         "movement_commercial_joins": movement_commercial_joins,
-        "d08_utility_cost_factors": [asdict(r) for r in d08_records],
+        "d08_utility_cost_factors": [asdict(r) for r in visible_d08],
         "transaction_once_rebuild": rebuild,
         "unmatched_and_provisional": rebuild["provisional_differences"],
-        "first_failing_example": {
-            "id": "M12-ADJ-01",
-            "reason": "UNKNOWN_COST",
-            "detail": "Unit cost is None on M12-ADJ-01; ledger keeps settled_total_cents=None and reconciled=False",
-        },
+        "first_failing_example": first_failing,
         "passing_control": {
-            "id": "S2-M1-R2+INV-M12-ULSD-01",
+            "id": passing_id,
             "v05_committed": v05_passing["committed"],
             "v05_second_leg_rolled_back": not v05_rollback["committed"],
             "v06_zero_infeasible_recommended": v06["zero_infeasible_recommended"],
