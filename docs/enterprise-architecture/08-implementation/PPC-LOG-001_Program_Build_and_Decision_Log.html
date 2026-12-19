@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (bc9f4dda2d14)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (2582195cd984)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (64 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (65 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (64)</button>
+      <button class="filter-btn active" data-filter="all">All (65)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -793,6 +793,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/133">#133</a>, <code>feat/j12-edi-adoption-guard</code></td>
           <td>Hardened <code>integration/edi_adoption.py</code> against equal-count topology drift, self-pinned digests, replay mutation, and early use. <code>validate_cfg0_integrity</code> checks <code>configuration_id</code>, <code>site_id</code>, self-parents, self-loops, duplicates, and bidirectional pump-line bindings. <code>diff_cfg0_topologies</code> records structural issues and distinguishes missing keys from <code>None</code> and booleans from integers. <code>is_self_pinned</code> compares <code>pin_source</code> against markers, <code>candidate_source_id</code>, <code>expected_digest</code>, and <code>candidate_digest</code> independently. <code>known_at_utc</code> defaults to <code>effective_at_utc</code> for deterministic retries and simulated-time gating, and <code>ADOPTION_BINDING_FIELDS</code> binds <code>action</code> (<code>ADOPT</code> or <code>ROLLBACK</code>). <code>rollback_to_predecessor</code> checks <code>edi_adoption_receipts</code> before branch history, rejects self-rollback, and keeps earlier rollback replays stable across later re-adoptions. <code>_migrate_legacy_schema</code> upgrades pre-J12 and partially migrated SQLite registries in one locked <code>BEGIN IMMEDIATE</code> transaction, validates timestamps fail-closed, computes <code>request_digest</code> via <code>compute_adoption_request_digest</code>, marks unattested legacy rows with <code>pin_source=&quot;legacy_migrated&quot;</code> so default-argument retries return an explicit <code>CONFLICT</code> instead of fabricating <code>&quot;pinned_manifest&quot;</code> attestation, and seeds <code>edi_branch_history</code> (<code>topology_unavailable: true</code> when no full snapshot existed) so <code>rollback_to_predecessor</code> can still restore pre-J12 configurations with <code>topology_diff_status: &quot;UNAVAILABLE_LEGACY_MIGRATED&quot;</code>. <code>gate_operation_on_edi_adoption</code> always runs <code>check_adoption_temporal_window</code> (defaulting <code>as_of_utc</code> to current UTC when omitted). Kept frozen <code>evaluations/dev_r5_06_live_compose_runner.py</code> and <code>tests/test_wp2_integration.py</code> unchanged.</td>
           <td>Wired <code>tests/test_j12_edi_adoption.py</code> and <code>integration/edi_adoption.py</code> into <code>SUITES[&quot;inbox&quot;]</code> in <code>scripts/verify_tests.py</code> and <code>verification/crosshair/check_j12_edi_adoption.py</code> into the existing ADR-0090 section of <code>scripts/check.sh</code> (<code>52</code> unindented headers kept, <code>check_contracts</code> stays on <code>verification.crosshair.report</code>). Regenerated <code>PPC-REVIEW-008</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code>. <code>tests/test_j12_edi_adoption.py</code> (<code>14/14</code>), <code>tests/test_wp2_integration.py</code> (<code>4/4</code>), <code>tests/test_wp5_scenario_a.py</code> (<code>1/1</code>), and pure-Python CrossHair checks (<code>12/12</code> confirmed over all paths, <code>--per_condition_timeout=10</code>) pass with deliberate mutants failing.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-19</td>
+          <td><span class="badge muted-badge">Crude inlet reconciliation</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/136">#136</a>, <code>feat/j15-crude-inlet-reconciliation</code></td>
+          <td>Added stdlib-only <code>generators/crude_inlet_reconciliation.py</code> to freeze measured bulk assays before cut shifting, reconcile bulk mass and elements against cuts and losses, transfer donor mass and tracked <code>C</code>/<code>H</code>/<code>S</code>/<code>N</code>/<code>O</code> elements with decremented <code>remaining_donor_inlet_limit_kg</code>, separate <code>sg_60_60</code> (<code>999.016 kg/m^3</code>) from <code>density_15c_g_cc</code> (<code>1000.0 kg/m^3</code>), block holdout IDs and non-<code>CALIBRATION</code> roles case-insensitively, and compute <code>math.fsum</code> D03 coverage and reporting-limit missingness records. <code>FrozenCrudeAssaySnapshot</code> validates and deep-freezes all fields, UTC timestamps, provenance coverage, endpoint alignment, finite JSON metadata, and <code>content_sha256</code> in <code>__post_init__</code>. Wired <code>tests/test_j15_crude_inlet_reconciliation.py</code> into <code>SUITES[&quot;wm3&quot;]</code> (<code>scripts/verify_tests.py</code>, with <code>--with pyyaml</code> in <code>scripts/check.sh</code>) and <code>verification.crosshair.check_j15_assay</code> into the existing CrossHair section of <code>scripts/check.sh</code> (<code>52</code> sections preserved).</td>
+          <td>Unit tests (<code>tests/test_j15_crude_inlet_reconciliation.py</code>: <code>9/9</code>) and real Equinor/design-basis checks cover sulfur perturbation, <code>ASSAY-MEDIUM-SOUR</code> discrepancy, donor transfer conservation and chained-export bounds, holdout bypasses, Python 3.12 <code>math.fsum</code> coverage, and snapshot immutability. CrossHair (<code>0.0.118</code>) finds zero counterexamples within <code>--per_condition_timeout=10</code>; four deliberate mutants fail with exit <code>1</code>. Regenerated <code>PPC-REVIEW-008</code>, <code>PPC-LOG-001</code>, and <code>PPC-DECK-001</code> after updating <code>PPC-GUIDE-001</code>. Frozen files stay unchanged.</td>
         </tr></tbody>
       </table>
     </div>
@@ -805,8 +812,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">bc9f4dda2d14</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">394c615159e7</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">2582195cd984</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">a6674b8e452b</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

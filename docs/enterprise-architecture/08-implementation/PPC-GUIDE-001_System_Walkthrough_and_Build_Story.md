@@ -378,6 +378,8 @@ The `J09` timeline replay (`evaluations/j09_lot44_timeline.py`, `#130`) tracks r
 
 The `J12` EDI adoption guard (`integration/edi_adoption.py`, `#133`) checks `CFG-0` integrity (missing or blank IDs, self-parents, self-loops, duplicates, and bidirectional pump-line bindings), distinguishes missing keys from `None` and booleans from integers in topology diffs, blocks self-pinned digests, binds `ADOPT`/`ROLLBACK` action identity and deterministic `known_at_utc`, and checks adoption receipts before rolling back to a predecessor so replays remain stable across later re-adoptions.
 
+The `J15` crude inlet reconciliation module (`generators/crude_inlet_reconciliation.py`, `#136`) freezes measured bulk assays before cut shifting, reconciles bulk mass and tracked `C`/`H`/`S`/`N`/`O` elements against cuts and losses, transfers donor mass with decremented inlet limits, separates `sg_60_60` (`999.016 kg/m^3`) from `density_15c_g_cc` (`1000.0 kg/m^3`), blocks holdout IDs and non-`CALIBRATION` roles case-insensitively, and computes `math.fsum` D03 coverage records.
+
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
 Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
