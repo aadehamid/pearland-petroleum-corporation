@@ -7,19 +7,19 @@ files. Top-level imports stay pure Python so CrossHair symbolic checks can
 import and verify the contract helpers directly with zero numpy/hashlib/sqlite3
 overhead.
 
-Design guarantees:
-- Both sides of every transfer (source, optional transit queue, loss, optional
-  diversion sink, and destination) are validated before any clock advance or
-  state mutation.
-- On any failure (empty source, full destination, stopped unit, failed J08
-  certification, failed EQ-03 hydraulics, missing/expired J12 EDI adoption,
-  route absent from active EDI topology, invalid second-leg rate, idempotency
-  conflict, or balance violation), the full pre-batch state (clock, transit
-  queue, committed movements, route ledgers, element balances, and kernel
-  checkpoint bytes) stays byte-identical.
-- Mass and sulfur conservation satisfy V05 tolerance
-  `1e-9 * max(1.0, throughput_kg)`, while `0.0 <= sulfur_kg <= mass_kg` is
-  enforced strictly (exact `0.0` at `mass_kg == 0.0`).
+Accounting and atomicity guarantees:
+- Each route ledger tracks nonnegative route-local cumulative flow buckets
+  (`source.issues`, `destination.receipts`, `transit`, `loss`, `diversion`).
+  Control-volume reconciliation checks `source.issues == destination.receipts +
+  diversion.receipts + loss.closing + transit.closing` for both mass and sulfur,
+  so chains, fan-out, fan-in, and shared diversion sinks all reconcile cleanly.
+- Plantwide per-tank reconciliation sums flows across all routes touching each
+  tank against `initial_tank_balances` and live `kernel.state.tanks[tid].mass_kg`
+  plus `element_balances[tid]`, catching any out-of-band tank mutation.
+- Execution runs inside a `try / except Exception` rollback wrapper that restores
+  the full pre-batch snapshot (clock, transit queue, committed movements, route
+  ledgers, initial/element balances, and kernel checkpoint bytes) byte-identically
+  on any rejection or uncaught exception.
 """
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ from typing import Any, Mapping, Sequence
 CROSSING_RULES = ("throttle", "divert", "block")
 OPERATING_STATES = ("RUNNING", "STOPPED")
 LEDGER_ACCOUNTS = ("source", "destination", "transit", "loss", "diversion")
+_MAX_TIMEDELTA_SECONDS = 1e11  # well inside datetime.timedelta range (~8.6e13 s)
 
 
 # ----------------------------------------------------------------------------
@@ -66,15 +67,27 @@ def _require_nonblank_str(value: Any, label: str) -> str:
 
 
 def _parse_utc_iso(value: str, label: str) -> datetime:
+    """Parse an unambiguous UTC ISO-8601 timestamp with at most 6 fractional digits."""
+    from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
     _require_nonblank_str(value, label)
-    norm = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        dt = datetime.fromisoformat(norm)
+        dt = parse_utc_timestamp(value)
     except ValueError as exc:
-        raise ValueError(f"{label} must be a valid ISO-8601 UTC timestamp") from exc
+        raise ValueError(f"{label} must be a valid UTC ISO-8601 timestamp (<=6 fractional digits)") from exc
     if dt.tzinfo is None or dt.utcoffset() != timedelta(0) or dt.fold:
         raise ValueError(f"{label} must be an unambiguous UTC timestamp")
     return dt.astimezone(timezone.utc)
+
+
+def _safe_timedelta(seconds: float, label: str) -> timedelta:
+    sec = _as_finite_float(seconds, label)
+    if sec < 0.0 or sec > _MAX_TIMEDELTA_SECONDS:
+        raise ValueError(f"{label} out of safe timedelta range: {sec!r}")
+    try:
+        return timedelta(seconds=sec)
+    except OverflowError as exc:
+        raise ValueError(f"{label} overflows timedelta: {sec!r}") from exc
 
 
 def _canonical_json_bytes(value: Any) -> bytes:
@@ -167,6 +180,21 @@ def check_route_conservation(
     expected_closing = op + rc - iss - ls
     residual = cl - expected_closing
     tol = 1e-9 * (tp if tp > 1.0 else 1.0)
+    if (
+        not math.isfinite(tp)
+        or not math.isfinite(expected_closing)
+        or not math.isfinite(residual)
+        or not math.isfinite(tol)
+    ):
+        return {
+            "ok": False,
+            "label": label,
+            "expected_closing_kg": expected_closing,
+            "closing_kg": cl,
+            "residual_kg": residual,
+            "tolerance_kg": tol,
+            "throughput_kg": tp,
+        }
     ok = abs(residual) <= tol
     return {
         "ok": ok,
@@ -194,7 +222,7 @@ def compute_four_dispositions(
     Matches `generators.equations.step_tank_with_exact_crossing` analytically
     for `t*`, closing mass, accepted inflow/outflow, and loss, while splitting
     unaccepted inflow into `throttled_or_deferred_kg`, `diverted_kg`, and
-    `blocked_kg`.
+    `blocked_kg`. Guards against overflow and clamps `t*` into `[0.0, dt_s]`.
     """
     op = _as_finite_float(opening_kg, "opening_kg")
     lo = _as_finite_float(min_kg, "min_kg")
@@ -219,6 +247,13 @@ def compute_four_dispositions(
     req_out = q_out * dt
     net_rate = q_in - q_out - q_loss
     unconstrained_end = op + net_rate * dt
+    if (
+        not math.isfinite(req_in)
+        or not math.isfinite(req_out)
+        or not math.isfinite(net_rate)
+        or not math.isfinite(unconstrained_end)
+    ):
+        raise ValueError("Overflow while computing tank step dispositions")
 
     crossing_bound: str | None = None
     t_star: float | None = None
@@ -228,11 +263,15 @@ def compute_four_dispositions(
         t_star = (hi - op) / net_rate
         if t_star < 0.0:
             t_star = 0.0
+        elif t_star > dt:
+            t_star = dt
     elif net_rate < 0.0 and unconstrained_end < lo:
         crossing_bound = "MIN"
         t_star = (lo - op) / net_rate
         if t_star < 0.0:
             t_star = 0.0
+        elif t_star > dt:
+            t_star = dt
 
     if crossing_bound is None or t_star is None:
         acc_in = req_in
@@ -440,7 +479,7 @@ class BalancePair:
         object.__setattr__(self, "sulfur_kg", s)
 
     def add(self, mass_kg: float, sulfur_kg: float) -> "BalancePair":
-        return BalancePair(self.mass_kg + mass_kg, self.sulfur_kg + sulfur_kg)
+        return _balance_pair_safe(self.mass_kg + mass_kg, self.sulfur_kg + sulfur_kg, scale=max(1.0, self.mass_kg + mass_kg))
 
     def to_dict(self) -> dict[str, float]:
         return {"mass_kg": self.mass_kg, "sulfur_kg": self.sulfur_kg}
@@ -450,6 +489,31 @@ class BalancePair:
         if not isinstance(data, Mapping) or set(data.keys()) != {"mass_kg", "sulfur_kg"}:
             raise ValueError("BalancePair requires exact keys {'mass_kg', 'sulfur_kg'}")
         return cls(mass_kg=data["mass_kg"], sulfur_kg=data["sulfur_kg"])
+
+
+def _balance_pair_safe(mass_kg: float, sulfur_kg: float, *, scale: float = 1.0) -> BalancePair:
+    """Build a `BalancePair`, absorbing only <=1e-12 floating-point rounding dust."""
+    m = _as_finite_float(mass_kg, "BalancePair.mass_kg")
+    s = _as_finite_float(sulfur_kg, "BalancePair.sulfur_kg")
+    eps = 1e-12 * max(1.0, abs(scale))
+    if m < 0.0:
+        if abs(m) <= eps:
+            m = 0.0
+        else:
+            raise ValueError(f"BalancePair mass_kg negative: {m!r}")
+    if s < 0.0:
+        if abs(s) <= eps:
+            s = 0.0
+        else:
+            raise ValueError(f"BalancePair sulfur_kg negative: {s!r}")
+    if m == 0.0:
+        if abs(s) <= eps:
+            s = 0.0
+        else:
+            raise ValueError(f"BalancePair sulfur_kg nonzero at zero mass: {s!r}")
+    elif s > m and (s - m) <= eps:
+        s = m
+    return BalancePair(m, s)
 
 
 @dataclass(frozen=True)
@@ -561,7 +625,6 @@ class TransferLeg:
         cert_kw: dict[str, Any] | None = None
         if self.certification_kwargs is not None:
             cert_kw = _validate_json_mapping(self.certification_kwargs, "certification_kwargs")
-            # Ensure JSON serializability upfront.
             _canonical_json_bytes(cert_kw)
         object.__setattr__(self, "movement_id", mid)
         object.__setattr__(self, "route_id", rid)
@@ -594,6 +657,7 @@ class TransitEntry:
     sulfur_kg: float
     depart_time_utc: str
     arrive_time_utc: str
+    crossing_rule: str = "block"
 
     def __post_init__(self) -> None:
         mid = _require_nonblank_str(self.movement_id, "movement_id")
@@ -604,6 +668,8 @@ class TransitEntry:
             raise ValueError("TransitEntry.mass_kg must be > 0.0")
         if not check_sulfur_bounds(m, s):
             raise ValueError("TransitEntry.sulfur_kg must satisfy 0.0 <= sulfur_kg <= mass_kg")
+        if self.crossing_rule not in CROSSING_RULES:
+            raise ValueError(f"TransitEntry.crossing_rule must be one of {CROSSING_RULES}")
         t_dep = _parse_utc_iso(self.depart_time_utc, "depart_time_utc")
         t_arr = _parse_utc_iso(self.arrive_time_utc, "arrive_time_utc")
         if t_arr < t_dep:
@@ -623,6 +689,7 @@ class TransitEntry:
             "sulfur_kg": self.sulfur_kg,
             "depart_time_utc": self.depart_time_utc,
             "arrive_time_utc": self.arrive_time_utc,
+            "crossing_rule": self.crossing_rule,
         }
 
     @classmethod
@@ -636,6 +703,7 @@ class TransitEntry:
             sulfur_kg=data["sulfur_kg"],
             depart_time_utc=data["depart_time_utc"],
             arrive_time_utc=data["arrive_time_utc"],
+            crossing_rule=data.get("crossing_rule", "block"),
         )
 
 
@@ -654,48 +722,26 @@ class AccountLedger:
 
     def __post_init__(self) -> None:
         for fname in (
-            "opening",
-            "receipts",
-            "issues",
-            "losses",
-            "diverted",
-            "blocked",
-            "deferred_or_throttled",
-            "transit_in",
-            "transit_out",
-            "closing",
+            "opening", "receipts", "issues", "losses", "diverted",
+            "blocked", "deferred_or_throttled", "transit_in", "transit_out", "closing",
         ):
-            val = getattr(self, fname)
-            if type(val) is not BalancePair:
+            if type(getattr(self, fname)) is not BalancePair:
                 raise ValueError(f"AccountLedger.{fname} must be a BalancePair")
 
     def to_dict(self) -> dict[str, dict[str, float]]:
         return {
-            "opening": self.opening.to_dict(),
-            "receipts": self.receipts.to_dict(),
-            "issues": self.issues.to_dict(),
-            "losses": self.losses.to_dict(),
-            "diverted": self.diverted.to_dict(),
-            "blocked": self.blocked.to_dict(),
-            "deferred_or_throttled": self.deferred_or_throttled.to_dict(),
-            "transit_in": self.transit_in.to_dict(),
-            "transit_out": self.transit_out.to_dict(),
-            "closing": self.closing.to_dict(),
+            fname: getattr(self, fname).to_dict()
+            for fname in (
+                "opening", "receipts", "issues", "losses", "diverted",
+                "blocked", "deferred_or_throttled", "transit_in", "transit_out", "closing",
+            )
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "AccountLedger":
         expected = {
-            "opening",
-            "receipts",
-            "issues",
-            "losses",
-            "diverted",
-            "blocked",
-            "deferred_or_throttled",
-            "transit_in",
-            "transit_out",
-            "closing",
+            "opening", "receipts", "issues", "losses", "diverted",
+            "blocked", "deferred_or_throttled", "transit_in", "transit_out", "closing",
         }
         if not isinstance(data, Mapping) or set(data.keys()) != expected:
             raise ValueError("AccountLedger has unexpected or missing keys")
@@ -706,39 +752,9 @@ class AccountLedger:
 # State container + canonical checkpoint serialization
 # ----------------------------------------------------------------------------
 
-def _empty_route_ledgers(
-    src_mass: float,
-    src_sulfur: float,
-    dst_mass: float,
-    dst_sulfur: float,
-    div_mass: float = 0.0,
-    div_sulfur: float = 0.0,
-) -> dict[str, AccountLedger]:
-    return {
-        "source": AccountLedger(
-            opening=BalancePair(src_mass, src_sulfur),
-            closing=BalancePair(src_mass, src_sulfur),
-        ),
-        "destination": AccountLedger(
-            opening=BalancePair(dst_mass, dst_sulfur),
-            closing=BalancePair(dst_mass, dst_sulfur),
-        ),
-        "transit": AccountLedger(),
-        "loss": AccountLedger(),
-        "diversion": AccountLedger(
-            opening=BalancePair(div_mass, div_sulfur),
-            closing=BalancePair(div_mass, div_sulfur),
-        ),
-    }
-
-
-def _recompute_tank_ledger_closing(
-    ledger: AccountLedger,
-    *,
-    mass_kg: float,
-    sulfur_kg: float,
-) -> None:
-    ledger.closing = BalancePair(mass_kg, sulfur_kg)
+def _empty_route_ledgers() -> dict[str, AccountLedger]:
+    """Create route-local nonnegative flow ledgers starting from zero."""
+    return {name: AccountLedger() for name in LEDGER_ACCOUNTS}
 
 
 class PairedTransferState:
@@ -752,6 +768,7 @@ class PairedTransferState:
         committed_movements: dict[str, dict[str, Any]] | None = None,
         route_ledgers: dict[str, dict[str, AccountLedger]] | None = None,
         element_balances: dict[str, float] | None = None,
+        initial_tank_balances: dict[str, BalancePair] | None = None,
         clock_utc: str | None = None,
         route_endpoints: dict[str, dict[str, str | None]] | None = None,
     ) -> None:
@@ -783,13 +800,30 @@ class PairedTransferState:
             for tid in kernel.state.tanks:
                 eb.setdefault(tid, 0.0)
             self.element_balances = eb
+        if initial_tank_balances is None:
+            self.initial_tank_balances = {
+                tid: BalancePair(kernel.state.tanks[tid].mass_kg, self.element_balances[tid])
+                for tid in sorted(kernel.state.tanks)
+            }
+        else:
+            itb: dict[str, BalancePair] = {}
+            for tid, pair in initial_tank_balances.items():
+                key = _require_nonblank_str(tid, "initial_tank_balances tank_id")
+                if key not in kernel.state.tanks:
+                    raise ValueError(f"initial_tank_balances references unknown tank {key!r}")
+                if type(pair) is not BalancePair:
+                    raise ValueError(f"initial_tank_balances[{key!r}] must be a BalancePair")
+                itb[key] = pair
+            for tid in kernel.state.tanks:
+                itb.setdefault(tid, BalancePair(kernel.state.tanks[tid].mass_kg, self.element_balances[tid]))
+            self.initial_tank_balances = itb
         raw_clock = clock_utc if clock_utc is not None else kernel.state.current_time_utc.isoformat()
         self.clock_utc: str = _parse_utc_iso(raw_clock, "clock_utc").isoformat()
 
     def _envelope_payload(self) -> dict[str, Any]:
         kernel_b64 = base64.b64encode(self.kernel.checkpoint_bytes()).decode("ascii")
         return {
-            "schema": "ppc-paired-transfer/1",
+            "schema": "ppc-paired-transfer/2",
             "kernel_checkpoint_b64": kernel_b64,
             "clock_utc": self.clock_utc,
             "transit_queue": [entry.to_dict() for entry in self.transit_queue],
@@ -803,6 +837,9 @@ class PairedTransferState:
             },
             "element_balances": {
                 tid: float(val) for tid, val in sorted(self.element_balances.items())
+            },
+            "initial_tank_balances": {
+                tid: pair.to_dict() for tid, pair in sorted(self.initial_tank_balances.items())
             },
         }
 
@@ -826,7 +863,7 @@ class PairedTransferState:
         if not isinstance(data, (bytes, bytearray)):
             raise ValueError("Checkpoint data must be bytes")
         raw = json.loads(data)
-        if not isinstance(raw, dict) or raw.get("schema") != "ppc-paired-transfer/1":
+        if not isinstance(raw, dict) or raw.get("schema") != "ppc-paired-transfer/2":
             raise ValueError("Invalid paired transfer checkpoint schema")
         expected_digest = raw.pop("envelope_digest", None)
         if not isinstance(expected_digest, str):
@@ -852,12 +889,17 @@ class PairedTransferState:
         endpoints = raw.get("route_endpoints", {})
         if not isinstance(endpoints, dict):
             raise ValueError("route_endpoints must be a dict")
+        itb = {
+            tid: BalancePair.from_dict(pair_data)
+            for tid, pair_data in raw["initial_tank_balances"].items()
+        }
         return cls(
             kernel=kernel,
             transit_queue=queue,
             committed_movements=committed,
             route_ledgers=ledgers,
             element_balances=raw["element_balances"],
+            initial_tank_balances=itb,
             clock_utc=raw["clock_utc"],
             route_endpoints=endpoints,
         )
@@ -876,6 +918,7 @@ def _restore_in_place(state: PairedTransferState, snap: dict[str, Any]) -> None:
     state.route_ledgers = copy.deepcopy(snap["route_ledgers"])
     state.route_endpoints = copy.deepcopy(snap["route_endpoints"])
     state.element_balances = copy.deepcopy(snap["element_balances"])
+    state.initial_tank_balances = copy.deepcopy(snap["initial_tank_balances"])
     state.clock_utc = snap["clock_utc"]
 
 
@@ -897,26 +940,13 @@ def _movement_binding(leg: TransferLeg, route: RouteSpec) -> dict[str, Any]:
         "loss_fraction": route.loss_fraction,
         "diversion_sink_id": route.diversion_sink_id,
         "allowed_grade": route.allowed_grade,
+        "line_params": copy.deepcopy(route.line_params),
     }
 
 
-def _ensure_route_ledger(
-    state: PairedTransferState,
-    route: RouteSpec,
-) -> dict[str, AccountLedger]:
+def _ensure_route_ledger(state: PairedTransferState, route: RouteSpec) -> dict[str, AccountLedger]:
     if route.route_id not in state.route_ledgers:
-        src = state.kernel.state.tanks[route.source_id]
-        dst = state.kernel.state.tanks[route.destination_id]
-        src_s = state.element_balances.get(route.source_id, 0.0)
-        dst_s = state.element_balances.get(route.destination_id, 0.0)
-        div_m = 0.0
-        div_s = 0.0
-        if route.diversion_sink_id is not None and route.diversion_sink_id in state.kernel.state.tanks:
-            div_m = state.kernel.state.tanks[route.diversion_sink_id].mass_kg
-            div_s = state.element_balances.get(route.diversion_sink_id, 0.0)
-        state.route_ledgers[route.route_id] = _empty_route_ledgers(
-            src.mass_kg, src_s, dst.mass_kg, dst_s, div_m, div_s
-        )
+        state.route_ledgers[route.route_id] = _empty_route_ledgers()
         state.route_endpoints[route.route_id] = {
             "source_id": route.source_id,
             "destination_id": route.destination_id,
@@ -932,7 +962,9 @@ def _settle_arrivals(
 ) -> tuple[list[dict[str, Any]], set[str], str | None, dict[str, Any]]:
     """Deliver transit entries with `arrive_time_utc <= candidate_clock_dt`.
 
-    Returns `(arrivals, touched_routes, error_reason, error_details)`.
+    Honors each entry's `crossing_rule` (`divert` routes overflow to
+    `route.diversion_sink_id` if configured and spacious; `block` and `throttle`
+    reject on destination overflow).
     """
     arrivals: list[dict[str, Any]] = []
     touched: set[str] = set()
@@ -958,20 +990,22 @@ def _settle_arrivals(
         if entry.mass_kg <= room:
             dst_mass_new = dst.mass_kg + entry.mass_kg
             dst_sulf_new = state.element_balances.get(dst_id, 0.0) + entry.sulfur_kg
+            if dst_sulf_new > dst_mass_new and (dst_sulf_new - dst_mass_new) <= 1e-12 * max(1.0, dst_mass_new):
+                dst_sulf_new = dst_mass_new
             if not check_sulfur_bounds(dst_mass_new, dst_sulf_new):
                 return [], touched, "SULFUR_BALANCE_VIOLATION", {"tank_id": dst_id, "movement_id": entry.movement_id}
             dst.mass_kg = dst_mass_new
             state.element_balances[dst_id] = dst_sulf_new
+            new_transit_closing = _balance_pair_safe(
+                ledgers["transit"].closing.mass_kg - entry.mass_kg,
+                ledgers["transit"].closing.sulfur_kg - entry.sulfur_kg,
+                scale=max(1.0, ledgers["transit"].closing.mass_kg),
+            )
             ledgers["transit"].issues = ledgers["transit"].issues.add(entry.mass_kg, entry.sulfur_kg)
             ledgers["transit"].transit_out = ledgers["transit"].transit_out.add(entry.mass_kg, entry.sulfur_kg)
-            ledgers["transit"].closing = BalancePair(
-                max(0.0, ledgers["transit"].closing.mass_kg - entry.mass_kg),
-                max(0.0, ledgers["transit"].closing.sulfur_kg - entry.sulfur_kg),
-            )
-            if ledgers["transit"].closing.mass_kg == 0.0 and ledgers["transit"].closing.sulfur_kg != 0.0:
-                ledgers["transit"].closing = BalancePair(0.0, 0.0)
+            ledgers["transit"].closing = new_transit_closing
             ledgers["destination"].receipts = ledgers["destination"].receipts.add(entry.mass_kg, entry.sulfur_kg)
-            _recompute_tank_ledger_closing(ledgers["destination"], mass_kg=dst_mass_new, sulfur_kg=dst_sulf_new)
+            ledgers["destination"].closing = ledgers["destination"].receipts
             arrivals.append({
                 "movement_id": entry.movement_id,
                 "route_id": entry.route_id,
@@ -981,12 +1015,19 @@ def _settle_arrivals(
                 "sulfur_kg": entry.sulfur_kg,
                 "arrive_time_utc": entry.arrive_time_utc,
             })
-        elif route.diversion_sink_id is not None and route.diversion_sink_id in state.kernel.state.tanks:
+        elif (
+            entry.crossing_rule == "divert"
+            and route.diversion_sink_id is not None
+            and route.diversion_sink_id in state.kernel.state.tanks
+        ):
             accepted = max(0.0, room)
             frac = accepted / entry.mass_kg if entry.mass_kg > 0.0 else 0.0
             acc_sulf = entry.sulfur_kg * frac
             diverted = entry.mass_kg - accepted
             div_sulf = entry.sulfur_kg - acc_sulf
+            if diverted == 0.0:
+                acc_sulf = entry.sulfur_kg
+                div_sulf = 0.0
             sink_id = route.diversion_sink_id
             sink = state.kernel.state.tanks[sink_id]
             if diverted > sink.max_mass_kg - sink.mass_kg:
@@ -1001,19 +1042,19 @@ def _settle_arrivals(
             sink.mass_kg = sink_mass_new
             state.element_balances[dst_id] = dst_sulf_new
             state.element_balances[sink_id] = sink_sulf_new
+            new_transit_closing = _balance_pair_safe(
+                ledgers["transit"].closing.mass_kg - entry.mass_kg,
+                ledgers["transit"].closing.sulfur_kg - entry.sulfur_kg,
+                scale=max(1.0, ledgers["transit"].closing.mass_kg),
+            )
             ledgers["transit"].issues = ledgers["transit"].issues.add(entry.mass_kg, entry.sulfur_kg)
             ledgers["transit"].transit_out = ledgers["transit"].transit_out.add(entry.mass_kg, entry.sulfur_kg)
-            ledgers["transit"].closing = BalancePair(
-                max(0.0, ledgers["transit"].closing.mass_kg - entry.mass_kg),
-                max(0.0, ledgers["transit"].closing.sulfur_kg - entry.sulfur_kg),
-            )
-            if ledgers["transit"].closing.mass_kg == 0.0 and ledgers["transit"].closing.sulfur_kg != 0.0:
-                ledgers["transit"].closing = BalancePair(0.0, 0.0)
+            ledgers["transit"].closing = new_transit_closing
             ledgers["destination"].receipts = ledgers["destination"].receipts.add(accepted, acc_sulf)
             ledgers["destination"].diverted = ledgers["destination"].diverted.add(diverted, div_sulf)
-            _recompute_tank_ledger_closing(ledgers["destination"], mass_kg=dst_mass_new, sulfur_kg=dst_sulf_new)
+            ledgers["destination"].closing = ledgers["destination"].receipts
             ledgers["diversion"].receipts = ledgers["diversion"].receipts.add(diverted, div_sulf)
-            _recompute_tank_ledger_closing(ledgers["diversion"], mass_kg=sink_mass_new, sulfur_kg=sink_sulf_new)
+            ledgers["diversion"].closing = ledgers["diversion"].receipts
             arrivals.append({
                 "movement_id": entry.movement_id,
                 "route_id": entry.route_id,
@@ -1028,6 +1069,7 @@ def _settle_arrivals(
                 "movement_id": entry.movement_id,
                 "route_id": entry.route_id,
                 "destination_id": dst_id,
+                "crossing_rule": entry.crossing_rule,
                 "arriving_kg": entry.mass_kg,
                 "available_room_kg": room,
             }
@@ -1036,8 +1078,46 @@ def _settle_arrivals(
     return arrivals, touched, None, {}
 
 
+def reconcile_tank(state: PairedTransferState, tank_id: str) -> dict[str, Any]:
+    """Reconcile a single tank across ALL routes touching it against the live kernel tank."""
+    _require_nonblank_str(tank_id, "tank_id")
+    if tank_id not in state.kernel.state.tanks:
+        raise KeyError(f"Unknown tank {tank_id!r}")
+    opening = state.initial_tank_balances.get(tank_id, BalancePair(0.0, 0.0))
+    rc_m = 0.0
+    rc_s = 0.0
+    iss_m = 0.0
+    iss_s = 0.0
+    for rid, meta in state.route_endpoints.items():
+        ledgers = state.route_ledgers.get(rid)
+        if ledgers is None:
+            continue
+        if meta.get("destination_id") == tank_id:
+            rc_m += ledgers["destination"].receipts.mass_kg
+            rc_s += ledgers["destination"].receipts.sulfur_kg
+        if meta.get("diversion_sink_id") == tank_id:
+            rc_m += ledgers["diversion"].receipts.mass_kg
+            rc_s += ledgers["diversion"].receipts.sulfur_kg
+        if meta.get("source_id") == tank_id:
+            iss_m += ledgers["source"].issues.mass_kg
+            iss_s += ledgers["source"].issues.sulfur_kg
+
+    tank_m = state.kernel.state.tanks[tank_id].mass_kg
+    tank_s = state.element_balances.get(tank_id, 0.0)
+    m_chk = check_route_conservation(opening.mass_kg, rc_m, iss_m, 0.0, tank_m, label=f"tank.{tank_id}.mass")
+    s_chk = check_route_conservation(opening.sulfur_kg, rc_s, iss_s, 0.0, tank_s, label=f"tank.{tank_id}.sulfur")
+    sulfur_ok = check_sulfur_bounds(tank_m, tank_s)
+    return {
+        "ok": bool(m_chk["ok"] and s_chk["ok"] and sulfur_ok),
+        "tank_id": tank_id,
+        "mass": m_chk,
+        "sulfur": s_chk,
+        "sulfur_bounds_ok": sulfur_ok,
+    }
+
+
 def reconcile_route(state: PairedTransferState, route_id: str) -> dict[str, Any]:
-    """Independently verify mass and sulfur conservation across all 5 accounts of a route."""
+    """Independently verify route-local control-volume balance and plantwide endpoint tanks."""
     _require_nonblank_str(route_id, "route_id")
     if route_id not in state.route_ledgers:
         raise KeyError(f"No ledger recorded for route {route_id!r}")
@@ -1047,19 +1127,8 @@ def reconcile_route(state: PairedTransferState, route_id: str) -> dict[str, Any]
     account_checks: dict[str, dict[str, Any]] = {}
     all_ok = True
 
-    total_op_m = 0.0
-    total_cl_m = 0.0
-    total_loss_m = 0.0
-    total_tp_m = 0.0
-
-    total_op_s = 0.0
-    total_cl_s = 0.0
-    total_loss_s = 0.0
-    total_tp_s = 0.0
-
-    for acct_name in LEDGER_ACCOUNTS:
+    for acct_name in ("transit", "loss", "diversion", "destination"):
         led = ledgers[acct_name]
-        # Loss account accumulates losses as receipts.
         m_chk = check_route_conservation(
             led.opening.mass_kg,
             led.receipts.mass_kg,
@@ -1077,23 +1146,7 @@ def reconcile_route(state: PairedTransferState, route_id: str) -> dict[str, Any]
             label=f"{route_id}.{acct_name}.sulfur",
         )
         sulfur_ok = check_sulfur_bounds(led.closing.mass_kg, led.closing.sulfur_kg)
-        tank_match = True
-        tank_id = None
-        if acct_name == "source":
-            tank_id = endpoints.get("source_id")
-        elif acct_name == "destination":
-            tank_id = endpoints.get("destination_id")
-        elif acct_name == "diversion":
-            tank_id = endpoints.get("diversion_sink_id")
-        if tank_id is not None and tank_id in state.kernel.state.tanks:
-            tank_mass = state.kernel.state.tanks[tank_id].mass_kg
-            tank_sulf = state.element_balances.get(tank_id, 0.0)
-            tank_match = (
-                abs(led.closing.mass_kg - tank_mass) <= 1e-9 * max(1.0, abs(tank_mass))
-                and abs(led.closing.sulfur_kg - tank_sulf) <= 1e-9 * max(1.0, abs(tank_sulf))
-            )
-
-        acct_ok = bool(m_chk["ok"] and s_chk["ok"] and sulfur_ok and tank_match)
+        acct_ok = bool(m_chk["ok"] and s_chk["ok"] and sulfur_ok)
         if not acct_ok:
             all_ok = False
         account_checks[acct_name] = {
@@ -1101,39 +1154,45 @@ def reconcile_route(state: PairedTransferState, route_id: str) -> dict[str, Any]
             "mass": m_chk,
             "sulfur": s_chk,
             "sulfur_bounds_ok": sulfur_ok,
-            "tank_match_ok": tank_match,
         }
 
-        if acct_name != "loss":
-            total_op_m += led.opening.mass_kg
-            total_cl_m += led.closing.mass_kg
-            total_op_s += led.opening.sulfur_kg
-            total_cl_s += led.closing.sulfur_kg
-        else:
-            total_loss_m += led.closing.mass_kg
-            total_loss_s += led.closing.sulfur_kg
-        total_tp_m += led.receipts.mass_kg + led.issues.mass_kg
-        total_tp_s += led.receipts.sulfur_kg + led.issues.sulfur_kg
+    src_led = ledgers["source"]
+    src_sulf_ok = check_sulfur_bounds(src_led.issues.mass_kg, src_led.issues.sulfur_kg)
+    if not src_sulf_ok:
+        all_ok = False
+    account_checks["source"] = {
+        "ok": src_sulf_ok,
+        "issues": src_led.issues.to_dict(),
+        "sulfur_bounds_ok": src_sulf_ok,
+    }
 
-    # Route-wide identity: sum(non-loss opening) - total_loss == sum(non-loss closing)
+    # Route control volume: 0 + source.issues - (destination.receipts + diversion.receipts) - loss.closing == transit.closing
+    rc_m = src_led.issues.mass_kg
+    iss_m = ledgers["destination"].receipts.mass_kg + ledgers["diversion"].receipts.mass_kg
+    loss_m = ledgers["loss"].closing.mass_kg
+    cl_m = ledgers["transit"].closing.mass_kg
+
+    rc_s = src_led.issues.sulfur_kg
+    iss_s = ledgers["destination"].receipts.sulfur_kg + ledgers["diversion"].receipts.sulfur_kg
+    loss_s = ledgers["loss"].closing.sulfur_kg
+    cl_s = ledgers["transit"].closing.sulfur_kg
+
     route_m_chk = check_route_conservation(
-        total_op_m,
-        0.0,
-        0.0,
-        total_loss_m,
-        total_cl_m,
-        throughput_kg=total_tp_m,
-        label=f"{route_id}.route.mass",
+        0.0, rc_m, iss_m, loss_m, cl_m, throughput_kg=rc_m + iss_m + loss_m, label=f"{route_id}.route.mass"
     )
     route_s_chk = check_route_conservation(
-        total_op_s,
-        0.0,
-        0.0,
-        total_loss_s,
-        total_cl_s,
-        throughput_kg=total_tp_s,
-        label=f"{route_id}.route.sulfur",
+        0.0, rc_s, iss_s, loss_s, cl_s, throughput_kg=rc_s + iss_s + loss_s, label=f"{route_id}.route.sulfur"
     )
+
+    tank_checks: dict[str, dict[str, Any]] = {}
+    for key in ("source_id", "destination_id", "diversion_sink_id"):
+        tid = endpoints.get(key)
+        if tid is not None and tid in state.kernel.state.tanks and tid not in tank_checks:
+            tchk = reconcile_tank(state, tid)
+            tank_checks[tid] = tchk
+            if not tchk["ok"]:
+                all_ok = False
+
     route_ok = bool(all_ok and route_m_chk["ok"] and route_s_chk["ok"])
     return {
         "ok": route_ok,
@@ -1141,6 +1200,7 @@ def reconcile_route(state: PairedTransferState, route_id: str) -> dict[str, Any]
         "accounts": account_checks,
         "route_mass": route_m_chk,
         "route_sulfur": route_s_chk,
+        "tank_checks": tank_checks,
     }
 
 
@@ -1188,8 +1248,13 @@ def _check_edi_gate_and_topology(
     if not isinstance(topo, Mapping):
         return "INVALID_ACTIVE_EDI_TOPOLOGY", {}
     conns = topo.get("piping_connections")
-    if not isinstance(conns, list):
+    equip = topo.get("equipment", [])
+    if not isinstance(conns, list) or not isinstance(equip, list):
         return "INVALID_ACTIVE_EDI_TOPOLOGY", {}
+
+    equip_tags = {
+        str(item["tag"]) for item in equip if isinstance(item, Mapping) and isinstance(item.get("tag"), str)
+    }
     active_edges: set[tuple[str, str]] = set()
     for conn in conns:
         if isinstance(conn, Mapping):
@@ -1202,7 +1267,7 @@ def _check_edi_gate_and_topology(
     for rid in sorted(route_ids_to_check):
         route = routes.get(rid)
         if route is None:
-            continue
+            return "UNKNOWN_ROUTE", {"route_id": rid}
         edge = (route.source_id, route.destination_id)
         if edge not in active_edges:
             return "ROUTE_NOT_IN_ACTIVE_EDI_TOPOLOGY", {
@@ -1210,6 +1275,17 @@ def _check_edi_gate_and_topology(
                 "source_id": route.source_id,
                 "destination_id": route.destination_id,
             }
+        if route.diversion_sink_id is not None:
+            sink = route.diversion_sink_id
+            sink_ok = (
+                sink in equip_tags
+                and ((route.source_id, sink) in active_edges or (route.destination_id, sink) in active_edges)
+            )
+            if not sink_ok:
+                return "DIVERSION_SINK_NOT_IN_ACTIVE_EDI_TOPOLOGY", {
+                    "route_id": rid,
+                    "diversion_sink_id": sink,
+                }
     return None, {"edi_gate": gate}
 
 
@@ -1227,9 +1303,8 @@ def apply_transfer_batch(
     """Validate and atomically apply a batch of paired inventory transfer legs.
 
     On any validation, gate, capacity, hydraulics, certification, idempotency,
-    or conservation failure, `state` (including `kernel.checkpoint_bytes()`,
-    `transit_queue`, `committed_movements`, `route_ledgers`, `element_balances`,
-    and `clock_utc`) is restored byte-identically.
+    conservation failure, or uncaught exception, `state` is restored
+    byte-identically to its pre-batch snapshot.
     """
     from generators import equations as eq
 
@@ -1241,6 +1316,7 @@ def apply_transfer_batch(
         "route_ledgers": copy.deepcopy(state.route_ledgers),
         "route_endpoints": copy.deepcopy(state.route_endpoints),
         "element_balances": copy.deepcopy(state.element_balances),
+        "initial_tank_balances": copy.deepcopy(state.initial_tank_balances),
         "clock_utc": state.clock_utc,
     }
 
@@ -1257,383 +1333,473 @@ def apply_transfer_batch(
             "checkpoint_bytes_unchanged": state.to_checkpoint_bytes() == pre_bytes,
         }
 
-    # Validate routes dictionary for key collisions and types
-    if not isinstance(routes, Mapping):
-        return _abort("INVALID_ROUTES_MAPPING")
-    for key, route in routes.items():
-        if not isinstance(route, RouteSpec) or key != route.route_id:
-            return _abort("ROUTE_KEY_COLLISION", details={"key": key})
+    try:
+        if not isinstance(routes, Mapping):
+            return _abort("INVALID_ROUTES_MAPPING")
+        for key, route in routes.items():
+            if not isinstance(route, RouteSpec) or key != route.route_id:
+                return _abort("ROUTE_KEY_COLLISION", details={"key": key})
 
-    adv_s = _as_finite_float(advance_clock_s, "advance_clock_s")
-    if adv_s < 0.0:
-        return _abort("INVALID_ADVANCE_CLOCK")
+        try:
+            adv_td = _safe_timedelta(advance_clock_s, "advance_clock_s")
+        except ValueError as exc:
+            return _abort("INVALID_ADVANCE_CLOCK", details={"error": str(exc)})
 
-    # J12 EDI adoption and active topology check
-    referenced_rids = {leg.route_id for leg in legs if isinstance(leg, TransferLeg) and leg.route_id in routes}
-    if edi_registry is not None:
-        eff_as_of = as_of_utc if as_of_utc is not None else state.clock_utc
-        edi_err, edi_details = _check_edi_gate_and_topology(
-            edi_registry,
-            world_id=world_id,
-            branch_id=branch_id,
-            as_of_utc=eff_as_of,
-            routes=routes,
-            referenced_route_ids=referenced_rids,
-        )
-        if edi_err is not None:
-            return _abort(edi_err, details=edi_details)
+        current_clock_dt = _parse_utc_iso(state.clock_utc, "clock_utc")
+        seen_in_batch: dict[str, dict[str, Any]] = {}
+        leg_plans: list[tuple[TransferLeg, RouteSpec | None, str, dict[str, Any] | None]] = []
+        est_total_dur_td = timedelta(0)
 
-    # Validate every leg strictly before executing or advancing the clock
-    current_clock_dt = _parse_utc_iso(state.clock_utc, "clock_utc")
-    seen_in_batch: dict[str, dict[str, Any]] = {}
-    leg_plans: list[tuple[TransferLeg, RouteSpec | None, str, dict[str, Any] | None]] = []
+        for leg in legs:
+            if not isinstance(leg, TransferLeg):
+                return _abort("INVALID_LEG_TYPE")
+            route = routes.get(leg.route_id)
+            if route is None:
+                return _abort("UNKNOWN_ROUTE", movement_id=leg.movement_id, details={"route_id": leg.route_id})
+            if route.source_id not in state.kernel.state.tanks:
+                return _abort("UNKNOWN_SOURCE_TANK", movement_id=leg.movement_id, details={"tank_id": route.source_id})
+            if route.destination_id not in state.kernel.state.tanks:
+                return _abort("UNKNOWN_DESTINATION_TANK", movement_id=leg.movement_id, details={"tank_id": route.destination_id})
+            if route.diversion_sink_id is not None and route.diversion_sink_id not in state.kernel.state.tanks:
+                return _abort("UNKNOWN_DIVERSION_SINK", movement_id=leg.movement_id, details={"tank_id": route.diversion_sink_id})
 
-    for leg in legs:
-        if not isinstance(leg, TransferLeg):
-            return _abort("INVALID_LEG_TYPE")
-        route = routes.get(leg.route_id)
-        if route is None:
-            return _abort("UNKNOWN_ROUTE", movement_id=leg.movement_id, details={"route_id": leg.route_id})
-        if route.source_id not in state.kernel.state.tanks:
-            return _abort("UNKNOWN_SOURCE_TANK", movement_id=leg.movement_id, details={"tank_id": route.source_id})
-        if route.destination_id not in state.kernel.state.tanks:
-            return _abort("UNKNOWN_DESTINATION_TANK", movement_id=leg.movement_id, details={"tank_id": route.destination_id})
-        if route.diversion_sink_id is not None and route.diversion_sink_id not in state.kernel.state.tanks:
-            return _abort("UNKNOWN_DIVERSION_SINK", movement_id=leg.movement_id, details={"tank_id": route.diversion_sink_id})
+            binding = _movement_binding(leg, route)
+            existing_entry = state.committed_movements.get(leg.movement_id)
+            existing_binding = existing_entry["binding"] if existing_entry is not None else seen_in_batch.get(leg.movement_id)
+            idem = classify_movement_idempotency(existing_binding, binding)
+            if idem == "CONFLICT":
+                return _abort("IDEMPOTENCY_CONFLICT", movement_id=leg.movement_id, details={"movement_id": leg.movement_id})
+            if idem == "REPLAY":
+                cached = existing_entry["receipt"] if existing_entry is not None else None
+                leg_plans.append((leg, route, "REPLAY", cached))
+                continue
 
-        binding = _movement_binding(leg, route)
-        existing_entry = state.committed_movements.get(leg.movement_id)
-        existing_binding = existing_entry["binding"] if existing_entry is not None else seen_in_batch.get(leg.movement_id)
-        idem = classify_movement_idempotency(existing_binding, binding)
-        if idem == "CONFLICT":
-            return _abort("IDEMPOTENCY_CONFLICT", movement_id=leg.movement_id, details={"movement_id": leg.movement_id})
-        if idem == "REPLAY":
-            cached = existing_entry["receipt"] if existing_entry is not None else None
-            leg_plans.append((leg, route, "REPLAY", cached))
-            continue
+            seen_in_batch[leg.movement_id] = binding
 
-        seen_in_batch[leg.movement_id] = binding
+            j08_res: dict[str, Any] | None = None
+            eff_cert = leg.certification_passed
+            if leg.certification_kwargs is not None:
+                ckw = leg.certification_kwargs
+                try:
+                    j08_res = eq.evaluate_lot_release_eligibility(**ckw)
+                except (TypeError, ValueError) as exc:
+                    return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
+                eff_cert = bool(eff_cert and j08_res["passed"])
+                if not eff_cert:
+                    return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"j08": j08_res})
+                # Bind J08 certificate to grade, branch, clock cutoff, and volume
+                if ckw.get("grade") != route.allowed_grade:
+                    return _abort(
+                        "CERTIFICATION_GRADE_MISMATCH",
+                        movement_id=leg.movement_id,
+                        details={"cert_grade": ckw.get("grade"), "allowed_grade": route.allowed_grade},
+                    )
+                expected_branch = branch_id if (edi_registry is not None and branch_id is not None) else state.kernel.state.branch_id
+                if ckw.get("branch_id") != expected_branch or ckw.get("disposition_branch_id") != expected_branch:
+                    return _abort(
+                        "CERTIFICATION_BRANCH_MISMATCH",
+                        movement_id=leg.movement_id,
+                        details={"cert_branch": ckw.get("branch_id"), "expected_branch": expected_branch},
+                    )
+                try:
+                    cert_as_of_dt = _parse_utc_iso(str(ckw.get("as_of_utc", "")), "certification_kwargs.as_of_utc")
+                except ValueError as exc:
+                    return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
+                if cert_as_of_dt > current_clock_dt:
+                    return _abort(
+                        "CERTIFICATION_FUTURE_AS_OF",
+                        movement_id=leg.movement_id,
+                        details={"cert_as_of_utc": cert_as_of_dt.isoformat(), "clock_utc": current_clock_dt.isoformat()},
+                    )
+                req_bbl = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * leg.duration_s, leg.sg_60_60)
+                if float(j08_res["usable_bbl"]) < req_bbl:
+                    return _abort(
+                        "CERTIFICATION_VOLUME_INSUFFICIENT",
+                        movement_id=leg.movement_id,
+                        details={"usable_bbl": j08_res["usable_bbl"], "requested_bbl": req_bbl},
+                    )
 
-        j08_res: dict[str, Any] | None = None
-        eff_cert = leg.certification_passed
-        if leg.certification_kwargs is not None:
-            try:
-                j08_res = eq.evaluate_lot_release_eligibility(**leg.certification_kwargs)
-            except (TypeError, ValueError) as exc:
-                return _abort("CERTIFICATION_FAILED", movement_id=leg.movement_id, details={"error": str(exc)})
-            eff_cert = bool(eff_cert and j08_res["passed"])
-
-        pre_reasons = validate_leg_preconditions(
-            movement_id=leg.movement_id,
-            route_id=leg.route_id,
-            source_id=route.source_id,
-            destination_id=route.destination_id,
-            requested_rate_kg_s=leg.requested_rate_kg_s,
-            duration_s=leg.duration_s,
-            sulfur_wt_frac=leg.sulfur_wt_frac,
-            sg_60_60=leg.sg_60_60,
-            transit_delay_s=route.transit_delay_s,
-            loss_fraction=route.loss_fraction,
-            crossing_rule=leg.crossing_rule,
-            operating_state=leg.operating_state,
-            certification_passed=eff_cert,
-        )
-        if pre_reasons:
-            return _abort(
-                pre_reasons[0],
+            pre_reasons = validate_leg_preconditions(
                 movement_id=leg.movement_id,
-                details={"reasons": pre_reasons, "j08": j08_res},
+                route_id=leg.route_id,
+                source_id=route.source_id,
+                destination_id=route.destination_id,
+                requested_rate_kg_s=leg.requested_rate_kg_s,
+                duration_s=leg.duration_s,
+                sulfur_wt_frac=leg.sulfur_wt_frac,
+                sg_60_60=leg.sg_60_60,
+                transit_delay_s=route.transit_delay_s,
+                loss_fraction=route.loss_fraction,
+                crossing_rule=leg.crossing_rule,
+                operating_state=leg.operating_state,
+                certification_passed=eff_cert,
             )
-
-        if route.line_params is not None:
-            flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
-            try:
-                hres = eq.check_transfer_hydraulics(
-                    flow_bbl_per_day=flow_bbl_day,
-                    sg_60_60=leg.sg_60_60,
-                    **route.line_params,
-                )
-            except (TypeError, ValueError) as exc:
-                return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details={"error": str(exc)})
-            if not hres.get("feasible", False):
-                return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
-
-        leg_plans.append((leg, route, "NEW", binding))
-
-    # Execute staged legs sequentially
-    receipts: list[dict[str, Any]] = []
-    touched_routes: set[str] = set()
-    staged_clock_dt = current_clock_dt
-
-    for leg, route, status, payload in leg_plans:
-        assert route is not None
-        if status == "REPLAY":
-            if payload is not None:
-                receipts.append({**copy.deepcopy(payload), "idempotency": "REPLAY"})
-            continue
-
-        binding = payload
-        assert binding is not None
-        leg_start_dt = staged_clock_dt
-        leg_end_dt = leg_start_dt + timedelta(seconds=leg.duration_s)
-
-        src = state.kernel.state.tanks[route.source_id]
-        dst = state.kernel.state.tanks[route.destination_id]
-        src_sulf = state.element_balances.get(route.source_id, 0.0)
-        dst_sulf = state.element_balances.get(route.destination_id, 0.0)
-
-        ledgers = _ensure_route_ledger(state, route)
-        touched_routes.add(route.route_id)
-
-        src_step = compute_four_dispositions(
-            src.mass_kg,
-            src.min_mass_kg,
-            src.max_mass_kg,
-            0.0,
-            leg.requested_rate_kg_s,
-            0.0,
-            leg.duration_s,
-            leg.crossing_rule,
-        )
-        req_out_kg = leg.requested_rate_kg_s * leg.duration_s
-        if src_step["accepted_outflow_kg"] <= 0.0:
-            return _abort("SOURCE_EMPTY", movement_id=leg.movement_id, details=src_step)
-        if leg.crossing_rule == "block" and src_step["crossing_occurred"]:
-            return _abort("SOURCE_BELOW_MIN", movement_id=leg.movement_id, details=src_step)
-
-        actual_out_kg = src_step["accepted_outflow_kg"]
-        deferred_from_src_kg = src_step["unaccepted_outflow_kg"] if leg.crossing_rule == "throttle" else 0.0
-        loss_kg = actual_out_kg * route.loss_fraction
-        deliverable_kg = actual_out_kg - loss_kg
-
-        # Handle immediate vs delayed arrival
-        accepted_at_dst_kg = 0.0
-        throttled_or_deferred_kg = deferred_from_src_kg
-        diverted_kg = 0.0
-        blocked_kg = 0.0
-        in_transit_kg = 0.0
-        crossing_time_s: float | None = src_step["crossing_time_s"]
-        crossing_bound: str | None = src_step["crossing_bound"]
-
-        if route.transit_delay_s > 0.0:
-            # Debit source and enqueue in transit; destination is credited on arrival
-            released_kg = actual_out_kg
-            in_transit_kg = deliverable_kg
-            sulf_out = released_kg * leg.sulfur_wt_frac
-            if src_sulf < sulf_out:
+            if pre_reasons:
                 return _abort(
-                    "SULFUR_BALANCE_VIOLATION",
+                    pre_reasons[0],
                     movement_id=leg.movement_id,
-                    details={"source_sulfur_kg": src_sulf, "required_sulfur_kg": sulf_out},
+                    details={"reasons": pre_reasons, "j08": j08_res},
                 )
-            loss_sulf = loss_kg * leg.sulfur_wt_frac
-            transit_sulf = sulf_out - loss_sulf
-            if not check_sulfur_bounds(in_transit_kg, transit_sulf):
-                return _abort("SULFUR_BALANCE_VIOLATION", movement_id=leg.movement_id)
-            src_mass_new = src.min_mass_kg if (src_step["crossing_occurred"] and leg.crossing_rule != "block") else (src.mass_kg - released_kg)
-            src_sulf_new = src_sulf - sulf_out
-            if src_mass_new == 0.0 and abs(src_sulf_new) <= 1e-15:
-                src_sulf_new = 0.0
-            if not (src.min_mass_kg <= src_mass_new <= src.max_mass_kg) or not check_sulfur_bounds(src_mass_new, src_sulf_new):
-                return _abort("SOURCE_BALANCE_VIOLATION", movement_id=leg.movement_id)
 
-            src.mass_kg = src_mass_new
-            state.element_balances[route.source_id] = src_sulf_new
-            arrive_dt = leg_start_dt + timedelta(seconds=route.transit_delay_s)
-            state.transit_queue.append(
-                TransitEntry(
-                    movement_id=leg.movement_id,
-                    route_id=route.route_id,
-                    mass_kg=in_transit_kg,
-                    sulfur_kg=transit_sulf,
-                    depart_time_utc=leg_start_dt.isoformat(),
-                    arrive_time_utc=arrive_dt.isoformat(),
-                )
+            try:
+                est_total_dur_td += _safe_timedelta(leg.duration_s, "duration_s")
+                _safe_timedelta(route.transit_delay_s, "transit_delay_s")
+            except (ValueError, OverflowError) as exc:
+                return _abort("INVALID_DURATION", movement_id=leg.movement_id, details={"error": str(exc)})
+
+            if route.line_params is not None:
+                flow_bbl_day = eq.mass_kg_to_volume_bbl(leg.requested_rate_kg_s * 86400.0, leg.sg_60_60)
+                try:
+                    hres = eq.check_transfer_hydraulics(
+                        flow_bbl_per_day=flow_bbl_day,
+                        sg_60_60=leg.sg_60_60,
+                        **route.line_params,
+                    )
+                except (TypeError, ValueError) as exc:
+                    return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details={"error": str(exc)})
+                if not hres.get("feasible", False):
+                    return _abort("HYDRAULICS_INFEASIBLE", movement_id=leg.movement_id, details=hres)
+
+            leg_plans.append((leg, route, "NEW", binding))
+
+        # Check J12 EDI gate and active topology for BOTH new legs and due transit arrivals
+        est_end_dt = current_clock_dt + est_total_dur_td + adv_td
+        referenced_rids = {
+            leg.route_id for leg, _, status, _ in leg_plans if status == "NEW"
+        }
+        for entry in state.transit_queue:
+            if _parse_utc_iso(entry.arrive_time_utc, "arrive_time_utc") <= est_end_dt:
+                referenced_rids.add(entry.route_id)
+
+        if edi_registry is not None:
+            eff_as_of = as_of_utc if as_of_utc is not None else state.clock_utc
+            edi_err, edi_details = _check_edi_gate_and_topology(
+                edi_registry,
+                world_id=world_id,
+                branch_id=branch_id,
+                as_of_utc=eff_as_of,
+                routes=routes,
+                referenced_route_ids=referenced_rids,
             )
-            ledgers["source"].issues = ledgers["source"].issues.add(released_kg, sulf_out)
-            ledgers["source"].deferred_or_throttled = ledgers["source"].deferred_or_throttled.add(
-                throttled_or_deferred_kg, throttled_or_deferred_kg * leg.sulfur_wt_frac
-            )
-            _recompute_tank_ledger_closing(ledgers["source"], mass_kg=src_mass_new, sulfur_kg=src_sulf_new)
-            ledgers["transit"].receipts = ledgers["transit"].receipts.add(in_transit_kg, transit_sulf)
-            ledgers["transit"].transit_in = ledgers["transit"].transit_in.add(in_transit_kg, transit_sulf)
-            ledgers["transit"].closing = ledgers["transit"].closing.add(in_transit_kg, transit_sulf)
-            ledgers["loss"].receipts = ledgers["loss"].receipts.add(loss_kg, loss_sulf)
-            ledgers["loss"].closing = ledgers["loss"].closing.add(loss_kg, loss_sulf)
-        else:
-            inflow_rate_dst = deliverable_kg / leg.duration_s
-            dst_step = compute_four_dispositions(
-                dst.mass_kg,
-                dst.min_mass_kg,
-                dst.max_mass_kg,
-                inflow_rate_dst,
+            if edi_err is not None:
+                return _abort(edi_err, details=edi_details)
+
+        # Execute staged legs sequentially; settle due arrivals before each leg
+        receipts: list[dict[str, Any]] = []
+        arrivals: list[dict[str, Any]] = []
+        touched_routes: set[str] = set()
+        staged_clock_dt = current_clock_dt
+
+        for leg, route, status, payload in leg_plans:
+            assert route is not None
+            if status == "REPLAY":
+                cached = payload
+                if cached is None:
+                    entry_rec = state.committed_movements.get(leg.movement_id)
+                    cached = entry_rec["receipt"] if entry_rec is not None else None
+                if cached is not None:
+                    receipts.append({**copy.deepcopy(cached), "idempotency": "REPLAY"})
+                continue
+
+            # Settle any queued arrivals due at or before this leg's start time
+            pre_arr, pre_touched, arr_err, arr_details = _settle_arrivals(state, staged_clock_dt, routes)
+            if arr_err is not None:
+                return _abort(arr_err, details=arr_details)
+            arrivals.extend(pre_arr)
+            touched_routes.update(pre_touched)
+
+            binding = payload
+            assert binding is not None
+            leg_start_dt = staged_clock_dt
+            try:
+                leg_end_dt = leg_start_dt + _safe_timedelta(leg.duration_s, "duration_s")
+                transit_td = _safe_timedelta(route.transit_delay_s, "transit_delay_s")
+            except (ValueError, OverflowError) as exc:
+                return _abort("INVALID_DURATION", movement_id=leg.movement_id, details={"error": str(exc)})
+
+            src = state.kernel.state.tanks[route.source_id]
+            dst = state.kernel.state.tanks[route.destination_id]
+            src_sulf = state.element_balances.get(route.source_id, 0.0)
+            dst_sulf = state.element_balances.get(route.destination_id, 0.0)
+
+            ledgers = _ensure_route_ledger(state, route)
+            touched_routes.add(route.route_id)
+
+            src_step = compute_four_dispositions(
+                src.mass_kg,
+                src.min_mass_kg,
+                src.max_mass_kg,
                 0.0,
+                leg.requested_rate_kg_s,
                 0.0,
                 leg.duration_s,
                 leg.crossing_rule,
             )
-            if dst_step["crossing_occurred"]:
-                crossing_time_s = dst_step["crossing_time_s"]
-                crossing_bound = dst_step["crossing_bound"]
+            req_out_kg = leg.requested_rate_kg_s * leg.duration_s
+            if src_step["accepted_outflow_kg"] <= 0.0:
+                return _abort("SOURCE_EMPTY", movement_id=leg.movement_id, details=src_step)
+            if leg.crossing_rule == "block" and src_step["crossing_occurred"]:
+                return _abort("SOURCE_BELOW_MIN", movement_id=leg.movement_id, details=src_step)
 
-            if leg.crossing_rule == "block" and dst_step["crossing_occurred"]:
-                return _abort(
-                    "DESTINATION_FULL",
-                    movement_id=leg.movement_id,
-                    details={
-                        "crossing_time_s": dst_step["crossing_time_s"],
-                        "crossing_bound": dst_step["crossing_bound"],
-                        "accepted_kg": dst_step["accepted_kg"],
-                        "blocked_kg": dst_step["blocked_kg"],
-                    },
-                )
+            actual_out_kg = src_step["accepted_outflow_kg"]
+            deferred_from_src_kg = src_step["unaccepted_outflow_kg"] if leg.crossing_rule == "throttle" else 0.0
+            diverted_from_src_kg = src_step["unaccepted_outflow_kg"] if leg.crossing_rule == "divert" else 0.0
+            loss_kg = actual_out_kg * route.loss_fraction
+            deliverable_kg = actual_out_kg - loss_kg
 
-            accepted_at_dst_kg = dst_step["accepted_kg"]
-            if leg.crossing_rule == "throttle":
-                deferred_at_dst = dst_step["throttled_or_deferred_kg"]
-                throttled_or_deferred_kg += deferred_at_dst
-                released_kg = accepted_at_dst_kg / (1.0 - route.loss_fraction)
-                loss_kg = released_kg - accepted_at_dst_kg
-            elif leg.crossing_rule == "divert":
-                diverted_kg = dst_step["diverted_kg"]
+            accepted_at_dst_kg = 0.0
+            throttled_or_deferred_kg = deferred_from_src_kg
+            diverted_kg = diverted_from_src_kg
+            blocked_kg = 0.0
+            in_transit_kg = 0.0
+            crossing_time_s: float | None = src_step["crossing_time_s"]
+            crossing_bound: str | None = src_step["crossing_bound"]
+
+            if route.transit_delay_s > 0.0:
                 released_kg = actual_out_kg
+                in_transit_kg = deliverable_kg
+                sulf_out = released_kg * leg.sulfur_wt_frac
+                if src_sulf < sulf_out:
+                    if sulf_out - src_sulf <= 1e-12 * max(1.0, sulf_out):
+                        sulf_out = src_sulf
+                    else:
+                        return _abort(
+                            "SULFUR_BALANCE_VIOLATION",
+                            movement_id=leg.movement_id,
+                            details={"source_sulfur_kg": src_sulf, "required_sulfur_kg": sulf_out},
+                        )
+                loss_sulf = loss_kg * leg.sulfur_wt_frac
+                transit_sulf = sulf_out - loss_sulf
+                if transit_sulf > in_transit_kg and (transit_sulf - in_transit_kg) <= 1e-12 * max(1.0, in_transit_kg):
+                    transit_sulf = in_transit_kg
+                if not check_sulfur_bounds(in_transit_kg, transit_sulf):
+                    return _abort("SULFUR_BALANCE_VIOLATION", movement_id=leg.movement_id)
+                src_mass_new = (
+                    src.min_mass_kg
+                    if (src_step["crossing_occurred"] and leg.crossing_rule != "block")
+                    else (src.mass_kg - released_kg)
+                )
+                src_sulf_new = src_sulf - sulf_out
+                if src_mass_new == 0.0 and abs(src_sulf_new) <= 1e-12 * max(1.0, sulf_out):
+                    src_sulf_new = 0.0
+                if not (src.min_mass_kg <= src_mass_new <= src.max_mass_kg) or not check_sulfur_bounds(src_mass_new, src_sulf_new):
+                    return _abort("SOURCE_BALANCE_VIOLATION", movement_id=leg.movement_id)
+
+                src.mass_kg = src_mass_new
+                state.element_balances[route.source_id] = src_sulf_new
+                arrive_dt = leg_start_dt + transit_td
+                state.transit_queue.append(
+                    TransitEntry(
+                        movement_id=leg.movement_id,
+                        route_id=route.route_id,
+                        mass_kg=in_transit_kg,
+                        sulfur_kg=transit_sulf,
+                        depart_time_utc=leg_start_dt.isoformat(),
+                        arrive_time_utc=arrive_dt.isoformat(),
+                        crossing_rule=leg.crossing_rule,
+                    )
+                )
+                ledgers["source"].issues = ledgers["source"].issues.add(released_kg, sulf_out)
+                ledgers["source"].deferred_or_throttled = ledgers["source"].deferred_or_throttled.add(
+                    throttled_or_deferred_kg, throttled_or_deferred_kg * leg.sulfur_wt_frac
+                )
+                ledgers["transit"].receipts = ledgers["transit"].receipts.add(in_transit_kg, transit_sulf)
+                ledgers["transit"].transit_in = ledgers["transit"].transit_in.add(in_transit_kg, transit_sulf)
+                ledgers["transit"].closing = ledgers["transit"].closing.add(in_transit_kg, transit_sulf)
+                if loss_kg > 0.0:
+                    ledgers["loss"].receipts = ledgers["loss"].receipts.add(loss_kg, loss_sulf)
+                    ledgers["loss"].closing = ledgers["loss"].receipts
             else:
-                released_kg = actual_out_kg
-
-            sulf_out = released_kg * leg.sulfur_wt_frac
-            if src_sulf < sulf_out:
-                return _abort(
-                    "SULFUR_BALANCE_VIOLATION",
-                    movement_id=leg.movement_id,
-                    details={"source_sulfur_kg": src_sulf, "required_sulfur_kg": sulf_out},
+                inflow_rate_dst = deliverable_kg / leg.duration_s
+                dst_step = compute_four_dispositions(
+                    dst.mass_kg,
+                    dst.min_mass_kg,
+                    dst.max_mass_kg,
+                    inflow_rate_dst,
+                    0.0,
+                    0.0,
+                    leg.duration_s,
+                    leg.crossing_rule,
                 )
-            loss_sulf = loss_kg * leg.sulfur_wt_frac
-            dst_sulf_in = accepted_at_dst_kg * leg.sulfur_wt_frac
-            div_sulf_in = sulf_out - loss_sulf - dst_sulf_in
-            if div_sulf_in < 0.0:
-                if abs(div_sulf_in) <= 1e-15:
+                if dst_step["crossing_occurred"]:
+                    crossing_time_s = dst_step["crossing_time_s"]
+                    crossing_bound = dst_step["crossing_bound"]
+
+                if leg.crossing_rule == "block" and dst_step["crossing_occurred"]:
+                    return _abort(
+                        "DESTINATION_FULL",
+                        movement_id=leg.movement_id,
+                        details={
+                            "crossing_time_s": dst_step["crossing_time_s"],
+                            "crossing_bound": dst_step["crossing_bound"],
+                            "accepted_kg": dst_step["accepted_kg"],
+                            "blocked_kg": dst_step["blocked_kg"],
+                        },
+                    )
+
+                accepted_at_dst_kg = dst_step["accepted_kg"]
+                dst_diverted_kg = 0.0
+                if leg.crossing_rule == "throttle":
+                    released_kg = accepted_at_dst_kg / (1.0 - route.loss_fraction)
+                    # Absorb 1-ULP overshoot when (deliverable / dt) * dt rounds above actual_out_kg
+                    if released_kg > actual_out_kg and (released_kg - actual_out_kg) <= 1e-9 * max(1.0, actual_out_kg):
+                        released_kg = actual_out_kg
+                    loss_kg = max(0.0, released_kg - accepted_at_dst_kg)
+                    deferred_at_dst = max(0.0, actual_out_kg - released_kg)
+                    throttled_or_deferred_kg += deferred_at_dst
+                elif leg.crossing_rule == "divert":
+                    dst_diverted_kg = dst_step["diverted_kg"]
+                    diverted_kg = diverted_from_src_kg + dst_diverted_kg
+                    released_kg = actual_out_kg
+                else:
+                    released_kg = actual_out_kg
+
+                sulf_out = released_kg * leg.sulfur_wt_frac
+                if src_sulf < sulf_out:
+                    if sulf_out - src_sulf <= 1e-12 * max(1.0, sulf_out):
+                        sulf_out = src_sulf
+                    else:
+                        return _abort(
+                            "SULFUR_BALANCE_VIOLATION",
+                            movement_id=leg.movement_id,
+                            details={"source_sulfur_kg": src_sulf, "required_sulfur_kg": sulf_out},
+                        )
+                loss_sulf = loss_kg * leg.sulfur_wt_frac
+                if dst_diverted_kg == 0.0:
+                    # Keep exact sulfur balance with zero diversion rounding dust
+                    dst_sulf_in = sulf_out - loss_sulf
                     div_sulf_in = 0.0
                 else:
-                    return _abort("SULFUR_BALANCE_VIOLATION", movement_id=leg.movement_id)
+                    dst_sulf_in = accepted_at_dst_kg * leg.sulfur_wt_frac
+                    div_sulf_in = sulf_out - loss_sulf - dst_sulf_in
+                    if div_sulf_in < 0.0:
+                        if abs(div_sulf_in) <= 1e-12 * max(1.0, sulf_out):
+                            div_sulf_in = 0.0
+                        else:
+                            return _abort("SULFUR_BALANCE_VIOLATION", movement_id=leg.movement_id)
+                if dst_sulf_in > accepted_at_dst_kg and (dst_sulf_in - accepted_at_dst_kg) <= 1e-12 * max(1.0, accepted_at_dst_kg):
+                    dst_sulf_in = accepted_at_dst_kg
+                if dst_sulf_in < 0.0 and abs(dst_sulf_in) <= 1e-12 * max(1.0, sulf_out):
+                    dst_sulf_in = 0.0
 
-            if diverted_kg > 0.0:
-                if route.diversion_sink_id is None:
-                    return _abort("DIVERSION_SINK_UNAVAILABLE", movement_id=leg.movement_id)
-                sink = state.kernel.state.tanks[route.diversion_sink_id]
-                if diverted_kg > sink.max_mass_kg - sink.mass_kg:
-                    return _abort("DIVERSION_SINK_FULL", movement_id=leg.movement_id)
+                if dst_diverted_kg > 0.0:
+                    if route.diversion_sink_id is None:
+                        return _abort("DIVERSION_SINK_UNAVAILABLE", movement_id=leg.movement_id)
+                    sink = state.kernel.state.tanks[route.diversion_sink_id]
+                    if dst_diverted_kg > sink.max_mass_kg - sink.mass_kg:
+                        return _abort("DIVERSION_SINK_FULL", movement_id=leg.movement_id)
 
-            src_mass_new = (
-                src.min_mass_kg
-                if (src_step["crossing_occurred"] and leg.crossing_rule != "block" and released_kg == actual_out_kg)
-                else (src.mass_kg - released_kg)
-            )
-            dst_mass_new = dst.max_mass_kg if dst_step["crossing_occurred"] else (dst.mass_kg + accepted_at_dst_kg)
-            src_sulf_new = src_sulf - sulf_out
-            if src_mass_new == 0.0 and abs(src_sulf_new) <= 1e-15:
-                src_sulf_new = 0.0
-            dst_sulf_new = dst_sulf + dst_sulf_in
+                src_at_min = (
+                    src_step["crossing_occurred"]
+                    and leg.crossing_rule != "block"
+                    and abs(released_kg - actual_out_kg) <= 1e-9 * max(1.0, actual_out_kg)
+                )
+                src_mass_new = src.min_mass_kg if src_at_min else (src.mass_kg - released_kg)
+                dst_mass_new = dst.max_mass_kg if dst_step["crossing_occurred"] else (dst.mass_kg + accepted_at_dst_kg)
+                src_sulf_new = src_sulf - sulf_out
+                if src_mass_new == 0.0 and abs(src_sulf_new) <= 1e-12 * max(1.0, sulf_out):
+                    src_sulf_new = 0.0
+                dst_sulf_new = dst_sulf + dst_sulf_in
+                if dst_sulf_new > dst_mass_new and (dst_sulf_new - dst_mass_new) <= 1e-12 * max(1.0, dst_mass_new):
+                    dst_sulf_new = dst_mass_new
 
-            if (
-                not (src.min_mass_kg <= src_mass_new <= src.max_mass_kg)
-                or not (dst.min_mass_kg <= dst_mass_new <= dst.max_mass_kg)
-                or not check_sulfur_bounds(src_mass_new, src_sulf_new)
-                or not check_sulfur_bounds(dst_mass_new, dst_sulf_new)
-            ):
-                return _abort("TANK_BOUND_OR_SULFUR_VIOLATION", movement_id=leg.movement_id)
+                if (
+                    not (src.min_mass_kg <= src_mass_new <= src.max_mass_kg)
+                    or not (dst.min_mass_kg <= dst_mass_new <= dst.max_mass_kg)
+                    or not check_sulfur_bounds(src_mass_new, src_sulf_new)
+                    or not check_sulfur_bounds(dst_mass_new, dst_sulf_new)
+                ):
+                    return _abort("TANK_BOUND_OR_SULFUR_VIOLATION", movement_id=leg.movement_id)
 
-            src.mass_kg = src_mass_new
-            dst.mass_kg = dst_mass_new
-            state.element_balances[route.source_id] = src_sulf_new
-            state.element_balances[route.destination_id] = dst_sulf_new
+                src.mass_kg = src_mass_new
+                dst.mass_kg = dst_mass_new
+                state.element_balances[route.source_id] = src_sulf_new
+                state.element_balances[route.destination_id] = dst_sulf_new
 
-            ledgers["source"].issues = ledgers["source"].issues.add(released_kg, sulf_out)
-            ledgers["source"].deferred_or_throttled = ledgers["source"].deferred_or_throttled.add(
-                throttled_or_deferred_kg, throttled_or_deferred_kg * leg.sulfur_wt_frac
-            )
-            _recompute_tank_ledger_closing(ledgers["source"], mass_kg=src_mass_new, sulfur_kg=src_sulf_new)
+                ledgers["source"].issues = ledgers["source"].issues.add(released_kg, sulf_out)
+                ledgers["source"].deferred_or_throttled = ledgers["source"].deferred_or_throttled.add(
+                    throttled_or_deferred_kg, throttled_or_deferred_kg * leg.sulfur_wt_frac
+                )
+                ledgers["destination"].receipts = ledgers["destination"].receipts.add(accepted_at_dst_kg, dst_sulf_in)
+                ledgers["destination"].closing = ledgers["destination"].receipts
+                if dst_diverted_kg > 0.0:
+                    ledgers["destination"].diverted = ledgers["destination"].diverted.add(dst_diverted_kg, div_sulf_in)
+                ledgers["destination"].deferred_or_throttled = ledgers["destination"].deferred_or_throttled.add(
+                    throttled_or_deferred_kg, throttled_or_deferred_kg * leg.sulfur_wt_frac
+                )
 
-            ledgers["destination"].receipts = ledgers["destination"].receipts.add(accepted_at_dst_kg, dst_sulf_in)
-            ledgers["destination"].diverted = ledgers["destination"].diverted.add(diverted_kg, div_sulf_in)
-            ledgers["destination"].deferred_or_throttled = ledgers["destination"].deferred_or_throttled.add(
-                throttled_or_deferred_kg, throttled_or_deferred_kg * leg.sulfur_wt_frac
-            )
-            _recompute_tank_ledger_closing(ledgers["destination"], mass_kg=dst_mass_new, sulfur_kg=dst_sulf_new)
+                if loss_kg > 0.0:
+                    ledgers["loss"].receipts = ledgers["loss"].receipts.add(loss_kg, loss_sulf)
+                    ledgers["loss"].closing = ledgers["loss"].receipts
 
-            if loss_kg > 0.0:
-                ledgers["loss"].receipts = ledgers["loss"].receipts.add(loss_kg, loss_sulf)
-                ledgers["loss"].closing = ledgers["loss"].closing.add(loss_kg, loss_sulf)
+                if dst_diverted_kg > 0.0 and route.diversion_sink_id is not None:
+                    sink = state.kernel.state.tanks[route.diversion_sink_id]
+                    sink_mass_new = sink.mass_kg + dst_diverted_kg
+                    sink_sulf_new = state.element_balances.get(route.diversion_sink_id, 0.0) + div_sulf_in
+                    if sink_sulf_new > sink_mass_new and (sink_sulf_new - sink_mass_new) <= 1e-12 * max(1.0, sink_mass_new):
+                        sink_sulf_new = sink_mass_new
+                    if not check_sulfur_bounds(sink_mass_new, sink_sulf_new):
+                        return _abort("SULFUR_BALANCE_VIOLATION", movement_id=leg.movement_id)
+                    sink.mass_kg = sink_mass_new
+                    state.element_balances[route.diversion_sink_id] = sink_sulf_new
+                    ledgers["diversion"].receipts = ledgers["diversion"].receipts.add(dst_diverted_kg, div_sulf_in)
+                    ledgers["diversion"].closing = ledgers["diversion"].receipts
 
-            if diverted_kg > 0.0 and route.diversion_sink_id is not None:
-                sink = state.kernel.state.tanks[route.diversion_sink_id]
-                sink_mass_new = sink.mass_kg + diverted_kg
-                sink_sulf_new = state.element_balances.get(route.diversion_sink_id, 0.0) + div_sulf_in
-                if not check_sulfur_bounds(sink_mass_new, sink_sulf_new):
-                    return _abort("SULFUR_BALANCE_VIOLATION", movement_id=leg.movement_id)
-                sink.mass_kg = sink_mass_new
-                state.element_balances[route.diversion_sink_id] = sink_sulf_new
-                ledgers["diversion"].receipts = ledgers["diversion"].receipts.add(diverted_kg, div_sulf_in)
-                _recompute_tank_ledger_closing(ledgers["diversion"], mass_kg=sink_mass_new, sulfur_kg=sink_sulf_new)
+            receipt = {
+                "movement_id": leg.movement_id,
+                "route_id": route.route_id,
+                "source_id": route.source_id,
+                "destination_id": route.destination_id,
+                "idempotency": "NEW",
+                "requested_kg": req_out_kg,
+                "released_kg": released_kg,
+                "accepted_kg": accepted_at_dst_kg,
+                "in_transit_kg": in_transit_kg,
+                "loss_kg": loss_kg,
+                "throttled_or_deferred_kg": throttled_or_deferred_kg,
+                "diverted_kg": diverted_kg,
+                "blocked_kg": blocked_kg,
+                "sulfur_released_kg": sulf_out,
+                "crossing_time_s": crossing_time_s,
+                "crossing_bound": crossing_bound,
+                "depart_time_utc": leg_start_dt.isoformat(),
+                "arrive_time_utc": (leg_start_dt + transit_td).isoformat(),
+            }
+            state.committed_movements[leg.movement_id] = {
+                "binding": binding,
+                "receipt": copy.deepcopy(receipt),
+            }
+            receipts.append(receipt)
+            staged_clock_dt = leg_end_dt
 
-        receipt = {
-            "movement_id": leg.movement_id,
-            "route_id": route.route_id,
-            "source_id": route.source_id,
-            "destination_id": route.destination_id,
-            "idempotency": "NEW",
-            "requested_kg": req_out_kg,
-            "released_kg": released_kg,
-            "accepted_kg": accepted_at_dst_kg,
-            "in_transit_kg": in_transit_kg,
-            "loss_kg": loss_kg,
-            "throttled_or_deferred_kg": throttled_or_deferred_kg,
-            "diverted_kg": diverted_kg,
-            "blocked_kg": blocked_kg,
-            "sulfur_released_kg": sulf_out,
-            "crossing_time_s": crossing_time_s,
-            "crossing_bound": crossing_bound,
-            "depart_time_utc": leg_start_dt.isoformat(),
-            "arrive_time_utc": (leg_start_dt + timedelta(seconds=route.transit_delay_s)).isoformat(),
-        }
-        state.committed_movements[leg.movement_id] = {
-            "binding": binding,
-            "receipt": copy.deepcopy(receipt),
-        }
-        receipts.append(receipt)
-        staged_clock_dt = leg_end_dt
+        # Advance clock by optional explicit advance_clock_s and settle due arrivals
+        staged_clock_dt = staged_clock_dt + adv_td
+        post_arr, post_touched, arr_err, arr_details = _settle_arrivals(state, staged_clock_dt, routes)
+        if arr_err is not None:
+            return _abort(arr_err, details=arr_details)
+        arrivals.extend(post_arr)
+        touched_routes.update(post_touched)
 
-    # Advance clock by optional explicit advance_clock_s and settle due arrivals
-    if adv_s > 0.0:
-        staged_clock_dt = staged_clock_dt + timedelta(seconds=adv_s)
+        state.kernel.state.current_time_utc = staged_clock_dt
+        state.clock_utc = staged_clock_dt.isoformat()
 
-    arrivals, arrived_routes, arr_err, arr_details = _settle_arrivals(state, staged_clock_dt, routes)
-    if arr_err is not None:
-        return _abort(arr_err, details=arr_details)
-    touched_routes.update(arrived_routes)
+        reconciliations: dict[str, dict[str, Any]] = {}
+        for rid in sorted(touched_routes):
+            rec = reconcile_route(state, rid)
+            reconciliations[rid] = rec
+            if not rec["ok"]:
+                return _abort("CONSERVATION_VIOLATION", details=rec)
 
-    # Sync kernel & wrapper clock only after every leg and arrival succeeded
-    state.kernel.state.current_time_utc = staged_clock_dt
-    state.clock_utc = staged_clock_dt.isoformat()
-
-    # Reconcile every touched route independently before committing
-    reconciliations: dict[str, dict[str, Any]] = {}
-    for rid in sorted(touched_routes):
-        rec = reconcile_route(state, rid)
-        reconciliations[rid] = rec
-        if not rec["ok"]:
-            return _abort("CONSERVATION_VIOLATION", details=rec)
-
-    # Verify kernel state remains strictly valid and serializable
-    try:
         state.kernel.checkpoint_bytes()
-    except (ValueError, Exception) as exc:
-        return _abort("KERNEL_VALIDATION_FAILED", details={"error": str(exc)})
 
-    return {
-        "status": "COMMITTED",
-        "reason": None,
-        "clock_utc": state.clock_utc,
-        "receipts": receipts,
-        "arrivals": arrivals,
-        "reconciliations": reconciliations,
-    }
+        return {
+            "status": "COMMITTED",
+            "reason": None,
+            "clock_utc": state.clock_utc,
+            "receipts": receipts,
+            "arrivals": arrivals,
+            "reconciliations": reconciliations,
+        }
+    except Exception:
+        _restore_in_place(state, snap)
+        raise

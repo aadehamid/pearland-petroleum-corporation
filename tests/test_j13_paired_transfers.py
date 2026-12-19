@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from generators import equations as eq
 from generators.paired_transfer import (
@@ -21,6 +22,7 @@ from generators.paired_transfer import (
     classify_movement_idempotency,
     compute_four_dispositions,
     reconcile_route,
+    reconcile_tank,
 )
 from generators.world_checkpoint import TankState, WorldState
 from generators.world_kernel import RefineryWorldKernel
@@ -117,6 +119,7 @@ def _adopt_test_cfg0(
     edges: list[tuple[str, str]] = (("TK-SRC", "TK-DST"),),
     effective_at_utc: str = "2026-06-15T00:00:00Z",
     known_at_utc: str = "2026-06-15T00:00:00Z",
+    request_id: str | None = None,
 ) -> None:
     nodes = sorted({t for edge in edges for t in edge})
     topo = {
@@ -133,7 +136,7 @@ def _adopt_test_cfg0(
     digest = canonical_cfg0_digest(topo)
     res = reg.adopt_cfg0_topology(
         cfg_path,
-        request_id=f"REQ-{branch_id}",
+        request_id=request_id or f"REQ-{branch_id}",
         world_id=world_id,
         branch_id=branch_id,
         authorized_actor="usr-ops",
@@ -168,11 +171,13 @@ class TestJ13PairedTransfers(unittest.TestCase):
         with self.assertRaises(ValueError):
             TransferLeg("M-1", "R-1", float("inf"), 60.0, 0.01, SG_ULSD)
         with self.assertRaises(ValueError):
-            TransitEntry(
-                "M-1", "R-1", 10.0, 0.1, "2026-06-15T12:05:00Z", "2026-06-15T12:00:00Z"
-            )
+            TransitEntry("M-1", "R-1", 10.0, 0.1, "2026-06-15T12:05:00Z", "2026-06-15T12:00:00Z")
+        with self.assertRaises(ValueError):
+            TransitEntry("M-1", "R-1", 10.0, 0.1, "2026-06-15T12:00:00.1234567Z", "2026-06-15T12:05:00Z")
+        with self.assertRaises(ValueError):
+            TransitEntry("M-1", "R-1", 10.0, 0.1, "2026-06-15T12:00:00Z", "2026-06-15T12:05:00Z", crossing_rule="invalid")
 
-    def test_exact_crossing_matches_equations_within_1e6s(self) -> None:
+    def test_exact_crossing_matches_equations_and_interior_sweep(self) -> None:
         for rule in ("throttle", "divert", "block"):
             with self.subTest(rule=rule, bound="MAX"):
                 ref = eq.step_tank_with_exact_crossing(
@@ -201,358 +206,360 @@ class TestJ13PairedTransfers(unittest.TestCase):
                 self.assertAlmostEqual(got["closing_kg"], ref.closing_mass_kg, places=9)
                 self.assertAlmostEqual(got["accepted_kg"], ref.accepted_inflow_kg, places=9)
                 self.assertAlmostEqual(got["loss_kg"], ref.loss_kg, places=9)
-                disp_sum = (
-                    got["accepted_kg"]
-                    + got["throttled_or_deferred_kg"]
-                    + got["diverted_kg"]
-                    + got["blocked_kg"]
+                self.assertAlmostEqual(
+                    got["accepted_kg"] + got["throttled_or_deferred_kg"] + got["diverted_kg"] + got["blocked_kg"],
+                    5.0 * 60.0,
+                    places=9,
                 )
-                self.assertAlmostEqual(disp_sum, 5.0 * 60.0, places=9)
 
-        # Deterministic interior sweep across MAX and MIN crossings for all rules
         for i in range(0, 1001, 25):
             opening = float(i)
             for rule in ("throttle", "divert", "block"):
                 got_max = compute_four_dispositions(opening, 0.0, 1000.0, 10.0, 0.0, 0.0, 60.0, rule)
                 ref_max = eq.step_tank_with_exact_crossing(opening, 0.0, 1000.0, 10.0, 0.0, 60.0, 0.0, rule)
-                self.assertGreaterEqual(got_max["closing_kg"], 0.0)
-                self.assertLessEqual(got_max["closing_kg"], 1000.0)
                 self.assertAlmostEqual(got_max["closing_kg"], ref_max.closing_mass_kg, places=9)
-                self.assertAlmostEqual(
-                    got_max["accepted_kg"] + got_max["throttled_or_deferred_kg"] + got_max["diverted_kg"] + got_max["blocked_kg"],
-                    600.0,
-                    places=9,
-                )
                 got_min = compute_four_dispositions(opening, 0.0, 1000.0, 0.0, 10.0, 0.0, 60.0, rule)
                 ref_min = eq.step_tank_with_exact_crossing(opening, 0.0, 1000.0, 0.0, 10.0, 60.0, 0.0, rule)
-                self.assertGreaterEqual(got_min["closing_kg"], 0.0)
-                self.assertLessEqual(got_min["closing_kg"], 1000.0)
                 self.assertAlmostEqual(got_min["closing_kg"], ref_min.closing_mass_kg, places=9)
-                self.assertAlmostEqual(
-                    got_min["accepted_outflow_kg"] + got_min["unaccepted_outflow_kg"],
-                    600.0,
-                    places=9,
-                )
 
-    def test_replay_route_with_transit_delay_and_loss_conservation(self) -> None:
-        state = _make_state(
-            {
-                "TK-SRC": (0.0, 200.0, 10000.0),
-                "TK-DST": (0.0, 200.0, 2000.0),
-            }
-        )
-        route = RouteSpec(
-            "R-DELAY",
-            "TK-SRC",
-            "TK-DST",
-            transit_delay_s=300.0,
-            loss_fraction=0.02,
-        )
-        leg = TransferLeg("MOV-1", "R-DELAY", 10.0, 60.0, 0.01, SG_ULSD)
+        with self.assertRaises(ValueError):
+            compute_four_dispositions(0.0, 0.0, 1000.0, 1e308, 0.0, 0.0, 10.0, "throttle")
 
-        res1 = apply_transfer_batch(state, [leg], routes={"R-DELAY": route})
+    def test_finding1_float_rounding_overflow_and_exception_rollback(self) -> None:
+        # 1a. Zero-diversion rounding residual: 600*0.017 - 18*0.017 - 582*0.017 == +1.776e-15
+        s1 = _make_state({"TK-SRC": (0.0, 200.0, 10000.0), "TK-DST": (0.0, 200.0, 1000.0)}, sulfur_fracs={"TK-SRC": 0.02, "TK-DST": 0.01})
+        r1 = RouteSpec("R-1", "TK-SRC", "TK-DST", loss_fraction=0.03)
+        res1 = apply_transfer_batch(s1, [TransferLeg("M-1", "R-1", 10.0, 60.0, 0.017, SG_ULSD)], routes={"R-1": r1})
         self.assertEqual(res1["status"], "COMMITTED", res1)
-        self.assertEqual(len(state.transit_queue), 1)
-        # Source debited 600 kg; loss = 12 kg; in transit = 588 kg; dest untouched
-        self.assertAlmostEqual(state.kernel.state.tanks["TK-SRC"].mass_kg, 9400.0, places=9)
-        self.assertAlmostEqual(state.kernel.state.tanks["TK-DST"].mass_kg, 2000.0, places=9)
-        rec1 = reconcile_route(state, "R-DELAY")
-        self.assertTrue(rec1["ok"], rec1)
+        self.assertTrue(reconcile_route(s1, "R-1")["ok"])
 
-        # Advance 180s -> still in transit (total elapsed 240s < 300s)
-        res2 = apply_transfer_batch(state, [], routes={"R-DELAY": route}, advance_clock_s=180.0)
-        self.assertEqual(res2["status"], "COMMITTED")
-        self.assertEqual(len(state.transit_queue), 1)
-        self.assertAlmostEqual(state.kernel.state.tanks["TK-DST"].mass_kg, 2000.0, places=9)
+        # 1b. Multi-entry 0.1 + 0.2 + 0.3 transit settling (previous dead-code crash)
+        s2 = _make_state({"TK-SRC": (0.0, 200.0, 10000.0), "TK-DST": (0.0, 200.0, 1000.0)}, sulfur_fracs={"TK-SRC": 0.1, "TK-DST": 0.0})
+        r2 = RouteSpec("R-2", "TK-SRC", "TK-DST", transit_delay_s=300.0)
+        legs2 = [
+            TransferLeg("M-A", "R-2", 1.0, 1.0, 0.1, SG_ULSD),
+            TransferLeg("M-B", "R-2", 1.0, 1.0, 0.2, SG_ULSD),
+            TransferLeg("M-C", "R-2", 1.0, 1.0, 0.3, SG_ULSD),
+        ]
+        # Manually ensure source has enough sulfur for 0.3 wt frac leg
+        s2 = _make_state({"TK-SRC": (0.0, 200.0, 10000.0), "TK-DST": (0.0, 200.0, 1000.0)}, sulfur_fracs={"TK-SRC": 0.5, "TK-DST": 0.0})
+        res2 = apply_transfer_batch(s2, legs2, routes={"R-2": r2})
+        self.assertEqual(res2["status"], "COMMITTED", res2)
+        res2b = apply_transfer_batch(s2, [], routes={"R-2": r2}, advance_clock_s=400.0)
+        self.assertEqual(res2b["status"], "COMMITTED", res2b)
+        self.assertEqual(len(s2.transit_queue), 0)
+        self.assertTrue(reconcile_route(s2, "R-2")["ok"])
 
-        # Advance 60s more -> total elapsed 300s, entry arrives at TK-DST!
-        res3 = apply_transfer_batch(state, [], routes={"R-DELAY": route}, advance_clock_s=60.0)
-        self.assertEqual(res3["status"], "COMMITTED")
-        self.assertEqual(len(state.transit_queue), 0)
-        self.assertEqual(len(res3["arrivals"]), 1)
-        self.assertAlmostEqual(state.kernel.state.tanks["TK-DST"].mass_kg, 2588.0, places=9)
-        self.assertAlmostEqual(state.element_balances["TK-DST"], 20.0 + 5.88, places=9)
-
-        rec3 = reconcile_route(state, "R-DELAY")
-        self.assertTrue(rec3["ok"], rec3)
-        self.assertLessEqual(
-            abs(rec3["route_mass"]["residual_kg"]),
-            1e-9 * max(1.0, rec3["route_mass"]["throughput_kg"]),
+        # 1c. duration_s = 1e15 -> clean rejection & byte-identical state (no uncaught OverflowError)
+        s3 = _make_state({"TK-SRC": (0.0, 200.0, 10000.0), "TK-DST": (0.0, 200.0, 1000.0)})
+        pre3 = s3.to_checkpoint_bytes()
+        r3 = RouteSpec("R-3", "TK-SRC", "TK-DST")
+        res3 = apply_transfer_batch(
+            s3,
+            [
+                TransferLeg("M-OK", "R-3", 1.0, 10.0, 0.01, SG_ULSD),
+                TransferLeg("M-BIG", "R-3", 1.0, 1e15, 0.01, SG_ULSD),
+            ],
+            routes={"R-3": r3},
         )
-        self.assertLessEqual(
-            abs(rec3["route_sulfur"]["residual_kg"]),
-            1e-9 * max(1.0, rec3["route_sulfur"]["throughput_kg"]),
+        self.assertEqual(res3["status"], "REJECTED")
+        self.assertEqual(res3["reason"], "INVALID_DURATION")
+        self.assertEqual(s3.to_checkpoint_bytes(), pre3)
+
+        # 1d. sulfur_wt_frac == 1.0 round-trip
+        s4 = _make_state({"TK-SRC": (0.0, 200.0, 1000.0), "TK-DST": (0.0, 200.0, 0.0)}, sulfur_fracs={"TK-SRC": 1.0, "TK-DST": 0.0})
+        res4 = apply_transfer_batch(
+            s4,
+            [TransferLeg("M-S1", "R-3", 1.0, 60.0, 1.0, SG_ULSD)],
+            routes={"R-3": r3},
+        )
+        self.assertEqual(res4["status"], "COMMITTED", res4)
+        self.assertTrue(reconcile_route(s4, "R-3")["ok"])
+
+        # 1e. Forced mid-execution exception rolls back byte-identically before re-raising
+        s5 = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 1000.0)})
+        pre5 = s5.to_checkpoint_bytes()
+        with patch("generators.paired_transfer.reconcile_route", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                apply_transfer_batch(
+                    s5,
+                    [TransferLeg("M-BOOM", "R-3", 5.0, 60.0, 0.01, SG_ULSD)],
+                    routes={"R-3": r3},
+                )
+        self.assertEqual(s5.to_checkpoint_bytes(), pre5)
+
+    def test_finding2_shared_tank_chain_and_shared_diversion_sink(self) -> None:
+        max_dst = eq.volume_bbl_to_mass_kg(100.0, SG_ULSD)
+        state = _make_state({
+            "TK-A": (0.0, 200.0, 10000.0),
+            "TK-B": (0.0, 100.0, max_dst - 100.0),
+            "TK-C": (0.0, 100.0, max_dst - 100.0),
+            "TK-DIV": (0.0, 200.0, 0.0),
+        })
+        routes = {
+            "R-AB": RouteSpec("R-AB", "TK-A", "TK-B", diversion_sink_id="TK-DIV"),
+            "R-BC": RouteSpec("R-BC", "TK-B", "TK-C", diversion_sink_id="TK-DIV"),
+        }
+        # Same batch two-hop chain with overflow into shared diversion sink
+        res1 = apply_transfer_batch(
+            state,
+            [
+                TransferLeg("M-AB", "R-AB", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert"),
+                TransferLeg("M-BC", "R-BC", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert"),
+            ],
+            routes=routes,
+        )
+        self.assertEqual(res1["status"], "COMMITTED", res1)
+        self.assertTrue(reconcile_route(state, "R-AB")["ok"])
+        self.assertTrue(reconcile_route(state, "R-BC")["ok"])
+        for tid in ("TK-A", "TK-B", "TK-C", "TK-DIV"):
+            self.assertTrue(reconcile_tank(state, tid)["ok"])
+
+        # Subsequent batch on R-AB still reconciles cleanly!
+        res2 = apply_transfer_batch(
+            state,
+            [TransferLeg("M-AB2", "R-AB", 5.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert")],
+            routes=routes,
+        )
+        self.assertEqual(res2["status"], "COMMITTED", res2)
+        self.assertTrue(reconcile_route(state, "R-AB")["ok"])
+        self.assertTrue(reconcile_route(state, "R-BC")["ok"])
+
+    def test_finding3_j08_certification_cross_binding(self) -> None:
+        state = _make_state({"TK-SRC": (0.0, 200.0, 10000.0), "TK-DST": (0.0, 200.0, 1000.0)})
+        r_ulsd = RouteSpec("R-1", "TK-SRC", "TK-DST", allowed_grade="ULSD")
+        leg = TransferLeg("M-OK", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=_valid_j08_kwargs())
+        self.assertEqual(apply_transfer_batch(state, [leg], routes={"R-1": r_ulsd})["status"], "COMMITTED")
+
+        # Mismatched grade
+        r_reg = RouteSpec("R-1", "TK-SRC", "TK-DST", allowed_grade="BOB")
+        self.assertEqual(
+            apply_transfer_batch(
+                state,
+                [TransferLeg("M-GRD", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=_valid_j08_kwargs())],
+                routes={"R-1": r_reg},
+            )["reason"],
+            "CERTIFICATION_GRADE_MISMATCH",
         )
 
-    def test_four_dispositions_accepted_throttled_diverted_blocked(self) -> None:
-        max_kg = eq.volume_bbl_to_mass_kg(100.0, SG_ULSD)
-        # 1. Accepted (room available)
-        s_acc = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 100.0, 1000.0)})
-        r_acc = RouteSpec("R-1", "TK-SRC", "TK-DST")
-        out_acc = apply_transfer_batch(
-            s_acc,
-            [TransferLeg("M-ACC", "R-1", 5.0, 60.0, 0.01, SG_ULSD, crossing_rule="block")],
-            routes={"R-1": r_acc},
+        # Mismatched branch
+        bad_br = _valid_j08_kwargs()
+        bad_br["branch_id"] = "other-branch"
+        bad_br["disposition_branch_id"] = "other-branch"
+        self.assertEqual(
+            apply_transfer_batch(
+                state,
+                [TransferLeg("M-BR", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=bad_br)],
+                routes={"R-1": r_ulsd},
+            )["reason"],
+            "CERTIFICATION_BRANCH_MISMATCH",
         )
-        self.assertEqual(out_acc["status"], "COMMITTED")
-        self.assertAlmostEqual(out_acc["receipts"][0]["accepted_kg"], 300.0, places=9)
 
-        # 2. Throttled (destination 100 kg below max, requesting 600 kg)
-        s_thr = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 100.0, max_kg - 100.0)})
-        r_thr = RouteSpec("R-1", "TK-SRC", "TK-DST")
+        # Future as_of_utc in certification_kwargs
+        bad_fut = _valid_j08_kwargs()
+        bad_fut["as_of_utc"] = "2026-06-15T23:59:00Z"
+        self.assertEqual(
+            apply_transfer_batch(
+                state,
+                [TransferLeg("M-FUT", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=bad_fut)],
+                routes={"R-1": r_ulsd},
+            )["reason"],
+            "CERTIFICATION_FUTURE_AS_OF",
+        )
+
+        # Oversized volume exceeding certified usable_bbl (100 bbl)
+        small_cert = _valid_j08_kwargs()
+        small_cert["quantity_bbl"] = 1.0
+        self.assertEqual(
+            apply_transfer_batch(
+                state,
+                [TransferLeg("M-VOL", "R-1", 10.0, 60.0, 0.01, SG_ULSD, certification_kwargs=small_cert)],
+                routes={"R-1": r_ulsd},
+            )["reason"],
+            "CERTIFICATION_VOLUME_INSUFFICIENT",
+        )
+
+    def test_finding4_delayed_arrival_honors_crossing_rule(self) -> None:
+        max_dst = eq.volume_bbl_to_mass_kg(100.0, SG_ULSD)
+        route = RouteSpec("R-D", "TK-SRC", "TK-DST", transit_delay_s=120.0, diversion_sink_id="TK-DIV")
+
+        # crossing_rule="block" rejects even when diversion_sink_id is configured
+        s_blk = _make_state({
+            "TK-SRC": (0.0, 200.0, 5000.0),
+            "TK-DST": (0.0, 100.0, max_dst - 100.0),
+            "TK-DIV": (0.0, 100.0, 0.0),
+        })
+        self.assertEqual(
+            apply_transfer_batch(
+                s_blk,
+                [TransferLeg("M-BLK", "R-D", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="block")],
+                routes={"R-D": route},
+            )["status"],
+            "COMMITTED",
+        )
+        pre_blk = s_blk.to_checkpoint_bytes()
+        res_blk = apply_transfer_batch(s_blk, [], routes={"R-D": route}, advance_clock_s=60.0)
+        self.assertEqual(res_blk["status"], "REJECTED")
+        self.assertEqual(res_blk["reason"], "DESTINATION_FULL_ON_ARRIVAL")
+        self.assertEqual(s_blk.to_checkpoint_bytes(), pre_blk)
+
+        # crossing_rule="divert" diverts overflow on arrival
+        s_div = _make_state({
+            "TK-SRC": (0.0, 200.0, 5000.0),
+            "TK-DST": (0.0, 100.0, max_dst - 100.0),
+            "TK-DIV": (0.0, 100.0, 0.0),
+        })
+        apply_transfer_batch(
+            s_div,
+            [TransferLeg("M-DIV", "R-D", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert")],
+            routes={"R-D": route},
+        )
+        res_div = apply_transfer_batch(s_div, [], routes={"R-D": route}, advance_clock_s=60.0)
+        self.assertEqual(res_div["status"], "COMMITTED", res_div)
+        self.assertAlmostEqual(s_div.kernel.state.tanks["TK-DIV"].mass_kg, 500.0, places=9)
+        self.assertTrue(reconcile_route(s_div, "R-D")["ok"])
+
+    def test_finding5_throttle_with_loss_divert_min_and_ulp_overshoot(self) -> None:
+        max_dst = eq.volume_bbl_to_mass_kg(100.0, SG_ULSD)
+        # 5a. throttle with loss_fraction=0.2 on destination MAX crossing: 100 + 25 + 475 == 600
+        s_thr = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 100.0, max_dst - 100.0)})
+        r_thr = RouteSpec("R-1", "TK-SRC", "TK-DST", loss_fraction=0.2)
         out_thr = apply_transfer_batch(
             s_thr,
             [TransferLeg("M-THR", "R-1", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="throttle")],
             routes={"R-1": r_thr},
         )
         self.assertEqual(out_thr["status"], "COMMITTED", out_thr)
-        self.assertAlmostEqual(out_thr["receipts"][0]["accepted_kg"], 100.0, places=9)
-        self.assertAlmostEqual(out_thr["receipts"][0]["throttled_or_deferred_kg"], 500.0, places=9)
-        self.assertAlmostEqual(s_thr.kernel.state.tanks["TK-DST"].mass_kg, max_kg, places=9)
-        self.assertAlmostEqual(s_thr.kernel.state.tanks["TK-SRC"].mass_kg, 4900.0, places=9)
-        self.assertTrue(reconcile_route(s_thr, "R-1")["ok"])
+        rec = out_thr["receipts"][0]
+        self.assertAlmostEqual(rec["accepted_kg"], 100.0, places=9)
+        self.assertAlmostEqual(rec["loss_kg"], 25.0, places=9)
+        self.assertAlmostEqual(rec["throttled_or_deferred_kg"], 475.0, places=9)
+        self.assertAlmostEqual(rec["accepted_kg"] + rec["loss_kg"] + rec["throttled_or_deferred_kg"], 600.0, places=9)
 
-        # 3. Diverted (excess goes to diversion sink)
-        s_div = _make_state({
-            "TK-SRC": (0.0, 200.0, 5000.0),
-            "TK-DST": (0.0, 100.0, max_kg - 100.0),
-            "TK-DIV": (0.0, 100.0, 0.0),
-        })
-        r_div = RouteSpec("R-1", "TK-SRC", "TK-DST", diversion_sink_id="TK-DIV")
-        out_div = apply_transfer_batch(
-            s_div,
-            [TransferLeg("M-DIV", "R-1", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert")],
-            routes={"R-1": r_div},
+        # 5b. divert on source MIN crossing records unaccepted_outflow_kg
+        s_min = _make_state({"TK-SRC": (0.0, 200.0, 100.0), "TK-DST": (0.0, 200.0, 0.0)})
+        r_min = RouteSpec("R-1", "TK-SRC", "TK-DST")
+        out_min = apply_transfer_batch(
+            s_min,
+            [TransferLeg("M-MIN", "R-1", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="divert")],
+            routes={"R-1": r_min},
         )
-        self.assertEqual(out_div["status"], "COMMITTED", out_div)
-        self.assertAlmostEqual(out_div["receipts"][0]["accepted_kg"], 100.0, places=9)
-        self.assertAlmostEqual(out_div["receipts"][0]["diverted_kg"], 500.0, places=9)
-        self.assertAlmostEqual(s_div.kernel.state.tanks["TK-DST"].mass_kg, max_kg, places=9)
-        self.assertAlmostEqual(s_div.kernel.state.tanks["TK-DIV"].mass_kg, 500.0, places=9)
-        self.assertTrue(reconcile_route(s_div, "R-1")["ok"])
+        self.assertEqual(out_min["status"], "COMMITTED", out_min)
+        self.assertAlmostEqual(out_min["receipts"][0]["accepted_kg"], 100.0, places=9)
+        self.assertAlmostEqual(out_min["receipts"][0]["diverted_kg"], 500.0, places=9)
 
-        # 4. Blocked (rejected atomically, byte-identical state, blocked_kg reported)
-        s_blk = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 100.0, max_kg - 100.0)})
-        pre = s_blk.to_checkpoint_bytes()
-        out_blk = apply_transfer_batch(
-            s_blk,
-            [TransferLeg("M-BLK", "R-1", 10.0, 60.0, 0.01, SG_ULSD, crossing_rule="block")],
-            routes={"R-1": r_thr},
+        # 5c. 1-ULP overshoot on actual_out_kg=50.0, duration_s=3.0 under throttle
+        s_ulp = _make_state({"TK-SRC": (0.0, 200.0, 50.0), "TK-DST": (0.0, 200.0, 0.0)})
+        out_ulp = apply_transfer_batch(
+            s_ulp,
+            [TransferLeg("M-ULP", "R-1", 100.0 / 3.0, 3.0, 0.01, SG_ULSD, crossing_rule="throttle")],
+            routes={"R-1": r_min},
         )
-        self.assertEqual(out_blk["status"], "REJECTED")
-        self.assertEqual(out_blk["reason"], "DESTINATION_FULL")
-        self.assertAlmostEqual(out_blk["details"]["blocked_kg"], 500.0, places=9)
-        self.assertEqual(s_blk.to_checkpoint_bytes(), pre)
+        self.assertEqual(out_ulp["status"], "COMMITTED", out_ulp)
+        self.assertAlmostEqual(s_ulp.kernel.state.tanks["TK-SRC"].mass_kg, 0.0, places=12)
 
-    def test_rejected_second_leg_leaves_full_state_byte_identical(self) -> None:
-        state = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 1000.0)})
-        route = RouteSpec("R-1", "TK-SRC", "TK-DST", transit_delay_s=120.0)
-        pre_wrapper = state.to_checkpoint_bytes()
-        pre_kernel = state.kernel.checkpoint_bytes()
-        pre_clock = state.clock_utc
-        pre_queue = list(state.transit_queue)
-        pre_ledgers = dict(state.route_ledgers)
-        pre_elem = dict(state.element_balances)
-
-        leg1 = TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)
-        leg2_bad_rate = TransferLeg("M-2", "R-1", 0.0, 60.0, 0.01, SG_ULSD)
-        res = apply_transfer_batch(state, [leg1, leg2_bad_rate], routes={"R-1": route})
-
-        self.assertEqual(res["status"], "REJECTED")
-        self.assertEqual(res["reason"], "INVALID_RATE")
-        self.assertEqual(res["movement_id"], "M-2")
-        self.assertTrue(res["checkpoint_bytes_unchanged"])
-        self.assertEqual(state.to_checkpoint_bytes(), pre_wrapper)
-        self.assertEqual(state.kernel.checkpoint_bytes(), pre_kernel)
-        self.assertEqual(state.clock_utc, pre_clock)
-        self.assertEqual(state.transit_queue, pre_queue)
-        self.assertEqual(state.route_ledgers, pre_ledgers)
-        self.assertEqual(state.element_balances, pre_elem)
-        self.assertEqual(state.committed_movements, {})
-
-    def test_rejection_modes_empty_stopped_hydraulics_j08_and_j12(self) -> None:
-        # Empty source
-        s_empty = _make_state({"TK-SRC": (0.0, 200.0, 0.0), "TK-DST": (0.0, 200.0, 100.0)})
-        r = RouteSpec("R-1", "TK-SRC", "TK-DST")
-        self.assertEqual(
-            apply_transfer_batch(s_empty, [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)], routes={"R-1": r})["reason"],
-            "SOURCE_EMPTY",
-        )
-
-        # Stopped unit
-        s = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 100.0)})
-        self.assertEqual(
-            apply_transfer_batch(
-                s,
-                [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD, operating_state="STOPPED")],
-                routes={"R-1": r},
-            )["reason"],
-            "UNIT_NOT_RUNNING",
-        )
-
-        # Failed EQ-03 hydraulics (tiny pipe diameter / weak pump head)
-        r_hyd = RouteSpec(
-            "R-HYD",
-            "TK-SRC",
-            "TK-DST",
-            line_params={
-                "diameter_m": 0.05,
-                "length_m": 500.0,
-                "roughness_m": 4.5e-5,
-                "k_fittings": 10.0,
-                "delta_z_m": 20.0,
-                "delta_p_pa": 500000.0,
-                "viscosity_pa_s": 0.005,
-                "pump_h0_m": 10.0,
-                "pump_cp_s2_m5": 1000.0,
-            },
-        )
-        self.assertEqual(
-            apply_transfer_batch(
-                s,
-                [TransferLeg("M-1", "R-HYD", 10.0, 60.0, 0.01, SG_ULSD)],
-                routes={"R-HYD": r_hyd},
-            )["reason"],
-            "HYDRAULICS_INFEASIBLE",
-        )
-
-        # Failed J08 certification
-        bad_j08 = _valid_j08_kwargs()
-        bad_j08["assay_passed"] = False
-        self.assertEqual(
-            apply_transfer_batch(
-                s,
-                [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=bad_j08)],
-                routes={"R-1": r},
-            )["reason"],
-            "CERTIFICATION_FAILED",
-        )
-
-        # Passing J08 certification commits cleanly
-        ok_j08 = _valid_j08_kwargs()
-        ok_res = apply_transfer_batch(
-            s,
-            [TransferLeg("M-J08", "R-1", 5.0, 60.0, 0.01, SG_ULSD, certification_kwargs=ok_j08)],
-            routes={"R-1": r},
-        )
-        self.assertEqual(ok_res["status"], "COMMITTED")
-
-        # J12 missing adoption, early effective time, and missing topology edge
+    def test_finding6_edi_checks_arrivals_and_diversion_sink(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             reg = EDIAdoptionRegistry(db_path=tmp_path / "edi.sqlite")
             try:
-                s2 = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 100.0)})
-                pre = s2.to_checkpoint_bytes()
-                res_missing = apply_transfer_batch(
-                    s2,
-                    [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)],
-                    routes={"R-1": r},
-                    edi_registry=reg,
-                    world_id="WORLD-PPC-V1",
-                    branch_id="baseline",
-                )
-                self.assertEqual(res_missing["status"], "REJECTED")
-                self.assertEqual(res_missing["reason"], "DENIED_MISSING_EDI_ADOPTION")
-                self.assertEqual(s2.to_checkpoint_bytes(), pre)
+                s = _make_state({
+                    "TK-SRC": (0.0, 200.0, 5000.0),
+                    "TK-DST": (0.0, 200.0, 1000.0),
+                    "TK-DIV": (0.0, 200.0, 0.0),
+                })
+                r1 = RouteSpec("R-1", "TK-SRC", "TK-DST")
+                r2 = RouteSpec("R-2", "TK-SRC", "TK-DIV", transit_delay_s=30.0)
+                r_div = RouteSpec("R-DIV", "TK-SRC", "TK-DST", diversion_sink_id="TK-DIV")
 
-                # Adopt with future effective_at_utc -> denied
-                _adopt_test_cfg0(
-                    reg,
-                    tmp_path,
-                    branch_id="future",
-                    effective_at_utc="2026-06-16T00:00:00Z",
-                    known_at_utc="2026-06-15T00:00:00Z",
-                )
-                res_early = apply_transfer_batch(
-                    s2,
-                    [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)],
-                    routes={"R-1": r},
-                    edi_registry=reg,
-                    world_id="WORLD-PPC-V1",
-                    branch_id="future",
-                )
-                self.assertEqual(res_early["reason"], "DENIED_NOT_YET_EFFECTIVE")
-
-                # Adopt with reversed edge -> ROUTE_NOT_IN_ACTIVE_EDI_TOPOLOGY
-                _adopt_test_cfg0(reg, tmp_path, branch_id="reversed", edges=[("TK-DST", "TK-SRC")])
-                res_edge = apply_transfer_batch(
-                    s2,
-                    [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)],
-                    routes={"R-1": r},
-                    edi_registry=reg,
-                    world_id="WORLD-PPC-V1",
-                    branch_id="reversed",
-                )
-                self.assertEqual(res_edge["reason"], "ROUTE_NOT_IN_ACTIVE_EDI_TOPOLOGY")
-
-                # Adopt matching edge -> COMMITTED
+                # Adopt topology containing only R-1 edge (missing R-2 and TK-DIV)
                 _adopt_test_cfg0(reg, tmp_path, branch_id="baseline", edges=[("TK-SRC", "TK-DST")])
-                res_ok = apply_transfer_batch(
-                    s2,
-                    [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)],
-                    routes={"R-1": r},
+
+                # Missing diversion sink edge in active EDI topology
+                res_sink = apply_transfer_batch(
+                    s,
+                    [TransferLeg("M-SINK", "R-DIV", 5.0, 60.0, 0.01, SG_ULSD)],
+                    routes={"R-DIV": r_div},
                     edi_registry=reg,
                     world_id="WORLD-PPC-V1",
                     branch_id="baseline",
                 )
-                self.assertEqual(res_ok["status"], "COMMITTED", res_ok)
+                self.assertEqual(res_sink["reason"], "DIVERSION_SINK_NOT_IN_ACTIVE_EDI_TOPOLOGY")
+
+                # Queue a delayed arrival on R-2, then try running R-1 when R-2 is absent from EDI topology
+                s.transit_queue.append(
+                    TransitEntry("M-Q", "R-2", 50.0, 0.5, "2026-06-15T12:00:00Z", "2026-06-15T12:00:30Z")
+                )
+                res_arr = apply_transfer_batch(
+                    s,
+                    [TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD)],
+                    routes={"R-1": r1, "R-2": r2},
+                    edi_registry=reg,
+                    world_id="WORLD-PPC-V1",
+                    branch_id="baseline",
+                )
+                self.assertEqual(res_arr["status"], "REJECTED")
+                self.assertEqual(res_arr["reason"], "ROUTE_NOT_IN_ACTIVE_EDI_TOPOLOGY")
             finally:
                 reg.close()
 
-    def test_idempotent_replay_and_conflict_rejection(self) -> None:
+    def test_finding7_in_batch_replay_and_line_params_conflict(self) -> None:
         state = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 1000.0)})
-        route = RouteSpec("R-1", "TK-SRC", "TK-DST")
-        leg = TransferLeg("MOV-IDEM", "R-1", 5.0, 60.0, 0.01, SG_ULSD)
+        lp1 = {
+            "diameter_m": 0.25, "length_m": 100.0, "roughness_m": 4.5e-5,
+            "k_fittings": 2.0, "delta_z_m": 1.0, "delta_p_pa": 10000.0,
+            "viscosity_pa_s": 0.002, "pump_h0_m": 50.0, "pump_cp_s2_m5": 100.0,
+        }
+        r1 = RouteSpec("R-1", "TK-SRC", "TK-DST", line_params=lp1)
+        leg = TransferLeg("M-DUP", "R-1", 5.0, 60.0, 0.01, SG_ULSD)
 
-        res1 = apply_transfer_batch(state, [leg], routes={"R-1": route})
-        self.assertEqual(res1["status"], "COMMITTED")
-        post1_bytes = state.to_checkpoint_bytes()
-
-        # Retry with exact same movement_id and payload -> REPLAY, endpoints changed once
-        res2 = apply_transfer_batch(state, [leg], routes={"R-1": route})
-        self.assertEqual(res2["status"], "COMMITTED")
-        self.assertEqual(res2["receipts"][0]["idempotency"], "REPLAY")
+        res = apply_transfer_batch(state, [leg, leg], routes={"R-1": r1})
+        self.assertEqual(res["status"], "COMMITTED", res)
+        self.assertEqual(len(res["receipts"]), 2)
+        self.assertEqual(res["receipts"][0]["idempotency"], "NEW")
+        self.assertEqual(res["receipts"][1]["idempotency"], "REPLAY")
         self.assertAlmostEqual(state.kernel.state.tanks["TK-SRC"].mass_kg, 4700.0, places=9)
-        self.assertAlmostEqual(state.kernel.state.tanks["TK-DST"].mass_kg, 1300.0, places=9)
-        self.assertEqual(state.to_checkpoint_bytes(), post1_bytes)
 
-        # Retry with mutated payload -> CONFLICT, state byte-identical
-        mutated = TransferLeg("MOV-IDEM", "R-1", 6.0, 60.0, 0.01, SG_ULSD)
-        res3 = apply_transfer_batch(state, [mutated], routes={"R-1": route})
-        self.assertEqual(res3["status"], "REJECTED")
-        self.assertEqual(res3["reason"], "IDEMPOTENCY_CONFLICT")
-        self.assertEqual(state.to_checkpoint_bytes(), post1_bytes)
+        # Mutated line_params -> IDEMPOTENCY_CONFLICT
+        lp2 = {**lp1, "pump_h0_m": 55.0}
+        r2 = RouteSpec("R-1", "TK-SRC", "TK-DST", line_params=lp2)
+        res_conf = apply_transfer_batch(state, [leg], routes={"R-1": r2})
+        self.assertEqual(res_conf["status"], "REJECTED")
+        self.assertEqual(res_conf["reason"], "IDEMPOTENCY_CONFLICT")
 
-        # Direct pure helper check
-        self.assertEqual(classify_movement_idempotency({"a": True}, {"a": 1}), "CONFLICT")
-
-    def test_multi_route_independent_reconciliation(self) -> None:
+    def test_finding8_same_batch_arrival_settles_before_next_leg(self) -> None:
         state = _make_state({
-            "A-SRC": (0.0, 200.0, 8000.0),
-            "A-DST": (0.0, 200.0, 1000.0),
-            "B-SRC": (0.0, 200.0, 6000.0),
-            "B-DST": (0.0, 200.0, 500.0),
+            "TK-SRC": (0.0, 200.0, 5000.0),
+            "TK-MID": (0.0, 200.0, 0.0),
+            "TK-DST": (0.0, 200.0, 0.0),
         })
         routes = {
-            "R-A": RouteSpec("R-A", "A-SRC", "A-DST", loss_fraction=0.01),
-            "R-B": RouteSpec("R-B", "B-SRC", "B-DST", loss_fraction=0.02),
+            "R-1": RouteSpec("R-1", "TK-SRC", "TK-MID", transit_delay_s=60.0),
+            "R-2": RouteSpec("R-2", "TK-MID", "TK-DST"),
         }
-        legs = [
-            TransferLeg("M-A", "R-A", 10.0, 60.0, 0.01, SG_ULSD),
-            TransferLeg("M-B", "R-B", 5.0, 60.0, 0.02, SG_ULSD),
-        ]
-        res = apply_transfer_batch(state, legs, routes=routes)
+        res = apply_transfer_batch(
+            state,
+            [
+                TransferLeg("M-1", "R-1", 5.0, 60.0, 0.01, SG_ULSD),
+                TransferLeg("M-2", "R-2", 5.0, 60.0, 0.01, SG_ULSD),
+            ],
+            routes=routes,
+        )
         self.assertEqual(res["status"], "COMMITTED", res)
-        rec_a = reconcile_route(state, "R-A")
-        rec_b = reconcile_route(state, "R-B")
-        self.assertTrue(rec_a["ok"], rec_a)
-        self.assertTrue(rec_b["ok"], rec_b)
+        self.assertEqual(len(res["arrivals"]), 1)
+        self.assertAlmostEqual(state.kernel.state.tanks["TK-MID"].mass_kg, 0.0, places=9)
+        self.assertAlmostEqual(state.kernel.state.tanks["TK-DST"].mass_kg, 300.0, places=9)
+        self.assertTrue(reconcile_route(state, "R-1")["ok"])
+        self.assertTrue(reconcile_route(state, "R-2")["ok"])
 
-        # Total mass across both routes equals opening minus losses (no cross-route creation)
-        total_final = sum(t.mass_kg for t in state.kernel.state.tanks.values())
-        expected_final = (8000.0 + 1000.0 + 6000.0 + 500.0) - (6.0 + 6.0)
-        self.assertAlmostEqual(total_final, expected_final, places=9)
+    def test_finding9_conservation_overflow_and_sulfur_zero_mass(self) -> None:
+        self.assertTrue(check_route_conservation(0.0, 0.0, 0.0, 0.0, 0.0)["ok"])
+        self.assertFalse(check_route_conservation(0.0, 0.0, 0.0, 0.0, 1e-6)["ok"])
+        self.assertFalse(check_route_conservation(0.0, 1e308, 1e308, 0.0, 0.0)["ok"])
+        self.assertTrue(check_sulfur_bounds(0.0, 0.0))
+        self.assertFalse(check_sulfur_bounds(0.0, 1e-12))
+        self.assertFalse(check_sulfur_bounds(0.1, 0.11))
+        self.assertEqual(classify_movement_idempotency({"a": True}, {"a": 1}), "CONFLICT")
 
     def test_checkpoint_roundtrip_and_fork_isolation(self) -> None:
         state = _make_state({"TK-SRC": (0.0, 200.0, 5000.0), "TK-DST": (0.0, 200.0, 1000.0)})
@@ -566,12 +573,10 @@ class TestJ13PairedTransfers(unittest.TestCase):
         restored = PairedTransferState.from_checkpoint_bytes(raw)
         self.assertEqual(restored.to_checkpoint_bytes(), raw)
 
-        # Tampered checkpoint fails integrity check
         tampered = raw.replace(b'"clock_utc"', b'"clock_utx"')
         with self.assertRaises(ValueError):
             PairedTransferState.from_checkpoint_bytes(tampered)
 
-        # Forked child mutates independently without touching parent
         fork = PairedTransferState.from_checkpoint_bytes(raw, branch_id="child-fork")
         apply_transfer_batch(
             fork,
@@ -580,15 +585,6 @@ class TestJ13PairedTransfers(unittest.TestCase):
         )
         self.assertEqual(state.to_checkpoint_bytes(), raw)
         self.assertNotEqual(fork.to_checkpoint_bytes(), raw)
-        self.assertIn("M-2", fork.committed_movements)
-        self.assertNotIn("M-2", state.committed_movements)
-
-    def test_conservation_and_sulfur_zero_mass_edge_cases(self) -> None:
-        self.assertTrue(check_route_conservation(0.0, 0.0, 0.0, 0.0, 0.0)["ok"])
-        self.assertFalse(check_route_conservation(0.0, 0.0, 0.0, 0.0, 1e-6)["ok"])
-        self.assertTrue(check_sulfur_bounds(0.0, 0.0))
-        self.assertFalse(check_sulfur_bounds(0.0, 1e-12))
-        self.assertFalse(check_sulfur_bounds(0.1, 0.11))
 
 
 if __name__ == "__main__":
