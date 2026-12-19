@@ -95,6 +95,20 @@ uv run --no-project --with pyyaml --with numpy --with z3-solver --with hypothesi
   python3 -m scripts.verify_tests kernel
 
 echo
+echo "== CrossHair symbolic contract checks (ADR-0090) =="
+crosshair_err="$(mktemp)"
+uv run --no-project --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --per_condition_timeout=10 verification.crosshair.check_contracts \
+  2>"$crosshair_err" || { cat "$crosshair_err" >&2; rm -f "$crosshair_err"; exit 1; }
+cat "$crosshair_err" >&2
+if grep -q "contain no checkable functions" "$crosshair_err"; then
+  echo "FAIL: CrossHair found no checkable functions." >&2
+  rm -f "$crosshair_err"
+  exit 1
+fi
+rm -f "$crosshair_err"
+
+echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
 uv run --no-project --with pyyaml python3 -m scripts.verify_tests policy
 

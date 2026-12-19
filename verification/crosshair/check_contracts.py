@@ -1,0 +1,188 @@
+"""CrossHair symbolic contract checks for pure-Python PPC gates and parsers (ADR-0090).
+
+Each property isolates one or two symbolic arguments (with other parameters at valid nominal
+values) so CrossHair explores the branch thoroughly within `--per_condition_timeout=10` rather
+than exhausting its budget formatting multi-argument failure messages.
+
+Run via:
+    PYTHONDONTWRITEBYTECODE=1 uv run --no-project \
+        --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+        python -m crosshair check --per_condition_timeout=10 verification.crosshair.check_contracts
+
+Zero counterexamples is not a formal proof; Z3, dReal4, Quint/Apalache, and Hypothesis remain
+the primary verification tools under ADR-0050.
+"""
+from __future__ import annotations
+
+import math
+
+from generators import equations as eq
+from lakehouse.delta.reader_as_of import parse_utc_timestamp
+
+
+def prop_parse_utc_returns_aware_utc(ts: str) -> bool:
+    """
+    pre: isinstance(ts, str)
+    post: __return__
+    """
+    try:
+        dt = parse_utc_timestamp(ts)
+    except ValueError:
+        return True
+    offset = dt.utcoffset()
+    return dt.tzinfo is not None and offset is not None and offset.total_seconds() == 0.0
+
+
+def prop_parse_utc_rejects_submicrosecond_fraction(base_year: int, extra_digit: int) -> bool:
+    """
+    pre: 2000 <= base_year <= 2099 and 0 <= extra_digit <= 9
+    post: __return__
+    """
+    ts = f"{base_year:04d}-06-15T08:00:00.123456{extra_digit}Z"
+    try:
+        parse_utc_timestamp(ts)
+    except ValueError:
+        return True
+    return False
+
+
+def prop_ulsd_sulfur_gate(sulfur_ppmw: float) -> bool:
+    """
+    post: __return__
+    """
+    res = eq.evaluate_ulsd_release(sulfur_ppmw, 60.0, 45.0, 45.0, 25.0, -5.0, 0.0)
+    if res["disposition"] == "RELEASE":
+        return math.isfinite(sulfur_ppmw) and 0.0 <= sulfur_ppmw <= 15.0
+    return True
+
+
+def prop_ulsd_flash_gate(flash_c: float) -> bool:
+    """
+    post: __return__
+    """
+    res = eq.evaluate_ulsd_release(10.0, flash_c, 45.0, 45.0, 25.0, -5.0, 0.0)
+    if res["disposition"] == "RELEASE":
+        return math.isfinite(flash_c) and flash_c >= 52.0
+    return True
+
+
+def prop_ulsd_cetane_number_gate(cetane_number: float) -> bool:
+    """
+    post: __return__
+    """
+    res = eq.evaluate_ulsd_release(10.0, 60.0, cetane_number, 45.0, 25.0, -5.0, 0.0)
+    if res["disposition"] == "RELEASE":
+        return math.isfinite(cetane_number) and cetane_number >= 40.0
+    return True
+
+
+def prop_ulsd_cetane_index_or_aromatics_gate(cetane_index: float, aromatics_vol_pct: float) -> bool:
+    """
+    post: __return__
+    """
+    res = eq.evaluate_ulsd_release(10.0, 60.0, 45.0, cetane_index, aromatics_vol_pct, -5.0, 0.0)
+    if res["disposition"] == "RELEASE":
+        return (
+            math.isfinite(cetane_index)
+            and cetane_index >= 0.0
+            and math.isfinite(aromatics_vol_pct)
+            and 0.0 <= aromatics_vol_pct <= 100.0
+            and (cetane_index >= 40.0 or aromatics_vol_pct <= 35.0)
+        )
+    return True
+
+
+def prop_ulsd_cloud_gate(cloud_c: float, seasonal_cloud_max_c: float) -> bool:
+    """
+    post: __return__
+    """
+    res = eq.evaluate_ulsd_release(10.0, 60.0, 45.0, 45.0, 25.0, cloud_c, seasonal_cloud_max_c)
+    if res["disposition"] == "RELEASE":
+        return math.isfinite(cloud_c) and math.isfinite(seasonal_cloud_max_c) and cloud_c <= seasonal_cloud_max_c
+    return True
+
+
+def prop_bob_sulfur_gate(grade: str, sulfur_ppmw: float) -> bool:
+    """
+    post: __return__
+    """
+    res = eq.evaluate_bob_and_e10_release(grade, 88.6, 6.0, 6.4, sulfur_ppmw)
+    if res["disposition"] == "RELEASE":
+        return grade in ("REGULAR", "PREMIUM") and math.isfinite(sulfur_ppmw) and sulfur_ppmw >= 0.0
+    return True
+
+
+def prop_blend_sulfur_ppmw_nonnegative_finite(m1: float, m2: float, s1: float, s2: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        out = eq.blend_sulfur_ppmw([m1, m2], [s1, s2])
+    except (ValueError, ZeroDivisionError):
+        return True
+    return math.isfinite(out) and out >= 0.0
+
+
+def prop_blend_density_ideal_positive_finite(m1: float, m2: float, r1: float, r2: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        out = eq.blend_density_ideal_kg_m3([m1, m2], [r1, r2])
+    except (ValueError, ZeroDivisionError):
+        return True
+    return math.isfinite(out) and out > 0.0
+
+
+def prop_lot_release_route_allowlist(grade: str, route: str) -> bool:
+    """
+    post: __return__
+    """
+    if grade == "CRUDE_FEEDSTOCK":
+        treatment = "CRUDE_ASSAY_VERIFIED"
+        methods = ("ASTM_D4294", "ASTM_D2892")
+    elif grade in ("ULSD", "REGULAR", "PREMIUM"):
+        treatment = "HYDROTREATED"
+        methods = ("ASTM_D5453", "ASTM_D613", "ASTM_D93")
+    else:
+        return True
+    res = eq.evaluate_lot_release_eligibility(
+        lot_id="LOT-44",
+        sample_lot_id="LOT-44",
+        sample_id="S2-SMP-2",
+        assay_revision=2,
+        disposition_lot_id="LOT-44",
+        disposition_sample_id="S2-SMP-2",
+        disposition_assay_revision=2,
+        disposition_id="DISP-S2-2",
+        disposition_status="RELEASE",
+        branch_id="scn-b-s2",
+        disposition_branch_id="scn-b-s2",
+        route=route,
+        disposition_route=route,
+        treatment=treatment,
+        disposition_treatment=treatment,
+        grade=grade,
+        required_methods=methods,
+        observed_methods=methods,
+        quantity_bbl=500.0,
+        basis_denominator=180000.0,
+        quantity_basis="NET_STD_BBL_60F",
+        assay_passed=True,
+        spec_gate_passed=True,
+        assay_time_utc="2026-06-15T12:00:00Z",
+        disposition_time_utc="2026-06-15T12:30:00Z",
+        release_time_utc="2026-06-15T13:00:00Z",
+        as_of_utc="2026-06-15T13:05:00Z",
+    )
+    if res["disposition"] == "RELEASE":
+        if any(ch.isspace() for ch in route):
+            return False
+        parts = route.upper().split("->")
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            return False
+        if grade == "CRUDE_FEEDSTOCK" and parts[1] != "CDU":
+            return False
+        if grade in ("ULSD", "REGULAR", "PREMIUM") and parts[1] not in ("TERM-01", "TERM-02", "TERM-03", "FT"):
+            return False
+    return True
