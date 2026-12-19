@@ -1,13 +1,12 @@
 """CrossHair symbolic contract checks for pure-Python PPC gates and parsers (ADR-0090).
 
-Each property isolates one or two symbolic arguments (with other parameters at valid nominal
-values) so CrossHair explores the branch thoroughly within `--per_condition_timeout=10` rather
-than exhausting its budget formatting multi-argument failure messages.
+Keep broad searches alongside finite boundary cases. Formatting arbitrary symbolic
+floats and parsing arbitrary strings can exhaust the time limit without a verdict.
 
 Run via:
     PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 \
         --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-        python -m crosshair check --per_condition_timeout=10 verification.crosshair.check_contracts
+        python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_contracts
 
 Zero counterexamples is not a formal proof; Z3, dReal4, Quint/Apalache, and Hypothesis remain
 the primary verification tools under ADR-0050.
@@ -249,3 +248,61 @@ def prop_lot_release_rejects_bypass_source(bad_source: bool) -> bool:
     src = "BYPASS" if bad_source else "UNAPPROVED_TK"
     res = _lot_release("ULSD", f"{src}->TERM-01")
     return res["disposition"] == "QUALITY_HOLD"
+
+
+def prop_timestamp_boundary(extra_digit: bool) -> bool:
+    """
+    post: __return__
+    """
+    fraction = "1234567" if extra_digit else "123456"
+    try:
+        parsed = parse_utc_timestamp("2026-06-15T08:00:00." + fraction + "+02:00")
+    except ValueError:
+        return extra_digit
+    return not extra_digit and parsed.isoformat() == "2026-06-15T06:00:00.123456+00:00"
+
+
+def prop_ulsd_boundary(high_sulfur: bool, low_flash: bool) -> bool:
+    """
+    post: __return__
+    """
+    sulfur = math.nextafter(15.0, math.inf) if high_sulfur else 15.0
+    flash = math.nextafter(52.0, 0.0) if low_flash else 52.0
+    release = eq.evaluate_ulsd_release(sulfur, flash, 40.0, 40.0, 35.0, 0.0, 0.0)
+    return release["disposition"] == ("QUALITY_HOLD" if high_sulfur or low_flash else "RELEASE")
+
+
+def prop_bob_boundary(premium: bool, high_sulfur: bool) -> bool:
+    """
+    post: __return__
+    """
+    sulfur = math.nextafter(80.0, math.inf) if high_sulfur else 80.0
+    release = eq.evaluate_bob_and_e10_release("PREMIUM" if premium else "REGULAR", 88.6, 6.0, 6.4, sulfur)
+    return release["disposition"] == ("QUALITY_HOLD" if high_sulfur else "RELEASE")
+
+
+def prop_route_boundary(crude: bool, wrong_service: bool) -> bool:
+    """
+    post: __return__
+    """
+    origin = "TK-101H" if crude else "TK-301"
+    destination = "CDU" if crude != wrong_service else "TERM-01"
+    release = _lot_release("CRUDE_FEEDSTOCK" if crude else "ULSD", origin + "->" + destination)
+    return release["disposition"] == ("QUALITY_HOLD" if wrong_service else "RELEASE")
+
+
+def prop_blend_boundary(density: bool, negative_mass: bool) -> bool:
+    """
+    post: __return__
+    """
+    masses = [-1.0 if negative_mass else 0.0, 1.0]
+    try:
+        if density:
+            value = eq.blend_density_ideal_kg_m3(masses, [700.0, 800.0])
+            expected = 800.0
+        else:
+            value = eq.blend_sulfur_ppmw(masses, [10.0, 15.0])
+            expected = 15.0
+    except eq.InsufficientInputError:
+        return negative_mass
+    return not negative_mass and value == expected
