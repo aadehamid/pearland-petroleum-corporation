@@ -585,11 +585,34 @@ class TestJ23CrudeSwitchMixture(unittest.TestCase):
         self.assertFalse(d_inv_false["passed"])
         self.assertFalse(d_inv_false["invariants_held_ok"])
         self.assertTrue(d_inv_false["counts_match"])
-        # bytearray rejected on cut_yields_wt_frac and <= 0 rejected on assay_revisions
+        # bytearray and memoryview rejected on cut_yields_wt_frac and <= 0 rejected on assay_revisions
         with self.assertRaises(ValueError):
             csm.blend_cut_yields(bytearray(b"\x00\x01"), bytearray(b"\x01\x00"), 0.5)
         with self.assertRaises(ValueError):
+            csm.blend_cut_yields(memoryview(b"\x00\x01"), memoryview(b"\x01\x00"), 0.5)
+        with self.assertRaises(ValueError):
             csm.check_outlet_mixture_consistent({"f_to_out": 0.5, "assay_revisions": {"mars": 0}}, [])
+        # Bogus candidate edge status must set counts_match=False
+        bogus_edges = dict(graph["edges"])
+        bk = next(iter(sorted(bogus_edges)))
+        bogus_edges[bk] = ("BOGUS", bogus_edges[bk][1])
+        self.assertFalse(
+            csm.diff_po19_labelled_graphs(graph, {**graph, "edges": bogus_edges})["counts_match"]
+        )
+        # Strict int/float and C8 refusal guards in load_registered_c7_c8_limits
+        with tempfile.TemporaryDirectory() as td:
+            bad_ref = json.loads(csm.DEFAULT_WM3_EVIDENCE_PATH.read_text(encoding="utf-8"))
+            bad_ref["tabulated_peng_robinson_thermo"]["out_of_box_t_refused"] = False
+            p_br = Path(td) / "ev_badref.json"
+            p_br.write_text(json.dumps(bad_ref), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                csm.replay_crude_switch_mixture(evidence_path=p_br, verify_manifest=False)
+            bad_num = json.loads(csm.DEFAULT_WM3_EVIDENCE_PATH.read_text(encoding="utf-8"))
+            bad_num["holdout_sgc_crude_switch_transient"]["duration_minutes"] = True
+            p_bn = Path(td) / "ev_badnum.json"
+            p_bn.write_text(json.dumps(bad_num), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                csm.load_registered_c7_c8_limits(evidence_path=p_bn, verify_digest=False)
 
         # 5. build_d03_assay_record rejects missing provenance_class and invalid UTC timestamp
         with self.assertRaises(ValueError):

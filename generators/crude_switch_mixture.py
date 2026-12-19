@@ -285,8 +285,8 @@ def blend_cut_yields(
     """Blend two normalized cut-yield vectors using the exact conserved outlet fraction."""
     f = require_unit_fraction(f_to_out, "f_to_out")
     if (
-        isinstance(from_yields, (str, bytes, bytearray, Mapping))
-        or isinstance(to_yields, (str, bytes, bytearray, Mapping))
+        isinstance(from_yields, (str, bytes, bytearray, memoryview, Mapping))
+        or isinstance(to_yields, (str, bytes, bytearray, memoryview, Mapping))
         or not isinstance(from_yields, Sequence)
         or not isinstance(to_yields, Sequence)
     ):
@@ -554,7 +554,7 @@ def check_outlet_mixture_consistent(
     canon_cuts_raw = canonical.get("cut_yields_wt_frac")
     canon_cuts: tuple[float, ...] | None = None
     if canon_cuts_raw is not None:
-        if isinstance(canon_cuts_raw, (str, bytes, bytearray, Mapping)) or not isinstance(canon_cuts_raw, Sequence):
+        if isinstance(canon_cuts_raw, (str, bytes, bytearray, memoryview, Mapping)) or not isinstance(canon_cuts_raw, Sequence):
             raise ValueError("canonical.cut_yields_wt_frac must be a non-empty sequence")
         canon_cuts = tuple(
             require_unit_fraction(y, f"canonical.cut_yields_wt_frac[{i}]")
@@ -668,7 +668,7 @@ def check_outlet_mixture_consistent(
         if canon_cuts is not None:
             if "cut_yields_wt_frac" in consumer:
                 got_cuts = consumer["cut_yields_wt_frac"]
-                if isinstance(got_cuts, (str, bytes, bytearray, Mapping)) or not isinstance(got_cuts, Sequence):
+                if isinstance(got_cuts, (str, bytes, bytearray, memoryview, Mapping)) or not isinstance(got_cuts, Sequence):
                     mismatches.append(
                         {
                             "consumer": name,
@@ -1462,6 +1462,8 @@ def diff_po19_labelled_graphs(
     )
     exp_ok_cnt = sum(1 for v in exp_edges.values() if v[0] == "OK")
     exp_ref_actual = sum(1 for v in exp_edges.values() if v[0] == "REFUSED")
+    cand_ok_cnt = sum(1 for v in cand_edges.values() if v[0] == "OK")
+    cand_ref_actual = sum(1 for v in cand_edges.values() if v[0] == "REFUSED")
     exp_state_cnt = expected.get("state_count")
     cand_state_cnt = candidate.get("state_count")
     exp_tr_cnt = expected.get("transition_count")
@@ -1470,15 +1472,17 @@ def diff_po19_labelled_graphs(
     cand_ref_cnt = candidate.get("refusal_count")
     counts_match = (
         len(exp_states) == len(cand_states)
+        and len(exp_edges) == exp_ok_cnt + exp_ref_actual
+        and len(cand_edges) == cand_ok_cnt + cand_ref_actual
         and type(exp_state_cnt) is int
         and type(cand_state_cnt) is int
         and exp_state_cnt == cand_state_cnt == len(exp_states)
         and type(exp_tr_cnt) is int
         and type(cand_tr_cnt) is int
-        and exp_tr_cnt == cand_tr_cnt == exp_ok_cnt
+        and exp_tr_cnt == cand_tr_cnt == exp_ok_cnt == cand_ok_cnt
         and type(exp_ref_cnt) is int
         and type(cand_ref_cnt) is int
-        and exp_ref_cnt == cand_ref_cnt == exp_ref_actual
+        and exp_ref_cnt == cand_ref_cnt == exp_ref_actual == cand_ref_actual
     )
     differences = {
         "added_states": sorted(cand_states - exp_states),
@@ -1636,8 +1640,13 @@ def load_registered_c7_c8_limits(
             "register_rule": c7["register_rule"],
             "validation_tier": c7["validation_tier"],
             "passed": _require_strict_bool(c7["passed"], "c7.passed"),
-            "duration_minutes": int(c7["duration_minutes"]),
-            "chsno_rel_tol": float(c7["chsno_balance_check"]["rel_tol"]),
+            "duration_minutes": require_exact_int(c7["duration_minutes"], "c7.duration_minutes"),
+            "chsno_balance_passed": _require_strict_bool(
+                c7["chsno_balance_check"]["passed"], "c7.chsno_balance_check.passed"
+            ),
+            "chsno_rel_tol": require_finite_real(
+                c7["chsno_balance_check"]["rel_tol"], "c7.chsno_balance_check.rel_tol"
+            ),
             "chsno_max_rel_residuals": dict(c7["chsno_balance_check"]["max_rel_residual_by_species"]),
             "sulfur_monotone_non_decreasing": _require_strict_bool(
                 c7["sulfur_monotone_non_decreasing"], "c7.sulfur_monotone_non_decreasing"
@@ -1645,8 +1654,12 @@ def load_registered_c7_c8_limits(
             "api_monotone_non_increasing": _require_strict_bool(
                 c7["api_monotone_non_increasing"], "c7.api_monotone_non_increasing"
             ),
-            "target_sgc_api_gravity": float(c7["target_sgc_api_gravity"]),
-            "target_sgc_sulfur_wt_pct": float(c7["target_sgc_sulfur_wt_pct"]),
+            "target_sgc_api_gravity": require_finite_real(
+                c7["target_sgc_api_gravity"], "c7.target_sgc_api_gravity"
+            ),
+            "target_sgc_sulfur_wt_pct": require_finite_real(
+                c7["target_sgc_sulfur_wt_pct"], "c7.target_sgc_sulfur_wt_pct"
+            ),
         },
         "c8": {
             "register_rule": c8["register_rule"],
@@ -1654,12 +1667,22 @@ def load_registered_c7_c8_limits(
             "passed": _require_strict_bool(c8["passed"], "c8.passed"),
             "bounds": dict(c8["bounds"]),
             "grid_shape": list(c8["grid_shape"]),
-            "all_cell_centers_tested": int(c8["all_cell_centers_tested"]),
-            "max_vf_abs_error": float(c8["max_vf_abs_error"]),
-            "max_enthalpy_span_error": float(c8["max_enthalpy_span_error"]),
-            "median_density_rel_error": float(c8["median_density_rel_error"]),
-            "p95_density_rel_error": float(c8["p95_density_rel_error"]),
-            "max_density_rel_error_at_bubble_knee": float(c8["max_density_rel_error_at_bubble_knee"]),
+            "all_cell_centers_tested": require_exact_int(
+                c8["all_cell_centers_tested"], "c8.all_cell_centers_tested"
+            ),
+            "max_vf_abs_error": require_finite_real(c8["max_vf_abs_error"], "c8.max_vf_abs_error"),
+            "max_enthalpy_span_error": require_finite_real(
+                c8["max_enthalpy_span_error"], "c8.max_enthalpy_span_error"
+            ),
+            "median_density_rel_error": require_finite_real(
+                c8["median_density_rel_error"], "c8.median_density_rel_error"
+            ),
+            "p95_density_rel_error": require_finite_real(
+                c8["p95_density_rel_error"], "c8.p95_density_rel_error"
+            ),
+            "max_density_rel_error_at_bubble_knee": require_finite_real(
+                c8["max_density_rel_error_at_bubble_knee"], "c8.max_density_rel_error_at_bubble_knee"
+            ),
             "non_finite_refused": _require_strict_bool(c8["non_finite_refused"], "c8.non_finite_refused"),
             "out_of_box_t_refused": _require_strict_bool(c8["out_of_box_t_refused"], "c8.out_of_box_t_refused"),
             "out_of_box_p_refused": _require_strict_bool(c8["out_of_box_p_refused"], "c8.out_of_box_p_refused"),
@@ -1722,10 +1745,18 @@ def replay_crude_switch_mixture(
 
     raw_vintage = json.loads(vintage_path.read_text(encoding="utf-8"))
     c7_c8 = load_registered_c7_c8_limits(evidence_path=evidence_path, verify_digest=verify_manifest)
-    if not (c7_c8["c7"]["passed"] and c7_c8["c8"]["passed"]):
+    if not (
+        c7_c8["c7"]["passed"]
+        and c7_c8["c7"]["chsno_balance_passed"]
+        and c7_c8["c8"]["passed"]
+        and c7_c8["c8"]["non_finite_refused"]
+        and c7_c8["c8"]["out_of_box_t_refused"]
+        and c7_c8["c8"]["out_of_box_p_refused"]
+    ):
         raise ValueError(
-            f"Registered WM-3 C7/C8 limits must both pass before replay: "
-            f"c7={c7_c8['c7']['passed']!r}, c8={c7_c8['c8']['passed']!r}"
+            f"Registered WM-3 C7/C8 limits and refusal guards must all pass before replay: "
+            f"c7={c7_c8['c7']['passed']!r}, chsno={c7_c8['c7']['chsno_balance_passed']!r}, "
+            f"c8={c7_c8['c8']['passed']!r}"
         )
     c8_bounds = c7_c8["c8"]["bounds"]
     probe_minute = r_start + r_dur
@@ -1788,6 +1819,7 @@ def replay_crude_switch_mixture(
     holdup_mass_kg = m_dot_kg_per_min * tau
     m_holdup = {sp: holdup_mass_kg * from_assay.element_vector[sp] for sp in ELEMENTS_CHSNO}
     m_holdup_init = dict(m_holdup)
+    m_holdup_delta = {sp: 0.0 for sp in ELEMENTS_CHSNO}
     m_from_kg = holdup_mass_kg
     m_to_kg = 0.0
 
@@ -1842,8 +1874,15 @@ def replay_crude_switch_mixture(
             m_in_step = m_dot_kg_per_min * w_in
             m_eq = holdup_mass_kg * w_in
             m_prev = m_holdup[sp]
-            header_out_sp[sp] = m_in_step + (m_prev - m_eq) * one_minus_decay
-            m_holdup[sp] = m_prev * decay + m_eq * one_minus_decay
+            if (1.0 / tau) < 1e-15:
+                # Match cstr_outlet_step_fractions x -> 0+ limit; accumulate into delta to avoid float64 cancellation.
+                header_out_sp[sp] = m_dot_kg_per_min * (m_prev / holdup_mass_kg)
+                m_holdup_delta[sp] += m_in_step - header_out_sp[sp]
+                m_holdup[sp] = max(0.0, m_holdup_init[sp] + m_holdup_delta[sp])
+            else:
+                header_out_sp[sp] = m_in_step + (m_prev - m_eq) * one_minus_decay
+                m_holdup[sp] = m_prev * decay + m_eq * one_minus_decay
+                m_holdup_delta[sp] = m_holdup[sp] - m_holdup_init[sp]
             in_tot[sp] += m_in_step
 
         s_out_wt_pct = 100.0 * header_out_sp["S"] / header_out_sp["mass"]
@@ -2038,7 +2077,11 @@ def replay_crude_switch_mixture(
             if minute == probe_minute:
                 probe_record = step_rec
 
-    accum_tot = {sp: m_holdup[sp] - m_holdup_init[sp] for sp in ELEMENTS_CHSNO}
+    accum_tot = (
+        dict(m_holdup_delta)
+        if (1.0 / tau) < 1e-15
+        else {sp: m_holdup[sp] - m_holdup_init[sp] for sp in ELEMENTS_CHSNO}
+    )
     max_rel_residual_by_species: dict[str, float] = {}
     for sp in ELEMENTS_CHSNO:
         denom = max(abs(in_tot[sp]), 1e-12)
