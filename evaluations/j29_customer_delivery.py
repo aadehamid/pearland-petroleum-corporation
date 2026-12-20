@@ -56,7 +56,7 @@ FORBIDDEN_COLLISION_LOTS = frozenset({"LOT-44"})
 FORBIDDEN_COLLISION_PERIODS = frozenset({"2026-09", "2025-12"})
 FORBIDDEN_COLLISION_BRANCHES = frozenset({"ops-2026-06", "scn-b-s2"})
 
-_PERIOD_YM_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_PERIOD_YM_RE = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$", re.ASCII)
 ALLOWED_T60_KINDS = frozenset(
     {"order", "objection", "rationale", "proposal", "notice", "receipt", "amendment", "payment"}
 )
@@ -1088,14 +1088,33 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
         scope["branch"].strip().lower() not in FORBIDDEN_COLLISION_BRANCHES,
         "branch collision with M12 or Scenario B",
     )
-    # Bind key delivery and settlement timestamps strictly to scope.period (America/Chicago).
-    period_checks = [
-        ("contract.at", source["contract"].get("at")),
-        ("invoice.at", source["invoice"].get("at")),
-        ("payment.at", source["payment"].get("at")),
-        *[(f"{ld.get('id', '?')}.start", ld.get("start")) for ld in source["loads"]],
-        *[(f"{rc.get('id', '?')}.at", rc.get("at")) for rc in source["receipts"]],
-    ]
+    # Bind every event timestamp strictly to scope.period (America/Chicago).
+    period_checks: list[tuple[str, Any]] = []
+    for key in (
+        "contract",
+        "rack",
+        "lab_order",
+        "pending",
+        "proposal",
+        "invoice",
+        "dispute",
+        "credit",
+        "payment",
+    ):
+        row = source[key]
+        rid = row.get("id", key)
+        for ts_field in ("at", "recorded", "delivered"):
+            period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
+    for group in ("assays", "schedule", "grants", "loads", "receipts", "positions"):
+        for row in source[group]:
+            rid = row.get("id", group)
+            for ts_field in ("at", "recorded", "delivered"):
+                period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
+            if group == "grants":
+                for ts_field in ("valid_from", "valid_until"):
+                    period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
+            elif group == "loads":
+                period_checks.append((f"{rid}.start", row.get("start")))
     for ts_name, ts_val in period_checks:
         ts_dt = _parse_chicago_iso(ts_val, ts_name)
         _demand(
@@ -1592,22 +1611,61 @@ def _expected_j29_manifest() -> dict[str, Any]:
     }
 
 
-def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
+def _verify_grant_chain_ok(source: Any) -> bool:
     """Derive grant validity directly from cumulative draw math, linkage, and delivery times."""
     try:
+        if not isinstance(source, Mapping):
+            return False
         grants = source["grants"]
         loads = source["loads"]
+        assays = source["assays"]
+        rack = source["rack"]
+        contract = source["contract"]
+        if (
+            not isinstance(grants, (list, tuple))
+            or not isinstance(loads, (list, tuple))
+            or not isinstance(assays, (list, tuple))
+            or not isinstance(rack, Mapping)
+            or not isinstance(contract, Mapping)
+        ):
+            return False
         if not grants or not loads or len(grants) != len(loads):
             return False
-        rack = source["rack"]
+
         rack_lot = _require_exact_non_empty_str("rack.lot", rack.get("lot"))
+        contract_id = _require_exact_non_empty_str("contract.id", contract.get("id"))
+        contract_delivered = _parse_chicago_iso(contract["delivered"])
+        scope = source.get("scope")
+        if isinstance(scope, Mapping) and "order" in scope:
+            if _require_exact_non_empty_str("scope.order", scope.get("order")) != contract_id:
+                return False
+
         opening = _require_strict_int("rack.opening_bbl", rack["opening_bbl"], min_value=0)
         heel = _require_strict_int("rack.min_bbl", rack["min_bbl"], min_value=0)
+
+        assays_by_id: dict[str, Mapping[str, Any]] = {}
+        for assay in assays:
+            if not isinstance(assay, Mapping):
+                return False
+            aid = _require_exact_non_empty_str("assay.id", assay.get("id"))
+            if aid in assays_by_id:
+                return False
+            assays_by_id[aid] = assay
+
         used = 0
         prev_cap = 0
         prev_grant: Mapping[str, Any] | None = None
+        seen_grant_ids: set[str] = set()
         for grant, load in zip(grants, loads, strict=True):
+            if not isinstance(grant, Mapping) or not isinstance(load, Mapping):
+                return False
             gid = _require_exact_non_empty_str("grant.id", grant.get("id"))
+            if gid in seen_grant_ids:
+                return False
+            if grant.get("replaces") == gid:
+                return False
+            seen_grant_ids.add(gid)
+
             if load.get("grant") != gid:
                 return False
             g_lot = _require_exact_non_empty_str("grant.lot", grant.get("lot"))
@@ -1616,8 +1674,14 @@ def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
                 return False
             g_order = _require_exact_non_empty_str("grant.order", grant.get("order"))
             l_order = _require_exact_non_empty_str("load.order", load.get("order"))
-            if g_order != l_order:
+            if not (g_order == l_order == contract_id):
                 return False
+
+            sample_id = _require_exact_non_empty_str("grant.sample", grant.get("sample"))
+            assay = assays_by_id.get(sample_id)
+            if assay is None:
+                return False
+            assay_delivered = _parse_chicago_iso(assay["delivered"])
 
             g_at = _parse_chicago_iso(grant["at"])
             g_rec = _parse_chicago_iso(grant["recorded"])
@@ -1626,6 +1690,9 @@ def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
             g_until = _parse_chicago_iso(grant["valid_until"])
             l_start = _parse_chicago_iso(load["start"])
             l_at = _parse_chicago_iso(load["at"])
+
+            if assay_delivered > g_at or contract_delivered > g_at:
+                return False
 
             if prev_grant is not None:
                 if grant.get("replaces") != prev_grant["id"]:
@@ -1642,7 +1709,12 @@ def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
             if not (g_at <= g_from <= l_start < l_at <= g_until):
                 return False
 
-            g_cap = _require_strict_int("grant.cumulative_bbl", grant["cumulative_bbl"], min_value=prev_cap, max_value=opening)
+            g_cap = _require_strict_int(
+                "grant.cumulative_bbl",
+                grant["cumulative_bbl"],
+                min_value=prev_cap,
+                max_value=opening,
+            )
             l_bbl = _require_strict_int("load.bbl", load["bbl"], min_value=1)
             l_rem = _require_strict_int("load.remaining_bbl", load["remaining_bbl"], min_value=heel)
             allowed, after_stock, new_used, _left = check_cumulative_release_draw(
@@ -1654,7 +1726,7 @@ def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
             prev_cap = g_cap
             prev_grant = grant
         return True
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, AttributeError):
         return False
 
 

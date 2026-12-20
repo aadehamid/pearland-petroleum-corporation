@@ -221,18 +221,42 @@ class TestJ29NegativeControls(unittest.TestCase):
                 m_ok["assays"][0]["aromatics_milli_pct"] = arom_val
                 replay_j29_delivery(encode_canonical_ascii(m_ok))
 
-        # Event timestamps outside scope.period (2026-06) must be rejected.
+        # Event timestamps outside scope.period (2026-06) must fail specifically on period check.
+        def _replace_june_with(obj, target_ym: str):
+            if isinstance(obj, str):
+                return obj.replace("2026-06-", f"{target_ym}-")
+            if isinstance(obj, list):
+                return [_replace_june_with(item, target_ym) for item in obj]
+            if isinstance(obj, dict):
+                return {k: _replace_june_with(v, target_ym) for k, v in obj.items()}
+            return obj
+
+        m_all_sep = _replace_june_with(copy.deepcopy(self.source), "2026-09")
+        m_all_sep["scope"]["period"] = "2026-06"
+        with self.assertRaisesRegex(ValueError, "period"):
+            replay_j29_delivery(encode_canonical_ascii(m_all_sep))
+
         m_sep_ts = copy.deepcopy(self.source)
         m_sep_ts["contract"]["at"] = "2026-09-14T15:30:00-05:00"
         m_sep_ts["contract"]["recorded"] = "2026-09-14T15:30:00-05:00"
         m_sep_ts["contract"]["delivered"] = "2026-09-14T15:30:00-05:00"
-        self._assert_rejected(m_sep_ts)
+        with self.assertRaisesRegex(ValueError, "period"):
+            replay_j29_delivery(encode_canonical_ascii(m_sep_ts))
 
         m_pay_sep = copy.deepcopy(self.source)
-        m_pay_sep["payment"]["at"] = "2026-09-21T13:10:00-05:00"
-        m_pay_sep["payment"]["recorded"] = "2026-09-21T13:10:00-05:00"
         m_pay_sep["payment"]["delivered"] = "2026-09-21T13:10:00-05:00"
-        self._assert_rejected(m_pay_sep)
+        with self.assertRaisesRegex(ValueError, "period"):
+            replay_j29_delivery(encode_canonical_ascii(m_pay_sep))
+
+        m_pos_sep = copy.deepcopy(self.source)
+        m_pos_sep["positions"][2]["delivered"] = "2026-09-21T17:00:00-05:00"
+        with self.assertRaisesRegex(ValueError, "period"):
+            replay_j29_delivery(encode_canonical_ascii(m_pos_sep))
+
+        m_rack_dec = copy.deepcopy(self.source)
+        m_rack_dec["rack"]["at"] = "2025-12-15T06:00:00-06:00"
+        with self.assertRaisesRegex(ValueError, "period"):
+            replay_j29_delivery(encode_canonical_ascii(m_rack_dec))
 
         # Scope binding mismatches (order, site, commodity).
         for field, bad_val in (
@@ -269,6 +293,8 @@ class TestJ29NegativeControls(unittest.TestCase):
             ("period", "2026-09"),
             ("period", "2025-12"),
             ("period", "2026-09-trial"),
+            ("period", "\u0662\u0660\u0662\u0666-09"),
+            ("period", "\uff12\uff10\uff12\uff15-12"),
             ("branch", "ops-2026-06"),
             ("branch", "OPS-2026-06"),
             ("branch", "scn-b-s2"),
@@ -439,7 +465,14 @@ class TestJ29NegativeControls(unittest.TestCase):
             )
             self.assertFalse(res_br["checks"]["R02"])
 
-        for bad_period in ("2026-09", "2025-12", "2026-09-trial", "2026-13"):
+        for bad_period in (
+            "2026-09",
+            "2025-12",
+            "2026-09-trial",
+            "2026-13",
+            "\u0662\u0660\u0662\u0666-09",
+            "\uff12\uff10\uff12\uff15-12",
+        ):
             res_pd = validate_r01_r05_bundle(
                 {**base_manifest, "period": bad_period}, base_files, base_files, True, [True], True
             )
@@ -682,6 +715,25 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         mismatched_len = copy.deepcopy(build_j29_delivery_source())
         mismatched_len["loads"].pop()
         self.assertFalse(_verify_grant_chain_ok(mismatched_len))
+
+        backdated_before_assay = copy.deepcopy(build_j29_delivery_source())
+        backdated_before_assay["grants"][0]["at"] = "2026-06-15T08:00:00-05:00"
+        backdated_before_assay["grants"][0]["valid_from"] = "2026-06-15T08:00:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(backdated_before_assay))
+
+        wrong_contract_order = copy.deepcopy(build_j29_delivery_source())
+        wrong_contract_order["grants"][0]["order"] = "ORD-OTHER"
+        wrong_contract_order["loads"][0]["order"] = "ORD-OTHER"
+        self.assertFalse(_verify_grant_chain_ok(wrong_contract_order))
+
+        dup_grant_id = copy.deepcopy(build_j29_delivery_source())
+        dup_grant_id["grants"][1]["id"] = dup_grant_id["grants"][0]["id"]
+        dup_grant_id["grants"][1]["replaces"] = dup_grant_id["grants"][0]["id"]
+        dup_grant_id["loads"][1]["grant"] = dup_grant_id["grants"][0]["id"]
+        self.assertFalse(_verify_grant_chain_ok(dup_grant_id))
+
+        for bad_source in (None, "not-a-mapping", {}, {"grants": "abc", "loads": "def", "assays": [], "rack": {}, "contract": {}}):
+            self.assertFalse(_verify_grant_chain_ok(bad_source))
 
     def test_t58_t60_checks(self):
         res = run_j29_t58_t60_checks()
