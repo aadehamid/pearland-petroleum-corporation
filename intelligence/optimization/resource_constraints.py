@@ -1354,6 +1354,57 @@ def _lp_crude_sulfur_t_per_bbl(
     return (coeffs[0], coeffs[1], coeffs[2])
 
 
+def compute_constrained_lp_input_digest(
+    base_lp_input_digest: str,
+    *,
+    outage_unit: str | None = None,
+    smr_h2_t_per_day: float = 107.0,
+    reformer_h2_t_per_day: float = 73.0,
+    nht_h2_t_per_day: float = 5.0,
+    fcc_hds_h2_t_per_day: float = 5.0,
+    h2_header_loss_t_per_day: float = 5.0,
+    dht_h2_t_per_day: float = 40.0,
+    smr_min_t_per_day: float = SMR_MIN_H2_T_PER_DAY,
+    fuel_gas_available_t_per_day: float = 450.0,
+    heater_fuel_gas_t_per_day: float = 0.0,
+    steam_intensity_t_per_kbbl: float | None = None,
+    steam_available_t_per_day: float | None = None,
+    fuel_gas_boiler_lhv_ratio: float | None = None,
+    power_intensity_mw_per_kbbl: float | None = None,
+    power_available_mw: float | None = None,
+    sru_capacity_t_per_day: float = SRU_CAPACITY_T_PER_DAY,
+    use_nominal_eq04_cuts: bool = True,
+) -> str:
+    """Compute the canonical SHA-256 input digest for ``solve_constrained_planning_lp``."""
+    import hashlib
+    import json
+
+    _require_nonempty_id("base_lp_input_digest", base_lp_input_digest)
+    payload = {
+        "base_lp_input_digest": base_lp_input_digest,
+        "outage_unit": outage_unit,
+        "smr_h2_t_per_day": _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day),
+        "reformer_h2_t_per_day": _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day),
+        "nht_h2_t_per_day": _require_nonneg_finite("nht_h2_t_per_day", nht_h2_t_per_day),
+        "fcc_hds_h2_t_per_day": _require_nonneg_finite("fcc_hds_h2_t_per_day", fcc_hds_h2_t_per_day),
+        "h2_header_loss_t_per_day": _require_nonneg_finite("h2_header_loss_t_per_day", h2_header_loss_t_per_day),
+        "dht_h2_t_per_day": _require_nonneg_finite("dht_h2_t_per_day", dht_h2_t_per_day),
+        "smr_min_t_per_day": _require_nonneg_finite("smr_min_t_per_day", smr_min_t_per_day),
+        "fuel_gas_available_t_per_day": _require_nonneg_finite("fuel_gas_available_t_per_day", fuel_gas_available_t_per_day),
+        "heater_fuel_gas_t_per_day": _require_nonneg_finite("heater_fuel_gas_t_per_day", heater_fuel_gas_t_per_day),
+        "steam_intensity_t_per_kbbl": _require_optional_nonneg("steam_intensity_t_per_kbbl", steam_intensity_t_per_kbbl),
+        "steam_available_t_per_day": _require_optional_nonneg("steam_available_t_per_day", steam_available_t_per_day),
+        "fuel_gas_boiler_lhv_ratio": _require_optional_pos("fuel_gas_boiler_lhv_ratio", fuel_gas_boiler_lhv_ratio),
+        "power_intensity_mw_per_kbbl": _require_optional_nonneg("power_intensity_mw_per_kbbl", power_intensity_mw_per_kbbl),
+        "power_available_mw": _require_optional_nonneg("power_available_mw", power_available_mw),
+        "sru_capacity_t_per_day": _require_pos_finite("sru_capacity_t_per_day", sru_capacity_t_per_day),
+        "use_nominal_eq04_cuts": bool(use_nominal_eq04_cuts),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+
+
 def solve_constrained_planning_lp(
     inputs: Any,
     *,
@@ -1461,30 +1512,26 @@ def solve_constrained_planning_lp(
         cut_yields=nom_rates if use_nominal_eq04_cuts else inputs.cut_yields,
     )
 
-    # Hash effective LP inputs plus every constrained-LP utility/outage parameter to avoid digest collisions.
-    constrained_digest_payload = {
-        "base_lp_input_digest": eff_inputs.input_digest(),
-        "outage_unit": norm_outage,
-        "smr_h2_t_per_day": smr_h2_val,
-        "reformer_h2_t_per_day": ref_h2_val,
-        "nht_h2_t_per_day": nht_h2_val,
-        "fcc_hds_h2_t_per_day": fcc_hds_val,
-        "h2_header_loss_t_per_day": loss_h2_val,
-        "dht_h2_t_per_day": dht_h2_val,
-        "smr_min_t_per_day": smr_min_val,
-        "fuel_gas_available_t_per_day": fg_cap,
-        "heater_fuel_gas_t_per_day": heater_fg,
-        "steam_intensity_t_per_kbbl": steam_int,
-        "steam_available_t_per_day": steam_cap,
-        "fuel_gas_boiler_lhv_ratio": boiler_lhv,
-        "power_intensity_mw_per_kbbl": pwr_int,
-        "power_available_mw": pwr_cap,
-        "sru_capacity_t_per_day": sru_cap,
-        "use_nominal_eq04_cuts": bool(use_nominal_eq04_cuts),
-    }
-    constrained_input_digest = hashlib.sha256(
-        json.dumps(constrained_digest_payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    ).hexdigest()
+    constrained_input_digest = compute_constrained_lp_input_digest(
+        eff_inputs.input_digest(),
+        outage_unit=norm_outage,
+        smr_h2_t_per_day=smr_h2_val,
+        reformer_h2_t_per_day=ref_h2_val,
+        nht_h2_t_per_day=nht_h2_val,
+        fcc_hds_h2_t_per_day=fcc_hds_val,
+        h2_header_loss_t_per_day=loss_h2_val,
+        dht_h2_t_per_day=dht_h2_val,
+        smr_min_t_per_day=smr_min_val,
+        fuel_gas_available_t_per_day=fg_cap,
+        heater_fuel_gas_t_per_day=heater_fg,
+        steam_intensity_t_per_kbbl=steam_int,
+        steam_available_t_per_day=steam_cap,
+        fuel_gas_boiler_lhv_ratio=boiler_lhv,
+        power_intensity_mw_per_kbbl=pwr_int,
+        power_available_mw=pwr_cap,
+        sru_capacity_t_per_day=sru_cap,
+        use_nominal_eq04_cuts=use_nominal_eq04_cuts,
+    )
     prov_class = "SCENARIO_ASSUMPTION" if norm_outage is not None else "ESTIMATED"
 
     missing_factors: list[str] = []
@@ -1529,6 +1576,7 @@ def solve_constrained_planning_lp(
             "case_id": eff_inputs.case_id,
             "branch_id": eff_inputs.branch_id,
             "method_class": "CONSTRAINED_PLANNING_LP",
+            "outage_unit": norm_outage,
             "provenance_class": prov_class,
             "output_provenance_class": "ESTIMATED",
             "feasibility_status": feasibility_status,

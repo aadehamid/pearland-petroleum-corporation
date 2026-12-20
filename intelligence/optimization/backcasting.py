@@ -71,6 +71,10 @@ def evaluate_lp_setpoints_in_wp1_physics(
     if not isinstance(lp_result, Mapping):
         raise ValueError("lp_result must be a mapping")
     is_constrained = lp_result.get("method_class") == "CONSTRAINED_PLANNING_LP"
+    if is_constrained and expected_input_digest is None:
+        raise ValueError(
+            "expected_input_digest is required when validating a CONSTRAINED_PLANNING_LP result"
+        )
     digest_to_check = (
         lp_result.get("raw_lp_input_digest")
         if is_constrained
@@ -85,6 +89,13 @@ def evaluate_lp_setpoints_in_wp1_physics(
             raise ValueError(
                 "lp_result input_digest does not match expected_input_digest; cannot validate cross-scenario setpoints"
             )
+    if is_constrained and "effective_h2_headroom_t_per_day" in lp_result:
+        eff_res_h2 = _require_finite(
+            "effective_h2_headroom_t_per_day", lp_result["effective_h2_headroom_t_per_day"]
+        )
+        if eff_res_h2 < 0.0:
+            raise ValueError(f"effective_h2_headroom_t_per_day must be non-negative, got {eff_res_h2!r}")
+        effective_h2_alloc = min(effective_h2_alloc, eff_res_h2)
 
     sp = lp_result.get("setpoints")
     if lp_result.get("feasibility_status") != "FEASIBLE" or sp is None:
@@ -112,6 +123,13 @@ def evaluate_lp_setpoints_in_wp1_physics(
         )
     if inputs.fixed_hcu_bpd is not None and abs(hcu_feed - inputs.fixed_hcu_bpd) > 1e-6:
         violations.append(f"HCU_FIXED_FEED_MISMATCH ({hcu_feed:.1f} != {inputs.fixed_hcu_bpd:.1f})")
+
+    if is_constrained:
+        outage_u = lp_result.get("outage_unit")
+        if outage_u in ("4B", "HCU") and hcu_feed > 1e-6:
+            violations.append(f"HCU_OUTAGE_VIOLATION ({hcu_feed:.1f} > 0.0 bbl/day)")
+        if outage_u in ("4A", "FCC") and fcc_feed > 1e-6:
+            violations.append(f"FCC_OUTAGE_VIOLATION ({fcc_feed:.1f} > 0.0 bbl/day)")
 
     implied_h2_used = (hcu_feed / 1000.0) * inputs.hcu_h2_intensity_t_per_kbbl
     if implied_h2_used > inputs.h2_hcu_headroom_t_per_day + 1e-6:
@@ -158,6 +176,7 @@ def evaluate_lp_setpoints_in_wp1_physics(
         "hcu_mechanistic_actual_feed_bpd": actual_feed_bpd,
         "hcu_mechanistic_ulsd_yield_vol": hcu_ulsd_yield,
         "hcu_mechanistic_max_feed_bpd": float(hcu_chk["max_feed_bbl_per_day"]),
+        "effective_h2_allocable_t_per_day": effective_h2_alloc,
         "effective_h2_allocable_t_per_day": effective_h2_alloc,
         "chevron_rvp_psi": nonlin_rvp,
         "linear_rvp_psi": linear_rvp,
@@ -409,8 +428,16 @@ def run_uc3_three_way_backcast(
                         cut_yields=yields, **rates)
     if not use_constrained_lp and utility_basis is not None:
         raise ValueError("utility_basis may only be supplied when use_constrained_lp=True")
+    expected_digests: dict[str, str | None] = {
+        "orig_plan": None,
+        "recal_plan": None,
+        "candidate": None,
+    }
     if use_constrained_lp:
         from intelligence.optimization.resource_constraints import (
+            SMR_MIN_H2_T_PER_DAY,
+            compute_constrained_lp_input_digest,
+            evaluate_h2_ledger,
             load_refinery_a_utility_basis,
             normalize_utility_basis_kwargs,
             solve_constrained_planning_lp,
@@ -421,6 +448,27 @@ def run_uc3_three_way_backcast(
             if utility_basis is not None
             else load_refinery_a_utility_basis()
         )
+        default_pre_h2 = float(
+            evaluate_h2_ledger(
+                107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 0.0, smr_min_t=SMR_MIN_H2_T_PER_DAY
+            )["hcu_headroom_t_per_day"]
+        )
+        for case_key, case_in, use_nom in (
+            ("orig_plan", orig_inputs, False),
+            ("recal_plan", recal_inputs, True),
+            ("candidate", candidate, True),
+        ):
+            eff_case = replace(
+                case_in,
+                h2_hcu_headroom_t_per_day=min(case_in.h2_hcu_headroom_t_per_day, default_pre_h2),
+                cut_yields=yields if use_nom else case_in.cut_yields,
+            )
+            expected_digests[case_key] = compute_constrained_lp_input_digest(
+                eff_case.input_digest(),
+                outage_unit=None,
+                use_nominal_eq04_cuts=use_nom,
+                **ub,
+            )
         orig_lp = solve_constrained_planning_lp(orig_inputs, use_nominal_eq04_cuts=False, **ub)
         recal_lp = solve_constrained_planning_lp(recal_inputs, use_nominal_eq04_cuts=True, **ub)
         alt_lp = solve_constrained_planning_lp(candidate, use_nominal_eq04_cuts=True, **ub)
@@ -432,19 +480,19 @@ def run_uc3_three_way_backcast(
     if any(r["feasibility_status"] != "FEASIBLE" for r in cases.values()):
         raise ValueError("All three backcasting cases must be feasible for EQ-09 attribution")
 
-    def screen(result, inputs):
+    def screen(result, inputs, case_key: str):
         return evaluate_lp_setpoints_in_wp1_physics(
             result,
             inputs,
             compressor_circ_fraction,
             h2_allocable_t_per_day,
             rvp_cap_psi,
-            expected_input_digest=result["input_digest"] if use_constrained_lp else None,
+            expected_input_digest=expected_digests[case_key],
         )
 
-    orig_closed_loop = screen(orig_lp, orig_inputs)
-    recal_closed_loop = screen(recal_lp, recal_inputs)
-    candidate_closed_loop = screen(alt_lp, candidate)
+    orig_closed_loop = screen(orig_lp, orig_inputs, "orig_plan")
+    recal_closed_loop = screen(recal_lp, recal_inputs, "recal_plan")
+    candidate_closed_loop = screen(alt_lp, candidate, "candidate")
     supply = {
         key: assay_cut_balance(cases[key]["setpoints"], inputs, basis)
         for key, inputs in (("orig_plan", orig_inputs), ("recal_plan", recal_inputs), ("candidate", candidate))

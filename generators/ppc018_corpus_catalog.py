@@ -233,11 +233,22 @@ def _make_doc(
 
 def build_corpus_catalog(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Build all 384 observable document blueprints and 26 observable decision shells (zero hidden truth)."""
+    scn_a = snapshot.get("scenario_a")
+    scn_a_bc = scn_a.get("uc3_backcast") if isinstance(scn_a, dict) else None
+    if (
+        snapshot.get("lp_solver_mode") == "CONSTRAINED_PLANNING_LP"
+        or snapshot.get("lp_mode") == "CONSTRAINED_PLANNING_LP"
+        or not isinstance(scn_a_bc, dict)
+        or "pi_feasible_alt_usd_per_day" not in scn_a_bc
+    ):
+        raise ValueError(
+            "build_corpus_catalog requires the default unconstrained ADR-0081 "
+            "world-alignment snapshot (use_constrained_lp=False)"
+        )
     docs: list[dict[str, Any]] = []
     decisions_observable: list[dict[str, Any]] = []
 
     customers = snapshot["customers"]
-    scn_a = snapshot["scenario_a"]
     scn_b = snapshot["scenario_b"]
     scn_c = snapshot["scenario_c"]
     u5a = snapshot["unit_5a_turnaround"]

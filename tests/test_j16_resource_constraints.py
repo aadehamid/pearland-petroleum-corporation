@@ -1316,8 +1316,16 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             self.assertTrue(bc["cut_balance"]["candidate"][cut]["covered"])
 
         # Finding 3 regressions: raw_lp_input_digest lets default use_nominal_eq04_cuts=True
-        # and tightened headroom pass cleanly, while mismatched expected_input_digest raises.
+        # and tightened headroom pass cleanly, while missing/mismatched expected_input_digest raises.
+        from intelligence.optimization.resource_constraints import (
+            ALLOWED_PROVENANCE_CLASSES,
+            compute_constrained_lp_input_digest,
+        )
+
         default_constrained = solve_constrained_planning_lp(orig_in, **ub)
+        with self.assertRaises(ValueError):
+            evaluate_lp_setpoints_in_wp1_physics(default_constrained, orig_in, 0.75)
+
         wp1_ok = evaluate_lp_setpoints_in_wp1_physics(
             default_constrained,
             orig_in,
@@ -1339,6 +1347,45 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             utility_basis=ub,
         )
         self.assertEqual(bc_130["comparison_status"], "MODEL_COMPARISON")
+        self.assertEqual(bc_130["orig_closed_loop"]["effective_h2_allocable_t_per_day"], 125.0)
+
+        # SMR 57 t/day tightens effective H2 to 75.0 t/day; tampered 29,000 bpd fails closed.
+        h2cont_res = solve_constrained_planning_lp(orig_in, smr_h2_t_per_day=57.0, **ub)
+        h2cont_digest = compute_constrained_lp_input_digest(
+            h2cont_res["base_lp_input_digest"],
+            smr_h2_t_per_day=57.0,
+            outage_unit=None,
+            use_nominal_eq04_cuts=True,
+            **ub,
+        )
+        h2cont_ok = evaluate_lp_setpoints_in_wp1_physics(
+            h2cont_res, orig_in, 0.75, expected_input_digest=h2cont_digest
+        )
+        self.assertEqual(h2cont_ok["effective_h2_allocable_t_per_day"], 75.0)
+        tampered_h2 = {
+            **h2cont_res,
+            "setpoints": {**h2cont_res["setpoints"], "hcu_feed_bpd": 29000.0},
+        }
+        tampered_h2_chk = evaluate_lp_setpoints_in_wp1_physics(
+            tampered_h2, orig_in, 0.75, expected_input_digest=h2cont_digest
+        )
+        self.assertFalse(tampered_h2_chk["closed_loop_feasible"])
+
+        # HCU and FCC outages reject non-zero feed setpoints in evaluate_lp_setpoints_in_wp1_physics.
+        for outage_code, sp_key in (("HCU", "hcu_feed_bpd"), ("FCC", "fcc_feed_bpd")):
+            out_res = solve_constrained_planning_lp(orig_in, outage_unit=outage_code, **ub)
+            self.assertEqual(out_res["outage_unit"], outage_code)
+            tampered_out = {
+                **out_res,
+                "setpoints": {**out_res["setpoints"], sp_key: 1000.0},
+            }
+            out_chk = evaluate_lp_setpoints_in_wp1_physics(
+                tampered_out,
+                orig_in,
+                0.75,
+                expected_input_digest=out_res["input_digest"],
+            )
+            self.assertFalse(out_chk["closed_loop_feasible"])
 
         dht_down = solve_constrained_planning_lp(orig_in, outage_unit="DHT", **ub)
         with self.assertRaises(ValueError):
@@ -1408,6 +1455,8 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
         c_snap = build_world_alignment_snapshot(use_constrained_lp=True)
         self.assertEqual(c_snap["lp_solver_mode"], "CONSTRAINED_PLANNING_LP")
         self.assertEqual(c_snap["utility_basis_provenance"], "SCENARIO_ASSUMPTION")
+        self.assertIn(c_snap["utility_basis_provenance"], ALLOWED_PROVENANCE_CLASSES)
+        self.assertEqual(c_snap["utility_basis_source"], "default_yaml")
         self.assertEqual(len(c_snap["months"]), 12)
         for m in c_snap["months"]:
             chk = m["constrained_lp_checks"]
@@ -1432,9 +1481,17 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             107477.50,
         )
 
-        # Caller-supplied utility_basis tags CALLER_SUPPLIED provenance.
+        # build_corpus_catalog must fail closed on constrained snapshots (ADR-0081).
+        from generators.ppc018_corpus_catalog import build_corpus_catalog
+
+        with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+            build_corpus_catalog(c_snap)
+
+        # Caller-supplied utility_basis keeps governed provenance and records utility_basis_source.
         c_snap_custom = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub_alt)
-        self.assertEqual(c_snap_custom["utility_basis_provenance"], "CALLER_SUPPLIED")
+        self.assertEqual(c_snap_custom["utility_basis_provenance"], "SCENARIO_ASSUMPTION")
+        self.assertIn(c_snap_custom["utility_basis_provenance"], ALLOWED_PROVENANCE_CLASSES)
+        self.assertEqual(c_snap_custom["utility_basis_source"], "caller_supplied")
 
 
 if __name__ == "__main__":

@@ -162,10 +162,12 @@ def build_world_alignment_snapshot(
 
         if utility_basis is not None:
             ub = normalize_utility_basis_kwargs(utility_basis)
-            utility_basis_provenance = "CALLER_SUPPLIED"
+            utility_basis_provenance = "SCENARIO_ASSUMPTION"
+            utility_basis_source = "caller_supplied"
         else:
             ub = load_refinery_a_utility_basis()
             utility_basis_provenance = "SCENARIO_ASSUMPTION"
+            utility_basis_source = "default_yaml"
         solve_constrained = solve_constrained_planning_lp
 
     def _solve_lp(lp_in: PlanningLPInputs) -> dict[str, Any]:
@@ -600,9 +602,10 @@ def build_world_alignment_snapshot(
         "unit_5a_turnaround": unit_5a_turnaround,
     }
     if use_constrained_lp:
-        assert utility_basis_provenance is not None
+        assert utility_basis_provenance is not None and utility_basis_source is not None
         snapshot["lp_solver_mode"] = "CONSTRAINED_PLANNING_LP"
         snapshot["utility_basis_provenance"] = utility_basis_provenance
+        snapshot["utility_basis_source"] = utility_basis_source
     snapshot["alignment_digest_sha256"] = canonical_json_sha256(snapshot)
     return snapshot
 
