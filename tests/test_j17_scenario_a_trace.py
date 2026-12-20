@@ -124,20 +124,36 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         #    this c == 0, td == 100.0 pair checks that |td| enters throughput (bound 2e-7 vs 1e-7).
         self.assertTrue(pair_mass_residual_ok(100.0 + 1.5e-7, 0.0, 100.0, 0.0))
         self.assertFalse(pair_mass_residual_ok(100.0 + 2.5e-7, 0.0, 100.0, 0.0))
-        # 5) bool, NaN, inf/-inf, and abs(int) > 2**53 in every slot individually (other slots 0.0) fail closed.
+        # 5) False, NaN, inf, and -inf in every slot individually (other slots 0.0) fail closed.
         for bad_val in (
-            True,
             False,
             float("nan"),
             float("inf"),
             float("-inf"),
-            (1 << 53) + 1,
-            -((1 << 53) + 1),
         ):
             for slot in range(4):
                 args = [0.0, 0.0, 0.0, 0.0]
                 args[slot] = bad_val
                 self.assertFalse(pair_mass_residual_ok(*args))  # type: ignore[arg-type]
+        # Balanced per-slot checks for True and abs(int) > 2**53 so removing the bool or
+        # safe-int guard yields residual == 0 and would return True.
+        over_int = (1 << 53) + 1
+        big = float(1 << 53)
+        for balanced_bad in (
+            (True, 1.0, 0.0, 0.0),
+            (1.0, True, 0.0, 0.0),
+            (1.0, 0.0, True, 0.0),
+            (1.0, 0.0, 0.0, True),
+            (over_int, big, 0.0, 0.0),
+            (big, over_int, 0.0, 0.0),
+            (big, 0.0, over_int, 0.0),
+            (big, 0.0, 0.0, over_int),
+            (0.0, big, -over_int, 0.0),
+            (-over_int, 0.0, 0.0, 0.0),
+            (0.0, -over_int, 0.0, 0.0),
+            (0.0, 0.0, 0.0, -over_int),
+        ):
+            self.assertFalse(pair_mass_residual_ok(*balanced_bad))  # type: ignore[arg-type]
 
         self.assertTrue(compare_cutoff_views_byte_identical(b"abc", b"abc"))
         self.assertFalse(compare_cutoff_views_byte_identical(b"abc", b"abd"))
