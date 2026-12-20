@@ -975,29 +975,50 @@ def check_decision_view_immutability(
             *source["grants"],
             *source["loads"],
             *source["receipts"],
+            *source["positions"],
         ]
         if is_visible(row)
     )
 
-    def _canonical_visible_record(row: Mapping[str, Any]) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        for k, v in row.items():
-            if isinstance(v, bool):
-                out[k] = v
-            elif isinstance(v, int):
-                out[k] = _require_strict_int(f"{row.get('id', '?')}.{k}", v)
-            else:
-                out[k] = copy.deepcopy(v)
-        return out
+    _strict_numeric_keys = frozenset({
+        "opening_bbl", "min_bbl", "max_bbl", "max_bbl_hour", "min_transit_minutes",
+        "specific_gravity_ppm", "cloud_limit_mc", "bbl", "agreed_cents_bbl",
+        "cost_cents_bbl", "planned_freight_cents", "waiting_rate_cents", "first_bbl",
+        "second_bbl", "cumulative_bbl", "slot", "capacity_bbl", "payload_kg",
+        "remaining_bbl", "freight_cents", "waiting_cents", "price_cents_bbl",
+        "total_cents", "cost_cents", "revenue_cents", "contested_cents", "amount_cents",
+        "receivable_cents", "cash_cents", "contribution_cents", "sulfur_micro_ppmw",
+        "flash_mc", "cetane_milli", "index_milli", "aromatics_milli_pct", "cloud_mc",
+    })
+
+    def _canonical_value(label: str, v: Any, key: str | None = None) -> Any:
+        if isinstance(v, float):
+            raise ValueError(f"{label} float forbidden in decision view")
+        if isinstance(v, bool):
+            if key in _strict_numeric_keys:
+                raise ValueError(f"{label} must be strict int, got bool")
+            return v
+        if isinstance(v, int):
+            return _require_strict_int(label, v)
+        if isinstance(v, Mapping):
+            return {
+                str(mk): _canonical_value(f"{label}.{mk}", mv, str(mk))
+                for mk, mv in v.items()
+            }
+        if isinstance(v, (list, tuple)):
+            return [_canonical_value(f"{label}[{idx}]", item) for idx, item in enumerate(v)]
+        return copy.deepcopy(v)
 
     visible_authorities = {
-        key: _canonical_visible_record(source[key])
-        for key in ("contract", "rack", "lab_order", "pending", "proposal", "dispute")
+        key: _canonical_value(key, source[key])
+        for key in ("contract", "rack", "lab_order", "pending", "proposal", "invoice", "dispute", "credit", "payment")
         if is_visible(source[key])
     }
-    for group in ("assays", "schedule", "grants", "loads", "receipts"):
+    for group in ("assays", "schedule", "grants", "loads", "receipts", "positions"):
         visible_authorities[group] = [
-            _canonical_visible_record(row) for row in source[group] if is_visible(row)
+            _canonical_value(f"{group}[{idx}]", row)
+            for idx, row in enumerate(source[group])
+            if is_visible(row)
         ]
 
     if not contract_vis:
@@ -2967,9 +2988,11 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                             and delta_pre["ok"]
                             and ev2_status == "APPLIED"
                             and r_first == "PUBLISHED"
-                            and seq_after_first >= 1
+                            and seq_after_first == first
                             and delta_after_first["ok"]
-                            and r_second in ("PUBLISHED", "IDEMPOTENT_ALREADY_PUBLISHED")
+                            and r_second == (
+                                "PUBLISHED" if first == 1 else "IDEMPOTENT_ALREADY_PUBLISHED"
+                            )
                             and published_seq == 2
                             and staged_prov_ok
                             and staged_clocks_ok
@@ -3441,6 +3464,7 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
             "total_added_cost_less_penalty_cents": result["net_restoration_cost_cents"],
             "premium_less_penalty_cents": result["premium_less_penalty_cents"],
             "postings": [
+                {"source": f"INV-SUB-2901-{tag}", "debit": "receivable", "credit": "sales", "cents": qty * short_terms["agreed_cents_bbl"]},
                 {"source": f"POD-SUB-2901-{tag}", "debit": "cost", "credit": "payable", "cents": sub_base_cost + sub_extra_cost},
                 *(
                     [{"source": f"PEN-2901-{tag}", "debit": "penalty", "credit": "payable", "cents": penalty_posted}]

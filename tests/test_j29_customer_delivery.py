@@ -875,7 +875,7 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(with_future["unseen_objections"], ())
         self.assertEqual(with_future["decision_view"]["view_sha256"], without_future["decision_view"]["view_sha256"])
 
-        # Changing visible grant cap, rack stock, contract bbl, or schedule slot at 09:09 MUST change view_sha256.
+        # Changing visible grant cap, rack stock, contract bbl, schedule slot, invoice, credit, payment, or position MUST change view_sha256.
         v_orig = check_decision_view_immutability(source, "2026-06-15T09:09:00-05:00")
         for label, mut in [
             ("grant_cap", lambda d: d["grants"][0].__setitem__("cumulative_bbl", 350)),
@@ -890,6 +890,31 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
                     v_orig["view_sha256"],
                     check_decision_view_immutability(changed, "2026-06-15T09:09:00-05:00")["view_sha256"],
                 )
+        v_issued = check_decision_view_immutability(source, "2026-06-15T17:00:00-05:00")
+        bad_inv = copy.deepcopy(source)
+        bad_inv["invoice"]["customer"] = "OTHER"
+        self.assertNotEqual(v_issued["view_sha256"], check_decision_view_immutability(bad_inv, "2026-06-15T17:00:00-05:00")["view_sha256"])
+        v_corr = check_decision_view_immutability(source, "2026-06-17T17:00:00-05:00")
+        bad_credit = copy.deepcopy(source)
+        bad_credit["credit"]["dispute"] = "DISP-TAMPERED"
+        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(bad_credit, "2026-06-17T17:00:00-05:00")["view_sha256"])
+        bad_pos = copy.deepcopy(source)
+        bad_pos["positions"][0]["revision"] = "tampered"
+        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(bad_pos, "2026-06-17T17:00:00-05:00")["view_sha256"])
+        v_paid = check_decision_view_immutability(source, "2026-06-21T17:00:00-05:00")
+        bad_pay = copy.deepcopy(source)
+        bad_pay["payment"]["customer"] = "OTHER"
+        self.assertNotEqual(v_paid["view_sha256"], check_decision_view_immutability(bad_pay, "2026-06-21T17:00:00-05:00")["view_sha256"])
+        # Strict recursive numeric guards reject bool on numeric keys, float, and oversized nested int.
+        for label, mut in [
+            ("grant_bool", lambda d: d["grants"][0].__setitem__("cumulative_bbl", True)),
+            ("contract_float", lambda d: d["contract"].__setitem__("bbl", 200.0)),
+            ("nested_huge_int", lambda d: d["invoice"]["allocations"][0].__setitem__("cost_cents", 10**400)),
+        ]:
+            bad = copy.deepcopy(source)
+            mut(bad)
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                check_decision_view_immutability(bad, "2026-06-15T17:00:00-05:00")
 
         # Late rationale and undelivered rationale must mark reliance incomplete.
         late_rat = evaluate_t60_decision_view(
@@ -1190,9 +1215,14 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             self.assertTrue(rec["all_ok"], msg=rec)
             self.assertEqual(len(rec["cases"]), 4)
             for case in rec["cases"]:
+                first = case["retry_order"][0]
                 self.assertTrue(case["staged_provenance_ok"])
                 self.assertTrue(case["staged_clocks_ok"])
-                self.assertGreaterEqual(case["seq_after_first"], 1)
+                self.assertEqual(case["seq_after_first"], first)
+                self.assertEqual(
+                    case["second_publish_status"],
+                    "PUBLISHED" if first == 1 else "IDEMPOTENT_ALREADY_PUBLISHED",
+                )
                 self.assertTrue(case["delta_after_first"]["ok"])
                 self.assertTrue(case["delta_pre_retry"]["ok"])
                 self.assertTrue(case["delta_post_retry"]["ok"])
@@ -1236,6 +1266,13 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
                 sub_recs["full_80_bbl"]["short_source_bytes_sha256"],
                 pkg["short_source_bytes_sha256"],
             )
+            # Reconcile prior_close (POS-2901-S3, 438_500) + postings == revised_close_contribution_cents.
+            prior_contrib = pkg["short_delivery_replay"]["books"]["paid"]["contribution_cents"]
+            self.assertEqual(prior_contrib, 438_500)
+            for rec_item in (sub_recs["full_80_bbl"], sub_recs["partial_50_bbl"]):
+                sales = sum(p["cents"] for p in rec_item["postings"] if p["credit"] == "sales")
+                costs = sum(p["cents"] for p in rec_item["postings"] if p["debit"] in ("cost", "penalty"))
+                self.assertEqual(prior_contrib + sales - costs, rec_item["revised_close_contribution_cents"])
             self.assertEqual(pkg["short_delivery_replay"]["delivered_bbl"], 320)
             self.assertEqual(pkg["short_delivery_replay"]["shortfall_bbl"], 80)
             self.assertTrue(pkg["partial_service_comparison"]["full_restoration"]["service_restored_after"])
