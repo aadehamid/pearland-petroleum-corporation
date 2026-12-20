@@ -161,6 +161,17 @@ class Results(unittest.TextTestResult):
                     release = run["solver_version"]
                     details.update(image=run["solver_image_digest"], delta=run["precision_delta"],
                                    queries=run["checks"])
+            elif key == "j29-oracle-live":
+                paths.append("evaluations/j29_customer_delivery.py")
+                if hasattr(test, "live_evidence"):
+                    run = test.live_evidence
+                    details.update(
+                        oracle_path=run["oracle_path"],
+                        oracle_sha256=run["oracle_sha256"],
+                        oracle_git_revision=run.get("oracle_git_revision"),
+                        oracle_git_dirty=run.get("oracle_git_dirty"),
+                        input_digests=run["input_digests"],
+                    )
         if status == "failed" and not reason:
             reason = "Test failed. See the recorded test ID and gate output."
         evidence.record(Path(os.environ["PPC_CHECK_REPORT"]), key, status=status, tool=tool, version=release,

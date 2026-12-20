@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -128,6 +129,65 @@ def complete_dreal(version: str | None, details: dict) -> bool:
     return True
 
 
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
+_J29_ORACLE_MOD = "evaluations/j29_customer_delivery.py"
+
+
+def complete_j29_oracle(details: dict, inputs: dict[str, str]) -> bool:
+    oracle_sha = details.get("oracle_sha256")
+    oracle_path = details.get("oracle_path")
+    oracle_rev = details.get("oracle_git_revision")
+    oracle_dirty = details.get("oracle_git_dirty")
+    digests = details.get("input_digests")
+    git_state_ok = (
+        (oracle_rev is None and oracle_dirty is None)
+        or (
+            isinstance(oracle_rev, str)
+            and bool(_HEX40_RE.fullmatch(oracle_rev))
+            and isinstance(oracle_dirty, bool)
+        )
+    )
+    return (
+        isinstance(oracle_sha, str) and bool(_HEX64_RE.fullmatch(oracle_sha))
+        and isinstance(oracle_path, str) and bool(oracle_path.strip())
+        and git_state_ok
+        and isinstance(digests, dict) and bool(digests)
+        and "full_source_sha256" in digests
+        and "j29_module_sha256" in digests
+        and _J29_ORACLE_MOD in inputs
+        and inputs[_J29_ORACLE_MOD] == digests["j29_module_sha256"]
+        and all(
+            isinstance(k, str) and isinstance(v, str) and bool(_HEX64_RE.fullmatch(v))
+            for k, v in digests.items()
+        )
+    )
+
+
+def _oracle_git_state(oracle_file: Path) -> tuple[str | None, bool | None]:
+    try:
+        top = subprocess.check_output(
+            ["git", "-C", str(oracle_file.resolve().parent), "rev-parse", "--show-toplevel"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        rev = subprocess.check_output(
+            ["git", "-C", top, "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        dirty = bool(
+            subprocess.check_output(
+                ["git", "-C", top, "status", "--porcelain"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+        )
+        return rev, dirty
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+
+
 def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
            command: list[str], inputs: dict[str, str], started_ns: int, reason: str = "", **details) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -136,6 +196,9 @@ def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
     if (data["gate"] == "checks" and key == "dreal" and status == "passed"
             and (tool != "dReal" or not complete_dreal(version, details))):
         status, reason = "failed", "Live dReal evidence is incomplete"
+    if (key == "j29-oracle-live" and status == "passed"
+            and not complete_j29_oracle(details, inputs)):
+        status, reason = "failed", "Live J29 oracle evidence is incomplete"
     if status in {"passed", "counterexample", "cached"} and not (tool and version and command and inputs):
         raise ValueError(f"Missing execution evidence for {key}")
     data["results"][key] = {
@@ -165,6 +228,26 @@ def stale(data: dict) -> bool:
     rows = data["results"].values()
     try:
         current = input_hashes({name for row in rows for name in row["input_sha256"]})
+        for key, row in data["results"].items():
+            if row.get("status") not in {"passed", "cached"}:
+                continue
+            if key == "j29-oracle-live" or "oracle_path" in row or "oracle_sha256" in row:
+                opath = row.get("oracle_path")
+                osha = row.get("oracle_sha256")
+                if not (isinstance(opath, str) and opath.strip() and isinstance(osha, str) and _HEX64_RE.fullmatch(osha)):
+                    return True
+                oracle_file = Path(opath)
+                if not oracle_file.is_file() or sha256(oracle_file.read_bytes()) != osha:
+                    return True
+                orev = row.get("oracle_git_revision")
+                odirty = row.get("oracle_git_dirty")
+                if orev is None and odirty is None:
+                    continue
+                if not (isinstance(orev, str) and _HEX40_RE.fullmatch(orev) and isinstance(odirty, bool)):
+                    return True
+                cur_rev, cur_dirty = _oracle_git_state(oracle_file)
+                if cur_rev != orev or cur_dirty != odirty:
+                    return True
     except OSError:
         return True
     return any(current[name] != digest for row in rows for name, digest in row["input_sha256"].items())

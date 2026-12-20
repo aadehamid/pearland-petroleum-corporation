@@ -429,3 +429,86 @@ class TestRunEvidence(unittest.TestCase):
         self.assertEqual(entry["status"], "failed")
         self.assertTrue(entry["failures"][0].endswith("test_broken"))
         self.assertTrue(entry["completed"][0].endswith("test_ok"))
+
+    def test_j29_oracle_live_evidence_required_and_stale_on_oracle_change(self):
+        oracle_file = self.root / "external_oracle.py"
+        oracle_file.write_text("# v1\n", encoding="utf-8")
+        ppc_mod = self.root / "evaluations/j29_customer_delivery.py"
+        ppc_mod.parent.mkdir(parents=True, exist_ok=True)
+        ppc_mod.write_text("# ppc\n", encoding="utf-8")
+        (self.root / "other.py").write_text("# ppc\n", encoding="utf-8")
+
+        # Incomplete passing row is downgraded to failed.
+        bad_path = report.start("checks", ["j29-oracle-live"])
+        report.record(
+            bad_path, "j29-oracle-live", status="passed", tool="Python", version="3.12",
+            command=["python"], inputs={"evaluations/j29_customer_delivery.py": report.sha256(b"# ppc\n")},
+            started_ns=0,
+        )
+        self.assertEqual(json.loads(bad_path.read_text())["results"]["j29-oracle-live"]["status"], "failed")
+
+        # Complete passing row turns stale when the external oracle changes, disappears, or oracle_path is invalid.
+        ppc_sha = report.sha256(b"# ppc\n")
+        path = report.start("checks", ["j29-oracle-live"])
+        orig_sha = report.sha256(b"# v1\n")
+        report.record(
+            path, "j29-oracle-live", status="passed", tool="Python", version="3.12",
+            command=["python"],
+            inputs={"evaluations/j29_customer_delivery.py": ppc_sha},
+            started_ns=0,
+            oracle_path=str(oracle_file),
+            oracle_sha256=orig_sha,
+            oracle_git_revision=None,
+            input_digests={"full_source_sha256": "a" * 64, "j29_module_sha256": ppc_sha},
+        )
+        report.finish(path, 0)
+        saved = json.loads(path.read_text())
+        self.assertFalse(report.stale(saved))
+        oracle_file.write_text("# v2\n", encoding="utf-8")
+        self.assertTrue(report.stale(saved))
+        oracle_file.unlink()
+        self.assertTrue(report.stale(saved))
+        bad_path_saved = json.loads(path.read_text())
+        bad_path_saved["results"]["j29-oracle-live"]["oracle_path"] = None
+        self.assertTrue(report.stale(bad_path_saved))
+
+        # Non-hex digests, unpaired git state, non-bool oracle_git_dirty, or mismatched/missing j29_module_sha256 fail record() AND stay failed (not stale) on finish().
+        for label, mod_inputs, extra in [
+            ("non_hex_sha", {"evaluations/j29_customer_delivery.py": ppc_sha}, {"oracle_sha256": "z" * 64, "oracle_path": str(oracle_file), "input_digests": {"full_source_sha256": "a" * 64, "j29_module_sha256": ppc_sha}}),
+            ("missing_mod_input", {"other.py": ppc_sha}, {"oracle_sha256": orig_sha, "oracle_path": str(oracle_file), "input_digests": {"full_source_sha256": "a" * 64, "j29_module_sha256": ppc_sha}}),
+            ("mismatched_mod_sha", {"evaluations/j29_customer_delivery.py": ppc_sha}, {"oracle_sha256": orig_sha, "oracle_path": str(oracle_file), "input_digests": {"full_source_sha256": "a" * 64, "j29_module_sha256": "b" * 64}}),
+            ("bad_git_dirty", {"evaluations/j29_customer_delivery.py": ppc_sha}, {"oracle_sha256": orig_sha, "oracle_path": str(oracle_file), "oracle_git_dirty": "false", "input_digests": {"full_source_sha256": "a" * 64, "j29_module_sha256": ppc_sha}}),
+            ("rev_without_dirty", {"evaluations/j29_customer_delivery.py": ppc_sha}, {"oracle_sha256": orig_sha, "oracle_path": str(oracle_file), "oracle_git_revision": "c" * 40, "oracle_git_dirty": None, "input_digests": {"full_source_sha256": "a" * 64, "j29_module_sha256": ppc_sha}}),
+            ("dirty_without_rev", {"evaluations/j29_customer_delivery.py": ppc_sha}, {"oracle_sha256": orig_sha, "oracle_path": str(oracle_file), "oracle_git_revision": None, "oracle_git_dirty": False, "input_digests": {"full_source_sha256": "a" * 64, "j29_module_sha256": ppc_sha}}),
+        ]:
+            p = report.start("checks", ["j29-oracle-live"])
+            report.record(p, "j29-oracle-live", status="passed", tool="Python", version="3.12", command=["python"], inputs=mod_inputs, started_ns=0, **extra)
+            report.finish(p, 0)
+            row = json.loads(p.read_text())["results"]["j29-oracle-live"]
+            with self.subTest(label=label):
+                self.assertEqual(row["status"], "failed")
+                self.assertIn("incomplete", row["reason"].lower())
+
+        # Stale() returns True when oracle_git_revision / oracle_git_dirty drifts, is unpaired, or oracle fields are stripped.
+        oracle_file.write_text("# v1\n", encoding="utf-8")
+        git_saved = json.loads(path.read_text())
+        git_saved["results"]["j29-oracle-live"]["oracle_git_revision"] = "c" * 40
+        git_saved["results"]["j29-oracle-live"]["oracle_git_dirty"] = False
+        with patch.object(report, "_oracle_git_state", return_value=("d" * 40, False)):
+            self.assertTrue(report.stale(git_saved))
+        with patch.object(report, "_oracle_git_state", return_value=("c" * 40, True)):
+            self.assertTrue(report.stale(git_saved))
+        with patch.object(report, "_oracle_git_state", return_value=("c" * 40, False)):
+            self.assertFalse(report.stale(git_saved))
+        unpaired_rev = json.loads(path.read_text())
+        unpaired_rev["results"]["j29-oracle-live"]["oracle_git_revision"] = "c" * 40
+        unpaired_rev["results"]["j29-oracle-live"]["oracle_git_dirty"] = None
+        self.assertTrue(report.stale(unpaired_rev))
+        unpaired_dirty = json.loads(path.read_text())
+        unpaired_dirty["results"]["j29-oracle-live"]["oracle_git_revision"] = None
+        unpaired_dirty["results"]["j29-oracle-live"]["oracle_git_dirty"] = False
+        self.assertTrue(report.stale(unpaired_dirty))
+        stripped = json.loads(path.read_text())
+        stripped["results"]["j29-oracle-live"].pop("oracle_path", None)
+        stripped["results"]["j29-oracle-live"].pop("oracle_sha256", None)
+        self.assertTrue(report.stale(stripped))

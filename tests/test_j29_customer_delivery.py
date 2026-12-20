@@ -142,10 +142,52 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
             self.assertEqual(local["books"][stage]["freight_cents"], 89_500)
 
     def test_external_oracle_replay_parity_unchanged(self):
-        oracle = _load_external_oracle()
-        if oracle is None:
+        import hashlib
+        import subprocess
+        oracle_path = _discover_oracle_path()
+        if oracle_path is None:
             self.skipTest("downstream-backcasting sibling oracle.py not present")
+        resolved_oracle = oracle_path.resolve()
         raw = encode_canonical_ascii(build_j29_delivery_source())
+        try:
+            oracle_root = subprocess.check_output(
+                ["git", "-C", str(resolved_oracle.parent), "rev-parse", "--show-toplevel"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+            oracle_rev = subprocess.check_output(
+                ["git", "-C", oracle_root, "rev-parse", "HEAD"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+            oracle_dirty = bool(
+                subprocess.check_output(
+                    ["git", "-C", oracle_root, "status", "--porcelain"],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                ).strip()
+            )
+        except Exception:
+            oracle_rev = None
+            oracle_dirty = None
+        # Populate live_evidence before oracle.replay(raw) and assertions so failed runs
+        # still identify the exact oracle file and inputs that were tested.
+        self.live_evidence = {
+            "oracle_path": str(resolved_oracle),
+            "oracle_sha256": hashlib.sha256(resolved_oracle.read_bytes()).hexdigest(),
+            "oracle_git_revision": oracle_rev,
+            "oracle_git_dirty": oracle_dirty,
+            "input_digests": {
+                "full_source_sha256": hashlib.sha256(raw).hexdigest(),
+                "j29_module_sha256": hashlib.sha256(
+                    (Path(__file__).resolve().parents[1] / "evaluations" / "j29_customer_delivery.py").read_bytes()
+                ).hexdigest(),
+            },
+        }
+        import z3  # noqa: F401
+        spec = importlib.util.spec_from_file_location("downstream_backcasting_oracle", resolved_oracle)
+        oracle = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(oracle)
         local = replay_j29_delivery(raw)
         ext = oracle.replay(raw)
         self.assertEqual(ext["mass_kg_fraction"], local["mass_kg_fraction"])
@@ -612,10 +654,10 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay_j29_delivery(short_raw)
 
-        # Over-delivered physical ticket (320 delivered on 300 contract) must hit the contract bound.
+        # Over-delivered physical ticket (320 delivered on 300 contract) is now blocked at the grant ceiling too.
         over_source = copy.deepcopy(short_source)
         over_source["contract"]["bbl"] = 300
-        with self.assertRaisesRegex(ValueError, "partial delivery exceeds contract"):
+        with self.assertRaisesRegex(ValueError, "cumulative_bbl must be <= 300"):
             replay_j29_partial_service(encode_canonical_ascii(over_source))
 
         # Corrupted invoice total, empty postings, and stale 400-bbl positions must fail partial replay.
@@ -698,7 +740,8 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(full["delta_fulfilled_bbl"], 80)
         self.assertEqual(full["delta_shortfall_bbl"], -80)
         self.assertTrue(full["service_restored_after"])
-        self.assertEqual(full["net_restoration_cost_cents"], -12_000)
+        self.assertEqual(full["premium_less_penalty_cents"], -12_000)
+        self.assertEqual(full["net_restoration_cost_cents"], 700_000)
         self.assertEqual(full["delta_contribution_cents"], 140_000)
         self.assertTrue(full["matches_exact_restoration_bridge"])
         self.assertTrue(full["control_line_unchanged"])
@@ -724,6 +767,8 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertFalse(partial["after"]["service_restored"])
         self.assertEqual(partial["after"]["shortfall_penalty_cents"], 19_500)
         self.assertEqual(partial["after"]["replacement_extra_cents"], 25_000)
+        self.assertEqual(partial["premium_less_penalty_cents"], -7_500)
+        self.assertEqual(partial["net_restoration_cost_cents"], 437_500)
         self.assertTrue(partial["matches_exact_restoration_bridge"])
         self.assertTrue(partial["control_line_unchanged"])
 
@@ -802,7 +847,7 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         messages = [
             {"msg_id": "M1", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:30:00-05:00", "seen": True},
             {"msg_id": "M1", "is_copy": True, "kind": "order", "delivered": "2026-06-14T15:31:00-05:00", "seen": True},
-            {"msg_id": "M2", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T16:00:00-05:00", "present": True, "rationale_text": "Delayed confirmatory sample"},
+            {"msg_id": "M2", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T16:00:00-05:00", "present": True, "seen": True, "rationale_text": "Delayed confirmatory sample"},
         ]
         res = evaluate_t60_decision_view(messages, source, "2026-06-15T17:00:00-05:00")
         self.assertEqual(res["original_count"], 2)
@@ -810,21 +855,83 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertTrue(res["reliance_complete"])
         self.assertEqual(res["visible_originals"], ("M1", "M2"))
 
-        # Late rationale and undelivered rationale must mark reliance incomplete.
-        late_rat = evaluate_t60_decision_view(
-            [{"msg_id": "R1", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T18:00:00-05:00", "present": True, "rationale_text": "Too late"}],
+        # Unseen rationale cannot establish reliance_complete.
+        unseen_rat = evaluate_t60_decision_view(
+            [{"msg_id": "R0", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T13:00:00-05:00", "present": True, "seen": False, "rationale_text": "Change the slot."}],
             source,
             "2026-06-15T17:00:00-05:00",
         )
-        self.assertIn("R1", late_rat["absent_rationales"])
+        self.assertIn("R0", unseen_rat["absent_rationales"])
+        self.assertFalse(unseen_rat["reliance_complete"])
+
+        # Future objection delivered after cutoff cannot alter earlier reliance_complete or view digest.
+        seen_rat_msg = {"msg_id": "R0", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T13:00:00-05:00", "present": True, "seen": True, "rationale_text": "Change the slot."}
+        future_obj = {"msg_id": "X2", "is_copy": False, "kind": "objection", "delivered": "2026-06-16T09:00:00-05:00", "seen": False}
+        without_future = evaluate_t60_decision_view([seen_rat_msg], source, "2026-06-15T17:00:00-05:00")
+        with_future = evaluate_t60_decision_view([seen_rat_msg, future_obj], source, "2026-06-15T17:00:00-05:00")
+        self.assertTrue(without_future["reliance_complete"])
+        self.assertTrue(with_future["reliance_complete"])
+        self.assertEqual(with_future["late_objections"], ("X2",))
+        self.assertEqual(with_future["unseen_objections"], ())
+        self.assertEqual(with_future["decision_view"]["view_sha256"], without_future["decision_view"]["view_sha256"])
+
+        # Changing visible grant cap, rack stock, contract bbl, schedule slot, invoice, credit, payment, or position MUST change view_sha256.
+        v_orig = check_decision_view_immutability(source, "2026-06-15T09:09:00-05:00")
+        for label, mut in [
+            ("grant_cap", lambda d: d["grants"][0].__setitem__("cumulative_bbl", 350)),
+            ("rack_opening", lambda d: d["rack"].__setitem__("opening_bbl", 250)),
+            ("contract_bbl", lambda d: d["contract"].__setitem__("bbl", 200)),
+            ("schedule_second_slot", lambda d: d["schedule"][0].__setitem__("second_slot", "2026-06-15T10:30:00-05:00")),
+        ]:
+            changed = copy.deepcopy(source)
+            mut(changed)
+            with self.subTest(label=label):
+                self.assertNotEqual(
+                    v_orig["view_sha256"],
+                    check_decision_view_immutability(changed, "2026-06-15T09:09:00-05:00")["view_sha256"],
+                )
+        v_issued = check_decision_view_immutability(source, "2026-06-15T17:00:00-05:00")
+        bad_inv = copy.deepcopy(source)
+        bad_inv["invoice"]["customer"] = "OTHER"
+        self.assertNotEqual(v_issued["view_sha256"], check_decision_view_immutability(bad_inv, "2026-06-15T17:00:00-05:00")["view_sha256"])
+        v_corr = check_decision_view_immutability(source, "2026-06-17T17:00:00-05:00")
+        bad_credit = copy.deepcopy(source)
+        bad_credit["credit"]["dispute"] = "DISP-TAMPERED"
+        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(bad_credit, "2026-06-17T17:00:00-05:00")["view_sha256"])
+        bad_pos = copy.deepcopy(source)
+        bad_pos["positions"][0]["revision"] = "tampered"
+        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(bad_pos, "2026-06-17T17:00:00-05:00")["view_sha256"])
+        v_paid = check_decision_view_immutability(source, "2026-06-21T17:00:00-05:00")
+        bad_pay = copy.deepcopy(source)
+        bad_pay["payment"]["customer"] = "OTHER"
+        self.assertNotEqual(v_paid["view_sha256"], check_decision_view_immutability(bad_pay, "2026-06-21T17:00:00-05:00")["view_sha256"])
+        # Strict recursive numeric and key guards reject bool on numeric keys, float, oversized nested int, and non-string keys.
+        for label, mut in [
+            ("grant_bool", lambda d: d["grants"][0].__setitem__("cumulative_bbl", True)),
+            ("contract_float", lambda d: d["contract"].__setitem__("bbl", 200.0)),
+            ("nested_huge_int", lambda d: d["invoice"]["allocations"][0].__setitem__("cost_cents", 10**400)),
+            ("non_string_key", lambda d: d["invoice"]["allocations"][0].__setitem__(1, "bad")),
+        ]:
+            bad = copy.deepcopy(source)
+            mut(bad)
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                check_decision_view_immutability(bad, "2026-06-15T17:00:00-05:00")
+
+        # Late rationale and undelivered rationale must mark reliance incomplete.
+        late_rat = evaluate_t60_decision_view(
+            [{"msg_id": "R1", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T18:00:00-05:00", "present": True, "seen": True, "rationale_text": "Too late"}],
+            source,
+            "2026-06-15T17:00:00-05:00",
+        )
+        self.assertIn("R1", late_rat["late_messages"])
         self.assertFalse(late_rat["reliance_complete"])
 
         undelivered_rat = evaluate_t60_decision_view(
-            [{"msg_id": "R2", "is_copy": False, "kind": "rationale", "delivered": None, "present": True, "rationale_text": "Undelivered"}],
+            [{"msg_id": "R2", "is_copy": False, "kind": "rationale", "delivered": None, "present": True, "seen": True, "rationale_text": "Undelivered"}],
             source,
             "2026-06-15T17:00:00-05:00",
         )
-        self.assertIn("R2", undelivered_rat["absent_rationales"])
+        self.assertIn("R2", undelivered_rat["late_messages"])
         self.assertFalse(undelivered_rat["reliance_complete"])
 
         # Zero-rationale batches must return reliance_complete == False.
@@ -995,13 +1102,113 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         self.assertFalse(_verify_grant_chain_ok(cross_entity_id))
 
     def test_t58_t60_checks(self):
+        from unittest.mock import patch
+        from evaluations import j29_customer_delivery as j29
+
         res = run_j29_t58_t60_checks()
         self.assertTrue(res["all_ok"], msg=res)
         self.assertTrue(res["T58"]["ok"])
+        self.assertTrue(res["T58"]["baseline_ok"])
         self.assertTrue(res["T58"]["waiting_hidden_in_base_freight_rejected"])
         self.assertTrue(res["T58"]["base_freight_shifted_to_waiting_rejected"])
         self.assertTrue(res["T59"]["ok"])
+        self.assertEqual(res["T59"]["missing_expectation"]["status"], "UNKNOWN")
         self.assertTrue(res["T60"]["ok"])
+        self.assertTrue(res["T60"]["future_does_not_change_earlier_reliance"])
+
+        # Substituting POD-2901-2 -> POD-2901-9 must fail T59 coverage (BALANCE_WITHHELD).
+        import json
+        swapped = json.loads(
+            encode_canonical_ascii(build_j29_delivery_source()).replace(b"POD-2901-2", b"POD-2901-9")
+        )
+        with patch.object(j29, "build_j29_delivery_source", return_value=swapped):
+            bad_cov = run_j29_t58_t60_checks()
+            self.assertEqual(bad_cov["T59"]["complete_population"]["status"], "BALANCE_WITHHELD")
+            self.assertFalse(bad_cov["all_ok"])
+
+        # Rejected receipt passed directly to T58 must fail T58 (cannot pass via unrelated error).
+        rejected = build_j29_delivery_source()
+        rejected["receipts"][1]["status"] = "rejected"
+        with patch.object(j29, "build_j29_delivery_source", return_value=rejected):
+            bad_t58 = run_j29_t58_t60_checks()
+            self.assertFalse(bad_t58["T58"]["baseline_ok"])
+            self.assertFalse(bad_t58["T58"]["ok"])
+
+    def test_review_2026_12_20_invalid_object_and_clock_regressions(self):
+        import json
+        from evaluations import j29_customer_delivery as j29
+
+        base = build_j29_delivery_source()
+        short = j29._build_j29_short_delivery_source(120)
+        self.assertNotEqual(short["scope"]["branch"], base["scope"]["branch"])
+        self.assertNotEqual(short["schedule"][0]["id"], base["schedule"][0]["id"])
+
+        for name, mutate, fn in [
+            ("grant_above_contract_full", lambda d: d["grants"][1].__setitem__("cumulative_bbl", 401), replay_j29_delivery),
+            ("grant_above_contract_short", lambda d: d["grants"][1].__setitem__("cumulative_bbl", 401), replay_j29_partial_service),
+            ("null_truck_full", lambda d: d["loads"][0].__setitem__("truck", None), replay_j29_delivery),
+            ("empty_truck_short", lambda d: d["loads"][0].__setitem__("truck", "   "), replay_j29_partial_service),
+            ("bad_assay_resolution_full", lambda d: d["assays"][0].__setitem__("resolution", "ppm;degC;index;percent"), replay_j29_delivery),
+            ("bad_assay_resolution_short", lambda d: d["assays"][0].__setitem__("resolution", "ppm;degC;index;percent"), replay_j29_partial_service),
+            ("bad_assay_method_full", lambda d: d["assays"][0].__setitem__("method", "unverified-guess"), replay_j29_delivery),
+            ("bad_assay_method_short", lambda d: d["assays"][0].__setitem__("method", "unverified-guess"), replay_j29_partial_service),
+            ("cancelled_schedule_full", lambda d: d["schedule"][1].__setitem__("state", "cancelled"), replay_j29_delivery),
+            ("cancelled_schedule_short", lambda d: d["schedule"][1].__setitem__("state", "cancelled"), replay_j29_partial_service),
+            ("bad_schedule_authority_full", lambda d: d["schedule"][0].__setitem__("authority", "customer"), replay_j29_delivery),
+            ("bad_schedule_authority_short", lambda d: d["schedule"][0].__setitem__("authority", "customer"), replay_j29_partial_service),
+            ("wrong_grant_role_full", lambda d: d["grants"][1].__setitem__("authority", "planner"), replay_j29_delivery),
+            ("wrong_grant_role_short", lambda d: d["grants"][1].__setitem__("authority", "planner"), replay_j29_partial_service),
+            ("schedule_draw_mismatch_full", lambda d: d["schedule"][0].__setitem__("first_bbl", 1), replay_j29_delivery),
+            ("schedule_draw_mismatch_short", lambda d: d["schedule"][0].__setitem__("first_bbl", 1), replay_j29_partial_service),
+            ("rejected_contract_full", lambda d: d["contract"].__setitem__("title", "rejected"), replay_j29_delivery),
+            ("rejected_contract_short", lambda d: d["contract"].__setitem__("title", "rejected"), replay_j29_partial_service),
+            ("draft_contract_full", lambda d: d["contract"].__setitem__("title", "draft"), replay_j29_delivery),
+            ("canceled_contract_full", lambda d: d["contract"].__setitem__("title", "canceled"), replay_j29_delivery),
+            ("short_loads_raises_value_error", lambda d: d["loads"].pop(), replay_j29_delivery),
+        ]:
+            cand = copy.deepcopy(short if fn is replay_j29_partial_service else base)
+            mutate(cand)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                fn(encode_canonical_ascii(cand))
+
+        # _verify_grant_chain_ok agrees on authority and opening - heel ceiling.
+        bad_auth = copy.deepcopy(base)
+        bad_auth["grants"][1]["authority"] = "planner"
+        self.assertFalse(_verify_grant_chain_ok(bad_auth))
+        over_heel = copy.deepcopy(base)
+        over_heel["contract"]["bbl"] = 1200
+        over_heel["grants"][1]["cumulative_bbl"] = 1150  # > opening(1200) - heel(80) == 1120
+        self.assertFalse(_verify_grant_chain_ok(over_heel))
+
+        # validate_r01_r05_bundle fails closed on non-mapping expected_scope.
+        non_map = j29.validate_r01_r05_bundle(
+            _valid_manifest(),
+            {"j29.json": "a" * 64},
+            {"j29.json": "a" * 64},
+            grant_ok=True,
+            cell_checks=[True],
+            model_run_ok=True,
+            expected_scope="not-a-mapping",
+        )
+        self.assertFalse(non_map["passed"])
+        self.assertFalse(non_map["checks"]["R02"])
+
+        # Recovery events match LOAD-2901-1/2 effective and recorded UTC times, and default bbl from source.
+        ev1 = j29._make_recovery_event(1)
+        ev2 = j29._make_recovery_event(2)
+        ev_short_2 = j29._make_recovery_event(2, source=short)
+        self.assertEqual(ev1["effective_at_utc"], "2026-06-15T14:00:00Z")
+        self.assertEqual(ev1["recorded_at_utc"], "2026-06-15T14:00:00Z")
+        self.assertEqual(ev2["effective_at_utc"], "2026-06-15T16:30:00Z")
+        self.assertEqual(ev2["recorded_at_utc"], "2026-06-15T16:30:00Z")
+        self.assertEqual(json.loads(ev_short_2["payload_json"])["bbl"], 120)
+
+        # Unrelated manifest fails R01-R05 controls.
+        unrelated = dict(j29._expected_j29_manifest(), world="WORLD-X", period="2026-05", branch="BRANCH-X", order="ORDER-X")
+        with patch.object(j29, "_expected_j29_manifest", return_value=unrelated):
+            r_bad = j29.run_j29_r01_r05_controls()
+            self.assertFalse(r_bad["all_controls_ok"])
+            self.assertFalse(r_bad["passing_sample"]["checks"]["R02"])
 
     def test_r11_t30_recovery_and_evidence_package(self):
         with tempfile.TemporaryDirectory(prefix="ppc-test-j29-") as tmp:
@@ -1009,7 +1216,15 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             self.assertTrue(rec["all_ok"], msg=rec)
             self.assertEqual(len(rec["cases"]), 4)
             for case in rec["cases"]:
+                first = case["retry_order"][0]
                 self.assertTrue(case["staged_provenance_ok"])
+                self.assertTrue(case["staged_clocks_ok"])
+                self.assertEqual(case["seq_after_first"], first)
+                self.assertEqual(
+                    case["second_publish_status"],
+                    "PUBLISHED" if first == 1 else "IDEMPOTENT_ALREADY_PUBLISHED",
+                )
+                self.assertTrue(case["delta_after_first"]["ok"])
                 self.assertTrue(case["delta_pre_retry"]["ok"])
                 self.assertTrue(case["delta_post_retry"]["ok"])
                 self.assertEqual(case["delta_post_retry"]["log_count"], 2)
@@ -1027,9 +1242,38 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             self.assertEqual(pkg["governance"]["inspection_permission"], OWNER_PENDING)
             self.assertEqual(pkg["governance"]["signatures"], OWNER_PENDING)
             self.assertTrue(pkg["r01_r05_controls"]["all_controls_ok"])
+            self.assertTrue(pkg["r01_r05_controls"]["unrelated_manifest_rejected"])
             self.assertTrue(pkg["v05_paired_transfers"]["all_ok"])
+            self.assertTrue(pkg["v05_paired_transfers"]["customer_legs_closed"])
+            self.assertEqual(len(pkg["v05_paired_transfers"]["customer_leg_timestamps_utc"]), 2)
+            self.assertEqual(
+                pkg["v05_paired_transfers"]["negative_controls"]["atomic_rollback"]["rolled_back_legs"],
+                ["LEG-REPL-2901-1", "LEG-REPL-2901-2-FAIL"],
+            )
             self.assertTrue(pkg["r11_t30_recovery"]["all_ok"])
             self.assertTrue(pkg["t58_t60_checks"]["all_ok"])
+            self.assertTrue(pkg["t58_t60_checks"]["T58"]["duplicate_leg_rejected"])
+            self.assertTrue(pkg["t58_t60_checks"]["T58"]["duplicate_posting_rejected"])
+            self.assertIn("short_source_bytes_sha256", pkg)
+            self.assertIn("history_scope_note", pkg)
+            self.assertEqual(pkg["shared_backcasting_control"]["order_id"], "ORD-CTRL-01")
+            self.assertEqual(pkg["shared_backcasting_control"]["corrected_contribution_cents"], 280_000)
+            self.assertTrue(pkg["shared_backcasting_control"]["control_line_unchanged"])
+            sub_recs = pkg["partial_service_comparison"]["substitute_purchase_records"]
+            self.assertNotEqual(sub_recs["full_80_bbl"]["branch"], sub_recs["partial_50_bbl"]["branch"])
+            self.assertIsNone(sub_recs["full_80_bbl"]["penalty_posting_id"])
+            self.assertEqual(sub_recs["partial_50_bbl"]["penalty_posting_id"], "PEN-2901-50")
+            self.assertEqual(
+                sub_recs["full_80_bbl"]["short_source_bytes_sha256"],
+                pkg["short_source_bytes_sha256"],
+            )
+            # Reconcile prior_close (POS-2901-S3, 438_500) + postings == revised_close_contribution_cents.
+            prior_contrib = pkg["short_delivery_replay"]["books"]["paid"]["contribution_cents"]
+            self.assertEqual(prior_contrib, 438_500)
+            for rec_item in (sub_recs["full_80_bbl"], sub_recs["partial_50_bbl"]):
+                sales = sum(p["cents"] for p in rec_item["postings"] if p["credit"] == "sales")
+                costs = sum(p["cents"] for p in rec_item["postings"] if p["debit"] in ("cost", "penalty"))
+                self.assertEqual(prior_contrib + sales - costs, rec_item["revised_close_contribution_cents"])
             self.assertEqual(pkg["short_delivery_replay"]["delivered_bbl"], 320)
             self.assertEqual(pkg["short_delivery_replay"]["shortfall_bbl"], 80)
             self.assertTrue(pkg["partial_service_comparison"]["full_restoration"]["service_restored_after"])
@@ -1055,7 +1299,7 @@ class TestJ29CrossHairModule(unittest.TestCase):
                         fn_post_lines.append(lineno)
                         expected_post_lines[lineno] = node.name
                 self.assertTrue(fn_post_lines, msg=f"{node.name} missing post:")
-        self.assertEqual(len(expected_post_lines), 9)
+        self.assertEqual(len(expected_post_lines), 14)
 
         cmd = [
             "uv",

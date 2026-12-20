@@ -2,7 +2,7 @@
 
 Pure Python stdlib + evaluations.j29_customer_delivery only. Zero runtime deps.
 Every property asserts explicit outcomes and domain rejections rather than
-swallowing ValueError vacuously. Six checks run as symbolic searches and three
+swallowing ValueError vacuously. Six checks run as symbolic searches and eight
 finite checks end in ``_boundary``; zero-counterexample CrossHair runs are not
 formal proofs.
 
@@ -18,15 +18,37 @@ from evaluations.j29_customer_delivery import (
     CLASSIFICATION,
     REQUIRED_BASIS,
     REQUIRED_CURRENCY,
+    _check_expected_delivery_keys,
+    _verify_grant_chain_ok,
+    build_j29_delivery_source,
     check_cumulative_release_draw,
     check_duplicate_charge_guard,
     check_unit_scope,
+    compare_before_after_replacement,
+    encode_canonical_ascii,
+    evaluate_t60_decision_view,
     reconcile_partial_service_order,
     reconcile_split_delivery_cents,
+    replay_j29_delivery,
     validate_r01_r05_bundle,
+    verify_j29_quality_and_identity,
+    verify_j29_tickets_exact,
 )
 
 _VALID_DIGEST = "a" * 64
+_REVIEW_BASE = build_j29_delivery_source()
+_REVIEW_CTRL = {
+    "order_id": "CONTROL",
+    "qty_a_bbl": 100,
+    "qty_b_bbl": 50,
+    "agreed_cents_bbl": 10400,
+    "invoiced_cents_bbl": 10400,
+    "cost_cents_bbl": 8900,
+    "freight_a_cents": 20000,
+    "waiting_a_cents": 0,
+    "freight_b_cents": 10000,
+    "waiting_b_cents": 0,
+}
 
 
 def prop_unit_scope_exact_match(basis: str, currency: str) -> bool:
@@ -235,6 +257,13 @@ def prop_r01_r05_no_partial_drop_boundary(
         if r01_ok
         else {"j29.json": _VALID_DIGEST, "extra.json": _VALID_DIGEST}
     )
+    expected_scope = {
+        "world": "PPC-WORLD-V1",
+        "branch": "j29-split-diesel-2026-06",
+        "period": "2026-06",
+        "order": "ORD-2026-06-ULSD-2901",
+        "classification": CLASSIFICATION,
+    }
     res = validate_r01_r05_bundle(
         manifest,
         actual_files,
@@ -242,6 +271,8 @@ def prop_r01_r05_no_partial_drop_boundary(
         grant_ok=r03_ok,
         cell_checks=[True, r04_ok],
         model_run_ok=r05_ok,
+        expected_scope=expected_scope,
+        expected_lot="LOT-2026-06-ULSD-2901",
     )
     expected_all = r01_ok and r02_ok and r03_ok and r04_ok and r05_ok
     return (
@@ -332,3 +363,105 @@ def prop_partial_service_restoration_conservation(
         and rec["shortfall_penalty_cents"] == penalty
         and rec["contribution_cents"] == revenue - cost - transport - penalty
     )
+
+
+def prop_total_net_restoration_cost_boundary(k: int) -> bool:
+    """Finite bound 1..80 bbl: net_restoration_cost_cents equals total added cost less avoided penalty.
+
+    pre: 1 <= k <= 80
+    post: __return__
+    """
+    r = compare_before_after_replacement(
+        qty_a_bbl=200,
+        qty_b_bbl=120,
+        agreed_cents_bbl=10500,
+        invoiced_cents_bbl=10750,
+        cost_cents_bbl=8900,
+        freight_a_cents=40000,
+        waiting_a_cents=0,
+        freight_b_cents=24000,
+        waiting_b_cents=9500,
+        replacement_qty_bbl=k,
+        replacement_extra_cents_bbl=500,
+        control_line=_REVIEW_CTRL,
+        contract_bbl=400,
+        shortfall_penalty_cents_bbl=650,
+    )
+    revenue_delta = r["after"]["revenue_cents"] - r["before"]["revenue_cents"]
+    return r["net_restoration_cost_cents"] == revenue_delta - r["delta_contribution_cents"]
+
+
+def prop_grant_consistency_boundary(last_cap: int) -> bool:
+    """Finite bound 399..1200 bbl: ticket replay and _verify_grant_chain_ok agree exactly on == 400.
+
+    pre: 399 <= last_cap <= 1200
+    post: __return__
+    """
+    doc = {
+        **_REVIEW_BASE,
+        "grants": [
+            _REVIEW_BASE["grants"][0],
+            {**_REVIEW_BASE["grants"][1], "cumulative_bbl": last_cap},
+        ],
+    }
+    try:
+        verify_j29_tickets_exact(doc)
+        tickets_ok = True
+    except ValueError:
+        tickets_ok = False
+    chain_ok = _verify_grant_chain_ok(doc)
+    return tickets_ok == chain_ok == (last_cap == 400)
+
+
+def prop_authorized_schedule_boundary(issued: bool) -> bool:
+    """Finite boolean check: quality/identity gate accepts issued and rejects cancelled schedule.
+
+    Calls verify_j29_quality_and_identity directly (skipping the JSON round-trip so
+    CrossHair finishes within its timeout); full replay_j29_delivery is tested in unittest.
+
+    post: __return__
+    """
+    data = {
+        **_REVIEW_BASE,
+        "schedule": [
+            _REVIEW_BASE["schedule"][0],
+            {**_REVIEW_BASE["schedule"][1], "state": "issued" if issued else "cancelled"},
+        ],
+    }
+    try:
+        verify_j29_quality_and_identity(data)
+    except ValueError:
+        return not issued
+    return issued
+
+
+def prop_independent_population_boundary(available: bool) -> bool:
+    """Finite boolean check: empty expected keys return UNKNOWN, non-empty matching returns COMPLETE.
+
+    post: __return__
+    """
+    keys = ["POD-2901-1"] if available else []
+    status = _check_expected_delivery_keys(keys, list(keys))["status"]
+    return status == ("COMPLETE" if available else "UNKNOWN")
+
+
+def prop_relied_on_unseen_boundary(seen: bool) -> bool:
+    """Finite boolean check: reliance_complete equals seen for a delivered, present rationale.
+
+    post: __return__
+    """
+    msgs = [
+        {
+            "msg_id": "M0",
+            "kind": "rationale",
+            "is_copy": False,
+            "present": True,
+            "rationale_text": "Change the slot.",
+            "seen": seen,
+            "delivered": "2026-06-15T13:00:00-05:00",
+        }
+    ]
+    reliance = evaluate_t60_decision_view(msgs, _REVIEW_BASE, "2026-06-15T17:00:00-05:00")[
+        "reliance_complete"
+    ]
+    return reliance is seen
