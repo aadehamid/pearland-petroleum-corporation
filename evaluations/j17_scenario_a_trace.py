@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""J17 (#138): Trace Scenario A event EVT-DERATE-K201 across 8 stage records (stage0 + stages 1–7).
+"""J17 (#138): Trace Scenario A event EVT-DERATE-K201 across 7 of 8 stage records (stage0 + stages 1–3, 5–7; stage 4 checks V11 isolation).
 
 Composes Scenario A, J06/PR 122, J09, J12, J13, J14, and J16 interfaces without
 modifying any frozen kernel, proof, or archived evidence files.
