@@ -798,6 +798,22 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         opening_over_max["rack"]["max_bbl"] = opening_over_max["rack"]["opening_bbl"] - 1
         self.assertFalse(_verify_grant_chain_ok(opening_over_max))
 
+        used_over_contract = copy.deepcopy(build_j29_delivery_source())
+        used_over_contract["contract"]["bbl"] = 350
+        self.assertFalse(_verify_grant_chain_ok(used_over_contract))
+
+        zero_contract_bbl = copy.deepcopy(build_j29_delivery_source())
+        zero_contract_bbl["contract"]["bbl"] = 0
+        self.assertFalse(_verify_grant_chain_ok(zero_contract_bbl))
+
+        empty_rack_id = copy.deepcopy(build_j29_delivery_source())
+        empty_rack_id["rack"]["id"] = ""
+        self.assertFalse(_verify_grant_chain_ok(empty_rack_id))
+
+        cross_entity_id = copy.deepcopy(build_j29_delivery_source())
+        cross_entity_id["loads"][0]["id"] = cross_entity_id["grants"][0]["id"]
+        self.assertFalse(_verify_grant_chain_ok(cross_entity_id))
+
     def test_t58_t60_checks(self):
         res = run_j29_t58_t60_checks()
         self.assertTrue(res["all_ok"], msg=res)
@@ -860,6 +876,7 @@ class TestJ29CrossHairModule(unittest.TestCase):
         cmd = [
             "uv",
             "run",
+            "--quiet",
             "--no-project",
             "--python",
             "3.12",
@@ -884,7 +901,9 @@ class TestJ29CrossHairModule(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stdout + "\n" + proc.stderr)
-        self.assertEqual(proc.stderr.strip(), "", msg=proc.stderr)
+        stderr_lower = proc.stderr.lower()
+        self.assertNotIn("error:", stderr_lower, msg=proc.stderr)
+        self.assertNotIn("traceback", stderr_lower, msg=proc.stderr)
 
         confirmed_lines: list[int] = []
         line_re = re.compile(

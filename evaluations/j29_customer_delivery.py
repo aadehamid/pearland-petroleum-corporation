@@ -1655,8 +1655,14 @@ def _verify_grant_chain_ok(source: Any) -> bool:
         if not grants or not loads or len(grants) != len(loads):
             return False
 
+        rack_id = _require_exact_non_empty_str("rack.id", rack.get("id"))
         rack_lot = _require_exact_non_empty_str("rack.lot", rack.get("lot"))
         contract_id = _require_exact_non_empty_str("contract.id", contract.get("id"))
+        contract_bbl = _require_strict_int("contract.bbl", contract.get("bbl"), min_value=1)
+        all_ids: set[str] = {contract_id}
+        if rack_id in all_ids:
+            return False
+        all_ids.add(rack_id)
         contract_at = _parse_chicago_iso(contract["at"])
         contract_recorded = _parse_chicago_iso(contract["recorded"])
         contract_delivered = _parse_chicago_iso(contract["delivered"])
@@ -1685,30 +1691,29 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             if not isinstance(assay, Mapping):
                 return False
             aid = _require_exact_non_empty_str("assay.id", assay.get("id"))
-            if aid in assays_by_id:
+            if aid in all_ids:
                 return False
+            all_ids.add(aid)
             assays_by_id[aid] = assay
 
         used = 0
         prev_cap = 0
         prev_grant: Mapping[str, Any] | None = None
-        seen_grant_ids: set[str] = set()
-        seen_load_ids: set[str] = set()
         seen_sample_ids: set[str] = set()
         for grant, load in zip(grants, loads, strict=True):
             if not isinstance(grant, Mapping) or not isinstance(load, Mapping):
                 return False
             gid = _require_exact_non_empty_str("grant.id", grant.get("id"))
-            if gid in seen_grant_ids:
+            if gid in all_ids:
                 return False
             if grant.get("replaces") == gid:
                 return False
-            seen_grant_ids.add(gid)
+            all_ids.add(gid)
 
             lid = _require_exact_non_empty_str("load.id", load.get("id"))
-            if lid in seen_load_ids:
+            if lid in all_ids:
                 return False
-            seen_load_ids.add(lid)
+            all_ids.add(lid)
 
             if load.get("grant") != gid:
                 return False
@@ -1769,18 +1774,19 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             if not (g_at <= g_from <= l_start < l_at <= g_until):
                 return False
 
+            max_grant_cap = opening if opening < contract_bbl else contract_bbl
             g_cap = _require_strict_int(
                 "grant.cumulative_bbl",
                 grant["cumulative_bbl"],
                 min_value=prev_cap,
-                max_value=opening,
+                max_value=max_grant_cap,
             )
             l_bbl = _require_strict_int("load.bbl", load["bbl"], min_value=1)
             l_rem = _require_strict_int("load.remaining_bbl", load["remaining_bbl"], min_value=heel)
             allowed, after_stock, new_used, _left = check_cumulative_release_draw(
                 opening, heel, opening - used, used, prev_cap, g_cap, l_bbl
             )
-            if not allowed or after_stock != l_rem:
+            if not allowed or after_stock != l_rem or new_used > contract_bbl:
                 return False
             used = new_used
             prev_cap = g_cap
