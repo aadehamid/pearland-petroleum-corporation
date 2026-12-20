@@ -17,7 +17,9 @@ this module or anywhere in Git (ADR-0068 Condition 11).
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+import math
 from typing import Any
 
 from generators.ppc018_world_alignment import CORPUS_SEED, CORPUS_VERSION, canonical_json_sha256
@@ -231,22 +233,33 @@ def _make_doc(
     }
 
 
-def build_corpus_catalog(snapshot: dict[str, Any]) -> dict[str, Any]:
+def build_corpus_catalog(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Build all 384 observable document blueprints and 26 observable decision shells (zero hidden truth)."""
+    if not isinstance(snapshot, Mapping):
+        raise ValueError(
+            "build_corpus_catalog requires the default unconstrained ADR-0081 "
+            "world-alignment snapshot (use_constrained_lp=False)"
+        )
     scn_a = snapshot.get("scenario_a")
-    scn_a_bc = scn_a.get("uc3_backcast") if isinstance(scn_a, dict) else None
+    scn_a_bc = scn_a.get("uc3_backcast") if isinstance(scn_a, Mapping) else None
     mode_invalid = any(
         mapping.get(key) != "PLANNING_LP"
         for mapping in (snapshot, scn_a_bc)
-        if isinstance(mapping, dict)
+        if isinstance(mapping, Mapping)
         for key in ("lp_solver_mode", "lp_mode")
         if key in mapping
     )
-    if (
-        mode_invalid
-        or not isinstance(scn_a_bc, dict)
-        or "pi_feasible_alt_usd_per_day" not in scn_a_bc
-    ):
+    pi_alt = (
+        scn_a_bc.get("pi_feasible_alt_usd_per_day")
+        if isinstance(scn_a_bc, Mapping)
+        else None
+    )
+    pi_alt_ok = (
+        isinstance(pi_alt, (int, float))
+        and not isinstance(pi_alt, bool)
+        and math.isfinite(pi_alt)
+    )
+    if mode_invalid or not isinstance(scn_a_bc, Mapping) or not pi_alt_ok:
         raise ValueError(
             "build_corpus_catalog requires the default unconstrained ADR-0081 "
             "world-alignment snapshot (use_constrained_lp=False)"

@@ -10,6 +10,7 @@ import time
 import unittest
 from fractions import Fraction
 from pathlib import Path
+from types import MappingProxyType
 
 from generators import equations as eq
 from intelligence.optimization.resource_constraints import (
@@ -1853,15 +1854,39 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
             build_corpus_catalog(c_snap)
+        with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+            build_corpus_catalog(None)  # type: ignore[arg-type]
         minimal_ok_bc = {"pi_feasible_alt_usd_per_day": 0.0}
         for key in ("lp_solver_mode", "lp_mode"):
-            for bad_mode in ("constrained_planning_lp", "UNKNOWN_LP", None):
+            for bad_mode in ("CONSTRAINED_PLANNING_LP", "constrained_planning_lp", "UNKNOWN_LP", None):
                 with self.subTest(level="snapshot", key=key, bad_mode=bad_mode):
                     with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
                         build_corpus_catalog({key: bad_mode, "scenario_a": {"uc3_backcast": minimal_ok_bc}})
+                with self.subTest(level="snapshot_proxy", key=key, bad_mode=bad_mode):
+                    with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+                        build_corpus_catalog(
+                            MappingProxyType({key: bad_mode, "scenario_a": {"uc3_backcast": minimal_ok_bc}})
+                        )
                 with self.subTest(level="uc3_backcast", key=key, bad_mode=bad_mode):
                     with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
                         build_corpus_catalog({"scenario_a": {"uc3_backcast": {**minimal_ok_bc, key: bad_mode}}})
+                with self.subTest(level="uc3_backcast_proxy", key=key, bad_mode=bad_mode):
+                    with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+                        build_corpus_catalog(
+                            MappingProxyType(
+                                {"scenario_a": MappingProxyType({"uc3_backcast": MappingProxyType({**minimal_ok_bc, key: bad_mode})})}
+                            )
+                        )
+        for bad_pi in (None, True, False, float("nan"), float("inf"), "0.0"):
+            with self.subTest(bad_pi=bad_pi):
+                with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+                    build_corpus_catalog({"scenario_a": {"uc3_backcast": {"pi_feasible_alt_usd_per_day": bad_pi}}})
+        # Positive control: explicit PLANNING_LP mode on dict and MappingProxyType succeeds.
+        for key in ("lp_solver_mode", "lp_mode"):
+            with self.subTest(positive_control=key):
+                cat_ok = build_corpus_catalog(MappingProxyType({**default_snap, key: "PLANNING_LP"}))
+                self.assertEqual(len(cat_ok["observable_catalog"]["documents"]), 384)
+                self.assertTrue(cat_ok["catalog_digest_sha256"].startswith("a5687a05"))
 
         # Caller-supplied utility_basis keeps governed provenance and records utility_basis_source.
         c_snap_custom = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub_alt)
