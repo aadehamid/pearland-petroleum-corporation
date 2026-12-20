@@ -1316,13 +1316,24 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             self.assertTrue(bc["cut_balance"]["candidate"][cut]["covered"])
 
         # Finding 3 regressions: raw_lp_input_digest lets default use_nominal_eq04_cuts=True
-        # and tightened headroom pass cleanly, while missing/mismatched expected_input_digest raises.
+        # and tightened headroom pass cleanly, while missing/mismatched expected_input_digest,
+        # expected_outage_unit, or expected_effective_h2_headroom_t_per_day raises ValueError.
+        from intelligence.optimization.backcasting import nominal_design
         from intelligence.optimization.resource_constraints import (
             ALLOWED_PROVENANCE_CLASSES,
+            DEFAULT_CONSTRAINED_H2_KWARGS,
+            DESIGN_BASIS_PATH,
             compute_constrained_lp_input_digest,
         )
 
+        _, nom_rates = nominal_design(DESIGN_BASIS_PATH.read_bytes())
         default_constrained = solve_constrained_planning_lp(orig_in, **ub)
+        default_expected_digest = compute_constrained_lp_input_digest(
+            replace(orig_in, h2_hcu_headroom_t_per_day=125.0, cut_yields=nom_rates).input_digest(),
+            outage_unit=None,
+            use_nominal_eq04_cuts=True,
+            **ub,
+        )
         with self.assertRaises(ValueError):
             evaluate_lp_setpoints_in_wp1_physics(default_constrained, orig_in, 0.75)
 
@@ -1330,7 +1341,9 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             default_constrained,
             orig_in,
             0.75,
-            expected_input_digest=default_constrained["input_digest"],
+            expected_input_digest=default_expected_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=125.0,
         )
         self.assertIn("closed_loop_feasible", wp1_ok)
 
@@ -1355,34 +1368,86 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
         cal_in = replace(orig_in, butane_max_vol_frac=0.034, hcu_max_bpd=25000.0)
         h2cont_res = solve_constrained_planning_lp(cal_in, smr_h2_t_per_day=57.0, **ub)
         h2cont_digest = compute_constrained_lp_input_digest(
-            h2cont_res["base_lp_input_digest"],
+            replace(cal_in, h2_hcu_headroom_t_per_day=75.0, cut_yields=nom_rates).input_digest(),
             smr_h2_t_per_day=57.0,
             outage_unit=None,
             use_nominal_eq04_cuts=True,
             **ub,
         )
         h2cont_ok = evaluate_lp_setpoints_in_wp1_physics(
-            h2cont_res, cal_in, 0.75, expected_input_digest=h2cont_digest
+            h2cont_res,
+            cal_in,
+            0.75,
+            expected_input_digest=h2cont_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=75.0,
         )
         self.assertTrue(h2cont_ok["closed_loop_feasible"])
         self.assertEqual(h2cont_ok["violations"], [])
         self.assertEqual(h2cont_ok["effective_h2_allocable_t_per_day"], 75.0)
 
-        # Tampered reported H2 (90.0 > 75.0) and higher intensity (3.5 * 24 = 84.0 > 75.0).
+        # Inflating effective_h2_headroom_t_per_day from 75.0 back to 125.0 (keeping input_digest intact) MUST raise.
+        inflated_h2 = {**h2cont_res, "effective_h2_headroom_t_per_day": 125.0}
+        with self.assertRaisesRegex(ValueError, "effective_h2_headroom_t_per_day"):
+            evaluate_lp_setpoints_in_wp1_physics(
+                inflated_h2,
+                cal_in,
+                0.75,
+                expected_input_digest=h2cont_digest,
+                expected_outage_unit=None,
+                expected_effective_h2_headroom_t_per_day=75.0,
+            )
+
+        # Tampered reported H2 (90.0 > 75.0), negative reported H2, and higher intensity (3.5 * 24 = 84.0 > 75.0).
         tampered_h2_rep = {
             **h2cont_res,
             "setpoints": {**h2cont_res["setpoints"], "h2_used_hcu_t_per_day": 90.0},
         }
         rep_chk = evaluate_lp_setpoints_in_wp1_physics(
-            tampered_h2_rep, cal_in, 0.75, expected_input_digest=h2cont_digest
+            tampered_h2_rep,
+            cal_in,
+            0.75,
+            expected_input_digest=h2cont_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=75.0,
         )
         self.assertFalse(rep_chk["closed_loop_feasible"])
         self.assertTrue(any("H2_REPORTED_HEADROOM_EXCEEDED" in v for v in rep_chk["violations"]))
 
+        neg_h2_rep = {
+            **h2cont_res,
+            "setpoints": {**h2cont_res["setpoints"], "h2_used_hcu_t_per_day": -10.0},
+        }
+        neg_h2_chk = evaluate_lp_setpoints_in_wp1_physics(
+            neg_h2_rep,
+            cal_in,
+            0.75,
+            expected_input_digest=h2cont_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=75.0,
+        )
+        self.assertFalse(neg_h2_chk["closed_loop_feasible"])
+        self.assertTrue(any("NEGATIVE_H2_USED" in v for v in neg_h2_chk["violations"]))
+
+        neg_fcc_rep = {
+            **h2cont_res,
+            "setpoints": {**h2cont_res["setpoints"], "fcc_feed_bpd": -1000.0},
+        }
+        neg_fcc_chk = evaluate_lp_setpoints_in_wp1_physics(
+            neg_fcc_rep,
+            cal_in,
+            0.75,
+            expected_input_digest=h2cont_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=75.0,
+        )
+        self.assertFalse(neg_fcc_chk["closed_loop_feasible"])
+        self.assertTrue(any("NEGATIVE_FCC_FEED" in v for v in neg_fcc_chk["violations"]))
+
         high_int_in = replace(cal_in, hcu_h2_intensity_t_per_kbbl=3.5)
         high_int_res = solve_constrained_planning_lp(high_int_in, smr_h2_t_per_day=57.0, **ub)
         high_int_digest = compute_constrained_lp_input_digest(
-            high_int_res["base_lp_input_digest"],
+            replace(high_int_in, h2_hcu_headroom_t_per_day=75.0, cut_yields=nom_rates).input_digest(),
             smr_h2_t_per_day=57.0,
             outage_unit=None,
             use_nominal_eq04_cuts=True,
@@ -1393,18 +1458,57 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             "setpoints": {**high_int_res["setpoints"], "hcu_feed_bpd": 24000.0},
         }
         int_chk = evaluate_lp_setpoints_in_wp1_physics(
-            tampered_24k, high_int_in, 0.75, expected_input_digest=high_int_digest
+            tampered_24k,
+            high_int_in,
+            0.75,
+            expected_input_digest=high_int_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=75.0,
         )
         self.assertFalse(int_chk["closed_loop_feasible"])
         self.assertTrue(any("H2_SCENARIO_HEADROOM_EXCEEDED" in v for v in int_chk["violations"]))
 
-        # HCU, FCC, and DHT outages each emit their specific violation tag on tampered setpoints.
-        for outage_code, sp_key, expected_tag in (
-            ("HCU", "hcu_feed_bpd", "HCU_OUTAGE_VIOLATION"),
-            ("FCC", "fcc_feed_bpd", "FCC_OUTAGE_VIOLATION"),
+        # HCU, FCC, and DHT outages pass untampered baselines cleanly and emit their specific tags when tampered.
+        for outage_code, eff_override, sp_key, expected_tag in (
+            ("HCU", {"hcu_max_bpd": 0.0}, "hcu_feed_bpd", "HCU_OUTAGE_VIOLATION"),
+            ("FCC", {"fcc_max_bpd": 0.0}, "fcc_feed_bpd", "FCC_OUTAGE_VIOLATION"),
         ):
             out_res = solve_constrained_planning_lp(cal_in, outage_unit=outage_code, **ub)
             self.assertEqual(out_res["outage_unit"], outage_code)
+            out_digest = compute_constrained_lp_input_digest(
+                replace(
+                    cal_in,
+                    h2_hcu_headroom_t_per_day=125.0,
+                    cut_yields=nom_rates,
+                    **eff_override,
+                ).input_digest(),
+                outage_unit=outage_code,
+                use_nominal_eq04_cuts=True,
+                **ub,
+            )
+            out_ok = evaluate_lp_setpoints_in_wp1_physics(
+                out_res,
+                cal_in,
+                0.75,
+                expected_input_digest=out_digest,
+                expected_outage_unit=outage_code,
+                expected_effective_h2_headroom_t_per_day=125.0,
+            )
+            self.assertTrue(out_ok["closed_loop_feasible"])
+            self.assertEqual(out_ok["violations"], [])
+
+            # Tampering outage_unit from HCU/FCC to None (keeping input_digest intact) MUST raise.
+            tampered_none = {**out_res, "outage_unit": None}
+            with self.assertRaisesRegex(ValueError, "outage_unit"):
+                evaluate_lp_setpoints_in_wp1_physics(
+                    tampered_none,
+                    cal_in,
+                    0.75,
+                    expected_input_digest=out_digest,
+                    expected_outage_unit=outage_code,
+                    expected_effective_h2_headroom_t_per_day=125.0,
+                )
+
             tampered_out = {
                 **out_res,
                 "setpoints": {**out_res["setpoints"], sp_key: 1000.0},
@@ -1413,12 +1517,62 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                 tampered_out,
                 cal_in,
                 0.75,
-                expected_input_digest=out_res["input_digest"],
+                expected_input_digest=out_digest,
+                expected_outage_unit=outage_code,
+                expected_effective_h2_headroom_t_per_day=125.0,
             )
             self.assertFalse(out_chk["closed_loop_feasible"])
             self.assertTrue(any(expected_tag in v for v in out_chk["violations"]))
 
         dht_cal_res = solve_constrained_planning_lp(cal_in, outage_unit="DHT", **ub)
+        dht_digest = compute_constrained_lp_input_digest(
+            replace(cal_in, h2_hcu_headroom_t_per_day=125.0, cut_yields=nom_rates).input_digest(),
+            outage_unit="DHT",
+            use_nominal_eq04_cuts=True,
+            **ub,
+        )
+        dht_ok = evaluate_lp_setpoints_in_wp1_physics(
+            dht_cal_res,
+            cal_in,
+            0.75,
+            expected_input_digest=dht_digest,
+            expected_outage_unit="DHT",
+            expected_effective_h2_headroom_t_per_day=125.0,
+        )
+        self.assertTrue(dht_ok["closed_loop_feasible"])
+        self.assertEqual(dht_ok["violations"], [])
+
+        # Missing ulsd_bpd under DHT outage raises ValueError (not KeyError).
+        dht_no_ulsd = {
+            **dht_cal_res,
+            "setpoints": {k: v for k, v in dht_cal_res["setpoints"].items() if k != "ulsd_bpd"},
+        }
+        with self.assertRaisesRegex(ValueError, "ulsd_bpd"):
+            evaluate_lp_setpoints_in_wp1_physics(
+                dht_no_ulsd,
+                cal_in,
+                0.75,
+                expected_input_digest=dht_digest,
+                expected_outage_unit="DHT",
+                expected_effective_h2_headroom_t_per_day=125.0,
+            )
+
+        # Negative ulsd_bpd under DHT outage fails closed with NEGATIVE_ULSD_OUTPUT.
+        neg_ulsd_dht = {
+            **dht_cal_res,
+            "setpoints": {**dht_cal_res["setpoints"], "ulsd_bpd": -1000.0},
+        }
+        neg_ulsd_chk = evaluate_lp_setpoints_in_wp1_physics(
+            neg_ulsd_dht,
+            cal_in,
+            0.75,
+            expected_input_digest=dht_digest,
+            expected_outage_unit="DHT",
+            expected_effective_h2_headroom_t_per_day=125.0,
+        )
+        self.assertFalse(neg_ulsd_chk["closed_loop_feasible"])
+        self.assertTrue(any("NEGATIVE_ULSD_OUTPUT" in v for v in neg_ulsd_chk["violations"]))
+
         tampered_dht = {
             **dht_cal_res,
             "setpoints": {
@@ -1427,7 +1581,12 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             },
         }
         dht_chk = evaluate_lp_setpoints_in_wp1_physics(
-            tampered_dht, cal_in, 0.75, expected_input_digest=dht_cal_res["input_digest"]
+            tampered_dht,
+            cal_in,
+            0.75,
+            expected_input_digest=dht_digest,
+            expected_outage_unit="DHT",
+            expected_effective_h2_headroom_t_per_day=125.0,
         )
         self.assertFalse(dht_chk["closed_loop_feasible"])
         self.assertTrue(any("DHT_OUTAGE_ULSD_BYPASS" in v for v in dht_chk["violations"]))
@@ -1437,13 +1596,47 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             stripped = {k: v for k, v in h2cont_res.items() if k != missing_key}
             with self.assertRaises(ValueError):
                 evaluate_lp_setpoints_in_wp1_physics(
-                    stripped, cal_in, 0.75, expected_input_digest=h2cont_digest
+                    stripped,
+                    cal_in,
+                    0.75,
+                    expected_input_digest=h2cont_digest,
+                    expected_outage_unit=None,
+                    expected_effective_h2_headroom_t_per_day=75.0,
                 )
         bad_lower_outage = {**h2cont_res, "outage_unit": "hcu"}
         with self.assertRaisesRegex(ValueError, "INVALID_OUTAGE_UNIT"):
             evaluate_lp_setpoints_in_wp1_physics(
-                bad_lower_outage, cal_in, 0.75, expected_input_digest=h2cont_digest
+                bad_lower_outage,
+                cal_in,
+                0.75,
+                expected_input_digest=h2cont_digest,
+                expected_outage_unit=None,
+                expected_effective_h2_headroom_t_per_day=75.0,
             )
+
+        # DEFAULT_CONSTRAINED_H2_KWARGS is immutable and sibling boolean flags reject non-bools.
+        with self.assertRaises(TypeError):
+            DEFAULT_CONSTRAINED_H2_KWARGS["smr_h2_t_per_day"] = 0.0  # type: ignore[index]
+        from intelligence.optimization.resource_constraints import normalize_utility_basis_kwargs
+
+        with self.assertRaises(ValueError):
+            run_uc3_three_way_backcast(
+                orig_inputs=orig_in,
+                recalibrated_hcu_ulsd_yield=0.442,
+                recalibrated_butane_max_vol_frac=0.034,
+                decision_alt_inputs=alt_in,
+                assumed_delta_usd_per_day=-125000.0,
+                compressor_circ_fraction=0.75,
+                use_constrained_lp="false",  # type: ignore[arg-type]
+            )
+        with self.assertRaises(ValueError):
+            build_world_alignment_snapshot(use_constrained_lp="false")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            audit_monthly_plan_constraints(month_index=1, use_default_utility_basis="false")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            normalize_utility_basis_kwargs(ub, validate_envelope=0)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            load_refinery_a_utility_basis(validate_envelope=0)  # type: ignore[arg-type]
 
         # compute_constrained_lp_input_digest rejects non-bool use_nominal_eq04_cuts and invalid outage_unit.
         with self.assertRaises(ValueError):
@@ -1469,7 +1662,9 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                 dht_down,
                 orig_in,
                 0.75,
-                expected_input_digest=default_constrained["input_digest"],
+                expected_input_digest=default_expected_digest,
+                expected_outage_unit=None,
+                expected_effective_h2_headroom_t_per_day=125.0,
             )
 
         # Finding 4 regression: same base vertex with different utility_basis produces distinct quote_basis.

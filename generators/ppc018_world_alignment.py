@@ -148,6 +148,10 @@ def build_world_alignment_snapshot(
     backcast, keeping ``replay_scenario_a_quotes()`` isolated under
     ``issued_price_comparison``).
     """
+    if not isinstance(use_constrained_lp, bool):
+        raise ValueError(
+            f"use_constrained_lp must be bool, got {use_constrained_lp!r}"
+        )
     if not use_constrained_lp and utility_basis is not None:
         raise ValueError("utility_basis may only be supplied when use_constrained_lp=True")
     ub: dict[str, float] | None = None

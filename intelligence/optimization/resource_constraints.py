@@ -24,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 ALLOWED_PROVENANCE_CLASSES = frozenset(
@@ -46,15 +47,17 @@ FCC_NOMINAL_FEED_BBL_PER_DAY = 21600.0
 ALLOWED_UTILITY_RESOURCES = frozenset({"H2", "STEAM", "FUEL_GAS", "POWER", "SRU"})
 PRICE_BOOK_FIELDS = ("h2", "steam", "fuel_gas", "power", "sulfur_credit")
 SUPPORTED_OUTAGE_UNITS = frozenset({"6", "SMR", "4B", "HCU", "4A", "FCC", "5A", "DHT"})
-DEFAULT_CONSTRAINED_H2_KWARGS: dict[str, float] = {
-    "smr_h2_t_per_day": 107.0,
-    "reformer_h2_t_per_day": 73.0,
-    "nht_h2_t_per_day": 5.0,
-    "fcc_hds_h2_t_per_day": 5.0,
-    "h2_header_loss_t_per_day": 5.0,
-    "dht_h2_t_per_day": 40.0,
-    "smr_min_t_per_day": SMR_MIN_H2_T_PER_DAY,
-}
+DEFAULT_CONSTRAINED_H2_KWARGS: Mapping[str, float] = MappingProxyType(
+    {
+        "smr_h2_t_per_day": 107.0,
+        "reformer_h2_t_per_day": 73.0,
+        "nht_h2_t_per_day": 5.0,
+        "fcc_hds_h2_t_per_day": 5.0,
+        "h2_header_loss_t_per_day": 5.0,
+        "dht_h2_t_per_day": 40.0,
+        "smr_min_t_per_day": SMR_MIN_H2_T_PER_DAY,
+    }
+)
 
 
 def _normalize_outage_unit(outage_unit: Any) -> str | None:
@@ -266,6 +269,8 @@ def normalize_utility_basis_kwargs(
     validate_envelope: bool = True,
 ) -> dict[str, float]:
     """Strictly validate a mapping containing exactly the 6 ``UtilityBasis`` keys."""
+    if not isinstance(validate_envelope, bool):
+        raise ValueError(f"validate_envelope must be bool, got {validate_envelope!r}")
     if not isinstance(utility_basis, Mapping):
         raise ValueError(f"utility_basis must be a mapping, got {type(utility_basis).__name__}")
     raw_keys = set(utility_basis.keys())
@@ -298,6 +303,8 @@ def load_refinery_a_utility_basis(
     """Lazy-load and validate the additive ``SCENARIO_ASSUMPTION`` utility basis YAML."""
     import yaml
 
+    if not isinstance(validate_envelope, bool):
+        raise ValueError(f"validate_envelope must be bool, got {validate_envelope!r}")
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, Mapping):
         raise ValueError(f"Utility basis YAML must be a mapping: {path}")
@@ -2113,12 +2120,12 @@ def audit_monthly_plan_constraints(
     *,
     outage_unit: str | None = None,
     price_book: UtilityPriceBook | None = None,
-    smr_h2_t_per_day: float = 107.0,
-    reformer_h2_t_per_day: float = 73.0,
-    nht_h2_t_per_day: float = 5.0,
-    fcc_hds_h2_t_per_day: float = 5.0,
-    h2_header_loss_t_per_day: float = 5.0,
-    dht_h2_t_per_day: float = 40.0,
+    smr_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_h2_t_per_day"],
+    reformer_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["reformer_h2_t_per_day"],
+    nht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["nht_h2_t_per_day"],
+    fcc_hds_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["fcc_hds_h2_t_per_day"],
+    h2_header_loss_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["h2_header_loss_t_per_day"],
+    dht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["dht_h2_t_per_day"],
     fuel_gas_available_t_per_day: float | None = None,
     sulfur_to_sru_t_per_day: float | None = None,
     steam_intensity_t_per_kbbl: float | None = None,
@@ -2146,6 +2153,10 @@ def audit_monthly_plan_constraints(
     from intelligence.optimization.planning_lp import LAGGED_CUTS, PlanningLPInputs, solve_planning_lp
 
     norm_outage = _normalize_outage_unit(outage_unit)
+    if not isinstance(use_default_utility_basis, bool):
+        raise ValueError(
+            f"use_default_utility_basis must be bool, got {use_default_utility_basis!r}"
+        )
 
     smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)

@@ -47,6 +47,8 @@ def evaluate_lp_setpoints_in_wp1_physics(
     rvp_cap_psi: float | None = None,
     *,
     expected_input_digest: str | None = None,
+    expected_outage_unit: str | None = None,
+    expected_effective_h2_headroom_t_per_day: float | None = None,
 ) -> dict[str, Any]:
     """Closed-loop check: bind LP setpoints to `inputs` and evaluate in mechanistic WP-1 EQ-05 & EQ-08 physics."""
     comp_frac = _require_finite("compressor_circ_fraction", compressor_circ_fraction)
@@ -106,7 +108,29 @@ def evaluate_lp_setpoints_in_wp1_physics(
             raise ValueError(f"effective_h2_headroom_t_per_day must be non-negative, got {eff_res_h2!r}")
         effective_h2_alloc = min(effective_h2_alloc, eff_res_h2)
 
-        from intelligence.optimization.resource_constraints import SUPPORTED_OUTAGE_UNITS
+        from intelligence.optimization.resource_constraints import (
+            SUPPORTED_OUTAGE_UNITS,
+            _normalize_outage_unit,
+        )
+
+        expected_outage_u = _normalize_outage_unit(expected_outage_unit)
+        if expected_effective_h2_headroom_t_per_day is None:
+            raise ValueError(
+                "expected_effective_h2_headroom_t_per_day is required when validating a CONSTRAINED_PLANNING_LP result"
+            )
+        expected_eff_h2 = _require_finite(
+            "expected_effective_h2_headroom_t_per_day",
+            expected_effective_h2_headroom_t_per_day,
+        )
+        if expected_eff_h2 < 0.0:
+            raise ValueError(
+                f"expected_effective_h2_headroom_t_per_day must be non-negative, got {expected_eff_h2!r}"
+            )
+        if not math.isclose(eff_res_h2, expected_eff_h2, rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError(
+                "lp_result effective_h2_headroom_t_per_day does not match expected_effective_h2_headroom_t_per_day: "
+                f"{eff_res_h2!r} != {expected_eff_h2!r}"
+            )
 
         raw_outage = lp_result["outage_unit"]
         if raw_outage is not None:
@@ -119,6 +143,10 @@ def evaluate_lp_setpoints_in_wp1_physics(
                     f"INVALID_OUTAGE_UNIT:{raw_outage!r}; expected None or normalized {sorted(SUPPORTED_OUTAGE_UNITS)}"
                 )
             outage_u = raw_outage
+        if outage_u != expected_outage_u:
+            raise ValueError(
+                f"lp_result outage_unit {outage_u!r} does not match expected_outage_unit {expected_outage_u!r}"
+            )
 
     sp = lp_result.get("setpoints")
     if lp_result.get("feasibility_status") != "FEASIBLE" or sp is None:
@@ -138,6 +166,8 @@ def evaluate_lp_setpoints_in_wp1_physics(
         violations.append(
             f"CDU_BOUNDS_EXCEEDED ({cdu_total:.1f} outside [{inputs.cdu_min_bpd:.1f}, {inputs.cdu_max_bpd:.1f}])"
         )
+    if fcc_feed < 0.0:
+        violations.append(f"NEGATIVE_FCC_FEED ({fcc_feed:.1f} < 0.0)")
     if fcc_feed > inputs.fcc_max_bpd + 1e-6:
         violations.append(f"FCC_CAP_EXCEEDED ({fcc_feed:.1f} > {inputs.fcc_max_bpd:.1f})")
     if hcu_feed < inputs.hcu_min_bpd - 1e-6 or hcu_feed > inputs.hcu_max_bpd + 1e-6:
@@ -153,7 +183,11 @@ def evaluate_lp_setpoints_in_wp1_physics(
         if outage_u in ("4A", "FCC") and fcc_feed > 1e-6:
             violations.append(f"FCC_OUTAGE_VIOLATION ({fcc_feed:.1f} > 0.0 bbl/day)")
         if outage_u in ("5A", "DHT"):
+            if "ulsd_bpd" not in sp:
+                raise ValueError("lp_result['setpoints'] missing required key: 'ulsd_bpd'")
             ulsd_bpd = _require_finite("ulsd_bpd", sp["ulsd_bpd"])
+            if ulsd_bpd < 0.0:
+                violations.append(f"NEGATIVE_ULSD_OUTPUT ({ulsd_bpd:.1f} < 0.0)")
             hcu_ulsd_cap = (inputs.hcu_ulsd_yield_vol + inputs.delta_hcu_ulsd_yield_vol) * hcu_feed
             if ulsd_bpd > hcu_ulsd_cap + 1e-6:
                 violations.append(
@@ -167,6 +201,8 @@ def evaluate_lp_setpoints_in_wp1_physics(
         )
     if "h2_used_hcu_t_per_day" in sp:
         reported_h2 = _require_finite("h2_used_hcu_t_per_day", sp["h2_used_hcu_t_per_day"])
+        if reported_h2 < 0.0:
+            violations.append(f"NEGATIVE_H2_USED ({reported_h2:.3f} < 0.0)")
         if reported_h2 > effective_h2_alloc + 1e-6:
             violations.append(
                 f"H2_REPORTED_HEADROOM_EXCEEDED ({reported_h2:.3f} > {effective_h2_alloc:.3f} t/day)"
@@ -454,9 +490,18 @@ def run_uc3_three_way_backcast(
     rates = {key: getattr(recal_inputs, key) for key, _ in VALUATION_TERMS}
     candidate = replace(decision_alt_inputs, case_id=decision_alt_inputs.case_id + "-EQ04",
                         cut_yields=yields, **rates)
+    if not isinstance(use_constrained_lp, bool):
+        raise ValueError(
+            f"use_constrained_lp must be bool, got {use_constrained_lp!r}"
+        )
     if not use_constrained_lp and utility_basis is not None:
         raise ValueError("utility_basis may only be supplied when use_constrained_lp=True")
     expected_digests: dict[str, str | None] = {
+        "orig_plan": None,
+        "recal_plan": None,
+        "candidate": None,
+    }
+    expected_eff_h2_map: dict[str, float | None] = {
         "orig_plan": None,
         "recal_plan": None,
         "candidate": None,
@@ -514,12 +559,27 @@ def run_uc3_three_way_backcast(
             ("recal_plan", recal_inputs, recal_lp),
             ("candidate", candidate, alt_lp),
         ):
+            if "effective_h2_headroom_t_per_day" not in res_lp:
+                raise ValueError(
+                    f"{case_key} missing required key 'effective_h2_headroom_t_per_day'"
+                )
+            if "outage_unit" not in res_lp:
+                raise ValueError(f"{case_key} missing required key 'outage_unit'")
+            if res_lp["outage_unit"] is not None:
+                raise ValueError(
+                    f"{case_key} expected outage_unit=None, got {res_lp['outage_unit']!r}"
+                )
+            actual_eff_h2 = _require_finite(
+                f"{case_key}.effective_h2_headroom_t_per_day",
+                res_lp["effective_h2_headroom_t_per_day"],
+            )
             expected_eff_h2 = min(case_in.h2_hcu_headroom_t_per_day, default_pre_h2)
-            if float(res_lp["effective_h2_headroom_t_per_day"]) != expected_eff_h2:
+            if not math.isclose(actual_eff_h2, expected_eff_h2, rel_tol=0.0, abs_tol=1e-9):
                 raise ValueError(
                     f"{case_key} effective_h2_headroom_t_per_day mismatch: "
-                    f"{res_lp['effective_h2_headroom_t_per_day']} != {expected_eff_h2}"
+                    f"{actual_eff_h2!r} != {expected_eff_h2!r}"
                 )
+            expected_eff_h2_map[case_key] = expected_eff_h2
     else:
         orig_lp = solve_planning_lp(orig_inputs)
         recal_lp = solve_planning_lp(recal_inputs)
@@ -536,6 +596,8 @@ def run_uc3_three_way_backcast(
             h2_allocable_t_per_day,
             rvp_cap_psi,
             expected_input_digest=expected_digests[case_key],
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=expected_eff_h2_map[case_key],
         )
 
     orig_closed_loop = screen(orig_lp, orig_inputs, "orig_plan")
