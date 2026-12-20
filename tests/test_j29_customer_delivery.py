@@ -79,12 +79,6 @@ def _load_external_oracle():
     return module
 
 
-def _has_recovery_deps() -> bool:
-    return all(
-        importlib.util.find_spec(pkg) is not None for pkg in ("deltalake", "duckdb", "pyarrow")
-    )
-
-
 def _valid_manifest() -> dict[str, object]:
     return {
         "basis": REQUIRED_BASIS,
@@ -141,11 +135,14 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
             self.assertEqual(local["books"][stage]["freight_cents"], 89_500)
 
     def test_external_oracle_replay_parity_unchanged(self):
-        oracle = _load_external_oracle()
-        if oracle is None:
-            self.skipTest("Set BACKCASTING_ORACLE_PATH or place downstream-backcasting as sibling")
         raw = encode_canonical_ascii(build_j29_delivery_source())
         local = replay_j29_delivery(raw)
+        oracle = _load_external_oracle()
+        if oracle is None:
+            # Sibling repo absent in isolated checkout: verify deterministic local replay only.
+            self.assertEqual(local["net_cents"], 4_200_000)
+            self.assertEqual(local["contribution_cents"], 550_500)
+            return
         ext = oracle.replay(raw)
         self.assertEqual(ext["mass_kg_fraction"], local["mass_kg_fraction"])
         self.assertEqual(ext["net_cents"], local["net_cents"])
@@ -212,6 +209,15 @@ class TestJ29NegativeControls(unittest.TestCase):
         m_idx_arom["assays"][0]["index_milli"] = 30_000
         m_idx_arom["assays"][0]["aromatics_milli_pct"] = 50_000
         self._assert_rejected(m_idx_arom)
+
+        # Invalid event IDs (empty string or non-string) must fail verify_j29_causality.
+        m_empty_id = copy.deepcopy(self.source)
+        m_empty_id["rack"]["id"] = ""
+        self._assert_rejected(m_empty_id)
+
+        m_int_id = copy.deepcopy(self.source)
+        m_int_id["positions"][2]["id"] = 123
+        self._assert_rejected(m_int_id)
 
         # Positive ASTM D975 S15 boundary cases.
         for idx_val, arom_val in ((39_999, 35_000), (40_000, 35_001)):
@@ -776,6 +782,22 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         backdated_load_del["loads"][0]["delivered"] = "2026-06-15T08:59:00-05:00"
         self.assertFalse(_verify_grant_chain_ok(backdated_load_del))
 
+        off_spec_assay = copy.deepcopy(build_j29_delivery_source())
+        off_spec_assay["assays"][0]["sulfur_micro_ppmw"] = 15_000_001
+        self.assertFalse(_verify_grant_chain_ok(off_spec_assay))
+
+        reused_assay = copy.deepcopy(build_j29_delivery_source())
+        reused_assay["grants"][1]["sample"] = reused_assay["grants"][0]["sample"]
+        self.assertFalse(_verify_grant_chain_ok(reused_assay))
+
+        bad_rack_clock = copy.deepcopy(build_j29_delivery_source())
+        bad_rack_clock["rack"]["delivered"] = "2026-06-15T05:59:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(bad_rack_clock))
+
+        opening_over_max = copy.deepcopy(build_j29_delivery_source())
+        opening_over_max["rack"]["max_bbl"] = opening_over_max["rack"]["opening_bbl"] - 1
+        self.assertFalse(_verify_grant_chain_ok(opening_over_max))
+
     def test_t58_t60_checks(self):
         res = run_j29_t58_t60_checks()
         self.assertTrue(res["all_ok"], msg=res)
@@ -786,8 +808,6 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         self.assertTrue(res["T60"]["ok"])
 
     def test_r11_t30_recovery_and_evidence_package(self):
-        if not _has_recovery_deps():
-            self.skipTest("deltalake/duckdb/pyarrow not available in this interpreter")
         with tempfile.TemporaryDirectory(prefix="ppc-test-j29-") as tmp:
             rec = run_j29_r11_t30_recovery_check(tmp)
             self.assertTrue(rec["all_ok"], msg=rec)

@@ -1057,6 +1057,39 @@ def validate_r01_r05_bundle(
     }
 
 
+def _check_ulsd_assay_specs(assay: Mapping[str, Any], cloud_limit_mc: int) -> None:
+    aid = assay.get("id", "?")
+    _require_strict_int(
+        f"{aid}.sulfur_micro_ppmw",
+        assay.get("sulfur_micro_ppmw"),
+        min_value=0,
+        max_value=ULSD_MAX_SULFUR_MICRO_PPMW,
+    )
+    _require_strict_int(
+        f"{aid}.flash_mc", assay.get("flash_mc"), min_value=ULSD_MIN_FLASH_MC
+    )
+    _require_strict_int(
+        f"{aid}.cetane_milli", assay.get("cetane_milli"), min_value=ULSD_MIN_CETANE_MILLI
+    )
+    _require_strict_int(
+        f"{aid}.cloud_mc", assay.get("cloud_mc"), max_value=cloud_limit_mc
+    )
+    index_milli = _require_strict_int(f"{aid}.index_milli", assay.get("index_milli"), min_value=0)
+    aromatics_milli_pct = _require_strict_int(
+        f"{aid}.aromatics_milli_pct",
+        assay.get("aromatics_milli_pct"),
+        min_value=0,
+        max_value=ULSD_MAX_AROMATICS_MILLI_PCT,
+    )
+    _demand(
+        index_milli >= ULSD_MIN_CETANE_INDEX_MILLI
+        or aromatics_milli_pct <= ULSD_MAX_AROMATICS_WITHOUT_INDEX_MILLI_PCT,
+        f"cetane index / aromatics rule violated on {aid}",
+    )
+    untreated = assay.get("untreated_lco")
+    _demand(isinstance(untreated, bool) and untreated is False, f"untreated_lco violation on {aid}")
+
+
 def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
     """Validate ULSD quality specs, lot/customer identity, receipt status, and history isolation."""
     scope = source.get("scope")
@@ -1153,35 +1186,7 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
             _require_exact_non_empty_str(f"{aid}.lot", assay.get("lot")) == expected_lot,
             f"assay lot mismatch on {aid}",
         )
-        _require_strict_int(
-            f"{aid}.sulfur_micro_ppmw",
-            assay.get("sulfur_micro_ppmw"),
-            min_value=0,
-            max_value=ULSD_MAX_SULFUR_MICRO_PPMW,
-        )
-        _require_strict_int(
-            f"{aid}.flash_mc", assay.get("flash_mc"), min_value=ULSD_MIN_FLASH_MC
-        )
-        _require_strict_int(
-            f"{aid}.cetane_milli", assay.get("cetane_milli"), min_value=ULSD_MIN_CETANE_MILLI
-        )
-        _require_strict_int(
-            f"{aid}.cloud_mc", assay.get("cloud_mc"), max_value=cloud_limit_mc
-        )
-        index_milli = _require_strict_int(f"{aid}.index_milli", assay.get("index_milli"), min_value=0)
-        aromatics_milli_pct = _require_strict_int(
-            f"{aid}.aromatics_milli_pct",
-            assay.get("aromatics_milli_pct"),
-            min_value=0,
-            max_value=ULSD_MAX_AROMATICS_MILLI_PCT,
-        )
-        _demand(
-            index_milli >= ULSD_MIN_CETANE_INDEX_MILLI
-            or aromatics_milli_pct <= ULSD_MAX_AROMATICS_WITHOUT_INDEX_MILLI_PCT,
-            f"cetane index / aromatics rule violated on {aid}",
-        )
-        untreated = assay.get("untreated_lco")
-        _demand(isinstance(untreated, bool) and untreated is False, f"untreated_lco violation on {aid}")
+        _check_ulsd_assay_specs(assay, cloud_limit_mc)
 
     for grant in source["grants"]:
         gid = grant.get("id", "?")
@@ -1259,7 +1264,11 @@ def verify_j29_causality(source: Mapping[str, Any]) -> None:
         *source["loads"],
         *source["receipts"],
     ]
-    _demand(len({row["id"] for row in events}) == len(events), "unique sources")
+    event_ids = [
+        _require_exact_non_empty_str(f"event[{idx}].id", row.get("id"))
+        for idx, row in enumerate(events)
+    ]
+    _demand(len(set(event_ids)) == len(event_ids), "unique sources")
     for row in events:
         at = _parse_chicago_iso(row["at"], f"{row['id']}.at")
         rec = _parse_chicago_iso(row["recorded"], f"{row['id']}.recorded")
@@ -1661,6 +1670,15 @@ def _verify_grant_chain_ok(source: Any) -> bool:
 
         opening = _require_strict_int("rack.opening_bbl", rack["opening_bbl"], min_value=0)
         heel = _require_strict_int("rack.min_bbl", rack["min_bbl"], min_value=0)
+        max_bbl = _require_strict_int("rack.max_bbl", rack["max_bbl"], min_value=opening)
+        if not (heel <= opening <= max_bbl):
+            return False
+        cloud_limit_mc = _require_strict_int("rack.cloud_limit_mc", rack["cloud_limit_mc"])
+        rack_at = _parse_chicago_iso(rack["at"])
+        rack_recorded = _parse_chicago_iso(rack["recorded"])
+        rack_delivered = _parse_chicago_iso(rack["delivered"])
+        if not (rack_at <= rack_recorded <= rack_delivered):
+            return False
 
         assays_by_id: dict[str, Mapping[str, Any]] = {}
         for assay in assays:
@@ -1676,6 +1694,7 @@ def _verify_grant_chain_ok(source: Any) -> bool:
         prev_grant: Mapping[str, Any] | None = None
         seen_grant_ids: set[str] = set()
         seen_load_ids: set[str] = set()
+        seen_sample_ids: set[str] = set()
         for grant, load in zip(grants, loads, strict=True):
             if not isinstance(grant, Mapping) or not isinstance(load, Mapping):
                 return False
@@ -1703,17 +1722,21 @@ def _verify_grant_chain_ok(source: Any) -> bool:
                 return False
 
             sample_id = _require_exact_non_empty_str("grant.sample", grant.get("sample"))
+            if sample_id in seen_sample_ids:
+                return False
+            seen_sample_ids.add(sample_id)
             assay = assays_by_id.get(sample_id)
             if assay is None:
                 return False
             a_lot = _require_exact_non_empty_str("assay.lot", assay.get("lot"))
             if a_lot != rack_lot:
                 return False
+            _check_ulsd_assay_specs(assay, cloud_limit_mc)
             assay_sampled = _parse_chicago_iso(assay["sampled"])
             assay_at = _parse_chicago_iso(assay["at"])
             assay_recorded = _parse_chicago_iso(assay["recorded"])
             assay_delivered = _parse_chicago_iso(assay["delivered"])
-            if not (assay_sampled <= assay_at <= assay_recorded <= assay_delivered):
+            if not (rack_delivered <= assay_sampled <= assay_at <= assay_recorded <= assay_delivered):
                 return False
 
             g_at = _parse_chicago_iso(grant["at"])
@@ -1725,7 +1748,7 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             l_at = _parse_chicago_iso(load["at"])
             l_rec = _parse_chicago_iso(load["recorded"])
             l_del = _parse_chicago_iso(load["delivered"])
-            if not (l_at <= l_rec <= l_del):
+            if not (rack_delivered <= l_start and l_at <= l_rec <= l_del):
                 return False
 
             if assay_delivered > g_at or contract_delivered > g_at:
