@@ -96,6 +96,19 @@ class TestLivingDocsSync(unittest.TestCase):
             text = (PPC_ROOT / rel).read_text(encoding="utf-8")
             self.assertNotIn("/Users/", text, msg=f"Hardcoded local user path found in {rel}")
 
+    def test_parse_markdown_table_rejects_disconnected_and_parses_indented_rows(self) -> None:
+        disconnected = "## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n\n| 3 | 4 |\n"
+        with self.assertRaisesRegex(ValueError, "Disconnected table row"):
+            build_program_build_log._parse_markdown_table(disconnected, "## 3. Log")
+
+        disconnected_indented = "## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n\n | 3 | 4 |\n"
+        with self.assertRaisesRegex(ValueError, "Disconnected table row"):
+            build_program_build_log._parse_markdown_table(disconnected_indented, "## 3. Log")
+
+        contiguous_indented = "## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n | 2 | 3 |\n"
+        rows = build_program_build_log._parse_markdown_table(contiguous_indented, "## 3. Log")
+        self.assertEqual(rows, [["1", "2"], ["2", "3"]])
+
 
 if __name__ == "__main__":
     unittest.main()

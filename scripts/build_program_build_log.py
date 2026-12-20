@@ -116,7 +116,7 @@ def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
     for line in lines[start_idx + 1 :]:
         if line.startswith("## "):
             break
-        if line.startswith("|"):
+        if line.lstrip().startswith("|"):
             if table_ended:
                 raise ValueError(
                     f"Disconnected table row after blank line under {heading_prefix}: {line[:80]!r}"
