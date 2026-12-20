@@ -14,8 +14,8 @@ Exercises all six implemented PPC layers end-to-end against the external golden 
    - Idempotent Delta KPI store carrying registered EPM KPI `Unplanned Capacity Loss`
      (`ontology/kpi_ontology_class_hierarchy.md`), read-only DuckDB query, SHA-256 `ReleaseManifest`,
      and `select_reader_as_of` cutoff & RBAC enforcement.
-4. WP-3A (`intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`):
-   - Pyomo + HiGHS reduced Planning LP (`SCN-A-T125` feasible, `30,001` infeasible, `SCN-A-H2CONT` 75 t/day H2 binding)
+4. WP-3A (`intelligence/optimization/resource_constraints.py`, `intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`):
+   - Pyomo + HiGHS constrained Planning LP (`solve_constrained_planning_lp` for the live default; `solve_planning_lp` only for `replay_issued_calibration=True` archive replay) (`SCN-A-T125` feasible, `30,001` infeasible, `SCN-A-H2CONT` 75 t/day H2 binding)
      and `EQ-09` three-way UC-3 backcasting proving `PO-12b` against WP-1 physics.
 5. WP-3B (`api/auth_and_context.py`, `policy/engine.py`, `automation/offline_agent.py`):
    - Offline `RecordedResponseAgentAdapter` (zero live LLM calls; redacted OTel trace).
@@ -47,6 +47,10 @@ from integration.edi_adoption import EDIAdoptionRegistry, PINNED_WP1B_CFG0_DIGES
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from intelligence.optimization.backcasting import replay_slice1_calibration, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.resource_constraints import (
+    load_refinery_a_utility_basis,
+    solve_constrained_planning_lp,
+)
 from lakehouse.delta.publisher import (
     KPIFactRow,
     build_release_manifest,
@@ -82,6 +86,10 @@ def run_scenario_a_walkthrough(
     work_dir: str | Path | None = None, *, replay_issued_calibration: bool = False,
 ) -> dict[str, Any]:
     """Execute deterministic Scenario A (SCN-A-T125 & SCN-A-H2CONT) in-process vertical slice and return evidence summary."""
+    if not isinstance(replay_issued_calibration, bool):
+        raise ValueError(
+            f"replay_issued_calibration must be bool, got {replay_issued_calibration!r}"
+        )
     oracle_bytes = ORACLE_PATH.read_bytes()
     oracle_sha256 = hashlib.sha256(oracle_bytes).hexdigest()
     oracle = json.loads(oracle_bytes.decode("utf-8"))
@@ -285,26 +293,47 @@ def run_scenario_a_walkthrough(
 
             # 4. WP-3A: Pyomo+HiGHS Planning LP (SCN-A-T125, 30,001 infeasible, SCN-A-H2CONT) + UC-3 backcasting
             lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
-            lp_t125 = solve_planning_lp(lp_t125_in)
-            lp_30001 = solve_planning_lp(
-                PlanningLPInputs(
-                    case_id="SCN-A-30001",
-                    branch_id="scn-a-baseline",
-                    hcu_max_bpd=30000.0,
-                    fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+            # Only the sealed archive replay uses the issued unconstrained solver.
+            if replay_issued_calibration:
+                lp_t125 = solve_planning_lp(lp_t125_in)
+                lp_30001 = solve_planning_lp(
+                    PlanningLPInputs(
+                        case_id="SCN-A-30001",
+                        branch_id="scn-a-baseline",
+                        hcu_max_bpd=30000.0,
+                        fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+                    )
                 )
+            else:
+                utility_basis = load_refinery_a_utility_basis()
+                lp_t125 = solve_constrained_planning_lp(lp_t125_in, **utility_basis)
+                lp_30001 = solve_constrained_planning_lp(
+                    PlanningLPInputs(
+                        case_id="SCN-A-30001",
+                        branch_id="scn-a-baseline",
+                        hcu_max_bpd=30000.0,
+                        fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+                    ),
+                    **utility_basis,
+                )
+            h2cont_in = PlanningLPInputs(
+                case_id="SCN-A-H2CONT",
+                branch_id="scn-a-h2cont",
+                hcu_max_bpd=30000.0,
+                h2_hcu_headroom_t_per_day=float(h2cont_oracle["expected_hcu_headroom_t_per_day"]),
             )
-            lp_h2cont = solve_planning_lp(
-                PlanningLPInputs(
-                    case_id="SCN-A-H2CONT",
-                    branch_id="scn-a-h2cont",
-                    hcu_max_bpd=30000.0,
-                    h2_hcu_headroom_t_per_day=float(h2cont_oracle["expected_hcu_headroom_t_per_day"]),
+            lp_h2cont = (
+                solve_planning_lp(h2cont_in)
+                if replay_issued_calibration
+                else solve_constrained_planning_lp(
+                    h2cont_in,
+                    smr_h2_t_per_day=float(h2cont_oracle["smr_h2_t_per_day"]),
+                    **utility_basis,
                 )
             )
             circulation = float(t125_oracle["compressor_circ_fraction"])
             if replay_issued_calibration:
-                # Only the sealed archive uses its issued calibration.
+                # Only the sealed archive uses its issued unconstrained calibration solve.
                 backcast = replay_slice1_calibration(lp_t125_in, lp_t125, circulation)
             else:
                 comparison = run_uc3_three_way_backcast(
@@ -318,6 +347,8 @@ def run_scenario_a_walkthrough(
                     assumed_delta_usd_per_day=-125000.0,
                     compressor_circ_fraction=circulation,
                     rvp_cap_psi=9.00,
+                    use_constrained_lp=True,
+                    utility_basis=utility_basis,
                 )
                 backcast = {
                     "po12b_proven": comparison["po12b_nonzero_calibration_proven"],

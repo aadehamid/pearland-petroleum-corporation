@@ -113,6 +113,10 @@ class TestWP5ScenarioA(unittest.TestCase):
         ev2 = run_scenario_a_walkthrough()
         self.assertEqual(ev["evidence_sha256"], ev2["evidence_sha256"])
 
+        # Strict bool guard: non-bool replay_issued_calibration must raise ValueError
+        with self.assertRaises(ValueError):
+            run_scenario_a_walkthrough(replay_issued_calibration="false")  # type: ignore[arg-type]
+
 
 if __name__ == "__main__":
     unittest.main()

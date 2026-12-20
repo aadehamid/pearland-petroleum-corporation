@@ -17,7 +17,9 @@ this module or anywhere in Git (ADR-0068 Condition 11).
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+import math
 from typing import Any
 
 from generators.ppc018_world_alignment import CORPUS_SEED, CORPUS_VERSION, canonical_json_sha256
@@ -231,13 +233,58 @@ def _make_doc(
     }
 
 
-def build_corpus_catalog(snapshot: dict[str, Any]) -> dict[str, Any]:
+def _thaw_mappings(obj: Any) -> Any:
+    """Recursively convert nested Mapping objects into plain dicts and tuples/lists into lists."""
+    if isinstance(obj, Mapping):
+        return {k: _thaw_mappings(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_thaw_mappings(v) for v in obj]
+    return obj
+
+
+def build_corpus_catalog(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Build all 384 observable document blueprints and 26 observable decision shells (zero hidden truth)."""
+    if not isinstance(snapshot, Mapping):
+        raise ValueError(
+            "build_corpus_catalog requires the default unconstrained ADR-0081 "
+            "world-alignment snapshot (use_constrained_lp=False)"
+        )
+    scn_a = snapshot.get("scenario_a")
+    scn_a_bc = scn_a.get("uc3_backcast") if isinstance(scn_a, Mapping) else None
+    mode_invalid = any(
+        mapping.get(key) != "PLANNING_LP"
+        for mapping in (snapshot, scn_a_bc)
+        if isinstance(mapping, Mapping)
+        for key in ("lp_solver_mode", "lp_mode")
+        if key in mapping
+    )
+    pi_alt = (
+        scn_a_bc.get("pi_feasible_alt_usd_per_day")
+        if isinstance(scn_a_bc, Mapping)
+        else None
+    )
+    try:
+        pi_alt_ok = (
+            isinstance(pi_alt, (int, float))
+            and not isinstance(pi_alt, bool)
+            and math.isfinite(pi_alt)
+        )
+    except OverflowError:
+        pi_alt_ok = False
+    if mode_invalid or not isinstance(scn_a_bc, Mapping) or not pi_alt_ok:
+        raise ValueError(
+            "build_corpus_catalog requires the default unconstrained ADR-0081 "
+            "world-alignment snapshot (use_constrained_lp=False)"
+        )
+    snapshot = _thaw_mappings(snapshot)
+    scn_a = snapshot["scenario_a"]
+    scn_a_bc_clean = scn_a["uc3_backcast"]
+    scn_a_bc_clean.pop("lp_solver_mode", None)
+    scn_a_bc_clean.pop("lp_mode", None)
     docs: list[dict[str, Any]] = []
     decisions_observable: list[dict[str, Any]] = []
 
     customers = snapshot["customers"]
-    scn_a = snapshot["scenario_a"]
     scn_b = snapshot["scenario_b"]
     scn_c = snapshot["scenario_c"]
     u5a = snapshot["unit_5a_turnaround"]

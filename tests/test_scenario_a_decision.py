@@ -30,6 +30,8 @@ class TestWorkspaceCatalog(unittest.TestCase):
         runtime = (root / "infra/Dockerfile.workspace").read_text().split(" AS runtime\n", 1)[1]
         catalog = DEFAULT_OBSERVABLE_INDEX_PATH.relative_to(root).as_posix()
         self.assertIn(f"COPY {catalog} ./{catalog}", runtime.splitlines())
+        util_basis = "fixtures/golden/refinery_a_utility_basis.yaml"
+        self.assertIn(f"COPY {util_basis} ./{util_basis}", runtime.splitlines())
 
 
 class TestDecisionHTTP(unittest.TestCase):
@@ -63,7 +65,7 @@ class TestDecisionHTTP(unittest.TestCase):
     def test_decision_excludes_other_outputs_and_later_branches(self):
         agent_service = self.service.offline_agent
         with patch.object(agent_service, "run_investigation", wraps=agent_service.run_investigation) as agent:
-            with patch("api.workspace_service.solve_planning_lp") as solver:
+            with patch("api.workspace_service.solve_constrained_planning_lp") as solver:
                 data = self.read().json()
                 self.assertEqual(data["available_branches"], [BRANCH])
                 self.assertEqual(data["reader_as_of"]["publication_id"], "SCN-A-P1")

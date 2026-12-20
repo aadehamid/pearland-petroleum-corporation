@@ -6,7 +6,7 @@ authority boundary (per ADR-0053, ADR-0057, ADR-0060):
 - Signed session RBAC: api/auth_and_context.py (AuthRBACStore; strictly ignores X-Role)
 - Service-side ACID Policy Gate: policy/engine.py (PolicyGateService; ADR-0056 / PO-10)
 - Server-filtered Relate WASM packages: apps/relate-wasm/graph_package.py (ADR-0052)
-- Reduced Planning LP & EQ-09 three-way attribution: intelligence/optimization/planning_lp.py
+- Constrained Planning LP (`intelligence/optimization/resource_constraints.py`) & EQ-09 three-way attribution (`intelligence/optimization/planning_lp.py`, `intelligence/optimization/backcasting.py`)
 - Reader-as-of selection: lakehouse/delta/reader_as_of.py (INFO-001 section 3)
 - Advisory agent & optional triage: automation/offline_agent.py & automation/openrouter_agent.py
 """
@@ -34,7 +34,11 @@ from automation.openrouter_agent import (
     validate_decider_questions,
 )
 from intelligence.optimization.backcasting import replay_scenario_a_quotes, run_uc3_three_way_backcast
-from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
+from intelligence.optimization.planning_lp import PlanningLPInputs
+from intelligence.optimization.resource_constraints import (
+    load_refinery_a_utility_basis,
+    solve_constrained_planning_lp,
+)
 from intelligence.optimization.scenario_c_model import (
     SCENARIO_C_MODES,
     SCENARIO_C_REALIZATION_PARAMS,
@@ -197,30 +201,36 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             }
         )
 
+    utility_basis = load_refinery_a_utility_basis()
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
-    lp_child_24k = solve_planning_lp(
+    lp_t125 = solve_constrained_planning_lp(lp_t125_in, **utility_basis)
+    lp_child_24k = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-CHILD-24K",
             branch_id="scn-a-child-24k",
             hcu_max_bpd=max_t125_bpd,
             fixed_hcu_bpd=24000.0,
-        )
+        ),
+        **utility_basis,
     )
-    lp_30001 = solve_planning_lp(
+    lp_30001 = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-30001",
             branch_id="scn-a-baseline",
             hcu_max_bpd=max_t125_bpd,
             fixed_hcu_bpd=30001.0,
-        )
+        ),
+        **utility_basis,
     )
-    lp_h2cont = solve_planning_lp(
+    lp_h2cont = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-H2CONT",
             branch_id="scn-a-h2cont",
             hcu_max_bpd=max_t125_bpd,
             h2_hcu_headroom_t_per_day=h2cont_headroom,
-        )
+        ),
+        smr_h2_t_per_day=57.0,
+        **utility_basis,
     )
     # The fixture supplies a difference from plan for the baseline only.
     backcast = run_uc3_three_way_backcast(
@@ -233,6 +243,8 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         ),
         assumed_delta_usd_per_day=-125000.0,
         compressor_circ_fraction=comp_frac,
+        use_constrained_lp=True,
+        utility_basis=utility_basis,
     )
     # Keep the historical quote separate from the recalibrated nominal supply.
     issued_ref, issued_alt = replay_scenario_a_quotes()
@@ -243,7 +255,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         "ulsd_bpd": issued_alt["setpoints"]["ulsd_bpd"],
         "quote_effect_usd_per_day": round(issued_alt["margin_usd_per_day"] - issued_ref["margin_usd_per_day"], 2),
     }
-    lp_t125 = backcast["cases"]["orig_plan"]
+    # Keep the live scn-a-baseline branch on solve_constrained_planning_lp (not backcast["cases"]["orig_plan"]).
     backcast["delta_pi_total_usd_per_day"] = backcast["total_delta_usd_per_day"]
 
     capacity_loss_bpd = round(36000.0 - max_t125_bpd, 4)
@@ -882,6 +894,7 @@ class WorkspaceService:
             "selected_lp_run": {
                 "case_id": lp_branch["case_id"],
                 "branch_id": lp_branch["branch_id"],
+                "method_class": lp_branch["method_class"],
                 "feasibility_status": lp_branch["feasibility_status"],
                 "margin_usd_per_day": round(float(lp_branch["margin_usd_per_day"]), 2),
                 "hcu_feed_bpd": round(float(lp_branch["setpoints"]["hcu_feed_bpd"]), 2),
@@ -957,15 +970,18 @@ class WorkspaceService:
         cap_bpd = float(bounds["max_feed_bbl_per_day"])
 
         # Serialize Pyomo/HiGHS solve process-wide to avoid pyomo.common.tee multi-thread deadlock
+        utility_basis = load_refinery_a_utility_basis()
         with _GLOBAL_LP_LOCK:
-            lp_res = solve_planning_lp(
+            lp_res = solve_constrained_planning_lp(
                 PlanningLPInputs(
                     case_id=f"PROBE-{scenario_mode}",
                     branch_id=branch_id,
                     hcu_max_bpd=30000.0,
                     h2_hcu_headroom_t_per_day=headroom,
                     fixed_hcu_bpd=requested_feed_bbl_per_day,
-                )
+                ),
+                smr_h2_t_per_day=57.0 if scenario_mode == "SCN-A-H2CONT" else 107.0,
+                **utility_basis,
             )
         lp_ok = lp_res["feasibility_status"] == "FEASIBLE"
         bound_ok = requested_feed_bbl_per_day <= cap_bpd + 1e-6

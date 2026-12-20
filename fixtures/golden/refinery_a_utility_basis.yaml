@@ -1,0 +1,31 @@
+# Refinery A v1 Additive Utility Basis (J16, #137)
+# Separate from fixtures/golden/refinery_a_design_basis.yaml so the ADR-0081 SHA-pinned
+# design basis and physical consistency graph remain byte-identical.
+#
+# Owner directive: docs/adr/answers/2026-12-19-owner-j16-utility-basis-and-j22-wm3-pin.md
+# Literature basis (complex FCC + HCU refinery benchmarks, scaled to 180,000 bbl/day nominal /
+# 190,000 bbl/day max per ADR-0054, SMR_MAX_H2_T_PER_DAY = 120.0, SMR_GAS_PER_H2_KG_PER_KG = 3.50,
+# BOILER_EFFICIENCY = 0.88):
+#   - Net boiler-supplied steam: 30-100 lb/bbl (DOE Energy Bandwidth / complex-refinery benchmarks).
+#     15.0 t/kbbl = 33.07 lb/bbl -> 2,700 t/day at 180 kbpd, 2,850 t/day at 190 kbpd.
+#   - Steam enthalpy rise / fuel-gas LHV ratio: ~2.85 GJ/t / ~47.5 GJ/t = 0.060 t_fg / t_steam.
+#     Boiler fuel gas at 180 kbpd = 184.09 t/day; at 190 kbpd = 194.32 t/day.
+#   - Fuel gas header capacity: 650.0 t/day covers SMR max (120.0 * 3.50 = 420.0 t/day) plus
+#     boiler fuel at 190 kbpd (194.32 t/day) = 614.32 t/day, leaving 35.68 t/day headroom.
+#   - Electricity intensity: 8-15 kWh/bbl (complex-refinery benchmark).
+#     0.35 MW/kbbl = 8.4 kWh/bbl -> 63.0 MW at 180 kbpd, 66.5 MW at 190 kbpd.
+# All values are SCENARIO_ASSUMPTION synthetic design parameters, not measured plant data.
+
+schema_version: "1.0.0"
+utility_basis_version: "1.0.0"
+provenance_class: "SCENARIO_ASSUMPTION"
+facility_id: "SITE-REF-A"
+owner_directive: "docs/adr/answers/2026-12-19-owner-j16-utility-basis-and-j22-wm3-pin.md"
+reference_design_basis: "fixtures/golden/refinery_a_design_basis.yaml"
+
+steam_intensity_t_per_kbbl: 15.0
+steam_available_t_per_day: 3200.0
+fuel_gas_boiler_lhv_ratio: 0.060
+fuel_gas_available_t_per_day: 650.0
+power_intensity_mw_per_kbbl: 0.35
+power_available_mw: 75.0
