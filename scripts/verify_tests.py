@@ -101,7 +101,7 @@ SUITES = {
                  ("deltalake", "duckdb", "pyarrow", "z3-solver"),
                  ("evaluations/j29_customer_delivery.py", "evaluations/j26_june_ledger.py",
                   "integration/outbox_inbox_service.py", "lakehouse/delta/publisher.py",
-                  "lakehouse/delta/transactions.py", "lakehouse/delta/reader_as_of.py")),
+                  "lakehouse/delta/transactions.py", "verification/crosshair/check_j29_delivery.py")),
 }
 EXPECTED = [*SUITES, *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
 
