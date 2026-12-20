@@ -1,13 +1,16 @@
 """Comprehensive tests for J29 (#148): customer delivery and corrected settlement."""
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.util
+import os
 from pathlib import Path
+import re
 import subprocess
-import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from evaluations.j29_customer_delivery import (
     APPROVAL_STATUS,
@@ -23,6 +26,7 @@ from evaluations.j29_customer_delivery import (
     SITE_ID,
     TERMINAL_ID,
     WORLD_ID,
+    _resolve_checked_revision,
     build_j29_delivery_source,
     build_j29_evidence_package,
     check_cumulative_release_draw,
@@ -31,6 +35,7 @@ from evaluations.j29_customer_delivery import (
     check_unit_scope,
     compare_before_after_replacement,
     encode_canonical_ascii,
+    evaluate_t60_decision_view,
     reconcile_split_delivery_cents,
     replay_j29_delivery,
     run_j29_r01_r05_controls,
@@ -40,19 +45,34 @@ from evaluations.j29_customer_delivery import (
     validate_r01_r05_bundle,
 )
 
-ORACLE_PATH = Path(
-    "/Users/hamidadesokan/Dropbox/1_PROJECTS/downstream-backcasting/verification/oracle.py"
+_ORACLE_KEYS = (
+    "revenue_cents",
+    "cost_cents",
+    "freight_cents",
+    "cash_cents",
+    "receivable_cents",
+    "contribution_cents",
 )
 
 
+def _discover_oracle_path() -> Path | None:
+    env_override = os.environ.get("BACKCASTING_ORACLE_PATH")
+    if env_override:
+        candidate = Path(env_override)
+        return candidate if candidate.exists() else None
+    sibling = Path(__file__).resolve().parents[2] / "downstream-backcasting" / "verification" / "oracle.py"
+    return sibling if sibling.exists() else None
+
+
 def _load_external_oracle():
-    if not ORACLE_PATH.exists():
+    oracle_path = _discover_oracle_path()
+    if oracle_path is None:
         return None
     try:
         import z3  # noqa: F401
     except ImportError:
         return None
-    spec = importlib.util.spec_from_file_location("downstream_backcasting_oracle", ORACLE_PATH)
+    spec = importlib.util.spec_from_file_location("downstream_backcasting_oracle", oracle_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -62,6 +82,22 @@ def _has_recovery_deps() -> bool:
     return all(
         importlib.util.find_spec(pkg) is not None for pkg in ("deltalake", "duckdb", "pyarrow")
     )
+
+
+def _valid_manifest() -> dict[str, object]:
+    return {
+        "basis": REQUIRED_BASIS,
+        "currency": REQUIRED_CURRENCY,
+        "world": WORLD_ID,
+        "branch": BRANCH_ID,
+        "period": PERIOD_YM,
+        "order": ORDER_ID,
+        "lot": LOT_ID,
+        "classification": CLASSIFICATION,
+        "scope_collision": False,
+        "grant_backdated": False,
+        "grant_revoked": False,
+    }
 
 
 class TestJ29CanonicalAndOracleParity(unittest.TestCase):
@@ -87,7 +123,7 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
             self.assertNotIn(forbidden, s1["scope"])
             self.assertNotIn(forbidden, s1)
 
-    def test_oracle_replay_parity_unchanged(self):
+    def test_local_replay_values_and_separate_waiting(self):
         raw = encode_canonical_ascii(build_j29_delivery_source())
         local = replay_j29_delivery(raw)
         self.assertEqual(local["net_cents"], 4_200_000)
@@ -98,15 +134,24 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
         self.assertEqual(local["books"]["corrected"]["receivable_cents"], 4_200_000)
         self.assertEqual(local["books"]["paid"]["cash_cents"], 4_200_000)
         self.assertEqual(local["books"]["paid"]["receivable_cents"], 0)
+        for stage in ("issued", "corrected", "paid"):
+            self.assertEqual(local["books"][stage]["base_freight_cents"], 80_000)
+            self.assertEqual(local["books"][stage]["waiting_cents"], 9_500)
+            self.assertEqual(local["books"][stage]["freight_cents"], 89_500)
 
+    def test_external_oracle_replay_parity_unchanged(self):
         oracle = _load_external_oracle()
         if oracle is None:
-            self.skipTest("downstream-backcasting oracle.py or z3 not available in this env")
+            self.skipTest("Set BACKCASTING_ORACLE_PATH or place downstream-backcasting as sibling")
+        raw = encode_canonical_ascii(build_j29_delivery_source())
+        local = replay_j29_delivery(raw)
         ext = oracle.replay(raw)
         self.assertEqual(ext["mass_kg_fraction"], local["mass_kg_fraction"])
         self.assertEqual(ext["net_cents"], local["net_cents"])
         self.assertEqual(ext["contribution_cents"], local["contribution_cents"])
-        self.assertEqual(ext["books"], local["books"])
+        for stage in ("issued", "corrected", "paid"):
+            local_oracle_view = {k: local["books"][stage][k] for k in _ORACLE_KEYS}
+            self.assertEqual(ext["books"][stage], local_oracle_view)
         self.assertGreater(ext["minimum_late_seconds"], 0)
         self.assertEqual(ext["minimum_late_seconds"], 1800)
 
@@ -144,6 +189,68 @@ class TestJ29NegativeControls(unittest.TestCase):
         bad_curr["scope"]["currency"] = "USD"
         self._assert_rejected(bad_curr)
 
+    def test_ulsd_quality_specs_lot_customer_receipt_and_history_collisions(self):
+        # Off-spec ULSD fields.
+        for field, bad_val in (
+            ("sulfur_micro_ppmw", 15_000_001),
+            ("sulfur_micro_ppmw", -1),
+            ("sulfur_micro_ppmw", True),
+            ("flash_mc", 51_999),
+            ("cetane_milli", 39_999),
+            ("cloud_mc", -4_999),
+            ("untreated_lco", True),
+            ("untreated_lco", 0),
+        ):
+            with self.subTest(field=field, bad_val=bad_val):
+                m = copy.deepcopy(self.source)
+                m["assays"][0][field] = bad_val
+                self._assert_rejected(m)
+
+        # Mismatched lot across records.
+        for path in ("lab_order", "assays", "grants", "loads"):
+            with self.subTest(lot_mismatch=path):
+                m = copy.deepcopy(self.source)
+                if isinstance(m[path], list):
+                    m[path][0]["lot"] = "LOT-OTHER"
+                else:
+                    m[path]["lot"] = "LOT-OTHER"
+                self._assert_rejected(m)
+
+        # History collisions (case-insensitive LOT-44, 2026-09, M12, SCN-B, wrong classification).
+        for bad_lot in ("LOT-44", "lot-44", " Lot-44 "):
+            m = copy.deepcopy(self.source)
+            m["rack"]["lot"] = bad_lot
+            m["lab_order"]["lot"] = bad_lot
+            for group in ("assays", "grants", "loads"):
+                for row in m[group]:
+                    row["lot"] = bad_lot
+            self._assert_rejected(m)
+
+        for field, bad_val in (
+            ("period", "2026-09"),
+            ("branch", "ops-2026-06"),
+            ("branch", "OPS-2026-06"),
+            ("branch", "scn-b-s2"),
+            ("classification", "OBSERVED"),
+        ):
+            with self.subTest(scope_field=field, bad_val=bad_val):
+                m = copy.deepcopy(self.source)
+                m["scope"][field] = bad_val
+                self._assert_rejected(m)
+
+        # Rejected receipt and mismatched customer.
+        m_rej = copy.deepcopy(self.source)
+        m_rej["receipts"][1]["status"] = "rejected"
+        self._assert_rejected(m_rej)
+
+        for target in ("receipts", "invoice", "payment"):
+            m_cust = copy.deepcopy(self.source)
+            if isinstance(m_cust[target], list):
+                m_cust[target][0]["customer"] = "CUST-OTHER"
+            else:
+                m_cust[target]["customer"] = "CUST-OTHER"
+            self._assert_rejected(m_cust)
+
     def test_non_chicago_timestamp_rejected(self):
         mutated = copy.deepcopy(self.source)
         mutated["invoice"]["at"] = "2026-06-15T19:00:00Z"
@@ -167,7 +274,6 @@ class TestJ29NegativeControls(unittest.TestCase):
         self._assert_rejected(mutated)
 
     def test_replacement_cannot_replenish_used_entitlement(self):
-        # 200 already used under cap 220; replacement sets cumulative cap to 399 (< 400).
         allowed, after, new_used, left = check_cumulative_release_draw(
             opening_bbl=1200,
             heel_bbl=80,
@@ -186,23 +292,16 @@ class TestJ29NegativeControls(unittest.TestCase):
         mutated["grants"][1]["cumulative_bbl"] = 399
         self._assert_rejected(mutated)
 
-    def test_freight_offset_does_not_hide_waiting_charge(self):
-        mutated = copy.deepcopy(self.source)
-        mutated["receipts"][1]["freight_cents"] = 30_500
-        mutated["receipts"][1]["waiting_cents"] = 19_000
-        self.assertEqual(
-            mutated["receipts"][1]["freight_cents"] + mutated["receipts"][1]["waiting_cents"],
-            self.source["receipts"][1]["freight_cents"] + self.source["receipts"][1]["waiting_cents"],
-        )
-        self.assertNotEqual(
-            mutated["receipts"][1]["waiting_cents"],
-            self.source["receipts"][1]["waiting_cents"],
-        )
-        # Reconcile keeps freight_base and waiting separate.
-        rec_orig = reconcile_split_delivery_cents(200, 200, 10_500, 10_750, 8_900, 40_000, 0, 40_000, 9_500)
-        rec_off = reconcile_split_delivery_cents(200, 200, 10_500, 10_750, 8_900, 40_000, 0, 30_500, 19_000)
-        self.assertEqual(rec_orig["transport_total_cents"], rec_off["transport_total_cents"])
-        self.assertNotEqual(rec_orig["waiting_cents"], rec_off["waiting_cents"])
+    def test_freight_offset_cannot_hide_waiting_charge(self):
+        hide_in_base = copy.deepcopy(self.source)
+        hide_in_base["receipts"][1]["freight_cents"] = 49_500
+        hide_in_base["receipts"][1]["waiting_cents"] = 0
+        self._assert_rejected(hide_in_base)
+
+        shift_to_waiting = copy.deepcopy(self.source)
+        shift_to_waiting["receipts"][1]["freight_cents"] = 30_500
+        shift_to_waiting["receipts"][1]["waiting_cents"] = 19_000
+        self._assert_rejected(shift_to_waiting)
 
     def test_duplicate_charge_guard_rejects_duplicate_receipt_charge_and_bad_shape(self):
         self.assertTrue(
@@ -230,7 +329,7 @@ class TestJ29NegativeControls(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_duplicate_charge_guard([{"unknown": 1}])
 
-    def test_strict_bool_huge_int_and_non_mutation_guards(self):
+    def test_strict_bool_huge_int_and_replacement_bound_guards(self):
         with self.assertRaises(ValueError):
             check_cumulative_release_draw(True, 0, 1, 0, 1, 1, 1)
         with self.assertRaises(ValueError):
@@ -241,26 +340,8 @@ class TestJ29NegativeControls(unittest.TestCase):
             reconcile_split_delivery_cents(200, 200, 10_500, 10_750, 8_900, 10**400, 0, 0, 0)
         with self.assertRaises(ValueError):
             reconcile_split_delivery_cents(200, 200, 10_500, 10_750, 8_900, 0, 0, 0, 0, replacement_qty_bbl=True)
-        r03_bad_bool = validate_r01_r05_bundle(
-            {
-                "basis": REQUIRED_BASIS,
-                "currency": REQUIRED_CURRENCY,
-                "world": WORLD_ID,
-                "branch": BRANCH_ID,
-                "period": PERIOD_YM,
-                "order": ORDER_ID,
-                "lot": LOT_ID,
-                "classification": CLASSIFICATION,
-            },
-            {"a": "0" * 64},
-            {"a": "0" * 64},
-            grant_ok=1,
-            cell_checks=[True],
-            model_run_ok=True,
-        )
-        self.assertFalse(r03_bad_bool["passed"])
-        self.assertFalse(r03_bad_bool["checks"]["R03"])
-        self.assertIn("R03_GRANT_INVALID", r03_bad_bool["rejections"])
+        with self.assertRaises(ValueError):
+            reconcile_split_delivery_cents(200, 200, 10_500, 10_750, 8_900, 0, 0, 0, 0, replacement_qty_bbl=401, replacement_extra_cents_bbl=10)
 
         scope_copy = copy.deepcopy(self.source["scope"])
         check_unit_scope(scope_copy)
@@ -270,10 +351,81 @@ class TestJ29NegativeControls(unittest.TestCase):
         check_decision_view_immutability(self.source, "2026-06-15T17:00:00-05:00")
         self.assertEqual(self.source, source_before)
 
+    def test_r01_r05_strict_bools_collisions_and_unsafe_filenames(self):
+        base_files = {"j29.json": "0" * 64}
+        base_manifest = _valid_manifest()
+
+        for bad_flag in (1, "true", "REVOKED", None):
+            with self.subTest(bad_flag=bad_flag):
+                res_sc = validate_r01_r05_bundle(
+                    {**base_manifest, "scope_collision": bad_flag},
+                    base_files, base_files, True, [True], True
+                )
+                self.assertFalse(res_sc["passed"])
+                self.assertFalse(res_sc["checks"]["R02"])
+
+                res_gb = validate_r01_r05_bundle(
+                    {**base_manifest, "grant_backdated": bad_flag},
+                    base_files, base_files, True, [True], True
+                )
+                self.assertFalse(res_gb["passed"])
+                self.assertFalse(res_gb["checks"]["R03"])
+
+                res_gr = validate_r01_r05_bundle(
+                    {**base_manifest, "grant_revoked": bad_flag},
+                    base_files, base_files, True, [True], True
+                )
+                self.assertFalse(res_gr["passed"])
+                self.assertFalse(res_gr["checks"]["R03"])
+
+        for bad_lot in ("LOT-44", "lot-44"):
+            res_lot = validate_r01_r05_bundle(
+                {**base_manifest, "lot": bad_lot}, base_files, base_files, True, [True], True
+            )
+            self.assertFalse(res_lot["checks"]["R02"])
+
+        for bad_branch in ("ops-2026-06", "scn-b-s2"):
+            res_br = validate_r01_r05_bundle(
+                {**base_manifest, "branch": bad_branch}, base_files, base_files, True, [True], True
+            )
+            self.assertFalse(res_br["checks"]["R02"])
+
+        for bad_name in ("../escape.json", "/abs.json", "dir\\file.json", "bad\x00.json", " lead.json", ""):
+            with self.subTest(bad_name=bad_name):
+                bad_map = {bad_name: "0" * 64}
+                res_fn = validate_r01_r05_bundle(
+                    base_manifest, bad_map, bad_map, True, [True], True
+                )
+                self.assertFalse(res_fn["passed"])
+                self.assertFalse(res_fn["checks"]["R01"])
+
+        r03_bad_bool = validate_r01_r05_bundle(
+            base_manifest, base_files, base_files, grant_ok=1, cell_checks=[True], model_run_ok=True
+        )
+        self.assertFalse(r03_bad_bool["passed"])
+        self.assertIn("R03_GRANT_INVALID", r03_bad_bool["rejections"])
+
+        r05_bad_bool = validate_r01_r05_bundle(
+            base_manifest, base_files, base_files, grant_ok=True, cell_checks=[True], model_run_ok=1
+        )
+        self.assertFalse(r05_bad_bool["passed"])
+        self.assertFalse(r05_bad_bool["checks"]["R05"])
+
 
 class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
     def test_before_after_replacement_and_control_line_isolation(self):
-        control_line = {"order_id": "ORD-CONTROL-999", "bbl": 150, "contribution_cents": 225_000}
+        control_line = {
+            "order_id": "ORD-CONTROL-999",
+            "qty_a_bbl": 100,
+            "qty_b_bbl": 50,
+            "agreed_cents_bbl": 10_400,
+            "invoiced_cents_bbl": 10_400,
+            "cost_cents_bbl": 8_900,
+            "freight_a_cents": 20_000,
+            "waiting_a_cents": 0,
+            "freight_b_cents": 10_000,
+            "waiting_b_cents": 0,
+        }
         control_snapshot = copy.deepcopy(control_line)
         comp = compare_before_after_replacement(
             qty_a_bbl=200,
@@ -293,10 +445,12 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(comp["delta_contribution_cents"], -80_000)
         self.assertEqual(comp["before"]["corrected_contribution_cents"], 550_500)
         self.assertEqual(comp["after"]["corrected_contribution_cents"], 470_500)
+        self.assertEqual(comp["control_line_before"]["corrected_contribution_cents"], 195_000)
+        self.assertEqual(comp["control_line_after"]["corrected_contribution_cents"], 195_000)
         self.assertTrue(comp["control_line_unchanged"])
         self.assertEqual(control_line, control_snapshot)
 
-    def test_issued_decision_view_immutable_after_later_credit(self):
+    def test_issued_decision_view_immutable_and_reads_credit_amount(self):
         source = build_j29_delivery_source()
         issued_cutoff = source["positions"][0]["at"]
         corrected_cutoff = source["positions"][1]["at"]
@@ -306,22 +460,55 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         v_corrected = check_decision_view_immutability(source, corrected_cutoff)
         v_paid = check_decision_view_immutability(source, paid_cutoff)
 
-        # Mutating future credit/payment events delivered after issued_cutoff cannot alter issued view.
+        # Mutating future credit/payment events delivered after issued_cutoff cannot alter issued view,
+        # while corrected view MUST reflect credit["amount_cents"] directly.
         altered = copy.deepcopy(source)
         altered["credit"]["amount_cents"] = 250_000
-        altered["payment"]["amount_cents"] = 3_950_000
+        altered["payment"]["amount_cents"] = 4_050_000
         v_issued_after = check_decision_view_immutability(altered, issued_cutoff)
+        v_corrected_after = check_decision_view_immutability(altered, corrected_cutoff)
         self.assertEqual(v_issued, v_issued_after)
         self.assertEqual(v_issued["revenue_cents"], 4_300_000)
         self.assertFalse(v_issued["credit_visible"])
         self.assertTrue(v_corrected["credit_visible"])
         self.assertEqual(v_corrected["revenue_cents"], 4_200_000)
+        self.assertEqual(v_corrected_after["revenue_cents"], 4_050_000)
         self.assertTrue(v_paid["payment_visible"])
         self.assertEqual(v_paid["cash_cents"], 4_200_000)
         self.assertEqual(v_paid["receivable_cents"], 0)
 
+        # Before contract delivery, pricing terms are withheld as None.
+        v_pre = check_decision_view_immutability(source, "2026-06-14T12:00:00-05:00")
+        self.assertFalse(v_pre["contract_visible"])
+        self.assertIsNone(v_pre["revenue_cents"])
+
+        # Strict int guard on agreed_cents_bbl.
+        for bad_rate in (True, 10500.0):
+            bad_src = copy.deepcopy(source)
+            bad_src["contract"]["agreed_cents_bbl"] = bad_rate
+            with self.assertRaises(ValueError):
+                check_decision_view_immutability(bad_src, issued_cutoff)
+
+    def test_evaluate_t60_decision_view_direct(self):
+        source = build_j29_delivery_source()
+        messages = [
+            {"msg_id": "M1", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:30:00-05:00", "seen": True},
+            {"msg_id": "M1", "is_copy": True, "kind": "order", "delivered": "2026-06-14T15:31:00-05:00", "seen": True},
+            {"msg_id": "M2", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T16:00:00-05:00", "present": True, "rationale_text": "Delayed confirmatory sample"},
+        ]
+        res = evaluate_t60_decision_view(messages, source, "2026-06-15T17:00:00-05:00")
+        self.assertEqual(res["original_count"], 2)
+        self.assertEqual(res["ignored_copies"], 1)
+        self.assertTrue(res["reliance_complete"])
+        self.assertEqual(res["visible_originals"], ("M1", "M2"))
+
 
 class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
+    def test_resolve_checked_revision_fails_closed_on_git_error(self):
+        with patch("evaluations.j29_customer_delivery.subprocess.check_output", side_effect=OSError("git missing")):
+            with self.assertRaises(RuntimeError):
+                _resolve_checked_revision()
+
     def test_v05_paired_transfers_and_rollback(self):
         res = run_j29_v05_paired_transfer_check()
         self.assertTrue(res["all_ok"], msg=res)
@@ -354,6 +541,8 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         res = run_j29_t58_t60_checks()
         self.assertTrue(res["all_ok"], msg=res)
         self.assertTrue(res["T58"]["ok"])
+        self.assertTrue(res["T58"]["waiting_hidden_in_base_freight_rejected"])
+        self.assertTrue(res["T58"]["base_freight_shifted_to_waiting_rejected"])
         self.assertTrue(res["T59"]["ok"])
         self.assertTrue(res["T60"]["ok"])
 
@@ -364,12 +553,20 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             rec = run_j29_r11_t30_recovery_check(tmp)
             self.assertTrue(rec["all_ok"], msg=rec)
             self.assertEqual(len(rec["cases"]), 4)
+            for case in rec["cases"]:
+                self.assertTrue(case["staged_provenance_ok"])
+                self.assertTrue(case["delta_pre_retry"]["ok"])
+                self.assertTrue(case["delta_post_retry"]["ok"])
+                self.assertEqual(case["delta_post_retry"]["log_count"], 2)
+                self.assertTrue(case["delta_post_retry"]["provenance_ok"])
+                self.assertTrue(case["delta_after_reopen"]["ok"])
             self.assertEqual(rec["missing_leg_check"]["status"], "BALANCE_WITHHELD")
             self.assertEqual(rec["missing_leg_check"]["missing_keys"], ["DK-J29-LOAD-2"])
 
             pkg = build_j29_evidence_package(Path(tmp) / "pkg")
             self.assertEqual(pkg["classification"], CLASSIFICATION)
             self.assertEqual(pkg["approval_status"], APPROVAL_STATUS)
+            self.assertIsInstance(pkg["checked_revision_dirty"], bool)
             self.assertEqual(pkg["governance"]["custodians"], OWNER_PENDING)
             self.assertEqual(pkg["governance"]["signatories"], OWNER_PENDING)
             self.assertEqual(pkg["governance"]["inspection_permission"], OWNER_PENDING)
@@ -384,6 +581,22 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
 class TestJ29CrossHairModule(unittest.TestCase):
     def test_crosshair_check_j29_delivery_clean(self):
         repo_root = Path(__file__).resolve().parents[1]
+        ch_path = repo_root / "verification" / "crosshair" / "check_j29_delivery.py"
+        ch_src = ch_path.read_text(encoding="utf-8")
+        ch_lines = ch_src.splitlines()
+        expected_post_lines: dict[int, str] = {}
+        for node in ast.parse(ch_src).body:
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+                doc_node = node.body[0]
+                post_line = None
+                for lineno in range(doc_node.lineno, doc_node.end_lineno + 1):
+                    if "post:" in ch_lines[lineno - 1]:
+                        post_line = lineno
+                        break
+                self.assertIsNotNone(post_line, msg=f"Missing post: in {node.name}")
+                expected_post_lines[post_line] = node.name
+        self.assertEqual(len(expected_post_lines), 8)
+
         cmd = [
             "uv",
             "run",
@@ -411,8 +624,19 @@ class TestJ29CrossHairModule(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stdout + "\n" + proc.stderr)
-        self.assertNotIn("contain no checkable functions", proc.stdout + proc.stderr)
+        combined = proc.stdout + "\n" + proc.stderr
+        self.assertNotIn("contain no checkable functions", combined)
+        self.assertNotIn("Not confirmed.", combined)
+        self.assertNotIn(": warning:", combined.lower())
         self.assertNotIn("error:", proc.stdout.lower())
+        self.assertEqual(proc.stderr.strip(), "", msg=proc.stderr)
+
+        confirmed_lines = set()
+        for line in proc.stdout.splitlines():
+            match = re.search(r"check_j29_delivery\.py:(\d+): info: Confirmed over all paths\.", line)
+            if match:
+                confirmed_lines.add(int(match.group(1)))
+        self.assertEqual(confirmed_lines, set(expected_post_lines.keys()), msg=proc.stdout)
 
 
 if __name__ == "__main__":

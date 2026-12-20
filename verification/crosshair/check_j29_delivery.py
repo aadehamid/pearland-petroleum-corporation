@@ -139,7 +139,7 @@ def prop_reconcile_split_delivery_conservation(
     pre: 0 <= cost_cents <= 50000
     pre: 0 <= freight_a <= 500000 and 0 <= waiting_a <= 500000
     pre: 0 <= freight_b <= 500000 and 0 <= waiting_b <= 500000
-    pre: 0 <= rep_qty <= 5000 and 0 <= rep_extra <= 50000
+    pre: 0 <= rep_qty <= qty_a + qty_b and 0 <= rep_extra <= 50000
     post: __return__
     """
     invoiced_cents = agreed_cents + extra_invoice_cents
@@ -256,17 +256,19 @@ def prop_reconcile_rejects_negative_and_underbill(
     agreed: int,
     invoiced: int,
     waiting_a: int,
+    rep_qty: int,
 ) -> bool:
     """
     pre: -10 <= agreed <= 200
     pre: -10 <= invoiced <= 200
     pre: -10 <= waiting_a <= 50
+    pre: 0 <= rep_qty <= 210
     post: __return__
     """
-    invalid = agreed < 0 or invoiced < agreed or waiting_a < 0
+    invalid = agreed < 0 or invoiced < agreed or waiting_a < 0 or rep_qty > 200
     try:
         reconcile_split_delivery_cents(
-            100, 100, agreed, invoiced, 50, 10, waiting_a, 10, 0
+            100, 100, agreed, invoiced, 50, 10, waiting_a, 10, 0, rep_qty, 5
         )
     except ValueError:
         return invalid
