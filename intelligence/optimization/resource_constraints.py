@@ -1452,7 +1452,7 @@ def solve_constrained_planning_lp(
     h2_header_loss_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["h2_header_loss_t_per_day"],
     dht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["dht_h2_t_per_day"],
     smr_min_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_min_t_per_day"],
-    fuel_gas_available_t_per_day: float = 450.0,
+    fuel_gas_available_t_per_day: float | None = None,
     heater_fuel_gas_t_per_day: float = 0.0,
     steam_intensity_t_per_kbbl: float | None = None,
     steam_available_t_per_day: float | None = None,
@@ -1461,14 +1461,21 @@ def solve_constrained_planning_lp(
     power_available_mw: float | None = None,
     sru_capacity_t_per_day: float = SRU_CAPACITY_T_PER_DAY,
     use_nominal_eq04_cuts: bool = True,
+    use_default_utility_basis: bool = True,
 ) -> dict[str, Any]:
     """Solve the Refinery A Planning LP with pre-solve H2, EQ-04 cut, SRU, and utility caps.
 
     Unlike the deliberately reduced baseline ``solve_planning_lp`` (kept untouched for
     UC-3 backcasting tests), this solver pushes header H2 headroom, SMR/HCU/FCC outages,
-    EQ-04 assay cuts, hydrotreated-cut SRU sulfur, fuel gas, and any provided steam/power
-    intensity caps directly into the Pyomo + HiGHS optimization model so an over-committed
-    plan is either curtailed or disqualified as ``INFEASIBLE`` before returning setpoints.
+    EQ-04 assay cuts, hydrotreated-cut SRU sulfur, fuel gas, and steam/power intensity
+    caps directly into the Pyomo + HiGHS optimization model so an over-committed plan is
+    either curtailed or disqualified as ``INFEASIBLE`` before returning setpoints.
+
+    When ``use_default_utility_basis=True`` (the default), any completely omitted steam,
+    power, or fuel-gas cap group is loaded from ``fixtures/golden/refinery_a_utility_basis.yaml``
+    (``SCENARIO_ASSUMPTION``). Partially supplied steam or power groups still fail closed
+    with ``MISSING_FACTOR:*``. Pass ``use_default_utility_basis=False`` to run without
+    loading YAML defaults (e.g. for missing-factor diagnostic audits).
     """
     from dataclasses import replace
 
@@ -1486,6 +1493,28 @@ def solve_constrained_planning_lp(
         raise ValueError(
             f"use_nominal_eq04_cuts must be bool, got {use_nominal_eq04_cuts!r}"
         )
+    if not isinstance(use_default_utility_basis, bool):
+        raise ValueError(
+            f"use_default_utility_basis must be bool, got {use_default_utility_basis!r}"
+        )
+
+    if use_default_utility_basis:
+        ub = load_refinery_a_utility_basis()
+        if (
+            steam_intensity_t_per_kbbl is None
+            and steam_available_t_per_day is None
+            and fuel_gas_boiler_lhv_ratio is None
+        ):
+            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
+            steam_available_t_per_day = ub["steam_available_t_per_day"]
+            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
+        if power_intensity_mw_per_kbbl is None and power_available_mw is None:
+            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
+            power_available_mw = ub["power_available_mw"]
+        if fuel_gas_available_t_per_day is None:
+            fuel_gas_available_t_per_day = ub["fuel_gas_available_t_per_day"]
+    elif fuel_gas_available_t_per_day is None:
+        fuel_gas_available_t_per_day = 450.0
 
     smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
@@ -2136,7 +2165,7 @@ def audit_monthly_plan_constraints(
     power_intensity_mw_per_kbbl: float | None = None,
     power_available_mw: float | None = None,
     heater_fuel_gas_t_per_day: float = 0.0,
-    use_default_utility_basis: bool = False,
+    use_default_utility_basis: bool = True,
 ) -> dict[str, Any]:
     """Trace M01 (or M01..M12) using ``solve_constrained_planning_lp`` as the primary plan.
 
@@ -2169,18 +2198,19 @@ def audit_monthly_plan_constraints(
     sulfur_to_sru_val = _require_optional_nonneg("sulfur_to_sru_t_per_day", sulfur_to_sru_t_per_day)
     if use_default_utility_basis:
         ub = load_refinery_a_utility_basis()
+        if (
+            steam_intensity_t_per_kbbl is None
+            and steam_available_t_per_day is None
+            and fuel_gas_boiler_lhv_ratio is None
+        ):
+            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
+            steam_available_t_per_day = ub["steam_available_t_per_day"]
+            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
+        if power_intensity_mw_per_kbbl is None and power_available_mw is None:
+            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
+            power_available_mw = ub["power_available_mw"]
         if fuel_gas_available_t_per_day is None:
             fuel_gas_available_t_per_day = ub["fuel_gas_available_t_per_day"]
-        if steam_intensity_t_per_kbbl is None:
-            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
-        if steam_available_t_per_day is None:
-            steam_available_t_per_day = ub["steam_available_t_per_day"]
-        if fuel_gas_boiler_lhv_ratio is None:
-            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
-        if power_intensity_mw_per_kbbl is None:
-            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
-        if power_available_mw is None:
-            power_available_mw = ub["power_available_mw"]
     elif fuel_gas_available_t_per_day is None:
         fuel_gas_available_t_per_day = 450.0
     if price_book is not None and not isinstance(price_book, UtilityPriceBook):
@@ -2256,6 +2286,7 @@ def audit_monthly_plan_constraints(
             power_intensity_mw_per_kbbl=power_intensity_mw_per_kbbl,
             power_available_mw=power_available_mw,
             use_nominal_eq04_cuts=True,
+            use_default_utility_basis=use_default_utility_basis,
         )
         # Keep the unconstrained baseline strictly as a diagnostic comparison, never as the active plan.
         baseline_lp = solve_planning_lp(lp_in)

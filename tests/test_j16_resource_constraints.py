@@ -59,11 +59,13 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             self.assertIn(cut, m01_diag_sf)
             self.assertAlmostEqual(m01_diag_sf[cut], expected, delta=0.05)
         self.assertEqual(m01_report.provenance_class, "DERIVED")
-        self.assertFalse(m01_report.feasible)
+        self.assertTrue(m01_report.feasible)
         self.assertEqual(m01_report.cost_status, "UNKNOWN_PRICE")
         self.assertIsNone(m01_report.total_cost_usd)
         self.assertIn("hcu_bounds", m01_report.utility_ledgers)
         self.assertIn("fcc_nominal", m01_report.utility_ledgers)
+        self.assertEqual(m01_report.utility_ledgers["utilities"]["missing_intensity_factors"], ())
+        self.assertEqual(m01_report.utility_ledgers["constrained_lp"]["missing_intensity_factors"], ())
 
         # Full 12-month trace (M01..M12).
         full = audit_monthly_plan_constraints(month_index=None)
@@ -75,6 +77,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         for mrec in full["months"]:
             self.assertEqual(mrec["shortfalls_bpd"], {})
             self.assertTrue(mrec["constrained_lp"]["all_cuts_covered"])
+            self.assertEqual(mrec["constrained_lp"]["missing_intensity_factors"], ())
             self.assertTrue(mrec["report"].utility_ledgers["baseline_lp_diagnostic"]["cut_shortfalls_bpd"])
         for cut_name, rec in full["lagged_vs_eq04_cut_deltas"].items():
             for delta in rec["delta"]:
@@ -177,10 +180,45 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             clp["sulfur_to_sru_t_per_day"],
             places=6,
         )
-        # Missing D08 steam/power intensity factors are reported honestly instead of faking steam_demand=0.0.
-        missing = m01["reports"][0].utility_ledgers["utilities"]["missing_intensity_factors"]
+        # Default audit loads the SCENARIO_ASSUMPTION utility basis (no omitted steam/power).
+        self.assertEqual(m01["reports"][0].utility_ledgers["utilities"]["missing_intensity_factors"], ())
+        self.assertEqual(clp["missing_intensity_factors"], ())
+        self.assertIsNotNone(clp["steam_demand_t_per_day"])
+        self.assertIsNotNone(clp["power_demand_mw"])
+
+        # Explicit opt-out reports missing D08 steam/power intensity factors instead of faking 0.0.
+        m01_no_ub = audit_monthly_plan_constraints(month_index=1, use_default_utility_basis=False)
+        self.assertFalse(m01_no_ub["reports"][0].feasible)
+        missing = m01_no_ub["reports"][0].utility_ledgers["utilities"]["missing_intensity_factors"]
         self.assertIn("steam_demand_t_per_day", missing)
         self.assertIn("power_intensity_mw", missing)
+
+        # Default solve_constrained_planning_lp loads the utility basis when groups are omitted,
+        # while partial groups and explicit use_default_utility_basis=False stay fail-closed.
+        scn_a_lp_in = PlanningLPInputs(
+            case_id="SCN-A-T125-DEFAULT-UB",
+            branch_id="scn-a-t125",
+            price_bob=96.0,
+            price_ulsd=108.0,
+            price_crude_med=72.0,
+            cdu_max_bpd=190_000.0,
+            hcu_max_bpd=30_000.0,
+            fcc_max_bpd=62_000.0,
+            bob_rvp_max_psi=9.0,
+        )
+        t125_default = solve_constrained_planning_lp(scn_a_lp_in)
+        self.assertEqual(t125_default["feasibility_status"], "FEASIBLE")
+        self.assertEqual(t125_default["missing_intensity_factors"], ())
+        self.assertAlmostEqual(t125_default["steam_demand_t_per_day"], 2850.0, places=6)
+        self.assertAlmostEqual(t125_default["power_demand_mw"], 66.5, places=6)
+        partial_default = solve_constrained_planning_lp(scn_a_lp_in, steam_intensity_t_per_kbbl=15.0)
+        self.assertEqual(partial_default["feasibility_status"], "INFEASIBLE")
+        self.assertIn("MISSING_FACTOR:steam_available_t_per_day", partial_default["disqualification_reasons"])
+        t125_opt_out = solve_constrained_planning_lp(scn_a_lp_in, use_default_utility_basis=False)
+        self.assertIn("steam_intensity_t_per_kbbl", t125_opt_out["missing_intensity_factors"])
+        self.assertIn("power_intensity_mw_per_kbbl", t125_opt_out["missing_intensity_factors"])
+        with self.assertRaisesRegex(ValueError, "use_default_utility_basis must be bool"):
+            solve_constrained_planning_lp(scn_a_lp_in, use_default_utility_basis="true")  # type: ignore[arg-type]
 
         # 2. SMR outage constrains the LP itself before HiGHS solves (headroom drops 125 -> 18 t/day).
         smr = audit_monthly_plan_constraints(month_index=1, outage_unit="SMR")
@@ -263,12 +301,14 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         fg_below_floor = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="FG-BELOW-FLOOR", branch_id="b"),
             fuel_gas_available_t_per_day=150.0,
+            use_default_utility_basis=False,
         )
         self.assertEqual(fg_below_floor["feasibility_status"], "INFEASIBLE")
 
         fg_tight = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="FG-TIGHT", branch_id="b"),
             fuel_gas_available_t_per_day=250.0,
+            use_default_utility_basis=False,
         )
         self.assertEqual(fg_tight["feasibility_status"], "FEASIBLE")
         self.assertGreaterEqual(fg_tight["smr_h2_needed_t_per_day"], 54.0 - 1e-6)
@@ -308,7 +348,9 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertNotEqual(fg_tight["input_digest"], pwr_tight["input_digest"])
 
         # Audit utility accounts stay consistent with ONE plan (no cross-plan mixing or fake MISSING_FACTOR).
-        audit_fg = audit_monthly_plan_constraints(month_index=1, fuel_gas_available_t_per_day=250.0)
+        audit_fg = audit_monthly_plan_constraints(
+            month_index=1, fuel_gas_available_t_per_day=250.0, use_default_utility_basis=False
+        )
         u_fg = audit_fg["reports"][0].utility_ledgers["utilities"]
         self.assertEqual(u_fg["utility_account_plan_source"], "CONSTRAINED_LP")
         self.assertTrue(u_fg["fuel_gas_allocation"]["feasible"])
@@ -334,7 +376,9 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertIn("POWER_CAP_EXCEEDED", rep_pi.disqualification_reasons)
 
         # Infeasible LP with omitted D08 factors keeps canonical MISSING_FACTOR:* tags matching the feasible path.
-        audit_fg_inf = audit_monthly_plan_constraints(month_index=1, fuel_gas_available_t_per_day=150.0)
+        audit_fg_inf = audit_monthly_plan_constraints(
+            month_index=1, fuel_gas_available_t_per_day=150.0, use_default_utility_basis=False
+        )
         rep_fg_inf = audit_fg_inf["reports"][0]
         u_fg_inf = rep_fg_inf.utility_ledgers["utilities"]
         self.assertIn("steam_demand_t_per_day", u_fg_inf["missing_intensity_factors"])
@@ -351,6 +395,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             month_index=1,
             steam_intensity_t_per_kbbl=10.0,
             fuel_gas_boiler_lhv_ratio=0.05,
+            use_default_utility_basis=False,
         )
         rep_st_part = audit_st_part["reports"][0]
         u_st_part = rep_st_part.utility_ledgers["utilities"]
@@ -373,7 +418,9 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             ({"steam_available_t_per_day": 1200.0}, "MISSING_FACTOR:steam_demand_t_per_day", "MISSING_FACTOR:steam_demand_t_per_day"),
         ):
             with self.subTest(partial_kwargs=kwargs):
-                part_rep = audit_monthly_plan_constraints(month_index=1, **kwargs)["reports"][0]
+                part_rep = audit_monthly_plan_constraints(
+                    month_index=1, use_default_utility_basis=False, **kwargs
+                )["reports"][0]
                 part_u = part_rep.utility_ledgers["utilities"]
                 self.assertEqual(part_rep.limiting_constraint, expected_limiting)
                 self.assertEqual(part_u["limiting_constraint"], expected_limiting)
@@ -412,6 +459,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             month_index=1,
             fuel_gas_available_t_per_day=150.0,
             sulfur_to_sru_t_per_day=300.0,
+            use_default_utility_basis=False,
         )
         rep_sru_over = audit_sru_over["reports"][0]
         u_sru_over_reasons = rep_sru_over.utility_ledgers["utilities"]["disqualification_reasons"]
@@ -425,6 +473,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             month_index=1,
             power_intensity_mw_per_kbbl=0.2,
             sulfur_to_sru_t_per_day=300.0,
+            use_default_utility_basis=False,
         )["reports"][0]
         self.assertEqual(rep_sru_part.limiting_constraint, "SRU_CAPACITY_EXCEEDED")
         self.assertEqual(rep_sru_part.utility_ledgers["utilities"]["limiting_constraint"], "SRU_CAPACITY_EXCEEDED")
@@ -472,6 +521,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             month_index=1,
             fuel_gas_available_t_per_day=246.0,
             heater_fuel_gas_t_per_day=1.0 - 7.0 * 2.0**-47,
+            use_default_utility_basis=False,
         )
         clp_ulp = audit_ulp["months"][0]["constrained_lp"]
         u_ulp = audit_ulp["reports"][0].utility_ledgers["utilities"]
@@ -485,6 +535,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
             reformer_h2_t_per_day=0.0,
             dht_h2_t_per_day=55.0,
             fuel_gas_available_t_per_day=245.0 - 5e-8,
+            use_default_utility_basis=False,
         )
         self.assertEqual(fg_mand_slack["feasibility_status"], "INFEASIBLE")
         self.assertIsNone(fg_mand_slack["setpoints"])
@@ -493,6 +544,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         fg_slack = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="FG-SLACK", branch_id="b"),
             fuel_gas_available_t_per_day=189.0 - 5e-8,
+            use_default_utility_basis=False,
         )
         self.assertEqual(fg_slack["feasibility_status"], "INFEASIBLE")
         self.assertIsNone(fg_slack["setpoints"])
@@ -527,6 +579,7 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         h2_floor_slack = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="H2-FLOOR-SLACK", branch_id="b", fixed_hcu_bpd=30000.0),
             smr_h2_t_per_day=68.721 - 5e-8,
+            use_default_utility_basis=False,
         )
         self.assertEqual(h2_floor_slack["feasibility_status"], "INFEASIBLE")
         self.assertIsNone(h2_floor_slack["setpoints"])
