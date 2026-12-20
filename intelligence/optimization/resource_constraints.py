@@ -226,6 +226,48 @@ def validate_utility_basis(
     return (not reasons, tuple(reasons))
 
 
+UTILITY_BASIS_KEYS = frozenset(
+    {
+        "steam_intensity_t_per_kbbl",
+        "steam_available_t_per_day",
+        "fuel_gas_boiler_lhv_ratio",
+        "fuel_gas_available_t_per_day",
+        "power_intensity_mw_per_kbbl",
+        "power_available_mw",
+    }
+)
+
+
+def normalize_utility_basis_kwargs(
+    utility_basis: Mapping[str, Any],
+    *,
+    validate_envelope: bool = True,
+) -> dict[str, float]:
+    """Strictly validate a mapping containing exactly the 6 ``UtilityBasis`` keys."""
+    if not isinstance(utility_basis, Mapping):
+        raise ValueError(f"utility_basis must be a mapping, got {type(utility_basis).__name__}")
+    raw_keys = set(utility_basis.keys())
+    if raw_keys != UTILITY_BASIS_KEYS:
+        missing = sorted(UTILITY_BASIS_KEYS - raw_keys)
+        extra = sorted(raw_keys - UTILITY_BASIS_KEYS)
+        raise ValueError(
+            f"INVALID_UTILITY_BASIS_KEYS: missing={missing} extra={extra}"
+        )
+    basis = UtilityBasis(
+        steam_intensity_t_per_kbbl=utility_basis["steam_intensity_t_per_kbbl"],
+        steam_available_t_per_day=utility_basis["steam_available_t_per_day"],
+        fuel_gas_boiler_lhv_ratio=utility_basis["fuel_gas_boiler_lhv_ratio"],
+        fuel_gas_available_t_per_day=utility_basis["fuel_gas_available_t_per_day"],
+        power_intensity_mw_per_kbbl=utility_basis["power_intensity_mw_per_kbbl"],
+        power_available_mw=utility_basis["power_available_mw"],
+    )
+    if validate_envelope:
+        ok, reasons = validate_utility_basis(basis)
+        if not ok:
+            raise ValueError(f"INVALID_UTILITY_BASIS:{','.join(reasons)}")
+    return basis.to_solver_kwargs()
+
+
 def load_refinery_a_utility_basis(
     path: Path = UTILITY_BASIS_PATH,
     *,
@@ -1505,6 +1547,7 @@ def solve_constrained_planning_lp(
             "power_demand_mw": power_val,
             "smr_h2_needed_t_per_day": smr_needed,
             "h2_consumed_t_per_day": h2_consumed,
+            "raw_lp_input_digest": inputs.input_digest(),
             "base_lp_input_digest": eff_inputs.input_digest(),
             "input_digest": constrained_input_digest,
         }

@@ -15,6 +15,7 @@ Run via:
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 
 from intelligence.optimization.resource_constraints import (
     UtilityBasis,
@@ -245,12 +246,13 @@ def prop_utility_basis_rejects_insufficient_fuel_gas(fg_avail: float) -> bool:
         ok, _ = validate_utility_basis(basis)
     except ValueError:
         return True
-    # SMR max 120 * 3.5 = 420.0 + boiler max 190 * 15 * 0.060 / 0.88 = 194.31818...
-    if fg_avail <= 614.0:
+    # Exact required fuel gas at max CDU (190 kbpd) and max SMR (120 t/day)
+    req_exact = Fraction(120) * Fraction(3.50) + (
+        Fraction(15.0) * Fraction(190.0) * Fraction(0.060)
+    ) / Fraction(0.88)
+    if Fraction(fg_avail) < req_exact:
         return ok is False
-    if fg_avail >= 615.0:
-        return ok is True
-    return True
+    return ok is True
 
 
 def prop_utility_basis_nominal_is_valid(extra_headroom: float) -> bool:

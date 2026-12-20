@@ -30,6 +30,8 @@ class TestWorkspaceCatalog(unittest.TestCase):
         runtime = (root / "infra/Dockerfile.workspace").read_text().split(" AS runtime\n", 1)[1]
         catalog = DEFAULT_OBSERVABLE_INDEX_PATH.relative_to(root).as_posix()
         self.assertIn(f"COPY {catalog} ./{catalog}", runtime.splitlines())
+        util_basis = "fixtures/golden/refinery_a_utility_basis.yaml"
+        self.assertIn(f"COPY {util_basis} ./{util_basis}", runtime.splitlines())
 
 
 class TestDecisionHTTP(unittest.TestCase):

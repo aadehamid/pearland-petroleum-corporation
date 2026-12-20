@@ -1272,8 +1272,13 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                 self.assertTrue(rep.utility_ledgers["constrained_lp"]["all_cuts_covered"])
 
     def test_backcast_and_ppc018_constrained_modes_preserve_sealed_baselines(self) -> None:
+        from dataclasses import replace
+
         from generators.ppc018_world_alignment import build_world_alignment_snapshot
-        from intelligence.optimization.backcasting import run_uc3_three_way_backcast
+        from intelligence.optimization.backcasting import (
+            evaluate_lp_setpoints_in_wp1_physics,
+            run_uc3_three_way_backcast,
+        )
         from intelligence.optimization.planning_lp import PlanningLPInputs
 
         ub = load_refinery_a_utility_basis()
@@ -1301,18 +1306,106 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
         for case_key in ("orig_plan", "recal_plan", "candidate"):
             self.assertEqual(bc["cases"][case_key]["method_class"], "CONSTRAINED_PLANNING_LP")
             self.assertEqual(bc["cases"][case_key]["missing_intensity_factors"], ())
+        self.assertEqual(
+            bc["quote_basis"]["dispatch_input_digest"],
+            bc["cases"]["candidate"]["input_digest"],
+        )
         for cut in ("VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"):
             self.assertFalse(bc["cut_balance"]["orig_plan"][cut]["covered"])
             self.assertTrue(bc["cut_balance"]["recal_plan"][cut]["covered"])
             self.assertTrue(bc["cut_balance"]["candidate"][cut]["covered"])
 
+        # Finding 3 regressions: raw_lp_input_digest lets default use_nominal_eq04_cuts=True
+        # and tightened headroom pass cleanly, while mismatched expected_input_digest raises.
+        default_constrained = solve_constrained_planning_lp(orig_in, **ub)
+        wp1_ok = evaluate_lp_setpoints_in_wp1_physics(
+            default_constrained,
+            orig_in,
+            0.75,
+            expected_input_digest=default_constrained["input_digest"],
+        )
+        self.assertIn("closed_loop_feasible", wp1_ok)
+
+        orig_130 = replace(orig_in, h2_hcu_headroom_t_per_day=130.0)
+        alt_130 = replace(alt_in, h2_hcu_headroom_t_per_day=130.0)
+        bc_130 = run_uc3_three_way_backcast(
+            orig_inputs=orig_130,
+            recalibrated_hcu_ulsd_yield=0.442,
+            recalibrated_butane_max_vol_frac=0.034,
+            decision_alt_inputs=alt_130,
+            assumed_delta_usd_per_day=-125000.0,
+            compressor_circ_fraction=0.75,
+            use_constrained_lp=True,
+            utility_basis=ub,
+        )
+        self.assertEqual(bc_130["comparison_status"], "MODEL_COMPARISON")
+
+        dht_down = solve_constrained_planning_lp(orig_in, outage_unit="DHT", **ub)
+        with self.assertRaises(ValueError):
+            evaluate_lp_setpoints_in_wp1_physics(
+                dht_down,
+                orig_in,
+                0.75,
+                expected_input_digest=default_constrained["input_digest"],
+            )
+
+        # Finding 4 regression: same base vertex with different utility_basis produces distinct quote_basis.
+        ub_alt = {**ub, "steam_available_t_per_day": 3300.0}
+        bc_ub_alt = run_uc3_three_way_backcast(
+            orig_inputs=orig_in,
+            recalibrated_hcu_ulsd_yield=0.442,
+            recalibrated_butane_max_vol_frac=0.034,
+            decision_alt_inputs=alt_in,
+            assumed_delta_usd_per_day=-125000.0,
+            compressor_circ_fraction=0.75,
+            use_constrained_lp=True,
+            utility_basis=ub_alt,
+        )
+        self.assertNotEqual(
+            bc["quote_basis"]["dispatch_input_digest"],
+            bc_ub_alt["quote_basis"]["dispatch_input_digest"],
+        )
+        self.assertNotEqual(bc["quote_basis"]["sha256"], bc_ub_alt["quote_basis"]["sha256"])
+
+        # Finding 5 regressions: strict utility_basis validation on both functions.
+        for bad_ub in ({}, {**ub, "outage_unit": "SMR"}, {**ub, "use_nominal_eq04_cuts": False}):
+            with self.subTest(bad_ub=bad_ub):
+                with self.assertRaises(ValueError):
+                    run_uc3_three_way_backcast(
+                        orig_inputs=orig_in,
+                        recalibrated_hcu_ulsd_yield=0.442,
+                        recalibrated_butane_max_vol_frac=0.034,
+                        decision_alt_inputs=alt_in,
+                        assumed_delta_usd_per_day=-125000.0,
+                        compressor_circ_fraction=0.75,
+                        use_constrained_lp=True,
+                        utility_basis=bad_ub,
+                    )
+                with self.assertRaises(ValueError):
+                    build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=bad_ub)
+        with self.assertRaises(ValueError):
+            run_uc3_three_way_backcast(
+                orig_inputs=orig_in,
+                recalibrated_hcu_ulsd_yield=0.442,
+                recalibrated_butane_max_vol_frac=0.034,
+                decision_alt_inputs=alt_in,
+                assumed_delta_usd_per_day=-125000.0,
+                compressor_circ_fraction=0.75,
+                use_constrained_lp=False,
+                utility_basis=ub,
+            )
+        with self.assertRaises(ValueError):
+            build_world_alignment_snapshot(use_constrained_lp=False, utility_basis=ub)
+
         # Default PPC-018 alignment snapshot stays frozen (ADR-0081).
         default_snap = build_world_alignment_snapshot()
         self.assertTrue(default_snap["alignment_digest_sha256"].startswith("461e7ba6"))
         self.assertNotIn("lp_solver_mode", default_snap)
+        self.assertNotIn("issued_price_comparison", default_snap["scenario_a"])
 
-        # Constrained PPC-018 alignment mode passes all 12 months with zero missing factors.
-        c_snap = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub)
+        # Constrained PPC-018 alignment mode with default YAML tags SCENARIO_ASSUMPTION and uses
+        # consistent constrained uc3_backcast (replay_scenario_a_quotes isolated in issued_price_comparison).
+        c_snap = build_world_alignment_snapshot(use_constrained_lp=True)
         self.assertEqual(c_snap["lp_solver_mode"], "CONSTRAINED_PLANNING_LP")
         self.assertEqual(c_snap["utility_basis_provenance"], "SCENARIO_ASSUMPTION")
         self.assertEqual(len(c_snap["months"]), 12)
@@ -1322,6 +1415,26 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             self.assertTrue(chk["plan_all_cuts_covered"])
             self.assertEqual(chk["recal_missing_intensity_factors"], [])
             self.assertTrue(chk["recal_all_cuts_covered"])
+        scn_a_bc = c_snap["scenario_a"]["uc3_backcast"]
+        self.assertEqual(scn_a_bc["lp_solver_mode"], "CONSTRAINED_PLANNING_LP")
+        self.assertEqual(scn_a_bc["comparison_status"], "MODEL_COMPARISON")
+        self.assertTrue(scn_a_bc["po12b_nonzero_calibration_proven"])
+        self.assertAlmostEqual(
+            scn_a_bc["lp_calibration_effect_usd_per_day"]
+            + scn_a_bc["operating_difference_usd_per_day"]
+            + scn_a_bc["execution_and_exogenous_residual_usd_per_day"],
+            scn_a_bc["total_delta_usd_per_day"],
+            places=2,
+        )
+        self.assertIn("issued_price_comparison", c_snap["scenario_a"])
+        self.assertEqual(
+            c_snap["scenario_a"]["issued_price_comparison"]["quote_effect_usd_per_day"],
+            107477.50,
+        )
+
+        # Caller-supplied utility_basis tags CALLER_SUPPLIED provenance.
+        c_snap_custom = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub_alt)
+        self.assertEqual(c_snap_custom["utility_basis_provenance"], "CALLER_SUPPLIED")
 
 
 if __name__ == "__main__":

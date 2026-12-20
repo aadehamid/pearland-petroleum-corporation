@@ -45,6 +45,8 @@ def evaluate_lp_setpoints_in_wp1_physics(
     compressor_circ_fraction: float,
     h2_allocable_t_per_day: float | None = None,
     rvp_cap_psi: float | None = None,
+    *,
+    expected_input_digest: str | None = None,
 ) -> dict[str, Any]:
     """Closed-loop check: bind LP setpoints to `inputs` and evaluate in mechanistic WP-1 EQ-05 & EQ-08 physics."""
     comp_frac = _require_finite("compressor_circ_fraction", compressor_circ_fraction)
@@ -68,15 +70,21 @@ def evaluate_lp_setpoints_in_wp1_physics(
 
     if not isinstance(lp_result, Mapping):
         raise ValueError("lp_result must be a mapping")
+    is_constrained = lp_result.get("method_class") == "CONSTRAINED_PLANNING_LP"
     digest_to_check = (
-        lp_result.get("base_lp_input_digest")
-        if lp_result.get("method_class") == "CONSTRAINED_PLANNING_LP"
+        lp_result.get("raw_lp_input_digest")
+        if is_constrained
         else lp_result.get("input_digest")
     )
     if digest_to_check != inputs.input_digest():
         raise ValueError(
             "lp_result input_digest does not match supplied PlanningLPInputs; cannot validate cross-scenario setpoints"
         )
+    if expected_input_digest is not None:
+        if lp_result.get("input_digest") != expected_input_digest:
+            raise ValueError(
+                "lp_result input_digest does not match expected_input_digest; cannot validate cross-scenario setpoints"
+            )
 
     sp = lp_result.get("setpoints")
     if lp_result.get("feasibility_status") != "FEASIBLE" or sp is None:
@@ -239,11 +247,13 @@ def assay_cut_balance(flows, inputs, basis):
     return results
 
 
-def _quote_basis(candidate, quoted, flows):
+def _quote_basis(candidate, quoted, flows, *, dispatch_input_digest: str | None = None):
     """Hash fixed flows and the complete quote. This is a valuation, never another solve."""
     basis = {
         "case_id": candidate.case_id,
-        "dispatch_input_digest": candidate.input_digest(),
+        "dispatch_input_digest": (
+            dispatch_input_digest if dispatch_input_digest is not None else candidate.input_digest()
+        ),
         "setpoints": flows,
         "rates": {key: getattr(quoted, key) for key, _ in VALUATION_TERMS},
     }
@@ -397,13 +407,20 @@ def run_uc3_three_way_backcast(
     rates = {key: getattr(recal_inputs, key) for key, _ in VALUATION_TERMS}
     candidate = replace(decision_alt_inputs, case_id=decision_alt_inputs.case_id + "-EQ04",
                         cut_yields=yields, **rates)
+    if not use_constrained_lp and utility_basis is not None:
+        raise ValueError("utility_basis may only be supplied when use_constrained_lp=True")
     if use_constrained_lp:
         from intelligence.optimization.resource_constraints import (
             load_refinery_a_utility_basis,
+            normalize_utility_basis_kwargs,
             solve_constrained_planning_lp,
         )
 
-        ub = dict(utility_basis) if utility_basis is not None else load_refinery_a_utility_basis()
+        ub = (
+            normalize_utility_basis_kwargs(utility_basis)
+            if utility_basis is not None
+            else load_refinery_a_utility_basis()
+        )
         orig_lp = solve_constrained_planning_lp(orig_inputs, use_nominal_eq04_cuts=False, **ub)
         recal_lp = solve_constrained_planning_lp(recal_inputs, use_nominal_eq04_cuts=True, **ub)
         alt_lp = solve_constrained_planning_lp(candidate, use_nominal_eq04_cuts=True, **ub)
@@ -417,7 +434,12 @@ def run_uc3_three_way_backcast(
 
     def screen(result, inputs):
         return evaluate_lp_setpoints_in_wp1_physics(
-            result, inputs, compressor_circ_fraction, h2_allocable_t_per_day, rvp_cap_psi,
+            result,
+            inputs,
+            compressor_circ_fraction,
+            h2_allocable_t_per_day,
+            rvp_cap_psi,
+            expected_input_digest=result["input_digest"] if use_constrained_lp else None,
         )
 
     orig_closed_loop = screen(orig_lp, orig_inputs)
@@ -471,7 +493,12 @@ def run_uc3_three_way_backcast(
         "provenance_class": "ESTIMATED",
         "difference_provenance_class": "DERIVED",
         "schedule_recommended": False,
-        "quote_basis": _quote_basis(candidate, decision_alt_inputs, alt_lp["setpoints"]),
+        "quote_basis": _quote_basis(
+            candidate,
+            decision_alt_inputs,
+            alt_lp["setpoints"],
+            dispatch_input_digest=alt_lp["input_digest"],
+        ),
         "nominal_cut_yields": asdict(yields),
         "realized_margin_basis": "SCENARIO_ASSUMPTION" if assumed else "SYNTHETIC",
         "case_order": order,

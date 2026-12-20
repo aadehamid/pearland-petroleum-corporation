@@ -233,7 +233,7 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(lp_runs["scn-a-h2cont"]["missing_intensity_factors"], ())
         self.assertEqual(
             b["quote_basis"]["dispatch_input_digest"],
-            b["cases"]["candidate"]["base_lp_input_digest"],
+            b["cases"]["candidate"]["input_digest"],
         )
         for cut in ("VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"):
             self.assertFalse(b["cut_balance"]["orig_plan"][cut]["covered"])

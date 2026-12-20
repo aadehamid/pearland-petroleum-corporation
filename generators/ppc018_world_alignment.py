@@ -143,18 +143,29 @@ def build_world_alignment_snapshot(
 
     Default ``use_constrained_lp=False`` live-solves the reduced ``solve_planning_lp``
     solely to reproduce the frozen ADR-0081 384-document catalog digest (``a5687a05...``).
-    Pass ``use_constrained_lp=True`` to run ``solve_constrained_planning_lp`` with the
-    additive ``SCENARIO_ASSUMPTION`` utility basis across all 12 months and scenarios.
+    Pass ``use_constrained_lp=True`` to run ``solve_constrained_planning_lp`` across all
+    12 months and scenarios (including a consistent constrained Scenario A three-way
+    backcast, keeping ``replay_scenario_a_quotes()`` isolated under
+    ``issued_price_comparison``).
     """
+    if not use_constrained_lp and utility_basis is not None:
+        raise ValueError("utility_basis may only be supplied when use_constrained_lp=True")
     ub: dict[str, float] | None = None
+    utility_basis_provenance: str | None = None
     solve_constrained = None
     if use_constrained_lp:
         from intelligence.optimization.resource_constraints import (
             load_refinery_a_utility_basis,
+            normalize_utility_basis_kwargs,
             solve_constrained_planning_lp,
         )
 
-        ub = dict(utility_basis) if utility_basis is not None else load_refinery_a_utility_basis()
+        if utility_basis is not None:
+            ub = normalize_utility_basis_kwargs(utility_basis)
+            utility_basis_provenance = "CALLER_SUPPLIED"
+        else:
+            ub = load_refinery_a_utility_basis()
+            utility_basis_provenance = "SCENARIO_ASSUMPTION"
         solve_constrained = solve_constrained_planning_lp
 
     def _solve_lp(lp_in: PlanningLPInputs) -> dict[str, Any]:
@@ -343,11 +354,71 @@ def build_world_alignment_snapshot(
     # Reproduce the issued PPC-018 v1 comparison exactly, including the historical labels.
     # No live comparison reads this archive as a decision opportunity.
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
-    original = _solve_lp(lp_t125_in)["margin_usd_per_day"]
     recal_run, quoted_run = replay_scenario_a_quotes()
-    legacy_recal = recal_run["margin_usd_per_day"]
-    legacy_alt = quoted_run["margin_usd_per_day"]
-    assumed = original - 125000.0
+    issued_price_comparison: dict[str, Any] | None = None
+    if use_constrained_lp:
+        from dataclasses import replace
+
+        from intelligence.optimization.backcasting import run_uc3_three_way_backcast
+
+        assert ub is not None
+        scn_a_bc = run_uc3_three_way_backcast(
+            orig_inputs=lp_t125_in,
+            recalibrated_hcu_ulsd_yield=0.442,
+            recalibrated_butane_max_vol_frac=0.034,
+            decision_alt_inputs=replace(
+                lp_t125_in,
+                case_id="SCN-A-UC3-ALT",
+                branch_id="scn-a-alt",
+                delta_hcu_ulsd_yield_vol=0.012,
+                butane_max_vol_frac=0.034,
+                price_ulsd=106.0,
+            ),
+            assumed_delta_usd_per_day=-125000.0,
+            compressor_circ_fraction=0.75,
+            use_constrained_lp=True,
+            utility_basis=ub,
+        )
+        uc3_backcast_payload: dict[str, Any] = {
+            "pi_orig_plan_usd_per_day": scn_a_bc["pi_orig_plan_usd_per_day"],
+            "pi_recal_plan_usd_per_day": scn_a_bc["pi_recal_plan_usd_per_day"],
+            "pi_common_alt_usd_per_day": scn_a_bc["pi_common_alt_usd_per_day"],
+            "pi_quoted_alt_usd_per_day": scn_a_bc["pi_quoted_alt_usd_per_day"],
+            "assumed_outcome_usd_per_day": scn_a_bc["assumed_outcome_usd_per_day"],
+            "lp_calibration_effect_usd_per_day": scn_a_bc["lp_calibration_effect_usd_per_day"],
+            "operating_difference_usd_per_day": scn_a_bc["operating_difference_usd_per_day"],
+            "execution_and_exogenous_residual_usd_per_day": scn_a_bc[
+                "execution_and_exogenous_residual_usd_per_day"
+            ],
+            "total_delta_usd_per_day": scn_a_bc["total_delta_usd_per_day"],
+            "quote_effect_usd_per_day": scn_a_bc["quote_effect_usd_per_day"],
+            "comparison_status": scn_a_bc["comparison_status"],
+            "po12b_nonzero_calibration_proven": scn_a_bc["po12b_nonzero_calibration_proven"],
+            "lp_solver_mode": "CONSTRAINED_PLANNING_LP",
+        }
+        issued_price_comparison = {
+            "provenance_class": "DERIVED",
+            "reference_input_digest": recal_run["input_digest"],
+            "quote_input_digest": quoted_run["input_digest"],
+            "ulsd_bpd": quoted_run["setpoints"]["ulsd_bpd"],
+            "quote_effect_usd_per_day": round(
+                quoted_run["margin_usd_per_day"] - recal_run["margin_usd_per_day"], 2
+            ),
+        }
+    else:
+        original = _solve_lp(lp_t125_in)["margin_usd_per_day"]
+        legacy_recal = recal_run["margin_usd_per_day"]
+        legacy_alt = quoted_run["margin_usd_per_day"]
+        assumed = original - 125000.0
+        uc3_backcast_payload = {
+            "pi_orig_plan_usd_per_day": round(original, 2),
+            "pi_recal_plan_usd_per_day": round(legacy_recal, 2),
+            "pi_feasible_alt_usd_per_day": round(legacy_alt, 2),
+            "pi_actual_usd_per_day": round(assumed, 2),
+            "lp_calibration_effect_usd_per_day": round(legacy_recal - original, 2),
+            "decision_time_opportunity_usd_per_day": round(legacy_alt - legacy_recal, 2),
+            "execution_and_exogenous_residual_usd_per_day": round(assumed - legacy_alt, 2),
+        }
     scn_a_hcu = eq.hcu_evaluate(
         requested_feed_bbl_per_day=30000.0,
         compressor_circ_fraction=0.75,
@@ -380,17 +451,11 @@ def build_world_alignment_snapshot(
         "h2cont_headroom_t_per_day": 75.0,
         "h2cont_max_feed_t_per_day": round(float(scn_a_h2cont["max_feed_t_per_day"]), 2),
         "h2cont_max_feed_bpd": round(float(scn_a_h2cont["max_feed_bbl_per_day"]), 1),
-        "uc3_backcast": {
-            "pi_orig_plan_usd_per_day": round(original, 2),
-            "pi_recal_plan_usd_per_day": round(legacy_recal, 2),
-            "pi_feasible_alt_usd_per_day": round(legacy_alt, 2),
-            "pi_actual_usd_per_day": round(assumed, 2),
-            "lp_calibration_effect_usd_per_day": round(legacy_recal - original, 2),
-            "decision_time_opportunity_usd_per_day": round(legacy_alt - legacy_recal, 2),
-            "execution_and_exogenous_residual_usd_per_day": round(assumed - legacy_alt, 2),
-        },
+        "uc3_backcast": uc3_backcast_payload,
         "market_context": scn_a_oracle["pinned_market_context_vintage_2026_11_28"],
     }
+    if issued_price_comparison is not None:
+        scenario_a["issued_price_comparison"] = issued_price_comparison
 
     # Exact Scenario B structured timeline
     tk101h_mass_kg = round(eq.volume_bbl_to_mass_kg(500.0, 0.871), 2)
@@ -535,8 +600,9 @@ def build_world_alignment_snapshot(
         "unit_5a_turnaround": unit_5a_turnaround,
     }
     if use_constrained_lp:
+        assert utility_basis_provenance is not None
         snapshot["lp_solver_mode"] = "CONSTRAINED_PLANNING_LP"
-        snapshot["utility_basis_provenance"] = "SCENARIO_ASSUMPTION"
+        snapshot["utility_basis_provenance"] = utility_basis_provenance
     snapshot["alignment_digest_sha256"] = canonical_json_sha256(snapshot)
     return snapshot
 
