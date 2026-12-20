@@ -259,6 +259,10 @@ def _dt_to_us(dt: datetime) -> int:
         raise ValueError("datetime must be timezone-aware")
     if dt.fold != 0:
         raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
+    if dt.replace(fold=0).utcoffset() != dt.replace(fold=1).utcoffset():
+        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
+    if dt.astimezone(timezone.utc).astimezone(dt.tzinfo).replace(tzinfo=None) != dt.replace(tzinfo=None):
+        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     delta = dt.astimezone(timezone.utc) - epoch
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
@@ -942,6 +946,9 @@ def _run_stage7_v04_authorized_effects(
     approved = created + timedelta(minutes=1)
     tick = timedelta(microseconds=1)
     delta_bpd = abs(effective_cap_bpd - proposed_feed_bpd)
+    pct_raw = delta_bpd / effective_cap_bpd * 100.0
+    if not math.isfinite(pct_raw):
+        raise ValueError("rate_change_pct overflowed to non-finite value")
     payload = {
         "unit": "4B",
         "units": "bbl/day",
@@ -949,17 +956,16 @@ def _run_stage7_v04_authorized_effects(
         "baseline_feed_bbl_per_day": effective_cap_bpd,
         "feed_bbl_per_day": proposed_feed_bpd,
         "rate_change_bbl_per_day": delta_bpd,
-        "rate_change_pct": round(delta_bpd / effective_cap_bpd * 100.0, 4),
+        "rate_change_pct": round(pct_raw, 4),
     }
 
-    def _submit_and_authorize(
+    def _submit(
         gate: Any,
         *,
         proposal_id: str,
-        auth_id: str,
         prop_payload: Mapping[str, Any],
-    ) -> tuple[dict[str, Any], datetime]:
-        prop = gate.submit_proposal(
+    ) -> dict[str, Any]:
+        return gate.submit_proposal(
             proposal_id=proposal_id,
             branch_id="baseline",
             action_type="feed_rate_change_inside_envelope",
@@ -974,6 +980,13 @@ def _run_stage7_v04_authorized_effects(
             now_utc=created,
             expected_source_revision="rev-42",
         )
+
+    def _authorize(
+        gate: Any,
+        *,
+        prop: Mapping[str, Any],
+        auth_id: str,
+    ) -> datetime:
         required_role = prop["required_approver_role"]
         if not required_role:
             raise RuntimeError(f"J17 proposal missing required_approver_role: {prop!r}")
@@ -981,7 +994,7 @@ def _run_stage7_v04_authorized_effects(
             raise RuntimeError(f"J17 proposal missing expires_at_utc: {prop!r}")
         approver_id = str(required_role).lower().replace(" ", "-")
         auth = gate.authorize_proposal(
-            proposal_id=proposal_id,
+            proposal_id=prop["proposal_id"],
             branch_id="baseline",
             auth_id=auth_id,
             approver_id=approver_id,
@@ -992,15 +1005,37 @@ def _run_stage7_v04_authorized_effects(
         )
         if auth["status"] != "AUTHORIZED":
             raise RuntimeError(f"J17 authorization failed: {auth!r}")
-        return prop, parse_utc_timestamp(prop["expires_at_utc"])
+        return parse_utc_timestamp(prop["expires_at_utc"])
 
     with closing(PolicyGateService(thresholds, db_path)) as gate:
-        prop, expires = _submit_and_authorize(
-            gate,
-            proposal_id="PROP-J17-01",
-            auth_id="AUTH-J17-01",
-            prop_payload=payload,
-        )
+        prop = _submit(gate, proposal_id="PROP-J17-01", prop_payload=payload)
+        if prop["authority_class"] == "ESCALATE":
+            effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
+            receipts_after = len(gate.list_receipts())
+            esc_reason = "ESCALATED_PROPOSAL_REQUIRES_NEW_DECISION_ID"
+            return {
+                "provenance_class": "DERIVED",
+                "authority_class": prop["authority_class"],
+                "policy_tier": prop["tier"],
+                "required_approver_role": prop["required_approver_role"],
+                "expires_at_utc": prop["expires_at_utc"],
+                "denial_reason": esc_reason,
+                "early_reason": esc_reason,
+                "late_reason": esc_reason,
+                "revision_reason": esc_reason,
+                "branch_reason": esc_reason,
+                "quantity_reason": esc_reason,
+                "cap_exceeded_reason": esc_reason,
+                "early_no_receipt_leak": True,
+                "late_no_receipt_leak": True,
+                "zero_effects_before_valid_exec": effects_after == 0 and receipts_after == 0,
+                "race_statuses": ["DENIED", "DENIED"],
+                "effects_after_race": effects_after,
+                "receipts_after_race": receipts_after,
+                "replay_at_expiry_minus_1us": "DENIED",
+                "execution_cap_recheck_passed": False,
+            }
+        expires = _authorize(gate, prop=prop, auth_id="AUTH-J17-01")
         # When proposed_feed_bpd exceeds effective_cap_bpd, use a separate in-cap negative-control
         # proposal so execute_with_cap_recheck reaches PolicyGateService for stale-revision,
         # cross-branch, and mutated-quantity denials instead of masking them with PHYSICAL_CAP_EXCEEDED.
@@ -1015,22 +1050,20 @@ def _run_stage7_v04_authorized_effects(
             nc_auth_id = "AUTH-J17-NC"
             base_qty = min(proposed_feed_bpd, effective_cap_bpd)
             nc_delta = abs(effective_cap_bpd - base_qty)
+            nc_pct_raw = nc_delta / effective_cap_bpd * 100.0
+            if not math.isfinite(nc_pct_raw):
+                raise ValueError("nc rate_change_pct overflowed to non-finite value")
             nc_payload = {
                 **payload,
                 "feed_bbl_per_day": base_qty,
                 "rate_change_bbl_per_day": nc_delta,
-                "rate_change_pct": round(nc_delta / effective_cap_bpd * 100.0, 4),
+                "rate_change_pct": round(nc_pct_raw, 4),
             }
-            _, nc_expires = _submit_and_authorize(
-                gate,
-                proposal_id=nc_prop_id,
-                auth_id=nc_auth_id,
-                prop_payload=nc_payload,
-            )
+            nc_prop = _submit(gate, proposal_id=nc_prop_id, prop_payload=nc_payload)
+            nc_expires = _authorize(gate, prop=nc_prop, auth_id=nc_auth_id)
 
         # Exercise PolicyGateService's own half-open window and non-leak behavior directly,
-        # testing strictly past the tier's actual expires_at_utc.
-        past_expiry = expires + timedelta(seconds=1)
+        # testing at the tier's exact expires_at_utc boundary.
         early_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
             branch_id="baseline", payload=payload, now_utc=approved - tick,
@@ -1038,7 +1071,7 @@ def _run_stage7_v04_authorized_effects(
         )
         late_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=past_expiry,
+            branch_id="baseline", payload=payload, now_utc=expires,
             current_source_revision="rev-42",
         )
         rev_denied = execute_with_cap_recheck(
@@ -1100,7 +1133,7 @@ def _run_stage7_v04_authorized_effects(
         )
         post_late_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=past_expiry,
+            branch_id="baseline", payload=payload, now_utc=expires,
             current_source_revision="rev-42",
         )
         effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]

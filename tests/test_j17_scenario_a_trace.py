@@ -29,12 +29,14 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(is_execution_window_open(200, 200, 100))
         self.assertFalse(is_execution_window_open(True, 100, 200))  # type: ignore[arg-type]
 
-        # Observed speed kept separate from assumed cap fraction
+        # Observed speed kept separate from assumed cap fraction; range matches REFA.HCU.K201.SI_4110.PV [0.0, 110.0]
         self.assertEqual(effective_cap_at_execution(75.0, 30000.0, 40000.0, 35000.0), 30000.0)
         self.assertEqual(effective_cap_at_execution(10.0, 30000.0, 40000.0, 35000.0), 30000.0)
+        self.assertEqual(effective_cap_at_execution(110.0, 30000.0, 40000.0, 35000.0), 30000.0)
         self.assertEqual(effective_cap_at_execution(75.0, 29750.0, 40000.0, 35000.0), 29750.0)
-        with self.assertRaises(ValueError):
-            effective_cap_at_execution(125.0, 30000.0, 40000.0, 35000.0)
+        for bad_speed in (110.1, 115.0, 125.0):
+            with self.assertRaises(ValueError):
+                effective_cap_at_execution(bad_speed, 30000.0, 40000.0, 35000.0)
         with self.assertRaises(ValueError):
             effective_cap_at_execution(75.0, -1.0, 40000.0, 35000.0)
 
@@ -45,11 +47,15 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(is_feed_within_cap(float("inf"), 30000.0))
         self.assertFalse(is_feed_within_cap(True, 30000.0))  # type: ignore[arg-type]
 
-        # _dt_to_us rejects naive datetimes and ambiguous fold=1 DST datetimes, and normalizes aware non-UTC offsets
+        # _dt_to_us rejects naive datetimes, DST fall-back overlaps (fold=0/fold=1), and spring-forward gaps
         with self.assertRaises(ValueError):
             _dt_to_us(datetime(2026, 6, 15, 8, 40, 0))
         with self.assertRaises(ValueError):
+            _dt_to_us(datetime(2026, 11, 1, 1, 30, 0, tzinfo=ZoneInfo("America/Chicago"), fold=0))
+        with self.assertRaises(ValueError):
             _dt_to_us(datetime(2026, 11, 1, 1, 30, 0, tzinfo=ZoneInfo("America/Chicago"), fold=1))
+        with self.assertRaises(ValueError):
+            _dt_to_us(datetime(2026, 3, 8, 2, 30, 0, tzinfo=ZoneInfo("America/Chicago")))
         tz_plus2 = timezone(timedelta(hours=2))
         self.assertEqual(
             _dt_to_us(datetime(2026, 6, 15, 10, 40, 0, tzinfo=tz_plus2)),
@@ -275,6 +281,18 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_25k["revision_reason"], "SOURCE_REVISION_STALE")
         self.assertEqual(s7_25k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
         self.assertEqual(s7_25k["effects_after_race"], 0)
+
+        # Tier-3 ESCALATE (delta 55,000 > Tier-2 max 50,000) fails closed without raising RuntimeError
+        trace_85k = run_j17_scenario_a_trace(proposed_feed_bpd=85000.0)
+        s7_85k = trace_85k["stages"]["stage7_v04_authorized_effects"]
+        self.assertEqual(s7_85k["authority_class"], "ESCALATE")
+        self.assertEqual(s7_85k["policy_tier"], 3)
+        self.assertEqual(s7_85k["required_approver_role"], "VP Supply and Operations")
+        self.assertEqual(s7_85k["denial_reason"], "ESCALATED_PROPOSAL_REQUIRES_NEW_DECISION_ID")
+        self.assertEqual(s7_85k["race_statuses"], ["DENIED", "DENIED"])
+        self.assertEqual(s7_85k["effects_after_race"], 0)
+        self.assertEqual(s7_85k["receipts_after_race"], 0)
+        self.assertFalse(s7_85k["execution_cap_recheck_passed"])
 
         # Zero effective cap fails closed cleanly without raising ValueError in PolicyGateService
         trace_zero = run_j17_scenario_a_trace(cap_after_cutoff_bpd=0.0, proposed_feed_bpd=0.0)

@@ -271,15 +271,25 @@ PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-too
   python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j17_trace \
   >"$j17_ch_out" 2>"$j17_ch_err" || { cat "$j17_ch_out" >&2; cat "$j17_ch_err" >&2; rm -f "$j17_ch_out" "$j17_ch_err"; exit 1; }
 cat "$j17_ch_out"
-python3 - "$j17_ch_out" verification/crosshair/check_j17_trace.py <<'PY' || { cat "$j17_ch_err" >&2; rm -f "$j17_ch_out" "$j17_ch_err"; exit 1; }
+python3 - "$j17_ch_out" verification/crosshair/check_j17_trace.py "$j17_ch_err" <<'PY' || { cat "$j17_ch_err" >&2; rm -f "$j17_ch_out" "$j17_ch_err"; exit 1; }
 import ast
 from pathlib import Path
 import re
 import sys
 
-out_path, src_path = Path(sys.argv[1]), Path(sys.argv[2])
+out_path, src_path, err_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 output = out_path.read_text(encoding="utf-8")
 source = src_path.read_text(encoding="utf-8")
+err_text = err_path.read_text(encoding="utf-8")
+if err_text.strip():
+    print(err_text, end="" if err_text.endswith("\n") else "\n", file=sys.stderr)
+    for err_line in err_text.splitlines():
+        low = err_line.lower()
+        if any(
+            tok in low
+            for tok in (": warning:", ": error:", "not confirmed.", "contain no checkable functions", "traceback", "exception")
+        ):
+            raise SystemExit(f"FAIL: J17 CrossHair stderr diagnostic: {err_line}")
 expected: dict[int, str] = {}
 for node in ast.parse(source).body:
     if not isinstance(node, ast.FunctionDef) or not node.name.startswith("prop_"):
@@ -313,7 +323,11 @@ for line in output.splitlines():
     results[int(m[1])] = m[2]
 if results.keys() != expected.keys():
     raise SystemExit(f"FAIL: J17 CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
+allowed_inconclusive = {"prop_pair_mass_conservation"}
 unresolved = [expected[n] for n, status in sorted(results.items()) if status == "Not confirmed."]
+unexpected_inconclusive = [name for name in unresolved if name not in allowed_inconclusive]
+if unexpected_inconclusive:
+    raise SystemExit(f"FAIL: unexpected Not confirmed. J17 CrossHair properties: {unexpected_inconclusive}")
 confirmed = len(results) - len(unresolved)
 print(f"CrossHair J17: {confirmed}/{len(expected)} confirmed over all paths, {len(unresolved)} Not confirmed.")
 for name in unresolved:
