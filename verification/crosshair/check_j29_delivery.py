@@ -1,0 +1,273 @@
+"""CrossHair symbolic contract checks for J29 customer delivery contracts (ADR-0090).
+
+Pure Python stdlib + evaluations.j29_customer_delivery only. Zero runtime deps.
+Every property asserts explicit outcomes and domain rejections rather than
+swallowing ValueError vacuously.
+
+Run via:
+    uv run --no-project --python 3.12 \
+        --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+        python -m crosshair check --report_all --per_condition_timeout=10 \
+        verification.crosshair.check_j29_delivery
+"""
+from __future__ import annotations
+
+from evaluations.j29_customer_delivery import (
+    CLASSIFICATION,
+    REQUIRED_BASIS,
+    REQUIRED_CURRENCY,
+    check_cumulative_release_draw,
+    check_duplicate_charge_guard,
+    check_unit_scope,
+    reconcile_split_delivery_cents,
+    validate_r01_r05_bundle,
+)
+
+_VALID_DIGEST = "a" * 64
+
+
+def prop_unit_scope_exact_match(basis: str, currency: str) -> bool:
+    """
+    post: __return__
+    """
+    ok, reasons = check_unit_scope({"basis": basis, "currency": currency})
+    basis_ok = basis == REQUIRED_BASIS
+    curr_ok = currency == REQUIRED_CURRENCY
+    if basis_ok and curr_ok:
+        return ok and reasons == ()
+    return (
+        (not ok)
+        and (("INVALID_BASIS" in reasons) == (not basis_ok))
+        and (("INVALID_CURRENCY" in reasons) == (not curr_ok))
+    )
+
+
+def prop_unit_scope_rejects_known_bad_strings(which: int) -> bool:
+    """
+    pre: 0 <= which <= 6
+    post: __return__
+    """
+    bad_scopes = [
+        {"basis": "kg", "currency": REQUIRED_CURRENCY},
+        {"basis": "bbl", "currency": REQUIRED_CURRENCY},
+        {"basis": "NET_STD_BBL_60F", "currency": REQUIRED_CURRENCY},
+        {"basis": REQUIRED_BASIS + " ", "currency": REQUIRED_CURRENCY},
+        {"basis": REQUIRED_BASIS, "currency": "USD"},
+        {"basis": REQUIRED_BASIS, "currency": REQUIRED_CURRENCY + " "},
+        "not-a-dict",
+    ]
+    ok, reasons = check_unit_scope(bad_scopes[which])
+    return (not ok) and len(reasons) >= 1
+
+
+def prop_cumulative_release_draw_invariants(
+    opening: int,
+    heel: int,
+    used: int,
+    old_cap: int,
+    new_cap: int,
+    request: int,
+) -> bool:
+    """
+    pre: 0 <= heel <= opening <= 10000
+    pre: 0 <= used <= old_cap <= new_cap <= opening
+    pre: used <= opening - heel
+    pre: 1 <= request <= 10000
+    post: __return__
+    """
+    stock = opening - used
+    allowed, after_stock, new_used, headroom_left = check_cumulative_release_draw(
+        opening, heel, stock, used, old_cap, new_cap, request
+    )
+    fits_stock = stock - request >= heel
+    fits_cap = used + request <= new_cap
+    if allowed != (fits_stock and fits_cap):
+        return False
+    if allowed:
+        moved_ok = (after_stock == stock - request) and (new_used == used + request)
+    else:
+        moved_ok = (after_stock == stock) and (new_used == used)
+    return (
+        moved_ok
+        and after_stock >= heel
+        and new_used <= new_cap
+        and after_stock + new_used == opening
+        and headroom_left >= 0
+        and headroom_left + new_used == new_cap
+        and headroom_left == (new_cap - old_cap) + (old_cap - used) - (new_used - used)
+    )
+
+
+def prop_replacement_grant_cannot_replenish_used(
+    used: int,
+    old_cap: int,
+    new_cap: int,
+    request: int,
+) -> bool:
+    """
+    pre: 0 < used <= old_cap <= new_cap <= 1000
+    pre: 1 <= request <= 1000
+    post: __return__
+    """
+    opening = 1000
+    heel = 0
+    stock = opening - used
+    allowed, _after, new_used, _left = check_cumulative_release_draw(
+        opening, heel, stock, used, old_cap, new_cap, request
+    )
+    if used + request > new_cap:
+        return (not allowed) and new_used == used
+    return allowed and new_used == used + request
+
+
+def prop_reconcile_split_delivery_conservation(
+    qty_a: int,
+    qty_b: int,
+    agreed_cents: int,
+    extra_invoice_cents: int,
+    cost_cents: int,
+    freight_a: int,
+    waiting_a: int,
+    freight_b: int,
+    waiting_b: int,
+    rep_qty: int,
+    rep_extra: int,
+) -> bool:
+    """
+    pre: 0 <= qty_a <= 5000 and 0 <= qty_b <= 5000
+    pre: 0 <= agreed_cents <= 50000 and 0 <= extra_invoice_cents <= 10000
+    pre: 0 <= cost_cents <= 50000
+    pre: 0 <= freight_a <= 500000 and 0 <= waiting_a <= 500000
+    pre: 0 <= freight_b <= 500000 and 0 <= waiting_b <= 500000
+    pre: 0 <= rep_qty <= 5000 and 0 <= rep_extra <= 50000
+    post: __return__
+    """
+    invoiced_cents = agreed_cents + extra_invoice_cents
+    rec = reconcile_split_delivery_cents(
+        qty_a,
+        qty_b,
+        agreed_cents,
+        invoiced_cents,
+        cost_cents,
+        freight_a,
+        waiting_a,
+        freight_b,
+        waiting_b,
+        rep_qty,
+        rep_extra,
+    )
+    total_qty = qty_a + qty_b
+    gross = total_qty * invoiced_cents
+    net = total_qty * agreed_cents
+    cost = total_qty * cost_cents
+    transport = freight_a + waiting_a + freight_b + waiting_b
+    replacement = rep_qty * rep_extra
+    return (
+        rec["total_qty_bbl"] == total_qty
+        and rec["gross_revenue_cents"] == gross
+        and rec["net_revenue_cents"] == net
+        and rec["credit_cents"] == gross - net
+        and rec["cost_cents"] == cost
+        and rec["freight_base_cents"] == freight_a + freight_b
+        and rec["waiting_cents"] == waiting_a + waiting_b
+        and rec["transport_total_cents"] == transport
+        and rec["replacement_extra_cents"] == replacement
+        and rec["issued_contribution_cents"] == gross - cost - transport
+        and rec["corrected_contribution_cents"] == net - cost - transport - replacement
+    )
+
+
+def prop_duplicate_posting_key_rejected(dup_posting: bool, dup_charge: bool) -> bool:
+    """
+    post: __return__
+    """
+    entries = [
+        {"source": "INV-1", "debit": "receivable", "credit": "sales", "cents": 100},
+        {
+            "source": "INV-1" if dup_posting else "CM-1",
+            "debit": "receivable" if dup_posting else "sales",
+            "credit": "sales" if dup_posting else "receivable",
+            "cents": 50,
+        },
+        {"receipt_id": "POD-1", "charge_type": "waiting", "cents": 10},
+        {
+            "receipt_id": "POD-1" if dup_charge else "POD-2",
+            "charge_type": "waiting",
+            "cents": 20,
+        },
+    ]
+    try:
+        ok = check_duplicate_charge_guard(entries)
+    except ValueError:
+        return dup_posting or dup_charge
+    return ok and (not dup_posting) and (not dup_charge)
+
+
+def prop_r01_r05_no_partial_drop(
+    r01_ok: bool,
+    r02_ok: bool,
+    r03_ok: bool,
+    r04_ok: bool,
+    r05_ok: bool,
+) -> bool:
+    """
+    post: __return__
+    """
+    manifest = {
+        "basis": REQUIRED_BASIS if r02_ok else "kg",
+        "currency": REQUIRED_CURRENCY,
+        "world": "PPC-WORLD-V1",
+        "branch": "j29-split-diesel-2026-06",
+        "period": "2026-06",
+        "order": "ORD-2026-06-ULSD-2901",
+        "lot": "LOT-2026-06-ULSD-2901",
+        "classification": CLASSIFICATION,
+        "scope_collision": False,
+        "grant_backdated": False,
+        "grant_revoked": False,
+    }
+    expected_files = {"j29.json": _VALID_DIGEST}
+    actual_files = (
+        {"j29.json": _VALID_DIGEST}
+        if r01_ok
+        else {"j29.json": _VALID_DIGEST, "extra.json": _VALID_DIGEST}
+    )
+    res = validate_r01_r05_bundle(
+        manifest,
+        actual_files,
+        expected_files,
+        grant_ok=r03_ok,
+        cell_checks=[True, r04_ok],
+        model_run_ok=r05_ok,
+    )
+    expected_all = r01_ok and r02_ok and r03_ok and r04_ok and r05_ok
+    return (
+        res["passed"] == expected_all
+        and res["checks"]["R01"] == r01_ok
+        and res["checks"]["R02"] == r02_ok
+        and res["checks"]["R03"] == r03_ok
+        and res["checks"]["R04"] == r04_ok
+        and res["checks"]["R05"] == r05_ok
+        and (len(res["rejections"]) == 0) == expected_all
+    )
+
+
+def prop_reconcile_rejects_negative_and_underbill(
+    agreed: int,
+    invoiced: int,
+    waiting_a: int,
+) -> bool:
+    """
+    pre: -10 <= agreed <= 200
+    pre: -10 <= invoiced <= 200
+    pre: -10 <= waiting_a <= 50
+    post: __return__
+    """
+    invalid = agreed < 0 or invoiced < agreed or waiting_a < 0
+    try:
+        reconcile_split_delivery_cents(
+            100, 100, agreed, invoiced, 50, 10, waiting_a, 10, 0
+        )
+    except ValueError:
+        return invalid
+    return not invalid
