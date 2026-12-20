@@ -429,3 +429,39 @@ class TestRunEvidence(unittest.TestCase):
         self.assertEqual(entry["status"], "failed")
         self.assertTrue(entry["failures"][0].endswith("test_broken"))
         self.assertTrue(entry["completed"][0].endswith("test_ok"))
+
+    def test_j29_oracle_live_evidence_required_and_stale_on_oracle_change(self):
+        oracle_file = self.root / "external_oracle.py"
+        oracle_file.write_text("# v1\n", encoding="utf-8")
+        ppc_mod = self.root / "evaluations/j29_customer_delivery.py"
+        ppc_mod.parent.mkdir(parents=True, exist_ok=True)
+        ppc_mod.write_text("# ppc\n", encoding="utf-8")
+
+        # Incomplete passing row is downgraded to failed.
+        bad_path = report.start("checks", ["j29-oracle-live"])
+        report.record(
+            bad_path, "j29-oracle-live", status="passed", tool="Python", version="3.12",
+            command=["python"], inputs={"evaluations/j29_customer_delivery.py": report.sha256(b"# ppc\n")},
+            started_ns=0,
+        )
+        self.assertEqual(json.loads(bad_path.read_text())["results"]["j29-oracle-live"]["status"], "failed")
+
+        # Complete passing row turns stale when the external oracle changes or disappears.
+        path = report.start("checks", ["j29-oracle-live"])
+        orig_sha = report.sha256(b"# v1\n")
+        report.record(
+            path, "j29-oracle-live", status="passed", tool="Python", version="3.12",
+            command=["python"],
+            inputs={"evaluations/j29_customer_delivery.py": report.sha256(b"# ppc\n")},
+            started_ns=0,
+            oracle_path=str(oracle_file),
+            oracle_sha256=orig_sha,
+            input_digests={"full_source_sha256": "a" * 64},
+        )
+        report.finish(path, 0)
+        saved = json.loads(path.read_text())
+        self.assertFalse(report.stale(saved))
+        oracle_file.write_text("# v2\n", encoding="utf-8")
+        self.assertTrue(report.stale(saved))
+        oracle_file.unlink()
+        self.assertTrue(report.stale(saved))

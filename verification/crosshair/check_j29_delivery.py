@@ -257,6 +257,13 @@ def prop_r01_r05_no_partial_drop_boundary(
         if r01_ok
         else {"j29.json": _VALID_DIGEST, "extra.json": _VALID_DIGEST}
     )
+    expected_scope = {
+        "world": "PPC-WORLD-V1",
+        "branch": "j29-split-diesel-2026-06",
+        "period": "2026-06",
+        "order": "ORD-2026-06-ULSD-2901",
+        "classification": CLASSIFICATION,
+    }
     res = validate_r01_r05_bundle(
         manifest,
         actual_files,
@@ -264,6 +271,8 @@ def prop_r01_r05_no_partial_drop_boundary(
         grant_ok=r03_ok,
         cell_checks=[True, r04_ok],
         model_run_ok=r05_ok,
+        expected_scope=expected_scope,
+        expected_lot="LOT-2026-06-ULSD-2901",
     )
     expected_all = r01_ok and r02_ok and r03_ok and r04_ok and r05_ok
     return (
@@ -383,7 +392,7 @@ def prop_total_net_restoration_cost_boundary(k: int) -> bool:
 
 
 def prop_grant_consistency_boundary(last_cap: int) -> bool:
-    """Finite bound 399..1200 bbl: ticket replay agrees with _verify_grant_chain_ok on grant cap.
+    """Finite bound 399..1200 bbl: ticket replay and _verify_grant_chain_ok agree exactly on == 400.
 
     pre: 399 <= last_cap <= 1200
     post: __return__
@@ -397,9 +406,11 @@ def prop_grant_consistency_boundary(last_cap: int) -> bool:
     }
     try:
         verify_j29_tickets_exact(doc)
+        tickets_ok = True
     except ValueError:
-        return True
-    return _verify_grant_chain_ok(doc)
+        tickets_ok = False
+    chain_ok = _verify_grant_chain_ok(doc)
+    return tickets_ok == chain_ok == (last_cap == 400)
 
 
 def prop_authorized_schedule_boundary(issued: bool) -> bool:
@@ -425,17 +436,17 @@ def prop_authorized_schedule_boundary(issued: bool) -> bool:
 
 
 def prop_independent_population_boundary(available: bool) -> bool:
-    """Finite boolean check: empty expected keys return UNKNOWN, never COMPLETE.
+    """Finite boolean check: empty expected keys return UNKNOWN, non-empty matching returns COMPLETE.
 
     post: __return__
     """
     keys = ["POD-2901-1"] if available else []
     status = _check_expected_delivery_keys(keys, list(keys))["status"]
-    return (status == "COMPLETE") == available
+    return status == ("COMPLETE" if available else "UNKNOWN")
 
 
 def prop_relied_on_unseen_boundary(seen: bool) -> bool:
-    """Finite boolean check: unseen rationale never yields reliance_complete == True.
+    """Finite boolean check: reliance_complete equals seen for a delivered, present rationale.
 
     post: __return__
     """
@@ -450,9 +461,7 @@ def prop_relied_on_unseen_boundary(seen: bool) -> bool:
             "delivered": "2026-06-15T13:00:00-05:00",
         }
     ]
-    return (
-        not evaluate_t60_decision_view(msgs, _REVIEW_BASE, "2026-06-15T17:00:00-05:00")[
-            "reliance_complete"
-        ]
-        or seen
-    )
+    reliance = evaluate_t60_decision_view(msgs, _REVIEW_BASE, "2026-06-15T17:00:00-05:00")[
+        "reliance_complete"
+    ]
+    return reliance is seen

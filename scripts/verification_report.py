@@ -128,6 +128,18 @@ def complete_dreal(version: str | None, details: dict) -> bool:
     return True
 
 
+def complete_j29_oracle(details: dict) -> bool:
+    oracle_sha = details.get("oracle_sha256")
+    oracle_path = details.get("oracle_path")
+    digests = details.get("input_digests")
+    return (
+        isinstance(oracle_sha, str) and len(oracle_sha) == 64
+        and isinstance(oracle_path, str) and bool(oracle_path)
+        and isinstance(digests, dict) and bool(digests)
+        and all(isinstance(k, str) and isinstance(v, str) and len(v) == 64 for k, v in digests.items())
+    )
+
+
 def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
            command: list[str], inputs: dict[str, str], started_ns: int, reason: str = "", **details) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -136,6 +148,9 @@ def record(path: Path, key: str, *, status: str, tool: str, version: str | None,
     if (data["gate"] == "checks" and key == "dreal" and status == "passed"
             and (tool != "dReal" or not complete_dreal(version, details))):
         status, reason = "failed", "Live dReal evidence is incomplete"
+    if (key == "j29-oracle-live" and status == "passed"
+            and not complete_j29_oracle(details)):
+        status, reason = "failed", "Live J29 oracle evidence is incomplete"
     if status in {"passed", "counterexample", "cached"} and not (tool and version and command and inputs):
         raise ValueError(f"Missing execution evidence for {key}")
     data["results"][key] = {
@@ -165,6 +180,11 @@ def stale(data: dict) -> bool:
     rows = data["results"].values()
     try:
         current = input_hashes({name for row in rows for name in row["input_sha256"]})
+        for row in rows:
+            if "oracle_path" in row and "oracle_sha256" in row:
+                oracle_file = Path(row["oracle_path"])
+                if not oracle_file.is_file() or sha256(oracle_file.read_bytes()) != row["oracle_sha256"]:
+                    return True
     except OSError:
         return True
     return any(current[name] != digest for row in rows for name, digest in row["input_sha256"].items())

@@ -54,7 +54,8 @@ ORDER_ID = "ORD-2026-06-ULSD-2901"
 LOT_ID = "LOT-2026-06-ULSD-2901"
 EXPECTED_ASSAY_RESOLUTION = "micro-ppm;milli-C;milli-index;milli-pct"
 EXPECTED_ASSAY_METHOD = "PPC-EQ08-j29-rehearsal"
-FORBIDDEN_CONTRACT_TITLES = frozenset({"rejected", "cancelled", "void"})
+EXPECTED_CONTRACT_TITLE = "accepted"
+EXPECTED_SCHEDULE_AUTHORITY = "rack-scheduler"
 
 FORBIDDEN_COLLISION_LOTS = frozenset({"LOT-44"})
 FORBIDDEN_COLLISION_PERIODS = frozenset({"2026-09", "2025-12"})
@@ -249,8 +250,8 @@ def build_j29_delivery_source() -> dict[str, Any]:
             aromatics_milli_pct=28_000,
             cloud_mc=-8_000,
             untreated_lco=False,
-            method="PPC-EQ08-j29-rehearsal",
-            resolution="micro-ppm;milli-C;milli-index;milli-pct",
+            method=EXPECTED_ASSAY_METHOD,
+            resolution=EXPECTED_ASSAY_RESOLUTION,
         )
 
     def grant(
@@ -978,39 +979,26 @@ def check_decision_view_immutability(
         if is_visible(row)
     )
 
+    def _canonical_visible_record(row: Mapping[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for k, v in row.items():
+            if isinstance(v, bool):
+                out[k] = v
+            elif isinstance(v, int):
+                out[k] = _require_strict_int(f"{row.get('id', '?')}.{k}", v)
+            else:
+                out[k] = copy.deepcopy(v)
+        return out
+
     visible_authorities = {
-        "grants": [
-            {
-                "id": g["id"],
-                "cumulative_bbl": g["cumulative_bbl"],
-                "authority": g["authority"],
-                "valid_from": g["valid_from"],
-                "valid_until": g["valid_until"],
-            }
-            for g in source["grants"]
-            if is_visible(g)
-        ],
-        "schedule": [
-            {
-                "id": s["id"],
-                "state": s["state"],
-                "first_bbl": s["first_bbl"],
-                "second_bbl": s["second_bbl"],
-            }
-            for s in source["schedule"]
-            if is_visible(s)
-        ],
-        "loads": [
-            {
-                "id": l["id"],
-                "bbl": l["bbl"],
-                "remaining_bbl": l["remaining_bbl"],
-                "truck": l["truck"],
-            }
-            for l in source["loads"]
-            if is_visible(l)
-        ],
+        key: _canonical_visible_record(source[key])
+        for key in ("contract", "rack", "lab_order", "pending", "proposal", "dispute")
+        if is_visible(source[key])
     }
+    for group in ("assays", "schedule", "grants", "loads", "receipts"):
+        visible_authorities[group] = [
+            _canonical_visible_record(row) for row in source[group] if is_visible(row)
+        ]
 
     if not contract_vis:
         snapshot: dict[str, Any] = {
@@ -1214,10 +1202,14 @@ def validate_r01_r05_bundle(
             r02_ok = False
             rejections.append("R02_PERIOD_COLLISION")
         if expected_scope is not None:
-            for field in ("world", "branch", "period", "order", "classification"):
-                if manifest.get(field) != expected_scope.get(field):
-                    r02_ok = False
-                    rejections.append(f"R02_SCOPE_MISMATCH_{field.upper()}")
+            if not isinstance(expected_scope, Mapping):
+                r02_ok = False
+                rejections.append("R02_INVALID_EXPECTED_SCOPE")
+            else:
+                for field in ("world", "branch", "period", "order", "classification"):
+                    if manifest.get(field) != expected_scope.get(field):
+                        r02_ok = False
+                        rejections.append(f"R02_SCOPE_MISMATCH_{field.upper()}")
         if expected_lot is not None and manifest.get("lot") != expected_lot:
             r02_ok = False
             rejections.append("R02_SCOPE_MISMATCH_LOT")
@@ -1311,7 +1303,11 @@ def _check_ulsd_assay_specs(assay: Mapping[str, Any], cloud_limit_mc: int) -> No
         resolution == EXPECTED_ASSAY_RESOLUTION,
         f"assay resolution mismatch on {aid}",
     )
-    _require_exact_non_empty_str(f"{aid}.method", assay.get("method"))
+    method = _require_exact_non_empty_str(f"{aid}.method", assay.get("method"))
+    _demand(
+        method == EXPECTED_ASSAY_METHOD,
+        f"assay method mismatch on {aid}",
+    )
 
 
 def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
@@ -1334,7 +1330,7 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
     )
     contract_title = _require_exact_non_empty_str("contract.title", source["contract"].get("title"))
     _demand(
-        contract_title.strip().lower() not in FORBIDDEN_CONTRACT_TITLES,
+        contract_title == EXPECTED_CONTRACT_TITLE,
         "contract identity or status invalid",
     )
     period = scope["period"]
@@ -1429,9 +1425,10 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
             f"grant authority mismatch on {gid}",
         )
     loads = source["loads"]
+    _demand(len(loads) >= 2, "expected at least 2 loads for split delivery")
     seen_trucks: set[str] = set()
-    for load in loads:
-        lid = load.get("id", "?")
+    for idx, load in enumerate(loads):
+        lid = _require_exact_non_empty_str(f"loads[{idx}].id", load.get("id"))
         _demand(
             _require_exact_non_empty_str(f"{lid}.lot", load.get("lot")) == expected_lot,
             f"load lot mismatch on {lid}",
@@ -1439,11 +1436,18 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
         truck_id = _require_exact_non_empty_str(f"{lid}.truck", load.get("truck"))
         _demand(truck_id not in seen_trucks, f"duplicate truck id on {lid}")
         seen_trucks.add(truck_id)
+    load0_id = _require_exact_non_empty_str("loads[0].id", loads[0].get("id"))
+    load1_id = _require_exact_non_empty_str("loads[1].id", loads[1].get("id"))
     for sched in source["schedule"]:
-        sid = sched.get("id", "?")
+        sid = _require_exact_non_empty_str("schedule.id", sched.get("id"))
         _demand(
             _require_exact_non_empty_str(f"{sid}.state", sched.get("state")) == "issued",
             f"schedule state not issued on {sid}",
+        )
+        _demand(
+            _require_exact_non_empty_str(f"{sid}.authority", sched.get("authority"))
+            == EXPECTED_SCHEDULE_AUTHORITY,
+            f"schedule authority mismatch on {sid}",
         )
         _demand(
             sched.get("requires_clearance") is True,
@@ -1451,9 +1455,9 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
         )
         _demand(
             _require_strict_int(f"{sid}.first_bbl", sched.get("first_bbl"), min_value=1)
-            == _require_strict_int(f"{loads[0]['id']}.bbl", loads[0].get("bbl"), min_value=1)
+            == _require_strict_int(f"{load0_id}.bbl", loads[0].get("bbl"), min_value=1)
             and _require_strict_int(f"{sid}.second_bbl", sched.get("second_bbl"), min_value=1)
-            == _require_strict_int(f"{loads[1]['id']}.bbl", loads[1].get("bbl"), min_value=1),
+            == _require_strict_int(f"{load1_id}.bbl", loads[1].get("bbl"), min_value=1),
             f"schedule quantities mismatch loads on {sid}",
         )
 
@@ -2146,6 +2150,8 @@ def _verify_grant_chain_ok(source: Any) -> bool:
 
             if load.get("grant") != gid:
                 return False
+            if _require_exact_non_empty_str("grant.authority", grant.get("authority")) != "laboratory-release":
+                return False
             g_lot = _require_exact_non_empty_str("grant.lot", grant.get("lot"))
             l_lot = _require_exact_non_empty_str("load.lot", load.get("lot"))
             if not (g_lot == l_lot == rack_lot):
@@ -2203,7 +2209,7 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             if not (g_at <= g_from <= l_start < l_at <= g_until):
                 return False
 
-            max_grant_cap = opening if opening < contract_bbl else contract_bbl
+            max_grant_cap = min(contract_bbl, opening - heel)
             g_cap = _require_strict_int(
                 "grant.cumulative_bbl",
                 grant["cumulative_bbl"],
@@ -2481,13 +2487,28 @@ def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
         {
             "movement_id": load["id"],
             "receipt_id": receipt["id"],
+            "grant_valid_from_utc": _parse_chicago_iso(grant["valid_from"]).astimezone(timezone.utc).isoformat(),
             "start_utc": _parse_chicago_iso(load["start"]).astimezone(timezone.utc).isoformat(),
             "load_finish_utc": _parse_chicago_iso(load["at"]).astimezone(timezone.utc).isoformat(),
+            "grant_valid_until_utc": _parse_chicago_iso(grant["valid_until"]).astimezone(timezone.utc).isoformat(),
             "receipt_at_utc": _parse_chicago_iso(receipt["at"]).astimezone(timezone.utc).isoformat(),
         }
-        for load, receipt in zip(source["loads"], source["receipts"], strict=True)
+        for grant, load, receipt in zip(source["grants"], source["loads"], source["receipts"], strict=True)
     ]
-    mass_closed = check_paired_transfer_tolerance(residual_kg, 2.0 * leg_kg) and customer_legs_closed
+    timestamps_valid = all(
+        datetime.fromisoformat(row["grant_valid_from_utc"])
+        <= datetime.fromisoformat(row["start_utc"])
+        < datetime.fromisoformat(row["load_finish_utc"])
+        <= datetime.fromisoformat(row["grant_valid_until_utc"])
+        and datetime.fromisoformat(row["load_finish_utc"])
+        < datetime.fromisoformat(row["receipt_at_utc"])
+        for row in leg_timestamps
+    )
+    mass_closed = (
+        check_paired_transfer_tolerance(residual_kg, 2.0 * leg_kg)
+        and customer_legs_closed
+        and timestamps_valid
+    )
 
     over_source = apply_paired_transfer_batch(
         {"TK-REF-A-ULSD": leg_kg - 100.0, "TERM-03": 0.0},
@@ -2569,8 +2590,8 @@ def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
         [
             leg1,
             TransferLeg(
-                leg_id="LEG-2901-2-FAIL",
-                movement_id="LOAD-2901-2",
+                leg_id="LEG-REPL-2901-2-FAIL",
+                movement_id="REPL-2901-2",
                 from_node="TK-REF-A-ULSD",
                 to_node="TERM-03",
                 debit_kg=leg_kg,
@@ -2623,11 +2644,12 @@ def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
 def _make_recovery_event(
     n: int,
     *,
-    bbl: int = LOAD_BBL,
+    bbl: int | None = None,
     source: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     ref_source = build_j29_delivery_source() if source is None else source
     load = ref_source["loads"][n - 1]
+    event_bbl = load["bbl"] if bbl is None else bbl
     effective_utc = (
         _parse_chicago_iso(load["at"], f"{load['id']}.at")
         .astimezone(timezone.utc)
@@ -2642,7 +2664,7 @@ def _make_recovery_event(
         {
             "order_id": ref_source["contract"]["id"],
             "load_id": load["id"],
-            "bbl": bbl,
+            "bbl": event_bbl,
             "basis": REQUIRED_BASIS,
             "provenance_class": CLASSIFICATION,
             "effective_at_utc": effective_utc,
@@ -2834,11 +2856,23 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
 
     def execute_in(base: Path) -> dict[str, Any]:
         cases: list[dict[str, Any]] = []
+        source = build_j29_delivery_source()
         expected_keys = ["DK-J29-LOAD-1", "DK-J29-LOAD-2"]
-        expected_ev1_row = _recovery_movement_row(_make_recovery_event(1))
+        expected_order_clocks = [
+            (
+                _parse_chicago_iso(load["at"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                _parse_chicago_iso(load["recorded"]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            )
+            for load in source["loads"]
+        ]
+        load2_after_grant2 = (
+            _parse_chicago_iso(source["loads"][1]["at"])
+            >= _parse_chicago_iso(source["grants"][1]["valid_from"])
+        )
+        expected_ev1_row = _recovery_movement_row(_make_recovery_event(1, source=source))
         expected_both_rows = [
             expected_ev1_row,
-            _recovery_movement_row(_make_recovery_event(2)),
+            _recovery_movement_row(_make_recovery_event(2, source=source)),
         ]
         for fault, expected_code in _RECOVERY_CRASH_EXIT_CODES.items():
             for first in (1, 2):
@@ -2866,8 +2900,17 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                     expected_rows=[expected_ev1_row] if pre_retry_logs else [],
                 )
                 with closing(AtomicStagingInboxService(case_dir / "inbox.db")) as db:
-                    ev2_status = db.consume_event(_make_recovery_event(2)).status
+                    ev2_status = db.consume_event(_make_recovery_event(2, source=source)).status
                     r_first = _recovery_publish(db, case_dir, first)["status"]
+                    seq_after_first = db.watermarks("j29_rack", BRANCH_ID)["published_seq"]
+                    first_expected_logs = 2 if first == 2 else max(pre_retry_logs, 1)
+                    delta_after_first = _inspect_delta_prefix(
+                        table_dir,
+                        expected_log_count=first_expected_logs,
+                        expected_rows=(
+                            expected_both_rows if first_expected_logs == 2 else [expected_ev1_row]
+                        ),
+                    )
                     r_second = _recovery_publish(db, case_dir, 3 - first)["status"]
                     published_seq = db.watermarks("j29_rack", BRANCH_ID)["published_seq"]
                     staged_rows = list(
@@ -2878,12 +2921,10 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                     )
                     stored_keys = [row[0] for row in staged_rows]
                     staged_prov_ok = all(row[1] == CLASSIFICATION for row in staged_rows)
-                    staged_clocks_ok = [
-                        (row[2], row[3]) for row in staged_rows
-                    ] == [
-                        (r["effective_at_utc"], r["recorded_at_utc"])
-                        for r in expected_both_rows
-                    ]
+                    staged_clocks_ok = (
+                        [(row[2], row[3]) for row in staged_rows] == expected_order_clocks
+                        and load2_after_grant2
+                    )
                 delta_post = _inspect_delta_prefix(
                     table_dir,
                     expected_log_count=2,
@@ -2908,6 +2949,8 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                         "crash_code_ok": crash_code_ok,
                         "ev2_status": ev2_status,
                         "first_publish_status": r_first,
+                        "seq_after_first": seq_after_first,
+                        "delta_after_first": delta_after_first,
                         "second_publish_status": r_second,
                         "published_seq": published_seq,
                         "staged_provenance_ok": staged_prov_ok,
@@ -2924,6 +2967,8 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                             and delta_pre["ok"]
                             and ev2_status == "APPLIED"
                             and r_first == "PUBLISHED"
+                            and seq_after_first >= 1
+                            and delta_after_first["ok"]
                             and r_second in ("PUBLISHED", "IDEMPOTENT_ALREADY_PUBLISHED")
                             and published_seq == 2
                             and staged_prov_ok
@@ -3101,8 +3146,12 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
     baseline_ok = must_pass_replay(source)
     broken_alloc = copy.deepcopy(source)
     broken_alloc["invoice"]["allocations"].pop()
-    dup_leg = copy.deepcopy(source)
-    dup_leg["postings"].append(dict(dup_leg["postings"][0]))
+    dup_posting = copy.deepcopy(source)
+    dup_posting["postings"].append(dict(dup_posting["postings"][0]))
+    dup_delivery_leg = copy.deepcopy(source)
+    dup_leg_copy = dict(dup_delivery_leg["loads"][0])
+    dup_leg_copy["truck"] = "TRUCK-299"
+    dup_delivery_leg["loads"].append(dup_leg_copy)
     over_release = copy.deepcopy(source)
     over_release["grants"][1]["cumulative_bbl"] = ORDER_BBL + 1
     double_credit = copy.deepcopy(source)
@@ -3127,8 +3176,11 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
         "forward_trace_ok": forward_ok,
         "backward_trace_ok": backward_ok,
         "broken_allocation_rejected": baseline_ok and must_fail(broken_alloc, "missing allocation"),
+        "duplicate_posting_rejected": (
+            baseline_ok and must_fail(dup_posting, "('posting', 'POD-2901-1'")
+        ),
         "duplicate_leg_rejected": (
-            baseline_ok and must_fail(dup_leg, "('posting', 'POD-2901-1'")
+            baseline_ok and must_fail(dup_delivery_leg, "unique sources")
         ),
         "release_beyond_loading_rejected": (
             baseline_ok and must_fail(over_release, "cumulative_bbl must be <=")
@@ -3148,13 +3200,15 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
     t58["ok"] = all(t58.values())
 
     # T59 coverage checks against an independent expected population and observed
-    # keys extracted from actual source receipts plus explicit NO_ACTIVITY intervals.
+    # keys extracted from actual source receipts plus explicit NO_ACTIVITY confirmation records.
     expected_pop = ["2026-06-15:POD-2901-1", "2026-06-15:POD-2901-2", "2026-06-16:NO_ACTIVITY"]
-    inactive_confirmations = ["2026-06-16:NO_ACTIVITY"]
+    inactive_confirmations = [
+        {"date": "2026-06-16", "status": "NO_ACTIVITY", "source": "synthetic-rehearsal-log"}
+    ]
     observed_pop = [
         f"{_parse_chicago_iso(r['at']).strftime('%Y-%m-%d')}:{r['id']}"
         for r in source["receipts"]
-    ] + inactive_confirmations
+    ] + [f"{c['date']}:{c['status']}" for c in inactive_confirmations if c["status"] == "NO_ACTIVITY"]
     removed_day = [
         f"{_parse_chicago_iso(r['at']).strftime('%Y-%m-%d')}:{r['id']}"
         for r in source["receipts"]
@@ -3162,7 +3216,7 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
     dup_replacement = [
         observed_pop[0],
         observed_pop[0],
-        *inactive_confirmations,
+        *[f"{c['date']}:{c['status']}" for c in inactive_confirmations if c["status"] == "NO_ACTIVITY"],
     ]
     omitted_pop = [observed_pop[0]]
     t59 = {
@@ -3332,12 +3386,12 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
         "order_id": "ORD-CTRL-01",
         "qty_a_bbl": 100,
         "qty_b_bbl": 100,
-        "agreed_cents_bbl": 10_500,
-        "invoiced_cents_bbl": 10_500,
-        "cost_cents_bbl": 8_900,
-        "freight_a_cents": 20_000,
+        "agreed_cents_bbl": 10_000,
+        "invoiced_cents_bbl": 10_000,
+        "cost_cents_bbl": 8_500,
+        "freight_a_cents": 10_000,
         "waiting_a_cents": 0,
-        "freight_b_cents": 20_000,
+        "freight_b_cents": 10_000,
         "waiting_b_cents": 0,
     }
     full_restoration = compare_before_after_replacement(
@@ -3350,29 +3404,51 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
         replacement_qty_bbl=50,
         control_line=control_line,
     )
+    shared_control_isolated = compare_before_after_replacement(
+        **short_terms,
+        replacement_qty_bbl=80,
+        control_line=shared_backcasting_control,
+    )
     shared_control_check = {
         "order_id": "ORD-CTRL-01",
-        **_reconcile_order_lines([shared_backcasting_control], late_order_id=None)["ORD-CTRL-01"],
+        "control_line_unchanged": shared_control_isolated["control_line_unchanged"],
+        **shared_control_isolated["control_line_after"],
     }
+    short_source_sha = _sha256_bytes(short_raw)
 
     def _substitute_record(tag: str, qty: int, result: dict[str, Any]) -> dict[str, Any]:
+        penalty_posted = result["after"]["shortfall_penalty_cents"]
+        sub_base_cost = qty * short_terms["cost_cents_bbl"]
+        sub_extra_cost = qty * short_terms["replacement_extra_cents_bbl"]
         return {
             "record_id": f"SUB-2901-{tag}",
+            "order_id": ORDER_ID,
+            "prior_close_id": short_source["positions"][-1]["id"],
+            "short_source_bytes_sha256": short_source_sha,
             "classification": CLASSIFICATION,
             "approval_status": APPROVAL_STATUS,
-            "branch": SHORT_BRANCH_ID,
+            "branch": f"j29-split-diesel-short-sub{tag}-2026-06",
             "purchase_order_id": f"PO-SUB-2901-{tag}",
             "supplier_lot_id": f"LOT-SUB-2901-{tag}",
             "assay_clearance_id": f"LAB-SUB-2901-{tag}",
             "receipt_id": f"POD-SUB-2901-{tag}",
-            "penalty_posting_id": f"PEN-2901-{tag}",
+            "penalty_posting_id": f"PEN-2901-{tag}" if penalty_posted > 0 else None,
             "revised_close_id": f"POS-SUB-2901-{tag}",
             "replacement_qty_bbl": qty,
             "unit_base_cost_cents": short_terms["cost_cents_bbl"],
             "unit_extra_cents": short_terms["replacement_extra_cents_bbl"],
-            "penalty_cents_posted": result["after"]["shortfall_penalty_cents"],
+            "penalty_cents_posted": penalty_posted,
             "total_added_cost_less_penalty_cents": result["net_restoration_cost_cents"],
             "premium_less_penalty_cents": result["premium_less_penalty_cents"],
+            "postings": [
+                {"source": f"POD-SUB-2901-{tag}", "debit": "cost", "credit": "payable", "cents": sub_base_cost + sub_extra_cost},
+                *(
+                    [{"source": f"PEN-2901-{tag}", "debit": "penalty", "credit": "payable", "cents": penalty_posted}]
+                    if penalty_posted > 0
+                    else []
+                ),
+            ],
+            "revised_close_contribution_cents": result["after"]["contribution_cents"],
         }
 
     return {
@@ -3402,7 +3478,7 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
         "checked_revision": rev_sha,
         "checked_revision_dirty": rev_dirty,
         "source_bytes_sha256": _sha256_bytes(raw),
-        "short_source_bytes_sha256": _sha256_bytes(short_raw),
+        "short_source_bytes_sha256": short_source_sha,
         "checks_not_run": [
             "Real cryptographic signatures (OWNER_PENDING)",
             "Named source custodians and departmental signatories (OWNER_PENDING)",
