@@ -234,10 +234,10 @@ def _make_doc(
 
 
 def _thaw_mappings(obj: Any) -> Any:
-    """Recursively convert nested Mapping objects into plain dicts for JSON serialization and str() parity."""
+    """Recursively convert nested Mapping objects into plain dicts and tuples/lists into lists."""
     if isinstance(obj, Mapping):
         return {k: _thaw_mappings(v) for k, v in obj.items()}
-    if isinstance(obj, list):
+    if isinstance(obj, (list, tuple)):
         return [_thaw_mappings(v) for v in obj]
     return obj
 

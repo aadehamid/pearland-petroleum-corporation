@@ -1885,12 +1885,15 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
         def _freeze(obj):
             if isinstance(obj, dict):
                 return MappingProxyType({k: _freeze(v) for k, v in obj.items()})
-            if isinstance(obj, list):
-                return [_freeze(v) for v in obj]
+            if isinstance(obj, (list, tuple)):
+                return tuple(_freeze(v) for v in obj)
             return obj
 
-        # Positive controls: explicit PLANNING_LP on dict and deeply frozen MappingProxyType,
-        # at both snapshot and scenario_a.uc3_backcast levels, preserve the ADR-0081 digest.
+        default_digest = build_corpus_catalog(default_snap)["catalog_digest_sha256"]
+        self.assertTrue(default_digest.startswith("a5687a05"))
+
+        # Positive controls: explicit PLANNING_LP on dict and deeply frozen MappingProxyType/tuple,
+        # at both snapshot and scenario_a.uc3_backcast levels, preserve the ADR-0081 digest without mutation.
         for key in ("lp_solver_mode", "lp_mode"):
             cases = [
                 ("snapshot_dict", {**default_snap, key: "PLANNING_LP"}),
@@ -1922,7 +1925,9 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                 with self.subTest(positive_control=label, key=key):
                     cat_ok = build_corpus_catalog(cand)
                     self.assertEqual(len(cat_ok["observable_catalog"]["documents"]), 384)
-                    self.assertTrue(cat_ok["catalog_digest_sha256"].startswith("a5687a05"))
+                    self.assertEqual(cat_ok["catalog_digest_sha256"], default_digest)
+                    if label.startswith("uc3_backcast"):
+                        self.assertEqual(cand["scenario_a"]["uc3_backcast"][key], "PLANNING_LP")
 
         # Caller-supplied utility_basis keeps governed provenance and records utility_basis_source.
         c_snap_custom = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub_alt)
