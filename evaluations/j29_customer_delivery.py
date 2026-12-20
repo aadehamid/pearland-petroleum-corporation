@@ -24,7 +24,7 @@ from fractions import Fraction
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -60,6 +60,9 @@ FORBIDDEN_COLLISION_BRANCHES = frozenset({"ops-2026-06", "scn-b-s2"})
 ULSD_MAX_SULFUR_MICRO_PPMW = 15_000_000
 ULSD_MIN_FLASH_MC = 52_000
 ULSD_MIN_CETANE_MILLI = 40_000
+ULSD_MIN_CETANE_INDEX_MILLI = 40_000
+ULSD_MAX_AROMATICS_WITHOUT_INDEX_MILLI_PCT = 35_000
+ULSD_MAX_AROMATICS_MILLI_PCT = 100_000
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -901,10 +904,8 @@ def _is_safe_relative_filename(name: Any) -> bool:
         return False
     if re.match(r"^[A-Za-z]:", name):
         return False
-    posix = PurePosixPath(name)
-    if posix.is_absolute() or not posix.parts:
-        return False
-    return all(part not in ("", ".", "..") for part in posix.parts)
+    segments = name.split("/")
+    return bool(segments) and all(part not in ("", ".", "..") for part in segments)
 
 
 def validate_r01_r05_bundle(
@@ -1053,9 +1054,18 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
     units_ok, unit_reasons = check_unit_scope(scope)
     _demand(units_ok, ",".join(unit_reasons) or "invalid scope")
     assert isinstance(scope, dict)
-    for field in ("world", "branch", "period", "order", "customer", "site", "terminal", "classification"):
+    for field in ("world", "branch", "period", "order", "customer", "site", "terminal", "commodity", "classification"):
         _require_exact_non_empty_str(f"scope.{field}", scope.get(field))
     _demand(scope["classification"] == CLASSIFICATION, "classification must be SCENARIO_ASSUMPTION")
+    _demand(scope["commodity"] == "ULSD", "scope.commodity must be ULSD")
+    _demand(
+        scope["order"] == _require_exact_non_empty_str("contract.id", source["contract"].get("id")),
+        "scope.order must match contract.id",
+    )
+    _demand(
+        scope["site"] == _require_exact_non_empty_str("contract.seller", source["contract"].get("seller")),
+        "scope.site must match contract.seller",
+    )
     _demand(scope["period"] not in FORBIDDEN_COLLISION_PERIODS, "period collision with 2026-09")
     _demand(
         scope["branch"].strip().lower() not in FORBIDDEN_COLLISION_BRANCHES,
@@ -1094,9 +1104,17 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
         _require_strict_int(
             f"{aid}.cloud_mc", assay.get("cloud_mc"), max_value=cloud_limit_mc
         )
-        _require_strict_int(f"{aid}.index_milli", assay.get("index_milli"), min_value=0)
-        _require_strict_int(
-            f"{aid}.aromatics_milli_pct", assay.get("aromatics_milli_pct"), min_value=0
+        index_milli = _require_strict_int(f"{aid}.index_milli", assay.get("index_milli"), min_value=0)
+        aromatics_milli_pct = _require_strict_int(
+            f"{aid}.aromatics_milli_pct",
+            assay.get("aromatics_milli_pct"),
+            min_value=0,
+            max_value=ULSD_MAX_AROMATICS_MILLI_PCT,
+        )
+        _demand(
+            index_milli >= ULSD_MIN_CETANE_INDEX_MILLI
+            or aromatics_milli_pct <= ULSD_MAX_AROMATICS_WITHOUT_INDEX_MILLI_PCT,
+            f"cetane index / aromatics rule violated on {aid}",
         )
         untreated = assay.get("untreated_lco")
         _demand(isinstance(untreated, bool) and untreated is False, f"untreated_lco violation on {aid}")
@@ -1411,12 +1429,24 @@ def verify_j29_positions(source: Mapping[str, Any]) -> dict[str, dict[str, int]]
     planned_freight_cents = _require_strict_int(
         "contract.planned_freight_cents", contract["planned_freight_cents"], min_value=0
     )
+    contract_bbl = _require_strict_int("contract.bbl", contract["bbl"], min_value=1)
+    due_at = _parse_chicago_iso(contract["due"], "contract.due")
     check_duplicate_charge_guard(source["postings"])
     charge_entries: list[dict[str, Any]] = []
     base_freight_total = 0
     for r in received:
+        rbbl = _require_strict_int(f"{r['id']}.bbl", r["bbl"], min_value=1)
         rf = _require_strict_int(f"{r['id']}.freight_cents", r["freight_cents"], min_value=0)
         rw = _require_strict_int(f"{r['id']}.waiting_cents", r["waiting_cents"], min_value=0)
+        receipt_at = _parse_chicago_iso(r["at"], f"{r['id']}.at")
+        if receipt_at <= due_at:
+            _demand(rw == 0, f"on-time receipt {r['id']} must not carry waiting_cents")
+        else:
+            _demand(rw > 0, f"delayed receipt {r['id']} must carry waiting_cents > 0")
+        _demand(
+            rf * contract_bbl == planned_freight_cents * rbbl,
+            f"receipt {r['id']} base freight does not match proportional planned_freight_cents",
+        )
         base_freight_total = _safe_add_int("base_freight_total", base_freight_total, rf)
         charge_entries.append(
             {"receipt_id": r["id"], "charge_type": "freight_base", "cents": rf}
@@ -1532,14 +1562,18 @@ def _expected_j29_manifest() -> dict[str, Any]:
 
 
 def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
-    """Derive grant validity directly from cumulative draw math and grant handoff."""
+    """Derive grant validity directly from cumulative draw math, handoff, and loading interval."""
+    grants = source["grants"]
+    loads = source["loads"]
+    if not grants or not loads:
+        return False
     rack = source["rack"]
     opening = rack["opening_bbl"]
     heel = rack["min_bbl"]
     used = 0
     prev_cap = 0
     prev_grant: Mapping[str, Any] | None = None
-    for grant, load in zip(source["grants"], source["loads"], strict=True):
+    for grant, load in zip(grants, loads, strict=True):
         if prev_grant is not None:
             if grant.get("replaces") != prev_grant["id"]:
                 return False
@@ -1548,6 +1582,14 @@ def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
             ):
                 return False
         elif grant.get("replaces") is not None:
+            return False
+        if not (
+            _parse_chicago_iso(grant["at"])
+            <= _parse_chicago_iso(grant["valid_from"])
+            <= _parse_chicago_iso(load["start"])
+            < _parse_chicago_iso(load["at"])
+            <= _parse_chicago_iso(grant["valid_until"])
+        ):
             return False
         if grant["cumulative_bbl"] < prev_cap:
             return False
@@ -1637,11 +1679,11 @@ def run_j29_r01_r05_controls() -> dict[str, Any]:
             ),
         },
         "R03": {
-            "description": "Shrunk cumulative grant cap and backdated flag must fail closed",
+            "description": "Shrunk cumulative grant cap must fail closed without relying on backdated flag",
             "expected_passed": False,
             "expected_rule_failed": "R03",
             "result": validate_r01_r05_bundle(
-                {**base_manifest, "grant_backdated": True},
+                {**base_manifest, "grant_backdated": False},
                 base_files,
                 base_expected,
                 grant_ok=bad_grant_ok,
@@ -2194,8 +2236,7 @@ def evaluate_t60_decision_view(
             ignored_copies += 1
             continue
         if mid in seen_originals:
-            ignored_copies += 1
-            continue
+            raise ValueError(f"Duplicate original msg_id rejected: {mid!r}")
         seen_originals[mid] = msg
 
     visible_originals: list[str] = []
@@ -2215,6 +2256,8 @@ def evaluate_t60_decision_view(
             late_messages.append(mid)
             if kind == "objection":
                 unseen_objections.append(mid)
+            elif kind == "rationale":
+                absent_rationales.append(mid)
             continue
         if kind == "objection" and msg.get("seen") is not True:
             unseen_objections.append(mid)

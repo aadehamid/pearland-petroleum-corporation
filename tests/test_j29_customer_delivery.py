@@ -27,6 +27,7 @@ from evaluations.j29_customer_delivery import (
     TERMINAL_ID,
     WORLD_ID,
     _resolve_checked_revision,
+    _verify_grant_chain_ok,
     build_j29_delivery_source,
     build_j29_evidence_package,
     check_cumulative_release_draw,
@@ -190,7 +191,7 @@ class TestJ29NegativeControls(unittest.TestCase):
         self._assert_rejected(bad_curr)
 
     def test_ulsd_quality_specs_lot_customer_receipt_and_history_collisions(self):
-        # Off-spec ULSD fields.
+        # Off-spec ULSD fields (including ASTM D975 S15 Cetane Index / aromatics rule and 100% cap).
         for field, bad_val in (
             ("sulfur_micro_ppmw", 15_000_001),
             ("sulfur_micro_ppmw", -1),
@@ -198,12 +199,29 @@ class TestJ29NegativeControls(unittest.TestCase):
             ("flash_mc", 51_999),
             ("cetane_milli", 39_999),
             ("cloud_mc", -4_999),
+            ("aromatics_milli_pct", 150_000),
             ("untreated_lco", True),
             ("untreated_lco", 0),
         ):
             with self.subTest(field=field, bad_val=bad_val):
                 m = copy.deepcopy(self.source)
                 m["assays"][0][field] = bad_val
+                self._assert_rejected(m)
+
+        m_idx_arom = copy.deepcopy(self.source)
+        m_idx_arom["assays"][0]["index_milli"] = 30_000
+        m_idx_arom["assays"][0]["aromatics_milli_pct"] = 50_000
+        self._assert_rejected(m_idx_arom)
+
+        # Scope binding mismatches (order, site, commodity).
+        for field, bad_val in (
+            ("order", "ORD-OTHER"),
+            ("site", "SITE-REF-B"),
+            ("commodity", "JET-A"),
+        ):
+            with self.subTest(scope_binding=field, bad_val=bad_val):
+                m = copy.deepcopy(self.source)
+                m["scope"][field] = bad_val
                 self._assert_rejected(m)
 
         # Mismatched lot across records.
@@ -303,6 +321,14 @@ class TestJ29NegativeControls(unittest.TestCase):
         shift_to_waiting["receipts"][1]["waiting_cents"] = 19_000
         self._assert_rejected(shift_to_waiting)
 
+        # Cross-leg $95 offset keeping order-wide base freight (80,000) and waiting (9,500) totals equal.
+        cross_leg_offset = copy.deepcopy(self.source)
+        cross_leg_offset["receipts"][0]["freight_cents"] = 30_500
+        cross_leg_offset["receipts"][0]["waiting_cents"] = 9_500
+        cross_leg_offset["receipts"][1]["freight_cents"] = 49_500
+        cross_leg_offset["receipts"][1]["waiting_cents"] = 0
+        self._assert_rejected(cross_leg_offset)
+
     def test_duplicate_charge_guard_rejects_duplicate_receipt_charge_and_bad_shape(self):
         self.assertTrue(
             check_duplicate_charge_guard(
@@ -390,7 +416,18 @@ class TestJ29NegativeControls(unittest.TestCase):
             )
             self.assertFalse(res_br["checks"]["R02"])
 
-        for bad_name in ("../escape.json", "/abs.json", "dir\\file.json", "bad\x00.json", " lead.json", ""):
+        for bad_name in (
+            "../escape.json",
+            "/abs.json",
+            "dir\\file.json",
+            "bad\x00.json",
+            " lead.json",
+            "",
+            "./j29.json",
+            "dir/./j29.json",
+            "dir//j29.json",
+            "j29.json/",
+        ):
             with self.subTest(bad_name=bad_name):
                 bad_map = {bad_name: "0" * 64}
                 res_fn = validate_r01_r05_bundle(
@@ -398,6 +435,13 @@ class TestJ29NegativeControls(unittest.TestCase):
                 )
                 self.assertFalse(res_fn["passed"])
                 self.assertFalse(res_fn["checks"]["R01"])
+
+        alias_map = {"j29.json": "a" * 64, "./j29.json": "b" * 64}
+        res_alias = validate_r01_r05_bundle(
+            base_manifest, alias_map, alias_map, True, [True], True
+        )
+        self.assertFalse(res_alias["passed"])
+        self.assertFalse(res_alias["checks"]["R01"])
 
         r03_bad_bool = validate_r01_r05_bundle(
             base_manifest, base_files, base_files, grant_ok=1, cell_checks=[True], model_run_ok=True
@@ -502,6 +546,34 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertTrue(res["reliance_complete"])
         self.assertEqual(res["visible_originals"], ("M1", "M2"))
 
+        # Late rationale and undelivered rationale must mark reliance incomplete.
+        late_rat = evaluate_t60_decision_view(
+            [{"msg_id": "R1", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T18:00:00-05:00", "present": True, "rationale_text": "Too late"}],
+            source,
+            "2026-06-15T17:00:00-05:00",
+        )
+        self.assertIn("R1", late_rat["absent_rationales"])
+        self.assertFalse(late_rat["reliance_complete"])
+
+        undelivered_rat = evaluate_t60_decision_view(
+            [{"msg_id": "R2", "is_copy": False, "kind": "rationale", "delivered": None, "present": True, "rationale_text": "Undelivered"}],
+            source,
+            "2026-06-15T17:00:00-05:00",
+        )
+        self.assertIn("R2", undelivered_rat["absent_rationales"])
+        self.assertFalse(undelivered_rat["reliance_complete"])
+
+        # Duplicate original msg_id with is_copy=False must raise ValueError.
+        with self.assertRaises(ValueError):
+            evaluate_t60_decision_view(
+                [
+                    {"msg_id": "M-DUP", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:30:00-05:00"},
+                    {"msg_id": "M-DUP", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:31:00-05:00"},
+                ],
+                source,
+                "2026-06-15T17:00:00-05:00",
+            )
+
 
 class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
     def test_resolve_checked_revision_fails_closed_on_git_error(self):
@@ -536,6 +608,21 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             case = res["failing_controls"][rule]
             self.assertFalse(case["result"]["passed"])
             self.assertFalse(case["result"]["checks"][rule])
+        self.assertIn("R03_GRANT_INVALID", res["failing_controls"]["R03"]["result"]["rejections"])
+        self.assertNotIn("R03_GRANT_BACKDATED", res["failing_controls"]["R03"]["result"]["rejections"])
+
+        # Empty grants/loads and out-of-window load times must fail _verify_grant_chain_ok.
+        empty_grants = copy.deepcopy(build_j29_delivery_source())
+        empty_grants["grants"] = []
+        self.assertFalse(_verify_grant_chain_ok(empty_grants))
+
+        empty_loads = copy.deepcopy(build_j29_delivery_source())
+        empty_loads["loads"] = []
+        self.assertFalse(_verify_grant_chain_ok(empty_loads))
+
+        out_of_window = copy.deepcopy(build_j29_delivery_source())
+        out_of_window["loads"][0]["at"] = "2026-06-15T10:46:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(out_of_window))
 
     def test_t58_t60_checks(self):
         res = run_j29_t58_t60_checks()
@@ -583,18 +670,17 @@ class TestJ29CrossHairModule(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[1]
         ch_path = repo_root / "verification" / "crosshair" / "check_j29_delivery.py"
         ch_src = ch_path.read_text(encoding="utf-8")
-        ch_lines = ch_src.splitlines()
         expected_post_lines: dict[int, str] = {}
         for node in ast.parse(ch_src).body:
             if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+                doc = ast.get_docstring(node, clean=False)
+                self.assertIsNotNone(doc, msg=f"Missing docstring in {node.name}")
                 doc_node = node.body[0]
-                post_line = None
-                for lineno in range(doc_node.lineno, doc_node.end_lineno + 1):
-                    if "post:" in ch_lines[lineno - 1]:
-                        post_line = lineno
-                        break
-                self.assertIsNotNone(post_line, msg=f"Missing post: in {node.name}")
-                expected_post_lines[post_line] = node.name
+                for offset, doc_line in enumerate(doc.splitlines()):
+                    if doc_line.lstrip().startswith("post:"):
+                        # Handle docstrings starting with a newline on the opening quotes line.
+                        lineno = doc_node.lineno + offset
+                        expected_post_lines[lineno] = node.name
         self.assertEqual(len(expected_post_lines), 8)
 
         cmd = [
@@ -624,19 +710,19 @@ class TestJ29CrossHairModule(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stdout + "\n" + proc.stderr)
-        combined = proc.stdout + "\n" + proc.stderr
-        self.assertNotIn("contain no checkable functions", combined)
-        self.assertNotIn("Not confirmed.", combined)
-        self.assertNotIn(": warning:", combined.lower())
-        self.assertNotIn("error:", proc.stdout.lower())
         self.assertEqual(proc.stderr.strip(), "", msg=proc.stderr)
 
-        confirmed_lines = set()
-        for line in proc.stdout.splitlines():
-            match = re.search(r"check_j29_delivery\.py:(\d+): info: Confirmed over all paths\.", line)
-            if match:
-                confirmed_lines.add(int(match.group(1)))
-        self.assertEqual(confirmed_lines, set(expected_post_lines.keys()), msg=proc.stdout)
+        confirmed_lines: list[int] = []
+        line_re = re.compile(r"^.+?:(\d+): info: Confirmed over all paths\.$")
+        for raw_line in proc.stdout.splitlines():
+            if not raw_line.strip():
+                continue
+            match = line_re.fullmatch(raw_line)
+            self.assertIsNotNone(match, msg=f"Unexpected CrossHair output line: {raw_line!r}")
+            confirmed_lines.append(int(match.group(1)))
+
+        self.assertEqual(len(confirmed_lines), len(set(confirmed_lines)), msg=f"Duplicate line in {confirmed_lines}")
+        self.assertEqual(sorted(confirmed_lines), sorted(expected_post_lines.keys()), msg=proc.stdout)
 
 
 if __name__ == "__main__":
