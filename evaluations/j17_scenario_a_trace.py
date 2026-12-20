@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""J17 (#138): Trace Scenario A event EVT-DERATE-K201 end-to-end across all 7 stages.
+"""J17 (#138): Trace Scenario A event EVT-DERATE-K201 across 8 stage records (stage0 + stages 1–7).
 
 Composes Scenario A, J06/PR 122, J09, J12, J13, J14, and J16 interfaces without
 modifying any frozen kernel, proof, or archived evidence files.
 
-Unified event & dataflow:
-- One canonical event ID (`EVT-DERATE-K201`) and revision (`rev-42`) flow through
-  Stage 0 (`run_scenario_a_walkthrough` with Delta `hcu_events` / `kpi_facts` readback)
-  and Stages 1, 2, 3, 5, 6, and 7.
+Event ID & revision honesty:
+- `TRACE_EVENT_ID = "EVT-DERATE-K201"` is carried by Stage 0 (`run_scenario_a_walkthrough`),
+  Stage 1, Stage 2 (on the evaluated `PublicationRecord.payload` copy), Stage 3
+  (`HCU_COMPRESSOR_DERATE`), Stage 5, Stage 6, and Stage 7 (source event
+  `EVT-DERATE-K201`; applied setpoint event `EVT-DERATE-K201-APPLY`).
+- `TRACE_REVISION = "rev-42"` is the J17 trace-level correlation label used in Stage 1
+  D02, Stage 2's attached payload metadata, and Stage 7 `PolicyGateService` checks. It
+  does NOT enter `run_scenario_a_walkthrough` (which hardcodes `source_revision=1` /
+  `rev1` / `rev-1`), `RefineryWorldKernel` (Stage 3), `evaluate_hcu_independent_bounds`
+  (Stage 5), or J08 (`assay_revision=1`, Stage 6).
 - Stage 0 calls `evaluations/scenario_a_slice.py::run_scenario_a_walkthrough` in-process,
   reads back `delta/hcu_events` and `delta/kpi_facts` via DuckDB, and verifies
   `EVT-DERATE-K201` (`refinery_sqlite:scn-a-baseline:unit:4B:rev1`) is persisted in Delta.
@@ -531,7 +537,12 @@ def _run_stage0_scenario_a_slice(work_dir: Path) -> dict[str, Any]:
     wasm_info = slice_result["relate_wasm_explorer"]
     return {
         "event_id": TRACE_EVENT_ID,
-        "revision": TRACE_REVISION,
+        "source_revision": 1,
+        "delivery_revision": "rev1",
+        "revision_note": (
+            "run_scenario_a_walkthrough hardcodes source_revision=1 (rev1/rev-1); "
+            "J17 trace correlation revision rev-42 is separate."
+        ),
         "branch_id": slice_result["branch_id"],
         "provenance_class": "DERIVED",
         "execution_mode": slice_result["execution_mode"],
@@ -642,7 +653,7 @@ def _run_stage2_cutoff_views(
             "max_feed_bbl_per_day": cap_after_cutoff_bpd,
             "binding_constraint": "post_cutoff_revision",
             "event_id": TRACE_EVENT_ID,
-            "event_revision": TRACE_REVISION,
+            "event_revision": "rev-43-post",
         }),
     )
     ev_with_post_outcome = DecisionEvidence(
@@ -658,12 +669,29 @@ def _run_stage2_cutoff_views(
         grants=ev_pre_changed.grants,
     )
     view_after = decision_view(ev_with_post_outcome, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+    raw_reader_post = select_reader_as_of(
+        subject_key=SUBJECT,
+        branch_id=BRANCH,
+        reader_role="Planner",
+        reader_cutoff_utc=DECISION,
+        event_time_utc=DECISION,
+        publications=ev_with_post_outcome.publications,
+        release_events=ev_with_post_outcome.release_events,
+        receipts=ev_with_post_outcome.receipts,
+        grants=ev_with_post_outcome.grants,
+        channel="workspace",
+        purpose="operations",
+    )
 
     view_base_bytes = _canonical_json_bytes(view_base)
     view_pre_bytes = _canonical_json_bytes(view_pre)
     view_after_bytes = _canonical_json_bytes(view_after)
     identical_on_post_change = compare_cutoff_views_byte_identical(view_pre_bytes, view_after_bytes)
+    raw_pre_bytes = _canonical_json_bytes(raw_reader_pre)
+    raw_post_bytes = _canonical_json_bytes(raw_reader_post)
+    raw_post_identical = compare_cutoff_views_byte_identical(raw_pre_bytes, raw_post_bytes)
     raw_payload = raw_reader_pre.get("payload") or {}
+    pre_resolved = view_pre["status"] == "RESOLVED"
 
     return {
         "event_id": TRACE_EVENT_ID,
@@ -672,8 +700,14 @@ def _run_stage2_cutoff_views(
         "cutoff_utc": DECISION,
         "publication_id": SOURCE_ID,
         "subject_key": SUBJECT,
-        "publication_event_id": raw_payload.get("event_id"),
-        "publication_event_revision": raw_payload.get("event_revision"),
+        "raw_reader_pre_status": raw_reader_pre["status"],
+        "raw_reader_pre_event_id": raw_payload.get("event_id"),
+        "raw_reader_pre_event_revision": raw_payload.get("event_revision"),
+        "raw_reader_post_payload_byte_identical": raw_post_identical,
+        "post_cutoff_event_revision_injected": "rev-43-post",
+        "post_cutoff_view_non_vacuous": pre_resolved,
+        "publication_event_id": raw_payload.get("event_id") if pre_resolved else None,
+        "publication_event_revision": raw_payload.get("event_revision") if pre_resolved else None,
         "payload_event_metadata_note": (
             "scenario_a_fixture supplies PR 122 SCN-A-P1 / unit:4B:derate records; "
             "J17 copies the source PublicationRecord to attach event_id and event_revision "
@@ -732,6 +766,8 @@ def _run_stage3_historical_totals() -> tuple[dict[str, Any], Any]:
     return {
         "event_id": TRACE_EVENT_ID,
         "revision": TRACE_REVISION,
+        "underlying_revision": None,
+        "revision_note": "RefineryWorldKernel does not accept trace correlation revision rev-42.",
         "branch_id": "scn-a-baseline",
         "provenance_class": "DERIVED",
         "oracle_id": oracle["oracle_id"],
@@ -876,6 +912,8 @@ def _run_stage5_cap_bounds_j16(
     return {
         "event_id": TRACE_EVENT_ID,
         "revision": TRACE_REVISION,
+        "underlying_revision": None,
+        "revision_note": "evaluate_hcu_independent_bounds does not accept trace correlation revision rev-42.",
         "provenance_class": "DERIVED",
         "proposed_feed_bpd": proposed_feed_bpd,
         "effective_cap_bpd": eff_cap_bpd,
@@ -1091,6 +1129,8 @@ def _run_stage6_v05_paired_transfers(
         return {
             "event_id": TRACE_EVENT_ID,
             "revision": TRACE_REVISION,
+            "underlying_revision": "assay_revision=1",
+            "revision_note": "J08 certification kwargs use assay_revision=1; trace correlation rev-42 is separate.",
             "provenance_class": "DERIVED",
             "branch_id": "scn-a-baseline",
             "route_id": "R-HCU-ULSD-DISP",
@@ -1666,7 +1706,7 @@ def run_j17_scenario_a_trace(
             "live_r2_object_store_publication_and_ece_replay",
             "separate_check_sh_suites_crosshair_quint_z3_and_living_docs",
             "separate_shift_log_table_persistence_not_in_scenario_a_slice",
-            "unbounded_formal_proofs_for_five_finite_boundary_crosshair_checks",
+            "unbounded_formal_proofs_for_all_crosshair_checks_6_bounded_interval_searches_and_5_finite_cases",
             "wm2_casadi_dreal4_continuous_dynamics_and_jacobian_checks",
         ]
         body = {

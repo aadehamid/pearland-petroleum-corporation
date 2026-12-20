@@ -218,11 +218,14 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertIsInstance(trace["checks_not_run"], list)
         self.assertGreaterEqual(len(trace["checks_not_run"]), 6)
         self.assertIn("separate_shift_log_table_persistence_not_in_scenario_a_slice", trace["checks_not_run"])
-        self.assertIn("unbounded_formal_proofs_for_five_finite_boundary_crosshair_checks", trace["checks_not_run"])
+        self.assertIn(
+            "unbounded_formal_proofs_for_all_crosshair_checks_6_bounded_interval_searches_and_5_finite_cases",
+            trace["checks_not_run"],
+        )
 
         st = trace["stages"]
+        self.assertEqual(len(st), 8)
         for stage_key in (
-            "stage0_scenario_a_slice",
             "stage1_source_and_d02",
             "stage2_cutoff_views",
             "stage3_historical_totals",
@@ -234,15 +237,26 @@ class TestJ17ScenarioATrace(unittest.TestCase):
             self.assertEqual(st[stage_key]["revision"], TRACE_REVISION)
 
         s0 = st["stage0_scenario_a_slice"]
+        self.assertEqual(s0["event_id"], TRACE_EVENT_ID)
+        self.assertEqual(s0["source_revision"], 1)
+        self.assertEqual(s0["delivery_revision"], "rev1")
+        self.assertNotIn("revision", s0)
         self.assertEqual(s0["branch_id"], "scn-a-baseline")
         self.assertIn(TRACE_EVENT_ID, s0["delta_hcu_event_ids"])
-        self.assertIn("refinery_sqlite:scn-a-baseline:unit:4B:rev1", s0["delta_hcu_delivery_keys"])
+        self.assertEqual(s0["delta_hcu_delivery_keys"], ["refinery_sqlite:scn-a-baseline:unit:4B:rev1"])
         self.assertTrue(any(r["event_id"] == TRACE_EVENT_ID for r in s0["delta_hcu_events_rows"]))
         self.assertTrue(any(r["kpi_name"] == "Unplanned Capacity Loss" for r in s0["delta_kpi_rows"]))
         self.assertEqual(s0["ot_tag_id"], "REFA.HCU.K201.SI_4110.PV")
         self.assertEqual(s0["ot_visible_at_0815_count"], 0)
         self.assertEqual(s0["ot_visible_at_0816_count"], 1)
+        self.assertEqual(s0["inbox_first"], "APPLIED")
+        self.assertEqual(s0["inbox_duplicate"], "IDEMPOTENT_DUPLICATE")
         self.assertEqual(s0["delta_publish"], "PUBLISHED")
+        self.assertEqual(s0["reader_0815_status"], "UNRESOLVED")
+        self.assertEqual(s0["reader_0816_status"], "RESOLVED")
+        self.assertEqual(s0["reader_0816_publication_id"], "SCN-A-P1")
+        for digest_key in ("release_manifest_sha256", "planner_package_sha256", "slice_evidence_sha256"):
+            self.assertRegex(s0[digest_key], r"^[0-9a-f]{64}$")
 
         s1 = st["stage1_source_and_d02"]
         self.assertTrue(s1["d02_complete"])
@@ -260,6 +274,9 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s2["subject_key"], "unit:4B:derate")
         self.assertEqual(s2["publication_event_id"], TRACE_EVENT_ID)
         self.assertEqual(s2["publication_event_revision"], TRACE_REVISION)
+        self.assertEqual(s2["post_cutoff_event_revision_injected"], "rev-43-post")
+        self.assertTrue(s2["raw_reader_post_payload_byte_identical"])
+        self.assertTrue(s2["post_cutoff_view_non_vacuous"])
         self.assertEqual(s2["baseline_view_status"], "RESOLVED")
         self.assertEqual(s2["pre_cutoff_view_status"], "RESOLVED")
         self.assertEqual(s2["pre_cutoff_cap_in_view"], 29750.0)
@@ -354,11 +371,23 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         s7 = trace["stages"]["stage7_v04_authorized_effects"]
         self.assertFalse(s7["execution_cap_recheck_passed"])
         self.assertFalse(s7["applied_to_stage3_branch"])
+        self.assertIsNone(s7["applied_event_id"])
+        self.assertFalse(s7["source_derate_event_present_in_applied_kernel"])
+        self.assertFalse(s7["applied_event_id_present_in_applied_kernel"])
         self.assertIsNone(s7["applied_feed_bpd"])
         self.assertEqual(s7["applied_state_digest"], s7["pre_apply_state_digest"])
         self.assertTrue(s7["stage3_parent_unchanged"])
         self.assertTrue(trace["passing_control"]["applied_to_stage3_branch"])
         self.assertEqual(trace["first_failing_example"]["status"], "DENIED")
+
+        # cap_before_cutoff_bpd == 0.0 yields opaque UNRESOLVED in decision_view
+        trace_s2_zero = run_j17_scenario_a_trace(cap_before_cutoff_bpd=0.0)
+        s2_zero = trace_s2_zero["stages"]["stage2_cutoff_views"]
+        self.assertEqual(s2_zero["pre_cutoff_view_status"], "UNRESOLVED")
+        self.assertFalse(s2_zero["post_cutoff_view_non_vacuous"])
+        self.assertIsNone(s2_zero["publication_event_id"])
+        self.assertIsNone(s2_zero["publication_event_revision"])
+        self.assertTrue(s2_zero["raw_reader_post_payload_byte_identical"])
         self.assertEqual(s7["policy_tier"], 1)
         self.assertEqual(s7["required_approver_role"], "Shift Supervisor")
         self.assertEqual(s7["revision_reason"], "SOURCE_REVISION_STALE")
@@ -401,6 +430,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_36k["required_approver_role"], "Refinery Operations Manager")
         self.assertEqual(s7_36k["expires_at_utc"], "2026-06-15T13:09:00Z")
         self.assertFalse(s7_36k["execution_cap_recheck_passed"])
+        self.assertFalse(s7_36k["applied_to_stage3_branch"])
+        self.assertIsNone(s7_36k["applied_event_id"])
+        self.assertFalse(s7_36k["source_derate_event_present_in_applied_kernel"])
+        self.assertFalse(s7_36k["applied_event_id_present_in_applied_kernel"])
         self.assertEqual(s7_36k["revision_reason"], "SOURCE_REVISION_STALE")
         self.assertEqual(s7_36k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
         self.assertEqual(s7_36k["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
@@ -414,6 +447,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_25k["policy_tier"], 2)
         self.assertEqual(s7_25k["required_approver_role"], "Refinery Operations Manager")
         self.assertFalse(s7_25k["execution_cap_recheck_passed"])
+        self.assertFalse(s7_25k["applied_to_stage3_branch"])
+        self.assertIsNone(s7_25k["applied_event_id"])
+        self.assertFalse(s7_25k["source_derate_event_present_in_applied_kernel"])
+        self.assertFalse(s7_25k["applied_event_id_present_in_applied_kernel"])
         self.assertEqual(s7_25k["revision_reason"], "SOURCE_REVISION_STALE")
         self.assertEqual(s7_25k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
         self.assertEqual(s7_25k["effects_after_race"], 0)
@@ -431,6 +468,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_85k["cap_exceeded_requested_feed_bpd"], 85000.0)
         self.assertEqual(trace_85k["first_failing_example"]["requested_feed_bpd"], 85000.0)
         self.assertIsNone(s7_85k["race_statuses"])
+        self.assertFalse(s7_85k["applied_to_stage3_branch"])
+        self.assertIsNone(s7_85k["applied_event_id"])
+        self.assertFalse(s7_85k["source_derate_event_present_in_applied_kernel"])
+        self.assertFalse(s7_85k["applied_event_id_present_in_applied_kernel"])
         self.assertEqual(s7_85k["effects_after_race"], 0)
         self.assertEqual(s7_85k["receipts_after_race"], 0)
         self.assertFalse(s7_85k["execution_cap_recheck_passed"])
@@ -446,6 +487,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_zero["denial_reason"], "ZERO_CAP_NO_FEED_ALLOWED")
         self.assertEqual(s7_zero["cap_exceeded_reason"], "PHYSICAL_CAP_EXCEEDED")
         self.assertIsNone(s7_zero["race_statuses"])
+        self.assertFalse(s7_zero["applied_to_stage3_branch"])
+        self.assertIsNone(s7_zero["applied_event_id"])
+        self.assertFalse(s7_zero["source_derate_event_present_in_applied_kernel"])
+        self.assertFalse(s7_zero["applied_event_id_present_in_applied_kernel"])
         self.assertEqual(s7_zero["effects_after_race"], 0)
         self.assertEqual(s7_zero["receipts_after_race"], 0)
         self.assertEqual(
