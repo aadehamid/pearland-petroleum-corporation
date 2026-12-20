@@ -8,6 +8,9 @@ import unittest
 from zoneinfo import ZoneInfo
 
 from evaluations.j17_scenario_a_trace import (
+    TRACE_EVENT_ID,
+    TRACE_FEED_DESTINATION,
+    TRACE_REVISION,
     _dt_to_us,
     compare_cutoff_views_byte_identical,
     d02_record_is_complete,
@@ -15,6 +18,7 @@ from evaluations.j17_scenario_a_trace import (
     execute_with_cap_recheck,
     is_execution_window_open,
     is_feed_within_cap,
+    pair_mass_residual_micro_ok,
     pair_mass_residual_ok,
     run_j17_scenario_a_trace,
 )
@@ -97,6 +101,22 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(pair_mass_residual_ok(1000.0, 900.0, 80.0, 19.9))
         self.assertFalse(pair_mass_residual_ok(1e308, 1e308, 0.0, 0.0))
 
+        # Exact integer micro-kg companion agrees with float64 pair_mass_residual_ok
+        for d_ukg, c_ukg, td_ukg, l_ukg in (
+            (1_000_000_000, 900_000_000, 80_000_000, 20_000_000),
+            (1_000_000_002, 900_000_000, 80_000_000, 20_000_000),
+            (1_000_000_003, 900_000_000, 80_000_000, 20_000_000),
+            (50_000_000, 100_000_000, -50_000_000, 0),
+            (100_000_000, 200_000_000, 0, -100_000_000),
+            (500_000, 500_000, 0, 0),
+            (500_000, 500_001, 0, 0),
+        ):
+            self.assertEqual(
+                pair_mass_residual_micro_ok(d_ukg, c_ukg, td_ukg, l_ukg),
+                pair_mass_residual_ok(d_ukg / 1e6, c_ukg / 1e6, td_ukg / 1e6, l_ukg / 1e6),
+            )
+        self.assertFalse(pair_mass_residual_micro_ok(True, 0, 0, 0))  # type: ignore[arg-type]
+
         self.assertTrue(compare_cutoff_views_byte_identical(b"abc", b"abc"))
         self.assertFalse(compare_cutoff_views_byte_identical(b"abc", b"abd"))
         self.assertFalse(compare_cutoff_views_byte_identical("abc", b"abc"))  # type: ignore[arg-type]
@@ -142,12 +162,36 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         trace = run_j17_scenario_a_trace()
         round_trip = json.loads(json.dumps(trace))
         self.assertEqual(round_trip["trace_digest"], trace["trace_digest"])
-        self.assertEqual(trace["event_id"], "EVT-SCNA-HCU-001")
-        self.assertEqual(trace["revision"], "rev-42")
+        self.assertEqual(trace["event_id"], TRACE_EVENT_ID)
+        self.assertEqual(trace["event_id"], "EVT-DERATE-K201")
+        self.assertEqual(trace["revision"], TRACE_REVISION)
+        self.assertRegex(trace["checked_revision"], r"^[0-9a-f]{40}$")
+        self.assertIsInstance(trace["checked_revision_dirty"], bool)
+        self.assertEqual(trace["first_failing_example"]["event_id"], TRACE_EVENT_ID)
+        self.assertEqual(trace["first_failing_example"]["status"], "DENIED")
+        self.assertEqual(trace["first_failing_example"]["reason"], "PHYSICAL_CAP_EXCEEDED")
+        self.assertFalse(trace["first_failing_example"]["applied_to_stage3_branch"])
+        self.assertEqual(trace["passing_control"]["event_id"], TRACE_EVENT_ID)
+        self.assertTrue(trace["passing_control"]["applied_to_stage3_branch"])
+        self.assertEqual(trace["passing_control"]["effects_after"], 1)
+        self.assertEqual(trace["passing_control"]["receipts_after"], 1)
 
         st = trace["stages"]
+        for stage_key in (
+            "stage1_source_and_d02",
+            "stage2_cutoff_views",
+            "stage3_historical_totals",
+            "stage5_cap_bounds_j16",
+            "stage6_v05_paired_transfers",
+            "stage7_v04_authorized_effects",
+        ):
+            self.assertEqual(st[stage_key]["event_id"], TRACE_EVENT_ID)
+            self.assertEqual(st[stage_key]["revision"], TRACE_REVISION)
+
         s1 = st["stage1_source_and_d02"]
         self.assertTrue(s1["d02_complete"])
+        self.assertEqual(s1["d02_record"]["event_id"], TRACE_EVENT_ID)
+        self.assertEqual(s1["d02_record"]["destination"], TRACE_FEED_DESTINATION)
         self.assertEqual(s1["d02_record"]["rate_before_bpd"], 36000.0)
         self.assertEqual(s1["d02_record"]["rate_after_bpd"], 30000.0)
         self.assertEqual(s1["d02_record"]["calibrated_range"], [0.0, 110.0])
@@ -193,15 +237,22 @@ class TestJ17ScenarioATrace(unittest.TestCase):
 
         s6 = st["stage6_v05_paired_transfers"]
         self.assertEqual(s1["d02_record"]["cumulative_accepted_mass_kg"], s6["cumulative_accepted_mass_kg"])
-        self.assertEqual(s6["cumulative_accepted_mass_kg"], 620.0)
-        self.assertEqual(s6["diverted_mass_kg"], 391.0)
-        self.assertTrue(s6["r_norm_reconciled"])
-        self.assertTrue(s6["r_delay_reconciled"])
-        self.assertTrue(s6["r_norm_pair_mass_ok"])
-        self.assertTrue(s6["r_delay_pair_mass_ok"])
-        self.assertEqual(s6["second_leg_failure_reason"], "DESTINATION_FULL")
-        self.assertTrue(s6["second_leg_atomic_rollback"])
-        self.assertTrue(s6["j14_constant_rate_parity_ok"])
+        self.assertEqual(s6["source"], "TK-301")
+        self.assertEqual(s6["destination"], "TERM-01")
+        self.assertAlmostEqual(s6["stage3_ulsd_bbl"], 663.0, places=9)
+        self.assertAlmostEqual(s6["cumulative_accepted_mass_kg"], 88456.07777827913, places=6)
+        self.assertTrue(s6["hcu_dispatch_reconciled"])
+        self.assertTrue(s6["hcu_dispatch_pair_mass_ok"])
+        nc = s6["negative_controls"]
+        self.assertEqual(nc["nc_accepted_mass_kg"], 620.0)
+        self.assertEqual(nc["nc_diverted_mass_kg"], 391.0)
+        self.assertTrue(nc["r_norm_reconciled"])
+        self.assertTrue(nc["r_delay_reconciled"])
+        self.assertTrue(nc["r_norm_pair_mass_ok"])
+        self.assertTrue(nc["r_delay_pair_mass_ok"])
+        self.assertEqual(nc["second_leg_failure_reason"], "DESTINATION_FULL")
+        self.assertTrue(nc["second_leg_atomic_rollback"])
+        self.assertTrue(nc["j14_constant_rate_parity_ok"])
 
         s7 = st["stage7_v04_authorized_effects"]
         self.assertEqual(s7["early_reason"], "AUTHORIZATION_NOT_YET_VALID")
@@ -218,11 +269,29 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7["receipts_after_race"], 1)
         self.assertEqual(s7["replay_at_expiry_minus_1us"], "IDEMPOTENT_REPLAY")
         self.assertTrue(s7["execution_cap_recheck_passed"])
+        self.assertTrue(s7["applied_to_stage3_branch"])
+        self.assertEqual(s7["applied_branch_id"], "scn-a-baseline")
+        self.assertEqual(s7["applied_event_id"], TRACE_EVENT_ID)
+        self.assertEqual(s7["applied_feed_bpd"], 28500.0)
+        self.assertTrue(s7["stage3_parent_unchanged"])
+        self.assertNotEqual(s7["applied_state_digest"], s7["pre_apply_state_digest"])
+
+        # Explicit checked_revision override validation matches J26 fail-closed contract
+        with self.assertRaises(ValueError):
+            run_j17_scenario_a_trace(checked_revision="not-a-sha")
+        with self.assertRaises(ValueError):
+            run_j17_scenario_a_trace(checked_revision_dirty=False)
 
     def test_infeasible_proposed_feed_blocked_before_commit(self) -> None:
         trace = run_j17_scenario_a_trace(proposed_feed_bpd=30001.0)
         s7 = trace["stages"]["stage7_v04_authorized_effects"]
         self.assertFalse(s7["execution_cap_recheck_passed"])
+        self.assertFalse(s7["applied_to_stage3_branch"])
+        self.assertIsNone(s7["applied_feed_bpd"])
+        self.assertEqual(s7["applied_state_digest"], s7["pre_apply_state_digest"])
+        self.assertTrue(s7["stage3_parent_unchanged"])
+        self.assertTrue(trace["passing_control"]["applied_to_stage3_branch"])
+        self.assertEqual(trace["first_failing_example"]["status"], "DENIED")
         self.assertEqual(s7["policy_tier"], 1)
         self.assertEqual(s7["required_approver_role"], "Shift Supervisor")
         self.assertEqual(s7["revision_reason"], "SOURCE_REVISION_STALE")

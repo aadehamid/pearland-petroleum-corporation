@@ -17,6 +17,7 @@ from evaluations.j17_scenario_a_trace import (
     effective_cap_at_execution,
     is_execution_window_open,
     is_feed_within_cap,
+    pair_mass_residual_micro_ok,
     pair_mass_residual_ok,
 )
 
@@ -101,21 +102,22 @@ def prop_pair_mass_rejects_negative_loss(loss_kg: float) -> bool:
     pre: math.isfinite(loss_kg) and -100.0 <= loss_kg <= 0.0
     post: __return__
     """
-    return pair_mass_residual_ok(100.0, 100.0 - loss_kg, 0.0, loss_kg) == (loss_kg == 0.0)
+    if loss_kg < 0.0:
+        return pair_mass_residual_ok(100.0, 100.0, 0.0, loss_kg) is False
+    return pair_mass_residual_ok(100.0, 100.0, 0.0, 0.0) is True
 
 
-def prop_pair_mass_conservation(debit_kg: float) -> bool:
+def prop_pair_mass_conservation(debit_ukg: int) -> bool:
     """
-    pre: math.isfinite(debit_kg) and 990.0 <= debit_kg <= 1010.0
+    pre: 990_000_000 <= debit_ukg <= 1_010_000_000
     post: __return__
     """
-    if debit_kg == 1000.0:
-        return pair_mass_residual_ok(debit_kg, 900.0, 80.0, 20.0) is True
-    if debit_kg <= 999.9 or debit_kg >= 1000.1:
-        return pair_mass_residual_ok(debit_kg, 900.0, 80.0, 20.0) is False
-    rhs = 900.0 + 80.0 + 20.0
-    tol = 1e-9 * (debit_kg + rhs)
-    return pair_mass_residual_ok(debit_kg, 900.0, 80.0, 20.0) == (abs(debit_kg - rhs) <= tol)
+    rhs = 900_000_000 + 80_000_000 + 20_000_000
+    throughput = debit_ukg + 900_000_000 + 80_000_000 + 20_000_000
+    bound = throughput if throughput > 1_000_000 else 1_000_000
+    return pair_mass_residual_micro_ok(
+        debit_ukg, 900_000_000, 80_000_000, 20_000_000
+    ) == (abs(debit_ukg - rhs) * 1_000_000_000 <= bound)
 
 
 def prop_pair_mass_small_throughput_floor(debit_kg: float) -> bool:

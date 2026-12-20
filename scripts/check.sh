@@ -323,15 +323,10 @@ for line in output.splitlines():
     results[int(m[1])] = m[2]
 if results.keys() != expected.keys():
     raise SystemExit(f"FAIL: J17 CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
-allowed_inconclusive = {"prop_pair_mass_conservation", "prop_pair_mass_rejects_negative_loss"}
 unresolved = [expected[n] for n, status in sorted(results.items()) if status == "Not confirmed."]
-unexpected_inconclusive = [name for name in unresolved if name not in allowed_inconclusive]
-if unexpected_inconclusive:
-    raise SystemExit(f"FAIL: unexpected Not confirmed. J17 CrossHair properties: {unexpected_inconclusive}")
-confirmed = len(results) - len(unresolved)
-print(f"CrossHair J17: {confirmed}/{len(expected)} confirmed over all paths, {len(unresolved)} Not confirmed.")
-for name in unresolved:
-    print(f"  Not confirmed: {name}")
+if unresolved:
+    raise SystemExit(f"FAIL: Not confirmed. J17 CrossHair properties: {unresolved}")
+print(f"CrossHair J17: {len(results)}/{len(expected)} confirmed over all paths.")
 PY
 rm -f "$j17_ch_out" "$j17_ch_err"
 

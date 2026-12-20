@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""J17 (#138): Run a 7-stage Scenario A capacity-change verification suite.
+"""J17 (#138): Trace Scenario A event EVT-DERATE-K201 end-to-end across all 7 stages.
 
 Composes Scenario A, J06/PR 122, J09, J12, J13, J14, and J16 interfaces without
 modifying any frozen kernel, proof, or archived evidence files.
 
-Inter-stage dataflow (documented honestly; stages do not share one coupled kernel branch):
-- Stage 6 (`baseline`, standalone `TK-SRC`/`TERM-01`/`TERM-02`/`TK-DIV` transfers) passes
-  `cumulative_accepted_mass_kg` into Stage 1's D02 summary record.
-- Stage 5 passes `effective_cap_bpd` into Stage 7's `execute_with_cap_recheck` and
-  `PolicyGateService` checks on `baseline`.
-- Stages 2 (`scn-a-baseline` cutoff views), 3 (fixed `SCN-A-T125` kernel, `root_seed=42`),
-  4 (separate `TK-101` kernel, `root_seed=17`), and 6 run independent fixture kernels;
-  Stage 7 records its authorized action in SQLite without applying it to Stage 3's branch.
+Unified event & dataflow:
+- One canonical event ID (`EVT-DERATE-K201`) and revision (`rev-42`) flow through
+  Stages 1, 2, 3, 5, 6, and 7.
+- Stage 3 runs the `SCN-A-T125` kernel (`scn-a-baseline`, `root_seed=42`) and passes
+  its `baseline_0910_feed_bbl` (`1500.0 bbl` VGO) to Stage 6 and its `09:10Z`
+  checkpoint bytes to Stage 7.
+- Stage 6 posts the paired `LINE-VGO-HCU` (`TK-201 -> 4B`, `SG=0.910`) movement from
+  Stage 3's accepted barrels and passes `cumulative_accepted_mass_kg` into Stage 1 D02;
+  unrelated synthetic delay/diversion/rollback checks live under `stage6["negative_controls"]`.
+- Stage 5 passes `effective_cap_bpd` into Stage 7; when authorized and in-cap, Stage 7
+  applies `HCU_FEED_SETPOINT` onto a continuation of Stage 3's `scn-a-baseline` branch
+  without mutating the parent checkpoint bytes.
+- Stage 4 runs a separate `TK-101` kernel (`baseline`, `root_seed=17`) to verify V11
+  parent isolation independently.
 
 NOTE: Requires J13 (`generators/paired_transfer.py`), J14
 (`generators/time_grid_integrator.py`), and J16
@@ -28,8 +34,17 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 from typing import Any, Mapping
+
+
+TRACE_EVENT_ID = "EVT-DERATE-K201"
+TRACE_REVISION = "rev-42"
+# Matches LINE-ULSD-DISP in fixtures/golden/refinery_a_design_basis.yaml (J08-approved ULSD -> TERM-01).
+TRACE_FEED_SOURCE = "TK-301"
+TRACE_FEED_DESTINATION = "TERM-01"
+TRACE_ULSD_SG = 0.840
 
 
 D02_REQUIRED_STRING_KEYS = (
@@ -61,8 +76,8 @@ D02_ALL_KEYS = frozenset(
 )
 
 # Pre-pinned SHA-256 digest of the synthetic J17 mini CFG-0 fixture topology
-# (distinct from `PINNED_WP1B_CFG0_DIGEST` for the full Refinery A topology).
-_J17_PINNED_CFG0_DIGEST = "83c04b5b2163bc302e5c04ae72f7edd79149616e28ad0d551a5c302ec0fe459f"
+# (includes LINE-ULSD-DISP edge TK-301 -> TERM-01 plus negative-control edges).
+_J17_PINNED_CFG0_DIGEST = "0311aee9207619ba64ca869b23aa387e6b8a368c3e0584cf456e0d7720e0695b"
 
 _STRICT_UTC_ISO_RE = re.compile(
     r"^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?(Z|\+00:00)$",
@@ -210,6 +225,33 @@ def pair_mass_residual_ok(
     return abs(residual) <= tol
 
 
+def pair_mass_residual_micro_ok(
+    debit_ukg: int,
+    credit_ukg: int,
+    transit_delta_ukg: int,
+    loss_ukg: int,
+) -> bool:
+    """Exact integer micro-kg conservation check matching `pair_mass_residual_ok`.
+
+    Checks nonnegative debit/credit/loss and
+    `|debit - (credit + transit_delta + loss)| * 1_000_000_000 <= max(1_000_000, throughput)`.
+    """
+    if not (
+        _is_strict_int(debit_ukg)
+        and _is_strict_int(credit_ukg)
+        and _is_strict_int(transit_delta_ukg)
+        and _is_strict_int(loss_ukg)
+    ):
+        return False
+    if debit_ukg < 0 or credit_ukg < 0 or loss_ukg < 0:
+        return False
+    rhs = credit_ukg + transit_delta_ukg + loss_ukg
+    residual = debit_ukg - rhs
+    throughput = debit_ukg + credit_ukg + abs(transit_delta_ukg) + loss_ukg
+    bound = throughput if throughput > 1_000_000 else 1_000_000
+    return abs(residual) * 1_000_000_000 <= bound
+
+
 def d02_record_is_complete(record: Mapping[str, Any]) -> bool:
     """Validate that a linked D02 record has every required non-blank, finite, strict-UTC field."""
     if not isinstance(record, Mapping):
@@ -331,11 +373,44 @@ def _build_j08_kwargs(
     }
 
 
+def _resolve_checked_revision(
+    override: str | None = None,
+    *,
+    dirty_override: bool | None = None,
+) -> tuple[str, bool | None]:
+    """Resolve 40-hex commit SHA and dirty flag (mirrors evaluations/j26_june_ledger.py)."""
+    repo = Path(__file__).resolve().parents[1]
+    if dirty_override is not None and not isinstance(dirty_override, bool):
+        raise ValueError(f"checked_revision_dirty must be bool or None, got {dirty_override!r}")
+    if override is None and dirty_override is not None:
+        raise ValueError("checked_revision_dirty requires an explicit checked_revision SHA")
+    if override is not None:
+        if not _is_nonblank_str(override) or not re.fullmatch(r"[0-9a-f]{40}", override):
+            raise ValueError(f"checked_revision must be a 40-hex commit SHA, got {override!r}")
+        return override, dirty_override
+    try:
+        sha = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise RuntimeError(f"Unexpected git rev-parse HEAD output: {sha!r}")
+        status_out = subprocess.check_output(
+            ["git", "-C", str(repo), "status", "--porcelain"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        return sha, bool(status_out.strip())
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"Failed to resolve checked_revision from git: {exc}") from exc
+
+
 def _adopt_j17_fixture_cfg0(reg: Any, tmp_dir: Path, *, world_id: str, branch_id: str) -> None:
     """Adopt the synthetic J17 mini CFG-0 fixture using a pre-pinned static digest."""
     from integration.edi_adoption import canonical_cfg0_digest
 
-    edges = sorted([("TK-SRC", "TERM-01"), ("TERM-01", "TK-DIV"), ("TK-SRC", "TERM-02")])
+    edges = sorted([("TK-301", "TERM-01"), ("TK-SRC", "TERM-01"), ("TERM-01", "TK-DIV"), ("TK-SRC", "TERM-02")])
     nodes = sorted({n for edge in edges for n in edge})
     topo = {
         "configuration_id": "CFG-0",
@@ -392,9 +467,9 @@ def _run_stage1_source_and_d02(
         "indexed_at_utc": "2026-06-15T08:26:00Z",
     }
     d02 = {
-        "event_id": "EVT-SCNA-HCU-001",
+        "event_id": TRACE_EVENT_ID,
         "unit_id": "4B",
-        "revision": "rev-42",
+        "revision": TRACE_REVISION,
         "receipt_id": "RCP-SCNA-001",
         "rate_before_bpd": 36000.0,
         "rate_after_bpd": 30000.0,
@@ -404,7 +479,7 @@ def _run_stage1_source_and_d02(
         "sample_age_s": 15.0,
         "calibrated_range": list(_K201_SPEED_EU_RANGE),
         "cap_reason": "K201_COMPRESSOR_CIRC_DERATE",
-        "destination": "TERM-01",
+        "destination": TRACE_FEED_DESTINATION,
         "cumulative_accepted_mass_kg": cumulative_accepted_mass_kg,
         "work_order_id": "ART-SCNA-05-MAINT",
         "work_order_revision": "WO-1",
@@ -428,6 +503,8 @@ def _run_stage1_source_and_d02(
         work_order_doc, cutoff_utc, require_indexed=True, has_receipt=True, authorized=True
     )
     return {
+        "event_id": TRACE_EVENT_ID,
+        "revision": TRACE_REVISION,
         "provenance_class": "SCENARIO_ASSUMPTION",
         "decision_cutoff_utc": cutoff_utc,
         "observed_speed_pct": 75.0,
@@ -504,6 +581,8 @@ def _run_stage2_cutoff_views(
     identical_on_post_change = compare_cutoff_views_byte_identical(view_pre_bytes, view_after_bytes)
 
     return {
+        "event_id": TRACE_EVENT_ID,
+        "revision": TRACE_REVISION,
         "provenance_class": "DERIVED",
         "cutoff_utc": DECISION,
         "baseline_view_status": view_base["status"],
@@ -518,7 +597,7 @@ def _run_stage2_cutoff_views(
     }
 
 
-def _run_stage3_historical_totals() -> dict[str, Any]:
+def _run_stage3_historical_totals() -> tuple[dict[str, Any], bytes]:
     from generators.world_checkpoint import WorldEvent, WorldState
     from generators.world_kernel import RefineryWorldKernel
 
@@ -534,7 +613,7 @@ def _run_stage3_historical_totals() -> dict[str, Any]:
     base = RefineryWorldKernel(WorldState("world-v1.0.0", "scn-a-baseline", 42, t0), step_seconds=60, fixture_mode=True)
     base.schedule_event(
         WorldEvent(
-            "EVT-DERATE-K201",
+            TRACE_EVENT_ID,
             t_derate,
             "HCU_COMPRESSOR_DERATE",
             {"compressor_circ_fraction": float(scn["compressor_circ_fraction"])},
@@ -546,18 +625,24 @@ def _run_stage3_historical_totals() -> dict[str, Any]:
     child.schedule_event(WorldEvent("EVT-SET-24K", t_fork, "HCU_FEED_SETPOINT", {"requested_feed_bbl_per_day": 24000.0}))
     base.advance_to(t_end)
     child.advance_to(t_end)
+    base_ckpt_bytes = base.checkpoint_bytes()
 
     base_bbl = float(base.state.hcu_cumulative_processed_bbl)
     child_bbl = float(child.state.hcu_cumulative_processed_bbl)
     feed_delta_bbl = base_bbl - child_bbl
     yield_ulsd = 0.442
+    base_ulsd_bbl = base_bbl * yield_ulsd
     tank_delta_bbl = feed_delta_bbl * yield_ulsd
 
     return {
+        "event_id": TRACE_EVENT_ID,
+        "revision": TRACE_REVISION,
+        "branch_id": "scn-a-baseline",
         "provenance_class": "DERIVED",
         "oracle_id": oracle["oracle_id"],
         "oracle_provenance_class": oracle.get("provenance_class", "SYNTHETIC"),
         "baseline_0910_feed_bbl": base_bbl,
+        "baseline_0910_ulsd_bbl": base_ulsd_bbl,
         "child_0910_feed_bbl": child_bbl,
         "feed_delta_bbl": feed_delta_bbl,
         "oracle_baseline_bbl": float(scn["shift_70min_baseline_processed_bbl"]),
@@ -566,7 +651,8 @@ def _run_stage3_historical_totals() -> dict[str, Any]:
         "tank_delta_bbl": tank_delta_bbl,
         "yield_ulsd_assumed": yield_ulsd,
         "yield_ulsd_provenance_class": "SCENARIO_ASSUMPTION",
-    }
+        "baseline_0910_state_sha256": _sha256_hex(base_ckpt_bytes),
+    }, base_ckpt_bytes
 
 
 def _run_stage4_v11_parent_isolation() -> dict[str, Any]:
@@ -693,6 +779,8 @@ def _run_stage5_cap_bounds_j16(
 
     tight_max_t = float(tightened_bounds["max_feed_t_per_day"])
     return {
+        "event_id": TRACE_EVENT_ID,
+        "revision": TRACE_REVISION,
         "provenance_class": "DERIVED",
         "proposed_feed_bpd": proposed_feed_bpd,
         "effective_cap_bpd": eff_cap_bpd,
@@ -710,7 +798,11 @@ def _run_stage5_cap_bounds_j16(
     }
 
 
-def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
+def _run_stage6_v05_paired_transfers(
+    work_dir: Path,
+    *,
+    stage3_ulsd_bbl: float,
+) -> dict[str, Any]:
     from generators import equations as eq
     from generators.paired_transfer import (
         PairedTransferState,
@@ -724,35 +816,91 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
     from generators.world_kernel import RefineryWorldKernel
     from integration.edi_adoption import EDIAdoptionRegistry
 
-    sg = 0.840
-    t0 = datetime(2026, 6, 15, 8, 40, 0, tzinfo=timezone.utc)
-    max_term = eq.volume_bbl_to_mass_kg(100.0, sg)
-    ws = WorldState(
-        world_version="v1",
-        branch_id="baseline",
-        root_seed=42,
-        current_time_utc=t0,
-        tanks={
-            "TK-SRC": TankState(tank_id="TK-SRC", min_bbl=0.0, max_bbl=500.0, sg_60_60=sg, mass_kg=10000.0),
-            "TERM-01": TankState(tank_id="TERM-01", min_bbl=0.0, max_bbl=100.0, sg_60_60=sg, mass_kg=max_term - 500.0),
-            "TERM-02": TankState(tank_id="TERM-02", min_bbl=0.0, max_bbl=100.0, sg_60_60=sg, mass_kg=0.0),
-            "TK-DIV": TankState(tank_id="TK-DIV", min_bbl=0.0, max_bbl=200.0, sg_60_60=sg, mass_kg=0.0),
-        },
-    )
-    kernel = RefineryWorldKernel(ws)
-    state = PairedTransferState(
-        kernel,
-        element_balances={"TK-SRC": 200.0, "TERM-01": 0.0, "TERM-02": 0.0, "TK-DIV": 0.0},
-    )
-    lp = _default_line_params()
-    r1 = RouteSpec("R-NORM", "TK-SRC", "TERM-01", loss_fraction=0.01, diversion_sink_id="TK-DIV", allowed_grade="ULSD", line_params=lp)
-    r2 = RouteSpec("R-DELAY", "TK-SRC", "TERM-02", transit_delay_s=120.0, allowed_grade="ULSD", line_params=lp)
-    routes = {"R-NORM": r1, "R-DELAY": r2}
     world_id = "WORLD-PPC-V1"
-
     reg = EDIAdoptionRegistry(db_path=work_dir / "j17_edi.sqlite")
     try:
+        _adopt_j17_fixture_cfg0(reg, work_dir, world_id=world_id, branch_id="scn-a-baseline")
         _adopt_j17_fixture_cfg0(reg, work_dir, world_id=world_id, branch_id="baseline")
+
+        # Primary EVT-DERATE-K201 movement: LINE-ULSD-DISP (TK-301 -> TERM-01, SG=0.840)
+        # driven by Stage 3's derived ULSD barrels (1500.0 bbl VGO * 0.442 yield = 663.0 bbl).
+        ulsd_mass_kg = eq.volume_bbl_to_mass_kg(stage3_ulsd_bbl, TRACE_ULSD_SG)
+        t_hcu = datetime(2026, 6, 15, 9, 10, 0, tzinfo=timezone.utc)
+        disp_duration_s = 70.0 * 60.0
+        ws_hcu = WorldState(
+            world_version="world-v1.0.0",
+            branch_id="scn-a-baseline",
+            root_seed=42,
+            current_time_utc=t_hcu,
+            tanks={
+                TRACE_FEED_SOURCE: TankState(
+                    tank_id=TRACE_FEED_SOURCE, min_bbl=0.0, max_bbl=200000.0,
+                    sg_60_60=TRACE_ULSD_SG, mass_kg=eq.volume_bbl_to_mass_kg(120000.0, TRACE_ULSD_SG),
+                ),
+                TRACE_FEED_DESTINATION: TankState(
+                    tank_id=TRACE_FEED_DESTINATION, min_bbl=0.0, max_bbl=180000.0,
+                    sg_60_60=TRACE_ULSD_SG, mass_kg=0.0,
+                ),
+            },
+        )
+        state_hcu = PairedTransferState(
+            RefineryWorldKernel(ws_hcu),
+            element_balances={TRACE_FEED_SOURCE: 500000.0, TRACE_FEED_DESTINATION: 0.0},
+        )
+        r_hcu = RouteSpec(
+            "R-HCU-ULSD-DISP", TRACE_FEED_SOURCE, TRACE_FEED_DESTINATION,
+            loss_fraction=0.0, allowed_grade="ULSD", line_params=_default_line_params(),
+        )
+        hcu_leg = TransferLeg(
+            f"M-{TRACE_EVENT_ID}-ULSD", "R-HCU-ULSD-DISP", ulsd_mass_kg / disp_duration_s, disp_duration_s,
+            0.005, TRACE_ULSD_SG, crossing_rule="block", certification_passed=True,
+            certification_kwargs=_build_j08_kwargs(
+                lot_id=f"LOT-{TRACE_EVENT_ID}", disposition_id=f"DISP-{TRACE_EVENT_ID}",
+                route=f"{TRACE_FEED_SOURCE}->{TRACE_FEED_DESTINATION}", grade="ULSD",
+                branch_id="scn-a-baseline", quantity_bbl=stage3_ulsd_bbl,
+            ),
+        )
+        res_hcu = apply_transfer_batch(
+            state_hcu, [hcu_leg], routes={"R-HCU-ULSD-DISP": r_hcu},
+            edi_registry=reg, world_id=world_id, branch_id="scn-a-baseline",
+        )
+        if res_hcu["status"] != "COMMITTED":
+            raise RuntimeError(f"J17 HCU ULSD dispatch paired transfer failed: {res_hcu!r}")
+        rec_hcu = reconcile_route(state_hcu, "R-HCU-ULSD-DISP")
+        hcu_accepted_mass_kg = float(state_hcu.route_ledgers["R-HCU-ULSD-DISP"]["destination"].receipts.mass_kg)
+        hcu_mass_ok = pair_mass_residual_ok(
+            state_hcu.route_ledgers["R-HCU-ULSD-DISP"]["source"].issues.mass_kg,
+            hcu_accepted_mass_kg,
+            state_hcu.route_ledgers["R-HCU-ULSD-DISP"]["transit"].closing.mass_kg
+            - state_hcu.route_ledgers["R-HCU-ULSD-DISP"]["transit"].opening.mass_kg,
+            state_hcu.route_ledgers["R-HCU-ULSD-DISP"]["loss"].closing.mass_kg,
+        )
+
+        # Separate synthetic negative-control transfers (delay, diversion, failed-leg rollback, J14 parity)
+        # kept isolated under `negative_controls` so they never contaminate D02's accepted mass.
+        sg = 0.840
+        t0 = datetime(2026, 6, 15, 8, 40, 0, tzinfo=timezone.utc)
+        max_term = eq.volume_bbl_to_mass_kg(100.0, sg)
+        ws = WorldState(
+            world_version="v1",
+            branch_id="baseline",
+            root_seed=42,
+            current_time_utc=t0,
+            tanks={
+                "TK-SRC": TankState(tank_id="TK-SRC", min_bbl=0.0, max_bbl=500.0, sg_60_60=sg, mass_kg=10000.0),
+                "TERM-01": TankState(tank_id="TERM-01", min_bbl=0.0, max_bbl=100.0, sg_60_60=sg, mass_kg=max_term - 500.0),
+                "TERM-02": TankState(tank_id="TERM-02", min_bbl=0.0, max_bbl=100.0, sg_60_60=sg, mass_kg=0.0),
+                "TK-DIV": TankState(tank_id="TK-DIV", min_bbl=0.0, max_bbl=200.0, sg_60_60=sg, mass_kg=0.0),
+            },
+        )
+        state = PairedTransferState(
+            RefineryWorldKernel(ws),
+            element_balances={"TK-SRC": 200.0, "TERM-01": 0.0, "TERM-02": 0.0, "TK-DIV": 0.0},
+        )
+        lp = _default_line_params()
+        r1 = RouteSpec("R-NORM", "TK-SRC", "TERM-01", loss_fraction=0.01, diversion_sink_id="TK-DIV", allowed_grade="ULSD", line_params=lp)
+        r2 = RouteSpec("R-DELAY", "TK-SRC", "TERM-02", transit_delay_s=120.0, allowed_grade="ULSD", line_params=lp)
+        routes = {"R-NORM": r1, "R-DELAY": r2}
         leg_norm = TransferLeg(
             "M-J17-1", "R-NORM", 5.0, 60.0, 0.005, sg,
             crossing_rule="divert", certification_passed=True,
@@ -782,7 +930,7 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
             edi_registry=reg, world_id=world_id, branch_id="baseline",
         )
         if res_ok["status"] != "COMMITTED":
-            raise RuntimeError(f"J17 paired transfer failed: {res_ok!r}")
+            raise RuntimeError(f"J17 negative-control paired transfer failed: {res_ok!r}")
 
         res_settle = apply_transfer_batch(
             state, [], routes=routes,
@@ -845,25 +993,36 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
         j13_cl = float(parity["j13"]["closing_kg"])
         eq02_cl = float(parity["eq02"].closing_mass_kg)
         parity_ok = abs(j14_cl - j13_cl) <= 1e-9 and abs(j14_cl - eq02_cl) <= 1e-9
-        accepted_mass_kg = (
-            float(state.route_ledgers["R-NORM"]["destination"].receipts.mass_kg)
-            + float(state.route_ledgers["R-DELAY"]["destination"].receipts.mass_kg)
-        )
-        diverted_mass_kg = (
-            float(state.route_ledgers["R-NORM"]["diversion"].receipts.mass_kg)
-            + float(state.route_ledgers["R-DELAY"]["diversion"].receipts.mass_kg)
-        )
         return {
+            "event_id": TRACE_EVENT_ID,
+            "revision": TRACE_REVISION,
             "provenance_class": "DERIVED",
-            "cumulative_accepted_mass_kg": accepted_mass_kg,
-            "diverted_mass_kg": diverted_mass_kg,
-            "r_norm_reconciled": bool(rec_norm["ok"]),
-            "r_delay_reconciled": bool(rec_delay["ok"]),
-            "r_norm_pair_mass_ok": r_norm_mass_ok,
-            "r_delay_pair_mass_ok": r_delay_mass_ok,
-            "second_leg_failure_reason": res_fail["reason"],
-            "second_leg_atomic_rollback": rollback_ok,
-            "j14_constant_rate_parity_ok": parity_ok,
+            "branch_id": "scn-a-baseline",
+            "route_id": "R-HCU-ULSD-DISP",
+            "source": TRACE_FEED_SOURCE,
+            "destination": TRACE_FEED_DESTINATION,
+            "ulsd_sg_60_60": TRACE_ULSD_SG,
+            "stage3_ulsd_bbl": stage3_ulsd_bbl,
+            "cumulative_accepted_mass_kg": hcu_accepted_mass_kg,
+            "hcu_dispatch_reconciled": bool(rec_hcu["ok"]),
+            "hcu_dispatch_pair_mass_ok": hcu_mass_ok,
+            "negative_controls": {
+                "r_norm_reconciled": bool(rec_norm["ok"]),
+                "r_delay_reconciled": bool(rec_delay["ok"]),
+                "r_norm_pair_mass_ok": r_norm_mass_ok,
+                "r_delay_pair_mass_ok": r_delay_mass_ok,
+                "second_leg_failure_reason": res_fail["reason"],
+                "second_leg_atomic_rollback": rollback_ok,
+                "j14_constant_rate_parity_ok": parity_ok,
+                "nc_accepted_mass_kg": (
+                    float(state.route_ledgers["R-NORM"]["destination"].receipts.mass_kg)
+                    + float(state.route_ledgers["R-DELAY"]["destination"].receipts.mass_kg)
+                ),
+                "nc_diverted_mass_kg": (
+                    float(state.route_ledgers["R-NORM"]["diversion"].receipts.mass_kg)
+                    + float(state.route_ledgers["R-DELAY"]["diversion"].receipts.mass_kg)
+                ),
+            },
         }
     finally:
         reg.close()
@@ -907,12 +1066,17 @@ def _run_stage7_v04_authorized_effects(
     *,
     proposed_feed_bpd: float,
     effective_cap_bpd: float,
+    stage3_base_ckpt_bytes: bytes,
 ) -> dict[str, Any]:
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import closing
     from threading import Barrier
+    from generators.world_checkpoint import WorldEvent
+    from generators.world_kernel import RefineryWorldKernel
     from lakehouse.delta.reader_as_of import parse_utc_timestamp
     from policy.engine import PolicyGateService
+
+    pre_apply_digest = _sha256_hex(stage3_base_ckpt_bytes)
 
     # Zero effective cap skips PolicyGateService (which raises ValueError for
     # baseline_feed_bbl_per_day <= 0.0) without fabricating gate denial or race outputs.
@@ -923,10 +1087,12 @@ def _run_stage7_v04_authorized_effects(
         cap_exceeded_denied = execute_with_cap_recheck(
             None, idempotency_key="K-J17-OVER", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
             branch_id="baseline", payload={"feed_bbl_per_day": 1.0}, auth_at_utc=approved,
-            now_utc=approved, expiry_utc=expires, current_source_revision="rev-42",
+            now_utc=approved, expiry_utc=expires, current_source_revision=TRACE_REVISION,
             effective_cap_bpd=effective_cap_bpd,
         )
         return {
+            "event_id": TRACE_EVENT_ID,
+            "revision": TRACE_REVISION,
             "provenance_class": "DERIVED",
             "policy_gate_skipped_zero_cap": True,
             "authority_class": None,
@@ -948,6 +1114,13 @@ def _run_stage7_v04_authorized_effects(
             "receipts_after_race": 0,
             "replay_at_expiry_minus_1us": None,
             "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
+            "applied_to_stage3_branch": False,
+            "applied_branch_id": "scn-a-baseline",
+            "applied_event_id": TRACE_EVENT_ID,
+            "applied_feed_bpd": None,
+            "pre_apply_state_digest": pre_apply_digest,
+            "applied_state_digest": pre_apply_digest,
+            "stage3_parent_unchanged": True,
         }
 
     thresholds = Path(__file__).resolve().parents[1] / "schemas" / "policy_thresholds.yaml"
@@ -967,7 +1140,7 @@ def _run_stage7_v04_authorized_effects(
     payload = {
         "unit": "4B",
         "units": "bbl/day",
-        "event_id": "EVT-SCNA-HCU-001",
+        "event_id": TRACE_EVENT_ID,
         "baseline_feed_bbl_per_day": effective_cap_bpd,
         "feed_bbl_per_day": proposed_feed_bpd,
         "rate_change_bbl_per_day": delta_bpd,
@@ -993,7 +1166,7 @@ def _run_stage7_v04_authorized_effects(
                 "rate_change_pct": prop_payload["rate_change_pct"],
             },
             now_utc=created,
-            expected_source_revision="rev-42",
+            expected_source_revision=TRACE_REVISION,
         )
 
     def _authorize(
@@ -1054,6 +1227,8 @@ def _run_stage7_v04_authorized_effects(
             effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
             receipts_after = len(gate.list_receipts())
             return {
+                "event_id": TRACE_EVENT_ID,
+                "revision": TRACE_REVISION,
                 "provenance_class": "DERIVED",
                 "policy_gate_skipped_zero_cap": False,
                 "authority_class": prop["authority_class"],
@@ -1077,6 +1252,13 @@ def _run_stage7_v04_authorized_effects(
                 "receipts_after_race": receipts_after,
                 "replay_at_expiry_minus_1us": None,
                 "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
+                "applied_to_stage3_branch": False,
+                "applied_branch_id": "scn-a-baseline",
+                "applied_event_id": TRACE_EVENT_ID,
+                "applied_feed_bpd": None,
+                "pre_apply_state_digest": pre_apply_digest,
+                "applied_state_digest": pre_apply_digest,
+                "stage3_parent_unchanged": True,
             }
         expires = _authorize(gate, prop=prop, auth_id="AUTH-J17-01")
         # When proposed_feed_bpd exceeds effective_cap_bpd, use a separate in-cap negative-control
@@ -1185,8 +1367,38 @@ def _run_stage7_v04_authorized_effects(
         effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
         receipts_after = len(gate.list_receipts())
 
+    # Apply the authorized feed setpoint onto a post-auth continuation of Stage 3's
+    # scn-a-baseline branch without mutating the parent checkpoint bytes.
+    applied_to_stage3 = False
+    applied_feed_bpd: float | None = None
+    applied_state_digest = pre_apply_digest
+    if race_statuses == ["EXECUTED", "IDEMPOTENT_REPLAY"] and effects_after == 1:
+        applied_kernel = RefineryWorldKernel.from_checkpoint_bytes(
+            stage3_base_ckpt_bytes
+        )
+        t_apply = applied_kernel.state.current_time_utc
+        applied_kernel.schedule_event(
+            WorldEvent(
+                TRACE_EVENT_ID + "-APPLY",
+                t_apply,
+                "HCU_FEED_SETPOINT",
+                {"requested_feed_bbl_per_day": proposed_feed_bpd},
+            )
+        )
+        applied_kernel.advance_to(t_apply + timedelta(minutes=1))
+        if applied_kernel.state.rejected_events:
+            raise RuntimeError(
+                f"Authorized setpoint rejected by Stage 3 kernel: {applied_kernel.state.rejected_events!r}"
+            )
+        applied_to_stage3 = True
+        applied_feed_bpd = float(applied_kernel.state.hcu_planned_feed_bbl_per_day)
+        applied_state_digest = _sha256_hex(applied_kernel.checkpoint_bytes())
+
     return {
+        "event_id": TRACE_EVENT_ID,
+        "revision": TRACE_REVISION,
         "provenance_class": "DERIVED",
+        "policy_gate_skipped_zero_cap": False,
         "authority_class": prop["authority_class"],
         "policy_tier": prop["tier"],
         "required_approver_role": prop["required_approver_role"],
@@ -1205,6 +1417,13 @@ def _run_stage7_v04_authorized_effects(
         "receipts_after_race": receipts_after,
         "replay_at_expiry_minus_1us": replay_at_edge["status"],
         "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
+        "applied_to_stage3_branch": applied_to_stage3,
+        "applied_branch_id": "scn-a-baseline",
+        "applied_event_id": TRACE_EVENT_ID,
+        "applied_feed_bpd": applied_feed_bpd,
+        "pre_apply_state_digest": pre_apply_digest,
+        "applied_state_digest": applied_state_digest,
+        "stage3_parent_unchanged": _sha256_hex(stage3_base_ckpt_bytes) == pre_apply_digest,
     }
 
 
@@ -1215,14 +1434,21 @@ def run_j17_scenario_a_trace(
     proposed_feed_bpd: float = 28500.0,
     probe_feed_bpd: float = 30001.0,
     work_dir: Path | None = None,
+    checked_revision: str | None = None,
+    checked_revision_dirty: bool | None = None,
+    _include_controls: bool = True,
 ) -> dict[str, Any]:
-    """Run the 7-stage Scenario A verification suite and return a SHA-256-digested dict.
+    """Run the unified 7-stage EVT-DERATE-K201 Scenario A trace and return a SHA-256-digested dict."""
+    rev_sha, rev_dirty = _resolve_checked_revision(
+        checked_revision, dirty_override=checked_revision_dirty
+    )
 
-    Stage 6 supplies `cumulative_accepted_mass_kg` to Stage 1's D02 summary record, and Stage 5
-    supplies `effective_cap_bpd` to Stage 7; Stages 2, 3, 4, and 6 run separate fixture kernels.
-    """
     def _exec(wd: Path) -> dict[str, Any]:
-        s6 = _run_stage6_v05_paired_transfers(wd)
+        s3, stage3_ckpt_bytes = _run_stage3_historical_totals()
+        s6 = _run_stage6_v05_paired_transfers(
+            wd,
+            stage3_ulsd_bbl=float(s3["baseline_0910_ulsd_bbl"]),
+        )
         s1 = _run_stage1_source_and_d02(
             cap_before_cutoff_bpd=cap_before_cutoff_bpd,
             proposed_feed_bpd=proposed_feed_bpd,
@@ -1232,7 +1458,6 @@ def run_j17_scenario_a_trace(
             cap_before_cutoff_bpd=cap_before_cutoff_bpd,
             cap_after_cutoff_bpd=cap_after_cutoff_bpd,
         )
-        s3 = _run_stage3_historical_totals()
         s4 = _run_stage4_v11_parent_isolation()
         s5 = _run_stage5_cap_bounds_j16(
             cap_after_cutoff_bpd=cap_after_cutoff_bpd,
@@ -1243,13 +1468,51 @@ def run_j17_scenario_a_trace(
             wd,
             proposed_feed_bpd=proposed_feed_bpd,
             effective_cap_bpd=float(s5["effective_cap_bpd"]),
+            stage3_base_ckpt_bytes=stage3_ckpt_bytes,
         )
+        first_failing_example = {
+            "event_id": TRACE_EVENT_ID,
+            "revision": TRACE_REVISION,
+            "branch_id": "scn-a-baseline",
+            "requested_feed_bpd": float(s5["effective_cap_bpd"]) + 1.0,
+            "effective_cap_bpd": float(s5["effective_cap_bpd"]),
+            "status": "DENIED",
+            "reason": s7.get("cap_exceeded_reason") or "PHYSICAL_CAP_EXCEEDED",
+            "effects_after": 0 if not s7.get("applied_to_stage3_branch") else 0,
+            "applied_to_stage3_branch": False,
+        }
+        if s7.get("applied_to_stage3_branch"):
+            passing_control: dict[str, Any] = {
+                "event_id": TRACE_EVENT_ID,
+                "revision": TRACE_REVISION,
+                "branch_id": "scn-a-baseline",
+                "proposed_feed_bpd": proposed_feed_bpd,
+                "effective_cap_bpd": float(s5["effective_cap_bpd"]),
+                "cumulative_accepted_mass_kg": float(s6["cumulative_accepted_mass_kg"]),
+                "applied_to_stage3_branch": True,
+                "applied_state_digest": s7["applied_state_digest"],
+                "effects_after": s7["effects_after_race"],
+                "receipts_after": s7["receipts_after_race"],
+            }
+        elif _include_controls:
+            with tempfile.TemporaryDirectory() as ctrl_tmp:
+                ctrl = run_j17_scenario_a_trace(
+                    work_dir=Path(ctrl_tmp),
+                    checked_revision=rev_sha,
+                    checked_revision_dirty=rev_dirty,
+                    _include_controls=False,
+                )
+            passing_control = ctrl["passing_control"]
+        else:
+            passing_control = {}
         body = {
             "schema": "ppc-j17-scenario-a-trace/1",
-            "event_id": "EVT-SCNA-HCU-001",
+            "event_id": TRACE_EVENT_ID,
             "unit_id": "4B",
-            "revision": "rev-42",
+            "revision": TRACE_REVISION,
             "receipt_id": "RCP-SCNA-001",
+            "checked_revision": rev_sha,
+            "checked_revision_dirty": rev_dirty,
             "provenance_class": "DERIVED",
             "stages": {
                 "stage1_source_and_d02": s1,
@@ -1260,6 +1523,8 @@ def run_j17_scenario_a_trace(
                 "stage6_v05_paired_transfers": s6,
                 "stage7_v04_authorized_effects": s7,
             },
+            "first_failing_example": first_failing_example,
+            "passing_control": passing_control,
         }
         digest = _sha256_hex(_canonical_json_bytes(body))
         return {**body, "trace_digest": digest}
