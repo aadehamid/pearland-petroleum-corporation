@@ -400,6 +400,8 @@ The `J26` June 2026 (`M12`) movement and finance ledger (`evaluations/j26_june_l
 
 The `J24` equipment and catalyst history ledger (`generators/equipment_history.py`, `#144`) preserves cumulative aging across restarts and exact Gregorian month lengths (`672`, `696`, `720`, `744` hours), isolates Unit 5A campaigns by `(unit_id, campaign_id, equipment_id)`, separates `advance_interval`, `clean_exchanger`, and `replace_catalyst_or_regenerate`, and validates canonical lineage payloads and producer retries fail-closed.
 
+The `J36` PO-12a/E7 empirical-review readiness package (`evaluations/j36_empirical_readiness.py`, `#154`) prepares the five synthetic PO-12a benchmark cases, checks `ADR-0062` FCC yield bounds and the narrow gas exception, audits Equinor D03 cut-level null and metadata coverage, enforces D09 `supported`-only formal E7 rules with hidden-marker scanning, and keeps status `PREPARED_FOR_INDEPENDENT_REVIEW` without self-promotion.
+
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
 Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
