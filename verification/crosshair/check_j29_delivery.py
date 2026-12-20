@@ -2,7 +2,9 @@
 
 Pure Python stdlib + evaluations.j29_customer_delivery only. Zero runtime deps.
 Every property asserts explicit outcomes and domain rejections rather than
-swallowing ValueError vacuously.
+swallowing ValueError vacuously. Five checks run as symbolic searches and three
+finite checks end in ``_boundary``; zero-counterexample CrossHair runs are not
+formal proofs.
 
 Run via:
     uv run --no-project --python 3.12 \
@@ -42,7 +44,7 @@ def prop_unit_scope_exact_match(basis: str, currency: str) -> bool:
     )
 
 
-def prop_unit_scope_rejects_known_bad_strings(which: int) -> bool:
+def prop_unit_scope_rejects_known_bad_strings_boundary(which: int) -> bool:
     """
     pre: 0 <= which <= 6
     post: __return__
@@ -177,7 +179,7 @@ def prop_reconcile_split_delivery_conservation(
     )
 
 
-def prop_duplicate_posting_key_rejected(dup_posting: bool, dup_charge: bool) -> bool:
+def prop_duplicate_posting_key_rejected_boundary(dup_posting: bool, dup_charge: bool) -> bool:
     """
     post: __return__
     """
@@ -203,7 +205,7 @@ def prop_duplicate_posting_key_rejected(dup_posting: bool, dup_charge: bool) -> 
     return ok and (not dup_posting) and (not dup_charge)
 
 
-def prop_r01_r05_no_partial_drop(
+def prop_r01_r05_no_partial_drop_boundary(
     r01_ok: bool,
     r02_ok: bool,
     r03_ok: bool,

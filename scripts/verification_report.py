@@ -47,6 +47,8 @@ OPTIONAL = {
         "compose-overlay",
     "tests.test_wp7c_enterprise_profiles.TestWP7CEnterpriseProfiles.test_docker_compose_renders_all_three_files_without_cross_profile_leakage":
         "compose-enterprise",
+    "tests.test_j29_customer_delivery.TestJ29CanonicalAndOracleParity.test_external_oracle_replay_parity_unchanged":
+        "j29-oracle-live",
 }
 
 

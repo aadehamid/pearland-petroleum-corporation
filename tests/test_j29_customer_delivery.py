@@ -57,10 +57,16 @@ _ORACLE_KEYS = (
 
 
 def _discover_oracle_path() -> Path | None:
-    env_override = os.environ.get("BACKCASTING_ORACLE_PATH")
-    if env_override:
+    if "BACKCASTING_ORACLE_PATH" in os.environ:
+        env_override = os.environ["BACKCASTING_ORACLE_PATH"].strip()
+        if not env_override:
+            raise FileNotFoundError("BACKCASTING_ORACLE_PATH is set but empty")
         candidate = Path(env_override)
-        return candidate if candidate.exists() else None
+        if not candidate.exists():
+            raise FileNotFoundError(
+                f"BACKCASTING_ORACLE_PATH points to missing file: {candidate}"
+            )
+        return candidate
     sibling = Path(__file__).resolve().parents[2] / "downstream-backcasting" / "verification" / "oracle.py"
     return sibling if sibling.exists() else None
 
@@ -69,10 +75,7 @@ def _load_external_oracle():
     oracle_path = _discover_oracle_path()
     if oracle_path is None:
         return None
-    try:
-        import z3  # noqa: F401
-    except ImportError:
-        return None
+    import z3  # noqa: F401
     spec = importlib.util.spec_from_file_location("downstream_backcasting_oracle", oracle_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -135,14 +138,11 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
             self.assertEqual(local["books"][stage]["freight_cents"], 89_500)
 
     def test_external_oracle_replay_parity_unchanged(self):
-        raw = encode_canonical_ascii(build_j29_delivery_source())
-        local = replay_j29_delivery(raw)
         oracle = _load_external_oracle()
         if oracle is None:
-            # Sibling repo absent in isolated checkout: verify deterministic local replay only.
-            self.assertEqual(local["net_cents"], 4_200_000)
-            self.assertEqual(local["contribution_cents"], 550_500)
-            return
+            self.skipTest("downstream-backcasting sibling oracle.py not present")
+        raw = encode_canonical_ascii(build_j29_delivery_source())
+        local = replay_j29_delivery(raw)
         ext = oracle.replay(raw)
         self.assertEqual(ext["mass_kg_fraction"], local["mass_kg_fraction"])
         self.assertEqual(ext["net_cents"], local["net_cents"])
@@ -152,6 +152,14 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
             self.assertEqual(ext["books"][stage], local_oracle_view)
         self.assertGreater(ext["minimum_late_seconds"], 0)
         self.assertEqual(ext["minimum_late_seconds"], 1800)
+
+    def test_missing_backcasting_oracle_path_env_fails_closed(self):
+        with patch.dict(os.environ, {"BACKCASTING_ORACLE_PATH": "/nonexistent/oracle.py"}):
+            with self.assertRaises(FileNotFoundError):
+                _discover_oracle_path()
+        with patch.dict(os.environ, {"BACKCASTING_ORACLE_PATH": "   "}):
+            with self.assertRaises(FileNotFoundError):
+                _discover_oracle_path()
 
 
 class TestJ29NegativeControls(unittest.TestCase):
