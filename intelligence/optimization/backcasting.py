@@ -75,7 +75,10 @@ def evaluate_lp_setpoints_in_wp1_physics(
 
     if not isinstance(lp_result, Mapping):
         raise ValueError("lp_result must be a mapping")
-    is_constrained = lp_result.get("method_class") == "CONSTRAINED_PLANNING_LP"
+    raw_mc = lp_result.get("method_class")
+    if raw_mc not in (None, "PLANNING_LP", "CONSTRAINED_PLANNING_LP"):
+        raise ValueError(f"Unsupported method_class: {raw_mc!r}")
+    is_constrained = raw_mc == "CONSTRAINED_PLANNING_LP"
     if not is_constrained and (
         expected_input_digest is not None
         or expected_outage_unit is not _UNSET
@@ -362,6 +365,8 @@ def _quote_basis(candidate, quoted, flows, *, dispatch_input_digest: str | None 
 
 def margin_bridge(plan, recalibrated, common, quoted, outcome, *, comparable):
     """Subtract levels in integer cents. Z3 runs these same operations on symbolic inputs."""
+    if not isinstance(comparable, bool):
+        raise ValueError("comparable must be a bool")
     calibration = recalibrated - plan
     # A blocked dispatch cannot partition the gap left after calibration.
     operating = common - recalibrated if comparable else None

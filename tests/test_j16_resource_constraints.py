@@ -1319,8 +1319,7 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
         # and tightened headroom pass cleanly; omitting expected_input_digest,
         # expected_outage_unit, or expected_effective_h2_headroom_t_per_day individually (or
         # supplying any of them on an unconstrained PLANNING_LP result) raises ValueError.
-        from evaluations.scenario_a_slice import run_scenario_a_walkthrough
-        from intelligence.optimization.backcasting import nominal_design
+        from intelligence.optimization.backcasting import margin_bridge, nominal_design
         from intelligence.optimization.planning_lp import solve_planning_lp
         from intelligence.optimization.resource_constraints import (
             ALLOWED_PROVENANCE_CLASSES,
@@ -1420,9 +1419,17 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                 expected_effective_h2_headroom_t_per_day=125.0,
             )
 
-        # Sibling bool guards: replay_issued_calibration and fixture_mode reject non-bools.
+        # Reject unsupported/unnormalized method_class values (fail closed).
+        for bad_mc in ("constrained_planning_lp", "UNKNOWN_LP"):
+            with self.subTest(bad_mc=bad_mc):
+                with self.assertRaisesRegex(ValueError, "Unsupported method_class"):
+                    evaluate_lp_setpoints_in_wp1_physics(
+                        {**unconstrained_res, "method_class": bad_mc}, orig_in, 0.75
+                    )
+
+        # Sibling bool guards: margin_bridge comparable and fixture_mode reject non-bools.
         with self.assertRaises(ValueError):
-            run_scenario_a_walkthrough(replay_issued_calibration="false")  # type: ignore[arg-type]
+            margin_bridge(1, 2, 3, 4, 5, comparable="false")  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             evaluate_hcu_independent_bounds(fixture_mode="false")  # type: ignore[arg-type]
 
