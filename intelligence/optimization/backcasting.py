@@ -89,13 +89,36 @@ def evaluate_lp_setpoints_in_wp1_physics(
             raise ValueError(
                 "lp_result input_digest does not match expected_input_digest; cannot validate cross-scenario setpoints"
             )
-    if is_constrained and "effective_h2_headroom_t_per_day" in lp_result:
+    outage_u: str | None = None
+    if is_constrained:
+        if "effective_h2_headroom_t_per_day" not in lp_result:
+            raise ValueError(
+                "CONSTRAINED_PLANNING_LP result missing required key 'effective_h2_headroom_t_per_day'"
+            )
+        if "outage_unit" not in lp_result:
+            raise ValueError(
+                "CONSTRAINED_PLANNING_LP result missing required key 'outage_unit'"
+            )
         eff_res_h2 = _require_finite(
             "effective_h2_headroom_t_per_day", lp_result["effective_h2_headroom_t_per_day"]
         )
         if eff_res_h2 < 0.0:
             raise ValueError(f"effective_h2_headroom_t_per_day must be non-negative, got {eff_res_h2!r}")
         effective_h2_alloc = min(effective_h2_alloc, eff_res_h2)
+
+        from intelligence.optimization.resource_constraints import SUPPORTED_OUTAGE_UNITS
+
+        raw_outage = lp_result["outage_unit"]
+        if raw_outage is not None:
+            if (
+                not isinstance(raw_outage, str)
+                or raw_outage != raw_outage.strip().upper()
+                or raw_outage not in SUPPORTED_OUTAGE_UNITS
+            ):
+                raise ValueError(
+                    f"INVALID_OUTAGE_UNIT:{raw_outage!r}; expected None or normalized {sorted(SUPPORTED_OUTAGE_UNITS)}"
+                )
+            outage_u = raw_outage
 
     sp = lp_result.get("setpoints")
     if lp_result.get("feasibility_status") != "FEASIBLE" or sp is None:
@@ -125,22 +148,28 @@ def evaluate_lp_setpoints_in_wp1_physics(
         violations.append(f"HCU_FIXED_FEED_MISMATCH ({hcu_feed:.1f} != {inputs.fixed_hcu_bpd:.1f})")
 
     if is_constrained:
-        outage_u = lp_result.get("outage_unit")
         if outage_u in ("4B", "HCU") and hcu_feed > 1e-6:
             violations.append(f"HCU_OUTAGE_VIOLATION ({hcu_feed:.1f} > 0.0 bbl/day)")
         if outage_u in ("4A", "FCC") and fcc_feed > 1e-6:
             violations.append(f"FCC_OUTAGE_VIOLATION ({fcc_feed:.1f} > 0.0 bbl/day)")
+        if outage_u in ("5A", "DHT"):
+            ulsd_bpd = _require_finite("ulsd_bpd", sp["ulsd_bpd"])
+            hcu_ulsd_cap = (inputs.hcu_ulsd_yield_vol + inputs.delta_hcu_ulsd_yield_vol) * hcu_feed
+            if ulsd_bpd > hcu_ulsd_cap + 1e-6:
+                violations.append(
+                    f"DHT_OUTAGE_ULSD_BYPASS ({ulsd_bpd:.1f} > {hcu_ulsd_cap:.1f} bbl/day)"
+                )
 
     implied_h2_used = (hcu_feed / 1000.0) * inputs.hcu_h2_intensity_t_per_kbbl
-    if implied_h2_used > inputs.h2_hcu_headroom_t_per_day + 1e-6:
+    if implied_h2_used > effective_h2_alloc + 1e-6:
         violations.append(
-            f"H2_SCENARIO_HEADROOM_EXCEEDED ({implied_h2_used:.3f} > {inputs.h2_hcu_headroom_t_per_day:.3f} t/day)"
+            f"H2_SCENARIO_HEADROOM_EXCEEDED ({implied_h2_used:.3f} > {effective_h2_alloc:.3f} t/day)"
         )
     if "h2_used_hcu_t_per_day" in sp:
         reported_h2 = _require_finite("h2_used_hcu_t_per_day", sp["h2_used_hcu_t_per_day"])
-        if reported_h2 > inputs.h2_hcu_headroom_t_per_day + 1e-6:
+        if reported_h2 > effective_h2_alloc + 1e-6:
             violations.append(
-                f"H2_REPORTED_HEADROOM_EXCEEDED ({reported_h2:.3f} > {inputs.h2_hcu_headroom_t_per_day:.3f} t/day)"
+                f"H2_REPORTED_HEADROOM_EXCEEDED ({reported_h2:.3f} > {effective_h2_alloc:.3f} t/day)"
             )
 
     hcu_chk = eq.hcu_evaluate(
@@ -176,7 +205,6 @@ def evaluate_lp_setpoints_in_wp1_physics(
         "hcu_mechanistic_actual_feed_bpd": actual_feed_bpd,
         "hcu_mechanistic_ulsd_yield_vol": hcu_ulsd_yield,
         "hcu_mechanistic_max_feed_bpd": float(hcu_chk["max_feed_bbl_per_day"]),
-        "effective_h2_allocable_t_per_day": effective_h2_alloc,
         "effective_h2_allocable_t_per_day": effective_h2_alloc,
         "chevron_rvp_psi": nonlin_rvp,
         "linear_rvp_psi": linear_rvp,
@@ -435,7 +463,7 @@ def run_uc3_three_way_backcast(
     }
     if use_constrained_lp:
         from intelligence.optimization.resource_constraints import (
-            SMR_MIN_H2_T_PER_DAY,
+            DEFAULT_CONSTRAINED_H2_KWARGS,
             compute_constrained_lp_input_digest,
             evaluate_h2_ledger,
             load_refinery_a_utility_basis,
@@ -448,9 +476,17 @@ def run_uc3_three_way_backcast(
             if utility_basis is not None
             else load_refinery_a_utility_basis()
         )
+        h2_kw = dict(DEFAULT_CONSTRAINED_H2_KWARGS)
         default_pre_h2 = float(
             evaluate_h2_ledger(
-                107.0, 73.0, 5.0, 5.0, 5.0, 40.0, 0.0, smr_min_t=SMR_MIN_H2_T_PER_DAY
+                h2_kw["smr_h2_t_per_day"],
+                h2_kw["reformer_h2_t_per_day"],
+                h2_kw["nht_h2_t_per_day"],
+                h2_kw["fcc_hds_h2_t_per_day"],
+                h2_kw["h2_header_loss_t_per_day"],
+                h2_kw["dht_h2_t_per_day"],
+                0.0,
+                smr_min_t=h2_kw["smr_min_t_per_day"],
             )["hcu_headroom_t_per_day"]
         )
         for case_key, case_in, use_nom in (
@@ -467,11 +503,23 @@ def run_uc3_three_way_backcast(
                 eff_case.input_digest(),
                 outage_unit=None,
                 use_nominal_eq04_cuts=use_nom,
+                **h2_kw,
                 **ub,
             )
-        orig_lp = solve_constrained_planning_lp(orig_inputs, use_nominal_eq04_cuts=False, **ub)
-        recal_lp = solve_constrained_planning_lp(recal_inputs, use_nominal_eq04_cuts=True, **ub)
-        alt_lp = solve_constrained_planning_lp(candidate, use_nominal_eq04_cuts=True, **ub)
+        orig_lp = solve_constrained_planning_lp(orig_inputs, use_nominal_eq04_cuts=False, **h2_kw, **ub)
+        recal_lp = solve_constrained_planning_lp(recal_inputs, use_nominal_eq04_cuts=True, **h2_kw, **ub)
+        alt_lp = solve_constrained_planning_lp(candidate, use_nominal_eq04_cuts=True, **h2_kw, **ub)
+        for case_key, case_in, res_lp in (
+            ("orig_plan", orig_inputs, orig_lp),
+            ("recal_plan", recal_inputs, recal_lp),
+            ("candidate", candidate, alt_lp),
+        ):
+            expected_eff_h2 = min(case_in.h2_hcu_headroom_t_per_day, default_pre_h2)
+            if float(res_lp["effective_h2_headroom_t_per_day"]) != expected_eff_h2:
+                raise ValueError(
+                    f"{case_key} effective_h2_headroom_t_per_day mismatch: "
+                    f"{res_lp['effective_h2_headroom_t_per_day']} != {expected_eff_h2}"
+                )
     else:
         orig_lp = solve_planning_lp(orig_inputs)
         recal_lp = solve_planning_lp(recal_inputs)

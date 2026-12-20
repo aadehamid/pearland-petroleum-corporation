@@ -46,6 +46,28 @@ FCC_NOMINAL_FEED_BBL_PER_DAY = 21600.0
 ALLOWED_UTILITY_RESOURCES = frozenset({"H2", "STEAM", "FUEL_GAS", "POWER", "SRU"})
 PRICE_BOOK_FIELDS = ("h2", "steam", "fuel_gas", "power", "sulfur_credit")
 SUPPORTED_OUTAGE_UNITS = frozenset({"6", "SMR", "4B", "HCU", "4A", "FCC", "5A", "DHT"})
+DEFAULT_CONSTRAINED_H2_KWARGS: dict[str, float] = {
+    "smr_h2_t_per_day": 107.0,
+    "reformer_h2_t_per_day": 73.0,
+    "nht_h2_t_per_day": 5.0,
+    "fcc_hds_h2_t_per_day": 5.0,
+    "h2_header_loss_t_per_day": 5.0,
+    "dht_h2_t_per_day": 40.0,
+    "smr_min_t_per_day": SMR_MIN_H2_T_PER_DAY,
+}
+
+
+def _normalize_outage_unit(outage_unit: Any) -> str | None:
+    if outage_unit is None:
+        return None
+    if not isinstance(outage_unit, str) or not outage_unit.strip():
+        raise ValueError(f"INVALID_OUTAGE_UNIT:{outage_unit!r}")
+    norm = outage_unit.strip().upper()
+    if norm not in SUPPORTED_OUTAGE_UNITS:
+        raise ValueError(
+            f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
+        )
+    return norm
 
 APPROVED_ROUTES_BY_GRADE: dict[str, frozenset[str]] = {
     "CRUDE_FEEDSTOCK": frozenset({"TK-101H->CDU", "TK-102->CDU", "TK-103->CDU", "TK-104->CDU"}),
@@ -1358,13 +1380,13 @@ def compute_constrained_lp_input_digest(
     base_lp_input_digest: str,
     *,
     outage_unit: str | None = None,
-    smr_h2_t_per_day: float = 107.0,
-    reformer_h2_t_per_day: float = 73.0,
-    nht_h2_t_per_day: float = 5.0,
-    fcc_hds_h2_t_per_day: float = 5.0,
-    h2_header_loss_t_per_day: float = 5.0,
-    dht_h2_t_per_day: float = 40.0,
-    smr_min_t_per_day: float = SMR_MIN_H2_T_PER_DAY,
+    smr_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_h2_t_per_day"],
+    reformer_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["reformer_h2_t_per_day"],
+    nht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["nht_h2_t_per_day"],
+    fcc_hds_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["fcc_hds_h2_t_per_day"],
+    h2_header_loss_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["h2_header_loss_t_per_day"],
+    dht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["dht_h2_t_per_day"],
+    smr_min_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_min_t_per_day"],
     fuel_gas_available_t_per_day: float = 450.0,
     heater_fuel_gas_t_per_day: float = 0.0,
     steam_intensity_t_per_kbbl: float | None = None,
@@ -1380,9 +1402,14 @@ def compute_constrained_lp_input_digest(
     import json
 
     _require_nonempty_id("base_lp_input_digest", base_lp_input_digest)
+    norm_outage = _normalize_outage_unit(outage_unit)
+    if not isinstance(use_nominal_eq04_cuts, bool):
+        raise ValueError(
+            f"use_nominal_eq04_cuts must be bool, got {use_nominal_eq04_cuts!r}"
+        )
     payload = {
         "base_lp_input_digest": base_lp_input_digest,
-        "outage_unit": outage_unit,
+        "outage_unit": norm_outage,
         "smr_h2_t_per_day": _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day),
         "reformer_h2_t_per_day": _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day),
         "nht_h2_t_per_day": _require_nonneg_finite("nht_h2_t_per_day", nht_h2_t_per_day),
@@ -1398,7 +1425,7 @@ def compute_constrained_lp_input_digest(
         "power_intensity_mw_per_kbbl": _require_optional_nonneg("power_intensity_mw_per_kbbl", power_intensity_mw_per_kbbl),
         "power_available_mw": _require_optional_nonneg("power_available_mw", power_available_mw),
         "sru_capacity_t_per_day": _require_pos_finite("sru_capacity_t_per_day", sru_capacity_t_per_day),
-        "use_nominal_eq04_cuts": bool(use_nominal_eq04_cuts),
+        "use_nominal_eq04_cuts": use_nominal_eq04_cuts,
     }
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -1409,13 +1436,13 @@ def solve_constrained_planning_lp(
     inputs: Any,
     *,
     outage_unit: str | None = None,
-    smr_h2_t_per_day: float = 107.0,
-    reformer_h2_t_per_day: float = 73.0,
-    nht_h2_t_per_day: float = 5.0,
-    fcc_hds_h2_t_per_day: float = 5.0,
-    h2_header_loss_t_per_day: float = 5.0,
-    dht_h2_t_per_day: float = 40.0,
-    smr_min_t_per_day: float = SMR_MIN_H2_T_PER_DAY,
+    smr_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_h2_t_per_day"],
+    reformer_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["reformer_h2_t_per_day"],
+    nht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["nht_h2_t_per_day"],
+    fcc_hds_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["fcc_hds_h2_t_per_day"],
+    h2_header_loss_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["h2_header_loss_t_per_day"],
+    dht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["dht_h2_t_per_day"],
+    smr_min_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_min_t_per_day"],
     fuel_gas_available_t_per_day: float = 450.0,
     heater_fuel_gas_t_per_day: float = 0.0,
     steam_intensity_t_per_kbbl: float | None = None,
@@ -1434,8 +1461,6 @@ def solve_constrained_planning_lp(
     intensity caps directly into the Pyomo + HiGHS optimization model so an over-committed
     plan is either curtailed or disqualified as ``INFEASIBLE`` before returning setpoints.
     """
-    import hashlib
-    import json
     from dataclasses import replace
 
     import pyomo.environ as pyo
@@ -1447,15 +1472,11 @@ def solve_constrained_planning_lp(
         planning_problem,
     )
 
-    norm_outage: str | None = None
-    if outage_unit is not None:
-        if not isinstance(outage_unit, str) or not outage_unit.strip():
-            raise ValueError(f"INVALID_OUTAGE_UNIT:{outage_unit!r}")
-        norm_outage = outage_unit.strip().upper()
-        if norm_outage not in SUPPORTED_OUTAGE_UNITS:
-            raise ValueError(
-                f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
-            )
+    norm_outage = _normalize_outage_unit(outage_unit)
+    if not isinstance(use_nominal_eq04_cuts, bool):
+        raise ValueError(
+            f"use_nominal_eq04_cuts must be bool, got {use_nominal_eq04_cuts!r}"
+        )
 
     smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
@@ -2124,15 +2145,7 @@ def audit_monthly_plan_constraints(
     from intelligence.optimization.backcasting import assay_cut_balance, nominal_design
     from intelligence.optimization.planning_lp import LAGGED_CUTS, PlanningLPInputs, solve_planning_lp
 
-    norm_outage: str | None = None
-    if outage_unit is not None:
-        if not isinstance(outage_unit, str) or not outage_unit.strip():
-            raise ValueError(f"INVALID_OUTAGE_UNIT:{outage_unit!r}")
-        norm_outage = outage_unit.strip().upper()
-        if norm_outage not in SUPPORTED_OUTAGE_UNITS:
-            raise ValueError(
-                f"UNKNOWN_OUTAGE_UNIT:{outage_unit!r}; supported: {sorted(SUPPORTED_OUTAGE_UNITS)}"
-            )
+    norm_outage = _normalize_outage_unit(outage_unit)
 
     smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
