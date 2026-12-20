@@ -1419,8 +1419,8 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                 expected_effective_h2_headroom_t_per_day=125.0,
             )
 
-        # Reject unsupported/unnormalized method_class values (fail closed).
-        for bad_mc in ("constrained_planning_lp", "UNKNOWN_LP"):
+        # Reject unsupported/unnormalized method_class values (including explicit None).
+        for bad_mc in ("constrained_planning_lp", "UNKNOWN_LP", None):
             with self.subTest(bad_mc=bad_mc):
                 with self.assertRaisesRegex(ValueError, "Unsupported method_class"):
                     evaluate_lp_setpoints_in_wp1_physics(
@@ -1853,6 +1853,15 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
             build_corpus_catalog(c_snap)
+        minimal_ok_bc = {"pi_feasible_alt_usd_per_day": 0.0}
+        for key in ("lp_solver_mode", "lp_mode"):
+            for bad_mode in ("constrained_planning_lp", "UNKNOWN_LP", None):
+                with self.subTest(level="snapshot", key=key, bad_mode=bad_mode):
+                    with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+                        build_corpus_catalog({key: bad_mode, "scenario_a": {"uc3_backcast": minimal_ok_bc}})
+                with self.subTest(level="uc3_backcast", key=key, bad_mode=bad_mode):
+                    with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
+                        build_corpus_catalog({"scenario_a": {"uc3_backcast": {**minimal_ok_bc, key: bad_mode}}})
 
         # Caller-supplied utility_basis keeps governed provenance and records utility_basis_source.
         c_snap_custom = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub_alt)

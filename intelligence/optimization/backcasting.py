@@ -75,10 +75,13 @@ def evaluate_lp_setpoints_in_wp1_physics(
 
     if not isinstance(lp_result, Mapping):
         raise ValueError("lp_result must be a mapping")
-    raw_mc = lp_result.get("method_class")
-    if raw_mc not in (None, "PLANNING_LP", "CONSTRAINED_PLANNING_LP"):
-        raise ValueError(f"Unsupported method_class: {raw_mc!r}")
-    is_constrained = raw_mc == "CONSTRAINED_PLANNING_LP"
+    if "method_class" in lp_result:
+        raw_mc = lp_result["method_class"]
+        if raw_mc not in ("PLANNING_LP", "CONSTRAINED_PLANNING_LP"):
+            raise ValueError(f"Unsupported method_class: {raw_mc!r}")
+        is_constrained = raw_mc == "CONSTRAINED_PLANNING_LP"
+    else:
+        is_constrained = False
     if not is_constrained and (
         expected_input_digest is not None
         or expected_outage_unit is not _UNSET

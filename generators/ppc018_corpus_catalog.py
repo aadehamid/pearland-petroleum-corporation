@@ -235,9 +235,15 @@ def build_corpus_catalog(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Build all 384 observable document blueprints and 26 observable decision shells (zero hidden truth)."""
     scn_a = snapshot.get("scenario_a")
     scn_a_bc = scn_a.get("uc3_backcast") if isinstance(scn_a, dict) else None
+    mode_invalid = any(
+        mapping.get(key) != "PLANNING_LP"
+        for mapping in (snapshot, scn_a_bc)
+        if isinstance(mapping, dict)
+        for key in ("lp_solver_mode", "lp_mode")
+        if key in mapping
+    )
     if (
-        snapshot.get("lp_solver_mode") == "CONSTRAINED_PLANNING_LP"
-        or snapshot.get("lp_mode") == "CONSTRAINED_PLANNING_LP"
+        mode_invalid
         or not isinstance(scn_a_bc, dict)
         or "pi_feasible_alt_usd_per_day" not in scn_a_bc
     ):
