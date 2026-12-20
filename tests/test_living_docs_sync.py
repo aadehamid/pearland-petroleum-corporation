@@ -105,9 +105,15 @@ class TestLivingDocsSync(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Disconnected table row"):
             build_program_build_log._parse_markdown_table(disconnected_indented, "## 3. Log")
 
-        contiguous_indented = "## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n | 2 | 3 |\n"
+        contiguous_indented = "## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n   | 2 | 3 |\n"
         rows = build_program_build_log._parse_markdown_table(contiguous_indented, "## 3. Log")
         self.assertEqual(rows, [["1", "2"], ["2", "3"]])
+
+        for indented_code in ("    | 2 | 3 |", "\t| 2 | 3 |"):
+            with self.subTest(indented_code=indented_code):
+                md = f"## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n{indented_code}\n"
+                rows = build_program_build_log._parse_markdown_table(md, "## 3. Log")
+                self.assertEqual(rows, [["1", "2"]])
 
 
 if __name__ == "__main__":
