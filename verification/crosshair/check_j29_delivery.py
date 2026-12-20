@@ -2,7 +2,7 @@
 
 Pure Python stdlib + evaluations.j29_customer_delivery only. Zero runtime deps.
 Every property asserts explicit outcomes and domain rejections rather than
-swallowing ValueError vacuously. Five checks run as symbolic searches and three
+swallowing ValueError vacuously. Six checks run as symbolic searches and three
 finite checks end in ``_boundary``; zero-counterexample CrossHair runs are not
 formal proofs.
 
@@ -21,6 +21,7 @@ from evaluations.j29_customer_delivery import (
     check_cumulative_release_draw,
     check_duplicate_charge_guard,
     check_unit_scope,
+    reconcile_partial_service_order,
     reconcile_split_delivery_cents,
     validate_r01_r05_bundle,
 )
@@ -275,3 +276,57 @@ def prop_reconcile_rejects_negative_and_underbill(
     except ValueError:
         return invalid
     return not invalid
+
+
+def prop_partial_service_restoration_conservation(
+    contract_bbl: int,
+    own_bbl: int,
+    rep_bbl: int,
+    agreed_cents: int,
+    cost_cents: int,
+    freight_cents: int,
+    waiting_cents: int,
+    penalty_cents: int,
+    rep_extra_cents: int,
+) -> bool:
+    """
+    pre: 1 <= contract_bbl <= 1000
+    pre: 0 <= own_bbl <= contract_bbl
+    pre: 0 <= rep_bbl <= contract_bbl - own_bbl
+    pre: 0 <= agreed_cents <= 50000 and 0 <= cost_cents <= 50000
+    pre: 0 <= freight_cents <= 500000 and 0 <= waiting_cents <= 500000
+    pre: 0 <= penalty_cents <= 10000 and 0 <= rep_extra_cents <= 10000
+    post: __return__
+    """
+    rec = reconcile_partial_service_order(
+        contract_bbl=contract_bbl,
+        own_delivered_bbl=own_bbl,
+        replacement_qty_bbl=rep_bbl,
+        agreed_cents_bbl=agreed_cents,
+        cost_cents_bbl=cost_cents,
+        freight_cents=freight_cents,
+        waiting_cents=waiting_cents,
+        shortfall_penalty_cents_bbl=penalty_cents,
+        replacement_extra_cents_bbl=rep_extra_cents,
+    )
+    fulfilled = own_bbl + rep_bbl
+    initial_shortfall = contract_bbl - own_bbl
+    remaining = contract_bbl - fulfilled
+    revenue = fulfilled * agreed_cents
+    rep_extra = rep_bbl * rep_extra_cents
+    cost = own_bbl * cost_cents + rep_bbl * cost_cents + rep_extra
+    transport = freight_cents + waiting_cents
+    penalty = remaining * penalty_cents
+    return (
+        rec["own_delivered_bbl"] + rec["initial_shortfall_bbl"] == contract_bbl
+        and rec["initial_shortfall_bbl"] == initial_shortfall
+        and rec["own_delivered_bbl"] + rec["replacement_qty_bbl"] == rec["fulfilled_qty_bbl"]
+        and rec["fulfilled_qty_bbl"] + rec["remaining_shortfall_bbl"] == contract_bbl
+        and rec["service_restored"] == (remaining == 0)
+        and rec["revenue_cents"] == revenue
+        and rec["replacement_extra_cents"] == rep_extra
+        and rec["cost_cents"] == cost
+        and rec["transport_total_cents"] == transport
+        and rec["shortfall_penalty_cents"] == penalty
+        and rec["contribution_cents"] == revenue - cost - transport - penalty
+    )

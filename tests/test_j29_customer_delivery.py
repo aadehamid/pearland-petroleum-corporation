@@ -26,6 +26,7 @@ from evaluations.j29_customer_delivery import (
     SITE_ID,
     TERMINAL_ID,
     WORLD_ID,
+    _build_j29_short_delivery_source,
     _resolve_checked_revision,
     _verify_grant_chain_ok,
     build_j29_delivery_source,
@@ -37,8 +38,10 @@ from evaluations.j29_customer_delivery import (
     compare_before_after_replacement,
     encode_canonical_ascii,
     evaluate_t60_decision_view,
+    reconcile_partial_service_order,
     reconcile_split_delivery_cents,
     replay_j29_delivery,
+    replay_j29_partial_service,
     run_j29_r01_r05_controls,
     run_j29_r11_t30_recovery_check,
     run_j29_t58_t60_checks,
@@ -586,6 +589,116 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertTrue(comp["control_line_unchanged"])
         self.assertEqual(control_line, control_snapshot)
 
+    def test_partial_service_physical_replay_and_strict_full_rejection(self):
+        short_source = _build_j29_short_delivery_source(120)
+        short_raw = encode_canonical_ascii(short_source)
+        res = replay_j29_partial_service(short_raw)
+        self.assertEqual(res["contract_bbl"], 400)
+        self.assertEqual(res["delivered_bbl"], 320)
+        self.assertEqual(res["shortfall_bbl"], 80)
+        self.assertFalse(res["service_complete"])
+        self.assertEqual(res["delivered_base_freight_cents"], 64_000)
+        self.assertEqual(res["waiting_cents"], 9_500)
+        self.assertEqual(res["transport_total_cents"], 73_500)
+        self.assertEqual(res["delivered_revenue_cents"], 320 * 10_500)
+        self.assertEqual(res["delivered_cost_cents"], 320 * 8_900)
+        self.assertEqual(res["classification"], CLASSIFICATION)
+
+        # Canonical full-delivery replay MUST still reject short delivery.
+        with self.assertRaises(ValueError):
+            replay_j29_delivery(short_raw)
+
+        # Over-delivered physical ticket (200 + 250 = 450 on 400 contract) must fail partial replay.
+        over_source = copy.deepcopy(short_source)
+        over_source["loads"][1]["bbl"] = 250
+        over_source["receipts"][1]["bbl"] = 250
+        over_source["grants"][1]["cumulative_bbl"] = 450
+        over_source["invoice"]["allocations"][1]["bbl"] = 250
+        with self.assertRaises(ValueError):
+            replay_j29_partial_service(encode_canonical_ascii(over_source))
+
+    def test_partial_service_before_after_full_and_partial_restoration(self):
+        control_line = {
+            "order_id": "ORD-CONTROL-999",
+            "qty_a_bbl": 100,
+            "qty_b_bbl": 50,
+            "agreed_cents_bbl": 10_400,
+            "invoiced_cents_bbl": 10_400,
+            "cost_cents_bbl": 8_900,
+            "freight_a_cents": 20_000,
+            "waiting_a_cents": 0,
+            "freight_b_cents": 10_000,
+            "waiting_b_cents": 0,
+        }
+        full = compare_before_after_replacement(
+            qty_a_bbl=200,
+            qty_b_bbl=120,
+            agreed_cents_bbl=10_500,
+            invoiced_cents_bbl=10_750,
+            cost_cents_bbl=8_900,
+            freight_a_cents=40_000,
+            waiting_a_cents=0,
+            freight_b_cents=24_000,
+            waiting_b_cents=9_500,
+            replacement_qty_bbl=80,
+            replacement_extra_cents_bbl=500,
+            control_line=control_line,
+            contract_bbl=400,
+            shortfall_penalty_cents_bbl=650,
+        )
+        self.assertEqual(full["before"]["fulfilled_qty_bbl"], 320)
+        self.assertEqual(full["before"]["remaining_shortfall_bbl"], 80)
+        self.assertFalse(full["before"]["service_restored"])
+        self.assertEqual(full["before"]["shortfall_penalty_cents"], 52_000)
+        self.assertEqual(full["after"]["fulfilled_qty_bbl"], 400)
+        self.assertEqual(full["after"]["remaining_shortfall_bbl"], 0)
+        self.assertTrue(full["after"]["service_restored"])
+        self.assertEqual(full["after"]["shortfall_penalty_cents"], 0)
+        self.assertEqual(full["after"]["replacement_extra_cents"], 40_000)
+        self.assertEqual(full["delta_fulfilled_bbl"], 80)
+        self.assertEqual(full["delta_shortfall_bbl"], -80)
+        self.assertTrue(full["service_restored_after"])
+        self.assertEqual(full["net_restoration_cost_cents"], -12_000)
+        self.assertEqual(full["delta_contribution_cents"], 140_000)
+        self.assertTrue(full["matches_exact_restoration_bridge"])
+        self.assertTrue(full["control_line_unchanged"])
+
+        partial = compare_before_after_replacement(
+            qty_a_bbl=200,
+            qty_b_bbl=120,
+            agreed_cents_bbl=10_500,
+            invoiced_cents_bbl=10_750,
+            cost_cents_bbl=8_900,
+            freight_a_cents=40_000,
+            waiting_a_cents=0,
+            freight_b_cents=24_000,
+            waiting_b_cents=9_500,
+            replacement_qty_bbl=50,
+            replacement_extra_cents_bbl=500,
+            control_line=control_line,
+            contract_bbl=400,
+            shortfall_penalty_cents_bbl=650,
+        )
+        self.assertEqual(partial["after"]["fulfilled_qty_bbl"], 370)
+        self.assertEqual(partial["after"]["remaining_shortfall_bbl"], 30)
+        self.assertFalse(partial["after"]["service_restored"])
+        self.assertEqual(partial["after"]["shortfall_penalty_cents"], 19_500)
+        self.assertEqual(partial["after"]["replacement_extra_cents"], 25_000)
+        self.assertTrue(partial["matches_exact_restoration_bridge"])
+        self.assertTrue(partial["control_line_unchanged"])
+
+        # Negative controls on reconcile_partial_service_order.
+        with self.assertRaises(ValueError):
+            reconcile_partial_service_order(400, 401, 0, 10_500, 8_900, 0, 0)
+        with self.assertRaises(ValueError):
+            reconcile_partial_service_order(400, 320, 81, 10_500, 8_900, 0, 0)
+        with self.assertRaises(ValueError):
+            reconcile_partial_service_order(400, 320, -1, 10_500, 8_900, 0, 0)
+        with self.assertRaises(ValueError):
+            reconcile_partial_service_order(True, 0, 0, 10_500, 8_900, 0, 0)
+        with self.assertRaises(ValueError):
+            reconcile_partial_service_order(400, 320, 0, 10_500, 8_900, 0, 0, shortfall_penalty_cents_bbl=True)
+
     def test_issued_decision_view_immutable_and_reads_credit_amount(self):
         source = build_j29_delivery_source()
         issued_cutoff = source["positions"][0]["at"]
@@ -858,6 +971,10 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             self.assertTrue(pkg["v05_paired_transfers"]["all_ok"])
             self.assertTrue(pkg["r11_t30_recovery"]["all_ok"])
             self.assertTrue(pkg["t58_t60_checks"]["all_ok"])
+            self.assertEqual(pkg["short_delivery_replay"]["delivered_bbl"], 320)
+            self.assertEqual(pkg["short_delivery_replay"]["shortfall_bbl"], 80)
+            self.assertTrue(pkg["partial_service_comparison"]["full_restoration"]["service_restored_after"])
+            self.assertFalse(pkg["partial_service_comparison"]["partial_restoration"]["service_restored_after"])
             self.assertTrue(pkg["checks_not_run"])
 
 
@@ -879,7 +996,7 @@ class TestJ29CrossHairModule(unittest.TestCase):
                         fn_post_lines.append(lineno)
                         expected_post_lines[lineno] = node.name
                 self.assertTrue(fn_post_lines, msg=f"{node.name} missing post:")
-        self.assertEqual(len(expected_post_lines), 8)
+        self.assertEqual(len(expected_post_lines), 9)
 
         cmd = [
             "uv",

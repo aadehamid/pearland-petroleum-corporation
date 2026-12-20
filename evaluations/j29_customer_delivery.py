@@ -648,6 +648,80 @@ def _reconcile_order_lines(
     return results
 
 
+def reconcile_partial_service_order(
+    contract_bbl: int,
+    own_delivered_bbl: int,
+    replacement_qty_bbl: int,
+    agreed_cents_bbl: int,
+    cost_cents_bbl: int,
+    freight_cents: int,
+    waiting_cents: int,
+    shortfall_penalty_cents_bbl: int = 0,
+    replacement_extra_cents_bbl: int = 0,
+) -> dict[str, Any]:
+    """Reconcile partial service and optional substitute-purchase fulfillment in exact cents."""
+    c_bbl = _require_strict_int("contract_bbl", contract_bbl, min_value=1)
+    own_bbl = _require_strict_int("own_delivered_bbl", own_delivered_bbl, min_value=0, max_value=c_bbl)
+    initial_shortfall_bbl = _safe_add_int("initial_shortfall_bbl", c_bbl, -own_bbl)
+    rep_bbl = _require_strict_int(
+        "replacement_qty_bbl", replacement_qty_bbl, min_value=0, max_value=initial_shortfall_bbl
+    )
+    agreed = _require_strict_int("agreed_cents_bbl", agreed_cents_bbl, min_value=0)
+    cost_rate = _require_strict_int("cost_cents_bbl", cost_cents_bbl, min_value=0)
+    freight = _require_strict_int("freight_cents", freight_cents, min_value=0)
+    waiting = _require_strict_int("waiting_cents", waiting_cents, min_value=0)
+    penalty_rate = _require_strict_int(
+        "shortfall_penalty_cents_bbl", shortfall_penalty_cents_bbl, min_value=0
+    )
+    rep_extra_rate = _require_strict_int(
+        "replacement_extra_cents_bbl", replacement_extra_cents_bbl, min_value=0
+    )
+
+    fulfilled_bbl = _safe_add_int("fulfilled_qty_bbl", own_bbl, rep_bbl)
+    remaining_shortfall_bbl = _safe_add_int("remaining_shortfall_bbl", c_bbl, -fulfilled_bbl)
+    service_restored = remaining_shortfall_bbl == 0
+
+    revenue_cents = _safe_mul_int("revenue_cents", fulfilled_bbl, agreed)
+    own_cost_cents = _safe_mul_int("own_cost_cents", own_bbl, cost_rate)
+    replacement_extra_cents = _safe_mul_int("replacement_extra_cents", rep_bbl, rep_extra_rate)
+    replacement_base_cost_cents = _safe_mul_int("replacement_base_cost_cents", rep_bbl, cost_rate)
+    cost_cents = _safe_add_int(
+        "cost_cents",
+        own_cost_cents,
+        _safe_add_int("replacement_cost_cents", replacement_base_cost_cents, replacement_extra_cents),
+    )
+    transport_total_cents = _safe_add_int("transport_total_cents", freight, waiting)
+    shortfall_penalty_cents = _safe_mul_int(
+        "shortfall_penalty_cents", remaining_shortfall_bbl, penalty_rate
+    )
+    contribution_cents = _safe_add_int(
+        "contribution_cents",
+        _safe_add_int(
+            "margin_after_transport_cents",
+            _safe_add_int("gross_margin_cents", revenue_cents, -cost_cents),
+            -transport_total_cents,
+        ),
+        -shortfall_penalty_cents,
+    )
+    return {
+        "contract_bbl": c_bbl,
+        "own_delivered_bbl": own_bbl,
+        "initial_shortfall_bbl": initial_shortfall_bbl,
+        "replacement_qty_bbl": rep_bbl,
+        "fulfilled_qty_bbl": fulfilled_bbl,
+        "remaining_shortfall_bbl": remaining_shortfall_bbl,
+        "service_restored": service_restored,
+        "revenue_cents": revenue_cents,
+        "cost_cents": cost_cents,
+        "freight_cents": freight,
+        "waiting_cents": waiting,
+        "transport_total_cents": transport_total_cents,
+        "replacement_extra_cents": replacement_extra_cents,
+        "shortfall_penalty_cents": shortfall_penalty_cents,
+        "contribution_cents": contribution_cents,
+    }
+
+
 def compare_before_after_replacement(
     *,
     qty_a_bbl: int,
@@ -663,14 +737,97 @@ def compare_before_after_replacement(
     replacement_extra_cents_bbl: int,
     control_line: Mapping[str, Any],
     target_order_id: str = ORDER_ID,
+    contract_bbl: int | None = None,
+    shortfall_penalty_cents_bbl: int = 0,
 ) -> dict[str, Any]:
-    """Compare contribution before vs after substitute purchase via per-line reconciliation."""
+    """Compare contribution before vs after substitute purchase via per-line reconciliation.
+
+    When ``contract_bbl`` is provided, evaluates partial-service fulfillment
+    restoration using ``reconcile_partial_service_order`` while keeping
+    ``control_line`` isolated. When omitted, preserves full-delivery comparison.
+    """
     if not isinstance(control_line, Mapping):
         raise ValueError("control_line must be a mapping")
     target_id = _require_exact_non_empty_str("target_order_id", target_order_id)
     control_id = _require_exact_non_empty_str("control_line.order_id", control_line.get("order_id"))
     if control_id == target_id:
         raise ValueError("control_line.order_id must differ from target_order_id")
+
+    control_snapshot = copy.deepcopy(dict(control_line))
+    independent_control = _reconcile_order_lines([control_snapshot], late_order_id=None)[control_id]
+
+    if contract_bbl is not None:
+        qa = _require_strict_int("qty_a_bbl", qty_a_bbl, min_value=0)
+        qb = _require_strict_int("qty_b_bbl", qty_b_bbl, min_value=0)
+        own_bbl = _safe_add_int("own_delivered_bbl", qa, qb)
+        fa = _require_strict_int("freight_a_cents", freight_a_cents, min_value=0)
+        fb = _require_strict_int("freight_b_cents", freight_b_cents, min_value=0)
+        wa = _require_strict_int("waiting_a_cents", waiting_a_cents, min_value=0)
+        wb = _require_strict_int("waiting_b_cents", waiting_b_cents, min_value=0)
+        freight_total = _safe_add_int("freight_cents", fa, fb)
+        waiting_total = _safe_add_int("waiting_cents", wa, wb)
+        agreed = _require_strict_int("agreed_cents_bbl", agreed_cents_bbl, min_value=0)
+        _require_strict_int("invoiced_cents_bbl", invoiced_cents_bbl, min_value=agreed)
+        cost_rate = _require_strict_int("cost_cents_bbl", cost_cents_bbl, min_value=0)
+        penalty_rate = _require_strict_int(
+            "shortfall_penalty_cents_bbl", shortfall_penalty_cents_bbl, min_value=0
+        )
+        rep_extra_rate = _require_strict_int(
+            "replacement_extra_cents_bbl", replacement_extra_cents_bbl, min_value=0
+        )
+        before = reconcile_partial_service_order(
+            contract_bbl=contract_bbl,
+            own_delivered_bbl=own_bbl,
+            replacement_qty_bbl=0,
+            agreed_cents_bbl=agreed,
+            cost_cents_bbl=cost_rate,
+            freight_cents=freight_total,
+            waiting_cents=waiting_total,
+            shortfall_penalty_cents_bbl=penalty_rate,
+            replacement_extra_cents_bbl=rep_extra_rate,
+        )
+        after = reconcile_partial_service_order(
+            contract_bbl=contract_bbl,
+            own_delivered_bbl=own_bbl,
+            replacement_qty_bbl=replacement_qty_bbl,
+            agreed_cents_bbl=agreed,
+            cost_cents_bbl=cost_rate,
+            freight_cents=freight_total,
+            waiting_cents=waiting_total,
+            shortfall_penalty_cents_bbl=penalty_rate,
+            replacement_extra_cents_bbl=rep_extra_rate,
+        )
+        control_before = _reconcile_order_lines([control_snapshot], late_order_id=None)[control_id]
+        control_after = _reconcile_order_lines(
+            [control_snapshot],
+            late_order_id=target_id,
+            replacement_qty_bbl=replacement_qty_bbl,
+            replacement_extra_cents_bbl=rep_extra_rate,
+        )[control_id]
+        delta_contrib = after["contribution_cents"] - before["contribution_cents"]
+        delta_fulfilled = after["fulfilled_qty_bbl"] - before["fulfilled_qty_bbl"]
+        delta_shortfall = after["remaining_shortfall_bbl"] - before["remaining_shortfall_bbl"]
+        avoided_penalty = before["shortfall_penalty_cents"] - after["shortfall_penalty_cents"]
+        net_restoration_cost = after["replacement_extra_cents"] - avoided_penalty
+        per_bbl_bridge = agreed - cost_rate - rep_extra_rate + penalty_rate
+        expected_delta = _safe_mul_int(
+            "expected_delta_contribution_cents", after["replacement_qty_bbl"], per_bbl_bridge
+        )
+        return {
+            "before": before,
+            "after": after,
+            "delta_fulfilled_bbl": delta_fulfilled,
+            "delta_shortfall_bbl": delta_shortfall,
+            "service_restored_after": after["service_restored"],
+            "delta_contribution_cents": delta_contrib,
+            "net_restoration_cost_cents": net_restoration_cost,
+            "matches_exact_restoration_bridge": delta_contrib == expected_delta,
+            "control_line_before": control_before,
+            "control_line_after": control_after,
+            "control_line_unchanged": (
+                control_before == control_after == independent_control
+            ),
+        }
 
     target_line = {
         "order_id": target_id,
@@ -684,7 +841,6 @@ def compare_before_after_replacement(
         "freight_b_cents": freight_b_cents,
         "waiting_b_cents": waiting_b_cents,
     }
-    control_snapshot = copy.deepcopy(dict(control_line))
     batch = [target_line, control_snapshot]
 
     baseline = _reconcile_order_lines(batch, late_order_id=None)
@@ -694,7 +850,6 @@ def compare_before_after_replacement(
         replacement_qty_bbl=replacement_qty_bbl,
         replacement_extra_cents_bbl=replacement_extra_cents_bbl,
     )
-    independent_control = _reconcile_order_lines([control_snapshot], late_order_id=None)[control_id]
 
     before = baseline[target_id]
     after = updated[target_id]
@@ -1402,8 +1557,14 @@ def verify_j29_causality(source: Mapping[str, Any]) -> None:
     )
 
 
-def verify_j29_tickets_exact(source: Mapping[str, Any]) -> Fraction:
+def verify_j29_tickets_exact(
+    source: Mapping[str, Any],
+    *,
+    allow_partial: bool = False,
+) -> Fraction:
     """Reconcile mass and ticket allocations using exact Fractions."""
+    if not isinstance(allow_partial, bool):
+        raise ValueError(f"allow_partial must be a strict bool, got {allow_partial!r}")
     rack, order, bill = source["rack"], source["contract"], source["invoice"]
     opening_bbl = _require_strict_int("rack.opening_bbl", rack["opening_bbl"], min_value=0)
     min_bbl = _require_strict_int("rack.min_bbl", rack["min_bbl"], min_value=0)
@@ -1489,7 +1650,18 @@ def verify_j29_tickets_exact(source: Mapping[str, Any]) -> Fraction:
             "ticket allocation",
         )
 
-    _demand(not allocated and total_kg == order_bbl * mass_rate, "order reconciliation")
+    if allow_partial:
+        _demand(not allocated, "order reconciliation")
+        _demand(
+            total_kg > 0 and total_kg <= order_bbl * mass_rate,
+            "partial delivery exceeds contract or is empty",
+        )
+        _demand(
+            total_kg % mass_rate == 0,
+            "partial delivery must be exact whole barrels",
+        )
+    else:
+        _demand(not allocated and total_kg == order_bbl * mass_rate, "order reconciliation")
     return total_kg
 
 
@@ -1616,6 +1788,127 @@ def replay_j29_delivery(raw: bytes) -> dict[str, Any]:
         "contribution_cents": books["paid"]["contribution_cents"],
         "books": books,
     }
+
+
+def replay_j29_partial_service(raw: bytes) -> dict[str, Any]:
+    """Replay a canonical J29 partial-service payload without weakening full-delivery replay."""
+    if not isinstance(raw, bytes):
+        raise ValueError("raw must be bytes")
+    source = json.loads(raw.decode("ascii"))
+    _demand(encode_canonical_ascii(source) == raw, "canonical ASCII JSON")
+    _demand(isinstance(source, dict), "source record")
+    verify_j29_quality_and_identity(source)
+    verify_j29_causality(source)
+    delivered_kg = verify_j29_tickets_exact(source, allow_partial=True)
+
+    rack, contract, received = source["rack"], source["contract"], source["receipts"]
+    mass_rate = _mass_rate_kg_per_bbl(rack["specific_gravity_ppm"])
+    contract_bbl = _require_strict_int("contract.bbl", contract["bbl"], min_value=1)
+    delivered_bbl = int(delivered_kg // mass_rate)
+    shortfall_bbl = _safe_add_int("shortfall_bbl", contract_bbl, -delivered_bbl)
+    planned_freight_cents = _require_strict_int(
+        "contract.planned_freight_cents", contract["planned_freight_cents"], min_value=0
+    )
+    agreed_rate = _require_strict_int(
+        "contract.agreed_cents_bbl", contract["agreed_cents_bbl"], min_value=0
+    )
+    cost_rate = _require_strict_int(
+        "contract.cost_cents_bbl", contract["cost_cents_bbl"], min_value=0
+    )
+    due_at = _parse_chicago_iso(contract["due"], "contract.due")
+    check_duplicate_charge_guard(source["postings"])
+
+    base_freight_total = 0
+    waiting_total = 0
+    charge_entries: list[dict[str, Any]] = []
+    for r in received:
+        rbbl = _require_strict_int(f"{r['id']}.bbl", r["bbl"], min_value=1)
+        rf = _require_strict_int(f"{r['id']}.freight_cents", r["freight_cents"], min_value=0)
+        rw = _require_strict_int(f"{r['id']}.waiting_cents", r["waiting_cents"], min_value=0)
+        receipt_at = _parse_chicago_iso(r["at"], f"{r['id']}.at")
+        if receipt_at <= due_at:
+            _demand(rw == 0, f"on-time receipt {r['id']} must not carry waiting_cents")
+        else:
+            _demand(rw > 0, f"delayed receipt {r['id']} must carry waiting_cents > 0")
+        _demand(
+            rf * contract_bbl == planned_freight_cents * rbbl,
+            f"receipt {r['id']} base freight does not match proportional planned_freight_cents",
+        )
+        base_freight_total = _safe_add_int("delivered_base_freight_cents", base_freight_total, rf)
+        waiting_total = _safe_add_int("waiting_cents", waiting_total, rw)
+        charge_entries.append({"receipt_id": r["id"], "charge_type": "freight_base", "cents": rf})
+        charge_entries.append({"receipt_id": r["id"], "charge_type": "waiting", "cents": rw})
+    check_duplicate_charge_guard(charge_entries)
+
+    transport_total = _safe_add_int("transport_total_cents", base_freight_total, waiting_total)
+    remaining_kg = shortfall_bbl * mass_rate
+    return {
+        "contract_bbl": contract_bbl,
+        "delivered_bbl": delivered_bbl,
+        "shortfall_bbl": shortfall_bbl,
+        "service_complete": shortfall_bbl == 0,
+        "delivered_kg_fraction": str(delivered_kg),
+        "remaining_contract_kg_fraction": str(remaining_kg),
+        "mass_rate_kg_per_bbl": str(mass_rate),
+        "delivered_base_freight_cents": base_freight_total,
+        "waiting_cents": waiting_total,
+        "transport_total_cents": transport_total,
+        "delivered_revenue_cents": _safe_mul_int(
+            "delivered_revenue_cents", delivered_bbl, agreed_rate
+        ),
+        "delivered_cost_cents": _safe_mul_int(
+            "delivered_cost_cents", delivered_bbl, cost_rate
+        ),
+        "classification": CLASSIFICATION,
+    }
+
+
+def _build_j29_short_delivery_source(second_load_bbl: int = 120) -> dict[str, Any]:
+    """Build a deterministic short-delivery variant of J29 (default 200 + 120 = 320 of 400 bbl)."""
+    short_bbl = _require_strict_int("second_load_bbl", second_load_bbl, min_value=1, max_value=ORDER_BBL - LOAD_BBL)
+    source = copy.deepcopy(build_j29_delivery_source())
+    mass_rate = _mass_rate_kg_per_bbl(SPECIFIC_GRAVITY_PPM)
+    short_mass = _exact_decimal_from_fraction(short_bbl * mass_rate)
+    contract_bbl = source["contract"]["bbl"]
+    planned_freight = source["contract"]["planned_freight_cents"]
+    short_freight = (planned_freight * short_bbl) // contract_bbl
+    if short_freight * contract_bbl != planned_freight * short_bbl:
+        raise ValueError("second_load_bbl must yield exact proportional integer-cent base freight")
+    short_cost = short_bbl * COST_CENTS_BBL
+    short_invoiced = short_bbl * INVOICED_CENTS_BBL
+
+    source["schedule"][0]["second_bbl"] = short_bbl
+    source["schedule"][1]["second_bbl"] = short_bbl
+    source["loads"][1]["bbl"] = short_bbl
+    source["loads"][1]["remaining_bbl"] = OPENING_BBL - LOAD_BBL - short_bbl
+    source["loads"][1]["loaded_mass_kg"] = short_mass
+    source["receipts"][1]["bbl"] = short_bbl
+    source["receipts"][1]["accepted_mass_kg"] = short_mass
+    source["receipts"][1]["freight_cents"] = short_freight
+    source["invoice"]["allocations"][1]["bbl"] = short_bbl
+    source["invoice"]["allocations"][1]["cost_cents"] = short_cost
+    source["invoice"]["allocations"][1]["revenue_cents"] = short_invoiced
+    total_delivered_bbl = LOAD_BBL + short_bbl
+    gross_cents = total_delivered_bbl * INVOICED_CENTS_BBL
+    net_cents = total_delivered_bbl * AGREED_CENTS_BBL
+    credit_cents = gross_cents - net_cents
+    source["invoice"]["total_cents"] = gross_cents
+    source["dispute"]["contested_cents"] = credit_cents
+    source["credit"]["amount_cents"] = credit_cents
+    source["payment"]["amount_cents"] = net_cents
+    source["postings"] = [
+        {"source": src, "debit": dr, "credit": cr, "cents": cents}
+        for src, dr, cr, cents in (
+            ("POD-2901-1", "cost", "inventory", LOAD_BBL * COST_CENTS_BBL),
+            ("POD-2901-1", "freight", "payable", FREIGHT_LOAD_1_CENTS + WAITING_LOAD_1_CENTS),
+            ("POD-2901-2", "cost", "inventory", short_cost),
+            ("POD-2901-2", "freight", "payable", short_freight + WAITING_LOAD_2_CENTS),
+            ("INV-2901", "receivable", "sales", gross_cents),
+            ("CM-2901", "sales", "receivable", credit_cents),
+            ("PAY-2901", "cash", "receivable", net_cents),
+        )
+    ]
+    return source
 
 
 def _expected_j29_manifest() -> dict[str, Any]:
@@ -2691,6 +2984,52 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
     r01_r05 = run_j29_r01_r05_controls()
     r11_t30 = run_j29_r11_t30_recovery_check(tmp_dir=tmp_dir)
     t58_t60 = run_j29_t58_t60_checks()
+    short_raw = encode_canonical_ascii(_build_j29_short_delivery_source(120))
+    short_delivery_replay = replay_j29_partial_service(short_raw)
+    control_line = {
+        "order_id": "ORD-CONTROL-2902",
+        "qty_a_bbl": 100,
+        "qty_b_bbl": 50,
+        "agreed_cents_bbl": 10_400,
+        "invoiced_cents_bbl": 10_400,
+        "cost_cents_bbl": 8_900,
+        "freight_a_cents": 20_000,
+        "waiting_a_cents": 0,
+        "freight_b_cents": 10_000,
+        "waiting_b_cents": 0,
+    }
+    full_restoration = compare_before_after_replacement(
+        qty_a_bbl=200,
+        qty_b_bbl=120,
+        agreed_cents_bbl=AGREED_CENTS_BBL,
+        invoiced_cents_bbl=INVOICED_CENTS_BBL,
+        cost_cents_bbl=COST_CENTS_BBL,
+        freight_a_cents=40_000,
+        waiting_a_cents=0,
+        freight_b_cents=24_000,
+        waiting_b_cents=WAITING_LOAD_2_CENTS,
+        replacement_qty_bbl=80,
+        replacement_extra_cents_bbl=500,
+        control_line=control_line,
+        contract_bbl=ORDER_BBL,
+        shortfall_penalty_cents_bbl=650,
+    )
+    partial_restoration = compare_before_after_replacement(
+        qty_a_bbl=200,
+        qty_b_bbl=120,
+        agreed_cents_bbl=AGREED_CENTS_BBL,
+        invoiced_cents_bbl=INVOICED_CENTS_BBL,
+        cost_cents_bbl=COST_CENTS_BBL,
+        freight_a_cents=40_000,
+        waiting_a_cents=0,
+        freight_b_cents=24_000,
+        waiting_b_cents=WAITING_LOAD_2_CENTS,
+        replacement_qty_bbl=50,
+        replacement_extra_cents_bbl=500,
+        control_line=control_line,
+        contract_bbl=ORDER_BBL,
+        shortfall_penalty_cents_bbl=650,
+    )
 
     return {
         "issue": "J29 (#148)",
@@ -2735,6 +3074,11 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
         "r01_r05_controls": r01_r05,
         "r11_t30_recovery": r11_t30,
         "t58_t60_checks": t58_t60,
+        "short_delivery_replay": short_delivery_replay,
+        "partial_service_comparison": {
+            "full_restoration": full_restoration,
+            "partial_restoration": partial_restoration,
+        },
     }
 
 
