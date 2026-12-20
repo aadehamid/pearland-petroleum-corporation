@@ -112,14 +112,19 @@ def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
         raise ValueError(f"Missing section heading: {heading_prefix}")
     rows: list[list[str]] = []
     in_table = False
+    table_ended = False
     for line in lines[start_idx + 1 :]:
         if line.startswith("## "):
             break
-        if line.startswith("|"):
+        if re.match(r"^ {0,3}\|", line):
+            if table_ended:
+                raise ValueError(
+                    f"Disconnected table row after blank line under {heading_prefix}: {line[:80]!r}"
+                )
             in_table = True
             rows.append(_split_md_table_row(line))
         elif in_table:
-            break
+            table_ended = True
     if len(rows) < 3:
         raise ValueError(f"Incomplete table under {heading_prefix}")
     expected_cols = len(rows[0])
