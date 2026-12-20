@@ -37,6 +37,10 @@ echo
 echo "== check guard and pre-push hook =="
 (cd scripts && python3 -m unittest test_tree_state test_pre_push_hook)
 python3 -m unittest tests/test_verification_reports.py
+uv run --no-project --with pyyaml --with numpy --with scipy --with deltalake --with duckdb --with pyarrow \
+  python3 -m unittest tests/test_j34_model_conformance.py
+python3 -m unittest tests/test_j36_empirical_readiness.py
+uv run --no-project --with jsonschema --with pyyaml python3 -m unittest tests/test_j36_empirical_readiness.py
 
 echo
 command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip."
@@ -114,7 +118,10 @@ for ch_mod in \
   verification.crosshair.check_j20_ice \
   verification.crosshair.check_j14_time_grid \
   verification.crosshair.check_j21_fcc_balance \
-  verification.crosshair.check_j16_resource_limits; do
+  verification.crosshair.check_j16_resource_limits \
+  verification.crosshair.check_j23_crude_switch \
+  verification.crosshair.check_j26_ledger \
+  verification.crosshair.check_j22_phase_boundaries; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -126,6 +133,138 @@ for ch_mod in \
   fi
 done
 rm -f "$crosshair_out"
+j34_ch_out="$(mktemp)"
+j34_ch_err="$(mktemp)"
+uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j34_model_links \
+  >"$j34_ch_out" 2>"$j34_ch_err" || { cat "$j34_ch_out" >&2; cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
+cat "$j34_ch_out"
+python3 - "$j34_ch_out" verification/crosshair/check_j34_model_links.py <<'PY' || { cat "$j34_ch_err" >&2; rm -f "$j34_ch_out" "$j34_ch_err"; exit 1; }
+import ast
+from pathlib import Path
+import re
+import sys
+
+out_path, src_path = Path(sys.argv[1]), Path(sys.argv[2])
+text = out_path.read_text(encoding="utf-8")
+lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+tree = ast.parse(src_path.read_text(encoding="utf-8"))
+expected_lines: set[int] = set()
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+        doc = ast.get_docstring(node, clean=False)
+        if not doc:
+            raise SystemExit(f"FAIL: {node.name} is missing a docstring contract")
+        post_offsets = [i for i, doc_line in enumerate(doc.splitlines()) if doc_line.strip().startswith("post:")]
+        if not post_offsets:
+            raise SystemExit(f"FAIL: {node.name} is missing a post: contract line")
+        for offset in post_offsets:
+            expected_lines.add(node.body[0].lineno + offset)
+if not expected_lines:
+    raise SystemExit("FAIL: No prop_* post: lines discovered")
+pattern = re.compile(r"(?:.*[/\\])?check_j34_model_links\.py:(\d+): info: Confirmed over all paths\.")
+seen: list[int] = []
+for ln in lines:
+    if "Not confirmed." in ln or "contain no checkable functions" in ln or ": warning:" in ln or ": error:" in ln:
+        raise SystemExit(f"FAIL: unexpected CrossHair diagnostic: {ln}")
+    m = pattern.fullmatch(ln)
+    if not m:
+        raise SystemExit(f"FAIL: unrecognized CrossHair output line: {ln}")
+    seen.append(int(m.group(1)))
+if len(seen) != len(set(seen)):
+    raise SystemExit(f"FAIL: duplicate CrossHair line reports: {seen}")
+if set(seen) != expected_lines:
+    raise SystemExit(f"FAIL: CrossHair line mismatch: expected={sorted(expected_lines)} got={sorted(seen)}")
+print(f"  ok  check_j34_model_links confirmed {len(seen)}/{len(expected_lines)} prop_* post: lines")
+PY
+rm -f "$j34_ch_out" "$j34_ch_err"
+crosshair_j24_out="$(mktemp)"
+uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j24_equipment_history \
+  >"$crosshair_j24_out" || { cat "$crosshair_j24_out" >&2; rm -f "$crosshair_j24_out"; exit 1; }
+cat "$crosshair_j24_out"
+python3 - "$crosshair_j24_out" <<'PY' || { rm -f "$crosshair_j24_out"; exit 1; }
+import ast, pathlib, re, sys
+
+out = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+src = pathlib.Path("verification/crosshair/check_j24_equipment_history.py").read_text(encoding="utf-8")
+expected = {}
+for node in ast.parse(src).body:
+    if isinstance(node, ast.FunctionDef) and node.name.startswith("prop_"):
+        doc = node.body[0]
+        contract = ast.get_docstring(node, clean=False)
+        if not contract:
+            raise SystemExit(f"FAIL: {node.name} has no contract docstring")
+        lines = [n for n, ln in enumerate(contract.splitlines(), start=doc.lineno) if ln.lstrip().startswith("post:")]
+        if not lines:
+            raise SystemExit(f"FAIL: {node.name} has no post: line")
+        for n in lines:
+            expected[n] = node.name
+if not expected:
+    raise SystemExit("FAIL: No prop_ postconditions found in check_j24_equipment_history.py")
+results = {}
+for line in out.splitlines():
+    if not line.strip():
+        continue
+    m = re.fullmatch(r"(?:.*[/\\])?check_j24_equipment_history\.py:(\d+): info: Confirmed over all paths\.", line)
+    if not m:
+        raise SystemExit(f"FAIL: Unexpected CrossHair output for check_j24_equipment_history: {line}")
+    ln = int(m.group(1))
+    if ln in results:
+        raise SystemExit(f"FAIL: Duplicate CrossHair result for line {ln}")
+    results[ln] = "CONFIRMED"
+if results.keys() != expected.keys():
+    raise SystemExit(f"FAIL: CrossHair result lines differ from AST post: lines: {sorted(results.keys() ^ expected.keys())}")
+print(f"CrossHair J24: {len(results)}/{len(expected)} confirmed over all paths.")
+PY
+rm -f "$crosshair_j24_out"
+j36_crosshair_out="$(mktemp)"
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j36_readiness \
+  >"$j36_crosshair_out" || { cat "$j36_crosshair_out" >&2; rm -f "$j36_crosshair_out"; exit 1; }
+cat "$j36_crosshair_out"
+python3 - "$j36_crosshair_out" <<'PY' || { rm -f "$j36_crosshair_out"; exit 1; }
+import ast
+from pathlib import Path
+import re
+import sys
+
+source = Path("verification/crosshair/check_j36_readiness.py").read_text(encoding="utf-8")
+output = Path(sys.argv[1]).read_text(encoding="utf-8")
+expected = {}
+for node in ast.parse(source).body:
+    if not isinstance(node, ast.FunctionDef) or not node.name.startswith("prop_"):
+        continue
+    doc = node.body[0]
+    contract = ast.get_docstring(node, clean=False)
+    if not contract:
+        raise SystemExit(f"FAIL: {node.name} has no contract docstring.")
+    locations = [
+        n for n, line in enumerate(contract.splitlines(), start=doc.lineno)
+        if line.lstrip().startswith("post:")
+    ]
+    if not locations:
+        raise SystemExit(f"FAIL: {node.name} has no postcondition.")
+    for n in locations:
+        expected[n] = node.name
+if not expected:
+    raise SystemExit("FAIL: No J36 CrossHair postconditions found.")
+results = {}
+for line in output.splitlines():
+    if not line.strip():
+        continue
+    m = re.fullmatch(
+        r"(?:.*[/\\])?check_j36_readiness\.py:(\d+): info: (Confirmed over all paths\.)",
+        line,
+    )
+    if not m or int(m[1]) in results:
+        raise SystemExit(f"FAIL: Unexpected, warning, unconfirmed, or duplicate J36 CrossHair output: {line}")
+    results[int(m[1])] = m[2]
+if results.keys() != expected.keys():
+    raise SystemExit(f"FAIL: J36 CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
+print(f"CrossHair J36: {len(results)}/{len(expected)} confirmed over all paths.")
+PY
+rm -f "$j36_crosshair_out"
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
@@ -163,6 +302,8 @@ uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --wit
   python3 -m scripts.verify_tests planning
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --with scipy \
   python3 -m unittest tests/test_j16_resource_constraints.py
+uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml \
+  python3 -m unittest tests/test_j26_june_ledger.py
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="
@@ -224,6 +365,11 @@ echo
 echo "== WM-3 formal-verification prep, primary Equinor assays, plantwide aging, PR thermo (C8), PO-19, hold-out SGC switch (C7) =="
 uv run --no-project --with pyyaml --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
   python3 -m scripts.verify_tests wm3
+uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
+  python3 -m unittest tests/test_j23_crude_switch_mixture.py
+python3 -m unittest tests/test_j24_equipment_history.py
+uv run --no-project --with openpyxl --with thermo --with chemicals --with scipy --with numpy \
+  python3 -m unittest tests/test_j22_phase_boundaries.py
 
 echo
 echo "== WP-5 Scenario A vertical slice (SCN-A-T125 & SCN-A-H2CONT end-to-end) =="
