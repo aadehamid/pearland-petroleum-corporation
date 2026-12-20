@@ -47,6 +47,7 @@ from evaluations.j29_customer_delivery import (
     run_j29_t58_t60_checks,
     run_j29_v05_paired_transfer_check,
     validate_r01_r05_bundle,
+    verify_j29_positions,
 )
 
 _ORACLE_KEYS = (
@@ -632,6 +633,25 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         stale_positions["positions"] = build_j29_delivery_source()["positions"]
         with self.assertRaises(ValueError):
             replay_j29_partial_service(encode_canonical_ascii(stale_positions))
+
+        # Direct verify_j29_positions guards (partial over-delivery, empty receipts, full-mode zero planned freight).
+        over_pos = copy.deepcopy(short_source)
+        over_pos["contract"]["bbl"] = 300
+        over_pos["contract"]["planned_freight_cents"] = 60_000
+        with self.assertRaisesRegex(ValueError, "partial delivered barrels out of range"):
+            verify_j29_positions(over_pos, allow_partial=True)
+
+        empty_rcpts = copy.deepcopy(short_source)
+        empty_rcpts["receipts"] = []
+        with self.assertRaisesRegex(ValueError, "partial delivered barrels out of range"):
+            verify_j29_positions(empty_rcpts, allow_partial=True)
+
+        zero_freight_short = copy.deepcopy(short_source)
+        zero_freight_short["contract"]["planned_freight_cents"] = 0
+        for r in zero_freight_short["receipts"]:
+            r["freight_cents"] = 0
+        with self.assertRaisesRegex(ValueError, "full delivery barrels mismatch"):
+            verify_j29_positions(zero_freight_short, allow_partial=False)
 
     def test_partial_service_before_after_full_and_partial_restoration(self):
         control_line = {

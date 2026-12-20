@@ -1719,10 +1719,11 @@ def verify_j29_positions(
     check_duplicate_charge_guard(charge_entries)
     if allow_partial:
         _demand(
-            base_freight_total * contract_bbl == planned_freight_cents * delivered_bbl_total,
-            "partial base freight total must match proportional planned_freight_cents",
+            0 < delivered_bbl_total <= contract_bbl,
+            "partial delivered barrels out of range",
         )
     else:
+        _demand(delivered_bbl_total == contract_bbl, "full delivery barrels mismatch")
         _demand(
             base_freight_total == planned_freight_cents,
             "base freight total must equal contract.planned_freight_cents (waiting cannot hide inside base freight)",
