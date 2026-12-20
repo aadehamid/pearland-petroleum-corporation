@@ -140,11 +140,18 @@ def complete_j29_oracle(details: dict, inputs: dict[str, str]) -> bool:
     oracle_rev = details.get("oracle_git_revision")
     oracle_dirty = details.get("oracle_git_dirty")
     digests = details.get("input_digests")
+    git_state_ok = (
+        (oracle_rev is None and oracle_dirty is None)
+        or (
+            isinstance(oracle_rev, str)
+            and bool(_HEX40_RE.fullmatch(oracle_rev))
+            and isinstance(oracle_dirty, bool)
+        )
+    )
     return (
         isinstance(oracle_sha, str) and bool(_HEX64_RE.fullmatch(oracle_sha))
         and isinstance(oracle_path, str) and bool(oracle_path.strip())
-        and (oracle_rev is None or (isinstance(oracle_rev, str) and bool(_HEX40_RE.fullmatch(oracle_rev))))
-        and (oracle_dirty is None or isinstance(oracle_dirty, bool))
+        and git_state_ok
         and isinstance(digests, dict) and bool(digests)
         and "full_source_sha256" in digests
         and "j29_module_sha256" in digests
@@ -221,8 +228,10 @@ def stale(data: dict) -> bool:
     rows = data["results"].values()
     try:
         current = input_hashes({name for row in rows for name in row["input_sha256"]})
-        for row in rows:
-            if "oracle_path" in row or "oracle_sha256" in row:
+        for key, row in data["results"].items():
+            if row.get("status") not in {"passed", "cached"}:
+                continue
+            if key == "j29-oracle-live" or "oracle_path" in row or "oracle_sha256" in row:
                 opath = row.get("oracle_path")
                 osha = row.get("oracle_sha256")
                 if not (isinstance(opath, str) and opath.strip() and isinstance(osha, str) and _HEX64_RE.fullmatch(osha)):
@@ -230,12 +239,15 @@ def stale(data: dict) -> bool:
                 oracle_file = Path(opath)
                 if not oracle_file.is_file() or sha256(oracle_file.read_bytes()) != osha:
                     return True
-                if row.get("oracle_git_revision") is not None:
-                    cur_rev, cur_dirty = _oracle_git_state(oracle_file)
-                    if cur_rev != row.get("oracle_git_revision"):
-                        return True
-                    if row.get("oracle_git_dirty") is not None and cur_dirty != row.get("oracle_git_dirty"):
-                        return True
+                orev = row.get("oracle_git_revision")
+                odirty = row.get("oracle_git_dirty")
+                if orev is None and odirty is None:
+                    continue
+                if not (isinstance(orev, str) and _HEX40_RE.fullmatch(orev) and isinstance(odirty, bool)):
+                    return True
+                cur_rev, cur_dirty = _oracle_git_state(oracle_file)
+                if cur_rev != orev or cur_dirty != odirty:
+                    return True
     except OSError:
         return True
     return any(current[name] != digest for row in rows for name, digest in row["input_sha256"].items())

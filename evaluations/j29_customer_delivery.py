@@ -1001,10 +1001,12 @@ def check_decision_view_immutability(
         if isinstance(v, int):
             return _require_strict_int(label, v)
         if isinstance(v, Mapping):
-            return {
-                str(mk): _canonical_value(f"{label}.{mk}", mv, str(mk))
-                for mk, mv in v.items()
-            }
+            out: dict[str, Any] = {}
+            for mk, mv in v.items():
+                if not isinstance(mk, str):
+                    raise ValueError(f"{label} mapping keys must be strings, got {type(mk).__name__}")
+                out[mk] = _canonical_value(f"{label}.{mk}", mv, mk)
+            return out
         if isinstance(v, (list, tuple)):
             return [_canonical_value(f"{label}[{idx}]", item) for idx, item in enumerate(v)]
         return copy.deepcopy(v)

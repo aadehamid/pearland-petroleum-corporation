@@ -905,11 +905,12 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         bad_pay = copy.deepcopy(source)
         bad_pay["payment"]["customer"] = "OTHER"
         self.assertNotEqual(v_paid["view_sha256"], check_decision_view_immutability(bad_pay, "2026-06-21T17:00:00-05:00")["view_sha256"])
-        # Strict recursive numeric guards reject bool on numeric keys, float, and oversized nested int.
+        # Strict recursive numeric and key guards reject bool on numeric keys, float, oversized nested int, and non-string keys.
         for label, mut in [
             ("grant_bool", lambda d: d["grants"][0].__setitem__("cumulative_bbl", True)),
             ("contract_float", lambda d: d["contract"].__setitem__("bbl", 200.0)),
             ("nested_huge_int", lambda d: d["invoice"]["allocations"][0].__setitem__("cost_cents", 10**400)),
+            ("non_string_key", lambda d: d["invoice"]["allocations"][0].__setitem__(1, "bad")),
         ]:
             bad = copy.deepcopy(source)
             mut(bad)
