@@ -220,6 +220,19 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "use_default_utility_basis must be bool"):
             solve_constrained_planning_lp(scn_a_lp_in, use_default_utility_basis="true")  # type: ignore[arg-type]
 
+        # compute_constrained_lp_input_digest matches solve_constrained_planning_lp defaults for both modes.
+        from intelligence.optimization.resource_constraints import compute_constrained_lp_input_digest
+        self.assertEqual(
+            t125_default["input_digest"],
+            compute_constrained_lp_input_digest(t125_default["base_lp_input_digest"]),
+        )
+        self.assertEqual(
+            t125_opt_out["input_digest"],
+            compute_constrained_lp_input_digest(
+                t125_opt_out["base_lp_input_digest"], use_default_utility_basis=False
+            ),
+        )
+
         # 2. SMR outage constrains the LP itself before HiGHS solves (headroom drops 125 -> 18 t/day).
         smr = audit_monthly_plan_constraints(month_index=1, outage_unit="SMR")
         sclp = smr["months"][0]["constrained_lp"]
@@ -584,12 +597,21 @@ class TestJ16MonthlyPlanAndRoutes(unittest.TestCase):
         self.assertEqual(h2_floor_slack["feasibility_status"], "INFEASIBLE")
         self.assertIsNone(h2_floor_slack["setpoints"])
 
-        # Exact Fraction mandatory_h2_t rounding counterexample (49 + 2^-47 + 15 > 64.0).
+        # Exact Fraction mandatory_h2_t rounding counterexample (49 + 2^-47 + 15 > 64.0) with paired feasible control.
+        h2_ulp_ok = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="H2-ULP-OK", branch_id="b"),
+            reformer_h2_t_per_day=0.0,
+            dht_h2_t_per_day=49.0,
+            fuel_gas_available_t_per_day=224.0,
+            use_default_utility_basis=False,
+        )
+        self.assertEqual(h2_ulp_ok["feasibility_status"], "FEASIBLE")
         h2_ulp_round = solve_constrained_planning_lp(
             PlanningLPInputs(case_id="H2-ULP-ROUND", branch_id="b"),
             reformer_h2_t_per_day=0.0,
             dht_h2_t_per_day=49.0 + 2.0**-47,
             fuel_gas_available_t_per_day=224.0,
+            use_default_utility_basis=False,
         )
         self.assertEqual(h2_ulp_round["feasibility_status"], "INFEASIBLE")
 

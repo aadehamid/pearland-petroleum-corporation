@@ -1385,6 +1385,48 @@ def _lp_crude_sulfur_t_per_bbl(
     return (coeffs[0], coeffs[1], coeffs[2])
 
 
+def _resolve_utility_basis_defaults(
+    *,
+    use_default_utility_basis: bool,
+    fuel_gas_available_t_per_day: float | None,
+    steam_intensity_t_per_kbbl: float | None,
+    steam_available_t_per_day: float | None,
+    fuel_gas_boiler_lhv_ratio: float | None,
+    power_intensity_mw_per_kbbl: float | None,
+    power_available_mw: float | None,
+) -> tuple[float, float | None, float | None, float | None, float | None, float | None]:
+    """Fill completely omitted steam, power, or fuel-gas groups from the utility-basis YAML."""
+    if not isinstance(use_default_utility_basis, bool):
+        raise ValueError(
+            f"use_default_utility_basis must be bool, got {use_default_utility_basis!r}"
+        )
+    if use_default_utility_basis:
+        ub = load_refinery_a_utility_basis()
+        if (
+            steam_intensity_t_per_kbbl is None
+            and steam_available_t_per_day is None
+            and fuel_gas_boiler_lhv_ratio is None
+        ):
+            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
+            steam_available_t_per_day = ub["steam_available_t_per_day"]
+            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
+        if power_intensity_mw_per_kbbl is None and power_available_mw is None:
+            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
+            power_available_mw = ub["power_available_mw"]
+        if fuel_gas_available_t_per_day is None:
+            fuel_gas_available_t_per_day = ub["fuel_gas_available_t_per_day"]
+    elif fuel_gas_available_t_per_day is None:
+        fuel_gas_available_t_per_day = 450.0
+    return (
+        fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl,
+        steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl,
+        power_available_mw,
+    )
+
+
 def compute_constrained_lp_input_digest(
     base_lp_input_digest: str,
     *,
@@ -1396,7 +1438,7 @@ def compute_constrained_lp_input_digest(
     h2_header_loss_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["h2_header_loss_t_per_day"],
     dht_h2_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["dht_h2_t_per_day"],
     smr_min_t_per_day: float = DEFAULT_CONSTRAINED_H2_KWARGS["smr_min_t_per_day"],
-    fuel_gas_available_t_per_day: float = 450.0,
+    fuel_gas_available_t_per_day: float | None = None,
     heater_fuel_gas_t_per_day: float = 0.0,
     steam_intensity_t_per_kbbl: float | None = None,
     steam_available_t_per_day: float | None = None,
@@ -1405,6 +1447,7 @@ def compute_constrained_lp_input_digest(
     power_available_mw: float | None = None,
     sru_capacity_t_per_day: float = SRU_CAPACITY_T_PER_DAY,
     use_nominal_eq04_cuts: bool = True,
+    use_default_utility_basis: bool = True,
 ) -> str:
     """Compute the canonical SHA-256 input digest for ``solve_constrained_planning_lp``."""
     import hashlib
@@ -1416,6 +1459,22 @@ def compute_constrained_lp_input_digest(
         raise ValueError(
             f"use_nominal_eq04_cuts must be bool, got {use_nominal_eq04_cuts!r}"
         )
+    (
+        fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl,
+        steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl,
+        power_available_mw,
+    ) = _resolve_utility_basis_defaults(
+        use_default_utility_basis=use_default_utility_basis,
+        fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl=steam_intensity_t_per_kbbl,
+        steam_available_t_per_day=steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl=power_intensity_mw_per_kbbl,
+        power_available_mw=power_available_mw,
+    )
     payload = {
         "base_lp_input_digest": base_lp_input_digest,
         "outage_unit": norm_outage,
@@ -1493,28 +1552,22 @@ def solve_constrained_planning_lp(
         raise ValueError(
             f"use_nominal_eq04_cuts must be bool, got {use_nominal_eq04_cuts!r}"
         )
-    if not isinstance(use_default_utility_basis, bool):
-        raise ValueError(
-            f"use_default_utility_basis must be bool, got {use_default_utility_basis!r}"
-        )
-
-    if use_default_utility_basis:
-        ub = load_refinery_a_utility_basis()
-        if (
-            steam_intensity_t_per_kbbl is None
-            and steam_available_t_per_day is None
-            and fuel_gas_boiler_lhv_ratio is None
-        ):
-            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
-            steam_available_t_per_day = ub["steam_available_t_per_day"]
-            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
-        if power_intensity_mw_per_kbbl is None and power_available_mw is None:
-            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
-            power_available_mw = ub["power_available_mw"]
-        if fuel_gas_available_t_per_day is None:
-            fuel_gas_available_t_per_day = ub["fuel_gas_available_t_per_day"]
-    elif fuel_gas_available_t_per_day is None:
-        fuel_gas_available_t_per_day = 450.0
+    (
+        fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl,
+        steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl,
+        power_available_mw,
+    ) = _resolve_utility_basis_defaults(
+        use_default_utility_basis=use_default_utility_basis,
+        fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl=steam_intensity_t_per_kbbl,
+        steam_available_t_per_day=steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl=power_intensity_mw_per_kbbl,
+        power_available_mw=power_available_mw,
+    )
 
     smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
@@ -1590,6 +1643,7 @@ def solve_constrained_planning_lp(
         power_available_mw=pwr_cap,
         sru_capacity_t_per_day=sru_cap,
         use_nominal_eq04_cuts=use_nominal_eq04_cuts,
+        use_default_utility_basis=False,
     )
     prov_class = "SCENARIO_ASSUMPTION" if norm_outage is not None else "ESTIMATED"
 
@@ -2171,12 +2225,15 @@ def audit_monthly_plan_constraints(
 
     Never mutates frozen baseline files. Solves ``solve_constrained_planning_lp`` first
     (enforcing EQ-04 nominal cuts, H2 header headroom, SMR turndown, SRU sulfur, fuel gas,
-    outages, and any supplied steam/power limits) and derives active resource ledgers from
-    that plan without falling back to the unconstrained baseline LP. Retains the
-    unconstrained ``LAGGED_CUTS`` baseline LP strictly inside ``baseline_lp_diagnostic``.
-    Reports ``UNKNOWN_PRICE`` / ``UNKNOWN_CONSTRAINTS`` when D08 prices or intensity factors
-    are missing, and live ``world_kernel.py`` vs ``refinery_a_design_basis.yaml`` factor
-    discrepancies.
+    outages, and steam/power limits) and derives active resource ledgers from that plan
+    without falling back to the unconstrained baseline LP. When
+    ``use_default_utility_basis=True`` (the default), any completely omitted steam, power,
+    or fuel-gas group is loaded from ``fixtures/golden/refinery_a_utility_basis.yaml``
+    (``SCENARIO_ASSUMPTION``). Partially supplied steam or power groups and explicit
+    ``use_default_utility_basis=False`` stay fail-closed and report ``UNKNOWN_CONSTRAINTS``
+    / ``MISSING_FACTOR:*``. Retains the unconstrained ``LAGGED_CUTS`` baseline LP strictly
+    inside ``baseline_lp_diagnostic``. Reports ``UNKNOWN_PRICE`` when D08 prices are missing,
+    and live ``world_kernel.py`` vs ``refinery_a_design_basis.yaml`` factor discrepancies.
     """
     from generators import equations as eq
     from generators.ppc018_world_alignment import MONTHLY_OPERATING_CALENDAR
@@ -2184,10 +2241,22 @@ def audit_monthly_plan_constraints(
     from intelligence.optimization.planning_lp import LAGGED_CUTS, PlanningLPInputs, solve_planning_lp
 
     norm_outage = _normalize_outage_unit(outage_unit)
-    if not isinstance(use_default_utility_basis, bool):
-        raise ValueError(
-            f"use_default_utility_basis must be bool, got {use_default_utility_basis!r}"
-        )
+    (
+        fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl,
+        steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl,
+        power_available_mw,
+    ) = _resolve_utility_basis_defaults(
+        use_default_utility_basis=use_default_utility_basis,
+        fuel_gas_available_t_per_day=fuel_gas_available_t_per_day,
+        steam_intensity_t_per_kbbl=steam_intensity_t_per_kbbl,
+        steam_available_t_per_day=steam_available_t_per_day,
+        fuel_gas_boiler_lhv_ratio=fuel_gas_boiler_lhv_ratio,
+        power_intensity_mw_per_kbbl=power_intensity_mw_per_kbbl,
+        power_available_mw=power_available_mw,
+    )
 
     smr_h2_t_per_day = _require_nonneg_finite("smr_h2_t_per_day", smr_h2_t_per_day)
     reformer_h2_t_per_day = _require_nonneg_finite("reformer_h2_t_per_day", reformer_h2_t_per_day)
@@ -2196,23 +2265,6 @@ def audit_monthly_plan_constraints(
     h2_header_loss_t_per_day = _require_nonneg_finite("h2_header_loss_t_per_day", h2_header_loss_t_per_day)
     dht_h2_t_per_day = _require_nonneg_finite("dht_h2_t_per_day", dht_h2_t_per_day)
     sulfur_to_sru_val = _require_optional_nonneg("sulfur_to_sru_t_per_day", sulfur_to_sru_t_per_day)
-    if use_default_utility_basis:
-        ub = load_refinery_a_utility_basis()
-        if (
-            steam_intensity_t_per_kbbl is None
-            and steam_available_t_per_day is None
-            and fuel_gas_boiler_lhv_ratio is None
-        ):
-            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
-            steam_available_t_per_day = ub["steam_available_t_per_day"]
-            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
-        if power_intensity_mw_per_kbbl is None and power_available_mw is None:
-            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
-            power_available_mw = ub["power_available_mw"]
-        if fuel_gas_available_t_per_day is None:
-            fuel_gas_available_t_per_day = ub["fuel_gas_available_t_per_day"]
-    elif fuel_gas_available_t_per_day is None:
-        fuel_gas_available_t_per_day = 450.0
     if price_book is not None and not isinstance(price_book, UtilityPriceBook):
         raise TypeError(f"price_book must be UtilityPriceBook or None, got {type(price_book).__name__}")
 
