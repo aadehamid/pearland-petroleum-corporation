@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 import unittest
+from zoneinfo import ZoneInfo
 
 from evaluations.j17_scenario_a_trace import (
     _dt_to_us,
@@ -44,9 +45,11 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(is_feed_within_cap(float("inf"), 30000.0))
         self.assertFalse(is_feed_within_cap(True, 30000.0))  # type: ignore[arg-type]
 
-        # _dt_to_us rejects naive datetimes and normalizes aware non-UTC offsets
+        # _dt_to_us rejects naive datetimes and ambiguous fold=1 DST datetimes, and normalizes aware non-UTC offsets
         with self.assertRaises(ValueError):
             _dt_to_us(datetime(2026, 6, 15, 8, 40, 0))
+        with self.assertRaises(ValueError):
+            _dt_to_us(datetime(2026, 11, 1, 1, 30, 0, tzinfo=ZoneInfo("America/Chicago"), fold=1))
         tz_plus2 = timezone(timedelta(hours=2))
         self.assertEqual(
             _dt_to_us(datetime(2026, 6, 15, 10, 40, 0, tzinfo=tz_plus2)),
@@ -97,16 +100,16 @@ class TestJ17ScenarioATrace(unittest.TestCase):
             "unit_id": "4B",
             "revision": "rev-42",
             "receipt_id": "RCP-1",
-            "rate_before_bpd": 30000.0,
-            "rate_after_bpd": 27000.0,
+            "rate_before_bpd": 36000.0,
+            "rate_after_bpd": 30000.0,
             "setpoint_bpd": 28500.0,
             "observed_value": 75.0,
             "quality": "Good",
             "sample_age_s": 15.0,
-            "calibrated_range": [0.0, 100.0],
+            "calibrated_range": [0.0, 110.0],
             "cap_reason": "DERATE",
             "destination": "TERM-01",
-            "cumulative_accepted_mass_kg": 180000.0,
+            "cumulative_accepted_mass_kg": 620.0,
             "work_order_id": "WO-1",
             "work_order_revision": "r1",
             "work_order_at_utc": "2026-06-15T08:25:00Z",
@@ -139,6 +142,9 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         st = trace["stages"]
         s1 = st["stage1_source_and_d02"]
         self.assertTrue(s1["d02_complete"])
+        self.assertEqual(s1["d02_record"]["rate_before_bpd"], 36000.0)
+        self.assertEqual(s1["d02_record"]["rate_after_bpd"], 30000.0)
+        self.assertEqual(s1["d02_record"]["calibrated_range"], [0.0, 110.0])
         self.assertTrue(s1["speed_separate_from_capacity_fraction"])
         self.assertTrue(s1["handover_visible_at_0816"])
         self.assertFalse(s1["work_order_0825_visible_at_0816"])
@@ -180,6 +186,9 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s5["j16_tightened_max_feed_t_per_day"], 2500.0)
 
         s6 = st["stage6_v05_paired_transfers"]
+        self.assertEqual(s1["d02_record"]["cumulative_accepted_mass_kg"], s6["cumulative_accepted_mass_kg"])
+        self.assertEqual(s6["cumulative_accepted_mass_kg"], 620.0)
+        self.assertEqual(s6["diverted_mass_kg"], 391.0)
         self.assertTrue(s6["r_norm_reconciled"])
         self.assertTrue(s6["r_delay_reconciled"])
         self.assertTrue(s6["r_norm_pair_mass_ok"])
@@ -208,11 +217,16 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         trace = run_j17_scenario_a_trace(proposed_feed_bpd=30001.0)
         s7 = trace["stages"]["stage7_v04_authorized_effects"]
         self.assertFalse(s7["execution_cap_recheck_passed"])
+        self.assertEqual(s7["policy_tier"], 1)
+        self.assertEqual(s7["required_approver_role"], "Shift Supervisor")
+        self.assertEqual(s7["revision_reason"], "SOURCE_REVISION_STALE")
+        self.assertEqual(s7["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
+        self.assertEqual(s7["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
         self.assertEqual(s7["race_statuses"], ["DENIED", "DENIED"])
         self.assertEqual(s7["effects_after_race"], 0)
         self.assertEqual(s7["receipts_after_race"], 0)
 
-        # Canonical exact boundary 30000.0 bpd succeeds (no 1-ULP round-trip false rejection)
+        # Exact 30000.0 bpd boundary succeeds (1e-12 * cap / 1e-9 t/day round-trip tolerance snaps 29999.999999999996 -> 30000.0)
         trace_30k = run_j17_scenario_a_trace(proposed_feed_bpd=30000.0)
         self.assertTrue(trace_30k["stages"]["stage5_cap_bounds_j16"]["j16_base_feasible"])
         self.assertTrue(trace_30k["stages"]["stage5_cap_bounds_j16"]["proposed_within_cap"])
@@ -223,6 +237,57 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(trace_over["stages"]["stage5_cap_bounds_j16"]["j16_base_feasible"])
         self.assertFalse(trace_over["stages"]["stage5_cap_bounds_j16"]["proposed_within_cap"])
         self.assertEqual(trace_over["stages"]["stage7_v04_authorized_effects"]["effects_after_race"], 0)
+
+        # Tier-2 canonical 24,000 bbl/day cutback uses Refinery Operations Manager and 240-min expiry
+        trace_24k = run_j17_scenario_a_trace(proposed_feed_bpd=24000.0)
+        s7_24k = trace_24k["stages"]["stage7_v04_authorized_effects"]
+        self.assertEqual(s7_24k["policy_tier"], 2)
+        self.assertEqual(s7_24k["required_approver_role"], "Refinery Operations Manager")
+        self.assertEqual(s7_24k["expires_at_utc"], "2026-06-15T12:40:00Z")
+        self.assertEqual(s7_24k["late_reason"], "AUTHORIZATION_EXPIRED")
+        self.assertTrue(s7_24k["late_no_receipt_leak"])
+        self.assertEqual(s7_24k["revision_reason"], "SOURCE_REVISION_STALE")
+        self.assertEqual(s7_24k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
+        self.assertEqual(s7_24k["race_statuses"], ["EXECUTED", "IDEMPOTENT_REPLAY"])
+        self.assertEqual(s7_24k["effects_after_race"], 1)
+        self.assertEqual(s7_24k["replay_at_expiry_minus_1us"], "IDEMPOTENT_REPLAY")
+
+        # Tier-2 infeasible 36,000 bbl/day pre-derate rate is blocked before commit while negative controls still fire
+        trace_36k = run_j17_scenario_a_trace(proposed_feed_bpd=36000.0)
+        s7_36k = trace_36k["stages"]["stage7_v04_authorized_effects"]
+        self.assertEqual(s7_36k["policy_tier"], 2)
+        self.assertEqual(s7_36k["required_approver_role"], "Refinery Operations Manager")
+        self.assertEqual(s7_36k["expires_at_utc"], "2026-06-15T12:40:00Z")
+        self.assertFalse(s7_36k["execution_cap_recheck_passed"])
+        self.assertEqual(s7_36k["revision_reason"], "SOURCE_REVISION_STALE")
+        self.assertEqual(s7_36k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
+        self.assertEqual(s7_36k["quantity_reason"], "MUTATED_PAYLOAD_REJECTED")
+        self.assertEqual(s7_36k["race_statuses"], ["DENIED", "DENIED"])
+        self.assertEqual(s7_36k["effects_after_race"], 0)
+        self.assertEqual(s7_36k["receipts_after_race"], 0)
+
+        # Tightened 25,000 bpd cap against default 28,500 bpd feed (14% > 10%) classifies as Tier 2 and blocks over-cap
+        trace_25k = run_j17_scenario_a_trace(cap_after_cutoff_bpd=25000.0)
+        s7_25k = trace_25k["stages"]["stage7_v04_authorized_effects"]
+        self.assertEqual(s7_25k["policy_tier"], 2)
+        self.assertEqual(s7_25k["required_approver_role"], "Refinery Operations Manager")
+        self.assertFalse(s7_25k["execution_cap_recheck_passed"])
+        self.assertEqual(s7_25k["revision_reason"], "SOURCE_REVISION_STALE")
+        self.assertEqual(s7_25k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
+        self.assertEqual(s7_25k["effects_after_race"], 0)
+
+        # Zero effective cap fails closed cleanly without raising ValueError in PolicyGateService
+        trace_zero = run_j17_scenario_a_trace(cap_after_cutoff_bpd=0.0, proposed_feed_bpd=0.0)
+        s7_zero = trace_zero["stages"]["stage7_v04_authorized_effects"]
+        self.assertEqual(s7_zero["denial_reason"], "ZERO_CAP_NO_FEED_ALLOWED")
+        self.assertEqual(s7_zero["race_statuses"], ["DENIED", "DENIED"])
+        self.assertEqual(s7_zero["effects_after_race"], 0)
+        self.assertEqual(s7_zero["receipts_after_race"], 0)
+        self.assertFalse(s7_zero["execution_cap_recheck_passed"])
+
+        # cap_before_cutoff_bpd > 40,000 bpd still confirms speed independence against min(cap, 40000.0, 43241.8)
+        trace_42k = run_j17_scenario_a_trace(cap_before_cutoff_bpd=42000.0)
+        self.assertTrue(trace_42k["stages"]["stage1_source_and_d02"]["speed_separate_from_capacity_fraction"])
 
         # proposed_feed_bpd == 29500.0 does not collide with mutated_qty negative control
         trace_295 = run_j17_scenario_a_trace(proposed_feed_bpd=29500.0)

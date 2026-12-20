@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
-"""J17 (#138): Trace one Scenario A capacity change from source to applied branch.
+"""J17 (#138): Run a 7-stage Scenario A capacity-change verification suite.
 
 Composes Scenario A, J06/PR 122, J09, J12, J13, J14, and J16 interfaces without
 modifying any frozen kernel, proof, or archived evidence files.
+
+Inter-stage dataflow (documented honestly; stages do not share one coupled kernel branch):
+- Stage 6 (`baseline`, standalone `TK-SRC`/`TERM-01`/`TERM-02`/`TK-DIV` transfers) passes
+  `cumulative_accepted_mass_kg` into Stage 1's D02 summary record.
+- Stage 5 passes `effective_cap_bpd` into Stage 7's `execute_with_cap_recheck` and
+  `PolicyGateService` checks on `baseline`.
+- Stages 2 (`scn-a-baseline` cutoff views), 3 (fixed `SCN-A-T125` kernel, `root_seed=42`),
+  4 (separate `TK-101` kernel, `root_seed=17`), and 6 run independent fixture kernels;
+  Stage 7 records its authorized action in SQLite without applying it to Stage 3's branch.
 
 NOTE: Requires J13 (`generators/paired_transfer.py`), J14
 (`generators/time_grid_integrator.py`), and J16
@@ -111,6 +120,13 @@ def is_execution_window_open(auth_at_us: int, now_us: int, expiry_us: int) -> bo
     return auth_at_us <= now_us < expiry_us
 
 
+# Named Stage 1 ceiling constants (bbl/day) for speed-independence verification.
+_STAGE1_MECH_CAP_BPD = 40000.0
+_STAGE1_H2_CAP_BPD = 43241.8
+# Matches REFA.HCU.K201.SI_4110.PV eu_range in fixtures/golden/refinery_a_ot_tags.yaml.
+_K201_SPEED_EU_RANGE = (0.0, 110.0)
+
+
 def effective_cap_at_execution(
     observed_speed_pct: float,
     assumed_cap_bpd: float,
@@ -119,7 +135,8 @@ def effective_cap_at_execution(
 ) -> float:
     """Compute effective cap while keeping observed speed separate from assumed cap fraction.
 
-    Validates `0.0 <= observed_speed_pct <= 120.0` independently without multiplying
+    Validates `0.0 <= observed_speed_pct <= 110.0` (matching `REFA.HCU.K201.SI_4110.PV`
+    `eu_range` in `fixtures/golden/refinery_a_ot_tags.yaml`) independently without multiplying
     speed into `assumed_cap_bpd`, and returns `min(assumed_cap_bpd, mechanical_cap_bpd, h2_cap_bpd)`.
     """
     for label, val in (
@@ -131,8 +148,8 @@ def effective_cap_at_execution(
         if not _is_finite_real(val):
             raise ValueError(f"{label} must be a non-bool finite real number")
     speed = float(observed_speed_pct)
-    if not (0.0 <= speed <= 120.0):
-        raise ValueError("observed_speed_pct must be in [0.0, 120.0]")
+    if not (_K201_SPEED_EU_RANGE[0] <= speed <= _K201_SPEED_EU_RANGE[1]):
+        raise ValueError("observed_speed_pct must be in [0.0, 110.0]")
     assumed = float(assumed_cap_bpd)
     mech = float(mechanical_cap_bpd)
     h2 = float(h2_cap_bpd)
@@ -240,6 +257,8 @@ def _sha256_hex(data: bytes) -> str:
 def _dt_to_us(dt: datetime) -> int:
     if dt.tzinfo is None or dt.utcoffset() is None:
         raise ValueError("datetime must be timezone-aware")
+    if dt.fold != 0:
+        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     delta = dt.astimezone(timezone.utc) - epoch
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
@@ -346,6 +365,7 @@ def _run_stage1_source_and_d02(
     *,
     cap_before_cutoff_bpd: float,
     proposed_feed_bpd: float,
+    cumulative_accepted_mass_kg: float,
 ) -> dict[str, Any]:
     from evaluations.j09_lot44_timeline import is_document_visible_as_of
 
@@ -372,16 +392,16 @@ def _run_stage1_source_and_d02(
         "unit_id": "4B",
         "revision": "rev-42",
         "receipt_id": "RCP-SCNA-001",
-        "rate_before_bpd": 30000.0,
-        "rate_after_bpd": 27000.0,
+        "rate_before_bpd": 36000.0,
+        "rate_after_bpd": 30000.0,
         "setpoint_bpd": proposed_feed_bpd,
         "observed_value": 75.0,
         "quality": "Good",
         "sample_age_s": 15.0,
-        "calibrated_range": [0.0, 100.0],
+        "calibrated_range": list(_K201_SPEED_EU_RANGE),
         "cap_reason": "K201_COMPRESSOR_CIRC_DERATE",
         "destination": "TERM-01",
-        "cumulative_accepted_mass_kg": 180000.0,
+        "cumulative_accepted_mass_kg": cumulative_accepted_mass_kg,
         "work_order_id": "ART-SCNA-05-MAINT",
         "work_order_revision": "WO-1",
         "work_order_at_utc": "2026-06-15T08:25:00Z",
@@ -392,9 +412,10 @@ def _run_stage1_source_and_d02(
         raise ValueError("D02 record failed completeness validation")
 
     # Dynamically verify observed speed does not scale assumed_cap_bpd
-    cap_at_75 = effective_cap_at_execution(75.0, cap_before_cutoff_bpd, 40000.0, 43241.8)
-    cap_at_10 = effective_cap_at_execution(10.0, cap_before_cutoff_bpd, 40000.0, 43241.8)
-    speed_independent = cap_at_75 == cap_at_10 == cap_before_cutoff_bpd
+    cap_at_75 = effective_cap_at_execution(75.0, cap_before_cutoff_bpd, _STAGE1_MECH_CAP_BPD, _STAGE1_H2_CAP_BPD)
+    cap_at_10 = effective_cap_at_execution(10.0, cap_before_cutoff_bpd, _STAGE1_MECH_CAP_BPD, _STAGE1_H2_CAP_BPD)
+    expected_cap = min(cap_before_cutoff_bpd, _STAGE1_MECH_CAP_BPD, _STAGE1_H2_CAP_BPD)
+    speed_independent = cap_at_75 == cap_at_10 == expected_cap
 
     handover_visible = is_document_visible_as_of(
         handover_doc, cutoff_utc, require_indexed=True, has_receipt=True, authorized=True
@@ -652,7 +673,9 @@ def _run_stage5_cap_bounds_j16(
     h2_bpd = eq.mass_kg_to_volume_bbl(float(bt["shared_h2_cap"]) * 1000.0, feed_sg)
     base_max_t = float(base_bounds["max_feed_t_per_day"])
     j16_max_bpd = eq.mass_kg_to_volume_bbl(base_max_t * 1000.0, feed_sg)
-    # Absorb 1-ULP round-trip dust (e.g. 29999.999999999996 -> 30000.0) without relaxing the physical cap
+    # Absorb floating-point round-trip dust near an exact integer bbl/day cap:
+    # tolerance is 1e-12 * max(1.0, nearest_bpd) bbl/day, capped by base_max_t + 1e-9 t/day
+    # (at 30,000 bbl/day, maps 29999.999999999996 -> 30000.0; the tolerance band spans ~1,902 ULPs).
     if math.isfinite(j16_max_bpd) and j16_max_bpd > 0.0:
         nearest_bpd = float(round(j16_max_bpd))
         if (
@@ -818,8 +841,18 @@ def _run_stage6_v05_paired_transfers(work_dir: Path) -> dict[str, Any]:
         j13_cl = float(parity["j13"]["closing_kg"])
         eq02_cl = float(parity["eq02"].closing_mass_kg)
         parity_ok = abs(j14_cl - j13_cl) <= 1e-9 and abs(j14_cl - eq02_cl) <= 1e-9
+        accepted_mass_kg = (
+            float(state.route_ledgers["R-NORM"]["destination"].receipts.mass_kg)
+            + float(state.route_ledgers["R-DELAY"]["destination"].receipts.mass_kg)
+        )
+        diverted_mass_kg = (
+            float(state.route_ledgers["R-NORM"]["diversion"].receipts.mass_kg)
+            + float(state.route_ledgers["R-DELAY"]["diversion"].receipts.mass_kg)
+        )
         return {
             "provenance_class": "DERIVED",
+            "cumulative_accepted_mass_kg": accepted_mass_kg,
+            "diverted_mass_kg": diverted_mass_kg,
             "r_norm_reconciled": bool(rec_norm["ok"]),
             "r_delay_reconciled": bool(rec_delay["ok"]),
             "r_norm_pair_mass_ok": r_norm_mass_ok,
@@ -874,54 +907,130 @@ def _run_stage7_v04_authorized_effects(
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import closing
     from threading import Barrier
+    from lakehouse.delta.reader_as_of import parse_utc_timestamp
     from policy.engine import PolicyGateService
+
+    # Zero effective cap fails closed cleanly instead of passing baseline_feed_bbl_per_day=0.0
+    # into PolicyGateService (which raises ValueError for non-positive baseline feed).
+    if effective_cap_bpd == 0.0:
+        return {
+            "provenance_class": "DERIVED",
+            "authority_class": "DENIED",
+            "policy_tier": None,
+            "required_approver_role": None,
+            "expires_at_utc": None,
+            "denial_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "early_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "late_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "revision_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "branch_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "quantity_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "cap_exceeded_reason": "ZERO_CAP_NO_FEED_ALLOWED",
+            "early_no_receipt_leak": True,
+            "late_no_receipt_leak": True,
+            "zero_effects_before_valid_exec": True,
+            "race_statuses": ["DENIED", "DENIED"],
+            "effects_after_race": 0,
+            "receipts_after_race": 0,
+            "replay_at_expiry_minus_1us": "DENIED",
+            "execution_cap_recheck_passed": False,
+        }
 
     thresholds = Path(__file__).resolve().parents[1] / "schemas" / "policy_thresholds.yaml"
     db_path = work_dir / "j17_policy.db"
     created = datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)
     approved = created + timedelta(minutes=1)
-    expires = created + timedelta(minutes=30)
     tick = timedelta(microseconds=1)
+    delta_bpd = abs(effective_cap_bpd - proposed_feed_bpd)
     payload = {
         "unit": "4B",
         "units": "bbl/day",
         "event_id": "EVT-SCNA-HCU-001",
         "baseline_feed_bbl_per_day": effective_cap_bpd,
         "feed_bbl_per_day": proposed_feed_bpd,
-        "rate_change_bbl_per_day": abs(effective_cap_bpd - proposed_feed_bpd),
-        "rate_change_pct": round(abs(effective_cap_bpd - proposed_feed_bpd) / max(1.0, effective_cap_bpd) * 100.0, 4),
+        "rate_change_bbl_per_day": delta_bpd,
+        "rate_change_pct": round(delta_bpd / effective_cap_bpd * 100.0, 4),
     }
 
-    with closing(PolicyGateService(thresholds, db_path)) as gate:
+    def _submit_and_authorize(
+        gate: Any,
+        *,
+        proposal_id: str,
+        auth_id: str,
+        prop_payload: Mapping[str, Any],
+    ) -> tuple[dict[str, Any], datetime]:
         prop = gate.submit_proposal(
-            proposal_id="PROP-J17-01",
+            proposal_id=proposal_id,
             branch_id="baseline",
             action_type="feed_rate_change_inside_envelope",
             proposer_id="agent-scna",
             proposer_is_agent=True,
-            payload=payload,
+            payload=prop_payload,
             metrics={
                 "margin_effect_usd": 185000.0,
-                "rate_change_bbl_per_day": payload["rate_change_bbl_per_day"],
-                "rate_change_pct": payload["rate_change_pct"],
+                "rate_change_bbl_per_day": prop_payload["rate_change_bbl_per_day"],
+                "rate_change_pct": prop_payload["rate_change_pct"],
             },
             now_utc=created,
             expected_source_revision="rev-42",
         )
+        required_role = prop["required_approver_role"]
+        if not required_role:
+            raise RuntimeError(f"J17 proposal missing required_approver_role: {prop!r}")
+        if prop["expires_at_utc"] is None:
+            raise RuntimeError(f"J17 proposal missing expires_at_utc: {prop!r}")
+        approver_id = str(required_role).lower().replace(" ", "-")
         auth = gate.authorize_proposal(
-            proposal_id="PROP-J17-01",
+            proposal_id=proposal_id,
             branch_id="baseline",
-            auth_id="AUTH-J17-01",
-            approver_id="supervisor",
-            approver_role="Shift Supervisor",
+            auth_id=auth_id,
+            approver_id=approver_id,
+            approver_role=required_role,
             approver_is_agent=False,
             payload_digest=prop["payload_digest"],
             now_utc=approved,
         )
         if auth["status"] != "AUTHORIZED":
             raise RuntimeError(f"J17 authorization failed: {auth!r}")
+        return prop, parse_utc_timestamp(prop["expires_at_utc"])
 
-        # Exercise PolicyGateService's own half-open window and non-leak behavior directly
+    with closing(PolicyGateService(thresholds, db_path)) as gate:
+        prop, expires = _submit_and_authorize(
+            gate,
+            proposal_id="PROP-J17-01",
+            auth_id="AUTH-J17-01",
+            prop_payload=payload,
+        )
+        # When proposed_feed_bpd exceeds effective_cap_bpd, use a separate in-cap negative-control
+        # proposal so execute_with_cap_recheck reaches PolicyGateService for stale-revision,
+        # cross-branch, and mutated-quantity denials instead of masking them with PHYSICAL_CAP_EXCEEDED.
+        if is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd):
+            nc_prop_id = "PROP-J17-01"
+            nc_auth_id = "AUTH-J17-01"
+            nc_payload = payload
+            nc_expires = expires
+            base_qty = proposed_feed_bpd
+        else:
+            nc_prop_id = "PROP-J17-NC"
+            nc_auth_id = "AUTH-J17-NC"
+            base_qty = min(proposed_feed_bpd, effective_cap_bpd)
+            nc_delta = abs(effective_cap_bpd - base_qty)
+            nc_payload = {
+                **payload,
+                "feed_bbl_per_day": base_qty,
+                "rate_change_bbl_per_day": nc_delta,
+                "rate_change_pct": round(nc_delta / effective_cap_bpd * 100.0, 4),
+            }
+            _, nc_expires = _submit_and_authorize(
+                gate,
+                proposal_id=nc_prop_id,
+                auth_id=nc_auth_id,
+                prop_payload=nc_payload,
+            )
+
+        # Exercise PolicyGateService's own half-open window and non-leak behavior directly,
+        # testing strictly past the tier's actual expires_at_utc.
+        past_expiry = expires + timedelta(seconds=1)
         early_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
             branch_id="baseline", payload=payload, now_utc=approved - tick,
@@ -929,30 +1038,29 @@ def _run_stage7_v04_authorized_effects(
         )
         late_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=expires,
+            branch_id="baseline", payload=payload, now_utc=past_expiry,
             current_source_revision="rev-42",
         )
         rev_denied = execute_with_cap_recheck(
-            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved,
-            expiry_utc=expires, current_source_revision="rev-99", effective_cap_bpd=effective_cap_bpd,
+            gate, idempotency_key="K-J17", proposal_id=nc_prop_id, auth_id=nc_auth_id,
+            branch_id="baseline", payload=nc_payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=nc_expires, current_source_revision="rev-99", effective_cap_bpd=effective_cap_bpd,
         )
         branch_denied = execute_with_cap_recheck(
-            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="other-branch", payload=payload, auth_at_utc=approved, now_utc=approved,
-            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+            gate, idempotency_key="K-J17", proposal_id=nc_prop_id, auth_id=nc_auth_id,
+            branch_id="other-branch", payload=nc_payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=nc_expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
         # Guaranteed distinct in-cap mutated quantity for any effective_cap_bpd > 0
-        base_qty = proposed_feed_bpd if is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd) else effective_cap_bpd
         step = min(100.0, effective_cap_bpd * 0.5)
         alt_qty = (base_qty - step) if base_qty >= step else (base_qty + step)
         if alt_qty > effective_cap_bpd:
             alt_qty = max(0.0, effective_cap_bpd - step)
-        mutated_qty = {**payload, "feed_bbl_per_day": alt_qty}
+        mutated_qty = {**nc_payload, "feed_bbl_per_day": alt_qty}
         qty_denied = execute_with_cap_recheck(
-            gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            gate, idempotency_key="K-J17", proposal_id=nc_prop_id, auth_id=nc_auth_id,
             branch_id="baseline", payload=mutated_qty, auth_at_utc=approved, now_utc=approved,
-            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+            expiry_utc=nc_expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
         )
         cap_exceeded_payload = {**payload, "feed_bbl_per_day": effective_cap_bpd + 1.0}
         cap_exceeded_denied = execute_with_cap_recheck(
@@ -992,7 +1100,7 @@ def _run_stage7_v04_authorized_effects(
         )
         post_late_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=expires,
+            branch_id="baseline", payload=payload, now_utc=past_expiry,
             current_source_revision="rev-42",
         )
         effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
@@ -1000,6 +1108,10 @@ def _run_stage7_v04_authorized_effects(
 
     return {
         "provenance_class": "DERIVED",
+        "authority_class": prop["authority_class"],
+        "policy_tier": prop["tier"],
+        "required_approver_role": prop["required_approver_role"],
+        "expires_at_utc": prop["expires_at_utc"],
         "early_reason": early_denied.get("reason"),
         "late_reason": late_denied.get("reason"),
         "revision_reason": rev_denied.get("reason"),
@@ -1025,11 +1137,17 @@ def run_j17_scenario_a_trace(
     probe_feed_bpd: float = 30001.0,
     work_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Run the full 7-stage Scenario A trace and return a SHA-256-digested dict."""
+    """Run the 7-stage Scenario A verification suite and return a SHA-256-digested dict.
+
+    Stage 6 supplies `cumulative_accepted_mass_kg` to Stage 1's D02 summary record, and Stage 5
+    supplies `effective_cap_bpd` to Stage 7; Stages 2, 3, 4, and 6 run separate fixture kernels.
+    """
     def _exec(wd: Path) -> dict[str, Any]:
+        s6 = _run_stage6_v05_paired_transfers(wd)
         s1 = _run_stage1_source_and_d02(
             cap_before_cutoff_bpd=cap_before_cutoff_bpd,
             proposed_feed_bpd=proposed_feed_bpd,
+            cumulative_accepted_mass_kg=float(s6["cumulative_accepted_mass_kg"]),
         )
         s2 = _run_stage2_cutoff_views(
             cap_before_cutoff_bpd=cap_before_cutoff_bpd,
@@ -1042,7 +1160,6 @@ def run_j17_scenario_a_trace(
             proposed_feed_bpd=proposed_feed_bpd,
             probe_feed_bpd=probe_feed_bpd,
         )
-        s6 = _run_stage6_v05_paired_transfers(wd)
         s7 = _run_stage7_v04_authorized_effects(
             wd,
             proposed_feed_bpd=proposed_feed_bpd,

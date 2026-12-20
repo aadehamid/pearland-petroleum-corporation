@@ -27,16 +27,16 @@ def _valid_d02() -> dict:
         "unit_id": "4B",
         "revision": "rev-42",
         "receipt_id": "RCP-1",
-        "rate_before_bpd": 30000.0,
-        "rate_after_bpd": 27000.0,
+        "rate_before_bpd": 36000.0,
+        "rate_after_bpd": 30000.0,
         "setpoint_bpd": 28500.0,
         "observed_value": 75.0,
         "quality": "Good",
         "sample_age_s": 15.0,
-        "calibrated_range": [0.0, 100.0],
+        "calibrated_range": [0.0, 110.0],
         "cap_reason": "DERATE",
         "destination": "TERM-01",
-        "cumulative_accepted_mass_kg": 180000.0,
+        "cumulative_accepted_mass_kg": 620.0,
         "work_order_id": "WO-1",
         "work_order_revision": "r1",
         "work_order_at_utc": "2026-06-15T08:25:00Z",
@@ -80,7 +80,7 @@ def prop_feed_cap_rejects_nonfinite(choice: int) -> bool:
 
 def prop_effective_cap_speed_independent(observed_speed_pct: float) -> bool:
     """
-    pre: math.isfinite(observed_speed_pct) and 0.0 <= observed_speed_pct <= 120.0
+    pre: math.isfinite(observed_speed_pct) and 0.0 <= observed_speed_pct <= 110.0
     post: __return__
     """
     return effective_cap_at_execution(observed_speed_pct, 30000.0, 40000.0, 35000.0) == 30000.0
@@ -123,10 +123,10 @@ def prop_pair_mass_small_throughput_floor(debit_kg: float) -> bool:
     pre: math.isfinite(debit_kg) and 0.0 <= debit_kg <= 0.5
     post: __return__
     """
-    # When throughput <= 1.0, tolerance floors at 1e-9
-    if abs(debit_kg - 0.25) > 1e-8:
-        return pair_mass_residual_ok(debit_kg, 0.25, 0.0, 0.0) is False
-    return True
+    # When throughput <= 1.0, tolerance floors at exactly 1e-9 (both sides checked).
+    if abs(debit_kg - 0.25) <= 1e-9:
+        return pair_mass_residual_ok(debit_kg, 0.25, 0.0, 0.0) is True
+    return pair_mass_residual_ok(debit_kg, 0.25, 0.0, 0.0) is False
 
 
 def prop_d02_rejects_bad_utc(choice: int) -> bool:
