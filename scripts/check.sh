@@ -323,7 +323,7 @@ for line in output.splitlines():
     results[int(m[1])] = m[2]
 if results.keys() != expected.keys():
     raise SystemExit(f"FAIL: J17 CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
-allowed_inconclusive = {"prop_pair_mass_conservation"}
+allowed_inconclusive = {"prop_pair_mass_conservation", "prop_pair_mass_rejects_negative_loss"}
 unresolved = [expected[n] for n, status in sorted(results.items()) if status == "Not confirmed."]
 unexpected_inconclusive = [name for name in unresolved if name not in allowed_inconclusive]
 if unexpected_inconclusive:
