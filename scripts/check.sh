@@ -265,6 +265,70 @@ if results.keys() != expected.keys():
 print(f"CrossHair J36: {len(results)}/{len(expected)} confirmed over all paths.")
 PY
 rm -f "$j36_crosshair_out"
+j17_ch_out="$(mktemp)"
+j17_ch_err="$(mktemp)"
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j17_trace \
+  >"$j17_ch_out" 2>"$j17_ch_err" || { cat "$j17_ch_out" >&2; cat "$j17_ch_err" >&2; rm -f "$j17_ch_out" "$j17_ch_err"; exit 1; }
+cat "$j17_ch_out"
+python3 - "$j17_ch_out" verification/crosshair/check_j17_trace.py "$j17_ch_err" <<'PY' || { cat "$j17_ch_err" >&2; rm -f "$j17_ch_out" "$j17_ch_err"; exit 1; }
+import ast
+from pathlib import Path
+import re
+import sys
+
+out_path, src_path, err_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+output = out_path.read_text(encoding="utf-8")
+source = src_path.read_text(encoding="utf-8")
+err_text = err_path.read_text(encoding="utf-8")
+if err_text.strip():
+    print(err_text, end="" if err_text.endswith("\n") else "\n", file=sys.stderr)
+    for err_line in err_text.splitlines():
+        low = err_line.lower()
+        if any(
+            tok in low
+            for tok in (": warning:", ": error:", "not confirmed.", "contain no checkable functions", "traceback", "exception")
+        ):
+            raise SystemExit(f"FAIL: J17 CrossHair stderr diagnostic: {err_line}")
+expected: dict[int, str] = {}
+for node in ast.parse(source).body:
+    if not isinstance(node, ast.FunctionDef) or not node.name.startswith("prop_"):
+        continue
+    doc = node.body[0]
+    contract = ast.get_docstring(node, clean=False)
+    if not contract:
+        raise SystemExit(f"FAIL: {node.name} has no contract docstring.")
+    locations = [
+        n for n, line in enumerate(contract.splitlines(), start=doc.lineno)
+        if line.lstrip().startswith("post:")
+    ]
+    if not locations:
+        raise SystemExit(f"FAIL: {node.name} has no postcondition.")
+    for n in locations:
+        expected[n] = node.name
+if not expected:
+    raise SystemExit("FAIL: No J17 CrossHair postconditions found.")
+results: dict[int, str] = {}
+pattern = re.compile(
+    r"(?:.*[/\\])?check_j17_trace\.py:(\d+): info: (Confirmed over all paths\.|Not confirmed\.)"
+)
+for line in output.splitlines():
+    if not line.strip():
+        continue
+    if "contain no checkable functions" in line or ": warning:" in line or ": error:" in line:
+        raise SystemExit(f"FAIL: unexpected J17 CrossHair diagnostic: {line}")
+    m = pattern.fullmatch(line)
+    if not m or int(m[1]) in results:
+        raise SystemExit(f"FAIL: Unexpected, unrecognized, or duplicate J17 CrossHair output: {line}")
+    results[int(m[1])] = m[2]
+if results.keys() != expected.keys():
+    raise SystemExit(f"FAIL: J17 CrossHair result lines differ: {sorted(results.keys() ^ expected.keys())}")
+unresolved = [expected[n] for n, status in sorted(results.items()) if status == "Not confirmed."]
+if unresolved:
+    raise SystemExit(f"FAIL: Not confirmed. J17 CrossHair properties: {unresolved}")
+print(f"CrossHair J17: {len(results)}/{len(expected)} confirmed over all paths.")
+PY
+rm -f "$j17_ch_out" "$j17_ch_err"
 
 echo
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
@@ -304,6 +368,10 @@ uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --wit
   python3 -m unittest tests/test_j16_resource_constraints.py
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_j26_june_ledger.py
+uv run --no-project --python 3.12 --with pyomo --with highspy --with numpy --with pyyaml --with scipy \
+  --with deltalake --with duckdb --with pyarrow --with jsonschema --with fastapi --with httpx \
+  --with python-multipart --with argon2-cffi --with z3-solver==5.5.0.0 --with hypothesis \
+  python3 -m unittest tests/test_j17_scenario_a_trace.py
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="
