@@ -18,8 +18,8 @@ from evaluations.j17_scenario_a_trace import (
     execute_with_cap_recheck,
     is_execution_window_open,
     is_feed_within_cap,
-    pair_mass_residual_micro_ok,
     pair_mass_residual_ok,
+    pair_mass_residual_pico_ok,
     run_j17_scenario_a_trace,
 )
 
@@ -101,21 +101,21 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(pair_mass_residual_ok(1000.0, 900.0, 80.0, 19.9))
         self.assertFalse(pair_mass_residual_ok(1e308, 1e308, 0.0, 0.0))
 
-        # Exact integer micro-kg companion agrees with float64 pair_mass_residual_ok
-        for d_ukg, c_ukg, td_ukg, l_ukg in (
-            (1_000_000_000, 900_000_000, 80_000_000, 20_000_000),
-            (1_000_000_002, 900_000_000, 80_000_000, 20_000_000),
-            (1_000_000_003, 900_000_000, 80_000_000, 20_000_000),
-            (50_000_000, 100_000_000, -50_000_000, 0),
-            (100_000_000, 200_000_000, 0, -100_000_000),
-            (500_000, 500_000, 0, 0),
-            (500_000, 500_001, 0, 0),
+        # Exact integer pico-kg live backend agrees with pair_mass_residual_ok
+        for d_pkg, c_pkg, td_pkg, l_pkg in (
+            (1_000_000_000_000_000, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000),
+            (1_000_000_002_000_000, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000),
+            (1_000_000_003_000_000, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000),
+            (50_000_000_000_000, 100_000_000_000_000, -50_000_000_000_000, 0),
+            (100_000_000_000_000, 200_000_000_000_000, 0, -100_000_000_000_000),
+            (500_000_000_000, 500_000_000_000, 0, 0),
+            (500_000_000_000, 500_000_010_000, 0, 0),
         ):
             self.assertEqual(
-                pair_mass_residual_micro_ok(d_ukg, c_ukg, td_ukg, l_ukg),
-                pair_mass_residual_ok(d_ukg / 1e6, c_ukg / 1e6, td_ukg / 1e6, l_ukg / 1e6),
+                pair_mass_residual_pico_ok(d_pkg, c_pkg, td_pkg, l_pkg),
+                pair_mass_residual_ok(d_pkg / 1e12, c_pkg / 1e12, td_pkg / 1e12, l_pkg / 1e12),
             )
-        self.assertFalse(pair_mass_residual_micro_ok(True, 0, 0, 0))  # type: ignore[arg-type]
+        self.assertFalse(pair_mass_residual_pico_ok(True, 0, 0, 0))  # type: ignore[arg-type]
 
         self.assertTrue(compare_cutoff_views_byte_identical(b"abc", b"abc"))
         self.assertFalse(compare_cutoff_views_byte_identical(b"abc", b"abd"))
@@ -269,6 +269,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7["receipts_after_race"], 1)
         self.assertEqual(s7["replay_at_expiry_minus_1us"], "IDEMPOTENT_REPLAY")
         self.assertTrue(s7["execution_cap_recheck_passed"])
+        self.assertEqual(s7["branch_id"], "scn-a-baseline")
+        self.assertEqual(s7["db_proposal_branch_ids"], ["scn-a-baseline"])
+        self.assertEqual(s7["db_receipt_branch_ids"], ["scn-a-baseline"])
+        self.assertTrue(s7["apply_window_open"])
         self.assertTrue(s7["applied_to_stage3_branch"])
         self.assertEqual(s7["applied_branch_id"], "scn-a-baseline")
         self.assertEqual(s7["applied_event_id"], TRACE_EVENT_ID)
@@ -318,7 +322,7 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         s7_24k = trace_24k["stages"]["stage7_v04_authorized_effects"]
         self.assertEqual(s7_24k["policy_tier"], 2)
         self.assertEqual(s7_24k["required_approver_role"], "Refinery Operations Manager")
-        self.assertEqual(s7_24k["expires_at_utc"], "2026-06-15T12:40:00Z")
+        self.assertEqual(s7_24k["expires_at_utc"], "2026-06-15T13:09:00Z")
         self.assertEqual(s7_24k["late_reason"], "AUTHORIZATION_EXPIRED")
         self.assertTrue(s7_24k["late_no_receipt_leak"])
         self.assertEqual(s7_24k["revision_reason"], "SOURCE_REVISION_STALE")
@@ -332,7 +336,7 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         s7_36k = trace_36k["stages"]["stage7_v04_authorized_effects"]
         self.assertEqual(s7_36k["policy_tier"], 2)
         self.assertEqual(s7_36k["required_approver_role"], "Refinery Operations Manager")
-        self.assertEqual(s7_36k["expires_at_utc"], "2026-06-15T12:40:00Z")
+        self.assertEqual(s7_36k["expires_at_utc"], "2026-06-15T13:09:00Z")
         self.assertFalse(s7_36k["execution_cap_recheck_passed"])
         self.assertEqual(s7_36k["revision_reason"], "SOURCE_REVISION_STALE")
         self.assertEqual(s7_36k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
@@ -361,6 +365,8 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_85k["authorize_reason"], "ESCALATED_PROPOSAL_IS_TERMINAL_REQUIRES_NEW_DECISION_ID")
         self.assertEqual(s7_85k["denial_reason"], "ESCALATED_PROPOSAL_IS_TERMINAL_REQUIRES_NEW_DECISION_ID")
         self.assertEqual(s7_85k["cap_exceeded_reason"], "PHYSICAL_CAP_EXCEEDED")
+        self.assertEqual(s7_85k["cap_exceeded_requested_feed_bpd"], 85000.0)
+        self.assertEqual(trace_85k["first_failing_example"]["requested_feed_bpd"], 85000.0)
         self.assertIsNone(s7_85k["race_statuses"])
         self.assertEqual(s7_85k["effects_after_race"], 0)
         self.assertEqual(s7_85k["receipts_after_race"], 0)

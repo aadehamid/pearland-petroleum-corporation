@@ -17,8 +17,7 @@ from evaluations.j17_scenario_a_trace import (
     effective_cap_at_execution,
     is_execution_window_open,
     is_feed_within_cap,
-    pair_mass_residual_micro_ok,
-    pair_mass_residual_ok,
+    pair_mass_residual_pico_ok,
 )
 
 
@@ -97,38 +96,41 @@ def prop_effective_cap_tightening_monotonic(tight_cap: float) -> bool:
     return tight <= base
 
 
-def prop_pair_mass_rejects_negative_loss(loss_kg: float) -> bool:
+def prop_pair_mass_rejects_negative_loss(loss_pkg: int) -> bool:
     """
-    pre: math.isfinite(loss_kg) and -100.0 <= loss_kg <= 0.0
+    pre: -100_000_000_000_000 <= loss_pkg <= 0
     post: __return__
     """
-    if loss_kg < 0.0:
-        return pair_mass_residual_ok(100.0, 100.0, 0.0, loss_kg) is False
-    return pair_mass_residual_ok(100.0, 100.0, 0.0, 0.0) is True
+    return pair_mass_residual_pico_ok(
+        100_000_000_000_000,
+        100_000_000_000_000 - loss_pkg,
+        0,
+        loss_pkg,
+    ) == (loss_pkg == 0)
 
 
-def prop_pair_mass_conservation(debit_ukg: int) -> bool:
+def prop_pair_mass_conservation(debit_pkg: int) -> bool:
     """
-    pre: 990_000_000 <= debit_ukg <= 1_010_000_000
+    pre: 990_000_000_000_000 <= debit_pkg <= 1_010_000_000_000_000
     post: __return__
     """
-    rhs = 900_000_000 + 80_000_000 + 20_000_000
-    throughput = debit_ukg + 900_000_000 + 80_000_000 + 20_000_000
-    bound = throughput if throughput > 1_000_000 else 1_000_000
-    return pair_mass_residual_micro_ok(
-        debit_ukg, 900_000_000, 80_000_000, 20_000_000
-    ) == (abs(debit_ukg - rhs) * 1_000_000_000 <= bound)
+    rhs = 900_000_000_000_000 + 80_000_000_000_000 + 20_000_000_000_000
+    throughput = debit_pkg + rhs
+    bound = throughput if throughput > 1_000_000_000_000 else 1_000_000_000_000
+    return pair_mass_residual_pico_ok(
+        debit_pkg, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000
+    ) == (abs(debit_pkg - rhs) * 1_000_000_000 <= bound)
 
 
-def prop_pair_mass_small_throughput_floor(debit_kg: float) -> bool:
+def prop_pair_mass_small_throughput_floor(debit_pkg: int) -> bool:
     """
-    pre: math.isfinite(debit_kg) and 0.0 <= debit_kg <= 0.5
+    pre: 0 <= debit_pkg <= 500_000_000_000
     post: __return__
     """
-    # When throughput <= 1.0, tolerance floors at exactly 1e-9 (both sides checked).
-    if abs(debit_kg - 0.25) <= 1e-9:
-        return pair_mass_residual_ok(debit_kg, 0.25, 0.0, 0.0) is True
-    return pair_mass_residual_ok(debit_kg, 0.25, 0.0, 0.0) is False
+    # When throughput <= 1.0 kg (1e12 pico-kg), tolerance floors at exactly 1e-9 kg (1,000 pico-kg).
+    if abs(debit_pkg - 250_000_000_000) <= 1_000:
+        return pair_mass_residual_pico_ok(debit_pkg, 250_000_000_000, 0, 0) is True
+    return pair_mass_residual_pico_ok(debit_pkg, 250_000_000_000, 0, 0) is False
 
 
 def prop_d02_rejects_bad_utc(choice: int) -> bool:

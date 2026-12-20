@@ -8,14 +8,15 @@ Unified event & dataflow:
 - One canonical event ID (`EVT-DERATE-K201`) and revision (`rev-42`) flow through
   Stages 1, 2, 3, 5, 6, and 7.
 - Stage 3 runs the `SCN-A-T125` kernel (`scn-a-baseline`, `root_seed=42`) and passes
-  its `baseline_0910_feed_bbl` (`1500.0 bbl` VGO) to Stage 6 and its `09:10Z`
-  checkpoint bytes to Stage 7.
-- Stage 6 posts the paired `LINE-VGO-HCU` (`TK-201 -> 4B`, `SG=0.910`) movement from
-  Stage 3's accepted barrels and passes `cumulative_accepted_mass_kg` into Stage 1 D02;
+  `baseline_0910_ulsd_bbl` (`663.0 bbl` derived ULSD from `1,500.0 bbl` VGO feed at
+  `0.442` assumed yield) to Stage 6 and its live `scn-a-baseline` kernel instance to Stage 7.
+- Stage 6 posts the paired `LINE-ULSD-DISP` (`TK-301 -> TERM-01`, `SG=0.840`) movement from
+  Stage 3's derived ULSD barrels and passes `cumulative_accepted_mass_kg` into Stage 1 D02;
   unrelated synthetic delay/diversion/rollback checks live under `stage6["negative_controls"]`.
-- Stage 5 passes `effective_cap_bpd` into Stage 7; when authorized and in-cap, Stage 7
-  applies `HCU_FEED_SETPOINT` onto a continuation of Stage 3's `scn-a-baseline` branch
-  without mutating the parent checkpoint bytes.
+- Stage 5 passes `effective_cap_bpd` into Stage 7 (`branch_id="scn-a-baseline"`); when
+  authorized and in-cap, Stage 7 applies `HCU_FEED_SETPOINT` inside `[approved_at, expires_at)`
+  onto a continuation restored from Stage 3's `09:10Z` checkpoint while checking the live
+  parent kernel stays byte-identical.
 - Stage 4 runs a separate `TK-101` kernel (`baseline`, `root_seed=17`) to verify V11
   parent isolation independently.
 
@@ -187,6 +188,36 @@ def is_feed_within_cap(requested_bpd: float, effective_cap_bpd: float) -> bool:
     return req <= cap
 
 
+_MASS_PICO_SCALE = 1_000_000_000_000
+
+
+def pair_mass_residual_pico_ok(
+    debit_pkg: int,
+    credit_pkg: int,
+    transit_delta_pkg: int,
+    loss_pkg: int,
+) -> bool:
+    """Exact integer pico-kg conservation check (live backend for `pair_mass_residual_ok`).
+
+    Checks nonnegative debit/credit/loss and
+    `|debit - (credit + transit_delta + loss)| * 1_000_000_000 <= max(1_000_000_000_000, throughput)`.
+    """
+    if not (
+        _is_strict_int(debit_pkg)
+        and _is_strict_int(credit_pkg)
+        and _is_strict_int(transit_delta_pkg)
+        and _is_strict_int(loss_pkg)
+    ):
+        return False
+    if debit_pkg < 0 or credit_pkg < 0 or loss_pkg < 0:
+        return False
+    rhs = credit_pkg + transit_delta_pkg + loss_pkg
+    residual = debit_pkg - rhs
+    throughput = debit_pkg + credit_pkg + abs(transit_delta_pkg) + loss_pkg
+    bound = throughput if throughput > _MASS_PICO_SCALE else _MASS_PICO_SCALE
+    return abs(residual) * 1_000_000_000 <= bound
+
+
 def pair_mass_residual_ok(
     debit_kg: float,
     credit_kg: float,
@@ -195,8 +226,10 @@ def pair_mass_residual_ok(
 ) -> bool:
     """Check nonnegative flows and `|debit - (credit + transit_delta + loss)| <= 1e-9 * max(1.0, throughput)`.
 
-    `transit_delta_kg` may be negative when transit inventory drains; `debit_kg`,
-    `credit_kg`, and `loss_kg` must be non-negative so negative loss cannot fabricate mass.
+    Delegates directly to exact-integer `pair_mass_residual_pico_ok` (1 kg = 1e12 pico-kg) so
+    CrossHair proves the exact conservation check executed by Stage 6. `transit_delta_kg` may
+    be negative when transit inventory drains; `debit_kg`, `credit_kg`, and `loss_kg` must be
+    non-negative so negative loss cannot fabricate mass.
     """
     if not (
         _is_finite_real(debit_kg)
@@ -211,45 +244,18 @@ def pair_mass_residual_ok(
     ls = float(loss_kg)
     if d < 0.0 or c < 0.0 or ls < 0.0:
         return False
-    rhs = c + td + ls
-    residual = d - rhs
-    throughput = d + c + abs(td) + ls
-    tol = 1e-9 * (throughput if throughput > 1.0 else 1.0)
-    if (
-        not math.isfinite(rhs)
-        or not math.isfinite(residual)
-        or not math.isfinite(throughput)
-        or not math.isfinite(tol)
-    ):
-        return False
-    return abs(residual) <= tol
-
-
-def pair_mass_residual_micro_ok(
-    debit_ukg: int,
-    credit_ukg: int,
-    transit_delta_ukg: int,
-    loss_ukg: int,
-) -> bool:
-    """Exact integer micro-kg conservation check matching `pair_mass_residual_ok`.
-
-    Checks nonnegative debit/credit/loss and
-    `|debit - (credit + transit_delta + loss)| * 1_000_000_000 <= max(1_000_000, throughput)`.
-    """
+    sd = d * _MASS_PICO_SCALE
+    sc = c * _MASS_PICO_SCALE
+    std = td * _MASS_PICO_SCALE
+    sls = ls * _MASS_PICO_SCALE
     if not (
-        _is_strict_int(debit_ukg)
-        and _is_strict_int(credit_ukg)
-        and _is_strict_int(transit_delta_ukg)
-        and _is_strict_int(loss_ukg)
+        math.isfinite(sd)
+        and math.isfinite(sc)
+        and math.isfinite(std)
+        and math.isfinite(sls)
     ):
         return False
-    if debit_ukg < 0 or credit_ukg < 0 or loss_ukg < 0:
-        return False
-    rhs = credit_ukg + transit_delta_ukg + loss_ukg
-    residual = debit_ukg - rhs
-    throughput = debit_ukg + credit_ukg + abs(transit_delta_ukg) + loss_ukg
-    bound = throughput if throughput > 1_000_000 else 1_000_000
-    return abs(residual) * 1_000_000_000 <= bound
+    return pair_mass_residual_pico_ok(round(sd), round(sc), round(std), round(sls))
 
 
 def d02_record_is_complete(record: Mapping[str, Any]) -> bool:
@@ -597,7 +603,7 @@ def _run_stage2_cutoff_views(
     }
 
 
-def _run_stage3_historical_totals() -> tuple[dict[str, Any], bytes]:
+def _run_stage3_historical_totals() -> tuple[dict[str, Any], Any]:
     from generators.world_checkpoint import WorldEvent, WorldState
     from generators.world_kernel import RefineryWorldKernel
 
@@ -652,7 +658,7 @@ def _run_stage3_historical_totals() -> tuple[dict[str, Any], bytes]:
         "yield_ulsd_assumed": yield_ulsd,
         "yield_ulsd_provenance_class": "SCENARIO_ASSUMPTION",
         "baseline_0910_state_sha256": _sha256_hex(base_ckpt_bytes),
-    }, base_ckpt_bytes
+    }, base
 
 
 def _run_stage4_v11_parent_isolation() -> dict[str, Any]:
@@ -1066,7 +1072,7 @@ def _run_stage7_v04_authorized_effects(
     *,
     proposed_feed_bpd: float,
     effective_cap_bpd: float,
-    stage3_base_ckpt_bytes: bytes,
+    stage3_parent_kernel: Any,
 ) -> dict[str, Any]:
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import closing
@@ -1076,23 +1082,28 @@ def _run_stage7_v04_authorized_effects(
     from lakehouse.delta.reader_as_of import parse_utc_timestamp
     from policy.engine import PolicyGateService
 
+    branch_id = "scn-a-baseline"
+    stage3_base_ckpt_bytes = stage3_parent_kernel.checkpoint_bytes()
     pre_apply_digest = _sha256_hex(stage3_base_ckpt_bytes)
+    created = datetime(2026, 6, 15, 9, 9, tzinfo=timezone.utc)
+    approved = datetime(2026, 6, 15, 9, 10, tzinfo=timezone.utc)
+    tick = timedelta(microseconds=1)
 
     # Zero effective cap skips PolicyGateService (which raises ValueError for
     # baseline_feed_bbl_per_day <= 0.0) without fabricating gate denial or race outputs.
     if effective_cap_bpd == 0.0:
-        created = datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)
-        approved = created + timedelta(minutes=1)
         expires = created + timedelta(minutes=30)
+        cap_req = 1.0
         cap_exceeded_denied = execute_with_cap_recheck(
             None, idempotency_key="K-J17-OVER", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload={"feed_bbl_per_day": 1.0}, auth_at_utc=approved,
+            branch_id=branch_id, payload={"feed_bbl_per_day": cap_req}, auth_at_utc=approved,
             now_utc=approved, expiry_utc=expires, current_source_revision=TRACE_REVISION,
             effective_cap_bpd=effective_cap_bpd,
         )
         return {
             "event_id": TRACE_EVENT_ID,
             "revision": TRACE_REVISION,
+            "branch_id": branch_id,
             "provenance_class": "DERIVED",
             "policy_gate_skipped_zero_cap": True,
             "authority_class": None,
@@ -1105,29 +1116,32 @@ def _run_stage7_v04_authorized_effects(
             "revision_reason": None,
             "branch_reason": None,
             "quantity_reason": None,
+            "cap_exceeded_requested_feed_bpd": cap_req,
+            "cap_exceeded_status": cap_exceeded_denied.get("status"),
             "cap_exceeded_reason": cap_exceeded_denied.get("reason"),
+            "cap_exceeded_effects_after": 0,
             "early_no_receipt_leak": None,
             "late_no_receipt_leak": None,
             "zero_effects_before_valid_exec": True,
             "race_statuses": None,
             "effects_after_race": 0,
             "receipts_after_race": 0,
+            "db_proposal_branch_ids": [],
+            "db_receipt_branch_ids": [],
             "replay_at_expiry_minus_1us": None,
             "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
             "applied_to_stage3_branch": False,
-            "applied_branch_id": "scn-a-baseline",
+            "applied_branch_id": branch_id,
             "applied_event_id": TRACE_EVENT_ID,
             "applied_feed_bpd": None,
+            "apply_window_open": False,
             "pre_apply_state_digest": pre_apply_digest,
             "applied_state_digest": pre_apply_digest,
-            "stage3_parent_unchanged": True,
+            "stage3_parent_unchanged": _sha256_hex(stage3_parent_kernel.checkpoint_bytes()) == pre_apply_digest,
         }
 
     thresholds = Path(__file__).resolve().parents[1] / "schemas" / "policy_thresholds.yaml"
     db_path = work_dir / "j17_policy.db"
-    created = datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)
-    approved = created + timedelta(minutes=1)
-    tick = timedelta(microseconds=1)
     delta_bpd = abs(effective_cap_bpd - proposed_feed_bpd)
     # Guard both 100.0 * delta_bpd and the quotient so large values like 1e307 fail
     # with ValueError before entering PolicyGateService._effective_metrics.
@@ -1155,7 +1169,7 @@ def _run_stage7_v04_authorized_effects(
     ) -> dict[str, Any]:
         return gate.submit_proposal(
             proposal_id=proposal_id,
-            branch_id="baseline",
+            branch_id=branch_id,
             action_type="feed_rate_change_inside_envelope",
             proposer_id="agent-scna",
             proposer_is_agent=True,
@@ -1183,7 +1197,7 @@ def _run_stage7_v04_authorized_effects(
         approver_id = str(required_role).lower().replace(" ", "-")
         auth = gate.authorize_proposal(
             proposal_id=prop["proposal_id"],
-            branch_id="baseline",
+            branch_id=branch_id,
             auth_id=auth_id,
             approver_id=approver_id,
             approver_role=required_role,
@@ -1205,7 +1219,7 @@ def _run_stage7_v04_authorized_effects(
             esc_expires = parse_utc_timestamp(prop["expires_at_utc"])
             auth_res = gate.authorize_proposal(
                 proposal_id="PROP-J17-01",
-                branch_id="baseline",
+                branch_id=branch_id,
                 auth_id="AUTH-J17-01",
                 approver_id=approver_id,
                 approver_role=required_role,
@@ -1215,20 +1229,27 @@ def _run_stage7_v04_authorized_effects(
             )
             exec_res = gate.execute_authorized_action(
                 idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-                branch_id="baseline", payload=payload, now_utc=approved,
-                current_source_revision="rev-42",
+                branch_id=branch_id, payload=payload, now_utc=approved,
+                current_source_revision=TRACE_REVISION,
             )
             cap_recheck_res = execute_with_cap_recheck(
                 gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-                branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved,
-                expiry_utc=esc_expires, current_source_revision="rev-42",
+                branch_id=branch_id, payload=payload, auth_at_utc=approved, now_utc=approved,
+                expiry_utc=esc_expires, current_source_revision=TRACE_REVISION,
                 effective_cap_bpd=effective_cap_bpd,
             )
             effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
             receipts_after = len(gate.list_receipts())
+            db_prop_branches = [
+                str(r[0]) for r in gate.conn.execute("SELECT branch_id FROM action_proposals ORDER BY proposal_id").fetchall()
+            ]
+            db_rcpt_branches = [
+                str(r[0]) for r in gate.conn.execute("SELECT branch_id FROM action_receipts ORDER BY proposal_id").fetchall()
+            ]
             return {
                 "event_id": TRACE_EVENT_ID,
                 "revision": TRACE_REVISION,
+                "branch_id": branch_id,
                 "provenance_class": "DERIVED",
                 "policy_gate_skipped_zero_cap": False,
                 "authority_class": prop["authority_class"],
@@ -1243,22 +1264,28 @@ def _run_stage7_v04_authorized_effects(
                 "revision_reason": None,
                 "branch_reason": None,
                 "quantity_reason": None,
+                "cap_exceeded_requested_feed_bpd": proposed_feed_bpd,
+                "cap_exceeded_status": cap_recheck_res.get("status"),
                 "cap_exceeded_reason": cap_recheck_res.get("reason"),
+                "cap_exceeded_effects_after": effects_after,
                 "early_no_receipt_leak": None,
                 "late_no_receipt_leak": None,
                 "zero_effects_before_valid_exec": effects_after == 0 and receipts_after == 0,
                 "race_statuses": None,
                 "effects_after_race": effects_after,
                 "receipts_after_race": receipts_after,
+                "db_proposal_branch_ids": db_prop_branches,
+                "db_receipt_branch_ids": db_rcpt_branches,
                 "replay_at_expiry_minus_1us": None,
                 "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
                 "applied_to_stage3_branch": False,
-                "applied_branch_id": "scn-a-baseline",
+                "applied_branch_id": branch_id,
                 "applied_event_id": TRACE_EVENT_ID,
                 "applied_feed_bpd": None,
+                "apply_window_open": False,
                 "pre_apply_state_digest": pre_apply_digest,
                 "applied_state_digest": pre_apply_digest,
-                "stage3_parent_unchanged": True,
+                "stage3_parent_unchanged": _sha256_hex(stage3_parent_kernel.checkpoint_bytes()) == pre_apply_digest,
             }
         expires = _authorize(gate, prop=prop, auth_id="AUTH-J17-01")
         # When proposed_feed_bpd exceeds effective_cap_bpd, use a separate in-cap negative-control
@@ -1294,23 +1321,23 @@ def _run_stage7_v04_authorized_effects(
         # testing at the tier's exact expires_at_utc boundary.
         early_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=approved - tick,
-            current_source_revision="rev-42",
+            branch_id=branch_id, payload=payload, now_utc=approved - tick,
+            current_source_revision=TRACE_REVISION,
         )
         late_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=expires,
-            current_source_revision="rev-42",
+            branch_id=branch_id, payload=payload, now_utc=expires,
+            current_source_revision=TRACE_REVISION,
         )
         rev_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id=nc_prop_id, auth_id=nc_auth_id,
-            branch_id="baseline", payload=nc_payload, auth_at_utc=approved, now_utc=approved,
+            branch_id=branch_id, payload=nc_payload, auth_at_utc=approved, now_utc=approved,
             expiry_utc=nc_expires, current_source_revision="rev-99", effective_cap_bpd=effective_cap_bpd,
         )
         branch_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id=nc_prop_id, auth_id=nc_auth_id,
-            branch_id="other-branch", payload=nc_payload, auth_at_utc=approved, now_utc=approved,
-            expiry_utc=nc_expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+            branch_id="scn-a-other", payload=nc_payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=nc_expires, current_source_revision=TRACE_REVISION, effective_cap_bpd=effective_cap_bpd,
         )
         # Guaranteed distinct in-cap mutated quantity for any effective_cap_bpd > 0
         step = min(100.0, effective_cap_bpd * 0.5)
@@ -1320,16 +1347,18 @@ def _run_stage7_v04_authorized_effects(
         mutated_qty = {**nc_payload, "feed_bbl_per_day": alt_qty}
         qty_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id=nc_prop_id, auth_id=nc_auth_id,
-            branch_id="baseline", payload=mutated_qty, auth_at_utc=approved, now_utc=approved,
-            expiry_utc=nc_expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+            branch_id=branch_id, payload=mutated_qty, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=nc_expires, current_source_revision=TRACE_REVISION, effective_cap_bpd=effective_cap_bpd,
         )
-        cap_exceeded_payload = {**payload, "feed_bbl_per_day": effective_cap_bpd + 1.0}
+        cap_req = effective_cap_bpd + 1.0
+        cap_exceeded_payload = {**payload, "feed_bbl_per_day": cap_req}
         cap_exceeded_denied = execute_with_cap_recheck(
             gate, idempotency_key="K-J17-OVER", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=cap_exceeded_payload, auth_at_utc=approved, now_utc=approved,
-            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+            branch_id=branch_id, payload=cap_exceeded_payload, auth_at_utc=approved, now_utc=approved,
+            expiry_utc=expires, current_source_revision=TRACE_REVISION, effective_cap_bpd=effective_cap_bpd,
         )
-        effects_before = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
+        cap_exceeded_effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
+        effects_before = cap_exceeded_effects_after
         receipts_before = len(gate.list_receipts())
 
         # Concurrent 2-writer race with separate SQLite connections (cap checked BEFORE commit)
@@ -1340,8 +1369,8 @@ def _run_stage7_v04_authorized_effects(
                 barrier.wait(timeout=5.0)
                 r = execute_with_cap_recheck(
                     worker_gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-                    branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved,
-                    expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+                    branch_id=branch_id, payload=payload, auth_at_utc=approved, now_utc=approved,
+                    expiry_utc=expires, current_source_revision=TRACE_REVISION, effective_cap_bpd=effective_cap_bpd,
                 )
                 return str(r["status"])
 
@@ -1350,33 +1379,46 @@ def _run_stage7_v04_authorized_effects(
 
         replay_at_edge = execute_with_cap_recheck(
             gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=expires - tick,
-            expiry_utc=expires, current_source_revision="rev-42", effective_cap_bpd=effective_cap_bpd,
+            branch_id=branch_id, payload=payload, auth_at_utc=approved, now_utc=expires - tick,
+            expiry_utc=expires, current_source_revision=TRACE_REVISION, effective_cap_bpd=effective_cap_bpd,
         )
         # Re-check window denials AFTER a receipt exists to prove committed receipts do not leak
         post_early_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=approved - tick,
-            current_source_revision="rev-42",
+            branch_id=branch_id, payload=payload, now_utc=approved - tick,
+            current_source_revision=TRACE_REVISION,
         )
         post_late_denied = gate.execute_authorized_action(
             idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
-            branch_id="baseline", payload=payload, now_utc=expires,
-            current_source_revision="rev-42",
+            branch_id=branch_id, payload=payload, now_utc=expires,
+            current_source_revision=TRACE_REVISION,
         )
         effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
         receipts_after = len(gate.list_receipts())
+        db_prop_branches = [
+            str(r[0]) for r in gate.conn.execute("SELECT branch_id FROM action_proposals ORDER BY proposal_id").fetchall()
+        ]
+        db_rcpt_branches = [
+            str(r[0]) for r in gate.conn.execute("SELECT branch_id FROM action_receipts ORDER BY proposal_id").fetchall()
+        ]
 
     # Apply the authorized feed setpoint onto a post-auth continuation of Stage 3's
-    # scn-a-baseline branch without mutating the parent checkpoint bytes.
+    # scn-a-baseline branch strictly inside [approved, expires), verifying the live
+    # parent kernel stays byte-identical.
     applied_to_stage3 = False
     applied_feed_bpd: float | None = None
     applied_state_digest = pre_apply_digest
+    apply_window_open = False
     if race_statuses == ["EXECUTED", "IDEMPOTENT_REPLAY"] and effects_after == 1:
-        applied_kernel = RefineryWorldKernel.from_checkpoint_bytes(
-            stage3_base_ckpt_bytes
-        )
+        applied_kernel = RefineryWorldKernel.from_checkpoint_bytes(stage3_base_ckpt_bytes)
         t_apply = applied_kernel.state.current_time_utc
+        apply_window_open = is_execution_window_open(
+            _dt_to_us(approved), _dt_to_us(t_apply), _dt_to_us(expires)
+        )
+        if not apply_window_open:
+            raise RuntimeError(
+                f"Stage 3 apply time {t_apply.isoformat()} outside [{approved.isoformat()}, {expires.isoformat()})"
+            )
         applied_kernel.schedule_event(
             WorldEvent(
                 TRACE_EVENT_ID + "-APPLY",
@@ -1394,9 +1436,11 @@ def _run_stage7_v04_authorized_effects(
         applied_feed_bpd = float(applied_kernel.state.hcu_planned_feed_bbl_per_day)
         applied_state_digest = _sha256_hex(applied_kernel.checkpoint_bytes())
 
+    parent_unchanged = _sha256_hex(stage3_parent_kernel.checkpoint_bytes()) == pre_apply_digest
     return {
         "event_id": TRACE_EVENT_ID,
         "revision": TRACE_REVISION,
+        "branch_id": branch_id,
         "provenance_class": "DERIVED",
         "policy_gate_skipped_zero_cap": False,
         "authority_class": prop["authority_class"],
@@ -1408,22 +1452,28 @@ def _run_stage7_v04_authorized_effects(
         "revision_reason": rev_denied.get("reason"),
         "branch_reason": branch_denied.get("reason"),
         "quantity_reason": qty_denied.get("reason"),
+        "cap_exceeded_requested_feed_bpd": cap_req,
+        "cap_exceeded_status": cap_exceeded_denied.get("status"),
         "cap_exceeded_reason": cap_exceeded_denied.get("reason"),
+        "cap_exceeded_effects_after": cap_exceeded_effects_after,
         "early_no_receipt_leak": post_early_denied == early_denied == {"status": "DENIED", "reason": "AUTHORIZATION_NOT_YET_VALID"},
         "late_no_receipt_leak": post_late_denied == late_denied == {"status": "DENIED", "reason": "AUTHORIZATION_EXPIRED"},
         "zero_effects_before_valid_exec": effects_before == 0 and receipts_before == 0,
         "race_statuses": race_statuses,
         "effects_after_race": effects_after,
         "receipts_after_race": receipts_after,
+        "db_proposal_branch_ids": db_prop_branches,
+        "db_receipt_branch_ids": db_rcpt_branches,
         "replay_at_expiry_minus_1us": replay_at_edge["status"],
         "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
         "applied_to_stage3_branch": applied_to_stage3,
-        "applied_branch_id": "scn-a-baseline",
+        "applied_branch_id": branch_id,
         "applied_event_id": TRACE_EVENT_ID,
         "applied_feed_bpd": applied_feed_bpd,
+        "apply_window_open": apply_window_open,
         "pre_apply_state_digest": pre_apply_digest,
         "applied_state_digest": applied_state_digest,
-        "stage3_parent_unchanged": _sha256_hex(stage3_base_ckpt_bytes) == pre_apply_digest,
+        "stage3_parent_unchanged": parent_unchanged,
     }
 
 
@@ -1444,7 +1494,7 @@ def run_j17_scenario_a_trace(
     )
 
     def _exec(wd: Path) -> dict[str, Any]:
-        s3, stage3_ckpt_bytes = _run_stage3_historical_totals()
+        s3, stage3_parent_kernel = _run_stage3_historical_totals()
         s6 = _run_stage6_v05_paired_transfers(
             wd,
             stage3_ulsd_bbl=float(s3["baseline_0910_ulsd_bbl"]),
@@ -1468,17 +1518,17 @@ def run_j17_scenario_a_trace(
             wd,
             proposed_feed_bpd=proposed_feed_bpd,
             effective_cap_bpd=float(s5["effective_cap_bpd"]),
-            stage3_base_ckpt_bytes=stage3_ckpt_bytes,
+            stage3_parent_kernel=stage3_parent_kernel,
         )
         first_failing_example = {
             "event_id": TRACE_EVENT_ID,
             "revision": TRACE_REVISION,
-            "branch_id": "scn-a-baseline",
-            "requested_feed_bpd": float(s5["effective_cap_bpd"]) + 1.0,
+            "branch_id": str(s7["branch_id"]),
+            "requested_feed_bpd": s7["cap_exceeded_requested_feed_bpd"],
             "effective_cap_bpd": float(s5["effective_cap_bpd"]),
-            "status": "DENIED",
-            "reason": s7.get("cap_exceeded_reason") or "PHYSICAL_CAP_EXCEEDED",
-            "effects_after": 0 if not s7.get("applied_to_stage3_branch") else 0,
+            "status": s7["cap_exceeded_status"],
+            "reason": s7["cap_exceeded_reason"],
+            "effects_after": s7["cap_exceeded_effects_after"],
             "applied_to_stage3_branch": False,
         }
         if s7.get("applied_to_stage3_branch"):
