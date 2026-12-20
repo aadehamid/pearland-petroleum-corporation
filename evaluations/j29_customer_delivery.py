@@ -53,8 +53,13 @@ ORDER_ID = "ORD-2026-06-ULSD-2901"
 LOT_ID = "LOT-2026-06-ULSD-2901"
 
 FORBIDDEN_COLLISION_LOTS = frozenset({"LOT-44"})
-FORBIDDEN_COLLISION_PERIODS = frozenset({"2026-09"})
+FORBIDDEN_COLLISION_PERIODS = frozenset({"2026-09", "2025-12"})
 FORBIDDEN_COLLISION_BRANCHES = frozenset({"ops-2026-06", "scn-b-s2"})
+
+_PERIOD_YM_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+ALLOWED_T60_KINDS = frozenset(
+    {"order", "objection", "rationale", "proposal", "notice", "receipt", "amendment", "payment"}
+)
 
 # ULSD quality limits (micro-ppmw / milli-C / milli-cetane).
 ULSD_MAX_SULFUR_MICRO_PPMW = 15_000_000
@@ -991,7 +996,11 @@ def validate_r01_r05_bundle(
             r02_ok = False
             rejections.append("R02_BRANCH_COLLISION")
         period_val = manifest.get("period")
-        if isinstance(period_val, str) and period_val.strip() in FORBIDDEN_COLLISION_PERIODS:
+        if (
+            not isinstance(period_val, str)
+            or not _PERIOD_YM_RE.fullmatch(period_val)
+            or period_val in FORBIDDEN_COLLISION_PERIODS
+        ):
             r02_ok = False
             rejections.append("R02_PERIOD_COLLISION")
 
@@ -1066,11 +1075,33 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
         scope["site"] == _require_exact_non_empty_str("contract.seller", source["contract"].get("seller")),
         "scope.site must match contract.seller",
     )
-    _demand(scope["period"] not in FORBIDDEN_COLLISION_PERIODS, "period collision with 2026-09")
+    period = scope["period"]
+    _demand(
+        bool(_PERIOD_YM_RE.fullmatch(period)),
+        "scope.period must be exact YYYY-MM",
+    )
+    _demand(
+        period not in FORBIDDEN_COLLISION_PERIODS,
+        "period collision with 2026-09 or 2025-12",
+    )
     _demand(
         scope["branch"].strip().lower() not in FORBIDDEN_COLLISION_BRANCHES,
         "branch collision with M12 or Scenario B",
     )
+    # Bind key delivery and settlement timestamps strictly to scope.period (America/Chicago).
+    period_checks = [
+        ("contract.at", source["contract"].get("at")),
+        ("invoice.at", source["invoice"].get("at")),
+        ("payment.at", source["payment"].get("at")),
+        *[(f"{ld.get('id', '?')}.start", ld.get("start")) for ld in source["loads"]],
+        *[(f"{rc.get('id', '?')}.at", rc.get("at")) for rc in source["receipts"]],
+    ]
+    for ts_name, ts_val in period_checks:
+        ts_dt = _parse_chicago_iso(ts_val, ts_name)
+        _demand(
+            ts_dt.strftime("%Y-%m") == period,
+            f"{ts_name} month must match scope.period ({period})",
+        )
 
     rack = source["rack"]
     expected_lot = _require_exact_non_empty_str("rack.lot", rack.get("lot"))
@@ -1562,46 +1593,69 @@ def _expected_j29_manifest() -> dict[str, Any]:
 
 
 def _verify_grant_chain_ok(source: Mapping[str, Any]) -> bool:
-    """Derive grant validity directly from cumulative draw math, handoff, and loading interval."""
-    grants = source["grants"]
-    loads = source["loads"]
-    if not grants or not loads:
+    """Derive grant validity directly from cumulative draw math, linkage, and delivery times."""
+    try:
+        grants = source["grants"]
+        loads = source["loads"]
+        if not grants or not loads or len(grants) != len(loads):
+            return False
+        rack = source["rack"]
+        rack_lot = _require_exact_non_empty_str("rack.lot", rack.get("lot"))
+        opening = _require_strict_int("rack.opening_bbl", rack["opening_bbl"], min_value=0)
+        heel = _require_strict_int("rack.min_bbl", rack["min_bbl"], min_value=0)
+        used = 0
+        prev_cap = 0
+        prev_grant: Mapping[str, Any] | None = None
+        for grant, load in zip(grants, loads, strict=True):
+            gid = _require_exact_non_empty_str("grant.id", grant.get("id"))
+            if load.get("grant") != gid:
+                return False
+            g_lot = _require_exact_non_empty_str("grant.lot", grant.get("lot"))
+            l_lot = _require_exact_non_empty_str("load.lot", load.get("lot"))
+            if not (g_lot == l_lot == rack_lot):
+                return False
+            g_order = _require_exact_non_empty_str("grant.order", grant.get("order"))
+            l_order = _require_exact_non_empty_str("load.order", load.get("order"))
+            if g_order != l_order:
+                return False
+
+            g_at = _parse_chicago_iso(grant["at"])
+            g_rec = _parse_chicago_iso(grant["recorded"])
+            g_del = _parse_chicago_iso(grant["delivered"])
+            g_from = _parse_chicago_iso(grant["valid_from"])
+            g_until = _parse_chicago_iso(grant["valid_until"])
+            l_start = _parse_chicago_iso(load["start"])
+            l_at = _parse_chicago_iso(load["at"])
+
+            if prev_grant is not None:
+                if grant.get("replaces") != prev_grant["id"]:
+                    return False
+                if _parse_chicago_iso(prev_grant["delivered"]) > g_at:
+                    return False
+                if _parse_chicago_iso(prev_grant["valid_until"]) != g_from:
+                    return False
+            elif grant.get("replaces") is not None:
+                return False
+
+            if not (g_at <= g_rec <= g_del <= l_start):
+                return False
+            if not (g_at <= g_from <= l_start < l_at <= g_until):
+                return False
+
+            g_cap = _require_strict_int("grant.cumulative_bbl", grant["cumulative_bbl"], min_value=prev_cap, max_value=opening)
+            l_bbl = _require_strict_int("load.bbl", load["bbl"], min_value=1)
+            l_rem = _require_strict_int("load.remaining_bbl", load["remaining_bbl"], min_value=heel)
+            allowed, after_stock, new_used, _left = check_cumulative_release_draw(
+                opening, heel, opening - used, used, prev_cap, g_cap, l_bbl
+            )
+            if not allowed or after_stock != l_rem:
+                return False
+            used = new_used
+            prev_cap = g_cap
+            prev_grant = grant
+        return True
+    except (ValueError, TypeError, KeyError):
         return False
-    rack = source["rack"]
-    opening = rack["opening_bbl"]
-    heel = rack["min_bbl"]
-    used = 0
-    prev_cap = 0
-    prev_grant: Mapping[str, Any] | None = None
-    for grant, load in zip(grants, loads, strict=True):
-        if prev_grant is not None:
-            if grant.get("replaces") != prev_grant["id"]:
-                return False
-            if _parse_chicago_iso(prev_grant["valid_until"]) != _parse_chicago_iso(
-                grant["valid_from"]
-            ):
-                return False
-        elif grant.get("replaces") is not None:
-            return False
-        if not (
-            _parse_chicago_iso(grant["at"])
-            <= _parse_chicago_iso(grant["valid_from"])
-            <= _parse_chicago_iso(load["start"])
-            < _parse_chicago_iso(load["at"])
-            <= _parse_chicago_iso(grant["valid_until"])
-        ):
-            return False
-        if grant["cumulative_bbl"] < prev_cap:
-            return False
-        allowed, after_stock, new_used, _left = check_cumulative_release_draw(
-            opening, heel, opening - used, used, prev_cap, grant["cumulative_bbl"], load["bbl"]
-        )
-        if not allowed or after_stock != load["remaining_bbl"]:
-            return False
-        used = new_used
-        prev_cap = grant["cumulative_bbl"]
-        prev_grant = grant
-    return True
 
 
 def run_j29_r01_r05_controls() -> dict[str, Any]:
@@ -2244,9 +2298,12 @@ def evaluate_t60_decision_view(
     unseen_objections: list[str] = []
     absent_rationales: list[str] = []
     proposed_instructions: list[str] = []
+    has_visible_rationale = False
 
     for mid, msg in sorted(seen_originals.items()):
         kind = _require_exact_non_empty_str(f"{mid}.kind", msg.get("kind"))
+        if kind not in ALLOWED_T60_KINDS:
+            raise ValueError(f"Invalid T60 message kind on {mid}: {kind!r}")
         delivered_raw = msg.get("delivered")
         is_before_cutoff = (
             delivered_raw is not None
@@ -2269,6 +2326,7 @@ def evaluate_t60_decision_view(
             ):
                 absent_rationales.append(mid)
                 continue
+            has_visible_rationale = True
         if kind == "proposal":
             proposed_instructions.append(mid)
             continue
@@ -2284,7 +2342,10 @@ def evaluate_t60_decision_view(
         "unseen_objections": tuple(unseen_objections),
         "absent_rationales": tuple(absent_rationales),
         "proposed_instructions": tuple(proposed_instructions),
-        "reliance_complete": (not unseen_objections) and (not absent_rationales),
+        "has_visible_rationale": has_visible_rationale,
+        "reliance_complete": (
+            has_visible_rationale and (not unseen_objections) and (not absent_rationales)
+        ),
         "decision_view": decision_view,
     }
 

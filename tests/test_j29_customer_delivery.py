@@ -213,6 +213,27 @@ class TestJ29NegativeControls(unittest.TestCase):
         m_idx_arom["assays"][0]["aromatics_milli_pct"] = 50_000
         self._assert_rejected(m_idx_arom)
 
+        # Positive ASTM D975 S15 boundary cases.
+        for idx_val, arom_val in ((39_999, 35_000), (40_000, 35_001)):
+            with self.subTest(d975_boundary=(idx_val, arom_val)):
+                m_ok = copy.deepcopy(self.source)
+                m_ok["assays"][0]["index_milli"] = idx_val
+                m_ok["assays"][0]["aromatics_milli_pct"] = arom_val
+                replay_j29_delivery(encode_canonical_ascii(m_ok))
+
+        # Event timestamps outside scope.period (2026-06) must be rejected.
+        m_sep_ts = copy.deepcopy(self.source)
+        m_sep_ts["contract"]["at"] = "2026-09-14T15:30:00-05:00"
+        m_sep_ts["contract"]["recorded"] = "2026-09-14T15:30:00-05:00"
+        m_sep_ts["contract"]["delivered"] = "2026-09-14T15:30:00-05:00"
+        self._assert_rejected(m_sep_ts)
+
+        m_pay_sep = copy.deepcopy(self.source)
+        m_pay_sep["payment"]["at"] = "2026-09-21T13:10:00-05:00"
+        m_pay_sep["payment"]["recorded"] = "2026-09-21T13:10:00-05:00"
+        m_pay_sep["payment"]["delivered"] = "2026-09-21T13:10:00-05:00"
+        self._assert_rejected(m_pay_sep)
+
         # Scope binding mismatches (order, site, commodity).
         for field, bad_val in (
             ("order", "ORD-OTHER"),
@@ -246,6 +267,8 @@ class TestJ29NegativeControls(unittest.TestCase):
 
         for field, bad_val in (
             ("period", "2026-09"),
+            ("period", "2025-12"),
+            ("period", "2026-09-trial"),
             ("branch", "ops-2026-06"),
             ("branch", "OPS-2026-06"),
             ("branch", "scn-b-s2"),
@@ -416,6 +439,12 @@ class TestJ29NegativeControls(unittest.TestCase):
             )
             self.assertFalse(res_br["checks"]["R02"])
 
+        for bad_period in ("2026-09", "2025-12", "2026-09-trial", "2026-13"):
+            res_pd = validate_r01_r05_bundle(
+                {**base_manifest, "period": bad_period}, base_files, base_files, True, [True], True
+            )
+            self.assertFalse(res_pd["checks"]["R02"])
+
         for bad_name in (
             "../escape.json",
             "/abs.json",
@@ -563,6 +592,24 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertIn("R2", undelivered_rat["absent_rationales"])
         self.assertFalse(undelivered_rat["reliance_complete"])
 
+        # Zero-rationale batches must return reliance_complete == False.
+        for batch in (
+            [],
+            [{"msg_id": "O1", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:30:00-05:00"}],
+        ):
+            zero_rat = evaluate_t60_decision_view(batch, source, "2026-06-15T17:00:00-05:00")
+            self.assertFalse(zero_rat["has_visible_rationale"])
+            self.assertFalse(zero_rat["reliance_complete"])
+
+        # Non-lowercase / unknown kinds must raise ValueError.
+        for bad_kind in ("Objection", "Rationale", "Proposal", "other"):
+            with self.subTest(bad_kind=bad_kind), self.assertRaises(ValueError):
+                evaluate_t60_decision_view(
+                    [{"msg_id": "K1", "is_copy": False, "kind": bad_kind, "delivered": "2026-06-14T15:30:00-05:00"}],
+                    source,
+                    "2026-06-15T17:00:00-05:00",
+                )
+
         # Duplicate original msg_id with is_copy=False must raise ValueError.
         with self.assertRaises(ValueError):
             evaluate_t60_decision_view(
@@ -624,6 +671,18 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         out_of_window["loads"][0]["at"] = "2026-06-15T10:46:00-05:00"
         self.assertFalse(_verify_grant_chain_ok(out_of_window))
 
+        late_delivery = copy.deepcopy(build_j29_delivery_source())
+        late_delivery["grants"][0]["delivered"] = "2026-06-15T08:31:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(late_delivery))
+
+        wrong_grant_id = copy.deepcopy(build_j29_delivery_source())
+        wrong_grant_id["loads"][0]["grant"] = "GRANT-2901-2"
+        self.assertFalse(_verify_grant_chain_ok(wrong_grant_id))
+
+        mismatched_len = copy.deepcopy(build_j29_delivery_source())
+        mismatched_len["loads"].pop()
+        self.assertFalse(_verify_grant_chain_ok(mismatched_len))
+
     def test_t58_t60_checks(self):
         res = run_j29_t58_t60_checks()
         self.assertTrue(res["all_ok"], msg=res)
@@ -676,11 +735,13 @@ class TestJ29CrossHairModule(unittest.TestCase):
                 doc = ast.get_docstring(node, clean=False)
                 self.assertIsNotNone(doc, msg=f"Missing docstring in {node.name}")
                 doc_node = node.body[0]
+                fn_post_lines = []
                 for offset, doc_line in enumerate(doc.splitlines()):
                     if doc_line.lstrip().startswith("post:"):
-                        # Handle docstrings starting with a newline on the opening quotes line.
                         lineno = doc_node.lineno + offset
+                        fn_post_lines.append(lineno)
                         expected_post_lines[lineno] = node.name
+                self.assertTrue(fn_post_lines, msg=f"{node.name} missing post:")
         self.assertEqual(len(expected_post_lines), 8)
 
         cmd = [
@@ -713,7 +774,9 @@ class TestJ29CrossHairModule(unittest.TestCase):
         self.assertEqual(proc.stderr.strip(), "", msg=proc.stderr)
 
         confirmed_lines: list[int] = []
-        line_re = re.compile(r"^.+?:(\d+): info: Confirmed over all paths\.$")
+        line_re = re.compile(
+            r"^(?:.*/)?verification/crosshair/check_j29_delivery\.py:(\d+): info: Confirmed over all paths\.$"
+        )
         for raw_line in proc.stdout.splitlines():
             if not raw_line.strip():
                 continue
