@@ -50,11 +50,11 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         # _dt_to_us rejects naive datetimes, DST fall-back overlaps (fold=0/fold=1), and spring-forward gaps
         with self.assertRaises(ValueError):
             _dt_to_us(datetime(2026, 6, 15, 8, 40, 0))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "fall-back overlap"):
             _dt_to_us(datetime(2026, 11, 1, 1, 30, 0, tzinfo=ZoneInfo("America/Chicago"), fold=0))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "fold != 0"):
             _dt_to_us(datetime(2026, 11, 1, 1, 30, 0, tzinfo=ZoneInfo("America/Chicago"), fold=1))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "spring-forward gap"):
             _dt_to_us(datetime(2026, 3, 8, 2, 30, 0, tzinfo=ZoneInfo("America/Chicago")))
         tz_plus2 = timezone(timedelta(hours=2))
         self.assertEqual(
@@ -282,26 +282,38 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(s7_25k["branch_reason"], "CROSS_BRANCH_EXECUTION_FORBIDDEN")
         self.assertEqual(s7_25k["effects_after_race"], 0)
 
-        # Tier-3 ESCALATE (delta 55,000 > Tier-2 max 50,000) fails closed without raising RuntimeError
+        # Tier-3 ESCALATE (delta 55,000 > Tier-2 max 50,000) calls PolicyGateService and records its real denial
         trace_85k = run_j17_scenario_a_trace(proposed_feed_bpd=85000.0)
         s7_85k = trace_85k["stages"]["stage7_v04_authorized_effects"]
         self.assertEqual(s7_85k["authority_class"], "ESCALATE")
         self.assertEqual(s7_85k["policy_tier"], 3)
         self.assertEqual(s7_85k["required_approver_role"], "VP Supply and Operations")
-        self.assertEqual(s7_85k["denial_reason"], "ESCALATED_PROPOSAL_REQUIRES_NEW_DECISION_ID")
-        self.assertEqual(s7_85k["race_statuses"], ["DENIED", "DENIED"])
+        self.assertEqual(s7_85k["authorize_status"], "DENIED")
+        self.assertEqual(s7_85k["authorize_reason"], "ESCALATED_PROPOSAL_IS_TERMINAL_REQUIRES_NEW_DECISION_ID")
+        self.assertEqual(s7_85k["denial_reason"], "ESCALATED_PROPOSAL_IS_TERMINAL_REQUIRES_NEW_DECISION_ID")
+        self.assertEqual(s7_85k["cap_exceeded_reason"], "PHYSICAL_CAP_EXCEEDED")
+        self.assertIsNone(s7_85k["race_statuses"])
         self.assertEqual(s7_85k["effects_after_race"], 0)
         self.assertEqual(s7_85k["receipts_after_race"], 0)
         self.assertFalse(s7_85k["execution_cap_recheck_passed"])
 
-        # Zero effective cap fails closed cleanly without raising ValueError in PolicyGateService
+        # Huge proposed feed (1e307) fails with ValueError before entering PolicyGateService._effective_metrics
+        with self.assertRaises(ValueError):
+            run_j17_scenario_a_trace(proposed_feed_bpd=1e307)
+
+        # Zero effective cap skips PolicyGateService honestly without contradicting Stage 5 or fabricating race output
         trace_zero = run_j17_scenario_a_trace(cap_after_cutoff_bpd=0.0, proposed_feed_bpd=0.0)
         s7_zero = trace_zero["stages"]["stage7_v04_authorized_effects"]
+        self.assertTrue(s7_zero["policy_gate_skipped_zero_cap"])
         self.assertEqual(s7_zero["denial_reason"], "ZERO_CAP_NO_FEED_ALLOWED")
-        self.assertEqual(s7_zero["race_statuses"], ["DENIED", "DENIED"])
+        self.assertEqual(s7_zero["cap_exceeded_reason"], "PHYSICAL_CAP_EXCEEDED")
+        self.assertIsNone(s7_zero["race_statuses"])
         self.assertEqual(s7_zero["effects_after_race"], 0)
         self.assertEqual(s7_zero["receipts_after_race"], 0)
-        self.assertFalse(s7_zero["execution_cap_recheck_passed"])
+        self.assertEqual(
+            s7_zero["execution_cap_recheck_passed"],
+            trace_zero["stages"]["stage5_cap_bounds_j16"]["proposed_within_cap"],
+        )
 
         # cap_before_cutoff_bpd > 40,000 bpd still confirms speed independence against min(cap, 40000.0, 43241.8)
         trace_42k = run_j17_scenario_a_trace(cap_before_cutoff_bpd=42000.0)

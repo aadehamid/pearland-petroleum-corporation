@@ -257,12 +257,12 @@ def _sha256_hex(data: bytes) -> str:
 def _dt_to_us(dt: datetime) -> int:
     if dt.tzinfo is None or dt.utcoffset() is None:
         raise ValueError("datetime must be timezone-aware")
+    if dt.astimezone(timezone.utc).astimezone(dt.tzinfo).replace(tzinfo=None) != dt.replace(tzinfo=None):
+        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
     if dt.fold != 0:
         raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
     if dt.replace(fold=0).utcoffset() != dt.replace(fold=1).utcoffset():
         raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
-    if dt.astimezone(timezone.utc).astimezone(dt.tzinfo).replace(tzinfo=None) != dt.replace(tzinfo=None):
-        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     delta = dt.astimezone(timezone.utc) - epoch
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
@@ -914,30 +914,40 @@ def _run_stage7_v04_authorized_effects(
     from lakehouse.delta.reader_as_of import parse_utc_timestamp
     from policy.engine import PolicyGateService
 
-    # Zero effective cap fails closed cleanly instead of passing baseline_feed_bbl_per_day=0.0
-    # into PolicyGateService (which raises ValueError for non-positive baseline feed).
+    # Zero effective cap skips PolicyGateService (which raises ValueError for
+    # baseline_feed_bbl_per_day <= 0.0) without fabricating gate denial or race outputs.
     if effective_cap_bpd == 0.0:
+        created = datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)
+        approved = created + timedelta(minutes=1)
+        expires = created + timedelta(minutes=30)
+        cap_exceeded_denied = execute_with_cap_recheck(
+            None, idempotency_key="K-J17-OVER", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+            branch_id="baseline", payload={"feed_bbl_per_day": 1.0}, auth_at_utc=approved,
+            now_utc=approved, expiry_utc=expires, current_source_revision="rev-42",
+            effective_cap_bpd=effective_cap_bpd,
+        )
         return {
             "provenance_class": "DERIVED",
-            "authority_class": "DENIED",
+            "policy_gate_skipped_zero_cap": True,
+            "authority_class": None,
             "policy_tier": None,
             "required_approver_role": None,
             "expires_at_utc": None,
             "denial_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "early_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "late_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "revision_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "branch_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "quantity_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "cap_exceeded_reason": "ZERO_CAP_NO_FEED_ALLOWED",
-            "early_no_receipt_leak": True,
-            "late_no_receipt_leak": True,
+            "early_reason": None,
+            "late_reason": None,
+            "revision_reason": None,
+            "branch_reason": None,
+            "quantity_reason": None,
+            "cap_exceeded_reason": cap_exceeded_denied.get("reason"),
+            "early_no_receipt_leak": None,
+            "late_no_receipt_leak": None,
             "zero_effects_before_valid_exec": True,
-            "race_statuses": ["DENIED", "DENIED"],
+            "race_statuses": None,
             "effects_after_race": 0,
             "receipts_after_race": 0,
-            "replay_at_expiry_minus_1us": "DENIED",
-            "execution_cap_recheck_passed": False,
+            "replay_at_expiry_minus_1us": None,
+            "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
         }
 
     thresholds = Path(__file__).resolve().parents[1] / "schemas" / "policy_thresholds.yaml"
@@ -946,7 +956,12 @@ def _run_stage7_v04_authorized_effects(
     approved = created + timedelta(minutes=1)
     tick = timedelta(microseconds=1)
     delta_bpd = abs(effective_cap_bpd - proposed_feed_bpd)
-    pct_raw = delta_bpd / effective_cap_bpd * 100.0
+    # Guard both 100.0 * delta_bpd and the quotient so large values like 1e307 fail
+    # with ValueError before entering PolicyGateService._effective_metrics.
+    scaled_delta = 100.0 * delta_bpd
+    if not math.isfinite(scaled_delta):
+        raise ValueError("100.0 * rate_change_bbl_per_day overflowed to non-finite value")
+    pct_raw = scaled_delta / effective_cap_bpd
     if not math.isfinite(pct_raw):
         raise ValueError("rate_change_pct overflowed to non-finite value")
     payload = {
@@ -1010,30 +1025,58 @@ def _run_stage7_v04_authorized_effects(
     with closing(PolicyGateService(thresholds, db_path)) as gate:
         prop = _submit(gate, proposal_id="PROP-J17-01", prop_payload=payload)
         if prop["authority_class"] == "ESCALATE":
+            # Actually call PolicyGateService so authorize/execute outcomes and reasons
+            # come straight from the gate rather than fabricated placeholders.
+            required_role = str(prop["required_approver_role"] or "VP Supply and Operations")
+            approver_id = required_role.lower().replace(" ", "-")
+            esc_expires = parse_utc_timestamp(prop["expires_at_utc"])
+            auth_res = gate.authorize_proposal(
+                proposal_id="PROP-J17-01",
+                branch_id="baseline",
+                auth_id="AUTH-J17-01",
+                approver_id=approver_id,
+                approver_role=required_role,
+                approver_is_agent=False,
+                payload_digest=prop["payload_digest"],
+                now_utc=approved,
+            )
+            exec_res = gate.execute_authorized_action(
+                idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+                branch_id="baseline", payload=payload, now_utc=approved,
+                current_source_revision="rev-42",
+            )
+            cap_recheck_res = execute_with_cap_recheck(
+                gate, idempotency_key="K-J17", proposal_id="PROP-J17-01", auth_id="AUTH-J17-01",
+                branch_id="baseline", payload=payload, auth_at_utc=approved, now_utc=approved,
+                expiry_utc=esc_expires, current_source_revision="rev-42",
+                effective_cap_bpd=effective_cap_bpd,
+            )
             effects_after = gate.conn.execute("SELECT COUNT(*) FROM action_effects").fetchone()[0]
             receipts_after = len(gate.list_receipts())
-            esc_reason = "ESCALATED_PROPOSAL_REQUIRES_NEW_DECISION_ID"
             return {
                 "provenance_class": "DERIVED",
+                "policy_gate_skipped_zero_cap": False,
                 "authority_class": prop["authority_class"],
                 "policy_tier": prop["tier"],
                 "required_approver_role": prop["required_approver_role"],
                 "expires_at_utc": prop["expires_at_utc"],
-                "denial_reason": esc_reason,
-                "early_reason": esc_reason,
-                "late_reason": esc_reason,
-                "revision_reason": esc_reason,
-                "branch_reason": esc_reason,
-                "quantity_reason": esc_reason,
-                "cap_exceeded_reason": esc_reason,
-                "early_no_receipt_leak": True,
-                "late_no_receipt_leak": True,
+                "authorize_status": auth_res.get("status"),
+                "authorize_reason": auth_res.get("reason"),
+                "denial_reason": exec_res.get("reason"),
+                "early_reason": None,
+                "late_reason": None,
+                "revision_reason": None,
+                "branch_reason": None,
+                "quantity_reason": None,
+                "cap_exceeded_reason": cap_recheck_res.get("reason"),
+                "early_no_receipt_leak": None,
+                "late_no_receipt_leak": None,
                 "zero_effects_before_valid_exec": effects_after == 0 and receipts_after == 0,
-                "race_statuses": ["DENIED", "DENIED"],
+                "race_statuses": None,
                 "effects_after_race": effects_after,
                 "receipts_after_race": receipts_after,
-                "replay_at_expiry_minus_1us": "DENIED",
-                "execution_cap_recheck_passed": False,
+                "replay_at_expiry_minus_1us": None,
+                "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
             }
         expires = _authorize(gate, prop=prop, auth_id="AUTH-J17-01")
         # When proposed_feed_bpd exceeds effective_cap_bpd, use a separate in-cap negative-control
@@ -1050,7 +1093,10 @@ def _run_stage7_v04_authorized_effects(
             nc_auth_id = "AUTH-J17-NC"
             base_qty = min(proposed_feed_bpd, effective_cap_bpd)
             nc_delta = abs(effective_cap_bpd - base_qty)
-            nc_pct_raw = nc_delta / effective_cap_bpd * 100.0
+            nc_scaled = 100.0 * nc_delta
+            if not math.isfinite(nc_scaled):
+                raise ValueError("100.0 * nc rate_change_bbl_per_day overflowed to non-finite value")
+            nc_pct_raw = nc_scaled / effective_cap_bpd
             if not math.isfinite(nc_pct_raw):
                 raise ValueError("nc rate_change_pct overflowed to non-finite value")
             nc_payload = {
