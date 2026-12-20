@@ -1877,16 +1877,52 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
                                 {"scenario_a": MappingProxyType({"uc3_backcast": MappingProxyType({**minimal_ok_bc, key: bad_mode})})}
                             )
                         )
-        for bad_pi in (None, True, False, float("nan"), float("inf"), "0.0"):
+        for bad_pi in (None, True, False, float("nan"), float("inf"), 10**400, "0.0"):
             with self.subTest(bad_pi=bad_pi):
                 with self.assertRaisesRegex(ValueError, "use_constrained_lp=False"):
                     build_corpus_catalog({"scenario_a": {"uc3_backcast": {"pi_feasible_alt_usd_per_day": bad_pi}}})
-        # Positive control: explicit PLANNING_LP mode on dict and MappingProxyType succeeds.
+
+        def _freeze(obj):
+            if isinstance(obj, dict):
+                return MappingProxyType({k: _freeze(v) for k, v in obj.items()})
+            if isinstance(obj, list):
+                return [_freeze(v) for v in obj]
+            return obj
+
+        # Positive controls: explicit PLANNING_LP on dict and deeply frozen MappingProxyType,
+        # at both snapshot and scenario_a.uc3_backcast levels, preserve the ADR-0081 digest.
         for key in ("lp_solver_mode", "lp_mode"):
-            with self.subTest(positive_control=key):
-                cat_ok = build_corpus_catalog(MappingProxyType({**default_snap, key: "PLANNING_LP"}))
-                self.assertEqual(len(cat_ok["observable_catalog"]["documents"]), 384)
-                self.assertTrue(cat_ok["catalog_digest_sha256"].startswith("a5687a05"))
+            cases = [
+                ("snapshot_dict", {**default_snap, key: "PLANNING_LP"}),
+                ("snapshot_proxy", _freeze({**default_snap, key: "PLANNING_LP"})),
+                (
+                    "uc3_backcast_dict",
+                    {
+                        **default_snap,
+                        "scenario_a": {
+                            **default_snap["scenario_a"],
+                            "uc3_backcast": {**default_snap["scenario_a"]["uc3_backcast"], key: "PLANNING_LP"},
+                        },
+                    },
+                ),
+                (
+                    "uc3_backcast_proxy",
+                    _freeze(
+                        {
+                            **default_snap,
+                            "scenario_a": {
+                                **default_snap["scenario_a"],
+                                "uc3_backcast": {**default_snap["scenario_a"]["uc3_backcast"], key: "PLANNING_LP"},
+                            },
+                        }
+                    ),
+                ),
+            ]
+            for label, cand in cases:
+                with self.subTest(positive_control=label, key=key):
+                    cat_ok = build_corpus_catalog(cand)
+                    self.assertEqual(len(cat_ok["observable_catalog"]["documents"]), 384)
+                    self.assertTrue(cat_ok["catalog_digest_sha256"].startswith("a5687a05"))
 
         # Caller-supplied utility_basis keeps governed provenance and records utility_basis_source.
         c_snap_custom = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub_alt)

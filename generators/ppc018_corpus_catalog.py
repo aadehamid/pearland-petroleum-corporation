@@ -233,6 +233,15 @@ def _make_doc(
     }
 
 
+def _thaw_mappings(obj: Any) -> Any:
+    """Recursively convert nested Mapping objects into plain dicts for JSON serialization and str() parity."""
+    if isinstance(obj, Mapping):
+        return {k: _thaw_mappings(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_thaw_mappings(v) for v in obj]
+    return obj
+
+
 def build_corpus_catalog(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Build all 384 observable document blueprints and 26 observable decision shells (zero hidden truth)."""
     if not isinstance(snapshot, Mapping):
@@ -254,16 +263,24 @@ def build_corpus_catalog(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(scn_a_bc, Mapping)
         else None
     )
-    pi_alt_ok = (
-        isinstance(pi_alt, (int, float))
-        and not isinstance(pi_alt, bool)
-        and math.isfinite(pi_alt)
-    )
+    try:
+        pi_alt_ok = (
+            isinstance(pi_alt, (int, float))
+            and not isinstance(pi_alt, bool)
+            and math.isfinite(pi_alt)
+        )
+    except OverflowError:
+        pi_alt_ok = False
     if mode_invalid or not isinstance(scn_a_bc, Mapping) or not pi_alt_ok:
         raise ValueError(
             "build_corpus_catalog requires the default unconstrained ADR-0081 "
             "world-alignment snapshot (use_constrained_lp=False)"
         )
+    snapshot = _thaw_mappings(snapshot)
+    scn_a = snapshot["scenario_a"]
+    scn_a_bc_clean = scn_a["uc3_backcast"]
+    scn_a_bc_clean.pop("lp_solver_mode", None)
+    scn_a_bc_clean.pop("lp_mode", None)
     docs: list[dict[str, Any]] = []
     decisions_observable: list[dict[str, Any]] = []
 
