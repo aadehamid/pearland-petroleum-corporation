@@ -6,7 +6,14 @@ modifying any frozen kernel, proof, or archived evidence files.
 
 Unified event & dataflow:
 - One canonical event ID (`EVT-DERATE-K201`) and revision (`rev-42`) flow through
-  Stages 1, 2, 3, 5, 6, and 7.
+  Stage 0 (`run_scenario_a_walkthrough` with Delta `hcu_events` / `kpi_facts` readback)
+  and Stages 1, 2, 3, 5, 6, and 7.
+- Stage 0 calls `evaluations/scenario_a_slice.py::run_scenario_a_walkthrough` in-process,
+  reads back `delta/hcu_events` and `delta/kpi_facts` via DuckDB, and verifies
+  `EVT-DERATE-K201` (`refinery_sqlite:scn-a-baseline:unit:4B:rev1`) is persisted in Delta.
+- Stage 2 copies PR 122 `SCN-A-P1` (`unit:4B:derate`) `PublicationRecord` to attach
+  `event_id` and `event_revision` inside the evaluated payload (verified via
+  `select_reader_as_of`; `decision_view` returns its fixed 3-key projection).
 - Stage 3 runs the `SCN-A-T125` kernel (`scn-a-baseline`, `root_seed=42`) and passes
   `baseline_0910_ulsd_bbl` (`663.0 bbl` derived ULSD from `1,500.0 bbl` VGO feed at
   `0.442` assumed yield) to Stage 6 and its live `scn-a-baseline` kernel instance to Stage 7.
@@ -15,10 +22,14 @@ Unified event & dataflow:
   unrelated synthetic delay/diversion/rollback checks live under `stage6["negative_controls"]`.
 - Stage 5 passes `effective_cap_bpd` into Stage 7 (`branch_id="scn-a-baseline"`); when
   authorized and in-cap, Stage 7 applies `HCU_FEED_SETPOINT` inside `[approved_at, expires_at)`
-  onto a continuation restored from Stage 3's `09:10Z` checkpoint while checking the live
-  parent kernel stays byte-identical.
+  onto a continuation restored from Stage 3's `09:10Z` checkpoint using distinct
+  `applied_event_id = "EVT-DERATE-K201-APPLY"` (because `RefineryWorldKernel.schedule_event`
+  deduplicates `applied_events` by `event_id` and `EVT-DERATE-K201` already records the
+  `08:10Z` derate), while checking the live parent kernel stays byte-identical.
 - Stage 4 runs a separate `TK-101` kernel (`baseline`, `root_seed=17`) to verify V11
   parent isolation independently.
+- Every trace records `checked_revision`, `checked_revision_dirty`, `first_failing_example`,
+  `passing_control`, and `checks_not_run` inside the SHA-256-digested body.
 
 NOTE: Requires J13 (`generators/paired_transfer.py`), J14
 (`generators/time_grid_integrator.py`), and J16
@@ -42,7 +53,13 @@ from typing import Any, Mapping
 
 
 TRACE_EVENT_ID = "EVT-DERATE-K201"
+APPLIED_EVENT_ID = f"{TRACE_EVENT_ID}-APPLY"
 TRACE_REVISION = "rev-42"
+_APPLIED_EVENT_ID_NOTE = (
+    "RefineryWorldKernel.schedule_event deduplicates applied_events by event_id; "
+    "EVT-DERATE-K201 already records the 08:10Z HCU_COMPRESSOR_DERATE, so the "
+    "authorized 09:10Z HCU_FEED_SETPOINT action uses EVT-DERATE-K201-APPLY."
+)
 # Matches LINE-ULSD-DISP in fixtures/golden/refinery_a_design_basis.yaml (J08-approved ULSD -> TERM-01).
 TRACE_FEED_SOURCE = "TK-301"
 TRACE_FEED_DESTINATION = "TERM-01"
@@ -488,13 +505,73 @@ def _run_stage1_source_and_d02(
     }
 
 
+def _run_stage0_scenario_a_slice(work_dir: Path) -> dict[str, Any]:
+    """Run `evaluations/scenario_a_slice.py::run_scenario_a_walkthrough` and read back Delta."""
+    from evaluations.scenario_a_slice import run_scenario_a_walkthrough
+    from lakehouse.delta.publisher import query_delta_readonly_duckdb
+
+    slice_dir = work_dir / "scenario_a_slice"
+    slice_result = run_scenario_a_walkthrough(work_dir=slice_dir)
+    hcu_events_rows = sorted(
+        query_delta_readonly_duckdb(slice_dir / "delta" / "hcu_events"),
+        key=lambda r: (str(r["branch_id"]), str(r["event_id"]), str(r["delivery_key"])),
+    )
+    kpi_rows = sorted(
+        query_delta_readonly_duckdb(slice_dir / "delta" / "kpi_facts"),
+        key=lambda r: (str(r["release_id"]), str(r["kpi_name"])),
+    )
+    event_ids = sorted({str(r["event_id"]) for r in hcu_events_rows})
+    delivery_keys = sorted({str(r["delivery_key"]) for r in hcu_events_rows})
+    if TRACE_EVENT_ID not in event_ids:
+        raise RuntimeError(
+            f"Expected {TRACE_EVENT_ID} in Delta hcu_events readback, got {event_ids!r}"
+        )
+    ot_info = slice_result["ot_and_integration"]
+    lh_info = slice_result["lakehouse_and_reader"]
+    wasm_info = slice_result["relate_wasm_explorer"]
+    return {
+        "event_id": TRACE_EVENT_ID,
+        "revision": TRACE_REVISION,
+        "branch_id": slice_result["branch_id"],
+        "provenance_class": "DERIVED",
+        "execution_mode": slice_result["execution_mode"],
+        "delta_hcu_event_ids": event_ids,
+        "delta_hcu_delivery_keys": delivery_keys,
+        "delta_hcu_events_rows": hcu_events_rows,
+        "delta_kpi_rows": kpi_rows,
+        "ot_tag_id": ot_info["ot_tag_id"],
+        "ot_birth_event_count": ot_info["birth_event_count"],
+        "ot_visible_at_0815_count": ot_info["ot_visible_at_0815_count"],
+        "ot_visible_at_0816_count": ot_info["ot_visible_at_0816_count"],
+        "inbox_first": ot_info["inbox_first"],
+        "inbox_duplicate": ot_info["inbox_duplicate"],
+        "delta_publish": ot_info["delta_publish"],
+        "release_manifest_sha256": lh_info["release_manifest_sha256"],
+        "reader_0815_status": lh_info["reader_0815_status"],
+        "reader_0816_status": lh_info["reader_0816_status"],
+        "reader_0816_publication_id": lh_info["reader_0816_publication_id"],
+        "planner_package_sha256": wasm_info["planner_package_sha256"],
+        "slice_evidence_sha256": slice_result["evidence_sha256"],
+        "shift_log_persistence_note": (
+            "run_scenario_a_walkthrough has no separate shift-log table; "
+            "handover acknowledgment metadata is carried in Stage 1 d02_record."
+        ),
+    }
+
+
 def _run_stage2_cutoff_views(
     *,
     cap_before_cutoff_bpd: float,
     cap_after_cutoff_bpd: float,
 ) -> dict[str, Any]:
+    from dataclasses import replace
     from types import MappingProxyType
-    from lakehouse.delta.reader_as_of import DeliveryReceipt, PublicationRecord, ReleaseEvent
+    from lakehouse.delta.reader_as_of import (
+        DeliveryReceipt,
+        PublicationRecord,
+        ReleaseEvent,
+        select_reader_as_of,
+    )
     from lakehouse.delta.scenario_a_decision import (
         BRANCH,
         DECISION,
@@ -505,10 +582,46 @@ def _run_stage2_cutoff_views(
         scenario_a_fixture,
     )
 
-    ev_baseline = scenario_a_fixture(cap=30000.0)
-    ev_pre_changed = scenario_a_fixture(cap=cap_before_cutoff_bpd)
+    def _attach_event_metadata(ev: DecisionEvidence) -> DecisionEvidence:
+        updated_pubs = tuple(
+            replace(
+                pub,
+                payload=MappingProxyType({
+                    **dict(pub.payload),
+                    "event_id": TRACE_EVENT_ID,
+                    "event_revision": TRACE_REVISION,
+                }),
+            )
+            if pub.publication_id == SOURCE_ID
+            else pub
+            for pub in ev.publications
+        )
+        return DecisionEvidence(
+            publications=updated_pubs,
+            release_events=ev.release_events,
+            receipts=ev.receipts,
+            grants=ev.grants,
+        )
+
+    ev_baseline = _attach_event_metadata(scenario_a_fixture(cap=30000.0))
+    ev_pre_changed = _attach_event_metadata(scenario_a_fixture(cap=cap_before_cutoff_bpd))
     view_base = decision_view(ev_baseline, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
     view_pre = decision_view(ev_pre_changed, branch_id=BRANCH, reader_role="Planner", cutoff_utc=DECISION)
+    # decision_view emits a fixed 3-key projection; read back the full PublicationRecord.payload
+    # via select_reader_as_of to verify attached event_id / event_revision directly.
+    raw_reader_pre = select_reader_as_of(
+        subject_key=SUBJECT,
+        branch_id=BRANCH,
+        reader_role="Planner",
+        reader_cutoff_utc=DECISION,
+        event_time_utc=DECISION,
+        publications=ev_pre_changed.publications,
+        release_events=ev_pre_changed.release_events,
+        receipts=ev_pre_changed.receipts,
+        grants=ev_pre_changed.grants,
+        channel="workspace",
+        purpose="operations",
+    )
 
     # Actually inject a post-cutoff publication, release, and receipt into DecisionEvidence
     post_pub_time = "2026-06-15T08:40:00Z"
@@ -528,6 +641,8 @@ def _run_stage2_cutoff_views(
             "unit": "4B",
             "max_feed_bbl_per_day": cap_after_cutoff_bpd,
             "binding_constraint": "post_cutoff_revision",
+            "event_id": TRACE_EVENT_ID,
+            "event_revision": TRACE_REVISION,
         }),
     )
     ev_with_post_outcome = DecisionEvidence(
@@ -548,12 +663,23 @@ def _run_stage2_cutoff_views(
     view_pre_bytes = _canonical_json_bytes(view_pre)
     view_after_bytes = _canonical_json_bytes(view_after)
     identical_on_post_change = compare_cutoff_views_byte_identical(view_pre_bytes, view_after_bytes)
+    raw_payload = raw_reader_pre.get("payload") or {}
 
     return {
         "event_id": TRACE_EVENT_ID,
         "revision": TRACE_REVISION,
         "provenance_class": "DERIVED",
         "cutoff_utc": DECISION,
+        "publication_id": SOURCE_ID,
+        "subject_key": SUBJECT,
+        "publication_event_id": raw_payload.get("event_id"),
+        "publication_event_revision": raw_payload.get("event_revision"),
+        "payload_event_metadata_note": (
+            "scenario_a_fixture supplies PR 122 SCN-A-P1 / unit:4B:derate records; "
+            "J17 copies the source PublicationRecord to attach event_id and event_revision "
+            "onto the evaluated payload (verified via select_reader_as_of because decision_view "
+            "returns a fixed 3-key projection)."
+        ),
         "baseline_view_status": view_base["status"],
         "pre_cutoff_view_status": view_pre["status"],
         "pre_cutoff_cap_in_view": (view_pre["payload"] or {}).get("max_feed_bbl_per_day"),
@@ -1095,7 +1221,10 @@ def _run_stage7_v04_authorized_effects(
             "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
             "applied_to_stage3_branch": False,
             "applied_branch_id": branch_id,
-            "applied_event_id": TRACE_EVENT_ID,
+            "applied_event_id": None,
+            "source_derate_event_present_in_applied_kernel": False,
+            "applied_event_id_present_in_applied_kernel": False,
+            "applied_event_id_note": _APPLIED_EVENT_ID_NOTE,
             "applied_feed_bpd": None,
             "apply_window_open": False,
             "pre_apply_state_digest": pre_apply_digest,
@@ -1243,7 +1372,10 @@ def _run_stage7_v04_authorized_effects(
                 "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
                 "applied_to_stage3_branch": False,
                 "applied_branch_id": branch_id,
-                "applied_event_id": TRACE_EVENT_ID,
+                "applied_event_id": None,
+                "source_derate_event_present_in_applied_kernel": False,
+                "applied_event_id_present_in_applied_kernel": False,
+                "applied_event_id_note": _APPLIED_EVENT_ID_NOTE,
                 "applied_feed_bpd": None,
                 "apply_window_open": False,
                 "pre_apply_state_digest": pre_apply_digest,
@@ -1372,6 +1504,8 @@ def _run_stage7_v04_authorized_effects(
     applied_feed_bpd: float | None = None
     applied_state_digest = pre_apply_digest
     apply_window_open = False
+    source_derate_present = False
+    applied_event_present = False
     if race_statuses == ["EXECUTED", "IDEMPOTENT_REPLAY"] and effects_after == 1:
         applied_kernel = RefineryWorldKernel.from_checkpoint_bytes(stage3_base_ckpt_bytes)
         t_apply = applied_kernel.state.current_time_utc
@@ -1384,7 +1518,7 @@ def _run_stage7_v04_authorized_effects(
             )
         applied_kernel.schedule_event(
             WorldEvent(
-                TRACE_EVENT_ID + "-APPLY",
+                APPLIED_EVENT_ID,
                 t_apply,
                 "HCU_FEED_SETPOINT",
                 {"requested_feed_bbl_per_day": proposed_feed_bpd},
@@ -1395,6 +1529,8 @@ def _run_stage7_v04_authorized_effects(
             raise RuntimeError(
                 f"Authorized setpoint rejected by Stage 3 kernel: {applied_kernel.state.rejected_events!r}"
             )
+        source_derate_present = TRACE_EVENT_ID in applied_kernel.state.applied_events
+        applied_event_present = APPLIED_EVENT_ID in applied_kernel.state.applied_events
         applied_to_stage3 = True
         applied_feed_bpd = float(applied_kernel.state.hcu_planned_feed_bbl_per_day)
         applied_state_digest = _sha256_hex(applied_kernel.checkpoint_bytes())
@@ -1431,7 +1567,10 @@ def _run_stage7_v04_authorized_effects(
         "execution_cap_recheck_passed": is_feed_within_cap(proposed_feed_bpd, effective_cap_bpd),
         "applied_to_stage3_branch": applied_to_stage3,
         "applied_branch_id": branch_id,
-        "applied_event_id": TRACE_EVENT_ID,
+        "applied_event_id": APPLIED_EVENT_ID if applied_to_stage3 else None,
+        "source_derate_event_present_in_applied_kernel": source_derate_present,
+        "applied_event_id_present_in_applied_kernel": applied_event_present,
+        "applied_event_id_note": _APPLIED_EVENT_ID_NOTE,
         "applied_feed_bpd": applied_feed_bpd,
         "apply_window_open": apply_window_open,
         "pre_apply_state_digest": pre_apply_digest,
@@ -1451,12 +1590,13 @@ def run_j17_scenario_a_trace(
     checked_revision_dirty: bool | None = None,
     _include_controls: bool = True,
 ) -> dict[str, Any]:
-    """Run the unified 7-stage EVT-DERATE-K201 Scenario A trace and return a SHA-256-digested dict."""
+    """Run the unified EVT-DERATE-K201 Scenario A trace and return a SHA-256-digested dict."""
     rev_sha, rev_dirty = _resolve_checked_revision(
         checked_revision, dirty_override=checked_revision_dirty
     )
 
     def _exec(wd: Path) -> dict[str, Any]:
+        s0 = _run_stage0_scenario_a_slice(wd)
         s3, stage3_parent_kernel = _run_stage3_historical_totals()
         s6 = _run_stage6_v05_paired_transfers(
             wd,
@@ -1497,6 +1637,7 @@ def run_j17_scenario_a_trace(
         if s7.get("applied_to_stage3_branch"):
             passing_control: dict[str, Any] = {
                 "event_id": TRACE_EVENT_ID,
+                "applied_event_id": s7["applied_event_id"],
                 "revision": TRACE_REVISION,
                 "branch_id": "scn-a-baseline",
                 "proposed_feed_bpd": proposed_feed_bpd,
@@ -1518,6 +1659,16 @@ def run_j17_scenario_a_trace(
             passing_control = ctrl["passing_control"]
         else:
             passing_control = {}
+        checks_not_run = [
+            "approved_real_refinery_dataset_inputs_are_synthetic_and_scenario_assumption",
+            "live_plc_scada_historian_stream_and_physical_sensor_calibration",
+            "live_postgresql_fastapi_workspace_http_session_and_rbac",
+            "live_r2_object_store_publication_and_ece_replay",
+            "separate_check_sh_suites_crosshair_quint_z3_and_living_docs",
+            "separate_shift_log_table_persistence_not_in_scenario_a_slice",
+            "unbounded_formal_proofs_for_five_finite_boundary_crosshair_checks",
+            "wm2_casadi_dreal4_continuous_dynamics_and_jacobian_checks",
+        ]
         body = {
             "schema": "ppc-j17-scenario-a-trace/1",
             "event_id": TRACE_EVENT_ID,
@@ -1526,8 +1677,10 @@ def run_j17_scenario_a_trace(
             "receipt_id": "RCP-SCNA-001",
             "checked_revision": rev_sha,
             "checked_revision_dirty": rev_dirty,
+            "checks_not_run": checks_not_run,
             "provenance_class": "DERIVED",
             "stages": {
+                "stage0_scenario_a_slice": s0,
                 "stage1_source_and_d02": s1,
                 "stage2_cutoff_views": s2,
                 "stage3_historical_totals": s3,

@@ -8,6 +8,7 @@ import unittest
 from zoneinfo import ZoneInfo
 
 from evaluations.j17_scenario_a_trace import (
+    APPLIED_EVENT_ID,
     TRACE_EVENT_ID,
     TRACE_FEED_DESTINATION,
     TRACE_REVISION,
@@ -210,12 +211,18 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertEqual(trace["first_failing_example"]["reason"], "PHYSICAL_CAP_EXCEEDED")
         self.assertFalse(trace["first_failing_example"]["applied_to_stage3_branch"])
         self.assertEqual(trace["passing_control"]["event_id"], TRACE_EVENT_ID)
+        self.assertEqual(trace["passing_control"]["applied_event_id"], APPLIED_EVENT_ID)
         self.assertTrue(trace["passing_control"]["applied_to_stage3_branch"])
         self.assertEqual(trace["passing_control"]["effects_after"], 1)
         self.assertEqual(trace["passing_control"]["receipts_after"], 1)
+        self.assertIsInstance(trace["checks_not_run"], list)
+        self.assertGreaterEqual(len(trace["checks_not_run"]), 6)
+        self.assertIn("separate_shift_log_table_persistence_not_in_scenario_a_slice", trace["checks_not_run"])
+        self.assertIn("unbounded_formal_proofs_for_five_finite_boundary_crosshair_checks", trace["checks_not_run"])
 
         st = trace["stages"]
         for stage_key in (
+            "stage0_scenario_a_slice",
             "stage1_source_and_d02",
             "stage2_cutoff_views",
             "stage3_historical_totals",
@@ -225,6 +232,17 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         ):
             self.assertEqual(st[stage_key]["event_id"], TRACE_EVENT_ID)
             self.assertEqual(st[stage_key]["revision"], TRACE_REVISION)
+
+        s0 = st["stage0_scenario_a_slice"]
+        self.assertEqual(s0["branch_id"], "scn-a-baseline")
+        self.assertIn(TRACE_EVENT_ID, s0["delta_hcu_event_ids"])
+        self.assertIn("refinery_sqlite:scn-a-baseline:unit:4B:rev1", s0["delta_hcu_delivery_keys"])
+        self.assertTrue(any(r["event_id"] == TRACE_EVENT_ID for r in s0["delta_hcu_events_rows"]))
+        self.assertTrue(any(r["kpi_name"] == "Unplanned Capacity Loss" for r in s0["delta_kpi_rows"]))
+        self.assertEqual(s0["ot_tag_id"], "REFA.HCU.K201.SI_4110.PV")
+        self.assertEqual(s0["ot_visible_at_0815_count"], 0)
+        self.assertEqual(s0["ot_visible_at_0816_count"], 1)
+        self.assertEqual(s0["delta_publish"], "PUBLISHED")
 
         s1 = st["stage1_source_and_d02"]
         self.assertTrue(s1["d02_complete"])
@@ -238,6 +256,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertFalse(s1["work_order_0825_visible_at_0816"])
 
         s2 = st["stage2_cutoff_views"]
+        self.assertEqual(s2["publication_id"], "SCN-A-P1")
+        self.assertEqual(s2["subject_key"], "unit:4B:derate")
+        self.assertEqual(s2["publication_event_id"], TRACE_EVENT_ID)
+        self.assertEqual(s2["publication_event_revision"], TRACE_REVISION)
         self.assertEqual(s2["baseline_view_status"], "RESOLVED")
         self.assertEqual(s2["pre_cutoff_view_status"], "RESOLVED")
         self.assertEqual(s2["pre_cutoff_cap_in_view"], 29750.0)
@@ -313,7 +335,10 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertTrue(s7["apply_window_open"])
         self.assertTrue(s7["applied_to_stage3_branch"])
         self.assertEqual(s7["applied_branch_id"], "scn-a-baseline")
-        self.assertEqual(s7["applied_event_id"], TRACE_EVENT_ID)
+        self.assertEqual(s7["applied_event_id"], APPLIED_EVENT_ID)
+        self.assertEqual(s7["applied_event_id"], "EVT-DERATE-K201-APPLY")
+        self.assertTrue(s7["source_derate_event_present_in_applied_kernel"])
+        self.assertTrue(s7["applied_event_id_present_in_applied_kernel"])
         self.assertEqual(s7["applied_feed_bpd"], 28500.0)
         self.assertTrue(s7["stage3_parent_unchanged"])
         self.assertNotEqual(s7["applied_state_digest"], s7["pre_apply_state_digest"])
