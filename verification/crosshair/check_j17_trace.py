@@ -69,7 +69,7 @@ def prop_feed_cap_strict_rejection(requested_bpd: float) -> bool:
     return is_feed_within_cap(requested_bpd, 30000.0) == (0.0 <= requested_bpd <= 30000.0)
 
 
-def prop_feed_cap_rejects_nonfinite(choice: int) -> bool:
+def prop_feed_cap_rejects_nonfinite_boundary(choice: int) -> bool:
     """
     pre: 0 <= choice < 3
     post: __return__
@@ -160,7 +160,7 @@ def prop_d02_rejects_bad_utc_boundary(choice: int) -> bool:
     return d02_record_is_complete(rec) == (choice == 0) and _is_strict_utc_iso(ts) == (choice == 0)
 
 
-def prop_cutoff_view_noninterference(flag: bool) -> bool:
+def prop_cutoff_view_noninterference_boundary(flag: bool) -> bool:
     """
     pre: type(flag) is bool
     post: __return__

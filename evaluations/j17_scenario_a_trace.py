@@ -25,7 +25,7 @@ NOTE: Requires J13 (`generators/paired_transfer.py`), J14
 (`intelligence/optimization/resource_constraints.py`) to be present at runtime.
 
 Top-level imports stay strictly pure Python stdlib so CrossHair symbolic checks
-import and prove the pure contract helpers with zero numpy/sqlite3/pyomo overhead.
+import and check the pure contract helpers with zero numpy/sqlite3/pyomo overhead.
 """
 from __future__ import annotations
 

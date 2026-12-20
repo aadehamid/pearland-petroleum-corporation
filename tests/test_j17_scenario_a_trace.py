@@ -120,26 +120,24 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         # 3) Intermediate throughput (1 < throughput < 2000) with 1e-9 < residual <= 1e-9 * throughput
         #    kills changing `throughput > 1` to `throughput > 1000`.
         self.assertTrue(pair_mass_residual_ok(50.0 + 5e-8, 50.0, 0.0, 0.0))
-        # 4) Asymmetric d > 0 with c == 0 checks throughput = d + c + |td| + ls vs 2 * df.
-        self.assertFalse(pair_mass_residual_ok(100.0 + 5e-7, 0.0, 100.0, 0.0))
-        # 5) bool, NaN, inf/-inf in any slot, and abs(int) > 2**53 must fail closed.
-        for bad_args in (
-            (True, 1.0, 0.0, 0.0),
-            (1.0, True, 0.0, 0.0),
-            (0.0, 0.0, False, 0.0),
-            (0.0, 0.0, 0.0, False),
-            (float("nan"), 0.0, 0.0, 0.0),
-            (0.0, float("nan"), 0.0, 0.0),
-            (0.0, 0.0, float("nan"), 0.0),
-            (0.0, 0.0, 0.0, float("nan")),
-            (0.0, 0.0, float("inf"), 0.0),
-            (0.0, 0.0, float("-inf"), 0.0),
-            (0.0, 0.0, 0.0, float("inf")),
-            (0.0, 0.0, 0.0, float("-inf")),
-            ((1 << 53) + 1, (1 << 53) + 1, 0, 0),
-            (-((1 << 53) + 1), 0, 0, 0),
+        # 4) Negative transit_delta_kg on line 116 distinguishes d + c + |td| + ls from 2 * df;
+        #    this c == 0, td == 100.0 pair checks that |td| enters throughput (bound 2e-7 vs 1e-7).
+        self.assertTrue(pair_mass_residual_ok(100.0 + 1.5e-7, 0.0, 100.0, 0.0))
+        self.assertFalse(pair_mass_residual_ok(100.0 + 2.5e-7, 0.0, 100.0, 0.0))
+        # 5) bool, NaN, inf/-inf, and abs(int) > 2**53 in every slot individually (other slots 0.0) fail closed.
+        for bad_val in (
+            True,
+            False,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            (1 << 53) + 1,
+            -((1 << 53) + 1),
         ):
-            self.assertFalse(pair_mass_residual_ok(*bad_args))  # type: ignore[arg-type]
+            for slot in range(4):
+                args = [0.0, 0.0, 0.0, 0.0]
+                args[slot] = bad_val
+                self.assertFalse(pair_mass_residual_ok(*args))  # type: ignore[arg-type]
 
         self.assertTrue(compare_cutoff_views_byte_identical(b"abc", b"abc"))
         self.assertFalse(compare_cutoff_views_byte_identical(b"abc", b"abd"))
