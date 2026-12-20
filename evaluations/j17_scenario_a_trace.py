@@ -30,6 +30,7 @@ import and prove the pure contract helpers with zero numpy/sqlite3/pyomo overhea
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -188,36 +189,6 @@ def is_feed_within_cap(requested_bpd: float, effective_cap_bpd: float) -> bool:
     return req <= cap
 
 
-_MASS_PICO_SCALE = 1_000_000_000_000
-
-
-def pair_mass_residual_pico_ok(
-    debit_pkg: int,
-    credit_pkg: int,
-    transit_delta_pkg: int,
-    loss_pkg: int,
-) -> bool:
-    """Exact integer pico-kg conservation check (live backend for `pair_mass_residual_ok`).
-
-    Checks nonnegative debit/credit/loss and
-    `|debit - (credit + transit_delta + loss)| * 1_000_000_000 <= max(1_000_000_000_000, throughput)`.
-    """
-    if not (
-        _is_strict_int(debit_pkg)
-        and _is_strict_int(credit_pkg)
-        and _is_strict_int(transit_delta_pkg)
-        and _is_strict_int(loss_pkg)
-    ):
-        return False
-    if debit_pkg < 0 or credit_pkg < 0 or loss_pkg < 0:
-        return False
-    rhs = credit_pkg + transit_delta_pkg + loss_pkg
-    residual = debit_pkg - rhs
-    throughput = debit_pkg + credit_pkg + abs(transit_delta_pkg) + loss_pkg
-    bound = throughput if throughput > _MASS_PICO_SCALE else _MASS_PICO_SCALE
-    return abs(residual) * 1_000_000_000 <= bound
-
-
 def pair_mass_residual_ok(
     debit_kg: float,
     credit_kg: float,
@@ -226,10 +197,9 @@ def pair_mass_residual_ok(
 ) -> bool:
     """Check nonnegative flows and `|debit - (credit + transit_delta + loss)| <= 1e-9 * max(1.0, throughput)`.
 
-    Delegates directly to exact-integer `pair_mass_residual_pico_ok` (1 kg = 1e12 pico-kg) so
-    CrossHair proves the exact conservation check executed by Stage 6. `transit_delta_kg` may
-    be negative when transit inventory drains; `debit_kg`, `credit_kg`, and `loss_kg` must be
-    non-negative so negative loss cannot fabricate mass.
+    Uses exact stdlib `Fraction` arithmetic (zero rounding, zero intermediate overflow).
+    `transit_delta_kg` may be negative when transit inventory drains; `debit_kg`,
+    `credit_kg`, and `loss_kg` must be non-negative so negative loss cannot fabricate mass.
     """
     if not (
         _is_finite_real(debit_kg)
@@ -244,18 +214,11 @@ def pair_mass_residual_ok(
     ls = float(loss_kg)
     if d < 0.0 or c < 0.0 or ls < 0.0:
         return False
-    sd = d * _MASS_PICO_SCALE
-    sc = c * _MASS_PICO_SCALE
-    std = td * _MASS_PICO_SCALE
-    sls = ls * _MASS_PICO_SCALE
-    if not (
-        math.isfinite(sd)
-        and math.isfinite(sc)
-        and math.isfinite(std)
-        and math.isfinite(sls)
-    ):
-        return False
-    return pair_mass_residual_pico_ok(round(sd), round(sc), round(std), round(sls))
+    df, cf, tdf, lsf = Fraction(d), Fraction(c), Fraction(td), Fraction(ls)
+    residual = abs(df - (cf + tdf + lsf))
+    throughput = df + cf + abs(tdf) + lsf
+    bound = Fraction(1, 1_000_000_000) * (throughput if throughput > 1 else Fraction(1))
+    return residual <= bound
 
 
 def d02_record_is_complete(record: Mapping[str, Any]) -> bool:

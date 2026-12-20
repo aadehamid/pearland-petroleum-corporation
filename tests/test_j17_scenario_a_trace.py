@@ -19,7 +19,6 @@ from evaluations.j17_scenario_a_trace import (
     is_execution_window_open,
     is_feed_within_cap,
     pair_mass_residual_ok,
-    pair_mass_residual_pico_ok,
     run_j17_scenario_a_trace,
 )
 
@@ -99,23 +98,16 @@ class TestJ17ScenarioATrace(unittest.TestCase):
         self.assertTrue(pair_mass_residual_ok(0.5, 0.5, 0.0, 0.0))
         self.assertFalse(pair_mass_residual_ok(0.5, 0.5 + 1e-8, 0.0, 0.0))
         self.assertFalse(pair_mass_residual_ok(1000.0, 900.0, 80.0, 19.9))
-        self.assertFalse(pair_mass_residual_ok(1e308, 1e308, 0.0, 0.0))
-
-        # Exact integer pico-kg live backend agrees with pair_mass_residual_ok
-        for d_pkg, c_pkg, td_pkg, l_pkg in (
-            (1_000_000_000_000_000, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000),
-            (1_000_000_002_000_000, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000),
-            (1_000_000_003_000_000, 900_000_000_000_000, 80_000_000_000_000, 20_000_000_000_000),
-            (50_000_000_000_000, 100_000_000_000_000, -50_000_000_000_000, 0),
-            (100_000_000_000_000, 200_000_000_000_000, 0, -100_000_000_000_000),
-            (500_000_000_000, 500_000_000_000, 0, 0),
-            (500_000_000_000, 500_000_010_000, 0, 0),
-        ):
-            self.assertEqual(
-                pair_mass_residual_pico_ok(d_pkg, c_pkg, td_pkg, l_pkg),
-                pair_mass_residual_ok(d_pkg / 1e12, c_pkg / 1e12, td_pkg / 1e12, l_pkg / 1e12),
-            )
-        self.assertFalse(pair_mass_residual_pico_ok(True, 0, 0, 0))  # type: ignore[arg-type]
+        # Exact Fraction arithmetic has no intermediate overflow at 1e297/1e308; inf is rejected
+        self.assertTrue(pair_mass_residual_ok(1e297, 1e297, 0.0, 0.0))
+        self.assertTrue(pair_mass_residual_ok(1e308, 1e308, 0.0, 0.0))
+        self.assertFalse(pair_mass_residual_ok(float("inf"), float("inf"), 0.0, 0.0))
+        # Exact Fraction boundary cases (zero pico-kg rounding loss)
+        self.assertFalse(pair_mass_residual_ok(0.25 + 1.0004e-9, 0.25, 0.0, 0.0))
+        self.assertFalse(pair_mass_residual_ok(0.501e-12, 334.499e-12, 334.499e-12, 333.499e-12))
+        self.assertTrue(pair_mass_residual_ok(0.499e-12, 333.501e-12, 333.501e-12, 332.501e-12))
+        self.assertFalse(pair_mass_residual_ok(100.0, 100.0, 0.0, -1e-13))
+        self.assertFalse(pair_mass_residual_ok(1.0 + 2.0004e-9, 1.0, 0.0, 0.0))
 
         self.assertTrue(compare_cutoff_views_byte_identical(b"abc", b"abc"))
         self.assertFalse(compare_cutoff_views_byte_identical(b"abc", b"abd"))
