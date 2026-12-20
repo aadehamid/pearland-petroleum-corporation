@@ -226,7 +226,15 @@ class TestFastAPIWorkspaceAPI(unittest.TestCase):
         self.assertEqual(b["difference_provenance_class"], "DERIVED")
         self.assertIsNone(b["pi_actual_usd_per_day"])
         self.assertEqual(b["assumed_outcome_usd_per_day"], 2081572.)
-        self.assertEqual(b["quote_basis"]["dispatch_input_digest"], b["cases"]["candidate"]["input_digest"])
+        for case_key in ("orig_plan", "recal_plan", "candidate"):
+            self.assertEqual(b["cases"][case_key]["method_class"], "CONSTRAINED_PLANNING_LP")
+            self.assertEqual(b["cases"][case_key]["missing_intensity_factors"], [])
+        self.assertEqual(lp_runs["scn-a-baseline"]["missing_intensity_factors"], ())
+        self.assertEqual(lp_runs["scn-a-h2cont"]["missing_intensity_factors"], ())
+        self.assertEqual(
+            b["quote_basis"]["dispatch_input_digest"],
+            b["cases"]["candidate"]["base_lp_input_digest"],
+        )
         for cut in ("VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"):
             self.assertFalse(b["cut_balance"]["orig_plan"][cut]["covered"])
             self.assertTrue(b["cut_balance"]["candidate"][cut]["covered"])

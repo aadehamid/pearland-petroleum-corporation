@@ -74,7 +74,10 @@ from integration.outbox_inbox_service import (
 )
 from intelligence.optimization.backcasting import run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs
-from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
+from intelligence.optimization.resource_constraints import (
+    load_refinery_a_utility_basis,
+    solve_constrained_planning_lp,
+)
 from lakehouse.delta.databricks_sync import (
     _rows_from_cursor,
     _sanitize_sync_error,
@@ -1554,19 +1557,21 @@ def run_live_slice1_r5_execution(
                         h2_allocable_t_per_day=float(h2_cont["hcu_headroom_t_per_day"]),
                         fixture_mode=True,
                     )
+                    utility_basis = load_refinery_a_utility_basis()
                     lp_t125_in = PlanningLPInputs(
                         case_id="SCN-A-T125",
                         branch_id="scn-a-baseline",
                         hcu_max_bpd=float(live_hcu_t125["max_feed_bbl_per_day"]),
                     )
-                    lp_t125 = solve_constrained_planning_lp(lp_t125_in)
+                    lp_t125 = solve_constrained_planning_lp(lp_t125_in, **utility_basis)
                     lp_30001 = solve_constrained_planning_lp(
                         PlanningLPInputs(
                             case_id="SCN-A-30001",
                             branch_id="scn-a-baseline",
                             hcu_max_bpd=float(live_hcu_t125["max_feed_bbl_per_day"]),
                             fixed_hcu_bpd=30001.0,
-                        )
+                        ),
+                        **utility_basis,
                     )
                     lp_h2cont = solve_constrained_planning_lp(
                         PlanningLPInputs(
@@ -1576,6 +1581,7 @@ def run_live_slice1_r5_execution(
                             h2_hcu_headroom_t_per_day=float(h2_cont["hcu_headroom_t_per_day"]),
                         ),
                         smr_h2_t_per_day=float(h2_cont["smr_effective_t_per_day"]),
+                        **utility_basis,
                     )
                     alt_in = PlanningLPInputs(
                         case_id="SCN-A-UC3-ALT",
@@ -1594,6 +1600,8 @@ def run_live_slice1_r5_execution(
                         assumed_delta_usd_per_day=-125000.0,
                         compressor_circ_fraction=live_circ_frac,
                         rvp_cap_psi=9.00,
+                        use_constrained_lp=True,
+                        utility_basis=utility_basis,
                     )
 
                     # Run Scenario A RecordedResponseAgentAdapter + PolicyGateService backed by LIVE Postgres RBAC

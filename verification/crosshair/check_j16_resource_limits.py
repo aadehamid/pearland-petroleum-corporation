@@ -17,12 +17,14 @@ from __future__ import annotations
 import math
 
 from intelligence.optimization.resource_constraints import (
+    UtilityBasis,
     UtilityDemand,
     UtilityPriceBook,
     allocate_shared_utility,
     evaluate_h2_ledger,
     evaluate_utility_cost,
     min_capacity_bound,
+    validate_utility_basis,
     verify_allocation_conservation,
 )
 
@@ -183,6 +185,89 @@ def prop_allocate_strict_priority_isolation(available: float) -> bool:
     if p0_short:
         return res.allocated_by_consumer["P1_LOW"] == 0.0
     return True
+
+
+def prop_utility_basis_rejects_insufficient_steam(steam_avail: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        basis = UtilityBasis(
+            steam_intensity_t_per_kbbl=15.0,
+            steam_available_t_per_day=steam_avail,
+            fuel_gas_boiler_lhv_ratio=0.060,
+            fuel_gas_available_t_per_day=650.0,
+            power_intensity_mw_per_kbbl=0.35,
+            power_available_mw=75.0,
+        )
+        ok, _ = validate_utility_basis(basis)
+    except ValueError:
+        return True
+    if steam_avail < 2850.0:
+        return ok is False
+    return ok is True
+
+
+def prop_utility_basis_rejects_insufficient_power(power_avail: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        basis = UtilityBasis(
+            steam_intensity_t_per_kbbl=15.0,
+            steam_available_t_per_day=3200.0,
+            fuel_gas_boiler_lhv_ratio=0.060,
+            fuel_gas_available_t_per_day=650.0,
+            power_intensity_mw_per_kbbl=0.35,
+            power_available_mw=power_avail,
+        )
+        ok, _ = validate_utility_basis(basis)
+    except ValueError:
+        return True
+    if power_avail < 66.5:
+        return ok is False
+    return ok is True
+
+
+def prop_utility_basis_rejects_insufficient_fuel_gas(fg_avail: float) -> bool:
+    """
+    post: __return__
+    """
+    try:
+        basis = UtilityBasis(
+            steam_intensity_t_per_kbbl=15.0,
+            steam_available_t_per_day=3200.0,
+            fuel_gas_boiler_lhv_ratio=0.060,
+            fuel_gas_available_t_per_day=fg_avail,
+            power_intensity_mw_per_kbbl=0.35,
+            power_available_mw=75.0,
+        )
+        ok, _ = validate_utility_basis(basis)
+    except ValueError:
+        return True
+    # SMR max 120 * 3.5 = 420.0 + boiler max 190 * 15 * 0.060 / 0.88 = 194.31818...
+    if fg_avail <= 614.0:
+        return ok is False
+    if fg_avail >= 615.0:
+        return ok is True
+    return True
+
+
+def prop_utility_basis_nominal_is_valid(extra_headroom: float) -> bool:
+    """
+    pre: math.isfinite(extra_headroom) and 0.0 <= extra_headroom <= 5000.0
+    post: __return__
+    """
+    basis = UtilityBasis(
+        steam_intensity_t_per_kbbl=15.0,
+        steam_available_t_per_day=3200.0 + extra_headroom,
+        fuel_gas_boiler_lhv_ratio=0.060,
+        fuel_gas_available_t_per_day=650.0 + extra_headroom,
+        power_intensity_mw_per_kbbl=0.35,
+        power_available_mw=75.0 + extra_headroom,
+    )
+    ok, reasons = validate_utility_basis(basis)
+    return ok is True and reasons == ()
 
 
 def prop_tightening_bound_never_raises_capacity(cap_a: float, tighten: float) -> bool:

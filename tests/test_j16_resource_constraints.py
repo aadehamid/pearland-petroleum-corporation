@@ -17,6 +17,7 @@ from intelligence.optimization.resource_constraints import (
     SMR_GAS_PER_H2_KG_PER_KG,
     SRU_CAPACITY_T_PER_DAY,
     SRU_RECOVERY_FRAC,
+    UtilityBasis,
     UtilityDemand,
     UtilityPriceBook,
     allocate_shared_utility,
@@ -27,8 +28,10 @@ from intelligence.optimization.resource_constraints import (
     evaluate_hcu_independent_bounds,
     evaluate_steam_fuel_power_sru_accounts,
     evaluate_utility_cost,
+    load_refinery_a_utility_basis,
     solve_constrained_planning_lp,
     sweep_fcc_108_envelope,
+    validate_utility_basis,
     verify_allocation_conservation,
 )
 
@@ -1174,6 +1177,151 @@ class TestJ16WorldKernelFactorDiscrepancies(unittest.TestCase):
             fake_kernel.write_text("x = 1.0\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "FACTOR_EXTRACTION_FAILED"):
                 detect_world_kernel_factor_discrepancies(world_kernel_path=fake_kernel)
+
+
+class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
+    def test_utility_basis_yaml_validates_and_rejects_insufficient_capacities(self) -> None:
+        ub = load_refinery_a_utility_basis()
+        self.assertEqual(
+            set(ub),
+            {
+                "steam_intensity_t_per_kbbl",
+                "steam_available_t_per_day",
+                "fuel_gas_boiler_lhv_ratio",
+                "fuel_gas_available_t_per_day",
+                "power_intensity_mw_per_kbbl",
+                "power_available_mw",
+            },
+        )
+        basis = UtilityBasis(**ub)
+        ok, reasons = validate_utility_basis(basis)
+        self.assertTrue(ok)
+        self.assertEqual(reasons, ())
+
+        bad_steam = UtilityBasis(**{**ub, "steam_available_t_per_day": 2800.0})
+        ok_s, r_s = validate_utility_basis(bad_steam)
+        self.assertFalse(ok_s)
+        self.assertIn("STEAM_BASIS_INSUFFICIENT_AT_MAX", r_s)
+
+        bad_pwr = UtilityBasis(**{**ub, "power_available_mw": 65.0})
+        ok_p, r_p = validate_utility_basis(bad_pwr)
+        self.assertFalse(ok_p)
+        self.assertIn("POWER_BASIS_INSUFFICIENT_AT_MAX", r_p)
+
+        bad_fg = UtilityBasis(**{**ub, "fuel_gas_available_t_per_day": 600.0})
+        ok_f, r_f = validate_utility_basis(bad_fg)
+        self.assertFalse(ok_f)
+        self.assertIn("FUEL_GAS_BASIS_INSUFFICIENT_AT_MAX", r_f)
+
+    def test_utility_basis_makes_scn_a_and_12_months_feasible_and_binds_on_derates(self) -> None:
+        from intelligence.optimization.planning_lp import PlanningLPInputs
+
+        ub = load_refinery_a_utility_basis()
+        t125 = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="SCN-A-T125-UB", branch_id="b", hcu_max_bpd=30000.0),
+            **ub,
+        )
+        self.assertEqual(t125["feasibility_status"], "FEASIBLE")
+        self.assertEqual(t125["missing_intensity_factors"], ())
+        self.assertTrue(t125["all_cuts_covered"])
+
+        h2cont = solve_constrained_planning_lp(
+            PlanningLPInputs(
+                case_id="SCN-A-H2CONT-UB",
+                branch_id="b",
+                hcu_max_bpd=30000.0,
+                h2_hcu_headroom_t_per_day=75.0,
+            ),
+            smr_h2_t_per_day=57.0,
+            **ub,
+        )
+        self.assertEqual(h2cont["feasibility_status"], "FEASIBLE")
+        self.assertEqual(h2cont["missing_intensity_factors"], ())
+        self.assertEqual(h2cont["pre_h2_headroom_t_per_day"], 75.0)
+
+        # Tight steam, power, and fuel-gas derates curtail or disqualify.
+        tight_steam = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="ST-CURTAIL", branch_id="b", hcu_max_bpd=30000.0),
+            **{**ub, "steam_available_t_per_day": 1800.0},
+        )
+        self.assertEqual(tight_steam["feasibility_status"], "FEASIBLE")
+        self.assertLessEqual(tight_steam["setpoints"]["cdu_total_bpd"], 120000.0 + 1e-4)
+
+        inf_power = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="PWR-INF", branch_id="b", hcu_max_bpd=30000.0),
+            **{**ub, "power_available_mw": 30.0},
+        )
+        self.assertEqual(inf_power["feasibility_status"], "INFEASIBLE")
+        self.assertIn("POWER_CAP_EXCEEDED", inf_power["disqualification_reasons"])
+
+        inf_fg = solve_constrained_planning_lp(
+            PlanningLPInputs(case_id="FG-INF", branch_id="b", hcu_max_bpd=30000.0),
+            **{**ub, "fuel_gas_available_t_per_day": 250.0},
+        )
+        self.assertEqual(inf_fg["feasibility_status"], "INFEASIBLE")
+        self.assertIn("FUEL_GAS_CAP_EXCEEDED", inf_fg["disqualification_reasons"])
+
+        # All 12 months feasible with zero missing intensity factors under default utility basis.
+        full = audit_monthly_plan_constraints(month_index=None, use_default_utility_basis=True)
+        self.assertEqual(len(full["reports"]), 12)
+        for rec, rep in zip(full["months"], full["reports"]):
+            with self.subTest(month=rec["code"]):
+                self.assertTrue(rep.feasible, msg=f"{rec['code']}: {rep.disqualification_reasons}")
+                self.assertEqual(rep.utility_ledgers["constrained_lp"]["missing_intensity_factors"], ())
+                self.assertEqual(rep.utility_ledgers["utilities"]["missing_intensity_factors"], ())
+                self.assertTrue(rep.utility_ledgers["constrained_lp"]["all_cuts_covered"])
+
+    def test_backcast_and_ppc018_constrained_modes_preserve_sealed_baselines(self) -> None:
+        from generators.ppc018_world_alignment import build_world_alignment_snapshot
+        from intelligence.optimization.backcasting import run_uc3_three_way_backcast
+        from intelligence.optimization.planning_lp import PlanningLPInputs
+
+        ub = load_refinery_a_utility_basis()
+        orig_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
+        alt_in = PlanningLPInputs(
+            case_id="SCN-A-UC3-ALT",
+            branch_id="scn-a-alt",
+            hcu_max_bpd=30000.0,
+            delta_hcu_ulsd_yield_vol=0.012,
+            butane_max_vol_frac=0.034,
+            price_ulsd=106.0,
+        )
+        bc = run_uc3_three_way_backcast(
+            orig_inputs=orig_in,
+            recalibrated_hcu_ulsd_yield=0.442,
+            recalibrated_butane_max_vol_frac=0.034,
+            decision_alt_inputs=alt_in,
+            assumed_delta_usd_per_day=-125000.0,
+            compressor_circ_fraction=0.75,
+            use_constrained_lp=True,
+            utility_basis=ub,
+        )
+        self.assertEqual(bc["comparison_status"], "MODEL_COMPARISON")
+        self.assertTrue(bc["po12b_nonzero_calibration_proven"])
+        for case_key in ("orig_plan", "recal_plan", "candidate"):
+            self.assertEqual(bc["cases"][case_key]["method_class"], "CONSTRAINED_PLANNING_LP")
+            self.assertEqual(bc["cases"][case_key]["missing_intensity_factors"], ())
+        for cut in ("VGO", "NAPHTHA", "KEROSENE", "AGO", "VACUUM_RESIDUE"):
+            self.assertFalse(bc["cut_balance"]["orig_plan"][cut]["covered"])
+            self.assertTrue(bc["cut_balance"]["recal_plan"][cut]["covered"])
+            self.assertTrue(bc["cut_balance"]["candidate"][cut]["covered"])
+
+        # Default PPC-018 alignment snapshot stays frozen (ADR-0081).
+        default_snap = build_world_alignment_snapshot()
+        self.assertTrue(default_snap["alignment_digest_sha256"].startswith("461e7ba6"))
+        self.assertNotIn("lp_solver_mode", default_snap)
+
+        # Constrained PPC-018 alignment mode passes all 12 months with zero missing factors.
+        c_snap = build_world_alignment_snapshot(use_constrained_lp=True, utility_basis=ub)
+        self.assertEqual(c_snap["lp_solver_mode"], "CONSTRAINED_PLANNING_LP")
+        self.assertEqual(c_snap["utility_basis_provenance"], "SCENARIO_ASSUMPTION")
+        self.assertEqual(len(c_snap["months"]), 12)
+        for m in c_snap["months"]:
+            chk = m["constrained_lp_checks"]
+            self.assertEqual(chk["plan_missing_intensity_factors"], [])
+            self.assertTrue(chk["plan_all_cuts_covered"])
+            self.assertEqual(chk["recal_missing_intensity_factors"], [])
+            self.assertTrue(chk["recal_all_cuts_covered"])
 
 
 if __name__ == "__main__":

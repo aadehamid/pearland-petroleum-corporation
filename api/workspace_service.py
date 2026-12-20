@@ -35,7 +35,10 @@ from automation.openrouter_agent import (
 )
 from intelligence.optimization.backcasting import replay_scenario_a_quotes, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs
-from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
+from intelligence.optimization.resource_constraints import (
+    load_refinery_a_utility_basis,
+    solve_constrained_planning_lp,
+)
 from intelligence.optimization.scenario_c_model import (
     SCENARIO_C_MODES,
     SCENARIO_C_REALIZATION_PARAMS,
@@ -198,15 +201,17 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             }
         )
 
+    utility_basis = load_refinery_a_utility_basis()
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=max_t125_bpd)
-    lp_t125 = solve_constrained_planning_lp(lp_t125_in)
+    lp_t125 = solve_constrained_planning_lp(lp_t125_in, **utility_basis)
     lp_child_24k = solve_constrained_planning_lp(
         PlanningLPInputs(
             case_id="SCN-A-CHILD-24K",
             branch_id="scn-a-child-24k",
             hcu_max_bpd=max_t125_bpd,
             fixed_hcu_bpd=24000.0,
-        )
+        ),
+        **utility_basis,
     )
     lp_30001 = solve_constrained_planning_lp(
         PlanningLPInputs(
@@ -214,7 +219,8 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             branch_id="scn-a-baseline",
             hcu_max_bpd=max_t125_bpd,
             fixed_hcu_bpd=30001.0,
-        )
+        ),
+        **utility_basis,
     )
     lp_h2cont = solve_constrained_planning_lp(
         PlanningLPInputs(
@@ -224,6 +230,7 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
             h2_hcu_headroom_t_per_day=h2cont_headroom,
         ),
         smr_h2_t_per_day=57.0,
+        **utility_basis,
     )
     # The fixture supplies a difference from plan for the baseline only.
     backcast = run_uc3_three_way_backcast(
@@ -236,6 +243,8 @@ def _compute_scenario_a_snapshot() -> dict[str, Any]:
         ),
         assumed_delta_usd_per_day=-125000.0,
         compressor_circ_fraction=comp_frac,
+        use_constrained_lp=True,
+        utility_basis=utility_basis,
     )
     # Keep the historical quote separate from the recalibrated nominal supply.
     issued_ref, issued_alt = replay_scenario_a_quotes()
@@ -961,6 +970,7 @@ class WorkspaceService:
         cap_bpd = float(bounds["max_feed_bbl_per_day"])
 
         # Serialize Pyomo/HiGHS solve process-wide to avoid pyomo.common.tee multi-thread deadlock
+        utility_basis = load_refinery_a_utility_basis()
         with _GLOBAL_LP_LOCK:
             lp_res = solve_constrained_planning_lp(
                 PlanningLPInputs(
@@ -971,6 +981,7 @@ class WorkspaceService:
                     fixed_hcu_bpd=requested_feed_bbl_per_day,
                 ),
                 smr_h2_t_per_day=57.0 if scenario_mode == "SCN-A-H2CONT" else 107.0,
+                **utility_basis,
             )
         lp_ok = lp_res["feasibility_status"] == "FEASIBLE"
         bound_ok = requested_feed_bbl_per_day <= cap_bpd + 1e-6

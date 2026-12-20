@@ -68,7 +68,12 @@ def evaluate_lp_setpoints_in_wp1_physics(
 
     if not isinstance(lp_result, Mapping):
         raise ValueError("lp_result must be a mapping")
-    if lp_result.get("input_digest") != inputs.input_digest():
+    digest_to_check = (
+        lp_result.get("base_lp_input_digest")
+        if lp_result.get("method_class") == "CONSTRAINED_PLANNING_LP"
+        else lp_result.get("input_digest")
+    )
+    if digest_to_check != inputs.input_digest():
         raise ValueError(
             "lp_result input_digest does not match supplied PlanningLPInputs; cannot validate cross-scenario setpoints"
         )
@@ -361,8 +366,16 @@ def run_uc3_three_way_backcast(
     compressor_circ_fraction: float = 0.75,
     h2_allocable_t_per_day: float | None = None,
     rvp_cap_psi: float | None = None,
+    use_constrained_lp: bool = False,
+    utility_basis: Mapping[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Compare reduced LP cases. The caller's synthetic outcome cannot certify an accounting close."""
+    """Compare reduced LP cases. The caller's synthetic outcome cannot certify an accounting close.
+
+    When ``use_constrained_lp=True``, solves all three cases through
+    ``solve_constrained_planning_lp`` using ``utility_basis`` (or
+    ``load_refinery_a_utility_basis()``). ``orig_plan`` keeps ``use_nominal_eq04_cuts=False``
+    so the lagged-vs-EQ-04 structural gap stays measurable under PO-12b.
+    """
     recal_ulsd = _require_finite("recalibrated_hcu_ulsd_yield", recalibrated_hcu_ulsd_yield)
     recal_butane = _require_finite("recalibrated_butane_max_vol_frac", recalibrated_butane_max_vol_frac)
     if (actual_realized_margin_usd_per_day is None) == (assumed_delta_usd_per_day is None):
@@ -372,7 +385,6 @@ def run_uc3_three_way_backcast(
     basis, yields = nominal_design(design_basis)
     if decision_alt_inputs.cut_yields not in (None, yields):
         raise ValueError("Candidate must use the nominal EQ-04 supply basis")
-    orig_lp = solve_planning_lp(orig_inputs)
     recal_inputs = replace(
         orig_inputs,
         case_id=f"{orig_inputs.case_id}-RECAL-EQ04",
@@ -385,8 +397,20 @@ def run_uc3_three_way_backcast(
     rates = {key: getattr(recal_inputs, key) for key, _ in VALUATION_TERMS}
     candidate = replace(decision_alt_inputs, case_id=decision_alt_inputs.case_id + "-EQ04",
                         cut_yields=yields, **rates)
-    recal_lp = solve_planning_lp(recal_inputs)
-    alt_lp = solve_planning_lp(candidate)
+    if use_constrained_lp:
+        from intelligence.optimization.resource_constraints import (
+            load_refinery_a_utility_basis,
+            solve_constrained_planning_lp,
+        )
+
+        ub = dict(utility_basis) if utility_basis is not None else load_refinery_a_utility_basis()
+        orig_lp = solve_constrained_planning_lp(orig_inputs, use_nominal_eq04_cuts=False, **ub)
+        recal_lp = solve_constrained_planning_lp(recal_inputs, use_nominal_eq04_cuts=True, **ub)
+        alt_lp = solve_constrained_planning_lp(candidate, use_nominal_eq04_cuts=True, **ub)
+    else:
+        orig_lp = solve_planning_lp(orig_inputs)
+        recal_lp = solve_planning_lp(recal_inputs)
+        alt_lp = solve_planning_lp(candidate)
     cases = {"orig_plan": orig_lp, "recal_plan": recal_lp, "candidate": alt_lp}
     if any(r["feasibility_status"] != "FEASIBLE" for r in cases.values()):
         raise ValueError("All three backcasting cases must be feasible for EQ-09 attribution")

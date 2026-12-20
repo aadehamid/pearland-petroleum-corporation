@@ -12,6 +12,7 @@ separate hidden-evaluation structure intended solely for `pearland-petroleum-hid
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict
 import hashlib
 import json
@@ -133,8 +134,41 @@ def _month_blending_snapshot(base_rvp_psi: float, butane_frac: float, bob_rvp_ca
     }
 
 
-def build_world_alignment_snapshot() -> dict[str, Any]:
-    """Compute the full PPC world-model & structured-data alignment baseline."""
+def build_world_alignment_snapshot(
+    *,
+    use_constrained_lp: bool = False,
+    utility_basis: Mapping[str, float] | None = None,
+) -> dict[str, Any]:
+    """Compute the full PPC world-model & structured-data alignment baseline.
+
+    Default ``use_constrained_lp=False`` live-solves the reduced ``solve_planning_lp``
+    solely to reproduce the frozen ADR-0081 384-document catalog digest (``a5687a05...``).
+    Pass ``use_constrained_lp=True`` to run ``solve_constrained_planning_lp`` with the
+    additive ``SCENARIO_ASSUMPTION`` utility basis across all 12 months and scenarios.
+    """
+    ub: dict[str, float] | None = None
+    solve_constrained = None
+    if use_constrained_lp:
+        from intelligence.optimization.resource_constraints import (
+            load_refinery_a_utility_basis,
+            solve_constrained_planning_lp,
+        )
+
+        ub = dict(utility_basis) if utility_basis is not None else load_refinery_a_utility_basis()
+        solve_constrained = solve_constrained_planning_lp
+
+    def _solve_lp(lp_in: PlanningLPInputs) -> dict[str, Any]:
+        if use_constrained_lp:
+            assert solve_constrained is not None and ub is not None
+            res = solve_constrained(lp_in, **ub)
+            if res["feasibility_status"] != "FEASIBLE":
+                raise RuntimeError(
+                    f"Constrained LP failed for {lp_in.case_id}: "
+                    f"{res['feasibility_status']} ({res['disqualification_reasons']})"
+                )
+            return res
+        return solve_planning_lp(lp_in)
+
     design_basis = yaml.safe_load(DESIGN_BASIS_PATH.read_text(encoding="utf-8"))
     ot_tags = yaml.safe_load(OT_TAGS_PATH.read_text(encoding="utf-8"))
     epm_bindings = yaml.safe_load(EPM_BINDINGS_PATH.read_text(encoding="utf-8"))
@@ -201,9 +235,9 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
             fcc_max_bpd=m["fcc_bpd"],
             bob_rvp_max_psi=m["bob_rvp_cap_psi"],
         )
-        lp_plan = solve_planning_lp(lp_inputs)
+        lp_plan = _solve_lp(lp_inputs)
         # Recalibrated LP using mechanistic HCU ULSD yield (~0.442 vs lagged 0.430)
-        lp_recal = solve_planning_lp(
+        lp_recal = _solve_lp(
             PlanningLPInputs(
                 case_id=f"MONTHLY-{m['code']}-RECAL",
                 branch_id=f"ops-{m['ym']}",
@@ -245,8 +279,7 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
         otif_pct = round(99.2 if unplanned_loss_bpd == 0 else 97.6, 2)
         margin_capture_pct = round(100.0 * pi_actual / pi_feas_alt, 2)
 
-        months.append(
-            {
+        month_entry: dict[str, Any] = {
                 "idx": m["idx"],
                 "code": m["code"],
                 "ym": m["ym"],
@@ -298,12 +331,19 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
                     "month_end_margin_capture_pct": margin_capture_pct,
                 },
             }
-        )
+        if use_constrained_lp:
+            month_entry["constrained_lp_checks"] = {
+                "plan_missing_intensity_factors": list(lp_plan["missing_intensity_factors"]),
+                "plan_all_cuts_covered": bool(lp_plan["all_cuts_covered"]),
+                "recal_missing_intensity_factors": list(lp_recal["missing_intensity_factors"]),
+                "recal_all_cuts_covered": bool(lp_recal["all_cuts_covered"]),
+            }
+        months.append(month_entry)
 
     # Reproduce the issued PPC-018 v1 comparison exactly, including the historical labels.
     # No live comparison reads this archive as a decision opportunity.
     lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
-    original = solve_planning_lp(lp_t125_in)["margin_usd_per_day"]
+    original = _solve_lp(lp_t125_in)["margin_usd_per_day"]
     recal_run, quoted_run = replay_scenario_a_quotes()
     legacy_recal = recal_run["margin_usd_per_day"]
     legacy_alt = quoted_run["margin_usd_per_day"]
@@ -387,7 +427,7 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
     # Exact Scenario C Hurricane Harvey structured baseline & live UC-4 mode LP
     uc4_modes: dict[str, dict[str, Any]] = {}
     for mode_name, deltas in UC4_MODE_YIELD_DELTAS.items():
-        sol = solve_planning_lp(
+        sol = _solve_lp(
             PlanningLPInputs(
                 case_id=f"SCNC-UC4-{mode_name.upper()}",
                 branch_id="scn-c-harvey",
@@ -448,8 +488,8 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
     }
 
     # Live ADR-0079 Unit 5A Turnaround LP outage proxy
-    lp_u5a_base = solve_planning_lp(PlanningLPInputs(case_id="U5A-BASE", branch_id="tar-5a"))
-    lp_u5a_outage = solve_planning_lp(
+    lp_u5a_base = _solve_lp(PlanningLPInputs(case_id="U5A-BASE", branch_id="tar-5a"))
+    lp_u5a_outage = _solve_lp(
         PlanningLPInputs(case_id="U5A-OUTAGE", branch_id="tar-5a", demand_ulsd_max_bpd=17200.0)
     )
     u5a_base_margin = round(float(lp_u5a_base["margin_usd_per_day"]), 2)
@@ -494,6 +534,9 @@ def build_world_alignment_snapshot() -> dict[str, Any]:
         "scenario_c": scenario_c,
         "unit_5a_turnaround": unit_5a_turnaround,
     }
+    if use_constrained_lp:
+        snapshot["lp_solver_mode"] = "CONSTRAINED_PLANNING_LP"
+        snapshot["utility_basis_provenance"] = "SCENARIO_ASSUMPTION"
     snapshot["alignment_digest_sha256"] = canonical_json_sha256(snapshot)
     return snapshot
 

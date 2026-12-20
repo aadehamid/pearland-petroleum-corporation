@@ -47,7 +47,10 @@ from integration.edi_adoption import EDIAdoptionRegistry, PINNED_WP1B_CFG0_DIGES
 from integration.outbox_inbox_service import AtomicStagingInboxService
 from intelligence.optimization.backcasting import replay_slice1_calibration, run_uc3_three_way_backcast
 from intelligence.optimization.planning_lp import PlanningLPInputs, solve_planning_lp
-from intelligence.optimization.resource_constraints import solve_constrained_planning_lp
+from intelligence.optimization.resource_constraints import (
+    load_refinery_a_utility_basis,
+    solve_constrained_planning_lp,
+)
 from lakehouse.delta.publisher import (
     KPIFactRow,
     build_release_manifest,
@@ -287,16 +290,28 @@ def run_scenario_a_walkthrough(
             # 4. WP-3A: Pyomo+HiGHS Planning LP (SCN-A-T125, 30,001 infeasible, SCN-A-H2CONT) + UC-3 backcasting
             lp_t125_in = PlanningLPInputs(case_id="SCN-A-T125", branch_id="scn-a-baseline", hcu_max_bpd=30000.0)
             # Only the sealed archive replay uses the issued unconstrained solver.
-            lp_solver = solve_planning_lp if replay_issued_calibration else solve_constrained_planning_lp
-            lp_t125 = lp_solver(lp_t125_in)
-            lp_30001 = lp_solver(
-                PlanningLPInputs(
-                    case_id="SCN-A-30001",
-                    branch_id="scn-a-baseline",
-                    hcu_max_bpd=30000.0,
-                    fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+            if replay_issued_calibration:
+                lp_t125 = solve_planning_lp(lp_t125_in)
+                lp_30001 = solve_planning_lp(
+                    PlanningLPInputs(
+                        case_id="SCN-A-30001",
+                        branch_id="scn-a-baseline",
+                        hcu_max_bpd=30000.0,
+                        fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+                    )
                 )
-            )
+            else:
+                utility_basis = load_refinery_a_utility_basis()
+                lp_t125 = solve_constrained_planning_lp(lp_t125_in, **utility_basis)
+                lp_30001 = solve_constrained_planning_lp(
+                    PlanningLPInputs(
+                        case_id="SCN-A-30001",
+                        branch_id="scn-a-baseline",
+                        hcu_max_bpd=30000.0,
+                        fixed_hcu_bpd=float(t125_oracle["infeasible_probe_bbl_per_day"]),
+                    ),
+                    **utility_basis,
+                )
             h2cont_in = PlanningLPInputs(
                 case_id="SCN-A-H2CONT",
                 branch_id="scn-a-h2cont",
@@ -307,7 +322,9 @@ def run_scenario_a_walkthrough(
                 solve_planning_lp(h2cont_in)
                 if replay_issued_calibration
                 else solve_constrained_planning_lp(
-                    h2cont_in, smr_h2_t_per_day=float(h2cont_oracle["smr_h2_t_per_day"])
+                    h2cont_in,
+                    smr_h2_t_per_day=float(h2cont_oracle["smr_h2_t_per_day"]),
+                    **utility_basis,
                 )
             )
             circulation = float(t125_oracle["compressor_circ_fraction"])
@@ -326,6 +343,8 @@ def run_scenario_a_walkthrough(
                     assumed_delta_usd_per_day=-125000.0,
                     compressor_circ_fraction=circulation,
                     rvp_cap_psi=9.00,
+                    use_constrained_lp=True,
+                    utility_basis=utility_basis,
                 )
                 backcast = {
                     "po12b_proven": comparison["po12b_nonzero_calibration_proven"],

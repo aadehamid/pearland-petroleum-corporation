@@ -83,6 +83,7 @@ _FORBIDDEN_TREATMENT_TOKENS = ("UNTREATED", "UNHYDROTREATED", "RAW", "BYPASS")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DESIGN_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_design_basis.yaml"
+UTILITY_BASIS_PATH = REPO_ROOT / "fixtures" / "golden" / "refinery_a_utility_basis.yaml"
 WORLD_KERNEL_PATH = REPO_ROOT / "generators" / "world_kernel.py"
 
 
@@ -135,6 +136,121 @@ def _require_nonempty_id(name: str, value: Any) -> str:
     if not isinstance(value, str) or not value or value != value.strip():
         raise ValueError(f"{name} must be a non-empty unpadded string, got {value!r}")
     return value
+
+
+@dataclass(frozen=True)
+class UtilityBasis:
+    """Validated additive Refinery A steam, fuel-gas, and power basis parameters."""
+
+    steam_intensity_t_per_kbbl: float
+    steam_available_t_per_day: float
+    fuel_gas_boiler_lhv_ratio: float
+    fuel_gas_available_t_per_day: float
+    power_intensity_mw_per_kbbl: float
+    power_available_mw: float
+    provenance_class: str = "SCENARIO_ASSUMPTION"
+
+    def __post_init__(self) -> None:
+        _require_pos_finite("steam_intensity_t_per_kbbl", self.steam_intensity_t_per_kbbl)
+        _require_pos_finite("steam_available_t_per_day", self.steam_available_t_per_day)
+        _require_pos_finite("fuel_gas_boiler_lhv_ratio", self.fuel_gas_boiler_lhv_ratio)
+        _require_pos_finite("fuel_gas_available_t_per_day", self.fuel_gas_available_t_per_day)
+        _require_pos_finite("power_intensity_mw_per_kbbl", self.power_intensity_mw_per_kbbl)
+        _require_pos_finite("power_available_mw", self.power_available_mw)
+        if self.provenance_class not in ALLOWED_PROVENANCE_CLASSES:
+            raise ValueError(
+                f"provenance_class must be one of {sorted(ALLOWED_PROVENANCE_CLASSES)}, "
+                f"got {self.provenance_class!r}"
+            )
+
+    def to_solver_kwargs(self) -> dict[str, float]:
+        """Return keyword arguments accepted by ``solve_constrained_planning_lp``."""
+        return {
+            "steam_intensity_t_per_kbbl": self.steam_intensity_t_per_kbbl,
+            "steam_available_t_per_day": self.steam_available_t_per_day,
+            "fuel_gas_boiler_lhv_ratio": self.fuel_gas_boiler_lhv_ratio,
+            "fuel_gas_available_t_per_day": self.fuel_gas_available_t_per_day,
+            "power_intensity_mw_per_kbbl": self.power_intensity_mw_per_kbbl,
+            "power_available_mw": self.power_available_mw,
+        }
+
+
+def validate_utility_basis(
+    basis: UtilityBasis,
+    *,
+    nominal_cdu_kbbl: float = 180.0,
+    max_cdu_kbbl: float = 190.0,
+    smr_max_h2_t_per_day: float = SMR_MAX_H2_T_PER_DAY,
+    smr_gas_per_h2: float = SMR_GAS_PER_H2_KG_PER_KG,
+    boiler_efficiency: float = BOILER_EFFICIENCY,
+) -> tuple[bool, tuple[str, ...]]:
+    """Verify via exact ``Fraction`` arithmetic that utility capacities cover CDU/SMR envelopes."""
+    if not isinstance(basis, UtilityBasis):
+        raise ValueError(f"Expected UtilityBasis, got {basis!r}")
+    nom_kbbl = _require_pos_finite("nominal_cdu_kbbl", nominal_cdu_kbbl)
+    max_kbbl = _require_pos_finite("max_cdu_kbbl", max_cdu_kbbl)
+    if nom_kbbl > max_kbbl:
+        raise ValueError(f"nominal_cdu_kbbl ({nom_kbbl}) must be <= max_cdu_kbbl ({max_kbbl})")
+    smr_max = _require_nonneg_finite("smr_max_h2_t_per_day", smr_max_h2_t_per_day)
+    smr_ratio = _require_pos_finite("smr_gas_per_h2", smr_gas_per_h2)
+    eta_b = _require_pos_finite("boiler_efficiency", boiler_efficiency)
+    if eta_b > 1.0:
+        raise ValueError(f"boiler_efficiency must be <= 1.0, got {eta_b!r}")
+
+    reasons: list[str] = []
+    steam_int = Fraction(basis.steam_intensity_t_per_kbbl)
+    steam_cap = Fraction(basis.steam_available_t_per_day)
+    pwr_int = Fraction(basis.power_intensity_mw_per_kbbl)
+    pwr_cap = Fraction(basis.power_available_mw)
+    lhv_ratio = Fraction(basis.fuel_gas_boiler_lhv_ratio)
+    fg_cap = Fraction(basis.fuel_gas_available_t_per_day)
+    smr_fg_max = Fraction(smr_max) * Fraction(smr_ratio)
+    eta_frac = Fraction(eta_b)
+
+    if steam_int * Fraction(nom_kbbl) > steam_cap:
+        reasons.append("STEAM_BASIS_INSUFFICIENT_AT_NOMINAL")
+    if steam_int * Fraction(max_kbbl) > steam_cap:
+        reasons.append("STEAM_BASIS_INSUFFICIENT_AT_MAX")
+    if pwr_int * Fraction(nom_kbbl) > pwr_cap:
+        reasons.append("POWER_BASIS_INSUFFICIENT_AT_NOMINAL")
+    if pwr_int * Fraction(max_kbbl) > pwr_cap:
+        reasons.append("POWER_BASIS_INSUFFICIENT_AT_MAX")
+
+    boiler_fg_nom = (steam_int * Fraction(nom_kbbl) * lhv_ratio) / eta_frac
+    boiler_fg_max = (steam_int * Fraction(max_kbbl) * lhv_ratio) / eta_frac
+    if smr_fg_max + boiler_fg_nom > fg_cap:
+        reasons.append("FUEL_GAS_BASIS_INSUFFICIENT_AT_NOMINAL")
+    if smr_fg_max + boiler_fg_max > fg_cap:
+        reasons.append("FUEL_GAS_BASIS_INSUFFICIENT_AT_MAX")
+
+    return (not reasons, tuple(reasons))
+
+
+def load_refinery_a_utility_basis(
+    path: Path = UTILITY_BASIS_PATH,
+    *,
+    validate_envelope: bool = True,
+) -> dict[str, float]:
+    """Lazy-load and validate the additive ``SCENARIO_ASSUMPTION`` utility basis YAML."""
+    import yaml
+
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"Utility basis YAML must be a mapping: {path}")
+    basis = UtilityBasis(
+        steam_intensity_t_per_kbbl=raw["steam_intensity_t_per_kbbl"],
+        steam_available_t_per_day=raw["steam_available_t_per_day"],
+        fuel_gas_boiler_lhv_ratio=raw["fuel_gas_boiler_lhv_ratio"],
+        fuel_gas_available_t_per_day=raw["fuel_gas_available_t_per_day"],
+        power_intensity_mw_per_kbbl=raw["power_intensity_mw_per_kbbl"],
+        power_available_mw=raw["power_available_mw"],
+        provenance_class=str(raw.get("provenance_class", "")),
+    )
+    if validate_envelope:
+        ok, reasons = validate_utility_basis(basis)
+        if not ok:
+            raise ValueError(f"INVALID_UTILITY_BASIS:{','.join(reasons)}")
+    return basis.to_solver_kwargs()
 
 
 @dataclass(frozen=True)
@@ -1891,7 +2007,7 @@ def audit_monthly_plan_constraints(
     fcc_hds_h2_t_per_day: float = 5.0,
     h2_header_loss_t_per_day: float = 5.0,
     dht_h2_t_per_day: float = 40.0,
-    fuel_gas_available_t_per_day: float = 450.0,
+    fuel_gas_available_t_per_day: float | None = None,
     sulfur_to_sru_t_per_day: float | None = None,
     steam_intensity_t_per_kbbl: float | None = None,
     steam_available_t_per_day: float | None = None,
@@ -1899,6 +2015,7 @@ def audit_monthly_plan_constraints(
     power_intensity_mw_per_kbbl: float | None = None,
     power_available_mw: float | None = None,
     heater_fuel_gas_t_per_day: float = 0.0,
+    use_default_utility_basis: bool = False,
 ) -> dict[str, Any]:
     """Trace M01 (or M01..M12) using ``solve_constrained_planning_lp`` as the primary plan.
 
@@ -1933,6 +2050,22 @@ def audit_monthly_plan_constraints(
     h2_header_loss_t_per_day = _require_nonneg_finite("h2_header_loss_t_per_day", h2_header_loss_t_per_day)
     dht_h2_t_per_day = _require_nonneg_finite("dht_h2_t_per_day", dht_h2_t_per_day)
     sulfur_to_sru_val = _require_optional_nonneg("sulfur_to_sru_t_per_day", sulfur_to_sru_t_per_day)
+    if use_default_utility_basis:
+        ub = load_refinery_a_utility_basis()
+        if fuel_gas_available_t_per_day is None:
+            fuel_gas_available_t_per_day = ub["fuel_gas_available_t_per_day"]
+        if steam_intensity_t_per_kbbl is None:
+            steam_intensity_t_per_kbbl = ub["steam_intensity_t_per_kbbl"]
+        if steam_available_t_per_day is None:
+            steam_available_t_per_day = ub["steam_available_t_per_day"]
+        if fuel_gas_boiler_lhv_ratio is None:
+            fuel_gas_boiler_lhv_ratio = ub["fuel_gas_boiler_lhv_ratio"]
+        if power_intensity_mw_per_kbbl is None:
+            power_intensity_mw_per_kbbl = ub["power_intensity_mw_per_kbbl"]
+        if power_available_mw is None:
+            power_available_mw = ub["power_available_mw"]
+    elif fuel_gas_available_t_per_day is None:
+        fuel_gas_available_t_per_day = 450.0
     if price_book is not None and not isinstance(price_book, UtilityPriceBook):
         raise TypeError(f"price_book must be UtilityPriceBook or None, got {type(price_book).__name__}")
 
