@@ -102,17 +102,17 @@ def prop_pair_mass_rejects_negative_loss(loss_kg: float) -> bool:
     post: __return__
     """
     if loss_kg < 0.0:
-        return pair_mass_residual_ok(100.0, 100.0, 0.0, loss_kg) is False
-    return pair_mass_residual_ok(100.0, 100.0, 0.0, 0.0) is True
+        return pair_mass_residual_ok(100.0, 100.0 - loss_kg, 0.0, loss_kg) is False
+    return pair_mass_residual_ok(100.0, 100.0, 0.0, loss_kg) is True
 
 
-def prop_pair_mass_conservation(choice: int) -> bool:
+def prop_pair_mass_conservation_boundary(choice: int) -> bool:
     """
     pre: 0 <= choice < 6
     post: __return__
     """
-    # Checks exact Fraction conservation boundaries directly on the live pair_mass_residual_ok
-    # (exact equality, inside/outside 1e-9 relative tolerance, tiny negative loss, and 1e308).
+    # Finite boundary cases (not a symbolic proof) on exact Fraction pair_mass_residual_ok:
+    # exact equality, inside/outside 1e-9 relative tolerance, tiny negative loss, and 1e308.
     d, c, td, ls, expected = (
         (1000.0, 900.0, 80.0, 20.0, True),
         (1000.0 + 2e-6, 900.0, 80.0, 20.0, True),
@@ -124,12 +124,12 @@ def prop_pair_mass_conservation(choice: int) -> bool:
     return pair_mass_residual_ok(d, c, td, ls) is expected
 
 
-def prop_pair_mass_small_throughput_floor(choice: int) -> bool:
+def prop_pair_mass_small_throughput_floor_boundary(choice: int) -> bool:
     """
     pre: 0 <= choice < 6
     post: __return__
     """
-    # Checks both sides of the exact 1e-9 kg floor directly on the live pair_mass_residual_ok
+    # Finite boundary cases (not a symbolic proof) checking both sides of the exact 1e-9 kg floor
     # (note: float64 literal 0.25 + 1e-9 exceeds exact 0.25 + Fraction(1, 10**9)).
     d, c, td, ls, expected = (
         (0.25, 0.25, 0.0, 0.0, True),
@@ -142,7 +142,7 @@ def prop_pair_mass_small_throughput_floor(choice: int) -> bool:
     return pair_mass_residual_ok(d, c, td, ls) is expected
 
 
-def prop_d02_rejects_bad_utc(choice: int) -> bool:
+def prop_d02_rejects_bad_utc_boundary(choice: int) -> bool:
     """
     pre: 0 <= choice < 6
     post: __return__
