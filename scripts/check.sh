@@ -121,7 +121,8 @@ for ch_mod in \
   verification.crosshair.check_j16_resource_limits \
   verification.crosshair.check_j23_crude_switch \
   verification.crosshair.check_j26_ledger \
-  verification.crosshair.check_j22_phase_boundaries; do
+  verification.crosshair.check_j22_phase_boundaries \
+  verification.crosshair.check_j17_trace; do
   uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
     python -m crosshair check --per_condition_timeout=10 "$ch_mod" \
     >"$crosshair_out" 2>&1 || { cat "$crosshair_out" >&2; rm -f "$crosshair_out"; exit 1; }
@@ -304,6 +305,10 @@ uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml --wit
   python3 -m unittest tests/test_j16_resource_constraints.py
 uv run --no-project --with pyomo --with highspy --with numpy --with pyyaml \
   python3 -m unittest tests/test_j26_june_ledger.py
+uv run --no-project --python 3.12 --with pyomo --with highspy --with numpy --with pyyaml --with scipy \
+  --with deltalake --with duckdb --with pyarrow --with jsonschema --with fastapi --with httpx \
+  --with python-multipart --with argon2-cffi --with z3-solver==5.5.0.0 --with hypothesis \
+  python3 -m unittest tests/test_j17_scenario_a_trace.py
 
 echo
 echo "== WP-6 Scenario B vertical slice (S2-* crude-quality rejection & delayed restatement) =="

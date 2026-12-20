@@ -406,6 +406,8 @@ The `J24` equipment and catalyst history ledger (`generators/equipment_history.p
 
 The `J36` PO-12a/E7 empirical-review readiness package (`evaluations/j36_empirical_readiness.py`, `#154`) prepares the five synthetic PO-12a benchmark cases, checks `ADR-0062` FCC yield bounds and the narrow gas exception, audits Equinor D03 cut-level null and metadata coverage, enforces D09 `supported`-only formal E7 rules with hidden-marker scanning, and keeps status `PREPARED_FOR_INDEPENDENT_REVIEW` without self-promotion.
 
+The `J17` Scenario A capacity-change trace (`evaluations/j17_scenario_a_trace.py`, `#138`) traces the Unit 4B / K-201 `36,000 -> 30,000 bbl/day` derate end-to-end across Scenario A, J06/PR 122, J09, J12, J13, J14, and J16 interfaces without modifying any frozen kernel, proof, or archived evidence file. It enforces D02 work-order and handover fields, exact ASCII UTC cutoffs, binding-cap checks (blocking infeasible proposed feed before commit), post-commit denial parity, and 1-ULP boundary handling at `30,000 bbl/day`.
+
 ### Scenario C: Hurricane Harvey Gulf Coast disruption (`UC-5` and `UC-4`)
 
 Using real `OBSERVED` August 2017 NOAA/NHC Hurricane Harvey advisories and EIA PADD 3 refinery data, PPC steps across three cutoffs (`2017-08-24`, `2017-08-26`, and `2017-08-31`). The `PyMC` disruption model estimates a posterior median curtailment of `0.371404` (about `66,853 bbl/day` of `Unplanned Capacity Loss`), closely matching the fixed Scenario C reference cases in `fixtures/golden/scn_c_harvey_oracle.json` (`0.37` / `66,600 bbl/day` median flood and `75,000 bbl/day` severe flood minimum turndown).
