@@ -33,6 +33,9 @@ _REQUIRED_SETPOINT_KEYS = (
 )
 
 
+_UNSET: Any = object()
+
+
 def _require_finite(name: str, value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
         raise ValueError(f"{name} must be a finite number, got {value!r}")
@@ -47,7 +50,7 @@ def evaluate_lp_setpoints_in_wp1_physics(
     rvp_cap_psi: float | None = None,
     *,
     expected_input_digest: str | None = None,
-    expected_outage_unit: str | None = None,
+    expected_outage_unit: Any = _UNSET,
     expected_effective_h2_headroom_t_per_day: float | None = None,
 ) -> dict[str, Any]:
     """Closed-loop check: bind LP setpoints to `inputs` and evaluate in mechanistic WP-1 EQ-05 & EQ-08 physics."""
@@ -73,10 +76,20 @@ def evaluate_lp_setpoints_in_wp1_physics(
     if not isinstance(lp_result, Mapping):
         raise ValueError("lp_result must be a mapping")
     is_constrained = lp_result.get("method_class") == "CONSTRAINED_PLANNING_LP"
+    if not is_constrained and (
+        expected_input_digest is not None
+        or expected_outage_unit is not _UNSET
+        or expected_effective_h2_headroom_t_per_day is not None
+    ):
+        raise ValueError(
+            "Constrained-LP expectation kwargs cannot be supplied for unconstrained PLANNING_LP"
+        )
     if is_constrained and expected_input_digest is None:
         raise ValueError(
             "expected_input_digest is required when validating a CONSTRAINED_PLANNING_LP result"
         )
+    if is_constrained and expected_outage_unit is _UNSET:
+        raise ValueError("expected_outage_unit is required for CONSTRAINED_PLANNING_LP")
     digest_to_check = (
         lp_result.get("raw_lp_input_digest")
         if is_constrained
@@ -177,21 +190,24 @@ def evaluate_lp_setpoints_in_wp1_physics(
     if inputs.fixed_hcu_bpd is not None and abs(hcu_feed - inputs.fixed_hcu_bpd) > 1e-6:
         violations.append(f"HCU_FIXED_FEED_MISMATCH ({hcu_feed:.1f} != {inputs.fixed_hcu_bpd:.1f})")
 
+    ulsd_present_val: float | None = None
+    if "ulsd_bpd" in sp:
+        ulsd_present_val = _require_finite("ulsd_bpd", sp["ulsd_bpd"])
+        if ulsd_present_val < 0.0:
+            violations.append(f"NEGATIVE_ULSD_OUTPUT ({ulsd_present_val:.1f} < 0.0)")
+
     if is_constrained:
         if outage_u in ("4B", "HCU") and hcu_feed > 1e-6:
             violations.append(f"HCU_OUTAGE_VIOLATION ({hcu_feed:.1f} > 0.0 bbl/day)")
         if outage_u in ("4A", "FCC") and fcc_feed > 1e-6:
             violations.append(f"FCC_OUTAGE_VIOLATION ({fcc_feed:.1f} > 0.0 bbl/day)")
         if outage_u in ("5A", "DHT"):
-            if "ulsd_bpd" not in sp:
+            if ulsd_present_val is None:
                 raise ValueError("lp_result['setpoints'] missing required key: 'ulsd_bpd'")
-            ulsd_bpd = _require_finite("ulsd_bpd", sp["ulsd_bpd"])
-            if ulsd_bpd < 0.0:
-                violations.append(f"NEGATIVE_ULSD_OUTPUT ({ulsd_bpd:.1f} < 0.0)")
             hcu_ulsd_cap = (inputs.hcu_ulsd_yield_vol + inputs.delta_hcu_ulsd_yield_vol) * hcu_feed
-            if ulsd_bpd > hcu_ulsd_cap + 1e-6:
+            if ulsd_present_val > hcu_ulsd_cap + 1e-6:
                 violations.append(
-                    f"DHT_OUTAGE_ULSD_BYPASS ({ulsd_bpd:.1f} > {hcu_ulsd_cap:.1f} bbl/day)"
+                    f"DHT_OUTAGE_ULSD_BYPASS ({ulsd_present_val:.1f} > {hcu_ulsd_cap:.1f} bbl/day)"
                 )
 
     implied_h2_used = (hcu_feed / 1000.0) * inputs.hcu_h2_intensity_t_per_kbbl
@@ -589,15 +605,23 @@ def run_uc3_three_way_backcast(
         raise ValueError("All three backcasting cases must be feasible for EQ-09 attribution")
 
     def screen(result, inputs, case_key: str):
+        if use_constrained_lp:
+            return evaluate_lp_setpoints_in_wp1_physics(
+                result,
+                inputs,
+                compressor_circ_fraction,
+                h2_allocable_t_per_day,
+                rvp_cap_psi,
+                expected_input_digest=expected_digests[case_key],
+                expected_outage_unit=None,
+                expected_effective_h2_headroom_t_per_day=expected_eff_h2_map[case_key],
+            )
         return evaluate_lp_setpoints_in_wp1_physics(
             result,
             inputs,
             compressor_circ_fraction,
             h2_allocable_t_per_day,
             rvp_cap_psi,
-            expected_input_digest=expected_digests[case_key],
-            expected_outage_unit=None,
-            expected_effective_h2_headroom_t_per_day=expected_eff_h2_map[case_key],
         )
 
     orig_closed_loop = screen(orig_lp, orig_inputs, "orig_plan")

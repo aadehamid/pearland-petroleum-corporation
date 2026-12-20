@@ -1316,9 +1316,12 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             self.assertTrue(bc["cut_balance"]["candidate"][cut]["covered"])
 
         # Finding 3 regressions: raw_lp_input_digest lets default use_nominal_eq04_cuts=True
-        # and tightened headroom pass cleanly, while missing/mismatched expected_input_digest,
-        # expected_outage_unit, or expected_effective_h2_headroom_t_per_day raises ValueError.
+        # and tightened headroom pass cleanly; omitting expected_input_digest,
+        # expected_outage_unit, or expected_effective_h2_headroom_t_per_day individually (or
+        # supplying any of them on an unconstrained PLANNING_LP result) raises ValueError.
+        from evaluations.scenario_a_slice import run_scenario_a_walkthrough
         from intelligence.optimization.backcasting import nominal_design
+        from intelligence.optimization.planning_lp import solve_planning_lp
         from intelligence.optimization.resource_constraints import (
             ALLOWED_PROVENANCE_CLASSES,
             DEFAULT_CONSTRAINED_H2_KWARGS,
@@ -1334,8 +1337,94 @@ class TestJ16UtilityBasisAndCallerIntegration(unittest.TestCase):
             use_nominal_eq04_cuts=True,
             **ub,
         )
+        # Omitting each constrained expectation kwarg individually raises ValueError.
+        with self.assertRaisesRegex(ValueError, "expected_input_digest"):
+            evaluate_lp_setpoints_in_wp1_physics(
+                default_constrained,
+                orig_in,
+                0.75,
+                expected_outage_unit=None,
+                expected_effective_h2_headroom_t_per_day=125.0,
+            )
+        with self.assertRaisesRegex(ValueError, "expected_outage_unit"):
+            evaluate_lp_setpoints_in_wp1_physics(
+                default_constrained,
+                orig_in,
+                0.75,
+                expected_input_digest=default_expected_digest,
+                expected_effective_h2_headroom_t_per_day=125.0,
+            )
+        with self.assertRaisesRegex(ValueError, "expected_effective_h2_headroom_t_per_day"):
+            evaluate_lp_setpoints_in_wp1_physics(
+                default_constrained,
+                orig_in,
+                0.75,
+                expected_input_digest=default_expected_digest,
+                expected_outage_unit=None,
+            )
+
+        # Passing any constrained expectation kwarg on an unconstrained PLANNING_LP result raises.
+        unconstrained_res = solve_planning_lp(orig_in)
+        for extra_kw in (
+            {"expected_input_digest": default_expected_digest},
+            {"expected_outage_unit": None},
+            {"expected_outage_unit": "HCU"},
+            {"expected_effective_h2_headroom_t_per_day": 125.0},
+        ):
+            with self.subTest(extra_kw=extra_kw):
+                with self.assertRaisesRegex(ValueError, "unconstrained PLANNING_LP"):
+                    evaluate_lp_setpoints_in_wp1_physics(
+                        unconstrained_res, orig_in, 0.75, **extra_kw
+                    )
+
+        # Negative and non-finite ulsd_bpd fail closed even outside DHT outage and on PLANNING_LP.
+        neg_ulsd_unconstrained = {
+            **unconstrained_res,
+            "setpoints": {**unconstrained_res["setpoints"], "ulsd_bpd": -1000.0},
+        }
+        neg_ulsd_unc_chk = evaluate_lp_setpoints_in_wp1_physics(neg_ulsd_unconstrained, orig_in, 0.75)
+        self.assertFalse(neg_ulsd_unc_chk["closed_loop_feasible"])
+        self.assertTrue(any("NEGATIVE_ULSD_OUTPUT" in v for v in neg_ulsd_unc_chk["violations"]))
+        nan_ulsd_unconstrained = {
+            **unconstrained_res,
+            "setpoints": {**unconstrained_res["setpoints"], "ulsd_bpd": float("nan")},
+        }
         with self.assertRaises(ValueError):
-            evaluate_lp_setpoints_in_wp1_physics(default_constrained, orig_in, 0.75)
+            evaluate_lp_setpoints_in_wp1_physics(nan_ulsd_unconstrained, orig_in, 0.75)
+
+        neg_ulsd_nondht = {
+            **default_constrained,
+            "setpoints": {**default_constrained["setpoints"], "ulsd_bpd": -1000.0},
+        }
+        neg_ulsd_nondht_chk = evaluate_lp_setpoints_in_wp1_physics(
+            neg_ulsd_nondht,
+            orig_in,
+            0.75,
+            expected_input_digest=default_expected_digest,
+            expected_outage_unit=None,
+            expected_effective_h2_headroom_t_per_day=125.0,
+        )
+        self.assertFalse(neg_ulsd_nondht_chk["closed_loop_feasible"])
+        self.assertTrue(any("NEGATIVE_ULSD_OUTPUT" in v for v in neg_ulsd_nondht_chk["violations"]))
+        nan_ulsd_nondht = {
+            **default_constrained,
+            "setpoints": {**default_constrained["setpoints"], "ulsd_bpd": float("nan")},
+        }
+        with self.assertRaises(ValueError):
+            evaluate_lp_setpoints_in_wp1_physics(
+                nan_ulsd_nondht,
+                orig_in,
+                0.75,
+                expected_input_digest=default_expected_digest,
+                expected_outage_unit=None,
+                expected_effective_h2_headroom_t_per_day=125.0,
+            )
+
+        # Sibling bool guards: replay_issued_calibration and fixture_mode reject non-bools.
+        with self.assertRaises(ValueError):
+            run_scenario_a_walkthrough(replay_issued_calibration="false")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            evaluate_hcu_independent_bounds(fixture_mode="false")  # type: ignore[arg-type]
 
         wp1_ok = evaluate_lp_setpoints_in_wp1_physics(
             default_constrained,

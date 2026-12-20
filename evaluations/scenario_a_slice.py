@@ -86,6 +86,10 @@ def run_scenario_a_walkthrough(
     work_dir: str | Path | None = None, *, replay_issued_calibration: bool = False,
 ) -> dict[str, Any]:
     """Execute deterministic Scenario A (SCN-A-T125 & SCN-A-H2CONT) in-process vertical slice and return evidence summary."""
+    if not isinstance(replay_issued_calibration, bool):
+        raise ValueError(
+            f"replay_issued_calibration must be bool, got {replay_issued_calibration!r}"
+        )
     oracle_bytes = ORACLE_PATH.read_bytes()
     oracle_sha256 = hashlib.sha256(oracle_bytes).hexdigest()
     oracle = json.loads(oracle_bytes.decode("utf-8"))

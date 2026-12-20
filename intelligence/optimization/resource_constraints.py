@@ -1068,6 +1068,8 @@ def evaluate_hcu_independent_bounds(
     """
     from generators import equations as eq
 
+    if not isinstance(fixture_mode, bool):
+        raise ValueError(f"fixture_mode must be bool, got {fixture_mode!r}")
     req_bbl = _require_nonneg_finite("requested_feed_bbl_per_day", requested_feed_bbl_per_day)
     circ_frac = _require_pos_finite("compressor_circ_fraction", compressor_circ_fraction)
     if circ_frac > 1.0:
