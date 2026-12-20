@@ -258,6 +258,22 @@ class TestJ29NegativeControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "period"):
             replay_j29_delivery(encode_canonical_ascii(m_rack_dec))
 
+        for label, mutate in (
+            ("contract.due", lambda s: s["contract"].__setitem__("due", "2026-09-15T11:30:00-05:00")),
+            ("lab_order.due", lambda s: s["lab_order"].__setitem__("due", "2026-09-15T09:00:00-05:00")),
+            ("proposal.retry", lambda s: s["proposal"].__setitem__("retry", "2026-09-15T11:00:00-05:00")),
+            ("credit.effective", lambda s: s["credit"].__setitem__("effective", "2026-09-15T14:00:00-05:00")),
+            ("schedule[0].first_slot", lambda s: s["schedule"][0].__setitem__("first_slot", "2026-09-15T08:30:00-05:00")),
+            ("schedule[0].second_slot", lambda s: s["schedule"][0].__setitem__("second_slot", "2026-09-15T09:15:00-05:00")),
+            ("assays[0].sampled", lambda s: s["assays"][0].__setitem__("sampled", "2026-09-15T07:00:00-05:00")),
+            ("assays[0].expected", lambda s: s["assays"][0].__setitem__("expected", "2026-09-15T08:05:00-05:00")),
+        ):
+            with self.subTest(period_field=label):
+                m_fld = copy.deepcopy(self.source)
+                mutate(m_fld)
+                with self.assertRaisesRegex(ValueError, "period"):
+                    replay_j29_delivery(encode_canonical_ascii(m_fld))
+
         # Scope binding mismatches (order, site, commodity).
         for field, bad_val in (
             ("order", "ORD-OTHER"),
@@ -734,6 +750,31 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
 
         for bad_source in (None, "not-a-mapping", {}, {"grants": "abc", "loads": "def", "assays": [], "rack": {}, "contract": {}}):
             self.assertFalse(_verify_grant_chain_ok(bad_source))
+
+        bad_assay_lot = copy.deepcopy(build_j29_delivery_source())
+        bad_assay_lot["assays"][0]["lot"] = "LOT-OTHER"
+        self.assertFalse(_verify_grant_chain_ok(bad_assay_lot))
+
+        backdated_assay_del = copy.deepcopy(build_j29_delivery_source())
+        backdated_assay_del["assays"][0]["delivered"] = "2026-06-15T08:01:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(backdated_assay_del))
+
+        backdated_contract_del = copy.deepcopy(build_j29_delivery_source())
+        backdated_contract_del["contract"]["delivered"] = "2026-06-14T15:29:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(backdated_contract_del))
+
+        for bad_scope in (None, {}, {"order": "ORD-OTHER"}):
+            bad_scope_src = copy.deepcopy(build_j29_delivery_source())
+            bad_scope_src["scope"] = bad_scope
+            self.assertFalse(_verify_grant_chain_ok(bad_scope_src))
+
+        dup_load_id = copy.deepcopy(build_j29_delivery_source())
+        dup_load_id["loads"][1]["id"] = dup_load_id["loads"][0]["id"]
+        self.assertFalse(_verify_grant_chain_ok(dup_load_id))
+
+        backdated_load_del = copy.deepcopy(build_j29_delivery_source())
+        backdated_load_del["loads"][0]["delivered"] = "2026-06-15T08:59:00-05:00"
+        self.assertFalse(_verify_grant_chain_ok(backdated_load_del))
 
     def test_t58_t60_checks(self):
         res = run_j29_t58_t60_checks()

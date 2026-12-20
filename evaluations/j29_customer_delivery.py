@@ -1105,6 +1105,14 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
         rid = row.get("id", key)
         for ts_field in ("at", "recorded", "delivered"):
             period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
+    period_checks.extend(
+        [
+            ("contract.due", source["contract"].get("due")),
+            ("lab_order.due", source["lab_order"].get("due")),
+            ("proposal.retry", source["proposal"].get("retry")),
+            ("credit.effective", source["credit"].get("effective")),
+        ]
+    )
     for group in ("assays", "schedule", "grants", "loads", "receipts", "positions"):
         for row in source[group]:
             rid = row.get("id", group)
@@ -1115,6 +1123,12 @@ def verify_j29_quality_and_identity(source: Mapping[str, Any]) -> None:
                     period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
             elif group == "loads":
                 period_checks.append((f"{rid}.start", row.get("start")))
+            elif group == "schedule":
+                for ts_field in ("first_slot", "second_slot"):
+                    period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
+            elif group == "assays":
+                for ts_field in ("sampled", "expected"):
+                    period_checks.append((f"{rid}.{ts_field}", row.get(ts_field)))
     for ts_name, ts_val in period_checks:
         ts_dt = _parse_chicago_iso(ts_val, ts_name)
         _demand(
@@ -1634,11 +1648,16 @@ def _verify_grant_chain_ok(source: Any) -> bool:
 
         rack_lot = _require_exact_non_empty_str("rack.lot", rack.get("lot"))
         contract_id = _require_exact_non_empty_str("contract.id", contract.get("id"))
+        contract_at = _parse_chicago_iso(contract["at"])
+        contract_recorded = _parse_chicago_iso(contract["recorded"])
         contract_delivered = _parse_chicago_iso(contract["delivered"])
+        if not (contract_at <= contract_recorded <= contract_delivered):
+            return False
         scope = source.get("scope")
-        if isinstance(scope, Mapping) and "order" in scope:
-            if _require_exact_non_empty_str("scope.order", scope.get("order")) != contract_id:
-                return False
+        if not isinstance(scope, Mapping):
+            return False
+        if _require_exact_non_empty_str("scope.order", scope.get("order")) != contract_id:
+            return False
 
         opening = _require_strict_int("rack.opening_bbl", rack["opening_bbl"], min_value=0)
         heel = _require_strict_int("rack.min_bbl", rack["min_bbl"], min_value=0)
@@ -1656,6 +1675,7 @@ def _verify_grant_chain_ok(source: Any) -> bool:
         prev_cap = 0
         prev_grant: Mapping[str, Any] | None = None
         seen_grant_ids: set[str] = set()
+        seen_load_ids: set[str] = set()
         for grant, load in zip(grants, loads, strict=True):
             if not isinstance(grant, Mapping) or not isinstance(load, Mapping):
                 return False
@@ -1665,6 +1685,11 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             if grant.get("replaces") == gid:
                 return False
             seen_grant_ids.add(gid)
+
+            lid = _require_exact_non_empty_str("load.id", load.get("id"))
+            if lid in seen_load_ids:
+                return False
+            seen_load_ids.add(lid)
 
             if load.get("grant") != gid:
                 return False
@@ -1681,7 +1706,15 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             assay = assays_by_id.get(sample_id)
             if assay is None:
                 return False
+            a_lot = _require_exact_non_empty_str("assay.lot", assay.get("lot"))
+            if a_lot != rack_lot:
+                return False
+            assay_sampled = _parse_chicago_iso(assay["sampled"])
+            assay_at = _parse_chicago_iso(assay["at"])
+            assay_recorded = _parse_chicago_iso(assay["recorded"])
             assay_delivered = _parse_chicago_iso(assay["delivered"])
+            if not (assay_sampled <= assay_at <= assay_recorded <= assay_delivered):
+                return False
 
             g_at = _parse_chicago_iso(grant["at"])
             g_rec = _parse_chicago_iso(grant["recorded"])
@@ -1690,6 +1723,10 @@ def _verify_grant_chain_ok(source: Any) -> bool:
             g_until = _parse_chicago_iso(grant["valid_until"])
             l_start = _parse_chicago_iso(load["start"])
             l_at = _parse_chicago_iso(load["at"])
+            l_rec = _parse_chicago_iso(load["recorded"])
+            l_del = _parse_chicago_iso(load["delivered"])
+            if not (l_at <= l_rec <= l_del):
+                return False
 
             if assay_delivered > g_at or contract_delivered > g_at:
                 return False
