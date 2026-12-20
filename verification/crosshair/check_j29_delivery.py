@@ -326,6 +326,8 @@ def prop_partial_service_restoration_conservation(
         and rec["revenue_cents"] == revenue
         and rec["replacement_extra_cents"] == rep_extra
         and rec["cost_cents"] == cost
+        and rec["freight_cents"] == freight_cents
+        and rec["waiting_cents"] == waiting_cents
         and rec["transport_total_cents"] == transport
         and rec["shortfall_penalty_cents"] == penalty
         and rec["contribution_cents"] == revenue - cost - transport - penalty

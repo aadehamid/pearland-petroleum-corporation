@@ -602,20 +602,36 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(res["transport_total_cents"], 73_500)
         self.assertEqual(res["delivered_revenue_cents"], 320 * 10_500)
         self.assertEqual(res["delivered_cost_cents"], 320 * 8_900)
+        self.assertEqual(res["books"]["issued"]["revenue_cents"], 320 * 10_750)
+        self.assertEqual(res["books"]["corrected"]["revenue_cents"], 320 * 10_500)
+        self.assertEqual(res["books"]["paid"]["cash_cents"], 320 * 10_500)
         self.assertEqual(res["classification"], CLASSIFICATION)
 
         # Canonical full-delivery replay MUST still reject short delivery.
         with self.assertRaises(ValueError):
             replay_j29_delivery(short_raw)
 
-        # Over-delivered physical ticket (200 + 250 = 450 on 400 contract) must fail partial replay.
+        # Over-delivered physical ticket (320 delivered on 300 contract) must hit the contract bound.
         over_source = copy.deepcopy(short_source)
-        over_source["loads"][1]["bbl"] = 250
-        over_source["receipts"][1]["bbl"] = 250
-        over_source["grants"][1]["cumulative_bbl"] = 450
-        over_source["invoice"]["allocations"][1]["bbl"] = 250
-        with self.assertRaises(ValueError):
+        over_source["contract"]["bbl"] = 300
+        with self.assertRaisesRegex(ValueError, "partial delivery exceeds contract"):
             replay_j29_partial_service(encode_canonical_ascii(over_source))
+
+        # Corrupted invoice total, empty postings, and stale 400-bbl positions must fail partial replay.
+        bad_inv = copy.deepcopy(short_source)
+        bad_inv["invoice"]["total_cents"] += 100
+        with self.assertRaises(ValueError):
+            replay_j29_partial_service(encode_canonical_ascii(bad_inv))
+
+        empty_postings = copy.deepcopy(short_source)
+        empty_postings["postings"] = []
+        with self.assertRaises(ValueError):
+            replay_j29_partial_service(encode_canonical_ascii(empty_postings))
+
+        stale_positions = copy.deepcopy(short_source)
+        stale_positions["positions"] = build_j29_delivery_source()["positions"]
+        with self.assertRaises(ValueError):
+            replay_j29_partial_service(encode_canonical_ascii(stale_positions))
 
     def test_partial_service_before_after_full_and_partial_restoration(self):
         control_line = {
@@ -649,10 +665,14 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(full["before"]["fulfilled_qty_bbl"], 320)
         self.assertEqual(full["before"]["remaining_shortfall_bbl"], 80)
         self.assertFalse(full["before"]["service_restored"])
+        self.assertEqual(full["before"]["freight_cents"], 64_000)
+        self.assertEqual(full["before"]["waiting_cents"], 9_500)
         self.assertEqual(full["before"]["shortfall_penalty_cents"], 52_000)
         self.assertEqual(full["after"]["fulfilled_qty_bbl"], 400)
         self.assertEqual(full["after"]["remaining_shortfall_bbl"], 0)
         self.assertTrue(full["after"]["service_restored"])
+        self.assertEqual(full["after"]["freight_cents"], 64_000)
+        self.assertEqual(full["after"]["waiting_cents"], 9_500)
         self.assertEqual(full["after"]["shortfall_penalty_cents"], 0)
         self.assertEqual(full["after"]["replacement_extra_cents"], 40_000)
         self.assertEqual(full["delta_fulfilled_bbl"], 80)
@@ -698,6 +718,25 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
             reconcile_partial_service_order(True, 0, 0, 10_500, 8_900, 0, 0)
         with self.assertRaises(ValueError):
             reconcile_partial_service_order(400, 320, 0, 10_500, 8_900, 0, 0, shortfall_penalty_cents_bbl=True)
+
+        # shortfall_penalty_cents_bbl must be validated unconditionally when contract_bbl is None.
+        for bad_penalty in (650, -100, True):
+            with self.subTest(bad_penalty=bad_penalty), self.assertRaises(ValueError):
+                compare_before_after_replacement(
+                    qty_a_bbl=200,
+                    qty_b_bbl=200,
+                    agreed_cents_bbl=10_500,
+                    invoiced_cents_bbl=10_750,
+                    cost_cents_bbl=8_900,
+                    freight_a_cents=40_000,
+                    waiting_a_cents=0,
+                    freight_b_cents=40_000,
+                    waiting_b_cents=9_500,
+                    replacement_qty_bbl=0,
+                    replacement_extra_cents_bbl=0,
+                    control_line=control_line,
+                    shortfall_penalty_cents_bbl=bad_penalty,
+                )
 
     def test_issued_decision_view_immutable_and_reads_credit_amount(self):
         source = build_j29_delivery_source()
