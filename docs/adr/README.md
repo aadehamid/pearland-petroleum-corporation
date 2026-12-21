@@ -14,7 +14,7 @@ Baseline decisions `ADR-001` through `ADR-039` are preserved verbatim in [PPC-RE
 | [ADR-0047](0047-slice1-active-core-vs-staged-apps.md) | Slice 1 active source and UI core versus staged enterprise applications | Decided (extended by ADR-0052; amended by ADR-0063, ADR-0080) | 2026-11-26 | Stages ADR-007, ADR-014, ADR-022, ADR-023 |
 | [ADR-0048](0048-pyomo-optimization-and-langgraph-pydantic-agents.md) | Pyomo with HiGHS/IPOPT for optimization and LangGraph with Pydantic tools and OpenTelemetry/Langfuse for agents | Decided (staged by ADR-0055; extended by ADR-0056, ADR-0088) | 2026-11-26 | Amends PPC-011, PPC-012 |
 | [ADR-0049](0049-v1-business-use-cases.md) | Complete v1 business use-case catalog (UC-1 through UC-6) | Decided | 2026-11-26 | Extends PPC-001, SCENARIO-001 |
-| [ADR-0050](0050-formal-verification-and-benchmark-stack.md) | Formal verification and empirical validation stack | Decided (extended by ADR-0056, ADR-0070, ADR-0071, ADR-0078, ADR-0090; amended by ADR-0064) | 2026-11-26 | Extends VERIFY-001, ENG-001 |
+| [ADR-0050](0050-formal-verification-and-benchmark-stack.md) | Formal verification and empirical validation stack | Decided (extended by ADR-0056, ADR-0070, ADR-0071, ADR-0078, ADR-0090, ADR-0091; amended by ADR-0064) | 2026-11-26 | Extends VERIFY-001, ENG-001 |
 | [ADR-0051](0051-exe-dev-r2-databricks-hosting-and-recovery.md) | exe.dev, Cloudflare R2, and staged Databricks hosting topology with RPO/RTO targets | Decided (amended by ADR-0055) | 2026-11-26 | Clarifies ADR-003, ADR-004, ADR-010, ADR-018 |
 | [ADR-0052](0052-two-stage-ux-dash-and-relate-wasm.md) | Two-stage UX contract with FastAPI/Dash in Slice 1 and Relate WASM in Slice 1.5 | Decided (amended by ADR-0063) | 2026-11-26 | Amends ADR-014; extends ADR-0047 |
 | [ADR-0053](0053-legacy-data-quarantine-and-world-export-bundle.md) | Legacy synthetic data quarantine and WorldExportBundle cross-repository contract | Decided (amended by ADR-0057) | 2026-11-26 | Extends ADR-001, ADR-028, PPC-015 |
@@ -55,3 +55,4 @@ Baseline decisions `ADR-001` through `ADR-039` are preserved verbatim in [PPC-RE
 | [ADR-0088](0088-or-tools-for-discrete-scheduling.md) | OR-Tools in PPC | Decided | 2026-12-12 | Extends ADR-0048 |
 | [ADR-0089](0089-ppc-code-review.md) | PPC code review | Decided | 2026-12-12 | Amends ADR-0063 |
 | [ADR-0090](0090-crosshair-symbolic-checks-for-pure-contracts.md) | CrossHair symbolic checks for pure-Python contracts | Decided | 2026-12-18 | Extends ADR-0050 |
+| [ADR-0091](0091-pstack-formal-verification-skills.md) | `pstack` formal-verification skills alongside PPC's assurance stack | Decided | 2026-12-20 | Extends ADR-0050 |
