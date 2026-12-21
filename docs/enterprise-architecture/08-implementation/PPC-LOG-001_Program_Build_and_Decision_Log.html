@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (b9b480103bdf)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (63eb5d49985f)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (87 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (88 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (87)</button>
+      <button class="filter-btn active" data-filter="all">All (88)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -954,6 +954,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/203">#203</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/148">#148</a>, <code>feat/j29-hardening-external-oracle</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
           <td>Required full 13-field <code>expected_scope</code> and <code>expected_lot</code> in <code>validate_r01_r05_bundle()</code>. Updated <code>_check_expected_delivery_keys()</code> to reject duplicate or blank expected keys instead of collapsing via <code>set()</code>. Split T58 to test late grant delivery (<code>11:01</code> and <code>11:31</code> &gt; <code>11:00</code> loading start) separately from the <code>401</code> cap check. Removed self-generated June 16 inactivity defaults from <code>run_j29_t58_t60_checks()</code> (returns <code>UNKNOWN</code> when external population or inactivity confirmations are omitted) and included order and release (<code>grant</code>) in receipt population keys. Hardened <code>evaluate_t60_decision_view()</code> to require matching <code>order</code>, <code>branch</code>, non-empty <code>recipient</code> and <code>decision_id</code>, <code>delivered &lt;= seen_at &lt; cutoff</code>, and added <code>snapshot_sha256</code> covering scope, decision view, and visible message payloads. Wired <code>complete_j29_oracle()</code> into <code>scripts/verification_report.py::stale()</code> (preserving genuine <code>failed</code> rows and documenting the parallel <code>complete_dreal()</code> gap), reused <code>_oracle_git_state()</code> in <code>tests/test_j29_customer_delivery.py</code>, updated <code>verification/crosshair/check_j29_delivery.py</code>, raised CI <code>checks</code> <code>timeout-minutes</code> from <code>30</code> to <code>45</code>, and regenerated <code>PPC-LOG-001</code>.</td>
           <td>Verified with <code>scripts.verify_tests j29</code> (including CrossHair <code>14/14</code> confirmed), <code>tests/test_verification_reports.py</code>, <code>tests/test_living_docs_sync.py</code>, and <code>TestJ29HardeningTicket203</code>. Zero-counterexample CrossHair runs are not formal proofs; <code>#148</code> and Backcasting <code>#17</code> remain open.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-20</td>
+          <td><span class="badge muted-badge">Stabilize J24 CrossHair timeout flake</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/204">#204</a>, <code>fix/j24-crosshair-timeout</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
+          <td>Diagnosed <code>prop_replacement_preserves_cumulative_hours</code> (<code>verification/crosshair/check_j24_equipment_history.py</code>): two unbounded IEEE-754 floats take <code>4.73 s</code> locally (<code>10.3 s</code> full module) in Z3 <code>QF_FP</code>, flaking at <code>--per_condition_timeout=10</code> under load. Splitting with <code>pre: math.isfinite(...)</code> increased solver overhead (<code>Not confirmed.</code> at 10 s), so kept the original full-domain assertion unchanged and raised <code>check_j24_equipment_history</code>&#x27;s timeout to <code>30 s</code> in <code>scripts/check.sh</code> and the module docstring. Regenerated <code>PPC-LOG-001</code>.</td>
+          <td>CrossHair <code>check_j24_equipment_history</code> confirmed <code>6/6</code> over all paths with <code>--per_condition_timeout=30</code> (<code>10.3 s</code> total). Zero-counterexample CrossHair runs are not formal proofs.</td>
         </tr></tbody>
       </table>
     </div>
@@ -966,7 +973,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">b9b480103bdf</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">63eb5d49985f</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
