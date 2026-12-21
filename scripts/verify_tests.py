@@ -98,10 +98,11 @@ SUITES = {
                       ("z3-solver", "hypothesis"), ("api/evidence_service.py",)),
     "j29": Suite("J29 (#148) · split diesel delivery, settlement, recovery and R01–R05 controls",
                  ("tests/test_j29_customer_delivery.py",),
-                 ("deltalake", "duckdb", "pyarrow", "z3-solver"),
-                 ("evaluations/j29_customer_delivery.py", "evaluations/j26_june_ledger.py",
-                  "integration/outbox_inbox_service.py", "lakehouse/delta/publisher.py",
-                  "lakehouse/delta/transactions.py", "verification/crosshair/check_j29_delivery.py")),
+                 ("deltalake", "duckdb", "hypothesis", "pyarrow", "z3-solver"),
+                 ("evaluations/j29_customer_delivery.py", "evaluations/j29_harness.py",
+                  "evaluations/j26_june_ledger.py", "integration/outbox_inbox_service.py",
+                  "lakehouse/delta/publisher.py", "lakehouse/delta/transactions.py",
+                  "verification/crosshair/check_j29_delivery.py")),
 }
 EXPECTED = [*SUITES, *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
 

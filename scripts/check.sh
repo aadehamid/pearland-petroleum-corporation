@@ -332,7 +332,7 @@ rm -f "$j17_ch_out" "$j17_ch_err"
 j29_ch_out="$(mktemp)"
 j29_ch_err="$(mktemp)"
 PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j29_delivery \
+  python -m crosshair check --report_all --per_condition_timeout=30 verification.crosshair.check_j29_delivery \
   >"$j29_ch_out" 2>"$j29_ch_err" || { cat "$j29_ch_out" >&2; cat "$j29_ch_err" >&2; rm -f "$j29_ch_out" "$j29_ch_err"; exit 1; }
 cat "$j29_ch_out"
 python3 - "$j29_ch_out" verification/crosshair/check_j29_delivery.py "$j29_ch_err" <<'PY' || { cat "$j29_ch_err" >&2; rm -f "$j29_ch_out" "$j29_ch_err"; exit 1; }
@@ -436,7 +436,7 @@ uv run --no-project --python 3.12 --with pyomo --with highspy --with numpy --wit
   --with deltalake --with duckdb --with pyarrow --with jsonschema --with fastapi --with httpx \
   --with python-multipart --with argon2-cffi --with z3-solver==5.5.0.0 --with hypothesis \
   python3 -m unittest tests/test_j17_scenario_a_trace.py
-uv run --no-project --python 3.12 --with deltalake --with duckdb --with pyarrow --with z3-solver==5.5.0.0 \
+uv run --no-project --python 3.12 --with deltalake --with duckdb --with hypothesis --with pyarrow --with z3-solver==5.5.0.0 \
   python3 -m scripts.verify_tests j29
 
 echo
