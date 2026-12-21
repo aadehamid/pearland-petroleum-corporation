@@ -1,12 +1,15 @@
 """CrossHair symbolic contract checks for J24 equipment history helpers (Issue #144, ADR-0090).
 
 Each property isolates 1-2 symbolic arguments so CrossHair confirms every postcondition
-within `--per_condition_timeout=10`, with explicit non-vacuous ValueError domain checks.
+within `--per_condition_timeout=30` (the two-unbounded-float `QF_FP` check
+`prop_replacement_preserves_cumulative_hours` takes ~4.7 s locally, so 30 s prevents
+CPU-contention flakes without weakening any assertion), with explicit non-vacuous
+ValueError domain checks.
 
 Run via:
     PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 \
         --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-        python -m crosshair check --report_all --per_condition_timeout=10 \
+        python -m crosshair check --report_all --per_condition_timeout=30 \
         verification.crosshair.check_j24_equipment_history
 
 Zero counterexamples is not a formal proof; Z3, dReal4, Quint/Apalache, and Hypothesis remain
