@@ -36,3 +36,17 @@ Run `scripts/check.sh` before every push. CI runs the same script. Use `REVIEW_S
 ## Layout
 
 Folders follow the "Repository structure" section of `README.md`. Documents live in `docs/`. Original delivered baseline archive is in `docs/archive/`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and Wayfinder maps are tracked in GitHub Issues for `aadehamid/pearland-petroleum-corporation` via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` at root and `docs/adr/`). See `docs/agents/domain.md`.

@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7df453642618)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ad850e663b98)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (96 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (97 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (96)</button>
+      <button class="filter-btn active" data-filter="all">All (97)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1017,6 +1017,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/213">#213</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a>, <code>docs/wm2-spec-glossary-adrs</code>, <a href="../../adr/0092-wm2-canonical-calendar-and-scenario-colocation.md">ADR-0092</a> through <a href="../../adr/0098-wm2-live-branch-writeback-and-verification-matrix.md">ADR-0098</a></td>
           <td>Published PPC World Model v2 specification <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a> (<code>ready-for-agent</code>) synthesizing Wayfinder map #213 and all 16 closed child tickets (#217 through #227 and #233 through #237). Added six terms to <code>GLOSSARY.md</code> (<code>Access Grant</code>, <code>Release Authorization</code>, <code>Operational Permit</code>, <code>Crosswalk Assertion</code>, <code>Reliance Link</code>, <code>VERIFICATION_DRIFT</code>). Recorded sequential <code>ADR-0092</code> through <code>ADR-0098</code> backed by full verbatim GitHub resolution comments in <code>docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md</code>, leaving <code>ADR-0069</code> and frozen v1 fixtures untouched.</td>
           <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code>, <code>tests/test_living_docs_sync.py</code>, and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-21</td>
+          <td><span class="badge muted-badge">Configure repo for Matt Pocock engineering and Wayfinder skills</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/211">#211</a>, <code>docs/setup-matt-pocock-skills</code></td>
+          <td>Added <code>docs/agents/issue-tracker.md</code> (GitHub Issues with native sub-issues, native blocking dependencies, and Wayfinding operations; PRs as a request surface set to <code>no</code>), <code>docs/agents/triage-labels.md</code> (default five-label vocabulary), and <code>docs/agents/domain.md</code> (single-context <code>GLOSSARY.md</code> and <code>docs/adr/</code> rules), appended the <code>## Agent skills</code> pointers to <code>AGENTS.md</code>, created the missing triage and <code>wayfinder:*</code> labels on GitHub, and regenerated <code>PPC-LOG-001</code>.</td>
+          <td>Verified read-only <code>gh</code> commands in <code>docs/agents/issue-tracker.md</code> on <code>aadehamid/pearland-petroleum-corporation</code>, ran <code>scripts/build_program_build_log.py --check</code>, ran <code>scripts/check.sh</code>, and ran independent review before push.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1029,7 +1036,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7df453642618</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ad850e663b98</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
