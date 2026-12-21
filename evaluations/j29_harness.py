@@ -581,14 +581,46 @@ def _check_expected_delivery_keys(
             "missing_keys": [],
             "extra_keys": sorted(set(observed_keys)),
             "duplicate_keys": sorted(k for k in set(observed_keys) if observed_keys.count(k) > 1),
+            "duplicate_expected_keys": [],
+        }
+    if any(not isinstance(k, str) or not k or k != k.strip() for k in expected_keys):
+        return {
+            "status": "BALANCE_WITHHELD",
+            "reason": "INVALID_EXPECTED_KEY",
+            "missing_keys": [],
+            "extra_keys": [],
+            "duplicate_keys": [],
+            "duplicate_expected_keys": [],
+        }
+    dup_expected = sorted(k for k in set(expected_keys) if expected_keys.count(k) > 1)
+    if dup_expected:
+        return {
+            "status": "BALANCE_WITHHELD",
+            "reason": "DUPLICATE_EXPECTED_KEYS",
+            "missing_keys": [],
+            "extra_keys": [],
+            "duplicate_keys": [],
+            "duplicate_expected_keys": dup_expected,
         }
     exp_set, obs_set = set(expected_keys), set(observed_keys)
     missing = sorted(exp_set - obs_set)
     extra = sorted(obs_set - exp_set)
     duplicates = sorted(k for k in obs_set if observed_keys.count(k) > 1)
     if missing or extra or duplicates:
-        return {"status": "BALANCE_WITHHELD", "missing_keys": missing, "extra_keys": extra, "duplicate_keys": duplicates}
-    return {"status": "COMPLETE", "missing_keys": [], "extra_keys": [], "duplicate_keys": []}
+        return {
+            "status": "BALANCE_WITHHELD",
+            "missing_keys": missing,
+            "extra_keys": extra,
+            "duplicate_keys": duplicates,
+            "duplicate_expected_keys": [],
+        }
+    return {
+        "status": "COMPLETE",
+        "missing_keys": [],
+        "extra_keys": [],
+        "duplicate_keys": [],
+        "duplicate_expected_keys": [],
+    }
 
 
 def _inspect_delta_prefix(
@@ -786,9 +818,13 @@ def evaluate_t60_decision_view(
     messages: Sequence[Mapping[str, Any]],
     source: J29Source,
     cutoff_iso: str,
+    *,
+    expected_recipient: str | None = None,
+    expected_decision_id: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate T60 decision-at-cutoff completeness on a validated J29Source."""
     parsed = require_j29_source(source)
+    scope = parsed.scope
     cutoff = _parse_chicago_iso(cutoff_iso, "cutoff_iso")
     seen_originals: dict[str, Mapping[str, Any]] = {}
     ignored_copies = 0
@@ -811,7 +847,9 @@ def evaluate_t60_decision_view(
     late_objections: list[str] = []
     unseen_objections: list[str] = []
     absent_rationales: list[str] = []
+    unattributed_rationales: list[str] = []
     proposed_instructions: list[str] = []
+    visible_payloads: list[dict[str, Any]] = []
     has_visible_rationale = False
 
     for mid, msg in sorted(seen_originals.items()):
@@ -819,7 +857,8 @@ def evaluate_t60_decision_view(
         if kind not in ALLOWED_T60_KINDS:
             raise ValueError(f"Invalid T60 message kind on {mid}: {kind!r}")
         delivered_raw = msg.get("delivered")
-        is_before_cutoff = delivered_raw is not None and _parse_chicago_iso(delivered_raw, f"{mid}.delivered") < cutoff
+        delivered_dt = _parse_chicago_iso(delivered_raw, f"{mid}.delivered") if delivered_raw is not None else None
+        is_before_cutoff = delivered_dt is not None and delivered_dt < cutoff
         if not is_before_cutoff:
             late_messages.append(mid)
             if kind == "objection":
@@ -833,13 +872,61 @@ def evaluate_t60_decision_view(
             if msg.get("present") is not True or msg.get("seen") is not True or not (isinstance(rationale_text, str) and rationale_text.strip()):
                 absent_rationales.append(mid)
                 continue
+            seen_at_raw = msg.get("seen_at")
+            try:
+                msg_order = _require_exact_non_empty_str(f"{mid}.order", msg.get("order"))
+                msg_branch = _require_exact_non_empty_str(f"{mid}.branch", msg.get("branch"))
+                msg_recipient = _require_exact_non_empty_str(f"{mid}.recipient", msg.get("recipient"))
+                msg_decision_id = _require_exact_non_empty_str(f"{mid}.decision_id", msg.get("decision_id"))
+                seen_at_dt = _parse_chicago_iso(seen_at_raw, f"{mid}.seen_at")
+            except ValueError:
+                unattributed_rationales.append(mid)
+                continue
+            assert delivered_dt is not None
+            recipient_ok = expected_recipient is None or msg_recipient == expected_recipient
+            decision_ok = expected_decision_id is None or msg_decision_id == expected_decision_id
+            timely_ok = delivered_dt <= seen_at_dt < cutoff
+            if (
+                msg_order != scope["order"]
+                or msg_branch != scope["branch"]
+                or not recipient_ok
+                or not decision_ok
+                or not timely_ok
+            ):
+                unattributed_rationales.append(mid)
+                continue
             has_visible_rationale = True
+            visible_payloads.append({
+                "msg_id": mid,
+                "kind": kind,
+                "order": msg_order,
+                "branch": msg_branch,
+                "recipient": msg_recipient,
+                "decision_id": msg_decision_id,
+                "delivered": delivered_raw,
+                "seen_at": seen_at_raw,
+                "rationale_text": rationale_text,
+            })
+        else:
+            visible_payloads.append({
+                "msg_id": mid,
+                "kind": kind,
+                "delivered": delivered_raw,
+            })
         if kind == "proposal":
             proposed_instructions.append(mid)
             continue
         visible_originals.append(mid)
 
     decision_view = check_decision_view_immutability(parsed, cutoff_iso)
+    snapshot_sha256 = _sha256_bytes(
+        encode_canonical_ascii({
+            "scope": scope,
+            "cutoff_iso": cutoff_iso,
+            "decision_view_sha256": decision_view["view_sha256"],
+            "visible_messages": visible_payloads,
+        })
+    )
     return {
         "cutoff_iso": cutoff_iso,
         "original_count": len(seen_originals),
@@ -849,15 +936,37 @@ def evaluate_t60_decision_view(
         "late_objections": tuple(late_objections),
         "unseen_objections": tuple(unseen_objections),
         "absent_rationales": tuple(absent_rationales),
+        "unattributed_rationales": tuple(unattributed_rationales),
         "proposed_instructions": tuple(proposed_instructions),
         "has_visible_rationale": has_visible_rationale,
-        "reliance_complete": has_visible_rationale and (not unseen_objections) and (not absent_rationales),
+        "reliance_complete": (
+            has_visible_rationale
+            and (not unseen_objections)
+            and (not absent_rationales)
+            and (not unattributed_rationales)
+        ),
+        "snapshot_sha256": snapshot_sha256,
         "decision_view": decision_view,
     }
 
 
-def run_j29_t58_t60_checks() -> dict[str, Any]:
-    """Run T58 (trace/money), T59 (coverage), and T60 (decision-at-cutoff) checks."""
+def _population_key_for_receipt(source: Mapping[str, Any], receipt: Mapping[str, Any]) -> str:
+    loads_by_id = {load["id"]: load for load in source["loads"]}
+    load = loads_by_id[receipt["load"]]
+    day = _parse_chicago_iso(receipt["at"]).strftime("%Y-%m-%d")
+    return f"{day}:{source['contract']['id']}:{load['grant']}:{receipt['id']}"
+
+
+def run_j29_t58_t60_checks(
+    *,
+    expected_population: Sequence[str] | None = None,
+    inactive_confirmations: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Run T58 (trace/money), T59 (coverage), and T60 (decision-at-cutoff) checks.
+
+    T59 requires caller-supplied ``expected_population`` and ``inactive_confirmations``;
+    when omitted, T59 reports ``status="UNKNOWN"`` instead of inventing inactivity records.
+    """
     source = build_j29_delivery_source()
     order_id = source["contract"]["id"]
     grant_ids = {g["id"] for g in source["grants"]}
@@ -908,6 +1017,10 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
     dup_delivery_leg["loads"].append(dup_leg_copy)
     over_release = copy.deepcopy(source)
     over_release["grants"][1]["cumulative_bbl"] = ORDER_BBL + 1
+    late_grant_1101 = copy.deepcopy(source)
+    late_grant_1101["grants"][1]["delivered"] = _stamp("11:01", 15)
+    late_grant_1131 = copy.deepcopy(source)
+    late_grant_1131["grants"][1]["delivered"] = _stamp("11:31", 15)
     double_credit = copy.deepcopy(source)
     double_credit["postings"].append({"source": "CM-2901", "debit": "sales", "credit": "receivable", "cents": 100_000})
     freight_offset_into_base = copy.deepcopy(source)
@@ -926,6 +1039,11 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
         "duplicate_posting_rejected": baseline_ok and must_fail(dup_posting, "('posting', 'POD-2901-1'"),
         "duplicate_leg_rejected": baseline_ok and must_fail(dup_delivery_leg, "loads must be a list of length 2"),
         "release_beyond_loading_rejected": baseline_ok and must_fail(over_release, "cumulative_bbl must be <="),
+        "late_grant_after_loading_start_rejected": (
+            baseline_ok
+            and must_fail(late_grant_1101, "GRANT-2901-2 before LOAD-2901-2")
+            and must_fail(late_grant_1131, "GRANT-2901-2 before LOAD-2901-2")
+        ),
         "double_credit_rejected": baseline_ok and must_fail(double_credit, "('posting', 'CM-2901'"),
         "waiting_hidden_in_base_freight_rejected": baseline_ok and must_fail(freight_offset_into_base, "must carry waiting_cents > 0"),
         "base_freight_shifted_to_waiting_rejected": baseline_ok and must_fail(freight_offset_into_waiting, "base freight does not match proportional"),
@@ -933,27 +1051,41 @@ def run_j29_t58_t60_checks() -> dict[str, Any]:
     }
     t58["ok"] = all(t58.values())
 
-    expected_pop = ["2026-06-15:POD-2901-1", "2026-06-15:POD-2901-2", "2026-06-16:NO_ACTIVITY"]
-    inactive_confirmations = [{"date": "2026-06-16", "status": "NO_ACTIVITY", "source": "synthetic-rehearsal-log"}]
-    observed_pop = [f"{_parse_chicago_iso(r['at']).strftime('%Y-%m-%d')}:{r['id']}" for r in source["receipts"]] + [
-        f"{c['date']}:{c['status']}" for c in inactive_confirmations if c["status"] == "NO_ACTIVITY"
-    ]
-    removed_day = [f"{_parse_chicago_iso(r['at']).strftime('%Y-%m-%d')}:{r['id']}" for r in source["receipts"]]
-    dup_replacement = [observed_pop[0], observed_pop[0], *[f"{c['date']}:{c['status']}" for c in inactive_confirmations if c["status"] == "NO_ACTIVITY"]]
-    t59 = {
-        "complete_population": _check_expected_delivery_keys(expected_pop, observed_pop),
-        "missing_expectation": _check_expected_delivery_keys([], []),
-        "removed_day": _check_expected_delivery_keys(expected_pop, removed_day),
-        "duplicate_replacement": _check_expected_delivery_keys(expected_pop, dup_replacement),
-        "omitted_population": _check_expected_delivery_keys(expected_pop, [observed_pop[0]]),
-    }
-    t59["ok"] = (
-        t59["complete_population"]["status"] == "COMPLETE"
-        and t59["missing_expectation"]["status"] == "UNKNOWN"
-        and t59["removed_day"]["status"] == "BALANCE_WITHHELD"
-        and t59["duplicate_replacement"]["status"] == "BALANCE_WITHHELD"
-        and t59["omitted_population"]["status"] == "BALANCE_WITHHELD"
-    )
+    if expected_population is None or inactive_confirmations is None:
+        t59: dict[str, Any] = {
+            "status": "UNKNOWN",
+            "reason": "MISSING_EXTERNAL_POPULATION_OR_INACTIVITY_CONFIRMATION",
+            "complete_population": _check_expected_delivery_keys([], []),
+            "missing_expectation": _check_expected_delivery_keys([], []),
+            "ok": False,
+        }
+    else:
+        receipt_keys = [_population_key_for_receipt(source, r) for r in source["receipts"]]
+        inactivity_keys = [
+            f"{c['date']}:{c['status']}"
+            for c in inactive_confirmations
+            if isinstance(c, Mapping) and c.get("status") == "NO_ACTIVITY" and isinstance(c.get("date"), str)
+        ]
+        observed_pop = [*receipt_keys, *inactivity_keys]
+        removed_day = list(receipt_keys)
+        dup_replacement = [observed_pop[0], observed_pop[0], *inactivity_keys] if observed_pop else []
+        t59 = {
+            "status": "EVALUATED",
+            "complete_population": _check_expected_delivery_keys(expected_population, observed_pop),
+            "missing_expectation": _check_expected_delivery_keys([], []),
+            "duplicate_expected": _check_expected_delivery_keys([expected_population[0], expected_population[0]] if expected_population else [], observed_pop),
+            "removed_day": _check_expected_delivery_keys(expected_population, removed_day),
+            "duplicate_replacement": _check_expected_delivery_keys(expected_population, dup_replacement),
+            "omitted_population": _check_expected_delivery_keys(expected_population, [observed_pop[0]] if observed_pop else []),
+        }
+        t59["ok"] = (
+            t59["complete_population"]["status"] == "COMPLETE"
+            and t59["missing_expectation"]["status"] == "UNKNOWN"
+            and t59["duplicate_expected"]["status"] == "BALANCE_WITHHELD"
+            and t59["removed_day"]["status"] == "BALANCE_WITHHELD"
+            and t59["duplicate_replacement"]["status"] == "BALANCE_WITHHELD"
+            and t59["omitted_population"]["status"] == "BALANCE_WITHHELD"
+        )
 
     raw_messages = [
         {"msg_id": "M1", "is_copy": False, "kind": "order", "delivered": _stamp("15:30", 14), "seen": True},
@@ -1008,7 +1140,16 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
     v05 = run_j29_v05_paired_transfer_check()
     r01_r05 = run_j29_r01_r05_controls()
     r11_t30 = run_j29_r11_t30_recovery_check(tmp_dir=tmp_dir)
-    t58_t60 = run_j29_t58_t60_checks()
+    t58_t60 = run_j29_t58_t60_checks(
+        expected_population=[
+            f"2026-06-15:{ORDER_ID}:GRANT-2901-1:POD-2901-1",
+            f"2026-06-15:{ORDER_ID}:GRANT-2901-2:POD-2901-2",
+            "2026-06-16:NO_ACTIVITY",
+        ],
+        inactive_confirmations=[
+            {"date": "2026-06-16", "status": "NO_ACTIVITY", "source": "synthetic-rehearsal-log"},
+        ],
+    )
     parsed_source = parse_j29_source(source)
     short_source = _build_j29_short_delivery_source(120)
     parsed_short = parse_j29_source(short_source)

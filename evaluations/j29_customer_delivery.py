@@ -1540,16 +1540,27 @@ def validate_r01_r05_bundle(
         if not isinstance(period_val, str) or not _PERIOD_YM_RE.fullmatch(period_val) or period_val in FORBIDDEN_COLLISION_PERIODS:
             r02_ok = False
             rejections.append("R02_PERIOD_COLLISION")
-        if expected_scope is not None:
-            if not isinstance(expected_scope, Mapping):
-                r02_ok = False
-                rejections.append("R02_INVALID_EXPECTED_SCOPE")
-            else:
-                for field in SCOPE_FIELDS:
-                    if field in expected_scope and manifest.get(field) != expected_scope.get(field):
-                        r02_ok = False
-                        rejections.append(f"R02_SCOPE_MISMATCH_{field.upper()}")
-        if expected_lot is not None and manifest.get("lot") != expected_lot:
+        if expected_scope is None:
+            r02_ok = False
+            rejections.append("R02_MISSING_EXPECTED_SCOPE")
+        elif not isinstance(expected_scope, Mapping):
+            r02_ok = False
+            rejections.append("R02_INVALID_EXPECTED_SCOPE")
+        else:
+            for field in SCOPE_FIELDS:
+                if field not in expected_scope:
+                    r02_ok = False
+                    rejections.append(f"R02_MISSING_EXPECTED_SCOPE_{field.upper()}")
+                elif manifest.get(field) != expected_scope.get(field):
+                    r02_ok = False
+                    rejections.append(f"R02_SCOPE_MISMATCH_{field.upper()}")
+        if expected_lot is None:
+            r02_ok = False
+            rejections.append("R02_MISSING_EXPECTED_LOT")
+        elif not isinstance(expected_lot, str) or not expected_lot or expected_lot != expected_lot.strip():
+            r02_ok = False
+            rejections.append("R02_INVALID_EXPECTED_LOT")
+        elif manifest.get("lot") != expected_lot:
             r02_ok = False
             rejections.append("R02_SCOPE_MISMATCH_LOT")
 

@@ -93,7 +93,11 @@ def start(gate: str, expected: list[str], *, tree: str | None = None) -> Path:
 
 
 def complete_dreal(version: str | None, details: dict) -> bool:
-    """Match both probes and all five solver calls to the signed PO-18 inputs."""
+    """Match both probes and all five solver calls to the signed PO-18 inputs.
+
+    Note (PPC #203 / Spec Q6): ``stale()`` does not yet re-run ``complete_dreal()``
+    for saved ``dreal`` rows; that parallel gap is tracked separately from J29.
+    """
     pin = json.loads((ROOT / "fixtures/golden" / DREAL_ARCHIVE).read_bytes())
     image = pin["solver_image_digest"]
     delta = pin["precision_delta"]
@@ -232,6 +236,8 @@ def stale(data: dict) -> bool:
             if row.get("status") not in {"passed", "cached"}:
                 continue
             if key == "j29-oracle-live" or "oracle_path" in row or "oracle_sha256" in row:
+                if not complete_j29_oracle(row, row.get("input_sha256", {})):
+                    return True
                 opath = row.get("oracle_path")
                 osha = row.get("oracle_sha256")
                 if not (isinstance(opath, str) and opath.strip() and isinstance(osha, str) and _HEX64_RE.fullmatch(osha)):

@@ -240,15 +240,11 @@ def prop_r01_r05_no_partial_drop_boundary(
     """
     post: __return__
     """
+    expected_scope = dict(_REVIEW_BASE["scope"])
     manifest = {
+        **expected_scope,
         "basis": REQUIRED_BASIS if r02_ok else "kg",
-        "currency": REQUIRED_CURRENCY,
-        "world": "PPC-WORLD-V1",
-        "branch": "j29-split-diesel-2026-06",
-        "period": "2026-06",
-        "order": "ORD-2026-06-ULSD-2901",
         "lot": "LOT-2026-06-ULSD-2901",
-        "classification": CLASSIFICATION,
         "scope_collision": False,
         "grant_backdated": False,
         "grant_revoked": False,
@@ -259,13 +255,6 @@ def prop_r01_r05_no_partial_drop_boundary(
         if r01_ok
         else {"j29.json": _VALID_DIGEST, "extra.json": _VALID_DIGEST}
     )
-    expected_scope = {
-        "world": "PPC-WORLD-V1",
-        "branch": "j29-split-diesel-2026-06",
-        "period": "2026-06",
-        "order": "ORD-2026-06-ULSD-2901",
-        "classification": CLASSIFICATION,
-    }
     res = validate_r01_r05_bundle(
         manifest,
         actual_files,
@@ -461,7 +450,12 @@ def prop_relied_on_unseen_boundary(seen: bool) -> bool:
             "present": True,
             "rationale_text": "Change the slot.",
             "seen": seen,
+            "order": _REVIEW_BASE["scope"]["order"],
+            "branch": _REVIEW_BASE["scope"]["branch"],
+            "recipient": "rack-scheduler",
+            "decision_id": "DEC-J29-SLOT-2",
             "delivered": "2026-06-15T13:00:00-05:00",
+            "seen_at": "2026-06-15T13:05:00-05:00",
         }
     ]
     reliance = evaluate_t60_decision_view(msgs, _REVIEW_PARSED, "2026-06-15T17:00:00-05:00")[
