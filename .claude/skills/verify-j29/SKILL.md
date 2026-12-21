@@ -1,0 +1,1 @@
+../../../.agents/skills/verify-j29/SKILL.md
