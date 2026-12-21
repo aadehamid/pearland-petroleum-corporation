@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -305,39 +306,91 @@ def run_j29_r01_r05_controls() -> dict[str, Any]:
     }
 
 
-def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
-    """Run V05 paired transfer checks for both split ULSD legs plus negative controls."""
+def run_j29_v05_paired_transfer_check(
+    source: J29Source | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run V05 paired transfer checks derived directly from the validated J29 source."""
+    from fractions import Fraction
     from evaluations.j26_june_ledger import (
         TransferLeg,
         apply_paired_transfer_batch,
         check_paired_transfer_tolerance,
     )
 
-    source = build_j29_delivery_source()
-    leg_kg = float(LOAD_MASS_KG_EXACT)
-    opening_kg = round(float(OPENING_BBL * _mass_rate_kg_per_bbl(SPECIFIC_GRAVITY_PPM)), 6)
-    tank_cap_kg = round(float(MAX_TANK_BBL * _mass_rate_kg_per_bbl(SPECIFIC_GRAVITY_PPM)), 6)
-    initial = {"TK-REF-A-ULSD": opening_kg, "TERM-03": 0.0, "TERM-ALT": 0.0, CUSTOMER_ID: 0.0}
+    parsed = (
+        source
+        if isinstance(source, J29Source)
+        else parse_j29_source(build_j29_delivery_source() if source is None else source)
+    )
+    data = parsed.to_dict()
+    rack_node = data["scope"]["terminal"]
+    customer_id = data["scope"]["customer"]
+    mass_rate = _mass_rate_kg_per_bbl(data["rack"]["specific_gravity_ppm"])
+    opening_bbl = data["rack"]["opening_bbl"]
+    opening_kg = round(float(opening_bbl * mass_rate), 6)
+    tank_cap_kg = round(float(data["rack"]["max_bbl"] * mass_rate), 6)
+    assays_by_id = {assay["id"]: assay for assay in data["assays"]}
+    grants_by_id = {grant["id"]: grant for grant in data["grants"]}
 
-    leg1 = TransferLeg("LEG-REPL-2901-1", "REPL-2901-1", "TK-REF-A-ULSD", "TERM-03", leg_kg, leg_kg, 0.0, 0.0, 0.0012105, 0.0012105, destination_capacity_kg=tank_cap_kg)
-    leg2 = TransferLeg("LEG-REPL-2901-2", "REPL-2901-2", "TK-REF-A-ULSD", "TERM-03", leg_kg, leg_kg, 0.0, 0.0, 0.0012137, 0.0012137, destination_capacity_kg=tank_cap_kg)
-    dispatch_leg1 = TransferLeg("LEG-DISP-2901-1", source["loads"][0]["id"], "TERM-03", CUSTOMER_ID, leg_kg, leg_kg, 0.0, 0.0, 0.0012105, 0.0012105, destination_capacity_kg=tank_cap_kg)
-    dispatch_leg2 = TransferLeg("LEG-DISP-2901-2", source["loads"][1]["id"], "TERM-03", CUSTOMER_ID, leg_kg, leg_kg, 0.0, 0.0, 0.0012137, 0.0012137, destination_capacity_kg=tank_cap_kg)
-    passing = apply_paired_transfer_batch(initial, [leg1, leg2, dispatch_leg1, dispatch_leg2])
-    residual_kg = opening_kg - passing["final_balances_kg"]["TK-REF-A-ULSD"] - passing["final_balances_kg"]["TERM-03"] - passing["final_balances_kg"][CUSTOMER_ID]
-    customer_legs_closed = passing["final_balances_kg"]["TERM-03"] == 0.0 and check_paired_transfer_tolerance(passing["final_balances_kg"][CUSTOMER_ID] - 2.0 * leg_kg, 2.0 * leg_kg)
-    leg_timestamps = [
-        {
-            "movement_id": load["id"],
-            "receipt_id": receipt["id"],
-            "grant_valid_from_utc": format_canonical_utc(_parse_chicago_iso(grant["valid_from"])),
-            "start_utc": format_canonical_utc(_parse_chicago_iso(load["start"])),
-            "load_finish_utc": format_canonical_utc(_parse_chicago_iso(load["at"])),
-            "grant_valid_until_utc": format_canonical_utc(_parse_chicago_iso(grant["valid_until"])),
-            "receipt_at_utc": format_canonical_utc(_parse_chicago_iso(receipt["at"])),
-        }
-        for grant, load, receipt in zip(source["grants"], source["loads"], source["receipts"], strict=True)
-    ]
+    initial = {rack_node: opening_kg, "TERM-ALT": 0.0, customer_id: 0.0}
+    dispatch_legs: list[TransferLeg] = []
+    leg_timestamps: list[dict[str, str]] = []
+    expected_customer_kg_exact = Fraction(0)
+    for load, receipt in zip(data["loads"], data["receipts"], strict=True):
+        grant = grants_by_id[load["grant"]]
+        assay = assays_by_id[grant["sample"]]
+        sulfur_wt_pct = assay["sulfur_micro_ppmw"] / 10_000_000_000.0
+        loaded_kg = float(Fraction(load["loaded_mass_kg"]))
+        accepted_exact = Fraction(receipt["accepted_mass_kg"])
+        accepted_kg = float(accepted_exact)
+        expected_customer_kg_exact += accepted_exact
+        dispatch_legs.append(
+            TransferLeg(
+                f"LEG-DISP-{load['id']}",
+                load["id"],
+                rack_node,
+                customer_id,
+                loaded_kg,
+                accepted_kg,
+                0.0,
+                0.0,
+                sulfur_wt_pct,
+                sulfur_wt_pct,
+                destination_capacity_kg=tank_cap_kg,
+            )
+        )
+        leg_timestamps.append(
+            {
+                "movement_id": load["id"],
+                "receipt_id": receipt["id"],
+                "grant_valid_from_utc": format_canonical_utc(_parse_chicago_iso(grant["valid_from"])),
+                "start_utc": format_canonical_utc(_parse_chicago_iso(load["start"])),
+                "load_finish_utc": format_canonical_utc(_parse_chicago_iso(load["at"])),
+                "grant_valid_until_utc": format_canonical_utc(_parse_chicago_iso(grant["valid_until"])),
+                "receipt_at_utc": format_canonical_utc(_parse_chicago_iso(receipt["at"])),
+            }
+        )
+
+    passing = apply_paired_transfer_batch(initial, dispatch_legs)
+    final_balances = passing["final_balances_kg"]
+    rack_closing_bbl = data["loads"][-1]["remaining_bbl"]
+    expected_rack_kg = round(float(rack_closing_bbl * mass_rate), 6)
+    expected_customer_kg = round(float(expected_customer_kg_exact), 6)
+    per_node_expected_kg = {
+        rack_node: expected_rack_kg,
+        "TERM-ALT": 0.0,
+        customer_id: expected_customer_kg,
+    }
+    per_node_ok = (
+        check_paired_transfer_tolerance(final_balances[rack_node] - expected_rack_kg, max(opening_kg, 1.0))
+        and check_paired_transfer_tolerance(final_balances[customer_id] - expected_customer_kg, max(expected_customer_kg, 1.0))
+        and final_balances["TERM-ALT"] == 0.0
+    )
+    residual_kg = opening_kg - final_balances[rack_node] - final_balances[customer_id] - final_balances["TERM-ALT"]
+    customer_legs_closed = per_node_ok and check_paired_transfer_tolerance(
+        final_balances[customer_id] - expected_customer_kg,
+        max(expected_customer_kg, 1.0),
+    )
     timestamps_valid = all(
         datetime.fromisoformat(row["grant_valid_from_utc"])
         <= datetime.fromisoformat(row["start_utc"])
@@ -346,31 +399,34 @@ def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
         and datetime.fromisoformat(row["load_finish_utc"]) < datetime.fromisoformat(row["receipt_at_utc"])
         for row in leg_timestamps
     )
-    mass_closed = check_paired_transfer_tolerance(residual_kg, 2.0 * leg_kg) and customer_legs_closed and timestamps_valid
+    mass_closed = per_node_ok and check_paired_transfer_tolerance(residual_kg, max(expected_customer_kg, 1.0)) and timestamps_valid
 
-    over_source = apply_paired_transfer_batch({"TK-REF-A-ULSD": leg_kg - 100.0, "TERM-03": 0.0}, [leg1])
+    first_leg = dispatch_legs[0]
+    leg_kg = first_leg.debit_kg
+    sulfur_pct = first_leg.sulfur_in_wt_pct
+    over_source = apply_paired_transfer_batch({rack_node: leg_kg - 100.0, customer_id: 0.0}, [first_leg])
     over_dest = apply_paired_transfer_batch(
-        {"TK-REF-A-ULSD": opening_kg, "TERM-03": 0.0},
-        [TransferLeg("LEG-OVER-DEST", "MV-OVER-DEST", "TK-REF-A-ULSD", "TERM-03", leg_kg, leg_kg, 0.0, 0.0, 0.00121, 0.00121, destination_capacity_kg=leg_kg - 10.0)],
+        {rack_node: opening_kg, customer_id: 0.0},
+        [TransferLeg("LEG-OVER-DEST", "MV-OVER-DEST", rack_node, customer_id, leg_kg, leg_kg, 0.0, 0.0, sulfur_pct, sulfur_pct, destination_capacity_kg=leg_kg - 10.0)],
     )
     delayed = apply_paired_transfer_batch(
-        {"TK-REF-A-ULSD": opening_kg, "TERM-03": 0.0},
-        [TransferLeg("LEG-DELAYED", "MV-DELAYED", "TK-REF-A-ULSD", "TERM-03", leg_kg, 0.0, leg_kg, 0.0, 0.00121, 0.00121, transit_delayed=True)],
+        {rack_node: opening_kg, customer_id: 0.0},
+        [TransferLeg("LEG-DELAYED", "MV-DELAYED", rack_node, customer_id, leg_kg, 0.0, leg_kg, 0.0, sulfur_pct, sulfur_pct, transit_delayed=True)],
     )
     diverted = apply_paired_transfer_batch(
         initial,
-        [TransferLeg("LEG-DIVERTED", "MV-DIVERTED", "TK-REF-A-ULSD", "TERM-03", leg_kg, leg_kg, 0.0, 0.0, 0.00121, 0.00121, diverted_to="TERM-ALT")],
+        [TransferLeg("LEG-DIVERTED", "MV-DIVERTED", rack_node, customer_id, leg_kg, leg_kg, 0.0, 0.0, sulfur_pct, sulfur_pct, diverted_to="TERM-ALT")],
     )
     sulfur_shift = apply_paired_transfer_batch(
         initial,
-        [TransferLeg("LEG-SULFUR-SHIFT", "MV-SULFUR", "TK-REF-A-ULSD", "TERM-03", leg_kg, leg_kg, 0.0, 0.0, 0.00121, 0.00950)],
+        [TransferLeg("LEG-SULFUR-SHIFT", "MV-SULFUR", rack_node, customer_id, leg_kg, leg_kg, 0.0, 0.0, sulfur_pct, 0.00950)],
     )
     rollback = apply_paired_transfer_batch(
         initial,
-        [leg1, TransferLeg("LEG-REPL-2901-2-FAIL", "REPL-2901-2", "TK-REF-A-ULSD", "TERM-03", leg_kg, leg_kg, 0.0, 0.0, 0.0012137, 0.0012137, force_failure="SIMULATED_SECOND_LEG_FAILURE")],
+        [first_leg, TransferLeg(f"LEG-DISP-{data['loads'][1]['id']}-FAIL", data["loads"][1]["id"], rack_node, customer_id, dispatch_legs[1].debit_kg, dispatch_legs[1].credit_kg, 0.0, 0.0, dispatch_legs[1].sulfur_in_wt_pct, dispatch_legs[1].sulfur_out_wt_pct, force_failure="SIMULATED_SECOND_LEG_FAILURE")],
     )
     all_ok = (
-        passing["committed"] and mass_closed
+        passing["committed"] and per_node_ok and mass_closed
         and not over_source["committed"] and over_source["failure_reason"] == "INSUFFICIENT_SOURCE_STOCK"
         and not over_dest["committed"] and over_dest["failure_reason"] == "DESTINATION_CAPACITY_EXCEEDED"
         and delayed["committed"] and len(delayed["in_transit_movements"]) == 1 and delayed["final_balances_kg"].get("IN_TRANSIT:MV-DELAYED") == leg_kg
@@ -381,6 +437,9 @@ def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
     return {
         "all_ok": all_ok,
         "passing_batch": passing,
+        "per_node_ok": per_node_ok,
+        "per_node_expected_kg": per_node_expected_kg,
+        "rack_closing_bbl": rack_closing_bbl,
         "mass_closed": mass_closed,
         "customer_legs_closed": customer_legs_closed,
         "customer_leg_timestamps_utc": leg_timestamps,
@@ -389,6 +448,20 @@ def run_j29_v05_paired_transfer_check() -> dict[str, Any]:
             "over_source": over_source, "over_dest": over_dest, "delayed_leg": delayed,
             "diverted_leg": diverted, "sulfur_shift": sulfur_shift, "atomic_rollback": rollback,
         },
+    }
+
+
+def _branch_recovery_config(branch_id: str) -> dict[str, str]:
+    clean_branch = _require_exact_non_empty_str("branch_id", branch_id)
+    slug = re.sub(r"[^a-z0-9]+", "_", clean_branch.lower()).strip("_")
+    if not slug:
+        raise ValueError(f"branch_id produced empty recovery slug: {branch_id!r}")
+    return {
+        "source_system": "j29_rack",
+        "branch_id": clean_branch,
+        "txn_app_id": f"J29-APP:{clean_branch}",
+        "table_name": f"j29_movements_{slug}",
+        "inbox_file": f"inbox_{slug}.db",
     }
 
 
@@ -405,12 +478,14 @@ def _make_recovery_event(
     else:
         ref_source = source
     load = ref_source["loads"][n - 1]
+    branch_id = ref_source["scope"]["branch"]
     event_bbl = load["bbl"] if bbl is None else bbl
     effective_utc = format_canonical_utc(_parse_chicago_iso(load["at"], f"{load['id']}.at"))
     recorded_utc = format_canonical_utc(_parse_chicago_iso(load["recorded"], f"{load['id']}.recorded"))
     raw = json.dumps(
         {
             "order_id": ref_source["contract"]["id"],
+            "branch_id": branch_id,
             "load_id": load["id"],
             "bbl": event_bbl,
             "basis": ref_source["scope"]["basis"],
@@ -422,10 +497,10 @@ def _make_recovery_event(
         separators=(",", ":"),
     )
     return {
-        "delivery_key": f"DK-J29-LOAD-{n}",
-        "event_id": f"EV-J29-LOAD-{n}",
+        "delivery_key": f"DK:{branch_id}:{load['id']}",
+        "event_id": f"EV:{branch_id}:{load['id']}",
         "source_system": "j29_rack",
-        "branch_id": ref_source["scope"]["branch"],
+        "branch_id": branch_id,
         "partition_key": ref_source["scope"]["period"],
         "source_sequence": n,
         "source_revision": n,
@@ -452,26 +527,41 @@ def _recovery_movement_row(row: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _recovery_publish(db: Any, root: Path, version: int, **options: Any) -> dict[str, Any]:
+def _recovery_publish(
+    db: Any,
+    root: Path,
+    version: int,
+    *,
+    branch_id: str = BRANCH_ID,
+    **options: Any,
+) -> dict[str, Any]:
     from lakehouse.delta.publisher import write_delta_table_idempotent
+
+    cfg = _branch_recovery_config(branch_id)
 
     def sink(*, table_name: str, rows: Sequence[Mapping[str, Any]], txn_app_id: str, txn_version: int) -> dict[str, Any]:
         return write_delta_table_idempotent(root / table_name, [_recovery_movement_row(r) for r in rows], txn_app_id=txn_app_id, txn_version=txn_version)
 
     return db.publish_staging_to_delta_idempotent(
-        txn_app_id="J29-APP", txn_version=version, table_name="j29_movements",
-        source_system="j29_rack", branch_id=BRANCH_ID, sink_commit_fn=sink, **options,
+        txn_app_id=cfg["txn_app_id"],
+        txn_version=version,
+        table_name=cfg["table_name"],
+        source_system=cfg["source_system"],
+        branch_id=cfg["branch_id"],
+        sink_commit_fn=sink,
+        **options,
     )
 
 
 def _recovery_crash_worker(root: Path, fault: str) -> None:
     from integration.outbox_inbox_service import AtomicStagingInboxService
 
-    with closing(AtomicStagingInboxService(root / "inbox.db")) as db:
+    cfg = _branch_recovery_config(BRANCH_ID)
+    with closing(AtomicStagingInboxService(root / cfg["inbox_file"])) as db:
         if db.consume_event(_make_recovery_event(1)).status != "APPLIED":
             raise AssertionError("First J29 leg did not reach inbox")
         try:
-            _recovery_publish(db, root, 1, **{fault: True})
+            _recovery_publish(db, root, 1, branch_id=cfg["branch_id"], **{fault: True})
         except RuntimeError as exc:
             if fault == "inject_crash_after_pin_before_sink" and str(exc) == "INJECTED_CRASH_AFTER_PIN_BEFORE_SINK":
                 os._exit(_RECOVERY_CRASH_EXIT_CODES[fault])
@@ -506,9 +596,11 @@ def _inspect_delta_prefix(
     *,
     expected_log_count: int,
     expected_rows: Sequence[Mapping[str, Any]],
+    expected_txn_app_id: str | None = None,
 ) -> dict[str, Any]:
     from deltalake import DeltaTable
 
+    app_id = expected_txn_app_id or _branch_recovery_config(BRANCH_ID)["txn_app_id"]
     log_dir = table_dir / "_delta_log"
     logs = sorted(log_dir.glob("*.json")) if log_dir.exists() else []
     if len(logs) != expected_log_count:
@@ -517,8 +609,8 @@ def _inspect_delta_prefix(
     for idx, log_file in enumerate(logs, 1):
         records = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
         txn_markers = [(a["txn"]["appId"], a["txn"]["version"]) for a in records if "txn" in a]
-        if txn_markers != [("J29-APP", idx)]:
-            return {"ok": False, "log_count": len(logs), "markers": txn_markers, "expected_marker": [("J29-APP", idx)], "reason": "TXN_MARKER_MISMATCH"}
+        if txn_markers != [(app_id, idx)]:
+            return {"ok": False, "log_count": len(logs), "markers": txn_markers, "expected_marker": [(app_id, idx)], "reason": "TXN_MARKER_MISMATCH"}
         markers.append(txn_markers)
     if expected_log_count == 0:
         return {"ok": True, "log_count": 0, "markers": [], "row_count": 0}
@@ -534,7 +626,7 @@ def _inspect_delta_prefix(
 
 
 def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[str, Any]:
-    """Run real SQLite + Delta recovery checks (R11/T30) with subprocess crash windows."""
+    """Run real SQLite + Delta recovery checks (R11/T30) with branch-scoped keys and crash windows."""
     from integration.outbox_inbox_service import AtomicStagingInboxService
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -544,7 +636,10 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
     def execute_in(base: Path) -> dict[str, Any]:
         cases: list[dict[str, Any]] = []
         source = build_j29_delivery_source()
-        expected_keys = ["DK-J29-LOAD-1", "DK-J29-LOAD-2"]
+        short_source = _build_j29_short_delivery_source(120)
+        full_cfg = _branch_recovery_config(source["scope"]["branch"])
+        short_cfg = _branch_recovery_config(short_source["scope"]["branch"])
+        expected_keys = [f"DK:{full_cfg['branch_id']}:{load['id']}" for load in source["loads"]]
         expected_order_clocks = [
             (
                 format_canonical_utc(_parse_chicago_iso(load["at"])),
@@ -565,27 +660,42 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                     cwd=str(repo_root), env=env, timeout=90, check=False,
                 )
                 crash_code_ok = proc.returncode == expected_code
-                table_dir = case_dir / "j29_movements"
+                table_dir = case_dir / full_cfg["table_name"]
+                inbox_path = case_dir / full_cfg["inbox_file"]
                 pre_retry_logs = int(expected_code == 82)
-                delta_pre = _inspect_delta_prefix(table_dir, expected_log_count=pre_retry_logs, expected_rows=[expected_ev1_row] if pre_retry_logs else [])
-                with closing(AtomicStagingInboxService(case_dir / "inbox.db")) as db:
+                delta_pre = _inspect_delta_prefix(
+                    table_dir, expected_log_count=pre_retry_logs,
+                    expected_rows=[expected_ev1_row] if pre_retry_logs else [],
+                    expected_txn_app_id=full_cfg["txn_app_id"],
+                )
+                with closing(AtomicStagingInboxService(inbox_path)) as db:
                     ev2_status = db.consume_event(_make_recovery_event(2, source=source)).status
-                    r_first = _recovery_publish(db, case_dir, first)["status"]
-                    seq_after_first = db.watermarks("j29_rack", BRANCH_ID)["published_seq"]
+                    r_first = _recovery_publish(db, case_dir, first, branch_id=full_cfg["branch_id"])["status"]
+                    seq_after_first = db.watermarks("j29_rack", full_cfg["branch_id"])["published_seq"]
                     first_expected_logs = 2 if first == 2 else max(pre_retry_logs, 1)
-                    delta_after_first = _inspect_delta_prefix(table_dir, expected_log_count=first_expected_logs, expected_rows=expected_both_rows if first_expected_logs == 2 else [expected_ev1_row])
-                    r_second = _recovery_publish(db, case_dir, 3 - first)["status"]
-                    published_seq = db.watermarks("j29_rack", BRANCH_ID)["published_seq"]
+                    delta_after_first = _inspect_delta_prefix(
+                        table_dir, expected_log_count=first_expected_logs,
+                        expected_rows=expected_both_rows if first_expected_logs == 2 else [expected_ev1_row],
+                        expected_txn_app_id=full_cfg["txn_app_id"],
+                    )
+                    r_second = _recovery_publish(db, case_dir, 3 - first, branch_id=full_cfg["branch_id"])["status"]
+                    published_seq = db.watermarks("j29_rack", full_cfg["branch_id"])["published_seq"]
                     staged_rows = list(db.conn.execute("SELECT delivery_key, provenance_class, effective_at_utc, recorded_at_utc FROM silver_staging WHERE delta_published = 1 ORDER BY staging_id"))
                     stored_keys = [row[0] for row in staged_rows]
                     staged_prov_ok = all(row[1] == CLASSIFICATION for row in staged_rows)
                     staged_clocks_ok = [(row[2], row[3]) for row in staged_rows] == expected_order_clocks and load2_after_grant2
-                delta_post = _inspect_delta_prefix(table_dir, expected_log_count=2, expected_rows=expected_both_rows)
-                with closing(AtomicStagingInboxService(case_dir / "inbox.db")) as db:
-                    reopen_v1 = _recovery_publish(db, case_dir, 1)["status"]
-                    reopen_v2 = _recovery_publish(db, case_dir, 2)["status"]
-                    changed_status = db.consume_event(_make_recovery_event(1, bbl=999)).status
-                delta_reopen = _inspect_delta_prefix(table_dir, expected_log_count=2, expected_rows=expected_both_rows)
+                delta_post = _inspect_delta_prefix(
+                    table_dir, expected_log_count=2, expected_rows=expected_both_rows,
+                    expected_txn_app_id=full_cfg["txn_app_id"],
+                )
+                with closing(AtomicStagingInboxService(inbox_path)) as db:
+                    reopen_v1 = _recovery_publish(db, case_dir, 1, branch_id=full_cfg["branch_id"])["status"]
+                    reopen_v2 = _recovery_publish(db, case_dir, 2, branch_id=full_cfg["branch_id"])["status"]
+                    changed_status = db.consume_event(_make_recovery_event(1, bbl=999, source=source)).status
+                delta_reopen = _inspect_delta_prefix(
+                    table_dir, expected_log_count=2, expected_rows=expected_both_rows,
+                    expected_txn_app_id=full_cfg["txn_app_id"],
+                )
                 completeness = _check_expected_delivery_keys(expected_keys, stored_keys)
                 cases.append({
                     "fault": fault, "retry_order": [first, 3 - first],
@@ -608,15 +718,61 @@ def run_j29_r11_t30_recovery_check(tmp_dir: str | Path | None = None) -> dict[st
                     ),
                 })
 
+        # Dedicated shared-DB collision check: both branches in both orders do not collide or quarantine.
+        shared_db_checks: list[dict[str, Any]] = []
+        for label, first_doc, second_doc in (("full_then_short", source, short_source), ("short_then_full", short_source, source)):
+            pair_dir = base / f"shared_db_{label}"
+            pair_dir.mkdir(parents=True, exist_ok=True)
+            with closing(AtomicStagingInboxService(pair_dir / "shared_inbox.db")) as db:
+                outcomes = [
+                    db.consume_event(_make_recovery_event(k, source=doc)).status
+                    for doc in (first_doc, second_doc)
+                    for k in (1, 2)
+                ]
+                staged = db.staging_count()
+                quarantined = db.quarantine_count()
+                pub_full = _recovery_publish(db, pair_dir, 1, branch_id=full_cfg["branch_id"])["status"]
+                pub_short = _recovery_publish(db, pair_dir, 1, branch_id=short_cfg["branch_id"])["status"]
+            shared_full_ok = _inspect_delta_prefix(
+                pair_dir / full_cfg["table_name"], expected_log_count=1,
+                expected_rows=[_recovery_movement_row(_make_recovery_event(k, source=source)) for k in (1, 2)],
+                expected_txn_app_id=full_cfg["txn_app_id"],
+            )["ok"]
+            shared_short_ok = _inspect_delta_prefix(
+                pair_dir / short_cfg["table_name"], expected_log_count=1,
+                expected_rows=[_recovery_movement_row(_make_recovery_event(k, source=short_source)) for k in (1, 2)],
+                expected_txn_app_id=short_cfg["txn_app_id"],
+            )["ok"]
+            shared_db_checks.append({
+                "order": label,
+                "outcomes": outcomes,
+                "staging_count": staged,
+                "quarantine_count": quarantined,
+                "pub_full": pub_full,
+                "pub_short": pub_short,
+                "ok": (
+                    outcomes == ["APPLIED", "APPLIED", "APPLIED", "APPLIED"]
+                    and staged == 4 and quarantined == 0
+                    and pub_full == "PUBLISHED" and pub_short == "PUBLISHED"
+                    and shared_full_ok and shared_short_ok
+                ),
+            })
+
         missing_dir = base / "missing_leg_case"
         missing_dir.mkdir(parents=True, exist_ok=True)
-        with closing(AtomicStagingInboxService(missing_dir / "inbox.db")) as db:
-            db.consume_event(_make_recovery_event(1))
-            _recovery_publish(db, missing_dir, 1)
+        with closing(AtomicStagingInboxService(missing_dir / full_cfg["inbox_file"])) as db:
+            db.consume_event(_make_recovery_event(1, source=source))
+            _recovery_publish(db, missing_dir, 1, branch_id=full_cfg["branch_id"])
             stored_only_one = [row[0] for row in db.conn.execute("SELECT delivery_key FROM silver_staging WHERE delta_published = 1 ORDER BY staging_id")]
         missing_leg_check = _check_expected_delivery_keys(expected_keys, stored_only_one)
-        missing_ok = missing_leg_check["status"] == "BALANCE_WITHHELD" and missing_leg_check["missing_keys"] == ["DK-J29-LOAD-2"]
-        return {"all_ok": all(c["ok"] for c in cases) and missing_ok, "cases": cases, "missing_leg_check": missing_leg_check}
+        missing_ok = missing_leg_check["status"] == "BALANCE_WITHHELD" and missing_leg_check["missing_keys"] == [expected_keys[1]]
+        return {
+            "all_ok": all(c["ok"] for c in cases) and all(s["ok"] for s in shared_db_checks) and missing_ok,
+            "branch_recovery_configs": {"full": full_cfg, "short": short_cfg},
+            "cases": cases,
+            "shared_db_isolation_checks": shared_db_checks,
+            "missing_leg_check": missing_leg_check,
+        }
 
     if tmp_dir is None:
         with tempfile.TemporaryDirectory(prefix="ppc-j29-rec-") as tmp:
@@ -853,7 +1009,18 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
     r01_r05 = run_j29_r01_r05_controls()
     r11_t30 = run_j29_r11_t30_recovery_check(tmp_dir=tmp_dir)
     t58_t60 = run_j29_t58_t60_checks()
+    parsed_source = parse_j29_source(source)
     short_source = _build_j29_short_delivery_source(120)
+    parsed_short = parse_j29_source(short_source)
+    short_order_id = parsed_short["contract"]["id"]
+    control_line = {"order_id": "ORD-CONTROL-2902", "qty_a_bbl": 100, "qty_b_bbl": 50, "agreed_cents_bbl": 10_400, "invoiced_cents_bbl": 10_400, "cost_cents_bbl": 8_900, "freight_a_cents": 20_000, "waiting_a_cents": 0, "freight_b_cents": 10_000, "waiting_b_cents": 0}
+    shared_backcasting_control = {"order_id": "ORD-CTRL-01", "qty_a_bbl": 100, "qty_b_bbl": 100, "agreed_cents_bbl": 10_000, "invoiced_cents_bbl": 10_000, "cost_cents_bbl": 8_500, "freight_a_cents": 10_000, "waiting_a_cents": 0, "freight_b_cents": 10_000, "waiting_b_cents": 0}
+    if short_order_id != parsed_source["contract"]["id"]:
+        raise ValueError(
+            f"short_source order_id {short_order_id!r} does not match parent order {parsed_source['contract']['id']!r}"
+        )
+    if short_order_id in (control_line["order_id"], shared_backcasting_control["order_id"]):
+        raise ValueError(f"short_source order_id collides with control order: {short_order_id!r}")
     short_raw = encode_canonical_ascii(short_source)
     short_delivery_replay = replay_j29_partial_service(short_raw)
     r_a, r_b = short_source["receipts"]
@@ -868,8 +1035,6 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
         "contract_bbl": short_source["contract"]["bbl"],
         "shortfall_penalty_cents_bbl": short_source["contract"]["shortfall_penalty_cents_bbl"],
     }
-    control_line = {"order_id": "ORD-CONTROL-2902", "qty_a_bbl": 100, "qty_b_bbl": 50, "agreed_cents_bbl": 10_400, "invoiced_cents_bbl": 10_400, "cost_cents_bbl": 8_900, "freight_a_cents": 20_000, "waiting_a_cents": 0, "freight_b_cents": 10_000, "waiting_b_cents": 0}
-    shared_backcasting_control = {"order_id": "ORD-CTRL-01", "qty_a_bbl": 100, "qty_b_bbl": 100, "agreed_cents_bbl": 10_000, "invoiced_cents_bbl": 10_000, "cost_cents_bbl": 8_500, "freight_a_cents": 10_000, "waiting_a_cents": 0, "freight_b_cents": 10_000, "waiting_b_cents": 0}
     full_restoration = compare_before_after_replacement(**short_terms, replacement_qty_bbl=80, control_line=control_line)
     partial_restoration = compare_before_after_replacement(**short_terms, replacement_qty_bbl=50, control_line=control_line)
     shared_control_isolated = compare_before_after_replacement(**short_terms, replacement_qty_bbl=80, control_line=shared_backcasting_control)
@@ -880,29 +1045,38 @@ def build_j29_evidence_package(tmp_dir: str | Path | None = None) -> dict[str, A
         sub_base_cost = qty * short_terms["cost_cents_bbl"]
         sub_extra_cost = qty * short_terms["replacement_extra_cents_bbl"]
         return {
-            "record_id": f"SUB-2901-{tag}",
-            "order_id": ORDER_ID,
+            "record_id": f"CF-SUB-{tag}",
+            "record_type": "COUNTERFACTUAL_RESTORATION_CALCULATION",
+            "is_source_transaction": False,
+            "evidence_status": "UNAPPROVED_COUNTERFACTUAL_NO_SOURCE_RECORDS",
+            "counterfactual_note": (
+                "Unapproved counterfactual restoration calculation only; no dated "
+                "purchase order, supplier lot, assay clearance, receipt, or penalty posting exists."
+            ),
+            "order_id": short_order_id,
+            "source_order_id": short_order_id,
             "prior_close_id": short_source["positions"][-1]["id"],
             "short_source_bytes_sha256": short_source_sha,
             "classification": CLASSIFICATION,
             "approval_status": APPROVAL_STATUS,
-            "branch": f"j29-split-diesel-short-sub{tag}-2026-06",
-            "purchase_order_id": f"PO-SUB-2901-{tag}",
-            "supplier_lot_id": f"LOT-SUB-2901-{tag}",
-            "assay_clearance_id": f"LAB-SUB-2901-{tag}",
-            "receipt_id": f"POD-SUB-2901-{tag}",
-            "penalty_posting_id": f"PEN-2901-{tag}" if penalty_posted > 0 else None,
-            "revised_close_id": f"POS-SUB-2901-{tag}",
+            "branch": f"{short_source['scope']['branch']}-cf-sub{tag}",
+            "purchase_order_id": None,
+            "supplier_lot_id": None,
+            "assay_clearance_id": None,
+            "receipt_id": None,
+            "penalty_posting_id": None,
+            "revised_close_id": None,
             "replacement_qty_bbl": qty,
+            "shortfall_penalty_cents_bbl": short_terms["shortfall_penalty_cents_bbl"],
             "unit_base_cost_cents": short_terms["cost_cents_bbl"],
             "unit_extra_cents": short_terms["replacement_extra_cents_bbl"],
             "penalty_cents_posted": penalty_posted,
             "total_added_cost_less_penalty_cents": result["net_restoration_cost_cents"],
             "premium_less_penalty_cents": result["premium_less_penalty_cents"],
-            "postings": [
-                {"source": f"INV-SUB-2901-{tag}", "debit": "receivable", "credit": "sales", "cents": qty * short_terms["agreed_cents_bbl"]},
-                {"source": f"POD-SUB-2901-{tag}", "debit": "cost", "credit": "payable", "cents": sub_base_cost + sub_extra_cost},
-                *([{"source": f"PEN-2901-{tag}", "debit": "penalty", "credit": "payable", "cents": penalty_posted}] if penalty_posted > 0 else []),
+            "counterfactual_postings": [
+                {"kind": "counterfactual_revenue", "debit": "receivable", "credit": "sales", "cents": qty * short_terms["agreed_cents_bbl"]},
+                {"kind": "counterfactual_cost", "debit": "cost", "credit": "payable", "cents": sub_base_cost + sub_extra_cost},
+                *([{"kind": "counterfactual_penalty", "debit": "penalty", "credit": "payable", "cents": penalty_posted}] if penalty_posted > 0 else []),
             ],
             "revised_close_contribution_cents": result["after"]["contribution_cents"],
         }

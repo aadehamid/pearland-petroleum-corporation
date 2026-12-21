@@ -166,7 +166,7 @@ class TestNewcomerDeck(unittest.TestCase):
         self.assertIn("3 of 4 negative controls", changed.speaker_notes)
 
     def test_verification_slide_and_both_note_formats_match_the_registered_controls(self) -> None:
-        count = 15
+        count = 18
         page = build_newcomer_deck.DECK_HTML.read_text(encoding="utf-8")
         notes = page.split('aria-label="Speaker notes for slide 11">', 1)[1].split("</aside>", 1)[0]
         slide = Presentation(build_newcomer_deck.DECK_PPTX).slides[10]
@@ -181,7 +181,7 @@ class TestNewcomerDeck(unittest.TestCase):
         self.assertIn("optional local dReal4", page)
         for text in (page, words):
             self.assertIn(f"Each of {count} deliberate defects", text)
-            self.assertIn(f"8 specs + {count} failing mutants", text)
+            self.assertIn(f"{build_newcomer_deck.load_verified_metrics()['quint_specs']} specs + {count} failing mutants", text)
         self.assertEqual(build_newcomer_deck.load_verified_metrics()["quint_controls"], count)
 
     def test_html_self_contained_12_slides_and_clear_writing_guard(self) -> None:

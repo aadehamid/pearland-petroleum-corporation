@@ -29,7 +29,7 @@ PPC_ROOT = Path(__file__).resolve().parent.parent
 if __package__ in (None, ""):
     sys.path.insert(0, str(PPC_ROOT))
 from scripts.build_program_build_log import r6_record
-from scripts.quint_checks import MUTANTS
+from scripts.quint_checks import MODELS, MUTANTS
 
 GUIDE_MD = (
     PPC_ROOT
@@ -139,6 +139,7 @@ def load_verified_metrics() -> dict[str, Any]:
     return {
         "guide_sha12": guide_sha,
         "check_sh_sections": check_sh_sections,
+        "quint_specs": len(MODELS),
         "quint_controls": len(controls),
         "r6_verdict": str(r6["qualification_verdict"]),
         "r6_families_passed": passed_families,
@@ -487,13 +488,13 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "Each report shows which checks ran and which used archived evidence."
             ),
             bullets=(
-                f"Quint and Apalache check 8 specifications with minimum depths of 8, 10 or 12. Each of {m['quint_controls']} deliberate defects must produce a counterexample.",
+                f"Quint and Apalache check {m['quint_specs']} specifications with minimum depths of 8, 10 or 12. Each of {m['quint_controls']} deliberate defects must produce a counterexample.",
                 "Z3 checks tank, H2, HCU and voting rules. Hypothesis tests conservation. The live dReal check needs the pinned Docker image.",
                 "Layer 3 (Numerical and Thermo): 60s/10s/1s step and DST parity, IDAS MMS, 243-point Jacobian SVD, 880-cell Peng-Robinson check, and hold-out Equinor switch (<= 8.33e-15 closure).",
                 f"Layer 4 and CI: MIT FCC spectra, 30.0% owner blind Turing test (ADR-0078), {m['check_sh_sections']}-section scripts/check.sh (ADR graph, physical graph, HTML sync, tree-state guard), and Playwright tests in Chromium.",
             ),
             cards=(
-                ("Quint + Apalache", f"8 specs + {m['quint_controls']} failing mutants in parallel CI job"),
+                ("Quint + Apalache", f"{m['quint_specs']} specs + {m['quint_controls']} failing mutants in parallel CI job"),
                 ("Z3 + dReal4", "SMT checks and optional local nonlinear solver"),
                 ("880 VLE + 243 SVD", "Exhaustive Peng-Robinson and FCC Jacobian conditioning"),
                 ("3 CI jobs", f"{m['check_sh_sections']}-section scripts/check.sh, quint, and web-e2e Chromium"),
@@ -501,7 +502,8 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             svg_key="verification_pyramid",
             speaker_notes=(
                 "We verify PPC with four independent assurance layers plus repository consistency "
-                "graphs. Quint and Apalache model-check eight discrete protocols and verify that "
+                "graphs. Quint and Apalache model-check "
+                f"{m['quint_specs']} discrete protocols and verify that "
                 f"all {m['quint_controls']} registered faults produce counterexamples. Z3 checks algebraic "
                 "invariants and Hypothesis tests conservation. The optional dReal test runs "
                 "inside scripts/check.sh and checks PO-18 nonlinear bounds when the pinned "
@@ -798,7 +800,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
   <text x="320" y="158" text-anchor="middle" font-size="10.5" fill="#334155">Z3, Hypothesis and optional local dReal4 (PO-18, delta=1e-3)</text>
   <rect x="16" y="176" width="608" height="48" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
   <text x="320" y="197" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">1. Discrete Protocol Model Checking &amp; Repo Consistency CI</text>
-  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache (8 specs + {m['quint_controls']} failing mutants), {m['check_sh_sections']}-section scripts/check.sh, Playwright E2E tests</text>
+  <text x="320" y="214" text-anchor="middle" font-size="10.5" fill="#334155">Quint + Apalache ({m['quint_specs']} specs + {m['quint_controls']} failing mutants), {m['check_sh_sections']}-section scripts/check.sh, Playwright E2E tests</text>
 </svg>"""
 
     # roadmap_r6

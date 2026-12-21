@@ -34,6 +34,7 @@ EXPECTED_MODEL_DEPTHS: dict[str, tuple[str, int]] = {
     "po14_sis_safety": ("safety_all", 10),
     "po15_sparkplug_lifecycle": ("safety_all", 10),
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
+    "j29_delivery_isolation": ("safety_all", 10),
 }
 
 ORIGINAL_SIX_MUTANTS: frozenset[str] = frozenset({
@@ -61,6 +62,9 @@ ALL_REGISTERED_MUTANTS: dict[str, str] = {
     "po19_mutant_close_before_open": "po19_tank_cert_and_crude_switch",
     "po19_mutant_uncertified_feed": "po19_tank_cert_and_crude_switch",
     "po19_mutant_double_switch": "po19_tank_cert_and_crude_switch",
+    "j29_mutant_global_key": "j29_delivery_isolation",
+    "j29_mutant_early_load2": "j29_delivery_isolation",
+    "j29_mutant_late_leak": "j29_delivery_isolation",
 }
 
 CONDITION_14_2_NOTE = (
@@ -273,6 +277,27 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
         uncovered_or_abstracted_labels=(
             "physical_blend_composition_conservation_tracked_in_j23_not_qnt",
             "tank_level_hydraulics_outside_discrete_sm",
+        ),
+    ),
+    "j29_delivery_isolation": ModelRegistryEntry(
+        model="j29_delivery_isolation",
+        qnt_path="verification/quint/j29_delivery_isolation.qnt",
+        invariant="safety_all",
+        min_depth=10,
+        mutants=(
+            "j29_mutant_global_key",
+            "j29_mutant_early_load2",
+            "j29_mutant_late_leak",
+        ),
+        original_mutants=(),
+        runtime_entry_points=(
+            "evaluations.j29_customer_delivery.parse_j29_source",
+            "evaluations.j29_customer_delivery.check_decision_view_immutability",
+            "evaluations.j29_harness._make_recovery_event",
+        ),
+        uncovered_or_abstracted_labels=(
+            "microsecond_utc_formatting_checked_in_hypothesis_not_qnt",
+            "sqlite_delta_crash_subprocess_checked_in_r11_t30_not_qnt",
         ),
     ),
 }
@@ -2476,6 +2501,70 @@ def replay_po19_tank_cert_and_crude_switch() -> ModelReplayResult:
     )
 
 
+def replay_j29_delivery_isolation() -> ModelReplayResult:
+    from evaluations.j29_customer_delivery import (
+        _build_j29_short_delivery_source,
+        _stamp,
+        build_j29_delivery_source,
+        check_decision_view_immutability,
+        parse_j29_source,
+    )
+    from evaluations import j29_harness as j29h
+
+    full = build_j29_delivery_source()
+    short = _build_j29_short_delivery_source(120)
+    full_keys = [j29h._make_recovery_event(k, source=full)["delivery_key"] for k in (1, 2)]
+    short_keys = [j29h._make_recovery_event(k, source=short)["delivery_key"] for k in (1, 2)]
+    disjoint = set(full_keys).isdisjoint(short_keys)
+
+    bad_early = json.loads(json.dumps(full))
+    bad_early["grants"][0]["cumulative_bbl"] = 400
+    try:
+        parse_j29_source(bad_early)
+        early_refused = False
+    except ValueError:
+        early_refused = True
+
+    snap = check_decision_view_immutability(parse_j29_source(full), _stamp("17:00", 15))
+    immutable = snap["credit_visible"] is False and snap["payment_visible"] is False
+
+    expected = [
+        StepRecord(
+            0, {"full_keys": 0, "short_keys": 0}, "branch_keys_disjoint",
+            {"branches": 2}, "ENABLED", {"disjoint": True}, {"collisions": 0},
+        ),
+        StepRecord(
+            1, {"grant1_cap": 400}, "refuse_early_load2_single_grant",
+            {"load1_bbl": 200}, "REFUSED", {"error_type": "ValueError"}, {"load2_blocked": True},
+        ),
+        StepRecord(
+            2, {"cutoff": "17:00-05:00"}, "decision_immutable_after_cutoff",
+            {"late_credit": True, "late_payment": True}, "ENABLED",
+            {"credit_visible": False, "payment_visible": False}, {"snapshot_locked": True},
+        ),
+    ]
+    actual = [
+        StepRecord(
+            0, {"full_keys": 0, "short_keys": 0}, "branch_keys_disjoint",
+            {"branches": 2}, "ENABLED", {"disjoint": disjoint},
+            {"collisions": len(set(full_keys) & set(short_keys))},
+        ),
+        StepRecord(
+            1, {"grant1_cap": 400}, "refuse_early_load2_single_grant",
+            {"load1_bbl": 200}, "REFUSED" if early_refused else "ENABLED",
+            {"error_type": "ValueError" if early_refused else None},
+            {"load2_blocked": early_refused},
+        ),
+        StepRecord(
+            2, {"cutoff": "17:00-05:00"}, "decision_immutable_after_cutoff",
+            {"late_credit": True, "late_payment": True}, "ENABLED",
+            {"credit_visible": snap["credit_visible"], "payment_visible": snap["payment_visible"]},
+            {"snapshot_locked": immutable},
+        ),
+    ]
+    return _pack_result("j29_delivery_isolation", expected, actual)
+
+
 REPLAY_FUNCTIONS: dict[str, Callable[[], ModelReplayResult]] = {
     "po01_tank_bounds": replay_po01_tank_bounds,
     "po03_idempotency": replay_po03_idempotency,
@@ -2485,6 +2574,7 @@ REPLAY_FUNCTIONS: dict[str, Callable[[], ModelReplayResult]] = {
     "po14_sis_safety": replay_po14_sis_safety,
     "po15_sparkplug_lifecycle": replay_po15_sparkplug_lifecycle,
     "po19_tank_cert_and_crude_switch": replay_po19_tank_cert_and_crude_switch,
+    "j29_delivery_isolation": replay_j29_delivery_isolation,
 }
 
 
@@ -2615,6 +2705,18 @@ def run_guard_mutation_probe(model: str) -> dict[str, Any]:
 
         with mock.patch.object(PO19TankCertAndCrudeSwitchSM, "line_up_switch", mut_po19):
             res = replay_po19_tank_cert_and_crude_switch()
+    elif model == "j29_delivery_isolation":
+        from evaluations import j29_harness as j29h
+
+        orig = j29h._make_recovery_event
+
+        def mut_j29(n, *, bbl=None, source=None):
+            ev = orig(n, bbl=bbl, source=source)
+            ev["delivery_key"] = f"DK-GLOBAL-{n}"
+            return ev
+
+        with mock.patch.object(j29h, "_make_recovery_event", mut_j29):
+            res = replay_j29_delivery_isolation()
     else:
         raise ValueError(f"Unhandled model {model!r}")
 
@@ -2652,8 +2754,8 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 )
     if not ORIGINAL_SIX_MUTANTS.issubset(quint_checks.MUTANTS):
         errors.append("Missing one or more of the 6 original registered mutants")
-    if len(quint_checks.MUTANTS) != 15:
-        errors.append(f"Expected 15 registered mutants, got {len(quint_checks.MUTANTS)}")
+    if len(quint_checks.MUTANTS) != 18:
+        errors.append(f"Expected 18 registered mutants, got {len(quint_checks.MUTANTS)}")
 
     live_checks: dict[str, str] = {}
     if report is not None:

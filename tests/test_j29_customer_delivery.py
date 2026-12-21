@@ -1246,7 +1246,12 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
                 self.assertTrue(case["delta_post_retry"]["provenance_ok"])
                 self.assertTrue(case["delta_after_reopen"]["ok"])
             self.assertEqual(rec["missing_leg_check"]["status"], "BALANCE_WITHHELD")
-            self.assertEqual(rec["missing_leg_check"]["missing_keys"], ["DK-J29-LOAD-2"])
+            self.assertEqual(
+                rec["missing_leg_check"]["missing_keys"],
+                [f"DK:{BRANCH_ID}:LOAD-2901-2"],
+            )
+            self.assertTrue(all(s["ok"] for s in rec["shared_db_isolation_checks"]))
+            self.assertEqual(len(rec["shared_db_isolation_checks"]), 2)
 
             pkg = build_j29_evidence_package(Path(tmp) / "pkg")
             self.assertEqual(pkg["classification"], CLASSIFICATION)
@@ -1259,11 +1264,14 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             self.assertTrue(pkg["r01_r05_controls"]["all_controls_ok"])
             self.assertTrue(pkg["r01_r05_controls"]["unrelated_manifest_rejected"])
             self.assertTrue(pkg["v05_paired_transfers"]["all_ok"])
+            self.assertTrue(pkg["v05_paired_transfers"]["per_node_ok"])
+            self.assertEqual(pkg["v05_paired_transfers"]["rack_closing_bbl"], 800)
+            self.assertNotIn("TK-REF-A-ULSD", pkg["v05_paired_transfers"]["passing_batch"]["final_balances_kg"])
             self.assertTrue(pkg["v05_paired_transfers"]["customer_legs_closed"])
             self.assertEqual(len(pkg["v05_paired_transfers"]["customer_leg_timestamps_utc"]), 2)
             self.assertEqual(
                 pkg["v05_paired_transfers"]["negative_controls"]["atomic_rollback"]["rolled_back_legs"],
-                ["LEG-REPL-2901-1", "LEG-REPL-2901-2-FAIL"],
+                ["LEG-DISP-LOAD-2901-1", "LEG-DISP-LOAD-2901-2-FAIL"],
             )
             self.assertTrue(pkg["r11_t30_recovery"]["all_ok"])
             self.assertTrue(pkg["t58_t60_checks"]["all_ok"])
@@ -1276,18 +1284,29 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             self.assertTrue(pkg["shared_backcasting_control"]["control_line_unchanged"])
             sub_recs = pkg["partial_service_comparison"]["substitute_purchase_records"]
             self.assertNotEqual(sub_recs["full_80_bbl"]["branch"], sub_recs["partial_50_bbl"]["branch"])
-            self.assertIsNone(sub_recs["full_80_bbl"]["penalty_posting_id"])
-            self.assertEqual(sub_recs["partial_50_bbl"]["penalty_posting_id"], "PEN-2901-50")
+            for rec_item in (sub_recs["full_80_bbl"], sub_recs["partial_50_bbl"]):
+                self.assertEqual(rec_item["record_type"], "COUNTERFACTUAL_RESTORATION_CALCULATION")
+                self.assertFalse(rec_item["is_source_transaction"])
+                self.assertEqual(rec_item["evidence_status"], "UNAPPROVED_COUNTERFACTUAL_NO_SOURCE_RECORDS")
+                self.assertEqual(rec_item["order_id"], ORDER_ID)
+                self.assertEqual(rec_item["source_order_id"], ORDER_ID)
+                self.assertEqual(rec_item["shortfall_penalty_cents_bbl"], SHORTFALL_PENALTY_CENTS_BBL)
+                self.assertIsNone(rec_item["purchase_order_id"])
+                self.assertIsNone(rec_item["supplier_lot_id"])
+                self.assertIsNone(rec_item["assay_clearance_id"])
+                self.assertIsNone(rec_item["receipt_id"])
+                self.assertIsNone(rec_item["penalty_posting_id"])
+                self.assertIsNone(rec_item["revised_close_id"])
             self.assertEqual(
                 sub_recs["full_80_bbl"]["short_source_bytes_sha256"],
                 pkg["short_source_bytes_sha256"],
             )
-            # Reconcile prior_close (POS-2901-S3, 438_500) + postings == revised_close_contribution_cents.
+            # Reconcile prior_close (POS-2901-S3, 438_500) + counterfactual_postings == revised_close_contribution_cents.
             prior_contrib = pkg["short_delivery_replay"]["books"]["paid"]["contribution_cents"]
             self.assertEqual(prior_contrib, 438_500)
             for rec_item in (sub_recs["full_80_bbl"], sub_recs["partial_50_bbl"]):
-                sales = sum(p["cents"] for p in rec_item["postings"] if p["credit"] == "sales")
-                costs = sum(p["cents"] for p in rec_item["postings"] if p["debit"] in ("cost", "penalty"))
+                sales = sum(p["cents"] for p in rec_item["counterfactual_postings"] if p["credit"] == "sales")
+                costs = sum(p["cents"] for p in rec_item["counterfactual_postings"] if p["debit"] in ("cost", "penalty"))
                 self.assertEqual(prior_contrib + sales - costs, rec_item["revised_close_contribution_cents"])
             self.assertEqual(pkg["short_delivery_replay"]["delivered_bbl"], 320)
             self.assertEqual(pkg["short_delivery_replay"]["shortfall_bbl"], 80)
@@ -1524,6 +1543,83 @@ class TestJ29HardeningTicket201(unittest.TestCase):
         check_short_variant()
         check_utc_microsecond_roundtrip()
         check_extra_scope_key_rejected()
+
+
+class TestJ29HardeningTicket202(unittest.TestCase):
+    def test_v05_derives_per_node_balances_from_source(self):
+        from fractions import Fraction
+        from evaluations.j29_customer_delivery import LOAD_BBL, LOAD_MASS_KG_EXACT
+        from evaluations import j29_harness as j29h
+
+        full = build_j29_delivery_source()
+        plus100 = copy.deepcopy(full)
+        plus100["rack"]["opening_bbl"] += 100
+        for row in plus100["loads"]:
+            row["remaining_bbl"] += 100
+        short = _build_j29_short_delivery_source(120)
+
+        v_full = j29h.run_j29_v05_paired_transfer_check(full)
+        v_plus100 = j29h.run_j29_v05_paired_transfer_check(plus100)
+        v_short = j29h.run_j29_v05_paired_transfer_check(short)
+
+        for label, res, exp_rack_bbl, exp_cust_bbl in (
+            ("full", v_full, 800, 400),
+            ("plus100", v_plus100, 900, 400),
+            ("short", v_short, 880, 320),
+        ):
+            with self.subTest(case=label):
+                self.assertTrue(res["all_ok"], msg=res)
+                self.assertTrue(res["per_node_ok"])
+                self.assertEqual(res["rack_closing_bbl"], exp_rack_bbl)
+                self.assertNotIn("TK-REF-A-ULSD", res["passing_batch"]["final_balances_kg"])
+                expected_cust_kg = round(float(exp_cust_bbl * Fraction(LOAD_MASS_KG_EXACT) / LOAD_BBL), 6)
+                self.assertAlmostEqual(
+                    res["passing_batch"]["final_balances_kg"][CUSTOMER_ID],
+                    expected_cust_kg,
+                    places=5,
+                )
+        self.assertGreater(
+            v_plus100["passing_batch"]["final_balances_kg"]["TERM-03"],
+            v_full["passing_batch"]["final_balances_kg"]["TERM-03"],
+        )
+
+    def test_recovery_branch_isolation_and_microsecond_roundtrip(self):
+        from contextlib import closing
+        from evaluations import j29_harness as j29h
+        from integration.outbox_inbox_service import AtomicStagingInboxService
+
+        full = build_j29_delivery_source()
+        full["loads"][1]["recorded"] = full["loads"][1]["delivered"] = "2026-06-15T11:30:00.750000-05:00"
+        short = _build_j29_short_delivery_source(120)
+
+        for first, second in ((full, short), (short, full)):
+            with tempfile.TemporaryDirectory(prefix="ppc-j29-iso-") as tmp:
+                with closing(AtomicStagingInboxService(Path(tmp) / "shared.db")) as db:
+                    outcomes = [
+                        db.consume_event(j29h._make_recovery_event(k, source=doc)).status
+                        for doc in (first, second)
+                        for k in (1, 2)
+                    ]
+                    self.assertEqual(outcomes, ["APPLIED", "APPLIED", "APPLIED", "APPLIED"])
+                    self.assertEqual(db.staging_count(), 4)
+                    self.assertEqual(db.quarantine_count(), 0)
+                    row = db.conn.execute(
+                        "SELECT recorded_at_utc FROM silver_staging WHERE delivery_key = ?",
+                        (f"DK:{full['scope']['branch']}:LOAD-2901-2",),
+                    ).fetchone()
+                    self.assertEqual(row[0], "2026-06-15T16:30:00.75Z")
+
+    def test_substitute_order_collision_with_control_rejected(self):
+        import json
+        from evaluations import j29_harness as j29h
+
+        full = build_j29_delivery_source()
+        short = _build_j29_short_delivery_source(120)
+        swapped = json.loads(encode_canonical_ascii(short).replace(full["contract"]["id"].encode("ascii"), b"ORD-CTRL-01"))
+        with tempfile.TemporaryDirectory(prefix="ppc-j29-sub-") as tmp:
+            with patch.object(j29h, "_build_j29_short_delivery_source", return_value=swapped):
+                with self.assertRaisesRegex(ValueError, "does not match parent order|collides with control order"):
+                    j29h.build_j29_evidence_package(tmp)
 
 
 if __name__ == "__main__":
