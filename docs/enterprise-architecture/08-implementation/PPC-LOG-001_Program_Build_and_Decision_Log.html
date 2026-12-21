@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (a35ff51c4afc)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (2d3fde5fe752)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (85 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (86 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (85)</button>
+      <button class="filter-btn active" data-filter="all">All (86)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -940,6 +940,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/201">#201</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/148">#148</a>, <code>feat/j29-hardening-schema-split</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
           <td>Split <code>evaluations/j29_customer_delivery.py</code> (3,545 → 1,791 lines, strictly pure-stdlib with lazy <code>canonical_sha256</code>) and <code>evaluations/j29_harness.py</code> (965 lines: V05, SQLite/Delta recovery, R01–R05 controls, T58–T60, evidence packaging, <code>-m evaluations.j29_harness</code> crash worker). Added closed-schema <code>parse_j29_source()</code> returning deeply immutable <code>J29Source</code> (extra/missing keys rejected, nested dicts frozen via <code>MappingProxyType</code> and lists as tuples), rejected raw dicts in direct validators/views, added <code>CUST-07</code> to forbidden collisions, added <code>contract.shortfall_penalty_cents_bbl = 650</code> on full and short contracts, enforced source-state invariants (<code>proposal.status</code>, <code>proposal.conditional</code>, <code>pending.status</code>, <code>lab_order.request</code>, <code>dispute.reason</code>, <code>loads[i].slot == i + 1</code>) and two-step clearance (<code>Q9</code>, guarding short deliveries <code>&lt;= 20</code> bbl), added full 13-field <code>check_scope_compatibility()</code>, and preserved UTC microseconds via <code>format_canonical_utc</code>. Updated <code>scripts/verify_tests.py</code> (<code>evaluations/j29_harness.py</code> input, <code>hypothesis</code> package) and <code>scripts/check.sh</code>, and regenerated <code>PPC-REVIEW-008</code> and <code>PPC-LOG-001</code>.</td>
           <td><code>scripts.verify_tests j29</code> passed <code>31/31</code> in 15.9s (including live <code>downstream-backcasting</code> <code>eb4ea4a</code> oracle parity, Hypothesis property tests, R11/T30 crash recovery, V05, T58–T60, and CrossHair <code>14/14</code> confirmed). Zero-counterexample CrossHair runs are not formal proofs. Remaining tickets <code>#202</code>, <code>#203</code>, <code>#204</code>, and Backcasting <code>#40</code> pending; <code>#148</code> and Backcasting <code>#17</code> remain open.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-20</td>
+          <td><span class="badge muted-badge">J29 hardening (2/4): source-derived V05, branch-scoped recovery, counterfactual identity, and Quint model</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/202">#202</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/148">#148</a>, <code>feat/j29-hardening-v05-recovery</code>, <a href="../../adr/0050-formal-verification-and-benchmark-stack.md">ADR-0050</a>, <a href="../../adr/0071-ci-quint-gate.md">ADR-0071</a></td>
+          <td>Updated <code>evaluations/j29_harness.py</code> so V05 removes unrecorded <code>TK-REF-A-ULSD</code> replenishment and derives every node, opening, draw, sulfur <code>wt_pct</code>, and closing balance (<code>800</code>/<code>900</code>/<code>880</code> bbl) directly from validated <code>source</code> with per-node checks before aggregate mass. Scoped R11/T30 recovery keys (<code>DK:{branch}:{load_id}</code>, <code>EV:{branch}:{load_id}</code>), <code>txn_app_id</code>, <code>table_name</code>, and inbox filenames by branch per <code>PPC-INT-001</code>, added shared-DB collision tests in both branch orders (<code>4 APPLIED / 0 quarantined</code>), and verified microsecond <code>.75Z</code> round-trips in SQLite and Delta. Derived substitute restoration target <code>order_id</code> from validated <code>short_source</code> (rejecting parent mismatch or <code>ORD-CTRL-01</code> collision), used <code>contract.shortfall_penalty_cents_bbl</code>, labeled substitute records as unapproved counterfactuals with <code>null</code> source transaction IDs and <code>counterfactual_postings</code>. Added <code>verification/quint/j29_delivery_isolation.qnt</code> (<code>safety_all</code>, depth <code>10</code>) plus 3 mutants (<code>j29_mutant_global_key</code>, <code>j29_mutant_early_load2</code>, <code>j29_mutant_late_leak</code>), wired <code>model_witnesses.py</code>, <code>test_j34_model_conformance.py</code>, <code>test_verification_reports.py</code>, <code>build_newcomer_deck.py</code>, <code>test_newcomer_deck.py</code>, and <code>PPC-GUIDE-001</code>, and regenerated <code>PPC-DECK-001</code>, <code>PPC-REVIEW-008</code>, and <code>PPC-LOG-001</code> (<code>9</code> Quint specs, <code>18</code> mutants).</td>
+          <td>Apalache <code>0.62.4</code> passed <code>j29_delivery_isolation</code> at depth <code>10</code> and produced real counterexamples for all 3 mutants (<code>4</code>, <code>2</code>, <code>2</code>). Targeted suites (<code>j29</code>, <code>test_j34_model_conformance</code>, <code>test_verification_reports</code>, <code>test_newcomer_deck</code>, <code>test_living_docs_sync</code>) run before push alongside full <code>scripts/check.sh</code> and <code>scripts/check_quint.sh</code>. Bounded Apalache safety checks do not establish unbounded depth or temporal fairness; <code>#148</code> and Backcasting <code>#17</code> remain open.</td>
         </tr></tbody>
       </table>
     </div>
@@ -952,8 +959,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">a35ff51c4afc</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">1fe0e0c7cbc8</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">2d3fde5fe752</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

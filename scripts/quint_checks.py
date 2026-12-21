@@ -26,6 +26,7 @@ MODELS = {
     "po14_sis_safety": ("safety_all", 10),
     "po15_sparkplug_lifecycle": ("safety_all", 10),
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
+    "j29_delivery_isolation": ("safety_all", 10),
 }
 
 # Model, violated invariant, search limit, and exact source substitutions.
@@ -67,6 +68,15 @@ MUTANTS = {
          'true,\n    t1_state == "FEEDING",'),
         ('not(is_switch_active(switch_state)) and active_switches == 0,\n    t2_state == "FEEDING",',
          'true,\n    t2_state == "FEEDING",'))),
+    "j29_mutant_global_key": ("j29_delivery_isolation", "branch_keys_disjoint", 6, (
+        ('if (branch == "full") (if (load_id == "L1") "full:L1" else "full:L2")\n    else (if (load_id == "L1") "short:L1" else "short:L2")',
+         'if (load_id == "L1") "L1" else "L2"'),)),
+    "j29_mutant_early_load2": ("j29_delivery_isolation", "no_early_load2", 4, (
+        ("action load2_full = all {\n    full_grant2,",
+         "action load2_full = all {\n    full_grant1,"),)),
+    "j29_mutant_late_leak": ("j29_delivery_isolation", "decision_immutable_after_cutoff", 4, (
+        ("action late_credit_or_objection = all {\n    cutoff_locked,\n    snapshot_version' = snapshot_version,",
+         "action late_credit_or_objection = all {\n    cutoff_locked,\n    snapshot_version' = snapshot_version + 1,"),)),
 }
 
 

@@ -59,8 +59,8 @@ class TestSolverEvidence(unittest.TestCase):
         actual = {p.stem for p in (report.ROOT / quint.SOURCES).rglob("*.qnt")}
         self.assertEqual(actual, set(quint.MODELS))
         self.assertEqual({k[:4]: v[1] for k, v in quint.MODELS.items()},
-                         dict(po01=8, po03=10, po08=8, po09=10, po10=8, po14=10, po15=10, po19=12))
-        self.assertEqual(len(quint.MUTANTS), 15)
+                         dict(po01=8, po03=10, po08=8, po09=10, po10=8, po14=10, po15=10, po19=12, j29_=10))
+        self.assertEqual(len(quint.MUTANTS), 18)
         for name, (model, invariant, limit, edits) in quint.MUTANTS.items():
             source = (report.ROOT / quint.SOURCES / f"{model}.qnt").read_text(encoding="utf-8")
             self.assertIn(invariant, source)

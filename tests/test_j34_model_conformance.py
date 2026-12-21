@@ -109,6 +109,7 @@ class TestJ34ModelConformance(unittest.TestCase):
             "po14_sis_safety": (0, "scan_single_violation_0bad"),
             "po15_sparkplug_lifecycle": (3, "publish_bad_bypasses_deadband"),
             "po19_tank_cert_and_crude_switch": (0, "bfs_exhaustive_state_count"),
+            "j29_delivery_isolation": (0, "branch_keys_disjoint"),
         }
         for model, (exp_idx, exp_label) in expected_first_steps.items():
             with self.subTest(model=model):
@@ -295,8 +296,8 @@ class TestJ34ModelConformance(unittest.TestCase):
     def test_v07_gate_integrity_real_report_schema_and_fail_closed(self) -> None:
         clean = mw.verify_quint_gate_integrity()
         self.assertTrue(clean["ok"], msg=str(clean["errors"]))
-        self.assertEqual(clean["model_count"], 8)
-        self.assertEqual(clean["mutant_count"], 15)
+        self.assertEqual(clean["model_count"], 9)
+        self.assertEqual(clean["mutant_count"], 18)
         self.assertTrue(clean["original_six_present"])
 
         valid = _build_valid_quint_report()
@@ -505,7 +506,7 @@ class TestJ34ModelConformance(unittest.TestCase):
         self.assertEqual(mw.first_divergent_step([{True: "a"}], [{1: "a"}]), 0)
 
     def test_registry_reports_uncovered_labels_and_prerequisite_status(self) -> None:
-        self.assertEqual(len(mw.MODEL_REGISTRY), 8)
+        self.assertEqual(len(mw.MODEL_REGISTRY), 9)
         for name, entry in mw.MODEL_REGISTRY.items():
             with self.subTest(model=name):
                 self.assertTrue((REPO_ROOT / entry.qnt_path).is_file())
