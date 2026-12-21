@@ -26,6 +26,7 @@ from fractions import Fraction
 import hashlib
 import json
 import re
+from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -395,28 +396,44 @@ def _canonical_value(label: str, v: Any, key: str | None = None) -> Any:
     return v
 
 
+def _freeze(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
+def _thaw(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {k: _thaw(v) for k, v in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw(item) for item in value]
+    return copy.deepcopy(value)
+
+
 @dataclass(frozen=True)
 class J29Source:
-    """Immutable, closed-schema validated J29 delivery payload."""
+    """Deeply immutable, closed-schema validated J29 delivery payload."""
 
-    _data: dict[str, Any]
+    _data: Mapping[str, Any]
 
     @property
     def canonical_sha256(self) -> str:
-        return _sha256_bytes(encode_canonical_ascii(self._data))
+        return _sha256_bytes(encode_canonical_ascii(_thaw(self._data)))
 
     @property
     def scope(self) -> dict[str, str]:
         return dict(self._data["scope"])
 
     def to_dict(self) -> dict[str, Any]:
-        return copy.deepcopy(self._data)
+        return _thaw(self._data)
 
     def canonical_bytes(self) -> bytes:
-        return encode_canonical_ascii(self._data)
+        return encode_canonical_ascii(_thaw(self._data))
 
     def __getitem__(self, key: str) -> Any:
-        return copy.deepcopy(self._data[key])
+        return _thaw(self._data[key])
 
 
 def require_j29_source(source: Any) -> J29Source:
@@ -747,11 +764,16 @@ def _verify_causality_raw(source: Mapping[str, Any]) -> None:
 
 
 def parse_j29_source(payload: Any) -> J29Source:
-    """Parse and validate a raw J29 payload once into an immutable J29Source."""
+    """Parse and validate a raw J29 payload once into a deeply immutable J29Source."""
     cleaned = _check_closed_schema(payload)
     _verify_quality_and_identity_raw(cleaned)
     _verify_causality_raw(cleaned)
-    return J29Source(_data=cleaned)
+    for idx, pos in enumerate(cleaned["positions"]):
+        _require_exact_non_empty_str(f"positions[{idx}].id", pos["id"])
+    for idx, posting in enumerate(cleaned["postings"]):
+        for field in ("source", "debit", "credit"):
+            _require_exact_non_empty_str(f"postings[{idx}].{field}", posting[field])
+    return J29Source(_data=_freeze(cleaned))
 
 
 def verify_j29_quality_and_identity(source: J29Source) -> None:
@@ -1009,7 +1031,7 @@ def _build_j29_short_delivery_source(second_load_bbl: int = 120) -> dict[str, An
 def check_unit_scope(scope: Any) -> tuple[bool, tuple[str, ...]]:
     """Verify exact standard-barrel basis and integer US-cent currency without mutation."""
     reasons: list[str] = []
-    if not isinstance(scope, dict):
+    if not isinstance(scope, Mapping):
         return False, ("SCOPE_NOT_DICT",)
     basis = scope.get("basis")
     if not isinstance(basis, str) or basis != REQUIRED_BASIS:
@@ -1378,17 +1400,17 @@ def check_decision_view_immutability(source: J29Source, cutoff_iso: str) -> dict
     ]
     visible_ids = sorted(row["id"] for row in all_rows if is_visible(row))
     visible_authorities = {
-        key: copy.deepcopy(data[key])
+        key: _thaw(data[key])
         for key in ("contract", "rack", "lab_order", "pending", "proposal", "invoice", "dispute", "credit", "payment")
         if is_visible(data[key])
     }
     for group in ("assays", "schedule", "grants", "loads", "receipts", "positions"):
-        visible_authorities[group] = [copy.deepcopy(row) for row in data[group] if is_visible(row)]
+        visible_authorities[group] = [_thaw(row) for row in data[group] if is_visible(row)]
 
     if not contract_vis:
         snapshot: dict[str, Any] = {
             "cutoff_iso": cutoff_iso,
-            "scope": copy.deepcopy(data["scope"]),
+            "scope": _thaw(data["scope"]),
             "contract_visible": False,
             "invoice_visible": inv_vis,
             "credit_visible": cred_vis,
@@ -1423,7 +1445,7 @@ def check_decision_view_immutability(source: J29Source, cutoff_iso: str) -> dict
     )
     snapshot = {
         "cutoff_iso": cutoff_iso,
-        "scope": copy.deepcopy(data["scope"]),
+        "scope": _thaw(data["scope"]),
         "contract_visible": True,
         "invoice_visible": inv_vis,
         "credit_visible": cred_vis,

@@ -1405,6 +1405,21 @@ class TestJ29HardeningTicket201(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected validated J29Source"):
                 fn(base)
 
+        # J29Source is deeply immutable (blocks nested mutation via _data) and rejects whitespace in positions/postings.
+        parsed = parse_j29_source(base)
+        with self.assertRaises(TypeError):
+            parsed._data["grants"][1]["cumulative_bbl"] = 1
+        with self.assertRaises(TypeError):
+            parsed._data["scope"]["customer"] = "CUST-07"
+        ws_posting = copy.deepcopy(base)
+        ws_posting["postings"][0]["debit"] = " cost "
+        with self.assertRaises(ValueError):
+            parse_j29_source(ws_posting)
+        ws_position = copy.deepcopy(base)
+        ws_position["positions"][0]["id"] = " POS-1 "
+        with self.assertRaises(ValueError):
+            parse_j29_source(ws_position)
+
     def test_recheck_witnesses_ticket_201(self):
         from evaluations import j29_harness as j29h
 
