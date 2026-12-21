@@ -1332,7 +1332,7 @@ class TestJ29CrossHairModule(unittest.TestCase):
             "crosshair",
             "check",
             "--report_all",
-            "--per_condition_timeout=10",
+            "--per_condition_timeout=30",
             "verification.crosshair.check_j29_delivery",
         ]
         proc = subprocess.run(

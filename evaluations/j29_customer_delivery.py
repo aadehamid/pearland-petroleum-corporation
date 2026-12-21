@@ -409,7 +409,7 @@ def _thaw(value: Any) -> Any:
         return {k: _thaw(v) for k, v in value.items()}
     if isinstance(value, tuple):
         return [_thaw(item) for item in value]
-    return copy.deepcopy(value)
+    return value if value is None or type(value) in (str, int, bool) else copy.deepcopy(value)
 
 
 @dataclass(frozen=True)

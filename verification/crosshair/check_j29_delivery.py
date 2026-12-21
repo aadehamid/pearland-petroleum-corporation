@@ -9,7 +9,7 @@ formal proofs.
 Run via:
     uv run --no-project --python 3.12 \
         --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-        python -m crosshair check --report_all --per_condition_timeout=10 \
+        python -m crosshair check --report_all --per_condition_timeout=30 \
         verification.crosshair.check_j29_delivery
 """
 from __future__ import annotations

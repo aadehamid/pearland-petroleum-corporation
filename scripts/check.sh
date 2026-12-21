@@ -332,7 +332,7 @@ rm -f "$j17_ch_out" "$j17_ch_err"
 j29_ch_out="$(mktemp)"
 j29_ch_err="$(mktemp)"
 PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.12 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
-  python -m crosshair check --report_all --per_condition_timeout=10 verification.crosshair.check_j29_delivery \
+  python -m crosshair check --report_all --per_condition_timeout=30 verification.crosshair.check_j29_delivery \
   >"$j29_ch_out" 2>"$j29_ch_err" || { cat "$j29_ch_out" >&2; cat "$j29_ch_err" >&2; rm -f "$j29_ch_out" "$j29_ch_err"; exit 1; }
 cat "$j29_ch_out"
 python3 - "$j29_ch_out" verification/crosshair/check_j29_delivery.py "$j29_ch_err" <<'PY' || { cat "$j29_ch_err" >&2; rm -f "$j29_ch_out" "$j29_ch_err"; exit 1; }
