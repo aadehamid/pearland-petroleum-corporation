@@ -436,7 +436,7 @@ uv run --no-project --python 3.12 --with pyomo --with highspy --with numpy --wit
   --with deltalake --with duckdb --with pyarrow --with jsonschema --with fastapi --with httpx \
   --with python-multipart --with argon2-cffi --with z3-solver==5.5.0.0 --with hypothesis \
   python3 -m unittest tests/test_j17_scenario_a_trace.py
-uv run --no-project --python 3.12 --with deltalake --with duckdb --with pyarrow --with z3-solver==5.5.0.0 \
+uv run --no-project --python 3.12 --with deltalake --with duckdb --with hypothesis --with pyarrow --with z3-solver==5.5.0.0 \
   python3 -m scripts.verify_tests j29
 
 echo

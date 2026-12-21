@@ -23,31 +23,40 @@ from evaluations.j29_customer_delivery import (
     PERIOD_YM,
     REQUIRED_BASIS,
     REQUIRED_CURRENCY,
+    SHORTFALL_PENALTY_CENTS_BBL,
     SITE_ID,
     TERMINAL_ID,
     WORLD_ID,
     _build_j29_short_delivery_source,
-    _resolve_checked_revision,
-    _verify_grant_chain_ok,
     build_j29_delivery_source,
-    build_j29_evidence_package,
     check_cumulative_release_draw,
     check_decision_view_immutability,
     check_duplicate_charge_guard,
+    check_scope_compatibility,
     check_unit_scope,
     compare_before_after_replacement,
     encode_canonical_ascii,
-    evaluate_t60_decision_view,
+    format_canonical_utc,
+    parse_j29_source,
     reconcile_partial_service_order,
     reconcile_split_delivery_cents,
     replay_j29_delivery,
     replay_j29_partial_service,
+    validate_r01_r05_bundle,
+    verify_j29_causality,
+    verify_j29_positions,
+    verify_j29_quality_and_identity,
+    verify_j29_tickets_exact,
+)
+from evaluations.j29_harness import (
+    _resolve_checked_revision,
+    _verify_grant_chain_ok,
+    build_j29_evidence_package,
+    evaluate_t60_decision_view,
     run_j29_r01_r05_controls,
     run_j29_r11_t30_recovery_check,
     run_j29_t58_t60_checks,
     run_j29_v05_paired_transfer_check,
-    validate_r01_r05_bundle,
-    verify_j29_positions,
 )
 
 _ORACLE_KEYS = (
@@ -499,7 +508,7 @@ class TestJ29NegativeControls(unittest.TestCase):
         self.assertEqual(scope_copy, self.source["scope"])
 
         source_before = copy.deepcopy(self.source)
-        check_decision_view_immutability(self.source, "2026-06-15T17:00:00-05:00")
+        check_decision_view_immutability(parse_j29_source(self.source), "2026-06-15T17:00:00-05:00")
         self.assertEqual(self.source, source_before)
 
     def test_r01_r05_strict_bools_collisions_and_unsafe_filenames(self):
@@ -676,24 +685,30 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay_j29_partial_service(encode_canonical_ascii(stale_positions))
 
-        # Direct verify_j29_positions guards (partial over-delivery, empty receipts, full-mode zero planned freight).
+        # Unvalidated raw dicts are rejected by direct verify_j29_positions; invalid shapes fail replay.
         over_pos = copy.deepcopy(short_source)
         over_pos["contract"]["bbl"] = 300
         over_pos["contract"]["planned_freight_cents"] = 60_000
-        with self.assertRaisesRegex(ValueError, "partial delivered barrels out of range"):
+        with self.assertRaisesRegex(ValueError, "expected validated J29Source"):
             verify_j29_positions(over_pos, allow_partial=True)
+        with self.assertRaisesRegex(ValueError, "GRANT-2901-S2.cumulative_bbl must be <= 300"):
+            replay_j29_partial_service(encode_canonical_ascii(over_pos))
 
         empty_rcpts = copy.deepcopy(short_source)
         empty_rcpts["receipts"] = []
-        with self.assertRaisesRegex(ValueError, "partial delivered barrels out of range"):
+        with self.assertRaisesRegex(ValueError, "expected validated J29Source"):
             verify_j29_positions(empty_rcpts, allow_partial=True)
+        with self.assertRaisesRegex(ValueError, "receipts must be a list of length 2"):
+            replay_j29_partial_service(encode_canonical_ascii(empty_rcpts))
 
         zero_freight_short = copy.deepcopy(short_source)
         zero_freight_short["contract"]["planned_freight_cents"] = 0
         for r in zero_freight_short["receipts"]:
             r["freight_cents"] = 0
-        with self.assertRaisesRegex(ValueError, "full delivery barrels mismatch"):
+        with self.assertRaisesRegex(ValueError, "expected validated J29Source"):
             verify_j29_positions(zero_freight_short, allow_partial=False)
+        with self.assertRaisesRegex(ValueError, "order reconciliation"):
+            replay_j29_delivery(encode_canonical_ascii(zero_freight_short))
 
     def test_partial_service_before_after_full_and_partial_restoration(self):
         control_line = {
@@ -805,21 +820,24 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
 
     def test_issued_decision_view_immutable_and_reads_credit_amount(self):
         source = build_j29_delivery_source()
+        parsed_source = parse_j29_source(source)
         issued_cutoff = source["positions"][0]["at"]
         corrected_cutoff = source["positions"][1]["at"]
         paid_cutoff = source["positions"][2]["at"]
 
-        v_issued = check_decision_view_immutability(source, issued_cutoff)
-        v_corrected = check_decision_view_immutability(source, corrected_cutoff)
-        v_paid = check_decision_view_immutability(source, paid_cutoff)
+        v_issued = check_decision_view_immutability(parsed_source, issued_cutoff)
+        v_corrected = check_decision_view_immutability(parsed_source, corrected_cutoff)
+        v_paid = check_decision_view_immutability(parsed_source, paid_cutoff)
 
         # Mutating future credit/payment events delivered after issued_cutoff cannot alter issued view,
         # while corrected view MUST reflect credit["amount_cents"] directly.
         altered = copy.deepcopy(source)
         altered["credit"]["amount_cents"] = 250_000
+        altered["dispute"]["contested_cents"] = 250_000
         altered["payment"]["amount_cents"] = 4_050_000
-        v_issued_after = check_decision_view_immutability(altered, issued_cutoff)
-        v_corrected_after = check_decision_view_immutability(altered, corrected_cutoff)
+        parsed_altered = parse_j29_source(altered)
+        v_issued_after = check_decision_view_immutability(parsed_altered, issued_cutoff)
+        v_corrected_after = check_decision_view_immutability(parsed_altered, corrected_cutoff)
         self.assertEqual(v_issued, v_issued_after)
         self.assertEqual(v_issued["revenue_cents"], 4_300_000)
         self.assertFalse(v_issued["credit_visible"])
@@ -831,7 +849,7 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(v_paid["receivable_cents"], 0)
 
         # Before contract delivery, pricing terms are withheld as None.
-        v_pre = check_decision_view_immutability(source, "2026-06-14T12:00:00-05:00")
+        v_pre = check_decision_view_immutability(parsed_source, "2026-06-14T12:00:00-05:00")
         self.assertFalse(v_pre["contract_visible"])
         self.assertIsNone(v_pre["revenue_cents"])
 
@@ -840,10 +858,10 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
             bad_src = copy.deepcopy(source)
             bad_src["contract"]["agreed_cents_bbl"] = bad_rate
             with self.assertRaises(ValueError):
-                check_decision_view_immutability(bad_src, issued_cutoff)
+                check_decision_view_immutability(parse_j29_source(bad_src), issued_cutoff)
 
     def test_evaluate_t60_decision_view_direct(self):
-        source = build_j29_delivery_source()
+        source = parse_j29_source(build_j29_delivery_source())
         messages = [
             {"msg_id": "M1", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:30:00-05:00", "seen": True},
             {"msg_id": "M1", "is_copy": True, "kind": "order", "delivered": "2026-06-14T15:31:00-05:00", "seen": True},
@@ -875,36 +893,32 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertEqual(with_future["unseen_objections"], ())
         self.assertEqual(with_future["decision_view"]["view_sha256"], without_future["decision_view"]["view_sha256"])
 
-        # Changing visible grant cap, rack stock, contract bbl, schedule slot, invoice, credit, payment, or position MUST change view_sha256.
+        # Changing visible grant cap, rack stock, invoice/credit/payment/position metadata, or scope MUST change view_sha256.
+        raw_base = build_j29_delivery_source()
         v_orig = check_decision_view_immutability(source, "2026-06-15T09:09:00-05:00")
-        for label, mut in [
-            ("grant_cap", lambda d: d["grants"][0].__setitem__("cumulative_bbl", 350)),
-            ("rack_opening", lambda d: d["rack"].__setitem__("opening_bbl", 250)),
-            ("contract_bbl", lambda d: d["contract"].__setitem__("bbl", 200)),
-            ("schedule_second_slot", lambda d: d["schedule"][0].__setitem__("second_slot", "2026-06-15T10:30:00-05:00")),
-        ]:
-            changed = copy.deepcopy(source)
-            mut(changed)
-            with self.subTest(label=label):
-                self.assertNotEqual(
-                    v_orig["view_sha256"],
-                    check_decision_view_immutability(changed, "2026-06-15T09:09:00-05:00")["view_sha256"],
-                )
+        changed_grant = copy.deepcopy(raw_base)
+        changed_grant["grants"][0]["cumulative_bbl"] = 350
+        self.assertNotEqual(
+            v_orig["view_sha256"],
+            check_decision_view_immutability(parse_j29_source(changed_grant), "2026-06-15T09:09:00-05:00")["view_sha256"],
+        )
+        changed_rack = copy.deepcopy(raw_base)
+        changed_rack["rack"]["opening_bbl"] = 1300
+        self.assertNotEqual(
+            v_orig["view_sha256"],
+            check_decision_view_immutability(parse_j29_source(changed_rack), "2026-06-15T09:09:00-05:00")["view_sha256"],
+        )
         v_issued = check_decision_view_immutability(source, "2026-06-15T17:00:00-05:00")
-        bad_inv = copy.deepcopy(source)
-        bad_inv["invoice"]["customer"] = "OTHER"
-        self.assertNotEqual(v_issued["view_sha256"], check_decision_view_immutability(bad_inv, "2026-06-15T17:00:00-05:00")["view_sha256"])
+        bad_inv = copy.deepcopy(raw_base)
+        bad_inv["invoice"]["price_cents_bbl"] = 10_800
+        self.assertNotEqual(v_issued["view_sha256"], check_decision_view_immutability(parse_j29_source(bad_inv), "2026-06-15T17:00:00-05:00")["view_sha256"])
         v_corr = check_decision_view_immutability(source, "2026-06-17T17:00:00-05:00")
-        bad_credit = copy.deepcopy(source)
-        bad_credit["credit"]["dispute"] = "DISP-TAMPERED"
-        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(bad_credit, "2026-06-17T17:00:00-05:00")["view_sha256"])
-        bad_pos = copy.deepcopy(source)
+        bad_pos = copy.deepcopy(raw_base)
         bad_pos["positions"][0]["revision"] = "tampered"
-        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(bad_pos, "2026-06-17T17:00:00-05:00")["view_sha256"])
-        v_paid = check_decision_view_immutability(source, "2026-06-21T17:00:00-05:00")
-        bad_pay = copy.deepcopy(source)
-        bad_pay["payment"]["customer"] = "OTHER"
-        self.assertNotEqual(v_paid["view_sha256"], check_decision_view_immutability(bad_pay, "2026-06-21T17:00:00-05:00")["view_sha256"])
+        self.assertNotEqual(v_corr["view_sha256"], check_decision_view_immutability(parse_j29_source(bad_pos), "2026-06-17T17:00:00-05:00")["view_sha256"])
+        v_scope = copy.deepcopy(raw_base)
+        v_scope["scope"]["terminal"] = "TERM-01"
+        self.assertNotEqual(v_issued["view_sha256"], check_decision_view_immutability(parse_j29_source(v_scope), "2026-06-15T17:00:00-05:00")["view_sha256"])
         # Strict recursive numeric and key guards reject bool on numeric keys, float, oversized nested int, and non-string keys.
         for label, mut in [
             ("grant_bool", lambda d: d["grants"][0].__setitem__("cumulative_bbl", True)),
@@ -912,10 +926,10 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
             ("nested_huge_int", lambda d: d["invoice"]["allocations"][0].__setitem__("cost_cents", 10**400)),
             ("non_string_key", lambda d: d["invoice"]["allocations"][0].__setitem__(1, "bad")),
         ]:
-            bad = copy.deepcopy(source)
+            bad = copy.deepcopy(raw_base)
             mut(bad)
             with self.subTest(label=label), self.assertRaises(ValueError):
-                check_decision_view_immutability(bad, "2026-06-15T17:00:00-05:00")
+                parse_j29_source(bad)
 
         # Late rationale and undelivered rationale must mark reliance incomplete.
         late_rat = evaluate_t60_decision_view(
@@ -966,7 +980,7 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
 
 class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
     def test_resolve_checked_revision_fails_closed_on_git_error(self):
-        with patch("evaluations.j29_customer_delivery.subprocess.check_output", side_effect=OSError("git missing")):
+        with patch("evaluations.j29_harness.subprocess.check_output", side_effect=OSError("git missing")):
             with self.assertRaises(RuntimeError):
                 _resolve_checked_revision()
 
@@ -1103,7 +1117,7 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
 
     def test_t58_t60_checks(self):
         from unittest.mock import patch
-        from evaluations import j29_customer_delivery as j29
+        from evaluations import j29_harness as j29h
 
         res = run_j29_t58_t60_checks()
         self.assertTrue(res["all_ok"], msg=res)
@@ -1121,7 +1135,7 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         swapped = json.loads(
             encode_canonical_ascii(build_j29_delivery_source()).replace(b"POD-2901-2", b"POD-2901-9")
         )
-        with patch.object(j29, "build_j29_delivery_source", return_value=swapped):
+        with patch.object(j29h, "build_j29_delivery_source", return_value=swapped):
             bad_cov = run_j29_t58_t60_checks()
             self.assertEqual(bad_cov["T59"]["complete_population"]["status"], "BALANCE_WITHHELD")
             self.assertFalse(bad_cov["all_ok"])
@@ -1129,7 +1143,7 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         # Rejected receipt passed directly to T58 must fail T58 (cannot pass via unrelated error).
         rejected = build_j29_delivery_source()
         rejected["receipts"][1]["status"] = "rejected"
-        with patch.object(j29, "build_j29_delivery_source", return_value=rejected):
+        with patch.object(j29h, "build_j29_delivery_source", return_value=rejected):
             bad_t58 = run_j29_t58_t60_checks()
             self.assertFalse(bad_t58["T58"]["baseline_ok"])
             self.assertFalse(bad_t58["T58"]["ok"])
@@ -1137,6 +1151,7 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
     def test_review_2026_12_20_invalid_object_and_clock_regressions(self):
         import json
         from evaluations import j29_customer_delivery as j29
+        from evaluations import j29_harness as j29h
 
         base = build_j29_delivery_source()
         short = j29._build_j29_short_delivery_source(120)
@@ -1194,9 +1209,9 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         self.assertFalse(non_map["checks"]["R02"])
 
         # Recovery events match LOAD-2901-1/2 effective and recorded UTC times, and default bbl from source.
-        ev1 = j29._make_recovery_event(1)
-        ev2 = j29._make_recovery_event(2)
-        ev_short_2 = j29._make_recovery_event(2, source=short)
+        ev1 = j29h._make_recovery_event(1)
+        ev2 = j29h._make_recovery_event(2)
+        ev_short_2 = j29h._make_recovery_event(2, source=short)
         self.assertEqual(ev1["effective_at_utc"], "2026-06-15T14:00:00Z")
         self.assertEqual(ev1["recorded_at_utc"], "2026-06-15T14:00:00Z")
         self.assertEqual(ev2["effective_at_utc"], "2026-06-15T16:30:00Z")
@@ -1204,9 +1219,9 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         self.assertEqual(json.loads(ev_short_2["payload_json"])["bbl"], 120)
 
         # Unrelated manifest fails R01-R05 controls.
-        unrelated = dict(j29._expected_j29_manifest(), world="WORLD-X", period="2026-05", branch="BRANCH-X", order="ORDER-X")
-        with patch.object(j29, "_expected_j29_manifest", return_value=unrelated):
-            r_bad = j29.run_j29_r01_r05_controls()
+        unrelated = dict(j29h._expected_j29_manifest(), world="WORLD-X", period="2026-05", branch="BRANCH-X", order="ORDER-X")
+        with patch.object(j29h, "_expected_j29_manifest", return_value=unrelated):
+            r_bad = j29h.run_j29_r01_r05_controls()
             self.assertFalse(r_bad["all_controls_ok"])
             self.assertFalse(r_bad["passing_sample"]["checks"]["R02"])
 
@@ -1346,6 +1361,154 @@ class TestJ29CrossHairModule(unittest.TestCase):
 
         self.assertEqual(len(confirmed_lines), len(set(confirmed_lines)), msg=f"Duplicate line in {confirmed_lines}")
         self.assertEqual(sorted(confirmed_lines), sorted(expected_post_lines.keys()), msg=proc.stdout)
+
+
+class TestJ29HardeningTicket201(unittest.TestCase):
+    def test_pure_stdlib_boundary_enforced(self):
+        path = Path(__file__).resolve().parents[1] / "evaluations" / "j29_customer_delivery.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        forbidden = {"os", "subprocess", "tempfile", "pathlib", "sys", "deltalake", "duckdb", "pyarrow", "z3", "numpy", "pandas"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertNotIn(alias.name.split(".")[0], forbidden)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                self.assertNotIn(node.module.split(".")[0], forbidden)
+
+    def test_closed_schema_and_raw_dict_rejection(self):
+        base = build_j29_delivery_source()
+        for label, mutate in [
+            ("top_extra", lambda d: d.__setitem__("unexpected", 1)),
+            ("scope_extra", lambda d: d["scope"].__setitem__("extra", "x")),
+            ("contract_extra", lambda d: d["contract"].__setitem__("extra", "x")),
+            ("contract_missing_penalty", lambda d: d["contract"].pop("shortfall_penalty_cents_bbl")),
+            ("proposal_extra", lambda d: d["proposal"].__setitem__("extra", True)),
+            ("load_extra", lambda d: d["loads"][0].__setitem__("extra", 1)),
+            ("posting_extra", lambda d: d["postings"][0].__setitem__("extra", 1)),
+            ("cust_07_collision", lambda d: d["scope"].__setitem__("customer", "CUST-07")),
+            ("wrong_penalty", lambda d: d["contract"].__setitem__("shortfall_penalty_cents_bbl", 725)),
+        ]:
+            cand = copy.deepcopy(base)
+            mutate(cand)
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                parse_j29_source(cand)
+
+        cutoff = "2026-06-15T17:00:00-05:00"
+        for fn in (
+            lambda d: verify_j29_quality_and_identity(d),
+            lambda d: verify_j29_causality(d),
+            lambda d: verify_j29_tickets_exact(d),
+            lambda d: verify_j29_positions(d),
+            lambda d: check_decision_view_immutability(d, cutoff),
+            lambda d: evaluate_t60_decision_view([], d, cutoff),
+        ):
+            with self.assertRaisesRegex(ValueError, "expected validated J29Source"):
+                fn(base)
+
+    def test_recheck_witnesses_ticket_201(self):
+        from evaluations import j29_harness as j29h
+
+        full = build_j29_delivery_source()
+        short = _build_j29_short_delivery_source(120)
+        self.assertEqual(full["contract"]["shortfall_penalty_cents_bbl"], SHORTFALL_PENALTY_CENTS_BBL)
+        self.assertEqual(short["contract"]["shortfall_penalty_cents_bbl"], SHORTFALL_PENALTY_CENTS_BBL)
+
+        # no_early_credit
+        early = copy.deepcopy(full)
+        early["credit"]["delivered"] = "2026-06-15T16:59:00-05:00"
+        with self.assertRaisesRegex(ValueError, "source clocks"):
+            parse_j29_source(early)
+        with self.assertRaisesRegex(ValueError, "expected validated J29Source"):
+            check_decision_view_immutability(early, "2026-06-15T17:00:00-05:00")
+
+        # proposal_must_be_conditional & source states & slot_sequence
+        for label, target, field, bad_val in [
+            ("proposal_status", "proposal", "status", "executed"),
+            ("proposal_conditional", "proposal", "conditional", False),
+            ("pending_status", "pending", "status", "released"),
+            ("lab_order_request", "lab_order", "request", "cancelled"),
+            ("dispute_reason", "dispute", "reason", "quantity"),
+            ("slot_1", "loads", "slot", 1),
+            ("slot_3", "loads", "slot", 3),
+        ]:
+            for doc in (full, short):
+                mut = copy.deepcopy(doc)
+                node = mut["loads"][1] if target == "loads" else mut[target]
+                node[field] = bad_val
+                with self.subTest(label=label, branch=doc["scope"]["branch"]), self.assertRaises(ValueError):
+                    parse_j29_source(mut)
+
+        # Two-step clearance (Q9) on both full and short, plus short <= 20 bbl guard.
+        for doc in (full, short):
+            mut = copy.deepcopy(doc)
+            mut["grants"][0]["cumulative_bbl"] = 400
+            with self.assertRaisesRegex(ValueError, "two-step clearance"):
+                parse_j29_source(mut)
+        for small_bbl in (1, 10, 20):
+            small_short = _build_j29_short_delivery_source(small_bbl)
+            replay_j29_partial_service(encode_canonical_ascii(small_short))
+            self.assertLess(small_short["grants"][0]["cumulative_bbl"], 200 + small_bbl)
+
+        # same_terminal & consistent_scope & CUST-07 in R02
+        ok, reasons = check_scope_compatibility(full["scope"], short["scope"], allow_different_branch=True)
+        self.assertTrue(ok, msg=reasons)
+        for field, bad_val in [("purpose", "real-dispatch"), ("contract", "WITHDRAWN"), ("terminal", "TERM-01")]:
+            bad_scope = {**short["scope"], field: bad_val}
+            ok, reasons = check_scope_compatibility(full["scope"], bad_scope, allow_different_branch=True)
+            self.assertFalse(ok)
+            self.assertIn(f"MISMATCH_{field.upper()}", reasons)
+        r02_cust07 = validate_r01_r05_bundle(
+            {**j29h._expected_j29_manifest(), "customer": "CUST-07"},
+            {"j29.json": "a" * 64}, {"j29.json": "a" * 64}, True, [True], True,
+            expected_scope=full["scope"], expected_lot=LOT_ID,
+        )
+        self.assertFalse(r02_cust07["passed"])
+        self.assertIn("R02_CUSTOMER_COLLISION", r02_cust07["rejections"])
+
+        # Microsecond UTC precision preserved (Q8)
+        frac = copy.deepcopy(full)
+        frac["loads"][1]["recorded"] = frac["loads"][1]["delivered"] = "2026-06-15T11:30:00.750000-05:00"
+        parse_j29_source(frac)
+        ev = j29h._make_recovery_event(2, source=frac)
+        self.assertEqual(ev["recorded_at_utc"], "2026-06-15T16:30:00.75Z")
+        self.assertEqual(format_canonical_utc("2026-06-15T16:30:00.750000Z"), "2026-06-15T16:30:00.75Z")
+
+    def test_hypothesis_j29_closed_schema_and_microseconds(self):
+        from hypothesis import given, settings, strategies as st
+
+        @settings(max_examples=40, deadline=None)
+        @given(st.integers(min_value=1, max_value=200))
+        def check_short_variant(second_bbl: int) -> None:
+            short = _build_j29_short_delivery_source(second_bbl)
+            res = replay_j29_partial_service(encode_canonical_ascii(short))
+            self.assertEqual(res["delivered_bbl"], 200 + second_bbl)
+            self.assertEqual(res["shortfall_bbl"], 200 - second_bbl)
+            self.assertLess(short["grants"][0]["cumulative_bbl"], 200 + second_bbl)
+
+        @settings(max_examples=40, deadline=None)
+        @given(st.integers(min_value=0, max_value=999_999))
+        def check_utc_microsecond_roundtrip(micro: int) -> None:
+            ts = f"2026-06-15T16:30:00.{micro:06d}Z"
+            canon = format_canonical_utc(ts)
+            self.assertEqual(format_canonical_utc(canon), canon)
+            if micro == 0:
+                self.assertEqual(canon, "2026-06-15T16:30:00Z")
+            else:
+                self.assertFalse(canon.endswith("0Z"))
+
+        @settings(max_examples=40, deadline=None)
+        @given(st.text(min_size=1, max_size=12))
+        def check_extra_scope_key_rejected(extra_key: str) -> None:
+            base = build_j29_delivery_source()
+            if extra_key in base["scope"]:
+                return
+            base["scope"][extra_key] = "unexpected"
+            with self.assertRaises(ValueError):
+                parse_j29_source(base)
+
+        check_short_variant()
+        check_utc_microsecond_roundtrip()
+        check_extra_scope_key_rejected()
 
 
 if __name__ == "__main__":

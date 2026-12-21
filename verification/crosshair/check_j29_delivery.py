@@ -18,25 +18,27 @@ from evaluations.j29_customer_delivery import (
     CLASSIFICATION,
     REQUIRED_BASIS,
     REQUIRED_CURRENCY,
-    _check_expected_delivery_keys,
-    _verify_grant_chain_ok,
     build_j29_delivery_source,
     check_cumulative_release_draw,
     check_duplicate_charge_guard,
     check_unit_scope,
     compare_before_after_replacement,
-    encode_canonical_ascii,
-    evaluate_t60_decision_view,
+    parse_j29_source,
     reconcile_partial_service_order,
     reconcile_split_delivery_cents,
-    replay_j29_delivery,
     validate_r01_r05_bundle,
     verify_j29_quality_and_identity,
     verify_j29_tickets_exact,
 )
+from evaluations.j29_harness import (
+    _check_expected_delivery_keys,
+    _verify_grant_chain_ok,
+    evaluate_t60_decision_view,
+)
 
 _VALID_DIGEST = "a" * 64
 _REVIEW_BASE = build_j29_delivery_source()
+_REVIEW_PARSED = parse_j29_source(_REVIEW_BASE)
 _REVIEW_CTRL = {
     "order_id": "CONTROL",
     "qty_a_bbl": 100,
@@ -405,7 +407,7 @@ def prop_grant_consistency_boundary(last_cap: int) -> bool:
         ],
     }
     try:
-        verify_j29_tickets_exact(doc)
+        verify_j29_tickets_exact(parse_j29_source(doc))
         tickets_ok = True
     except ValueError:
         tickets_ok = False
@@ -416,8 +418,9 @@ def prop_grant_consistency_boundary(last_cap: int) -> bool:
 def prop_authorized_schedule_boundary(issued: bool) -> bool:
     """Finite boolean check: quality/identity gate accepts issued and rejects cancelled schedule.
 
-    Calls verify_j29_quality_and_identity directly (skipping the JSON round-trip so
-    CrossHair finishes within its timeout); full replay_j29_delivery is tested in unittest.
+    Calls parse_j29_source and verify_j29_quality_and_identity directly (skipping the
+    JSON round-trip so CrossHair finishes within its timeout); full replay_j29_delivery
+    is tested in unittest.
 
     post: __return__
     """
@@ -429,7 +432,7 @@ def prop_authorized_schedule_boundary(issued: bool) -> bool:
         ],
     }
     try:
-        verify_j29_quality_and_identity(data)
+        verify_j29_quality_and_identity(parse_j29_source(data))
     except ValueError:
         return not issued
     return issued
@@ -461,7 +464,7 @@ def prop_relied_on_unseen_boundary(seen: bool) -> bool:
             "delivered": "2026-06-15T13:00:00-05:00",
         }
     ]
-    reliance = evaluate_t60_decision_view(msgs, _REVIEW_BASE, "2026-06-15T17:00:00-05:00")[
+    reliance = evaluate_t60_decision_view(msgs, _REVIEW_PARSED, "2026-06-15T17:00:00-05:00")[
         "reliance_complete"
     ]
     return reliance is seen
