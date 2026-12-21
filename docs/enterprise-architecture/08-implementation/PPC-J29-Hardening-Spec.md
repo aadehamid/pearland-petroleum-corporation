@@ -90,7 +90,7 @@ Every implementation PR must run the applicable tools below before push and reco
 
 | Tool | Status for PPC / Backcasting | Rationale |
 |---|---|---|
-| `pstack` (`create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart`) | **Use alongside existing stack** | Installed (`pstack 0.15.51`). Generates project-local formal-verification skills tied to exact files, commands, and a sync commit (proving each check catches a deliberate break), maintains them after merges/refactors to separate drift from real bugs, and visualizes TLA+/TLC or Lean 4 results when those tools are used. |
+| `pstack` (`create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart`) | **Use alongside existing stack** ([ADR-0091](../../adr/0091-pstack-formal-verification-skills.md)) | Installed locally on operator workstations (`pstack 0.15.51`; not bundled in repository or CI). Generates project-local formal-verification skills tied to exact files, commands, and a sync commit (proving each check catches a deliberate break), maintains them after merges/refactors to separate drift from real bugs, and visualizes TLA+/TLC or Lean 4 results when those tools are used. |
 | `z3-solver` | **Already used** | Exact proofs over logical models, conservation, bounds, and scheduling constraints. |
 | `CrossHair` | **Already used** | Low-friction symbolic bug finding on typed pure-Python contracts (`ADR-0090`). |
 | `Quint` (+ Apalache) | **Already used** | Bounded model checking (`--max-steps=8..12`) for safety invariants (liveness written as bounded response) inside `verification/quint/` with CI (`scripts/check_quint.sh`) and trace replay (`po09_trace.py`). |
