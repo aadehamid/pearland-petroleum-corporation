@@ -59,6 +59,8 @@ from evaluations.j29_harness import (
     run_j29_v05_paired_transfer_check,
 )
 
+from scripts.verification_report import _oracle_git_state
+
 _ORACLE_KEYS = (
     "revenue_cents",
     "cost_cents",
@@ -97,14 +99,8 @@ def _load_external_oracle():
 
 def _valid_manifest() -> dict[str, object]:
     return {
-        "basis": REQUIRED_BASIS,
-        "currency": REQUIRED_CURRENCY,
-        "world": WORLD_ID,
-        "branch": BRANCH_ID,
-        "period": PERIOD_YM,
-        "order": ORDER_ID,
+        **build_j29_delivery_source()["scope"],
         "lot": LOT_ID,
-        "classification": CLASSIFICATION,
         "scope_collision": False,
         "grant_backdated": False,
         "grant_revoked": False,
@@ -158,27 +154,7 @@ class TestJ29CanonicalAndOracleParity(unittest.TestCase):
             self.skipTest("downstream-backcasting sibling oracle.py not present")
         resolved_oracle = oracle_path.resolve()
         raw = encode_canonical_ascii(build_j29_delivery_source())
-        try:
-            oracle_root = subprocess.check_output(
-                ["git", "-C", str(resolved_oracle.parent), "rev-parse", "--show-toplevel"],
-                text=True,
-                stderr=subprocess.DEVNULL,
-            ).strip()
-            oracle_rev = subprocess.check_output(
-                ["git", "-C", oracle_root, "rev-parse", "HEAD"],
-                text=True,
-                stderr=subprocess.DEVNULL,
-            ).strip()
-            oracle_dirty = bool(
-                subprocess.check_output(
-                    ["git", "-C", oracle_root, "status", "--porcelain"],
-                    text=True,
-                    stderr=subprocess.DEVNULL,
-                ).strip()
-            )
-        except Exception:
-            oracle_rev = None
-            oracle_dirty = None
+        oracle_rev, oracle_dirty = _oracle_git_state(resolved_oracle)
         # Populate live_evidence before oracle.replay(raw) and assertions so failed runs
         # still identify the exact oracle file and inputs that were tested.
         self.live_evidence = {
@@ -514,39 +490,45 @@ class TestJ29NegativeControls(unittest.TestCase):
     def test_r01_r05_strict_bools_collisions_and_unsafe_filenames(self):
         base_files = {"j29.json": "0" * 64}
         base_manifest = _valid_manifest()
+        exp_scope = build_j29_delivery_source()["scope"]
 
         for bad_flag in (1, "true", "REVOKED", None):
             with self.subTest(bad_flag=bad_flag):
                 res_sc = validate_r01_r05_bundle(
                     {**base_manifest, "scope_collision": bad_flag},
-                    base_files, base_files, True, [True], True
+                    base_files, base_files, True, [True], True,
+                    expected_scope=exp_scope, expected_lot=LOT_ID,
                 )
                 self.assertFalse(res_sc["passed"])
                 self.assertFalse(res_sc["checks"]["R02"])
 
                 res_gb = validate_r01_r05_bundle(
                     {**base_manifest, "grant_backdated": bad_flag},
-                    base_files, base_files, True, [True], True
+                    base_files, base_files, True, [True], True,
+                    expected_scope=exp_scope, expected_lot=LOT_ID,
                 )
                 self.assertFalse(res_gb["passed"])
                 self.assertFalse(res_gb["checks"]["R03"])
 
                 res_gr = validate_r01_r05_bundle(
                     {**base_manifest, "grant_revoked": bad_flag},
-                    base_files, base_files, True, [True], True
+                    base_files, base_files, True, [True], True,
+                    expected_scope=exp_scope, expected_lot=LOT_ID,
                 )
                 self.assertFalse(res_gr["passed"])
                 self.assertFalse(res_gr["checks"]["R03"])
 
         for bad_lot in ("LOT-44", "lot-44"):
             res_lot = validate_r01_r05_bundle(
-                {**base_manifest, "lot": bad_lot}, base_files, base_files, True, [True], True
+                {**base_manifest, "lot": bad_lot}, base_files, base_files, True, [True], True,
+                expected_scope=exp_scope, expected_lot=LOT_ID,
             )
             self.assertFalse(res_lot["checks"]["R02"])
 
         for bad_branch in ("ops-2026-06", "scn-b-s2"):
             res_br = validate_r01_r05_bundle(
-                {**base_manifest, "branch": bad_branch}, base_files, base_files, True, [True], True
+                {**base_manifest, "branch": bad_branch}, base_files, base_files, True, [True], True,
+                expected_scope=exp_scope, expected_lot=LOT_ID,
             )
             self.assertFalse(res_br["checks"]["R02"])
 
@@ -559,7 +541,8 @@ class TestJ29NegativeControls(unittest.TestCase):
             "\uff12\uff10\uff12\uff15-12",
         ):
             res_pd = validate_r01_r05_bundle(
-                {**base_manifest, "period": bad_period}, base_files, base_files, True, [True], True
+                {**base_manifest, "period": bad_period}, base_files, base_files, True, [True], True,
+                expected_scope=exp_scope, expected_lot=LOT_ID,
             )
             self.assertFalse(res_pd["checks"]["R02"])
 
@@ -578,26 +561,30 @@ class TestJ29NegativeControls(unittest.TestCase):
             with self.subTest(bad_name=bad_name):
                 bad_map = {bad_name: "0" * 64}
                 res_fn = validate_r01_r05_bundle(
-                    base_manifest, bad_map, bad_map, True, [True], True
+                    base_manifest, bad_map, bad_map, True, [True], True,
+                    expected_scope=exp_scope, expected_lot=LOT_ID,
                 )
                 self.assertFalse(res_fn["passed"])
                 self.assertFalse(res_fn["checks"]["R01"])
 
         alias_map = {"j29.json": "a" * 64, "./j29.json": "b" * 64}
         res_alias = validate_r01_r05_bundle(
-            base_manifest, alias_map, alias_map, True, [True], True
+            base_manifest, alias_map, alias_map, True, [True], True,
+            expected_scope=exp_scope, expected_lot=LOT_ID,
         )
         self.assertFalse(res_alias["passed"])
         self.assertFalse(res_alias["checks"]["R01"])
 
         r03_bad_bool = validate_r01_r05_bundle(
-            base_manifest, base_files, base_files, grant_ok=1, cell_checks=[True], model_run_ok=True
+            base_manifest, base_files, base_files, grant_ok=1, cell_checks=[True], model_run_ok=True,
+            expected_scope=exp_scope, expected_lot=LOT_ID,
         )
         self.assertFalse(r03_bad_bool["passed"])
         self.assertIn("R03_GRANT_INVALID", r03_bad_bool["rejections"])
 
         r05_bad_bool = validate_r01_r05_bundle(
-            base_manifest, base_files, base_files, grant_ok=True, cell_checks=[True], model_run_ok=1
+            base_manifest, base_files, base_files, grant_ok=True, cell_checks=[True], model_run_ok=1,
+            expected_scope=exp_scope, expected_lot=LOT_ID,
         )
         self.assertFalse(r05_bad_bool["passed"])
         self.assertFalse(r05_bad_bool["checks"]["R05"])
@@ -862,10 +849,17 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
 
     def test_evaluate_t60_decision_view_direct(self):
         source = parse_j29_source(build_j29_delivery_source())
+        rat_meta = {
+            "order": source.scope["order"],
+            "branch": source.scope["branch"],
+            "recipient": "rack-scheduler",
+            "decision_id": "DEC-J29-SLOT-2",
+            "seen_at": "2026-06-15T16:05:00-05:00",
+        }
         messages = [
             {"msg_id": "M1", "is_copy": False, "kind": "order", "delivered": "2026-06-14T15:30:00-05:00", "seen": True},
             {"msg_id": "M1", "is_copy": True, "kind": "order", "delivered": "2026-06-14T15:31:00-05:00", "seen": True},
-            {"msg_id": "M2", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T16:00:00-05:00", "present": True, "seen": True, "rationale_text": "Delayed confirmatory sample"},
+            {"msg_id": "M2", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T16:00:00-05:00", "present": True, "seen": True, "rationale_text": "Delayed confirmatory sample", **rat_meta},
         ]
         res = evaluate_t60_decision_view(messages, source, "2026-06-15T17:00:00-05:00")
         self.assertEqual(res["original_count"], 2)
@@ -875,7 +869,7 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
 
         # Unseen rationale cannot establish reliance_complete.
         unseen_rat = evaluate_t60_decision_view(
-            [{"msg_id": "R0", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T13:00:00-05:00", "present": True, "seen": False, "rationale_text": "Change the slot."}],
+            [{"msg_id": "R0", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T13:00:00-05:00", "present": True, "seen": False, "rationale_text": "Change the slot.", **rat_meta, "seen_at": "2026-06-15T13:05:00-05:00"}],
             source,
             "2026-06-15T17:00:00-05:00",
         )
@@ -883,7 +877,7 @@ class TestJ29ReplacementIsolationAndImmutability(unittest.TestCase):
         self.assertFalse(unseen_rat["reliance_complete"])
 
         # Future objection delivered after cutoff cannot alter earlier reliance_complete or view digest.
-        seen_rat_msg = {"msg_id": "R0", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T13:00:00-05:00", "present": True, "seen": True, "rationale_text": "Change the slot."}
+        seen_rat_msg = {"msg_id": "R0", "is_copy": False, "kind": "rationale", "delivered": "2026-06-15T13:00:00-05:00", "present": True, "seen": True, "rationale_text": "Change the slot.", **rat_meta, "seen_at": "2026-06-15T13:05:00-05:00"}
         future_obj = {"msg_id": "X2", "is_copy": False, "kind": "objection", "delivered": "2026-06-16T09:00:00-05:00", "seen": False}
         without_future = evaluate_t60_decision_view([seen_rat_msg], source, "2026-06-15T17:00:00-05:00")
         with_future = evaluate_t60_decision_view([seen_rat_msg, future_obj], source, "2026-06-15T17:00:00-05:00")
@@ -1119,16 +1113,29 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         from unittest.mock import patch
         from evaluations import j29_harness as j29h
 
-        res = run_j29_t58_t60_checks()
+        exp_pop = [
+            f"2026-06-15:{ORDER_ID}:GRANT-2901-1:POD-2901-1",
+            f"2026-06-15:{ORDER_ID}:GRANT-2901-2:POD-2901-2",
+            "2026-06-16:NO_ACTIVITY",
+        ]
+        inact = [{"date": "2026-06-16", "status": "NO_ACTIVITY", "source": "external-test-log"}]
+        res = run_j29_t58_t60_checks(expected_population=exp_pop, inactive_confirmations=inact)
         self.assertTrue(res["all_ok"], msg=res)
         self.assertTrue(res["T58"]["ok"])
         self.assertTrue(res["T58"]["baseline_ok"])
+        self.assertTrue(res["T58"]["late_grant_after_loading_start_rejected"])
         self.assertTrue(res["T58"]["waiting_hidden_in_base_freight_rejected"])
         self.assertTrue(res["T58"]["base_freight_shifted_to_waiting_rejected"])
         self.assertTrue(res["T59"]["ok"])
         self.assertEqual(res["T59"]["missing_expectation"]["status"], "UNKNOWN")
+        self.assertEqual(res["T59"]["duplicate_expected"]["status"], "BALANCE_WITHHELD")
         self.assertTrue(res["T60"]["ok"])
         self.assertTrue(res["T60"]["future_does_not_change_earlier_reliance"])
+
+        # Omitting external population / inactivity confirmation returns UNKNOWN (never self-generates June 16).
+        missing_ext = run_j29_t58_t60_checks()
+        self.assertFalse(missing_ext["all_ok"])
+        self.assertEqual(missing_ext["T59"]["status"], "UNKNOWN")
 
         # Substituting POD-2901-2 -> POD-2901-9 must fail T59 coverage (BALANCE_WITHHELD).
         import json
@@ -1136,7 +1143,7 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
             encode_canonical_ascii(build_j29_delivery_source()).replace(b"POD-2901-2", b"POD-2901-9")
         )
         with patch.object(j29h, "build_j29_delivery_source", return_value=swapped):
-            bad_cov = run_j29_t58_t60_checks()
+            bad_cov = run_j29_t58_t60_checks(expected_population=exp_pop, inactive_confirmations=inact)
             self.assertEqual(bad_cov["T59"]["complete_population"]["status"], "BALANCE_WITHHELD")
             self.assertFalse(bad_cov["all_ok"])
 
@@ -1144,7 +1151,7 @@ class TestJ29HarnessControlsAndRecovery(unittest.TestCase):
         rejected = build_j29_delivery_source()
         rejected["receipts"][1]["status"] = "rejected"
         with patch.object(j29h, "build_j29_delivery_source", return_value=rejected):
-            bad_t58 = run_j29_t58_t60_checks()
+            bad_t58 = run_j29_t58_t60_checks(expected_population=exp_pop, inactive_confirmations=inact)
             self.assertFalse(bad_t58["T58"]["baseline_ok"])
             self.assertFalse(bad_t58["T58"]["ok"])
 
@@ -1620,6 +1627,119 @@ class TestJ29HardeningTicket202(unittest.TestCase):
             with patch.object(j29h, "_build_j29_short_delivery_source", return_value=swapped):
                 with self.assertRaisesRegex(ValueError, "does not match parent order|collides with control order"):
                     j29h.build_j29_evidence_package(tmp)
+
+
+class TestJ29HardeningTicket203(unittest.TestCase):
+    def test_r01_r05_requires_external_full_scope_and_lot(self):
+        manifest = _valid_manifest()
+        files = {"j29.json": "0" * 64}
+        scope = build_j29_delivery_source()["scope"]
+        res_missing = validate_r01_r05_bundle(manifest, files, files, True, [True], True)
+        self.assertFalse(res_missing["passed"])
+        self.assertIn("R02_MISSING_EXPECTED_SCOPE", res_missing["rejections"])
+        self.assertIn("R02_MISSING_EXPECTED_LOT", res_missing["rejections"])
+        for key, bad_val in [
+            ("terminal", "TERM-01"),
+            ("site", "SITE-REF-B"),
+            ("customer", "OTHER"),
+            ("contract", "WITHDRAWN"),
+            ("purpose", "another-purpose"),
+        ]:
+            with self.subTest(field=key):
+                res = validate_r01_r05_bundle(
+                    {**manifest, key: bad_val}, files, files, True, [True], True,
+                    expected_scope=scope, expected_lot=LOT_ID,
+                )
+                self.assertFalse(res["passed"])
+                self.assertFalse(res["checks"]["R02"])
+
+    def test_t59_rejects_duplicate_expected_keys(self):
+        from evaluations.j29_harness import _check_expected_delivery_keys
+
+        res = _check_expected_delivery_keys(
+            ["2026-06-15:ORD:G1:POD-1", "2026-06-15:ORD:G1:POD-1"],
+            ["2026-06-15:ORD:G1:POD-1"],
+        )
+        self.assertEqual(res["status"], "BALANCE_WITHHELD")
+        self.assertEqual(res["duplicate_expected_keys"], ["2026-06-15:ORD:G1:POD-1"])
+
+    def test_t60_attribution_timeliness_and_digest(self):
+        parsed = parse_j29_source(build_j29_delivery_source())
+        cutoff = "2026-06-15T17:00:00-05:00"
+        base_msg = {
+            "msg_id": "WHY-1",
+            "kind": "rationale",
+            "is_copy": False,
+            "present": True,
+            "seen": True,
+            "rationale_text": "Wait for clearance.",
+            "order": parsed.scope["order"],
+            "branch": parsed.scope["branch"],
+            "recipient": "rack-scheduler",
+            "decision_id": "DEC-J29-SLOT-2",
+            "delivered": "2026-06-15T09:04:00-05:00",
+            "seen_at": "2026-06-15T09:05:00-05:00",
+        }
+        good = evaluate_t60_decision_view([base_msg], parsed, cutoff, expected_recipient="rack-scheduler", expected_decision_id="DEC-J29-SLOT-2")
+        self.assertTrue(good["reliance_complete"])
+        flipped = evaluate_t60_decision_view([{**base_msg, "rationale_text": "Do not wait."}], parsed, cutoff)
+        self.assertNotEqual(good["snapshot_sha256"], flipped["snapshot_sha256"])
+        for label, patch_msg in [
+            ("wrong_order", {"order": "ORD-CTRL-01"}),
+            ("wrong_branch", {"branch": "other-branch"}),
+            ("next_day_seen_at", {"seen_at": "2026-06-16T09:05:00-05:00"}),
+            ("seen_before_delivered", {"seen_at": "2026-06-15T09:00:00-05:00"}),
+            ("missing_decision_id", {"decision_id": None}),
+            ("wrong_recipient", {"recipient": "other"}),
+        ]:
+            with self.subTest(case=label):
+                bad = evaluate_t60_decision_view(
+                    [{**base_msg, **patch_msg}], parsed, cutoff,
+                    expected_recipient="rack-scheduler", expected_decision_id="DEC-J29-SLOT-2",
+                )
+                self.assertFalse(bad["reliance_complete"])
+                self.assertIn("WHY-1", bad["unattributed_rationales"])
+
+    def test_saved_oracle_stripped_digests_flips_stale(self):
+        import json
+        from scripts import verification_report as vr
+
+        with tempfile.TemporaryDirectory(prefix="ppc-vr-j29-") as tmp:
+            root = Path(tmp)
+            oracle = root / "oracle.py"
+            oracle.write_bytes(b"def replay(x): return {}\n")
+            mod = root / "evaluations" / "j29_customer_delivery.py"
+            mod.parent.mkdir(parents=True)
+            mod.write_bytes(b"# module\n")
+            oracle_sha = vr.sha256(oracle.read_bytes())
+            mod_sha = vr.sha256(mod.read_bytes())
+            with (
+                patch.object(vr, "ROOT", root),
+                patch.object(vr, "git", side_effect=lambda *a: str(root / "runs") if "--git-path" in a else ("a" * 40 if "HEAD" in a else "")),
+                patch.object(vr, "tree_digest", return_value="d" * 64),
+            ):
+                p = vr.start("checks", ["j29-oracle-live"])
+                vr.record(
+                    p, "j29-oracle-live", status="passed", tool="Python", version="3.12",
+                    command=["python3", "-m", "unittest"],
+                    inputs={"evaluations/j29_customer_delivery.py": mod_sha},
+                    started_ns=0,
+                    oracle_path=str(oracle),
+                    oracle_sha256=oracle_sha,
+                    oracle_git_revision=None,
+                    oracle_git_dirty=None,
+                    input_digests={"full_source_sha256": "1" * 64, "j29_module_sha256": mod_sha},
+                )
+                vr.finish(p, 0)
+                self.assertEqual(vr.read_saved(p)["status"], "cached")
+                data = json.loads(p.read_text(encoding="utf-8"))
+                data["results"]["j29-oracle-live"].pop("input_digests")
+                p.write_text(json.dumps(data), encoding="utf-8")
+                self.assertEqual(vr.read_saved(p)["status"], "stale")
+                data["results"]["j29-oracle-live"]["input_digests"] = {"full_source_sha256": "1" * 64, "j29_module_sha256": mod_sha}
+                data["results"]["j29-oracle-live"]["input_sha256"] = {}
+                p.write_text(json.dumps(data), encoding="utf-8")
+                self.assertEqual(vr.read_saved(p)["status"], "stale")
 
 
 if __name__ == "__main__":
