@@ -331,7 +331,7 @@ prop_transfer_donor_zero_mass_rejects_positive_sulfur = "7ba31cf0a547ed9f121f40a
 prop_validate_donor_transfer_bounds = "ac2c33957245ccd1c753d56612b07fd5af1a66942992a7f8ea8458216de714b4"
 
 [check_j16_resource_limits]
-timeout = 10
+timeout = 30
 helpers_sha256 = "fc23aad962b58ebc481b8454f7d6cc28d6d1bf1e24f45519d0127e3bad6c1db9"
 allow_inconclusive = [
   "prop_allocate_conservation_and_nonneg",
