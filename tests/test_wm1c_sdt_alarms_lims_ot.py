@@ -502,6 +502,27 @@ class TestWM1cSdtAlarmsLimsAndOt(unittest.TestCase):
         self.assertEqual(loopback["alarm_events_received"][0]["tag_id"], "REFA.FCC.TI_4002.PV")
         self.assertEqual(loopback["alarm_events_received"][0]["event_type"], "ACTIVATED")
 
+        # Regression: browse paths must match asyncua 2.2.0 (unprefixed tag names in namespace 0).
+        async def _verify_browse_paths() -> list[str]:
+            from asyncua import Client, ua
+            from ot.opcua_sparkplug_v2 import RefineryOpcUaLoopbackServer
+
+            async with RefineryOpcUaLoopbackServer(v2) as srv:
+                async with Client(srv.endpoint_url) as client:
+                    ns_idx = await client.get_namespace_index(srv.namespace_uri)
+                    folder = await client.nodes.objects.get_child_from_string(f"{ns_idx}:RefineryA_OT_Tags")
+                    resolved: list[str] = []
+                    for tag in v2["tags"]:
+                        tid = str(tag["tag_id"])
+                        child = await folder.get_child(
+                            ua.RelativePath.from_browse_names([ua.QualifiedName(tid, 0)])
+                        )
+                        self.assertEqual(child.nodeid, ua.NodeId(tid, ns_idx))
+                        resolved.append(tid)
+                    return resolved
+
+        self.assertEqual(len(asyncio.run(_verify_browse_paths())), 47)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -353,13 +353,13 @@ class RefineryOpcUaLoopbackServer:
         folder = await srv.nodes.objects.add_folder(self._ns_idx, "RefineryA_OT_Tags")
         for tag in self.v2_tag_contract.get("tags", []):
             tid = str(tag["tag_id"])
-            node = await folder.add_variable(
+            node = await folder.add_variable_with_id(
                 ua.NodeId(tid, self._ns_idx),
-                tid,
+                ua.QualifiedName.from_string(tid),
                 ua.Variant(0.0, ua.VariantType.Double),
             )
             # Mark unwritten tag as BadWaitingForInitialData (never present unobserved mid-range as Good!)
-            await node.write_value(
+            await node.write_data_value(
                 ua.DataValue(
                     Value=ua.Variant(0.0, ua.VariantType.Double),
                     StatusCode=ua.StatusCode(ua.StatusCodes.BadWaitingForInitialData),
@@ -371,7 +371,7 @@ class RefineryOpcUaLoopbackServer:
         etype = await srv.create_custom_event_type(
             self._ns_idx,
             "RefineryAlarmConditionEvent",
-            ua.ObjectIds.BaseEventType,
+            ua.NodeIds.BaseEventType,
             [
                 ("AlarmId", ua.VariantType.String),
                 ("TagId", ua.VariantType.String),
@@ -380,7 +380,7 @@ class RefineryOpcUaLoopbackServer:
                 ("AlarmEventKind", ua.VariantType.String),
             ],
         )
-        self._alarm_event_gen = await srv.get_event_generator(etype)
+        self._alarm_event_gen = await srv.get_event_generator(etype.nodeid)
         self._server = srv
         await srv.start()
         return self
@@ -408,7 +408,7 @@ class RefineryOpcUaLoopbackServer:
             StatusCode=_status_code_from_quality(quality_code),
             SourceTimestamp=src_ts,
         )
-        await node.write_value(dv)
+        await node.write_data_value(dv)
 
     async def trigger_alarm_event(self, event: AlarmEvent) -> None:
         if self._alarm_event_gen is None:
@@ -471,8 +471,10 @@ async def run_opcua_da_and_ac_loopback(
         async with Client(srv.endpoint_url) as client:
             ns_idx = await client.get_namespace_index(srv.namespace_uri)
             sub = await client.create_subscription(50, _EventHandler())
-            etype_node = await client.nodes.base_event_type.get_child([f"{ns_idx}:RefineryAlarmConditionEvent"])
-            handle = await sub.subscribe_events(client.nodes.server, etype_node)
+            etype_node = await client.nodes.base_event_type.get_child_from_string(
+                f"{ns_idx}:RefineryAlarmConditionEvent"
+            )
+            handle = await sub.subscribe_events(client.nodes.server.nodeid, [etype_node.nodeid])
 
             for aev in alarm_events:
                 await srv.trigger_alarm_event(aev)

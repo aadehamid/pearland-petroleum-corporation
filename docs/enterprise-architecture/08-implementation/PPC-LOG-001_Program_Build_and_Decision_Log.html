@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4594e851ef6a)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5ae441d097be)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (94 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (95 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (94)</button>
+      <button class="filter-btn active" data-filter="all">All (95)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1003,6 +1003,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>fix/crosshair-reviewed-inventory</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
           <td>Added reviewed <code>verification/crosshair/contracts.toml</code> covering all 19 modules, 224 <code>prop_*</code> signatures, 127 <code>pre:</code> clauses, 224 <code>post:</code> clauses, Python-version-independent <code>ast.unparse</code> body and helper/constant SHA-256 digests, explicit timeouts, and 57 explicitly recorded inconclusive broader searches (<code>0</code> <code>_boundary</code> checks allowed inconclusive; <code>check_j24_equipment_history</code> stays mandatory <code>6/6</code> at <code>timeout = 60</code>). Replaced the 3 divergent CrossHair paths and 5 duplicated inline AST scripts in <code>scripts/check.sh</code> with <code>uv run --no-project --python 3.12 python -m unittest tests.test_crosshair_report</code> and <code>uv run --no-project --python 3.12 python -m verification.crosshair.report --all</code>, which require <code>--report_all</code>, exit <code>0</code>, empty stderr, exact source paths, no unreviewed <code># crosshair:</code> directives, and one-to-one line matching against the inventory.</td>
           <td><code>tests/test_crosshair_report.py</code> (<code>15/15</code> on Python 3.12) verifies missing, duplicate, equal-count substitution, wrong-target, wrong-checkout (including <code>--stdin</code>), truncated, empty, nonzero-exit, stderr, removed-function, changed-clause/signature/body/helper, directive, missing-timeout, unknown-key, conflicting-mode, and boundary-allowlist rejections plus harmless relocation. Survey across all 19 modules recorded <code>167</code> confirmed and <code>57</code> allowed inconclusive (including <code>41</code> previously hidden across the 12 unparsed modules: <code>j15</code> <code>14</code>, <code>j16</code> <code>11</code>, <code>j19</code> <code>4</code>, <code>j21</code> <code>4</code>, <code>j22</code> <code>4</code>, <code>j23</code> <code>3</code>, <code>j20</code> <code>1</code>, while <code>j24</code> remains mandatory <code>6/6</code> at <code>timeout = 60</code>).</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">OPC UA / <code>asyncua 3.x</code> upgrade</span></td>
+          <td class="mono"><code>fix/upgrade-asyncua-3x</code></td>
+          <td>Updated <code>ot/opcua_sparkplug_v2.py</code> to match <code>asyncua 3.x</code> APIs (<code>add_variable_with_id</code> with <code>ua.QualifiedName.from_string(tid)</code>, <code>write_data_value</code>, <code>ua.NodeIds.BaseEventType</code>, <code>etype.nodeid</code>, <code>get_child_from_string</code>, and <code>subscribe_events(nodeid, [nodeid])</code>), keeping deterministic string tag <code>NodeId</code> values and namespace-0 browse names, and changed the <code>alarms</code> suite pin in <code>scripts/check.sh</code> from <code>asyncua==2.2.0</code> to <code>&#x27;asyncua&gt;=3.0,&lt;4&#x27;</code>.</td>
+          <td>Verified <code>tests/test_wm1c_sdt_alarms_lims_ot.py</code> (including a 47-tag browse-path regression check via <code>ua.RelativePath.from_browse_names</code>) and <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (<code>21/21</code> passed under <code>asyncua 3.0.1</code>).</td>
         </tr></tbody>
       </table>
     </div>
@@ -1015,7 +1022,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4594e851ef6a</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5ae441d097be</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
