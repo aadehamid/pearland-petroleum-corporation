@@ -1,0 +1,690 @@
+# Reviewed CrossHair contract inventory for PPC (ADR-0090).
+# Every checked module, function signature, pre:/post: clause, normalized body
+# and helper/constant SHA-256 (ast.unparse, Python-version-independent),
+# timeout, and allowed inconclusive broader search is pinned here.
+# Changes to obligations must update this file in the same reviewed diff.
+
+[check_contracts]
+timeout = 10
+helpers_sha256 = "d9804c83179645e44729b0663fef9a95494ad403955b268471bf28637496fa0b"
+allow_inconclusive = [
+  "prop_blend_density_ideal_positive_finite",
+  "prop_blend_sulfur_ppmw_nonnegative_finite",
+  "prop_bob_sulfur_gate",
+  "prop_crude_route_destination",
+  "prop_parse_utc_rejects_submicrosecond_fraction",
+  "prop_parse_utc_returns_aware_utc",
+  "prop_ulsd_cetane_index_or_aromatics_gate",
+  "prop_ulsd_cetane_number_gate",
+  "prop_ulsd_cloud_gate",
+  "prop_ulsd_flash_gate",
+  "prop_ulsd_route_destination",
+  "prop_ulsd_sulfur_gate",
+]
+
+[check_contracts.functions]
+prop_blend_boundary = ["(density: bool, negative_mass: bool) -> bool", "post: __return__"]
+prop_blend_density_ideal_positive_finite = ["(m1: float, m2: float, r1: float, r2: float) -> bool", "post: __return__"]
+prop_blend_sulfur_ppmw_nonnegative_finite = ["(m1: float, m2: float, s1: float, s2: float) -> bool", "post: __return__"]
+prop_bob_boundary = ["(premium: bool, high_sulfur: bool) -> bool", "post: __return__"]
+prop_bob_sulfur_gate = ["(grade: str, sulfur_ppmw: float) -> bool", "post: __return__"]
+prop_crude_route_destination = ["(dst: str) -> bool", "post: __return__"]
+prop_lot_basis_is_exact = ["(basis: str) -> bool", "post: __return__"]
+prop_lot_release_quantity_basis = ["(kilograms: bool) -> bool", "post: __return__"]
+prop_lot_release_rejects_bypass_source = ["(bad_source: bool) -> bool", "post: __return__"]
+prop_parse_utc_rejects_submicrosecond_fraction = ["(base_year: int, extra_digit: int) -> bool", "pre: 2000 <= base_year <= 2099 and 0 <= extra_digit <= 9", "post: __return__"]
+prop_parse_utc_returns_aware_utc = ["(ts: str) -> bool", "pre: isinstance(ts, str)", "post: __return__"]
+prop_route_boundary = ["(crude: bool, wrong_service: bool) -> bool", "post: __return__"]
+prop_timestamp_boundary = ["(extra_digit: bool) -> bool", "post: __return__"]
+prop_ulsd_boundary = ["(high_sulfur: bool, low_flash: bool) -> bool", "post: __return__"]
+prop_ulsd_cetane_index_or_aromatics_gate = ["(cetane_index: float, aromatics_vol_pct: float) -> bool", "post: __return__"]
+prop_ulsd_cetane_number_gate = ["(cetane_number: float) -> bool", "post: __return__"]
+prop_ulsd_cloud_gate = ["(cloud_c: float, seasonal_cloud_max_c: float) -> bool", "post: __return__"]
+prop_ulsd_flash_gate = ["(flash_c: float) -> bool", "post: __return__"]
+prop_ulsd_route_destination = ["(dst: str) -> bool", "post: __return__"]
+prop_ulsd_sulfur_gate = ["(sulfur_ppmw: float) -> bool", "post: __return__"]
+
+[check_contracts.body_hashes]
+prop_blend_boundary = "22bad5b767b887d716175d4789d8b7c080e82b42cbdc6b7933c396485fa86ea8"
+prop_blend_density_ideal_positive_finite = "6b24eba9cde32df0801623dfc5a9e39bfb666a218a522ecf4e44741484529d76"
+prop_blend_sulfur_ppmw_nonnegative_finite = "d28a25650093906836820d19d83baa76f0123df3393aec581b5acbb3bc50c339"
+prop_bob_boundary = "639ab70d99478534b3201d2c36402cad33ac404cab04ee3434e49cd0814a15c6"
+prop_bob_sulfur_gate = "e43103fde3d3dc2518cecb6f9896d2c88edb6a5f1e8a897c908c0d1666a238eb"
+prop_crude_route_destination = "7f90851cdbd747e6c082907785a8f16212c28957e72b215f3f05d6b07bd80677"
+prop_lot_basis_is_exact = "1385319bb791c8a42229e036eaa0f1651ff0b0ad98ffcfa8f47f2acc53bfa717"
+prop_lot_release_quantity_basis = "e469815017bdb7d5d3df76ce19b1a8fcca1833362ef177c5a9b8c50aeb378a83"
+prop_lot_release_rejects_bypass_source = "5d71054fe7983dc09743da60b0f67fcef523482b3b9bce77e554b70f4fd1d416"
+prop_parse_utc_rejects_submicrosecond_fraction = "304d54cad90c9d32612d2c6eccc1031ffc1cf75ce2fcf98b95f3a8ecde477bff"
+prop_parse_utc_returns_aware_utc = "4d1c3697855621343040b8ed77c482c3d516461db89d6862b21cf6fc2519adca"
+prop_route_boundary = "38cf40793aad8c9d27c9186dc1d4322adf9e99f1338b0cfb84adb82d8d7a7025"
+prop_timestamp_boundary = "416c8669b3deacaf552db29607f4ea41bf5c28618dcde525c9707ceab02d5799"
+prop_ulsd_boundary = "5841835e71c7ab598ea57aa4ceb29497237920fe63ec131b913784d0f32e155f"
+prop_ulsd_cetane_index_or_aromatics_gate = "38a85877dda5d4be9aab2003bdc4377233a376f8cc91c45bad435563334ebcbe"
+prop_ulsd_cetane_number_gate = "6419c02a89d408e620389fc7292e7a31105e2b3fb168b6ab7b39444019ede09b"
+prop_ulsd_cloud_gate = "22ec2d2303aa2c84d9e64e3bdac32c215782982fd002e18d6dae2ff43ef5ac9f"
+prop_ulsd_flash_gate = "2fd30be9f136fa0d70654609e7a42eb05b4a733e0cf5f27d7cf68c523ad7f2a7"
+prop_ulsd_route_destination = "5bf1e51fe64568c136d7ea1e3db2fc4a6f529a691c41a0c641cf013a2b7daa08"
+prop_ulsd_sulfur_gate = "12c5714a7c4b6d4d701403e7d1e65e14fbea2733e213d711e062e3fe77011034"
+
+[check_j09_timeline]
+timeout = 30
+helpers_sha256 = "10791d398ba9fb9a07d68a7f451d7eea544321f3d3d672c9997ce6895fa84be6"
+allow_inconclusive = [
+  "prop_compute_lot_cover_finite_nonnegative",
+  "prop_compute_lot_cover_positive_exact",
+  "prop_doc_visible_rejects_bad_indexed_ts",
+  "prop_movement_receipt_rejects_bad_timestamp",
+]
+
+[check_j09_timeline.functions]
+prop_compute_lot_cover_finite_nonnegative = ["(usable_bbl: float, nominal_bpd: float) -> bool", "post: __return__"]
+prop_compute_lot_cover_positive_exact = ["(usable_int: int) -> bool", "pre: 1 <= usable_int <= 1000000", "post: __return__"]
+prop_compute_lot_cover_rejects_bool_and_huge_int = ["(flag: bool) -> bool", "post: __return__"]
+prop_compute_lot_cover_zero_usable_is_zero = ["(nominal_bpd: float) -> bool", "post: __return__"]
+prop_correction_preserves_receipt_boundary = ["(proposed: float) -> bool", "post: _ == (proposed == 500.0)"]
+prop_doc_search_delay_seconds_boundary = ["(lag: int) -> bool", "pre: 0 <= lag <= 60", "post: _ == (lag == 60)"]
+prop_doc_visible_enforces_indexed_after_delivered = ["(idx_min: int) -> bool", "pre: 0 <= idx_min <= 25", "post: __return__"]
+prop_doc_visible_enforces_monotonic_lifecycle = ["(pub_min: int) -> bool", "pre: 0 <= pub_min <= 25", "post: __return__"]
+prop_doc_visible_indexed_minute_boundary = ["(cutoff_minute: int) -> bool", "pre: 0 <= cutoff_minute <= 59", "post: __return__"]
+prop_doc_visible_rejects_bad_indexed_ts = ["(indexed_ts: str) -> bool", "pre: isinstance(indexed_ts, str)", "post: __return__"]
+prop_doc_visible_requires_receipt_and_auth = ["(has_receipt: bool, authorized: bool) -> bool", "post: __return__"]
+prop_doc_visible_unindexed_minute_boundary = ["(cutoff_minute: int) -> bool", "pre: 0 <= cutoff_minute <= 59", "post: __return__"]
+prop_movement_receipt_minute_boundary = ["(cutoff_minute: int) -> bool", "pre: 0 <= cutoff_minute <= 59", "post: __return__"]
+prop_movement_receipt_rejects_bad_timestamp = ["(ts: str) -> bool", "pre: isinstance(ts, str)", "post: __return__"]
+prop_movement_receipt_requires_receipt_and_channel = ["(has_receipt: bool, channel_matches: bool) -> bool", "post: __return__"]
+prop_receipt_quantity_boundary = ["(requested: int, source: int) -> bool", "post: _ == (requested == 500 and source == 500)"]
+prop_receipt_quantity_float_boundary = ["(requested: float, source: float) -> bool", "post: _ == (requested == 500.0 and source == 500.0)"]
+prop_reference_conditions_boundary = ["(temp: float, pressure: float) -> bool", "post: _ == (temp == 60.0 and pressure == 14.696)"]
+prop_standard_volume_boundary = ["(units: str, basis: str) -> bool", "post: _ == (units == \"bbl_60F\" and basis == \"NET_STD_BBL_60F\")"]
+prop_sub_barrel_excess_boundary = ["(proposed: float) -> bool", "pre: 500.0 < proposed < 501.0", "post: _"]
+
+[check_j09_timeline.body_hashes]
+prop_compute_lot_cover_finite_nonnegative = "9835c869d2fcbdc17f36ff8ce6044293021a4874ce3a74738e2f11edf63858d4"
+prop_compute_lot_cover_positive_exact = "08bb6e8444f443296575c1810561d3a24676857550ade2b697b1507a6825ae38"
+prop_compute_lot_cover_rejects_bool_and_huge_int = "002fa65af0b2863d930089820920eaf70df3179855122c4c748f1d1a0e83c2a6"
+prop_compute_lot_cover_zero_usable_is_zero = "a6fff48de2dbe8e216a18576734668393ac2506be00e6895a88b31470e01fb65"
+prop_correction_preserves_receipt_boundary = "a4e7107453bb0eed65305a3996f29ad9713f5bd45bc9d68742909fe2b1483962"
+prop_doc_search_delay_seconds_boundary = "bd1998947c5d9fbeae263aa11d102dcff45fa696275a2a2783485a74fb62ef6f"
+prop_doc_visible_enforces_indexed_after_delivered = "cced1f92820f37109a8d3ca1f431616f7695a98ef087482aff03f509526a70b6"
+prop_doc_visible_enforces_monotonic_lifecycle = "c5cfde694c13e10c17031565edcabcdba44887a8d0f6264304615f211ba2707c"
+prop_doc_visible_indexed_minute_boundary = "7b7e5d61fe2fd62e5d1f1252e36277889223351acc853eca38cd41845e038919"
+prop_doc_visible_rejects_bad_indexed_ts = "8efa5c2ded92d4142b40cc6278879323e931b8fbe09cbf6917fdc26c52f842cd"
+prop_doc_visible_requires_receipt_and_auth = "68346a71f58e8d5b6c22e82725d2752181b139a8cf6a4c3d3ef4107f5e31d25e"
+prop_doc_visible_unindexed_minute_boundary = "4765e51d4aa41a5e21b427853e6329f8b54d0399ae8f5eaebf6cfce78b7f03a5"
+prop_movement_receipt_minute_boundary = "9df0ade8a326c94cd12fc36027165dd642bd5d43574419d9597c05d7a2c32eba"
+prop_movement_receipt_rejects_bad_timestamp = "ec62014d864a9e0226c0d6188704de69187f508d92804f7be35ab4994dce9b1a"
+prop_movement_receipt_requires_receipt_and_channel = "0f6db219fe8eab85938ae627655add090153d8892484395bd3c6c2059f922ff2"
+prop_receipt_quantity_boundary = "fc916d31744ee3f31aa1e2927e5ea5fd2c67afcfc1a3d6ca17977ef7cc9a173b"
+prop_receipt_quantity_float_boundary = "fc916d31744ee3f31aa1e2927e5ea5fd2c67afcfc1a3d6ca17977ef7cc9a173b"
+prop_reference_conditions_boundary = "f65d9841ec51c2a505f474d20a069afe759443b0c1711d35eb6d01ceba199ce3"
+prop_standard_volume_boundary = "08d1dde2182984d2916c963ba6dceb8433ea31607eb4f3872ba7abb0c672591c"
+prop_sub_barrel_excess_boundary = "9922664a8536da2280e872552ac3001f47e6786f86fc9838443947dcb360c429"
+
+[check_j10_source_cells]
+timeout = 30
+helpers_sha256 = "fffbc6b9cd0d775ff9c6fe8f9c6b5f12b1baf6b0cbd855c6e8d1efe9957e333d"
+allow_inconclusive = []
+
+[check_j10_source_cells.functions]
+prop_has_conflict_returns_disputed = ["(with_unknown: bool) -> bool", "post: __return__"]
+prop_indexed_after_cutoff_rejected = ["(idx_min: int) -> bool", "pre: 15 <= idx_min <= 20", "post: __return__"]
+prop_invalid_or_missing_id_and_locator_rejected = ["(omit: bool) -> bool", "post: __return__"]
+prop_justified_vs_unjustified_unknown = ["(has_justification: bool) -> bool", "post: __return__"]
+prop_missing_or_bad_publication_time_rejected = ["(pub_min: int) -> bool", "pre: 0 <= pub_min <= 20", "post: __return__"]
+prop_missing_publication_time_rejected = ["(omit_published: bool) -> bool", "post: __return__"]
+prop_motive_claim_rejected_even_with_matching_cell = ["(use_kind: bool) -> bool", "post: __return__"]
+prop_nan_inf_bool_and_huge_int_rejected = ["(flag: bool) -> bool", "post: __return__"]
+prop_non_bool_has_conflict_rejected = ["(choice: int) -> bool", "pre: 0 <= choice <= 2", "post: __return__"]
+prop_period_mismatch_rejected = ["(month: int) -> bool", "pre: 1 <= month <= 12", "post: __return__"]
+prop_post_cutoff_publication_time_rejected = ["(cutoff_day: int) -> bool", "pre: 1 <= cutoff_day <= 31", "post: __return__"]
+prop_sign_flip_rejected = ["(flip_sign_field: bool) -> bool", "post: __return__"]
+prop_signed_zero_distinguished = ["(is_negative: bool) -> bool", "post: __return__"]
+prop_signed_zero_rejected_in_validator = ["(neg_claim: bool) -> bool", "post: __return__"]
+prop_unit_mismatch_rejected = ["(unit_idx: int) -> bool", "pre: 0 <= unit_idx <= 5", "post: __return__"]
+prop_v02_access_gates_denial_wins = ["(authorized: bool, has_receipt: bool) -> bool", "post: __return__"]
+prop_v02_channel_and_purpose_denial_wins = ["(channel_matches: bool, purpose_matches: bool) -> bool", "post: __return__"]
+prop_v02_withdrawn_and_overlap_denial_wins = ["(withdrawn: bool, interval_overlaps: bool) -> bool", "post: __return__"]
+prop_value_delta_rejected = ["(delta_idx: int) -> bool", "pre: 0 <= delta_idx <= 4", "post: __return__"]
+
+[check_j10_source_cells.body_hashes]
+prop_has_conflict_returns_disputed = "6caa107a1c714d14407e0d5a4b28fc8a82607d2baf99750edbb24e877e987132"
+prop_indexed_after_cutoff_rejected = "854740ac884cca772453033dfe234a06dee9b59e71e301d54ef9d8d4d42fd3e9"
+prop_invalid_or_missing_id_and_locator_rejected = "f561857b2ad462391ce09afd61b04fd68badb7be3beac340db100d887530e96d"
+prop_justified_vs_unjustified_unknown = "b9ad69b595cf3080c6aec6812882cd266b7c79b4bd6a2ea7dbd642e79e9999ee"
+prop_missing_or_bad_publication_time_rejected = "d8cbc1e9bb4307cb709059929298f6f03dcda59e4bed943a5bd23c339695cfb1"
+prop_missing_publication_time_rejected = "1f59bc4addc6548313e482ffa4d85d5a32626204f724515120d08927cfa4ba60"
+prop_motive_claim_rejected_even_with_matching_cell = "4889318ad2dd3931b9fca3c34f14c33f60e9fcff480d23e99d326ac0d5db8db9"
+prop_nan_inf_bool_and_huge_int_rejected = "f899a3a422dbe8c73abb90c1d386148d7f58028cea87041823baddbb5bbcc138"
+prop_non_bool_has_conflict_rejected = "61283d8d4f673f405c9b7f76c2230f848001b946bfb01cb43d925b5f01f3d778"
+prop_period_mismatch_rejected = "109443a3b9f7c7214c32b3bbbc127f4d7d773a12a0adbc4964536a43f01582cd"
+prop_post_cutoff_publication_time_rejected = "45cf75f483045dc6b3018956a64d7e0dd6f17952e9051752728d9e49d1fe1ab6"
+prop_sign_flip_rejected = "fee7ac7a6145766cfeab02a1d55096021fb85f869df21ebb3db8db0af93485c4"
+prop_signed_zero_distinguished = "3d4a294c31ccd5d3521e6ce314ee71b85a5bfe8ce8fc1d2e50c0dfbe396f2fde"
+prop_signed_zero_rejected_in_validator = "ecaf481d4231e7ced5833bd4568163056f9857cbea69b70f7a7912d561c50b23"
+prop_unit_mismatch_rejected = "abf439b2d34be0c3b4e79193ca39e012aec88fba197810137c28c5539ad45eae"
+prop_v02_access_gates_denial_wins = "811f6e2ade03fc7d8d7b652738936d2bc973e594ad8a60036af144beca66334b"
+prop_v02_channel_and_purpose_denial_wins = "e6f2562216362c5d9289222e8634525c46713478e533618b52166a09d0eec80f"
+prop_v02_withdrawn_and_overlap_denial_wins = "1966e312abb48941b227cbe0b524528d18f01021011dd83eccdd7ce000a148a9"
+prop_value_delta_rejected = "d39ceb67d10f87bfe717e169021734a84b2feba8f937c402f0ab0db494d75bc3"
+
+[check_j12_edi_adoption]
+timeout = 30
+helpers_sha256 = "b5d5ddab8e2159709adb7fa4e9c7130bafbc89ba8ed04a05057229cc3c626eb4"
+allow_inconclusive = []
+
+[check_j12_edi_adoption.functions]
+prop_binding_normalization_detects_actor_change = ["(actor: str) -> bool", "post: __return__"]
+prop_conflict_reason_prioritizes_action = ["(action: str) -> bool", "post: __return__"]
+prop_diff_detects_reversed_line = ["(src: str, dst: str) -> bool", "pre: len(src) <= 2 and len(dst) <= 2 and src.strip() != \"\" and dst.strip() != \"\"", "post: __return__"]
+prop_diff_distinguishes_bool_and_int = ["(value: int) -> bool", "pre: value == 0 or value == 1", "post: __return__"]
+prop_diff_distinguishes_missing_and_none = ["(field_idx: int, cand_has_none: bool) -> bool", "pre: 0 <= field_idx < 4", "post: __return__"]
+prop_diff_reports_omitted_equipment = ["(tag_num: int) -> bool", "pre: 1 <= tag_num <= 99", "post: __return__"]
+prop_is_self_pinned_all_markers_and_negatives = ["(idx: int) -> bool", "pre: 0 <= idx < 17", "post: __return__"]
+prop_is_self_pinned_digest_independence = ["(pin_idx: int, with_candidate: bool) -> bool", "pre: 0 <= pin_idx < 4", "post: __return__"]
+prop_temporal_window_denies_early_hours = ["(as_of_hour: int) -> bool", "pre: 0 <= as_of_hour <= 23", "post: __return__"]
+prop_validate_rejects_blank_config_id = ["(cfg_id: str) -> bool", "pre: len(cfg_id) <= 4", "post: __return__"]
+prop_validate_rejects_dangling_or_self_loop_endpoint = ["(dst: str) -> bool", "pre: len(dst) <= 4", "post: __return__"]
+prop_validate_rejects_mismatched_pump_line = ["(pump_line: str) -> bool", "pre: len(pump_line) <= 4", "post: __return__"]
+
+[check_j12_edi_adoption.body_hashes]
+prop_binding_normalization_detects_actor_change = "14c66943530a4b2cb71b3e4acedd404e96e047e1f30b401a97be3087a3adb6ca"
+prop_conflict_reason_prioritizes_action = "1ef3edbee910f36a6550bed26a1dcc6de0168eb4e2901b644586f671ce1a1aa0"
+prop_diff_detects_reversed_line = "f03f090126db376c7dbabff399184fdd53a7633db71c3919fe6dfc26b2a4c5c9"
+prop_diff_distinguishes_bool_and_int = "62b73efb154598daecf1ddcc88cbe99bbea8e6cd25ba615c1f54d61e18a58af6"
+prop_diff_distinguishes_missing_and_none = "67d5abb9b7234d5027362ef0881c7f599f78ef59e651c4d52dacfd212ddcd294"
+prop_diff_reports_omitted_equipment = "6f8d0faf3defc5e12eeeeb91169aed0adfff75edc2f707166e5f4f3ff158f3c8"
+prop_is_self_pinned_all_markers_and_negatives = "5f440bebec031e111da2b204d1db53323e59ee1dfc37e93f4fb2224b6a1df6cf"
+prop_is_self_pinned_digest_independence = "4e8b9611e4a7693cec4ab4f13d6da6ada94096f36817ec82e9ab7b6d887c5aeb"
+prop_temporal_window_denies_early_hours = "b05aeda157b24223136a9afdf40c97008c30a8d97d1ec23cd1c5c191bf4a0758"
+prop_validate_rejects_blank_config_id = "4e8e98d91554cf56dbb6bcb3c68fd71d27156710e0bc5ec44df3ac217b426cce"
+prop_validate_rejects_dangling_or_self_loop_endpoint = "775d718c3331690000c44e9584598f5517bba2967755ec39f23d572e515d8171"
+prop_validate_rejects_mismatched_pump_line = "687f19cbe03a1cf6913a558e44f9ac5e95a9d9a8e14b0d1c6c8c35b9eff82a51"
+
+[check_j13_paired_transfers]
+timeout = 30
+helpers_sha256 = "2ec37ea02678dba891cf3f5ebf23fd51e9940a8333ba5df9713f4338def0bacf"
+allow_inconclusive = []
+
+[check_j13_paired_transfers.functions]
+prop_certification_route_binding_exact = ["(cert_idx: int, disp_idx: int) -> bool", "pre: 0 <= cert_idx < 4 and 0 <= disp_idx < 4", "post: __return__"]
+prop_conservation_catches_mass_residual = ["(closing_kg: float) -> bool", "pre: math.isfinite(closing_kg) and 0.0 <= closing_kg <= 2000.0", "post: __return__"]
+prop_conservation_sub_kg_zero_mass_sulfur = ["(sulfur_kg: float) -> bool", "pre: math.isfinite(sulfur_kg) and 0.0 <= sulfur_kg <= 1.0", "post: __return__"]
+prop_dispositions_max_crossing_all_rules = ["(rule_idx: int) -> bool", "pre: 0 <= rule_idx < 3", "post: __return__"]
+prop_dispositions_min_crossing_all_rules = ["(rule_idx: int) -> bool", "pre: 0 <= rule_idx < 3", "post: __return__"]
+prop_dispositions_no_crossing_all_rules = ["(rule_idx: int) -> bool", "pre: 0 <= rule_idx < 3", "post: __return__"]
+prop_idempotency_detects_rate_mutation = ["(incoming_rate: float) -> bool", "pre: math.isfinite(incoming_rate) and 0.0 <= incoming_rate <= 10.0", "post: __return__"]
+prop_idempotency_new_when_absent = ["(incoming_rate: float) -> bool", "pre: math.isfinite(incoming_rate) and 0.0 <= incoming_rate <= 10.0", "post: __return__"]
+prop_line_params_domain_rejects_bad_diameter = ["(diameter_m: float) -> bool", "pre: math.isfinite(diameter_m) and -2.0 <= diameter_m <= 2.0", "post: __return__"]
+prop_line_params_domain_rejects_bad_viscosity = ["(viscosity_pa_s: float) -> bool", "pre: math.isfinite(viscosity_pa_s) and -1.0 <= viscosity_pa_s <= 1.0", "post: __return__"]
+prop_line_params_domain_rejects_excessive_roughness = ["(roughness_m: float) -> bool", "pre: math.isfinite(roughness_m) and -0.1 <= roughness_m <= 1.0", "post: __return__"]
+prop_preconditions_reject_bad_sulfur = ["(sulfur_wt_frac: float) -> bool", "pre: math.isfinite(sulfur_wt_frac) and -1.0 <= sulfur_wt_frac <= 2.0", "post: __return__"]
+prop_preconditions_reject_extreme_sg = ["(sg_60_60: float) -> bool", "pre: math.isfinite(sg_60_60) and -1.0 <= sg_60_60 <= 20.0", "post: __return__"]
+prop_preconditions_reject_nonpositive_rate = ["(rate_kg_s: float) -> bool", "pre: math.isfinite(rate_kg_s) and -5.0 <= rate_kg_s <= 10.0", "post: __return__"]
+prop_preconditions_reject_self_loop = ["(dst_idx: int) -> bool", "pre: 0 <= dst_idx < 3", "post: __return__"]
+prop_preconditions_reject_stopped_unit = ["(state_idx: int) -> bool", "pre: 0 <= state_idx < 3", "post: __return__"]
+prop_preconditions_reject_uncertified = ["(cert_idx: int) -> bool", "pre: 0 <= cert_idx < 4", "post: __return__"]
+prop_sulfur_bounds_rejects_super_unit = ["(sulfur_kg: float) -> bool", "pre: math.isfinite(sulfur_kg) and -1.0 <= sulfur_kg <= 2.0", "post: __return__"]
+
+[check_j13_paired_transfers.body_hashes]
+prop_certification_route_binding_exact = "2ab8004936f1da077575dc4cbecf5a3b52e883391198ea7577371a5846b4da39"
+prop_conservation_catches_mass_residual = "5470d5128755158ba058488f416eece7a459d61058c4e6ae53e1f74d634c1882"
+prop_conservation_sub_kg_zero_mass_sulfur = "5bd3fea79bbb274f0932ab455e82d1782727dfd66fc4434baaf8c6962d21fdb5"
+prop_dispositions_max_crossing_all_rules = "97dcc53d78c1c5cf987d0e8a74c9618762a4af5ef204aa857cac193b423006c6"
+prop_dispositions_min_crossing_all_rules = "bbdd3293a0debee8b49f7dea4ff54f797dade788becf61b9a2d3f5eb95851b79"
+prop_dispositions_no_crossing_all_rules = "2fb767294d9cd0913e36aa1ec6dc02710b91e8a5a55701c39678f34b2c1c209d"
+prop_idempotency_detects_rate_mutation = "a7388f308eee3e85d46bacc482ee62fd8f187a881ca40fccf0434871b56a80d6"
+prop_idempotency_new_when_absent = "dd62d084f1094cb83fa40bbca2aabb8ca4fb81ea6ea73b04578ff440a70db170"
+prop_line_params_domain_rejects_bad_diameter = "90e4012620bd6ddadd51b188c7eaf0b60e916753fb9834546e50fde7b4bf1808"
+prop_line_params_domain_rejects_bad_viscosity = "76409c11a5bb16efa306d7dd2b494f42a43b1b60cb0ad5d03c566612fdcf235e"
+prop_line_params_domain_rejects_excessive_roughness = "52f8cca8cba8a1da6e6b2f2d922480d5c8563bc3c1370f1ab52030a6b79ea071"
+prop_preconditions_reject_bad_sulfur = "673983498021e829c3360142b6ad93eb4a185260f1038eaa4250d0b0eaa7f88d"
+prop_preconditions_reject_extreme_sg = "1468358dca0e1cf2247708af0c74b76eb9280cfdad121d0b9c024a3d05586666"
+prop_preconditions_reject_nonpositive_rate = "b4c2eb1eafcfe3ef3d650f988cab22b0b1f703251f7009dd93ddf2284404bfc9"
+prop_preconditions_reject_self_loop = "e76d0768dedcd0eef3d896d4253251d04b0093122f2eb9ecb43b62cfc920c0df"
+prop_preconditions_reject_stopped_unit = "9630aad1c9ee903f06b7268d62004d3a5f95e8d99e4099abeca1dcaf173d3862"
+prop_preconditions_reject_uncertified = "093f83012d04b88e00c218a5fdb57c6fb6043290d92e664c1351340d77422220"
+prop_sulfur_bounds_rejects_super_unit = "6bfa2fbcfc5817698d164981f3907aa3782709f5dd26a307ea2091a767773098"
+
+[check_j14_time_grid]
+timeout = 30
+helpers_sha256 = "6efac6263914e1a0366bd0ad26a8a944654fc0235e1c7efb51eee35000f00efc"
+allow_inconclusive = []
+
+[check_j14_time_grid.functions]
+prop_block_latch_persists_across_subdivision = ["(split_idx: int) -> bool", "pre: 0 <= split_idx < 3", "post: __return__"]
+prop_block_latch_refuses_early_release = ["(t_probe: float) -> bool", "pre: math.isfinite(t_probe) and 10.0 <= t_probe < 60.0", "post: __return__"]
+prop_grid_parity_rejects_crossing_drift = ["(cand_t: float) -> bool", "pre: math.isfinite(cand_t) and 9.0 <= cand_t <= 11.0", "post: __return__"]
+prop_grid_parity_rejects_decision_flip = ["(dec_idx: int) -> bool", "pre: 0 <= dec_idx < 3", "post: __return__"]
+prop_grid_parity_rejects_nonlinear_drift = ["(cand_rvp: float) -> bool", "pre: math.isfinite(cand_rvp) and 0.9 <= cand_rvp <= 1.1", "post: __return__"]
+prop_grid_parity_rejects_tank_drift = ["(cand_val: float) -> bool", "pre: math.isfinite(cand_val) and 0.9 <= cand_val <= 1.1", "post: __return__"]
+prop_quadratic_root_bounds_cases = ["(case_idx: int) -> bool", "pre: 0 <= case_idx < 8", "post: __return__"]
+prop_quadratic_root_starting_on_bound = ["(b: float) -> bool", "pre: math.isfinite(b) and -20.0 <= b <= 20.0", "post: __return__"]
+prop_segment_four_disposition_conservation = ["(rule_idx: int) -> bool", "pre: 0 <= rule_idx < 3", "post: __return__"]
+prop_segment_zero_bound_overshoot = ["(rule_idx: int) -> bool", "pre: 0 <= rule_idx < 3", "post: __return__"]
+
+[check_j14_time_grid.body_hashes]
+prop_block_latch_persists_across_subdivision = "db7215d1704c43684a8abecad206a46d7c9c3b2ea6b61edb9fd0d46c3bfad5f8"
+prop_block_latch_refuses_early_release = "19c7287b11eb740303f2c102fcaf70a4c0a9711007171635cdd76cd594ee6385"
+prop_grid_parity_rejects_crossing_drift = "6ce6642fb67599fed6d4fcef5094ae979d903c63159581c77b4d07b0dca14d54"
+prop_grid_parity_rejects_decision_flip = "f583fedba8198f91966e5a6d29f9defce7ab420d1d7dfac7ac2752234a3e3b43"
+prop_grid_parity_rejects_nonlinear_drift = "22cc6e88d94e7d4ba3088cd2d82c78a56496e5d496c1d439db9421df8b2bf2b7"
+prop_grid_parity_rejects_tank_drift = "25cd7240701e283ffb9f2c8ebb3b8bb69f540b45b25319ab59ec6d46037a0ade"
+prop_quadratic_root_bounds_cases = "e09474212b177513fe0676eccaa445192312d9077f17b068383f5a0b0cc100f7"
+prop_quadratic_root_starting_on_bound = "dc81114a9618fc0d963b821e59bc7a1e7d2350f0596ed0f1d4f903c2519cebf0"
+prop_segment_four_disposition_conservation = "c0e5029703df417535c124955d49b73386768bad7735c4d023417e2c993b121f"
+prop_segment_zero_bound_overshoot = "8b79b2773acfdd434eac699f9cd3d6c4cc0c920e3912b1edbe108289de56b82d"
+
+[check_j15_assay]
+timeout = 10
+helpers_sha256 = "21dd14f4dd42b56d064ccc167d99adcd1990231e9bd3d15767604834933f2587"
+allow_inconclusive = [
+  "prop_classify_missing_token_symbolic_str",
+  "prop_compute_weighted_coverage_pct_bounded",
+  "prop_cut_element_wt_frac_in_unit_interval",
+  "prop_holdout_guard_symbolic_split_role",
+  "prop_holdout_guard_symbolic_str_id",
+  "prop_reconcile_bulk_sulfur_delta_consistent",
+  "prop_reconcile_cuts_enforces_element_sum_le_one",
+  "prop_reconcile_cuts_rejects_out_of_range_cut_sulfur",
+  "prop_transfer_donor_inlet_limit_decremented",
+  "prop_transfer_donor_mass_conserves_sulfur",
+  "prop_transfer_donor_sg_60_60_uses_eq01_water_density",
+  "prop_transfer_donor_small_mass_rejects_excess_sulfur",
+  "prop_transfer_donor_zero_mass_rejects_positive_sulfur",
+  "prop_validate_donor_transfer_bounds",
+]
+
+[check_j15_assay.functions]
+prop_classify_missing_token_symbolic_str = ["(raw: str) -> bool", "post: __return__"]
+prop_compute_weighted_coverage_pct_bounded = ["(total_yield: float, covered_yield: float) -> bool", "post: __return__"]
+prop_cut_element_wt_frac_in_unit_interval = ["(s_frac: float) -> bool", "post: __return__"]
+prop_holdout_guard_blocks_case_variants = ["(variant: int) -> bool", "pre: 0 <= variant <= 3", "post: __return__"]
+prop_holdout_guard_rejects_bad_roles = ["(choice: int) -> bool", "pre: 0 <= choice <= 5", "post: __return__"]
+prop_holdout_guard_symbolic_split_role = ["(split_role: str) -> bool", "post: __return__"]
+prop_holdout_guard_symbolic_str_id = ["(candidate: str) -> bool", "post: __return__"]
+prop_reconcile_bulk_sulfur_delta_consistent = ["(bulk_s_wt_frac: float, cut_s_wt_frac: float) -> bool", "post: __return__"]
+prop_reconcile_cuts_enforces_element_sum_le_one = ["(c_frac: float) -> bool", "post: __return__"]
+prop_reconcile_cuts_rejects_out_of_range_cut_sulfur = ["(s1: float) -> bool", "post: __return__"]
+prop_transfer_donor_inlet_limit_decremented = ["(transfer_kg: float, limit_kg: float) -> bool", "post: __return__"]
+prop_transfer_donor_mass_conserves_sulfur = ["(donor_mass_kg: float, transfer_kg: float) -> bool", "post: __return__"]
+prop_transfer_donor_sg_60_60_uses_eq01_water_density = ["(transfer_kg: float, sg_60_60: float) -> bool", "post: __return__"]
+prop_transfer_donor_small_mass_rejects_excess_sulfur = ["(s_kg: float) -> bool", "post: __return__"]
+prop_transfer_donor_zero_mass_rejects_positive_sulfur = ["(s_kg: float) -> bool", "post: __return__"]
+prop_validate_donor_transfer_bounds = ["(donor_inlet_kg: float, transfer_kg: float) -> bool", "post: __return__"]
+
+[check_j15_assay.body_hashes]
+prop_classify_missing_token_symbolic_str = "735e84907c2e00204cc6f6b29c3a5f102b43e16e77cc8bd2a3bd2a46b1c0319b"
+prop_compute_weighted_coverage_pct_bounded = "9235bbf5a9a9968fd39bdd1727e85f0c285b00a2b07fbf22b7ffaf83788be19e"
+prop_cut_element_wt_frac_in_unit_interval = "9221477e0ebc92389619c1571210c1b7e35b94d0d5552d78934c420a2d72600e"
+prop_holdout_guard_blocks_case_variants = "719ab8eadcf5e4319786a93d87774d35e8fe7d5359649eb8f1faa13fab9c7f91"
+prop_holdout_guard_rejects_bad_roles = "2876df342820ac1d1e6a1907a110dc3fd75cf49c9d764313229791f4ee51f4df"
+prop_holdout_guard_symbolic_split_role = "b1866dd79727e12de7278dae1efbc3653664d6c50fd1aa0cad8dd24a06245fd7"
+prop_holdout_guard_symbolic_str_id = "464d83f9c49f7f1d7405b79527e650e38f9445e25fcb58ed84a548e3b26d06b3"
+prop_reconcile_bulk_sulfur_delta_consistent = "84cc44800761720c35db8f0404bb2997082fd5db6a2581b058a838c7c68ec250"
+prop_reconcile_cuts_enforces_element_sum_le_one = "0525ea5d41ef768acedc3745c66c322a5b545940118ff0c74c9673c0aefe0525"
+prop_reconcile_cuts_rejects_out_of_range_cut_sulfur = "bd3fe60f65f324565a426fc652952aa515b91e7831ec39ecd7b9f8605a17e47b"
+prop_transfer_donor_inlet_limit_decremented = "68dfa15839cb9d4934f9266294f71aa28493866f41efb2ce76dd5f2c886569ac"
+prop_transfer_donor_mass_conserves_sulfur = "4f011df729a5314199bb5b552128799d355f439482277b71d0ada0f673c26921"
+prop_transfer_donor_sg_60_60_uses_eq01_water_density = "0d83c7e8f7628939a9805acc3d69ccd3387dca5bcc1a27728169ab81efee3cba"
+prop_transfer_donor_small_mass_rejects_excess_sulfur = "e848182eb54d2d172420751cf50f9aef7881bc665ea955ed1444d74dd40e0302"
+prop_transfer_donor_zero_mass_rejects_positive_sulfur = "7ba31cf0a547ed9f121f40a4d7d2981fdf32174d8edcebc532caef8b88509024"
+prop_validate_donor_transfer_bounds = "ac2c33957245ccd1c753d56612b07fd5af1a66942992a7f8ea8458216de714b4"
+
+[check_j16_resource_limits]
+timeout = 30
+helpers_sha256 = "fc23aad962b58ebc481b8454f7d6cc28d6d1bf1e24f45519d0127e3bad6c1db9"
+allow_inconclusive = [
+  "prop_allocate_conservation_and_nonneg",
+  "prop_allocate_equal_priority_permutation_invariant",
+  "prop_allocate_mandatory_deficit_infeasible",
+  "prop_allocate_strict_priority_isolation",
+  "prop_h2_double_allocation_rejected",
+  "prop_h2_ledger_mandatory_deficit_reachable",
+  "prop_h2_ledger_reproduces_headroom_and_no_fabrication",
+  "prop_utility_basis_nominal_is_valid",
+  "prop_utility_basis_rejects_insufficient_fuel_gas",
+  "prop_utility_basis_rejects_insufficient_power",
+  "prop_utility_basis_rejects_insufficient_steam",
+]
+
+[check_j16_resource_limits.functions]
+prop_allocate_conservation_and_nonneg = ["(available: float, loss: float) -> bool", "post: __return__"]
+prop_allocate_equal_priority_permutation_invariant = ["(available: float) -> bool", "post: __return__"]
+prop_allocate_mandatory_deficit_infeasible = ["(available: float) -> bool", "post: __return__"]
+prop_allocate_strict_priority_isolation = ["(available: float) -> bool", "post: __return__"]
+prop_h2_double_allocation_rejected = ["(qty: float) -> bool", "post: __return__"]
+prop_h2_ledger_mandatory_deficit_reachable = ["(smr_t: float) -> bool", "post: __return__"]
+prop_h2_ledger_reproduces_headroom_and_no_fabrication = ["(smr_t: float) -> bool", "post: __return__"]
+prop_tightening_bound_never_raises_capacity = ["(cap_a: float, tighten: float) -> bool", "pre: math.isfinite(cap_a) and math.isfinite(tighten) and 0.0 <= cap_a <= 10000.0 and 0.0 <= tighten <= cap_a", "post: __return__"]
+prop_utility_basis_nominal_is_valid = ["(extra_headroom: float) -> bool", "pre: math.isfinite(extra_headroom) and 0.0 <= extra_headroom <= 5000.0", "post: __return__"]
+prop_utility_basis_rejects_insufficient_fuel_gas = ["(fg_avail: float) -> bool", "post: __return__"]
+prop_utility_basis_rejects_insufficient_power = ["(power_avail: float) -> bool", "post: __return__"]
+prop_utility_basis_rejects_insufficient_steam = ["(steam_avail: float) -> bool", "post: __return__"]
+prop_utility_cost_missing_price_is_unknown = ["(qty: float) -> bool", "post: __return__"]
+prop_utility_cost_zero_qty_ignores_missing_price = ["(price: float) -> bool", "post: __return__"]
+
+[check_j16_resource_limits.body_hashes]
+prop_allocate_conservation_and_nonneg = "64f6ab84f559769ed5365110f2ca3f29bf8893db22320dca7b12e9aa1cc561cf"
+prop_allocate_equal_priority_permutation_invariant = "2a9f128a24f60b90a4d61bf21373fdf9a3319601840f6f3f5574cc017d806ce5"
+prop_allocate_mandatory_deficit_infeasible = "7e47eecffacd7e893300f5dd4532f7288c83985c55a75bba14a1c39fe3e3f969"
+prop_allocate_strict_priority_isolation = "8eefb7723c8185eecdd06c972b44e6fee77c2beda7bb46f5d8432588dc28a37c"
+prop_h2_double_allocation_rejected = "1d56b6b2f08802e1b05289fc578a137a35aa2da5c042b3d976ccbdbf27826df5"
+prop_h2_ledger_mandatory_deficit_reachable = "13b53568137f180e80928ca11e750b5fbae71ee10c647e572b8842380e09301d"
+prop_h2_ledger_reproduces_headroom_and_no_fabrication = "4894603bcc54e719f16e5e8607424af296120d795ece1bc462a0070eecb7ea7c"
+prop_tightening_bound_never_raises_capacity = "e5de585c884f78b0b133a13839953df3357077af33f63faaddd4d7c5befaf94b"
+prop_utility_basis_nominal_is_valid = "75558336b943c0fec4d0be344ef4c020187365a7076290c799a24d1ee2accc9b"
+prop_utility_basis_rejects_insufficient_fuel_gas = "0c12ca9cb6e00c4c6a4fd45957b44c3f0a5b903cf55ffec85cd12615d0eb9f15"
+prop_utility_basis_rejects_insufficient_power = "655c73f7a6dcca32f1a2513493507389193205eac1f4410982a588ee93a7ef58"
+prop_utility_basis_rejects_insufficient_steam = "5d0755e702e00b4a835650e3a0cdced809ef2b8196cc9e1c5830460da006b59e"
+prop_utility_cost_missing_price_is_unknown = "39e92cd1843b7e9a843c0a0d2603e6f3129e45f9fd4d693586fe19aaaf479fc5"
+prop_utility_cost_zero_qty_ignores_missing_price = "7d38619b49d7ee7cabe246fba81bb578669c90fae571fd8a8e547b4cecf930cb"
+
+[check_j17_trace]
+timeout = 30
+helpers_sha256 = "e66709d6e1e6b2ed726977e6e1870a19859381026b4410971b309eb4f526fcac"
+allow_inconclusive = []
+
+[check_j17_trace.functions]
+prop_cutoff_view_noninterference_boundary = ["(flag: bool) -> bool", "pre: type(flag) is bool", "post: __return__"]
+prop_d02_rejects_bad_utc_boundary = ["(choice: int) -> bool", "pre: 0 <= choice < 6", "post: __return__"]
+prop_effective_cap_speed_independent = ["(observed_speed_pct: float) -> bool", "pre: math.isfinite(observed_speed_pct) and 0.0 <= observed_speed_pct <= 110.0", "post: __return__"]
+prop_effective_cap_tightening_monotonic = ["(tight_cap: float) -> bool", "pre: math.isfinite(tight_cap) and 0.0 <= tight_cap <= 40000.0", "post: __return__"]
+prop_execution_window_half_open = ["(now_us: int) -> bool", "pre: 0 <= now_us <= 300", "post: __return__"]
+prop_execution_window_rejects_inverted_bounds = ["(auth_us: int) -> bool", "pre: 150 <= auth_us <= 250", "post: __return__"]
+prop_feed_cap_rejects_nonfinite_boundary = ["(choice: int) -> bool", "pre: 0 <= choice < 3", "post: __return__"]
+prop_feed_cap_strict_rejection = ["(requested_bpd: float) -> bool", "pre: math.isfinite(requested_bpd) and -10.0 <= requested_bpd <= 40000.0", "post: __return__"]
+prop_pair_mass_conservation_boundary = ["(choice: int) -> bool", "pre: 0 <= choice < 6", "post: __return__"]
+prop_pair_mass_rejects_negative_loss = ["(loss_kg: float) -> bool", "pre: math.isfinite(loss_kg) and -100.0 <= loss_kg <= 0.0", "post: __return__"]
+prop_pair_mass_small_throughput_floor_boundary = ["(choice: int) -> bool", "pre: 0 <= choice < 6", "post: __return__"]
+
+[check_j17_trace.body_hashes]
+prop_cutoff_view_noninterference_boundary = "b0bf65675326d0dac7d3e56d142fc5ecc7d4f56eff0cb4565af63fbd11b89e87"
+prop_d02_rejects_bad_utc_boundary = "94abf6a3783a172575a53df22e7e9930f7c6dd5e08db391721c829c474a7fada"
+prop_effective_cap_speed_independent = "ce5c316906cafc8fd5194c0fc9710ea79473704ae7d78fd6f10c6dca8dcee48b"
+prop_effective_cap_tightening_monotonic = "741d1304b0d3135112770a940292d1aad390624b5d57b24e22d70e435ddd5bef"
+prop_execution_window_half_open = "59f9f547ce69953fbe998e4a55098db4c2769339934e658090bcfa364ca6cef2"
+prop_execution_window_rejects_inverted_bounds = "e6555ef0130f11c6a7dc823954fb00a33ad3590d727607ff4ce9b9428b104b8b"
+prop_feed_cap_rejects_nonfinite_boundary = "fcc7c4c8f52aa1a9e773c05a9b5260e9f185633ecd4aee3ee80124abc8c40206"
+prop_feed_cap_strict_rejection = "a8d3419319e613dad689be6ee14fa3dd7ab1dc3225fca65e7359374641e4668a"
+prop_pair_mass_conservation_boundary = "01ba032a675f864f9db6e240855b159a8c1e7c1ad4ecbb53e6c88b3224f0f3a3"
+prop_pair_mass_rejects_negative_loss = "5c05fe8566caaf9b040ff292e4763a6620aa5a0a7bce049aa0451ff6f9cb50b4"
+prop_pair_mass_small_throughput_floor_boundary = "12e7a937578dd9d3d08f45253f20292baf2454207dbf20f41528fbd27a781c65"
+
+[check_j19_ot]
+timeout = 30
+helpers_sha256 = "44c1afd4b21287afef16394fba191ea0a99824f3c85c191952492a4b4c34def3"
+allow_inconclusive = [
+  "prop_alarm_clear_threshold_finite",
+  "prop_j19_diff_reordered_caught",
+  "prop_reconstruct_linear_rejects_decreasing_query",
+  "prop_reconstruct_linear_same_quality_bounded",
+]
+
+[check_j19_ot.functions]
+prop_2oo3_monotonic_and_truth_table = ["(v_bits: int, b_bits: int) -> bool", "pre: 0 <= v_bits <= 7 and 0 <= b_bits <= 7", "post: __return__"]
+prop_alarm_clear_threshold_finite = ["(setpoint: float, deadband: float) -> bool", "pre: math.isfinite(setpoint) and math.isfinite(deadband) and deadband >= 0.0", "post: __return__"]
+prop_alarm_hi_never_violated_and_cleared = ["(value: float, deadband: float) -> bool", "pre: math.isfinite(value) and math.isfinite(deadband) and 0.0 <= deadband <= 1000.0", "post: __return__"]
+prop_alarm_lo_never_violated_and_cleared = ["(value: float, deadband: float) -> bool", "pre: math.isfinite(value) and math.isfinite(deadband) and 0.0 <= deadband <= 1000.0", "post: __return__"]
+prop_j19_diff_dropped_quality_transition_caught = ["(mid_val: float) -> bool", "pre: math.isfinite(mid_val) and -1000.0 <= mid_val <= 1000.0", "post: __return__"]
+prop_j19_diff_identical_is_empty = ["(y0: float, y1: float) -> bool", "pre: math.isfinite(y0) and math.isfinite(y1) and -1000.0 <= y0 <= 1000.0 and -1000.0 <= y1 <= 1000.0", "post: __return__"]
+prop_j19_diff_reordered_caught = ["(t_gap: float) -> bool", "pre: math.isfinite(t_gap) and 0.0 < t_gap <= 1000.0", "post: __return__"]
+prop_reconstruct_linear_rejects_decreasing_query = ["(t1: float, t2: float) -> bool", "pre: math.isfinite(t1) and math.isfinite(t2) and t2 < t1", "post: __return__"]
+prop_reconstruct_linear_same_quality_bounded = ["(y1: float, y2: float) -> bool", "pre: math.isfinite(y1) and math.isfinite(y2) and -1000.0 <= y1 <= 1000.0 and -1000.0 <= y2 <= 1000.0", "post: __return__"]
+
+[check_j19_ot.body_hashes]
+prop_2oo3_monotonic_and_truth_table = "bc7906868c6a8ab328671fcd3ac821da17625389fdcfa9965a07d08c0ef517cb"
+prop_alarm_clear_threshold_finite = "7d7ba87a636f7b7cf5193f01fee342f2702b15b6154e1c98973dfecee9f6d642"
+prop_alarm_hi_never_violated_and_cleared = "1c4638e9c7960e7ef0da2d3717947c5df384f94be874de9330b9bed09c1f1aff"
+prop_alarm_lo_never_violated_and_cleared = "cb328cbe2f67e8dbb7f0dd9e10cee95855ee4137b65e9af998e56bf3ca537efe"
+prop_j19_diff_dropped_quality_transition_caught = "026b4642fcebb5ebc360dbe1fbe3c46012da7923aea5399b0d1dd457ba4731f6"
+prop_j19_diff_identical_is_empty = "7934c7bc5e14daa294728840c3ff562a5fec4c9258e95444f5fd9427ddb5d9dc"
+prop_j19_diff_reordered_caught = "f97a283ce8ce5fabb8b2c960993660fc41b6ab91b26f46150c9bfc3a1fb8df73"
+prop_reconstruct_linear_rejects_decreasing_query = "891ead1d0c3e371ae70ce014a09a05123b0ff4cd80120d8fb437ad9ec00ca1d5"
+prop_reconstruct_linear_same_quality_bounded = "6d6ab2160b8c486d794b9a1820d5b29024511ef50cd6e3ae873eb18c05b0f41b"
+
+[check_j20_ice]
+timeout = 30
+helpers_sha256 = "fdcff9a3bf8247cdd09341c79267338166b2c9953744a1a1a87cec091a1f6c69"
+allow_inconclusive = [
+  "prop_unit_conversion_monotonic_non_decreasing",
+]
+
+[check_j20_ice.functions]
+prop_bd_seq_wrap_mod256_bounded = ["(bd_seq: int) -> bool", "pre: 0 <= bd_seq <= 255", "post: __return__"]
+prop_ddata_requires_prior_dbirth_and_online = ["(online: bool, birthed: bool) -> bool", "post: __return__"]
+prop_historical_never_overwrites_latest_live = ["(live_val: float, hist_val: float) -> bool", "pre: math.isfinite(live_val) and math.isfinite(hist_val) and -1e6 <= live_val <= 1e6 and -1e6 <= hist_val <= 1e6", "post: __return__"]
+prop_raw_code_loss_distinguished_from_severity = ["(code_selector: int) -> bool", "pre: 0 <= code_selector <= 3", "post: __return__"]
+prop_retain_policy_separates_sparkplug_and_uns = ["(is_sparkplug: bool, retain: bool) -> bool", "post: __return__"]
+prop_seq_wrap_mod256_bounded = ["(seq: int) -> bool", "pre: 0 <= seq <= 255", "post: __return__"]
+prop_unit_conversion_monotonic_non_decreasing = ["(a: float, b: float, unit_idx: int) -> bool", "pre: 0 <= unit_idx <= 6 and math.isfinite(a) and math.isfinite(b) and -1e6 <= a <= 1e6 and -1e6 <= b <= 1e6 and a < b", "post: __return__"]
+
+[check_j20_ice.body_hashes]
+prop_bd_seq_wrap_mod256_bounded = "6fa6d1232167531f6c44f3e7577d87f98dc1419bc41ea6ff59e0f8986e810571"
+prop_ddata_requires_prior_dbirth_and_online = "2051838384255c3fb3353f56d6178af0f71ab6e622fc698a5613e6349acdbd60"
+prop_historical_never_overwrites_latest_live = "a7ac1a0441a515a6a220616bf0a13a336e5dc3e643c1da2ed7d3f80ebeab5161"
+prop_raw_code_loss_distinguished_from_severity = "b7666159a4202ab0d0024db8285c6b5ef7d3a5828ab5bb643a769b3237666dbb"
+prop_retain_policy_separates_sparkplug_and_uns = "66a11caca83348cb64746c24f7a433c60591d519003c8c54b1f9d5040f3d085a"
+prop_seq_wrap_mod256_bounded = "6d0a5343d5e6a4f40f9fb73623c955b22362aa210d9f1d7d0493274ce14cc56c"
+prop_unit_conversion_monotonic_non_decreasing = "771963549bb9639dc95725c0b3b2b3c01fa689a612be0d966bd0cb93d988d6d7"
+
+[check_j21_fcc_balance]
+timeout = 30
+helpers_sha256 = "df3bcfa6aae63da3aee64e89ad8ed0e1ddb573e93bb6e82a72819a965de242ff"
+allow_inconclusive = [
+  "prop_coke_stock_conservation_strict",
+  "prop_coke_stock_mass_bounds",
+  "prop_coupled_balance_telescopes",
+  "prop_po17_gate_rejects_shortfalls",
+]
+
+[check_j21_fcc_balance.functions]
+prop_c6_median_budget_strict = ["(wall_s: float) -> bool", "post: __return__"]
+prop_coke_stock_conservation_strict = ["(delta_m_strip: float, int_burn: float) -> bool", "post: __return__"]
+prop_coke_stock_mass_bounds = ["(cat_holdup_kg: float, coke_loading: float) -> bool", "post: __return__"]
+prop_coupled_balance_telescopes = ["(c_rc: float, f_cat_sc: float) -> bool", "pre: math.isfinite(c_rc) and math.isfinite(f_cat_sc) and 0.0 <= c_rc <= 0.05 and 100.0 <= f_cat_sc <= 400.0", "post: __return__"]
+prop_fcc_coke_burn_ceiling_strict = ["(burn_rate_t_day: float) -> bool", "post: __return__"]
+prop_initial_residual_gate_strict = ["(max_scaled_res: float) -> bool", "post: __return__"]
+prop_po17_gate_rejects_shortfalls = ["(traj_samples: int, init_failures: int) -> bool", "post: __return__"]
+prop_shared_flux_mismatch_detected = ["(flux_out: float, flux_in: float) -> bool", "post: __return__"]
+
+[check_j21_fcc_balance.body_hashes]
+prop_c6_median_budget_strict = "10d90866d777691306b7950dc65e7895564869770d06fe1521ad135a2c93c214"
+prop_coke_stock_conservation_strict = "aa049ebe571663759895506ed4686838f1ca607cd54b08e11894e86a26b033e3"
+prop_coke_stock_mass_bounds = "d9014ad0588a3f6b2216e67d531f8cb4f54095ffb17c0dbc1b98727f92e19597"
+prop_coupled_balance_telescopes = "333cacea47a05dd85f6d9cc90b5b2f9aa07480659682193761cd6527c75dcbdb"
+prop_fcc_coke_burn_ceiling_strict = "a6d40401ff5c8877d0d687715340b5dee48d3816b517c7830cc8f9cb678228bf"
+prop_initial_residual_gate_strict = "09dd614372da034c728327dd927d127b202001337c511c0ca2d10cad25e192bc"
+prop_po17_gate_rejects_shortfalls = "4d53850f92ea989a81f9a03d46590d3b04acc80212b138cfe4dc7dec0d5fdb07"
+prop_shared_flux_mismatch_detected = "50fc200d830bc24424b12732e4e1f4eb0a020ba47f8a6494f163d6775c74815f"
+
+[check_j22_phase_boundaries]
+timeout = 30
+helpers_sha256 = "35d6ed8607208b3c902290799e95a2ac9c30a42db9d68b3f3d26c0d3c8c4b85a"
+allow_inconclusive = [
+  "prop_guarded_pr_invalid_corner_never_table_ok",
+  "prop_po18_box_rejects_outside",
+  "prop_rr_endpoint_classification",
+  "prop_specific_volume_mixing_bounded",
+]
+
+[check_j22_phase_boundaries.functions]
+prop_cell_straddle_flag = ["(vf_lo: float, vf_hi: float) -> bool", "pre: math.isfinite(vf_lo) and math.isfinite(vf_hi) and 0.0 <= vf_lo <= 1.0 and 0.0 <= vf_hi <= 1.0", "post: __return__"]
+prop_density_decision_requires_fallback = ["(crosses_phase: bool, has_fallback: bool) -> bool", "pre: isinstance(crosses_phase, bool) and isinstance(has_fallback, bool)", "post: __return__"]
+prop_extrapolation_never_silent = ["(t_k: float, p_pa: float) -> bool", "pre: math.isfinite(t_k) and math.isfinite(p_pa) and t_k > 0.0 and p_pa > 0.0", "post: __return__"]
+prop_guarded_pr_invalid_corner_never_table_ok = ["(bad_vf: float) -> bool", "post: __return__"]
+prop_guarded_pr_straddle_blocks_lookup = ["(density_sensitive: bool, allow_direct_flash: bool) -> bool", "pre: isinstance(density_sensitive, bool) and isinstance(allow_direct_flash, bool)", "post: __return__"]
+prop_lookup_pr_invalid_ep_tol_rejected = ["(ep_tol: float) -> bool", "post: __return__"]
+prop_lookup_pr_out_of_box = ["(t_k: float) -> bool", "pre: math.isfinite(t_k) and t_k > 0.0", "post: __return__"]
+prop_non_finite_or_non_positive_p_rejected = ["(p_pa: float) -> bool", "post: __return__"]
+prop_non_finite_or_non_positive_t_rejected = ["(t_k: float) -> bool", "post: __return__"]
+prop_po18_box_non_finite_rejected = ["(t_rxr_c: float) -> bool", "post: __return__"]
+prop_po18_box_rejects_outside = ["(t_rxr_c: float, c_rc: float) -> bool", "pre: math.isfinite(t_rxr_c) and math.isfinite(c_rc)", "post: __return__"]
+prop_rr_endpoint_classification = ["(z1: float, k1: float) -> bool", "pre: math.isfinite(z1) and math.isfinite(k1) and 0.05 <= z1 <= 0.95 and 1.2 <= k1 <= 20.0", "post: __return__"]
+prop_rr_invalid_k_rejected = ["(k1: float, k2: float) -> bool", "pre: math.isfinite(k1) and math.isfinite(k2) and (k1 <= 1.0 or k2 >= 1.0 or k1 <= 0.0 or k2 <= 0.0)", "post: __return__"]
+prop_specific_volume_mixing_bounded = ["(alpha: float) -> bool", "pre: math.isfinite(alpha) and 0.0 <= alpha <= 1.0", "post: __return__"]
+
+[check_j22_phase_boundaries.body_hashes]
+prop_cell_straddle_flag = "8a10c8033bb4750dcea3062e64a2dcf5e61b30ab05db352a6e68dfd414efa139"
+prop_density_decision_requires_fallback = "1839fdf92eab88d97e7197edcff8ddd87606b177d16f90220b5b957f35b6d267"
+prop_extrapolation_never_silent = "d0a9ee237b388ca5b99567706928ede216dde6aebb26ca80ff81dec1d378963d"
+prop_guarded_pr_invalid_corner_never_table_ok = "d2a50f2ae65a4b8dc5fb56d4290e31628ded0e41e56cc0428f80ec19c4fb22ac"
+prop_guarded_pr_straddle_blocks_lookup = "94e8367888ed59d723bf438f3fa738f0270ef686c159cb60669848094a4c3967"
+prop_lookup_pr_invalid_ep_tol_rejected = "112f31a2b1acb4953e8c8283051a06113f7da2770ea2ce1f0a8e224c45a4e24c"
+prop_lookup_pr_out_of_box = "89fdc7b034e906d4ac1ed5c5478829422b94d1f7e2f26678530b8adb938f07a4"
+prop_non_finite_or_non_positive_p_rejected = "10dbfec2db1970f982e8d4f386e2d1328390b8454b3da5a6b730641d6934da7f"
+prop_non_finite_or_non_positive_t_rejected = "767cc0a7e03d8e0d1bc298928c8090d9b805f9b8dc19ee91a82d8cb80bdea15f"
+prop_po18_box_non_finite_rejected = "dd1333a5260007e621e0b9c8582d7587e6962de0b4e6a66d2ced7c0ce1fab0cf"
+prop_po18_box_rejects_outside = "c452fdf7ee2b20f5b53b48e8c630ef235259dc6d7b90f71d2e21e08a9b6d2fae"
+prop_rr_endpoint_classification = "3524cf4f95573225591713a8d8b5da9836e1a259e749395363f1d10cf3406a3b"
+prop_rr_invalid_k_rejected = "0c585058ef70a4d60670bed41148650f5328a4340c7a26eb0abedd5df78b8d55"
+prop_specific_volume_mixing_bounded = "1f439f198eeafc7d85d398aefd744ee6a15fd98ce4a3337c7901d8dd41c169b9"
+
+[check_j23_crude_switch]
+timeout = 30
+helpers_sha256 = "e3694e57b99c7de54f9b02c616cb9676b925c56a3ce9811749fb9bdd02e350e4"
+allow_inconclusive = [
+  "prop_blend_cut_weights_conserved",
+  "prop_outlet_consistency_catches_delta",
+  "prop_outlet_fraction_bounded",
+]
+
+[check_j23_crude_switch.functions]
+prop_blend_cut_weights_conserved = ["(f_to: float) -> bool", "post: __return__"]
+prop_flash_mode_boundary_uses_direct = ["(distance: float) -> bool", "post: __return__"]
+prop_flash_mode_extrapolation_flagged = ["(t_k: float, p_pa: float) -> bool", "post: __return__"]
+prop_labelled_diff_catches_swap = ["(swap_edges: bool) -> bool", "post: __return__"]
+prop_outlet_consistency_catches_delta = ["(delta: float) -> bool", "post: __return__"]
+prop_outlet_fraction_bounded = ["(f_prev: float, alpha: float) -> bool", "post: __return__"]
+prop_po19_age_bound_refusal = ["(switch_age: int) -> bool", "post: __return__"]
+
+[check_j23_crude_switch.body_hashes]
+prop_blend_cut_weights_conserved = "fc41203c6864b29504f67e6c7eb2e8fe2752589c84dc95f924eaa2748364eb41"
+prop_flash_mode_boundary_uses_direct = "e1cf2d749e457a66f8e9f294dffd2194c9ae49ed626895789982cf1541a997e7"
+prop_flash_mode_extrapolation_flagged = "883fdd5a97af8dee73aa96f56f65ac4276c2a8bbe42cb440a1bb89b552e11a66"
+prop_labelled_diff_catches_swap = "3745ea2994c0dedb415ed9ef9023d0fa9f39a015f132ad2153cb9e5bcc424700"
+prop_outlet_consistency_catches_delta = "cce614ab9b837cbe176c11d71548452f691ab0cc2f1db6e74ccfa4886da827f0"
+prop_outlet_fraction_bounded = "7cb296dc03499c15e031a7d5a8c64510f70b5c3f761968abd3330d6b201ec26a"
+prop_po19_age_bound_refusal = "fce34a500e04841566aa1abd5385c49bcdc6b2294604fed9851f578ded62c607"
+
+[check_j24_equipment_history]
+timeout = 60
+helpers_sha256 = "1f9340b42d47da245edd0cedf23f4f915d38e4ac0bb3dea2f7a9bea8a55381b6"
+allow_inconclusive = []
+
+[check_j24_equipment_history.functions]
+prop_calendar_month_hours_bounds = ["(year: int, month: int) -> bool", "post: __return__"]
+prop_clean_recovery_preserves_nonneg_rf = ["(rf0: float) -> bool", "pre: -1.0 <= rf0 <= 10.0", "post: __return__"]
+prop_clean_recovery_rejects_invalid_recovery = ["(recovery: float) -> bool", "pre: -2.0 <= recovery <= 3.0 and (recovery <= 0.0 or recovery > 1.0)", "post: __return__"]
+prop_intervals_overlap_symmetric = ["(s1: int, e1: int) -> bool", "post: __return__"]
+prop_replacement_preserves_cumulative_hours = ["(prior_cum: float, dt_hours: float) -> bool", "post: __return__"]
+prop_single_producer_conflict_rejected = ["(same_producer: bool, same_payload: bool) -> bool", "post: __return__"]
+
+[check_j24_equipment_history.body_hashes]
+prop_calendar_month_hours_bounds = "7bea14d29414c053385eec2e2662ae3babad9b9c24518dcf7ba7cb92d9c73936"
+prop_clean_recovery_preserves_nonneg_rf = "176369b55a5e904f9ee10ce755b60d6a00a91cca3bb5d08983af83ae66a3a831"
+prop_clean_recovery_rejects_invalid_recovery = "b5478a0cfb6ee8461b0c905e86576f44d4270324a80f67bf76efcf28deab55c2"
+prop_intervals_overlap_symmetric = "b399b19c15e6436d5c03ec832aec3298c7b97fdd4102b3367059ed08d6d06914"
+prop_replacement_preserves_cumulative_hours = "b47617d22204de1998582616181a7bdef6b962c1cb848a4101c39a6f117d404e"
+prop_single_producer_conflict_rejected = "b2646b720b2e351fd6fd002b5b6336405b584311902063fc1ab07d960b3ac8bc"
+
+[check_j26_ledger]
+timeout = 30
+helpers_sha256 = "9d37ea52170ce66104946a409249d7b7b947a46254d3d52b91f4599ba2873d2a"
+allow_inconclusive = []
+
+[check_j26_ledger.functions]
+prop_cents_identity_exact = ["(a_cents: int, b_cents: int) -> bool", "post: __return__"]
+prop_duplicate_id_never_double_counted = ["(same_id: bool, same_payload: bool) -> bool", "post: __return__"]
+prop_negative_or_nonfinite_qty_rejected = ["(qty_bbl: float) -> bool", "post: __return__"]
+prop_paired_transfer_tolerance = ["(residual_kg: float, throughput_kg: float) -> bool", "post: __return__"]
+prop_provisional_never_self_confirms = ["(has_owner_ref: bool) -> bool", "post: __return__"]
+prop_unknown_cost_never_zero = ["(known: bool, unit_cost_cents: int) -> bool", "post: __return__"]
+
+[check_j26_ledger.body_hashes]
+prop_cents_identity_exact = "ea982abff522742d9b9b31402e3998ae6552d385165f232f692825e8960e989f"
+prop_duplicate_id_never_double_counted = "707a685199b6bff80bb969cd80242ec4f93a8be41e71947a0c6a7e1a21d0299e"
+prop_negative_or_nonfinite_qty_rejected = "f12d6331528a2a127ee71c08f49c40bc6d8027cc6961a35b5116b3fba4be82df"
+prop_paired_transfer_tolerance = "853beb3d5290e3039563956d9d4ce05c337b42064df2d1de8a16f69dc2fc8c82"
+prop_provisional_never_self_confirms = "834a1b9d2ee669e4c89577e804e7e8662ed27e2d2280cdaa920f49b61bdcc380"
+prop_unknown_cost_never_zero = "76785a251b41eebe99a9687e8d8b929a9cc413555961e18190834748cd00d717"
+
+[check_j29_delivery]
+timeout = 30
+helpers_sha256 = "a1c62b333fa5641b0fa6231ada15fce38590b87cf09bf37041da6ac33c7355cb"
+allow_inconclusive = []
+
+[check_j29_delivery.functions]
+prop_authorized_schedule_boundary = ["(issued: bool) -> bool", "post: __return__"]
+prop_cumulative_release_draw_invariants = ["(opening: int, heel: int, used: int, old_cap: int, new_cap: int, request: int) -> bool", "pre: 0 <= heel <= opening <= 10000", "pre: 0 <= used <= old_cap <= new_cap <= opening", "pre: used <= opening - heel", "pre: 1 <= request <= 10000", "post: __return__"]
+prop_duplicate_posting_key_rejected_boundary = ["(dup_posting: bool, dup_charge: bool) -> bool", "post: __return__"]
+prop_grant_consistency_boundary = ["(last_cap: int) -> bool", "pre: 399 <= last_cap <= 1200", "post: __return__"]
+prop_independent_population_boundary = ["(available: bool) -> bool", "post: __return__"]
+prop_partial_service_restoration_conservation = ["(contract_bbl: int, own_bbl: int, rep_bbl: int, agreed_cents: int, cost_cents: int, freight_cents: int, waiting_cents: int, penalty_cents: int, rep_extra_cents: int) -> bool", "pre: 1 <= contract_bbl <= 1000", "pre: 0 <= own_bbl <= contract_bbl", "pre: 0 <= rep_bbl <= contract_bbl - own_bbl", "pre: 0 <= agreed_cents <= 50000 and 0 <= cost_cents <= 50000", "pre: 0 <= freight_cents <= 500000 and 0 <= waiting_cents <= 500000", "pre: 0 <= penalty_cents <= 10000 and 0 <= rep_extra_cents <= 10000", "post: __return__"]
+prop_r01_r05_no_partial_drop_boundary = ["(r01_ok: bool, r02_ok: bool, r03_ok: bool, r04_ok: bool, r05_ok: bool) -> bool", "post: __return__"]
+prop_reconcile_rejects_negative_and_underbill = ["(agreed: int, invoiced: int, waiting_a: int, rep_qty: int) -> bool", "pre: -10 <= agreed <= 200", "pre: -10 <= invoiced <= 200", "pre: -10 <= waiting_a <= 50", "pre: 0 <= rep_qty <= 210", "post: __return__"]
+prop_reconcile_split_delivery_conservation = ["(qty_a: int, qty_b: int, agreed_cents: int, extra_invoice_cents: int, cost_cents: int, freight_a: int, waiting_a: int, freight_b: int, waiting_b: int, rep_qty: int, rep_extra: int) -> bool", "pre: 0 <= qty_a <= 5000 and 0 <= qty_b <= 5000", "pre: 0 <= agreed_cents <= 50000 and 0 <= extra_invoice_cents <= 10000", "pre: 0 <= cost_cents <= 50000", "pre: 0 <= freight_a <= 500000 and 0 <= waiting_a <= 500000", "pre: 0 <= freight_b <= 500000 and 0 <= waiting_b <= 500000", "pre: 0 <= rep_qty <= qty_a + qty_b and 0 <= rep_extra <= 50000", "post: __return__"]
+prop_relied_on_unseen_boundary = ["(seen: bool) -> bool", "post: __return__"]
+prop_replacement_grant_cannot_replenish_used = ["(used: int, old_cap: int, new_cap: int, request: int) -> bool", "pre: 0 < used <= old_cap <= new_cap <= 1000", "pre: 1 <= request <= 1000", "post: __return__"]
+prop_total_net_restoration_cost_boundary = ["(k: int) -> bool", "pre: 1 <= k <= 80", "post: __return__"]
+prop_unit_scope_exact_match = ["(basis: str, currency: str) -> bool", "post: __return__"]
+prop_unit_scope_rejects_known_bad_strings_boundary = ["(which: int) -> bool", "pre: 0 <= which <= 6", "post: __return__"]
+
+[check_j29_delivery.body_hashes]
+prop_authorized_schedule_boundary = "90be6d94fb48bcd947383168c439bf86c693bdfe49e7616a00119d1ce8439c66"
+prop_cumulative_release_draw_invariants = "08e4ec33a939af54e0fb143bf7188456f3e174b1d82de3ef2c99ff5e61510aeb"
+prop_duplicate_posting_key_rejected_boundary = "dfa00ca645b2a850a2402ad08ba368b07a2a99e3c2a52ee8874a029b48c301f0"
+prop_grant_consistency_boundary = "70ac63b8130be5c7dc00d8c6a78da79a1e60e866afe2c8f17ea04ed21136169a"
+prop_independent_population_boundary = "b49250b7d6efa5c84611fff45446e7fc99d241d1d4bda204ba656e23708d7822"
+prop_partial_service_restoration_conservation = "db1df29fef3b80ace25649ac9c4a89d3b8ca39b9c83358cf2e21183a6547b11b"
+prop_r01_r05_no_partial_drop_boundary = "5335e4926e846def23af296f19bce61aab88651078073fd49d9b4644513d8d24"
+prop_reconcile_rejects_negative_and_underbill = "fe3d2e2f2032f947744139e441e9e271b59d64ff5af013a843ce3523aa726809"
+prop_reconcile_split_delivery_conservation = "b7a42137ca790137a855cea493a31c28150c3fde9a693a8b152fc24c31150a4a"
+prop_relied_on_unseen_boundary = "d30a9515ad44b7bdfe9aaaefc5915ea193941ffd8d35234fc606ec7b4f686524"
+prop_replacement_grant_cannot_replenish_used = "5c5022e08a9eabd521b9a14d2d050d9c7249c0c4982e21074e894a0d2777e5b0"
+prop_total_net_restoration_cost_boundary = "001ec6a5190b2a0c5474f8d072695c3e5ec116dc1d0f228e924e6cca8720310f"
+prop_unit_scope_exact_match = "2fd9cb8c97ea2d51f6deaa2c5f4d1ab0e555c441416d79ed5f9efd8b3042e45b"
+prop_unit_scope_rejects_known_bad_strings_boundary = "521ab1ef9ea5a8d7e33ee0b415b64cf46d640001cfdaa08ad6aeab665d86c782"
+
+[check_j34_model_links]
+timeout = 30
+helpers_sha256 = "451d3ae9832b4b53204e4591bfa509db0acbf41187d0a80819e325db24fde1b7"
+allow_inconclusive = []
+
+[check_j34_model_links.functions]
+prop_first_divergent_step_catches_mismatch = ["(diff_idx: int) -> bool", "pre: 0 <= diff_idx <= 15", "post: __return__"]
+prop_po19_active_state_exact = ["(state_name: str) -> bool", "pre: isinstance(state_name, str)", "post: __return__"]
+prop_seq_wrap_mod256_bounded = ["(seq: int) -> bool", "pre: 0 <= seq <= 255", "post: __return__"]
+prop_sis_2oo3_vote_all_64 = ["(mask: int) -> bool", "pre: 0 <= mask <= 63", "post: __return__"]
+
+[check_j34_model_links.body_hashes]
+prop_first_divergent_step_catches_mismatch = "02a6984d29ff324443b824d9265bf9b8ebeecd4ee8958367d57c6c28c20fae56"
+prop_po19_active_state_exact = "42b14490f2a6b02967ba525842c5b32d19232b6564b3a3db4e76ac958dfdc337"
+prop_seq_wrap_mod256_bounded = "68c53e717e1cb95e460a59e1f0e24cbdfd8cb60af60995e03e24644c092627fd"
+prop_sis_2oo3_vote_all_64 = "20791e4f78de83cf662b8536f95e4d6b1a36b0e769a5e9ac54eec2a1683808cd"
+
+[check_j36_readiness]
+timeout = 30
+helpers_sha256 = "61c3bd69eb1c1c783dee6d0c6b939e82d011642f5cbc69329a0e1da4e0db0126"
+allow_inconclusive = []
+
+[check_j36_readiness.functions]
+prop_d03_cut_label_550_fbp_case_insensitive = ["(is_lower: bool, cov_h_estimated: bool) -> bool", "post: __return__"]
+prop_d09_claim_label_closed = ["(label: str) -> bool", "post: __return__"]
+prop_d09_grants_formal_e7_requires_human_reviewer = ["(reviewer_kind: str) -> bool", "post: __return__"]
+prop_d09_grants_formal_e7_requires_supported = ["(label: str) -> bool", "post: __return__"]
+prop_v25_denominator_exact = ["(denom: float) -> bool", "post: __return__"]
+prop_v25_formal_e7_gate = ["(is_public_archive: bool, reviewer_count: int) -> bool", "post: __return__"]
+prop_v25_gas_exception_boundary = ["(hi_sev: bool, above_band: bool) -> bool", "post: __return__"]
+prop_v25_gas_exception_requires_exact_severity = ["(temp_match: bool, cto_match: bool) -> bool", "post: __return__"]
+prop_v25_gas_exception_scope = ["(is_hi_sev_mode: bool, gas_wt_pct: float) -> bool", "post: __return__"]
+
+[check_j36_readiness.body_hashes]
+prop_d03_cut_label_550_fbp_case_insensitive = "14e038b7c898988c4930f82d26b490cf85f0d75cc52d6e22b6c8eadd6a0d11d0"
+prop_d09_claim_label_closed = "e0402022e82722aaaf1388ada565a434ebc35f2a45654d0b7ea6d996900e4d6c"
+prop_d09_grants_formal_e7_requires_human_reviewer = "8feb0be08167382f08a05ddc20bb3120e425b009e5a3fc438eb99b816bf301c8"
+prop_d09_grants_formal_e7_requires_supported = "64d94b82c409efd0e6a1965de9d324bce1c904dba8051f74a2c3761781212c88"
+prop_v25_denominator_exact = "39903be6be1d43826d1ebe84af3b52a543f24b2f346daa60b9f38ef1beb7740e"
+prop_v25_formal_e7_gate = "df78c28eb6856fd38146bb25cc54aadbb2cc6d304f3e96473c6e8832427e06f2"
+prop_v25_gas_exception_boundary = "65c54a8f53dd7fa4f0df6fc5858371d2d7eed1b9d3fdedb7535953ebd0b1281c"
+prop_v25_gas_exception_requires_exact_severity = "c1af8753c4c0acf1444dc21197380edde09c2785d839f136b9e91a88ec480132"
+prop_v25_gas_exception_scope = "7a2e4e16ce4707a43208ec68a263177aeab79e4f213f11d7e4b9f6e75a83e08d"

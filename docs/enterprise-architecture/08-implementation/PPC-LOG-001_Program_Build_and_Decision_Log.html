@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (3eca5c292448)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (4594e851ef6a)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (93 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (94 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (93)</button>
+      <button class="filter-btn active" data-filter="all">All (94)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -996,6 +996,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>docs/verification-checkpoint-pointers</code></td>
           <td>Added concise pointers in <code>AGENTS.md</code> and <code>REVIEW_STANDARDS.md</code> to <code>way-of-working</code>&#x27;s verification checkpoint, CrossHair (<code>ADR-0090</code>), <code>pstack</code> (<code>ADR-0091</code>), and Home&#x27;s optional <code>verification-evidence.md</code> alongside PPC&#x27;s native <code>ppc-verification/1</code> reports.</td>
           <td>Verified <code>tests/test_living_docs_sync.py</code> passes.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Unified CrossHair inventory gate</span></td>
+          <td class="mono"><code>fix/crosshair-reviewed-inventory</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
+          <td>Added reviewed <code>verification/crosshair/contracts.toml</code> covering all 19 modules, 224 <code>prop_*</code> signatures, 127 <code>pre:</code> clauses, 224 <code>post:</code> clauses, Python-version-independent <code>ast.unparse</code> body and helper/constant SHA-256 digests, explicit timeouts, and 57 explicitly recorded inconclusive broader searches (<code>0</code> <code>_boundary</code> checks allowed inconclusive; <code>check_j24_equipment_history</code> stays mandatory <code>6/6</code> at <code>timeout = 60</code>). Replaced the 3 divergent CrossHair paths and 5 duplicated inline AST scripts in <code>scripts/check.sh</code> with <code>uv run --no-project --python 3.12 python -m unittest tests.test_crosshair_report</code> and <code>uv run --no-project --python 3.12 python -m verification.crosshair.report --all</code>, which require <code>--report_all</code>, exit <code>0</code>, empty stderr, exact source paths, no unreviewed <code># crosshair:</code> directives, and one-to-one line matching against the inventory.</td>
+          <td><code>tests/test_crosshair_report.py</code> (<code>15/15</code> on Python 3.12) verifies missing, duplicate, equal-count substitution, wrong-target, wrong-checkout (including <code>--stdin</code>), truncated, empty, nonzero-exit, stderr, removed-function, changed-clause/signature/body/helper, directive, missing-timeout, unknown-key, conflicting-mode, and boundary-allowlist rejections plus harmless relocation. Survey across all 19 modules recorded <code>167</code> confirmed and <code>57</code> allowed inconclusive (including <code>41</code> previously hidden across the 12 unparsed modules: <code>j15</code> <code>14</code>, <code>j16</code> <code>11</code>, <code>j19</code> <code>4</code>, <code>j21</code> <code>4</code>, <code>j22</code> <code>4</code>, <code>j23</code> <code>3</code>, <code>j20</code> <code>1</code>, while <code>j24</code> remains mandatory <code>6/6</code> at <code>timeout = 60</code>).</td>
         </tr></tbody>
       </table>
     </div>
@@ -1008,7 +1015,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">3eca5c292448</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">4594e851ef6a</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
