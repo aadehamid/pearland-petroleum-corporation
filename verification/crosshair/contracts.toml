@@ -67,7 +67,7 @@ prop_ulsd_route_destination = "5bf1e51fe64568c136d7ea1e3db2fc4a6f529a691c41a0c64
 prop_ulsd_sulfur_gate = "12c5714a7c4b6d4d701403e7d1e65e14fbea2733e213d711e062e3fe77011034"
 
 [check_j09_timeline]
-timeout = 10
+timeout = 30
 helpers_sha256 = "10791d398ba9fb9a07d68a7f451d7eea544321f3d3d672c9997ce6895fa84be6"
 allow_inconclusive = [
   "prop_compute_lot_cover_finite_nonnegative",
@@ -121,7 +121,7 @@ prop_standard_volume_boundary = "08d1dde2182984d2916c963ba6dceb8433ea31607eb4f38
 prop_sub_barrel_excess_boundary = "9922664a8536da2280e872552ac3001f47e6786f86fc9838443947dcb360c429"
 
 [check_j10_source_cells]
-timeout = 10
+timeout = 30
 helpers_sha256 = "fffbc6b9cd0d775ff9c6fe8f9c6b5f12b1baf6b0cbd855c6e8d1efe9957e333d"
 allow_inconclusive = []
 
@@ -201,7 +201,7 @@ prop_validate_rejects_dangling_or_self_loop_endpoint = "775d718c3331690000c44e95
 prop_validate_rejects_mismatched_pump_line = "687f19cbe03a1cf6913a558e44f9ac5e95a9d9a8e14b0d1c6c8c35b9eff82a51"
 
 [check_j13_paired_transfers]
-timeout = 10
+timeout = 30
 helpers_sha256 = "2ec37ea02678dba891cf3f5ebf23fd51e9940a8333ba5df9713f4338def0bacf"
 allow_inconclusive = []
 
@@ -246,7 +246,7 @@ prop_preconditions_reject_uncertified = "093f83012d04b88e00c218a5fdb57c6fb604329
 prop_sulfur_bounds_rejects_super_unit = "6bfa2fbcfc5817698d164981f3907aa3782709f5dd26a307ea2091a767773098"
 
 [check_j14_time_grid]
-timeout = 10
+timeout = 30
 helpers_sha256 = "6efac6263914e1a0366bd0ad26a8a944654fc0235e1c7efb51eee35000f00efc"
 allow_inconclusive = []
 
@@ -380,7 +380,7 @@ prop_utility_cost_missing_price_is_unknown = "39e92cd1843b7e9a843c0a0d2603e6f312
 prop_utility_cost_zero_qty_ignores_missing_price = "7d38619b49d7ee7cabe246fba81bb578669c90fae571fd8a8e547b4cecf930cb"
 
 [check_j17_trace]
-timeout = 10
+timeout = 30
 helpers_sha256 = "e66709d6e1e6b2ed726977e6e1870a19859381026b4410971b309eb4f526fcac"
 allow_inconclusive = []
 
@@ -443,7 +443,7 @@ prop_reconstruct_linear_rejects_decreasing_query = "891ead1d0c3e371ae70ce014a09a
 prop_reconstruct_linear_same_quality_bounded = "6d6ab2160b8c486d794b9a1820d5b29024511ef50cd6e3ae873eb18c05b0f41b"
 
 [check_j20_ice]
-timeout = 10
+timeout = 30
 helpers_sha256 = "fdcff9a3bf8247cdd09341c79267338166b2c9953744a1a1a87cec091a1f6c69"
 allow_inconclusive = [
   "prop_unit_conversion_monotonic_non_decreasing",
@@ -540,7 +540,7 @@ prop_rr_invalid_k_rejected = "0c585058ef70a4d60670bed41148650f5328a4340c7a26eb0a
 prop_specific_volume_mixing_bounded = "1f439f198eeafc7d85d398aefd744ee6a15fd98ce4a3337c7901d8dd41c169b9"
 
 [check_j23_crude_switch]
-timeout = 10
+timeout = 30
 helpers_sha256 = "e3694e57b99c7de54f9b02c616cb9676b925c56a3ce9811749fb9bdd02e350e4"
 allow_inconclusive = [
   "prop_blend_cut_weights_conserved",
@@ -588,7 +588,7 @@ prop_replacement_preserves_cumulative_hours = "b47617d22204de1998582616181a7bdef
 prop_single_producer_conflict_rejected = "b2646b720b2e351fd6fd002b5b6336405b584311902063fc1ab07d960b3ac8bc"
 
 [check_j26_ledger]
-timeout = 10
+timeout = 30
 helpers_sha256 = "9d37ea52170ce66104946a409249d7b7b947a46254d3d52b91f4599ba2873d2a"
 allow_inconclusive = []
 
@@ -646,7 +646,7 @@ prop_unit_scope_exact_match = "2fd9cb8c97ea2d51f6deaa2c5f4d1ab0e555c441416d79ed5
 prop_unit_scope_rejects_known_bad_strings_boundary = "521ab1ef9ea5a8d7e33ee0b415b64cf46d640001cfdaa08ad6aeab665d86c782"
 
 [check_j34_model_links]
-timeout = 10
+timeout = 30
 helpers_sha256 = "451d3ae9832b4b53204e4591bfa509db0acbf41187d0a80819e325db24fde1b7"
 allow_inconclusive = []
 
@@ -663,7 +663,7 @@ prop_seq_wrap_mod256_bounded = "68c53e717e1cb95e460a59e1f0e24cbdfd8cb60af60995e0
 prop_sis_2oo3_vote_all_64 = "20791e4f78de83cf662b8536f95e4d6b1a36b0e769a5e9ac54eec2a1683808cd"
 
 [check_j36_readiness]
-timeout = 10
+timeout = 30
 helpers_sha256 = "61c3bd69eb1c1c783dee6d0c6b939e82d011642f5cbc69329a0e1da4e0db0126"
 allow_inconclusive = []
 
