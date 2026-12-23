@@ -63,4 +63,3 @@ If `downstream-backcasting` is checked out as a sibling (or `BACKCASTING_ORACLE_
 - CrossHair zero-counterexample runs are bounded symbolic checks, not formal proofs (`ADR-0090`).
 - Apalache checks `j29_delivery_isolation.qnt` to `--max-steps=10` for safety invariants only; it does not prove unbounded depth or temporal fairness.
 - `PPC #148` and `downstream-backcasting #17` remain open for `OWNER_PENDING` governance, signatures, custodians, access grants, inspection permission, and historical records.
-- `scripts/verification_report.py::stale()` re-runs `complete_j29_oracle()`; the parallel `complete_dreal()` gap is outside this skill.
