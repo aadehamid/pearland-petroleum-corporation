@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ef94d240d98e)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (3eca5c292448)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (92 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (93 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (92)</button>
+      <button class="filter-btn active" data-filter="all">All (93)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -989,6 +989,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>fix/hook-test-bash-env</code></td>
           <td>Stripped inherited <code>BASH_ENV</code> and <code>ENV</code> from the isolated subprocess environment in <code>scripts/test_pre_push_hook.py::run()</code> so shell startup scripts cannot alter fixture behavior.</td>
           <td>Added <code>test_inherited_bash_env_does_not_affect_stub_execution</code> (<code>9/9</code> pass).</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Governance / Verification guidance pointers</span></td>
+          <td class="mono"><code>docs/verification-checkpoint-pointers</code></td>
+          <td>Added concise pointers in <code>AGENTS.md</code> and <code>REVIEW_STANDARDS.md</code> to <code>way-of-working</code>&#x27;s verification checkpoint, CrossHair (<code>ADR-0090</code>), <code>pstack</code> (<code>ADR-0091</code>), and Home&#x27;s optional <code>verification-evidence.md</code> alongside PPC&#x27;s native <code>ppc-verification/1</code> reports.</td>
+          <td>Verified <code>tests/test_living_docs_sync.py</code> passes.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1001,7 +1008,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ef94d240d98e</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">3eca5c292448</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
