@@ -93,11 +93,7 @@ def start(gate: str, expected: list[str], *, tree: str | None = None) -> Path:
 
 
 def complete_dreal(version: str | None, details: dict) -> bool:
-    """Match both probes and all five solver calls to the signed PO-18 inputs.
-
-    Note (PPC #203 / Spec Q6): ``stale()`` does not yet re-run ``complete_dreal()``
-    for saved ``dreal`` rows; that parallel gap is tracked separately from J29.
-    """
+    """Match both probes and all five solver calls to the signed PO-18 inputs."""
     pin = json.loads((ROOT / "fixtures/golden" / DREAL_ARCHIVE).read_bytes())
     image = pin["solver_image_digest"]
     delta = pin["precision_delta"]
@@ -106,7 +102,8 @@ def complete_dreal(version: str | None, details: dict) -> bool:
     docker = ["docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64"]
     inspect = ["docker", "image", "inspect", pin["solver_image"], "--format",
                "{{range .RepoDigests}}{{println .}}{{end}}"]
-    if (len(probes) != 2 or any(p.get("exit_code") != 0 for p in probes)
+    if (not isinstance(probes, list) or not isinstance(calls, list)
+            or len(probes) != 2 or any(not isinstance(p, dict) or p.get("exit_code") != 0 for p in probes)
             or probes[0].get("command") != inspect
             or probes[0].get("required_image") != image or probes[0].get("matched") is not True
             or probes[1].get("command") != [*docker, image, "dreal", "--version"]
@@ -115,7 +112,8 @@ def complete_dreal(version: str | None, details: dict) -> bool:
         return False
     queries = pin["checks"]
     if (details.get("queries") != queries or len(calls) != 5
-            or {call.get("query") for call in calls} != queries.keys()):
+            or any(not isinstance(call, dict) or not isinstance(call.get("query"), str) for call in calls)
+            or {call["query"] for call in calls} != queries.keys()):
         return False
     for call in calls:
         name = call["query"]
@@ -233,8 +231,14 @@ def stale(data: dict) -> bool:
     try:
         current = input_hashes({name for row in rows for name in row["input_sha256"]})
         for key, row in data["results"].items():
-            if row.get("status") not in {"passed", "cached"}:
+            status = row.get("status")
+            if status not in {"passed", "cached"}:
                 continue
+            if status == "cached" and row.get("recorded_status") in {"unavailable", "skipped", "failed", "counterexample"}:
+                continue
+            if (data.get("gate") == "checks" and key == "dreal"
+                    and (row.get("tool") != "dReal" or not complete_dreal(row.get("version"), row))):
+                return True
             if key == "j29-oracle-live" or "oracle_path" in row or "oracle_sha256" in row:
                 if not complete_j29_oracle(row, row.get("input_sha256", {})):
                     return True

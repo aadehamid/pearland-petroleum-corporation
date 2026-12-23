@@ -265,6 +265,60 @@ class TestRunEvidence(unittest.TestCase):
                 self.assertEqual(row["status"], "failed")
                 self.assertIn("incomplete", row["reason"])
 
+    def test_saved_incomplete_dreal_row_is_flagged_stale(self):
+        relative = Path("fixtures/golden/po18_dreal4_verification_evidence.json")
+        archived = (Path(__file__).resolve().parents[1] / relative).read_bytes()
+        (self.root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / relative).write_bytes(archived)
+        pin = json.loads(archived)
+        image, version = pin["solver_image_digest"], pin["solver_version"]
+        inspect = ["docker", "image", "inspect", pin["solver_image"], "--format",
+                   "{{range .RepoDigests}}{{println .}}{{end}}"]
+        docker = ["docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64"]
+        probe = [*docker, image, "dreal", "--version"]
+        checks = [{"command": inspect, "required_image": image, "matched": True, "exit_code": 0},
+                  {"command": probe, "version": version, "exit_code": 0}]
+        queries = pin["checks"]
+        calls = [{"query": name, "smt2_sha256": result["smt2_sha256"], "command": [
+            *docker, "-v", "/tmp/test:/work:ro", image, "dreal", "--precision", "0.001", f"/work/{name}.smt2",
+        ]} for name, result in queries.items()]
+        details = dict(tool="dReal", version=version, image=image, version_checks=checks, queries=queries,
+                       delta=pin["precision_delta"], invocations=calls)
+        path = self.store(key="dreal", **details)
+        self.assertEqual(report.finish(path, 0), 0)
+        self.assertEqual(report.read_saved(path)["status"], "cached")
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        for change in (
+            {"tool": "Python"},
+            {"version": "other"},
+            {"queries": {}},
+            {"invocations": calls[1:]},
+            {"version_checks": []},
+            {"version_checks": None},
+            {"invocations": [None, *calls[1:]]},
+            {"invocations": [{**calls[0], "query": []}, *calls[1:]]},
+            {"invocations": [{**calls[0], "query": {}}, *calls[1:]]},
+            {"recorded_status": None, "queries": {}},
+            {"delta": 1.0},
+        ):
+            with self.subTest(field=next(iter(change))):
+                tampered = json.loads(json.dumps(saved))
+                tampered["results"]["dreal"].update(change)
+                self.assertTrue(report.stale(tampered))
+                tampered_path = path.with_name("tampered.json")
+                tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+                self.assertEqual(report.read_saved(tampered_path)["status"], "stale")
+
+        unavail_path = self.store("unavailable", key="dreal", reason="Docker unavailable")
+        self.assertEqual(report.finish(unavail_path, 0), 0)
+        first = report.read_saved(unavail_path)
+        self.assertEqual(first["status"], "cached")
+        json_view = unavail_path.with_name("view.json")
+        json_view.write_text(json.dumps(first), encoding="utf-8")
+        second = report.read_saved(json_view)
+        self.assertEqual(second["status"], "cached")
+        self.assertFalse(report.stale(second))
+
     def test_only_registered_checks_can_use_a_non_live_result(self):
         for path in (self.store("cached"), self.store("counterexample"),
                      self.store("unavailable", optional=True, reason="No solver"),
