@@ -480,7 +480,7 @@ uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothes
 
 echo
 echo "== WM-1c SDT historian (C4), ISA-18.2 alarms (E2-E4), ASTM LIMS (E6), Sparkplug B & OPC UA (PO-15) =="
-uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothesis --with pyarrow --with asyncua \
+uv run --no-project --with pyyaml --with jsonschema --with numpy --with hypothesis --with pyarrow --with asyncua==2.2.0 \
   python3 -m scripts.verify_tests alarms
 
 echo
