@@ -17,6 +17,8 @@ def run(stdin, check_status=0):
     with tempfile.TemporaryDirectory() as repo:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.pop("PPC_CHECK_CONTEXT", None)
+        env.pop("BASH_ENV", None)
+        env.pop("ENV", None)
         subprocess.run(["git", "init", "-q", repo], env=env, check=True)
         os.makedirs(os.path.join(repo, "scripts", "hooks"))
         hook = os.path.join(repo, "scripts", "hooks", "pre-push")
@@ -82,6 +84,25 @@ class PrePushHook(unittest.TestCase):
         status, out = run(f"refs/heads/a {SHA} refs/heads/a {ZERO}\n", check_status=1)
         self.assertEqual(status, 1)
         self.assertIn("CHECKS RAN pre-push", out)
+
+    def test_inherited_bash_env_does_not_affect_stub_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            decoy = os.path.join(tmp, "startup.sh")
+            marker = os.path.join(tmp, "ran")
+            with open(decoy, "w", encoding="utf-8") as f:
+                f.write(f"echo poisoned > '{marker}'\nexit 99\n")
+            old = os.environ.get("BASH_ENV")
+            os.environ["BASH_ENV"] = decoy
+            try:
+                status, out = run(f"refs/heads/a {SHA} refs/heads/a {ZERO}\n")
+            finally:
+                if old is None:
+                    os.environ.pop("BASH_ENV", None)
+                else:
+                    os.environ["BASH_ENV"] = old
+            self.assertEqual(status, 0)
+            self.assertIn("CHECKS RAN pre-push", out)
+            self.assertFalse(os.path.exists(marker))
 
 
 if __name__ == "__main__":

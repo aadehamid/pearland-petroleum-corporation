@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (eb7572cf7a88)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ef94d240d98e)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (91 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (92 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (91)</button>
+      <button class="filter-btn active" data-filter="all">All (92)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -982,6 +982,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>fix/stale-dreal-check</code></td>
           <td>Updated <code>scripts/verification_report.py::stale()</code> to re-run <code>complete_dreal()</code> for saved <code>passed</code>/<code>cached</code> <code>dreal</code> rows in <code>checks</code> gates, matching the <code>j29-oracle-live</code> integrity check. Removed the resolved known-gap notes from <code>complete_dreal()</code> and <code>.agents/skills/verify-j29/SKILL.md</code>.</td>
           <td>Added <code>test_saved_incomplete_dreal_row_is_flagged_stale</code> in <code>tests/test_verification_reports.py</code> covering wrong tool, wrong version, empty queries, missing invocations, empty version checks, and altered delta (<code>25/25</code> pass).</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Pre-push hook test isolation</span></td>
+          <td class="mono"><code>fix/hook-test-bash-env</code></td>
+          <td>Stripped inherited <code>BASH_ENV</code> and <code>ENV</code> from the isolated subprocess environment in <code>scripts/test_pre_push_hook.py::run()</code> so shell startup scripts cannot alter fixture behavior.</td>
+          <td>Added <code>test_inherited_bash_env_does_not_affect_stub_execution</code> (<code>9/9</code> pass).</td>
         </tr></tbody>
       </table>
     </div>
@@ -994,7 +1001,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">eb7572cf7a88</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ef94d240d98e</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
