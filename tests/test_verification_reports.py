@@ -294,6 +294,8 @@ class TestRunEvidence(unittest.TestCase):
             {"queries": {}},
             {"invocations": calls[1:]},
             {"version_checks": []},
+            {"version_checks": None},
+            {"invocations": [None, *calls[1:]]},
             {"delta": 1.0},
         ):
             with self.subTest(field=next(iter(change))):
@@ -303,6 +305,16 @@ class TestRunEvidence(unittest.TestCase):
                 tampered_path = path.with_name("tampered.json")
                 tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
                 self.assertEqual(report.read_saved(tampered_path)["status"], "stale")
+
+        unavail_path = self.store("unavailable", key="dreal", reason="Docker unavailable")
+        self.assertEqual(report.finish(unavail_path, 0), 0)
+        first = report.read_saved(unavail_path)
+        self.assertEqual(first["status"], "cached")
+        json_view = unavail_path.with_name("view.json")
+        json_view.write_text(json.dumps(first), encoding="utf-8")
+        second = report.read_saved(json_view)
+        self.assertEqual(second["status"], "cached")
+        self.assertFalse(report.stale(second))
 
     def test_only_registered_checks_can_use_a_non_live_result(self):
         for path in (self.store("cached"), self.store("counterexample"),

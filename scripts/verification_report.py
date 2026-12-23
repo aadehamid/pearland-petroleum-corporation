@@ -102,7 +102,8 @@ def complete_dreal(version: str | None, details: dict) -> bool:
     docker = ["docker", "run", "--pull=never", "--rm", "--platform", "linux/amd64"]
     inspect = ["docker", "image", "inspect", pin["solver_image"], "--format",
                "{{range .RepoDigests}}{{println .}}{{end}}"]
-    if (len(probes) != 2 or any(p.get("exit_code") != 0 for p in probes)
+    if (not isinstance(probes, list) or not isinstance(calls, list)
+            or len(probes) != 2 or any(not isinstance(p, dict) or p.get("exit_code") != 0 for p in probes)
             or probes[0].get("command") != inspect
             or probes[0].get("required_image") != image or probes[0].get("matched") is not True
             or probes[1].get("command") != [*docker, image, "dreal", "--version"]
@@ -111,6 +112,7 @@ def complete_dreal(version: str | None, details: dict) -> bool:
         return False
     queries = pin["checks"]
     if (details.get("queries") != queries or len(calls) != 5
+            or any(not isinstance(call, dict) for call in calls)
             or {call.get("query") for call in calls} != queries.keys()):
         return False
     for call in calls:
@@ -229,7 +231,8 @@ def stale(data: dict) -> bool:
     try:
         current = input_hashes({name for row in rows for name in row["input_sha256"]})
         for key, row in data["results"].items():
-            if row.get("status") not in {"passed", "cached"}:
+            effective_status = row.get("recorded_status", row.get("status"))
+            if effective_status not in {"passed", "cached"}:
                 continue
             if (data.get("gate") == "checks" and key == "dreal"
                     and (row.get("tool") != "dReal" or not complete_dreal(row.get("version"), row))):
