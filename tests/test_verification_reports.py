@@ -296,6 +296,9 @@ class TestRunEvidence(unittest.TestCase):
             {"version_checks": []},
             {"version_checks": None},
             {"invocations": [None, *calls[1:]]},
+            {"invocations": [{**calls[0], "query": []}, *calls[1:]]},
+            {"invocations": [{**calls[0], "query": {}}, *calls[1:]]},
+            {"recorded_status": None, "queries": {}},
             {"delta": 1.0},
         ):
             with self.subTest(field=next(iter(change))):

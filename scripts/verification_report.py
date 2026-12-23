@@ -112,8 +112,8 @@ def complete_dreal(version: str | None, details: dict) -> bool:
         return False
     queries = pin["checks"]
     if (details.get("queries") != queries or len(calls) != 5
-            or any(not isinstance(call, dict) for call in calls)
-            or {call.get("query") for call in calls} != queries.keys()):
+            or any(not isinstance(call, dict) or not isinstance(call.get("query"), str) for call in calls)
+            or {call["query"] for call in calls} != queries.keys()):
         return False
     for call in calls:
         name = call["query"]
@@ -231,8 +231,10 @@ def stale(data: dict) -> bool:
     try:
         current = input_hashes({name for row in rows for name in row["input_sha256"]})
         for key, row in data["results"].items():
-            effective_status = row.get("recorded_status", row.get("status"))
-            if effective_status not in {"passed", "cached"}:
+            status = row.get("status")
+            if status not in {"passed", "cached"}:
+                continue
+            if status == "cached" and row.get("recorded_status") in {"unavailable", "skipped", "failed", "counterexample"}:
                 continue
             if (data.get("gate") == "checks" and key == "dreal"
                     and (row.get("tool") != "dReal" or not complete_dreal(row.get("version"), row))):
