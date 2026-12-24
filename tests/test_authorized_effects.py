@@ -264,13 +264,13 @@ class TestAuthorizedEffects(unittest.TestCase):
                         expected_source_revision="rev-1",
                         now_utc=bad,
                     )
-        # Valid local ZoneInfo crossing DST uses UTC elapsed timedelta (240 min = 4 h, not 3 h / 5 h)
-        fall_before = datetime(2025, 11, 2, 0, 45, tzinfo=chi)  # 05:45Z
+        # Valid Tier 2 (240 min = 4 h) local ZoneInfo proposals crossing DST use UTC elapsed timedelta
+        fall_before = datetime(2025, 11, 2, 0, 45, tzinfo=chi)  # 05:45Z -> 09:45Z (not wall-clock 10:45Z)
         sub_fall = self.gate.submit_proposal(
             proposal_id="P-DST-FALL",
             decision_id="D-DST-FALL",
             branch_id="b-1",
-            action_type="in_refinery_tank_transfer",
+            action_type="inter_terminal_transfer",
             proposer_id="agent-1",
             proposer_is_agent=True,
             payload={"volume_bbl_60f": 100.0},
@@ -278,13 +278,14 @@ class TestAuthorizedEffects(unittest.TestCase):
             expected_source_revision="rev-1",
             now_utc=fall_before,
         )
-        self.assertEqual(sub_fall["expires_at_utc"], "2025-11-02T06:15:00Z")
-        spring_before = datetime(2026, 3, 8, 1, 45, tzinfo=chi)  # 07:45Z
+        self.assertEqual(sub_fall["tier"], 2)
+        self.assertEqual(sub_fall["expires_at_utc"], "2025-11-02T09:45:00Z")
+        spring_before = datetime(2026, 3, 8, 1, 45, tzinfo=chi)  # 07:45Z -> 11:45Z (not wall-clock 10:45Z)
         sub_spring = self.gate.submit_proposal(
             proposal_id="P-DST-SPRING",
             decision_id="D-DST-SPRING",
             branch_id="b-1",
-            action_type="in_refinery_tank_transfer",
+            action_type="inter_terminal_transfer",
             proposer_id="agent-1",
             proposer_is_agent=True,
             payload={"volume_bbl_60f": 100.0},
@@ -292,12 +293,94 @@ class TestAuthorizedEffects(unittest.TestCase):
             expected_source_revision="rev-1",
             now_utc=spring_before,
         )
-        self.assertEqual(sub_spring["expires_at_utc"], "2026-03-08T08:15:00Z")
-        # Executed action replay and authorization reject invalid DST datetimes before returning IDEMPOTENT_REPLAY / DENIED
+        self.assertEqual(sub_spring["tier"], 2)
+        self.assertEqual(sub_spring["expires_at_utc"], "2026-03-08T11:45:00Z")
+        # In-window bad DST/naive datetimes fail closed before AUTHORIZED or IDEMPOTENT_REPLAY
+        for pid, sub, approved_at, bad_cases in (
+            (
+                "P-DST-FALL",
+                sub_fall,
+                datetime(2025, 11, 2, 5, 46, tzinfo=timezone.utc),
+                (
+                    ("fold != 0", datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=chi)),
+                    ("fall-back overlap", datetime(2025, 11, 2, 1, 30, fold=0, tzinfo=chi)),
+                ),
+            ),
+            (
+                "P-DST-SPRING",
+                sub_spring,
+                datetime(2026, 3, 8, 7, 46, tzinfo=timezone.utc),
+                (("spring-forward", datetime(2026, 3, 8, 2, 30, tzinfo=chi)),),
+            ),
+        ):
+            self.gate.authorize_proposal(
+                proposal_id=pid,
+                branch_id="b-1",
+                auth_id=f"A-{pid}",
+                approver_id="commercial",
+                approver_role="Commercial Manager",
+                approver_is_agent=False,
+                payload_digest=sub["payload_digest"],
+                now_utc=approved_at,
+            )
+            self.gate.execute_authorized_action(
+                proposal_id=pid,
+                branch_id="b-1",
+                auth_id=f"A-{pid}",
+                idempotency_key=f"K-{pid}",
+                payload={"volume_bbl_60f": 100.0},
+                current_source_revision="rev-1",
+                now_utc=approved_at,
+            )
+            for msg, bad in bad_cases:
+                with self.subTest(in_window=pid, case=msg):
+                    with self.assertRaisesRegex(ValueError, msg):
+                        self.gate.authorize_proposal(
+                            proposal_id=pid,
+                            branch_id="b-1",
+                            auth_id=f"A-{pid}-BAD",
+                            approver_id="commercial",
+                            approver_role="Commercial Manager",
+                            approver_is_agent=False,
+                            payload_digest=sub["payload_digest"],
+                            now_utc=bad,
+                        )
+                    with self.assertRaisesRegex(ValueError, msg):
+                        self.gate.execute_authorized_action(
+                            proposal_id=pid,
+                            branch_id="b-1",
+                            auth_id=f"A-{pid}",
+                            idempotency_key=f"K-{pid}",
+                            payload={"volume_bbl_60f": 100.0},
+                            current_source_revision="rev-1",
+                            now_utc=bad,
+                        )
+        # In-window naive datetime on self.proposal fails closed before AUTHORIZED / IDEMPOTENT_REPLAY
         self.assertEqual(self.execute()["status"], "EXECUTED")
+        in_window_naive = datetime(2026, 6, 15, 8, 45)
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            self.authorize(in_window_naive, "A-NAIVE")
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            self.execute(now_utc=in_window_naive)
+        # _auto_execute_count_last_hour uses UTC elapsed 1 h window across spring-forward and fall-back
+        for rid, agent, executed_at in (
+            ("AE-SPRING", "ae-spring", "2026-03-08T07:30:00.000000Z"),  # 01:30 CST
+            ("AE-FALL", "ae-fall", "2025-11-02T06:30:00.000000Z"),  # 01:30 CDT
+        ):
+            self.gate.conn.execute(
+                """
+                INSERT INTO action_receipts (
+                    idempotency_key, proposal_id, auth_id, branch_id, proposer_id,
+                    authority_class, payload_digest, source_revision, execution_status, executed_at_utc
+                ) VALUES (?, ?, NULL, 'b-1', ?, 'AUTO_EXECUTE', 'd', 'r', 'AUTO_EXECUTED', ?)
+                """,
+                (rid, rid, agent, executed_at),
+            )
+        # 03:15 CDT = 08:15Z is 45 min after 07:30Z (must count = 1; broken wall-clock would look back to 02:15 gap)
+        self.assertEqual(self.gate._auto_execute_count_last_hour("ae-spring", datetime(2026, 3, 8, 3, 15, tzinfo=chi)), 1)
+        # 02:15 CST = 08:15Z is 105 min after 06:30Z (must count = 0; broken wall-clock would fail on 01:15 overlap)
+        self.assertEqual(self.gate._auto_execute_count_last_hour("ae-fall", datetime(2025, 11, 2, 2, 15, tzinfo=chi)), 0)
         for msg, bad in bad_dts:
-            with self.subTest(replay=msg):
+            with self.subTest(rate_window=msg):
                 with self.assertRaisesRegex(ValueError, msg):
-                    self.execute(now_utc=bad)
-                with self.assertRaisesRegex(ValueError, msg):
-                    self.authorize(bad, "A-BAD")
+                    self.gate._auto_execute_count_last_hour("ae-fall", bad)
