@@ -72,6 +72,26 @@ _Avoid_: Soft warning, pending sale
 The explicit halt condition raised on store restore when comparing a source outbox's highest committed sequence number against PostgreSQL `InboxReceipt` high-water marks and R2 raw logs reveals a missing tail inside the RPO window.
 _Avoid_: Silent drop, best-effort catchup
 
+**Access Grant**:
+A dated, `ODRL`-aligned data, channel, or action permission record owned by the Access and Grants domain that governs whether a principal may read or request an action at a cutoff time; it never grants physical lot clearance or work execution (`ADR-0093`).
+_Avoid_: Lot release, operational permit, reliance
+
+**Release Authorization**:
+A Lab and Quality clearance record approving a specific crude or product lot to leave `QUALITY_HOLD` for blending, commercial availability, or dispatch; a passing assay result alone never grants it (`ADR-0093`, `ADR-0097`).
+_Avoid_: Passing assay, access grant
+
+**Operational Permit**:
+A Maintenance and turnaround work-execution clearance (such as LOTO, MOC, or SIMOPS) required before plant or turnaround work proceeds; it is distinct from both an Access Grant and a Release Authorization (`ADR-0093`).
+_Avoid_: Access grant, release authorization
+
+**Crosswalk Assertion**:
+A reified, effective-dated record governed by `IDENTITY_STEWARD` that links a native source-system identifier to a canonical PPC reference using a typed bridge verb or SKOS relation instead of `owl:sameAs` (`ADR-0097`).
+_Avoid_: `owl:sameAs`, confidence merge, auto-alias
+
+**Reliance Link**:
+An explicit dated record stating that a decision relied on a specific evidence revision; an Access Grant or delivery receipt alone never entails reliance (`ADR-0097`).
+_Avoid_: Read receipt, access grant, assumed use
+
 ### Process interface units and blending terms
 
 **Steam Methane Reformer (SMR)**:
@@ -139,6 +159,10 @@ _Avoid_: Latest table, ad-hoc snapshot
 **Proof Obligation**:
 A formally stated invariant or quantitative property paired with its governing equation or predicate, domain, verification method, independent expected result, acceptance criterion, and evidence status.
 _Avoid_: Unit test, sanity check
+
+**VERIFICATION_DRIFT**:
+The explicit status raised when a change touches a file, dependency, lock scope, or policy mapped in a formal model's correspondence manifest after its last verified landed commit; affected claims stay withheld until the model and checks are reconciled and rerun (`ADR-0098`).
+_Avoid_: Stale green check, minor mismatch
 
 **WorldExportBundle**:
 A versioned export package published by PPC after observable source, graph, KPI, and evidence generation, strictly split into an `observable/` layer for sister repositories and a separately credentialed `hidden_truth/` evaluation layer under `evaluation/hidden/`.
