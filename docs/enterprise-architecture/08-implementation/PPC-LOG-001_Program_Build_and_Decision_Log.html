@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (d25282ff1163)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c36d3057080b)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (97 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (98 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (97)</button>
+      <button class="filter-btn active" data-filter="all">All (98)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1024,6 +1024,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/213">#213</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a>, <code>docs/wm2-spec-glossary-adrs</code>, <a href="../../adr/0092-wm2-canonical-calendar-and-scenario-colocation.md">ADR-0092</a> through <a href="../../adr/0098-wm2-live-branch-writeback-and-verification-matrix.md">ADR-0098</a></td>
           <td>Published PPC World Model v2 specification <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a> (<code>ready-for-agent</code>) synthesizing Wayfinder map #213 and all 16 closed child tickets (#217 through #227 and #233 through #237). Added six terms to <code>GLOSSARY.md</code> (<code>Access Grant</code>, <code>Release Authorization</code>, <code>Operational Permit</code>, <code>Crosswalk Assertion</code>, <code>Reliance Link</code>, <code>VERIFICATION_DRIFT</code>). Recorded sequential <code>ADR-0092</code> through <code>ADR-0098</code> backed by full verbatim GitHub resolution comments in <code>docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md</code>, leaving <code>ADR-0069</code> and frozen v1 fixtures untouched.</td>
           <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code>, <code>tests/test_living_docs_sync.py</code>, and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-24</td>
+          <td><span class="badge muted-badge">Pre-v2 fixes: Dockerfile Scenario C fixtures, paired-transfer comment, and <code>_event_time</code> DST guard</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/194">#194</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/198">#198</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/199">#199</a>, <code>fix/prev2-bugs-194-198-199</code></td>
+          <td>Copied <code>scn_c_harvey_manifest.json</code>, <code>harvey_2017_noaa_eia_vintage.json</code>, and <code>wp7b_scenario_c_evidence.json</code> into <code>infra/Dockerfile.workspace</code>. Clarified <code>generators/paired_transfer.py</code> line 1874 comment to describe the <code>1e-9</code> relative rounding tolerance instead of <code>1-ULP overshoot</code>. Updated <code>policy/engine.py::_event_time</code> to reject naive, spring-forward nonexistent, <code>fold != 0</code>, and fall-back overlap datetimes while accepting UTC and fixed numeric offsets. Added unit tests in <code>tests/test_wp7b_scenario_c.py</code> and <code>tests/test_wp3b_policy_auth_agent.py</code>.</td>
+          <td>Verified targeted suites (<code>test_wp3b_policy_auth_agent</code>, <code>test_wp7b_scenario_c</code>, <code>test_j13_paired_transfers</code>) and <code>scripts/build_program_build_log.py --check</code>; full <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1036,7 +1043,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">d25282ff1163</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c36d3057080b</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

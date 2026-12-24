@@ -64,6 +64,14 @@ def _decision_time(source: DecisionTime) -> datetime:
 
 
 def _event_time(now_utc: datetime, *, timespec: str = "auto") -> str:
+    if now_utc.tzinfo is None or now_utc.utcoffset() is None:
+        raise ValueError("datetime must be timezone-aware")
+    if now_utc.astimezone(timezone.utc).astimezone(now_utc.tzinfo).replace(tzinfo=None) != now_utc.replace(tzinfo=None):
+        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
+    if now_utc.fold != 0:
+        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
+    if now_utc.replace(fold=0).utcoffset() != now_utc.replace(fold=1).utcoffset():
+        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
     return now_utc.astimezone(timezone.utc).isoformat(timespec=timespec).replace("+00:00", "Z")
 
 

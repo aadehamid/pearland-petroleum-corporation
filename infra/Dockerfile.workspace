@@ -40,6 +40,9 @@ COPY fixtures/golden/wm1_level_e_validation_evidence.json ./fixtures/golden/wm1_
 COPY fixtures/golden/wm2_fcc_validation_evidence.json ./fixtures/golden/wm2_fcc_validation_evidence.json
 COPY fixtures/golden/agent_recorded_responses ./fixtures/golden/agent_recorded_responses
 COPY fixtures/golden/ppc018_observable_catalog_index.json.gz ./fixtures/golden/ppc018_observable_catalog_index.json.gz
+COPY fixtures/golden/scn_c_harvey_manifest.json ./fixtures/golden/scn_c_harvey_manifest.json
+COPY fixtures/golden/harvey_2017_noaa_eia_vintage.json ./fixtures/golden/harvey_2017_noaa_eia_vintage.json
+COPY fixtures/golden/wp7b_scenario_c_evidence.json ./fixtures/golden/wp7b_scenario_c_evidence.json
 COPY generators ./generators
 COPY intelligence ./intelligence
 COPY lakehouse ./lakehouse
