@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c36d3057080b)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ac6d20da87d7)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -1029,8 +1029,8 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-24</td>
           <td><span class="badge muted-badge">Pre-v2 fixes: Dockerfile Scenario C fixtures, paired-transfer comment, and <code>_event_time</code> DST guard</span></td>
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/194">#194</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/198">#198</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/199">#199</a>, <code>fix/prev2-bugs-194-198-199</code></td>
-          <td>Copied <code>scn_c_harvey_manifest.json</code>, <code>harvey_2017_noaa_eia_vintage.json</code>, and <code>wp7b_scenario_c_evidence.json</code> into <code>infra/Dockerfile.workspace</code>. Clarified <code>generators/paired_transfer.py</code> line 1874 comment to describe the <code>1e-9</code> relative rounding tolerance instead of <code>1-ULP overshoot</code>. Updated <code>policy/engine.py::_event_time</code> to reject naive, spring-forward nonexistent, <code>fold != 0</code>, and fall-back overlap datetimes while accepting UTC and fixed numeric offsets. Added unit tests in <code>tests/test_wp7b_scenario_c.py</code> and <code>tests/test_wp3b_policy_auth_agent.py</code>.</td>
-          <td>Verified targeted suites (<code>test_wp3b_policy_auth_agent</code>, <code>test_wp7b_scenario_c</code>, <code>test_j13_paired_transfers</code>) and <code>scripts/build_program_build_log.py --check</code>; full <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
+          <td>Copied <code>scn_c_harvey_manifest.json</code>, <code>harvey_2017_noaa_eia_vintage.json</code>, and <code>wp7b_scenario_c_evidence.json</code> into <code>infra/Dockerfile.workspace</code> <code>runtime</code> stage. Clarified <code>generators/paired_transfer.py</code> line 1874 comment to describe the <code>1e-9 * max(1.0, actual_out_kg)</code> rounding overshoot guard (covering zero-loss and <code>1/(1 - loss_fraction)</code> rounding). Added <code>_require_utc</code> in <code>policy/engine.py</code> across <code>_decision_time</code>, <code>_event_time</code>, <code>_auto_execute_count_last_hour</code>, and <code>classify_proposal</code> so naive, spring-forward, <code>fold != 0</code>, and overlap datetimes fail closed and <code>timedelta</code> arithmetic runs in UTC. Added regression tests in <code>tests/test_wp7b_scenario_c.py</code> (exact <code>runtime</code> stage lines) and <code>tests/test_authorized_effects.py</code> (leaving <code>PO-10</code>-pinned <code>tests/test_wp3b_policy_auth_agent.py</code> unchanged).</td>
+          <td>Verified targeted suites (<code>test_authorized_effects</code>, <code>test_wp3b_policy_auth_agent</code>, <code>test_wp7b_scenario_c</code>, <code>test_j13_paired_transfers</code>, <code>test_living_docs_sync</code>), <code>po01_po12b_audit.verify_current_inputs</code>, <code>build_world_model_compendium.py --check</code>, and <code>scripts/build_program_build_log.py --check</code>; full <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1043,7 +1043,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c36d3057080b</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ac6d20da87d7</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>

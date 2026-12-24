@@ -809,29 +809,6 @@ class TestWP3BPolicyAuthAndOfflineAgent(unittest.TestCase):
         with self.assertRaises(ModelTransportError):
             err_adapter.run_investigation("SCN-A-T125", "2026-06-15T08:40:00Z", "Planner")
 
-    def test_event_time_rejects_naive_nonexistent_and_ambiguous_datetimes(self) -> None:
-        from zoneinfo import ZoneInfo
-        from policy.engine import _event_time
-
-        chi = ZoneInfo("America/Chicago")
-        self.assertEqual(
-            _event_time(datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)),
-            "2026-06-15T08:40:00Z",
-        )
-        # Fixed numeric offset is unambiguous even during fall-back hours
-        self.assertEqual(
-            _event_time(datetime(2025, 11, 2, 1, 30, tzinfo=timezone(timedelta(hours=-6)))),
-            "2025-11-02T07:30:00Z",
-        )
-        with self.assertRaisesRegex(ValueError, "timezone-aware"):
-            _event_time(datetime(2026, 6, 15, 8, 40))
-        with self.assertRaisesRegex(ValueError, "spring-forward"):
-            _event_time(datetime(2026, 3, 8, 2, 30, tzinfo=chi))
-        with self.assertRaisesRegex(ValueError, "fold != 0"):
-            _event_time(datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=chi))
-        with self.assertRaisesRegex(ValueError, "fall-back overlap"):
-            _event_time(datetime(2025, 11, 2, 1, 30, fold=0, tzinfo=chi))
-
 
 if __name__ == "__main__":
     unittest.main()

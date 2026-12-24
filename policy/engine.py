@@ -59,20 +59,24 @@ def _parse_time(value: str) -> datetime:
     return parse_utc_timestamp(value)
 
 
+def _require_utc(instant: datetime) -> datetime:
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise ValueError("datetime must be timezone-aware")
+    if instant.astimezone(timezone.utc).astimezone(instant.tzinfo).replace(tzinfo=None) != instant.replace(tzinfo=None):
+        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
+    if instant.fold != 0:
+        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
+    if instant.replace(fold=0).utcoffset() != instant.replace(fold=1).utcoffset():
+        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
+    return instant.astimezone(timezone.utc)
+
+
 def _decision_time(source: DecisionTime) -> datetime:
-    return source() if callable(source) else source
+    return _require_utc(source() if callable(source) else source)
 
 
 def _event_time(now_utc: datetime, *, timespec: str = "auto") -> str:
-    if now_utc.tzinfo is None or now_utc.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware")
-    if now_utc.astimezone(timezone.utc).astimezone(now_utc.tzinfo).replace(tzinfo=None) != now_utc.replace(tzinfo=None):
-        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
-    if now_utc.fold != 0:
-        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
-    if now_utc.replace(fold=0).utcoffset() != now_utc.replace(fold=1).utcoffset():
-        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
-    return now_utc.astimezone(timezone.utc).isoformat(timespec=timespec).replace("+00:00", "Z")
+    return _require_utc(now_utc).isoformat(timespec=timespec).replace("+00:00", "Z")
 
 
 def recorded_at_utc(instant: datetime) -> str:
@@ -263,7 +267,7 @@ class PolicyGateService:
     def _auto_execute_count_last_hour(self, proposer_id: str, now_utc: datetime) -> int:
         # This guards a current write. Include every prior commit since the cutoff,
         # even if a different writer has a faster clock.
-        cutoff = now_utc - timedelta(hours=1)
+        cutoff = _require_utc(now_utc) - timedelta(hours=1)
         # Old writers dropped fractions. Keep their entire last second in the window.
         legacy_second = _event_time(cutoff, timespec="seconds")
         row = self.conn.execute(
@@ -297,6 +301,8 @@ class PolicyGateService:
         now_utc: datetime | None = None,
     ) -> dict[str, Any]:
         """Classify an action against schemas/policy_thresholds.yaml (ADR-0056 G3-b)."""
+        if now_utc is not None:
+            now_utc = _require_utc(now_utc)
         classes = self.thresholds["authority_classes"]
         eff_metrics = _effective_metrics(payload or {}, metrics)
 

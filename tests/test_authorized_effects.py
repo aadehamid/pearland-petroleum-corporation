@@ -218,3 +218,86 @@ class TestAuthorizedEffects(unittest.TestCase):
         self.gate.conn.execute("DELETE FROM action_effects")
         self.assert_denied(self.execute())
         self.assertEqual(len(self.gate.list_receipts()), 1)
+
+    def test_dst_and_naive_datetime_guards_across_policy_entrypoints(self):
+        from datetime import datetime, timedelta, timezone
+        from zoneinfo import ZoneInfo
+        from policy.engine import _event_time
+
+        chi = ZoneInfo("America/Chicago")
+        self.assertEqual(
+            _event_time(datetime(2026, 6, 15, 8, 40, tzinfo=timezone.utc)),
+            "2026-06-15T08:40:00Z",
+        )
+        # Fixed numeric offset is unambiguous even during fall-back hours
+        self.assertEqual(
+            _event_time(datetime(2025, 11, 2, 1, 30, tzinfo=timezone(timedelta(hours=-6)))),
+            "2025-11-02T07:30:00Z",
+        )
+        bad_dts = (
+            ("timezone-aware", datetime(2026, 6, 15, 8, 40)),
+            ("spring-forward", datetime(2026, 3, 8, 2, 30, tzinfo=chi)),
+            ("fold != 0", datetime(2025, 11, 2, 1, 30, fold=1, tzinfo=chi)),
+            ("fall-back overlap", datetime(2025, 11, 2, 1, 30, fold=0, tzinfo=chi)),
+        )
+        for msg, bad in bad_dts:
+            with self.subTest(case=msg):
+                with self.assertRaisesRegex(ValueError, msg):
+                    _event_time(bad)
+                with self.assertRaisesRegex(ValueError, msg):
+                    self.gate.classify_proposal(
+                        "spot_purchase_or_sale",
+                        {"margin_effect_usd": 100.0},
+                        {},
+                        now_utc=bad,
+                    )
+                with self.assertRaisesRegex(ValueError, msg):
+                    self.gate.submit_proposal(
+                        proposal_id="P-BAD-DT",
+                        decision_id="D-BAD-DT",
+                        branch_id="b-1",
+                        action_type="in_refinery_tank_transfer",
+                        proposer_id="agent-1",
+                        proposer_is_agent=True,
+                        payload={"volume_bbl_60f": 100.0},
+                        metrics={"margin_effect_usd": 100.0, "volume_bbl_60f": 100.0},
+                        expected_source_revision="rev-1",
+                        now_utc=bad,
+                    )
+        # Valid local ZoneInfo crossing DST uses UTC elapsed timedelta (240 min = 4 h, not 3 h / 5 h)
+        fall_before = datetime(2025, 11, 2, 0, 45, tzinfo=chi)  # 05:45Z
+        sub_fall = self.gate.submit_proposal(
+            proposal_id="P-DST-FALL",
+            decision_id="D-DST-FALL",
+            branch_id="b-1",
+            action_type="in_refinery_tank_transfer",
+            proposer_id="agent-1",
+            proposer_is_agent=True,
+            payload={"volume_bbl_60f": 100.0},
+            metrics={"margin_effect_usd": 100.0, "volume_bbl_60f": 100.0},
+            expected_source_revision="rev-1",
+            now_utc=fall_before,
+        )
+        self.assertEqual(sub_fall["expires_at_utc"], "2025-11-02T06:15:00Z")
+        spring_before = datetime(2026, 3, 8, 1, 45, tzinfo=chi)  # 07:45Z
+        sub_spring = self.gate.submit_proposal(
+            proposal_id="P-DST-SPRING",
+            decision_id="D-DST-SPRING",
+            branch_id="b-1",
+            action_type="in_refinery_tank_transfer",
+            proposer_id="agent-1",
+            proposer_is_agent=True,
+            payload={"volume_bbl_60f": 100.0},
+            metrics={"margin_effect_usd": 100.0, "volume_bbl_60f": 100.0},
+            expected_source_revision="rev-1",
+            now_utc=spring_before,
+        )
+        self.assertEqual(sub_spring["expires_at_utc"], "2026-03-08T08:15:00Z")
+        # Executed action replay and authorization reject invalid DST datetimes before returning IDEMPOTENT_REPLAY / DENIED
+        self.assertEqual(self.execute()["status"], "EXECUTED")
+        for msg, bad in bad_dts:
+            with self.subTest(replay=msg):
+                with self.assertRaisesRegex(ValueError, msg):
+                    self.execute(now_utc=bad)
+                with self.assertRaisesRegex(ValueError, msg):
+                    self.authorize(bad, "A-BAD")

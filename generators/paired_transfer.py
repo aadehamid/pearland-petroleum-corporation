@@ -1871,7 +1871,7 @@ def apply_transfer_batch(
                 dst_diverted_kg = 0.0
                 if leg.crossing_rule == "throttle":
                     released_kg = accepted_at_dst_kg / (1.0 - route.loss_fraction)
-                    # Absorb up to 1e-9 relative rounding overshoot when dividing back by (1 - loss_fraction)
+                    # Absorb up to 1e-9 * max(1.0, actual_out_kg) rounding overshoot (including zero-loss and 1/(1 - loss_fraction) rounding)
                     if released_kg > actual_out_kg and (released_kg - actual_out_kg) <= 1e-9 * max(1.0, actual_out_kg):
                         released_kg = actual_out_kg
                     loss_kg = max(0.0, released_kg - accepted_at_dst_kg)
