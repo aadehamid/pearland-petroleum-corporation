@@ -49,4 +49,4 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 
 ### Domain docs
 
-Single-context layout (`GLOSSARY.md` at root and `docs/adr/`). See `docs/agents/domain.md`.
+Single-context layout (`GLOSSARY.md` at root, `docs/PPC-REG-001_Architecture_Decision_Register.md` for `ADR-001` through `ADR-039`, and `docs/adr/` for `ADR-0040` onward). See `docs/agents/domain.md`.

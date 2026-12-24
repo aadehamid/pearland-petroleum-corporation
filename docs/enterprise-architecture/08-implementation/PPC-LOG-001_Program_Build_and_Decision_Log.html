@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (9e0a4934fac8)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (d25282ff1163)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (90 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (97 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (90)</button>
+      <button class="filter-btn active" data-filter="all">All (97)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -975,6 +975,55 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/213">#213</a>, <code>docs/setup-matt-pocock-skills</code></td>
           <td>Added <code>docs/agents/issue-tracker.md</code> (GitHub Issues with native sub-issues, native blocking dependencies, and Wayfinding operations; PRs as a request surface set to <code>no</code>), <code>docs/agents/triage-labels.md</code> (default five-label vocabulary), and <code>docs/agents/domain.md</code> (single-context <code>GLOSSARY.md</code>, <code>docs/PPC-REG-001_Architecture_Decision_Register.md</code>, and <code>docs/adr/</code> rules), appended the <code>## Agent skills</code> pointers to <code>AGENTS.md</code>, created the missing triage and <code>wayfinder:*</code> labels on GitHub, and regenerated <code>PPC-LOG-001</code>.</td>
           <td>Verified read-only <code>gh</code> commands in <code>docs/agents/issue-tracker.md</code> on <code>aadehamid/pearland-petroleum-corporation</code>, confirmed all five triage labels and five <code>wayfinder:*</code> labels on GitHub, verified <code>data-track=&quot;governance&quot;</code> in the rendered HTML row, and ran <code>scripts/build_program_build_log.py --check</code>.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Pin <code>asyncua==2.2.0</code> in CI</span></td>
+          <td class="mono"><code>fix/pin-asyncua</code></td>
+          <td>Pinned <code>--with asyncua==2.2.0</code> in <code>scripts/check.sh</code> (<code>alarms</code> suite) to match the last green CI run (<code>50769415592</code>) after upstream <code>asyncua 3.0.0</code> broke <code>ot/opcua_sparkplug_v2.py:356</code> with <code>TypeError: ns must be of type int, got NodeId</code>.</td>
+          <td>Confirmed failure in PR #228 CI run <code>51275840378</code> (<code>asyncua 3.0.0</code>). Upgrading <code>ot/opcua_sparkplug_v2.py</code> to <code>asyncua 3.x</code> is a separate follow-up.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Verification report staleness (<code>dreal</code>)</span></td>
+          <td class="mono"><code>fix/stale-dreal-check</code></td>
+          <td>Updated <code>scripts/verification_report.py::stale()</code> to re-run <code>complete_dreal()</code> for saved <code>passed</code>/<code>cached</code> <code>dreal</code> rows in <code>checks</code> gates, matching the <code>j29-oracle-live</code> integrity check. Removed the resolved known-gap notes from <code>complete_dreal()</code> and <code>.agents/skills/verify-j29/SKILL.md</code>.</td>
+          <td>Added <code>test_saved_incomplete_dreal_row_is_flagged_stale</code> in <code>tests/test_verification_reports.py</code> covering wrong tool, wrong version, empty queries, missing invocations, empty version checks, and altered delta (<code>25/25</code> pass).</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Pre-push hook test isolation</span></td>
+          <td class="mono"><code>fix/hook-test-bash-env</code></td>
+          <td>Stripped inherited <code>BASH_ENV</code> and <code>ENV</code> from the isolated subprocess environment in <code>scripts/test_pre_push_hook.py::run()</code> so shell startup scripts cannot alter fixture behavior.</td>
+          <td>Added <code>test_inherited_bash_env_does_not_affect_stub_execution</code> (<code>9/9</code> pass).</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Governance / Verification guidance pointers</span></td>
+          <td class="mono"><code>docs/verification-checkpoint-pointers</code></td>
+          <td>Added concise pointers in <code>AGENTS.md</code> and <code>REVIEW_STANDARDS.md</code> to <code>way-of-working</code>&#x27;s verification checkpoint, CrossHair (<code>ADR-0090</code>), <code>pstack</code> (<code>ADR-0091</code>), and Home&#x27;s optional <code>verification-evidence.md</code> alongside PPC&#x27;s native <code>ppc-verification/1</code> reports.</td>
+          <td>Verified <code>tests/test_living_docs_sync.py</code> passes.</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Unified CrossHair inventory gate</span></td>
+          <td class="mono"><code>fix/crosshair-reviewed-inventory</code>, <a href="../../adr/0090-crosshair-symbolic-checks-for-pure-contracts.md">ADR-0090</a></td>
+          <td>Added reviewed <code>verification/crosshair/contracts.toml</code> covering all 19 modules, 224 <code>prop_*</code> signatures, 127 <code>pre:</code> clauses, 224 <code>post:</code> clauses, Python-version-independent <code>ast.unparse</code> body and helper/constant SHA-256 digests, explicit timeouts, and 57 explicitly recorded inconclusive broader searches (<code>0</code> <code>_boundary</code> checks allowed inconclusive; <code>check_j24_equipment_history</code> stays mandatory <code>6/6</code> at <code>timeout = 60</code>). Replaced the 3 divergent CrossHair paths and 5 duplicated inline AST scripts in <code>scripts/check.sh</code> with <code>uv run --no-project --python 3.12 python -m unittest tests.test_crosshair_report</code> and <code>uv run --no-project --python 3.12 python -m verification.crosshair.report --all</code>, which require <code>--report_all</code>, exit <code>0</code>, empty stderr, exact source paths, no unreviewed <code># crosshair:</code> directives, and one-to-one line matching against the inventory.</td>
+          <td><code>tests/test_crosshair_report.py</code> (<code>15/15</code> on Python 3.12) verifies missing, duplicate, equal-count substitution, wrong-target, wrong-checkout (including <code>--stdin</code>), truncated, empty, nonzero-exit, stderr, removed-function, changed-clause/signature/body/helper, directive, missing-timeout, unknown-key, conflicting-mode, and boundary-allowlist rejections plus harmless relocation. Survey across all 19 modules recorded <code>167</code> confirmed and <code>57</code> allowed inconclusive (including <code>41</code> previously hidden across the 12 unparsed modules: <code>j15</code> <code>14</code>, <code>j16</code> <code>11</code>, <code>j19</code> <code>4</code>, <code>j21</code> <code>4</code>, <code>j22</code> <code>4</code>, <code>j23</code> <code>3</code>, <code>j20</code> <code>1</code>, while <code>j24</code> remains mandatory <code>6/6</code> at <code>timeout = 60</code>).</td>
+        </tr>
+<tr data-track="slice1">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">OPC UA / <code>asyncua 3.x</code> upgrade</span></td>
+          <td class="mono"><code>fix/upgrade-asyncua-3x</code></td>
+          <td>Updated <code>ot/opcua_sparkplug_v2.py</code> to match <code>asyncua 3.x</code> APIs (<code>add_variable_with_id</code> with <code>ua.QualifiedName.from_string(tid)</code>, <code>write_data_value</code>, <code>ua.NodeIds.BaseEventType</code>, <code>etype.nodeid</code>, <code>get_child_from_string</code>, and <code>subscribe_events(nodeid, [nodeid])</code>), keeping deterministic string tag <code>NodeId</code> values and namespace-0 browse names, and changed the <code>alarms</code> suite pin in <code>scripts/check.sh</code> from <code>asyncua==2.2.0</code> to <code>&#x27;asyncua&gt;=3.0,&lt;4&#x27;</code>.</td>
+          <td>Verified <code>tests/test_wm1c_sdt_alarms_lims_ot.py</code> (including a 47-tag browse-path regression check via <code>ua.RelativePath.from_browse_names</code>) and <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (<code>21/21</code> passed under <code>asyncua 3.0.1</code>).</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Governance / World Model v2 specification, glossary, and ADRs</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/213">#213</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a>, <code>docs/wm2-spec-glossary-adrs</code>, <a href="../../adr/0092-wm2-canonical-calendar-and-scenario-colocation.md">ADR-0092</a> through <a href="../../adr/0098-wm2-live-branch-writeback-and-verification-matrix.md">ADR-0098</a></td>
+          <td>Published PPC World Model v2 specification <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a> (<code>ready-for-agent</code>) synthesizing Wayfinder map #213 and all 16 closed child tickets (#217 through #227 and #233 through #237). Added six terms to <code>GLOSSARY.md</code> (<code>Access Grant</code>, <code>Release Authorization</code>, <code>Operational Permit</code>, <code>Crosswalk Assertion</code>, <code>Reliance Link</code>, <code>VERIFICATION_DRIFT</code>). Recorded sequential <code>ADR-0092</code> through <code>ADR-0098</code> backed by full verbatim GitHub resolution comments in <code>docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md</code>, leaving <code>ADR-0069</code> and frozen v1 fixtures untouched.</td>
+          <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code>, <code>tests/test_living_docs_sync.py</code>, and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
     </div>
@@ -987,7 +1036,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">9e0a4934fac8</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">d25282ff1163</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
