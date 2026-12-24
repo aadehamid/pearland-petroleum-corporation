@@ -15,7 +15,7 @@ source_answers: docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md
 
 ## Decision
 
-Recorded verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (from [#218](https://github.com/aadehamid/pearland-petroleum-corporation/issues/218), all twelve recommendations accepted on 2026-12-21):
+Summarizes the decisions whose accepted options and owner replies are saved verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (from [#218](https://github.com/aadehamid/pearland-petroleum-corporation/issues/218), all twelve recommendations accepted on 2026-12-21):
 
 - Amend `ADR-0042` and `ADR-0082` so PPC v2 owns a minimal 11-entity `workforce_v2` slice (`Person`, `OrgUnit`, `Organization`, `Role`, `Position`, `Assignment` with employment status, `ReportingLine`, `Delegation`, `ShiftRoster`, `AuthorityPolicy`, `SourceUserIdentity`), while keeping HR talent analytics in `enterprise-people-graph`.
 - Generate roughly 30 to 40 named synthetic people with distinct opaque `PER-xxx` IDs (splitting Priya Nair and aligning Hannah Lind), roughly 22 canonical roles, and aggregate contractor `craft_daily_caps`.

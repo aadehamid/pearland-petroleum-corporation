@@ -15,7 +15,7 @@ source_answers: docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md
 
 ## Decision
 
-Recorded verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (owner replied `"yes to all"` on both [#224](https://github.com/aadehamid/pearland-petroleum-corporation/issues/224) and [#225](https://github.com/aadehamid/pearland-petroleum-corporation/issues/225)):
+Summarizes the decisions whose accepted options and owner replies are saved verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (owner replied `"yes to all"` on both [#224](https://github.com/aadehamid/pearland-petroleum-corporation/issues/224) and [#225](https://github.com/aadehamid/pearland-petroleum-corporation/issues/225)):
 
 - Ship one standalone `observable_projection_manifest.json` under `exports/world_bundle/v2/observable/<bundle_version>/` with zero `hidden_truth` fields, default-excluded `r25_holdout`, explicit header fields (including `semantic_release` SHA-256 digests and `observable_cutoff`), and slice refs. Enforce two-tier verification: producer `leak_audit` (value plus 256-bit CSPRNG canary scanning) and consumer gate (`expected_manifest_sha256`, exact file completeness, `OBSERVABLE_ONLY_FORBIDDEN_TOKENS`, fail-closed cutoff and **Access Grant** checks).
 - Ship `conformance/parity_vectors.json` inside every `WorldExportBundle` v2 (zero hidden truth) gating every consumer lockfile bump. Define one Draft 2020-12 canonical superset schema (`additionalProperties: false`) driving closed-key checks and read-only consumer projections.

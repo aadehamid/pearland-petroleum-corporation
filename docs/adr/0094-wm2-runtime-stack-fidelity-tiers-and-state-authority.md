@@ -15,7 +15,7 @@ source_answers: docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md
 
 ## Decision
 
-Recorded verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (reconciled ruling on [#222](https://github.com/aadehamid/pearland-petroleum-corporation/issues/222), owner reply `"yes to all"`):
+Summarizes the decisions whose accepted options and owner replies are saved verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (reconciled ruling on [#222](https://github.com/aadehamid/pearland-petroleum-corporation/issues/222), owner reply `"yes to all"`):
 
 - Keep `RefineryWorldKernel`, `PairedTransferState`, `IntervalControlState`, `CasADi` + `SUNDIALS IDAS` (`MUMPS`-only `Ipopt`), `thermo`, `chemicals`, `CoolProp`, `Pyomo`/`HiGHS`, `OR-Tools` CP-SAT (offline planner only), `Z3`, `Quint`, `Hypothesis`, `dReal4`, and `CrossHair`. Defer or reject `IDAES`, `eventsourcing`, `Mesa`, `Stockpyl`, `HELICS`, `SimPy 4.1.2`, and `python-accounting 2.1.0` for v2.
 - Enforce a 9-domain single-writer matrix with Lab/Quality separate (owning assays and **Release Authorization**; Plant/Physics clears `QUALITY_HOLD` only on consuming a valid release event), Maintenance/TAR owning **Operational Permit**, Access/Grants owning **Access Grant** and cutoffs, and Commercial/CRM reading credit status from Finance/GL without mutating balances.

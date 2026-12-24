@@ -14,7 +14,7 @@ Earlier PPC scenarios ran on disconnected timelines and isolated delivery rehear
 
 ## Decision
 
-Recorded verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (from [#217](https://github.com/aadehamid/pearland-petroleum-corporation/issues/217), all ten recommendations accepted on 2026-12-21):
+Summarizes the decisions whose accepted options and owner replies are saved verbatim in [answers/2026-12-23-world-model-v2-wayfinder-213.md](answers/2026-12-23-world-model-v2-wayfinder-213.md) (from [#217](https://github.com/aadehamid/pearland-petroleum-corporation/issues/217), all ten recommendations accepted on 2026-12-21):
 
 - Run one continuous 36-month Canonical World timeline from `2025-07-01T05:00:00Z` (Chicago midnight opening stock) through `2028-06-30`. `TAR-5A-2025` is pre-opening prior-campaign history. The primary "now" checkpoint is `2028-04-01T05:00:00Z` (Unit 5A `T-0`), with the active live-forward window covering `2028-04-01` through `2028-06-30`.
 - Add direct ULSD spur `LINE-ULSD-DISP-T3` (`TK-301` to `TERM-03`, parallel to `LINE-ULSD-DISP`) in an additive v2 design basis so `CUST-07` shares `TK-301`'s **Control Volume** without coupling to `TERM-01` rack or marine dispatch.
