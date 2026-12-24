@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (5ae441d097be)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7df453642618)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -318,9 +318,9 @@ a:hover { text-decoration: underline; }
 <tr>
           <td><strong><code>WP-7A</code> (Upstream sibling releases)</strong></td>
           <td>Tagged contract releases for <code>ICE</code>, <code>EDI</code> (structured DEXPI per <code>D-17</code>), <code>ECE</code>, and <code>EPM</code> (<code>ds-business-process/1.0</code>), replacing <code>PROVISIONAL_COMMIT_PIN</code> adapters and closing <code>ADR-0068</code> Condition 10</td>
-          <td><span class="badge warn"><code>IN PROGRESS (3 / 4 APPROVED)</code></span></td>
-          <td class="mono"><code>ADR-0042</code>, <code>ADR-0077</code> (<code>D-17</code>)</td>
-          <td><code>EDI</code> (<code>structured-dexpi-v1.0.0</code>, plus M2 controlled publication on <code>main @ 82194bb</code>), <code>ECE</code> (<code>ece-contracts-v1.0.0</code>, plus cutoff bundle CLI runner on <code>main @ 097d87a</code>), and <code>ICE</code> (<code>ice-contracts-v1.2.0</code> at <code>5dbb953</code>, mapping all <code>22 / 22</code> Refinery A OT tags across all 7 native units against the 13-unit UNECE Rec 20 table and live Mosquitto MQTT transport) adopted; only owner-built <code>EPM</code> <code>ds-business-process/1.0</code> remains</td>
+          <td><span class="badge warn"><code>IN PROGRESS (3 / 4 ADOPTED; EPM v2 DECISION RECORDED)</code></span></td>
+          <td class="mono"><code>ADR-0042</code>, <code>ADR-0077</code> (<code>D-17</code>), <code>ADR-0097</code></td>
+          <td><code>EDI</code> (<code>structured-dexpi-v1.0.0</code>, plus M2 controlled publication on <code>main @ 82194bb</code>), <code>ECE</code> (<code>ece-contracts-v1.0.0</code>, plus cutoff bundle CLI runner on <code>main @ 097d87a</code>), and <code>ICE</code> (<code>ice-contracts-v1.2.0</code> at <code>5dbb953</code>, mapping all <code>22 / 22</code> Refinery A OT tags across all 7 native units against the 13-unit UNECE Rec 20 table and live Mosquitto MQTT transport) adopted; <code>ADR-0097</code> lifts <code>ADR-0064</code>&#x27;s hold for v2 against issued <code>downstream-ontology-1.0.1</code> (<code>0ed2dc7b</code>, 13 modules), with the <code>epm.adapter.json</code> update, conformance checks, and <code>R6</code> qualification review still pending</td>
         </tr>
 <tr>
           <td><strong><code>WP-7D</code> (<code>R6</code> full qualification)</strong></td>
@@ -334,9 +334,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (95 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (96 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (95)</button>
+      <button class="filter-btn active" data-filter="all">All (96)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1010,6 +1010,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><code>fix/upgrade-asyncua-3x</code></td>
           <td>Updated <code>ot/opcua_sparkplug_v2.py</code> to match <code>asyncua 3.x</code> APIs (<code>add_variable_with_id</code> with <code>ua.QualifiedName.from_string(tid)</code>, <code>write_data_value</code>, <code>ua.NodeIds.BaseEventType</code>, <code>etype.nodeid</code>, <code>get_child_from_string</code>, and <code>subscribe_events(nodeid, [nodeid])</code>), keeping deterministic string tag <code>NodeId</code> values and namespace-0 browse names, and changed the <code>alarms</code> suite pin in <code>scripts/check.sh</code> from <code>asyncua==2.2.0</code> to <code>&#x27;asyncua&gt;=3.0,&lt;4&#x27;</code>.</td>
           <td>Verified <code>tests/test_wm1c_sdt_alarms_lims_ot.py</code> (including a 47-tag browse-path regression check via <code>ua.RelativePath.from_browse_names</code>) and <code>tests/test_j19_historian_alarm_measurement_baseline.py</code> (<code>21/21</code> passed under <code>asyncua 3.0.1</code>).</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-12-23</td>
+          <td><span class="badge muted-badge">Governance / World Model v2 specification, glossary, and ADRs</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/213">#213</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a>, <code>docs/wm2-spec-glossary-adrs</code>, <a href="../../adr/0092-wm2-canonical-calendar-and-scenario-colocation.md">ADR-0092</a> through <a href="../../adr/0098-wm2-live-branch-writeback-and-verification-matrix.md">ADR-0098</a></td>
+          <td>Published PPC World Model v2 specification <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a> (<code>ready-for-agent</code>) synthesizing Wayfinder map #213 and all 16 closed child tickets (#217 through #227 and #233 through #237). Added six terms to <code>GLOSSARY.md</code> (<code>Access Grant</code>, <code>Release Authorization</code>, <code>Operational Permit</code>, <code>Crosswalk Assertion</code>, <code>Reliance Link</code>, <code>VERIFICATION_DRIFT</code>). Recorded sequential <code>ADR-0092</code> through <code>ADR-0098</code> backed by full verbatim GitHub resolution comments in <code>docs/adr/answers/2026-12-23-world-model-v2-wayfinder-213.md</code>, leaving <code>ADR-0069</code> and frozen v1 fixtures untouched.</td>
+          <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code>, <code>tests/test_living_docs_sync.py</code>, and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1022,7 +1029,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">5ae441d097be</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7df453642618</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
