@@ -346,6 +346,16 @@ class TestWP7BScenarioC(unittest.TestCase):
                 )
                 self.assertEqual(bad.status_code, 422)
 
+    def test_dockerfile_workspace_copies_scenario_c_golden_fixtures(self) -> None:
+        runtime = (REPO_ROOT / "infra" / "Dockerfile.workspace").read_text(encoding="utf-8").split(" AS runtime\n", 1)[1]
+        lines = runtime.splitlines()
+        for name in (
+            "scn_c_harvey_manifest.json",
+            "harvey_2017_noaa_eia_vintage.json",
+            "wp7b_scenario_c_evidence.json",
+        ):
+            self.assertIn(f"COPY fixtures/golden/{name} ./fixtures/golden/{name}", lines)
+
 
 if __name__ == "__main__":
     unittest.main()
