@@ -14,21 +14,27 @@ source_answers: docs/adr/answers/2026-12-24-per-sibling-fullstack-ux-split.md
 
 ## Decision
 
-Recorded verbatim in [answers/2026-12-24-per-sibling-fullstack-ux-split.md](answers/2026-12-24-per-sibling-fullstack-ux-split.md):
+The owner approved the per-sibling application ownership split recorded verbatim in [answers/2026-12-24-per-sibling-fullstack-ux-split.md](answers/2026-12-24-per-sibling-fullstack-ux-split.md). Inherited data, credential, and portability rules referenced below come from `ADR-0081`, `ADR-0082`, `ADR-0096`, and `ADR-0097`.
 
-- Do not consolidate every capability's UI into PPC's single `apps/web` application. Each sibling repository owns its own focused fullstack capability application, consuming PPC's pinned `WorldExportBundle` v2 observable projections (and optional authenticated read-only live PPC endpoints) with zero duplicate synthetic worlds and zero `pearland-petroleum-hidden` credentials.
-- Split UX ownership as follows:
+- Do not consolidate every capability's UI into PPC's single `apps/web` application. Each of the five capability-application sibling repositories listed below owns its own focused fullstack capability application.
+- Per `ADR-0082` and `ADR-0096`, those five applications consume PPC's pinned `WorldExportBundle` v2 observable projections (and optional authenticated read-only live PPC endpoints) with zero duplicate synthetic worlds and zero `pearland-petroleum-hidden` credentials.
+- Split UX ownership across PPC and the five capability-application sibling repositories as follows:
   - `pearland-petroleum-corporation` (`apps/web`): core Refinery A world and live headless integration (`Branch` controls, the 5-stage Unit 5A-to-Commercial `Option` chain, HITL `action_proposal`/`action_authorization` approvals, `RECOVERY_GAP` controls, `IDENTITY_STEWARD` **Crosswalk Assertion** / `UNRESOLVED` conflict review, and the cross-domain **Interactive Enterprise Context Explorer** using `@relate/relate-wasm`).
-  - `tar-twin-frozen-worklist-demo`: turnaround digital twin and frozen worklist app (reconciling to PPC v2 via `aadehamid/tar-twin-frozen-worklist-demo#128`).
-  - `downstream-backcasting`: operational and opportunity-based backcasting app (`R01` through `R27`, point-in-time decision reconstruction, `Option` vs `Instruction`, variance vs recoverable margin).
+  - `tar-twin-frozen-worklist-demo`: turnaround digital twin and frozen worklist app (already built; reconciles to PPC v2 via `aadehamid/tar-twin-frozen-worklist-demo#128`). Per `ADR-0081` and `ADR-0097`, it retains Unit 5A UI and workshop packaging (including the five interactive ISA 5.1 SVG drawings under `data/scenario/dexpi/` and `$2,000,000/day` labeled `SCENARIO_ASSUMPTION` in `jobs/generate_scenario.py`) with dual-mode delivery.
+  - `downstream-backcasting`: operational and opportunity-based backcasting app (`R01` through `R27`, point-in-time decision reconstruction, `Option` vs `Instruction`, variance vs recoverable margin). Per `ADR-0097`, its v2 runs consume the pinned `backcasting` projection.
   - `enterprise-context-engineering`: unstructured evidence, multi-format locator citations, cutoff-safe replay, and contradiction-detection app.
   - `industrial-context-engineering`: OT/UNS hierarchy, Sparkplug B / OPC UA health, and 6-class tag-naming harmonization app.
   - `engineering-drawing-intelligence`: DEXPI / P&ID topology, line connectivity, and engineering-revision explorer app.
-- Keep every sibling application company-agnostic so replacing synthetic PPC bundles with real enterprise data requires no UI rewrite.
-- UX sketching, user flows, wireframes, and contract-mocked UI prototypes may proceed in parallel with World Model v2 data generation (`#264` through `#273`), using tiny mock fixtures aligned to `#257` and `ADR-0092` through `ADR-0098`. Avoid freezing final live API bindings until `#264` (`WM2-01`) lands the Draft 2020-12 canonical superset schema.
+- Per `ADR-0097`, `enterprise-context-engineering` (`ECE`), `industrial-context-engineering` (`ICE`), `engineering-drawing-intelligence` (`EDI`), and `enterprise-performance-model` (`EPM`) stay company-agnostic with zero PPC runtime dependency. This ADR does not extend that company-agnostic rule to `tar-twin-frozen-worklist-demo` or `downstream-backcasting`.
+- Two sibling repositories from `ADR-0082` remain outside this five-application UI split: `enterprise-performance-model` (`EPM`, the semantic and ontology release repository) and `enterprise-people-graph` (`EPG`, which owns full HR and talent analytics per `ADR-0042` and `ADR-0093`).
+
+## Parallel execution note (non-normative)
+
+The owner's second turn in [answers/2026-12-24-per-sibling-fullstack-ux-split.md](answers/2026-12-24-per-sibling-fullstack-ux-split.md) asked whether UX sketching requires waiting for generated data, without ratifying a separate scheduling rule. As implementation guidance, UX sketching, user flows, wireframes, and contract-mocked UI prototypes can proceed alongside World Model v2 data generation (`#264` through `#273`) using small mock fixtures aligned to `#257` and `ADR-0092` through `ADR-0098`. Wait until `#264` (`WM2-01`) lands the Draft 2020-12 canonical superset schema before freezing final live API bindings.
 
 ## Consequences
 
-- `ADR-0052`, `ADR-0063`, and `ADR-0082` are extended to record the per-sibling application ownership boundary.
-- `ADR-0069`, frozen v1 artifacts, and existing `#264` through `#273` implementation tickets remain unchanged.
-- Screen designs and implementation tickets for each application belong to the separate UX track (each sibling repo tracks its own UI PRs alongside its `WM2-09b` through `WM2-09f` data adapter ticket).
+- `ADR-0052`, `ADR-0063`, and `ADR-0082` are extended to record the per-sibling application ownership boundary across PPC and the five capability-application sibling repositories.
+- `ADR-0069`, `ADR-0081`, `ADR-0097`, frozen v1 artifacts, and existing `#264` through `#273` implementation tickets remain unchanged.
+- `enterprise-performance-model` (`EPM`) and `enterprise-people-graph` (`EPG`) remain outside this five-application UI split.
+- Screen designs and implementation tickets for each of the five capability applications belong to the separate UX track, where each of those five repositories tracks its own UI PRs alongside its `WM2-09b` through `WM2-09f` data adapter ticket.
