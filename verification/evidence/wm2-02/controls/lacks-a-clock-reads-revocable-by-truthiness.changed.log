@@ -1,0 +1,21 @@
+control: lacks-a-clock-reads-revocable-by-truthiness
+claim: Only the two booleans say whether a record needs its revocation field
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans) ... FAIL
+
+======================================================================
+FAIL: test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 787, in test_revocable_is_one_of_the_two_booleans
+    self.assertTrue(au.lacks_a_clock(without_the_field, revocable=not_a_boolean),
+AssertionError: False is not true : revocable=None lets a record without its revocation field pass as complete
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -11,11 +11,11 @@ test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat (te
 FAIL: test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1115, in test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1123, in test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat
     self.assertNotEqual(check(joined), [], "a text passes as a list of policies")
 AssertionError: [] == [] : a text passes as a list of policies
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

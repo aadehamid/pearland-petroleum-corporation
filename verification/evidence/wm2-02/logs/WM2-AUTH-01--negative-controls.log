@@ -1,6 +1,6 @@
 check: WM2-AUTH-01/negative-controls
-revision: d96d6d63cb59e52c30edf5e50cfda9fc656b1536
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-lqadti5x/controls
+revision: 4ca7c86b1f63229256904be5645560b44237ae55
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-3zv4zanf/controls
 exit code: 0
 --- stdout ---
   ok    allow-wins-over-deny · A DENY wins over an ALLOW
@@ -50,6 +50,9 @@ exit code: 0
   ok    view-names-an-unresolved-holder · An assignment that names nobody puts nobody into a view of roles
   ok    unresolved-holder-is-on-the-route · A seat whose assignment names nobody gives no decider
   ok    mapping-passes-as-the-policies-of-a-delegation · A delegation whose policy_ids is a mapping or one text covers no policy row
+  ok    delegation-borrows-the-policy-of-another-role · A delegation covers a seat only through a policy row of that seat's role
+  ok    delegation-of-a-shared-assignment-identifier-gives-the-seat · A delegation of an assignment identifier that two assignments share gives nothing
+  ok    respelled-shared-assignment-identifier-is-not-seen · Two assignments share an identifier in any spelling
   ok    incomplete-assignment-frees-its-person-from-a-role-deny · A person with an assignment that lacks a clock is denied
   ok    incomplete-assignment-binds-one-spelling-of-its-person · An assignment that lacks a clock binds its person in any spelling
   ok    assignment-needs-a-revocation-field · An assignment is never revoked and is complete without a revocation field
@@ -91,6 +94,7 @@ exit code: 0
   ok    reliance-of-an-outsider-counts · Reliance counts only from an eligible principal
   ok    reliance-of-two-decisions-is-mixed · The records of two decisions have no single answer
   ok    revocable-read-by-truthiness · Only the two booleans say whether a record can be revoked
+  ok    lacks-a-clock-reads-revocable-by-truthiness · Only the two booleans say whether a record needs its revocation field
   ok    text-passes-as-the-eligible-people · One text is not a list of eligible people
   ok    principal-list-shape-not-reported · Eligible people that are not given as a list are reported
   ok    padded-request-matches-the-wildcard · A request with outer spaces names nothing
@@ -145,7 +149,7 @@ exit code: 0
   ok    fraction-is-added-up-in-a-rollup · A fraction is no amount of a rollup
   ok    boolean-passes-as-a-volume · A boolean is no volume of a line
   ok    nan-passes-as-a-volume · A volume that is not finite is refused
-142 of 142 negative controls failed before the change was undone and passed after it.
+146 of 146 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

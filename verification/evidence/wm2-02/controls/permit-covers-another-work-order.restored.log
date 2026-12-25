@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_permit_counts_only_when_issued_for_this_work_and_time (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_permit_counts_only_when_issued_for_this_work_and_time) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.044s
+Ran 1 test in 0.049s
 
 OK

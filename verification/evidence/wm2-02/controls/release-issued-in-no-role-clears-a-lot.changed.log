@@ -11,11 +11,11 @@ test_a_release_or_permit_that_names_no_issuer_role_gives_nothing (tests.test_wm2
 FAIL: test_a_release_or_permit_that_names_no_issuer_role_gives_nothing (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_release_or_permit_that_names_no_issuer_role_gives_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 956, in test_a_release_or_permit_that_names_no_issuer_role_gives_nothing
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 964, in test_a_release_or_permit_that_names_no_issuer_role_gives_nothing
     self.assertFalse(au.lot_release_in_force([{**RELEASE, "issuer_role": nameless}], lot_id="LOT-44", disposition="DISPATCH",
 AssertionError: True is not false : a release issued in the role None clears a lot
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

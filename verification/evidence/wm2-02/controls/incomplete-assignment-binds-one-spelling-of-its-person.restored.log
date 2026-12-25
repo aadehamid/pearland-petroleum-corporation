@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.010s
 
 OK

@@ -11,7 +11,7 @@ test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_sea
 FAIL: test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1813, in test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1821, in test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone
     with self.assertRaises(ValueError, msg=f"a second holder stored under the seat {stored!r} is not seen"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : a second holder stored under the seat ' POS-VP ' is not seen

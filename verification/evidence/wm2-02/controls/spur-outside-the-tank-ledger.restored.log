@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_both_lines_draw_on_one_tank_ledger (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_both_lines_draw_on_one_tank_ledger) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.056s
+Ran 1 test in 0.067s
 
 OK

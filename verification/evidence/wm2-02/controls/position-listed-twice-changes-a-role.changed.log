@@ -11,12 +11,12 @@ test_a_position_listed_twice_is_an_error_and_never_changes_a_role (tests.test_wm
 FAIL: test_a_position_listed_twice_is_an_error_and_never_changes_a_role (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_position_listed_twice_is_an_error_and_never_changes_a_role)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1894, in test_a_position_listed_twice_is_an_error_and_never_changes_a_role
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1902, in test_a_position_listed_twice_is_an_error_and_never_changes_a_role
     with self.assertRaises(ValueError, msg="a position listed twice gives its seat a second role"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : a position listed twice gives its seat a second role
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

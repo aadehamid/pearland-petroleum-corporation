@@ -19,6 +19,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : the padded action ' READ' matches the wildcard ALLOW
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

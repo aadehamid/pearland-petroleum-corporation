@@ -1,0 +1,13 @@
+control: delegation-borrows-the-policy-of-another-role
+claim: A delegation covers a seat only through a policy row of that seat's role
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.113s
+
+OK

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.055s
+Ran 1 test in 0.133s
 
 OK

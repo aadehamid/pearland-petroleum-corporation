@@ -1,5 +1,5 @@
 check: WM2-AUTH-01/authority-tests
-revision: d96d6d63cb59e52c30edf5e50cfda9fc656b1536
+revision: 4ca7c86b1f63229256904be5645560b44237ae55
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests
 exit code: 0
 --- stdout ---
@@ -77,6 +77,8 @@ test_standards_alignment_keeps_raci_design_time (tests.test_wm2_02_calendar_work
 test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes) ... ok
 test_the_names_of_frozen_artifacts_map_to_people_of_the_slice (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_names_of_frozen_artifacts_map_to_people_of_the_slice) ... ok
 test_a_delegate_who_holds_no_assignment_any_more_does_not_decide (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegate_who_holds_no_assignment_any_more_does_not_decide) ... ok
+test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing) ... ok
+test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route) ... ok
 test_a_delegation_stored_in_another_spelling_still_takes_its_holder_off_the_route (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_stored_in_another_spelling_still_takes_its_holder_off_the_route) ... ok
 test_a_delegation_that_lacks_a_clock_takes_its_holder_off_the_route_and_gives_nothing (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_that_lacks_a_clock_takes_its_holder_off_the_route_and_gives_nothing) ... ok
 test_a_delegation_whose_policies_are_no_list_gives_its_delegate_nothing (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_whose_policies_are_no_list_gives_its_delegate_nothing) ... ok
@@ -111,7 +113,7 @@ test_the_native_view_lists_logins_in_force_and_leaves_out_orphans (tests.test_wm
 test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps) ... ok
 
 ----------------------------------------------------------------------
-Ran 103 tests in 2.923s
+Ran 105 tests in 4.127s
 
 OK
 

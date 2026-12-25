@@ -11,7 +11,7 @@ test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once (tests.tes
 FAIL: test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2272, in test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2343, in test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once
     self.assertNotIn(base["native_handle"].casefold(), shown, f"the view lists a login that a mapping with {why} keeps UNRESOLVED")
 AssertionError: 'belloa35' unexpectedly found in ['belloa35', 'chukwui33', 'colem19', 'haddadt81', 'hutchinsd22', 'jenkinsc47', 'kowalt25', 'leadop_d', 'lindh90', 'lindqvisth97', 'mendezc92', 'menonr96', 'moralesd84', 'nairp60', 'okaford28', 'ortegal44', 'pricey44', 'salinasj18', 'solisv56', 'tanakam30', 'vancee67'] : the view lists a login that a mapping with another spelling of the system keeps UNRESOLVED
 

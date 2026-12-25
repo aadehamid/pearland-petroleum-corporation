@@ -11,7 +11,7 @@ test_a_slice_with_a_broken_reference_or_interval_is_refused (tests.test_wm2_02_c
 FAIL: test_a_slice_with_a_broken_reference_or_interval_is_refused (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_a_slice_with_a_broken_reference_or_interval_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1685, in test_a_slice_with_a_broken_reference_or_interval_is_refused
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1693, in test_a_slice_with_a_broken_reference_or_interval_is_refused
     self.assertEqual(problems(lambda s: s["delegations"][0].update(policy_ids=["AP-02"])),
 AssertionError: Lists differ: [] != ["DEL-01: AP-02 is not a policy of the delegator's role"]
 
@@ -23,6 +23,6 @@ First extra element 0:
 + ["DEL-01: AP-02 is not a policy of the delegator's role"]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.379s
+Ran 1 test in 0.491s
 
 FAILED (failures=1)

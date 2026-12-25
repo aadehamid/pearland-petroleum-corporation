@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_view_lists_nobody_for_a_record_that_names_nobody (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_lists_nobody_for_a_record_that_names_nobody) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.038s
+Ran 1 test in 0.041s
 
 OK

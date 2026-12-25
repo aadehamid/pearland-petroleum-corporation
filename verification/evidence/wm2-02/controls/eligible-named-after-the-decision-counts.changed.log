@@ -11,12 +11,12 @@ test_nothing_recorded_after_the_decision_changes_what_it_relied_on (tests.test_w
 FAIL: test_nothing_recorded_after_the_decision_changes_what_it_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_nothing_recorded_after_the_decision_changes_what_it_relied_on)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1381, in test_nothing_recorded_after_the_decision_changes_what_it_relied_on
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1389, in test_nothing_recorded_after_the_decision_changes_what_it_relied_on
     self.assertEqual(au.relied_evidence(by_outsider + outsider + [named_later]), frozenset(),
 AssertionError: Items in the first set but not the second:
 'EV-OUT.r1' : a person named eligible after the decision relied on evidence for it
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.045s
+Ran 1 test in 0.079s
 
 FAILED (failures=1)

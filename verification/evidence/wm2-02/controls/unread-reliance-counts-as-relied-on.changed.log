@@ -11,11 +11,11 @@ test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on (tes
 FAIL: test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1353, in test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1361, in test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on
     self.assertNotIn("EV-UNREAD.r1", au.relied_evidence(base + extra), "evidence nobody had read counts as relied on")
-AssertionError: 'EV-UNREAD.r1' unexpectedly found in frozenset({'EV-7.r3', 'EV-UNREAD.r1'}) : evidence nobody had read counts as relied on
+AssertionError: 'EV-UNREAD.r1' unexpectedly found in frozenset({'EV-UNREAD.r1', 'EV-7.r3'}) : evidence nobody had read counts as relied on
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.046s
+Ran 1 test in 0.049s
 
 FAILED (failures=1)

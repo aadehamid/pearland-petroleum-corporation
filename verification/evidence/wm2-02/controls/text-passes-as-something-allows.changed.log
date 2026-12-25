@@ -11,7 +11,7 @@ test_only_the_two_booleans_combine_into_allow (tests.test_wm2_02_calendar_workfo
 FAIL: test_only_the_two_booleans_combine_into_allow (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_only_the_two_booleans_combine_into_allow)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 836, in test_only_the_two_booleans_combine_into_allow
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 844, in test_only_the_two_booleans_combine_into_allow
     self.assertEqual(au.combine_effects(not_true, False), "DENY", f"{not_true!r} passes as 'something allows'")
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW

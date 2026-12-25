@@ -1,5 +1,5 @@
 check: WM2-AUTH-01/authority-symbolic
-revision: d96d6d63cb59e52c30edf5e50cfda9fc656b1536
+revision: 4ca7c86b1f63229256904be5645560b44237ae55
 command: uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_authority
 exit code: 0
 --- stdout ---

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 OK

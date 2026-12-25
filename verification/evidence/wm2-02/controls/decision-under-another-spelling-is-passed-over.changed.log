@@ -11,13 +11,13 @@ test_a_record_of_an_unknown_type_makes_the_answer_empty (tests.test_wm2_02_calen
 FAIL: test_a_record_of_an_unknown_type_makes_the_answer_empty (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_of_an_unknown_type_makes_the_answer_empty)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1404, in test_a_record_of_an_unknown_type_makes_the_answer_empty
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1412, in test_a_record_of_an_unknown_type_makes_the_answer_empty
     self.assertEqual(au.relied_evidence(respelled + later), frozenset(),
 AssertionError: Items in the first set but not the second:
-'EV-7.r3'
-'EV-LATE.r1' : a decision recorded as 'Authorization_Decision' is passed over and later reliance counts
+'EV-LATE.r1'
+'EV-7.r3' : a decision recorded as 'Authorization_Decision' is passed over and later reliance counts
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

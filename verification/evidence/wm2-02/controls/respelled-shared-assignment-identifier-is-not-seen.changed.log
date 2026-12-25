@@ -1,0 +1,21 @@
+control: respelled-shared-assignment-identifier-is-not-seen
+claim: Two assignments share an identifier in any spelling
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2012, in test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing
+    self.assertNotIn(delegate, route(shared),
+AssertionError: 'PER-101' unexpectedly found in ['PER-101', 'PER-115', 'PER-123'] : a delegation of an assignment identifier that two assignments share puts its delegate on the route (' asg-003 ', the ended assignment keeps the identifier)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.007s
+
+FAILED (failures=1)

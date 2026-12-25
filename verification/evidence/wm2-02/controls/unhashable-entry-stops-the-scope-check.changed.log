@@ -11,10 +11,10 @@ test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check (tests.tes
 FAIL: test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1536, in test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1544, in test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check
     problems = au.role_scope_problems(["Lead Operator", entry], catalog)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/integration/v2/authority.py", line 836, in role_scope_problems
+  File "<copy>/integration/v2/authority.py", line 840, in role_scope_problems
     if len(set(names)) != len(names):
            ^^^^^^^^^^
 TypeError: unhashable type: 'list'
@@ -22,11 +22,11 @@ TypeError: unhashable type: 'list'
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1538, in test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1546, in test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check
     self.fail(f"the entry {entry!r} stops the check with an error")
 AssertionError: the entry ['Shift Supervisor'] stops the check with an error
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

@@ -19,6 +19,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : a DENY without its revocation binds nothing
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

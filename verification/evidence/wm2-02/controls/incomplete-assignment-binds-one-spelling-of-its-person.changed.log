@@ -11,7 +11,7 @@ test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person 
 FAIL: test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1849, in test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1857, in test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person
     self.assertTrue(wf.has_incomplete_assignment(data, who),
 AssertionError: False is not true : an incomplete assignment of 'PER-127' does not bind 'per-127'
 

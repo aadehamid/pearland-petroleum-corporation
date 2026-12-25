@@ -11,7 +11,7 @@ test_dissent_and_override_are_records_of_their_own (tests.test_wm2_02_calendar_w
 FAIL: test_dissent_and_override_are_records_of_their_own (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_dissent_and_override_are_records_of_their_own)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1501, in test_dissent_and_override_are_records_of_their_own
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1509, in test_dissent_and_override_are_records_of_their_own
     self.assertEqual(au.r22_problems(history + [dissent, stray]), [f"R22-8: {not_a_dissent}"],
 AssertionError: Lists differ: [] != ['R22-8: overrides a record that is not a dissent of this decision']
 
@@ -23,6 +23,6 @@ First extra element 0:
 + ['R22-8: overrides a record that is not a dissent of this decision'] : an override of R22-8 passes
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.047s
+Ran 1 test in 0.066s
 
 FAILED (failures=1)

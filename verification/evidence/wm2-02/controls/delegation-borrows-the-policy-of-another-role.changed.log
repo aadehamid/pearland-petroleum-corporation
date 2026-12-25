@@ -1,0 +1,21 @@
+control: delegation-borrows-the-policy-of-another-role
+claim: A delegation covers a seat only through a policy row of that seat's role
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route) ... FAIL
+
+======================================================================
+FAIL: test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1976, in test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route
+    self.assertNotIn(delegate, route(data), f"a delegation of {other}, the policy of another role, puts its delegate on the route")
+AssertionError: 'PER-134' unexpectedly found in ['PER-134', 'PER-132', 'PER-102'] : a delegation of AP-05, the policy of another role, puts its delegate on the route
+
+----------------------------------------------------------------------
+Ran 1 test in 0.051s
+
+FAILED (failures=1)
