@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : the validation accepts a slice where an assignment names an unknown person
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.179s
+Ran 1 test in 0.188s
 
 FAILED (failures=1)

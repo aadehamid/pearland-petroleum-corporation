@@ -11,12 +11,12 @@ test_an_unknown_seat_is_not_taken_for_the_top_seat (tests.test_wm2_02_calendar_w
 FAIL: test_an_unknown_seat_is_not_taken_for_the_top_seat (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_unknown_seat_is_not_taken_for_the_top_seat)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2128, in test_an_unknown_seat_is_not_taken_for_the_top_seat
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2135, in test_an_unknown_seat_is_not_taken_for_the_top_seat
     with self.assertRaises(ValueError, msg=f"the unknown seat {unknown!r} is taken for a vacant seat"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : the unknown seat 'POS-NOT-A-SEAT' is taken for a vacant seat
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.037s
+Ran 1 test in 0.036s
 
 FAILED (failures=1)

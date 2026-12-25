@@ -1,6 +1,6 @@
 check: WM2-AUTH-01/negative-controls
-revision: 60fd8877d5f2144bcc78096b164b6491d039f2f0
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-mzr27nkq/controls
+revision: 098a1397b3ffc79509af911470b2d7620fbcd189
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-vgnf8_bs/controls
 exit code: 0
 --- stdout ---
   ok    allow-wins-over-deny · A DENY wins over an ALLOW
@@ -37,6 +37,7 @@ exit code: 0
   ok    key-that-is-no-text-accepted · The validation refuses a key that is not text
   ok    question-can-be-unwrapped · No question can be unwrapped to the function without its gate
   ok    kept-slice-is-not-checked-again · A slice kept from an earlier question is checked again
+  ok    failed-question-leaves-its-slice-trusted · A slice kept from a question that failed is checked again
   ok    slice-schema-is-not-checked · The validation checks the slice against its schema
   ok    holder-delegates-to-themselves · The delegate is another person than the delegator
   ok    assignment-of-an-unknown-person · An assignment names a person of the slice
@@ -153,7 +154,7 @@ exit code: 0
   ok    fraction-is-added-up-in-a-rollup · A fraction is no amount of a rollup
   ok    boolean-passes-as-a-volume · A boolean is no volume of a line
   ok    nan-passes-as-a-volume · A volume that is not finite is refused
-150 of 150 negative controls failed before the change was undone and passed after it.
+151 of 151 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

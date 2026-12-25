@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : the validation accepts a slice where a login names an unknown person
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.408s
+Ran 1 test in 0.405s
 
 FAILED (failures=1)

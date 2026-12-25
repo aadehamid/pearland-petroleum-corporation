@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.055s
+Ran 1 test in 0.054s
 
 OK

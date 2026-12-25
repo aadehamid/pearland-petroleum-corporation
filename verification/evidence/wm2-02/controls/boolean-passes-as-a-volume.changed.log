@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: ValueError not raised : True is taken for a volume
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.059s
+Ran 1 test in 0.054s
 
 FAILED (failures=1)

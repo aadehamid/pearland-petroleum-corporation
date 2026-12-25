@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : the validation accepts a slice where the only craft has a number as its name
 
 ----------------------------------------------------------------------
-Ran 1 test in 1.813s
+Ran 1 test in 1.757s
 
 FAILED (failures=1)

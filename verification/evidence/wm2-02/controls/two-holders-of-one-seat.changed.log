@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : the validation accepts a slice where two people hold one seat at once
 
 ----------------------------------------------------------------------
-Ran 1 test in 1.405s
+Ran 1 test in 1.404s
 
 FAILED (failures=1)

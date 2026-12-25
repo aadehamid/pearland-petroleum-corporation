@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: ValueError not raised : ece_visibility answers from a slice where a holder delegates to themselves
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.134s
+Ran 1 test in 0.133s
 
 FAILED (failures=1)

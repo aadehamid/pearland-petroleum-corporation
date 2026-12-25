@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : the validation accepts a slice where a seat has the name of another role
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.742s
+Ran 1 test in 0.748s
 
 FAILED (failures=1)

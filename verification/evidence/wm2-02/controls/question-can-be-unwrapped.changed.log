@@ -13,7 +13,7 @@ FAIL: test_no_question_is_asked_around_the_gate (tests.test_wm2_02_calendar_work
 Traceback (most recent call last):
   File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1881, in test_no_question_is_asked_around_the_gate
     self.assertIs(inspect.unwrap(ask), ask, f"{name} can be unwrapped to the function without its gate")
-AssertionError: <function assignments_at at 0x10b1ee3e0> is not <function assignments_at at 0x10b1ee480> : assignments_at can be unwrapped to the function without its gate
+AssertionError: <function assignments_at at 0x1072be3e0> is not <function assignments_at at 0x1072be480> : assignments_at can be unwrapped to the function without its gate
 
 ----------------------------------------------------------------------
 Ran 1 test in 0.000s

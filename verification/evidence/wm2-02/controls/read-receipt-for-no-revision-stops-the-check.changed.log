@@ -30,6 +30,6 @@ Traceback (most recent call last):
 AssertionError: a read receipt for ['EV-7.r3'] stops the check: unhashable type: 'list'
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : the validation accepts a slice where a second person takes a seat whose first assignment has no end
 
 ----------------------------------------------------------------------
-Ran 1 test in 1.550s
+Ran 1 test in 1.543s
 
 FAILED (failures=1)

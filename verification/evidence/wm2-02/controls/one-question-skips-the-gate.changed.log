@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: ValueError not raised : issuer_roles answers from a slice where a holder delegates to themselves
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.172s
+Ran 1 test in 0.167s
 
 FAILED (failures=1)

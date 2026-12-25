@@ -13,283 +13,283 @@ npm notice run 'quint' verify --main=wm2_authority --invariant=safety_all --max-
 # Usage statistics is OFF. We care about your privacy.
 # If you want to help our project, consider enabling statistics with config --enable-stats=true.
 
-Output directory: <tmp>/ppc-quint-lz0ff49p/_apalache-out/server/2026-12-25T12-30-24_7443626913896912771
-# APALACHE version: 0.62.4 | build: 7954daf                       I@12:30:24.825
-Starting checker server on port 8822...                           I@12:30:24.827
+Output directory: <tmp>/ppc-quint-42hleybw/_apalache-out/server/2026-12-25T12-54-46_4167751303333405860
+# APALACHE version: 0.62.4 | build: 7954daf                       I@12:54:46.228
+Starting checker server on port 8822...                           I@12:54:46.229
 The Apalache server is running on port 8822. Press Ctrl-C to stop.
-Dec 25, 2026 12:30:26 PM com.google.protobuf.GeneratedMessage warnPre22Gencode
+Dec 25, 2026 12:54:47 PM com.google.protobuf.GeneratedMessage warnPre22Gencode
 WARNING: Vulnerable protobuf generated type in use: io.grpc.reflection.v1alpha.ServerReflectionRequest
 As of 2022/09/29 (release 21.7) makeExtensionsImmutable should not be called from protobuf gencode. If you are seeing this message, your gencode is vulnerable to a denial of service attack. You should regenerate your code using protobuf 25.6 or later. Use the latest version that meets your needs. However, if you understand the risks and wish to continue with vulnerable gencode, you can set the system property `-Dcom.google.protobuf.use_unsafe_pre22_gencode` on the command line to silence this warning. You also can set `-Dcom.google.protobuf.error_on_unsafe_pre22_gencode` to throw an error instead. See security vulnerability: https://github.com/protocolbuffers/protobuf/security/advisories/GHSA-h4h5-3hr4-j3g2
-PASS #0: SanyParser                                               I@12:30:26.867
-PASS #1: TypeCheckerSnowcat                                       I@12:30:27.123
- > Running Snowcat .::.                                           I@12:30:27.123
- > Your types are purrfect!                                       I@12:30:27.410
- > All expressions are typed                                      I@12:30:27.410
-PASS #2: ConfigurationPass                                        I@12:30:27.411
-  > Set the initialization predicate to q::init                   I@12:30:27.413
-  > Set the transition predicate to q::step                       I@12:30:27.413
-  > Set an invariant to q::inv                                    I@12:30:27.414
-PASS #3: DesugarerPass                                            I@12:30:27.416
-  > Desugaring...                                                 I@12:30:27.416
-PASS #4: InlinePass                                               I@12:30:27.422
-Leaving only relevant operators: CInitPrimed, q::init, q::initPrimed, q::inv, q::step I@12:30:27.423
-PASS #5: TemporalPass                                             I@12:30:27.456
-  > Rewriting temporal operators...                               I@12:30:27.456
-  > No temporal property specified, nothing to encode             I@12:30:27.456
-PASS #6: InlinePass                                               I@12:30:27.456
-Leaving only relevant operators: CInitPrimed, q::init, q::initPrimed, q::inv, q::step I@12:30:27.456
-PASS #7: PrimingPass                                              I@12:30:27.463
-  > Introducing q::initPrimed for q::init'                        I@12:30:27.464
-PASS #8: VCGen                                                    I@12:30:27.464
-  > Producing verification conditions from the invariant q::inv   I@12:30:27.464
-  > VCGen produced 11 verification condition(s)                   I@12:30:27.468
-PASS #9: PreprocessingPass                                        I@12:30:27.469
-  > Before preprocessing: unique renaming                         I@12:30:27.469
- > Applying standard transformations:                             I@12:30:27.472
-  > PrimePropagation                                              I@12:30:27.473
-  > Desugarer                                                     I@12:30:27.474
-  > UniqueRenamer                                                 I@12:30:27.477
-  > Normalizer                                                    I@12:30:27.481
-  > SetMembershipSimplifier                                       I@12:30:27.484
-  > Keramelizer                                                   I@12:30:27.487
-  > After preprocessing: UniqueRenamer                            I@12:30:27.492
-PASS #10: TransitionFinderPass                                    I@12:30:27.496
-  > Found 1 initializing transitions                              I@12:30:27.506
-  > Found 14 transitions                                          I@12:30:27.516
-  > No constant initializer                                       I@12:30:27.516
-  > Applying unique renaming                                      I@12:30:27.517
-PASS #11: OptimizationPass                                        I@12:30:27.519
- > Applying optimizations:                                        I@12:30:27.522
-  > ConstSimplifier                                               I@12:30:27.522
-  > ExprOptimizer                                                 I@12:30:27.529
-  > SetMembershipSimplifier                                       I@12:30:27.532
-  > ConstSimplifier                                               I@12:30:27.533
-PASS #12: AnalysisPass                                            I@12:30:27.538
- > Marking skolemizable existentials and sets to be expanded...   I@12:30:27.539
-  > Skolemization                                                 I@12:30:27.539
-  > Expansion                                                     I@12:30:27.541
-  > Remove unused let-in defs                                     I@12:30:27.544
- > Running analyzers...                                           I@12:30:27.548
-  > Introduced expression grades                                  I@12:30:27.551
-PASS #13: BoundedChecker                                          I@12:30:27.551
-State 0: Checking 11 state invariants                             I@12:30:27.996
-State 0: state invariant 0 holds.                                 I@12:30:28.001
-State 0: state invariant 1 holds.                                 I@12:30:28.003
-State 0: state invariant 2 holds.                                 I@12:30:28.004
-State 0: state invariant 3 holds.                                 I@12:30:28.006
-State 0: state invariant 4 holds.                                 I@12:30:28.007
-State 0: state invariant 5 holds.                                 I@12:30:28.009
-State 0: state invariant 6 holds.                                 I@12:30:28.010
-State 0: state invariant 7 holds.                                 I@12:30:28.011
-State 0: state invariant 8 holds.                                 I@12:30:28.012
-State 0: state invariant 9 holds.                                 I@12:30:28.013
-State 0: state invariant 10 holds.                                I@12:30:28.013
-Step 0: picking a transition out of 1 transition(s)               I@12:30:28.014
-State 1: Checking 1 state invariants                              I@12:30:28.020
-State 1: state invariant 5 holds.                                 I@12:30:28.021
-Step 1: Transition #1 is disabled                                 I@12:30:28.023
-State 1: Checking 1 state invariants                              I@12:30:28.031
-State 1: state invariant 6 holds.                                 I@12:30:28.032
-State 1: Checking 1 state invariants                              I@12:30:28.035
-State 1: state invariant 7 holds.                                 I@12:30:28.039
-State 1: Checking 1 state invariants                              I@12:30:28.041
-State 1: state invariant 8 holds.                                 I@12:30:28.041
-State 1: Checking 1 state invariants                              I@12:30:28.045
-State 1: state invariant 9 holds.                                 I@12:30:28.046
-State 1: Checking 5 state invariants                              I@12:30:28.059
-State 1: state invariant 0 holds.                                 I@12:30:28.060
-State 1: state invariant 1 holds.                                 I@12:30:28.060
-State 1: state invariant 3 holds.                                 I@12:30:28.062
-State 1: state invariant 4 holds.                                 I@12:30:28.062
-State 1: state invariant 5 holds.                                 I@12:30:28.063
-State 1: Checking 2 state invariants                              I@12:30:28.075
-State 1: state invariant 2 holds.                                 I@12:30:28.076
-State 1: state invariant 10 holds.                                I@12:30:28.077
-Step 1: picking a transition out of 13 transition(s)              I@12:30:28.077
-State 2: Checking 1 state invariants                              I@12:30:28.092
-State 2: state invariant 5 holds.                                 I@12:30:28.093
-Step 2: Transition #1 is disabled                                 I@12:30:28.094
-State 2: Checking 1 state invariants                              I@12:30:28.099
-State 2: state invariant 6 holds.                                 I@12:30:28.099
-State 2: Checking 1 state invariants                              I@12:30:28.101
-State 2: state invariant 7 holds.                                 I@12:30:28.102
-State 2: Checking 1 state invariants                              I@12:30:28.103
-State 2: state invariant 8 holds.                                 I@12:30:28.103
-State 2: Checking 1 state invariants                              I@12:30:28.106
-State 2: state invariant 9 holds.                                 I@12:30:28.106
-State 2: Checking 5 state invariants                              I@12:30:28.112
-State 2: state invariant 0 holds.                                 I@12:30:28.113
-State 2: state invariant 1 holds.                                 I@12:30:28.113
-State 2: state invariant 3 holds.                                 I@12:30:28.114
-State 2: state invariant 4 holds.                                 I@12:30:28.115
-State 2: state invariant 5 holds.                                 I@12:30:28.116
-State 2: Checking 2 state invariants                              I@12:30:28.120
-State 2: state invariant 2 holds.                                 I@12:30:28.121
-State 2: state invariant 10 holds.                                I@12:30:28.123
-Step 2: picking a transition out of 13 transition(s)              I@12:30:28.123
-State 3: Checking 1 state invariants                              I@12:30:28.136
-State 3: state invariant 5 holds.                                 I@12:30:28.137
-Step 3: Transition #1 is disabled                                 I@12:30:28.138
-State 3: Checking 1 state invariants                              I@12:30:28.142
-State 3: state invariant 6 holds.                                 I@12:30:28.143
-State 3: Checking 1 state invariants                              I@12:30:28.145
-State 3: state invariant 7 holds.                                 I@12:30:28.146
-State 3: Checking 1 state invariants                              I@12:30:28.147
-State 3: state invariant 8 holds.                                 I@12:30:28.147
-State 3: Checking 1 state invariants                              I@12:30:28.149
-State 3: state invariant 9 holds.                                 I@12:30:28.149
-State 3: Checking 5 state invariants                              I@12:30:28.153
-State 3: state invariant 0 holds.                                 I@12:30:28.154
-State 3: state invariant 1 holds.                                 I@12:30:28.154
-State 3: state invariant 3 holds.                                 I@12:30:28.155
-State 3: state invariant 4 holds.                                 I@12:30:28.155
-State 3: state invariant 5 holds.                                 I@12:30:28.156
-State 3: Checking 2 state invariants                              I@12:30:28.160
-State 3: state invariant 2 holds.                                 I@12:30:28.162
-State 3: state invariant 10 holds.                                I@12:30:28.167
-Step 3: picking a transition out of 13 transition(s)              I@12:30:28.167
-State 4: Checking 1 state invariants                              I@12:30:28.180
-State 4: state invariant 5 holds.                                 I@12:30:28.182
-Step 4: Transition #1 is disabled                                 I@12:30:28.183
-State 4: Checking 1 state invariants                              I@12:30:28.186
-State 4: state invariant 6 holds.                                 I@12:30:28.187
-State 4: Checking 1 state invariants                              I@12:30:28.190
-State 4: state invariant 7 holds.                                 I@12:30:28.191
-State 4: Checking 1 state invariants                              I@12:30:28.192
-State 4: state invariant 8 holds.                                 I@12:30:28.192
-State 4: Checking 1 state invariants                              I@12:30:28.195
-State 4: state invariant 9 holds.                                 I@12:30:28.195
-State 4: Checking 5 state invariants                              I@12:30:28.199
-State 4: state invariant 0 holds.                                 I@12:30:28.199
-State 4: state invariant 1 holds.                                 I@12:30:28.200
-State 4: state invariant 3 holds.                                 I@12:30:28.200
-State 4: state invariant 4 holds.                                 I@12:30:28.201
-State 4: state invariant 5 holds.                                 I@12:30:28.201
-State 4: Checking 2 state invariants                              I@12:30:28.205
-State 4: state invariant 2 holds.                                 I@12:30:28.207
-State 4: state invariant 10 holds.                                I@12:30:28.210
-Step 4: picking a transition out of 13 transition(s)              I@12:30:28.210
-State 5: Checking 1 state invariants                              I@12:30:28.224
-State 5: state invariant 5 holds.                                 I@12:30:28.228
-State 5: Checking 1 state invariants                              I@12:30:28.235
-State 5: state invariant 6 holds.                                 I@12:30:28.236
-State 5: Checking 1 state invariants                              I@12:30:28.238
-State 5: state invariant 7 holds.                                 I@12:30:28.239
-State 5: Checking 1 state invariants                              I@12:30:28.240
-State 5: state invariant 8 holds.                                 I@12:30:28.240
-State 5: Checking 1 state invariants                              I@12:30:28.245
-State 5: state invariant 9 holds.                                 I@12:30:28.245
-State 5: Checking 5 state invariants                              I@12:30:28.251
-State 5: state invariant 0 holds.                                 I@12:30:28.251
-State 5: state invariant 1 holds.                                 I@12:30:28.251
-State 5: state invariant 3 holds.                                 I@12:30:28.252
-State 5: state invariant 4 holds.                                 I@12:30:28.252
-State 5: state invariant 5 holds.                                 I@12:30:28.253
-State 5: Checking 2 state invariants                              I@12:30:28.259
-State 5: state invariant 2 holds.                                 I@12:30:28.262
-State 5: state invariant 10 holds.                                I@12:30:28.267
-Step 5: picking a transition out of 14 transition(s)              I@12:30:28.267
-State 6: Checking 1 state invariants                              I@12:30:28.281
-State 6: state invariant 5 holds.                                 I@12:30:28.290
-State 6: Checking 1 state invariants                              I@12:30:28.296
-State 6: state invariant 6 holds.                                 I@12:30:28.297
-State 6: Checking 1 state invariants                              I@12:30:28.300
-State 6: state invariant 7 holds.                                 I@12:30:28.301
-State 6: Checking 1 state invariants                              I@12:30:28.303
-State 6: state invariant 8 holds.                                 I@12:30:28.303
-State 6: Checking 1 state invariants                              I@12:30:28.310
-State 6: state invariant 9 holds.                                 I@12:30:28.310
-State 6: Checking 5 state invariants                              I@12:30:28.315
-State 6: state invariant 0 holds.                                 I@12:30:28.316
-State 6: state invariant 1 holds.                                 I@12:30:28.316
-State 6: state invariant 3 holds.                                 I@12:30:28.317
-State 6: state invariant 4 holds.                                 I@12:30:28.317
-State 6: state invariant 5 holds.                                 I@12:30:28.318
-State 6: Checking 2 state invariants                              I@12:30:28.322
-State 6: state invariant 2 holds.                                 I@12:30:28.327
-State 6: state invariant 10 holds.                                I@12:30:28.335
-Step 6: picking a transition out of 14 transition(s)              I@12:30:28.335
-State 7: Checking 1 state invariants                              I@12:30:28.350
-State 7: state invariant 5 holds.                                 I@12:30:28.361
-State 7: Checking 1 state invariants                              I@12:30:28.367
-State 7: state invariant 6 holds.                                 I@12:30:28.369
-State 7: Checking 1 state invariants                              I@12:30:28.371
-State 7: state invariant 7 holds.                                 I@12:30:28.372
-State 7: Checking 1 state invariants                              I@12:30:28.374
-State 7: state invariant 8 holds.                                 I@12:30:28.375
-State 7: Checking 1 state invariants                              I@12:30:28.378
-State 7: state invariant 9 holds.                                 I@12:30:28.379
-State 7: Checking 5 state invariants                              I@12:30:28.383
-State 7: state invariant 0 holds.                                 I@12:30:28.384
-State 7: state invariant 1 holds.                                 I@12:30:28.384
-State 7: state invariant 3 holds.                                 I@12:30:28.385
-State 7: state invariant 4 holds.                                 I@12:30:28.385
-State 7: state invariant 5 holds.                                 I@12:30:28.385
-State 7: Checking 2 state invariants                              I@12:30:28.390
-State 7: state invariant 2 holds.                                 I@12:30:28.399
-State 7: state invariant 10 holds.                                I@12:30:28.419
-Step 7: picking a transition out of 14 transition(s)              I@12:30:28.420
-State 8: Checking 1 state invariants                              I@12:30:28.433
-State 8: state invariant 5 holds.                                 I@12:30:28.449
-State 8: Checking 1 state invariants                              I@12:30:28.459
-State 8: state invariant 6 holds.                                 I@12:30:28.461
-State 8: Checking 1 state invariants                              I@12:30:28.463
-State 8: state invariant 7 holds.                                 I@12:30:28.466
-State 8: Checking 1 state invariants                              I@12:30:28.470
-State 8: state invariant 8 holds.                                 I@12:30:28.471
-State 8: Checking 1 state invariants                              I@12:30:28.474
-State 8: state invariant 9 holds.                                 I@12:30:28.474
-State 8: Checking 5 state invariants                              I@12:30:28.479
-State 8: state invariant 0 holds.                                 I@12:30:28.479
-State 8: state invariant 1 holds.                                 I@12:30:28.479
-State 8: state invariant 3 holds.                                 I@12:30:28.480
-State 8: state invariant 4 holds.                                 I@12:30:28.480
-State 8: state invariant 5 holds.                                 I@12:30:28.481
-State 8: Checking 2 state invariants                              I@12:30:28.486
-State 8: state invariant 2 holds.                                 I@12:30:28.512
-State 8: state invariant 10 holds.                                I@12:30:28.565
-Step 8: picking a transition out of 14 transition(s)              I@12:30:28.565
-State 9: Checking 1 state invariants                              I@12:30:28.582
-State 9: state invariant 5 holds.                                 I@12:30:28.601
-State 9: Checking 1 state invariants                              I@12:30:28.615
-State 9: state invariant 6 holds.                                 I@12:30:28.619
-State 9: Checking 1 state invariants                              I@12:30:28.623
-State 9: state invariant 7 holds.                                 I@12:30:28.629
-State 9: Checking 1 state invariants                              I@12:30:28.631
-State 9: state invariant 8 holds.                                 I@12:30:28.631
-State 9: Checking 1 state invariants                              I@12:30:28.635
-State 9: state invariant 9 holds.                                 I@12:30:28.635
-State 9: Checking 5 state invariants                              I@12:30:28.640
-State 9: state invariant 0 holds.                                 I@12:30:28.641
-State 9: state invariant 1 holds.                                 I@12:30:28.641
-State 9: state invariant 3 holds.                                 I@12:30:28.641
-State 9: state invariant 4 holds.                                 I@12:30:28.642
-State 9: state invariant 5 holds.                                 I@12:30:28.643
-State 9: Checking 2 state invariants                              I@12:30:28.649
-State 9: state invariant 2 holds.                                 I@12:30:28.703
-State 9: state invariant 10 holds.                                I@12:30:28.826
-Step 9: picking a transition out of 14 transition(s)              I@12:30:28.827
-State 10: Checking 1 state invariants                             I@12:30:28.846
-State 10: state invariant 5 holds.                                I@12:30:28.873
-State 10: Checking 1 state invariants                             I@12:30:28.889
-State 10: state invariant 6 holds.                                I@12:30:28.894
-State 10: Checking 1 state invariants                             I@12:30:28.896
-State 10: state invariant 7 holds.                                I@12:30:28.903
-State 10: Checking 1 state invariants                             I@12:30:28.906
-State 10: state invariant 8 holds.                                I@12:30:28.907
-State 10: Checking 1 state invariants                             I@12:30:28.911
-State 10: state invariant 9 holds.                                I@12:30:28.911
-State 10: Checking 5 state invariants                             I@12:30:28.917
-State 10: state invariant 0 holds.                                I@12:30:28.918
-State 10: state invariant 1 holds.                                I@12:30:28.918
-State 10: state invariant 3 holds.                                I@12:30:28.919
-State 10: state invariant 4 holds.                                I@12:30:28.919
-State 10: state invariant 5 holds.                                I@12:30:28.920
-State 10: Checking 2 state invariants                             I@12:30:28.925
-State 10: state invariant 2 holds.                                I@12:30:29.120
-State 10: state invariant 10 holds.                               I@12:30:29.522
-Step 10: picking a transition out of 14 transition(s)             I@12:30:29.522
-The outcome is: NoError                                           I@12:30:29.540
-[ok] No violation found (5079ms).
+PASS #0: SanyParser                                               I@12:54:48.283
+PASS #1: TypeCheckerSnowcat                                       I@12:54:48.546
+ > Running Snowcat .::.                                           I@12:54:48.546
+ > Your types are purrfect!                                       I@12:54:48.836
+ > All expressions are typed                                      I@12:54:48.836
+PASS #2: ConfigurationPass                                        I@12:54:48.837
+  > Set the initialization predicate to q::init                   I@12:54:48.839
+  > Set the transition predicate to q::step                       I@12:54:48.839
+  > Set an invariant to q::inv                                    I@12:54:48.839
+PASS #3: DesugarerPass                                            I@12:54:48.842
+  > Desugaring...                                                 I@12:54:48.842
+PASS #4: InlinePass                                               I@12:54:48.848
+Leaving only relevant operators: CInitPrimed, q::init, q::initPrimed, q::inv, q::step I@12:54:48.848
+PASS #5: TemporalPass                                             I@12:54:48.882
+  > Rewriting temporal operators...                               I@12:54:48.882
+  > No temporal property specified, nothing to encode             I@12:54:48.882
+PASS #6: InlinePass                                               I@12:54:48.882
+Leaving only relevant operators: CInitPrimed, q::init, q::initPrimed, q::inv, q::step I@12:54:48.883
+PASS #7: PrimingPass                                              I@12:54:48.890
+  > Introducing q::initPrimed for q::init'                        I@12:54:48.891
+PASS #8: VCGen                                                    I@12:54:48.891
+  > Producing verification conditions from the invariant q::inv   I@12:54:48.891
+  > VCGen produced 11 verification condition(s)                   I@12:54:48.895
+PASS #9: PreprocessingPass                                        I@12:54:48.897
+  > Before preprocessing: unique renaming                         I@12:54:48.897
+ > Applying standard transformations:                             I@12:54:48.900
+  > PrimePropagation                                              I@12:54:48.900
+  > Desugarer                                                     I@12:54:48.901
+  > UniqueRenamer                                                 I@12:54:48.904
+  > Normalizer                                                    I@12:54:48.908
+  > SetMembershipSimplifier                                       I@12:54:48.912
+  > Keramelizer                                                   I@12:54:48.914
+  > After preprocessing: UniqueRenamer                            I@12:54:48.919
+PASS #10: TransitionFinderPass                                    I@12:54:48.924
+  > Found 1 initializing transitions                              I@12:54:48.933
+  > Found 14 transitions                                          I@12:54:48.943
+  > No constant initializer                                       I@12:54:48.943
+  > Applying unique renaming                                      I@12:54:48.944
+PASS #11: OptimizationPass                                        I@12:54:48.946
+ > Applying optimizations:                                        I@12:54:48.949
+  > ConstSimplifier                                               I@12:54:48.950
+  > ExprOptimizer                                                 I@12:54:48.956
+  > SetMembershipSimplifier                                       I@12:54:48.959
+  > ConstSimplifier                                               I@12:54:48.960
+PASS #12: AnalysisPass                                            I@12:54:48.965
+ > Marking skolemizable existentials and sets to be expanded...   I@12:54:48.967
+  > Skolemization                                                 I@12:54:48.967
+  > Expansion                                                     I@12:54:48.968
+  > Remove unused let-in defs                                     I@12:54:48.971
+ > Running analyzers...                                           I@12:54:48.974
+  > Introduced expression grades                                  I@12:54:48.978
+PASS #13: BoundedChecker                                          I@12:54:48.981
+State 0: Checking 11 state invariants                             I@12:54:49.469
+State 0: state invariant 0 holds.                                 I@12:54:49.473
+State 0: state invariant 1 holds.                                 I@12:54:49.475
+State 0: state invariant 2 holds.                                 I@12:54:49.475
+State 0: state invariant 3 holds.                                 I@12:54:49.478
+State 0: state invariant 4 holds.                                 I@12:54:49.478
+State 0: state invariant 5 holds.                                 I@12:54:49.480
+State 0: state invariant 6 holds.                                 I@12:54:49.481
+State 0: state invariant 7 holds.                                 I@12:54:49.482
+State 0: state invariant 8 holds.                                 I@12:54:49.484
+State 0: state invariant 9 holds.                                 I@12:54:49.484
+State 0: state invariant 10 holds.                                I@12:54:49.485
+Step 0: picking a transition out of 1 transition(s)               I@12:54:49.485
+State 1: Checking 1 state invariants                              I@12:54:49.490
+State 1: state invariant 5 holds.                                 I@12:54:49.491
+Step 1: Transition #1 is disabled                                 I@12:54:49.493
+State 1: Checking 1 state invariants                              I@12:54:49.501
+State 1: state invariant 6 holds.                                 I@12:54:49.502
+State 1: Checking 1 state invariants                              I@12:54:49.505
+State 1: state invariant 7 holds.                                 I@12:54:49.506
+State 1: Checking 1 state invariants                              I@12:54:49.507
+State 1: state invariant 8 holds.                                 I@12:54:49.508
+State 1: Checking 1 state invariants                              I@12:54:49.512
+State 1: state invariant 9 holds.                                 I@12:54:49.513
+State 1: Checking 5 state invariants                              I@12:54:49.522
+State 1: state invariant 0 holds.                                 I@12:54:49.522
+State 1: state invariant 1 holds.                                 I@12:54:49.523
+State 1: state invariant 3 holds.                                 I@12:54:49.526
+State 1: state invariant 4 holds.                                 I@12:54:49.526
+State 1: state invariant 5 holds.                                 I@12:54:49.528
+State 1: Checking 2 state invariants                              I@12:54:49.539
+State 1: state invariant 2 holds.                                 I@12:54:49.540
+State 1: state invariant 10 holds.                                I@12:54:49.541
+Step 1: picking a transition out of 13 transition(s)              I@12:54:49.541
+State 2: Checking 1 state invariants                              I@12:54:49.555
+State 2: state invariant 5 holds.                                 I@12:54:49.555
+Step 2: Transition #1 is disabled                                 I@12:54:49.557
+State 2: Checking 1 state invariants                              I@12:54:49.562
+State 2: state invariant 6 holds.                                 I@12:54:49.562
+State 2: Checking 1 state invariants                              I@12:54:49.564
+State 2: state invariant 7 holds.                                 I@12:54:49.565
+State 2: Checking 1 state invariants                              I@12:54:49.566
+State 2: state invariant 8 holds.                                 I@12:54:49.566
+State 2: Checking 1 state invariants                              I@12:54:49.569
+State 2: state invariant 9 holds.                                 I@12:54:49.569
+State 2: Checking 5 state invariants                              I@12:54:49.575
+State 2: state invariant 0 holds.                                 I@12:54:49.576
+State 2: state invariant 1 holds.                                 I@12:54:49.576
+State 2: state invariant 3 holds.                                 I@12:54:49.577
+State 2: state invariant 4 holds.                                 I@12:54:49.578
+State 2: state invariant 5 holds.                                 I@12:54:49.578
+State 2: Checking 2 state invariants                              I@12:54:49.583
+State 2: state invariant 2 holds.                                 I@12:54:49.584
+State 2: state invariant 10 holds.                                I@12:54:49.585
+Step 2: picking a transition out of 13 transition(s)              I@12:54:49.586
+State 3: Checking 1 state invariants                              I@12:54:49.599
+State 3: state invariant 5 holds.                                 I@12:54:49.600
+Step 3: Transition #1 is disabled                                 I@12:54:49.601
+State 3: Checking 1 state invariants                              I@12:54:49.604
+State 3: state invariant 6 holds.                                 I@12:54:49.605
+State 3: Checking 1 state invariants                              I@12:54:49.607
+State 3: state invariant 7 holds.                                 I@12:54:49.608
+State 3: Checking 1 state invariants                              I@12:54:49.608
+State 3: state invariant 8 holds.                                 I@12:54:49.609
+State 3: Checking 1 state invariants                              I@12:54:49.611
+State 3: state invariant 9 holds.                                 I@12:54:49.611
+State 3: Checking 5 state invariants                              I@12:54:49.615
+State 3: state invariant 0 holds.                                 I@12:54:49.616
+State 3: state invariant 1 holds.                                 I@12:54:49.616
+State 3: state invariant 3 holds.                                 I@12:54:49.617
+State 3: state invariant 4 holds.                                 I@12:54:49.617
+State 3: state invariant 5 holds.                                 I@12:54:49.618
+State 3: Checking 2 state invariants                              I@12:54:49.621
+State 3: state invariant 2 holds.                                 I@12:54:49.623
+State 3: state invariant 10 holds.                                I@12:54:49.625
+Step 3: picking a transition out of 13 transition(s)              I@12:54:49.626
+State 4: Checking 1 state invariants                              I@12:54:49.639
+State 4: state invariant 5 holds.                                 I@12:54:49.641
+Step 4: Transition #1 is disabled                                 I@12:54:49.642
+State 4: Checking 1 state invariants                              I@12:54:49.645
+State 4: state invariant 6 holds.                                 I@12:54:49.646
+State 4: Checking 1 state invariants                              I@12:54:49.648
+State 4: state invariant 7 holds.                                 I@12:54:49.649
+State 4: Checking 1 state invariants                              I@12:54:49.650
+State 4: state invariant 8 holds.                                 I@12:54:49.650
+State 4: Checking 1 state invariants                              I@12:54:49.653
+State 4: state invariant 9 holds.                                 I@12:54:49.654
+State 4: Checking 5 state invariants                              I@12:54:49.658
+State 4: state invariant 0 holds.                                 I@12:54:49.658
+State 4: state invariant 1 holds.                                 I@12:54:49.659
+State 4: state invariant 3 holds.                                 I@12:54:49.659
+State 4: state invariant 4 holds.                                 I@12:54:49.659
+State 4: state invariant 5 holds.                                 I@12:54:49.660
+State 4: Checking 2 state invariants                              I@12:54:49.664
+State 4: state invariant 2 holds.                                 I@12:54:49.667
+State 4: state invariant 10 holds.                                I@12:54:49.669
+Step 4: picking a transition out of 13 transition(s)              I@12:54:49.670
+State 5: Checking 1 state invariants                              I@12:54:49.682
+State 5: state invariant 5 holds.                                 I@12:54:49.685
+State 5: Checking 1 state invariants                              I@12:54:49.691
+State 5: state invariant 6 holds.                                 I@12:54:49.692
+State 5: Checking 1 state invariants                              I@12:54:49.699
+State 5: state invariant 7 holds.                                 I@12:54:49.700
+State 5: Checking 1 state invariants                              I@12:54:49.701
+State 5: state invariant 8 holds.                                 I@12:54:49.701
+State 5: Checking 1 state invariants                              I@12:54:49.705
+State 5: state invariant 9 holds.                                 I@12:54:49.706
+State 5: Checking 5 state invariants                              I@12:54:49.712
+State 5: state invariant 0 holds.                                 I@12:54:49.712
+State 5: state invariant 1 holds.                                 I@12:54:49.712
+State 5: state invariant 3 holds.                                 I@12:54:49.713
+State 5: state invariant 4 holds.                                 I@12:54:49.713
+State 5: state invariant 5 holds.                                 I@12:54:49.714
+State 5: Checking 2 state invariants                              I@12:54:49.718
+State 5: state invariant 2 holds.                                 I@12:54:49.722
+State 5: state invariant 10 holds.                                I@12:54:49.727
+Step 5: picking a transition out of 14 transition(s)              I@12:54:49.727
+State 6: Checking 1 state invariants                              I@12:54:49.739
+State 6: state invariant 5 holds.                                 I@12:54:49.748
+State 6: Checking 1 state invariants                              I@12:54:49.752
+State 6: state invariant 6 holds.                                 I@12:54:49.753
+State 6: Checking 1 state invariants                              I@12:54:49.756
+State 6: state invariant 7 holds.                                 I@12:54:49.757
+State 6: Checking 1 state invariants                              I@12:54:49.759
+State 6: state invariant 8 holds.                                 I@12:54:49.759
+State 6: Checking 1 state invariants                              I@12:54:49.766
+State 6: state invariant 9 holds.                                 I@12:54:49.767
+State 6: Checking 5 state invariants                              I@12:54:49.772
+State 6: state invariant 0 holds.                                 I@12:54:49.772
+State 6: state invariant 1 holds.                                 I@12:54:49.772
+State 6: state invariant 3 holds.                                 I@12:54:49.773
+State 6: state invariant 4 holds.                                 I@12:54:49.773
+State 6: state invariant 5 holds.                                 I@12:54:49.774
+State 6: Checking 2 state invariants                              I@12:54:49.778
+State 6: state invariant 2 holds.                                 I@12:54:49.783
+State 6: state invariant 10 holds.                                I@12:54:49.791
+Step 6: picking a transition out of 14 transition(s)              I@12:54:49.791
+State 7: Checking 1 state invariants                              I@12:54:49.805
+State 7: state invariant 5 holds.                                 I@12:54:49.816
+State 7: Checking 1 state invariants                              I@12:54:49.823
+State 7: state invariant 6 holds.                                 I@12:54:49.824
+State 7: Checking 1 state invariants                              I@12:54:49.826
+State 7: state invariant 7 holds.                                 I@12:54:49.828
+State 7: Checking 1 state invariants                              I@12:54:49.830
+State 7: state invariant 8 holds.                                 I@12:54:49.831
+State 7: Checking 1 state invariants                              I@12:54:49.834
+State 7: state invariant 9 holds.                                 I@12:54:49.834
+State 7: Checking 5 state invariants                              I@12:54:49.839
+State 7: state invariant 0 holds.                                 I@12:54:49.839
+State 7: state invariant 1 holds.                                 I@12:54:49.840
+State 7: state invariant 3 holds.                                 I@12:54:49.840
+State 7: state invariant 4 holds.                                 I@12:54:49.840
+State 7: state invariant 5 holds.                                 I@12:54:49.841
+State 7: Checking 2 state invariants                              I@12:54:49.846
+State 7: state invariant 2 holds.                                 I@12:54:49.855
+State 7: state invariant 10 holds.                                I@12:54:49.876
+Step 7: picking a transition out of 14 transition(s)              I@12:54:49.876
+State 8: Checking 1 state invariants                              I@12:54:49.889
+State 8: state invariant 5 holds.                                 I@12:54:49.904
+State 8: Checking 1 state invariants                              I@12:54:49.914
+State 8: state invariant 6 holds.                                 I@12:54:49.916
+State 8: Checking 1 state invariants                              I@12:54:49.918
+State 8: state invariant 7 holds.                                 I@12:54:49.921
+State 8: Checking 1 state invariants                              I@12:54:49.925
+State 8: state invariant 8 holds.                                 I@12:54:49.926
+State 8: Checking 1 state invariants                              I@12:54:49.929
+State 8: state invariant 9 holds.                                 I@12:54:49.929
+State 8: Checking 5 state invariants                              I@12:54:49.933
+State 8: state invariant 0 holds.                                 I@12:54:49.934
+State 8: state invariant 1 holds.                                 I@12:54:49.934
+State 8: state invariant 3 holds.                                 I@12:54:49.934
+State 8: state invariant 4 holds.                                 I@12:54:49.935
+State 8: state invariant 5 holds.                                 I@12:54:49.936
+State 8: Checking 2 state invariants                              I@12:54:49.940
+State 8: state invariant 2 holds.                                 I@12:54:49.967
+State 8: state invariant 10 holds.                                I@12:54:50.019
+Step 8: picking a transition out of 14 transition(s)              I@12:54:50.019
+State 9: Checking 1 state invariants                              I@12:54:50.036
+State 9: state invariant 5 holds.                                 I@12:54:50.053
+State 9: Checking 1 state invariants                              I@12:54:50.066
+State 9: state invariant 6 holds.                                 I@12:54:50.069
+State 9: Checking 1 state invariants                              I@12:54:50.073
+State 9: state invariant 7 holds.                                 I@12:54:50.079
+State 9: Checking 1 state invariants                              I@12:54:50.082
+State 9: state invariant 8 holds.                                 I@12:54:50.084
+State 9: Checking 1 state invariants                              I@12:54:50.087
+State 9: state invariant 9 holds.                                 I@12:54:50.088
+State 9: Checking 5 state invariants                              I@12:54:50.093
+State 9: state invariant 0 holds.                                 I@12:54:50.093
+State 9: state invariant 1 holds.                                 I@12:54:50.094
+State 9: state invariant 3 holds.                                 I@12:54:50.094
+State 9: state invariant 4 holds.                                 I@12:54:50.094
+State 9: state invariant 5 holds.                                 I@12:54:50.095
+State 9: Checking 2 state invariants                              I@12:54:50.102
+State 9: state invariant 2 holds.                                 I@12:54:50.156
+State 9: state invariant 10 holds.                                I@12:54:50.279
+Step 9: picking a transition out of 14 transition(s)              I@12:54:50.279
+State 10: Checking 1 state invariants                             I@12:54:50.294
+State 10: state invariant 5 holds.                                I@12:54:50.318
+State 10: Checking 1 state invariants                             I@12:54:50.331
+State 10: state invariant 6 holds.                                I@12:54:50.335
+State 10: Checking 1 state invariants                             I@12:54:50.337
+State 10: state invariant 7 holds.                                I@12:54:50.344
+State 10: Checking 1 state invariants                             I@12:54:50.347
+State 10: state invariant 8 holds.                                I@12:54:50.347
+State 10: Checking 1 state invariants                             I@12:54:50.352
+State 10: state invariant 9 holds.                                I@12:54:50.352
+State 10: Checking 5 state invariants                             I@12:54:50.358
+State 10: state invariant 0 holds.                                I@12:54:50.359
+State 10: state invariant 1 holds.                                I@12:54:50.359
+State 10: state invariant 3 holds.                                I@12:54:50.359
+State 10: state invariant 4 holds.                                I@12:54:50.359
+State 10: state invariant 5 holds.                                I@12:54:50.360
+State 10: Checking 2 state invariants                             I@12:54:50.365
+State 10: state invariant 2 holds.                                I@12:54:50.556
+State 10: state invariant 10 holds.                               I@12:54:50.958
+Step 10: picking a transition out of 14 transition(s)             I@12:54:50.958
+The outcome is: NoError                                           I@12:54:50.976
+[ok] No violation found (5111ms).
 You may increase --max-steps.
 Use --verbosity to produce more (or less) output.

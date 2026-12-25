@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: ValueError not raised : assignments_at answers from a slice where a holder delegates to themselves
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.073s
+Ran 1 test in 0.072s
 
 FAILED (failures=1)

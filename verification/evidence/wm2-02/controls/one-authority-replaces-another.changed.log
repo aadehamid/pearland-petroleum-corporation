@@ -19,6 +19,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : ('LOT_DISPATCH', (False, True, False))
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

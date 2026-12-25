@@ -1,5 +1,5 @@
 check: WM2-AUTH-01/authority-tests
-revision: 60fd8877d5f2144bcc78096b164b6491d039f2f0
+revision: 098a1397b3ffc79509af911470b2d7620fbcd189
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.SliceGateTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests
 exit code: 0
 --- stdout ---
@@ -107,7 +107,7 @@ test_the_native_view_lists_logins_in_force_and_leaves_out_orphans (tests.test_wm
 test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps) ... ok
 
 ----------------------------------------------------------------------
-Ran 99 tests in 23.850s
+Ran 99 tests in 23.207s
 
 OK
 

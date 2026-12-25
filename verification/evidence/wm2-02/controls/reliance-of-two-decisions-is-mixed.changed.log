@@ -14,8 +14,8 @@ Traceback (most recent call last):
   File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1376, in test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on
     self.assertEqual(au.relied_evidence(history + other_decision), frozenset(), "the reliance of another decision counts")
 AssertionError: Items in the first set but not the second:
-'EV-DEC2.r1'
-'EV-7.r3' : the reliance of another decision counts
+'EV-7.r3'
+'EV-DEC2.r1' : the reliance of another decision counts
 
 ----------------------------------------------------------------------
 Ran 1 test in 0.043s

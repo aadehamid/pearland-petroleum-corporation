@@ -17,6 +17,6 @@ Traceback (most recent call last):
 AssertionError: ValueError not raised : assignments_at answers from a slice where a craft has True as its name
 
 ----------------------------------------------------------------------
-Ran 1 test in 1.850s
+Ran 1 test in 1.841s
 
 FAILED (failures=1)

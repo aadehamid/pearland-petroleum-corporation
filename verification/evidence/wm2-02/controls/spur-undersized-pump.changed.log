@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: False is not true : ('LINE-ULSD-DISP-T3', 'P-303A')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.056s
+Ran 1 test in 0.055s
 
 FAILED (failures=1)
