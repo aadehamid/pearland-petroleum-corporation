@@ -1,0 +1,13 @@
+control: read-receipt-for-no-revision-stops-the-check
+claim: A read receipt that names no revision is a read of nothing
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_that_names_no_revision_reads_and_relies_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

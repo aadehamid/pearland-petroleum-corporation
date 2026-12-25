@@ -1,0 +1,22 @@
+control: boolean-passes-as-an-instant-of-a-bucket
+claim: A boolean or a fraction is no instant of an hourly bucket
+file: integration/v2/world_calendar.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.CalendarTests.test_a_bucket_and_a_rollup_take_whole_numbers_only
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_bucket_and_a_rollup_take_whole_numbers_only (tests.test_wm2_02_calendar_workforce.CalendarTests.test_a_bucket_and_a_rollup_take_whole_numbers_only) ... FAIL
+
+======================================================================
+FAIL: test_a_bucket_and_a_rollup_take_whole_numbers_only (tests.test_wm2_02_calendar_workforce.CalendarTests.test_a_bucket_and_a_rollup_take_whole_numbers_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 300, in test_a_bucket_and_a_rollup_take_whole_numbers_only
+    with self.assertRaises(ValueError, msg=f"({day_start!r}, {at!r}) is taken for two instants"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : (False, True) is taken for two instants
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

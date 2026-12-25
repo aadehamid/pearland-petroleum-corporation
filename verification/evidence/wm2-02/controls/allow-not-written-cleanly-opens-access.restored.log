@@ -1,0 +1,13 @@
+control: allow-not-written-cleanly-opens-access
+claim: An ALLOW counts only when its principal, action, resource and channel are written cleanly
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_deny_is_read_loosely_and_an_allow_strictly
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_deny_is_read_loosely_and_an_allow_strictly (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_deny_is_read_loosely_and_an_allow_strictly) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

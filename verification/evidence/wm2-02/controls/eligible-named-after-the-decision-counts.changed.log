@@ -1,0 +1,22 @@
+control: eligible-named-after-the-decision-counts
+claim: A person named eligible after the decision was not eligible when it was made
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_nothing_recorded_after_the_decision_changes_what_it_relied_on
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_nothing_recorded_after_the_decision_changes_what_it_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_nothing_recorded_after_the_decision_changes_what_it_relied_on) ... FAIL
+
+======================================================================
+FAIL: test_nothing_recorded_after_the_decision_changes_what_it_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_nothing_recorded_after_the_decision_changes_what_it_relied_on)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1356, in test_nothing_recorded_after_the_decision_changes_what_it_relied_on
+    self.assertEqual(au.relied_evidence(by_outsider + outsider + [named_later]), frozenset(),
+AssertionError: Items in the first set but not the second:
+'EV-OUT.r1' : a person named eligible after the decision relied on evidence for it
+
+----------------------------------------------------------------------
+Ran 1 test in 0.049s
+
+FAILED (failures=1)

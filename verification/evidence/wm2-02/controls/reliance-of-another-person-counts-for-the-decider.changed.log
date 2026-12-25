@@ -1,0 +1,22 @@
+control: reliance-of-another-person-counts-for-the-decider
+claim: What another eligible person relied on is not what the decider relied on
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on) ... FAIL
+
+======================================================================
+FAIL: test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1315, in test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on
+    self.assertEqual(au.relied_evidence(history + by_another), frozenset({"EV-7.r3"}),
+AssertionError: Items in the first set but not the second:
+'EV-OTHER.r1' : what another eligible person relied on counts as what the decider relied on
+
+----------------------------------------------------------------------
+Ran 1 test in 0.048s
+
+FAILED (failures=1)

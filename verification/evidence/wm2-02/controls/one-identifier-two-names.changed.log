@@ -1,0 +1,28 @@
+control: one-identifier-two-names
+claim: A view never gives one identifier two names
+file: integration/v2/workforce_projections.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported) ... FAIL
+
+======================================================================
+FAIL: test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2051, in test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported
+    self.assertEqual(views.view_problems(SLICE, ece),
+AssertionError: Lists differ: [] != ['display_name: Elena Vance is not the name of PER-101']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'display_name: Elena Vance is not the name of PER-101'
+
+- []
++ ['display_name: Elena Vance is not the name of PER-101']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

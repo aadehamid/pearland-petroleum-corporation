@@ -1,0 +1,22 @@
+control: decision-without-an-outcome-relied-on-evidence
+claim: A decision that is neither APPROVED nor DENIED relied on nothing
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1405, in test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing
+    self.assertEqual(au.relied_evidence(undecided), frozenset(), f"a decision with the outcome {outcome!r} relied on evidence")
+AssertionError: Items in the first set but not the second:
+'EV-7.r3' : a decision with the outcome 'PENDING' relied on evidence
+
+----------------------------------------------------------------------
+Ran 1 test in 0.048s
+
+FAILED (failures=1)

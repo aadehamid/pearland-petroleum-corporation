@@ -1,0 +1,24 @@
+control: allow-not-written-cleanly-opens-access
+claim: An ALLOW counts only when its principal, action, resource and channel are written cleanly
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_deny_is_read_loosely_and_an_allow_strictly
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_deny_is_read_loosely_and_an_allow_strictly (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_deny_is_read_loosely_and_an_allow_strictly) ... FAIL
+
+======================================================================
+FAIL: test_a_deny_is_read_loosely_and_an_allow_strictly (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_deny_is_read_loosely_and_an_allow_strictly)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 693, in test_a_deny_is_read_loosely_and_an_allow_strictly
+    self.assertEqual(decide([padded_allow]), "DENY", f"an ALLOW whose {field} is {stored!r} opens access")
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : an ALLOW whose action is ' * ' opens access
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

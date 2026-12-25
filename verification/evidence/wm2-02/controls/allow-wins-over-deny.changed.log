@@ -1,0 +1,24 @@
+control: allow-wins-over-deny
+claim: A DENY wins over an ALLOW
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_deny_wins_over_allow_in_any_order
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_deny_wins_over_allow_in_any_order (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_deny_wins_over_allow_in_any_order) ... FAIL
+
+======================================================================
+FAIL: test_deny_wins_over_allow_in_any_order (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_deny_wins_over_allow_in_any_order)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 522, in test_deny_wins_over_allow_in_any_order
+    self.assertEqual(decide(grants, roles=("Contractor Reviewer",)), "DENY")
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

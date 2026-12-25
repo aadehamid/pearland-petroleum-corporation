@@ -1,0 +1,22 @@
+control: boolean-passes-as-a-volume
+claim: A boolean is no volume of a line
+file: integration/v2/design_basis.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_a_volume_is_a_finite_number
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_volume_is_a_finite_number (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_a_volume_is_a_finite_number) ... FAIL
+
+======================================================================
+FAIL: test_a_volume_is_a_finite_number (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_a_volume_is_a_finite_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 434, in test_a_volume_is_a_finite_number
+    with self.assertRaisesRegex(ValueError, "A volume is a finite number", msg=f"{volume!r} is taken for a volume"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : True is taken for a volume
+
+----------------------------------------------------------------------
+Ran 1 test in 0.060s
+
+FAILED (failures=1)
