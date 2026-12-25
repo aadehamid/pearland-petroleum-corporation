@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (be3dcae86553)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7e1fbf314787)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -341,9 +341,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (99 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (100 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (99)</button>
+      <button class="filter-btn active" data-filter="all">All (100)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1039,6 +1039,13 @@ a:hover { text-decoration: underline; }
           <td>Copied <code>scn_c_harvey_manifest.json</code>, <code>harvey_2017_noaa_eia_vintage.json</code>, and <code>wp7b_scenario_c_evidence.json</code> into <code>infra/Dockerfile.workspace</code> <code>runtime</code> stage. Clarified <code>generators/paired_transfer.py</code> line 1874 comment to describe the <code>1e-9 * max(1.0, actual_out_kg)</code> rounding overshoot guard (covering zero-loss and <code>1/(1 - loss_fraction)</code> rounding). Added <code>_require_utc</code> in <code>policy/engine.py</code> across <code>_decision_time</code>, <code>_event_time</code>, <code>_auto_execute_count_last_hour</code>, and <code>classify_proposal</code> so naive, spring-forward, <code>fold != 0</code>, and overlap datetimes fail closed and <code>timedelta</code> arithmetic runs in UTC. Added regression tests in <code>tests/test_wp7b_scenario_c.py</code> (exact <code>runtime</code> stage lines) and <code>tests/test_authorized_effects.py</code> (leaving <code>PO-10</code>-pinned <code>tests/test_wp3b_policy_auth_agent.py</code> unchanged).</td>
           <td>Verified targeted suites (<code>test_authorized_effects</code>, <code>test_wp3b_policy_auth_agent</code>, <code>test_wp7b_scenario_c</code>, <code>test_j13_paired_transfers</code>, <code>test_living_docs_sync</code>), <code>po01_po12b_audit.verify_current_inputs</code>, <code>build_world_model_compendium.py --check</code>, and <code>scripts/build_program_build_log.py --check</code>; full <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-24</td>
+          <td><span class="badge muted-badge">Governance / Per-sibling fullstack UX split</span></td>
+          <td class="mono"><a href="../../adr/0099-per-sibling-fullstack-ux-split.md">ADR-0099</a>, <code>docs/adr-0099-per-sibling-ux</code></td>
+          <td>Recorded <code>ADR-0099</code> extending <code>ADR-0052</code>, <code>ADR-0063</code>, and <code>ADR-0082</code>: PPC&#x27;s <code>apps/web</code> owns core world, live headless integration, and governance views, while the five capability-application sibling repos (<code>tar-twin-frozen-worklist-demo</code>, <code>downstream-backcasting</code>, <code>enterprise-context-engineering</code>, <code>industrial-context-engineering</code>, <code>engineering-drawing-intelligence</code>) each own a focused fullstack capability app consuming pinned <code>WorldExportBundle</code> v2 observable projections (zero hidden credentials, zero duplicate worlds per <code>ADR-0082</code> and <code>ADR-0096</code>). Kept <code>ADR-0097</code>&#x27;s company-agnostic scope on <code>ECE</code>, <code>ICE</code>, <code>EDI</code>, and <code>EPM</code> only, preserved <code>ADR-0081</code> Unit 5A packaging in <code>tar-twin-frozen-worklist-demo</code>, excluded <code>EPM</code> (ontology release repo) and <code>EPG</code> (HR/talent analytics per <code>ADR-0042</code> and <code>ADR-0093</code>) from the five-app UI split, and kept parallel-UX guidance non-normative. Saved verbatim owner words in <code>docs/adr/answers/2026-12-24-per-sibling-fullstack-ux-split.md</code>.</td>
+          <td>Verified <code>scripts/adr_graph.py check</code>, <code>scripts/build_program_build_log.py --check</code>, <code>tests/test_living_docs_sync.py</code>, and <code>tests/test_r4_r5_owner_closure.py</code> (<code>ADR-0069</code> SHA-256 intact); <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
+        </tr>
 <tr data-track="world-model">
           <td class="mono">2026-12-24</td>
           <td><span class="badge muted-badge">World Model v2 schemas, clocks, hidden prefixes and unfinished-check results (<code>WM2-01</code>)</span></td>
@@ -1057,7 +1064,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">be3dcae86553</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7e1fbf314787</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">052162bae8c8</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
