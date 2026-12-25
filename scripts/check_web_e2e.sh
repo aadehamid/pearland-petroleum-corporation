@@ -10,6 +10,8 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+# One release cutoff for every uv run these checks start (scripts/check_env.sh).
+. scripts/check_env.sh
 export PYTHONDONTWRITEBYTECODE=1
 
 if [ ! -d apps/web/node_modules ]; then
