@@ -34,6 +34,11 @@ On structured data and coherence:
 
 ## Consequences
 
-- `ADR-0095` is amended for the authoring model and its fallback only. Its artifact counts, formats, clocks, messiness, provenance fields, caps, retry limits, Gate 0 requirement, blocked retiring and highspeed aliases, cache prefixes and offline CI rule stand.
+- `ADR-0095` is amended in four points:
+  - The default author is `kimi-code/k3.1-pro` in place of `kimi-code/kimi-for-coding`.
+  - No fallback model is named.
+  - The rule that no model writes physics-based structured data becomes a rule for all structured data: code creates it.
+  - The live check of the Gate 0 pilot calls `kimi-code/k3.1-pro`, the author. The accepted option for that check, and #269, name `kimi-code/kimi-for-coding`. The other five Gate 0 checks do not change.
+- The rest of `ADR-0095` stands. Its artifact counts, formats, clocks, messiness, provenance fields, caps, retry limits, Gate 0 requirement, blocked retiring and highspeed aliases, cache prefixes and offline CI rule do not change.
 - Every cache entry and manifest row records the model that wrote it.
 - The Gate 0 pilot belongs to [#269](https://github.com/aadehamid/pearland-petroleum-corporation/issues/269) and may run within its caps once the tickets before it are done. The full run ([#270](https://github.com/aadehamid/pearland-petroleum-corporation/issues/270)) waits for the pilot's measured cost, the owner's caps and the owner's confirmation of the model.
