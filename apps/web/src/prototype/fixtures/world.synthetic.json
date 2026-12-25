@@ -1,0 +1,3714 @@
+{
+  "fixture_notice": "SYNTHETIC contract mock for UX prototyping. World Model v2 did not generate it. Shapes follow #257 and ADR-0092 through ADR-0098. No test validates its records against schemas/v2.",
+  "provenance_class": "SYNTHETIC",
+  "schema_version": "2.0.0-mock",
+  "site": {
+    "site_id": "REFA",
+    "label": "Refinery A",
+    "time_zone": "America/Chicago"
+  },
+  "bundle": {
+    "bundle_version": "0.0.0-mock.1",
+    "semantic_release": "downstream-ontology-1.0.1"
+  },
+  "branches": [
+    {
+      "branch_id": "live-forward-01",
+      "parent_branch_id": "wm2-baseline",
+      "fork_at_utc": "2028-04-01T05:00:00.000000Z",
+      "head_utc": "2028-04-02T15:30:00.000000Z",
+      "kind": "LIVE_FORWARD",
+      "fidelity_tier": "C",
+      "label": "Live forward 1"
+    },
+    {
+      "branch_id": "wm2-baseline",
+      "parent_branch_id": null,
+      "fork_at_utc": null,
+      "head_utc": "2028-04-01T05:00:00.000000Z",
+      "kind": "BASELINE",
+      "fidelity_tier": "R",
+      "label": "World Model v2 baseline (placeholder id)"
+    },
+    {
+      "branch_id": "whatif-draft-01",
+      "parent_branch_id": "wm2-baseline",
+      "fork_at_utc": "2028-04-01T05:00:00.000000Z",
+      "head_utc": "2028-04-02T15:30:00.000000Z",
+      "kind": "WHAT_IF_DRAFT",
+      "fidelity_tier": "C",
+      "label": "What-if draft 1"
+    },
+    {
+      "branch_id": "scenario-c-01",
+      "parent_branch_id": null,
+      "fork_at_utc": null,
+      "head_utc": "2017-08-31T05:00:00.000000Z",
+      "kind": "SCENARIO",
+      "fidelity_tier": "C",
+      "label": "Scenario C branch 1"
+    }
+  ],
+  "cutoff_choices": {
+    "live-forward-01": [
+      {
+        "cutoff_utc": "2028-04-01T05:00:00.000000Z",
+        "label": "World checkpoint"
+      },
+      {
+        "cutoff_utc": "2028-04-02T13:04:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T13:04:20.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T14:00:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T15:00:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T15:30:00.000000Z",
+        "label": "Branch head"
+      }
+    ],
+    "whatif-draft-01": [
+      {
+        "cutoff_utc": "2028-04-01T05:00:00.000000Z",
+        "label": "World checkpoint"
+      },
+      {
+        "cutoff_utc": "2028-04-02T13:04:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T13:04:20.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T14:00:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T15:00:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2028-04-02T15:30:00.000000Z",
+        "label": "Branch head"
+      }
+    ],
+    "wm2-baseline": [
+      {
+        "cutoff_utc": "2028-04-01T05:00:00.000000Z",
+        "label": "World checkpoint"
+      }
+    ],
+    "scenario-c-01": [
+      {
+        "cutoff_utc": "2017-08-25T12:00:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2017-08-26T12:00:00.000000Z",
+        "label": null
+      },
+      {
+        "cutoff_utc": "2017-08-31T05:00:00.000000Z",
+        "label": "Branch head"
+      }
+    ]
+  },
+  "personas": [
+    {
+      "actor_id": "PER-014",
+      "role": "Commercial Manager",
+      "assignment_id": "ASG-014",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-009",
+      "role": "Shift Supervisor",
+      "assignment_id": "ASG-009",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-021",
+      "role": "Product Scheduler",
+      "assignment_id": "ASG-021",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-027",
+      "role": "Laboratory Supervisor",
+      "assignment_id": "ASG-027",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-003",
+      "role": "Refinery Operations Manager",
+      "assignment_id": "ASG-003",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-031",
+      "role": "TAR Manager",
+      "assignment_id": "ASG-031",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-018",
+      "role": "Credit Manager",
+      "assignment_id": "ASG-018",
+      "is_human": true,
+      "note": ""
+    },
+    {
+      "actor_id": "PER-001",
+      "role": "IDENTITY_STEWARD",
+      "assignment_id": "ASG-001",
+      "is_human": true,
+      "note": "SYNTHETIC Site Identity Steward. Real ownership under ADR-0056 stays OWNER_PENDING."
+    }
+  ],
+  "grants": [
+    {
+      "grant_id": "AG-100",
+      "role": "Commercial Manager",
+      "scope": "commercial_crm",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-101",
+      "role": "Commercial Manager",
+      "scope": "finance_gl",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-102",
+      "role": "Commercial Manager",
+      "scope": "supply_chain_logistics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-103",
+      "role": "Commercial Manager",
+      "scope": "maintenance_tar",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-104",
+      "role": "Commercial Manager",
+      "scope": "plant_physics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-105",
+      "role": "Commercial Manager",
+      "scope": "lab_quality",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-106",
+      "role": "Commercial Manager",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-107",
+      "role": "Commercial Manager",
+      "scope": "access_grants",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-108",
+      "role": "Commercial Manager",
+      "scope": "branch_control",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-109",
+      "role": "Commercial Manager",
+      "scope": "identity_crosswalk",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-110",
+      "role": "Shift Supervisor",
+      "scope": "plant_physics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-111",
+      "role": "Shift Supervisor",
+      "scope": "ot_telemetry",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-112",
+      "role": "Shift Supervisor",
+      "scope": "maintenance_tar",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-113",
+      "role": "Shift Supervisor",
+      "scope": "supply_chain_logistics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-114",
+      "role": "Shift Supervisor",
+      "scope": "lab_quality",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-115",
+      "role": "Shift Supervisor",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-116",
+      "role": "Shift Supervisor",
+      "scope": "platform_operations",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-117",
+      "role": "Shift Supervisor",
+      "scope": "branch_control",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-118",
+      "role": "Shift Supervisor",
+      "scope": "access_grants",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-119",
+      "role": "Product Scheduler",
+      "scope": "plant_physics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-120",
+      "role": "Product Scheduler",
+      "scope": "supply_chain_logistics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-121",
+      "role": "Product Scheduler",
+      "scope": "lab_quality",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-122",
+      "role": "Product Scheduler",
+      "scope": "maintenance_tar",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-123",
+      "role": "Product Scheduler",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-124",
+      "role": "Product Scheduler",
+      "scope": "branch_control",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-125",
+      "role": "Product Scheduler",
+      "scope": "finance_gl",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-126",
+      "role": "Laboratory Supervisor",
+      "scope": "lab_quality",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-127",
+      "role": "Laboratory Supervisor",
+      "scope": "supply_chain_logistics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-128",
+      "role": "Laboratory Supervisor",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-129",
+      "role": "Refinery Operations Manager",
+      "scope": "plant_physics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-130",
+      "role": "Refinery Operations Manager",
+      "scope": "ot_telemetry",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-131",
+      "role": "Refinery Operations Manager",
+      "scope": "maintenance_tar",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-132",
+      "role": "Refinery Operations Manager",
+      "scope": "supply_chain_logistics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-133",
+      "role": "Refinery Operations Manager",
+      "scope": "lab_quality",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-134",
+      "role": "Refinery Operations Manager",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-135",
+      "role": "Refinery Operations Manager",
+      "scope": "finance_gl",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-136",
+      "role": "Refinery Operations Manager",
+      "scope": "commercial_crm",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-137",
+      "role": "Refinery Operations Manager",
+      "scope": "platform_operations",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-138",
+      "role": "Refinery Operations Manager",
+      "scope": "branch_control",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-139",
+      "role": "Refinery Operations Manager",
+      "scope": "access_grants",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-140",
+      "role": "Refinery Operations Manager",
+      "scope": "identity_crosswalk",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-141",
+      "role": "TAR Manager",
+      "scope": "maintenance_tar",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-142",
+      "role": "TAR Manager",
+      "scope": "plant_physics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-143",
+      "role": "TAR Manager",
+      "scope": "ot_telemetry",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-144",
+      "role": "TAR Manager",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-145",
+      "role": "TAR Manager",
+      "scope": "branch_control",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-146",
+      "role": "Credit Manager",
+      "scope": "finance_gl",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-147",
+      "role": "Credit Manager",
+      "scope": "commercial_crm",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-148",
+      "role": "IDENTITY_STEWARD",
+      "scope": "identity_crosswalk",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-149",
+      "role": "IDENTITY_STEWARD",
+      "scope": "engineering_config",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-150",
+      "role": "IDENTITY_STEWARD",
+      "scope": "ot_telemetry",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-151",
+      "role": "IDENTITY_STEWARD",
+      "scope": "platform_operations",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-152",
+      "role": "IDENTITY_STEWARD",
+      "scope": "branch_control",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-153",
+      "role": "IDENTITY_STEWARD",
+      "scope": "access_grants",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-900",
+      "role": "Product Scheduler",
+      "scope": "finance_gl",
+      "effect": "DENY",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-901",
+      "role": "Product Scheduler",
+      "scope": "commercial_crm",
+      "effect": "ALLOW",
+      "valid_from_utc": "2028-04-02T14:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2028-04-02T13:55:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-902",
+      "role": "Laboratory Supervisor",
+      "scope": "plant_physics",
+      "effect": "ALLOW",
+      "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2025-07-01T05:00:00.000000Z",
+      "revoked_at_utc": "2028-04-02T15:00:00.000000Z"
+    },
+    {
+      "grant_id": "AG-0031",
+      "role": "Commercial Manager",
+      "scope": "approve_tier_2_commercial",
+      "effect": "ALLOW",
+      "valid_from_utc": "2028-03-15T14:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2028-03-15T14:00:00.000000Z",
+      "revoked_at_utc": null
+    },
+    {
+      "grant_id": "AG-0032",
+      "role": "Shift Supervisor",
+      "scope": "approve_tier_1_physical",
+      "effect": "ALLOW",
+      "valid_from_utc": "2028-03-15T14:00:00.000000Z",
+      "valid_until_utc": null,
+      "recorded_at_utc": "2028-03-15T14:00:00.000000Z",
+      "revoked_at_utc": null
+    }
+  ],
+  "records": [
+    {
+      "record_id": "EQ-5A-DHT",
+      "record_type": "equipment",
+      "grant_scope": "engineering_config",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "edi_engineering",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "name": "Unit 5A Diesel Hydrotreater",
+        "floc": "REFA-5A",
+        "drawing_series": "510",
+        "dexpi_class": "ProcessUnit"
+      },
+      "links": []
+    },
+    {
+      "record_id": "TAG-REFA.DHT.FI_5101.PV",
+      "record_type": "ot_tag",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "canonical_tag": "REFA.DHT.FI_5101.PV",
+        "property": "feed flow",
+        "native_unit": "bbl/day",
+        "purdue_level": "L1"
+      },
+      "links": [
+        {
+          "rel": "MEASURES",
+          "to": "EQ-5A-DHT"
+        }
+      ]
+    },
+    {
+      "record_id": "TAG-REFA.DHT.TI_5107.PV",
+      "record_type": "ot_tag",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "canonical_tag": "REFA.DHT.TI_5107.PV",
+        "purdue_level": "L1"
+      },
+      "links": []
+    },
+    {
+      "record_id": "TAG-REFA.CDU.TI_1101.PV",
+      "record_type": "ot_tag",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "canonical_tag": "REFA.CDU.TI_1101.PV",
+        "purdue_level": "L1"
+      },
+      "links": []
+    },
+    {
+      "record_id": "TAG-REFA.DHT.TI_5101.PV",
+      "record_type": "ot_tag",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "canonical_tag": "REFA.DHT.TI_5101.PV",
+        "purdue_level": "L1"
+      },
+      "links": []
+    },
+    {
+      "record_id": "TAG-REFA.DHT.PI_5120.PV",
+      "record_type": "ot_tag",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "canonical_tag": "REFA.DHT.PI_5120.PV",
+        "purdue_level": "L1"
+      },
+      "links": []
+    },
+    {
+      "record_id": "TK-301",
+      "record_type": "tank",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "logistics_mysql",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "name": "ULSD finished tank TK-301",
+        "control_volume": "CV-TK-301"
+      },
+      "links": [
+        {
+          "rel": "RECEIVES_FROM",
+          "to": "EQ-5A-DHT"
+        }
+      ]
+    },
+    {
+      "record_id": "LINE-ULSD-DISP-T3",
+      "record_type": "pipeline_line",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "edi_engineering",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "name": "Direct ULSD spur to Terminal 3",
+        "added_in": "World Model v2 topology (#257 section 2)"
+      },
+      "links": [
+        {
+          "rel": "DRAWS_FROM",
+          "to": "TK-301"
+        },
+        {
+          "rel": "DELIVERS_TO",
+          "to": "TERM-03"
+        }
+      ]
+    },
+    {
+      "record_id": "TERM-03",
+      "record_type": "terminal",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "logistics_mysql",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "name": "Terminal 3",
+        "rack_bays": 2
+      },
+      "links": []
+    },
+    {
+      "record_id": "CUST-07",
+      "record_type": "customer",
+      "grant_scope": "commercial_crm",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "twenty_crm",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "name": "Customer 07 (split diesel delivery)",
+        "shortfall_penalty_usd_per_bbl": 6.5
+      },
+      "links": [
+        {
+          "rel": "LIFTS_AT",
+          "to": "TERM-03"
+        }
+      ]
+    },
+    {
+      "record_id": "EVT-TAR5A-0001",
+      "record_type": "event",
+      "grant_scope": "maintenance_tar",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "tar_p6",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:00:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:02:00.000000Z",
+        "ingested_at_utc": "2028-04-02T13:04:20.000000Z",
+        "observed_at_utc": "2028-04-02T13:01:10.000000Z",
+        "published_at_utc": "2028-04-02T13:03:00.000000Z",
+        "delivered_at_utc": "2028-04-02T13:03:20.000000Z"
+      },
+      "payload": {
+        "event_type": "turnaround.activity.completed_early",
+        "title": "Unit 5A turnaround activity completed 8 hours early",
+        "hours_early": 8,
+        "nats_subject": "ppc.v2.live-forward-01.tar_p6.turnaround.activity.completed_early.v1",
+        "tar_activity_id": "P6-5A-2028-ACT-0412"
+      },
+      "links": [
+        {
+          "rel": "CONCERNS",
+          "to": "EQ-5A-DHT"
+        }
+      ]
+    },
+    {
+      "record_id": "CMMS-CONF-0001",
+      "record_type": "cmms_confirmation",
+      "grant_scope": "maintenance_tar",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "cmms",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:18:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:18:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:19:00.000000Z"
+      },
+      "payload": {
+        "title": "CMMS work order close-out",
+        "work_order": "WO-5A-77120",
+        "status": "TECO",
+        "confirms": [
+          {
+            "statement": "The close-out confirms that the turnaround activity completed early.",
+            "basis": [
+              "EVT-TAR5A-0001"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "CONFIRMS",
+          "to": "EVT-TAR5A-0001"
+        },
+        {
+          "rel": "CLOSED_UNDER",
+          "to": "OP-LOTO-5A-0031"
+        }
+      ]
+    },
+    {
+      "record_id": "OTOBS-FI5101-0001",
+      "record_type": "ot_observation",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:25:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:25:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:26:00.000000Z"
+      },
+      "payload": {
+        "title": "Feed flow restored on FI_5101",
+        "value": 38400,
+        "unit": "bbl/day",
+        "quality": "GOOD (0x00000000)"
+      },
+      "links": [
+        {
+          "rel": "READ_FROM",
+          "to": "TAG-REFA.DHT.FI_5101.PV"
+        },
+        {
+          "rel": "CORROBORATES",
+          "to": "EVT-TAR5A-0001"
+        }
+      ]
+    },
+    {
+      "record_id": "OP-LOTO-5A-0031",
+      "record_type": "operational_permit",
+      "grant_scope": "maintenance_tar",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "cmms",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T12:40:00.000000Z",
+        "recorded_at_utc": "2028-04-02T12:40:20.000000Z",
+        "ingested_at_utc": "2028-04-02T12:41:00.000000Z"
+      },
+      "payload": {
+        "title": "LOTO permit for Unit 5A reactor section, closed out",
+        "permit_kind": "LOTO",
+        "state": "CLOSED_OUT",
+        "issued_by_role": "TAR Manager"
+      },
+      "links": [
+        {
+          "rel": "COVERS",
+          "to": "EQ-5A-DHT"
+        }
+      ]
+    },
+    {
+      "record_id": "AA-5A-0001",
+      "record_type": "asset_availability",
+      "grant_scope": "plant_physics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:09:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:09:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:10:00.000000Z"
+      },
+      "payload": {
+        "title": "Unit 5A availability update",
+        "available_from_utc": "2028-04-02T13:00:00.000000Z",
+        "previous_available_from_utc": "2028-04-02T21:00:00.000000Z",
+        "exposure_label": "POTENTIAL_EXPOSURE",
+        "note": "Topology links below are connectivity only. No model has quantified them at this stage."
+      },
+      "links": [
+        {
+          "rel": "TRIGGERED_BY",
+          "to": "EVT-TAR5A-0001"
+        },
+        {
+          "rel": "UPDATES",
+          "to": "EQ-5A-DHT"
+        },
+        {
+          "rel": "POTENTIAL_EXPOSURE",
+          "to": "TK-301"
+        },
+        {
+          "rel": "POTENTIAL_EXPOSURE",
+          "to": "LINE-ULSD-DISP-T3"
+        },
+        {
+          "rel": "POTENTIAL_EXPOSURE",
+          "to": "TERM-03"
+        },
+        {
+          "rel": "POTENTIAL_EXPOSURE",
+          "to": "CUST-07"
+        }
+      ]
+    },
+    {
+      "record_id": "LPRUN-0412-R2",
+      "record_type": "lp_run",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:38:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:38:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:39:00.000000Z"
+      },
+      "payload": {
+        "title": "Planning LP re-run",
+        "engine": "Pyomo + HiGHS",
+        "solver_status": "OPTIMAL",
+        "lpo_usd_per_day": 1979059.4,
+        "lpo_basis": "#257 section 6, PPC planning LP",
+        "release_state": "RELEASED",
+        "margin_effect_action_type": "in_refinery_tank_transfer",
+        "margin_effect_usd": 42000,
+        "margin_effect_note": "Absolute margin effect of the in-refinery transfer in this run. A prototype figure, not from #257."
+      },
+      "links": [
+        {
+          "rel": "USES",
+          "to": "AA-5A-0001"
+        }
+      ]
+    },
+    {
+      "record_id": "SCHED-REV-0007",
+      "record_type": "schedule_revision",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:46:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:46:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:47:00.000000Z"
+      },
+      "payload": {
+        "title": "Schedule revision 7",
+        "engine": "OR-Tools CP-SAT",
+        "solver_status": "FEASIBLE",
+        "optimality": "NOT_ESTABLISHED",
+        "respects": "tank heels, QUALITY_HOLD, specifications, nominations",
+        "release_state": "RELEASED"
+      },
+      "links": [
+        {
+          "rel": "DERIVED_FROM",
+          "to": "LPRUN-0412-R2"
+        },
+        {
+          "rel": "SCHEDULES",
+          "to": "MOV-0412-01"
+        },
+        {
+          "rel": "RESCHEDULES",
+          "to": "SO-LIVE-0007"
+        }
+      ]
+    },
+    {
+      "record_id": "MOV-0412-01",
+      "record_type": "movement",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "logistics_mysql",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:51:00.000000Z"
+      },
+      "payload": {
+        "title": "Planned ULSD movement to Terminal 3",
+        "volume_bbl": 12000,
+        "state": "PLANNED"
+      },
+      "links": [
+        {
+          "rel": "FROM",
+          "to": "TK-301"
+        },
+        {
+          "rel": "VIA",
+          "to": "LINE-ULSD-DISP-T3"
+        },
+        {
+          "rel": "TO",
+          "to": "TERM-03"
+        },
+        {
+          "rel": "MOVES",
+          "to": "LOT-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "LOT-5A-0412",
+      "record_type": "lot",
+      "grant_scope": "lab_quality",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "refinery_lims",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:52:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:52:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:53:00.000000Z"
+      },
+      "payload": {
+        "title": "ULSD lot awaiting release",
+        "product": "ULSD",
+        "volume_bbl": 18000,
+        "disposition": "QUALITY_HOLD",
+        "note": "Stays on hold until a Release Authorization exists. A passing assay does not release it."
+      },
+      "links": [
+        {
+          "rel": "STORED_IN",
+          "to": "TK-301"
+        }
+      ]
+    },
+    {
+      "record_id": "ASSAY-5A-0412-A",
+      "record_type": "assay",
+      "grant_scope": "lab_quality",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "refinery_lims",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:05:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:05:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:06:00.000000Z"
+      },
+      "payload": {
+        "title": "Sulfur assay, passing",
+        "sulfur_ppmw": 8,
+        "sulfur_p1": 0.0008,
+        "limit_ppmw": 10,
+        "result": "PASS",
+        "conversion": "8 ppmw * 0.0001 = 0.0008 P1"
+      },
+      "links": [
+        {
+          "rel": "TESTS",
+          "to": "LOT-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "ATP-TERM03-0412",
+      "record_type": "atp_refresh",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:12:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:12:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:13:00.000000Z"
+      },
+      "payload": {
+        "title": "Available-to-Promise at Terminal 3",
+        "product": "ULSD",
+        "atp_bbl": 12000,
+        "previous_atp_bbl": 0,
+        "data_product": "Available-to-Promise",
+        "stock": [
+          {
+            "statement": "The stock is lot LOT-5A-0412 in tank TK-301. The lot is on QUALITY_HOLD, so this quantity is available only after a Release Authorization for the lot.",
+            "basis": [
+              "LOT-5A-0412",
+              "TK-301"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "DERIVED_FROM",
+          "to": "SCHED-REV-0007"
+        },
+        {
+          "rel": "AT",
+          "to": "TERM-03"
+        },
+        {
+          "rel": "DRAWS_ON",
+          "to": "LOT-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "MAR-5A-0412",
+      "record_type": "margin_at_risk",
+      "grant_scope": "finance_gl",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:15:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:15:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:16:00.000000Z"
+      },
+      "payload": {
+        "title": "Margin-at-Risk refresh",
+        "prorated_planning_exposure_usd": 659686.47,
+        "data_product": "Margin-at-Risk",
+        "note": "A planning rate prorated over an interval. It is a gross exposure. It is not a realized or booked result.",
+        "derivation": [
+          {
+            "statement": "Daily rate: 1,979,059.40 USD/day, the lost profit opportunity from the planning LP.",
+            "basis": [
+              "LPRUN-0412-R2"
+            ]
+          },
+          {
+            "statement": "Interval: 8 h, the time by which the turnaround activity completed early.",
+            "basis": [
+              "EVT-TAR5A-0001"
+            ]
+          },
+          {
+            "statement": "1,979,059.40 USD/day * 8 h / 24 h = 659,686.47 USD",
+            "basis": [
+              "LPRUN-0412-R2",
+              "EVT-TAR5A-0001"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "DERIVED_FROM",
+          "to": "LPRUN-0412-R2"
+        },
+        {
+          "rel": "DERIVED_FROM",
+          "to": "ATP-TERM03-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "SO-LIVE-0007",
+      "record_type": "sales_order",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "erpnext",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T09:30:00.000000Z",
+        "recorded_at_utc": "2028-04-02T09:30:20.000000Z",
+        "ingested_at_utc": "2028-04-02T09:31:00.000000Z"
+      },
+      "payload": {
+        "title": "Sales order for Customer 07",
+        "erp_doctype": "Sales Order",
+        "native_id": "SAL-ORD-2028-00412",
+        "volume_bbl": 12000,
+        "due_at_utc": "2028-04-02T22:00:00.000000Z",
+        "system_of_record": "ERPNext"
+      },
+      "links": [
+        {
+          "rel": "ORDERED_BY",
+          "to": "CUST-07"
+        },
+        {
+          "rel": "FULFILLED_BY",
+          "to": "MOV-0412-01"
+        },
+        {
+          "rel": "EXPOSED_IN",
+          "to": "MAR-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "DN-LIVE-0007",
+      "record_type": "delivery_note",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "erpnext",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T18:10:00.000000Z",
+        "recorded_at_utc": "2028-04-02T18:10:20.000000Z",
+        "ingested_at_utc": "2028-04-02T18:11:00.000000Z"
+      },
+      "payload": {
+        "title": "Delivery note for Customer 07",
+        "erp_doctype": "Delivery Note",
+        "native_id": "MAT-DN-2028-00977",
+        "delivered_bbl": 11940,
+        "canary": "POSTCUTOFF-CANARY-DN-7f3a"
+      },
+      "links": [
+        {
+          "rel": "DELIVERS",
+          "to": "SO-LIVE-0007"
+        }
+      ]
+    },
+    {
+      "record_id": "SINV-LIVE-0007",
+      "record_type": "sales_invoice",
+      "grant_scope": "finance_gl",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "erpnext",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T18:30:00.000000Z",
+        "recorded_at_utc": "2028-04-02T18:30:20.000000Z",
+        "ingested_at_utc": "2028-04-02T18:31:00.000000Z"
+      },
+      "payload": {
+        "title": "Sales invoice for Customer 07",
+        "erp_doctype": "Sales Invoice",
+        "native_id": "ACC-SINV-2028-01533",
+        "canary": "POSTCUTOFF-CANARY-SINV-91bd"
+      },
+      "links": [
+        {
+          "rel": "BILLS",
+          "to": "DN-LIVE-0007"
+        }
+      ]
+    },
+    {
+      "record_id": "MERUN-0412-01",
+      "record_type": "margin_effect_run",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:28:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:28:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:29:00.000000Z"
+      },
+      "payload": {
+        "title": "Margin effect run for the delivery reschedule",
+        "engine": "Prototype margin model for this mock",
+        "release_state": "RELEASED",
+        "margin_effect_action_type": "delivery_reschedule",
+        "margin_effect_usd": 78000,
+        "margin_effect_note": "Absolute margin effect of the delivery reschedule in this run. A prototype figure for this mock.",
+        "derivation": [
+          {
+            "statement": "12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD",
+            "basis": [
+              "SO-LIVE-0007",
+              "CUST-07"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "USES",
+          "to": "SO-LIVE-0007"
+        },
+        {
+          "rel": "USES",
+          "to": "CUST-07"
+        }
+      ]
+    },
+    {
+      "record_id": "OPT-0412-1",
+      "record_type": "option",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:30:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:30:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:31:00.000000Z"
+      },
+      "payload": {
+        "title": "Deliver the Customer 07 order earlier",
+        "rank": 1,
+        "volume_bbl": 12000,
+        "estimated_margin_effect_usd": 78000,
+        "derivation": [
+          {
+            "statement": "12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD",
+            "basis": [
+              "SO-LIVE-0007",
+              "CUST-07"
+            ]
+          }
+        ],
+        "ranking_basis": "SCENARIO_ASSUMPTION",
+        "ranking_note": "The order of these Options is a prototype assumption. No approved rule ranks a customer commitment against a spot sale, and the order does not follow from the estimates.",
+        "terms": {
+          "quantity_bbl": 12000,
+          "location": {
+            "value": "Terminal 3",
+            "basis": [
+              "TERM-03"
+            ]
+          },
+          "time_window": {
+            "value": "Deliver 6 hours before the due time of sales order SO-LIVE-0007.",
+            "basis": [
+              "SO-LIVE-0007"
+            ]
+          },
+          "release_basis": {
+            "value": "Lot LOT-5A-0412 has disposition QUALITY_HOLD. Dispatch needs a Release Authorization for it.",
+            "basis": [
+              "LOT-5A-0412"
+            ]
+          },
+          "supply_basis": {
+            "value": "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD, the quantity of this Option.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          }
+        },
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 2,
+        "approver_role": "Commercial Manager",
+        "evidence_for": [
+          {
+            "statement": "Schedule revision 7 has solver status FEASIBLE.",
+            "basis": [
+              "SCHED-REV-0007"
+            ]
+          },
+          {
+            "statement": "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          }
+        ],
+        "evidence_against": [
+          {
+            "statement": "The lot behind this delivery has disposition QUALITY_HOLD. Dispatch needs a Release Authorization for it. The proposal's Release Authorization check shows whether one is present.",
+            "basis": [
+              "LOT-5A-0412"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "RESPONDS_TO",
+          "to": "MAR-5A-0412"
+        },
+        {
+          "rel": "CONCERNS",
+          "to": "SO-LIVE-0007"
+        },
+        {
+          "rel": "DEPENDS_ON",
+          "to": "LOT-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "OPT-0412-2",
+      "record_type": "option",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SCENARIO_ASSUMPTION",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:30:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:30:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:31:00.000000Z"
+      },
+      "payload": {
+        "title": "Sell 20,000 bbl of ULSD on the spot market",
+        "rank": 2,
+        "volume_bbl": 20000,
+        "estimated_notional_usd": 1900000,
+        "estimated_margin_effect_usd": 80000,
+        "assumed_price_usd_per_bbl": 95,
+        "assumed_margin_usd_per_bbl": 4,
+        "derivation": [
+          {
+            "statement": "20,000 bbl * 4.00 USD/bbl assumed margin = 80,000 USD. Price 95.00 USD/bbl is a prototype assumption.",
+            "basis": [
+              "OPT-0412-2"
+            ]
+          }
+        ],
+        "ranking_basis": "SCENARIO_ASSUMPTION",
+        "ranking_note": "The order of these Options is a prototype assumption. No approved rule ranks a customer commitment against a spot sale, and the order does not follow from the estimates.",
+        "terms": {
+          "quantity_bbl": 20000,
+          "location": "NOT_ESTABLISHED",
+          "time_window": "NOT_ESTABLISHED",
+          "release_basis": "NOT_ESTABLISHED",
+          "supply_basis": {
+            "value": "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD. This Option needs 20,000 bbl.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          },
+          "supply_beyond_atp": {
+            "value": "NOT_ESTABLISHED. The Available-to-Promise record at Terminal 3 states 12,000 bbl and names no supply for the other 8,000 bbl.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          },
+          "commitment_split": {
+            "value": "NOT_ESTABLISHED. The Available-to-Promise record does not state how its 12,000 bbl divide between the Customer 07 order and a spot sale.",
+            "basis": [
+              "ATP-TERM03-0412",
+              "SO-LIVE-0007"
+            ]
+          }
+        },
+        "estimate_assumes": "The estimate assumes that the full 20,000 bbl can be sold. Its supply, its release and its split with the customer commitment are NOT_ESTABLISHED.",
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 2,
+        "approver_role": "Commercial Manager",
+        "evidence_for": [
+          {
+            "statement": "The Available-to-Promise record at Terminal 3 states 12,000 bbl of ULSD.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          }
+        ],
+        "evidence_against": [
+          {
+            "statement": "The price and margin are scenario assumptions of this Option. It cites no market observation.",
+            "basis": [
+              "OPT-0412-2"
+            ]
+          },
+          {
+            "statement": "The Available-to-Promise record states 12,000 bbl. This Option needs 20,000 bbl, and that record names no supply for the other 8,000 bbl.",
+            "basis": [
+              "ATP-TERM03-0412"
+            ]
+          },
+          {
+            "statement": "The stock behind the Available-to-Promise figure is a lot with disposition QUALITY_HOLD. This Option names no release basis.",
+            "basis": [
+              "ATP-TERM03-0412",
+              "LOT-5A-0412"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "RESPONDS_TO",
+          "to": "MAR-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "OPT-0412-3",
+      "record_type": "option",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:30:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:30:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:31:00.000000Z"
+      },
+      "payload": {
+        "title": "Hold the volume in the tank and keep the current delivery time",
+        "rank": 3,
+        "volume_bbl": 0,
+        "estimated_margin_effect_usd": 0,
+        "derivation": [
+          {
+            "statement": "No action. No margin effect.",
+            "basis": [
+              "OPT-0412-3"
+            ]
+          }
+        ],
+        "ranking_basis": "SCENARIO_ASSUMPTION",
+        "ranking_note": "The order of these Options is a prototype assumption. No approved rule ranks a customer commitment against a spot sale, and the order does not follow from the estimates.",
+        "terms": {
+          "quantity_bbl": 0,
+          "location": {
+            "value": "Tank TK-301, where lot LOT-5A-0412 is stored.",
+            "basis": [
+              "LOT-5A-0412",
+              "TK-301"
+            ]
+          },
+          "time_window": "The current delivery time stays as it is.",
+          "release_basis": "None needed. Nothing is dispatched.",
+          "supply_basis": "None needed. Nothing is sold or moved."
+        },
+        "authority_class": "AUTO_EXECUTE",
+        "approval_tier": null,
+        "approver_role": null,
+        "evidence_for": [
+          {
+            "statement": "This Option needs no approval and no release.",
+            "basis": [
+              "OPT-0412-3"
+            ]
+          }
+        ],
+        "evidence_against": [
+          {
+            "statement": "This Option changes nothing, so the gross exposure in the Margin-at-Risk refresh stays as that record states it. That record is a planning figure and states no booked outcome.",
+            "basis": [
+              "MAR-5A-0412"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "RESPONDS_TO",
+          "to": "MAR-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "PROP-0412-01",
+      "record_type": "action_proposal",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:40:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:40:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:41:00.000000Z"
+      },
+      "payload": {
+        "title": "Reschedule the Customer 07 delivery to an earlier time",
+        "decision_id": "DEC-0412-01",
+        "action_type": "delivery_reschedule",
+        "delivery_reschedule_hours": 6,
+        "proposer_actor_id": "AGENT-COMMERCIAL-01",
+        "proposer_is_agent": true,
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 2,
+        "approver_role": "Commercial Manager",
+        "quantity": 12000,
+        "unit": "bbl_60F",
+        "estimated_margin_effect_usd": 78000,
+        "estimate_provenance": "DERIVED",
+        "estimate_source": "RELEASED_MODEL_RUN_ABSOLUTE_USD",
+        "estimate_basis": {
+          "value": "The margin effect that the margin effect run, a released model run, holds for this reschedule.",
+          "basis": [
+            "MERUN-0412-01"
+          ]
+        },
+        "knowledge_cutoff_utc": "2028-04-02T14:40:00.000000Z",
+        "expires_at_utc": "2028-04-02T18:40:00.000000Z",
+        "expiry_rule": "Tier 2 expires 4 logical hours after the proposal (ADR-0056)",
+        "policy_version": "policy-v2-mock",
+        "payload_digest": "3f1c0a9d5b7e2e44a1c8d0f6b2e9a7c35d4f8e1b6a0c9d2e7f3b5a8c1d4e6f90",
+        "expected_source_revisions": {
+          "erpnext": "rev-00412-3",
+          "logistics_mysql": "rev-7781"
+        },
+        "writeback_targets": [
+          "erpnext",
+          "logistics_mysql",
+          "twenty_crm"
+        ]
+      },
+      "links": [
+        {
+          "rel": "PROPOSES",
+          "to": "OPT-0412-1"
+        },
+        {
+          "rel": "CHECKS_ACCESS_GRANT",
+          "to": "AG-0031"
+        },
+        {
+          "rel": "NEEDS_RELEASE_AUTHORIZATION_FOR",
+          "to": "LOT-5A-0412"
+        },
+        {
+          "rel": "CHECKS_OPERATIONAL_PERMIT",
+          "to": "OP-LOTO-5A-0031"
+        },
+        {
+          "rel": "ESTIMATE_FROM_MODEL_RUN",
+          "to": "MERUN-0412-01"
+        }
+      ]
+    },
+    {
+      "record_id": "PROP-0412-02",
+      "record_type": "action_proposal",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T15:10:00.000000Z",
+        "recorded_at_utc": "2028-04-02T15:10:20.000000Z",
+        "ingested_at_utc": "2028-04-02T15:11:00.000000Z"
+      },
+      "payload": {
+        "title": "Transfer 15,000 bbl of diesel blendstock inside the refinery",
+        "decision_id": "DEC-0412-02",
+        "action_type": "in_refinery_tank_transfer",
+        "proposer_actor_id": "PER-021",
+        "proposer_is_agent": false,
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 1,
+        "approver_role": "Shift Supervisor",
+        "quantity": 15000,
+        "unit": "bbl_60F",
+        "estimated_margin_effect_usd": 42000,
+        "estimate_provenance": "DERIVED",
+        "estimate_source": "RELEASED_MODEL_RUN_ABSOLUTE_USD",
+        "estimate_basis": {
+          "value": "The margin effect that the planning LP re-run, a released model run, holds for this transfer.",
+          "basis": [
+            "LPRUN-0412-R2"
+          ]
+        },
+        "knowledge_cutoff_utc": "2028-04-02T15:10:00.000000Z",
+        "expires_at_utc": "2028-04-02T15:40:00.000000Z",
+        "expiry_rule": "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
+        "policy_version": "policy-v2-mock",
+        "payload_digest": "a7d2e4c6b8f0a1c3e5d7f9b1a3c5e7d9f1b3a5c7e9d1f3b5a7c9e1d3f5b7a9c1",
+        "expected_source_revisions": {
+          "logistics_mysql": "rev-7781"
+        },
+        "writeback_targets": [
+          "logistics_mysql"
+        ]
+      },
+      "links": [
+        {
+          "rel": "CHECKS_ACCESS_GRANT",
+          "to": "AG-0032"
+        },
+        {
+          "rel": "ESTIMATE_FROM_MODEL_RUN",
+          "to": "LPRUN-0412-R2"
+        }
+      ]
+    },
+    {
+      "record_id": "PROP-0412-06",
+      "record_type": "action_proposal",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T15:12:00.000000Z",
+        "recorded_at_utc": "2028-04-02T15:12:20.000000Z",
+        "ingested_at_utc": "2028-04-02T15:13:00.000000Z"
+      },
+      "payload": {
+        "title": "Transfer 16,000 bbl of diesel blendstock between refinery tanks",
+        "decision_id": "DEC-0412-06",
+        "action_type": "in_refinery_tank_transfer",
+        "proposer_actor_id": "PER-021",
+        "proposer_is_agent": false,
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 1,
+        "approver_role": "Shift Supervisor",
+        "quantity": 16000,
+        "unit": "bbl_60F",
+        "estimated_margin_effect_usd": null,
+        "estimate_provenance": null,
+        "estimate_source": null,
+        "estimate_basis": "No estimate. This proposal names no released model run.",
+        "knowledge_cutoff_utc": "2028-04-02T15:12:00.000000Z",
+        "expires_at_utc": "2028-04-02T15:42:00.000000Z",
+        "expiry_rule": "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
+        "policy_version": "policy-v2-mock",
+        "payload_digest": "e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4",
+        "expected_source_revisions": {
+          "logistics_mysql": "rev-7781"
+        },
+        "writeback_targets": [
+          "logistics_mysql"
+        ]
+      },
+      "links": [
+        {
+          "rel": "CHECKS_ACCESS_GRANT",
+          "to": "AG-0032"
+        }
+      ]
+    },
+    {
+      "record_id": "PROP-0412-05",
+      "record_type": "action_proposal",
+      "grant_scope": "plant_physics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:25:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:25:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:26:00.000000Z"
+      },
+      "payload": {
+        "title": "Shift the diesel cut point by 3 degrees Celsius",
+        "decision_id": "DEC-0412-05",
+        "action_type": "cdu_vdu_cut_point_shift",
+        "proposer_actor_id": "AGENT-OPS-02",
+        "proposer_is_agent": true,
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 1,
+        "approver_role": "Shift Supervisor",
+        "quantity": 3,
+        "unit": "degC",
+        "estimated_margin_effect_usd": 15000,
+        "estimate_provenance": "SCENARIO_ASSUMPTION",
+        "estimate_source": null,
+        "estimate_basis": "Prototype assumption for this mock. Not from #257 and not from a model run.",
+        "knowledge_cutoff_utc": "2028-04-02T14:25:00.000000Z",
+        "expires_at_utc": "2028-04-02T14:55:00.000000Z",
+        "expiry_rule": "Tier 1 expires 30 logical minutes after the proposal (ADR-0056)",
+        "policy_version": "policy-v2-mock",
+        "payload_digest": "c9e1d3f5b7a9c1e3d5f7b9a1c3e5d7f9b1a3c5e7d9f1b3a5c7e9d1f3b5a7c9e1",
+        "expected_source_revisions": {},
+        "writeback_targets": []
+      },
+      "links": [
+        {
+          "rel": "CHECKS_ACCESS_GRANT",
+          "to": "AG-0032"
+        }
+      ]
+    },
+    {
+      "record_id": "PROP-0412-03",
+      "record_type": "action_proposal",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:20:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:20:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:21:00.000000Z"
+      },
+      "payload": {
+        "title": "Raise the Unit 5A feed controller setpoint",
+        "decision_id": "DEC-0412-03",
+        "action_type": "write_ot_setpoint_interlock_or_alarm_limit",
+        "proposer_actor_id": "AGENT-OPS-02",
+        "proposer_is_agent": true,
+        "authority_class": "PROHIBITED",
+        "approval_tier": null,
+        "approver_role": null,
+        "quantity": 39500,
+        "unit": "bbl/day",
+        "estimated_margin_effect_usd": null,
+        "estimate_provenance": null,
+        "estimate_source": null,
+        "estimate_basis": "No estimate. A PROHIBITED action is never classified by an estimate.",
+        "knowledge_cutoff_utc": "2028-04-02T14:20:00.000000Z",
+        "expires_at_utc": "2028-04-02T14:20:00.000000Z",
+        "expiry_rule": "PROHIBITED maps to DENIED. No approval path exists (ADR-0056).",
+        "policy_version": "policy-v2-mock",
+        "payload_digest": "0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c",
+        "expected_source_revisions": {},
+        "writeback_targets": []
+      },
+      "links": [
+        {
+          "rel": "TARGETS",
+          "to": "TAG-REFA.DHT.FI_5101.PV"
+        }
+      ]
+    },
+    {
+      "record_id": "PROP-0412-04",
+      "record_type": "action_proposal",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T15:05:00.000000Z",
+        "recorded_at_utc": "2028-04-02T15:05:20.000000Z",
+        "ingested_at_utc": "2028-04-02T15:06:00.000000Z"
+      },
+      "payload": {
+        "title": "Sell 20,000 bbl of ULSD on the spot market",
+        "decision_id": "DEC-0412-04",
+        "action_type": "spot_purchase_or_sale",
+        "proposer_actor_id": "PER-014",
+        "proposer_is_agent": false,
+        "authority_class": "REQUIRE_APPROVAL",
+        "approval_tier": 2,
+        "approver_role": "Commercial Manager",
+        "quantity": 20000,
+        "unit": "bbl_60F",
+        "estimated_margin_effect_usd": 80000,
+        "estimated_notional_usd": 1900000,
+        "estimate_provenance": "SCENARIO_ASSUMPTION",
+        "estimate_source": null,
+        "estimate_basis": "Assumed price and margin of the Option this proposal carries. Not from #257 and not from a model run.",
+        "knowledge_cutoff_utc": "2028-04-02T15:05:00.000000Z",
+        "expires_at_utc": "2028-04-02T19:05:00.000000Z",
+        "expiry_rule": "Tier 2 expires 4 logical hours after the proposal (ADR-0056)",
+        "policy_version": "policy-v2-mock",
+        "payload_digest": "5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d",
+        "expected_source_revisions": {
+          "erpnext": "rev-00412-3"
+        },
+        "writeback_targets": [
+          "erpnext",
+          "twenty_crm"
+        ]
+      },
+      "links": [
+        {
+          "rel": "PROPOSES",
+          "to": "OPT-0412-2"
+        },
+        {
+          "rel": "CHECKS_ACCESS_GRANT",
+          "to": "AG-0031"
+        }
+      ]
+    },
+    {
+      "record_id": "AG-0031",
+      "record_type": "access_grant",
+      "grant_scope": "access_grants",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "access_grants",
+      "clocks": {
+        "effective_at_utc": "2028-03-15T14:00:00.000000Z",
+        "recorded_at_utc": "2028-03-15T14:00:20.000000Z",
+        "ingested_at_utc": "2028-03-15T14:01:00.000000Z"
+      },
+      "payload": {
+        "title": "Access Grant: approve Tier 2 commercial actions",
+        "grants": "action permission",
+        "action_scope": "approve_tier_2_commercial",
+        "holder_role": "Commercial Manager",
+        "valid_from_utc": "2028-03-15T14:00:00.000000Z",
+        "valid_until_utc": null,
+        "issued_by": "Access and Grants domain"
+      },
+      "links": []
+    },
+    {
+      "record_id": "AG-0032",
+      "record_type": "access_grant",
+      "grant_scope": "access_grants",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "access_grants",
+      "clocks": {
+        "effective_at_utc": "2028-03-15T14:00:00.000000Z",
+        "recorded_at_utc": "2028-03-15T14:00:20.000000Z",
+        "ingested_at_utc": "2028-03-15T14:01:00.000000Z"
+      },
+      "payload": {
+        "title": "Access Grant: approve Tier 1 physical actions",
+        "grants": "action permission",
+        "action_scope": "approve_tier_1_physical",
+        "holder_role": "Shift Supervisor",
+        "valid_from_utc": "2028-03-15T14:00:00.000000Z",
+        "valid_until_utc": null,
+        "issued_by": "Access and Grants domain"
+      },
+      "links": []
+    },
+    {
+      "record_id": "RA-5A-0412",
+      "record_type": "release_authorization",
+      "grant_scope": "lab_quality",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "refinery_lims",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T17:20:00.000000Z",
+        "recorded_at_utc": "2028-04-02T17:20:20.000000Z",
+        "ingested_at_utc": "2028-04-02T17:21:00.000000Z"
+      },
+      "payload": {
+        "title": "Release Authorization for the ULSD lot",
+        "issued_by_role": "Laboratory Supervisor",
+        "canary": "POSTCUTOFF-CANARY-RA-c2e8"
+      },
+      "links": [
+        {
+          "rel": "RELEASES",
+          "to": "LOT-5A-0412"
+        }
+      ]
+    },
+    {
+      "record_id": "BRST-wm2-baseline",
+      "record_type": "branch_status",
+      "grant_scope": "branch_control",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-01T05:00:00.000000Z",
+        "recorded_at_utc": "2028-04-01T05:00:00.000000Z",
+        "ingested_at_utc": "2028-04-01T05:00:00.000000Z"
+      },
+      "payload": {
+        "title": "Checkpoint status",
+        "state": "CLOSED_HISTORY_IMMUTABLE",
+        "checkpoint_manifest_sha256": "9a1f4c7e2b5d8a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c",
+        "checkpoint_at_utc": "2028-04-01T05:00:00.000000Z",
+        "sealed_components": {
+          "kernel": "SEALED",
+          "resource_queue": "SEALED",
+          "subledger": "SEALED",
+          "outbox_inbox": "SEALED"
+        },
+        "writeback": "NONE",
+        "promotion": "This is the baseline."
+      },
+      "links": []
+    },
+    {
+      "record_id": "BRST-live-forward-01-1",
+      "record_type": "branch_status",
+      "grant_scope": "branch_control",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T13:05:00.000000Z",
+        "recorded_at_utc": "2028-04-02T13:05:20.000000Z",
+        "ingested_at_utc": "2028-04-02T13:06:00.000000Z"
+      },
+      "payload": {
+        "title": "Checkpoint status",
+        "state": "ACTIVE_HEADLESS",
+        "checkpoint_manifest_sha256": "7e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f8e1b",
+        "checkpoint_at_utc": "2028-04-01T05:00:00.000000Z",
+        "sealed_components": {
+          "kernel": "SEALED",
+          "resource_queue": "SEALED",
+          "subledger": "SEALED",
+          "outbox_inbox": "SEALED"
+        },
+        "writeback": "STAGING_LEDGER_ONLY",
+        "staged_drafts": 0,
+        "promotion": "Promotion to a new baseline is a separate human-governed step. It is not available here."
+      },
+      "links": []
+    },
+    {
+      "record_id": "BRST-live-forward-01-2",
+      "record_type": "branch_status",
+      "grant_scope": "branch_control",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T15:00:00.000000Z",
+        "recorded_at_utc": "2028-04-02T15:00:20.000000Z",
+        "ingested_at_utc": "2028-04-02T15:01:00.000000Z"
+      },
+      "payload": {
+        "title": "Checkpoint status",
+        "state": "ACTIVE_HEADLESS",
+        "checkpoint_manifest_sha256": "4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9a2c5f8e1b4d7a",
+        "checkpoint_at_utc": "2028-04-02T15:00:00.000000Z",
+        "sealed_components": {
+          "kernel": "SEALED",
+          "resource_queue": "SEALED",
+          "subledger": "SEALED",
+          "outbox_inbox": "SEALED"
+        },
+        "writeback": "STAGING_LEDGER_ONLY",
+        "staged_drafts": 2,
+        "promotion": "Promotion to a new baseline is a separate human-governed step. It is not available here."
+      },
+      "links": []
+    },
+    {
+      "record_id": "BRST-whatif-draft-01",
+      "record_type": "branch_status",
+      "grant_scope": "branch_control",
+      "branch_id": "whatif-draft-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:35:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:35:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:36:00.000000Z"
+      },
+      "payload": {
+        "title": "Checkpoint status",
+        "state": "DRAFT_UNAPPROVED",
+        "checkpoint_manifest_sha256": "c2e5b8d1a4c7f0e3b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5",
+        "checkpoint_at_utc": "2028-04-02T14:35:00.000000Z",
+        "sealed_components": {
+          "kernel": "SEALED",
+          "resource_queue": "SEALED",
+          "subledger": "NOT_SEALED",
+          "outbox_inbox": "SEALED"
+        },
+        "writeback": "STAGING_LEDGER_ONLY",
+        "staged_drafts": 1,
+        "promotion": "Drafts stay in the branch-scoped staging ledger until a person reviews them."
+      },
+      "links": []
+    },
+    {
+      "record_id": "BRST-scenario-c-01",
+      "record_type": "branch_status",
+      "grant_scope": "branch_control",
+      "branch_id": "scenario-c-01",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2017-08-26T12:00:00.000000Z",
+        "recorded_at_utc": "2017-08-26T12:00:20.000000Z",
+        "ingested_at_utc": "2017-08-26T12:01:00.000000Z"
+      },
+      "payload": {
+        "title": "Checkpoint status",
+        "state": "SCENARIO_SEPARATE_HISTORY",
+        "checkpoint_manifest_sha256": "f0e3b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3",
+        "checkpoint_at_utc": "2017-08-26T12:00:00.000000Z",
+        "sealed_components": {
+          "kernel": "SEALED",
+          "resource_queue": "SEALED",
+          "subledger": "SEALED",
+          "outbox_inbox": "SEALED"
+        },
+        "writeback": "NONE",
+        "promotion": "Never joins the continuous close chain."
+      },
+      "links": []
+    },
+    {
+      "record_id": "EVT-HARVEY-0001",
+      "record_type": "event",
+      "grant_scope": "plant_physics",
+      "branch_id": "scenario-c-01",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2017-08-25T18:00:00.000000Z",
+        "recorded_at_utc": "2017-08-25T18:00:20.000000Z",
+        "ingested_at_utc": "2017-08-25T18:01:00.000000Z"
+      },
+      "payload": {
+        "event_type": "weather.hurricane.landfall_warning",
+        "title": "Landfall warning for the refinery site",
+        "canary": "HARVEY-BRANCH-CANARY-5d1c"
+      },
+      "links": []
+    },
+    {
+      "record_id": "KPI-LIVE-ATP",
+      "record_type": "branch_kpi",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:12:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:12:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:13:00.000000Z"
+      },
+      "payload": {
+        "kpi": "ULSD Available-to-Promise at Terminal 3",
+        "unit": "bbl",
+        "value": 12000
+      },
+      "links": []
+    },
+    {
+      "record_id": "KPI-LIVE-MAR",
+      "record_type": "branch_kpi",
+      "grant_scope": "finance_gl",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:15:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:15:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:16:00.000000Z"
+      },
+      "payload": {
+        "kpi": "Prorated planning exposure",
+        "unit": "USD",
+        "value": 659686.47
+      },
+      "links": []
+    },
+    {
+      "record_id": "KPI-LIVE-PEN",
+      "record_type": "branch_kpi",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:30:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:30:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:31:00.000000Z"
+      },
+      "payload": {
+        "kpi": "Estimated shortfall penalty avoided",
+        "unit": "USD",
+        "value": 78000
+      },
+      "links": []
+    },
+    {
+      "record_id": "KPI-WHATIF-ATP",
+      "record_type": "branch_kpi",
+      "grant_scope": "supply_chain_logistics",
+      "branch_id": "whatif-draft-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:36:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:36:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:37:00.000000Z"
+      },
+      "payload": {
+        "kpi": "ULSD Available-to-Promise at Terminal 3",
+        "unit": "bbl",
+        "value": 0
+      },
+      "links": []
+    },
+    {
+      "record_id": "KPI-WHATIF-MAR",
+      "record_type": "branch_kpi",
+      "grant_scope": "finance_gl",
+      "branch_id": "whatif-draft-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:36:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:36:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:37:00.000000Z"
+      },
+      "payload": {
+        "kpi": "Prorated planning exposure",
+        "unit": "USD",
+        "value": 0
+      },
+      "links": []
+    },
+    {
+      "record_id": "KPI-WHATIF-PEN",
+      "record_type": "branch_kpi",
+      "grant_scope": "commercial_crm",
+      "branch_id": "whatif-draft-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:36:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:36:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:37:00.000000Z"
+      },
+      "payload": {
+        "kpi": "Estimated shortfall penalty avoided",
+        "unit": "USD",
+        "value": 0
+      },
+      "links": []
+    },
+    {
+      "record_id": "CLOSE-2028-05",
+      "record_type": "monthly_close",
+      "grant_scope": "finance_gl",
+      "branch_id": "wm2-baseline",
+      "split": "r25_holdout",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-01T04:00:00.000000Z",
+        "recorded_at_utc": "2028-04-01T04:00:20.000000Z",
+        "ingested_at_utc": "2028-04-01T04:01:00.000000Z"
+      },
+      "payload": {
+        "title": "May 2028 close",
+        "canary": "R25-HOLDOUT-CANARY-ab47"
+      },
+      "links": []
+    },
+    {
+      "record_id": "CWA-0001",
+      "record_type": "crosswalk_assertion",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-20T10:00:00.000000Z",
+        "recorded_at_utc": "2028-03-20T10:00:20.000000Z",
+        "ingested_at_utc": "2028-03-20T10:01:00.000000Z"
+      },
+      "payload": {
+        "provenance_note": "Reified, effective-dated. Never owl:sameAs.",
+        "source_system": "ot_historian",
+        "source_namespace": "dcs-legacy",
+        "native_id": "5A_FI5101",
+        "canonical_ref": {
+          "value": "REFA.DHT.FI_5101.PV",
+          "basis": [
+            "TAG-REFA.DHT.FI_5101.PV"
+          ]
+        },
+        "mapping_relation": "skos:exactMatch",
+        "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+        "valid_to_utc": null,
+        "status": "ACCEPTED",
+        "steward_ref": "PER-001",
+        "decision_ref": "IDS-DEC-0101",
+        "evidence_ref": "EDI drawing 510-PID-003 rev C",
+        "tag_class": "Class 2: legacy DCS convention",
+        "ice_class": 2
+      },
+      "links": [
+        {
+          "rel": "MAPS_TO",
+          "to": "TAG-REFA.DHT.FI_5101.PV"
+        }
+      ]
+    },
+    {
+      "record_id": "CWA-0002",
+      "record_type": "crosswalk_assertion",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-20T10:00:00.000000Z",
+        "recorded_at_utc": "2028-03-20T10:00:20.000000Z",
+        "ingested_at_utc": "2028-03-20T10:01:00.000000Z"
+      },
+      "payload": {
+        "provenance_note": "Reified, effective-dated. Never owl:sameAs.",
+        "source_system": "erpnext",
+        "source_namespace": "erpnext.customer",
+        "native_id": "CUST-00007",
+        "canonical_ref": {
+          "value": "CUST-07",
+          "basis": [
+            "CUST-07"
+          ]
+        },
+        "mapping_relation": "ppc:bridgesTo",
+        "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+        "valid_to_utc": null,
+        "status": "ACCEPTED",
+        "steward_ref": "PER-001",
+        "decision_ref": "IDS-DEC-0102",
+        "evidence_ref": "Customer master load receipt",
+        "tag_class": "Not a tag",
+        "ice_class": null
+      },
+      "links": [
+        {
+          "rel": "MAPS_TO",
+          "to": "CUST-07"
+        }
+      ]
+    },
+    {
+      "record_id": "CWA-0003",
+      "record_type": "crosswalk_assertion",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-20T10:00:00.000000Z",
+        "recorded_at_utc": "2028-03-20T10:00:20.000000Z",
+        "ingested_at_utc": "2028-03-20T10:01:00.000000Z"
+      },
+      "payload": {
+        "provenance_note": "Reified, effective-dated. Never owl:sameAs.",
+        "source_system": "ot_historian",
+        "source_namespace": "vendor-skid-K",
+        "native_id": "PKG7.TT.004",
+        "canonical_ref": {
+          "value": "REFA.DHT.TI_5107.PV",
+          "basis": [
+            "TAG-REFA.DHT.TI_5107.PV"
+          ]
+        },
+        "mapping_relation": "skos:closeMatch",
+        "valid_from_utc": "2027-02-01T06:00:00.000000Z",
+        "valid_to_utc": null,
+        "status": "PROPOSED",
+        "steward_ref": null,
+        "decision_ref": null,
+        "evidence_ref": "Candidate from the harmonizer agent",
+        "tag_class": "Class 3: vendor package skid tag",
+        "ice_class": 3,
+        "proposed_by": "AGENT-HARMONIZER-01"
+      },
+      "links": [
+        {
+          "rel": "MAPS_TO",
+          "to": "TAG-REFA.DHT.TI_5107.PV"
+        }
+      ]
+    },
+    {
+      "record_id": "CWA-0004",
+      "record_type": "crosswalk_assertion",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-20T10:00:00.000000Z",
+        "recorded_at_utc": "2028-03-20T10:00:20.000000Z",
+        "ingested_at_utc": "2028-03-20T10:01:00.000000Z"
+      },
+      "payload": {
+        "provenance_note": "Reified, effective-dated. Never owl:sameAs.",
+        "source_system": "ot_historian",
+        "source_namespace": "dcs-legacy",
+        "native_id": "TI-101",
+        "canonical_ref": {
+          "value": "REFA.CDU.TI_1101.PV",
+          "basis": [
+            "TAG-REFA.CDU.TI_1101.PV"
+          ]
+        },
+        "mapping_relation": "skos:exactMatch",
+        "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+        "valid_to_utc": null,
+        "status": "CONFLICT",
+        "steward_ref": null,
+        "decision_ref": null,
+        "evidence_ref": "Two units use the short name TI-101",
+        "tag_class": "Class 5: ambiguous colliding short name",
+        "ice_class": 5,
+        "conflict_group": "TI-101"
+      },
+      "links": [
+        {
+          "rel": "MAPS_TO",
+          "to": "TAG-REFA.CDU.TI_1101.PV"
+        }
+      ]
+    },
+    {
+      "record_id": "CWA-0005",
+      "record_type": "crosswalk_assertion",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-20T10:00:00.000000Z",
+        "recorded_at_utc": "2028-03-20T10:00:20.000000Z",
+        "ingested_at_utc": "2028-03-20T10:01:00.000000Z"
+      },
+      "payload": {
+        "provenance_note": "Reified, effective-dated. Never owl:sameAs.",
+        "source_system": "ot_historian",
+        "source_namespace": "dcs-legacy",
+        "native_id": "TI-101",
+        "canonical_ref": {
+          "value": "REFA.DHT.TI_5101.PV",
+          "basis": [
+            "TAG-REFA.DHT.TI_5101.PV"
+          ]
+        },
+        "mapping_relation": "skos:exactMatch",
+        "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+        "valid_to_utc": null,
+        "status": "CONFLICT",
+        "steward_ref": null,
+        "decision_ref": null,
+        "evidence_ref": "Two units use the short name TI-101",
+        "tag_class": "Class 5: ambiguous colliding short name",
+        "ice_class": 5,
+        "conflict_group": "TI-101"
+      },
+      "links": [
+        {
+          "rel": "MAPS_TO",
+          "to": "TAG-REFA.DHT.TI_5101.PV"
+        }
+      ]
+    },
+    {
+      "record_id": "CWA-0006",
+      "record_type": "crosswalk_assertion",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-20T10:00:00.000000Z",
+        "recorded_at_utc": "2028-03-20T10:00:20.000000Z",
+        "ingested_at_utc": "2028-03-20T10:01:00.000000Z"
+      },
+      "payload": {
+        "provenance_note": "Reified, effective-dated. Never owl:sameAs.",
+        "source_system": "ot_historian",
+        "source_namespace": "dcs-legacy",
+        "native_id": "5A_PI5120_OLD",
+        "canonical_ref": {
+          "value": "REFA.DHT.PI_5120.PV",
+          "basis": [
+            "TAG-REFA.DHT.PI_5120.PV"
+          ]
+        },
+        "mapping_relation": "skos:exactMatch",
+        "valid_from_utc": "2025-07-01T05:00:00.000000Z",
+        "valid_to_utc": "2027-06-01T05:00:00.000000Z",
+        "status": "SUPERSEDED",
+        "steward_ref": "PER-001",
+        "decision_ref": "IDS-DEC-0077",
+        "evidence_ref": "Tag renamed in the 2027 DCS migration",
+        "tag_class": "Class 6: temporal rename, retired tag",
+        "ice_class": 6
+      },
+      "links": [
+        {
+          "rel": "MAPS_TO",
+          "to": "TAG-REFA.DHT.PI_5120.PV"
+        }
+      ]
+    },
+    {
+      "record_id": "UCE-0001",
+      "record_type": "unit_conversion_edge",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "from_unit": "ppmw",
+        "to_unit": "P1",
+        "factor": 0.0001,
+        "basis_note": "#257 section 7. P1 is the unit code for percent.",
+        "example": "8 ppmw * 0.0001 = 0.0008 P1",
+        "direction": "projection only"
+      },
+      "links": []
+    },
+    {
+      "record_id": "UCE-0002",
+      "record_type": "unit_conversion_edge",
+      "grant_scope": "identity_crosswalk",
+      "branch_id": "wm2-baseline",
+      "split": "validation",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-03-31T12:00:00.000000Z",
+        "recorded_at_utc": "2028-03-31T12:00:20.000000Z",
+        "ingested_at_utc": "2028-03-31T12:01:00.000000Z"
+      },
+      "payload": {
+        "from_unit": "P1",
+        "to_unit": "ppmw",
+        "factor": 10000,
+        "basis_note": "Inverse of UCE-0001.",
+        "example": "0.0008 P1 * 10,000 = 8 ppmw",
+        "direction": "projection only"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-01",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "exe.dev PPC VM",
+        "service": "workspace API (FastAPI)",
+        "state": "UP",
+        "role": "core service",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-02",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "exe.dev PPC VM",
+        "service": "PostgreSQL 17 + TimescaleDB",
+        "state": "UP",
+        "role": "workflow state, approvals, live historian window",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-03",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "exe.dev PPC VM",
+        "service": "NATS JetStream",
+        "state": "UP",
+        "role": "IT event bus",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-04",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "exe.dev PPC VM",
+        "service": "Mosquitto (Sparkplug B)",
+        "state": "DEGRADED",
+        "role": "OT live branch stream",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-05",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "exe.dev PPC VM",
+        "service": "OTel collector",
+        "state": "UP",
+        "role": "observability",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-06",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "exe.dev PPC VM",
+        "service": "Relate v1.4.0 Bolt replica (--read-only)",
+        "state": "UP",
+        "role": "serving graph",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-07",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "omarchy-taekwondo.exe.xyz",
+        "service": "ERPNext",
+        "state": "UP",
+        "role": "system of record: commercial transactions",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-08",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "omarchy-taekwondo.exe.xyz",
+        "service": "OpenMetadata",
+        "state": "UP",
+        "role": "system of record: catalog and lineage",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-09",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "omarchy-taekwondo.exe.xyz",
+        "service": "Twenty CRM",
+        "state": "UP",
+        "role": "system of record: accounts",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "SVC-10",
+      "record_type": "service_health",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "host": "omarchy-taekwondo.exe.xyz",
+        "service": "Relate v1.4.0 single writer",
+        "state": "UP",
+        "role": "graph ingestion",
+        "observed_at_utc": "2028-04-02T14:50:00.000000Z"
+      },
+      "links": []
+    },
+    {
+      "record_id": "BKP-sqlite",
+      "record_type": "backup_tail",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "store": "SQLite WAL (simulation, checkpoints, subledger, outbox/inbox)",
+        "source_high_water": 48211,
+        "shipped_high_water": 48211,
+        "state": "CURRENT"
+      },
+      "links": []
+    },
+    {
+      "record_id": "BKP-postgres",
+      "record_type": "backup_tail",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "store": "PostgreSQL WAL archive",
+        "source_high_water": 9904,
+        "shipped_high_water": 9904,
+        "state": "CURRENT"
+      },
+      "links": []
+    },
+    {
+      "record_id": "BKP-mariadb",
+      "record_type": "backup_tail",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "store": "MariaDB row binlog (ERPNext)",
+        "source_high_water": 20417,
+        "shipped_high_water": 20390,
+        "state": "RECOVERY_GAP",
+        "missing_tail": 27,
+        "consequence": "Outbound consequential write-backs to ERPNext are paused until the tail is reconciled. Read-only replay stays allowed."
+      },
+      "links": []
+    },
+    {
+      "record_id": "BKP-mysql",
+      "record_type": "backup_tail",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "store": "MySQL row binlog (logistics)",
+        "source_high_water": 7781,
+        "shipped_high_water": 7781,
+        "state": "CURRENT"
+      },
+      "links": []
+    },
+    {
+      "record_id": "BKP-relate",
+      "record_type": "backup_tail",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "store": "Relate .rl snapshot",
+        "source_high_water": 311,
+        "shipped_high_water": 311,
+        "state": "CURRENT"
+      },
+      "links": []
+    },
+    {
+      "record_id": "DRIFT-01",
+      "record_type": "verification_drift",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "model": "v2_writeback_saga.qnt",
+        "state": "VERIFICATION_DRIFT",
+        "last_verified_commit": "5131f44",
+        "touched": "integration/v2/contracts.py",
+        "consequence": "Claims that rest on this model stay withheld until the model and checks are rerun."
+      },
+      "links": []
+    },
+    {
+      "record_id": "DRIFT-02",
+      "record_type": "verification_drift",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "model": "v2_cutoff_and_authority.qnt",
+        "state": "IN_SYNC",
+        "last_verified_commit": "5131f44",
+        "touched": null,
+        "consequence": null
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-1",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 1,
+        "title": "Point-in-time decision reconstruction, including the 60 second window",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-2",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 2,
+        "title": "An Access Grant does not entail reliance",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-3",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 3,
+        "title": "A passing assay does not entail a Release Authorization",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-4",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 4,
+        "title": "An Option never counts as an Instruction or Decision",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-5",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 5,
+        "title": "Ambiguous, unmapped and retired tags fail closed to UNRESOLVED",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "INCONCLUSIVE"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-6",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 6,
+        "title": "DENY beats ALLOW; revoked, expired and backdated grants deny; r25_holdout excluded",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-7",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 7,
+        "title": "Consumes is distinct from produces; POTENTIAL_EXPOSURE is distinct from quantified impact",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "GATE-8",
+      "record_type": "semantic_gate",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "gate_number": 8,
+        "title": "Cross-branch isolation",
+        "pyshacl": "PASS",
+        "oxigraph_sparql": "PASS",
+        "relate_cypher": "PASS"
+      },
+      "links": []
+    },
+    {
+      "record_id": "LOSS-01",
+      "record_type": "rdf_lpg_loss_report",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "state": "PRESENT",
+        "dropped_constructs": 3,
+        "note": "Three RDF constructs have no LPG form in this mock report."
+      },
+      "links": []
+    },
+    {
+      "record_id": "MANIFEST-01",
+      "record_type": "bundle_manifest",
+      "grant_scope": "platform_operations",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:50:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:50:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:50:30.000000Z"
+      },
+      "payload": {
+        "fixture_status": "Mock status. Not a reading from a live host.",
+        "bundle_version": "0.0.0-mock.1",
+        "leak_audit": "PASS",
+        "parity_vectors": "PRESENT",
+        "expected_manifest_sha256": "b6d9a2c5f8e1b4d7a0c3f6e9b2d5a8c1f4e7b0d3a6c9f2e5b8d1a4c7f0e3b6d9",
+        "r25_holdout": "EXCLUDED_BY_DEFAULT"
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-UNS",
+      "record_type": "ice_uns_hierarchy",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "root": "PPC",
+        "tree": [
+          {
+            "path": "PPC",
+            "level": "Enterprise"
+          },
+          {
+            "path": "PPC/REFA",
+            "level": "Site"
+          },
+          {
+            "path": "PPC/REFA/DHT",
+            "level": "Area"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A",
+            "level": "Unit"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A/FI_5101",
+            "level": "Equipment"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A/FI_5101/PV",
+            "level": "Tag"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A/TI_5101",
+            "level": "Equipment"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A/TI_5101/PV",
+            "level": "Tag"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A/PI_5120",
+            "level": "Equipment"
+          },
+          {
+            "path": "PPC/REFA/DHT/5A/PI_5120/PV",
+            "level": "Tag"
+          }
+        ]
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-SPB",
+      "record_type": "ice_sparkplug_health",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "group_id": "PPC-REFA",
+        "edge_nodes": [
+          {
+            "edge_node": "DHT-EDGE-01",
+            "state": "ONLINE",
+            "last_nbirth_utc": "2028-04-02T05:02:11.000000Z",
+            "sequence_gaps_last_hour": 0
+          },
+          {
+            "edge_node": "DHT-EDGE-02",
+            "state": "STALE",
+            "last_nbirth_utc": "2028-04-02T11:47:30.000000Z",
+            "sequence_gaps_last_hour": 4
+          },
+          {
+            "edge_node": "TANKFARM-EDGE-01",
+            "state": "ONLINE",
+            "last_nbirth_utc": "2028-04-02T05:02:40.000000Z",
+            "sequence_gaps_last_hour": 0
+          }
+        ]
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-OPCUA",
+      "record_type": "ice_opcua_health",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "endpoint": "opc.tcp://refa-ot-sim:4840 (simulated)",
+        "session_state": "ACTIVE",
+        "namespace": "urn:ppc:refa:ot",
+        "quality_counts": [
+          {
+            "quality": "GOOD",
+            "encoding": "0x00000000",
+            "tags": 1184
+          },
+          {
+            "quality": "UNCERTAIN",
+            "encoding": "0x40000000",
+            "tags": 37
+          },
+          {
+            "quality": "BAD",
+            "encoding": "0x80000000",
+            "tags": 12
+          }
+        ]
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-CLASS-1",
+      "record_type": "ice_harmonization_class",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "class_number": 1,
+        "name": "Site and unit prefixes",
+        "target_share_pct": 30
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-CLASS-2",
+      "record_type": "ice_harmonization_class",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "class_number": 2,
+        "name": "Legacy DCS conventions",
+        "target_share_pct": 25
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-CLASS-3",
+      "record_type": "ice_harmonization_class",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "class_number": 3,
+        "name": "Vendor package skid tags",
+        "target_share_pct": 15
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-CLASS-4",
+      "record_type": "ice_harmonization_class",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "class_number": 4,
+        "name": "Suffix and unit drift (ppmw and P1)",
+        "target_share_pct": 15
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-CLASS-5",
+      "record_type": "ice_harmonization_class",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "class_number": 5,
+        "name": "Ambiguous colliding short names",
+        "target_share_pct": 10
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-CLASS-6",
+      "record_type": "ice_harmonization_class",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "class_number": 6,
+        "name": "Temporal renames, retired and orphan tags",
+        "target_share_pct": 5
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-ISSUE-04",
+      "record_type": "ice_tag_issue",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "native_id": "REFA.DHT.AI_5140.PV",
+        "issue": "QUALITY_BAD",
+        "reason_class": "OPC UA",
+        "detail": "Quality 0x80000000 for the last 14 samples. STALE or BAD telemetry blocks consequential execution."
+      },
+      "links": []
+    },
+    {
+      "record_id": "ICE-ISSUE-05",
+      "record_type": "ice_tag_issue",
+      "grant_scope": "ot_telemetry",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "SYNTHETIC",
+      "source_system": "ot_historian",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:45:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:45:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:45:30.000000Z"
+      },
+      "payload": {
+        "native_id": "DHT-EDGE-02",
+        "issue": "SPARKPLUG_STALE",
+        "reason_class": "Sparkplug B",
+        "detail": "Four sequence gaps in the last hour."
+      },
+      "links": []
+    }
+  ]
+}
