@@ -4,14 +4,20 @@ Decision: ADR-0093. Property ID: ``WM2-AUTH-01``. The slice is the JSON document
 ``generators/workforce_v2.py`` writes. This module validates it, answers questions about it
 at one instant, and runs a request from a native login through identity resolution, role
 lookup and the access rules of :mod:`integration.v2.authority`.
+
+Every question reads a valid slice only. :func:`reads_a_valid_slice` stands before each public
+function that takes a slice, here and in :mod:`integration.v2.workforce_projections`, and
+raises ``ValueError`` for a slice that :func:`record_problems` refuses. So the functions
+below it rely on the rules of the schema and of ``_reference_problems`` and repeat none.
 """
 from __future__ import annotations
 
+import copy
 import json
 from datetime import date
-from functools import lru_cache
+from functools import lru_cache, wraps
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from integration.v2 import authority, clocks
 from integration.v2 import world_calendar as cal
@@ -177,6 +183,13 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
     for assignment in slice_data["assignments"]:
         if assignment["person_id"] not in persons or assignment["position_id"] not in positions:
             found.append(f"{assignment['assignment_id']}: unknown person or position")
+    # Sorted by seat and start, two assignments of one seat overlap when the later starts before
+    # the earlier ends. An assignment whose end is null has no end.
+    in_order = sorted(slice_data["assignments"], key=lambda row: (row["position_id"], row["valid_from_utc"]))
+    for earlier, later in zip(in_order, in_order[1:]):
+        ends = earlier["valid_until_utc"]
+        if earlier["position_id"] == later["position_id"] and (ends is None or later["valid_from_utc"] < ends):
+            found.append(f"{later['position_id']}: two people hold the position at once")
     for line in slice_data["reporting_lines"]:
         if line["from_position_id"] not in positions or line["to_position_id"] not in positions:
             found.append(f"{line['reporting_line_id']}: unknown position")
@@ -232,44 +245,68 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------------------
+# The gate before every question
+# ---------------------------------------------------------------------------------------
+
+class _CheckedSlice(dict):
+    """A private copy of a slice that :func:`record_problems` accepted. No caller is given one."""
+
+
+@lru_cache(maxsize=8)
+def _check_text(text: str) -> tuple[_CheckedSlice, tuple[str, ...]]:
+    """Return the slice this JSON text holds and every reason it is not valid."""
+    slice_data = json.loads(text)
+    problems = tuple(record_problems("workforce_v2", slice_data))
+    return _CheckedSlice({} if problems else slice_data), problems
+
+
+def _checked(slice_data: Any) -> _CheckedSlice:
+    """Return the checked copy of the slice, or raise ``ValueError`` when it is not valid.
+
+    The result is remembered by content, so a slice that is edited is checked again.
+    """
+    try:
+        text = json.dumps(slice_data, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"the workforce slice is not valid: {exc}") from exc
+    checked, problems = _check_text(text)
+    if problems:
+        raise ValueError("the workforce slice is not valid: " + "; ".join(problems[:10]))
+    return checked
+
+
+def reads_a_valid_slice(question: Callable[..., Any]) -> Callable[..., Any]:
+    """Let a question about a slice, its first argument, answer from a valid slice only.
+
+    The answer is a copy, so a caller that edits one changes no later answer. A question that
+    another question asks passes the checked slice on, and it is not checked twice.
+    """
+    @wraps(question)
+    def ask(slice_data: Any, *args: Any, **kwargs: Any) -> Any:
+        if type(slice_data) is _CheckedSlice:
+            return question(slice_data, *args, **kwargs)
+        return copy.deepcopy(question(_checked(slice_data), *args, **kwargs))
+    return ask
+
+
+# ---------------------------------------------------------------------------------------
 # Questions about the slice at one instant
 # ---------------------------------------------------------------------------------------
 
+@reads_a_valid_slice
 def assignments_at(slice_data: Mapping[str, Any], at_utc: str) -> list[Mapping[str, Any]]:
     """Return the assignments in force at the instant."""
     at = clocks.utc_z_to_micros(at_utc)
     return [row for row in slice_data["assignments"] if authority.record_in_force(row, at, revocable=False)]
 
 
+@reads_a_valid_slice
 def seat_roles(slice_data: Mapping[str, Any]) -> dict[str, str]:
-    """Return position -> the role name of that seat.
-
-    A position that the slice lists twice is an error. Otherwise the second row would decide
-    the role of the seat, and a person could lose a role that a DENY binds.
-    """
-    roles: dict[str, str] = {}
-    for row in slice_data["positions"]:
-        if row["position_id"] in roles:
-            raise ValueError(f"{row['position_id']}: the position is listed twice")
-        roles[row["position_id"]] = row["role_name"]
-    return roles
+    """Return position -> the role name of that seat."""
+    return {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
 
 
-def has_incomplete_assignment(slice_data: Mapping[str, Any], person_id: str) -> bool:
-    """True when an assignment of the person leaves out one of its three clocks.
-
-    Nobody can tell when such an assignment holds, so nobody can tell which roles the person
-    has. It gives the person no role, and :func:`access_for_person` denies the person, so a
-    DENY for the role of that assignment cannot be escaped by leaving a date out. The person
-    is compared as the rules compare people. An assignment that names nobody binds nobody.
-    """
-    wanted = authority.person_key(person_id)
-    return wanted is not None and any(
-        authority.person_key(row.get("person_id")) == wanted and authority.lacks_a_clock(row, revocable=False)
-        for row in slice_data["assignments"]
-    )
-
-
+@reads_a_valid_slice
 def roles_at(slice_data: Mapping[str, Any], person_id: str, at_utc: str) -> frozenset[str]:
     """Return the role names a person holds at the instant. A dual-hatted person holds two.
 
@@ -288,63 +325,34 @@ def roles_at(slice_data: Mapping[str, Any], person_id: str, at_utc: str) -> froz
     )
 
 
+@reads_a_valid_slice
 def holder_at(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> Mapping[str, Any] | None:
     """Return the assignment that fills a position at the instant, or ``None`` when it is vacant.
 
-    Two assignments of one position at once are an error, and an assignment stored under
-    another spelling of the position, such as ``" pos-07 "``, still counts as the second one.
-    By itself such an assignment fills no seat, so nobody decides from it. An assignment of
-    the position that leaves out one of its three clocks counts as a second one at every
-    instant, because nobody can tell when it holds. By itself it fills no seat either.
+    A valid slice has one assignment of a position at a time. A seat the slice does not have
+    is an error, so an unknown seat is never taken for a vacant one.
     """
-    wanted = _assignment_key(position_id)
-    held = [
-        row for row in assignments_at(slice_data, at_utc)
-        if wanted is not None and _assignment_key(row["position_id"]) == wanted
-    ]
-    undated = [
-        row for row in slice_data["assignments"]
-        if wanted is not None and _assignment_key(row.get("position_id")) == wanted
-        and authority.lacks_a_clock(row, revocable=False)
-    ]
-    if len(held) > 1 or (held and undated):
-        raise ValueError(f"{position_id}: two people hold the position at once")
-    return held[0] if held and held[0]["position_id"] == position_id else None
+    if position_id not in seat_roles(slice_data):
+        raise ValueError(f"{position_id}: not a position of the slice")
+    return next((row for row in assignments_at(slice_data, at_utc) if row["position_id"] == position_id), None)
 
 
-def _assignment_key(value: Any) -> str | None:
-    """The form two assignment or position identifiers are compared in, or ``None`` for a value that names none."""
-    if not isinstance(value, str) or not value.strip():
-        return None
-    return value.strip().casefold()
-
-
-def _assignment_listed_once(slice_data: Mapping[str, Any], assignment_id: Any) -> bool:
-    """True when exactly one assignment of the slice has this identifier, compared in any spelling."""
-    wanted = _assignment_key(assignment_id)
-    return wanted is not None and sum(
-        _assignment_key(row.get("assignment_id")) == wanted for row in slice_data["assignments"]
-    ) == 1
-
-
+@reads_a_valid_slice
 def absent_at(slice_data: Mapping[str, Any], assignment_id: str, at_utc: str) -> bool:
     """True when the holder is out of office: a delegation of this assignment is in force.
 
-    The assignment is compared without regard to outer spaces or letter case. A delegation
-    stored as ``" asg-07 "`` still takes its holder off the approval route. It gives the
-    delegate nothing, because :func:`_deciders` reads a delegation exactly. A delegation of
-    this assignment that lacks a clock or its ``revocation`` field takes the holder off the
-    route too, because nobody can tell when it holds, and it gives its delegate nothing.
+    An assignment the slice does not have is an error, so its holder is never taken for present.
     """
+    if assignment_id not in {row["assignment_id"] for row in slice_data["assignments"]}:
+        raise ValueError(f"{assignment_id}: not an assignment of the slice")
     at = clocks.utc_z_to_micros(at_utc)
-    wanted = _assignment_key(assignment_id)
-    return wanted is not None and any(
-        _assignment_key(row["delegator_assignment_id"]) == wanted
-        and (authority.record_in_force(row, at) or authority.lacks_a_clock(row))
+    return any(
+        row["delegator_assignment_id"] == assignment_id and authority.record_in_force(row, at)
         for row in slice_data["delegations"]
     )
 
 
+@reads_a_valid_slice
 def reports_to(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> str | None:
     """Return the seat that a seat reports to at the instant, or ``None`` for the top seat.
 
@@ -369,6 +377,7 @@ def reports_to(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> 
     return None
 
 
+@reads_a_valid_slice
 def resolve_person(slice_data: Mapping[str, Any], source_system: str, native_handle: str, at_utc: str) -> str:
     """Return the person a native login names at the instant, or ``UNRESOLVED``."""
     return authority.resolve_identity(
@@ -379,18 +388,16 @@ def resolve_person(slice_data: Mapping[str, Any], source_system: str, native_han
     )
 
 
+@reads_a_valid_slice
 def access_for_person(
     slice_data: Mapping[str, Any], *, person_id: str, action: str, resource: str, channel: str, at_utc: str
 ) -> str:
     """Answer an access request from a person whose identity is already resolved.
 
     The person's roles at that instant are looked up and the Access Grants decide. The session
-    starts at the request and lasts eight hours. A person with an assignment that leaves out
-    one of its clocks is denied: see :func:`has_incomplete_assignment`.
+    starts at the request and lasts eight hours.
     """
     at = clocks.utc_z_to_micros(at_utc)
-    if has_incomplete_assignment(slice_data, person_id):
-        return authority.DENY
     return authority.access_decision(
         slice_data["access_grants"],
         person_id=person_id,
@@ -405,6 +412,7 @@ def access_for_person(
     )
 
 
+@reads_a_valid_slice
 def access_for_login(
     slice_data: Mapping[str, Any],
     *,
@@ -430,6 +438,7 @@ def access_for_login(
     )
 
 
+@reads_a_valid_slice
 def issuer_roles(slice_data: Mapping[str, Any], authority_name: str) -> frozenset[str]:
     """Return the roles that an AuthorityPolicy lets issue one kind of authority."""
     return frozenset(
@@ -444,28 +453,18 @@ def _deciders(
 
     A present holder decides. For an absent holder, each delegate whose delegation is in
     force and covers one of the policy rows decides, as long as the delegate still holds an
-    assignment of their own. A vacant seat gives nobody, and so does a seat whose assignment
-    names nobody, such as ``UNRESOLVED``. A delegation whose ``policy_ids`` is one text or a
-    mapping covers no policy row. ``policy_ids`` holds the policy rows of the role of this
-    seat only, so a delegation that lists a policy of another role covers nothing here.
-
-    A delegation names its delegator by the assignment identifier. When two assignments
-    share that identifier, in any spelling, nobody can tell whose delegation it is, and it
-    gives its delegate nothing.
+    assignment of their own. A vacant seat gives nobody.
     """
     holder = holder_at(slice_data, position_id, at_utc)
-    if holder is None or authority.person_key(holder["person_id"]) is None:
+    if holder is None:
         return []
     if not absent_at(slice_data, holder["assignment_id"], at_utc):
         return [(holder["person_id"], "HOLDER")]
-    if not _assignment_listed_once(slice_data, holder["assignment_id"]):
-        return []
     at = clocks.utc_z_to_micros(at_utc)
     return [
         (delegation["delegate_person_id"], "DELEGATE")
         for delegation in slice_data["delegations"]
         if delegation["delegator_assignment_id"] == holder["assignment_id"]
-        and authority.is_name_list(delegation["policy_ids"])
         and policy_ids & set(delegation["policy_ids"])
         and authority.delegation_in_force(
             delegation, at=at, delegator_holds_assignment=authority.record_in_force(holder, at, revocable=False)
@@ -474,6 +473,7 @@ def _deciders(
     ]
 
 
+@reads_a_valid_slice
 def approval_route(
     slice_data: Mapping[str, Any],
     authority_name: str,
@@ -485,11 +485,9 @@ def approval_route(
 
     ``authority_name`` and ``action_class`` select the AuthorityPolicy rows that apply. Only a
     seat whose role one of those rows names decides. A holder who is present decides. For a
-    holder who is out of office, each delegate with a delegation in force decides. A
-    delegation covers a seat only through a policy row of that seat's role: a delegation
-    gives what its delegator holds, and never the policy of another role that has the same
-    authority. A vacant seat and an absent holder without a delegate give nobody. The
-    proposer never decides.
+    holder who is out of office, each delegate with a delegation in force decides. A valid
+    slice delegates only the policy rows of the delegator's own role. A vacant seat and an
+    absent holder without a delegate give nobody. The proposer never decides.
 
     A reporting line gives nobody the authority to decide. The write-back contract binds an
     authorization to the approver role its proposal names, so a line manager in another role
@@ -500,16 +498,14 @@ def approval_route(
         row for row in slice_data["authority_policies"]
         if (row["authority"], row["action_class"]) == (authority_name, action_class)
     ]
-    policies_of_role: dict[str, set[str]] = {}
-    for row in rows:
-        policies_of_role.setdefault(row["role_name"], set()).add(row["policy_id"])
+    policy_ids = {row["policy_id"] for row in rows}
+    roles = {row["role_name"] for row in rows}
     route: list[dict[str, str]] = []
     # Compared as the rules compare people, so the proposer is left out in any spelling.
     seen_people = {authority.person_key(proposer_person_id)}
     seats = seat_roles(slice_data)
     for position_id in sorted(seats):
-        policy_ids = policies_of_role.get(seats[position_id])
-        if policy_ids is None:
+        if seats[position_id] not in roles:
             continue  # no policy row gives the role of this seat this authority
         for person_id, via in _deciders(slice_data, position_id, policy_ids, at_utc):
             if authority.person_key(person_id) not in seen_people:
@@ -518,6 +514,7 @@ def approval_route(
     return route
 
 
+@reads_a_valid_slice
 def approval_decision(
     slice_data: Mapping[str, Any],
     *,
@@ -542,6 +539,7 @@ def approval_decision(
     return authority.ALLOW if on_route else authority.DENY
 
 
+@reads_a_valid_slice
 def crew_on_shift(slice_data: Mapping[str, Any], day: date, kind: str) -> str:
     """Return the crew that works the shift starting on ``day``, read from the roster."""
     roster = slice_data["shift_roster"]
@@ -556,6 +554,7 @@ def crew_on_shift(slice_data: Mapping[str, Any], day: date, kind: str) -> str:
     return working[0]
 
 
+@reads_a_valid_slice
 def messiness_counts(slice_data: Mapping[str, Any]) -> dict[str, int]:
     """Count the six organizational messiness cases as the slice records them."""
     messiness = slice_data["messiness"]

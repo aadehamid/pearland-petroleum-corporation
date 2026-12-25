@@ -69,19 +69,18 @@ REQUIRED = {
     "incomplete-deny-binds-nothing", "incomplete-allow-opens-access", "deny-without-its-revocation-field-binds-nothing",
     "decision-under-another-spelling-is-passed-over",
     "respelled-system-mapping-does-not-collide", "respelled-system-mapping-resolves-by-itself",
-    "mapping-without-a-clock-does-not-collide", "delegation-without-a-clock-leaves-the-holder-on-the-route",
-    "second-holder-under-another-spelling-is-not-seen", "respelled-assignment-fills-the-seat",
-    "view-lists-a-login-the-resolver-refuses", "respelled-delegation-leaves-the-holder-on-the-route",
-    "view-lists-a-login-of-nobody", "view-names-an-unresolved-holder",
-    "unresolved-holder-is-on-the-route", "mapping-passes-as-the-policies-of-a-delegation",
-    "delegation-borrows-the-policy-of-another-role", "delegation-of-a-shared-assignment-identifier-gives-the-seat",
-    "respelled-shared-assignment-identifier-is-not-seen",
-    "incomplete-assignment-frees-its-person-from-a-role-deny", "incomplete-assignment-binds-one-spelling-of-its-person",
-    "assignment-needs-a-revocation-field", "second-assignment-without-a-clock-is-not-seen",
-    "respelled-second-assignment-without-a-clock-is-not-seen", "position-listed-twice-changes-a-role",
+    "mapping-without-a-clock-does-not-collide",
+    "assignment-needs-a-revocation-field",
     "boolean-passes-as-an-instant-of-a-bucket", "boolean-is-added-up-in-an-hourly-rollup",
     "boolean-is-added-up-in-a-business-day-rollup", "fraction-is-added-up-in-a-rollup",
     "boolean-passes-as-a-volume", "nan-passes-as-a-volume",
+    # The gate the eighth independent review of issue 265 led to, and the validation rules behind it.
+    "question-reads-a-slice-the-validation-refuses", "one-question-skips-the-gate", "one-view-skips-the-gate",
+    "answer-shares-the-remembered-slice", "slice-schema-is-not-checked", "holder-delegates-to-themselves",
+    "assignment-of-an-unknown-person", "assignment-of-an-unknown-seat", "login-of-an-unknown-person",
+    "grant-for-an-unknown-principal", "seat-under-the-name-of-another-role", "policy-under-the-name-of-another-role",
+    "identifier-listed-twice", "two-holders-of-one-seat", "second-holder-after-an-open-end-is-not-seen",
+    "unknown-seat-taken-for-a-vacant-seat", "holder-of-an-unknown-assignment-is-present",
 }
 
 
