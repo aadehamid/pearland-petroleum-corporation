@@ -62,11 +62,19 @@ BACKCASTING_ROLE_CROSSWALK: Mapping[str, tuple[str, ...]] = {
 NATIVE_SYSTEMS: tuple[str, ...] = ("erpnext", "cmms", "tar_p6")
 
 
+def _named_assignments(slice_data: Mapping[str, Any], at_utc: str) -> list[Mapping[str, Any]]:
+    """Return the assignments in force that name a person. One that names ``UNRESOLVED`` names nobody."""
+    return [
+        row for row in workforce.assignments_at(slice_data, at_utc)
+        if authority.person_key(row["person_id"]) is not None
+    ]
+
+
 def _people_by_role(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, list[str]]:
     """Return role name -> the sorted identifiers of the people who hold it at the instant."""
-    positions = {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
+    positions = workforce.seat_roles(slice_data)
     held: dict[str, set[str]] = {row["role_name"]: set() for row in slice_data["roles"]}
-    for assignment in workforce.assignments_at(slice_data, at_utc):
+    for assignment in _named_assignments(slice_data, at_utc):
         held[positions[assignment["position_id"]]].add(assignment["person_id"])
     return {role: sorted(people) for role, people in held.items()}
 
@@ -101,7 +109,7 @@ def unit5a_tar_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any
         row["organization_id"]: [] for row in slice_data["organizations"] if row["kind"] == "CONTRACTOR"
     }
     positions = {row["position_id"]: row for row in slice_data["positions"]}
-    for assignment in workforce.assignments_at(slice_data, at_utc):
+    for assignment in _named_assignments(slice_data, at_utc):
         organization = positions[assignment["position_id"]]["organization_id"]
         if organization in contractor_people:
             contractor_people[organization].append(assignment["person_id"])
@@ -166,11 +174,14 @@ def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str,
     it as ``UNRESOLVED``, which is what :func:`integration.v2.authority.resolve_identity`
     answers for both. The view asks that function for every login, so it lists a login only
     for the person the resolver names, and it leaves out a login that a mapping under another
-    spelling of the system or a mapping without a clock keeps ``UNRESOLVED``.
+    spelling of the system or a mapping without a clock keeps ``UNRESOLVED``. A mapping to
+    nobody, such as one whose person is the text ``UNRESOLVED``, lists no login.
     """
     at = utc_z_to_micros(at_utc)
     claims: dict[tuple[str, str], dict[str, str]] = {}
     for row in slice_data["source_user_identities"]:
+        if authority.person_key(row["person_id"]) is None:
+            continue
         if row["source_system"] in NATIVE_SYSTEMS and authority.record_in_force(row, at):
             key = (row["source_system"], row["native_handle"].strip().casefold())
             claims.setdefault(key, {})[row["person_id"]] = row["native_handle"]

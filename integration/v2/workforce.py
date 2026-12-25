@@ -241,6 +241,35 @@ def assignments_at(slice_data: Mapping[str, Any], at_utc: str) -> list[Mapping[s
     return [row for row in slice_data["assignments"] if authority.record_in_force(row, at, revocable=False)]
 
 
+def seat_roles(slice_data: Mapping[str, Any]) -> dict[str, str]:
+    """Return position -> the role name of that seat.
+
+    A position that the slice lists twice is an error. Otherwise the second row would decide
+    the role of the seat, and a person could lose a role that a DENY binds.
+    """
+    roles: dict[str, str] = {}
+    for row in slice_data["positions"]:
+        if row["position_id"] in roles:
+            raise ValueError(f"{row['position_id']}: the position is listed twice")
+        roles[row["position_id"]] = row["role_name"]
+    return roles
+
+
+def has_incomplete_assignment(slice_data: Mapping[str, Any], person_id: str) -> bool:
+    """True when an assignment of the person leaves out one of its three clocks.
+
+    Nobody can tell when such an assignment holds, so nobody can tell which roles the person
+    has. It gives the person no role, and :func:`access_for_person` denies the person, so a
+    DENY for the role of that assignment cannot be escaped by leaving a date out. The person
+    is compared as the rules compare people. An assignment that names nobody binds nobody.
+    """
+    wanted = authority.person_key(person_id)
+    return wanted is not None and any(
+        authority.person_key(row.get("person_id")) == wanted and authority.lacks_a_clock(row, revocable=False)
+        for row in slice_data["assignments"]
+    )
+
+
 def roles_at(slice_data: Mapping[str, Any], person_id: str, at_utc: str) -> frozenset[str]:
     """Return the role names a person holds at the instant. A dual-hatted person holds two.
 
@@ -251,7 +280,7 @@ def roles_at(slice_data: Mapping[str, Any], person_id: str, at_utc: str) -> froz
     wanted = authority.person_key(person_id)
     if wanted is None:
         return frozenset()
-    positions = {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
+    positions = seat_roles(slice_data)
     return frozenset(
         positions[row["position_id"]]
         for row in assignments_at(slice_data, at_utc)
@@ -264,14 +293,21 @@ def holder_at(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> M
 
     Two assignments of one position at once are an error, and an assignment stored under
     another spelling of the position, such as ``" pos-07 "``, still counts as the second one.
-    By itself such an assignment fills no seat, so nobody decides from it.
+    By itself such an assignment fills no seat, so nobody decides from it. An assignment of
+    the position that leaves out one of its three clocks counts as a second one at every
+    instant, because nobody can tell when it holds. By itself it fills no seat either.
     """
     wanted = _assignment_key(position_id)
     held = [
         row for row in assignments_at(slice_data, at_utc)
         if wanted is not None and _assignment_key(row["position_id"]) == wanted
     ]
-    if len(held) > 1:
+    undated = [
+        row for row in slice_data["assignments"]
+        if wanted is not None and _assignment_key(row.get("position_id")) == wanted
+        and authority.lacks_a_clock(row, revocable=False)
+    ]
+    if len(held) > 1 or (held and undated):
         raise ValueError(f"{position_id}: two people hold the position at once")
     return held[0] if held and held[0]["position_id"] == position_id else None
 
@@ -341,9 +377,12 @@ def access_for_person(
     """Answer an access request from a person whose identity is already resolved.
 
     The person's roles at that instant are looked up and the Access Grants decide. The session
-    starts at the request and lasts eight hours.
+    starts at the request and lasts eight hours. A person with an assignment that leaves out
+    one of its clocks is denied: see :func:`has_incomplete_assignment`.
     """
     at = clocks.utc_z_to_micros(at_utc)
+    if has_incomplete_assignment(slice_data, person_id):
+        return authority.DENY
     return authority.access_decision(
         slice_data["access_grants"],
         person_id=person_id,
@@ -397,10 +436,12 @@ def _deciders(
 
     A present holder decides. For an absent holder, each delegate whose delegation is in
     force and covers one of the policy rows decides, as long as the delegate still holds an
-    assignment of their own. A vacant seat gives nobody.
+    assignment of their own. A vacant seat gives nobody, and so does a seat whose assignment
+    names nobody, such as ``UNRESOLVED``. A delegation whose ``policy_ids`` is one text or a
+    mapping covers no policy row.
     """
     holder = holder_at(slice_data, position_id, at_utc)
-    if holder is None:
+    if holder is None or authority.person_key(holder["person_id"]) is None:
         return []
     if not absent_at(slice_data, holder["assignment_id"], at_utc):
         return [(holder["person_id"], "HOLDER")]
@@ -409,6 +450,7 @@ def _deciders(
         (delegation["delegate_person_id"], "DELEGATE")
         for delegation in slice_data["delegations"]
         if delegation["delegator_assignment_id"] == holder["assignment_id"]
+        and authority.is_name_list(delegation["policy_ids"])
         and policy_ids & set(delegation["policy_ids"])
         and authority.delegation_in_force(
             delegation, at=at, delegator_holds_assignment=authority.record_in_force(holder, at, revocable=False)
@@ -446,7 +488,7 @@ def approval_route(
     # Compared as the rules compare people, so the proposer is left out in any spelling.
     seen_people = {authority.person_key(proposer_person_id)}
     for position_id in sorted(
-        row["position_id"] for row in slice_data["positions"] if row["role_name"] in same_authority
+        position_id for position_id, role_name in seat_roles(slice_data).items() if role_name in same_authority
     ):
         for person_id, via in _deciders(slice_data, position_id, policy_ids, at_utc):
             if authority.person_key(person_id) not in seen_people:

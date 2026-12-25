@@ -1818,6 +1818,132 @@ class MessinessTests(unittest.TestCase):
         for nameless in ("", "   ", None, 7):
             self.assertIsNone(wf.holder_at(SLICE, nameless, at), repr(nameless))
 
+    def test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person(self):
+        # The contractor holds a role that is denied finance and also has a personal ALLOW for it.
+        at_utc = "2026-05-06T16:00:00.000000Z"
+        contractor = next(row["principal"]["id"] for row in SLICE["access_grants"]
+                          if row["principal"]["kind"] == "PERSON" and row["resource"] == "finance" and row["effect"] == "ALLOW")
+        ask = lambda data, who=contractor, resource="finance": wf.access_for_person(  # noqa: E731
+            data, person_id=who, action="READ", resource=resource, channel="workspace", at_utc=at_utc)
+        mine = next(row for row in SLICE["assignments"] if row["person_id"] == contractor)
+        others = [row for row in SLICE["assignments"] if row is not mine]
+        # A person with one assignment and no grant of their own, whose role is allowed the OT history.
+        role_of = {row["position_id"]: row["role_name"] for row in SLICE["positions"]}
+        allowed_roles = {row["principal"]["id"] for row in SLICE["access_grants"]
+                         if row["principal"]["kind"] == "ROLE" and row["effect"] == "ALLOW" and row["resource"] == "ot_history"}
+        personal = {row["principal"]["id"] for row in SLICE["access_grants"] if row["principal"]["kind"] == "PERSON"}
+        theirs = next(row for row in wf.assignments_at(SLICE, at_utc)
+                      if role_of[row["position_id"]] in allowed_roles and row["person_id"] not in personal
+                      and sum(other["person_id"] == row["person_id"] for other in SLICE["assignments"]) == 1)
+        supervisor = theirs["person_id"]
+        self.assertEqual(ask(SLICE), "DENY")
+        # Without the assignment the personal grant allows, so the role of the assignment is what denies.
+        self.assertEqual(ask({**SLICE, "assignments": others}), "ALLOW")
+        self.assertFalse(wf.has_incomplete_assignment(SLICE, contractor), "a complete assignment counts as one without a clock")
+        for field in ("recorded_at_utc", "valid_from_utc", "valid_until_utc"):
+            incomplete = {key: value for key, value in mine.items() if key != field}
+            for stored in (contractor, f" {contractor.lower()} "):
+                data = {**SLICE, "assignments": [{**incomplete, "person_id": stored}, *others]}
+                self.assertEqual(wf.roles_at(data, contractor, at_utc), frozenset(), f"an assignment without its {field} gives a role")
+                for who in (contractor, contractor.lower(), f" {contractor} "):
+                    self.assertTrue(wf.has_incomplete_assignment(data, who),
+                                    f"an incomplete assignment of {stored!r} does not bind {who!r}")
+                    self.assertEqual(ask(data, who), "DENY",
+                                     f"an assignment without its {field} frees {who!r} from the DENY of its role")
+            # A person whose access comes from a role gets nothing from an assignment without a clock.
+            self.assertEqual(ask(SLICE, supervisor, "ot_history"), "ALLOW")
+            undated = [{key: value for key, value in row.items() if not (row is theirs and key == field)} for row in SLICE["assignments"]]
+            self.assertEqual(ask({**SLICE, "assignments": undated}, supervisor, "ot_history"), "DENY",
+                             f"an assignment without its {field} gives its person access")
+            # An incomplete assignment of another person, or of nobody, binds nobody else.
+            for owner in ("PER-998", "UNRESOLVED", "", None):
+                elsewhere = {**SLICE, "assignments": [*SLICE["assignments"], {**incomplete, "assignment_id": "ASG-998", "person_id": owner}]}
+                self.assertFalse(wf.has_incomplete_assignment(elsewhere, supervisor), repr(owner))
+                self.assertEqual(ask(elsewhere, supervisor, "ot_history"), "ALLOW", repr(owner))
+        for nobody in ("", "UNRESOLVED", None, 7):
+            self.assertFalse(wf.has_incomplete_assignment(SLICE, nobody), repr(nobody))
+
+    def test_a_second_assignment_that_lacks_a_clock_makes_the_seat_contested_and_fills_no_seat_alone(self):
+        at = "2026-03-01T00:00:00.000000Z"
+        first = next(row for row in wf.assignments_at(SLICE, at))
+        seat = first["position_id"]
+        others = [row for row in SLICE["assignments"] if row is not first]
+        for field in ("recorded_at_utc", "valid_from_utc", "valid_until_utc"):
+            undated = {key: value for key, value in first.items() if key != field}
+            for stored in (seat, f" {seat.lower()} "):
+                second = {**undated, "assignment_id": "ASG-998", "person_id": "PER-998", "position_id": stored}
+                for rows in ([first, second, *others], [second, first, *others]):
+                    with self.assertRaises(ValueError, msg=f"a second assignment of the seat {stored!r} without its {field} is not seen"):
+                        wf.holder_at({**SLICE, "assignments": rows}, seat, at)
+            alone = {**SLICE, "assignments": [undated, *others]}
+            self.assertIsNone(wf.holder_at(alone, seat, at), f"an assignment without its {field} fills the seat")
+            # An incomplete assignment of another seat changes nothing here.
+            elsewhere = {**SLICE, "assignments": [first, {**undated, "assignment_id": "ASG-998", "position_id": "POS-999"}, *others]}
+            self.assertEqual(wf.holder_at(elsewhere, seat, at), first)
+
+    def test_a_position_listed_twice_is_an_error_and_never_changes_a_role(self):
+        # The contractor holds a role that is denied finance and also has a personal ALLOW for it.
+        at_utc = "2026-05-06T16:00:00.000000Z"
+        contractor = next(row["principal"]["id"] for row in SLICE["access_grants"]
+                          if row["principal"]["kind"] == "PERSON" and row["resource"] == "finance" and row["effect"] == "ALLOW")
+        mine = next(row for row in SLICE["assignments"] if row["person_id"] == contractor)
+        seat = next(row for row in SLICE["positions"] if row["position_id"] == mine["position_id"])
+        again = {**seat, "role_name": "Shift Supervisor"}
+        for rows in ([*SLICE["positions"], again], [again, *SLICE["positions"]]):
+            data = {**SLICE, "positions": rows}
+            with self.assertRaises(ValueError, msg="a position listed twice gives its seat a second role"):
+                wf.roles_at(data, contractor, at_utc)
+            with self.assertRaises(ValueError):
+                wf.access_for_person(data, person_id=contractor, action="READ", resource="finance", channel="workspace", at_utc=at_utc)
+            with self.assertRaises(ValueError):
+                wf.approval_route(data, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", at_utc, "PER-000")
+            with self.assertRaises(ValueError):
+                views.ece_view(data, at_utc)
+        self.assertEqual(wf.seat_roles(SLICE)[seat["position_id"]], seat["role_name"])
+        self.assertEqual(len(wf.seat_roles(SLICE)), len(SLICE["positions"]))
+
+    def test_a_seat_whose_assignment_names_nobody_gives_no_decider(self):
+        delegation = SLICE["delegations"][0]
+        assignment = delegation["delegator_assignment_id"]
+        mine = next(row for row in SLICE["assignments"] if row["assignment_id"] == assignment)
+        after = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_until_utc"]) + cal.HOUR_MICROS)
+        route = lambda data, proposer="PER-000": wf.approval_route(  # noqa: E731
+            data, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", after, proposer)
+        self.assertIn(mine["person_id"], [step["person_id"] for step in route(SLICE)])
+        for nobody in ("UNRESOLVED", "unresolved", "", "   ", None):
+            rows = [{**row, "person_id": nobody} if row is mine else row for row in SLICE["assignments"]]
+            data = {**SLICE, "assignments": rows}
+            for proposer in ("PER-000", "UNRESOLVED"):
+                people = [step["person_id"] for step in route(data, proposer)]
+                self.assertNotIn(nobody, people, f"the unresolved holder {nobody!r} is on the approval route")
+                self.assertTrue(all(au.person_key(step) is not None for step in people))
+            self.assertEqual(
+                wf.approval_decision(data, authority_name="APPROVE_ACTION", action_class="OPERATING_PLAN_CHANGE",
+                                     proposer_person_id="PER-000", approver_person_id=nobody, approver_is_human=True, at_utc=after),
+                "DENY")
+
+    def test_a_delegation_whose_policies_are_no_list_gives_its_delegate_nothing(self):
+        delegation = SLICE["delegations"][0]
+        rest = SLICE["delegations"][1:]
+        inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
+        delegate = delegation["delegate_person_id"]
+        policy = delegation["policy_ids"][0]
+        row = next(row for row in SLICE["authority_policies"] if row["policy_id"] == policy)
+        route = lambda data: [  # noqa: E731
+            step["person_id"] for step in wf.approval_route(data, row["authority"], row["action_class"], inside, "PER-000")]
+        decision = lambda data: wf.approval_decision(  # noqa: E731
+            data, authority_name=row["authority"], action_class=row["action_class"], proposer_person_id="PER-000",
+            approver_person_id=delegate, approver_is_human=True, at_utc=inside)
+        self.assertIn(delegate, route(SLICE))
+        self.assertEqual(decision(SLICE), "ALLOW")
+        for shape, stored in (("a mapping", {policy: False}), ("one text", policy), ("a mapping to a list", {policy: [policy]})):
+            data = {**SLICE, "delegations": [{**delegation, "policy_ids": stored}, *rest]}
+            self.assertNotIn(delegate, route(data), f"{shape} passes as the list of policies of a delegation")
+            self.assertEqual(decision(data), "DENY", shape)
+        # A tuple or a set of the same policy is a list of names.
+        for stored in ((policy,), {policy}, frozenset({policy})):
+            self.assertIn(delegate, route({**SLICE, "delegations": [{**delegation, "policy_ids": stored}, *rest]}))
+
     def test_a_delegate_who_holds_no_assignment_any_more_does_not_decide(self):
         delegation = SLICE["delegations"][0]
         inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
@@ -2145,6 +2271,42 @@ class ProjectionTests(unittest.TestCase):
             shown = [row["native_handle"].casefold() for row in views.native_systems_view(held, NOW)["systems"]["cmms"]]
             self.assertNotIn(base["native_handle"].casefold(), shown, f"the view lists a login that a mapping with {why} keeps UNRESOLVED")
             self.assertEqual(sorted(shown + [base["native_handle"].casefold()]), sorted(before))
+
+    def test_a_view_lists_nobody_for_a_record_that_names_nobody(self):
+        base = next(row for row in SLICE["source_user_identities"]
+                    if row["source_system"] == "cmms" and authority_in_force(row, NOW))
+        before = [row["native_handle"].casefold() for row in views.native_systems_view(SLICE, NOW)["systems"]["cmms"]]
+        self.assertIn(base["native_handle"].casefold(), before)
+        for nobody in ("UNRESOLVED", "unresolved", " UNRESOLVED ", "", None):
+            # Alone: the mapping of the login names nobody.
+            alone = copy.deepcopy(SLICE)
+            for row in alone["source_user_identities"]:
+                if row["identity_id"] == base["identity_id"]:
+                    row["person_id"] = nobody
+            # Beside the real mapping: a second mapping of the login names nobody.
+            beside = copy.deepcopy(SLICE)
+            beside["source_user_identities"].append({**base, "identity_id": "SUI-903", "person_id": nobody})
+            for data, why in ((alone, "alone"), (beside, "beside the real mapping")):
+                view = views.native_systems_view(data, NOW)
+                listed = [(row["native_handle"].casefold(), row["person_id"]) for row in view["systems"]["cmms"]]
+                self.assertNotIn((base["native_handle"].casefold(), nobody), listed,
+                                 f"the view lists a login for the person {nobody!r}, {why}")
+                self.assertTrue(all(au.person_key(person) is not None for _handle, person in listed), why)
+                self.assertEqual(views.view_problems(SLICE, view), [], why)
+        # An assignment in force that names nobody puts nobody into a view of roles.
+        role_of = {row["position_id"]: row["role_name"] for row in SLICE["positions"]}
+        role = views.BACKCASTING_ROLE_CROSSWALK["controller"][0]
+        mine = next(row for row in wf.assignments_at(SLICE, NOW) if role_of[row["position_id"]] == role)
+        for nobody in ("UNRESOLVED", "unresolved", "", None):
+            data = {**SLICE, "assignments": [{**row, "person_id": nobody} if row is mine else row for row in SLICE["assignments"]]}
+            filled = next(row["person_ids"] for row in views.backcasting_view(data, NOW)["roles"] if row["role"] == "controller")
+            self.assertNotIn(nobody, filled, f"a view lists the person {nobody!r} as the holder of a role")
+            for name, build in views.VIEWS.items():
+                view = build(data, NOW)
+                self.assertEqual(views.view_problems(SLICE, view), [], f"the {name} view names the person {nobody!r}")
+            holders = next(row["author_person_ids"] for row in views.ece_view(data, NOW)["roles"] if row["role_name"] == role)
+            self.assertNotIn(nobody, holders)
+            self.assertNotIn(mine["person_id"], holders)
 
     def test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps(self):
         from generators.unit5a_v2_domain_bundle import build_people_roles_slice

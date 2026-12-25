@@ -208,6 +208,11 @@ def _name_list(values: Any) -> bool:
     return isinstance(values, (list, tuple, set, frozenset))
 
 
+def is_name_list(values: Any) -> bool:
+    """True for a list, tuple or set. One text and a mapping are no list of names."""
+    return _name_list(values)
+
+
 def _name_key(value: str) -> str:
     """The form two names of an action, resource, channel or role are compared in."""
     return value.strip().casefold()
@@ -298,13 +303,15 @@ def _is_access_grant(record_kind: Any, *, exactly: bool) -> bool:
     return isinstance(record_kind, str) and _name_key(record_kind) == _name_key(ACCESS_GRANT)
 
 
-def lacks_a_clock(record: Mapping[str, Any]) -> bool:
+def lacks_a_clock(record: Mapping[str, Any], *, revocable: bool = True) -> bool:
     """True when a record leaves out one of its three clocks or its ``revocation`` field.
 
     Nobody can tell when such a record holds. It never gives anything, and where a record in
-    force would refuse something, it refuses too.
+    force would refuse something, it refuses too. A record of a kind that is never revoked,
+    such as an assignment, has no ``revocation`` field: pass ``revocable=False`` for it.
     """
-    return any(field not in record for field in (*_CLOCK_FIELDS, "revocation"))
+    fields = (*_CLOCK_FIELDS, "revocation") if revocable else _CLOCK_FIELDS
+    return any(field not in record for field in fields)
 
 
 def access_decision(
