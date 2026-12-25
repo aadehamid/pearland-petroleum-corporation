@@ -605,6 +605,98 @@ class AccessGrantTests(unittest.TestCase):
         for not_a_list in ({"Lab Coordinator": True}, (name for name in ("Lab Coordinator",)), None, 7):
             self.assertEqual(decide([role_grant], role_names=not_a_list), "DENY", repr(not_a_list))
 
+    def test_a_request_with_outer_spaces_does_not_slip_past_a_deny_to_a_wildcard_allow(self):
+        everything = grant(grant_id="AG-T8", action="*", resource="*", channel="*")
+        no_finance = grant(grant_id="AG-T9", effect="DENY", resource="finance", action="*", channel="*")
+        self.assertEqual(decide([everything, no_finance], resource="lims"), "ALLOW")
+        self.assertEqual(decide([everything, no_finance], resource="finance"), "DENY")
+        for field, padded in (("resource", " finance "), ("resource", "finance\n"), ("action", " READ"), ("channel", "workspace ")):
+            self.assertEqual(decide([everything, no_finance], **{field: padded}), "DENY",
+                             f"the padded {field} {padded!r} matches the wildcard ALLOW")
+
+    def test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny(self):
+        everything = grant(grant_id="AG-T8", action="*", resource="*", channel="*")
+        for field, denied, spelled in (("resource", "finance", "FINANCE"), ("resource", "finance", "Finance"),
+                                       ("action", "READ", "read"), ("channel", "workspace", "WorkSpace")):
+            deny = grant(grant_id="AG-T9", effect="DENY", **{"action": "*", "resource": "*", "channel": "*", field: denied})
+            self.assertEqual(decide([everything, deny], **{field: spelled}), "DENY",
+                             f"the {field} {spelled!r} misses the DENY for {denied!r} and matches the wildcard ALLOW")
+            # A DENY stored with outer spaces still binds the name.
+            padded = {**deny, field: f" {denied} "}
+            self.assertEqual(decide([everything, padded], **{field: denied}), "DENY", f"a padded DENY for {field} binds nothing")
+        # An ALLOW covers the same name in another letter case and nothing else.
+        self.assertEqual(decide([grant(resource="lims")], resource="LIMS"), "ALLOW")
+        self.assertEqual(decide([grant(resource="lims")], resource="lims2"), "DENY")
+        # A request names one thing. A request for "*" would match only the wildcard grants.
+        no_finance = grant(grant_id="AG-T9", effect="DENY", resource="finance", action="*", channel="*")
+        for field in ("action", "resource", "channel"):
+            self.assertEqual(decide([everything, no_finance], **{field: "*"}), "DENY",
+                             f"a request for every {field} is allowed")
+            self.assertEqual(decide([everything], **{field: "*"}), "DENY", field)
+        for not_a_pattern in (None, 7, ["lims"]):
+            self.assertEqual(decide([grant(resource=not_a_pattern)]), "DENY", repr(not_a_pattern))
+
+    def test_a_role_deny_binds_every_spelling_of_the_role(self):
+        mine = grant(grant_id="AG-T8")
+        no_contractors = grant(grant_id="AG-T9", effect="DENY", principal={"kind": "ROLE", "id": "Contractor Reviewer"})
+        self.assertEqual(decide([mine, no_contractors], roles=("Lead Operator",)), "ALLOW")
+        self.assertEqual(decide([mine, no_contractors], roles=("Contractor Reviewer",)), "DENY")
+        for spelled in ("contractor reviewer", "CONTRACTOR REVIEWER"):
+            self.assertEqual(decide([mine, no_contractors], roles=(spelled,)), "DENY",
+                             f"the role {spelled!r} misses the DENY for its own role")
+        # A role entry that names nothing could hide a denied role, so the request is denied.
+        for nameless in (" Contractor Reviewer ", "", "  ", None, 7, ["Contractor Reviewer"]):
+            self.assertEqual(decide([mine], role_names=["Lead Operator", nameless]), "DENY",
+                             f"the role entry {nameless!r} is passed over")
+        # A grant for a role that has no name is a grant for no role.
+        for nameless in ("", " ", None):
+            self.assertEqual(decide([grant(principal={"kind": "ROLE", "id": nameless})], roles=("Lead Operator",)), "DENY", repr(nameless))
+
+    def test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced(self):
+        self.assertEqual(au.bound_cutoff(5, 9), 5)
+        self.assertEqual(au.bound_cutoff(9, 5), 5)
+        self.assertEqual(au.revocation_start(5, 9), 9)
+        self.assertEqual(au.revocation_start(9, 5), 9)
+        for not_whole in (float("nan"), float("inf"), 0.5, True, "5", None):
+            for arguments in ((not_whole, 5), (5, not_whole)):
+                with self.assertRaises(ValueError, msg=f"bound_cutoff{arguments!r} gives a cutoff"):
+                    au.bound_cutoff(*arguments)
+                with self.assertRaises(ValueError, msg=f"revocation_start{arguments!r} gives a start"):
+                    au.revocation_start(*arguments)
+
+    def test_revocable_is_one_of_the_two_booleans(self):
+        at = clocks.utc_z_to_micros("2026-01-15T00:00:00.000000Z")
+        revoked = grant(revocation={"recorded_at_utc": "2026-01-03T00:00:00.000000Z", "effective_at_utc": "2026-01-03T00:00:00.000000Z"})
+        without_the_field = {key: value for key, value in grant().items() if key != "revocation"}
+        for not_a_boolean in (None, 0, "", [], "false", 1, "true"):
+            self.assertFalse(au.record_in_force(revoked, at, revocable=not_a_boolean),
+                             f"revocable={not_a_boolean!r} puts a revoked grant in force")
+            self.assertFalse(au.record_in_force(without_the_field, at, revocable=not_a_boolean), repr(not_a_boolean))
+            self.assertFalse(au.record_in_force(grant(), at, revocable=not_a_boolean), repr(not_a_boolean))
+
+    def test_an_instant_is_a_whole_number(self):
+        self.assertTrue(au.in_half_open(0, None, 1))
+        self.assertTrue(au.grant_in_force(0, 0, None, None, 5))
+        self.assertTrue(au.session_usable(0, 10, 1))
+        for not_whole in (True, 0.5, float("nan"), float("inf"), "1", None):
+            self.assertFalse(au.in_half_open(0, None, not_whole), f"the instant {not_whole!r} lies in an interval")
+            self.assertFalse(au.in_half_open(not_whole, None, 5), repr(not_whole))
+            self.assertFalse(au.grant_in_force(not_whole, 0, None, None, 5), f"a grant recorded at {not_whole!r} counts")
+            self.assertFalse(au.grant_in_force(0, 0, None, None, not_whole), repr(not_whole))
+            self.assertFalse(au.session_usable(0, 10, not_whole), f"a session works at the server time {not_whole!r}")
+            self.assertFalse(au.session_usable(not_whole, 10, 1), repr(not_whole))
+        for not_whole in (True, 0.5, float("inf"), "9"):
+            self.assertFalse(au.in_half_open(0, not_whole, 0), repr(not_whole))
+            self.assertFalse(au.grant_in_force(0, 0, None, not_whole, 0), repr(not_whole))
+            self.assertFalse(au.session_usable(0, not_whole, 0), repr(not_whole))
+            self.assertEqual(decide([grant()], server_now=not_whole), "DENY", repr(not_whole))
+            # The request is denied. It does not stop the decision with an error.
+            try:
+                answer = decide([grant()], requested_cutoff=not_whole)
+            except ValueError:
+                answer = "an error"
+            self.assertEqual(answer, "DENY", f"the cutoff {not_whole!r} is not denied")
+
     def test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force(self):
         at = clocks.utc_z_to_micros("2026-01-15T00:00:00.000000Z")
         self.assertTrue(au.record_in_force(grant(), at))
@@ -742,6 +834,22 @@ class SeparateAuthorityTests(unittest.TestCase):
                 f"a permit that {requester!r} asked for and {issuer!r} issued covers the work")
         without_requester = {key: value for key, value in RELEASE.items() if key != "requested_by_person_id"}
         self.assertFalse(au.lot_release_in_force([without_requester], lot_id="LOT-44", disposition="DISPATCH", at=release_at, issuer_roles=LAB_ROLES))
+
+    def test_a_release_or_permit_that_names_no_issuer_role_gives_nothing(self):
+        at = clocks.utc_z_to_micros("2026-06-17T00:00:00.000000Z")
+        work = {"permit_type": "LOTO", "equipment_tag": "R-5102", "area": "510-B", "work_order_id": "WO-5A-0117",
+                "at": clocks.utc_z_to_micros("2028-05-07T00:00:00.000000Z")}
+        self.assertTrue(au.lot_release_in_force([RELEASE], lot_id="LOT-44", disposition="DISPATCH", at=at, issuer_roles=LAB_ROLES))
+        self.assertTrue(au.permit_in_force([PERMIT], issuer_roles=PERMIT_ROLES, **work))
+        for nameless in (None, "", "  "):
+            roles = [nameless, *LAB_ROLES, *PERMIT_ROLES]
+            self.assertFalse(au.lot_release_in_force([{**RELEASE, "issuer_role": nameless}], lot_id="LOT-44", disposition="DISPATCH",
+                                                     at=at, issuer_roles=roles), f"a release issued in the role {nameless!r} clears a lot")
+            self.assertFalse(au.permit_in_force([{**PERMIT, "issuer_role": nameless}], issuer_roles=roles, **work),
+                             f"a permit issued in the role {nameless!r} covers work")
+        without_the_field = {key: value for key, value in RELEASE.items() if key != "issuer_role"}
+        self.assertFalse(au.lot_release_in_force([without_the_field], lot_id="LOT-44", disposition="DISPATCH", at=at,
+                                                 issuer_roles=[None, *LAB_ROLES]), "a release issued in no role clears a lot")
 
     def test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing(self):
         at = clocks.utc_z_to_micros("2026-06-17T00:00:00.000000Z")
@@ -915,6 +1023,28 @@ class ApprovalRuleTests(unittest.TestCase):
         # A delegation gives only what its delegator holds.
         self.assertNotEqual(check(delegator_holds_assignment=False), [])
 
+    def test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation(self):
+        delegation = next(row for row in SLICE["delegations"] if row["delegation_id"] == "DEL-01")
+        inside = clocks.utc_z_to_micros(delegation["valid_from_utc"]) + 1
+        for blank in ("", None, "   "):
+            nameless = [{**delegation, "delegator_assignment_id": blank, "policy_ids": [blank]}]
+            request = {"delegate_person_id": delegation["delegate_person_id"], "at": inside, "delegator_holds_assignment": True}
+            self.assertEqual(
+                au.acting_for_problems(nameless, acting_for_assignment_id=blank, policy_id=delegation["policy_ids"][0], **request),
+                ["acting_for_assignment_id: names no assignment"], f"the assignment {blank!r} is acted for")
+            named = [{**delegation, "policy_ids": [blank]}]
+            self.assertEqual(
+                au.acting_for_problems(named, acting_for_assignment_id=delegation["delegator_assignment_id"], policy_id=blank, **request),
+                ["policy_id: names no policy"], f"the policy {blank!r} is acted under")
+
+    def test_an_approval_clock_takes_whole_numbers_only(self):
+        self.assertEqual(au.approval_state(0, 25, 10, 20, False), "EXPIRED")
+        for name, not_whole in itertools.product(("requested_at", "now", "escalate_after", "expire_after"),
+                                                 (float("nan"), 0.5, True, "5", None)):
+            arguments = {"requested_at": 0, "now": 25, "escalate_after": 10, "expire_after": 20, "decided": False, name: not_whole}
+            with self.assertRaises(ValueError, msg=f"{name}={not_whole!r} is taken for a time"):
+                au.approval_state(**arguments)
+
 
 class IdentityAndHistoryTests(unittest.TestCase):
     def test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force(self):
@@ -940,6 +1070,16 @@ class IdentityAndHistoryTests(unittest.TestCase):
         self.assertEqual(resolve("leadop_d", "2026-05-15T00:00:00.000000Z", data=overlap), "UNRESOLVED")
         same_person_twice = [rows[0], {**rows[0], "valid_until_utc": None}]
         self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", data=same_person_twice), "PER-101")
+        # A request that names no handle or no system, and a mapping that names nobody, resolve to nobody.
+        for blank in ("", "   "):
+            nameless = [{**rows[0], "native_handle": blank}]
+            self.assertEqual(resolve(blank, "2026-03-01T00:00:00.000000Z", data=nameless), "UNRESOLVED",
+                             f"the handle {blank!r} names somebody")
+        self.assertEqual(resolve(None, "2026-03-01T00:00:00.000000Z"), "UNRESOLVED")
+        self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", system="", data=[{**rows[0], "source_system": ""}]), "UNRESOLVED")
+        for nobody in ("", "  ", "UNRESOLVED", "unresolved"):
+            self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", data=[{**rows[0], "person_id": nobody}]),
+                             "UNRESOLVED", f"a mapping to {nobody!r} names somebody")
 
     def test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance(self):
         history = sound_history()
@@ -1000,7 +1140,7 @@ class IdentityAndHistoryTests(unittest.TestCase):
         self.assertTrue(any("no authorization_decision" in p for p in problems(lambda h: h.pop(4))))
         self.assertTrue(any("more than one" in p for p in problems(lambda h: h.append({**h[4], "record_id": "R22-9"}))))
         self.assertTrue(any("share an identifier" in p for p in problems(lambda h: h[2].update(record_id="R22-2"))))
-        self.assertEqual(problems(lambda h: h[2].update(decision_id="DEC-2")), ["decision_id: the records belong to more than one decision"])
+        self.assertEqual(problems(lambda h: h[2].update(decision_id="DEC-2")), ["decision_id: expected the records of exactly one decision"])
         self.assertTrue(any("not a decision record" in p for p in problems(lambda h: h.append({**h[1], "record_id": "R22-9", "record_type": "delivery_receipt"}))))
         # Records that must come before the decision, and the people they must name.
         self.assertTrue(any("decided before the eligible principals were recorded" in p
@@ -1047,6 +1187,73 @@ class IdentityAndHistoryTests(unittest.TestCase):
         # An outcome in another spelling is no outcome.
         misspelt = [({**row, "outcome": "approved"} if row is decision else row) for row in history if row["record_type"] != "executed_action"]
         self.assertIn(f"{decision['record_id']}: the outcome is neither APPROVED nor DENIED", au.r22_problems(misspelt))
+
+    def test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on(self):
+        history = sound_history()
+        decision = next(row for row in history if row["record_type"] == "authorization_decision")
+        self.assertEqual(decision["person_id"], "PER-102")
+        # PER-101 is eligible, reads another revision and relies on it before PER-102 decides. The history is sound.
+        by_another = [
+            r22("read_receipt", "R22-80", "2026-06-15T13:12:00.000000Z", person_id="PER-101", evidence_revision_id="EV-OTHER.r1"),
+            r22("relied_on_evidence", "R22-81", "2026-06-15T13:15:00.000000Z", person_id="PER-101", evidence_revision_id="EV-OTHER.r1"),
+        ]
+        for record in by_another:
+            self.assertEqual(wf.record_problems("r22_decision_record", record), [], record["record_id"])
+        self.assertEqual(au.r22_problems(history + by_another), [])
+        self.assertEqual(au.relied_evidence(history + by_another), frozenset({"EV-7.r3"}),
+                         "what another eligible person relied on counts as what the decider relied on")
+        denied = [({**row, "outcome": "DENIED"} if row is decision else row) for row in history if row["record_type"] != "executed_action"]
+        self.assertEqual(au.r22_problems(denied + by_another), [])
+        self.assertEqual(au.relied_evidence(denied + by_another), frozenset({"EV-7.r3"}))
+        # While the decision is open, each eligible reader's reliance counts as it is recorded.
+        still_open = [row for row in history if row["record_type"] not in ("authorization_decision", "executed_action")]
+        self.assertEqual(au.relied_evidence(still_open + by_another), frozenset({"EV-7.r3", "EV-OTHER.r1"}))
+        # Reliance without a read by that person, in an open or a decided history.
+        unread = [r22("relied_on_evidence", "R22-82", "2026-06-15T13:16:00.000000Z", person_id="PER-102", evidence_revision_id="EV-UNREAD.r1")]
+        read_too_late = unread + [r22("read_receipt", "R22-83", "2026-06-15T13:17:00.000000Z", person_id="PER-102", evidence_revision_id="EV-UNREAD.r1")]
+        read_by_another = unread + [r22("read_receipt", "R22-84", "2026-06-15T13:14:00.000000Z", person_id="PER-101", evidence_revision_id="EV-UNREAD.r1")]
+        for base, extra in itertools.product((history, still_open), (unread, read_too_late, read_by_another)):
+            self.assertNotIn("EV-UNREAD.r1", au.relied_evidence(base + extra), "evidence nobody had read counts as relied on")
+        # Reliance by a person who is not an eligible principal.
+        outsider = [
+            r22("read_receipt", "R22-85", "2026-06-15T13:12:00.000000Z", person_id="PER-109", evidence_revision_id="EV-OUT.r1"),
+            r22("relied_on_evidence", "R22-86", "2026-06-15T13:15:00.000000Z", person_id="PER-109", evidence_revision_id="EV-OUT.r1"),
+        ]
+        for base in (history, still_open):
+            self.assertNotIn("EV-OUT.r1", au.relied_evidence(base + outsider), "what an outsider relied on counts")
+        # The records of two decisions have no single answer.
+        other_decision = [{**row, "decision_id": "DEC-2", "record_id": row["record_id"] + "-B",
+                           **({"evidence_revision_id": "EV-DEC2.r1"} if "evidence_revision_id" in row else {})} for row in still_open]
+        self.assertEqual(au.relied_evidence(other_decision), frozenset({"EV-DEC2.r1"}))
+        self.assertEqual(au.relied_evidence(history + other_decision), frozenset(), "the reliance of another decision counts")
+        self.assertEqual(au.relied_evidence(still_open + other_decision), frozenset())
+
+    def test_a_history_names_its_decision_and_its_evidence(self):
+        self.assertEqual(au.relied_evidence(sound_history()), frozenset({"EV-7.r3"}))
+        self.assertEqual(au.relied_evidence([]), frozenset())
+        for nameless in (None, "", "  ", " DEC-1 "):
+            history = [{**row, "decision_id": nameless} for row in sound_history()]
+            self.assertEqual(au.relied_evidence(history), frozenset(), f"the decision {nameless!r} relied on evidence")
+            self.assertEqual(au.r22_problems(history), ["decision_id: expected the records of exactly one decision"], repr(nameless))
+        for nameless in (None, "", "  "):
+            history = [{**row, "evidence_revision_id": nameless} if row.get("evidence_revision_id") == "EV-7.r3" else row
+                       for row in sound_history()]
+            self.assertEqual(au.relied_evidence(history), frozenset(), f"the evidence {nameless!r} was relied on")
+            self.assertIn("R22-4: relies on evidence the person had not read", au.r22_problems(history), repr(nameless))
+
+    def test_the_eligible_people_are_given_as_a_list(self):
+        for not_a_list in ("P", {"P": False}, None, 7):
+            history = [{**row, "person_id": "P"} if "person_id" in row else row for row in sound_history()]
+            history[0]["principal_person_ids"] = not_a_list
+            self.assertEqual(au.relied_evidence(history), frozenset(),
+                             f"{not_a_list!r} passes as the list of eligible people")
+            problems = au.r22_problems(history)
+            self.assertIn("R22-1: principal_person_ids is not a list of people", problems, repr(not_a_list))
+            self.assertIn("R22-5: the decider is not an eligible principal", problems, repr(not_a_list))
+        as_a_list = [{**row, "person_id": "P"} if "person_id" in row else row for row in sound_history()]
+        as_a_list[0]["principal_person_ids"] = ["P"]
+        self.assertEqual(au.r22_problems(as_a_list), [])
+        self.assertEqual(au.relied_evidence(as_a_list), frozenset({"EV-7.r3"}))
 
     def test_the_people_of_a_decision_history_are_compared_as_people(self):
         history = sound_history()
@@ -1101,6 +1308,16 @@ class IdentityAndHistoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 views.ece_visibility(SLICE, bad)
 
+
+    def test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check(self):
+        catalog = ["Shift Supervisor", "Lead Operator"]
+        for entry in (["Shift Supervisor"], {"role": "Shift Supervisor"}, None, 7):
+            try:
+                problems = au.role_scope_problems(["Lead Operator", entry], catalog)
+            except TypeError:
+                self.fail(f"the entry {entry!r} stops the check with an error")
+            self.assertEqual(problems, ["visible_roles: an entry joins several roles"], repr(entry))
+        self.assertEqual(au.role_scope_problems(["Lead Operator", "Lead Operator"], catalog), ["visible_roles: a role is listed twice"])
 
     def test_one_text_is_not_a_role_catalog(self):
         self.assertEqual(au.role_scope_problems(["Shift Supervisor"], ["Shift Supervisor", "Lead Operator"]), [])
@@ -1596,6 +1813,8 @@ class ProjectionTests(unittest.TestCase):
             {"roles": [{"role_name": ["Lead Operator"]}]},
             {"lanes": [{"review_lane_role": "Not A Role"}]},
             {"lanes": [{"review_lane_role": None}]},
+            {"roles": ({"role_name": "Not A Role"},)},
+            {"roles": [({"person_id": "PER-999"},)]},
         ]
         for view in wrong_shapes:
             self.assertNotEqual(views.view_problems(SLICE, view), [], f"the view {view} is accepted")

@@ -44,6 +44,19 @@ REQUIRED = {
     "another-spelling-is-another-person-in-a-history", "text-passes-as-a-role-catalog", "approver-in-another-spelling-is-another-person",
     "unknown-seat-taken-for-the-top-seat", "object-in-a-name-field-accepted", "mapping-in-the-place-of-a-name-list-accepted",
     "review-lane-role-not-checked",
+    # One control for each guard the third independent review of issue 265 asked for.
+    "reliance-of-another-person-counts-for-the-decider", "unread-reliance-counts-as-relied-on", "reliance-of-an-outsider-counts",
+    "reliance-of-two-decisions-is-mixed", "revocable-read-by-truthiness", "text-passes-as-the-eligible-people",
+    "principal-list-shape-not-reported", "padded-request-matches-the-wildcard", "nameless-assignment-is-acted-for",
+    "nameless-policy-is-acted-under", "non-whole-instant-lies-in-an-interval", "grant-with-a-non-whole-clock-counts",
+    "session-with-a-non-whole-clock-works", "cutoff-that-is-no-instant-is-rounded-to-the-session", "approval-clock-takes-a-non-number",
+    "blank-handle-resolves", "mapping-to-nobody-resolves", "unhashable-entry-stops-the-scope-check",
+    "tuple-in-a-view-is-not-walked",
+    # Controls for the gaps of the same kind that the sweep after that review closed.
+    "another-letter-case-misses-the-deny", "padded-deny-binds-nothing", "request-for-everything-is-allowed",
+    "role-in-another-letter-case-misses-the-deny", "nameless-role-entry-passed-over", "cutoff-that-is-no-number-is-replaced",
+    "revocation-clock-that-is-no-number-is-replaced", "release-issued-in-no-role-clears-a-lot", "permit-issued-in-no-role-covers-work",
+    "nameless-decision-relied-on-evidence", "nameless-evidence-was-relied-on",
 }
 
 

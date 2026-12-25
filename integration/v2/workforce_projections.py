@@ -230,7 +230,7 @@ def view_problems(slice_data: Mapping[str, Any], view: Mapping[str, Any]) -> lis
                 found.append(f"display_name: {value['display_name']} is not the name of {person}")
             for name in value:
                 walk(value[name], str(name))
-        elif isinstance(value, list):
+        elif isinstance(value, (list, tuple)):
             for item in value:
                 walk(item, key)
 

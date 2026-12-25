@@ -72,13 +72,30 @@ R22_SIDE_RECORD_TYPES: tuple[str, ...] = ("dissent", "override")
 # Intervals, grants and sessions
 # ---------------------------------------------------------------------------------------
 
+def _whole(value: Any) -> bool:
+    """True for a whole number, the only kind of value that is an instant or a duration here."""
+    return type(value) is int
+
+
 def in_half_open(valid_from: int, valid_until: Optional[int], at: int) -> bool:
-    """True when ``valid_from <= at < valid_until``. ``None`` means the interval has no end."""
+    """True when ``valid_from <= at < valid_until``. ``None`` means the interval has no end.
+
+    An instant is a whole number of microseconds. Any other value, such as a text, a boolean
+    or a number that is not whole, lies in no interval.
+    """
+    if not (_whole(valid_from) and _whole(at) and (valid_until is None or _whole(valid_until))):
+        return False
     return valid_from <= at and (valid_until is None or at < valid_until)
 
 
 def revocation_start(recorded_at: int, effective_at: int) -> int:
-    """A revocation starts at the later of its effective time and its own recording."""
+    """A revocation starts at the later of its effective time and its own recording.
+
+    Both are whole numbers of microseconds. Any other value is refused, because a comparison
+    with a value such as ``nan`` would silently pick the other clock.
+    """
+    if not (_whole(recorded_at) and _whole(effective_at)):
+        raise ValueError("Expected whole numbers of microseconds")
     return recorded_at if recorded_at >= effective_at else effective_at
 
 
@@ -92,8 +109,10 @@ def grant_in_force(
     """True when a grant counts at ``cutoff``.
 
     ``revoked_from`` is the result of :func:`revocation_start`, or ``None`` when the grant was
-    never revoked.
+    never revoked. A grant with a clock that is not a whole number does not count.
     """
+    if not (_whole(recorded_at) and _whole(cutoff) and (revoked_from is None or _whole(revoked_from))):
+        return False
     if recorded_at > cutoff:
         return False
     if not in_half_open(valid_from, valid_until, cutoff):
@@ -113,12 +132,23 @@ def combine_effects(any_allow: bool, any_deny: bool) -> str:
 
 
 def session_usable(session_cutoff: int, session_expires_at: int, server_now: int) -> bool:
-    """A session works until it expires, and its cutoff is never later than the server's clock."""
+    """A session works until it expires, and its cutoff is never later than the server's clock.
+
+    A session with a clock that is not a whole number does not work.
+    """
+    if not (_whole(session_cutoff) and _whole(session_expires_at) and _whole(server_now)):
+        return False
     return server_now < session_expires_at and session_cutoff <= server_now
 
 
 def bound_cutoff(requested_cutoff: int, session_cutoff: int) -> int:
-    """The cutoff a request is answered at: never later than the session's own cutoff."""
+    """The cutoff a request is answered at: never later than the session's own cutoff.
+
+    A cutoff that is not a whole number of microseconds is refused and is never replaced by
+    the other one.
+    """
+    if not (_whole(requested_cutoff) and _whole(session_cutoff)):
+        raise ValueError("Expected whole numbers of microseconds")
     return requested_cutoff if requested_cutoff <= session_cutoff else session_cutoff
 
 
@@ -146,8 +176,11 @@ def record_in_force(record: Mapping[str, Any], cutoff: int, *, revocable: bool =
     present even when the interval has no end, where its value is ``None``: a record that
     leaves the field out does not become open-ended. The same holds for ``revocation`` on a
     record that can be revoked. Pass ``revocable=False`` for an assignment or a reporting
-    line, which end only by their ``valid_until_utc``.
+    line, which end only by their ``valid_until_utc``. ``revocable`` is one of the two
+    booleans: with any other value, such as ``None`` or ``0``, no record is in force.
     """
+    if type(revocable) is not bool:
+        return False
     if any(field not in record for field in _CLOCK_FIELDS):
         return False
     if revocable and "revocation" not in record:
@@ -162,8 +195,12 @@ def record_in_force(record: Mapping[str, Any], cutoff: int, *, revocable: bool =
 
 
 def _named(value: Any) -> bool:
-    """True for a text that is not blank: the only kind of value that names something."""
-    return isinstance(value, str) and bool(value.strip())
+    """True for a text that is not blank and has no outer spaces: the only kind of value that names something.
+
+    A request for ``" finance "`` names nothing. Otherwise it would miss a DENY for ``finance``
+    and still match a wildcard ALLOW.
+    """
+    return isinstance(value, str) and bool(value) and value == value.strip()
 
 
 def _name_list(values: Any) -> bool:
@@ -171,9 +208,22 @@ def _name_list(values: Any) -> bool:
     return isinstance(values, (list, tuple, set, frozenset))
 
 
-def _matches(pattern: str, value: str) -> bool:
-    # A request that names no action, resource or channel matches nothing, the wildcard included.
-    return _named(value) and (pattern == ANY or pattern == value)
+def _name_key(value: str) -> str:
+    """The form two names of an action, resource, channel or role are compared in."""
+    return value.strip().casefold()
+
+
+def _matches(pattern: Any, value: Any) -> bool:
+    """True when the pattern of a grant covers the action, resource or channel of a request.
+
+    A request names one thing. A request that names nothing matches no grant, the wildcard
+    included, and neither does a request for ``*``, which would match the wildcard grants and
+    miss every DENY that names one thing. Letter case does not make another name, so a
+    request for ``FINANCE`` cannot miss a DENY for ``finance``.
+    """
+    if not _named(value) or value == ANY or not isinstance(pattern, str):
+        return False
+    return pattern == ANY or _name_key(pattern) == _name_key(value)
 
 
 def person_key(value: Any) -> Optional[str]:
@@ -205,7 +255,13 @@ def grant_matches(
         named = wanted is not None and wanted == person_key(person_id)
     else:
         # One text is not a collection of role names: "Supervisor" is not in "Shift Supervisor".
-        named = principal["kind"] == "ROLE" and _name_list(role_names) and principal["id"] in role_names
+        # Letter case does not make another role, so a DENY for a role binds every spelling of it.
+        named = (
+            principal["kind"] == "ROLE"
+            and _named(principal["id"])
+            and _name_list(role_names)
+            and _name_key(principal["id"]) in {_name_key(name) for name in role_names if _named(name)}
+        )
     return (
         named
         and _matches(grant["action"], action)
@@ -231,13 +287,19 @@ def access_decision(
 
     ``person_id`` is the canonical identifier of the requester and ``role_names`` are the roles
     that person holds at the cutoff. A requester whose identity did not resolve is denied, and
-    so is a request whose ``role_names`` is one text instead of a collection of names.
+    so is a request whose ``role_names`` is one text instead of a collection of names, or
+    holds an entry that names no role, such as a blank or a name with outer spaces.
     Only records of kind ``ACCESS_GRANT`` count. A Release Authorization or an Operational
-    Permit in the list gives no access.
+    Permit in the list gives no access. A request whose cutoff or session clock is not a
+    whole number is denied.
     """
     if person_key(person_id) is None or not _name_list(role_names):
         return DENY
-    if not session_usable(session_cutoff, session_expires_at, server_now):
+    # A role entry that names nothing could hide a role that a DENY binds.
+    if not all(_named(name) for name in role_names):
+        return DENY
+    # A cutoff that is no whole number asks for no instant. It is not rounded to the session's cutoff.
+    if not _whole(requested_cutoff) or not session_usable(session_cutoff, session_expires_at, server_now):
         return DENY
     cutoff = bound_cutoff(requested_cutoff, session_cutoff)
     any_allow = False
@@ -286,7 +348,7 @@ def lot_release_in_force(
     the disposition it names, so a release for blending does not clear a dispatch. A release
     that its own requester issued clears nothing. The function takes no assay result: a
     passing assay clears nothing without the release record. A record of another kind in the
-    list clears nothing. A request that names no lot or no disposition is cleared by nothing,
+    list clears nothing, and so does a release that names no issuer role. A request that names no lot or no disposition is cleared by nothing,
     and ``issuer_roles`` given as one text names no role.
     """
     if not (_named(lot_id) and _named(disposition) and _name_list(issuer_roles)):
@@ -296,7 +358,9 @@ def lot_release_in_force(
             continue
         if release.get("lot_id") != lot_id or release.get("disposition") != disposition:
             continue
-        if release.get("issuer_role") not in issuer_roles or not issued_by_another(release):
+        if not _named(release.get("issuer_role")) or release["issuer_role"] not in issuer_roles:
+            continue
+        if not issued_by_another(release):
             continue
         if record_in_force(release, at):
             return True
@@ -317,7 +381,8 @@ def permit_in_force(
 
     The permit must name the same permit type, equipment, area and work order as the work.
     ``work_order_id`` is ``None`` for work that has no work order, and only a permit that
-    names none covers it. A permit that its own requester issued covers nothing. Work that
+    names none covers it. A permit that its own requester issued covers nothing, and so does
+    a permit that names no issuer role. Work that
     names no permit type, equipment or area is covered by nothing, and ``issuer_roles`` given
     as one text names no role.
     """
@@ -332,7 +397,9 @@ def permit_in_force(
         # with the value None, on a permit for work that has no work order.
         if any(field not in permit for field in ("status", "issuer_role", "permit_type", "equipment_tag", "area", "work_order_id")):
             continue
-        if permit["status"] != PERMIT_IN_FORCE_STATUS or permit["issuer_role"] not in issuer_roles:
+        if permit["status"] != PERMIT_IN_FORCE_STATUS:
+            continue
+        if not _named(permit["issuer_role"]) or permit["issuer_role"] not in issuer_roles:
             continue
         if permit["permit_type"] != permit_type or permit["equipment_tag"] != equipment_tag:
             continue
@@ -419,11 +486,16 @@ def acting_for_problems(
 
     A delegation covers only the policies it lists, and only the person it names. The
     delegate is compared as :func:`person_key` gives a person, and a delegate whose identity
-    is not resolved acts for nobody. A ``policy_ids`` value that is one text lists no policy.
+    is not resolved acts for nobody. A ``policy_ids`` value that is one text lists no policy,
+    and a request that names no assignment or no policy is covered by no delegation.
     """
     delegate = person_key(delegate_person_id)
     if delegate is None:
         return ["delegate_person_id: identity is not resolved"]
+    if not _named(acting_for_assignment_id):
+        return ["acting_for_assignment_id: names no assignment"]
+    if not _named(policy_id):
+        return ["policy_id: names no policy"]
     for delegation in delegations:
         if (
             delegation["delegator_assignment_id"] == acting_for_assignment_id
@@ -443,6 +515,8 @@ def approval_state(requested_at: int, now: int, escalate_after: int, expire_afte
     after ``expire_after``. It cannot stay pending past its expiry. Only the boolean ``True``
     says the request was decided, so a text such as ``"false"`` does not stop the clock.
     """
+    if not all(_whole(value) for value in (requested_at, now, escalate_after, expire_after)):
+        raise ValueError("Expected whole numbers of microseconds")
     if escalate_after < 0 or expire_after < escalate_after:
         raise ValueError("Expected 0 <= escalate_after <= expire_after")
     if decided is True:
@@ -464,8 +538,12 @@ def resolve_identity(
 
     A handle resolves only when exactly one mapping is in force. A handle nobody mapped, a
     recycled login between its two holders, and a handle two mappings claim at once all give
-    ``UNRESOLVED``. Handles compare without regard to letter case, as login names do.
+    ``UNRESOLVED``. Handles compare without regard to letter case, as login names do. A
+    request that names no source system or no handle, and a mapping that names nobody, give
+    ``UNRESOLVED`` too.
     """
+    if not _named(source_system) or not isinstance(native_handle, str) or not native_handle.strip():
+        return UNRESOLVED
     wanted = native_handle.strip().casefold()
     found: set[str] = set()
     for identity in identities:
@@ -475,30 +553,94 @@ def resolve_identity(
             continue
         if record_in_force(identity, at):
             found.add(identity["person_id"])
-    return next(iter(found)) if len(found) == 1 else UNRESOLVED
+    if len(found) != 1:
+        return UNRESOLVED
+    person = next(iter(found))
+    return person if person_key(person) is not None else UNRESOLVED
 
 
 # ---------------------------------------------------------------------------------------
 # Decision history (R22) and per-role visibility
 # ---------------------------------------------------------------------------------------
 
+def _recorded_at(record: Mapping[str, Any]) -> int:
+    return utc_z_to_micros(record["recorded_at_utc"])
+
+
+def _who(record: Mapping[str, Any]) -> Optional[str]:
+    return person_key(record["person_id"])
+
+
+def _eligible_people(records: Iterable[Mapping[str, Any]]) -> set[str]:
+    """Return the people the ``eligible_principals`` records name.
+
+    A ``principal_person_ids`` value that is not a list of names, such as one text, names nobody.
+    """
+    eligible: set[str] = set()
+    for record in records:
+        if record["record_type"] == "eligible_principals" and _name_list(record["principal_person_ids"]):
+            eligible.update(key for key in map(person_key, record["principal_person_ids"]) if key is not None)
+    return eligible
+
+
+def _first_reads(records: Iterable[Mapping[str, Any]]) -> dict[tuple[Optional[str], str], int]:
+    """Return the first time each person read each revision. A later re-read does not hide it."""
+    first_read: dict[tuple[Optional[str], str], int] = {}
+    for record in records:
+        if record["record_type"] == "read_receipt":
+            key = (_who(record), record["evidence_revision_id"])
+            first_read[key] = min(_recorded_at(record), first_read.get(key, _recorded_at(record)))
+    return first_read
+
+
+def _read_before_relying(record: Mapping[str, Any], first_read: Mapping[tuple[Optional[str], str], int]) -> bool:
+    """True when the person of a reliance record had read that revision no later than the record.
+
+    A record that names no person or no evidence revision relies on nothing that was read.
+    """
+    if _who(record) is None or not _named(record["evidence_revision_id"]):
+        return False
+    read_at = first_read.get((_who(record), record["evidence_revision_id"]))
+    return read_at is not None and read_at <= _recorded_at(record)
+
+
+def _one_named_decision(records: Sequence[Mapping[str, Any]]) -> bool:
+    """True when every record belongs to one decision and that decision has a name."""
+    decisions = [record["decision_id"] for record in records]
+    return bool(decisions) and all(_named(name) and name == decisions[0] for name in decisions)
+
+
 def relied_evidence(records: Iterable[Mapping[str, Any]]) -> frozenset[str]:
     """Return the evidence revisions the decision relied on.
 
     Only a ``relied_on_evidence`` record says so. A read receipt, a delivery or an Access
-    Grant never does. Once the decision is on record, reliance that was recorded after it is
-    left out: nobody relied on it to decide.
+    Grant never does. A reliance record counts only when its person is an eligible principal
+    who had read that revision no later. Once the decision is on record, it also counts only
+    when the person who decided recorded it, no later than the decision: what another
+    eligible person relied on, and what anyone recorded afterward, is not what the decision
+    relied on. While the decision is still open, reliance counts as it is recorded.
+
+    The records of one decision are expected. Records of two decisions give the empty set,
+    because the question has no single answer, and so do records that name no decision.
     """
     rows = list(records)
-    decided = [
-        utc_z_to_micros(record["recorded_at_utc"]) for record in rows if record["record_type"] == "authorization_decision"
-    ]
-    decided_at = min(decided) if decided else None
+    if not _one_named_decision(rows):
+        return frozenset()
+    eligible = _eligible_people(rows)
+    first_read = _first_reads(rows)
+    decisions = sorted(
+        (record for record in rows if record["record_type"] == "authorization_decision"), key=_recorded_at
+    )
+    decided_at = _recorded_at(decisions[0]) if decisions else None
+    # Two decisions on record are a problem that r22_problems reports. The earliest counts here.
+    deciders = {_who(record) for record in decisions if _recorded_at(record) == decided_at}
     return frozenset(
         record["evidence_revision_id"]
         for record in rows
         if record["record_type"] == "relied_on_evidence"
-        and (decided_at is None or utc_z_to_micros(record["recorded_at_utc"]) <= decided_at)
+        and _who(record) in eligible
+        and _read_before_relying(record, first_read)
+        and (decided_at is None or (_who(record) in deciders and _recorded_at(record) <= decided_at))
     )
 
 
@@ -525,13 +667,13 @@ def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
       action is sound only when all five record types are present.
     - An override names a dissent of this decision that was recorded no later than itself.
 
-    People are compared as :func:`person_key` gives them, and a record that names nobody
-    matches nobody.
+    The records belong to one decision that has a name. People are compared as
+    :func:`person_key` gives them, and a record that names nobody matches nobody. An ``eligible_principals`` record whose people are not given as a list
+    is reported and names nobody.
     """
     found: list[str] = []
-    decisions = {record["decision_id"] for record in records}
-    if len(decisions) != 1:
-        return ["decision_id: the records belong to more than one decision"]
+    if not _one_named_decision(records):
+        return ["decision_id: expected the records of exactly one decision"]
     identifiers = [record["record_id"] for record in records]
     if len(identifiers) != len(set(identifiers)):
         found.append("record_id: two records share an identifier")
@@ -542,25 +684,16 @@ def r22_problems(records: Sequence[Mapping[str, Any]]) -> list[str]:
         if record_type not in R22_RECORD_TYPES + R22_SIDE_RECORD_TYPES:
             found.append(f"record_type: {record_type} is not a decision record")
 
-    def at(record: Mapping[str, Any]) -> int:
-        return utc_z_to_micros(record["recorded_at_utc"])
-
-    def who(record: Mapping[str, Any]) -> Optional[str]:
-        return person_key(record["person_id"])
-
+    at, who = _recorded_at, _who
     principals = by_type.get("eligible_principals", [])
-    eligible: set[str] = set()
     for record in principals:
-        eligible.update(key for key in map(person_key, record["principal_person_ids"]) if key is not None)
-    # The first time each person read each revision. A later re-read does not hide it.
-    first_read: dict[tuple[Optional[str], str], int] = {}
-    for record in by_type.get("read_receipt", []):
-        key = (who(record), record["evidence_revision_id"])
-        first_read[key] = min(at(record), first_read.get(key, at(record)))
+        if not _name_list(record["principal_person_ids"]):
+            found.append(f"{record['record_id']}: principal_person_ids is not a list of people")
+    eligible = _eligible_people(records)
+    first_read = _first_reads(records)
     reliance = by_type.get("relied_on_evidence", [])
     for record in reliance:
-        read_at = None if who(record) is None else first_read.get((who(record), record["evidence_revision_id"]))
-        if read_at is None or read_at > at(record):
+        if not _read_before_relying(record, first_read):
             found.append(f"{record['record_id']}: relies on evidence the person had not read")
         if who(record) not in eligible:
             found.append(f"{record['record_id']}: the person who relied on it is not an eligible principal")
@@ -617,7 +750,8 @@ def role_scope_problems(visible_role_names: Any, role_catalog: Collection[str]) 
             found.append("visible_roles: an entry joins several roles")
         elif name not in role_catalog:
             found.append(f"visible_roles: {name} is not a workforce_v2 role")
-    if len(set(visible_role_names)) != len(visible_role_names):
+    names = [name for name in visible_role_names if isinstance(name, str)]
+    if len(set(names)) != len(names):
         found.append("visible_roles: a role is listed twice")
     return found
 

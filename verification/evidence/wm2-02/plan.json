@@ -2,7 +2,7 @@
   "format": "verification-plan/1",
   "properties": {
     "WM2-AUTH-01": {
-      "requirement": "An access request is denied unless an Access Grant in force allows it, and a DENY in force wins over an ALLOW. A grant gives nothing before it was recorded, outside its half-open interval [valid_from, valid_until), or from the instant its revocation starts, and a revocation never starts before it was recorded. A session never reads past the cutoff the server bound to it. An Access Grant, a Release Authorization and an Operational Permit are three records, and none replaces another. A release clears a lot only for the disposition it names, a permit covers only the permit type, equipment, area and work order it names, and a release or permit that its own requester issued gives nothing. The proposer of an action never approves it, an approver is a human in a role the authority policy names, and no write-back reaches control levels 0 to 2. A native login that names no person or more than one resolves to UNRESOLVED and is denied. An executed action needs an approval that rests on evidence its decider read and relied on no later than the decision. A person is one person in any spelling of the identifier, and a value of the wrong kind (a text for a list or for a yes or no, a record that leaves out its end date or its revocation field, a request that names nothing) opens nothing (ADR-0093).",
+      "requirement": "An access request is denied unless an Access Grant in force allows it, and a DENY in force wins over an ALLOW. A grant gives nothing before it was recorded, outside its half-open interval [valid_from, valid_until), or from the instant its revocation starts, and a revocation never starts before it was recorded. A session never reads past the cutoff the server bound to it. An Access Grant, a Release Authorization and an Operational Permit are three records, and none replaces another. A release clears a lot only for the disposition it names, a permit covers only the permit type, equipment, area and work order it names, and a release or permit that its own requester issued gives nothing. The proposer of an action never approves it, an approver is a human in a role the authority policy names, and no write-back reaches control levels 0 to 2. A native login that names no person or more than one resolves to UNRESOLVED and is denied. An executed action needs an approval that rests on evidence its decider read and relied on no later than the decision, and what a decision relied on is only that. A person is one person in any spelling of the identifier, and a value of the wrong kind (a text for a list or for a yes or no, a clock that is no whole number, a record that leaves out its end date or its revocation field, a request that names nothing or has outer spaces) opens nothing (ADR-0093).",
       "criticality": "critical",
       "checks": {
         "authority-tests": {
@@ -12,27 +12,29 @@
           "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests, with Hypothesis defaults",
-          "scope": "73 tests. The pure rules against the hand-built table in fixtures/golden/wm2_authorization_truth_table.json and on sampled integers: default deny, DENY over ALLOW in either order, the half-open interval at both ends, a backdated grant, a revocation recorded after its effective time, the session cutoff, the three record kinds, maker-checker, control levels 0 to 4, and a request that escalates and then expires. A release for another disposition, a permit for another area or work order, a self-issued release or permit, a person identifier in another spelling (in a grant, a role lookup, an approval route, a delegation and a decision history), values that are not booleans, one text in the place of a list of roles or policies, a record that leaves out a clock or its revocation field, a request that names no action, resource or channel, and decision histories with a missing, late or misdirected record, including reliance recorded after the decision. The committed workforce_v2 slice: its bytes against the generator, the eleven entities, opaque identifiers, references and intervals over the whole world, the six messiness cases with their calibrated counts, every recorded probe and unauthorized attempt, recycled and orphan logins, the vacant seat, and the four read-only views, with a view whose name field holds a value of the wrong shape.",
+          "scope": "86 tests. The pure rules against the hand-built table in fixtures/golden/wm2_authorization_truth_table.json and on sampled integers: default deny, DENY over ALLOW in either order, the half-open interval at both ends, a backdated grant, a revocation recorded after its effective time, the session cutoff, the three record kinds, maker-checker, control levels 0 to 4, and a request that escalates and then expires. A release for another disposition, a permit for another area or work order, a self-issued release or permit, a person identifier in another spelling (in a grant, a role lookup, an approval route, a delegation and a decision history), values that are not booleans, one text in the place of a list of roles or policies, a record that leaves out a clock or its revocation field, a request that names no action, resource or channel, and decision histories with a missing, late or misdirected record, including reliance recorded after the decision, by another eligible person, by an outsider, on evidence that was not read, or under another decision. Also a clock or a cutoff that is no whole number, a request with outer spaces against a wildcard grant, a revocable flag that is no boolean, a blank assignment, policy, handle or mapped person, a request or a role in another letter case, a request for the wildcard, and a release or permit that names no issuer role. The committed workforce_v2 slice: its bytes against the generator, the eleven entities, opaque identifiers, references and intervals over the whole world, the six messiness cases with their calibrated counts, every recorded probe and unauthorized attempt, recycled and orphan logins, the vacant seat, and the four read-only views, with a view whose name field holds a value of the wrong shape.",
           "assumptions": [
             "The truth table was written by hand from ADR-0093 and is correct.",
             "Sampled integers do not cover every instant.",
             "The slice is one synthetic organization. A rule that holds on its 35 people is not shown for another roster.",
             "The tests read the role personas of generators/ppc018_corpus_catalog.py from its source text and import generators/unit5a_v2_domain_bundle.py. Both are frozen and are listed as domain inputs with the files that import pulls in.",
-            "Importing the test module also loads the files the calendar classes use. They are listed although this check does not run those classes."
+            "Importing the test module also loads the files the calendar classes use. They are listed although this check does not run those classes.",
+            "One test scans every file that matches schemas/v2/*.json and integration/v2/*.py for the predecessor ontology namespace. The inputs list each file that matches at this revision. A file added to either folder later is read by the test and is not in this list."
           ],
           "control_required": true,
           "inputs": {
             "implementation": [
+              "generators/__init__.py",
+              "generators/workforce_v2.py",
               "integration/__init__.py",
               "integration/v2/__init__.py",
               "integration/v2/authority.py",
               "integration/v2/clocks.py",
+              "integration/v2/contracts.py",
               "integration/v2/design_basis.py",
               "integration/v2/workforce.py",
               "integration/v2/workforce_projections.py",
-              "integration/v2/world_calendar.py",
-              "generators/__init__.py",
-              "generators/workforce_v2.py"
+              "integration/v2/world_calendar.py"
             ],
             "harness": [
               "tests/test_wm2_02_calendar_workforce.py",
@@ -41,12 +43,20 @@
             ],
             "contracts": [
               "schemas/v2/access_grant.schema.json",
+              "schemas/v2/action_authorization.schema.json",
+              "schemas/v2/action_proposal.schema.json",
+              "schemas/v2/action_receipt.schema.json",
+              "schemas/v2/canonical_superset.schema.json",
               "schemas/v2/common.schema.json",
               "schemas/v2/operational_permit.schema.json",
+              "schemas/v2/ot_tags_v2.schema.json",
+              "schemas/v2/outbox_entry.schema.json",
               "schemas/v2/r22_decision_record.schema.json",
+              "schemas/v2/realism_priors_v2.schema.json",
               "schemas/v2/release_authorization.schema.json",
               "schemas/v2/workforce_v2.schema.json",
-              "schemas/v2/workforce_v2_role.schema.json"
+              "schemas/v2/workforce_v2_role.schema.json",
+              "schemas/v2/writeback_step_receipt.schema.json"
             ],
             "requirements": [
               "docs/adr/0093-wm2-minimal-workforce-roles-and-authority.md",
@@ -213,7 +223,7 @@
           "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_02_mutation_controls --evidence <folder>",
-          "scope": "72 single changes applied one at a time to a disposable copy: 66 must make a named test fail by assertion and print the text that ties the failure to the claim, and 6 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The four controls the ticket requires are among them: ALLOW over DENY, an expired, revoked or backdated grant accepted, the proposer approving, and a wall-clock hourly rollup on a clock-change day. Seven of the 72 change the calendar or the spur and belong to WM2-CAL-02.",
+          "scope": "102 single changes applied one at a time to a disposable copy: 96 must make a named test fail by assertion and print the text that ties the failure to the claim, and 6 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The four controls the ticket requires are among them: ALLOW over DENY, an expired, revoked or backdated grant accepted, the proposer approving, and a wall-clock hourly rollup on a clock-change day. Seven of the 102 change the calendar or the spur and belong to WM2-CAL-02.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault.",
