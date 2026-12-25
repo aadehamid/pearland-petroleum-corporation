@@ -194,34 +194,45 @@ def view_problems(slice_data: Mapping[str, Any], view: Mapping[str, Any]) -> lis
     An empty list means every name agrees. Checked are: every person identifier is text and
     names a person of the slice, every display name that stands beside a person identifier is
     that person's name in the slice (so one identifier never carries two names), every role
-    name is a role of the slice, and no native login is listed for two people. Whether a
-    person holds a role at the instant of the view is not checked here.
+    name is a role of the slice, and no native login is listed for two people. The fields
+    that hold names are ``person_id``, ``person_ids``, ``author_person_ids``,
+    ``reviewer_person_ids``, ``canonical_role``, ``canonical_roles``, ``role_name`` and
+    ``review_lane_role``. A field for one name holds one text, and a field for several holds a
+    list of texts: an object, a nested list or one text in the place of a list is reported.
+    Whether a person holds a role at the instant of the view is not checked here.
     """
     names = {row["person_id"]: row["display_name"] for row in slice_data["persons"]}
     roles = {row["role_name"] for row in slice_data["roles"]}
-    person_keys = ("person_id", "person_ids", "author_person_ids", "reviewer_person_ids")
-    role_keys = ("canonical_role", "canonical_roles", "role_name")
+    # A key in the first tuple of a pair holds one name, a key in the second holds a list of names.
+    person_fields = (("person_id",), ("person_ids", "author_person_ids", "reviewer_person_ids"))
+    role_fields = (("canonical_role", "role_name", "review_lane_role"), ("canonical_roles",))
     found: list[str] = []
 
+    def check_names(key: str, value: Any, fields: tuple[tuple[str, ...], tuple[str, ...]], known: Any, kind: str) -> None:
+        if key in fields[1] and not isinstance(value, list):
+            found.append(f"{key}: {value} is not a list of names")
+            return
+        for item in value if key in fields[1] else [value]:
+            if not isinstance(item, str) or item not in known:
+                found.append(f"{key}: {item} is not a {kind} of the slice")
+
     def walk(value: Any, key: str) -> None:
-        if isinstance(value, Mapping):
+        # A name field is checked first, whatever shape its value has, so an object or a list
+        # in the place of a name is reported and never walked past.
+        if key in person_fields[0] + person_fields[1]:
+            check_names(key, value, person_fields, names, "person")
+        elif key in role_fields[0] + role_fields[1]:
+            check_names(key, value, role_fields, roles, "role")
+        elif isinstance(value, Mapping):
             person = value.get("person_id")
-            if "display_name" in value and isinstance(person, str) and value["display_name"] != names.get(person, value["display_name"]):
+            # An identifier that is no person of the slice is reported by its own field above.
+            if "display_name" in value and isinstance(person, str) and person in names and value["display_name"] != names[person]:
                 found.append(f"display_name: {value['display_name']} is not the name of {person}")
             for name in value:
                 walk(value[name], str(name))
         elif isinstance(value, list):
             for item in value:
-                if isinstance(item, list) and key in person_keys + role_keys:
-                    found.append(f"{key}: {item} is a list, not one name")
-                else:
-                    walk(item, key)
-        elif key in person_keys:
-            if not isinstance(value, str) or value not in names:
-                found.append(f"{key}: {value} is not a person of the slice")
-        elif key in role_keys:
-            if not isinstance(value, str) or value not in roles:
-                found.append(f"{key}: {value} is not a role of the slice")
+                walk(item, key)
 
     walk(view, "")
     for system, logins in (view.get("systems") or {}).items():

@@ -35,6 +35,15 @@ REQUIRED = {
     "override-of-any-record", "delegate-who-left-decides", "delegation-of-another-role-s-policy",
     "wrong-role-approval-allowed", "non-human-on-the-route-approves", "attempt-kinds-drift",
     "login-two-people-claim-is-listed", "one-identifier-two-names", "day-without-bounds-returned",
+    # One control for each guard the second independent review of issue 265 asked for.
+    "role-deny-evaded-by-another-spelling", "wildcard-matches-a-blank-request", "record-without-an-end-is-open-ended",
+    "record-without-a-revocation-is-unrevoked", "text-passes-as-nothing-denies", "text-passes-as-something-allows",
+    "text-passes-as-issuer-roles", "release-without-a-disposition-clears-a-blank-request", "text-passes-as-permit-issuer-roles",
+    "text-passes-as-an-authority", "text-stops-the-approval-clock", "text-passes-as-the-delegator-holding-the-seat",
+    "text-passes-as-a-list-of-policies", "late-reliance-counts-as-relied-on", "late-reliance-not-reported",
+    "another-spelling-is-another-person-in-a-history", "text-passes-as-a-role-catalog", "approver-in-another-spelling-is-another-person",
+    "unknown-seat-taken-for-the-top-seat", "object-in-a-name-field-accepted", "mapping-in-the-place-of-a-name-list-accepted",
+    "review-lane-role-not-checked",
 }
 
 

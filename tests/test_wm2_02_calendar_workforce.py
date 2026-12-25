@@ -570,6 +570,69 @@ class AccessGrantTests(unittest.TestCase):
                          "one text passes as a collection of role names")
         self.assertFalse(au.grant_matches(supervisor, "PER-102", "Shift Supervisor", "READ", "lims", "workspace"))
 
+    def test_a_role_deny_binds_every_spelling_of_the_person(self):
+        # The contractor holds a role that is denied finance and also has a personal ALLOW for it.
+        at_utc = "2026-05-06T16:00:00.000000Z"
+        contractor = next(row["principal"]["id"] for row in SLICE["access_grants"]
+                          if row["principal"]["kind"] == "PERSON" and row["resource"] == "finance" and row["effect"] == "ALLOW")
+        held = wf.roles_at(SLICE, contractor, at_utc)
+        self.assertEqual(held, {"Contractor Reviewer"})
+        ask = lambda who, roles=None: au.access_decision(  # noqa: E731
+            SLICE["access_grants"], person_id=who, role_names=wf.roles_at(SLICE, who, at_utc) if roles is None else roles,
+            action="READ", resource="finance", channel="workspace", requested_cutoff=clocks.utc_z_to_micros(at_utc),
+            session_cutoff=clocks.utc_z_to_micros(at_utc), session_expires_at=clocks.utc_z_to_micros(at_utc) + 1,
+            server_now=clocks.utc_z_to_micros(at_utc))
+        # Without the role the personal grant would allow, so the role DENY is what decides.
+        self.assertEqual(ask(contractor, roles=frozenset()), "ALLOW")
+        for spelling in (contractor, contractor.lower(), f" {contractor} ", f"\t{contractor.lower()}\n"):
+            self.assertEqual(ask(spelling), "DENY", f"a role DENY does not bind {spelling!r}")
+            self.assertEqual(wf.roles_at(SLICE, spelling, at_utc), held, f"the roles of {contractor} are not the roles of {spelling!r}")
+            self.assertEqual(wf.access_for_person(SLICE, person_id=spelling, action="READ", resource="finance",
+                                                  channel="workspace", at_utc=at_utc), "DENY", spelling)
+        for nobody in ("", "  ", "UNRESOLVED", "unresolved", None, 127):
+            self.assertEqual(wf.roles_at(SLICE, nobody, at_utc), frozenset(), nobody)
+
+    def test_a_request_that_names_no_action_resource_or_channel_matches_no_grant(self):
+        open_grant = grant(action="*", resource="*", channel="*")
+        self.assertEqual(decide([open_grant]), "ALLOW")
+        for field in ("action", "resource", "channel"):
+            for blank in ("", "   ", None, 7, ["READ"]):
+                self.assertEqual(decide([open_grant], **{field: blank}), "DENY",
+                                 f"a wildcard grant allows a request whose {field} is {blank!r}")
+        # A role grant needs a real collection of role names. A mapping or a generator is none.
+        role_grant = grant(principal={"kind": "ROLE", "id": "Lab Coordinator"})
+        self.assertEqual(decide([role_grant], roles=("Lab Coordinator",)), "ALLOW")
+        for not_a_list in ({"Lab Coordinator": True}, (name for name in ("Lab Coordinator",)), None, 7):
+            self.assertEqual(decide([role_grant], role_names=not_a_list), "DENY", repr(not_a_list))
+
+    def test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force(self):
+        at = clocks.utc_z_to_micros("2026-01-15T00:00:00.000000Z")
+        self.assertTrue(au.record_in_force(grant(), at))
+        self.assertTrue(au.record_in_force(grant(valid_until_utc=None), at))
+        for field in ("valid_until_utc", "revocation", "recorded_at_utc", "valid_from_utc"):
+            partial = {key: value for key, value in grant().items() if key != field}
+            self.assertFalse(au.record_in_force(partial, at), f"a record without {field} is in force")
+            self.assertEqual(decide([partial]), "DENY", f"a grant without {field} allows")
+        # An assignment and a reporting line have no revocation field: they end by their interval.
+        assignment = {key: value for key, value in grant().items() if key != "revocation"}
+        self.assertTrue(au.record_in_force(assignment, at, revocable=False))
+        self.assertFalse(au.record_in_force({key: value for key, value in assignment.items() if key != "valid_until_utc"},
+                                            at, revocable=False))
+        # A revocation on a record that cannot be revoked is not read.
+        revoked = grant(revocation={"recorded_at_utc": "2026-01-03T00:00:00.000000Z", "effective_at_utc": "2026-01-03T00:00:00.000000Z"})
+        self.assertFalse(au.record_in_force(revoked, at))
+        self.assertTrue(au.record_in_force(revoked, at, revocable=False))
+        self.assertTrue(all("revocation" not in row for row in (*SLICE["assignments"], *SLICE["reporting_lines"])))
+        self.assertTrue(all("revocation" in row for name in ("delegations", "source_user_identities", "access_grants") for row in SLICE[name]))
+
+    def test_only_the_two_booleans_combine_into_allow(self):
+        self.assertEqual([au.combine_effects(allow, deny) for allow, deny in itertools.product((False, True), repeat=2)],
+                         ["DENY", "DENY", "ALLOW", "DENY"])
+        for not_false in ("false", "", 0, None, [], "no"):
+            self.assertEqual(au.combine_effects(True, not_false), "DENY", f"{not_false!r} passes as 'nothing denies'")
+        for not_true in ("true", "false", 1, None, ["ALLOW"], object()):
+            self.assertEqual(au.combine_effects(not_true, False), "DENY", f"{not_true!r} passes as 'something allows'")
+
     def test_role_grants_and_wildcards(self):
         by_role = [grant(principal={"kind": "ROLE", "id": "Lab Coordinator"}, resource="*")]
         self.assertEqual(decide(by_role, roles=("Lab Coordinator",), resource="anything"), "ALLOW")
@@ -680,6 +743,57 @@ class SeparateAuthorityTests(unittest.TestCase):
         without_requester = {key: value for key, value in RELEASE.items() if key != "requested_by_person_id"}
         self.assertFalse(au.lot_release_in_force([without_requester], lot_id="LOT-44", disposition="DISPATCH", at=release_at, issuer_roles=LAB_ROLES))
 
+    def test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing(self):
+        at = clocks.utc_z_to_micros("2026-06-17T00:00:00.000000Z")
+        cleared = lambda records=(RELEASE,), **changes: au.lot_release_in_force(  # noqa: E731
+            list(records), **{"lot_id": "LOT-44", "disposition": "DISPATCH", "at": at, "issuer_roles": LAB_ROLES, **changes})
+        self.assertTrue(cleared())
+        short = {**RELEASE, "issuer_role": "Supervisor"}
+        self.assertFalse(cleared([short]))
+        for text in ("Laboratory Supervisor", "Laboratory Supervisor,Lab Coordinator", ""):
+            self.assertFalse(cleared([short], issuer_roles=text), f"the text {text!r} passes as a list of issuer roles")
+            self.assertFalse(cleared([{**RELEASE, "issuer_role": ""}], issuer_roles=text), text)
+            self.assertFalse(cleared(issuer_roles=text), text)
+        no_disposition = {key: value for key, value in RELEASE.items() if key != "disposition"}
+        no_lot = {key: value for key, value in RELEASE.items() if key != "lot_id"}
+        for blank in (None, "", "  ", 44):
+            self.assertFalse(cleared([no_disposition], disposition=blank), f"a release without a disposition clears {blank!r}")
+            self.assertFalse(cleared([no_lot], lot_id=blank), f"a release without a lot clears {blank!r}")
+        for field in ("valid_until_utc", "revocation", "recorded_at_utc"):
+            self.assertFalse(cleared([{key: value for key, value in RELEASE.items() if key != field}]), field)
+
+        during = clocks.utc_z_to_micros("2028-05-07T00:00:00.000000Z")
+        covered = lambda records=(PERMIT,), **changes: au.permit_in_force(  # noqa: E731
+            list(records), **{"permit_type": "LOTO", "equipment_tag": "R-5102", "area": "510-B", "work_order_id": "WO-5A-0117",
+                              "at": during, "issuer_roles": PERMIT_ROLES, **changes})
+        self.assertTrue(covered())
+        self.assertFalse(covered([{**PERMIT, "issuer_role": "Operations"}]))
+        for text in ("Area Operations Authority", ""):
+            self.assertFalse(covered([{**PERMIT, "issuer_role": "Operations"}], issuer_roles=text),
+                             f"the text {text!r} passes as a list of permit issuer roles")
+            self.assertFalse(covered(issuer_roles=text), text)
+        # A permit that leaves a field out covers nothing, also for work that has no work order.
+        self.assertTrue(covered([{**PERMIT, "work_order_id": None}], work_order_id=None))
+        for field in ("work_order_id", "area", "status", "issuer_role", "permit_type", "equipment_tag", "valid_until_utc", "revocation"):
+            partial = {key: value for key, value in PERMIT.items() if key != field}
+            self.assertFalse(covered([partial]), f"a permit without {field} covers the work")
+            self.assertFalse(covered([partial], work_order_id=None), f"a permit without {field} covers work that has no work order")
+        for field in ("permit_type", "equipment_tag", "area"):
+            for blank in (None, "", "  "):
+                self.assertFalse(covered([{**PERMIT, field: blank}], **{field: blank}), (field, blank))
+        self.assertFalse(covered([{**PERMIT, "work_order_id": ""}], work_order_id=""))
+
+    def test_only_the_boolean_true_says_a_kind_of_authority_is_present(self):
+        self.assertEqual(au.authority_decision("HOT_WORK_ON_RELEASED_LOT_SYSTEM", True, True, True), "ALLOW")
+        for position in range(3):
+            for not_true in ("true", "false", 1, "ISSUED", ["x"], None):
+                held = [True, True, True]
+                held[position] = not_true
+                self.assertEqual(au.authority_decision("HOT_WORK_ON_RELEASED_LOT_SYSTEM", *held), "DENY",
+                                 f"{not_true!r} passes as an authority that is present")
+        self.assertEqual(au.authority_decision("LOT_DISPATCH", "false", 1, False), "DENY")
+        self.assertEqual(au.authority_decision("WORK_EXECUTION", True, False, "DRAFT"), "DENY")
+
     def test_no_kind_of_authority_replaces_a_missing_one(self):
         seen = set()
         for row in TRUTH["authority_decision"]:
@@ -756,6 +870,32 @@ class ApprovalRuleTests(unittest.TestCase):
             self.assertEqual(state, "EXPIRED")
         else:
             self.assertEqual(state, "ESCALATED" if waited >= escalate else "PENDING")
+
+    def test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat(self):
+        for not_true in ("false", "true", 1, None, ["decided"]):
+            self.assertEqual(au.approval_state(0, 10, 2, 5, not_true), "EXPIRED", f"{not_true!r} stops the clock of a request")
+            self.assertEqual(au.approval_state(0, 3, 2, 5, not_true), "ESCALATED", not_true)
+        self.assertEqual(au.approval_state(0, 10, 2, 5, True), "DECIDED")
+        delegation = next(row for row in SLICE["delegations"] if row["delegation_id"] == "DEL-01")
+        inside = clocks.utc_z_to_micros(delegation["valid_from_utc"]) + 1
+        check = lambda rows=SLICE["delegations"], **changes: au.acting_for_problems(rows, **{  # noqa: E731
+            "acting_for_assignment_id": delegation["delegator_assignment_id"],
+            "delegate_person_id": delegation["delegate_person_id"], "policy_id": delegation["policy_ids"][0],
+            "at": inside, "delegator_holds_assignment": True, **changes})
+        self.assertTrue(au.delegation_in_force(delegation, at=inside, delegator_holds_assignment=True))
+        for not_true in ("false", "true", 1, None):
+            self.assertIs(au.delegation_in_force(delegation, at=inside, delegator_holds_assignment=not_true), False,
+                          f"{not_true!r} passes as 'the delegator holds the seat'")
+            self.assertNotEqual(check(delegator_holds_assignment=not_true), [], not_true)
+        # The delegate is one person in any spelling, and a delegate that names nobody acts for nobody.
+        self.assertEqual(check(delegate_person_id=f" {delegation['delegate_person_id'].lower()} "), [])
+        for nobody in ("", "UNRESOLVED", None):
+            unnamed = [{**delegation, "delegate_person_id": nobody}]
+            self.assertEqual(check(unnamed, delegate_person_id=nobody), ["delegate_person_id: identity is not resolved"])
+        # One text is not a list of policies: "AP-0" is not in "AP-08".
+        joined = [{**delegation, "policy_ids": delegation["policy_ids"][0]}]
+        self.assertNotEqual(check(joined), [], "a text passes as a list of policies")
+        self.assertNotEqual(check(joined, policy_id=delegation["policy_ids"][0][:-1]), [])
 
     def test_a_delegation_covers_one_person_one_policy_and_its_own_interval(self):
         delegation = next(row for row in SLICE["delegations"] if row["delegation_id"] == "DEL-01")
@@ -882,6 +1022,45 @@ class IdentityAndHistoryTests(unittest.TestCase):
 
         self.assertEqual(problems(relied_by_an_outsider), ["R22-10: the person who relied on it is not an eligible principal"])
 
+    def test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on(self):
+        history = sound_history()
+        self.assertEqual(au.r22_problems(history), [])
+        relied_before = au.relied_evidence(history)
+        decision = next(row for row in history if row["record_type"] == "authorization_decision")
+        late = [
+            r22("read_receipt", "R22-90", "2026-06-15T13:30:00.000000Z", person_id=decision["person_id"], evidence_revision_id="EV-LATE.r1"),
+            r22("relied_on_evidence", "R22-91", "2026-06-15T13:31:00.000000Z", person_id=decision["person_id"], evidence_revision_id="EV-LATE.r1"),
+        ]
+        for record in (*history, *late):
+            self.assertEqual(wf.record_problems("r22_decision_record", record), [], record["record_id"])
+        self.assertEqual(au.r22_problems(history + late), ["R22-91: reliance recorded after the authorization_decision"])
+        self.assertEqual(au.relied_evidence(history + late), relied_before,
+                         "evidence recorded after the decision counts as what the decision relied on")
+        # The same holds for a denial, which needs no reliance of its own.
+        denied = [({**row, "outcome": "DENIED"} if row is decision else row) for row in history if row["record_type"] != "executed_action"]
+        self.assertEqual(au.r22_problems(denied), [])
+        self.assertEqual(au.r22_problems(denied + late), ["R22-91: reliance recorded after the authorization_decision"])
+        self.assertNotIn("EV-LATE.r1", au.relied_evidence(denied + late))
+        # While the decision is still open, reliance counts as it is recorded.
+        still_open = [row for row in history if row["record_type"] not in ("authorization_decision", "executed_action")]
+        self.assertEqual(au.relied_evidence(still_open + late), relied_before | {"EV-LATE.r1"})
+        # An outcome in another spelling is no outcome.
+        misspelt = [({**row, "outcome": "approved"} if row is decision else row) for row in history if row["record_type"] != "executed_action"]
+        self.assertIn(f"{decision['record_id']}: the outcome is neither APPROVED nor DENIED", au.r22_problems(misspelt))
+
+    def test_the_people_of_a_decision_history_are_compared_as_people(self):
+        history = sound_history()
+        respelt = [({**row, "person_id": f" {row['person_id'].lower()} "} if "person_id" in row and row["record_type"] != "read_receipt" else row)
+                   for row in history]
+        self.assertNotEqual(respelt, history)
+        self.assertEqual(au.r22_problems(respelt), [], "another spelling of a person is taken for another person")
+        # A record that names nobody matches nobody, even beside a read receipt that names nobody.
+        nobody = [({**row, "person_id": "UNRESOLVED"} if row["record_type"] in ("read_receipt", "relied_on_evidence") else row)
+                  for row in history]
+        problems = au.r22_problems(nobody)
+        self.assertTrue(any("relies on evidence the person had not read" in problem for problem in problems), problems)
+        self.assertTrue(any("is not an eligible principal" in problem for problem in problems), problems)
+
     def test_dissent_and_override_are_records_of_their_own(self):
         history = sound_history()
         dissent = r22("dissent", "R22-7", "2026-06-15T13:22:00.000000Z", person_id="PER-101", role_name="Lead Operator", reason="The lot result was not final")
@@ -921,6 +1100,15 @@ class IdentityAndHistoryTests(unittest.TestCase):
             self.assertNotEqual(au.role_scope_problems(bad, catalog), [], bad)
             with self.assertRaises(ValueError):
                 views.ece_visibility(SLICE, bad)
+
+
+    def test_one_text_is_not_a_role_catalog(self):
+        self.assertEqual(au.role_scope_problems(["Shift Supervisor"], ["Shift Supervisor", "Lead Operator"]), [])
+        for text in ("Shift Supervisor", "Shift Supervisor,Lead Operator", ""):
+            self.assertEqual(au.role_scope_problems(["Supervisor"], text),
+                             ["role_catalog: expected a collection with one role name per entry"], f"the text {text!r} passes as a role catalog")
+            with self.assertRaises(ValueError):
+                au.visibility_rows(["Supervisor"], text)
 
 
 class WorkforceSliceTests(unittest.TestCase):
@@ -1022,7 +1210,10 @@ class WorkforceSliceTests(unittest.TestCase):
                 if key == "aligned_class_iri"}
         self.assertEqual(iris, {"https://w3id.org/ds-bp/ontology/Person",
                                 "https://w3id.org/ds-bp/ontology/ExternalIdentifier"})
-        self.assertNotIn("w3id.org/mpc/", wf.SLICE_PATH.read_text(encoding="utf-8"))
+        scanned = [wf.SLICE_PATH, ROOT / "generators/workforce_v2.py", *sorted((ROOT / "schemas/v2").glob("*.json")),
+                   *sorted((ROOT / "integration/v2").glob("*.py"))]
+        for path in scanned:
+            self.assertNotIn("w3id.org/mpc/", path.read_text(encoding="utf-8"), path.name)
         for row in SLICE["roles"]:
             self.assertEqual(row["party_role_class_iri"], SLICE["standards"]["party"] + "PartyRole")
         for row in SLICE["organizations"]:
@@ -1093,7 +1284,7 @@ class MessinessTests(unittest.TestCase):
                 problems = au.acting_for_problems(
                     SLICE["delegations"], acting_for_assignment_id=delegation["delegator_assignment_id"],
                     delegate_person_id=delegation["delegate_person_id"], policy_id=delegation["policy_ids"][0], at=at,
-                    delegator_holds_assignment=au.record_in_force(assignments[delegation["delegator_assignment_id"]], at))
+                    delegator_holds_assignment=au.record_in_force(assignments[delegation["delegator_assignment_id"]], at, revocable=False))
                 self.assertEqual(problems == [], case["expected_in_force"], case)
                 uses += 1
             self.assertEqual(case["expected_in_force"], case["case"] == "VALID")
@@ -1259,7 +1450,9 @@ class MessinessTests(unittest.TestCase):
             self.assertNotIn(attempt["approver_person_id"], on_route(attempt))
             allowed_roles = {row["role_name"] for row in SLICE["authority_policies"]
                              if (row["authority"], row["action_class"]) == (attempt["authority"], attempt["action_class"])}
-            self.assertFalse(wf.roles_at(SLICE, attempt["approver_person_id"], attempt["at_utc"]) & allowed_roles)
+            approver_roles = wf.roles_at(SLICE, attempt["approver_person_id"], attempt["at_utc"])
+            self.assertTrue(approver_roles, f"{attempt['attempt_id']}: the approver holds no role, so the role is not what denies")
+            self.assertFalse(approver_roles & allowed_roles)
             # Somebody in a named role may decide the same request at the same instant.
             rightful = [who for who in on_route(attempt, attempt["proposer_person_id"])]
             self.assertTrue(rightful, attempt["attempt_id"])
@@ -1276,6 +1469,29 @@ class MessinessTests(unittest.TestCase):
             self.assertEqual(au.maker_checker_problems(attempt["proposer_person_id"], attempt["approver_person_id"], True),
                              ["approver: the approver is the proposer"])
         self.assertEqual(decide_attempt(attempts[2], approver_is_human=False), "DENY")
+
+    def test_an_approver_on_the_route_is_one_person_in_any_spelling(self):
+        attempt = SLICE["messiness"]["unauthorized_attempts"][2]
+        route = wf.approval_route(SLICE, attempt["authority"], attempt["action_class"], attempt["at_utc"], attempt["proposer_person_id"])
+        self.assertTrue(route)
+        rightful = route[0]["person_id"]
+        for spelling in (rightful, rightful.lower(), f" {rightful} "):
+            self.assertEqual(wf.approval_decision(
+                SLICE, authority_name=attempt["authority"], action_class=attempt["action_class"],
+                proposer_person_id=attempt["proposer_person_id"], approver_person_id=spelling,
+                approver_is_human=True, at_utc=attempt["at_utc"]), "ALLOW", f"{spelling!r} is not taken for {rightful}")
+            # The same person in any spelling is still refused as the proposer of the request.
+            self.assertEqual(wf.approval_decision(
+                SLICE, authority_name=attempt["authority"], action_class=attempt["action_class"],
+                proposer_person_id=rightful, approver_person_id=spelling,
+                approver_is_human=True, at_utc=attempt["at_utc"]), "DENY", spelling)
+
+    def test_an_unknown_seat_is_not_taken_for_the_top_seat(self):
+        top = [row["position_id"] for row in SLICE["positions"] if wf.reports_to(SLICE, row["position_id"], NOW) is None]
+        self.assertEqual(len(top), 1)
+        for unknown in ("POS-NOT-A-SEAT", "", None):
+            with self.assertRaises(ValueError, msg=f"the unknown seat {unknown!r} is taken for the top seat"):
+                wf.reports_to(SLICE, unknown, NOW)
 
     def test_case_5_every_person_has_divergent_handles_and_recycled_and_orphan_logins_fail_closed(self):
         handles: dict[str, dict[str, str]] = {}
@@ -1362,6 +1578,34 @@ class ProjectionTests(unittest.TestCase):
             view = views.backcasting_view(SLICE, NOW)
             view["roles"][0]["person_ids"].append(not_a_name)
             self.assertNotEqual(views.view_problems(SLICE, view), [], not_a_name)
+
+    def test_a_view_with_the_wrong_shape_in_a_name_field_is_reported(self):
+        self.assertEqual(views.view_problems(SLICE, views.unit5a_tar_view(SLICE, NOW)), [])
+        wrong_shapes = [
+            {"authors": [{"person_id": {}, "display_name": "Wrong Name"}]},
+            {"authors": [{"person_id": [], "display_name": "Wrong Name"}]},
+            {"authors": [{"person_id": ["PER-101"], "display_name": "Wrong Name"}]},
+            {"roles": [{"person_ids": [{}]}]},
+            {"roles": [{"person_ids": [["PER-101"]]}]},
+            {"roles": [{"person_ids": "PER-101"}]},
+            {"roles": [{"person_ids": {"PER-101": True}}]},
+            {"roles": [{"canonical_roles": "Lead Operator"}]},
+            {"roles": [{"canonical_roles": [{}]}]},
+            {"roles": [{"role_name": {}}]},
+            {"roles": [{"role_name": []}]},
+            {"roles": [{"role_name": ["Lead Operator"]}]},
+            {"lanes": [{"review_lane_role": "Not A Role"}]},
+            {"lanes": [{"review_lane_role": None}]},
+        ]
+        for view in wrong_shapes:
+            self.assertNotEqual(views.view_problems(SLICE, view), [], f"the view {view} is accepted")
+        # The same fields with a well-shaped name of the slice are accepted.
+        self.assertEqual(views.view_problems(SLICE, {"roles": [{"person_ids": ["PER-101"], "canonical_roles": ["Lead Operator"],
+                                                               "role_name": "Lead Operator", "review_lane_role": "Contractor Reviewer"}]}), [])
+        tar = views.unit5a_tar_view(SLICE, NOW)
+        self.assertEqual({row["review_lane_role"] for row in tar["contractors"]}, {"Contractor Reviewer"})
+        tar["contractors"][0]["review_lane_role"] = "Not A Role"
+        self.assertEqual(views.view_problems(SLICE, tar), ["review_lane_role: Not A Role is not a role of the slice"])
 
     def test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported(self):
         ece = views.ece_view(SLICE, NOW)

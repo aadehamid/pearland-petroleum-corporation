@@ -189,7 +189,7 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
         delegator = assignment_rows.get(delegation["delegator_assignment_id"])
         if delegator is None or delegation["delegate_person_id"] not in persons:
             found.append(f"{delegation['delegation_id']}: unknown assignment or person")
-        elif delegation["delegate_person_id"] == delegator["person_id"]:
+        elif authority.person_key(delegation["delegate_person_id"]) == authority.person_key(delegator["person_id"]):
             found.append(f"{delegation['delegation_id']}: the delegate is the delegator")
         if not set(delegation["policy_ids"]) <= policies:
             found.append(f"{delegation['delegation_id']}: unknown policy")
@@ -238,14 +238,24 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
 def assignments_at(slice_data: Mapping[str, Any], at_utc: str) -> list[Mapping[str, Any]]:
     """Return the assignments in force at the instant."""
     at = clocks.utc_z_to_micros(at_utc)
-    return [row for row in slice_data["assignments"] if authority.record_in_force(row, at)]
+    return [row for row in slice_data["assignments"] if authority.record_in_force(row, at, revocable=False)]
 
 
 def roles_at(slice_data: Mapping[str, Any], person_id: str, at_utc: str) -> frozenset[str]:
-    """Return the role names a person holds at the instant. A dual-hatted person holds two."""
+    """Return the role names a person holds at the instant. A dual-hatted person holds two.
+
+    The person is compared as :func:`integration.v2.authority.person_key` gives a person, so
+    ``per-127`` holds the roles of ``PER-127`` and a DENY for one of those roles binds both
+    spellings. An identifier that names nobody holds no role.
+    """
+    wanted = authority.person_key(person_id)
+    if wanted is None:
+        return frozenset()
     positions = {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
     return frozenset(
-        positions[row["position_id"]] for row in assignments_at(slice_data, at_utc) if row["person_id"] == person_id
+        positions[row["position_id"]]
+        for row in assignments_at(slice_data, at_utc)
+        if authority.person_key(row["person_id"]) == wanted
     )
 
 
@@ -271,12 +281,15 @@ def reports_to(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> 
 
     An acting line in force comes before the standing line. This is the path an undecided
     request escalates along: it says who is told. It gives that seat no authority to decide
-    the request, which :func:`approval_route` answers.
+    the request, which :func:`approval_route` answers. A seat the slice does not have is an
+    error, so an unknown seat is never taken for the top seat.
     """
+    if position_id not in {row["position_id"] for row in slice_data["positions"]}:
+        raise ValueError(f"{position_id}: not a position of the slice")
     at = clocks.utc_z_to_micros(at_utc)
     lines = [
         row for row in slice_data["reporting_lines"]
-        if row["from_position_id"] == position_id and authority.record_in_force(row, at)
+        if row["from_position_id"] == position_id and authority.record_in_force(row, at, revocable=False)
     ]
     for kind in ("ACTING", "LINE"):
         targets = sorted({row["to_position_id"] for row in lines if row["kind"] == kind})
@@ -373,7 +386,7 @@ def _deciders(
         if delegation["delegator_assignment_id"] == holder["assignment_id"]
         and policy_ids & set(delegation["policy_ids"])
         and authority.delegation_in_force(
-            delegation, at=at, delegator_holds_assignment=authority.record_in_force(holder, at)
+            delegation, at=at, delegator_holds_assignment=authority.record_in_force(holder, at, revocable=False)
         )
         and roles_at(slice_data, delegation["delegate_person_id"], at_utc)
     ]
@@ -435,7 +448,10 @@ def approval_decision(
     if authority.maker_checker_problems(proposer_person_id, approver_person_id, approver_is_human):
         return authority.DENY
     route = approval_route(slice_data, authority_name, action_class, at_utc, proposer_person_id)
-    return authority.ALLOW if any(step["person_id"] == approver_person_id for step in route) else authority.DENY
+    # Compared as the rules compare people. The check above already refused an unresolved approver.
+    approver = authority.person_key(approver_person_id)
+    on_route = any(authority.person_key(step["person_id"]) == approver for step in route)
+    return authority.ALLOW if on_route else authority.DENY
 
 
 def crew_on_shift(slice_data: Mapping[str, Any], day: date, kind: str) -> str:
