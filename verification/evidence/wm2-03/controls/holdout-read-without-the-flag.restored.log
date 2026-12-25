@@ -1,0 +1,13 @@
+control: holdout-read-without-the-flag
+claim: r25_holdout data is not readable without the flag in the Python rule
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_stored_answers_are_the_hand_written_rows
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_stored_answers_are_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_stored_answers_are_the_hand_written_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+OK

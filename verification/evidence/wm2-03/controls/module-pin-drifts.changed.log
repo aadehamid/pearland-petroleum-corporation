@@ -1,0 +1,36 @@
+control: module-pin-drifts
+claim: Every module pin of the v2 adapter is the one the package index lists
+file: semantic/adapters/v2/epm.adapter.json
+stage: changed
+detector: tests.test_wm2_03_semantic_release.AdapterPinTests.test_every_module_pin_is_the_one_the_package_index_lists
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_module_pin_is_the_one_the_package_index_lists (tests.test_wm2_03_semantic_release.AdapterPinTests.test_every_module_pin_is_the_one_the_package_index_lists) ... FAIL
+
+======================================================================
+FAIL: test_every_module_pin_is_the_one_the_package_index_lists (tests.test_wm2_03_semantic_release.AdapterPinTests.test_every_module_pin_is_the_one_the_package_index_lists)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 465, in test_every_module_pin_is_the_one_the_package_index_lists
+    self.assertEqual(
+AssertionError: Tuples differ: ('1.0[33 chars]l', '18e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6[156 chars]838') != ('1.0[33 chars]l', '28e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6[156 chars]838')
+
+First differing element 2:
+'18e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6ef91e782d162bc005dfe1dc'
+'28e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6ef91e782d162bc005dfe1dc'
+
+  ('1.0.1',
+   'releases/core/1.0.1/core.ttl',
+-  '18e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6ef91e782d162bc005dfe1dc',
+?   ^
+
++  '28e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6ef91e782d162bc005dfe1dc',
+?   ^
+
+   'd570e130588aa74c55f7ac53a38537b40c876f48da5cd184190f7b3324227669',
+   '89083e3f7e8e9bdffdaba4f7269860ba80163fde643309c81e4f79a896610838') : the pin of the module core is not the one the package index lists
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

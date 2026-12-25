@@ -1,0 +1,13 @@
+control: shape-switched-off-Gate7PotentialExposureHasNoAmount
+claim: A Potential Exposure with an amount is reported by the shape Gate7PotentialExposureHasNoAmount
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_potential_exposure_carries_an_amount
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_potential_exposure_carries_an_amount (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_potential_exposure_carries_an_amount) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.199s
+
+OK

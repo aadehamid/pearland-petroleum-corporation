@@ -1,0 +1,21 @@
+control: same-as-allowed-as-a-mapping-relation
+claim: owl:sameAs is no mapping relation of a Crosswalk Assertion
+file: schemas/v2/crosswalk_assertion.schema.json
+stage: changed
+detector: tests.test_wm2_03_semantic_release.CrosswalkTests.test_owl_same_as_is_no_mapping_relation
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_owl_same_as_is_no_mapping_relation (tests.test_wm2_03_semantic_release.CrosswalkTests.test_owl_same_as_is_no_mapping_relation) ... FAIL
+
+======================================================================
+FAIL: test_owl_same_as_is_no_mapping_relation (tests.test_wm2_03_semantic_release.CrosswalkTests.test_owl_same_as_is_no_mapping_relation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 513, in test_owl_same_as_is_no_mapping_relation
+    self.assertNotIn(xw.BANNED_RELATION, schema["properties"]["mapping_relation"]["enum"])
+AssertionError: 'owl:sameAs' unexpectedly found in ['skos:exactMatch', 'skos:closeMatch', 'skos:broadMatch', 'skos:narrowMatch', 'skos:relatedMatch', 'ppcb:identifies', 'ppcb:formerlyIdentified', 'owl:sameAs']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

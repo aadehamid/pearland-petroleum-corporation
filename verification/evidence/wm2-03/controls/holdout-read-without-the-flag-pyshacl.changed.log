@@ -1,0 +1,31 @@
+control: holdout-read-without-the-flag-pyshacl
+claim: The shape of gate 6 holds a stored answer to the hold-out rule
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__r25_holdout_data_is_readable_without_the_flag
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__r25_holdout_data_is_readable_without_the_flag (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__r25_holdout_data_is_readable_without_the_flag) ... FAIL
+
+======================================================================
+FAIL: test_pyshacl__r25_holdout_data_is_readable_without_the_flag (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__r25_holdout_data_is_readable_without_the_flag)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 830, in <lambda>
+    setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
+                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 780, in shapes_report
+    self.assertEqual(sorted(violated_shapes(broken_graph(name))), sorted(broken.shapes), f"pyshacl on: {name}")
+AssertionError: Lists differ: [] != ['Gate6StoredAnswerIsTheAnswerOfTheGrants']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'Gate6StoredAnswerIsTheAnswerOfTheGrants'
+
+- []
++ ['Gate6StoredAnswerIsTheAnswerOfTheGrants'] : pyshacl on: r25_holdout data is readable without the flag
+
+----------------------------------------------------------------------
+Ran 1 test in 2.094s
+
+FAILED (failures=1)

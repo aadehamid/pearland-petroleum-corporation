@@ -1,0 +1,13 @@
+control: cypher-rule-changed-without-a-new-relate-run
+claim: A changed Cypher query makes the recorded Relate run stale
+file: semantic/gates/v2/cypher/lot_states.cypher
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_recorded_relate_run_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.042s
+
+OK

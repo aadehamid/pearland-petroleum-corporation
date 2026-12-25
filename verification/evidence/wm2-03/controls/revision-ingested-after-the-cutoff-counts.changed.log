@@ -1,0 +1,23 @@
+control: revision-ingested-after-the-cutoff-counts
+claim: A revision ingested after the cutoff was not available to the decision
+file: semantic/gates/v2/sparql/revision_states.rq
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows) ... FAIL
+
+======================================================================
+FAIL: test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 671, in test_oxigraph_returns_exactly_the_hand_written_rows
+    self.assertFalse(found, f"Oxigraph does not return the hand-written rows:\n{found}")
+AssertionError: 'revision_states: expected row is missing: (DEC-0001 [string], REV-A2 [string], EXCLUDED_INGESTED_AFTER_CUTOFF [string])\nrevision_states: unexpected row: (DEC-0001 [string], REV-A2 [string], ACCESSIBLE_NOT_RELIED_ON [string])' is not false : Oxigraph does not return the hand-written rows:
+revision_states: expected row is missing: (DEC-0001 [string], REV-A2 [string], EXCLUDED_INGESTED_AFTER_CUTOFF [string])
+revision_states: unexpected row: (DEC-0001 [string], REV-A2 [string], ACCESSIBLE_NOT_RELIED_ON [string])
+
+----------------------------------------------------------------------
+Ran 1 test in 0.046s
+
+FAILED (failures=1)

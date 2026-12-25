@@ -1,0 +1,13 @@
+control: option-made-a-kind-of-decision
+claim: An Option is disjoint with Instruction and Decision and is a kind of neither
+file: semantic/ontology/v2/ppc_bridge.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_option_is_neither_an_instruction_nor_a_decision (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

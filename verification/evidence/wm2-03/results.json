@@ -1,0 +1,548 @@
+{
+  "format": "verification-results/1",
+  "runs": {
+    "WM2-ONT-01/negative-controls": {
+      "revision": "231d1de49227fb9b635784339d8b465856c2567b",
+      "fingerprint": "ba0e9c05feea80ddc591c3b12f2f5d704c1f517f763c91581858d0cd5305a52a",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 53 of 53 single changes were detected and each detector passed after the change was undone. Every one made a named test fail by assertion and print the expected text. 50 run without Relate and 3 change a Cypher rule that only Relate v1.4.0 itself notices. The 106 logs in controls/ that this run wrote hold the changed and the restored run of each control. The run wrote them to a folder outside the repository, shown as <tmp> in the command, and they were copied in after all four checks ended.",
+      "execution": {
+        "tool": "scripts/wm2_03_mutation_controls.py",
+        "version": "the committed revision of the script, with rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0 and Relate 1.4.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m scripts.wm2_03_mutation_controls --evidence <folder> --live",
+        "command": "uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-_z42sv8v/controls --live",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-ONT-01--negative-controls.log",
+            "sha256": "1f7cd829fc51aea88d1bdb7e373a81518c741f8c3f2353c060843f458bacd1aa"
+          },
+          {
+            "path": "controls/allow-wins-over-deny-oxigraph.changed.log",
+            "sha256": "408f025c611bfb79f62723799b1d975c2dac0d5bd3904d30d5bcb446eadddf80"
+          },
+          {
+            "path": "controls/allow-wins-over-deny-oxigraph.restored.log",
+            "sha256": "cc98e66d4f8572c7c6c8bc202a034f11543d236c79975bb62b05f1835137675b"
+          },
+          {
+            "path": "controls/ancestry-read-backward.changed.log",
+            "sha256": "2bfc7926add41fc457731b329329df01eb244e90ac2a2dc6fd43e2190fc9d91a"
+          },
+          {
+            "path": "controls/ancestry-read-backward.restored.log",
+            "sha256": "07e272412a3e14c2dd37f48700b92c82d41d32b92382caf9587c854212b5fc6b"
+          },
+          {
+            "path": "controls/broken-gate-record-of-another-relate-version.changed.log",
+            "sha256": "501b5ccfc6f81eccea13738888949ecfd61562b5572d6f4ef706e186dde50d86"
+          },
+          {
+            "path": "controls/broken-gate-record-of-another-relate-version.restored.log",
+            "sha256": "6a8b5b976be2f279ef34851b754f8600acf79e7bc11ad1109624afd5e8b838cf"
+          },
+          {
+            "path": "controls/changed-graph-rides-on-the-recorded-run.changed.log",
+            "sha256": "f3568cc216c59e524e36729569a3729eb257aa375132ca2cba3703306c43178e"
+          },
+          {
+            "path": "controls/changed-graph-rides-on-the-recorded-run.restored.log",
+            "sha256": "7a362c09985a5474b9144ea2a5c11493e590a40d4636a0ec7d1b9878841ec7d2"
+          },
+          {
+            "path": "controls/class-closure-left-out.changed.log",
+            "sha256": "9dc0a49799dc01fb37f9eb5d2ffa0ab6eee0a2c740d180a727528730ca51e26a"
+          },
+          {
+            "path": "controls/class-closure-left-out.restored.log",
+            "sha256": "57d4a312bb31348d1f0e1029de9568e790cf8b476b705db8b4b7ba4eb2cddd5c"
+          },
+          {
+            "path": "controls/colliding-tag-merged-oxigraph.changed.log",
+            "sha256": "13ac4f3847b9d453bf09daf362efd3bd266ce379dc1de80fa55f6862a334ae3c"
+          },
+          {
+            "path": "controls/colliding-tag-merged-oxigraph.restored.log",
+            "sha256": "d3eb93808954934aebec1ee421317e9450008bf7e05a03321474f4ebc08141fd"
+          },
+          {
+            "path": "controls/colliding-tag-merged.changed.log",
+            "sha256": "5a0c0483cfd5788a9033fca35fd32b2038f258927239fef6c7aade524712acc0"
+          },
+          {
+            "path": "controls/colliding-tag-merged.restored.log",
+            "sha256": "af837f8b49db5ad09e1e96801af1470b67e2eed2f3c423307dccd58ec77f0386"
+          },
+          {
+            "path": "controls/committed-loss-report-stale.changed.log",
+            "sha256": "4a5c6d956f8c13814bf95db54cfce0a40000935181bcf093bd8fd68a07ded85c"
+          },
+          {
+            "path": "controls/committed-loss-report-stale.restored.log",
+            "sha256": "bff70e69abf1af4d85eab4eb070542043c99643ec6ec19586df78fd40cdd05cc"
+          },
+          {
+            "path": "controls/committed-manifest-stale.changed.log",
+            "sha256": "a14adb571906b1770866039b4d04dbd536d3383ce2ac64c21858186cd32f4e52"
+          },
+          {
+            "path": "controls/committed-manifest-stale.restored.log",
+            "sha256": "77955caab33dc358e19262980beb9f5f9b0171994a86aab21d3a7066cbed614c"
+          },
+          {
+            "path": "controls/conflict-passed-over.changed.log",
+            "sha256": "1a3f8d014278c1052e77309bdae80e7068a2870a17f06246452c96fc86639674"
+          },
+          {
+            "path": "controls/conflict-passed-over.restored.log",
+            "sha256": "b6ce83ae47c8e86e6d681bf26b2fce2d54b53f324467714e7fe845388caaf815"
+          },
+          {
+            "path": "controls/consuming-process-shown-as-owner.changed.log",
+            "sha256": "c399818b20a85b9566ee99264e3238e785fb4d92bb000e88d97bde11ba32fd33"
+          },
+          {
+            "path": "controls/consuming-process-shown-as-owner.restored.log",
+            "sha256": "ab21e1a3c9ad9b328c4314d4c063ec8f2b0630085fd8e6da57baae8376116942"
+          },
+          {
+            "path": "controls/cypher-rule-changed-without-a-new-relate-run.changed.log",
+            "sha256": "acd214326bac4ffb02e0fc31686d80e086212ce18dac72374b3ffb0589609536"
+          },
+          {
+            "path": "controls/cypher-rule-changed-without-a-new-relate-run.restored.log",
+            "sha256": "191b7abf5714c0af47f92bf3494e7c98f36b633c7a26e3ca587c29955dfd61fc"
+          },
+          {
+            "path": "controls/ended-instruction-still-valid.changed.log",
+            "sha256": "67d694f48148a4c71c4c8c75af7f656fc2f8703db98db507fdc6d843b4d9f3b8"
+          },
+          {
+            "path": "controls/ended-instruction-still-valid.restored.log",
+            "sha256": "48072b1713389df3cf93e2f9521660132be44180cc38a7c907f2e5fb8194363f"
+          },
+          {
+            "path": "controls/fork-entry-in-the-parent-close.changed.log",
+            "sha256": "0065a7071cd42c36280d1060461fb43c936850bac6370b0e2842c1e2bb476caa"
+          },
+          {
+            "path": "controls/fork-entry-in-the-parent-close.restored.log",
+            "sha256": "2aa177c34394d5d3ea0569441fde45f7f3066cdc90d2579d511f54003198720e"
+          },
+          {
+            "path": "controls/half-revoked-allow-still-allows.changed.log",
+            "sha256": "c9fc82aa7efcfce9b394cd38bbee79b52fd05f258cb28208aba31ab5b21db15d"
+          },
+          {
+            "path": "controls/half-revoked-allow-still-allows.restored.log",
+            "sha256": "a585830d2a42bf1bd2c7bfc5d29ba6ccc38a3dd9b84685568fe919af5179ff21"
+          },
+          {
+            "path": "controls/holdout-read-without-the-flag-oxigraph.changed.log",
+            "sha256": "f24db1587e5fff6dab499f562e6215d15db2366bd3f847d1507eeb9d80a67249"
+          },
+          {
+            "path": "controls/holdout-read-without-the-flag-oxigraph.restored.log",
+            "sha256": "1e03452fd58e1931e7e5a49450e3ff86a47cde8f12ae1424bc386e1c2c076e7e"
+          },
+          {
+            "path": "controls/holdout-read-without-the-flag-pyshacl.changed.log",
+            "sha256": "2b8ad847b5b3642c68e8e6a571eda96bb830c35bd2e91871e3bb35e61ae96d61"
+          },
+          {
+            "path": "controls/holdout-read-without-the-flag-pyshacl.restored.log",
+            "sha256": "51ea8aca92c1c89fef75f4a7a202aeac748bcacde915877e9f10241f281d775b"
+          },
+          {
+            "path": "controls/holdout-read-without-the-flag.changed.log",
+            "sha256": "8fa54a550128b20102d3bb43032cd1a17141c593f3fdbb6e473d1d2e68748d6f"
+          },
+          {
+            "path": "controls/holdout-read-without-the-flag.restored.log",
+            "sha256": "03cdb67cfceeb0fb807beb3abed6ca8b424c29ca8c87b235732f7fae30ae6b99"
+          },
+          {
+            "path": "controls/live-deny-no-longer-wins.changed.log",
+            "sha256": "b64ef78f0396e5c5f97312267f13b08ae110744290dd54be46506f77be300d85"
+          },
+          {
+            "path": "controls/live-deny-no-longer-wins.restored.log",
+            "sha256": "8cfc8ce4628143ce30eda9ab5c1930d1b82d4dabc1e3be5608731a136b15a663"
+          },
+          {
+            "path": "controls/live-holdout-read-without-the-flag.changed.log",
+            "sha256": "5e3db2127dcef282ad51d2bbf04b2ca6d730ebbd3e0411e8fa7e3a2d986f9ea6"
+          },
+          {
+            "path": "controls/live-holdout-read-without-the-flag.restored.log",
+            "sha256": "3a73dca87b68942cac4d28144493318bc93789c6ef3d4f826cd4f1653b57efa0"
+          },
+          {
+            "path": "controls/live-self-issued-release-clears-a-lot.changed.log",
+            "sha256": "3b79db9cec9e8889ecc086a180ca80dbe30a119c10f8ac1fbfa5f36b048cc269"
+          },
+          {
+            "path": "controls/live-self-issued-release-clears-a-lot.restored.log",
+            "sha256": "3ff0258913e630490b5958b48cc867462c364a8e297a108ff331ea78950292b6"
+          },
+          {
+            "path": "controls/mapping-resolves-outside-its-validity.changed.log",
+            "sha256": "3a84968c258700e6a7b91f3c9e24595b14f9989eca7206c70e360e5c63068588"
+          },
+          {
+            "path": "controls/mapping-resolves-outside-its-validity.restored.log",
+            "sha256": "bc0a46eca837488006fba2eec57b7fa922835215c55a99bc88aefa19f74f3d1b"
+          },
+          {
+            "path": "controls/module-pin-drifts.changed.log",
+            "sha256": "8c553c33480d2cdef0eb2015d05f4200da97e90258c984861ba0613cc401767b"
+          },
+          {
+            "path": "controls/module-pin-drifts.restored.log",
+            "sha256": "c73f69c01b25aa4ec9fe6341c0d7250b9d576a4075205d664762b686a1cf0f3f"
+          },
+          {
+            "path": "controls/near-match-taken-as-identity.changed.log",
+            "sha256": "355ebcd55ffbe9a5583242501003cd58f482aa1e052b9aca578c1d9f34ded4d7"
+          },
+          {
+            "path": "controls/near-match-taken-as-identity.restored.log",
+            "sha256": "20de6e8ee104912eb6f439db120c0e7a26cd90d0c91ff568192ee4d2af7f746c"
+          },
+          {
+            "path": "controls/ontology-mixed-into-the-release-graph.changed.log",
+            "sha256": "5a9cbf3a52ebe456e42c969a8df8dcdb257ece8811b644d7e7f5fa35befbb83b"
+          },
+          {
+            "path": "controls/ontology-mixed-into-the-release-graph.restored.log",
+            "sha256": "2df906e1cc0a486d24e9912dea52a24da4e929cca7f8b8023fb60c6ea77cbb7c"
+          },
+          {
+            "path": "controls/option-made-a-kind-of-decision.changed.log",
+            "sha256": "50b981baa28c3359d38c882336e446f5c925a08f95ef686232b60f568e19f1a6"
+          },
+          {
+            "path": "controls/option-made-a-kind-of-decision.restored.log",
+            "sha256": "5732b2629e42d487a34270436324f75e88398d3ad9beea5762e80c7fafa92d9d"
+          },
+          {
+            "path": "controls/option-typed-as-instruction.changed.log",
+            "sha256": "3f7ef98c807e802a1a12dcc8e3d3bf056e3a15b9ca50f733c8041be20189317f"
+          },
+          {
+            "path": "controls/option-typed-as-instruction.restored.log",
+            "sha256": "581865ed0c683618e0975f5a2da45f285650271e0bd239eba426799794cf596c"
+          },
+          {
+            "path": "controls/package-index-mirror-edited.changed.log",
+            "sha256": "07430a334f6f3e880e8d87619cc598b8e9a490c90e99dbae38187db84872ff66"
+          },
+          {
+            "path": "controls/package-index-mirror-edited.restored.log",
+            "sha256": "3bac3b8481286cf57cb34892a965ae5b829156d74f5f11f210fd226647abed7c"
+          },
+          {
+            "path": "controls/quality-hold-cleared-without-a-release.changed.log",
+            "sha256": "975d40ae2e56561e2bfa9614d14ba0f56004ecefc25f0794063fa915c8ffbb63"
+          },
+          {
+            "path": "controls/quality-hold-cleared-without-a-release.restored.log",
+            "sha256": "7aea21749d13cfb76dd625c4e4c401ce17154cfc3263d9e3d2de88698d812237"
+          },
+          {
+            "path": "controls/relate-record-reused-for-a-changed-graph.changed.log",
+            "sha256": "88682a22fd3721e86ff1b3df8b16dcacb83f7be72892e6fa4f2803b9a37bdd7e"
+          },
+          {
+            "path": "controls/relate-record-reused-for-a-changed-graph.restored.log",
+            "sha256": "2a41cf1b1ffbc0d531df6327375e8a0239b081a1a6d367996d9543d49ee8d31c"
+          },
+          {
+            "path": "controls/relate-record-reused-for-a-changed-query.changed.log",
+            "sha256": "1937fe893cccd464910885b8cea7f2585eee5f82d47c1652f74e87c90675aea1"
+          },
+          {
+            "path": "controls/relate-record-reused-for-a-changed-query.restored.log",
+            "sha256": "ec8c981aa576ce58fb47fa53df7ea3eac19c77b85554d878f92020b3b9467933"
+          },
+          {
+            "path": "controls/revision-ingested-after-the-cutoff-counts.changed.log",
+            "sha256": "905a337b5ab33fd1b5d75e5cafe736e8053ad9c6cb619ea6aad6516a92b26dfb"
+          },
+          {
+            "path": "controls/revision-ingested-after-the-cutoff-counts.restored.log",
+            "sha256": "1eb02df86efa6a9f751e5bf9cae26b39493fe2a18f3d8f8ddbdd1472d939c08e"
+          },
+          {
+            "path": "controls/revoked-release-clears-a-lot-oxigraph.changed.log",
+            "sha256": "c30d974548e39dba43596454488974e8a61274ee24c049846789ee654ffac58b"
+          },
+          {
+            "path": "controls/revoked-release-clears-a-lot-oxigraph.restored.log",
+            "sha256": "03e59e82cbb0fbd599b12523e1fceca68e0d6576276994a6e701ccd5a87ab388"
+          },
+          {
+            "path": "controls/same-as-allowed-as-a-mapping-relation.changed.log",
+            "sha256": "4f5e78164a59a9cc5373e67456271c6d5eb397cedffd57a8743fa715748437d8"
+          },
+          {
+            "path": "controls/same-as-allowed-as-a-mapping-relation.restored.log",
+            "sha256": "88349137d554399288cc8a2f1498a0726570e790bcff3f78e690d82c8694122c"
+          },
+          {
+            "path": "controls/same-as-injected-oxigraph.changed.log",
+            "sha256": "934d24f31f791d61c8d73349ff744c75193cf5aa274406b3f7d8373ab3ed7cf2"
+          },
+          {
+            "path": "controls/same-as-injected-oxigraph.restored.log",
+            "sha256": "7aec6d1d14ad7160f7423c1385104b905f8d79ab33bfa5f80ea57a001ed13380"
+          },
+          {
+            "path": "controls/same-as-injected.changed.log",
+            "sha256": "c038269fec09d54b27bdeb75f3818150e93092b89e277925a1c723e18a05ac77"
+          },
+          {
+            "path": "controls/same-as-injected.restored.log",
+            "sha256": "7bffb1f63d59b1a889d238d0e0ad3cd2c9a166850273628582eae73240ec236f"
+          },
+          {
+            "path": "controls/scenario-names-another-issuer-role.changed.log",
+            "sha256": "65b8fcede14f3e9e14ef7dd4501722f0e605b067bd1f1deec9948311e1dc5789"
+          },
+          {
+            "path": "controls/scenario-names-another-issuer-role.restored.log",
+            "sha256": "ce382ee541d3c235f1e0d9d1363e4c94a1b3bcff497a42de157acf085447de82"
+          },
+          {
+            "path": "controls/self-issued-release-clears-a-lot-oxigraph.changed.log",
+            "sha256": "d135716359bad0cb5e5e11a9a10fc2eb9159566a0eb52ec49138308d86efbf49"
+          },
+          {
+            "path": "controls/self-issued-release-clears-a-lot-oxigraph.restored.log",
+            "sha256": "1c1e32486c655c1cbc0e8cc1c788bd211208f3c3b417484994f7ff9a8a379815"
+          },
+          {
+            "path": "controls/self-issued-release-passes-the-shape.changed.log",
+            "sha256": "4b0de7dc4fcfbd75903d6de8bb63f102d6834168bbe4c96f47c6ec1e892c14ec"
+          },
+          {
+            "path": "controls/self-issued-release-passes-the-shape.restored.log",
+            "sha256": "70c3e421b6f78095b9c0dd05ac32f35d66cefafd9cc690fb88328e79ddc0a931"
+          },
+          {
+            "path": "controls/shape-finding-does-not-stop-the-release.changed.log",
+            "sha256": "2030fa1af19299fcc1ed0f88e054c56de3d33162384cf6f9fdd8a4055ec16205"
+          },
+          {
+            "path": "controls/shape-finding-does-not-stop-the-release.restored.log",
+            "sha256": "82e1509e6840d6db831f1eb82518c853a746bf002e58bac0f8d2471b72546182"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate1RelianceOnRevisionAvailableAtCutoff.changed.log",
+            "sha256": "10296d8bf689b0ea8476fc9ab4cd5b8d23ec6e7e17cdb051040e98eb02b8315a"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate1RelianceOnRevisionAvailableAtCutoff.restored.log",
+            "sha256": "a809b3257e7f9fb8daac09894ca6ed513b5163a49511257e4e045103256886c8"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate2UsedNeedsRelianceLink.changed.log",
+            "sha256": "cba2bfe8f86d6e51056922066c5df2c4099cd561d3acc2881f2f4262c2958582"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate2UsedNeedsRelianceLink.restored.log",
+            "sha256": "4705670139e2761823976054d4a3566ebec846b2217f9495a4804a3784017b0f"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate4OptionIsNoInstruction.changed.log",
+            "sha256": "eeec116e56a1ce8dfd85bab11a31a63f56769e08df51149b7448e654256989ce"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate4OptionIsNoInstruction.restored.log",
+            "sha256": "4a0557d97e2db0d15546edcc9ba48c7fedee20d5bb49f8195ede0acf9bff1b22"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate5CollidingIdentifierStaysUnresolved.changed.log",
+            "sha256": "06189a8e583481a63b018af9d21f22727f238f6d7aa80a260a78f659af50e4a0"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate5CollidingIdentifierStaysUnresolved.restored.log",
+            "sha256": "3b97078a1e9b9b029a0c087eb77819e2c807f12e8698db0ee931364e160bedfe"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate5NoSameAs.changed.log",
+            "sha256": "4515fa0f2e2b974af999c70e43085ea3629cb80d6d2a46f3d9f97a15dbc33a64"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate5NoSameAs.restored.log",
+            "sha256": "264de430022d19ec0ce770a1989f4e15d2b6f6c1cb2a49c58155f1cdf5d1e7a7"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate7PotentialExposureHasNoAmount.changed.log",
+            "sha256": "e24831f42b39b49d666f8ade5f56f20f57c2d32e650ef7ad7babfc8607e22d58"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate7PotentialExposureHasNoAmount.restored.log",
+            "sha256": "1384ff182d7f561809d502365f30d3304f1a7691ca83c262d65ce03df0bd6c2d"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate8CloseIncludesOnlyItsOwnLine.changed.log",
+            "sha256": "570f6c3ab506fdca8da2be6cb376e6d8fe1fc51bf4a8cae0423fbafdef77426c"
+          },
+          {
+            "path": "controls/shape-switched-off-Gate8CloseIncludesOnlyItsOwnLine.restored.log",
+            "sha256": "c263fdbf751546fd0aecf0c4a36704cfa07d46711eee98f8c93eb12c3c21e02b"
+          },
+          {
+            "path": "controls/step-correspondence-made-functional.changed.log",
+            "sha256": "9bc721a1cace6719452e6ea68e0b032aeedd19575b104c90abe2dd417cc8e50e"
+          },
+          {
+            "path": "controls/step-correspondence-made-functional.restored.log",
+            "sha256": "b0a6fc3db12e0e359f2c915f680cefcb68bcb0cc1d8c56ec9b735eff82fb291a"
+          },
+          {
+            "path": "controls/unaccepted-mapping-resolves.changed.log",
+            "sha256": "dfd6865c301e0e89537cd23076db6039e257965ea8d19c35020631f0ccaa4ed8"
+          },
+          {
+            "path": "controls/unaccepted-mapping-resolves.restored.log",
+            "sha256": "b53b90ed7404060bb1147e258013f42ca3485a6a9d122a3f71dc7b06dd7e23b1"
+          },
+          {
+            "path": "controls/unit-conversion-inverted.changed.log",
+            "sha256": "5146206adfa4b6da02d9ac69a53e74ed64b926b76efbc018a7b38ba1811d119f"
+          },
+          {
+            "path": "controls/unit-conversion-inverted.restored.log",
+            "sha256": "4d5df8fff50e8e7de6bca39757bdfe5bf9b686488f57cd5a7131805d14b9dfb8"
+          },
+          {
+            "path": "controls/unprojected-statement-not-listed.changed.log",
+            "sha256": "a373281d298205ae4819f9713ae6193b942d95c73426a94891355ec1d9f089c0"
+          },
+          {
+            "path": "controls/unprojected-statement-not-listed.restored.log",
+            "sha256": "c440ff6d3a8d5982cffbc040188317f2421c5332cbdca9ec307d4c4e101e6f46"
+          },
+          {
+            "path": "controls/upstream-ontology-imported.changed.log",
+            "sha256": "ec35120472e453d08780bfb7f0fc29ca0a0f367a118c6f748ead7c40eb0ffc84"
+          },
+          {
+            "path": "controls/upstream-ontology-imported.restored.log",
+            "sha256": "048db8117d29d42ea215df0a1fa76bffdfb11286c0e1b15a48c459ee8f9fbdab"
+          },
+          {
+            "path": "controls/v1-adapter-edited.changed.log",
+            "sha256": "6c6958e4dfe9199bb350a71f6542e7f7eb0caea2213c534a64e7b66facee72ab"
+          },
+          {
+            "path": "controls/v1-adapter-edited.restored.log",
+            "sha256": "f9c92c01fb5fcc68f0f946a231e2f006e57b8511b4bc8745b4d8dacdbc626b77"
+          }
+        ]
+      }
+    },
+    "WM2-ONT-01/semantic-tests": {
+      "revision": "231d1de49227fb9b635784339d8b465856c2567b",
+      "fingerprint": "46a6348fd7e0b794059233120000167c289c5e432e840d812de0c5855c4e6485",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 231 tests ran and all passed, none skipped: 6 on the adapter pins, 6 on the Crosswalk Assertions, 6 on the ontology rules, 9 on the gates of the sound graph, 196 on the 65 broken gates, 3 on the loss report and 5 on the release manifest. They cover one synthetic scenario and 65 breaks of it, compared with rows a person wrote. The Cypher gates are checked here through the recorded Relate answers.",
+      "execution": {
+        "tool": "Python unittest",
+        "version": "rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_wm2_03_semantic_release",
+        "command": "uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_03_semantic_release",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-ONT-01--semantic-tests.log",
+            "sha256": "b1d11cdea968dfd804b1b3f8ed547bb509b5bbeda3eae52d70cd7e4cd170f1de"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control quality-hold-cleared-without-a-release, applied to a disposable copy of semantic/gates/v2/scenario.ttl: the text '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId \"LOT-44\" ; ppcb:disposition \"DISPATCH\" ; ppcb:holdState \"QUALITY_HOLD\"' was replaced by '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId \"LOT-44\" ; ppcb:disposition \"DISPATCH\" ; ppcb:holdState \"RELEASED\"'. Claim under test: A passing Assay Result does not clear QUALITY_HOLD without a Release Authorization. Detector: tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape. The failing run had to print 'Gate3ReleasedLotNeedsReleaseInForce'. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/quality-hold-cleared-without-a-release.changed.log",
+          "sha256": "975d40ae2e56561e2bfa9614d14ba0f56004ecefc25f0794063fa915c8ffbb63"
+        },
+        "rerun": {
+          "path": "controls/quality-hold-cleared-without-a-release.restored.log",
+          "sha256": "7aea21749d13cfb76dd625c4e4c401ce17154cfc3263d9e3d2de88698d812237"
+        }
+      }
+    },
+    "WM2-ONT-01/release-build": {
+      "revision": "231d1de49227fb9b635784339d8b465856c2567b",
+      "fingerprint": "0d5d3620811cb48d4fbbda180866f72770a0b231ac1d89541c392d3a14900bf1",
+      "outcome": "TESTED",
+      "detail": "Exit 0. The build checked the committed release against a fresh build: 9 gate groups pass in pyshacl, Oxigraph SPARQL and Relate Cypher, the release graph 753d2805b5d5 holds 1030 triples, and Relate 1.4.0 gave the recorded answers to 12 Cypher queries. The control changed the gate scenario in a disposable copy so that lot LOT-44 left QUALITY_HOLD without a Release Authorization: the same command exited 1 there with 5 findings in the three engines and wrote no release file, and it exited 0 after the text was restored.",
+      "execution": {
+        "tool": "scripts/build_semantic_release.py",
+        "version": "the committed revision of the script, with rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0 and Relate 1.4.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 scripts/build_semantic_release.py --check",
+        "command": "uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 scripts/build_semantic_release.py --check",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-ONT-01--release-build.log",
+            "sha256": "0c6a3d27a97d354f389c3975ee0121ccdb98d3e2f41ba297c0c0b70632a0fb59"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control build-quality-hold-cleared-without-a-release, applied to a disposable copy of semantic/gates/v2/scenario.ttl: the text '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId \"LOT-44\" ; ppcb:disposition \"DISPATCH\" ; ppcb:holdState \"QUALITY_HOLD\"' was replaced by '<lot/LOT-44> a ppcb:Lot ; ppcb:recordId \"LOT-44\" ; ppcb:disposition \"DISPATCH\" ; ppcb:holdState \"RELEASED\"'. Claim under test: the release build refuses a lot that left QUALITY_HOLD without a Release Authorization. Detector: scripts/build_semantic_release.py --check, run in that copy. The changed run had to exit 1, name the shape Gate3ReleasedLotNeedsReleaseInForce for LOT-44 and print 'No release file was written.'. It did, and the same command exited 0 after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/build-quality-hold-cleared-without-a-release.changed.log",
+          "sha256": "b425ef8551f24c851ed111901a22f07219b050babc3d3afd1a15351c1d32b2ab"
+        },
+        "rerun": {
+          "path": "controls/build-quality-hold-cleared-without-a-release.restored.log",
+          "sha256": "caa28d81fd7847ab3ae5a9f85d8c21ae35451b25c257daeafab5be31356afdf4"
+        }
+      }
+    },
+    "WM2-ONT-01/relate-live": {
+      "revision": "231d1de49227fb9b635784339d8b465856c2567b",
+      "fingerprint": "c9d99d87f113b494df62eb5e15bfb26590cc9cd815ac6463bcac8bf0694dfdb6",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 4 tests ran and all passed on Relate v1.4.0, which the log names: the installed version is the pinned one, Relate returns the recorded rows of the sound graph, it returns the recorded rows of each of the 64 broken gates the property graph can carry, and each of 3 changed Cypher rules fails on Relate and passes when restored.",
+      "execution": {
+        "tool": "Python unittest with Relate 1.4.0",
+        "version": "rdflib 7.6.0, pyshacl 0.40.2, pyoxigraph 0.5.14, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, deltalake 1.7.0, pyarrow 27.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_wm2_03_relate_live",
+        "command": "uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_03_relate_live",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-ONT-01--relate-live.log",
+            "sha256": "b5b01753ba7eb241b9296fca2377707243c4e4ac3c100d0a3094fd900a4146f5"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control live-deny-no-longer-wins, applied to a disposable copy of semantic/gates/v2/cypher/access_decisions.cypher: the text '    WHEN allowed AND NOT denied\\n' was replaced by '    WHEN allowed\\n'. Claim under test: Relate itself answers that a DENY wins over an ALLOW. Detector: tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph. The failing run had to print 'Relate returns other rows than the recorded ones for: access_decisions'. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/live-deny-no-longer-wins.changed.log",
+          "sha256": "b64ef78f0396e5c5f97312267f13b08ae110744290dd54be46506f77be300d85"
+        },
+        "rerun": {
+          "path": "controls/live-deny-no-longer-wins.restored.log",
+          "sha256": "8cfc8ce4628143ce30eda9ab5c1930d1b82d4dabc1e3be5608731a136b15a663"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+control: changed-graph-rides-on-the-recorded-run
+claim: A changed scenario makes the recorded Relate run stale
+file: semantic/gates/v2/scenario.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_recorded_relate_run_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows) ... FAIL
+
+======================================================================
+FAIL: test_the_recorded_relate_run_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 678, in test_the_recorded_relate_run_returns_exactly_the_hand_written_rows
+    self.assertFalse(findings(problems), f"the recorded Relate run does not return the hand-written rows:\n{findings(problems)}")
+AssertionError: 'record: the record was made from other seed statements than the present projection gives' is not false : the recorded Relate run does not return the hand-written rows:
+record: the record was made from other seed statements than the present projection gives
+
+----------------------------------------------------------------------
+Ran 1 test in 0.038s
+
+FAILED (failures=1)

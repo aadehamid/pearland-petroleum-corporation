@@ -1,0 +1,29 @@
+control: relate-record-reused-for-a-changed-graph
+claim: A recorded Relate run counts only for the graph it was made from
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_stale_relate_record_answers_nothing (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_stale_relate_record_answers_nothing (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 912, in test_a_stale_relate_record_answers_nothing
+    self.assertEqual(other_seed["record"], ["the record was made from other seed statements than the present projection gives"])
+AssertionError: Lists differ: [] != ['the record was made from other seed stat[37 chars]ves']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'the record was made from other seed statements than the present projection gives'
+
+- []
++ ['the record was made from other seed statements than the present projection '
++  'gives']
+
+----------------------------------------------------------------------
+Ran 1 test in 2.169s
+
+FAILED (failures=1)

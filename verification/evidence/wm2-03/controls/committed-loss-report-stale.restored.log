@@ -1,0 +1,13 @@
+control: committed-loss-report-stale
+claim: The committed loss report is the one the build gives
+file: semantic/release/v2/loss_report.json
+stage: restored
+detector: tests.test_wm2_03_semantic_release.LossReportTests.test_the_committed_loss_report_is_the_one_the_build_gives
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_committed_loss_report_is_the_one_the_build_gives (tests.test_wm2_03_semantic_release.LossReportTests.test_the_committed_loss_report_is_the_one_the_build_gives) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.047s
+
+OK

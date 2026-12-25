@@ -1,0 +1,18 @@
+check: WM2-ONT-01/relate-live
+revision: 231d1de49227fb9b635784339d8b465856c2567b
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_wm2_03_relate_live
+relate --version: Relate v1.4.0
+exit code: 0
+--- stdout ---
+
+--- stderr ---
+test_1_the_installed_relate_is_the_pinned_version (tests.test_wm2_03_relate_live.LiveRelateTests.test_1_the_installed_relate_is_the_pinned_version) ... ok
+test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph) ... ok
+test_3_relate_returns_the_recorded_rows_of_every_broken_gate (tests.test_wm2_03_relate_live.LiveRelateTests.test_3_relate_returns_the_recorded_rows_of_every_broken_gate) ... ok
+test_4_a_changed_cypher_rule_fails_on_relate_and_passes_again_when_restored (tests.test_wm2_03_relate_live.LiveRelateTests.test_4_a_changed_cypher_rule_fails_on_relate_and_passes_again_when_restored) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 63.942s
+
+OK
+

@@ -1,0 +1,27 @@
+control: class-closure-left-out
+claim: The release graph holds the rdfs:subClassOf closure of its types, the declared reasoning profile
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else) ... FAIL
+
+======================================================================
+FAIL: test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 644, in test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
+    self.assertEqual(sorted(expected - inferred), [], "the class closure is missing")
+AssertionError: Lists differ: [(rdflib.term.URIRef('https://ppc.local/id[5690 chars]y'))] != []
+
+First list contains 29 additional elements.
+First extra element 0:
+(rdflib.term.URIRef('https://ppc.local/id/crosswalk-assertion/XW-0001'), rdflib.term.URIRef('http://www.w3.org/1999/02/22-rdf-syntax-ns#type'), rdflib.term.URIRef('http://www.w3.org/ns/prov#Entity'))
+
+Diff is 6061 characters long. Set self.maxDiff to None to see it. : the class closure is missing
+
+----------------------------------------------------------------------
+Ran 1 test in 0.057s
+
+FAILED (failures=1)

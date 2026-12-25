@@ -1,0 +1,13 @@
+control: class-closure-left-out
+claim: The release graph holds the rdfs:subClassOf closure of its types, the declared reasoning profile
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.061s
+
+OK

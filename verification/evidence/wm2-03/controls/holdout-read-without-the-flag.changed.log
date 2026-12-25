@@ -1,0 +1,36 @@
+control: holdout-read-without-the-flag
+claim: r25_holdout data is not readable without the flag in the Python rule
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_stored_answers_are_the_hand_written_rows
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_stored_answers_are_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_stored_answers_are_the_hand_written_rows) ... FAIL
+
+======================================================================
+FAIL: test_the_stored_answers_are_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_stored_answers_are_the_hand_written_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 706, in test_the_stored_answers_are_the_hand_written_rows
+    self.assertEqual(stored, expected, "the Python rules do not give the hand-written access answers")
+AssertionError: {'P6-[140 chars]9': 'ALLOW', 'P6-10': 'ALLOW', 'P6-11': 'DENY'[49 chars]LOW'} != {'P6-[140 chars]9': 'DENY', 'P6-10': 'ALLOW', 'P6-11': 'DENY',[48 chars]LOW'}
+  {'P6-01': 'ALLOW',
+   'P6-02': 'DENY',
+   'P6-03': 'DENY',
+   'P6-04': 'ALLOW',
+   'P6-05': 'DENY',
+   'P6-06': 'DENY',
+   'P6-07': 'ALLOW',
+   'P6-08': 'DENY',
+-  'P6-09': 'ALLOW',
++  'P6-09': 'DENY',
+   'P6-10': 'ALLOW',
+   'P6-11': 'DENY',
+   'P6-12': 'ALLOW',
+   'P6-13': 'DENY',
+   'P6-14': 'ALLOW'} : the Python rules do not give the hand-written access answers
+
+----------------------------------------------------------------------
+Ran 1 test in 0.036s
+
+FAILED (failures=1)

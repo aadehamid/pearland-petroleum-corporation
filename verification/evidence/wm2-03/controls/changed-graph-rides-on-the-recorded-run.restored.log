@@ -1,0 +1,13 @@
+control: changed-graph-rides-on-the-recorded-run
+claim: A changed scenario makes the recorded Relate run stale
+file: semantic/gates/v2/scenario.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_recorded_relate_run_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_recorded_relate_run_returns_exactly_the_hand_written_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.038s
+
+OK

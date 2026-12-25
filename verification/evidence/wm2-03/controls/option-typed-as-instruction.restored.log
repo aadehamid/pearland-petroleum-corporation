@@ -1,0 +1,13 @@
+control: option-typed-as-instruction
+claim: An Option typed as an Instruction fails gate 4
+file: semantic/gates/v2/scenario.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.095s
+
+OK

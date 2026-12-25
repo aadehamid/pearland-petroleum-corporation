@@ -1,0 +1,13 @@
+control: self-issued-release-passes-the-shape
+claim: A release that its requester issued clears no lot in the shape of gate 3
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_requester_issues_the_release_authorization
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__the_requester_issues_the_release_authorization (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_requester_issues_the_release_authorization) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.120s
+
+OK

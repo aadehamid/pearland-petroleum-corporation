@@ -1,0 +1,24 @@
+control: scenario-names-another-issuer-role
+claim: The gate scenario names the issuer roles of the workforce slice
+file: semantic/gates/v2/scenario.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_python_rule_of_wm2_02_gives_the_same_release_answers
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_python_rule_of_wm2_02_gives_the_same_release_answers (tests.test_wm2_03_semantic_release.GateTests.test_the_python_rule_of_wm2_02_gives_the_same_release_answers) ... FAIL
+
+======================================================================
+FAIL: test_the_python_rule_of_wm2_02_gives_the_same_release_answers (tests.test_wm2_03_semantic_release.GateTests.test_the_python_rule_of_wm2_02_gives_the_same_release_answers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 724, in test_the_python_rule_of_wm2_02_gives_the_same_release_answers
+    self.assertEqual(in_graph, set(roles), "the scenario and the workforce slice name other issuer roles")
+AssertionError: Items in the first set but not the second:
+'Shift Supervisor'
+Items in the second set but not the first:
+'Lab Coordinator' : the scenario and the workforce slice name other issuer roles
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: ancestry-read-backward
+claim: A fork sees the entries of its parent and a parent sees none of its fork
+file: semantic/gates/v2/sparql/close_entries.rq
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.050s
+
+OK

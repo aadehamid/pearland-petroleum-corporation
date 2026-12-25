@@ -1,0 +1,13 @@
+control: relate-record-reused-for-a-changed-query
+claim: A recorded Relate run counts only for the query text it was made from
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_stale_relate_record_answers_nothing (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.281s
+
+OK
