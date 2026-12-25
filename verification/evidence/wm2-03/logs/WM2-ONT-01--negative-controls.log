@@ -1,0 +1,111 @@
+check: WM2-ONT-01/negative-controls
+revision: f28a65074691a95a013d20155178cdde5fb83c1c
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-mrrq2pyl/controls --live
+relate --version: Relate v1.4.0
+exit code: 0
+--- stdout ---
+  ok    same-as-injected · owl:sameAs in the release graph fails gate 5 in pyshacl
+  ok    same-as-injected-oxigraph · owl:sameAs in the release graph fails gate 5 in Oxigraph SPARQL
+  ok    option-typed-as-instruction · An Option typed as an Instruction fails gate 4 in pyshacl
+  ok    option-typed-as-instruction-oxigraph · An Option typed as an Instruction fails gate 4 in Oxigraph SPARQL
+  ok    quality-hold-cleared-without-a-release · A passing Assay Result does not clear QUALITY_HOLD without a Release Authorization in pyshacl
+  ok    quality-hold-cleared-without-a-release-oxigraph · A passing Assay Result does not clear QUALITY_HOLD without a Release Authorization in Oxigraph SPARQL
+  ok    holdout-read-without-the-flag · r25_holdout data is not readable without the flag in the Python rule
+  ok    holdout-read-without-the-flag-oxigraph · r25_holdout data is not readable without the flag in Oxigraph SPARQL
+  ok    holdout-read-without-the-flag-pyshacl · The shape of gate 6 holds a stored answer to the hold-out rule
+  ok    colliding-tag-merged · A native identifier with two accepted meanings stays UNRESOLVED in the Python rule
+  ok    colliding-tag-merged-pyshacl · An answer that merges a native identifier with two accepted meanings fails gate 5 in pyshacl
+  ok    colliding-tag-merged-oxigraph · A native identifier with two accepted meanings stays UNRESOLVED in Oxigraph SPARQL
+  ok    conflict-passed-over · A CONFLICT assertion in force makes the answer UNRESOLVED
+  ok    unaccepted-mapping-resolves · Only an ACCEPTED assertion resolves an identifier
+  ok    near-match-taken-as-identity · A near, broader or former match is no identity
+  ok    mapping-resolves-outside-its-validity · An assertion resolves only inside its half-open validity interval
+  ok    same-as-allowed-as-a-mapping-relation · owl:sameAs is no mapping relation of a Crosswalk Assertion
+  ok    option-no-longer-disjoint · An Option is disjoint with Instruction and with Decision
+  ok    option-made-a-kind-of-decision · An Option is a kind of neither an Instruction nor a Decision
+  ok    upstream-ontology-imported · The bridge imports no ontology
+  ok    step-correspondence-made-functional · A process step may correspond to more than one upstream step
+  ok    class-closure-left-out · The release graph holds the rdfs:subClassOf closure of its types, the declared reasoning profile
+  ok    ontology-mixed-into-the-release-graph · No statement of the ontology is inferred into the release graph
+  ok    module-pin-drifts · Every module pin of the v2 adapter is the one the package index lists
+  ok    package-index-mirror-edited · The mirror of the upstream package index has the pinned SHA-256
+  ok    v1-adapter-edited · The v1 adapter record is byte-identical
+  ok    shape-switched-off-Gate1RelianceOnRevisionAvailableAtCutoff · Reliance on a revision that was not available at the cutoff is reported by the shape Gate1RelianceOnRevisionAvailableAtCutoff
+  ok    shape-switched-off-Gate2UsedNeedsRelianceLink · prov:used without a Reliance Link is reported by the shape Gate2UsedNeedsRelianceLink
+  ok    self-issued-release-passes-the-shape · A release that its requester issued clears no lot in the shape of gate 3
+  ok    shape-switched-off-Gate4OptionIsNoInstruction · An Option typed as an Instruction is reported by the shape Gate4OptionIsNoInstruction
+  ok    shape-switched-off-Gate5NoSameAs · owl:sameAs between two records is reported by the shape Gate5NoSameAs
+  ok    shape-switched-off-Gate5CollidingIdentifierStaysUnresolved · A stored answer that merges a colliding identifier is reported by the shape Gate5CollidingIdentifierStaysUnresolved
+  ok    shape-switched-off-Gate7PotentialExposureHasNoAmount · A Potential Exposure with an amount is reported by the shape Gate7PotentialExposureHasNoAmount
+  ok    shape-switched-off-Gate8CloseIncludesOnlyItsOwnLine · An entry of another Branch in a period close is reported by the shape Gate8CloseIncludesOnlyItsOwnLine
+  ok    ended-instruction-still-valid · An instruction that ended by the cutoff is not valid at the cutoff
+  ok    revision-ingested-after-the-cutoff-counts · A revision ingested after the cutoff was not available to the decision
+  ok    allow-wins-over-deny-oxigraph · A DENY in force wins over an ALLOW in the SPARQL gate
+  ok    revoked-release-clears-a-lot-oxigraph · A revoked Release Authorization clears no lot in the SPARQL gate
+  ok    self-issued-release-clears-a-lot-oxigraph · A release that its requester issued clears no lot in the SPARQL gate
+  ok    consuming-process-shown-as-owner · A process that consumes a data product is its context and not its owner
+  ok    ancestry-read-backward · A fork sees the entries of its parent and a parent sees none of its fork
+  ok    unit-conversion-inverted · A converted value is the source value times the factor of the conversion edge
+  ok    half-revoked-allow-still-allows · An ALLOW grant with half a revocation gives nothing in the stored answer
+  ok    relate-record-reused-for-a-changed-graph · A recorded Relate run counts only for the graph it was made from
+  ok    relate-record-reused-for-a-changed-query · A recorded Relate run counts only for the query text it was made from
+  ok    changed-graph-rides-on-the-recorded-run · A changed scenario makes the recorded Relate run stale
+  ok    unprojected-statement-not-listed · A statement the property graph cannot carry is listed in the loss report
+  ok    shape-finding-does-not-stop-the-release · A finding of pyshacl stops the release
+  ok    committed-manifest-stale · The committed manifest is the one the build gives
+  ok    cypher-rule-changed-without-a-new-relate-run · A changed Cypher query makes the recorded Relate run stale
+  ok    broken-gate-record-of-another-relate-version · The recorded runs of the broken gates count only for the pinned Relate version
+  ok    scenario-names-another-issuer-role · The gate scenario names the issuer roles of the workforce slice
+  ok    committed-loss-report-stale · The committed loss report is the one the build gives
+  ok    fork-entry-in-the-parent-close · An entry of a fork in the close of its parent fails gate 8
+  ok    two-values-read-as-one · A property with two values names no value to the Python rules
+  ok    language-tagged-name-read · A text with a language tag is no name to the Python rules
+  ok    identity-read-from-the-seed-file · The identity rule reads the Crosswalk Assertions of the graph it is asked about
+  ok    unnamed-reference-resolves · An accepted assertion whose canonical reference is no named text resolves nothing
+  ok    assertion-without-a-clock-passed-over · An assertion whose validity cannot be read leaves its identifier in doubt
+  ok    unreadable-end-read-as-no-end · An end of validity that cannot be read is not the same as no end
+  ok    unreadable-assertion-end-read-as-no-end · An assertion whose end of validity cannot be read resolves nothing
+  ok    not-a-number-reaches-pyshacl · A graph with a decimal that is no number is refused before pyshacl compares it
+  ok    unreadable-oxigraph-answer-is-no-finding · An answer of Oxigraph that its column cannot take is a finding
+  ok    unreadable-relate-cell-is-no-finding · A recorded cell of Relate that its column cannot take is a finding
+  ok    infinite-cell-read-as-a-number · A cell of Relate that is no finite number is refused
+  ok    infinite-value-equals-any-number · An infinite value equals no number in the comparison of rows
+  ok    expected-decimal-written-as-a-number · An expected decimal is written as decimal text
+  ok    import-does-not-stop-the-release · An owl:imports statement stops the release
+  ok    import-not-said-in-the-manifest · The manifest says whether the release holds an owl:imports statement
+  ok    drifted-adapter-does-not-stop-the-release · An adapter record that is no sound pin stops the release
+  ok    module-pin-not-compared-by-the-release · The release build compares every module pin with the package index
+  ok    two-classes-under-one-label · Two classes never share one label in the property graph
+  ok    two-predicates-under-one-relationship-type · Two predicates never share one relationship type in the property graph
+  ok    blank-node-kept-as-a-text · A statement that points at a blank node is listed as not projected
+  ok    shape-switched-off-RecordHasOneIdentifier · A class of a namespace the property graph does not name is reported by the shape RecordHasOneIdentifier
+  ok    shape-switched-off-RecordIdentifierNamesOneRecord · Two Datasets with one identifier is reported by the shape RecordIdentifierNamesOneRecord
+  ok    shape-switched-off-OneValueOneDatatypeOneSpelling · A property no engine reads is reported by the shape OneValueOneDatatypeOneSpelling
+  ok    person-written-in-any-spelling · A person identifier has one spelling, so the Python rule and the graph engines read one person
+  ok    wildcard-channel-accepted · A grant for every channel is refused, because only the Python rule reads a wildcard
+  ok    second-revocation-instant-accepted · A Release Authorization has at most one revocation recording instant
+  ok    resolution-probe-without-a-native-identifier · A resolution probe names exactly one native identifier
+  ok    access-probe-without-a-person · An access probe names exactly one person
+  ok    revision-ingested-before-its-delivery · An Artifact Revision is ingested at or after its delivery
+  ok    conflict-needs-a-reference-in-the-shape · A CONFLICT assertion counts in the shape of gate 5 whatever else it states
+  ok    dataset-identifier-in-any-letter-case · A Dataset identifier is written in small letters
+  ok    entry-shown-with-the-period-of-its-close · The rows of gate 8 show the period of each entry
+  ok    dataset-class-not-read-by-oxigraph · Oxigraph and Relate read the same classes, so both leave out a probe whose Dataset is none
+  ok    sweep-record-of-another-relate-version · The record of the whole sweep counts only for the pinned Relate version
+  ok    shape-changed-without-a-new-sweep · A changed shape makes the record of the whole sweep stale
+  ok    live-deny-no-longer-wins · Relate itself answers that a DENY wins over an ALLOW
+  ok    live-holdout-read-without-the-flag · Relate itself keeps r25_holdout data closed without the flag
+  ok    live-self-issued-release-clears-a-lot · Relate itself answers that a requester cannot issue their own release
+  ok    live-same-as-injected · Relate itself finds owl:sameAs in the release graph
+  ok    live-option-typed-as-instruction · Relate itself shows an Option that is typed as an Instruction
+  ok    live-quality-hold-cleared-without-a-release · Relate itself shows a lot that is cleared with no release in force
+  ok    live-colliding-tag-merged · Relate itself leaves a native identifier with two accepted meanings UNRESOLVED
+  ok    live-row-for-a-unit-without-a-code · Relate itself returns no conversion row for a unit without a code
+  ok    live-row-for-a-probe-without-a-person · Relate itself returns no access row for a probe that names no person
+  ok    live-row-for-a-probe-without-an-identifier · Relate itself returns no resolution row for a probe that names no native identifier
+  ok    live-same-as-list-not-unwound · Relate itself returns one row for each owl:sameAs statement of a record
+  ok    live-answer-cut-at-a-line-separator · An answer of Relate is read one line at a time, and a line ends only at a line feed
+101 of 101 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

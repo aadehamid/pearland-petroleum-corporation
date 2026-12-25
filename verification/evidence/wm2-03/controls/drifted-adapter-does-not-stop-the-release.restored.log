@@ -1,0 +1,13 @@
+control: drifted-adapter-does-not-stop-the-release
+claim: An adapter record that is no sound pin stops the release
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_drifted_adapter_record_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.092s
+
+OK

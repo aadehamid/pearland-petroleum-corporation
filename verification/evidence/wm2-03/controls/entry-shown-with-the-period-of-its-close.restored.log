@@ -1,0 +1,13 @@
+control: entry-shown-with-the-period-of-its-close
+claim: The rows of gate 8 show the period of each entry
+file: semantic/gates/v2/sparql/close_entries.rq
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__an_entry_of_another_period_is_in_the_close
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_oxigraph__an_entry_of_another_period_is_in_the_close (tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__an_entry_of_another_period_is_in_the_close) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.049s
+
+OK

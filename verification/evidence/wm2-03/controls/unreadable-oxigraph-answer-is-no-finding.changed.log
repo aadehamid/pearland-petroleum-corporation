@@ -1,0 +1,33 @@
+control: unreadable-oxigraph-answer-is-no-finding
+claim: An answer of Oxigraph that its column cannot take is a finding
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__a_conversion_factor_is_no_number
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_oxigraph__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__a_conversion_factor_is_no_number) ... FAIL
+
+======================================================================
+FAIL: test_oxigraph__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__a_conversion_factor_is_no_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1542, in <lambda>
+    setattr(BrokenGateTests, f"test_oxigraph__{slug(name)}", lambda self, name=name: self.sparql_shows(name))
+                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1468, in sparql_shows
+    self.rows_show(name, sr.sparql_gate_problems(broken_graph(name), EXPECTED), "Oxigraph", BROKEN_BY_NAME[name].rows)
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1463, in rows_show
+    self.assertEqual(sorted(changed), sorted(wanted), f"{engine}, the queries whose rows changed on: {name}")
+AssertionError: Lists differ: [] != ['unit_conversions']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'unit_conversions'
+
+- []
++ ['unit_conversions'] : Oxigraph, the queries whose rows changed on: a conversion factor is no number
+
+----------------------------------------------------------------------
+Ran 1 test in 0.054s
+
+FAILED (failures=1)

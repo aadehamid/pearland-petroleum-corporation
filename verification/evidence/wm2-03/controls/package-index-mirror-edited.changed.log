@@ -1,0 +1,24 @@
+control: package-index-mirror-edited
+claim: The mirror of the upstream package index has the pinned SHA-256
+file: semantic/adapters/contracts/epm/downstream-ontology-1.0.1/package-index.json
+stage: changed
+detector: tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_mirror_of_the_package_index_has_the_pinned_digest
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_mirror_of_the_package_index_has_the_pinned_digest (tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_mirror_of_the_package_index_has_the_pinned_digest) ... FAIL
+
+======================================================================
+FAIL: test_the_mirror_of_the_package_index_has_the_pinned_digest (tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_mirror_of_the_package_index_has_the_pinned_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 991, in test_the_mirror_of_the_package_index_has_the_pinned_digest
+    self.assertEqual(sha256(mirror), UPSTREAM["package_index"]["sha256"], "the package index mirror is not the pinned file")
+AssertionError: '42f83a50d0d5ebbd8bb80ff119710c9db8bcde63a9552b57d2a968841353a42b' != '7fd608ebc79105e12b4e9852d666a88cdc61bf7693f73130c153431f3cfff72e'
+- 42f83a50d0d5ebbd8bb80ff119710c9db8bcde63a9552b57d2a968841353a42b
++ 7fd608ebc79105e12b4e9852d666a88cdc61bf7693f73130c153431f3cfff72e
+ : the package index mirror is not the pinned file
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

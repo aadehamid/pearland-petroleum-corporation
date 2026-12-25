@@ -1,0 +1,13 @@
+control: shape-switched-off-Gate1RelianceOnRevisionAvailableAtCutoff
+claim: Reliance on a revision that was not available at the cutoff is reported by the shape Gate1RelianceOnRevisionAvailableAtCutoff
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_decision_relies_on_a_revision_delivered_after_its_cutoff
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__the_decision_relies_on_a_revision_delivered_after_its_cutoff (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_decision_relies_on_a_revision_delivered_after_its_cutoff) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.082s
+
+OK

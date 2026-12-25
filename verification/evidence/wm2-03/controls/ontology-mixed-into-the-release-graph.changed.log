@@ -1,0 +1,27 @@
+control: ontology-mixed-into-the-release-graph
+claim: No statement of the ontology is inferred into the release graph
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else) ... FAIL
+
+======================================================================
+FAIL: test_the_release_graph_holds_the_class_closure_and_infers_nothing_else (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_the_release_graph_holds_the_class_closure_and_infers_nothing_else)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1256, in test_the_release_graph_holds_the_class_closure_and_infers_nothing_else
+    self.assertEqual(sorted(inferred - expected), [], "a statement was inferred that the profile does not give")
+AssertionError: Lists differ: [(rdflib.term.URIRef('https://ppc.local/on[558 chars]y'))] != []
+
+First list contains 3 additional elements.
+First extra element 0:
+(rdflib.term.URIRef('https://ppc.local/ontology/bridge#ArtifactRevision'), rdflib.term.URIRef('http://www.w3.org/2000/01/rdf-schema#subClassOf'), rdflib.term.URIRef('http://www.w3.org/ns/prov#Entity'))
+
+Diff is 643 characters long. Set self.maxDiff to None to see it. : a statement was inferred that the profile does not give
+
+----------------------------------------------------------------------
+Ran 1 test in 0.079s
+
+FAILED (failures=1)

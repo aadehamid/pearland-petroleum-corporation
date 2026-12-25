@@ -1,0 +1,11 @@
+check: WM2-ONT-01/release-build
+revision: f28a65074691a95a013d20155178cdde5fb83c1c
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 scripts/build_semantic_release.py --check
+relate --version: Relate v1.4.0
+exit code: 0
+--- stdout ---
+ok    Relate 1.4.0 gave the recorded answers to 12 Cypher queries.
+ok    ppc-semantic-release-2.0.0: 9 gate groups pass in pyshacl, Oxigraph SPARQL and Relate Cypher. Release graph 753d2805b5d5, 1030 triples.
+
+--- stderr ---
+

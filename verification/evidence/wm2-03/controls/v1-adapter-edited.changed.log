@@ -1,0 +1,24 @@
+control: v1-adapter-edited
+claim: The v1 adapter record is byte-identical
+file: semantic/adapters/epm.adapter.json
+stage: changed
+detector: tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_v1_adapter_is_byte_identical
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_v1_adapter_is_byte_identical (tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_v1_adapter_is_byte_identical) ... FAIL
+
+======================================================================
+FAIL: test_the_v1_adapter_is_byte_identical (tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_v1_adapter_is_byte_identical)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1011, in test_the_v1_adapter_is_byte_identical
+    self.assertEqual(sha256(ROOT / v1["path"]), v1["sha256"], "the v1 adapter record changed")
+AssertionError: 'c62b087c128984dbfc218ac064f2dd25681dfc2bf9e07501e4de43a23f4c8dee' != '8e4230339dc8a49bd8f6543fd6cf20761a128828f581275dcb9b43eb33a3f03f'
+- c62b087c128984dbfc218ac064f2dd25681dfc2bf9e07501e4de43a23f4c8dee
++ 8e4230339dc8a49bd8f6543fd6cf20761a128828f581275dcb9b43eb33a3f03f
+ : the v1 adapter record changed
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

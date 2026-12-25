@@ -1,0 +1,41 @@
+control: live-answer-cut-at-a-line-separator
+claim: An answer of Relate is read one line at a time, and a line ends only at a line feed
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_relate_live.LiveRelateTests.test_6_a_text_with_a_line_separator_comes_back_from_relate_whole
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_6_a_text_with_a_line_separator_comes_back_from_relate_whole (tests.test_wm2_03_relate_live.LiveRelateTests.test_6_a_text_with_a_line_separator_comes_back_from_relate_whole) ... FAIL
+
+======================================================================
+FAIL: test_6_a_text_with_a_line_separator_comes_back_from_relate_whole (tests.test_wm2_03_relate_live.LiveRelateTests.test_6_a_text_with_a_line_separator_comes_back_from_relate_whole)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_relate_live.py", line 119, in test_6_a_text_with_a_line_separator_comes_back_from_relate_whole
+    rows = sr.relate_raw_rows(RELATE, database, f'MATCH (n {{iri: "{lot}"}}) RETURN n.rdfs_label AS label', query)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/semantic_release.py", line 1076, in relate_raw_rows
+    record = json.loads(line)
+             ^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/json/decoder.py", line 338, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/json/decoder.py", line 354, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ^^^^^^^^^^^^^^^^^^^^^^
+json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 10 (char 9)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_relate_live.py", line 121, in test_6_a_text_with_a_line_separator_comes_back_from_relate_whole
+    self.fail(f"the answer of Relate is cut at a line separator inside a text: {exc}")
+AssertionError: the answer of Relate is cut at a line separator inside a text: Unterminated string starting at: line 1 column 10 (char 9)
+
+----------------------------------------------------------------------
+Ran 1 test in 3.459s
+
+FAILED (failures=1)

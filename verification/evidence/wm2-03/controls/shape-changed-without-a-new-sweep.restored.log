@@ -1,0 +1,13 @@
+control: shape-changed-without-a-new-sweep
+claim: A changed shape makes the record of the whole sweep stale
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.SweepTests.test_the_record_of_the_whole_sweep_is_of_the_present_rules
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_semantic_release.SweepTests.test_the_record_of_the_whole_sweep_is_of_the_present_rules) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.060s
+
+OK

@@ -1,0 +1,13 @@
+control: half-revoked-allow-still-allows
+claim: An ALLOW grant with half a revocation gives nothing in the stored answer
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_revocation_of_an_allow_grant_has_no_effective_instant
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__the_revocation_of_an_allow_grant_has_no_effective_instant (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__the_revocation_of_an_allow_grant_has_no_effective_instant) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.760s
+
+OK

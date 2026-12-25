@@ -1,0 +1,13 @@
+control: shape-switched-off-RecordHasOneIdentifier
+claim: A class of a namespace the property graph does not name is reported by the shape RecordHasOneIdentifier
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_has_a_class_of_another_namespace
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_record_has_a_class_of_another_namespace (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_has_a_class_of_another_namespace) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.519s
+
+OK

@@ -1,0 +1,13 @@
+control: resolution-probe-without-a-native-identifier
+claim: A resolution probe names exactly one native identifier
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_resolution_probe_names_no_native_identifier
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_resolution_probe_names_no_native_identifier (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_resolution_probe_names_no_native_identifier) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.507s
+
+OK

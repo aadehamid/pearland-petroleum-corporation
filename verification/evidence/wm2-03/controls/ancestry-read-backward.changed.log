@@ -1,0 +1,25 @@
+control: ancestry-read-backward
+claim: A fork sees the entries of its parent and a parent sees none of its fork
+file: semantic/gates/v2/sparql/close_entries.rq
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows) ... FAIL
+
+======================================================================
+FAIL: test_oxigraph_returns_exactly_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_oxigraph_returns_exactly_the_hand_written_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1282, in test_oxigraph_returns_exactly_the_hand_written_rows
+    self.assertFalse(found, f"Oxigraph does not return the hand-written rows:\n{found}")
+AssertionError: 'close_entries: expected row is missing: (PC-2026-06-FORK [string], 2026-06 [string], LE-0001 [string], 2026-06 [string], canonical [string], ANCESTOR [string])\nclose_entries: expected row is missing: (PC-2026-06-FORK [string], 2026-06 [string], LE-0002 [string], 2026-06 [string], canonical [string], ANCESTOR [string])\nclose_entries: unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0001 [string], 2026-06 [string], canonical [string], LEAK [string])\nclose_entries: unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0002 [string], 2026-06 [string], canonical [string], LEAK [string])' is not false : Oxigraph does not return the hand-written rows:
+close_entries: expected row is missing: (PC-2026-06-FORK [string], 2026-06 [string], LE-0001 [string], 2026-06 [string], canonical [string], ANCESTOR [string])
+close_entries: expected row is missing: (PC-2026-06-FORK [string], 2026-06 [string], LE-0002 [string], 2026-06 [string], canonical [string], ANCESTOR [string])
+close_entries: unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0001 [string], 2026-06 [string], canonical [string], LEAK [string])
+close_entries: unexpected row: (PC-2026-06-FORK [string], 2026-06 [string], LE-0002 [string], 2026-06 [string], canonical [string], LEAK [string])
+
+----------------------------------------------------------------------
+Ran 1 test in 0.055s
+
+FAILED (failures=1)

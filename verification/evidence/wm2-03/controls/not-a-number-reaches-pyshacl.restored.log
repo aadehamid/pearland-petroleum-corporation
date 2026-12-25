@@ -1,0 +1,13 @@
+control: not-a-number-reaches-pyshacl
+claim: A graph with a decimal that is no number is refused before pyshacl compares it
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conversion_factor_is_no_number
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conversion_factor_is_no_number) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.091s
+
+OK

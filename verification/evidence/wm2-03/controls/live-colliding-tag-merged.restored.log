@@ -1,0 +1,13 @@
+control: live-colliding-tag-merged
+claim: Relate itself leaves a native identifier with two accepted meanings UNRESOLVED
+file: semantic/gates/v2/cypher/resolutions.cypher
+stage: restored
+detector: tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.313s
+
+OK

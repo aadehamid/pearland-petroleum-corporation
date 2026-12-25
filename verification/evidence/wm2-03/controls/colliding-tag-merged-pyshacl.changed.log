@@ -1,0 +1,31 @@
+control: colliding-tag-merged-pyshacl
+claim: An answer that merges a native identifier with two accepted meanings fails gate 5 in pyshacl
+file: integration/v2/crosswalks.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape) ... FAIL
+
+======================================================================
+FAIL: test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1278, in test_the_release_graph_conforms_to_every_shape
+    self.assertEqual(sr.shacl_violations(release()), [], "pyshacl reports the release graph")
+AssertionError: Lists differ: [('https://ppc.local/shapes/bridge#Gate5Co[190 chars]e.')] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+('https://ppc.local/shapes/bridge#Gate5CollidingIdentifierStaysUnresolved', 'https://ppc.local/id/identity-resolution/P5-03', 'The answer picks one reference for an identifier that has another accepted meaning or a conflict in force.')
+
++ []
+- [('https://ppc.local/shapes/bridge#Gate5CollidingIdentifierStaysUnresolved',
+-   'https://ppc.local/id/identity-resolution/P5-03',
+-   'The answer picks one reference for an identifier that has another accepted '
+-   'meaning or a conflict in force.')] : pyshacl reports the release graph
+
+----------------------------------------------------------------------
+Ran 1 test in 3.087s
+
+FAILED (failures=1)

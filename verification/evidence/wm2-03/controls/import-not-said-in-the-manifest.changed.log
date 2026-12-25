@@ -1,0 +1,21 @@
+control: import-not-said-in-the-manifest
+claim: The manifest says whether the release holds an owl:imports statement
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release) ... FAIL
+
+======================================================================
+FAIL: test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1680, in test_an_import_statement_stops_the_release
+    self.assertIs(built["manifest"]["blanket_owl_imports"], True, "the manifest of a release with an import says it has none")
+AssertionError: False is not True : the manifest of a release with an import says it has none
+
+----------------------------------------------------------------------
+Ran 1 test in 4.993s
+
+FAILED (failures=1)

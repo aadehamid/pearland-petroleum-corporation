@@ -1,0 +1,36 @@
+control: option-typed-as-instruction
+claim: An Option typed as an Instruction fails gate 4 in pyshacl
+file: semantic/gates/v2/scenario.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape) ... FAIL
+
+======================================================================
+FAIL: test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1278, in test_the_release_graph_conforms_to_every_shape
+    self.assertEqual(sr.shacl_violations(release()), [], "pyshacl reports the release graph")
+AssertionError: Lists differ: [('https://ppc.local/shapes/bridge#Gate1In[416 chars]n.')] != []
+
+First list contains 3 additional elements.
+First extra element 0:
+('https://ppc.local/shapes/bridge#Gate1InstructionShape', 'https://ppc.local/id/option/OPT-0001', 'An Instruction has exactly one start of validity.')
+
++ []
+- [('https://ppc.local/shapes/bridge#Gate1InstructionShape',
+-   'https://ppc.local/id/option/OPT-0001',
+-   'An Instruction has exactly one start of validity.'),
+-  ('https://ppc.local/shapes/bridge#Gate1InstructionShape',
+-   'https://ppc.local/id/option/OPT-0001',
+-   'An Instruction has exactly one status: DRAFT, ISSUED or WITHDRAWN.'),
+-  ('https://ppc.local/shapes/bridge#Gate4OptionIsNoInstruction',
+-   'https://ppc.local/id/option/OPT-0001',
+-   'An Option is never an Instruction.')] : pyshacl reports the release graph
+
+----------------------------------------------------------------------
+Ran 1 test in 2.985s
+
+FAILED (failures=1)

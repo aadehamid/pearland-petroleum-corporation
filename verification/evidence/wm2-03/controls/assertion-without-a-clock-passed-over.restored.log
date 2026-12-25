@@ -1,0 +1,13 @@
+control: assertion-without-a-clock-passed-over
+claim: An assertion whose validity cannot be read leaves its identifier in doubt
+file: integration/v2/crosswalks.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_assertion_whose_validity_cannot_be_read_leaves_doubt (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

@@ -1,0 +1,24 @@
+control: assertion-without-a-clock-passed-over
+claim: An assertion whose validity cannot be read leaves its identifier in doubt
+file: integration/v2/crosswalks.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_assertion_whose_validity_cannot_be_read_leaves_doubt (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt) ... FAIL
+
+======================================================================
+FAIL: test_an_assertion_whose_validity_cannot_be_read_leaves_doubt (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_assertion_whose_validity_cannot_be_read_leaves_doubt)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1107, in test_an_assertion_whose_validity_cannot_be_read_leaves_doubt
+    self.assertEqual(self.resolve([one, {**other, clock: unread}]), xw.UNRESOLVED,
+AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
+- ppc:unit/5A
++ UNRESOLVED
+ : a CONFLICT assertion whose valid_from_utc is None is passed over
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

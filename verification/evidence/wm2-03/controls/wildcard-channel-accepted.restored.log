@@ -1,0 +1,13 @@
+control: wildcard-channel-accepted
+claim: A grant for every channel is refused, because only the Python rule reads a wildcard
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.SweepTests.test_the_sampled_changes_are_refused_or_answered_alike
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_sampled_changes_are_refused_or_answered_alike (tests.test_wm2_03_semantic_release.SweepTests.test_the_sampled_changes_are_refused_or_answered_alike) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 27.035s
+
+OK

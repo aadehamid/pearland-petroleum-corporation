@@ -1,0 +1,13 @@
+control: step-correspondence-made-functional
+claim: A process step may correspond to more than one upstream step
+file: semantic/ontology/v2/ppc_bridge.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_a_process_step_correspondence_is_not_functional
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_process_step_correspondence_is_not_functional (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_a_process_step_correspondence_is_not_functional) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

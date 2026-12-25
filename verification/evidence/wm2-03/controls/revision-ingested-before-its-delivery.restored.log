@@ -1,0 +1,13 @@
+control: revision-ingested-before-its-delivery
+claim: An Artifact Revision is ingested at or after its delivery
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_revision_is_ingested_before_it_is_delivered
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_revision_is_ingested_before_it_is_delivered (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_revision_is_ingested_before_it_is_delivered) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.346s
+
+OK

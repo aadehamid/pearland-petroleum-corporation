@@ -1,0 +1,13 @@
+control: second-revocation-instant-accepted
+claim: A Release Authorization has at most one revocation recording instant
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_release_authorization_in_force_holds_two_revocation_recording_instants
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_release_authorization_in_force_holds_two_revocation_recording_instants (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_release_authorization_in_force_holds_two_revocation_recording_instants) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.511s
+
+OK

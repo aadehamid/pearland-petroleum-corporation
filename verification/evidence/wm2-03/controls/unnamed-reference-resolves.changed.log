@@ -1,0 +1,23 @@
+control: unnamed-reference-resolves
+claim: An accepted assertion whose canonical reference is no named text resolves nothing
+file: integration/v2/crosswalks.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_accepted_assertion_that_names_nothing_resolves_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_accepted_assertion_that_names_nothing_resolves_nothing (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_accepted_assertion_that_names_nothing_resolves_nothing) ... FAIL
+
+======================================================================
+FAIL: test_an_accepted_assertion_that_names_nothing_resolves_nothing (tests.test_wm2_03_semantic_release.CrosswalkTests.test_an_accepted_assertion_that_names_nothing_resolves_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1096, in test_an_accepted_assertion_that_names_nothing_resolves_nothing
+    self.assertEqual(self.resolve([{**one, "canonical_ref": nameless}]), xw.UNRESOLVED,
+AssertionError: '' != 'UNRESOLVED'
++ UNRESOLVED
+ : an accepted assertion that names '' resolves to it
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

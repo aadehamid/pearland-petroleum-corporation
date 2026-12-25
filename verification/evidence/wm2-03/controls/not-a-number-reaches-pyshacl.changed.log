@@ -1,0 +1,68 @@
+control: not-a-number-reaches-pyshacl
+claim: A graph with a decimal that is no number is refused before pyshacl compares it
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conversion_factor_is_no_number
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conversion_factor_is_no_number) ... FAIL
+
+======================================================================
+FAIL: test_pyshacl__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conversion_factor_is_no_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1456, in shapes_report
+    reported = violated_shapes(broken_graph(name))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 86, in violated_shapes
+    return {shape.removeprefix(SHAPES) for shape, _, _ in sr.shacl_violations(graph)}
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/semantic_release.py", line 656, in shacl_violations
+    _, report, _ = pyshacl.validate(graph, shacl_graph=shapes, inference="none", advanced=True, allow_warnings=False)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/entrypoints.py", line 243, in validate
+    conforms, report_graph, report_text = validator.run()
+                                          ^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/validator.py", line 340, in run
+    _is_conform, _reports = s.validate(executor, g, focus=on_focus_nodes)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/shape.py", line 774, in validate
+    _is_conform, _reports = c.evaluate(executor, target_graph, focus_value_nodes, _e_p_copy)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/shape_based_constraints.py", line 101, in evaluate
+    _nc, _r = self._evaluate_property_shape(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/shape_based_constraints.py", line 130, in _evaluate_property_shape
+    _is_conform, _r = found_prop_shape.validate(
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/shape.py", line 774, in validate
+    _is_conform, _reports = c.evaluate(executor, target_graph, focus_value_nodes, _e_p_copy)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/value_range_constraints.py", line 77, in evaluate
+    _nc, _r = self._evaluate_min_rule(m_val, target_graph, focus_value_nodes)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/constraints/core/value_range_constraints.py", line 105, in _evaluate_min_rule
+    cmp = compare_literal(v, m_val)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/pyshacl/rdfutil/compare.py", line 189, in compare_literal
+    elif l1 > l2:
+         ^^^^^^^
+  File "<home>/.cache/uv/archive-v0/Bs_uGQQ6f9wYLONf/lib/python3.12/site-packages/rdflib/term.py", line 1192, in __gt__
+    return self.value > other.value
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+    setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
+                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1458, in shapes_report
+    self.fail(f"pyshacl raises {type(exc).__name__} on: {name}")
+AssertionError: pyshacl raises InvalidOperation on: a conversion factor is no number
+
+----------------------------------------------------------------------
+Ran 1 test in 1.551s
+
+FAILED (failures=1)

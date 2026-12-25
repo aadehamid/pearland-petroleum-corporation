@@ -1,0 +1,31 @@
+control: resolution-probe-without-a-native-identifier
+claim: A resolution probe names exactly one native identifier
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_resolution_probe_names_no_native_identifier
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_resolution_probe_names_no_native_identifier (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_resolution_probe_names_no_native_identifier) ... FAIL
+
+======================================================================
+FAIL: test_pyshacl__a_resolution_probe_names_no_native_identifier (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_resolution_probe_names_no_native_identifier)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+    setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
+                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1459, in shapes_report
+    self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
+AssertionError: Lists differ: [] != ['Gate5ProbeHasOneAnswer']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'Gate5ProbeHasOneAnswer'
+
+- []
++ ['Gate5ProbeHasOneAnswer'] : pyshacl on: a resolution probe names no native identifier
+
+----------------------------------------------------------------------
+Ran 1 test in 2.517s
+
+FAILED (failures=1)

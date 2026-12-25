@@ -1,0 +1,28 @@
+control: option-made-a-kind-of-decision
+claim: An Option is a kind of neither an Instruction nor a Decision
+file: semantic/ontology/v2/ppc_bridge.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_option_is_neither_an_instruction_nor_a_decision (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision) ... FAIL
+
+======================================================================
+FAIL: test_an_option_is_neither_an_instruction_nor_a_decision (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_an_option_is_neither_an_instruction_nor_a_decision)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1191, in test_an_option_is_neither_an_instruction_nor_a_decision
+    self.assertEqual(found, [], "; ".join(found))
+AssertionError: Lists differ: ['Option is a kind of Decision'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'Option is a kind of Decision'
+
+- ['Option is a kind of Decision']
++ [] : Option is a kind of Decision
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

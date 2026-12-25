@@ -1,0 +1,13 @@
+control: colliding-tag-merged
+claim: A native identifier with two accepted meanings stays UNRESOLVED in the Python rule
+file: integration/v2/crosswalks.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.CrosswalkTests.test_the_resolver_gives_the_hand_written_answers
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_resolver_gives_the_hand_written_answers (tests.test_wm2_03_semantic_release.CrosswalkTests.test_the_resolver_gives_the_hand_written_answers) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.041s
+
+OK

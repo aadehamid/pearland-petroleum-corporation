@@ -1,0 +1,13 @@
+control: shape-switched-off-OneValueOneDatatypeOneSpelling
+claim: A property no engine reads is reported by the shape OneValueOneDatatypeOneSpelling
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_states_a_property_no_engine_reads
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__a_record_states_a_property_no_engine_reads (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_record_states_a_property_no_engine_reads) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.538s
+
+OK

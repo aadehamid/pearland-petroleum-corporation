@@ -1,0 +1,13 @@
+control: unreadable-oxigraph-answer-is-no-finding
+claim: An answer of Oxigraph that its column cannot take is a finding
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__a_conversion_factor_is_no_number
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_oxigraph__a_conversion_factor_is_no_number (tests.test_wm2_03_semantic_release.BrokenGateTests.test_oxigraph__a_conversion_factor_is_no_number) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.053s
+
+OK

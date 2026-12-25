@@ -1,0 +1,21 @@
+control: live-holdout-read-without-the-flag
+claim: Relate itself keeps r25_holdout data closed without the flag
+file: semantic/gates/v2/cypher/access_decisions.cypher
+stage: changed
+detector: tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph) ... FAIL
+
+======================================================================
+FAIL: test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_relate_live.py", line 76, in test_2_relate_returns_the_recorded_rows_of_the_sound_graph
+    self.assertFalse(other, f"Relate returns other rows than the recorded ones for: {', '.join(other)}")
+AssertionError: ['access_decisions'] is not false : Relate returns other rows than the recorded ones for: access_decisions
+
+----------------------------------------------------------------------
+Ran 1 test in 0.339s
+
+FAILED (failures=1)

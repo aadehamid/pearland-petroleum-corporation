@@ -1,0 +1,13 @@
+control: import-not-said-in-the-manifest
+claim: The manifest says whether the release holds an owl:imports statement
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.157s
+
+OK

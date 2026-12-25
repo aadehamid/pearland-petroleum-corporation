@@ -1,0 +1,21 @@
+control: unreadable-relate-cell-is-no-finding
+claim: A recorded cell of Relate that its column cannot take is a finding
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value) ... FAIL
+
+======================================================================
+FAIL: test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1420, in test_a_decimal_that_is_no_finite_number_is_no_value
+    self.assertEqual(len(found), 1, "a recorded cell that is no number is no finding")
+AssertionError: 0 != 1 : a recorded cell that is no number is no finding
+
+----------------------------------------------------------------------
+Ran 1 test in 0.044s
+
+FAILED (failures=1)

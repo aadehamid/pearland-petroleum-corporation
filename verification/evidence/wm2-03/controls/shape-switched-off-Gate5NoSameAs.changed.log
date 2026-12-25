@@ -1,0 +1,37 @@
+control: shape-switched-off-Gate5NoSameAs
+claim: owl:sameAs between two records is reported by the shape Gate5NoSameAs
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__owl_sameas_links_two_records
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__owl_sameas_links_two_records (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__owl_sameas_links_two_records) ... FAIL
+
+======================================================================
+FAIL: test_pyshacl__owl_sameas_links_two_records (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__owl_sameas_links_two_records)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+    setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
+                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1459, in shapes_report
+    self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
+AssertionError: Lists differ: ['OneValueOneDatatypeOneSpelling'] != ['Gate5NoSameAs', 'OneValueOneDatatypeOneSpelling']
+
+First differing element 0:
+'OneValueOneDatatypeOneSpelling'
+'Gate5NoSameAs'
+
+Second list contains 1 additional elements.
+First extra element 1:
+'OneValueOneDatatypeOneSpelling'
+
+- ['OneValueOneDatatypeOneSpelling']
++ ['Gate5NoSameAs', 'OneValueOneDatatypeOneSpelling']
+?  +++++++++++++++++
+ : pyshacl on: owl:sameAs links two records
+
+----------------------------------------------------------------------
+Ran 1 test in 3.102s
+
+FAILED (failures=1)

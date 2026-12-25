@@ -1,0 +1,28 @@
+control: module-pin-not-compared-by-the-release
+claim: The release build compares every module pin with the package index
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_drifted_adapter_record_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release) ... FAIL
+
+======================================================================
+FAIL: test_a_drifted_adapter_record_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_drifted_adapter_record_stops_the_release)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1711, in test_a_drifted_adapter_record_stops_the_release
+    self.assertEqual(sr.adapter_problems(drifted(change)), [problem])
+AssertionError: Lists differ: [] != ['the pin of the module core is not the one the package index lists']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'the pin of the module core is not the one the package index lists'
+
+- []
++ ['the pin of the module core is not the one the package index lists']
+
+----------------------------------------------------------------------
+Ran 1 test in 2.578s
+
+FAILED (failures=1)

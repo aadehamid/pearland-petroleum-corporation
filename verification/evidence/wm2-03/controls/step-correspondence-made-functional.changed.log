@@ -1,0 +1,21 @@
+control: step-correspondence-made-functional
+claim: A process step may correspond to more than one upstream step
+file: semantic/ontology/v2/ppc_bridge.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.OntologyRuleTests.test_a_process_step_correspondence_is_not_functional
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_process_step_correspondence_is_not_functional (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_a_process_step_correspondence_is_not_functional) ... FAIL
+
+======================================================================
+FAIL: test_a_process_step_correspondence_is_not_functional (tests.test_wm2_03_semantic_release.OntologyRuleTests.test_a_process_step_correspondence_is_not_functional)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1232, in test_a_process_step_correspondence_is_not_functional
+    self.assertNotIn((B.correspondsToStep, RDF.type, kind), self.ONTOLOGY, "correspondsToStep is functional")
+AssertionError: (rdflib.term.URIRef('https://ppc.local/ontology/bridge#correspondsToStep'), rdflib.term.URIRef('http://www.w3.org/1999/02/22-rdf-syntax-ns#type'), rdflib.term.URIRef('http://www.w3.org/2002/07/owl#FunctionalProperty')) unexpectedly found in <Graph identifier=Ndfa7550b32314c23b2eaa8d831f09b55 (<class 'rdflib.graph.Graph'>)> : correspondsToStep is functional
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

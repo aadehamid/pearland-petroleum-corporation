@@ -1,0 +1,14 @@
+control: unreadable-end-read-as-no-end
+claim: An end of validity that cannot be read is not the same as no end
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_python_rules_read_the_graph_and_fail_closed
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_python_rules_read_the_graph_and_fail_closed (tests.test_wm2_03_semantic_release.GateTests.test_the_python_rules_read_the_graph_and_fail_closed)
+A record the rules cannot read gives no access, no identity and no release, and raises nothing. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.181s
+
+OK

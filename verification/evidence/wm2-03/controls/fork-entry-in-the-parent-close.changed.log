@@ -1,0 +1,31 @@
+control: fork-entry-in-the-parent-close
+claim: An entry of a fork in the close of its parent fails gate 8
+file: semantic/gates/v2/scenario.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape) ... FAIL
+
+======================================================================
+FAIL: test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1278, in test_the_release_graph_conforms_to_every_shape
+    self.assertEqual(sr.shacl_violations(release()), [], "pyshacl reports the release graph")
+AssertionError: Lists differ: [('https://ppc.local/shapes/bridge#Gate8Cl[181 chars]m.')] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+('https://ppc.local/shapes/bridge#Gate8CloseIncludesOnlyItsOwnLine', 'https://ppc.local/id/period-close/PC-2026-06-CANONICAL', 'The Period Close includes an entry of a Branch that is neither its own nor one it descends from.')
+
++ []
+- [('https://ppc.local/shapes/bridge#Gate8CloseIncludesOnlyItsOwnLine',
+-   'https://ppc.local/id/period-close/PC-2026-06-CANONICAL',
+-   'The Period Close includes an entry of a Branch that is neither its own nor '
+-   'one it descends from.')] : pyshacl reports the release graph
+
+----------------------------------------------------------------------
+Ran 1 test in 2.657s
+
+FAILED (failures=1)

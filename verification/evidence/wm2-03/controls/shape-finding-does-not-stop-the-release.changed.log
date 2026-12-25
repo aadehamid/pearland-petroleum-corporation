@@ -1,0 +1,28 @@
+control: shape-finding-does-not-stop-the-release
+claim: A finding of pyshacl stops the release
+file: integration/v2/semantic_release.py
+stage: changed
+detector: tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_finding_of_any_engine_stops_the_release
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_finding_of_any_engine_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_finding_of_any_engine_stops_the_release) ... FAIL
+
+======================================================================
+FAIL: test_a_finding_of_any_engine_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_finding_of_any_engine_stops_the_release)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1725, in test_a_finding_of_any_engine_stops_the_release
+    self.assertEqual(sr.gate_failures({**clean, "shacl": [["shape", "node", "message"]]}), ["pyshacl: shape at node: message"])
+AssertionError: Lists differ: [] != ['pyshacl: shape at node: message']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'pyshacl: shape at node: message'
+
+- []
++ ['pyshacl: shape at node: message']
+
+----------------------------------------------------------------------
+Ran 1 test in 2.836s
+
+FAILED (failures=1)

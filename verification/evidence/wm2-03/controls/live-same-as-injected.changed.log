@@ -1,0 +1,21 @@
+control: live-same-as-injected
+claim: Relate itself finds owl:sameAs in the release graph
+file: semantic/gates/v2/scenario.ttl
+stage: changed
+detector: tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph) ... FAIL
+
+======================================================================
+FAIL: test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_relate_live.py", line 76, in test_2_relate_returns_the_recorded_rows_of_the_sound_graph
+    self.assertFalse(other, f"Relate returns other rows than the recorded ones for: {', '.join(other)}")
+AssertionError: ['same_as_links'] is not false : Relate returns other rows than the recorded ones for: same_as_links
+
+----------------------------------------------------------------------
+Ran 1 test in 0.320s
+
+FAILED (failures=1)

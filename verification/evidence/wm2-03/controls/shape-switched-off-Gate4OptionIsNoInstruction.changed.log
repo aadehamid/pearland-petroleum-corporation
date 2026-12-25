@@ -1,0 +1,31 @@
+control: shape-switched-off-Gate4OptionIsNoInstruction
+claim: An Option typed as an Instruction is reported by the shape Gate4OptionIsNoInstruction
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_option_is_typed_as_an_instruction
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__an_option_is_typed_as_an_instruction (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_option_is_typed_as_an_instruction) ... FAIL
+
+======================================================================
+FAIL: test_pyshacl__an_option_is_typed_as_an_instruction (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_option_is_typed_as_an_instruction)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+    setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
+                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1459, in shapes_report
+    self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
+AssertionError: Lists differ: ['Gate1InstructionShape'] != ['Gate1InstructionShape', 'Gate4OptionIsNoInstruction']
+
+Second list contains 1 additional elements.
+First extra element 1:
+'Gate4OptionIsNoInstruction'
+
+- ['Gate1InstructionShape']
++ ['Gate1InstructionShape', 'Gate4OptionIsNoInstruction'] : pyshacl on: an Option is typed as an Instruction
+
+----------------------------------------------------------------------
+Ran 1 test in 3.183s
+
+FAILED (failures=1)

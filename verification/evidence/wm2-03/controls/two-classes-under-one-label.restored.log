@@ -1,0 +1,13 @@
+control: two-classes-under-one-label
+claim: Two classes never share one label in the property graph
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.LossReportTests.test_two_terms_with_one_name_in_the_property_graph_are_not_merged
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_two_terms_with_one_name_in_the_property_graph_are_not_merged (tests.test_wm2_03_semantic_release.LossReportTests.test_two_terms_with_one_name_in_the_property_graph_are_not_merged) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.521s
+
+OK

@@ -1,0 +1,13 @@
+control: colliding-tag-merged-pyshacl
+claim: An answer that merges a native identifier with two accepted meanings fails gate 5 in pyshacl
+file: integration/v2/crosswalks.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.118s
+
+OK

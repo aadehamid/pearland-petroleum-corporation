@@ -1,0 +1,31 @@
+control: dataset-class-not-read-by-oxigraph
+claim: Oxigraph and Relate read the same classes, so both leave out a probe whose Dataset is none
+file: semantic/gates/v2/sparql/access_decisions.rq
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit (tests.test_wm2_03_semantic_release.BrokenGateTests.test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit) ... FAIL
+
+======================================================================
+FAIL: test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit (tests.test_wm2_03_semantic_release.BrokenGateTests.test_engines_agree__the_dataset_of_a_grant_is_typed_as_a_unit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1545, in <lambda>
+    setattr(BrokenGateTests, f"test_engines_agree__{slug(name)}", lambda self, name=name: self.engines_agree(name))
+                                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1483, in engines_agree
+    self.assertEqual(differing, listed, f"the queries on which Oxigraph and Relate differ on: {name}")
+AssertionError: Lists differ: ['access_decisions'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'access_decisions'
+
+- ['access_decisions']
++ [] : the queries on which Oxigraph and Relate differ on: the Dataset of a grant is typed as a Unit
+
+----------------------------------------------------------------------
+Ran 1 test in 0.082s
+
+FAILED (failures=1)

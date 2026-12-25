@@ -1,0 +1,13 @@
+control: infinite-cell-read-as-a-number
+claim: A cell of Relate that is no finite number is refused
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.632s
+
+OK

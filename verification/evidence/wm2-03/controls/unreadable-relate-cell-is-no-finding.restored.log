@@ -1,0 +1,13 @@
+control: unreadable-relate-cell-is-no-finding
+claim: A recorded cell of Relate that its column cannot take is a finding
+file: integration/v2/semantic_release.py
+stage: restored
+detector: tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.723s
+
+OK
