@@ -30,18 +30,6 @@ class Gate:
     reasons: tuple[str, ...]
 
 
-def scaled_up(measured: int, pilot: int, bulk: int) -> int:
-    """Scale a measured total to the bulk run and round up."""
-    if any(type(value) is not int for value in (measured, pilot, bulk)) or measured < 0 or pilot < 1 or bulk < 0:
-        raise ValueError("Totals are whole numbers and the pilot holds at least one document")
-    return -(-measured * bulk // pilot)
-
-
-def bulk_fits(tokens: int, nanos: int, seconds: int, caps: guards.Caps) -> bool:
-    """Tell whether the extrapolated totals stay inside all three caps."""
-    return 0 <= tokens <= caps.tokens and 0 <= nanos <= caps.nanos and 0 <= seconds <= caps.seconds
-
-
 def bulk_seconds(slowest_chunk: int, ledger: int, artifacts: int, workers: int) -> int:
     """Return the time of a run in which every chunk takes as long as the slowest one of the pilot.
 
@@ -50,7 +38,7 @@ def bulk_seconds(slowest_chunk: int, ledger: int, artifacts: int, workers: int) 
     if any(type(value) is not int for value in (slowest_chunk, ledger, artifacts, workers)) or min(slowest_chunk, ledger, artifacts) < 0 or workers < 1:
         raise ValueError("Times and counts are whole numbers and a run has at least one worker")
     chunks = -(-artifacts // guards.CHUNK_SIZE)
-    return -(-chunks // workers) * slowest_chunk + scaled_up(ledger, PILOT_ARTIFACTS, artifacts)
+    return -(-chunks // workers) * slowest_chunk + guards.scaled_up(ledger, PILOT_ARTIFACTS, artifacts)
 
 
 def evaluate(docs: Sequence[Mapping[str, Any]], run: RunReport, ledger: ChunkReport, efforts: Sequence[str | None],
@@ -143,19 +131,19 @@ def _projection(run: RunReport, ledger: ChunkReport, spent: guards.Usage, worker
     if run.cache_hits or not run.chunks or len(run.narratives) != PILOT_ARTIFACTS or not ledger.calls:
         return None
     slowest = max(-int(-chunk.seconds // 1) for chunk in run.chunks)
-    return {"artifacts": BULK_ARTIFACTS, "tokens": scaled_up(spent.tokens, PILOT_ARTIFACTS, BULK_ARTIFACTS),
-            "nanos": scaled_up(spent.nanos, PILOT_ARTIFACTS, BULK_ARTIFACTS),
+    return {"artifacts": BULK_ARTIFACTS, "tokens": guards.scaled_up(spent.tokens, PILOT_ARTIFACTS, BULK_ARTIFACTS),
+            "nanos": guards.scaled_up(spent.nanos, PILOT_ARTIFACTS, BULK_ARTIFACTS),
             "seconds": bulk_seconds(slowest, -int(-ledger.seconds // 1), BULK_ARTIFACTS, workers), "workers": workers}
 
 
 def _extrapolation(run: RunReport, spent: guards.Usage, seconds: float, projected: Mapping[str, Any] | None) -> Gate:
     failed, unknown = [], []
     pilot = guards.PILOT_RUN
-    if not bulk_fits(spent.tokens, spent.nanos, -int(-seconds // 1), pilot):
+    if not guards.bulk_fits(spent.tokens, spent.nanos, -int(-seconds // 1), pilot):
         failed.append("the pilot went over its own cap")
     if projected is None:
         unknown.append("the pilot did not measure 12 written documents and the hidden ledger")
-    elif not bulk_fits(projected["tokens"], projected["nanos"], projected["seconds"], guards.FULL_RUN):
+    elif not guards.bulk_fits(projected["tokens"], projected["nanos"], projected["seconds"], guards.FULL_RUN):
         failed.append("the bulk run would go over its cap")
     if not spent.measured:
         unknown.append("the tokens of a call were estimated and not measured")

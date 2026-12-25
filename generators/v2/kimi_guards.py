@@ -130,6 +130,18 @@ def chunk_state(spent: Usage) -> str:
     return "WARN" if spent.tokens >= CHUNK_WARN_TOKENS or spent.nanos >= CHUNK_WARN_NANOS else "OK"
 
 
+def scaled_up(measured: int, pilot: int, bulk: int) -> int:
+    """Scale a measured total to the bulk run and round up."""
+    if any(type(value) is not int for value in (measured, pilot, bulk)) or measured < 0 or pilot < 1 or bulk < 0:
+        raise ValueError("Totals are whole numbers and the pilot holds at least one document")
+    return -(-measured * bulk // pilot)
+
+
+def bulk_fits(tokens: int, nanos: int, seconds: int, caps: Caps) -> bool:
+    """Tell whether the extrapolated totals stay inside all three caps."""
+    return 0 <= tokens <= caps.tokens and 0 <= nanos <= caps.nanos and 0 <= seconds <= caps.seconds
+
+
 def workers_allowed(workers: Any, raised_by_flag: bool) -> bool:
     """Four workers are the default limit. The flag raises it to twelve."""
     limit = MAX_WORKERS_WITH_FLAG if raised_by_flag is True else MAX_WORKERS

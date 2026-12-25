@@ -143,10 +143,10 @@ class Gate0Tests(unittest.TestCase):
         self.assertEqual(self.results(), {"extrapolation": "FAIL"})
 
     def test_totals_are_rounded_up_and_checked(self) -> None:
-        self.assertEqual([gate0.scaled_up(n, 12, 750) for n in (0, 1, 2, 12)], [0, 63, 125, 750])
+        self.assertEqual([g.scaled_up(n, 12, 750) for n in (0, 1, 2, 12)], [0, 63, 125, 750])
         for wrong in ((-1, 12, 750), (1, 0, 750), (1.0, 12, 750), (True, 12, 750)):
             with self.assertRaises(ValueError):
-                gate0.scaled_up(*wrong)
+                g.scaled_up(*wrong)
         for wrong in ((-1, 0, 750, 4), (1, 0, 750, 0), (1.5, 0, 750, 4)):
             with self.assertRaises(ValueError):
                 gate0.bulk_seconds(*wrong)
