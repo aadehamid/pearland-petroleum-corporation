@@ -1129,7 +1129,7 @@
         "ingested_at_utc": "2028-04-02T13:10:00.000000Z"
       },
       "payload": {
-        "title": "Unit 5A available 8 hours earlier than planned",
+        "title": "Unit 5A availability update",
         "available_from_utc": "2028-04-02T13:00:00.000000Z",
         "previous_available_from_utc": "2028-04-02T21:00:00.000000Z",
         "exposure_label": "POTENTIAL_EXPOSURE",
@@ -1212,11 +1212,7 @@
         "solver_status": "FEASIBLE",
         "optimality": "NOT_ESTABLISHED",
         "respects": "tank heels, QUALITY_HOLD, specifications, nominations",
-        "revised_delivery_slot_utc": "2028-04-02T16:00:00.000000Z",
-        "release_state": "RELEASED",
-        "margin_effect_action_type": "delivery_reschedule",
-        "margin_effect_usd": 78000,
-        "margin_effect_note": "Absolute margin effect of the revised delivery slot in this run. A prototype figure for this mock."
+        "release_state": "RELEASED"
       },
       "links": [
         {
@@ -1510,6 +1506,47 @@
       ]
     },
     {
+      "record_id": "MERUN-0412-01",
+      "record_type": "margin_effect_run",
+      "grant_scope": "commercial_crm",
+      "branch_id": "live-forward-01",
+      "split": "live_branch",
+      "provenance_class": "DERIVED",
+      "source_system": "ppc_core",
+      "clocks": {
+        "effective_at_utc": "2028-04-02T14:28:00.000000Z",
+        "recorded_at_utc": "2028-04-02T14:28:20.000000Z",
+        "ingested_at_utc": "2028-04-02T14:29:00.000000Z"
+      },
+      "payload": {
+        "title": "Margin effect run for the delivery reschedule",
+        "engine": "Prototype margin model for this mock",
+        "release_state": "RELEASED",
+        "margin_effect_action_type": "delivery_reschedule",
+        "margin_effect_usd": 78000,
+        "margin_effect_note": "Absolute margin effect of the delivery reschedule in this run. A prototype figure for this mock.",
+        "derivation": [
+          {
+            "statement": "12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD",
+            "basis": [
+              "SO-LIVE-0007",
+              "CUST-07"
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "rel": "USES",
+          "to": "SO-LIVE-0007"
+        },
+        {
+          "rel": "USES",
+          "to": "CUST-07"
+        }
+      ]
+    },
+    {
       "record_id": "OPT-0412-1",
       "record_type": "option",
       "grant_scope": "commercial_crm",
@@ -1547,9 +1584,8 @@
             ]
           },
           "time_window": {
-            "value": "Deliver at the slot in schedule revision 7. That slot is 6 hours before the due time of sales order SO-LIVE-0007.",
+            "value": "Deliver 6 hours before the due time of sales order SO-LIVE-0007.",
             "basis": [
-              "SCHED-REV-0007",
               "SO-LIVE-0007"
             ]
           },
@@ -1801,9 +1837,9 @@
         "estimate_provenance": "DERIVED",
         "estimate_source": "RELEASED_MODEL_RUN_ABSOLUTE_USD",
         "estimate_basis": {
-          "value": "The margin effect that schedule revision 7, a released model run, holds for the revised delivery slot.",
+          "value": "The margin effect that the margin effect run, a released model run, holds for this reschedule.",
           "basis": [
-            "SCHED-REV-0007"
+            "MERUN-0412-01"
           ]
         },
         "knowledge_cutoff_utc": "2028-04-02T14:40:00.000000Z",
@@ -1840,7 +1876,7 @@
         },
         {
           "rel": "ESTIMATE_FROM_MODEL_RUN",
-          "to": "SCHED-REV-0007"
+          "to": "MERUN-0412-01"
         }
       ]
     },

@@ -43,7 +43,7 @@ describe("Mission Command", () => {
     const html = renderView(snap("PER-003"), "chain");
     const two = stage(html, 2);
     expect(two).toContain("<code>AA-5A-0001</code>");
-    expect(two).toContain("Unit 5A available 8 hours earlier than planned");
+    expect(two).toContain("Unit 5A availability update");
     expect(two).toContain('<time dateTime="2028-04-02T13:00:00.000000Z">2028-04-02 13:00:00Z</time>');
     expect(two).toContain('<time dateTime="2028-04-02T21:00:00.000000Z">2028-04-02 21:00:00Z</time>');
     expect(two).toContain("POTENTIAL_EXPOSURE");
@@ -74,7 +74,7 @@ describe("Mission Command", () => {
     // The Laboratory Supervisor reads lab and supply chain records and no plant physics at the head.
     const lab = renderView(snap("PER-027"), "chain");
     expect(stage(lab, 2)).toContain('data-state="UNRESOLVED"');
-    expect(stage(lab, 2)).not.toMatch(/AA-5A-0001|earlier than planned/);
+    expect(stage(lab, 2)).not.toMatch(/AA-5A-0001|availability update/);
     expect(stage(lab, 3)).toContain("<code>LOT-5A-0412</code>");
     // A record added to the world appears in its stage.
     const world = variant((w) => {
@@ -114,8 +114,8 @@ describe("Mission Command", () => {
     const credit = option("PER-018", "OPT-0412-1");
     expect(credit).toContain("12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD");
     expect(credit).not.toMatch(/Schedule revision|QUALITY_HOLD|Terminal 3|LOT-5A|TERM-03|ATP-TERM03/);
-    // Four terms and both evidence lists rest on records this reader may not see.
-    expect(pills(credit)).toEqual(["UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED"]);
+    // Three terms and both evidence lists rest on records this reader may not see.
+    expect(pills(credit)).toEqual(["UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED", "UNRESOLVED"]);
     // The spot Option says beside its estimate what the estimate assumes, to every reader of the Option.
     for (const actor of ["PER-014", "PER-018"]) {
       const spot = option(actor, "OPT-0412-2");
@@ -201,7 +201,7 @@ describe("three figures that answer different questions (F05)", () => {
     expect(terms("PER-014", "OPT-0412-1")).toEqual({
       quantity_bbl: "12,000 bbl",
       location: "Terminal 3 TERM-03",
-      time_window: "Deliver at the slot in schedule revision 7. That slot is 6 hours before the due time of sales order SO-LIVE-0007. SCHED-REV-0007SO-LIVE-0007",
+      time_window: "Deliver 6 hours before the due time of sales order SO-LIVE-0007. SO-LIVE-0007",
       release_basis: "Lot LOT-5A-0412 has disposition QUALITY_HOLD. Dispatch needs a Release Authorization for it. LOT-5A-0412",
       supply_basis: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD, the quantity of this Option. ATP-TERM03-0412",
     });
@@ -217,10 +217,10 @@ describe("three figures that answer different questions (F05)", () => {
     });
     expect(Object.keys(terms("PER-014", "OPT-0412-3"))).toEqual(["quantity_bbl", "location", "time_window", "release_basis", "supply_basis"]);
     // The Credit Manager reads the order and not the terminal, the lot, the supply figure or the schedule
-    // revision. The time window rests on the schedule revision, so this reader gets no time window.
-    expect(terms("PER-018", "OPT-0412-1")).toEqual({ quantity_bbl: "12,000 bbl", location: "UNRESOLVED", time_window: "UNRESOLVED", release_basis: "UNRESOLVED", supply_basis: "UNRESOLVED" });
+    // revision. The time window is the Option's own term and names the order alone, so this reader gets it.
+    expect(terms("PER-018", "OPT-0412-1")).toEqual({ quantity_bbl: "12,000 bbl", location: "UNRESOLVED", time_window: "Deliver 6 hours before the due time of sales order SO-LIVE-0007. SO-LIVE-0007", release_basis: "UNRESOLVED", supply_basis: "UNRESOLVED" });
     expect(terms("PER-018", "OPT-0412-2")).toMatchObject({ supply_basis: "UNRESOLVED", supply_beyond_atp: "UNRESOLVED", commitment_split: "UNRESOLVED" });
-    expect(JSON.stringify(snap("PER-018"))).not.toMatch(/6 hours|16:00:00|revised_delivery_slot|SCHED-REV/);
+    expect(JSON.stringify(snap("PER-018"))).not.toMatch(/16:00:00|revised_delivery_slot|SCHED-REV/);
     const served = snap("PER-018").records.find((r) => r.record_id === "OPT-0412-1")!.payload.terms as Record<string, unknown>;
     expect(served.location).toBe(UNRESOLVED);
     expect(served.supply_basis).toBe(UNRESOLVED);
@@ -299,13 +299,20 @@ describe("Approvals", () => {
     // No estimate: no figure, no class and no check line.
     const none = estimate("PER-009", "PROP-0412-06");
     expect(none).not.toMatch(/\$|prov-|data-estimate-check/);
+    // The reschedule: the Credit Manager may see the margin effect run, and gets its name beside the figure.
+    const named = estimate("PER-018", "PROP-0412-01");
+    expect(named).toContain("$78,000");
+    expect(named).toContain("The margin effect that the margin effect run, a released model run, holds for this reschedule. <code>MERUN-0412-01</code>");
     // A reader who may see the proposal and not the run gets the figure and no word about the run.
-    expect(snap("PER-018").records.some((r) => r.record_id === "SCHED-REV-0007")).toBe(false);
-    const hidden = estimate("PER-018", "PROP-0412-01");
+    // This world puts the run under a grant the Credit Manager does not hold.
+    const runElsewhere = variant((w) => { w.records.find((r) => r.record_id === "MERUN-0412-01")!.grant_scope = "supply_chain_logistics"; });
+    const credit = snap("PER-018", HEAD, LIVE, createMockState(), runElsewhere);
+    expect(credit.records.some((r) => r.record_id === "MERUN-0412-01")).toBe(false);
+    const hidden = estimate("PER-018", "PROP-0412-01", runElsewhere);
     expect(hidden).toContain("$78,000");
     expect(pills(hidden)).toEqual(["UNRESOLVED"]);
-    expect(row(queue("PER-018", "PROP-0412-01"), "PROP-0412-01")).not.toMatch(/SCHED-REV|[Ss]chedule revision|ESTIMATE_FROM_MODEL_RUN/);
-    expect(JSON.stringify(snap("PER-018").records.find((r) => r.record_id === "PROP-0412-01"))).not.toMatch(/SCHED-REV|[Ss]chedule revision|ESTIMATE_FROM_MODEL_RUN/);
+    expect(row(queue("PER-018", "PROP-0412-01", HEAD, createMockState(), runElsewhere), "PROP-0412-01")).not.toMatch(/MERUN|[Mm]argin effect run|ESTIMATE_FROM_MODEL_RUN/);
+    expect(JSON.stringify(credit.records.find((r) => r.record_id === "PROP-0412-01"))).not.toMatch(/MERUN|[Mm]argin effect run|ESTIMATE_FROM_MODEL_RUN/);
     // The row names the approver role the policy table gives, and the proposal's own field is not shown.
     const forged = variant((w) => { w.records.find((r) => r.record_id === "PROP-0412-02")!.payload.approver_role = "Commercial Manager"; });
     expect(between(row(queue("PER-009", "PROP-0412-02", HEAD, createMockState(), forged), "PROP-0412-02"), "data-approver-role", "</div>")).toContain("<dt>approver role, from the policy table</dt><dd>Shift Supervisor</dd>");

@@ -15,10 +15,12 @@
 // every reader, so they never describe what a record holds.
 //
 // Nothing here comes from World Model v2 generation (#264 through #273).
-// Figures taken from #257 are marked with the section they come from. Every
-// other figure is a prototype assumption and carries SCENARIO_ASSUMPTION.
+// Figures taken from #257 are marked with the section they come from. Every other figure is a
+// prototype figure. The spot-sale figures and the cut point figure carry SCENARIO_ASSUMPTION. The
+// two margin effects that a released model run holds (78,000 USD and 42,000 USD) are prototype
+// figures of those runs and carry DERIVED. No World Model v2 run produced them.
 
-import { addSeconds, formatNumber, parseUtcZ } from "../clock";
+import { addSeconds, formatNumber } from "../clock";
 import type {
   BranchInfo,
   CutoffChoice,
@@ -81,11 +83,11 @@ const proratedExposureUsd = (hoursEarly: number): number => Math.round(((LPO_USD
 const PENALTY_USD_PER_BBL = 6.5;
 const DELIVERY_BBL = 12_000;
 const PENALTY_AVOIDED_USD = DELIVERY_BBL * PENALTY_USD_PER_BBL;
-// The schedule revision gives the Customer 07 order a delivery slot of its own. The size of the
-// reschedule is the gap between that slot and the order's due time. Neither comes from the event.
 const ORDER_DUE_AT = t("2028-04-02", "22:00:00");
-const REVISED_DELIVERY_SLOT_AT = t("2028-04-02", "16:00:00");
-const RESCHEDULE_HOURS = Number((parseUtcZ(ORDER_DUE_AT) - parseUtcZ(REVISED_DELIVERY_SLOT_AT)) / 3_600_000_000n);
+// The size of the reschedule is a commercial term of the Option and a field of its proposal. It is
+// one constant. It comes from no other record and does not follow the event. No record holds a
+// delivery slot.
+const RESCHEDULE_HOURS = 6;
 // schemas/policy_thresholds.yaml, measurement_basis.
 const VOLUME_UNIT = "bbl_60F";
 const RELEASED_RUN_SOURCE = "RELEASED_MODEL_RUN_ABSOLUTE_USD";
@@ -231,7 +233,9 @@ function chain(hoursEarly: number): Envelope[] {
     rec({
       id: "AA-5A-0001", type: "asset_availability", scope: "plant_physics", at: t(D, "13:09:00"),
       payload: {
-        title: `Unit 5A available ${hoursEarly} hours earlier than planned`,
+        // The title states no interval. The two times below are this record's own fields in the mock.
+        // Which domain writes them under ADR-0094's single-writer matrix is open question F in the brief.
+        title: "Unit 5A availability update",
         available_from_utc: eventAt, previous_available_from_utc: addSeconds(eventAt, hoursEarly * 3600),
         exposure_label: "POTENTIAL_EXPOSURE",
         note: "Topology links below are connectivity only. No model has quantified them at this stage.",
@@ -258,11 +262,10 @@ function chain(hoursEarly: number): Envelope[] {
     rec({
       id: "SCHED-REV-0007", type: "schedule_revision", scope: "supply_chain_logistics", prov: "DERIVED", at: t(D, "13:46:00"),
       payload: {
+        // The revision holds no delivery slot and no margin effect. Both would restate commercial
+        // terms to readers who hold no commercial grant.
         title: "Schedule revision 7", engine: "OR-Tools CP-SAT", solver_status: "FEASIBLE", optimality: "NOT_ESTABLISHED", respects: "tank heels, QUALITY_HOLD, specifications, nominations",
-        // The revision's own delivery slot for the order it reschedules. The link below names the order.
-        revised_delivery_slot_utc: REVISED_DELIVERY_SLOT_AT,
-        release_state: "RELEASED", margin_effect_action_type: "delivery_reschedule", margin_effect_usd: PENALTY_AVOIDED_USD,
-        margin_effect_note: "Absolute margin effect of the revised delivery slot in this run. A prototype figure for this mock.",
+        release_state: "RELEASED",
       },
       links: [{ rel: "DERIVED_FROM", to: "LPRUN-0412-R2" }, { rel: "SCHEDULES", to: "MOV-0412-01" }, { rel: "RESCHEDULES", to: "SO-LIVE-0007" }],
     }),
@@ -323,6 +326,20 @@ function chain(hoursEarly: number): Envelope[] {
       links: [{ rel: "BILLS", to: "DN-LIVE-0007" }],
     }),
 
+    // The released model run behind the estimate of the reschedule. It sits under the commercial
+    // grant, as the Option and its proposal do. The figure is the run's own field. Its inputs are
+    // the customer's penalty rate and the order's volume, so the calculation is a quoted fact.
+    rec({
+      id: "MERUN-0412-01", type: "margin_effect_run", scope: "commercial_crm", prov: "DERIVED", at: t(D, "14:28:00"),
+      payload: {
+        title: "Margin effect run for the delivery reschedule", engine: "Prototype margin model for this mock",
+        release_state: "RELEASED", margin_effect_action_type: "delivery_reschedule", margin_effect_usd: PENALTY_AVOIDED_USD,
+        margin_effect_note: "Absolute margin effect of the delivery reschedule in this run. A prototype figure for this mock.",
+        derivation: [{ statement: "12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD", basis: ["SO-LIVE-0007", "CUST-07"] }],
+      },
+      links: [{ rel: "USES", to: "SO-LIVE-0007" }, { rel: "USES", to: "CUST-07" }],
+    }),
+
     // Stage 5. Options are ranked proposals. They are never Instructions or Decisions.
     rec({
       id: "OPT-0412-1", type: "option", scope: "commercial_crm", prov: "DERIVED", at: t(D, "14:30:00"),
@@ -331,12 +348,13 @@ function chain(hoursEarly: number): Envelope[] {
         estimated_margin_effect_usd: PENALTY_AVOIDED_USD,
         derivation: [{ statement: "12,000 bbl * 6.50 USD/bbl penalty avoided = 78,000 USD", basis: ["SO-LIVE-0007", "CUST-07"] }],
         ranking_basis: "SCENARIO_ASSUMPTION", ranking_note: RANKING_NOTE,
-        // The Option's own term is its quantity. Every other term restates another record. The time
-        // window restates the slot of the schedule revision against the due time of the sales order.
+        // The Option's own terms are its quantity and the size of its reschedule. The time window
+        // names the sales order for the due time, so the order is its basis. Every other term
+        // restates another record.
         terms: {
           quantity_bbl: DELIVERY_BBL,
           location: { value: "Terminal 3", basis: ["TERM-03"] },
-          time_window: { value: `Deliver at the slot in schedule revision 7. That slot is ${RESCHEDULE_HOURS} hours before the due time of sales order SO-LIVE-0007.`, basis: ["SCHED-REV-0007", "SO-LIVE-0007"] },
+          time_window: { value: `Deliver ${RESCHEDULE_HOURS} hours before the due time of sales order SO-LIVE-0007.`, basis: ["SO-LIVE-0007"] },
           release_basis: { value: "Lot LOT-5A-0412 has disposition QUALITY_HOLD. Dispatch needs a Release Authorization for it.", basis: ["LOT-5A-0412"] },
           supply_basis: { value: "Available-to-Promise at Terminal 3 is 12,000 bbl of ULSD, the quantity of this Option.", basis: ["ATP-TERM03-0412"] },
         },
@@ -415,7 +433,7 @@ function governance(): Envelope[] {
         // The estimate is the proposal's own field. Its source is a released model run, which the
         // ESTIMATE_FROM_MODEL_RUN link names. A reader who may not see the run gets no link and no basis.
         estimate_provenance: "DERIVED", estimate_source: RELEASED_RUN_SOURCE,
-        estimate_basis: { value: "The margin effect that schedule revision 7, a released model run, holds for the revised delivery slot.", basis: ["SCHED-REV-0007"] },
+        estimate_basis: { value: "The margin effect that the margin effect run, a released model run, holds for this reschedule.", basis: ["MERUN-0412-01"] },
         knowledge_cutoff_utc: t(D, "14:40:00"), expires_at_utc: t(D, "18:40:00"), expiry_rule: "Tier 2 expires 4 logical hours after the proposal (ADR-0056)",
         policy_version: "policy-v2-mock", payload_digest: "3f1c0a9d5b7e2e44a1c8d0f6b2e9a7c35d4f8e1b6a0c9d2e7f3b5a8c1d4e6f90",
         expected_source_revisions: { erpnext: "rev-00412-3", logistics_mysql: "rev-7781" }, writeback_targets: ["erpnext", "logistics_mysql", "twenty_crm"],
@@ -423,7 +441,7 @@ function governance(): Envelope[] {
       links: [
         { rel: "PROPOSES", to: "OPT-0412-1" }, { rel: "CHECKS_ACCESS_GRANT", to: "AG-0031" },
         { rel: "NEEDS_RELEASE_AUTHORIZATION_FOR", to: "LOT-5A-0412" }, { rel: "CHECKS_OPERATIONAL_PERMIT", to: "OP-LOTO-5A-0031" },
-        { rel: "ESTIMATE_FROM_MODEL_RUN", to: "SCHED-REV-0007" },
+        { rel: "ESTIMATE_FROM_MODEL_RUN", to: "MERUN-0412-01" },
       ],
     }),
     rec({

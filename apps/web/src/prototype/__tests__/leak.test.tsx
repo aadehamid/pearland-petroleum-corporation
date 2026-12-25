@@ -2,14 +2,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { formatNumber } from "../clock";
-import { UNRESOLVED, type Envelope } from "../contracts";
+import { addSeconds, formatNumber, formatUtcZ, parseUtcZ } from "../clock";
+import { isQuotedFact, isUnresolved, UNRESOLVED, type Envelope, type QuotedFact } from "../contracts";
 import { linksForRecord } from "../deepLinks";
 import { buildWorldFixture, type WorldFixture } from "../fixtures/buildWorldFixture";
 import { buildGraphProjection } from "../graph";
 import { bindContext, buildSnapshot, compareBranches, createMockState, decideCrosswalk, decideProposal, resolveRecord, type MockState } from "../mockServer";
 import { allContexts, between, bind, HEAD, LIVE, renderAllViews, renderView, snap, SCENARIO_C, variant, WHATIF, WORLD } from "./helpers";
-import { forbiddenTokens, leaksIn, leaves, oracleAdmitted, oracleCutoff, oracleIds, significantDigits, tokensOf, type Ctx } from "./oracle";
+import { forbiddenTokens, leaksIn, leaves, numberForms, occurs, oracleAdmitted, oracleCutoff, oracleIds, ownText, significantDigits, tokensOf, type Ctx, type Token } from "./oracle";
 import { SHARED_VALUES } from "./sharedValues";
 
 const CONTEXTS = allContexts();
@@ -332,16 +332,16 @@ describe("own facts and quoted facts", () => {
       // The comparison can tell: a reader who may see the event receives something else.
       expect(everything(other, "PER-014") === everything(WORLD, "PER-014"), `interval ${hoursEarly}, Commercial Manager`).toBe(false);
     }
-    // The reschedule term rests on the schedule revision's own delivery slot and on the order, whatever the interval.
+    // The reschedule term is the Option's own and the proposal's own, whatever the interval. The schedule revision holds no slot.
     for (const hoursEarly of [3, 8, 13]) {
       const world = buildWorldFixture({ hoursEarly });
       const payload = (id: string) => world.records.find((r) => r.record_id === id)!.payload;
-      expect(payload("SCHED-REV-0007").revised_delivery_slot_utc).toBe("2028-04-02T16:00:00.000000Z");
+      expect(Object.keys(payload("SCHED-REV-0007")).sort()).toEqual(["engine", "optimality", "release_state", "respects", "solver_status", "title"]);
       expect(payload("SO-LIVE-0007").due_at_utc).toBe("2028-04-02T22:00:00.000000Z");
       expect(payload("PROP-0412-01").delivery_reschedule_hours).toBe(6);
       expect((payload("OPT-0412-1").terms as Record<string, unknown>).time_window).toEqual({
-        value: "Deliver at the slot in schedule revision 7. That slot is 6 hours before the due time of sales order SO-LIVE-0007.",
-        basis: ["SCHED-REV-0007", "SO-LIVE-0007"],
+        value: "Deliver 6 hours before the due time of sales order SO-LIVE-0007.",
+        basis: ["SO-LIVE-0007"],
       });
       expect(JSON.stringify(payload("OPT-0412-1"))).not.toContain("delivery_reschedule_hours");
     }
@@ -383,6 +383,131 @@ describe("own facts and quoted facts", () => {
     expect(causes("PER-003")).toEqual([[{ record_id: "BKP-mariadb", basis: ["BKP-mariadb"] }], [{ record_id: "LOT-5A-0412", basis: ["LOT-5A-0412"] }], []]);
     expect(renderView(buildSnapshot(WORLD, state, bind("PER-003")), "approvals", "PROP-0412-01")).toContain('data-blocked-by="BKP-mariadb"');
     expect(renderView(buildSnapshot(WORLD, state, bind("PER-018")), "approvals", "PROP-0412-01")).not.toContain("data-blocked-by");
+  });
+  it("gives the Credit Manager the reschedule as own terms of admitted records, and holds the delivery slot and the shift in no refused record", () => {
+    const admitted = oracleAdmitted(WORLD, { actor: "PER-018", branch: LIVE, cutoff: HEAD });
+    const admittedIds = new Set(admitted.map((r) => r.record_id));
+    const own = ownText(admitted);
+    const fixture = (id: string) => WORLD.records.find((r) => r.record_id === id)!;
+    // A payload without its quoted facts, and its quoted facts alone. A withheld fact is in neither.
+    const ownFields = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.filter((v) => !isQuotedFact(v)).map(ownFields);
+      if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([, v]) => !isQuotedFact(v) && !isUnresolved(v)).map(([k, v]) => [k, ownFields(v)]));
+      return value;
+    };
+    const quotedFacts = (value: unknown, out: QuotedFact[] = []): QuotedFact[] => {
+      if (isQuotedFact(value)) out.push(value);
+      else if (Array.isArray(value)) value.forEach((v) => quotedFacts(v, out));
+      else if (value !== null && typeof value === "object") Object.values(value).forEach((v) => quotedFacts(v, out));
+      return out;
+    };
+    for (const id of ["PROP-0412-01", "OPT-0412-1", "SO-LIVE-0007"]) {
+      const got = record("PER-018", id);
+      // Every own value served is a field of this record in the fixture.
+      expect(ownFields(got.payload), id).toEqual(ownFields(fixture(id).payload));
+      for (const fact of quotedFacts(got.payload)) {
+        // Every quoted fact served is the fixture's and names only records this reader is admitted to.
+        expect(quotedFacts(fixture(id).payload), id).toContainEqual(fact);
+        expect(fact.basis.filter((b) => !admittedIds.has(b)), id).toEqual([]);
+        // Every identifier and figure in it is an own field of an admitted record.
+        const tokens = tokensOf(leaves({ ...fact, basis: [] }, false)).filter((t) => t.kind !== "text");
+        expect(tokens.filter((t) => !occurs(own, t)).map((t) => t.value), id).toEqual([]);
+      }
+    }
+    // The reader gets the shift as the proposal's own field, and the time window as the Option's own term.
+    const hours = Number(record("PER-018", "PROP-0412-01").payload.delivery_reschedule_hours);
+    expect(hours).toBeGreaterThan(0);
+    expect((record("PER-018", "OPT-0412-1").payload.terms as Record<string, unknown>).time_window).toEqual({ value: `Deliver ${hours} hours before the due time of sales order SO-LIVE-0007.`, basis: ["SO-LIVE-0007"] });
+    // The slot those two imply is the order's due time less the shift. No record this reader is refused holds the slot or the shift.
+    const slot = addSeconds(String(record("PER-018", "SO-LIVE-0007").payload.due_at_utc), -hours * 3600);
+    const states = (r: Envelope): string[] => {
+      const text = JSON.stringify(r.payload);
+      const found: string[] = [];
+      if (text.includes(slot) || text.includes(formatUtcZ(slot)) || text.includes(slot.slice(11, 16))) found.push("the slot");
+      if (new RegExp(`(?<![\\d.,:])${hours} ?(?:h|hours?|hrs?)\\b`).test(text)) found.push("the shift in words");
+      if (/resched\w*_hours|delivery_slot/.test(text)) found.push("a slot or shift field");
+      return found.map((what) => `${r.record_id}: ${what}`);
+    };
+    const refused = WORLD.records.filter((r) => !admittedIds.has(r.record_id));
+    expect(refused.map((r) => r.record_id)).toEqual(expect.arrayContaining(["SCHED-REV-0007", "MOV-0412-01", "EVT-TAR5A-0001"]));
+    expect(refused.flatMap(states)).toEqual([]);
+    // The check can tell: the proposal and the Option state the shift, and a schedule revision that held the slot would be found.
+    expect(states(fixture("PROP-0412-01"))).toEqual(["PROP-0412-01: a slot or shift field"]);
+    expect(states(fixture("OPT-0412-1"))).toEqual(["OPT-0412-1: the shift in words"]);
+    expect(states({ ...fixture("SCHED-REV-0007"), payload: { revised_delivery_slot_utc: slot } })).toEqual(["SCHED-REV-0007: the slot", "SCHED-REV-0007: a slot or shift field"]);
+  });
+
+  it("gives a reader who may not see the customer's penalty rate no figure computed from it", () => {
+    const RATE_KEY = "shortfall_penalty_usd_per_bbl";
+    const holders = WORLD.records.filter((r) => typeof r.payload[RATE_KEY] === "number");
+    expect(holders.map((r) => [r.record_id, r.grant_scope])).toEqual([["CUST-07", "commercial_crm"]]);
+    // Every volume in the fixture: a number under a key that names barrels, a volume or a quantity. A key that
+    // names a rate per barrel holds no volume.
+    const volumes = new Set<number>();
+    const collect = (value: unknown, key: string): void => {
+      if (typeof value === "number") { if (/bbl|volume|quantity/.test(key) && !/per_bbl/.test(key)) volumes.add(value); }
+      else if (Array.isArray(value)) value.forEach((v) => collect(v, key));
+      else if (value !== null && typeof value === "object") Object.entries(value).forEach(([k, v]) => collect(v, k));
+    };
+    for (const r of WORLD.records) collect(r.payload, "");
+    // The candidates: the rate times each volume above zero, in every form the screens print a number. No candidate
+    // is dropped for having few significant digits, as the general token scan drops 78,000.
+    const products = holders.flatMap((h) => [...volumes].map((v) => Number(h.payload[RATE_KEY]) * v)).filter((n) => n > 0);
+    const candidates: Token[] = products.flatMap((n) => numberForms(n).map((value) => ({ kind: "number" as const, value })));
+    expect(products.length).toBeGreaterThanOrEqual(5);
+    const state = createMockState();
+    const without: string[] = [];
+    const problems: string[] = [];
+    let seenByOwner = 0;
+    for (const ctx of CONTEXTS) {
+      const admitted = oracleAdmitted(WORLD, ctx);
+      // What the rule admits for this reader, and everything the server and the screens give this reader.
+      const text = [JSON.stringify(admitted.map((r) => r.payload)), received(WORLD, state, ctx).text].join("\n");
+      const found = candidates.filter((t) => occurs(text, t)).map((t) => t.value);
+      const where = `${ctx.actor} on ${ctx.branch} at ${ctx.cutoff}`;
+      if (admitted.some((r) => holders.includes(r))) { seenByOwner += found.length; continue; }
+      without.push(where);
+      for (const value of found) problems.push(`${where}: ${value}`);
+    }
+    expect(problems).toEqual([]);
+    // The readers checked include the two roles that read the schedule revision with no commercial grant, at 14:00:00Z.
+    for (const actor of ["PER-009", "PER-027"]) expect(without).toContain(`${actor} on ${LIVE} at 2028-04-02T14:00:00.000000Z`);
+    // The check can tell: a reader who may see the rate does receive such a figure.
+    expect(seenByOwner).toBeGreaterThan(0);
+  });
+
+  it("gives a reader with the plant grant and no maintenance grant the two availability times and no statement of the interval between them", () => {
+    for (const hoursEarly of [3, 8, 13]) {
+      const world = buildWorldFixture({ hoursEarly });
+      const ctx: Ctx = { actor: "PER-027", branch: LIVE, cutoff: "2028-04-02T14:00:00.000000Z" };
+      const scopes = new Set(oracleAdmitted(world, ctx).map((r) => r.grant_scope));
+      expect(scopes.has("plant_physics") && !scopes.has("maintenance_tar"), String(hoursEarly)).toBe(true);
+      const ids = oracleIds(world, ctx);
+      expect(ids).toContain("AA-5A-0001");
+      expect(ids).not.toContain("EVT-TAR5A-0001");
+      const text = received(world, createMockState(), ctx).text;
+      // The reader receives the two times, which are the availability record's own fields. The interval is computed from them here.
+      const availability = world.records.find((r) => r.record_id === "AA-5A-0001")!.payload;
+      const from = String(availability.available_from_utc);
+      const before = String(availability.previous_available_from_utc);
+      for (const instant of [from, before]) expect(text, instant).toContain(instant);
+      const hours = Number((parseUtcZ(before) - parseUtcZ(from)) / 3_600_000_000n);
+      expect(hours).toBe(hoursEarly);
+      // No title and no text states that interval, in hours, minutes or seconds.
+      const interval = new RegExp(`(?<![\\d.,:])(?:${hours} ?(?:h|hours?|hrs?)\\b|PT${hours}H|${hours * 60} ?min|${hours * 3600} ?s(?:ec|\\b))`);
+      expect(interval.exec(text)?.[0], String(hoursEarly)).toBeUndefined();
+      expect(text).not.toMatch(/earlier than planned|completed early|hours_early/);
+      expect(String(availability.title)).toBe("Unit 5A availability update");
+      // The event's own fields are absent: its id and every own value.
+      const event = world.records.find((r) => r.record_id === "EVT-TAR5A-0001")!;
+      const eventTokens: Token[] = [{ kind: "id", value: event.record_id }, ...tokensOf(leaves(event.payload, true))];
+      expect(eventTokens.length).toBeGreaterThanOrEqual(5);
+      expect(leaksIn(text, eventTokens), String(hoursEarly)).toEqual([]);
+      // The check can tell: a reader who may see the event receives the interval and the event's fields.
+      const manager = received(world, createMockState(), { ...ctx, actor: "PER-003" }).text;
+      expect(interval.test(manager), String(hoursEarly)).toBe(true);
+      expect(leaksIn(manager, eventTokens).length).toBe(eventTokens.length);
+    }
   });
 });
 

@@ -9,7 +9,7 @@ const STAGE_KEYS: Record<string, string[]> = {
   operational_permit: ["permit_kind", "state", "issued_by_role"],
   asset_availability: ["available_from_utc", "previous_available_from_utc", "exposure_label"],
   lp_run: ["engine", "solver_status", "release_state", "lpo_usd_per_day", "lpo_basis", "margin_effect_action_type", "margin_effect_usd"],
-  schedule_revision: ["engine", "solver_status", "optimality", "release_state", "respects", "revised_delivery_slot_utc", "margin_effect_action_type", "margin_effect_usd"],
+  schedule_revision: ["engine", "solver_status", "optimality", "release_state", "respects"],
   movement: ["volume_bbl", "state"],
   lot: ["product", "volume_bbl", "disposition"],
   assay: ["sulfur_ppmw", "sulfur_p1", "limit_ppmw", "result", "conversion"],
@@ -17,6 +17,8 @@ const STAGE_KEYS: Record<string, string[]> = {
   // The derivation lines are quoted facts. The card shows each one only when the server returned it.
   margin_at_risk: ["prorated_planning_exposure_usd", "data_product", "derivation"],
   sales_order: ["native_id", "volume_bbl", "due_at_utc", "system_of_record"],
+  // The derivation is a quoted fact. The card shows it only when the server returned it.
+  margin_effect_run: ["engine", "release_state", "margin_effect_action_type", "margin_effect_usd", "derivation"],
   instruction: [],
 };
 

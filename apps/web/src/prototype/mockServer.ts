@@ -51,7 +51,7 @@ const STAGE_OF_TYPE: Record<string, ChainStage["stage"]> = {
   event: 1, cmms_confirmation: 1, ot_observation: 1, operational_permit: 1,
   asset_availability: 2,
   lp_run: 3, schedule_revision: 3, movement: 3, lot: 3, assay: 3, release_authorization: 3,
-  atp_refresh: 4, margin_at_risk: 4, sales_order: 4, delivery_note: 4, sales_invoice: 4,
+  atp_refresh: 4, margin_at_risk: 4, sales_order: 4, delivery_note: 4, sales_invoice: 4, margin_effect_run: 4,
   option: 5, instruction: 5,
 };
 
@@ -131,7 +131,7 @@ export function actionPolicy(actionType: unknown): ActionPolicy | undefined {
 
 const PROHIBITED_ACTIONS = new Set(POLICY_TABLE.prohibited_actions);
 /** Record types that stand for a model run in this mock. */
-const MODEL_RUN_TYPES = new Set(["lp_run", "schedule_revision"]);
+const MODEL_RUN_TYPES = new Set(["lp_run", "schedule_revision", "margin_effect_run"]);
 /** Source systems at OT levels 0 to 2. Nothing writes to them. */
 const OT_SYSTEMS = new Set(["ot_historian"]);
 

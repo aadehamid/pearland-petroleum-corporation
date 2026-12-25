@@ -52,6 +52,7 @@ const NODE_TYPES: Record<string, { label: string; lane: number }> = {
   sales_order: { label: "SalesOrder", lane: 3 },
   atp_refresh: { label: "AvailableToPromise", lane: 3 },
   margin_at_risk: { label: "MarginAtRisk", lane: 4 },
+  margin_effect_run: { label: "MarginEffectRun", lane: 4 },
   option: { label: "Option", lane: 4 },
   action_proposal: { label: "ActionProposal", lane: 4 },
   action_authorization: { label: "ActionAuthorization", lane: 4 },

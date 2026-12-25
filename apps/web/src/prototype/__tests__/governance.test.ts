@@ -153,6 +153,8 @@ describe("context binding", () => {
     for (const r of WORLD.records) {
       for (const b of WORLD.branches) for (const name of [b.branch_id, b.label]) expect(String(r.payload.title ?? ""), `${r.record_id} ${name}`).not.toContain(name);
     }
+    // Every checkpoint status record has the one title, so a title cannot tell one branch's status from another's.
+    for (const r of WORLD.records.filter((x) => x.record_type === "branch_status")) expect(r.payload.title, r.record_id).toBe("Checkpoint status");
     // The check finds a label that describes an event, and a status record that restates a branch id.
     const named = variant((w) => { w.branches[3].label = "Landfall warning for the refinery site"; });
     expect(found(named)).toEqual(["EVT-HARVEY-0001: Landfall warning for the refinery site"]);
@@ -325,9 +327,10 @@ describe("approvals", () => {
     expect(valid.links).toContainEqual({ rel: "ESTIMATE_FROM_MODEL_RUN", to: "LPRUN-0412-R2" });
     expect(proposal(WORLD, "LPRUN-0412-R2").payload).toMatchObject({ release_state: "RELEASED", margin_effect_action_type: "in_refinery_tank_transfer", margin_effect_usd: 42000 });
     expect(computed("PER-009", "PROP-0412-02")).toMatchObject({ status: "RECOMMENDED", policy_check: "WITHIN_TIER", estimate_check: "COUNTS" });
-    // The reschedule: the same rule, with the schedule revision as the released run.
-    expect(proposal(WORLD, "PROP-0412-01").links).toContainEqual({ rel: "ESTIMATE_FROM_MODEL_RUN", to: "SCHED-REV-0007" });
-    expect(proposal(WORLD, "SCHED-REV-0007").payload).toMatchObject({ release_state: "RELEASED", margin_effect_action_type: "delivery_reschedule", margin_effect_usd: 78000 });
+    // The reschedule: the same rule, with the margin effect run as the released run. The schedule revision holds no margin effect.
+    expect(proposal(WORLD, "PROP-0412-01").links).toContainEqual({ rel: "ESTIMATE_FROM_MODEL_RUN", to: "MERUN-0412-01" });
+    expect(proposal(WORLD, "MERUN-0412-01").payload).toMatchObject({ release_state: "RELEASED", margin_effect_action_type: "delivery_reschedule", margin_effect_usd: 78000 });
+    expect(Object.keys(proposal(WORLD, "SCHED-REV-0007").payload).filter((key) => /margin|slot/.test(key))).toEqual([]);
     expect(computed("PER-014", "PROP-0412-01")).toMatchObject({ policy_check: "WITHIN_TIER", estimate_check: "COUNTS" });
     // No estimate, and two estimates that are assumptions with no model run: each one escalates.
     expect(proposal(WORLD, "PROP-0412-06").payload).toMatchObject({ unit: "bbl_60F", estimated_margin_effect_usd: null, estimate_provenance: null, estimate_source: null });
@@ -365,7 +368,7 @@ describe("approvals", () => {
 
   it("checks every supplied metric against its tier limit, at the limit and one unit above, in the policy's units", () => {
     // `estimate` sets the proposal's margin estimate and the figure of the released run it names, so the estimate still counts.
-    const RUN: Record<string, string> = { "PROP-0412-02": "LPRUN-0412-R2", "PROP-0412-01": "SCHED-REV-0007" };
+    const RUN: Record<string, string> = { "PROP-0412-02": "LPRUN-0412-R2", "PROP-0412-01": "MERUN-0412-01" };
     const withPayload = (id: string, change: Record<string, unknown>, estimate?: number) => variant((w) => {
       Object.assign(proposal(w, id).payload, change);
       if (estimate !== undefined) { proposal(w, id).payload.estimated_margin_effect_usd = estimate; proposal(w, RUN[id]).payload.margin_effect_usd = estimate; }
