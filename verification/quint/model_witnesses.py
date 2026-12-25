@@ -36,6 +36,7 @@ EXPECTED_MODEL_DEPTHS: dict[str, tuple[str, int]] = {
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
     "j29_delivery_isolation": ("safety_all", 10),
     "wm2_authority": ("safety_all", 10),
+    "wm2_runtime": ("safety_all", 10),
 }
 
 ORIGINAL_SIX_MUTANTS: frozenset[str] = frozenset({
@@ -77,6 +78,20 @@ ALL_REGISTERED_MUTANTS: dict[str, str] = {
     "wm2_mutant_release_by_requester": "wm2_authority",
     "wm2_mutant_self_approval": "wm2_authority",
     "wm2_mutant_level_two_write": "wm2_authority",
+    "wm2rt_mutant_unknown_cost_as_zero": "wm2_runtime",
+    "wm2rt_mutant_one_cent_imbalance": "wm2_runtime",
+    "wm2rt_mutant_tier_jump": "wm2_runtime",
+    "wm2rt_mutant_ledger_moves_at_handoff": "wm2_runtime",
+    "wm2rt_mutant_dropped_restore_tail": "wm2_runtime",
+    "wm2rt_mutant_non_writer": "wm2_runtime",
+    "wm2rt_mutant_stray_write_kept": "wm2_runtime",
+    "wm2rt_mutant_duplicate_applies_again": "wm2_runtime",
+    "wm2rt_mutant_other_content_replaces_the_first": "wm2_runtime",
+    "wm2rt_mutant_entry_without_its_row": "wm2_runtime",
+    "wm2rt_mutant_outbox_out_of_order": "wm2_runtime",
+    "wm2rt_mutant_dead_letter_dropped": "wm2_runtime",
+    "wm2rt_mutant_partial_fork": "wm2_runtime",
+    "wm2rt_mutant_gap_reported_as_restored_later": "wm2_runtime",
 }
 
 CONDITION_14_2_NOTE = (
@@ -349,6 +364,49 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
             "dispatch_and_work_read_the_latest_access_decision_in_qnt_vs_one_decision_per_request_in_python",
             "approval_expiry_and_escalation_checked_in_unit_tests_and_crosshair_not_qnt",
             "r22_decision_history_checked_in_unit_tests_not_qnt",
+        ),
+    ),
+    "wm2_runtime": ModelRegistryEntry(
+        model="wm2_runtime",
+        qnt_path="verification/quint/wm2_runtime.qnt",
+        invariant="safety_all",
+        min_depth=10,
+        mutants=(
+            "wm2rt_mutant_unknown_cost_as_zero",
+            "wm2rt_mutant_one_cent_imbalance",
+            "wm2rt_mutant_tier_jump",
+            "wm2rt_mutant_ledger_moves_at_handoff",
+            "wm2rt_mutant_dropped_restore_tail",
+            "wm2rt_mutant_non_writer",
+            "wm2rt_mutant_stray_write_kept",
+            "wm2rt_mutant_duplicate_applies_again",
+            "wm2rt_mutant_other_content_replaces_the_first",
+            "wm2rt_mutant_entry_without_its_row",
+            "wm2rt_mutant_outbox_out_of_order",
+            "wm2rt_mutant_dead_letter_dropped",
+            "wm2rt_mutant_partial_fork",
+            "wm2rt_mutant_gap_reported_as_restored_later",
+        ),
+        original_mutants=(),
+        runtime_entry_points=(
+            "integration.v2.state_authority.CommandBus.dispatch",
+            "integration.v2.finance_outbox.FinanceOutbox.deliver",
+            "integration.v2.finance_outbox.recovered",
+            "integration.v2.subledger.close_decision",
+            "integration.v2.fidelity_tiers.handoff_record",
+            "integration.v2.branch_runtime.BranchRuntime.fork",
+        ),
+        uncovered_or_abstracted_labels=(
+            "two_command_kinds_in_qnt_vs_nine_command_types_in_python",
+            "counters_in_qnt_vs_journal_entries_pools_and_lots_in_python",
+            "mass_jump_in_units_of_the_tolerance_in_qnt_vs_relative_floats_in_python",
+            "element_sulfur_and_energy_totals_checked_in_unit_tests_and_crosshair_not_qnt",
+            "one_period_in_qnt_vs_period_order_checked_in_crosshair_and_z3",
+            "restore_ends_the_run_in_qnt_vs_replay_after_restore_in_python",
+            "resource_queue_checked_in_unit_tests_hypothesis_and_crosshair_not_qnt",
+            "gated_commands_checked_in_wm2_authority_and_unit_tests_not_in_this_model",
+            "sqlite_wal_files_checked_in_unit_tests_not_qnt",
+            "fork_child_takes_no_steps_in_qnt_vs_parent_isolation_checked_in_unit_tests_and_po09",
         ),
     ),
 }
@@ -2717,6 +2775,146 @@ def replay_wm2_authority() -> ModelReplayResult:
     return _pack_result("wm2_authority", expected, actual)
 
 
+def replay_wm2_runtime() -> ModelReplayResult:
+    """Replay the scenario of ``wm2_runtime.qnt`` through the Branch runtime of ``integration.v2``.
+
+    The expected answers are written out by hand from the model. The actual answers come
+    from one ``BranchRuntime`` on a real SQLite file in a temporary folder.
+    """
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from generators.world_kernel import RefineryWorldKernel, TankState, WorldState
+    from integration.v2 import branch_runtime as br
+    from integration.v2 import clocks, fidelity_tiers as ft, finance_outbox as fo, resource_queue as rq
+    from integration.v2 import state_authority as sa, subledger as sl, workforce
+
+    t0 = "2026-05-06T16:00:00.000000Z"
+    people = workforce.load_slice()
+    folder = tempfile.mkdtemp(prefix="wm2-runtime-replay-")
+    opened: list[Any] = []
+
+    def movement(key: str, movement_id: str, *, cost: Any = "100/3", source: str = sa.PLANT_PHYSICS, kind: str = "RECEIPT",
+                 product: str = "ULSD") -> dict:
+        return sa.command("RECORD_INVENTORY_MOVEMENT", idempotency_key=key, effective_at_utc=t0, source_domain=source, payload={
+            "kind": kind, "movement_id": movement_id, "product": product, "quantity": 3, "unit_cost_cents": cost,
+            "source_ref": "RUN-1", "provenance_class": "SYNTHETIC"})
+
+    try:
+        db = str(Path(folder) / "branch.sqlite")
+        state = WorldState("world-v2.0.0", "main", 42, clocks.parse_utc_z(t0))
+        state.tanks["TK-301"] = TankState("TK-301", 0, 5000, 0.85, 400000.0, inflow_kg_s=2.5, outflow_kg_s=1.0)
+        outbox = fo.FinanceOutbox(db, "main")
+        opened.append(outbox)
+        runtime = br.BranchRuntime(
+            kernel=RefineryWorldKernel(state, step_seconds=3600),
+            queue=rq.ResourceQueue("main", rq.baseline_resources(people["craft_daily_caps"]), t0),
+            subledger=sl.Subledger("main", "2026-05"), outbox=outbox, workforce_slice=people, scenario_windows=[])
+
+        def seen(record: Mapping[str, Any]) -> dict[str, Any]:
+            return {"outcome": record["status"], "entries": len(runtime.subledger.entries), "rows": len(runtime.outbox.rows()),
+                    "holds": len(runtime.quality.lots)}
+
+        def statuses() -> list[str]:
+            return [row["status"] for row in runtime.outbox.rows()]
+
+        rows: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, Any]]] = []
+        rows.append(("post_adds_one_entry_and_one_row", {"key": "k1", "source": "plant"},
+                     {"outcome": "APPLIED", "entries": 1, "rows": 1, "holds": 0}, seen(runtime.dispatch(movement("k1", "M1")))))
+        rows.append(("same_command_again_applies_once", {"key": "k1", "content": "same"},
+                     {"outcome": "APPLIED", "entries": 1, "rows": 1, "holds": 0}, seen(runtime.dispatch(movement("k1", "M1")))))
+        rows.append(("other_content_under_the_key_is_quarantined", {"key": "k1", "content": "other"},
+                     {"outcome": "QUARANTINED", "entries": 1, "rows": 1, "holds": 0},
+                     seen(runtime.dispatch(movement("k1", "M1", cost="101/3")))))
+        rows.append(("non_writer_source_is_rejected", {"key": "k2", "source": "lab"},
+                     {"outcome": "REJECTED", "entries": 1, "rows": 1, "holds": 0},
+                     seen(runtime.dispatch(movement("k2", "M2", source=sa.LAB_QUALITY)))))
+        rows.append(("failed_handler_changes_nothing", {"key": "k2", "fails": True},
+                     {"outcome": "ROLLED_BACK", "entries": 1, "rows": 1, "holds": 0},
+                     seen(runtime.dispatch(movement("k2", "M2", kind="TRANSFER")))))
+        hold = sa.command("SET_QUALITY_HOLD", idempotency_key="k3", effective_at_utc=t0, source_domain=sa.LAB_QUALITY,
+                          payload={"lot_id": "LOT-1", "reason": "ASSAY_PENDING"})
+        rows.append(("hold_is_state_of_plant_physics", {"key": "k3", "source": "lab"},
+                     {"outcome": "APPLIED", "entries": 1, "rows": 1, "holds": 1}, seen(runtime.dispatch(hold))))
+
+        runtime.dispatch(movement("k4", "M4"))
+        runtime.dispatch(movement("k5", "M5"))
+        answers: list[Any] = [ConnectionError("down")]
+
+        def finance(request: Mapping[str, Any]) -> dict[str, Any]:
+            answer = answers.pop(0) if answers else None
+            if isinstance(answer, BaseException):
+                raise answer
+            return {"finance_posting_id": "FIN-" + request["idempotency_key"]}
+
+        runtime.outbox.deliver(finance)
+        after_transient = statuses()
+        answers.extend([None, ValueError("account closed")])
+        runtime.outbox.deliver(finance)
+        rows.append(("outbox_keeps_its_order_and_dead_letters", {"answers": ["TRANSIENT", "OK", "FATAL", "OK"]},
+                     {"after_transient": ["PENDING", "PENDING", "PENDING"], "at_the_end": ["POSTED", "DEAD_LETTERED", "POSTED"]},
+                     {"after_transient": after_transient, "at_the_end": statuses()}))
+
+        runtime.outbox.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        backup = str(Path(folder) / "backup.sqlite")
+        shutil.copyfile(db, backup)
+        unknown = seen(runtime.dispatch(movement("k6", "M6", cost=None)))
+        # The close is asked of a copy, so that the Branch goes on with its period open.
+        blocked = sl.Subledger.from_snapshot_bytes(runtime.subledger.snapshot_bytes()).close_period("2026-05")
+        rows.append(("unknown_cost_blocks_the_close", {"unknown_costs": 1, "imbalance_cents": 0},
+                     {"outcome": "APPLIED", "rows": 3, "close": "BLOCKED", "reasons": ["UNKNOWN_COST"]},
+                     {"outcome": unknown["outcome"], "rows": unknown["rows"], "close": blocked["status"],
+                      "reasons": [item["reason"] for item in blocked["blocked"]]}))
+        rows.append(("one_cent_of_imbalance_blocks_the_close", {"unknown_costs": 0, "imbalance_cents": [1, -1, 0]},
+                     {"statuses": ["BLOCKED", "BLOCKED", "CLOSED"]},
+                     {"statuses": [sl.close_decision("2026-05", holds=[], closed_periods=[], imbalance=cents, first_period="2026-05")["status"]
+                                   for cents in (1, -1, 0)]}))
+
+        def handoff(after_kg: float, gl_cents: int) -> str:
+            totals = {ft.MASS: 1_000_000.0, ft.CARBON: None, ft.HYDROGEN: None, ft.SULFUR: None, ft.ENERGY: None}
+            return ft.handoff_record(at_utc=t0, from_tier="R", to_tier="C", before=totals, after={**totals, ft.MASS: after_kg},
+                                     gl_imbalance_before_cents=0, gl_imbalance_after_cents=gl_cents,
+                                     pending_before_sha256="a" * 64, pending_after_sha256="a" * 64)["status"]
+
+        rows.append(("handoff_holds_at_the_tolerance_and_stops_past_it", {"mass_jump": [0, 1, 2], "gl_cents": [0, 1]},
+                     {"no_jump": "PASS", "at_tolerance": "PASS", "past_tolerance": "VIOLATION", "ledger_moved": "VIOLATION"},
+                     {"no_jump": handoff(1_000_000.0, 0), "at_tolerance": handoff(1_000_001.0, 0),
+                      "past_tolerance": handoff(1_000_002.0, 0), "ledger_moved": handoff(1_000_000.0, 1)}))
+
+        # ULSD waits for the cost of M6, so the next valued receipt is of another product.
+        runtime.dispatch(movement("k7", "M7", product="GASOLINE"))
+        checkpoint = runtime.checkpoint()
+
+        def restore(path: str) -> str:
+            try:
+                opened.append(fo.recovered(path, "main", checkpoint.manifest["outbox_head"]))
+            except fo.RecoveryGap as gap:
+                return gap.code
+            return "RESTORED"
+
+        rows.append(("restore_needs_the_recorded_tail", {"recorded": 4, "found": [3, 4]},
+                     {"recorded": 4, "older_database": "RECOVERY_GAP", "same_database": "RESTORED"},
+                     {"recorded": checkpoint.manifest["outbox_head"]["sequence"], "older_database": restore(backup),
+                      "same_database": restore(db)}))
+
+        child = br.BranchRuntime.fork(checkpoint, "what-if", outbox_db_path=db, workforce_slice=people)
+        opened.append(child.outbox)
+        rows.append(("fork_clones_every_part", {"parts": ["holds", "journal", "rows"]},
+                     {"holds": True, "journal": True, "rows": True, "kernel": True},
+                     {"holds": child.quality.state_digest() == runtime.quality.state_digest(),
+                      "journal": child.subledger.state_digest() == runtime.subledger.state_digest(),
+                      "rows": child.outbox.state_digest() == runtime.outbox.state_digest(),
+                      "kernel": child.kernel.state.digest() == runtime.kernel.state.digest()}))
+    finally:
+        for box in opened:
+            box.close()
+        shutil.rmtree(folder, ignore_errors=True)
+    expected = [StepRecord(i, {}, label, inputs, "ENABLED", want, {}) for i, (label, inputs, want, _got) in enumerate(rows)]
+    actual = [StepRecord(i, {}, label, inputs, "ENABLED", got, {}) for i, (label, inputs, _want, got) in enumerate(rows)]
+    return _pack_result("wm2_runtime", expected, actual)
+
+
 REPLAY_FUNCTIONS: dict[str, Callable[[], ModelReplayResult]] = {
     "po01_tank_bounds": replay_po01_tank_bounds,
     "po03_idempotency": replay_po03_idempotency,
@@ -2728,6 +2926,7 @@ REPLAY_FUNCTIONS: dict[str, Callable[[], ModelReplayResult]] = {
     "po19_tank_cert_and_crude_switch": replay_po19_tank_cert_and_crude_switch,
     "j29_delivery_isolation": replay_j29_delivery_isolation,
     "wm2_authority": replay_wm2_authority,
+    "wm2_runtime": replay_wm2_runtime,
 }
 
 
@@ -2879,6 +3078,17 @@ def run_guard_mutation_probe(model: str) -> dict[str, Any]:
 
         with mock.patch.object(au, "combine_effects", mut_wm2):
             res = replay_wm2_authority()
+    elif model == "wm2_runtime":
+        from integration.v2 import subledger as sl
+
+        orig_close = sl.close_decision
+
+        def mut_close(period, *, holds, closed_periods, imbalance, first_period):
+            # An unknown cost now counts as a cost of zero and no longer blocks the close.
+            return orig_close(period, holds=[], closed_periods=closed_periods, imbalance=imbalance, first_period=first_period)
+
+        with mock.patch.object(sl, "close_decision", mut_close):
+            res = replay_wm2_runtime()
     else:
         raise ValueError(f"Unhandled model {model!r}")
 
@@ -2916,8 +3126,8 @@ def verify_quint_gate_integrity(report: Mapping[str, Any] | None = None) -> dict
                 )
     if not ORIGINAL_SIX_MUTANTS.issubset(quint_checks.MUTANTS):
         errors.append("Missing one or more of the 6 original registered mutants")
-    if len(quint_checks.MUTANTS) != 29:
-        errors.append(f"Expected 29 registered mutants, got {len(quint_checks.MUTANTS)}")
+    if len(quint_checks.MUTANTS) != 43:
+        errors.append(f"Expected 43 registered mutants, got {len(quint_checks.MUTANTS)}")
 
     live_checks: dict[str, str] = {}
     if report is not None:

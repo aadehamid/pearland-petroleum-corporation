@@ -144,6 +144,26 @@ SUITES = {
                            "verification/crosshair/check_wm2_authority.py",
                            "verification/crosshair/check_wm2_calendar.py",
                            "verification/crosshair/contracts.toml")),
+    "v2-runtime": Suite("WM2-RUN-01 · v2 single writers and the command bus, the resource queue, the subledger and its "
+                        "close gate, the finance outbox, the fidelity tiers, the Branch checkpoint and their negative controls",
+                        ("tests/test_wm2_04_subledger.py", "tests/test_wm2_04_runtime.py", "tests/test_wm2_04_tier_d.py",
+                         "verification/z3/test_wm2_close_gate.py", "tests/test_wm2_04_mutation_controls.py"),
+                        ("jsonschema", "referencing", "hypothesis", "pyyaml", "tzdata", "numpy", "scipy", "casadi",
+                         "deltalake", "duckdb", "pyarrow", "crosshair-tool", "z3-solver"),
+                        ("integration/v2/runtime_records.py", "integration/v2/state_authority.py", "integration/v2/resource_queue.py",
+                         "integration/v2/subledger.py", "integration/v2/finance_outbox.py",
+                         "integration/v2/fidelity_tiers.py", "integration/v2/branch_runtime.py",
+                         "integration/v2/authority.py", "integration/v2/workforce.py",
+                         "integration/v2/world_calendar.py", "integration/v2/clocks.py",
+                         "integration/outbox_inbox_service.py", "generators/world_kernel.py",
+                         "generators/world_checkpoint.py", "generators/paired_transfer.py",
+                         "generators/time_grid_integrator.py", "generators/fcc_dynamic_dae.py",
+                         "generators/realism_skin.py", "fixtures/golden/workforce_v2.json",
+                         "fixtures/golden/wm2_subledger_hand_ledger.json",
+                         "schemas/v2/release_authorization.schema.json",
+                         "scripts/wm2_04_mutation_controls.py", "scripts/wm2_mutation_controls.py",
+                         "verification/crosshair/check_wm2_runtime.py",
+                         "verification/crosshair/contracts.toml")),
 }
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.
 EXPECTED = [*SUITES, "crosshair", *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]

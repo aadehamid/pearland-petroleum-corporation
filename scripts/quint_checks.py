@@ -28,6 +28,7 @@ MODELS = {
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
     "j29_delivery_isolation": ("safety_all", 10),
     "wm2_authority": ("safety_all", 10),
+    "wm2_runtime": ("safety_all", 10),
 }
 
 # Model, violated invariant, search limit, and exact source substitutions.
@@ -101,6 +102,42 @@ MUTANTS = {
     "wm2_mutant_level_two_write": ("wm2_authority", "no_write_below_level_three", 4, (
         ("if (level >= 3 and level <= 4 and approved and not(autonomous))",
          "if (level >= 2 and level <= 4 and approved and not(autonomous))"),)),
+    "wm2rt_mutant_unknown_cost_as_zero": ("wm2_runtime", "close_gate", 4, (
+        ("close' = if (unknownCosts == 0 and imbalance == 0)", "close' = if (imbalance == 0)"),)),
+    "wm2rt_mutant_one_cent_imbalance": ("wm2_runtime", "close_gate", 4, (
+        ("close' = if (unknownCosts == 0 and imbalance == 0)",
+         "close' = if (unknownCosts == 0 and imbalance >= -1 and imbalance <= 1)"),)),
+    "wm2rt_mutant_tier_jump": ("wm2_runtime", "handoff_tolerance", 3, (
+        ("val held = massJump <= 1 and glCents == 0", "val held = massJump <= 2 and glCents == 0"),)),
+    "wm2rt_mutant_ledger_moves_at_handoff": ("wm2_runtime", "handoff_tolerance", 3, (
+        ("val held = massJump <= 1 and glCents == 0", "val held = massJump <= 1"),)),
+    "wm2rt_mutant_dropped_restore_tail": ("wm2_runtime", "restore_needs_the_tail", 6, (
+        ('status: if (found >= checkpoint.rows) "RESTORED" else "RECOVERY_GAP",', 'status: "RESTORED",'),)),
+    "wm2rt_mutant_non_writer": ("wm2_runtime", "single_writer", 3, (
+        ('val allowed = if (kind == "POST") source == "plant" else source == "lab"', "val allowed = true"),)),
+    "wm2rt_mutant_stray_write_kept": ("wm2_runtime", "single_writer", 3, (
+        ('else if (fails or strays) "ROLLED_BACK"', 'else if (fails) "ROLLED_BACK"'),)),
+    "wm2rt_mutant_duplicate_applies_again": ("wm2_runtime", "applied_once", 4, (
+        ('if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")\n      else if (not(allowed))',
+         'if (known and not(sameContent)) "QUARANTINED"\n      else if (not(allowed))'),)),
+    "wm2rt_mutant_other_content_replaces_the_first": ("wm2_runtime", "applied_once", 4, (
+        ('if (known) (if (sameContent) "DUPLICATE" else "QUARANTINED")\n      else if (not(allowed))',
+         'if (sameContent) "DUPLICATE"\n      else if (not(allowed))'),)),
+    "wm2rt_mutant_entry_without_its_row": ("wm2_runtime", "entry_with_its_outbox_row", 3, (
+        ("rows' = if (applied and kind == \"POST\") rows + 1 else rows,",
+         "rows' = if (applied and kind == \"POST\" and not(fails)) rows + 1 else rows,"),
+        ('else if (fails or strays) "ROLLED_BACK"', 'else if (strays) "ROLLED_BACK"'),
+        ("status' = if (applied and kind == \"POST\") status.put(rows + 1, \"PENDING\") else status,",
+         "status' = if (applied and kind == \"POST\" and not(fails)) status.put(rows + 1, \"PENDING\") else status,"))),
+    "wm2rt_mutant_outbox_out_of_order": ("wm2_runtime", "outbox_in_order", 6, (
+        ("      pending.forall(other => other >= row),\n", ""),)),
+    "wm2rt_mutant_dead_letter_dropped": ("wm2_runtime", "no_row_is_dropped", 4, (
+        ('else if (answer == "FATAL") status.set(row, "DEAD")', 'else if (answer == "FATAL") status.set(row, "DROPPED")'),)),
+    "wm2rt_mutant_partial_fork": ("wm2_runtime", "fork_clones_every_part", 5, (
+        ("journal: checkpoint.journal, rows: checkpoint.rows }", "journal: 0, rows: checkpoint.rows }"),)),
+    "wm2rt_mutant_gap_reported_as_restored_later": ("wm2_runtime", "recovery_gap_is_reported", 6, (
+        ('status: if (found >= checkpoint.rows) "RESTORED" else "RECOVERY_GAP",',
+         'status: if (found + 1 >= checkpoint.rows) "RESTORED" else "RECOVERY_GAP",'),)),
 }
 
 
