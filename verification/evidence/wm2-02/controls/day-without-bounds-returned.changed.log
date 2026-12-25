@@ -11,7 +11,7 @@ test_every_day_and_shift_the_calendar_names_has_bounds_at_the_edges_of_the_chica
 FAIL: test_every_day_and_shift_the_calendar_names_has_bounds_at_the_edges_of_the_chicago_rule (tests.test_wm2_02_calendar_workforce.CalendarTests.test_every_day_and_shift_the_calendar_names_has_bounds_at_the_edges_of_the_chicago_rule)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 349, in test_every_day_and_shift_the_calendar_names_has_bounds_at_the_edges_of_the_chicago_rule
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 350, in test_every_day_and_shift_the_calendar_names_has_bounds_at_the_edges_of_the_chicago_rule
     with self.assertRaises(ValueError, msg=f"{ts_utc} gets a business day without bounds"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : 2007-01-01T00:00:00.000000Z gets a business day without bounds

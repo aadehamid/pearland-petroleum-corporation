@@ -1,0 +1,21 @@
+control: identifier-listed-twice
+claim: No table lists an identifier twice
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses) ... FAIL
+
+======================================================================
+FAIL: test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1825, in test_every_question_refuses_every_slice_the_validation_refuses
+    self.assertTrue(any(text in problem for problem in wf.record_problems("workforce_v2", data)), f"the validation accepts a slice where {why}")
+AssertionError: False is not true : the validation accepts a slice where two assignments share an identifier
+
+----------------------------------------------------------------------
+Ran 1 test in 1.433s
+
+FAILED (failures=1)

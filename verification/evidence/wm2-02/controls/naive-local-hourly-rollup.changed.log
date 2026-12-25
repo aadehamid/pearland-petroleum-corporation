@@ -11,7 +11,7 @@ test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets (tests.test_wm2_02_
 FAIL: test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets (tests.test_wm2_02_calendar_workforce.CalendarTests.test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 284, in test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 285, in test_an_hourly_rollup_keeps_the_repeated_hour_as_two_buckets
     self.assertEqual(totals["2025-11-02T06:00:00.000000Z"], 10)
 AssertionError: 1110 != 10
 

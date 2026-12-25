@@ -11,7 +11,7 @@ test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calenda
 FAIL: test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1563, in test_the_committed_slice_is_what_the_generator_writes
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1566, in test_the_committed_slice_is_what_the_generator_writes
     self.assertTrue(generator.render(built) == committed, "the committed slice is not the generator's output")
 AssertionError: False is not true : the committed slice is not the generator's output
 

@@ -1,5 +1,5 @@
 check: WM2-CAL-02/calendar-tests
-revision: 4ca7c86b1f63229256904be5645560b44237ae55
+revision: 9561c1ee40e61a6069a6da878c144eb7f53cf871
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.CalendarTests tests.test_wm2_02_calendar_workforce.DesignBasisTests
 exit code: 0
 --- stdout ---
@@ -29,7 +29,7 @@ test_the_spur_shares_the_tk_301_control_volume_and_reaches_term_03 (tests.test_w
 test_version_2_adds_the_spur_and_changes_no_v1_entry (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_version_2_adds_the_spur_and_changes_no_v1_entry) ... ok
 
 ----------------------------------------------------------------------
-Ran 22 tests in 1.126s
+Ran 22 tests in 1.049s
 
 OK
 

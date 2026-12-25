@@ -1,0 +1,13 @@
+control: holder-delegates-to-themselves
+claim: The delegate is another person than the delegator
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 6.305s
+
+OK

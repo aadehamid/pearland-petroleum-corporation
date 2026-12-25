@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_case_6_a_manager_outside_the_lab_never_issues_a_release_during_the_vacancy (tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_6_a_manager_outside_the_lab_never_issues_a_release_during_the_vacancy) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.005s
 
 OK

@@ -11,7 +11,7 @@ test_an_approval_clock_takes_whole_numbers_only (tests.test_wm2_02_calendar_work
 FAIL: test_an_approval_clock_takes_whole_numbers_only (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_an_approval_clock_takes_whole_numbers_only)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1165, in test_an_approval_clock_takes_whole_numbers_only
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1168, in test_an_approval_clock_takes_whole_numbers_only
     with self.assertRaises(ValueError, msg=f"{name}={not_whole!r} is taken for a time"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : requested_at=nan is taken for a time

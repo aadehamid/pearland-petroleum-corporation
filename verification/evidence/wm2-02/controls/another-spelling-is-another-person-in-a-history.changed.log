@@ -11,7 +11,7 @@ test_the_people_of_a_decision_history_are_compared_as_people (tests.test_wm2_02_
 FAIL: test_the_people_of_a_decision_history_are_compared_as_people (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_people_of_a_decision_history_are_compared_as_people)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1491, in test_the_people_of_a_decision_history_are_compared_as_people
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1494, in test_the_people_of_a_decision_history_are_compared_as_people
     self.assertEqual(au.r22_problems(respelt), [], "another spelling of a person is taken for another person")
 AssertionError: Lists differ: ['R22-4: relies on evidence the person had[124 chars]pal'] != []
 
@@ -25,6 +25,6 @@ First extra element 0:
 -  'R22-5: the decider is not an eligible principal'] : another spelling of a person is taken for another person
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

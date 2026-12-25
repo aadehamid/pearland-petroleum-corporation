@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_case_4_every_unauthorized_attempt_is_denied (tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_4_every_unauthorized_attempt_is_denied) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.005s
 
 OK

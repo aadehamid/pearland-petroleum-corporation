@@ -11,7 +11,7 @@ test_a_mapping_collides_more_easily_than_it_resolves (tests.test_wm2_02_calendar
 FAIL: test_a_mapping_collides_more_easily_than_it_resolves (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_mapping_collides_more_easily_than_it_resolves)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1225, in test_a_mapping_collides_more_easily_than_it_resolves
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1228, in test_a_mapping_collides_more_easily_than_it_resolves
     self.assertEqual(resolve(rows), "UNRESOLVED", f"a mapping without its {field} does not collide")
 AssertionError: 'PER-101' != 'UNRESOLVED'
 - PER-101

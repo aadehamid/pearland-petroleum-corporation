@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_six_clock_changes_match_the_hand_built_table (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_six_clock_changes_match_the_hand_built_table) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.001s
 
 OK

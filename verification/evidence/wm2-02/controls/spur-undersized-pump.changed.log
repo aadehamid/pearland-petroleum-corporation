@@ -11,11 +11,11 @@ test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump (tests.te
 FAIL: test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 452, in test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 453, in test_the_spur_passes_the_existing_hydraulics_equation_with_either_pump
     self.assertTrue(result["feasible"], (line["id"], pump["id"]))
 AssertionError: False is not true : ('LINE-ULSD-DISP-T3', 'P-303A')
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.090s
+Ran 1 test in 0.057s
 
 FAILED (failures=1)

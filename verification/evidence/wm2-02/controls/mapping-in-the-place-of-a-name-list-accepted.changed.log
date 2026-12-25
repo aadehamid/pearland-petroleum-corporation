@@ -11,11 +11,11 @@ test_a_view_with_the_wrong_shape_in_a_name_field_is_reported (tests.test_wm2_02_
 FAIL: test_a_view_with_the_wrong_shape_in_a_name_field_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_with_the_wrong_shape_in_a_name_field_is_reported)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2300, in test_a_view_with_the_wrong_shape_in_a_name_field_is_reported
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2206, in test_a_view_with_the_wrong_shape_in_a_name_field_is_reported
     self.assertNotEqual(views.view_problems(SLICE, view), [], f"the view {view} is accepted")
 AssertionError: [] == [] : the view {'roles': [{'person_ids': {'PER-101': True}}]} is accepted
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.005s
 
 FAILED (failures=1)

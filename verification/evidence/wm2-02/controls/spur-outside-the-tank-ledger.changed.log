@@ -11,11 +11,11 @@ test_both_lines_draw_on_one_tank_ledger (tests.test_wm2_02_calendar_workforce.De
 FAIL: test_both_lines_draw_on_one_tank_ledger (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_both_lines_draw_on_one_tank_ledger)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 420, in test_both_lines_draw_on_one_tank_ledger
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 421, in test_both_lines_draw_on_one_tank_ledger
     self.assertEqual(outflow(self.v2, "TK-301", {"LINE-ULSD-DISP": 40000.0, "LINE-ULSD-DISP-T3": 12000.0}), 52000.0)
 AssertionError: 40000.0 != 52000.0
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.100s
+Ran 1 test in 0.058s
 
 FAILED (failures=1)

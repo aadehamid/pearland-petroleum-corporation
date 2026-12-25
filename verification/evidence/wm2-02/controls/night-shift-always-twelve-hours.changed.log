@@ -11,7 +11,7 @@ test_the_six_clock_changes_match_the_hand_built_table (tests.test_wm2_02_calenda
 FAIL: test_the_six_clock_changes_match_the_hand_built_table (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_six_clock_changes_match_the_hand_built_table)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 184, in test_the_six_clock_changes_match_the_hand_built_table
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 185, in test_the_six_clock_changes_match_the_hand_built_table
     self.assertEqual(cal.shift_bounds(night_day, "NIGHT"), (row["night_shift_start_utc"], row["night_shift_end_utc"]))
 AssertionError: Tuples differ: ('2025-11-01T23:00:00.000000Z', '2025-11-02T11:00:00.000000Z') != ('2025-11-01T23:00:00.000000Z', '2025-11-02T12:00:00.000000Z')
 

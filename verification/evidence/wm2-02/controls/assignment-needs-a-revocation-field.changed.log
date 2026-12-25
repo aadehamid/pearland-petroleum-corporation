@@ -2,20 +2,20 @@ control: assignment-needs-a-revocation-field
 claim: An assignment is never revoked and is complete without a revocation field
 file: integration/v2/authority.py
 stage: changed
-detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans
 outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
 
-test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person) ... FAIL
+test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans) ... FAIL
 
 ======================================================================
-FAIL: test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person)
+FAIL: test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1850, in test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person
-    self.assertFalse(wf.has_incomplete_assignment(SLICE, contractor), "a complete assignment counts as one without a clock")
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 793, in test_revocable_is_one_of_the_two_booleans
+    self.assertFalse(au.lacks_a_clock(without_the_field, revocable=False), "a complete assignment counts as one without a clock")
 AssertionError: True is not false : a complete assignment counts as one without a clock
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

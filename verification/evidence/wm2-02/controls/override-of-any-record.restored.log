@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_dissent_and_override_are_records_of_their_own (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_dissent_and_override_are_records_of_their_own) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.050s
+Ran 1 test in 0.047s
 
 OK

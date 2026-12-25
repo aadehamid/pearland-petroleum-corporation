@@ -11,12 +11,12 @@ test_a_history_names_its_decision_and_its_evidence (tests.test_wm2_02_calendar_w
 FAIL: test_a_history_names_its_decision_and_its_evidence (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_history_names_its_decision_and_its_evidence)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1464, in test_a_history_names_its_decision_and_its_evidence
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1467, in test_a_history_names_its_decision_and_its_evidence
     self.assertEqual(au.relied_evidence(history), frozenset(), f"the decision {nameless!r} relied on evidence")
 AssertionError: Items in the first set but not the second:
 'EV-7.r3' : the decision None relied on evidence
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

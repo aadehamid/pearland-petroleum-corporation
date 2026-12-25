@@ -11,13 +11,13 @@ test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing
 FAIL: test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1428, in test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1431, in test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing
     self.assertEqual(au.relied_evidence(history + by_another + [tie]), frozenset(),
 AssertionError: Items in the first set but not the second:
-'EV-7.r3'
-'EV-OTHER.r1' : two people decided at one instant and the reliance of both counts
+'EV-OTHER.r1'
+'EV-7.r3' : two people decided at one instant and the reliance of both counts
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.068s
+Ran 1 test in 0.048s
 
 FAILED (failures=1)

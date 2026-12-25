@@ -2,12 +2,12 @@ control: assignment-needs-a-revocation-field
 claim: An assignment is never revoked and is complete without a revocation field
 file: integration/v2/authority.py
 stage: restored
-detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans
 outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
 
-test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person) ... ok
+test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.000s
 
 OK

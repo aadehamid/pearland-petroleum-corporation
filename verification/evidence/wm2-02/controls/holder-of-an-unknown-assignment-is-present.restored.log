@@ -1,0 +1,13 @@
+control: holder-of-an-unknown-assignment-is-present
+claim: An assignment the slice does not have is an error
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_unknown_seat_is_not_taken_for_the_top_seat
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_unknown_seat_is_not_taken_for_the_top_seat (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_unknown_seat_is_not_taken_for_the_top_seat) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.020s
+
+OK

@@ -11,7 +11,7 @@ test_wall_times_that_start_no_day_or_shift_are_refused (tests.test_wm2_02_calend
 FAIL: test_wall_times_that_start_no_day_or_shift_are_refused (tests.test_wm2_02_calendar_workforce.CalendarTests.test_wall_times_that_start_no_day_or_shift_are_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 321, in test_wall_times_that_start_no_day_or_shift_are_refused
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 322, in test_wall_times_that_start_no_day_or_shift_are_refused
     self.fail(f"{not_an_hour!r} is taken for an hour")
 AssertionError: False is taken for an hour
 

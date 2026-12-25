@@ -11,7 +11,7 @@ test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.
 FAIL: test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 787, in test_revocable_is_one_of_the_two_booleans
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 788, in test_revocable_is_one_of_the_two_booleans
     self.assertTrue(au.lacks_a_clock(without_the_field, revocable=not_a_boolean),
 AssertionError: False is not true : revocable=None lets a record without its revocation field pass as complete
 

@@ -11,7 +11,7 @@ test_a_later_re_read_does_not_hide_the_first_read (tests.test_wm2_02_calendar_wo
 FAIL: test_a_later_re_read_does_not_hide_the_first_read (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_later_re_read_does_not_hide_the_first_read)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1268, in test_a_later_re_read_does_not_hide_the_first_read
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1271, in test_a_later_re_read_does_not_hide_the_first_read
     self.assertEqual(au.r22_problems(records), [], "a re-read after the reliance hides the first read")
 AssertionError: Lists differ: ['R22-4: relies on evidence the person had not read'] != []
 

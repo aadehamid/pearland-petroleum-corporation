@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.004s
 
 OK

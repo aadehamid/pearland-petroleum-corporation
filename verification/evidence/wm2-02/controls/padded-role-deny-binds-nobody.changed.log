@@ -11,7 +11,7 @@ test_a_deny_is_read_loosely_and_an_allow_strictly (tests.test_wm2_02_calendar_wo
 FAIL: test_a_deny_is_read_loosely_and_an_allow_strictly (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_deny_is_read_loosely_and_an_allow_strictly)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 683, in test_a_deny_is_read_loosely_and_an_allow_strictly
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 684, in test_a_deny_is_read_loosely_and_an_allow_strictly
     self.assertEqual(decide([mine, role_deny], roles=("Contractor Reviewer",)), "DENY",
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW
@@ -19,6 +19,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : a DENY for the role ' Contractor Reviewer ' binds nobody
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)
