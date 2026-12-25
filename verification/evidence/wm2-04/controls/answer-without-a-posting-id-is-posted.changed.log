@@ -1,0 +1,24 @@
+control: answer-without-a-posting-id-is-posted
+claim: A row is posted only with the posting identifier of the finance system
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row) ... FAIL
+
+======================================================================
+FAIL: test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 626, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+    self.assertEqual(status.get("k3"), "DEAD_LETTERED", "an answer without a posting identifier was taken as posted")
+AssertionError: 'POSTED' != 'DEAD_LETTERED'
+- POSTED
++ DEAD_LETTERED
+ : an answer without a posting identifier was taken as posted
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)

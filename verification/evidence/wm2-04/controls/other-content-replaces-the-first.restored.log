@@ -1,0 +1,13 @@
+control: other-content-replaces-the-first
+claim: A key used for another command is quarantined
+file: integration/v2/state_authority.py
+stage: restored
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

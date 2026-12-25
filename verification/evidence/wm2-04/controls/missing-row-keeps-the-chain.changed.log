@@ -1,0 +1,26 @@
+control: missing-row-keeps-the-chain
+claim: A missing row breaks the chain
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_edited_or_missing_row_breaks_the_chain (tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain) ... FAIL
+
+======================================================================
+FAIL: test_an_edited_or_missing_row_breaks_the_chain (tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain)
+----------------------------------------------------------------------
+integration.v2.finance_outbox.OutboxError: row 2: the chain is broken
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 690, in test_an_edited_or_missing_row_breaks_the_chain
+    with self.assertRaisesRegex(fo.OutboxError, "row 2: the sequence is not 2"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "row 2: the sequence is not 2" does not match "row 2: the chain is broken"
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

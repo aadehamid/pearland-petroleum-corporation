@@ -1,0 +1,13 @@
+control: period-closes-out-of-order
+claim: A period closes only after the period before it
+file: integration/v2/subledger.py
+stage: restored
+detector: tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

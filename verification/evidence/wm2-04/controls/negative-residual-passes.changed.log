@@ -1,0 +1,28 @@
+control: negative-residual-passes
+claim: A closure residual below zero is a violation
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance (tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance) ... FAIL
+
+======================================================================
+FAIL: test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance (tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 820, in test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance
+    self.assertEqual((broken["status"], broken["violations"]), (ft.VIOLATION, [name]), (name, value))
+AssertionError: Tuples differ: ('PASS', []) != ('VIOLATION', ['energy_rel_residual'])
+
+First differing element 0:
+'PASS'
+'VIOLATION'
+
+- ('PASS', [])
++ ('VIOLATION', ['energy_rel_residual']) : ('energy_rel_residual', -1e-09)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

@@ -1,0 +1,41 @@
+control: missed-window-reported-late
+claim: A window that closes is reported at the instant it closes
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait) ... FAIL
+
+======================================================================
+FAIL: test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 433, in test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait
+    self.assertEqual(names(q.events_of("T4")), [("ENQUEUED", "T4", "16:00"), ("MISSED_WINDOW", "T4", "16:30"),
+AssertionError: Lists differ: [('EN[48 chars] '16:45'), ('REQUEUED', 'T4', '16:45'), ('STAR[46 chars]30')] != [('EN[48 chars] '16:30'), ('REQUEUED', 'T4', '16:30'), ('STAR[46 chars]30')]
+
+First differing element 1:
+('MISSED_WINDOW', 'T4', '16:45')
+('MISSED_WINDOW', 'T4', '16:30')
+
+  [('ENQUEUED', 'T4', '16:00'),
+-  ('MISSED_WINDOW', 'T4', '16:45'),
+?                              ^^
+
++  ('MISSED_WINDOW', 'T4', '16:30'),
+?                              ^^
+
+-  ('REQUEUED', 'T4', '16:45'),
+?                         ^^
+
++  ('REQUEUED', 'T4', '16:30'),
+?                         ^^
+
+   ('STARTED', 'T4', '16:45'),
+   ('COMPLETED', 'T4', '17:30')] : a window that closed was not reported at the instant it closed
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

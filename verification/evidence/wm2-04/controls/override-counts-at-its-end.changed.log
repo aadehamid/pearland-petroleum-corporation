@@ -1,0 +1,24 @@
+control: override-counts-at-its-end
+claim: An override gives nothing from its valid_until on
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.CreditTests.test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit (tests.test_wm2_04_subledger.CreditTests.test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit) ... FAIL
+
+======================================================================
+FAIL: test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit (tests.test_wm2_04_subledger.CreditTests.test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 432, in test_only_an_override_of_the_credit_manager_in_force_lifts_the_limit
+    self.assertEqual(self.ledger.credit_check("CUST-07", 1, at_end)["decision"], "DENY", "an override that ended lifts the limit")
+AssertionError: 'ALLOW_BY_OVERRIDE' != 'DENY'
+- ALLOW_BY_OVERRIDE
++ DENY
+ : an override that ended lifts the limit
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: whole-wait-is-chargeable
+claim: Only the wait past the free time is chargeable
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_wait_past_the_free_time_is_chargeable
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_wait_past_the_free_time_is_chargeable (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_wait_past_the_free_time_is_chargeable) ... FAIL
+
+======================================================================
+FAIL: test_a_wait_past_the_free_time_is_chargeable (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_wait_past_the_free_time_is_chargeable)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 452, in test_a_wait_past_the_free_time_is_chargeable
+    self.assertEqual(started["detail"]["chargeable_wait_micros"], 2 * rq.HOUR, "laytime runs from the notice plus six hours")
+AssertionError: 28800000000 != 7200000000 : laytime runs from the notice plus six hours
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

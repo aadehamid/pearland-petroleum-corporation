@@ -1,0 +1,28 @@
+control: timeout-leaves-no-event
+claim: A request that runs out of patience leaves with an event
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event) ... FAIL
+
+======================================================================
+FAIL: test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 417, in test_a_request_that_balks_or_runs_out_of_patience_leaves_with_an_event
+    self.assertEqual(names(q.events_of("T6"))[-1], ("TIMED_OUT", "T6", "16:45"), "a request ran out of patience without an event")
+AssertionError: Tuples differ: ('ENQUEUED', 'T6', '16:00') != ('TIMED_OUT', 'T6', '16:45')
+
+First differing element 0:
+'ENQUEUED'
+'TIMED_OUT'
+
+- ('ENQUEUED', 'T6', '16:00')
++ ('TIMED_OUT', 'T6', '16:45') : a request ran out of patience without an event
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

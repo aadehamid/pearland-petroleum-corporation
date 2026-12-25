@@ -1,0 +1,21 @@
+control: host-randomness-imported
+claim: No runtime module imports another source of chance
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance) ... FAIL
+
+======================================================================
+FAIL: test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance (tests.test_wm2_04_runtime.BranchRuntimeTests.test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1001, in test_no_runtime_module_reads_the_host_clock_or_another_source_of_chance
+    self.assertFalse(set(imported) & banned, (name, imported))
+AssertionError: {'random'} is not false : ('resource_queue', ['random'])
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

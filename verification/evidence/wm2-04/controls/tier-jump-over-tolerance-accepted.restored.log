@@ -1,0 +1,13 @@
+control: tier-jump-over-tolerance-accepted
+claim: A total that moves by more than its tolerance at a change of tier is a violation
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it (tests.test_wm2_04_runtime.FidelityTierTests.test_a_handoff_holds_at_the_tolerance_and_stops_the_run_just_past_it) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

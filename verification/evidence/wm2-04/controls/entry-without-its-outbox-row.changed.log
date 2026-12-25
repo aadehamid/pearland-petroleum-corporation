@@ -1,0 +1,30 @@
+control: entry-without-its-outbox-row
+claim: A movement posts its entry and its outbox row together
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all) ... FAIL
+
+======================================================================
+FAIL: test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1039, in test_a_movement_posts_its_entry_and_its_outbox_row_together_or_not_at_all
+    self.assertEqual((applied["status"], applied["effects"]["cost_status"], applied["effects"]["outbox_sequences"]), (sa.APPLIED, "VALUED", [1]),
+AssertionError: Tuples differ: ('APPLIED', 'VALUED', []) != ('APPLIED', 'VALUED', [1])
+
+First differing element 2:
+[]
+[1]
+
+- ('APPLIED', 'VALUED', [])
++ ('APPLIED', 'VALUED', [1])
+?                        +
+ : a movement posted its entry without its outbox row
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

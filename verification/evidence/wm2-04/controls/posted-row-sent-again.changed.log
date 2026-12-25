@@ -1,0 +1,47 @@
+control: posted-row-sent-again
+claim: A posted or dead-lettered row is not sent again
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row) ... FAIL
+
+======================================================================
+FAIL: test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row (tests.test_wm2_04_runtime.FinanceOutboxTests.test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 634, in test_a_transient_error_keeps_the_order_and_any_other_error_dead_letters_the_row
+    self.assertEqual(box.deliver(Finance()), [], "a posted or dead-lettered row is not sent again")
+AssertionError: Lists differ: [{'sequence': 1, 'idempotency_key': 'k1', [385 chars]-4'}] != []
+
+First list contains 4 additional elements.
+First extra element 0:
+{'sequence': 1, 'idempotency_key': 'k1', 'status': 'POSTED', 'error': None, 'finance_posting_id': 'FIN-1'}
+
++ []
+- [{'error': None,
+-   'finance_posting_id': 'FIN-1',
+-   'idempotency_key': 'k1',
+-   'sequence': 1,
+-   'status': 'POSTED'},
+-  {'error': None,
+-   'finance_posting_id': 'FIN-2',
+-   'idempotency_key': 'k2',
+-   'sequence': 2,
+-   'status': 'POSTED'},
+-  {'error': None,
+-   'finance_posting_id': 'FIN-3',
+-   'idempotency_key': 'k3',
+-   'sequence': 3,
+-   'status': 'POSTED'},
+-  {'error': None,
+-   'finance_posting_id': 'FIN-4',
+-   'idempotency_key': 'k4',
+-   'sequence': 4,
+-   'status': 'POSTED'}] : a posted or dead-lettered row is not sent again
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

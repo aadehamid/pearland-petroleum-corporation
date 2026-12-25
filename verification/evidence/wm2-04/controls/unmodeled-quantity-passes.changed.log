@@ -1,0 +1,28 @@
+control: unmodeled-quantity-passes
+claim: A quantity no tier models is NOT_EVALUATED and never a pass
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass (tests.test_wm2_04_runtime.FidelityTierTests.test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass) ... FAIL
+
+======================================================================
+FAIL: test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass (tests.test_wm2_04_runtime.FidelityTierTests.test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 794, in test_a_quantity_no_tier_models_is_reported_as_not_evaluated_and_never_as_a_pass
+    self.assertEqual(record["not_evaluated"], ["carbon_kg", "energy_j", "hydrogen_kg", "sulfur_kg"])
+AssertionError: Lists differ: [] != ['carbon_kg', 'energy_j', 'hydrogen_kg', 'sulfur_kg']
+
+Second list contains 4 additional elements.
+First extra element 0:
+'carbon_kg'
+
+- []
++ ['carbon_kg', 'energy_j', 'hydrogen_kg', 'sulfur_kg']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

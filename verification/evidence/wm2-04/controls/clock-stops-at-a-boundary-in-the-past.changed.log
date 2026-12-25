@@ -1,0 +1,21 @@
+control: clock-stops-at-a-boundary-in-the-past
+claim: The master clock stops only at a boundary after now
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_the_master_clock_stops_at_the_earliest_boundary_after_now
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_master_clock_stops_at_the_earliest_boundary_after_now (tests.test_wm2_04_runtime.FidelityTierTests.test_the_master_clock_stops_at_the_earliest_boundary_after_now) ... FAIL
+
+======================================================================
+FAIL: test_the_master_clock_stops_at_the_earliest_boundary_after_now (tests.test_wm2_04_runtime.FidelityTierTests.test_the_master_clock_stops_at_the_earliest_boundary_after_now)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 763, in test_the_master_clock_stops_at_the_earliest_boundary_after_now
+    self.assertEqual(ft.next_boundary(10, 100, (10, 5, None)), 100, "a boundary that is not after now is left out")
+AssertionError: 5 != 100 : a boundary that is not after now is left out
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

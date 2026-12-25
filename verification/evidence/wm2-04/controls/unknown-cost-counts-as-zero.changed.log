@@ -1,0 +1,24 @@
+control: unknown-cost-counts-as-zero
+claim: An unknown cost blocks the close and is never a cost of zero
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close (tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close) ... FAIL
+
+======================================================================
+FAIL: test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close (tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 119, in test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close
+    self.assertEqual(decision["status"], "BLOCKED", "a period with an unknown cost took its final close")
+AssertionError: 'CLOSED' != 'BLOCKED'
+- CLOSED
++ BLOCKED
+ : a period with an unknown cost took its final close
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

@@ -1,0 +1,21 @@
+control: fork-writes-its-outbox-before-its-parts
+claim: A fork that cannot clone one part clones none
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none) ... FAIL
+
+======================================================================
+FAIL: test_a_fork_that_cannot_clone_one_part_clones_none (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_that_cannot_clone_one_part_clones_none)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1227, in test_a_fork_that_cannot_clone_one_part_clones_none
+    self.assertEqual(rows, 0, "the one durable write of a fork is its last step")
+AssertionError: 1 != 0 : the one durable write of a fork is its last step
+
+----------------------------------------------------------------------
+Ran 1 test in 0.013s
+
+FAILED (failures=1)

@@ -1,0 +1,24 @@
+control: non-writer-mutation-kept
+claim: A command that changes state of another domain is rolled back
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_that_changes_state_of_another_domain_is_rolled_back
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_command_that_changes_state_of_another_domain_is_rolled_back (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_that_changes_state_of_another_domain_is_rolled_back) ... FAIL
+
+======================================================================
+FAIL: test_a_command_that_changes_state_of_another_domain_is_rolled_back (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_that_changes_state_of_another_domain_is_rolled_back)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 227, in test_a_command_that_changes_state_of_another_domain_is_rolled_back
+    self.assertEqual(record["status"], sa.ROLLED_BACK, "a command changed state of another domain and was applied")
+AssertionError: 'APPLIED' != 'ROLLED_BACK'
+- APPLIED
++ ROLLED_BACK
+ : a command changed state of another domain and was applied
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

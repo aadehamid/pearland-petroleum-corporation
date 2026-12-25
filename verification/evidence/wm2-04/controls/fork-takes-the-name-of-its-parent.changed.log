@@ -1,0 +1,26 @@
+control: fork-takes-the-name-of-its-parent
+claim: A fork needs a Branch name of its own
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone) ... FAIL
+
+======================================================================
+FAIL: test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone)
+----------------------------------------------------------------------
+integration.v2.branch_runtime.CheckpointError: The new Branch already has outbox rows
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1211, in test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
+    with self.assertRaisesRegex(br.CheckpointError, "distinct Branch"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "distinct Branch" does not match "The new Branch already has outbox rows"
+
+----------------------------------------------------------------------
+Ran 1 test in 0.019s
+
+FAILED (failures=1)

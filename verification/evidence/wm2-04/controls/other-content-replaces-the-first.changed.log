@@ -1,0 +1,24 @@
+control: other-content-replaces-the-first
+claim: A key used for another command is quarantined
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined) ... FAIL
+
+======================================================================
+FAIL: test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 203, in test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
+    self.assertEqual(other["status"], sa.QUARANTINED, "a key used for another command was not quarantined")
+AssertionError: 'APPLIED' != 'QUARANTINED'
+- APPLIED
++ QUARANTINED
+ : a key used for another command was not quarantined
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

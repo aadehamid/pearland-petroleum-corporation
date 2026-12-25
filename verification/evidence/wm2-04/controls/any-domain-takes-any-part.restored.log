@@ -1,0 +1,13 @@
+control: any-domain-takes-any-part
+claim: A domain is handed only the parts it writes
+file: integration/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+OK

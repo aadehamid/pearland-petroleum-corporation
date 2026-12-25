@@ -1,0 +1,24 @@
+control: release-under-another-identifier-clears-a-lot
+claim: A release is the record its reference names
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force) ... FAIL
+
+======================================================================
+FAIL: test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1089, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+    self.assertEqual(refused["status"], sa.REJECTED, label)
+AssertionError: 'APPLIED' != 'REJECTED'
+- APPLIED
++ REJECTED
+ : it is stored under another identifier
+
+----------------------------------------------------------------------
+Ran 1 test in 0.080s
+
+FAILED (failures=1)

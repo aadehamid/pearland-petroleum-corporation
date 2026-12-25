@@ -1,0 +1,22 @@
+control: runtime-restores-onto-a-shorter-outbox
+claim: A Branch is not restored onto a database that lost outbox rows
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap) ... FAIL
+
+======================================================================
+FAIL: test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1181, in test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap
+    with self.assertRaisesRegex(fo.RecoveryGap, "RECOVERY_GAP: the checkpoint recorded outbox row 2 of Branch main",
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RecoveryGap not raised : a Branch was restored onto a database that lost outbox rows
+
+----------------------------------------------------------------------
+Ran 1 test in 0.016s
+
+FAILED (failures=1)

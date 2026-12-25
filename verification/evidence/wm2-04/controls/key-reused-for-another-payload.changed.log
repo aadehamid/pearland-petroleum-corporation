@@ -1,0 +1,22 @@
+control: key-reused-for-another-payload
+claim: An idempotency key carries one payload
+file: integration/v2/finance_outbox.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FinanceOutboxTests.test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused (tests.test_wm2_04_runtime.FinanceOutboxTests.test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused (tests.test_wm2_04_runtime.FinanceOutboxTests.test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 606, in test_the_same_key_and_payload_is_one_row_and_another_payload_is_refused
+    with self.assertRaisesRegex(fo.OutboxError, "another payload", msg="an idempotency key took a second payload"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: OutboxError not raised : an idempotency key took a second payload
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)

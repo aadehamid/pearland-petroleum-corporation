@@ -1,0 +1,38 @@
+control: same-command-applies-twice
+claim: The same command applies once
+file: integration/v2/state_authority.py
+stage: changed
+detector: tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined) ... FAIL
+
+======================================================================
+FAIL: test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined (tests.test_wm2_04_runtime.StateAuthorityTests.test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 200, in test_the_same_command_applies_once_and_a_key_with_other_content_is_quarantined
+    self.assertEqual(first, again, "the same command was applied a second time")
+AssertionError: {'sequence': 1, 'status': 'APPLIED', 'idempotency_key'[162 chars]: 1}} != {'sequence': 2, 'status': 'APPLIED', 'idempotency_key'[162 chars]: 2}}
+  {'command_sha256': '73312e0bf05d7654124528fcd6dfe95ce9433d2f164853b8df48312d08c4c6c3',
+   'command_type': 'RESERVE_CREDIT',
+-  'effects': {'value': 1},
+?                       ^
+
++  'effects': {'value': 2},
+?                       ^
+
+   'idempotency_key': 'k1',
+   'reasons': [],
+-  'sequence': 1,
+?              ^
+
++  'sequence': 2,
+?              ^
+
+   'status': 'APPLIED'} : the same command was applied a second time
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

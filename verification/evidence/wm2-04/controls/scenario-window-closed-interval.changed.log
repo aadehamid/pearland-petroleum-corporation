@@ -1,0 +1,28 @@
+control: scenario-window-closed-interval
+claim: Tier C runs inside a half-open scenario window
+file: integration/v2/fidelity_tiers.py
+stage: changed
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside (tests.test_wm2_04_runtime.FidelityTierTests.test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside) ... FAIL
+
+======================================================================
+FAIL: test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside (tests.test_wm2_04_runtime.FidelityTierTests.test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 751, in test_tier_c_runs_inside_a_scenario_window_and_tier_r_outside
+    self.assertEqual([ft.tier_at(t * hour, windows) for t in (0, 2, 3, 4, 5, 6, 7)], ["R", "C", "R", "R", "C", "C", "R"])
+AssertionError: Lists differ: ['R', 'C', 'C', 'R', 'C', 'C', 'C'] != ['R', 'C', 'R', 'R', 'C', 'C', 'R']
+
+First differing element 2:
+'C'
+'R'
+
+- ['R', 'C', 'C', 'R', 'C', 'C', 'C']
++ ['R', 'C', 'R', 'R', 'C', 'C', 'R']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

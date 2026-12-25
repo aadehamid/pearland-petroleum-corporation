@@ -1,0 +1,13 @@
+control: clock-stops-at-a-boundary-in-the-past
+claim: The master clock stops only at a boundary after now
+file: integration/v2/fidelity_tiers.py
+stage: restored
+detector: tests.test_wm2_04_runtime.FidelityTierTests.test_the_master_clock_stops_at_the_earliest_boundary_after_now
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_master_clock_stops_at_the_earliest_boundary_after_now (tests.test_wm2_04_runtime.FidelityTierTests.test_the_master_clock_stops_at_the_earliest_boundary_after_now) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

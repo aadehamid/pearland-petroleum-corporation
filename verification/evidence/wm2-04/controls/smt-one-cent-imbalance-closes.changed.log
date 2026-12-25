@@ -1,0 +1,21 @@
+control: smt-one-cent-imbalance-closes
+claim: The shipped close gate is the gate of the solver model
+file: integration/v2/subledger.py
+stage: changed
+detector: verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_close_decision_is_the_gate_of_the_model
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_close_decision_is_the_gate_of_the_model (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_close_decision_is_the_gate_of_the_model) ... FAIL
+
+======================================================================
+FAIL: test_close_decision_is_the_gate_of_the_model (verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_close_decision_is_the_gate_of_the_model)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/verification/z3/test_wm2_close_gate.py", line 183, in test_close_decision_is_the_gate_of_the_model
+    self.assertEqual(shipped_gate(h, p, a, i) == sl.CLOSED, solver.check() == z3.sat, (h, p, a, i))
+AssertionError: True != False : (0, True, False, -1)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.029s
+
+FAILED (failures=1)

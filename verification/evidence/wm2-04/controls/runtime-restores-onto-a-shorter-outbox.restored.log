@@ -1,0 +1,13 @@
+control: runtime-restores-onto-a-shorter-outbox
+claim: A Branch is not restored onto a database that lost outbox rows
+file: integration/v2/finance_outbox.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restore_onto_a_database_that_lost_outbox_rows_raises_recovery_gap) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.019s
+
+OK

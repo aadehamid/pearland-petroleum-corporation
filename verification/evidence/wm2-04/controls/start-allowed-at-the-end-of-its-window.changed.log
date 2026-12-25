@@ -1,0 +1,21 @@
+control: start-allowed-at-the-end-of-its-window
+claim: A request may start only inside its half-open window
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait) ... FAIL
+
+======================================================================
+FAIL: test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 439, in test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait
+    self.assertTrue(rq.may_start(5, 5, 6) and not rq.may_start(6, 5, 6) and not rq.may_start(4, 5, None),
+AssertionError: False is not true : a request may start only inside its half-open window
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

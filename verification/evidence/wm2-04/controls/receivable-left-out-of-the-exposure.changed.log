@@ -1,0 +1,28 @@
+control: receivable-left-out-of-the-exposure
+claim: The exposure of a credit check is the receivable plus the order
+file: integration/v2/subledger.py
+stage: changed
+detector: tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held) ... FAIL
+
+======================================================================
+FAIL: test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_subledger.py", line 384, in test_an_order_over_the_limit_is_denied_and_held
+    self.assertEqual((over["decision"], over["reason"], over["exposure_cents"]), ("DENY", "OVER_CREDIT_LIMIT", 1_500_001),
+AssertionError: Tuples differ: ('ALLOW', 'WITHIN_LIMIT', 475001) != ('DENY', 'OVER_CREDIT_LIMIT', 1500001)
+
+First differing element 0:
+'ALLOW'
+'DENY'
+
+- ('ALLOW', 'WITHIN_LIMIT', 475001)
++ ('DENY', 'OVER_CREDIT_LIMIT', 1500001) : an order one cent over the credit limit was allowed
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

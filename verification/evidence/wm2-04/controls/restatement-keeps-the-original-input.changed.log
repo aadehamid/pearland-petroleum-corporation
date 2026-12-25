@@ -1,0 +1,21 @@
+control: restatement-keeps-the-original-input
+claim: A restatement replaces the original input
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch) ... FAIL
+
+======================================================================
+FAIL: test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1249, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
+    self.assertNotIn("feed-1", restated.kernel.state.applied_events, "the original input was applied beside its correction")
+AssertionError: 'feed-1' unexpectedly found in {'feed-1': 'd293d3d8349ecfc2a37e5d2e6b534f1e3eb94e3a3dfe7ad7ba375fa3f370bcd2', 'feed-1r': 'eed46c37a71a3568c9e919a89572cf031d55dc1cc5181b0ba03e606c3f77c668'} : the original input was applied beside its correction
+
+----------------------------------------------------------------------
+Ran 1 test in 0.012s
+
+FAILED (failures=1)
