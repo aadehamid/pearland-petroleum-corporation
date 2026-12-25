@@ -76,7 +76,7 @@ export function Branches({ snapshot, comparison, compareWith, onCompare, onSwitc
         })}
       </Panel>
 
-      <Panel title="Read-only comparison" sub={<>Both branches are read at the bound cutoff <Utc at={ctx.cutoff_utc} />. Nothing on this panel writes.</>}>
+      <Panel title="Read-only comparison" sub="Each branch is read at its own bound cutoff, shown in its column. A branch whose head is earlier than the requested cutoff is read at its head. Nothing on this panel writes.">
         <label className="control-group">
           <span>Compare <code>{ctx.branch.branch_id}</code> with</span>
           <select value={compareWith} onChange={(e) => onCompare(e.target.value)}>
@@ -86,8 +86,15 @@ export function Branches({ snapshot, comparison, compareWith, onCompare, onSwitc
         </label>
         {comparison === null ? null : comparison.status === "UNRESOLVED" ? <UnresolvedBox /> : (
           <table className="data-table">
-            <thead><tr><th>KPI</th><th><code>{comparison.value.left_branch_id}</code></th><th><code>{comparison.value.right_branch_id}</code></th></tr></thead>
+            <thead>
+              <tr>
+                <th>KPI</th>
+                <th data-side="left"><code>{comparison.value.left_branch_id}</code><div className="small-meta">read at <Utc at={comparison.value.left_cutoff_utc} /></div></th>
+                <th data-side="right"><code>{comparison.value.right_branch_id}</code><div className="small-meta">read at <Utc at={comparison.value.right_cutoff_utc} /></div></th>
+              </tr>
+            </thead>
             <tbody>
+              {comparison.value.rows.length === 0 && <tr><td colSpan={3}><UnresolvedBox /></td></tr>}
               {comparison.value.rows.map((row) => (
                 <tr key={row.kpi}><td>{row.kpi}</td><td><Cell cell={row.left} unit={row.unit} /></td><td><Cell cell={row.right} unit={row.unit} /></td></tr>
               ))}

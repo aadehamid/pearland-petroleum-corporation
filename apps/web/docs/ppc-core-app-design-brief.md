@@ -24,10 +24,10 @@ The prototype is a second entry point (`apps/web/prototype.html`, `apps/web/src/
 |---|---|---|
 | Shape | One 455-line component with seven tabs: overview, Scenario C, telemetry, evidence, explorer, policy, investigations | `src/App.tsx` |
 | Story | Scenario A at 15 June 2026 (HCU 4B derate) and Scenario C (Hurricane Harvey) | `src/App.tsx`, `src/components/` |
-| Context | A branch select that is disabled outside comparison mode, and two fixed cutoffs | `src/App.tsx:336`, `src/comparisonCutoffs.ts` |
+| Context | A branch select that is disabled outside comparison mode. A cutoff select with two early views and up to two comparison times, all constants in the browser. Scenario C has its own select with four more | `src/App.tsx` (`EARLY_CHOICES`), `src/comparisonCutoffs.ts`, `src/components/ScenarioCPanel.tsx` (`SCNC_CUTOFFS`) |
 | Graph | `@relate/relate-wasm` in a Web Worker with a read-only guard | `src/lib/relateEngine.ts`, `src/workers/relate.worker.ts` |
 | Approvals | A policy queue on the v1 proposal shape | `src/components/PolicyQueue.tsx` |
-| Tests | 11 unit tests and 13 Playwright tests | `src/**/__tests__`, `e2e/workspace.spec.ts` |
+| Tests | 11 unit tests and 16 Playwright tests. `e2e/workspace.spec.ts` has 15, three of them from one loop, and `e2e/qualification-log.spec.ts` has one | `src/**/__tests__`, `e2e/` (`npx playwright test --list`) |
 
 Three parts are worth keeping as they are: the read-only Cypher guard, the worker isolation for the graph engine, and the request counter in `App.tsx` that drops a late response for an earlier scope.
 
@@ -40,15 +40,15 @@ Each gap names the document that sets the requirement.
 | 1 | No screen follows one event from the plant to a commercial Option. The app answers Scenario A questions, not the central question. | `README.md` mission; ADR-0098 five-stage chain |
 | 2 | The story is fixed at June 2026. World Model v2 puts "now" at `2028-04-01T05:00:00Z`, the Unit 5A turnaround start. | #257 |
 | 3 | No `Branch` controls. A reader cannot see a checkpoint, a fork point, the write-back state or a comparison between branches. | #257; ADR-0098 |
-| 4 | The cutoff is a choice of two constants in the browser. Nothing shows that the server binds it, and no control states the 60 second delivery boundary. | #257 clocks; ADR-0093 |
+| 4 | The cutoff is a choice among constants in the browser. Nothing shows that the server binds it, and no control states the 60 second delivery boundary. | #257 clocks; ADR-0093 |
 | 5 | The policy queue creates identifiers from `Date.now()` in four places. Expiry and causal order must come from the branch's logical clock. | `PolicyQueue.tsx:54,76,96`, `InvestigationsPanel.tsx:44`; #257 |
-| 6 | Fourteen number formats use `toLocaleString`, thirteen of them with the browser's default locale. Two readers can see different digits for one value. | `ComparisonOverview.tsx`, `ScenarioCPanel.tsx`, `RelateExplorer.tsx` |
+| 6 | Fourteen number formats use `toLocaleString`. Thirteen use the browser's default locale, so two readers can see different digits for one value. The fourteenth passes `en-US`. | `ComparisonOverview.tsx` (9), `ScenarioCPanel.tsx` (3), `RelateExplorer.tsx` (1); `DecisionPanel.tsx:70` passes `en-US` |
 | 7 | `Access Grant`, `Release Authorization` and `Operational Permit` do not appear as three separate things. | `GLOSSARY.md`; ADR-0093 |
 | 8 | No `IDENTITY_STEWARD` screen for `Crosswalk Assertion` review or for `UNRESOLVED` identity conflicts. | ADR-0097; ADR-0056 |
 | 9 | No view of `RECOVERY_GAP`, `VERIFICATION_DRIFT`, the eight semantic release gates or host health. | ADR-0096; ADR-0097 |
 | 10 | No link leaves the app. ERPNext, OpenMetadata and the sibling applications are not reachable from a record. | ADR-0096 system roles; ADR-0099 |
-| 11 | The explorer asserts that every node carries the `POTENTIAL_EXPOSURE` badge and ships HCU 4B preset queries. Both are specific to the v1 graph package. | `src/lib/relateEngine.ts` (`hydrateRelateDb`) |
-| 12 | The Evidence and Backcast tabs cover ground that ADR-0099 gives to the ECE and Backcasting applications. The Telemetry tab overlaps the ICE diagnostics that ADR-0100 places in a lightweight read-only view. | ADR-0099; ADR-0100 |
+| 11 | The explorer asserts that every node carries the `POTENTIAL_EXPOSURE` badge and ships HCU 4B preset queries. Both are specific to the v1 graph package. | `src/lib/relateEngine.ts` (`assertPackageBadgeInvariants`, `PRESET_CYPHER_QUERIES`) |
+| 12 | The Evidence tab, and the Backcast panel inside the overview tab, cover ground that ADR-0099 gives to the ECE and Backcasting applications. The Telemetry tab overlaps the ICE diagnostics that ADR-0100 places in a lightweight read-only view. | ADR-0099; ADR-0100 |
 | 13 | `UNRESOLVED` appears in two components only, and `UNKNOWN` has no distinct rendering. | `GLOSSARY.md` |
 | 14 | The string `SYNTHETIC` appears in one component. The five provenance classes have no legend. | #257; `README.md` |
 | 15 | #257 defers operator, scheduler and commercial screens to a separate track, and ADR-0099 assigns that track to each repository. I found no Wayfinder map and no tickets for the PPC part of it. | #257; ADR-0099 |
@@ -90,7 +90,7 @@ No product read traces one plant event through to an order, a delivery, an invoi
 
 ### What PPC shows that they do not
 
-1. One record chain from a turnaround event to ranked commercial Options, with each record one click from its system of record.
+1. One record chain from a turnaround event to ranked commercial Options. The design goal is that each record opens in its system of record. The prototype does not meet that goal, and "Known limits of the prototype" in section 8 lists what is missing.
 2. The same chain at any past cutoff, with the server deciding what was visible then.
 3. The same chain for each role, where a hidden record leaves no count, no name and no hint.
 4. Options kept apart from Instructions, with a person's authorization between them and three separate kinds of authority on one screen.
@@ -111,9 +111,9 @@ No product read traces one plant event through to an order, a delivery, an invoi
 | Show expiry as UTC and make expired final | Oracle Fusion [36] | `EXPIRED` has no control |
 | Show evidence for and against each option | Bansal et al. 2021 [39]; Miller 2023 [40] | Two evidence columns on each Option |
 | Make the reviewer record their own check on high-consequence approvals | Buçinca et al. 2021 [41] | Checkbox before a Tier 2 approval |
-| Put the source record one click from each value | Vasconcelos et al. 2023 [42] | "Open in" links on every record |
+| Put the source record one click from each value | Vasconcelos et al. 2023 [42] | A hand-off on the record types that have a target application. Section 8 lists the record types that have none |
 | Give each authorization type its own panel | HSE HSG250 [45]. Applying it to data access and lab release is an inference | Three bordered panels |
-| Carry context in the link as a request, bind it on the target's server | SMART on FHIR [53]; OAuth PAR [54]; OWASP [56] | Hand-off panel, no role in any link |
+| Carry context in the link as a request, bind it on the target's server | SMART on FHIR [53]; OAuth PAR [54]; OWASP [56] | Hand-off dialog, no role and no actor in any link |
 | Show a persistent banner when the user is not in the real environment | Stripe sandbox banner [58] | SYNTHETIC ribbon and branch flag |
 
 Two failure figures set the tone for the approvals screen. Claude Code users accept 93% of permission prompts (Anthropic, 2026) [49]. Clinicians override 49% to 96% of drug safety alerts (van der Sijs et al., 2006) [51]. The queue therefore shows few items, and each one carries the evidence against it.
@@ -122,33 +122,35 @@ Two failure figures set the tone for the approvals screen. Claude Code users acc
 
 Every screen must help answer the central question: "An event occurred. What changed, what performance is at risk, why, what should PPC do, and what can PPC learn from the outcome?"
 
-Test names refer to `apps/web/src/prototype/__tests__/`. A criterion with a test is checked today against the mock. The same criterion must hold against the live adapters.
+Test names refer to `apps/web/src/prototype/__tests__/`, and each name is quoted in full. A criterion with a test is checked today against the mock. The same criterion must hold against the live adapters. The "Hand-off" column names the applications that a record card offers. Only the TAR twin has an address, so every other hand-off shows the target path and offers no open action.
 
 ### The six parts of the central question
 
-| Part | Screen | Live data source (after the named ticket) | Mock stand-in | Deep link | Acceptance criteria | Test today |
+| Part | Screen | Live data source (after the named ticket) | Mock stand-in | Hand-off | Acceptance criteria | Test today |
 |---|---|---|---|---|---|---|
-| 1. An event occurred | Mission Command, stage 1 | TAR/P6 and CMMS events on NATS subject `ppc.v2.<branch_id>.<source_system>.<event_type>.v1`, through the outbox and inbox (WM2-10). Served by the PPC API | `EVT-TAR5A-0001`, `CMMS-CONF-0001`, `OTOBS-FI5101-0001`, `OP-LOTO-5A-0031` | TAR twin, ECE, OpenMetadata | The event appears only when `ingested_at_utc <= cutoff_utc`. At `13:04:00Z` it is absent, at `13:04:20Z` it is present | `governance.test.ts`, "holds the 60 second boundary" |
-| 2. What changed | Mission Command, stages 2 and 3 | `Asset Availability` and `POTENTIAL_EXPOSURE` in Relate (WM2-08). LP and CP-SAT revisions, movements and lots in Delta and DuckDB (WM2-09a). Lots and assays from LIMS | `AA-5A-0001`, `LPRUN-0412-R2`, `SCHED-REV-0007`, `MOV-0412-01`, `LOT-5A-0412`, `ASSAY-5A-0412-A` | OpenMetadata lineage, EDI | Each record shows its provenance class and all its clocks. A reader without the grant sees `UNRESOLVED` for the stage and no record id | `leak.test.tsx`, "renders a stage with nothing to show" |
-| 3. What performance is at risk | Mission Command, stage 4 | `Available-to-Promise` and `Margin-at-Risk` in the Delta KPI store. Sales orders, delivery notes and invoices in ERPNext | `ATP-TERM03-0412`, `MAR-5A-0412`, `SO-LIVE-0007` | ERPNext record, OpenMetadata, Backcasting | Margin shows its calculation and the `DERIVED` class. ERPNext records open in ERPNext and are not copied into the app. A delivery note ingested after the cutoff never appears | `fixture.test.ts`, "derives the recovered margin"; `leak.test.tsx`, "never returns a post-cutoff canary" |
-| 4. Why | Context Explorer | Relate v1.4.0 serving graph projection, filtered by branch, cutoff and `Access Grant` before it reaches the browser (WM2-08, #271) | Graph built from admitted records only, loaded into `@relate/relate-wasm` | EDI for topology, ECE for evidence, OpenMetadata for lineage | A reader who may see every link gets the path from the event to the margin. A reader who may not gets `UNRESOLVED`, and the graph holds none of the hidden ids | `links-and-graph.test.tsx`, "finds the path" and "gives a reader with fewer grants a smaller graph" |
-| 5. What should PPC do | Mission Command, stage 5, and Approvals | Ranked commercial `Option` records (ADR-0098). `action_proposal`, `action_authorization` and `action_receipt` on the v2 schemas (WM2-01, WM2-10) | `OPT-0412-1..3`, `PROP-0412-01..05` | Backcasting, ECE | An Option never renders as an Instruction. An Instruction exists only after a person with the required role approves and the write-back executes. The proposer cannot approve. `PROHIBITED` and `EXPIRED` have no approve control | `governance.test.ts`, "issues an Instruction only after"; "blocks the proposer"; `links-and-graph.test.tsx`, "offers no approve control" |
-| 6. What can PPC learn | Mission Command question strip, hand-off to Backcasting | Outcome reviews and `R01` to `R27` reconstruction in the Backcasting app. The `r25_holdout` split stays excluded | No outcome record exists, so the state is `UNKNOWN` | Backcasting, with `branch_id` and `cutoff_utc` | With finance access and no outcome record the state is `UNKNOWN` and names what was checked. Without finance access it is `UNRESOLVED`. No `r25_holdout` record is ever returned | `leak.test.tsx`, "separates UNKNOWN from UNRESOLVED"; "admits no r25_holdout record" |
+| 1. An event occurred | Mission Command, stage 1 | TAR/P6 and CMMS events on NATS subject `ppc.v2.<branch_id>.<source_system>.<event_type>.v1`, through the outbox and inbox (WM2-10). Served by the PPC API | `EVT-TAR5A-0001`, `CMMS-CONF-0001`, `OTOBS-FI5101-0001`, `OP-LOTO-5A-0031` | TAR twin, ECE and OpenMetadata for the event. TAR twin for the CMMS confirmation and the permit. None for the OT observation | The event is returned only when `ingested_at_utc <= cutoff_utc`. At `13:04:00Z` it is absent, at `13:04:20Z` it is present. The question strip says "An event occurred" only to a reader who is admitted to an event | `governance.test.ts`, "holds the 60 second boundary: delivered at or before the cutoff, ingested after it, stays invisible" and "says an event occurred only to a reader who is admitted to an event" |
+| 2. What changed | Mission Command, stages 2 and 3 | `Asset Availability` and `POTENTIAL_EXPOSURE` in Relate (WM2-08). LP and CP-SAT revisions, movements and lots in Delta and DuckDB (WM2-09a). Lots and assays from LIMS | `AA-5A-0001`, `LPRUN-0412-R2`, `SCHED-REV-0007`, `MOV-0412-01`, `LOT-5A-0412`, `ASSAY-5A-0412-A` | OpenMetadata for the availability record, the movement and the lot. ECE for the assay. None for the LP run or the schedule revision | Stages 2 and 3 show the admitted records, each with its values and its provenance class. A stage with no admitted record shows `UNRESOLVED` with no count, no name and no record id | `screens.test.tsx`, "renders stages 2 and 3 from the admitted records, each with its values and provenance" and "gives an UNRESOLVED stage no count, no name and no record id" |
+| 3. What performance is at risk | Mission Command, stage 4 | `Available-to-Promise` and `Margin-at-Risk` in the Delta KPI store. Sales orders, delivery notes and invoices in ERPNext | `ATP-TERM03-0412`, `MAR-5A-0412`, `SO-LIVE-0007` | ERPNext and OpenMetadata for the sales order. OpenMetadata for the Available-to-Promise record. OpenMetadata and Backcasting for the margin record | The exposure figure shows its formula and its provenance class. The figure is a prorated planning exposure, and no field or label calls it a recovered amount. The ERPNext hand-off names the doctype and the native name and carries no PPC context. No record ingested after the bound cutoff is returned | `fixture.test.ts`, "derives the prorated planning exposure from the LP figure in #257"; `screens.test.tsx`, "prints the exposure figure with its provenance and the formula the fixture test checks" and "names the margin figure for what it is and holds no field or label that calls it recovered"; `links-and-graph.test.tsx`, "links an ERPNext record by doctype and native name, with no PPC context"; `leak.test.tsx`, "returns no record ingested after the bound cutoff, no r25_holdout record and no split field" |
+| 4. Why | Context Explorer | Relate v1.4.0 serving graph projection, filtered by branch, cutoff and `Access Grant` before it reaches the browser (WM2-08, #271) | Graph built from admitted records only, loaded into `@relate/relate-wasm` | From the selected record's card: EDI for equipment and lines, ECE for the event, the assay and an Option, OpenMetadata for lineage | A reader who may see a connecting chain of links gets the records related to an event and the margin, and the state is `RELATED_RECORDS`. The state is never `ANSWERED`, because a link shows that two records are related and does not show that one caused the other. A reader who may not see a connecting record gets `UNRESOLVED`. The graph holds none of the hidden ids | `screens.test.tsx`, "calls the result related records, for a reader who may see all of it" and "never offers a path from the event to the margin, and never marks Why as ANSWERED"; `links-and-graph.test.tsx`, "gives a reader with fewer grants a smaller graph that holds none of the hidden ids" |
+| 5. What should PPC do | Mission Command, stage 5, and Approvals | Ranked commercial `Option` records (ADR-0098). `action_proposal`, `action_authorization` and `action_receipt` on the v2 schemas (WM2-01, WM2-10) | `OPT-0412-1..3`, `PROP-0412-01..06` | None in the ranked Options table or in a row of the approvals queue. OpenMetadata, Backcasting and ECE for an Option that shows as a record card in the Explorer. Backcasting for a proposal there and for an Instruction | An Instruction exists only after a person with the required role approves and the write-back executes. An approval whose write-back is blocked does not answer the question. The proposer cannot approve. A `PROHIBITED` proposal has no approve control, and an `EXPIRED` proposal has no decision control | `governance.test.ts`, "issues an Instruction only after a person with the right role approves and the write-back executes" and "blocks the proposer from approving the same proposal, whatever the letter case of the actor id"; `screens.test.tsx`, "does not answer what PPC should do with an approval whose execution is blocked", "offers no approve control for a PROHIBITED, self-proposed or case-variant self-proposed proposal" and "offers no decision control on the expired proposal and says why (F10)" |
+| 6. What can PPC learn | Mission Command question strip | Outcome reviews and `R01` to `R27` reconstruction in the Backcasting app. The `r25_holdout` split stays excluded | No outcome record exists, so the state is `UNKNOWN` | None from the question strip. The strip names the Backcasting app in text and has no control that opens it | With finance access and no outcome record the state is `UNKNOWN`. Without finance access it is `UNRESOLVED`. No `r25_holdout` record is returned | `leak.test.tsx`, "separates UNKNOWN from UNRESOLVED for the last question" and "an r25_holdout record is never admitted, and its twin in another split is" |
 
 ### Sibling repository missions
 
 | Repository | Mission | What the core app does for it | Context that travels | Acceptance criteria | Test today |
 |---|---|---|---|---|---|
-| `pearland-petroleum-corporation` (`apps/web`) | Root world model, live headless integration, the operational-to-commercial chain, human approval, the context explorer | Seven screens in section 6, plus a sibling map | Bound here: site, branch, role, cutoff | Every screen shows the bound cutoff in UTC with `Z` and the SYNTHETIC ribbon | `links-and-graph.test.tsx`, "labels every screen SYNTHETIC" |
-| `tar-twin-frozen-worklist-demo` | Turnaround digital twin | Link from the event, the CMMS confirmation and the permit | `site_id`, `branch_id`, `cutoff_utc` as a request | The link opens `https://tar-frozen-work-list.exe.xyz/twin/` with all three values | "gives a real address only where a repository records one" |
-| `downstream-backcasting` | Point-in-time decision reconstruction, `Option` against `Instruction`, variance against recoverable margin | Link from each Option, proposal, Instruction and the margin record | Same three values | The link carries the bound cutoff, not the requested one | "uses the bound cutoff, not the requested one" |
-| `enterprise-context-engineering` | Company-agnostic unstructured evidence | Link from the event, each Option and the assay. No ECE screen is rebuilt here | Same three values | No ECE code or data is imported into `apps/web` | Review of imports in `src/prototype/` |
-| `industrial-context-engineering` | ISA-95 harmonization to a unified namespace | Read-only ICE diagnostics screen | None. The data comes through the PPC API | The screen has no button, input or select | "has no input, select or button that writes on the ICE diagnostics screen" |
-| `engineering-drawing-intelligence` | DEXPI and P&ID explorer | Link from equipment and line records | Same three values | The core app shows connectivity only and links out for the drawing | "offers each chain record the applications that own its detail" |
-| `enterprise-performance-model` | Ontology release `downstream-ontology-1.0.1` | Release name in the ribbon. Gate status on the Resilience screen | Release name only | All eight gates show a status per engine. `INCONCLUSIVE` raises an open condition | "shows all eight semantic release gates" |
-| `enterprise-people-graph` | HR and talent, outside the `workforce_v2` slice | Entry in the sibling map only | None | No people-graph data appears in the core app | Review of the fixture |
+| `pearland-petroleum-corporation` (`apps/web`) | Root world model, live headless integration, the operational-to-commercial chain, human approval, the context explorer | Seven screens in section 6, plus a sibling map | Bound here: site, branch, role, cutoff | Every screen shows the SYNTHETIC label and the bound context. The context bar shows the server-bound cutoff on every screen | `links-and-graph.test.tsx`, "labels every screen SYNTHETIC and shows the bound context"; `clock.test.ts`, "shows the server-bound cutoff in the context bar of every screen, for a past and a lowered request" |
+| `tar-twin-frozen-worklist-demo` | Turnaround digital twin | Hand-off from the event, the CMMS confirmation and the permit | `site_id`, `branch_id`, `cutoff_utc` as a request | The hand-off gives `https://tar-frozen-work-list.exe.xyz/twin/` with all three values. It is the only hand-off with an open action | `links-and-graph.test.tsx`, "gives a real address only where a repository records one"; `screens.test.tsx`, "offers the open action only for an address a repository records" |
+| `downstream-backcasting` | Point-in-time decision reconstruction, `Option` against `Instruction`, variance against recoverable margin | Hand-off from the margin record, and from an Option, a proposal or an Instruction that shows as a record card | Same three values | The hand-off carries the bound cutoff, not the requested one | `links-and-graph.test.tsx`, "uses the bound cutoff, not the requested one, when the server lowered it" |
+| `enterprise-context-engineering` | Company-agnostic unstructured evidence | Hand-off from the event, the assay and an Option that shows as a record card. No ECE screen is rebuilt here | Same three values | No ECE code or data is imported into `apps/web` | No test. Review of imports in `src/prototype/` |
+| `industrial-context-engineering` | ISA-95 harmonization to a unified namespace | Read-only ICE diagnostics screen | None. The data comes through the PPC API | The screen has one button, which opens the Crosswalk review, and no input, select, text area or form | `screens.test.tsx`, "has no write control in its body: one button that opens the Crosswalk review, and no field" |
+| `engineering-drawing-intelligence` | DEXPI and P&ID explorer | Hand-off from equipment and line records | Same three values | The core app shows connectivity only and hands off for the drawing | `links-and-graph.test.tsx`, "offers each chain record the applications that own its detail" |
+| `enterprise-performance-model` | Ontology release `downstream-ontology-1.0.1` | Release name in the ribbon. Gate status on the Resilience screen | Release name only | All eight gates show a status per engine. A gate that is not passed in every engine raises an open condition | `links-and-graph.test.tsx`, "shows each gate's state per engine and warns that gate 5 is not passed in every engine" and "shows all eight semantic release gates and both open resilience conditions" |
+| `enterprise-people-graph` | HR and talent, outside the `workforce_v2` slice | Entry in the sibling map only | None | No people-graph data appears in the core app | No test. Review of the fixture |
 
-Addresses for Backcasting, ECE, EDI, EPM, EPG, ERPNext and OpenMetadata are NOT_ESTABLISHED. No repository read records them. The prototype shows the path and the carried context for each and offers no clickable address.
+Addresses for Backcasting, ECE, EDI, EPM, EPG, ERPNext and OpenMetadata are NOT_ESTABLISHED. No repository read records a deployment address for any of them. For each one the hand-off dialog shows the target path and the carried context and offers no open action.
+
+ERPNext and OpenMetadata have local default ports. The opt-in Compose overlay `infra/docker-compose.wp7c-enterprise.yml` (ADR-0080) publishes ERPNext on `127.0.0.1:8080` and OpenMetadata on `127.0.0.1:8585`. Those are the defaults on a developer's own machine, and a variable can change each one. They are not a deployment address, so the prototype does not link to them.
 
 ## 4. Information architecture
 
@@ -157,25 +159,32 @@ PPC core app
 |
 +-- Shared context bar (every screen): site, branch, role, requested cutoff, server-bound cutoff
 |
-+-- 1 Mission Command        the six questions, the five-stage chain, ranked Options, Instructions
-+-- 2 Context Explorer       start point, neighborhood, event-to-margin path, read-only Cypher
++-- 1 Mission Command        the six questions, the five-stage chain, three figures, ranked Options, Instructions
++-- 2 Context Explorer       start point, neighborhood, records related to an event and the margin, read-only Cypher
 +-- 3 Branches               branch list, checkpoint and write-back state, read-only comparison
 +-- 4 Approvals              proposals, three authorizations, evidence, decision trail
 +-- 5 Crosswalk review       identity conflicts, Crosswalk Assertions, unit conversion edges
 +-- 6 Resilience             open conditions, host health, backup tails, model drift, release gates
-+-- 7 ICE diagnostics        namespace tree, Sparkplug B, OPC UA, six tag classes, failing tags
++-- 7 ICE diagnostics        namespace tree, Sparkplug B, OPC UA, six tag classes, identity state of native tags
 +-- Sibling apps             who owns what, and the hand-off for each
 ```
 
 Rules that hold on every screen:
 
-1. The address holds the whole context: `#/<screen>?site_id=...&branch_id=...&actor_id=...&cutoff_utc=...&focus=...`. A link from one person to another reproduces the screen, subject to the receiver's own grants.
-2. Changing branch, role or cutoff removes the previous screen's data in the same step that starts the new request. A late answer for the old context is dropped.
-3. A record card is the same everywhere: title, id, type, source system, provenance badge, facts, clocks, links, "Show in explorer" and "Open in" links.
-4. A list omits what the reader may not see and gives no count of it. A fixed slot, such as a chain stage or an authorization check, shows `UNRESOLVED`.
-5. Role in the prototype is a sign-in stand-in. In the live app the server takes the role from the session, and no control changes it.
+1. The address holds the screen, the site, the branch and the requested cutoff: `#/<screen>?site_id=...&branch_id=...&cutoff_utc=...&focus=...`. It never holds the actor. The prototype keeps the role in memory and ignores an actor that someone writes into a link. A link from one person to another opens the same screen, branch and cutoff under the receiver's own role and grants.
+2. The server binds the context again on every call, from the site, the branch, the actor and the requested cutoff. When it refuses any of them, the app shows one `UNRESOLVED` state. That state names no cause and shows no site, branch, role, cutoff or record.
+3. Changing branch, role or cutoff removes the previous screen's data in the same step that starts the new request. A late answer for the old context is dropped.
+4. A record card is the same everywhere: title, id, type, source system, provenance badge, facts, clocks, links and "Show in explorer". A hand-off appears only on a record type that has a target application.
+5. A list omits what the reader may not see and gives no count of it. A fixed slot, such as a chain stage or an authorization check, shows `UNRESOLVED`.
+6. Where a screen has nothing to show, it says "not visible to this role at this cutoff". It never says that a record does not exist.
+7. Role in the prototype is a sign-in stand-in. In the live app the server takes the role from the session, and no control changes it.
 
-Screen to screen links: Mission Command record to Explorer ("Show in explorer"), Option to Approvals ("Review proposal"), Approvals decision trail to Explorer, ICE unit conversions to Crosswalk, every record to its sibling application.
+The prototype has these links between screens:
+
+- Every record card has "Show in explorer". The decision trail on Approvals uses record cards, so each trail record opens in the Explorer.
+- An Option row on Mission Command has "Review proposal", which opens Approvals, when the reader may see a proposal for that Option.
+- The ICE screen has one button, "Open Crosswalk review".
+- The navigation bar reaches every screen.
 
 ## 5. Shared context bar
 
@@ -194,15 +203,16 @@ Screen to screen links: Mission Command record to Explorer ("Show in explorer"),
 | Element | Behavior |
 |---|---|
 | Site | One site today. The control stays so that the context has four parts on screen |
-| Branch | Changes the branch and sets the cutoff to that branch's head |
-| Role | Prototype stand-in for sign-in |
-| Requested cutoff | What the reader asks for. Offered as named points in the story |
+| Branch | Changes the branch and sets the cutoff to that branch's head. The control lists branch ids. The live branch keeps the id `live-tar5a-early-8h` because ticket #273 names it, and its label is "Live forward 1" |
+| Role | Prototype stand-in for sign-in. The app keeps the role in memory and never writes it into the address |
+| Requested cutoff | What the reader asks for. Each choice shows the time, and the only labels are "World checkpoint" and "Branch head", so a label describes no record. A cutoff that came from a link and is not among the choices shows "from link" |
 | Server-bound cutoff | What the server granted. The server lowers a request that is later than the branch head and says so. It never raises one |
 | Site time | America/Chicago with an explicit offset, computed from a fixed transition table. `fold 1` marks the repeated hour on a fall-back day. Outside the modeled timeline the bar says "site time not modeled" |
 | Branch flag | Shown on every branch that is not the baseline. The line under the bar changes color by branch kind |
 | Past view | When the cutoff is before the branch head, the bar says "past view, read-only" and every decision control is replaced by the reason |
+| Context not bound | Before the server answers, the frame keeps the SYNTHETIC ribbon and shows "Binding context" and "Waiting for the server". After a refusal it shows `UNRESOLVED` with two buttons, "Try again" and "Open the default context". In both states it shows no site, branch, role, cutoff or record |
 
-Clock rules: every instant is a canonical UTC string, `YYYY-MM-DDTHH:MM:SS.ffffffZ`. The code compares instants as whole microseconds. No code path reads the browser clock or the browser time zone. A cutoff in any other form is rejected with an error.
+Every instant is a canonical UTC string, `YYYY-MM-DDTHH:MM:SS.ffffffZ`. The code compares instants as whole microseconds. No code path reads the browser clock or the browser time zone. The server refuses a cutoff in any other form, and the app then shows the `UNRESOLVED` state.
 
 ## 6. Wireframes
 
@@ -211,45 +221,65 @@ These are low-fidelity. The prototype implements each one.
 ### 6.1 Mission Command
 
 ```
-+ The central question at this cutoff ------------------------------------------------------------+
-| [1 An event occurred] [2 What changed] [3 At risk] [4 Why] [5 What to do] [6 What to learn]     |
-|   ANSWERED              ANSWERED         ANSWERED    ANSWERED  ANSWERED       UNKNOWN            |
-| UNKNOWN: evidence you may read cannot answer this yet. Checked: ... Would be answered by: ...   |
-+ Operational-to-commercial chain ----------------------------------------------------------------+
-| (1) Event      | (2) Availability  | (3) Re-schedule,  | (4) Commercial     | (5) Options,     |
-|                |     and exposure  |     moves, lots   |     and margin     |     Instructions |
-| [record card]  | [record card]     | [record card]     | [record card]      | 3 Options below  |
-| [record card]  |                   | [record card]     | [record card]      |                  |
-| or             |                   | or                |                    |                  |
-| //UNRESOLVED// |                   | //UNRESOLVED//    |                    |                  |
-+ Ranked Options (advisory only) -----------------------------------------------------------------+
-| Rank | Option | Volume | Margin effect + class | Authority | Evidence for | Against | [Review]  |
-+ Instructions issued ----------------------------------------------------------------------------+
-| none at this cutoff, or record cards                                                            |
-+-------------------------------------------------------------------------------------------------+
++ The central question at this cutoff ---------------------------------------------------------------------+
+| [1 An event occurred] [2 What changed] [3 At risk] [4 Why]           [5 What to do]  [6 What to learn]   |
+|   ANSWERED              ANSWERED         ANSWERED    RELATED_RECORDS   OPTIONS_ONLY    UNKNOWN            |
+| UNKNOWN: evidence you may read cannot answer this yet. Checked: ... It would be answered by: ...          |
++ Operational-to-commercial chain -------------------------------------------------------------------------+
+| (1) Event      | (2) Availability  | (3) Re-schedule,  | (4) Commercial     | (5) Options,              |
+|                |     and exposure  |     moves, lots   |     and margin     |     Instructions          |
+| [record card]  | [record card]     | [record card]     | [record card]      | 3 ranked Options below    |
+| [record card]  |                   | [record card]     | [record card]      |                           |
+| or             |                   | or                |                    |                           |
+| //UNRESOLVED// |                   | //UNRESOLVED//    |                    |                           |
++ Three figures that answer different questions -----------------------------------------------------------+
+| Gross planning exposure | Estimated value of each Option, taken alone | Booked outcome                   |
+| $659,686.47 DERIVED     | one line per Option, with its class         | UNKNOWN or UNRESOLVED            |
++ Ranked Options ------------------------------------------------------------------------------------------+
+| Ranking basis: SCENARIO_ASSUMPTION, with the Options' own note                                           |
+| Rank | Option and its terms | Estimated value of this Option | Authority | Evidence for                 |
+|      |                      |                                |           | Evidence against | [Review proposal] |
++ Instructions issued -------------------------------------------------------------------------------------+
+| "No Instruction is visible to this role at this cutoff", or record cards                                 |
++----------------------------------------------------------------------------------------------------------+
 ```
+
+The strip above is the view of a reader who may see every record, at the branch head, before any decision. The states follow these rules:
+
+- The first label reads "An event occurred" only for a reader who is admitted to an event. Any other reader sees "No event is visible to this role at this cutoff".
+- "Why" shows `RELATED_RECORDS` when links among the admitted records connect an event and the margin record. Otherwise it shows `UNRESOLVED`. It never shows `ANSWERED`.
+- "What should PPC do" shows `UNRESOLVED` when no Option is visible and `OPTIONS_ONLY` when Options exist and no Instruction does. It shows `EXECUTION_BLOCKED` after an approval whose write-back is blocked. It shows `ANSWERED` only when an Instruction is issued.
+- "What can PPC learn" shows `UNKNOWN` to a reader with finance access, because no outcome record exists. It shows `UNRESOLVED` to any other reader.
+
+The three figures answer different questions, and the screen never adds them. The gross planning exposure is the margin record's prorated figure. Each Option's estimate stands alone, because Options are alternatives. No booked outcome exists in the fixture. Each figure has its own `UNRESOLVED` or `UNKNOWN` state for each reader.
+
+An Option row states the Option's quantity, location, time window, release basis and supply basis. The "Review proposal" control appears only when the reader may see a proposal for that Option. Otherwise the row says "No proposal is visible to this role at this cutoff."
 
 Stage names follow ADR-0098. The brief that started this work names the stages differently, so its wording appears as a subtitle under four of the five titles (section 9, decision 5). That brief names no stage for asset availability and exposure, so stage 2 has no subtitle. The mapping of its wording to stages is the author's reading.
 
 ### 6.2 Context Explorer
 
 ```
-+ Interactive Enterprise Context Explorer --------------------------- [Relate WASM: 27 nodes] ----+
-| Note: this graph holds only what your role may read. A path can end where your access ends.     |
-| Find [ id, name, type ]  Start point [ Event . EVT-TAR5A-0001 v ]  Hops [2 v]                   |
-| [ Show the path from the event to the margin ]                                                  |
++ Interactive Enterprise Context Explorer --------------------------- [Relate WASM: N nodes] -----+
+| Note: this graph holds only what your role may read on this branch at this cutoff. A chain of   |
+| links can end where your access ends, and the view does not say where. Links show that records  |
+| are related. They do not show that one caused another.                                          |
+| Find a start point [ id, name, type ]  Start point [ Event . EVT-TAR5A-0001 v ]  Hops [2 v]     |
+| [ Show records related to an event and the margin ]                                             |
 | +-----------+-----------+------------------+-------------------+--------------------------+     |
 | | Event/OT  | Asset     | Schedule, move,  | Commercial record | Margin, Option, decision |     |
 | | [node]--->| [node]--->| [node]---------->| [node]----------->| [node]                   |     |
 | | [node]    |           | [node]           |                   | [node]                   |     |
 | +-----------+-----------+------------------+-------------------+--------------------------+     |
-| Showing 12 of 27 visible records.                                                               |
+| Showing M of N visible records.                                                                 |
 | Record | Type | Name | Provenance                (the same records as a table)                  |
 + Selected record ------------------------------+ Read-only Cypher console ----------------------+
 | [record card with clocks and links]           | [preset] [preset] [preset]                      |
 |                                               | [ MATCH ... ]   [Run query]   rows or error     |
 +-----------------------------------------------+-------------------------------------------------+
 ```
+
+The button shows the records on a shortest chain of links between each visible event and the margin record. The screen calls the result related records. Two events that share an asset both appear, although only one changed the schedule. When no visible record connects the two ends, or an end is not admitted, the screen shows `UNRESOLVED` and the button stays enabled.
 
 ### 6.3 Branches
 
@@ -258,36 +288,47 @@ Stage names follow ADR-0098. The brief that started this work names the stages d
 | Branch               | Kind          | Parent and fork        | Tier | Head       | [Switch]    |
 | live-tar5a-early-8h  | LIVE_FORWARD  | wm2-baseline at T-0    | C    | ...15:30Z  | ACTIVE      |
 + Checkpoint and write-back state ----------------------------------------------------------------+
-| Live forward branch                                             ACTIVE_HEADLESS                 |
+| (one card for each status record the reader may see at the bound cutoff)                        |
+| live-tar5a-early-8h . checkpoint at <UTC time>                    ACTIVE_HEADLESS               |
 | checkpoint manifest 4d7a...   kernel SEALED  resource queue SEALED  subledger SEALED  inbox ... |
-| headless write-back: STAGING_LEDGER_ONLY . 2 staged drafts                                      |
+| headless write-back: STAGING_LEDGER_ONLY . 2 staged draft(s)                                    |
 | [Promote to baseline (not available here)]                                                      |
-+ Read-only comparison at the bound cutoff -------------------------------------------------------+
-| Compare [ whatif-hold-tk301 v ]                                                                 |
-| KPI                         | this branch        | other branch                                 |
-| ULSD ATP at Terminal 3      | 12,000 bbl DERIVED | 0 bbl DERIVED                                |
-| Recovered margin            | $659,686.47 DERIVED| $0.00 DERIVED                                |
-| (a cell the reader may not see shows UNRESOLVED, and the row name stays)                        |
++ Read-only comparison ---------------------------------------------------------------------------+
+| Compare live-tar5a-early-8h with [ whatif-draft-01 v ]                                          |
+| KPI                                   | live-tar5a-early-8h   | whatif-draft-01                 |
+|                                       | read at <cutoff>      | read at <cutoff>                |
+| Estimated shortfall penalty avoided   | $78,000.00 DERIVED    | $0.00 DERIVED                   |
+| Prorated planning exposure            | $659,686.47 DERIVED   | $0.00 DERIVED                   |
+| ULSD Available-to-Promise, Terminal 3 | 12,000 bbl DERIVED    | 0 bbl DERIVED                   |
 +-------------------------------------------------------------------------------------------------+
 ```
+
+The live branch has two status records. One describes the checkpoint at the fork instant, with no staged draft. The other describes 15:00 on 2 April, with two staged drafts. A status record is readable only from the time it describes.
+
+Each side of the comparison is read at its own bound cutoff, and each column header shows that cutoff. A branch whose head is earlier than the requested cutoff is read at its head. A cell the reader may not see on one side shows `UNRESOLVED`. A KPI the reader may not see on either side gives no row, so the table names no hidden KPI. A reader without the branch-control grant gets `UNRESOLVED` for the whole comparison.
 
 ### 6.4 Approvals
 
 ```
 + Approvals queue --------------------------------------------------------------------------------+
-| v RECOMMENDED  Reschedule the Customer 07 delivery   REQUIRE_APPROVAL . Tier 2 . proposer agent |
-|   quantity, margin effect, approver role, expires (UTC, time left on the logical clock),        |
-|   payload digest, expected source revisions, write-back targets                                 |
+| v APPROVED  execution BLOCKED  Instruction NOT_ISSUED   Reschedule the Customer 07 delivery     |
+|             REQUIRE_APPROVAL . Tier 2 . proposer agent                                          |
+|   Approved. Execution blocked. No Instruction issued.                                           |
+|   Nothing was written to any system. Reason codes your role may read: ...                       |
+|   quantity, action type, estimated margin effect with its class and basis, policy check,        |
+|   approver role, expires (UTC, time left on the logical clock), expiry rule, payload digest,    |
+|   expected source revisions, write-back targets                                                 |
 |   THREE SEPARATE AUTHORIZATIONS                                                                 |
 |   +== Access Grant =======+  +## Release Authorization ##+  +-- Operational Permit --+          |
 |   | Owner: Access, Grants |  | Owner: Lab and Quality    |  | Owner: Maintenance      |          |
 |   | PRESENT               |  | NOT_ISSUED                |  | PRESENT                 |          |
 |   +=======================+  +###########################+  +- - - - - - - - - - - - -+          |
 |   EVIDENCE FOR                        | EVIDENCE AGAINST                                        |
+|   Before a decision, one of these:                                                              |
 |   [ ] I read the evidence against this option and I checked the three authorizations above.     |
 |   [Approve] [Deny]   Deciding as PER-014, Commercial Manager, assignment ASG-014                |
 |   or one sentence that says why no decision is possible                                         |
-|   DECISION TRAIL: authorization, receipt, write-back steps, Instruction                         |
+|   DECISION TRAIL: authorization, receipt, write-back steps, Instruction (record cards)          |
 | > EXPIRED      Shift the diesel cut point by 3 degrees Celsius                                  |
 | The queue lists only the proposals your role may read. It gives no count of any others.         |
 +-------------------------------------------------------------------------------------------------+
@@ -295,19 +336,34 @@ Stage names follow ADR-0098. The brief that started this work names the stages d
 
 The three panels differ in border style and color as well as in name, so they are distinct without color.
 
+After a decision the row states three results in a fixed order. The first is the person's decision, the second is the execution state, and the third says whether an Instruction exists. The row uses one of these three texts:
+
+- "Approved. Execution blocked. No Instruction issued."
+- "Approved. Executed. Instruction issued."
+- "Denied. Nothing executes. No Instruction issued."
+
+The collapsed row shows the same three states as pills, so `APPROVED` never stands alone. The decided row stays expanded after the decision.
+
+The checkbox appears for a Tier 2 proposal only. When a required estimate is missing or over the limit for the tier, the row says that the proposal escalates. The Approve button is then disabled and the Deny button stays. Both buttons are disabled while a decision request is in flight. A step's reason code shows only to a reader who may see the step, and the cause record shows only to a reader who may see that record.
+
 ### 6.5 Crosswalk review
 
 ```
 + UNRESOLVED identity conflicts ------------------------------------------------------------------+
 | UNRESOLVED  Native identifier TI-101 has 2 candidate targets.                                   |
-|   CWA-0004 maps it to REFA.CDU.TI_1101.PV      CWA-0005 maps it to REFA.DHT.TI_5101.PV          |
+|   CWA-0004 PROPOSED maps it to REFA.CDU.TI_1101.PV                                              |
+|   CWA-0005 PROPOSED maps it to REFA.DHT.TI_5101.PV                                              |
 + Crosswalk Assertions ------------------------------------------ [You hold IDENTITY_STEWARD] ----+
-| Assertion | Source | Native id | Relation | Canonical ref | Valid | Status | Steward | actions  |
-| CWA-0003  | ...    | PKG7.TT.. | skos:closeMatch | ...    | from..| PROPOSED |       | [Accept][Reject] |
+| Assertion | Source | Native id | Relation | Canonical reference | Valid | Status | Steward and  |
+|           |        |           |          |                     |       |        | evidence     |
+| CWA-0003  | ...    | PKG7.TT.. | skos:closeMatch | ...          | from..| PROPOSED |  [Accept][Reject] |
 + Unit conversion edges --------------------------------------------------------------------------+
-| UCE-0001 | ppmw | P1 | 0.0001 | 8 ppmw * 0.0001 = 0.0008 P1 | #257 section 7                    |
+| Edge     | From | To | Factor | Worked example               | Basis                            |
+| UCE-0001 | ppmw | P1 | 0.0001 | 8 ppmw * 0.0001 = 0.0008 P1  |                                  |
 +-------------------------------------------------------------------------------------------------+
 ```
+
+Each member of a conflict shows its own status. The conflict stays on the screen until the steward accepts one member and rejects every other one. The server refuses a second accepted assertion for one native identifier on a branch. The canonical reference shows `UNRESOLVED` where the server withheld it. Only the `IDENTITY_STEWARD` sees the Accept and Reject buttons, and only at the branch head. The Basis column prints no basis today, and "Known limits of the prototype" in section 8 gives the cause.
 
 ### 6.6 Resilience
 
@@ -338,17 +394,22 @@ Every status on this screen is a mock value. The screen says so.
 |       5A                              | Quality | Status code | Tags                           |
 |         FI_5101 / PV                  | GOOD    | 0x00000000  | ...                            |
 + Tag-naming harmonization, six classes ----------------------------------------------------------+
-| Class | Variation | Target share | Example native tag | Canonical tag | Mapped | UNRESOLVED    |
-+ Unmapped and failing tags ------------+ Unit conversions --------------------------------------+
+| Class | Variation | Target share | Identifiers mapped | Identifiers UNRESOLVED                  |
++ Identity state of native tags ----------------------------------- [ Open Crosswalk review ] ----+
+| Native tag | Class | State | Canonical tag | Detail                                             |
++ Failing tags and nodes ---------------+ Unit conversions --------------------------------------+
+| Tag or node | Condition | Class | Detail | From | To | Factor | Example                         |
 ```
+
+The two counts in the six-class table come from the Crosswalk Assertions the reader may see, with the steward's decisions on the branch applied. A steward decision therefore changes the counts. A reader without identity access sees no mapping, no native identifier and no count. The screen has one button, "Open Crosswalk review", and no field.
 
 ## 7. Prototype architecture and adapter ports
 
 ```
 views (7 screens)  --->  adapters.ts (4 ports)  --->  mockServer.ts (rules)  --->  world.synthetic.json
-                              |                                                        ^
-                              +-- replace one port at a time with a live client        |
-                                                                    buildWorldFixture.ts (code)
+      ^                       |                                                        ^
+      |                       +-- replace one port at a time with a live client        |
+appState.ts (address, loading, decisions)                           buildWorldFixture.ts (code)
 ```
 
 | Port | Ticket | What it returns |
@@ -358,86 +419,174 @@ views (7 screens)  --->  adapters.ts (4 ports)  --->  mockServer.ts (rules)  ---
 | `ObservableBundlePort.snapshot`, `.record` | WM2-09a (#272) | Observable records, the five-stage chain, the six question states |
 | `LiveBranchPort.compareBranches`, `.decideProposal`, `.decideCrosswalk` | WM2-10 (#273) | Branch comparison and decision outcomes |
 
+`apps/web/src/prototype/appState.ts` holds the rules of the page that do not need a screen to test them. It reads and writes the address. It loads a view and returns the one `UNRESOLVED` state on any refusal. It drops a late answer when a newer request exists for the same panel. It reports a decision as recorded, refused, failed after the server recorded it, or failed before the server recorded anything.
+
 Three screens also wait for tickets that have no port of their own yet. Crosswalk review and the release gates need WM2-03 (#266). The checkpoint state on the Branches screen needs WM2-04 (#267). The six tag classes on the ICE screen need WM2-05 (#268). Their records reach the screens through `ObservableBundlePort` in the mock.
 
 No port binds a live endpoint. ADR-0099 says in a non-normative note that contract-mocked prototypes can proceed beside World Model v2 data generation, and that final API bindings wait for #264.
 
-#264 (`WM2-01`) landed while this work was in review: pull request #281 merged at `2026-12-25T06:29:37Z` and added the canonical schemas under `schemas/v2/`. The contract types in `contracts.ts` were written against the draft of those schemas. The mock records are NOT_EVALUATED against the merged schemas: no test validates them. A read of the merged schemas found these points:
+### How the mock compares with the merged schemas
+
+#264 (`WM2-01`) landed while this work was in review. Pull request #281 merged at `2026-12-25T06:29:37Z` and added the canonical schemas under `schemas/v2/`. The contract types in `contracts.ts` were written against the draft of those schemas. The mock records are NOT_EVALUATED against the merged schemas, because no test validates them. A read of the merged schemas and a count of the fixture's 96 records found these points:
 
 | Point | Merged `schemas/v2/` | Prototype mock |
 |---|---|---|
-| Provenance classes | The same five values | The same five values |
-| Event and query clocks | Six `_utc` clocks on the event, plus `cutoff_utc` | The same six on each record, with `cutoff_utc` on the bound context |
-| Proposal `authority_class` and `approval_tier` | `AUTO_EXECUTE`, `REQUIRE_APPROVAL`, `ESCALATE`, `PROHIBITED`; tier 1, 2 or null | Two of the four classes, `REQUIRE_APPROVAL` and `PROHIBITED`; tier 1, 2 or null |
+| Provenance classes | Five values | The same five values in `contracts.ts`. By record class the fixture has 83 SYNTHETIC records, 12 DERIVED and 1 SCENARIO_ASSUMPTION. It has no OBSERVED record and no ESTIMATED record |
+| Event and query clocks | The event object in `schemas/v2/canonical_superset.schema.json` has six `_utc` clocks and `cutoff_utc`. It requires only `effective_at_utc` and `recorded_at_utc` | `contracts.ts` requires three clocks on every record: `effective_at_utc`, `recorded_at_utc` and `ingested_at_utc`. It allows the other three. In the fixture, 95 records carry those three clocks only. One record, `EVT-TAR5A-0001`, carries all six. `cutoff_utc` is on the bound context |
+| Proposal `authority_class` and `approval_tier` | `AUTO_EXECUTE`, `REQUIRE_APPROVAL`, `ESCALATE`, `PROHIBITED`; tier 1, 2 or null | The six proposals use two classes. Five are `REQUIRE_APPROVAL`, three at tier 1 and two at tier 2. One is `PROHIBITED` with a null tier |
+| Proposal status | A stored `status` field with twelve values | No stored status. The server computes the status at the bound cutoff |
+| Proposal fields | Requires `target_id`, `measurement_basis`, `evidence_release_id` and `idempotency_key`, among others | Carries none of those four. Adds `title`, `estimate_basis`, `estimate_provenance`, `expiry_rule`, `proposer_is_agent`, `writeback_targets` and `delivery_reschedule_hours`, which the schema does not have |
 | Three kinds of authorization | Three separate id lists: `access_grant_ids`, `release_authorization_ids`, `operational_permit_ids` | Three separate checks |
-| Reason on a blocked receipt or step | One `blocked_reason` string or null | `blocked_reason_codes` (a list) on the receipt and `blocked_reason_code` on the step |
-| `source_system` | Eleven values | The same eleven, plus `ppc_core` for records the mock server creates |
+| Reason on a blocked receipt or step | One `blocked_reason` string or null, on the receipt and on the step | `blocked_reason_codes` (a list) on the receipt. `blocked_reason_code` on the step. A quoted `blocked_by` on the step names the cause record |
+| `source_system` | Eleven values | The same eleven, plus `ppc_core`. The fixture builder gives `ppc_core` to every record that names no other source, so 62 of the 96 records carry it. The mock server also gives it to the decision records it creates. `commercial_ctrm` and `finance_gl` appear on no fixture record |
 | Record shape | The canonical superset record and one schema per action record | An envelope with a free payload |
-| Data split | No schema names a split | A `split` on every mock record |
+| Data split | No schema names a split | A `split` on every fixture record: 72 `live_branch`, 23 `validation` and 1 `r25_holdout`. No response carries the field |
 
 The next step for the ports is to validate the mock action records against `schemas/v2/` and to rename the fields that differ. That work is not part of this change.
 
-The mock server applies six rules before any byte reaches a screen:
+### Rules the mock server applies
 
-1. It binds the cutoff. A request can lower it and cannot raise it past the branch head.
+The mock server applies eight rules before any byte reaches a screen:
+
+1. It binds the context on every call. It refuses an unknown actor, branch or site and binds no fallback. A request can lower the cutoff and cannot raise it past the branch head. Every port function binds again from the site id, the branch id, the actor id and the requested cutoff, so a caller who changes a binding gains nothing. The binding it returns is frozen and holds copies.
 2. A record is visible when `ingested_at_utc <= cutoff_utc`.
-3. Access Grants default to deny. An active `DENY` beats an active `ALLOW`. Validity is half-open. A revocation applies from its own instant.
+3. Access Grants default to deny. An active `DENY` beats an active `ALLOW`. A grant applies only when it was recorded at or before the cutoff. Validity is half-open. A revocation applies from its own instant.
 4. `r25_holdout` records are excluded. The mock has no flag that includes them.
-5. A branch sees its own records and its parent's records up to the fork instant.
+5. A branch sees its own records and each ancestor's records up to the fork instant.
 6. A record that fails a rule is absent, a link to it is dropped, and a fixed slot returns `{"status":"UNRESOLVED"}` with no other key.
+7. A record can quote a fact that belongs to another record. Each quoted fact names its basis records, and the server returns it only when the reader is admitted to every one of them. The server omits a hidden quoted fact from a list and gives no count. In a fixed slot it returns `UNRESOLVED`. The one exemption is for the `IDENTITY_STEWARD` only. That role sees the canonical identifier in a Crosswalk Assertion and no other field of the record the identifier names (section 9, decision 7).
+8. No response carries a counter that grows with records the reader may not see. The ids of decision records come from the proposal id, not from a sequence.
 
-The fixture is the output of code. `fixture.test.ts` fails when `world.synthetic.json` differs from what `buildWorldFixture.ts` produces. Two figures come from #257: the Unit 5A lost profit opportunity of 1,979,059.40 dollars per day, and the 6.50 dollars per barrel penalty for CUST-07 at TERM-03. The recovered margin is 1,979,059.40 * 8 / 24 = 659,686.47 dollars. The spot-sale price and margin are prototype assumptions and carry the `SCENARIO_ASSUMPTION` class. The mock holds no `OBSERVED` value, because a public observation cannot be invented.
+Three more rules cover Crosswalk decisions. The server stores each steward decision for the branch it was made on. A child branch inherits a parent's decision only when the steward made it at or before the fork. The server never accepts two competing assertions for one native identifier on a branch, and it answers the second attempt with `CONFLICTING_ACCEPTED_ASSERTION`.
+
+### The policy subset the mock enforces
+
+The mock enforces a named subset of `schemas/policy_thresholds.yaml`, policy version 1.0.0 (ADR-0056). It does not run `policy/engine.py`. The test "names its actions and limits as schemas/policy_thresholds.yaml does" compares the subset with the file. The subset is:
+
+- Four approval actions. `in_refinery_tank_transfer` and `cdu_vdu_cut_point_shift` are Tier 1. `delivery_reschedule` and `spot_purchase_or_sale` are Tier 2.
+- The Tier 1 limits of 250,000 dollars of margin effect, 25,000 barrels for a transfer and 5 degrees Celsius for a cut point shift.
+- The Tier 2 limits of 1,000,000 dollars of margin effect, 50,000 barrels, 5,000,000 dollars of notional value and 72 hours for a reschedule.
+- Four prohibited actions: `release_lot_from_quality_hold`, `override_lims_assay`, `override_physical_bound_or_envelope` and `write_ot_setpoint_interlock_or_alarm_limit`. A proposal is also `PROHIBITED` when its `authority_class` says so, when a write-back target is `ot_historian`, or when it has a `TARGETS` link to an OT record.
+- Three invariants. The proposer cannot approve. An actor that is not a person cannot approve. A missing estimate counts as over the limit.
+- One grant check. The approver's role needs an Access Grant in force for the action's approval scope, for an approval and for a denial.
+
+A proposal over a limit, with a missing estimate, with an action outside the four, or with a tier that does not match its action gets `ESCALATION_REQUIRED`. The server then refuses an approval and still accepts a denial.
+
+These rules of the policy file are NOT_EVALUATED, because the mock does not enforce them:
+
+- The six other approval actions: `feed_rate_change_inside_envelope`, `unit_mode_change_inside_envelope`, `larger_feed_rate_change`, `max_distillate_or_max_gasoline_mode_swing`, `inter_terminal_transfer` and `reroute_held_lot_to_another_hold`.
+- The Tier 1 limits on a rate change and the Tier 2 limit of 15 degrees Celsius on a cut point shift.
+- Tier 2 physical approval. The scope `approve_tier_2_physical` exists in `contracts.ts` and no mock action uses it.
+- The `AUTO_EXECUTE` class: its four actions, its zero limits, its pre-approval grant and its limit of 20 executions per agent per logical hour.
+- The `ESCALATE` class beyond the refusal: its six triggers, its approver role and the new decision id.
+- The other nine prohibited actions in the file, for example `change_identity_mappings` and `reuse_approval_across_branches`.
+- The expiry periods of 30 and 240 logical minutes. Each mock proposal carries its own `expires_at_utc`.
+- The approver role the file names for each tier and domain. The mock reads the approver role from the proposal.
+- The measurement basis, which includes barrels at 60 degrees Fahrenheit and the notional value formula.
+
+### The fixture
+
+The fixture is the output of code. `fixture.test.ts` compares `world.synthetic.json` with what `buildWorldFixture.ts` produces and fails on any difference. A second test shows that the comparison fails for a file that differs by one character. The comparison never writes the file. With `PPC_WRITE_FIXTURE=1` a separate test writes the file and the comparison is skipped, so a write run proves nothing about the file.
+
+Two figures come from #257. Section 6 gives the Unit 5A lost profit opportunity of 1,979,059.40 dollars per day. Section 2 gives the 6.50 dollars per barrel penalty for CUST-07 at TERM-03. The margin record holds a prorated planning exposure of 1,979,059.40 * 8 / 24 = 659,686.47 dollars. That figure is a gross exposure on the plan's own number. It is not an amount that any Option recovers, and the fixture holds no realized outcome. Each estimate on an Option or a proposal carries its own class. The 80,000 dollar estimate on the spot-sale Option and the 42,000 dollar estimate on the Tier 1 transfer proposal carry the `SCENARIO_ASSUMPTION` class. The mock holds no `OBSERVED` value, because a public observation cannot be invented.
 
 ## 8. Verification checklist
 
-Requirement checked: a reader sees only what their role may read on the bound branch at the bound cutoff, and nothing on a screen can act outside the approval rules. The people this protects are the approver who relies on the screen and the owner of any hidden record. The method is boundary tests on the pure decision functions and a search of every server response and every rendered page, plus a run in a real browser.
+Requirement checked: a reader sees only what their role may read on the bound branch at the bound cutoff, and nothing on a screen can act outside the approval rules. The people this protects are the approver who relies on the screen and the owner of any hidden record. The method has three parts. Boundary tests check the pure decision functions. A scan compares the port responses and the rendered screens with an independent oracle. A run in a real browser checks the eight screens for console errors.
 
 Commands run in `apps/web` on this branch:
 
 | Check | Result |
 |---|---|
 | `npm run typecheck` | Pass |
-| `npm test` (7 files, 85 tests, 74 of them new) | Pass |
+| `npm test` | 9 files and 196 tests. 195 passed and 1 skipped |
 | `npm run build` (production app) | Pass |
 | `npm run prototype:build` | Pass |
 | Browser run of all eight screens | No console error |
 
+The skipped test writes the fixture and runs only with `PPC_WRITE_FIXTURE=1`. Of the 196 tests, 185 are new. They sit in 7 files under `src/prototype`. The other 11 tests, in 2 files, are the production app's unit tests.
+
 | Claim | Evidence | Result |
 |---|---|---|
-| Opaque `UNRESOLVED` denial | `UNRESOLVED` has exactly one key and is frozen. A denied id, a post-cutoff id and an id that does not exist return the same bytes. A stage with nothing to show renders the box and no id | Pass |
-| Zero leaked payload bytes | For 8 roles on 4 branches at every cutoff choice, no id and no payload text of a record that was not admitted appears in the server response or in any of the 8 rendered screens | Pass, with one stated exemption (decision 7) |
-| Zero post-cutoff leaks | No admitted record has `ingested_at_utc` after the bound cutoff. Canary strings in the delivery note, the invoice and the Release Authorization never appear | Pass |
-| Zero `r25_holdout` records | The holdout canary never appears and `include_r25_holdout` is `false` in every binding | Pass |
-| Zero hidden fields | The strings `hidden_truth` and `pearland-petroleum-hidden` occur nowhere in the fixture, a response or a page | Pass |
-| No other branch's data | The Hurricane Harvey canary never appears on the live branch | Pass |
-| UTC clock format | Only `YYYY-MM-DDTHH:MM:SS.ffffffZ` is accepted. Every `<time>` element on six screens carries that form | Pass |
-| No browser clock or time zone | A scan of every prototype source file finds no `Date.now()`, no `new Date()` without an argument, no `toLocale*`, no `Intl`, no `getTimezoneOffset`, no local date getter and no `Math.random` | Pass |
-| Daylight saving | Three fall-back days show the repeated hour with both offsets and `fold 1`. Three spring-forward days skip 02:00 to 03:00 | Pass |
-| 60 second boundary | The event is absent at `13:04:00Z` and present at `13:04:20Z` | Pass |
-| Maker-checker | The proposer cannot approve. The wrong role cannot approve. Only a person approves | Pass |
-| Expiry | A proposal past `expires_at_utc` on the logical clock is `EXPIRED` and has no control | Pass |
-| No OT write | No proposal targets `ot_historian`. A `PROHIBITED` proposal has no write target and no approve control. The ICE screen has no button, input or select | Pass |
-| Three authorizations stay separate | Each has its own check, panel and state. A reader without the grant sees `UNRESOLVED` for that check only | Pass |
-| Graph filtered before the browser | Relate WASM holds exactly the admitted nodes and relationships. A write query is rejected and changes nothing | Pass |
-| Deep links keep context | Every context-taking link carries `site_id`, `branch_id` and the bound `cutoff_utc`. No link carries a role, an actor or a grant | Pass |
+| Opaque `UNRESOLVED` denial | `UNRESOLVED` has exactly one key and is frozen. A denied id, a post-cutoff id and an id that does not exist return the same bytes. An `UNRESOLVED` stage shows no count, no name and no record id | Pass |
+| The server admits what an independent oracle admits | `__tests__/oracle.ts` restates the admission rule and imports nothing from the mock server. For 8 personas on 4 branches at every cutoff choice, which is 128 contexts, the ids the server admits equal the ids the oracle admits | Pass |
+| No forbidden token in a response or a screen, for the fixture and those contexts | For each context the test searches the port responses, the graph projection and all 8 rendered screens. A forbidden token is an id, a string of 4 or more characters, or a number with 3 or more significant digits in each printed form, taken from a record the oracle does not admit. A token is exempt only when an admitted record holds it as its own fact, or when `__tests__/sharedValues.ts` lists it in `SHARED_VALUES` with a reason | Pass, with one stated exemption (decision 7) |
+| The scan covers states after a decision | The same scan runs after an approval with a blocked write-back, an executed approval, a denial and steward decisions. It runs on the branch comparison result and the screen that shows it. It runs on every refusal a decision port returns | Pass |
+| Admission boundaries | Nine tests each change one record or one grant in a copy of the fixture. They cover the fork instant, the cutoff instant, `valid_until_utc`, a grant recorded after the cutoff, `DENY` over `ALLOW`, a revocation, an `r25_holdout` record, a record on another branch, and a role with no grant or with every grant | Pass |
+| Fixture lint | A distinctive value is an own fact under one grant scope only, unless `SHARED_VALUES` lists it. Every distinctive value in a quoted fact belongs to its basis records or to the record that quotes it. Every `SHARED_VALUES` entry is used, has a reason and appears once | Pass |
+| Quoted facts | Each role gets exactly the statements whose basis records it may see. Every finance reader gets the Margin-at-Risk figure, and each input reaches only a reader who may see its owner. A hidden quoted fact is an `UNRESOLVED` object in a fixed slot and is left out of a list with no count | Pass |
+| No post-cutoff record, no `r25_holdout` record, no split | No response holds a record ingested after the bound cutoff, an `r25_holdout` record or a `split` field. `include_r25_holdout` is `false` in every binding | Pass |
+| Zero hidden fields | The test reads the forbidden names from `apps/web/test-resources/forbidden-names.json`, which is outside the source tree, and no source file spells one. The names `hidden_truth` and `pearland-petroleum-hidden` occur nowhere in the fixture, a response or a screen | Pass |
+| No counter across a grant boundary | A decision the reader may not see changes no byte of what that reader gets | Pass |
+| Context binding | The server refuses an unknown actor, branch or site and binds no fallback. The binding is frozen and holds copies. The server binds again on every call, so a changed binding gains nothing. The app shows one `UNRESOLVED` state with no other key for each refusal | Pass |
+| Address | The address carries the view, the site, the branch and the cutoff, and never the actor. The app ignores an actor that someone writes into a link | Pass |
+| UTC clock format | Only `YYYY-MM-DDTHH:MM:SS.ffffffZ` is accepted. Every `<time>` element on all eight screens, for three roles, carries that form. A control test shows that the scan fails for a `<time>` element with no `datetime` attribute | Pass |
+| No browser clock or time zone | A scan of every prototype source file finds no `Date.now()`, no `new Date()` without an argument, no `performance.now()`, no `toLocale*`, no `Intl`, no `getTimezoneOffset`, no local date getter or setter and no `Math.random` | Pass |
+| Daylight saving | Each fall-back day in #257 shows the repeated hour with `fold 1`. Each spring-forward day in #257 skips 02:00 to 03:00 | Pass |
+| 60 second boundary | The event is delivered at or before `13:04:00Z` and ingested after it. It is absent at `13:04:00Z` and present at `13:04:20Z` | Pass |
+| Maker-checker | The proposer cannot approve, whatever the letter case of the actor id. An actor that is not a person cannot approve. The wrong role cannot approve. A denial is final | Pass |
+| Expiry | A proposal expires at the instant of its expiry on the logical clock, in the status and in the decision. The expired row has no decision control and says why | Pass |
+| Policy subset | The mock's action names and limits match `schemas/policy_thresholds.yaml`. The server refuses an approval at the named tier when a required estimate is missing or over the limit. It refuses a decision when no Access Grant in force lets the approver's role decide the action | Pass |
+| Blocked write-back | After a valid approval the write-back is blocked when ERPNext is in `RECOVERY_GAP` and the lot has no Release Authorization. A lot counts as released only through a `RELEASES` link from a Release Authorization, and only when the lot itself is admitted. The row then states "Approved. Execution blocked. No Instruction issued." | Pass |
+| No OT write | Every proposal that names an OT action or an OT target is `PROHIBITED`, and the server writes to no OT system. A `PROHIBITED` proposal has no approve control. The ICE screen has one button, which opens the Crosswalk review, and no field | Pass |
+| Three authorizations stay separate | Each has its own check. The screen shows the three kinds apart | Pass |
+| Crosswalk decisions | Only the `IDENTITY_STEWARD` accepts or rejects. Each branch keeps its own decision. A child branch inherits a parent's decision only when it was made at or before the fork. The server never accepts two competing assertions for one native identifier on a branch | Pass |
+| Graph filtered before the browser | Relate WASM holds exactly the admitted nodes and relationships. A write query is rejected | Pass |
+| Related records, not a cause | The Explorer calls its result related records. "Why" is never `ANSWERED` | Pass |
+| Three figures stay apart | The gross exposure, each Option's estimate and the booked outcome sit in three places. No screen prints their sum for any role | Pass |
+| Hand-offs keep context | Every hand-off that takes context carries `site_id`, `branch_id` and the bound `cutoff_utc`. No hand-off carries a role, an actor or a grant. The open action appears only for an address a repository records | Pass |
+| Late answers | Each panel has its own request number. A late answer never replaces a newer one and never fills a cleared panel | Pass |
 
-Found while testing and fixed: an Option's "evidence against" text told a Credit Manager that the lot was on `QUALITY_HOLD`, although that reader may not read lab records. The Option record was admitted, and it restated a fact from another domain. Each evidence statement now carries the id of its basis record, and the server drops a statement when the reader may not see that record. A blocked write-back receipt had the same fault and now carries a reason code and a link to the cause.
+### What the leak test does not prove
 
-Found on a second read of the code and fixed, each with a test that fails without the fix:
+The leak test is a test over one fixture and the contexts listed above. It is not a proof for every value the server could derive. It has these limits:
 
-- A decided Crosswalk Assertion named the current reader as its steward. It now names the steward who decided.
-- A Crosswalk decision showed at past cutoffs and on other branches, and the server accepted one in a past view. A decision is now stamped with its branch and the branch's logical clock, and the server refuses one that is not made at the branch head.
-- The write-back path counted any link from a Release Authorization to the lot as a release. It now requires the `RELEASES` link, as the authorization check does.
+- It finds a hidden value only when the value appears as one of the tokens described above. A string shorter than 4 characters and a number with fewer than 3 significant digits are not tokens. A value the server computes from hidden records without repeating one of their tokens is not a token either.
+- It covers the fixture and the changed copies that the boundary tests build. It says nothing about another world.
+- It covers the states it scans. A state that no test reaches is not covered.
+- A value in `SHARED_VALUES` is exempt in every context. A person has to review that list when the fixture changes.
 
-Also fixed, without a test: a late answer to a decision or a branch comparison could replace the view of a newer context; the hand-off panel stayed open after a context change; a failed load of the graph engine left the explorer waiting; and graph nodes could not be reached by keyboard.
+### Found by two independent reviews and fixed
+
+Two independent reviews read commit `1f194c1` and reported the faults below. Each one is fixed, and each bullet names a test that now covers it.
+
+- A steward's decision on one branch replaced the decision on another branch, and the first branch then offered the decision again. The server now stores each decision for its own branch. Test: "keeps each branch's decision: reject on live, accept on the what-if, and live still reads REJECTED".
+- The margin record, the Options and the proposals restated facts from records the reader may not see, for example the LP rate. Each restated fact is now a quoted fact that names its basis records. Tests: "returns to each role exactly the statements whose basis records that role may see" and "keeps the Margin-at-Risk figure for every finance reader and returns each input only with its owner".
+- Option evidence could contradict the authority panel, and the Available-to-Promise figure named no stock. Tests: "states only what the basis record holds, and agrees with the authority panel" and "names the stock behind the Available-to-Promise figure and its condition, only for a reader who may see the lot".
+- The Crosswalk identifier exemption reached readers other than the steward. Test: "returns the canonical identifier only with its target record, except to IDENTITY_STEWARD".
+- Branch and cutoff labels described events before the reader was admitted to them. A sequence number in the ids of decision records counted writes the reader could not see. Screens said that nothing existed where the reader could not see it. Tests: "names branches and cutoffs without describing any record", "carries no counter across a grant boundary: a hidden decision changes no byte of what another reader gets" and "words absence as not visible to this role at this cutoff, never as non-existence".
+- An unknown actor got the Commercial Manager persona and the live branch. The server now refuses. Tests: "refuses an unknown actor, branch or site and binds no fallback persona or branch" and "loads as UNRESOLVED with no other key, for an unknown actor, branch or site and a malformed cutoff".
+- The mock approved a proposal with no margin estimate and a proposal with no action grant. A different letter case in the actor id let the proposer approve. No test reached the rule that only a person approves. Tests: "refuses to approve at the named tier when a required estimate is missing or over the limit", "refuses a decision when no Access Grant in force lets the approver's role decide the action", "blocks the proposer from approving the same proposal, whatever the letter case of the actor id" and "refuses an actor that is not a person, even with the right role and a different proposer".
+- The transfer that the tests used as a valid approval had no estimate, so the policy file would escalate it. The fixture now holds one valid transfer and one with no estimate. Tests: "holds one valid transfer and one transfer with no estimate, and treats them differently" and "names its actions and limits as schemas/policy_thresholds.yaml does".
+- An identity conflict left the review screen after the steward decided its first member. Tests: "keeps a conflict in review when its first member is rejected, until one member is accepted" and "never accepts two competing assertions for one native identifier on a branch".
+- The leak test took its list of hidden records from the server it tested, and it spelled a forbidden name inside `apps/web/src`, which a repository check rejects. Other tests proved less than their names said. Tests: "imports nothing from the mock server, in the oracle or in the shared values list", "reads the names from a test resource outside the source tree, and no source file spells one", "the comparison fails for a file that differs from the builder output by one character" and "offers no decision control on the expired proposal and says why (F10)".
+- After an approval whose write-back was blocked, the row showed `APPROVED` alone and the question strip showed `ANSWERED`. Tests: "direct entry to the queue: the decided row stays expanded and states all three results" and "does not answer what PPC should do with an approval whose execution is blocked".
+- The decision trail matched records by a part of the id. Tests: "finds a receipt whose id does not contain the proposal id" and "keeps apart two proposals where one id is a prefix of the other".
+- The Explorer presented a chain of links from the event to the margin as the answer to "Why". A shared asset is enough to connect two records that have nothing else in common. Tests: "shows both of two events that share an asset, though only one changed the schedule" and "never offers a path from the event to the margin, and never marks Why as ANSWERED".
+- The margin figure carried a label that called it recovered, and no realized outcome supports that. Three figures that answer different questions sat together. Tests: "names the margin figure for what it is and holds no field or label that calls it recovered" and "never prints a sum of the three figures on any screen for any role".
+- A checkpoint status was readable before the time it describes. The comparison reported one cutoff for both sides. A late answer could replace a newer comparison or fill a cleared panel. Tests: "makes no checkpoint status record readable before the time it describes", "reports the cutoff each side was read at, and reads the baseline at its own head" and "select B, then C, then clear: neither late answer fills the cleared panel".
+- A proposal that named an OT action passed a test that looked only at its write-back list. Keyboard focus stayed behind the hand-off. Loading and error states replaced the context bar. Tests: "treats every proposal that names an OT action or an OT target as PROHIBITED, and writes to no OT system", "is a modal dialog: it opens with showModal, and Escape and Stay here both close it through the dialog (F11)" and "keeps the SYNTHETIC ribbon and a neutral context bar while loading, and shows no data".
+
+One more fault was found while this brief was checked against the code. The Basis column of the unit conversion table printed "undefined", because the screen read a field the fixture does not have. Tests: "prints the basis of each unit conversion edge" and "shows no undefined, NaN or [object Object] as text, for every persona, branch and cutoff choice".
+
+### Known limits of the prototype
+
+- The ranked Options table has no hand-off for an Option, and a row of the approvals queue has none for a proposal. Both records get their hand-offs only when they show as a record card in the Explorer.
+- No record card offers a hand-off for the OT observation, the LP run, the schedule revision, the authorization, the receipt or a write-back step receipt.
+- The question strip has no Backcasting hand-off.
+- Only the TAR twin has an address. Every other hand-off shows the target path and offers no open action.
+- Semantic release gate 6 covers `DENY` over `ALLOW`, revoked, expired and backdated grants and the `r25_holdout` split. It shows `PASS` in the fixture. That is a synthetic status. No test here runs the gate in any of its three engines, so nothing behind the status exercises expired or backdated grants. The boundary tests in this section check the mock server's own grant rule and not the gate.
+- No test renders `PrototypeApp.tsx`. The rules it applies are tested in `appState.ts`.
+- A keyboard and screen-reader pass is NOT_EVALUATED beyond the hand-off dialog.
+- The mock records are NOT_EVALUATED against `schemas/v2/`.
+- The policy rules listed in section 7 are NOT_EVALUATED in the mock.
 
 Not run, and why:
 
 - The Playwright suite. It covers the production app, which this work does not change.
 - Any check against a live backend. None exists for World Model v2.
-- A keyboard and screen-reader pass. NOT_EVALUATED.
 
-The results of the full `scripts/check.sh` run and of the independent review are recorded in the pull request for this work.
+The results of the full `scripts/check.sh` run and of the independent reviews are recorded in the pull request for this work.
 
 ## 9. Decisions for the owner
 
@@ -452,30 +601,30 @@ The "Recommendation agreed" column gives the line the answer form showed, which 
 | 1 | ICE diagnostics inside `apps/web`. ADR-0100 allows the view in `apps/web`, EDI or the TAR twin | Land ADR-0100 before the ICE screen is built, and confirm `apps/web` as the place for the view | Agree with the recommendation | ADR-0100 merged in pull request #282 at `2026-12-25T03:08:23Z`, so the condition is met |
 | 2 | Does Backcasting embed ECE screens or link to a separate ECE app | Link | Agree with the recommendation | It sets how many applications a reader moves between. ADR-0099 gives ECE its own application |
 | 3 | How `branch_id` and `cutoff_utc` reach a sibling app | The link carries them as a request and the target binds its own context | Agree with the recommendation | A cutoff in a URL that the target trusts is a way around the cutoff |
-| 4 | What happens to today's seven tabs | Keep the current app until the new screens reach the same coverage | Agree with the recommendation | Removing them early loses 13 Playwright tests of coverage |
+| 4 | What happens to today's seven tabs | Keep the current app until the new screens reach the same coverage | Agree with the recommendation | Removing them early loses the coverage of the 16 Playwright tests. The review page said 13, which was a miscount |
 | 5 | The five stage names on screen | ADR-0098 names, with the brief's wording as subtitles | Agree with the recommendation | The brief and the ADR name the stages differently |
 | 6 | How live-branch records in April to June 2028 relate to the `r25_holdout` split | Treat live-branch records as their own split and keep `r25_holdout` closed | Agree with the recommendation | The live story sits inside the holdout months |
-| 7 | May a Crosswalk Assertion show the canonical identifier of a record the steward cannot read | Yes, the identifier only | Agree with the recommendation | This is the one exemption in the leak test |
+| 7 | May a Crosswalk Assertion show the canonical identifier of a record the steward cannot read | Yes, the identifier only | Agree with the recommendation | This is the one exemption in the leak test. The server gives it to the `IDENTITY_STEWARD` only. No other reader sees the identifier without its target record |
 | 8 | What does an approver see when a write-back is blocked by a cause in a domain they cannot read | A reason code on the step, and the cause record only if the reader may see it | Agree with the recommendation | It decides how much a receipt reveals |
 | 9 | Are evidence statements on an Option admitted one at a time with their basis record | Yes | Agree with the recommendation | Without it a derived record restates hidden facts |
 
 Two actions were in this section's earlier, longer recommendations and not in the form line. They are not decided:
 
 - Decision 3: move to an opaque handle issued by the server before real access control exists.
-- Decision 4: retire the Evidence, Backcast and Telemetry tabs in favor of links once the new screens reach the same coverage.
+- Decision 4: retire the Evidence tab, the Backcast panel and the Telemetry tab in favor of links once the new screens reach the same coverage. The review page called all three "tabs". Backcast is a panel inside the overview tab.
 
 A Wayfinder map is needed before the build starts. #257 defers these screens to a separate track, and I found no map or tickets for the PPC part of it.
 
 ## 10. Assumptions and unknowns
 
-- The grant scope names (13 values in `contracts.ts`) are a mock vocabulary. WM2-02 owns the real one.
+- The grant scope names are a mock vocabulary. `contracts.ts` has 16 values, which are 13 read scopes and 3 approval scopes. WM2-02 owns the real one.
 - The baseline branch id `wm2-baseline` is a placeholder.
 - The prototype has 8 personas, one for each of 8 of the 9 roles in `schemas/v2/workforce_v2_role.schema.json`. It has none for VP Supply and Operations. The full roster is larger.
 - The `IDENTITY_STEWARD` persona is SYNTHETIC. Real ownership under ADR-0056 stays `OWNER_PENDING`.
 - A revoked grant stops applying to every view whose cutoff is at or after the revocation. Views at an earlier cutoff keep it. This reading of "non-retroactive" needs confirmation against ADR-0093.
 - ERPNext links use the version 15 route `/app/<doctype>/<name>`. Version 16 moved the prefix to `/desk` [61]. The prefix must be a setting.
 - OpenMetadata links use `/table/<fqn>/lineage`, taken from the UI route constants [62]. No documentation page confirms it.
-- Whether ERPNext can enforce a cutoff is NOT_ESTABLISHED. Links to it therefore carry no cutoff, and the hand-off panel says the page can show later changes.
+- Whether ERPNext can enforce a cutoff is NOT_ESTABLISHED. Links to it therefore carry no cutoff, and the hand-off dialog says the page can show later changes.
 - The catalog table names in `siblings.json` are invented.
 
 ## Sources

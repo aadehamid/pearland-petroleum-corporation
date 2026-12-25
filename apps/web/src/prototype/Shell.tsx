@@ -4,7 +4,7 @@
 import { chicagoProjection, formatUtcZ } from "./clock";
 import type { BranchComparison, ContextBinding, ContextRequest, DeepLink, Lookup, Snapshot } from "./contracts";
 import type { GraphProjection } from "./graph";
-import { HandOffPanel, PROVENANCE_CLASSES, VIEWS, type ViewId, type ViewProps } from "./ui";
+import { ContextUnresolved, HandOffPanel, PROVENANCE_CLASSES, VIEWS, type ViewId, type ViewProps } from "./ui";
 import { Approvals } from "./views/Approvals";
 import { Branches } from "./views/Branches";
 import { Crosswalk } from "./views/Crosswalk";
@@ -21,6 +21,12 @@ export interface ShellProps {
   focus: string | null;
   handOffLink: DeepLink | null;
   notice: string | null;
+  /** False when the notice reports a refusal or a failed request. */
+  noticeOk?: boolean;
+  /** The proposal whose decision was just requested. Its row stays expanded. */
+  decided?: string | null;
+  /** A decision request is in flight. Decision controls are disabled until it settles. */
+  busy?: boolean;
   comparison: Lookup<BranchComparison> | null;
   compareWith: string;
   onNavigate: (view: ViewId, focus?: string) => void;
@@ -37,19 +43,53 @@ function switchBranch(ctx: ContextBinding, branchId: string, onContext: ShellPro
   onContext({ branch_id: branch.branch_id, requested_cutoff_utc: branch.head_utc });
 }
 
+const SYNTHETIC_NOTICE = "SYNTHETIC contract mock. PPC is a fictional company. No value on this page describes a real company.";
+
+function Brand() {
+  return (
+    <div className="ctx-brand">
+      <span className="brand-tag">PPC</span>
+      <div>
+        <div className="topbar-title">Refinery A core app</div>
+        <div className="topbar-sub">Prototype · contract mock</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The frame while no context is bound: before the first answer, during a change of branch, role
+ * or cutoff, and after a refusal. It keeps the SYNTHETIC ribbon and a neutral context bar, and it
+ * takes no snapshot, so it cannot show a record or an earlier role.
+ */
+export function BindingShell({ state, onRetry, onDefault }: { state: "BINDING" | "UNRESOLVED"; onRetry: () => void; onDefault: () => void }) {
+  return (
+    <div className="proto-shell" data-shell-state={state}>
+      <div className="synthetic-ribbon" data-synthetic>{SYNTHETIC_NOTICE}</div>
+      <header className="ctxbar" data-context="NOT_BOUND">
+        <Brand />
+        <div className="ctx-bound">
+          <span className="ctx-bound-label">Binding context</span>
+          <strong>{state === "BINDING" ? "Waiting for the server" : "UNRESOLVED"}</strong>
+          <span className="ctx-bound-sub">No site, branch, role or cutoff is bound.</span>
+        </div>
+      </header>
+      <main className="proto-main" data-context-state={state}>
+        {state === "BINDING"
+          ? <p role="status" aria-live="polite">Binding context. No data is shown until the server binds it.</p>
+          : <ContextUnresolved onRetry={onRetry} onDefault={onDefault} />}
+      </main>
+    </div>
+  );
+}
+
 function ContextBar({ snapshot, onContext }: Pick<ShellProps, "snapshot" | "onContext">) {
   const ctx = snapshot.context;
   const site = chicagoProjection(ctx.cutoff_utc);
   const offBaseline = ctx.branch.kind !== "BASELINE";
   return (
     <header className="ctxbar" data-branch-kind={ctx.branch.kind}>
-      <div className="ctx-brand">
-        <span className="brand-tag">PPC</span>
-        <div>
-          <div className="topbar-title">Refinery A core app</div>
-          <div className="topbar-sub">Prototype · contract mock</div>
-        </div>
-      </div>
+      <Brand />
       <label className="control-group">
         <span>Site</span>
         <select value={ctx.site_id} disabled aria-label="Site">
@@ -72,7 +112,7 @@ function ContextBar({ snapshot, onContext }: Pick<ShellProps, "snapshot" | "onCo
         <span>Requested cutoff (UTC)</span>
         <select value={ctx.requested_cutoff_utc} aria-label="Requested cutoff" onChange={(e) => onContext({ requested_cutoff_utc: e.target.value })}>
           {!ctx.cutoff_choices.some((c) => c.cutoff_utc === ctx.requested_cutoff_utc) && <option value={ctx.requested_cutoff_utc}>{formatUtcZ(ctx.requested_cutoff_utc)} · from link</option>}
-          {ctx.cutoff_choices.map((c) => <option key={c.cutoff_utc} value={c.cutoff_utc}>{formatUtcZ(c.cutoff_utc)} · {c.label}</option>)}
+          {ctx.cutoff_choices.map((c) => <option key={c.cutoff_utc} value={c.cutoff_utc}>{formatUtcZ(c.cutoff_utc)}{c.label ? ` · ${c.label}` : ""}</option>)}
         </select>
       </label>
       <div className="ctx-bound" data-bound-cutoff={ctx.cutoff_utc}>
@@ -96,7 +136,7 @@ export function Shell(props: ShellProps) {
   return (
     <div className="proto-shell">
       <div className="synthetic-ribbon" data-synthetic>
-        SYNTHETIC contract mock. PPC is a fictional company. No value on this page describes a real company. Bundle <code>{ctx.bundle_version}</code> · semantic release <code>{ctx.semantic_release}</code> · r25_holdout excluded.
+        {SYNTHETIC_NOTICE} Bundle <code>{ctx.bundle_version}</code> · semantic release <code>{ctx.semantic_release}</code> · r25_holdout excluded.
       </div>
       <ContextBar snapshot={snapshot} onContext={props.onContext} />
       <div className="proto-body">
@@ -117,8 +157,8 @@ export function Shell(props: ShellProps) {
           {view === "chain" && <MissionCommand {...viewProps} />}
           {view === "explorer" && <Explorer {...viewProps} projection={projection} focus={focus} />}
           {view === "branches" && <Branches {...viewProps} comparison={props.comparison} compareWith={props.compareWith} onCompare={props.onCompare} onSwitch={(branchId) => switchBranch(ctx, branchId, props.onContext)} />}
-          {view === "approvals" && <Approvals {...viewProps} focus={focus} notice={props.notice} onDecide={props.onDecideProposal} />}
-          {view === "crosswalk" && <Crosswalk {...viewProps} notice={props.notice} onDecide={props.onDecideCrosswalk} />}
+          {view === "approvals" && <Approvals {...viewProps} focus={focus} notice={props.notice} decided={props.decided ?? null} busy={props.busy ?? false} onDecide={props.onDecideProposal} />}
+          {view === "crosswalk" && <Crosswalk {...viewProps} notice={props.notice} noticeOk={props.noticeOk ?? true} busy={props.busy ?? false} onDecide={props.onDecideCrosswalk} />}
           {view === "resilience" && <Resilience {...viewProps} />}
           {view === "ice" && <IceDiagnostics {...viewProps} />}
           {view === "siblings" && <Siblings {...viewProps} />}

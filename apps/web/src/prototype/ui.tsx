@@ -3,14 +3,14 @@
 
 import type { ReactNode } from "react";
 import { chicagoProjection, formatNumber, formatUsd, formatUtcZ, isUtcZ } from "./clock";
-import type { AdmittedRecord, ContextBinding, DeepLink, EvidenceItem, ProvenanceClass, Snapshot } from "./contracts";
+import { isQuotedFact, isUnresolved, type AdmittedRecord, type ContextBinding, type DeepLink, type ProvenanceClass, type QuotedFact, type Snapshot } from "./contracts";
 import { linksForRecord } from "./deepLinks";
 
 export type ViewId = "chain" | "explorer" | "branches" | "approvals" | "crosswalk" | "resilience" | "ice" | "siblings";
 
 export const VIEWS: Array<{ id: ViewId; label: string; hint: string }> = [
   { id: "chain", label: "Mission Command", hint: "Event to margin, in five stages" },
-  { id: "explorer", label: "Context Explorer", hint: "Graph neighborhood and paths" },
+  { id: "explorer", label: "Context Explorer", hint: "Graph neighborhood and related records" },
   { id: "branches", label: "Branches", hint: "Checkpoints, write-back, comparison" },
   { id: "approvals", label: "Approvals", hint: "Proposals and authorizations" },
   { id: "crosswalk", label: "Crosswalk review", hint: "Identity mappings and conflicts" },
@@ -48,8 +48,27 @@ export function UnresolvedBox() {
   return (
     <div className="unresolved" role="status" data-state="UNRESOLVED">
       <strong>UNRESOLVED</strong>
-      <span>Nothing is available to your role on this branch at this cutoff.</span>
+      <span>Nothing is visible to this role on this branch at this cutoff.</span>
     </div>
+  );
+}
+
+/**
+ * The one screen for a context the server refused to bind. It takes no data and gives no reason,
+ * so an unknown actor, an unknown branch and a malformed cutoff look the same.
+ */
+export function ContextUnresolved({ onRetry, onDefault }: { onRetry: () => void; onDefault: () => void }) {
+  return (
+    <>
+      <div className="unresolved" role="alert" data-state="UNRESOLVED">
+        <strong>UNRESOLVED</strong>
+        <span>The server did not bind this context. No data is shown.</span>
+      </div>
+      <div className="chips">
+        <button type="button" className="btn-primary" data-retry onClick={onRetry}>Try again</button>
+        <button type="button" className="btn-secondary" data-default-context onClick={onDefault}>Open the default context</button>
+      </div>
+    </>
   );
 }
 
@@ -81,14 +100,37 @@ export function Utc({ at, site = false }: { at: string; site?: boolean }) {
 
 export function StatePill({ state }: { state: string }) {
   const tone =
-    /^(UP|PASS|CURRENT|SEALED|IN_SYNC|ACCEPTED|APPROVED|EXECUTED|PRESENT|ONLINE|ANSWERED|ACTIVE|OPTIMAL|GOOD)/.test(state) ? "ok"
-    : /^(RECOVERY_GAP|DENIED|EXPIRED|BLOCKED|BAD|PROHIBITED|REJECTED|QUALITY_BAD|VERIFICATION_DRIFT|CONFLICT|DEAD_LETTERED)/.test(state) ? "bad"
+    /^(UP|PASS|CURRENT|SEALED|IN_SYNC|ACCEPTED|APPROVED|EXECUTED|PRESENT|ONLINE|ANSWERED|ACTIVE|OPTIMAL|GOOD|ISSUED)/.test(state) ? "ok"
+    : /^(RECOVERY_GAP|DENIED|EXPIRED|BLOCKED|EXECUTION_BLOCKED|BAD|PROHIBITED|REJECTED|QUALITY_BAD|VERIFICATION_DRIFT|CONFLICT|DEAD_LETTERED)/.test(state) ? "bad"
     : /^(UNRESOLVED)/.test(state) ? "unres"
     : "warn";
   return <span className={`pill pill-${tone}`}>{state}</span>;
 }
 
-const HIDDEN_KEYS = new Set(["title", "name", "canary", "note", "evidence_for", "evidence_against", "tree", "edge_nodes", "quality_counts", "logical_sequence"]);
+const HIDDEN_KEYS = new Set(["title", "name", "canary", "note", "evidence_for", "evidence_against", "terms", "ranking_note", "tree", "edge_nodes", "quality_counts"]);
+
+/** The text of one quoted fact the server returned. The basis ids follow in the caller. */
+function quotedText(fact: QuotedFact): string {
+  return String(fact.statement ?? fact.value ?? fact.record_id ?? "");
+}
+
+/**
+ * Quoted facts the server returned for one slot. The server omits a fact whose basis the reader
+ * may not see, so an empty list renders nothing: the screen says nothing about what it lacks.
+ */
+export function QuotedList({ items }: { items: unknown }) {
+  const list = Array.isArray(items) ? items.filter(isQuotedFact) : [];
+  if (list.length === 0) return null;
+  return (
+    <ul className="evidence" data-quoted>
+      {list.map((item) => (
+        <li key={item.basis.join("+") + quotedText(item)}>
+          {quotedText(item)} {item.basis.map((id) => <code key={id}>{id}</code>)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function formatValue(key: string, value: unknown): ReactNode {
   if (value === null || value === undefined) return <span className="muted">none</span>;
@@ -99,12 +141,16 @@ function formatValue(key: string, value: unknown): ReactNode {
   }
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value === "string") return isUtcZ(value) ? <Utc at={value} /> : value;
-  if (Array.isArray(value)) return value.map(String).join(", ");
+  if (isUnresolved(value)) return <StatePill state="UNRESOLVED" />;
+  if (isQuotedFact(value)) return quotedText(value);
+  if (Array.isArray(value)) return value.some(isQuotedFact) ? <QuotedList items={value} /> : value.map(String).join(", ");
   return Object.entries(value as Record<string, unknown>).map(([k, v]) => `${k}: ${String(v)}`).join("; ");
 }
 
 function Facts({ payload, keys }: { payload: Record<string, unknown>; keys?: string[] }) {
-  const entries = keys ? keys.filter((k) => k in payload).map((k) => [k, payload[k]] as const) : Object.entries(payload).filter(([k]) => !HIDDEN_KEYS.has(k));
+  const listed = keys ? keys.filter((k) => k in payload).map((k) => [k, payload[k]] as const) : Object.entries(payload).filter(([k]) => !HIDDEN_KEYS.has(k));
+  // An empty list has nothing to show, and the row is left out so the screen states no absence.
+  const entries = listed.filter(([, value]) => !(Array.isArray(value) && value.length === 0));
   if (entries.length === 0) return null;
   return (
     <dl className="facts">
@@ -120,17 +166,9 @@ function Facts({ payload, keys }: { payload: Record<string, unknown>; keys?: str
 
 /** Evidence statements on an Option. An empty list renders as UNRESOLVED: the reader cannot tell "none" from "hidden". */
 export function EvidenceList({ items }: { items: unknown }) {
-  const list = Array.isArray(items) ? (items as EvidenceItem[]) : [];
+  const list = Array.isArray(items) ? items.filter(isQuotedFact) : [];
   if (list.length === 0) return <StatePill state="UNRESOLVED" />;
-  return (
-    <ul className="evidence">
-      {list.map((item) => (
-        <li key={item.basis + item.statement}>
-          {item.statement} <code>{item.basis}</code>
-        </li>
-      ))}
-    </ul>
-  );
+  return <QuotedList items={list} />;
 }
 
 export function recordTitle(record: AdmittedRecord): string {
@@ -205,12 +243,23 @@ export function byType(snapshot: Snapshot, type: string): AdmittedRecord[] {
   return snapshot.records.filter((r) => r.record_type === type);
 }
 
-/** The panel a deep link opens first. It shows where the user is going and what context travels. */
+/**
+ * Opens a dialog element as a modal dialog. The browser then moves focus inside it, closes it on
+ * Escape, keeps Tab inside it and returns focus to the control that opened it when it closes.
+ */
+export function openAsModal(dialog: Pick<HTMLDialogElement, "open" | "showModal"> | null): void {
+  if (dialog && !dialog.open) dialog.showModal();
+}
+
+/**
+ * The panel a deep link opens first. It shows where the user is going and what context travels.
+ * It is a modal dialog: "Stay here" and Escape both close it through the dialog's own close event.
+ */
 export function HandOffPanel({ link, onClose }: { link: DeepLink; onClose: () => void }) {
   return (
-    <div className="handoff" role="dialog" aria-label="Leave the PPC core app">
+    <dialog className="handoff" aria-labelledby="handoff-title" ref={openAsModal} onClose={onClose}>
       <div className="handoff-card">
-        <h2>Open in {link.target.label}</h2>
+        <h2 id="handoff-title">Open in {link.target.label}</h2>
         <p className="muted">{link.target.owns}</p>
         <dl className="facts">
           <div>
@@ -229,17 +278,17 @@ export function HandOffPanel({ link, onClose }: { link: DeepLink; onClose: () =>
             ? "The link asks the target for this branch and cutoff. The target binds its own context on its own server and applies its own Access Grants. Your role does not travel in the link."
             : "This system owns the record. The link carries the record name only. Cutoff and branch do not apply there, so the page can show later changes."}
         </p>
-        <div className="chips">
+        <form method="dialog" className="chips">
           {link.href && (
             <a className="btn-primary" href={link.href} target="_blank" rel="noreferrer noopener">
               Open {link.target.label}
             </a>
           )}
-          <button type="button" className="btn-secondary" onClick={onClose}>
+          <button type="submit" className="btn-secondary" autoFocus>
             Stay here
           </button>
-        </div>
+        </form>
       </div>
-    </div>
+    </dialog>
   );
 }

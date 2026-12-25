@@ -76,6 +76,7 @@ body { margin: 0; }
 .chip-link { border-color: #1d4ed8; color: #1d4ed8; }
 .chip:hover { background: #f1f5f9; }
 .proto-main .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.proto-main .data-table button { white-space: nowrap; }
 .proto-main .data-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; padding: 6px 8px; border-bottom: 1px solid #cbd5e1; }
 .proto-main .data-table td { padding: 6px 8px; border-bottom: 1px solid #eef2f7; vertical-align: top; overflow-wrap: anywhere; }
 .row-active td { background: #f0fdfa; }
@@ -115,8 +116,18 @@ body { margin: 0; }
 .gnode-label { font-size: 10px; fill: #64748b; }
 .gnode-id { font-size: 11px; fill: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .code-textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin: 8px 0; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; }
-.handoff { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
-.handoff-card { background: #fff; border-radius: 10px; padding: 18px 20px; max-width: 560px; width: 100%; font-size: 13.5px; }
+dialog.handoff { border: 0; border-radius: 10px; padding: 0; max-width: 560px; width: calc(100% - 32px); }
+dialog.handoff::backdrop { background: rgba(15, 23, 42, 0.45); }
+.handoff-card { background: #fff; padding: 18px 20px; font-size: 13.5px; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; font-size: 13px; }
+.figures > div { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+.figures h3 { margin: 0 0 6px; font-size: 13px; }
+.figures .figure-value { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.terms { margin: 6px 0 0; display: grid; gap: 2px; font-size: 12px; }
+.terms > div { display: grid; grid-template-columns: minmax(84px, 34%) 1fr; gap: 6px; }
+.terms dt { color: #64748b; }
+.terms dd { margin: 0; overflow-wrap: anywhere; }
+.proposal-states { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .handoff-card h2 { margin: 0 0 4px; font-size: 17px; }
 .proto-main .alert-error, .proto-main .alert-ok { border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
 .proto-main .alert-error { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
@@ -125,7 +136,7 @@ body { margin: 0; }
   .proto-body { grid-template-columns: 1fr; }
   .proto-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #e2e8f0; }
   .legend { display: none; }
-  .host-grid, .two-col, .auth-grid, .evidence-pair { grid-template-columns: 1fr; }
+  .host-grid, .two-col, .auth-grid, .evidence-pair, .figures { grid-template-columns: 1fr; }
 }
 .stage .facts > div { grid-template-columns: 1fr; gap: 0; margin-bottom: 3px; }
 .stage .facts dt { font-size: 11px; }

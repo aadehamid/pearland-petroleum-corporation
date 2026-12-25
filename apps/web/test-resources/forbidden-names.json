@@ -1,0 +1,4 @@
+{
+  "purpose": "Names that must never appear in the prototype fixture, in any mock server response or on any screen. Test data only. It lives outside src because tests/test_wm_telemetry_api.py rejects some of these names anywhere under apps/web/src.",
+  "names": ["hidden_truth", "pearland-petroleum-hidden", "hidden_credentials", "hf_token", "HF_TOKEN", "realism_priors", "evaluation/hidden", "hidden_canary"]
+}

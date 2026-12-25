@@ -34,7 +34,7 @@ export function Resilience({ snapshot }: ViewProps) {
             <strong>Semantic release gate {String(g.payload.gate_number)} is not passed in every engine.</strong> INCONCLUSIVE blocks the claim. It does not count as a pass.
           </div>
         ))}
-        {gaps.length + drifting.length + unfinished.length === 0 && <p className="muted">No open condition is visible at this cutoff.</p>}
+        {gaps.length + drifting.length + unfinished.length === 0 && <p className="muted">No open condition is visible to this role at this cutoff.</p>}
       </Panel>
 
       <Panel title="Service health" sub="Health times are host observations for monitoring only. They never decide causal order or expiry.">

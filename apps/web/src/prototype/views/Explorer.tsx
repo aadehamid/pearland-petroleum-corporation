@@ -7,6 +7,8 @@ import { Panel, ProvBadge, RecordCard, UnresolvedBox, Utc, type ViewProps } from
 export interface ExplorerProps extends ViewProps {
   projection: GraphProjection;
   focus: string | null;
+  /** Opens the view with the related-records request already made. Tests use it. */
+  relatedRequested?: boolean;
 }
 
 const LANE_W = 208;
@@ -72,13 +74,28 @@ function useRelate(projection: GraphProjection) {
   return { status, query };
 }
 
-export function Explorer({ snapshot, projection, focus, go, handOff }: ExplorerProps) {
+/**
+ * The records on a shortest chain of links from each visible Event to the Margin-at-Risk record.
+ * Links run through shared assets, so two unrelated events that concern one asset both appear.
+ * The result shows which records are related. It establishes no cause and explains no figure.
+ */
+export function relatedRecords(projection: GraphProjection): Set<string> | null {
+  const margin = projection.nodes.find((n) => n.label === "MarginAtRisk")?.id;
+  if (!margin) return null;
+  const related = new Set<string>();
+  for (const event of projection.nodes.filter((n) => n.label === "Event")) {
+    for (const id of shortestPath(projection, event.id, margin) ?? []) related.add(id);
+  }
+  return related.size > 0 ? related : null;
+}
+
+export function Explorer({ snapshot, projection, focus, go, handOff, relatedRequested = false }: ExplorerProps) {
   const ctx = snapshot.context;
   const firstEvent = projection.nodes.find((n) => n.label === "Event")?.id ?? projection.nodes[0]?.id ?? null;
   const [center, setCenter] = useState<string | null>(focus ?? firstEvent);
   const [depth, setDepth] = useState(2);
   const [search, setSearch] = useState("");
-  const [showPath, setShowPath] = useState(false);
+  const [showPath, setShowPath] = useState(relatedRequested);
   const [cypher, setCypher] = useState(EXPLORER_PRESETS[0].cypher);
   const [answer, setAnswer] = useState<{ result?: RelateWireResult; error?: string } | null>(null);
   const relate = useRelate(projection);
@@ -88,10 +105,9 @@ export function Explorer({ snapshot, projection, focus, go, handOff }: ExplorerP
     setAnswer(null);
   }, [focus, firstEvent, projection]);
 
-  const margin = projection.nodes.find((n) => n.label === "MarginAtRisk")?.id ?? null;
-  const path = useMemo(() => (showPath && firstEvent && margin ? shortestPath(projection, firstEvent, margin) : null), [showPath, firstEvent, margin, projection]);
+  const path = useMemo(() => (showPath ? relatedRecords(projection) : null), [showPath, projection]);
   const visible = useMemo(() => {
-    if (path) return new Set(path);
+    if (path) return path;
     return center ? neighborhood(projection, center, depth) : new Set<string>();
   }, [center, depth, path, projection]);
 
@@ -120,7 +136,7 @@ export function Explorer({ snapshot, projection, focus, go, handOff }: ExplorerP
         aside={<span className="pill pill-warn" data-relate-status>{relate.status}</span>}
       >
         <p className="standing-note">
-          This graph holds only what your role may read on this branch at this cutoff. A path can end where your access ends, and the view does not say where.
+          This graph holds only what your role may read on this branch at this cutoff. A chain of links can end where your access ends, and the view does not say where. Links show that records are related. They do not show that one caused another.
         </p>
         <div className="explorer-controls">
           <label className="control-group">
@@ -139,11 +155,17 @@ export function Explorer({ snapshot, projection, focus, go, handOff }: ExplorerP
               {[1, 2, 3].map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </label>
-          <button type="button" className="btn-secondary" disabled={!firstEvent || !margin} onClick={() => setShowPath((v) => !v)}>
-            {showPath ? "Back to the neighborhood" : "Show the path from the event to the margin"}
+          <button type="button" className="btn-secondary" onClick={() => setShowPath((v) => !v)}>
+            {showPath ? "Back to the neighborhood" : "Show records related to an event and the margin"}
           </button>
         </div>
-        {showPath && !path && <UnresolvedBox />}
+        {/* One answer for a hidden endpoint and for no chain among visible records, so the two cannot be told apart. */}
+        {showPath && !path && <div data-related-state="UNRESOLVED"><UnresolvedBox /></div>}
+        {showPath && path && (
+          <p className="standing-note" data-related-note>
+            Related records. Each record below is linked, directly or through other records, to an event and to the Margin-at-Risk record. This is not a causal path and it does not explain the margin figure: every event that shares an asset with these records appears here.
+          </p>
+        )}
         <div className="graph-stage">
           <svg viewBox={`0 0 ${LANES.length * LANE_W} ${height}`} role="img" aria-label={`Graph of ${shown.length} records in five lanes`}>
             <defs>

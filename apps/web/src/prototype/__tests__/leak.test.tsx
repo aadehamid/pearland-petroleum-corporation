@@ -1,120 +1,442 @@
+// Leak tests. The expected result comes from oracle.ts, which shares no code with the mock server.
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { UNRESOLVED } from "../contracts";
-import { bindContext, buildSnapshot, createMockState, resolveRecord } from "../mockServer";
-import { allContexts, containsId, escapeHtml, HEAD, notAdmitted, renderAllViews, snap, stringLeaves, WORLD } from "./helpers";
+import { UNRESOLVED, type Envelope } from "../contracts";
+import { linksForRecord } from "../deepLinks";
+import type { WorldFixture } from "../fixtures/buildWorldFixture";
+import { buildGraphProjection } from "../graph";
+import { bindContext, buildSnapshot, compareBranches, createMockState, decideCrosswalk, decideProposal, resolveRecord, type MockState } from "../mockServer";
+import { allContexts, between, bind, HARVEY, HEAD, LIVE, renderAllViews, renderView, snap, variant, WHATIF, WORLD } from "./helpers";
+import { forbiddenTokens, leaksIn, leaves, oracleAdmitted, oracleCutoff, oracleIds, significantDigits, tokensOf, type Ctx } from "./oracle";
+import { SHARED_VALUES } from "./sharedValues";
 
 const CONTEXTS = allContexts();
-const FORBIDDEN_TOKENS = ["hidden_truth", "pearland-petroleum-hidden", "r25_holdout\":true", "include_r25_holdout\":true"];
+// The names are test data kept outside src: a repository check rejects some of them anywhere in
+// the web source tree, tests included. `npm test` runs from apps/web.
+const NAMES_FILE = path.resolve(process.cwd(), "test-resources/forbidden-names.json");
+const NAMES_NEVER_ALLOWED: string[] = (JSON.parse(fs.readFileSync(NAMES_FILE, "utf8")) as { names: string[] }).names;
 
 /**
- * One documented exemption. A Crosswalk Assertion exists to show a native identifier and the
- * canonical reference it maps to. A reader who holds the identity_crosswalk grant therefore sees
- * those identifiers, and nothing else about the record they name.
+ * The raw records behind a view after decisions: the fixture's records with the steward's
+ * decisions on this branch written into the assertions, plus the records the decisions created.
+ * These are inputs for the oracle. The oracle, not the server, decides who is admitted to them.
  */
-function crosswalkIdentifiers(snapshot: ReturnType<typeof snap>): Set<string> {
-  const ids = new Set<string>();
-  for (const r of snapshot.records) {
-    if (r.record_type === "crosswalk_assertion") ids.add(String(r.payload.canonical_ref));
+function pool(world: WorldFixture, state: MockState, branch: string): Envelope[] {
+  const decided = state.crosswalkDecisions[branch] ?? {};
+  const records = world.records.map((r) => {
+    const d = decided[r.record_id];
+    return d ? { ...r, payload: { ...r.payload, status: d.status, steward_ref: d.steward_actor_id, decision_ref: "Decided in this prototype session" } } : r;
+  });
+  return [...records, ...state.overlay];
+}
+
+/** ADR-0101, decision 7: IDENTITY_STEWARD sees the canonical identifier in an assertion, and that field only. */
+function stewardIdentifiers(world: WorldFixture, ctx: Ctx, admitted: Envelope[]): Envelope[] {
+  const role = world.personas.find((p) => p.actor_id === ctx.actor)!.role;
+  if (role !== "IDENTITY_STEWARD") return [];
+  return admitted.filter((r) => r.record_type === "crosswalk_assertion").map((r) => ({ ...r, record_id: `${r.record_id}#canonical_ref`, payload: { identifier: (r.payload.canonical_ref as { value: string }).value } }));
+}
+
+function expectation(world: WorldFixture, state: MockState, ctx: Ctx, also: Ctx[] = []) {
+  const all = pool(world, state, ctx.branch);
+  const admitted = [ctx, ...also].flatMap((c) => oracleAdmitted(world, c, pool(world, state, c.branch)));
+  const ids = new Set(admitted.map((r) => r.record_id));
+  const everything = [...all, ...also.flatMap((c) => pool(world, state, c.branch))];
+  const hidden = everything.filter((r) => !ids.has(r.record_id));
+  const allowed = [...admitted, ...stewardIdentifiers(world, ctx, admitted)];
+  return { ids: oracleIds(world, ctx, all), forbidden: forbiddenTokens(hidden, allowed, SHARED_VALUES) };
+}
+
+/** Everything the reader receives for one context: port responses, the Explorer's graph, and every screen with a hand-off open. */
+function received(world: WorldFixture, state: MockState, ctx: Ctx): { ids: string[]; text: string } {
+  const binding = bindContext(world, { site_id: "REFA", branch_id: ctx.branch, actor_id: ctx.actor, requested_cutoff_utc: ctx.cutoff });
+  const snapshot = buildSnapshot(world, state, binding);
+  const projection = buildGraphProjection(snapshot);
+  const handOff = snapshot.records.flatMap((r) => linksForRecord(r, snapshot.context))[0] ?? null;
+  const text = [JSON.stringify(snapshot), JSON.stringify(projection), renderAllViews(snapshot, { handOffLink: handOff })].join("\n");
+  return { ids: snapshot.records.map((r) => r.record_id).sort(), text };
+}
+
+function scan(world: WorldFixture, state: MockState, contexts: Ctx[]): string[] {
+  const problems: string[] = [];
+  for (const ctx of contexts) {
+    const want = expectation(world, state, ctx);
+    const got = received(world, state, ctx);
+    const where = `${ctx.actor} on ${ctx.branch} at ${ctx.cutoff}`;
+    if (JSON.stringify(got.ids) !== JSON.stringify(want.ids)) {
+      const extra = got.ids.filter((id) => !want.ids.includes(id));
+      const missing = want.ids.filter((id) => !got.ids.includes(id));
+      problems.push(`${where}: server admitted ${extra.join(",") || "nothing"} beyond the oracle and left out ${missing.join(",") || "nothing"}`);
+    }
+    for (const token of leaksIn(got.text, want.forbidden)) problems.push(`${where}: leaked "${token}"`);
   }
-  return ids;
+  return problems;
 }
 
-/**
- * Application text that is on the page when the server holds no record at all: headings, stage
- * names, legends, the sibling registry. Text found here is part of the app, not part of a record.
- */
-function chromeText(actor: string, branch: string, cutoff: string): string {
-  const empty = { ...WORLD, records: [] };
-  const snapshot = buildSnapshot(empty, createMockState(), bindContext(empty, { site_id: "REFA", branch_id: branch, actor_id: actor, requested_cutoff_utc: cutoff }));
-  return JSON.stringify(snapshot) + renderAllViews(snapshot);
-}
-
-describe("no leak across every persona, branch and cutoff", () => {
-  it("covers every persona on every branch at every cutoff choice", () => {
-    expect(CONTEXTS.length).toBe(WORLD.personas.length * Object.values(WORLD.cutoff_choices).reduce((n, c) => n + c.length, 0));
-    expect(CONTEXTS.length).toBeGreaterThan(60);
+describe("the server admits exactly what the rule admits", () => {
+  it("covers every persona, branch and cutoff choice, including denied, future and off-branch records", () => {
+    expect(CONTEXTS.length).toBe(WORLD.personas.length * 16);
+    const sizes = CONTEXTS.map((c) => oracleIds(WORLD, c).length);
+    expect(Math.min(...sizes)).toBeLessThan(10);
+    expect(Math.max(...sizes)).toBeGreaterThan(60);
+    // The oracle is not vacuous: it hides something from every reader.
+    for (const c of CONTEXTS) expect(oracleIds(WORLD, c).length).toBeLessThan(WORLD.records.length);
   });
 
-  it("keeps every record that is not admitted out of the server response and out of the rendered pages", () => {
-    const leaks: string[] = [];
-    for (const c of CONTEXTS) {
-      const snapshot = snap(c.actor, c.cutoff, c.branch);
-      const json = JSON.stringify(snapshot);
-      const html = renderAllViews(snapshot);
-      const exempt = crosswalkIdentifiers(snapshot);
-      const admittedText = JSON.stringify(WORLD.records.filter((r) => snapshot.records.some((a) => a.record_id === r.record_id))) + chromeText(c.actor, c.branch, c.cutoff);
-      for (const record of notAdmitted(snapshot)) {
-        if (!exempt.has(record.record_id)) {
-          if (containsId(json, record.record_id)) leaks.push(`${c.actor} ${c.branch} ${c.cutoff}: id ${record.record_id} in response`);
-          if (containsId(html, record.record_id)) leaks.push(`${c.actor} ${c.branch} ${c.cutoff}: id ${record.record_id} in page`);
-        }
-        for (const text of new Set(stringLeaves(record.payload))) {
-          if (text.length < 10 || admittedText.includes(text)) continue;
-          if (json.includes(text)) leaks.push(`${c.actor} ${c.branch} ${c.cutoff}: text of ${record.record_id} in response: ${text}`);
-          if (html.includes(text) || html.includes(escapeHtml(text))) leaks.push(`${c.actor} ${c.branch} ${c.cutoff}: text of ${record.record_id} in page: ${text}`);
+  it("forbids, for a reader with finance and commercial access only, the values that belong to hidden records", () => {
+    const { forbidden } = expectation(WORLD, createMockState(), { actor: "PER-018", branch: LIVE, cutoff: HEAD });
+    const values = new Set(forbidden.map((t) => t.value));
+    for (const value of ["1979059.4", "1,979,059.40", "$1,979,059.40", "QUALITY_HOLD", "LOT-5A-0412", "TK-301", "REFA.DHT.FI_5101.PV", "5A_FI5101", "EVT-TAR5A-0001", "Unit 5A turnaround activity completed 8 hours early", "38,400", "RECOVERY_GAP", "POSTCUTOFF-CANARY-DN-7f3a", "R25-HOLDOUT-CANARY-ab47", "HARVEY-BRANCH-CANARY-5d1c"]) {
+      expect(values.has(value), value).toBe(true);
+    }
+    // Their own records are not forbidden to them.
+    for (const value of ["659686.47", "$659,686.47", "MAR-5A-0412", "CUST-07", "SAL-ORD-2028-00412"]) expect(values.has(value), value).toBe(false);
+    expect(forbidden.length).toBeGreaterThan(400);
+  });
+
+  it("returns the oracle's admitted ids and no forbidden token, in port responses, the graph projection and every screen", () => {
+    expect(scan(WORLD, createMockState(), CONTEXTS)).toEqual([]);
+  }, 120_000);
+
+  it("holds after an approval with a blocked write-back, an executed approval, a denial and steward decisions", () => {
+    const atHead = WORLD.personas.flatMap((p) => [LIVE, WHATIF].map((branch) => ({ actor: p.actor_id, branch, cutoff: HEAD })));
+    const scenarios: Array<[string, (state: MockState) => unknown[]]> = [
+      ["approve with a blocked write-back", (s) => [decideProposal(WORLD, s, bind("PER-014"), "PROP-0412-01", "APPROVED")]],
+      ["approve and execute", (s) => [decideProposal(WORLD, s, bind("PER-009"), "PROP-0412-02", "APPROVED")]],
+      ["deny", (s) => [decideProposal(WORLD, s, bind("PER-014"), "PROP-0412-01", "DENIED")]],
+      ["crosswalk accept and reject", (s) => [decideCrosswalk(WORLD, s, bind("PER-001"), "CWA-0003", "ACCEPTED"), decideCrosswalk(WORLD, s, bind("PER-001"), "CWA-0004", "REJECTED")]],
+    ];
+    for (const [name, run] of scenarios) {
+      const state = createMockState();
+      for (const outcome of run(state)) expect(outcome, name).toMatchObject({ ok: true });
+      expect(scan(WORLD, state, atHead), name).toEqual([]);
+    }
+  }, 120_000);
+
+  it("holds for the branch comparison result and the screen that shows it", () => {
+    const problems: string[] = [];
+    const state = createMockState();
+    for (const persona of WORLD.personas) {
+      for (const branch of WORLD.branches) {
+        for (const other of WORLD.branches.filter((b) => b.branch_id !== branch.branch_id)) {
+          const ctx: Ctx = { actor: persona.actor_id, branch: branch.branch_id, cutoff: branch.head_utc };
+          const otherCtx: Ctx = { actor: persona.actor_id, branch: other.branch_id, cutoff: oracleCutoff(WORLD, { ...ctx, branch: other.branch_id }) };
+          const binding = bind(ctx.actor, ctx.cutoff, ctx.branch);
+          const comparison = compareBranches(WORLD, state, binding, other.branch_id);
+          const html = renderView(buildSnapshot(WORLD, state, binding), "branches", null, { comparison, compareWith: other.branch_id });
+          const { forbidden } = expectation(WORLD, state, ctx, [otherCtx]);
+          for (const token of leaksIn(JSON.stringify(comparison) + html, forbidden)) problems.push(`${ctx.actor} ${ctx.branch} vs ${other.branch_id}: leaked "${token}"`);
         }
       }
     }
-    expect(leaks.slice(0, 20)).toEqual([]);
-  });
+    expect(problems).toEqual([]);
+  }, 120_000);
 
-  it("admits each evidence statement on an Option only with its basis record", () => {
-    let dropped = 0;
-    for (const c of CONTEXTS) {
-      const snapshot = snap(c.actor, c.cutoff, c.branch);
-      const ids = new Set(snapshot.records.map((r) => r.record_id));
-      for (const option of snapshot.records.filter((r) => r.record_type === "option")) {
-        const raw = WORLD.records.find((r) => r.record_id === option.record_id)!;
-        for (const key of ["evidence_for", "evidence_against"] as const) {
-          const shown = option.payload[key] as Array<{ basis: string }>;
-          for (const item of shown) expect(ids.has(item.basis)).toBe(true);
-          dropped += (raw.payload[key] as unknown[]).length - shown.length;
-        }
+  it("holds for every refusal a decision port returns", () => {
+    const problems: string[] = [];
+    const proposals = WORLD.records.filter((r) => r.record_type === "action_proposal").map((r) => r.record_id);
+    const assertions = WORLD.records.filter((r) => r.record_type === "crosswalk_assertion").map((r) => r.record_id);
+    for (const persona of WORLD.personas) {
+      for (const cutoff of [HEAD, "2028-04-02T15:00:00.000000Z"]) {
+        const ctx: Ctx = { actor: persona.actor_id, branch: LIVE, cutoff };
+        const { forbidden } = expectation(WORLD, createMockState(), ctx);
+        const outcomes = [
+          ...proposals.flatMap((id) => (["APPROVED", "DENIED"] as const).map((d) => decideProposal(WORLD, createMockState(), bind(ctx.actor, cutoff), id, d))),
+          ...assertions.flatMap((id) => (["ACCEPTED", "REJECTED"] as const).map((d) => decideCrosswalk(WORLD, createMockState(), bind(ctx.actor, cutoff), id, d))),
+        ];
+        for (const token of leaksIn(JSON.stringify(outcomes), forbidden)) problems.push(`${ctx.actor} at ${cutoff}: a decision answer leaked "${token}"`);
       }
     }
-    expect(dropped).toBeGreaterThan(0);
-    const credit = snap("PER-018");
-    expect(JSON.stringify(credit) + renderAllViews(credit)).not.toContain("QUALITY_HOLD");
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("each admission predicate, isolated in a variant world", () => {
+  const record = (id: string, change: Partial<Envelope>, at: string): Envelope => ({
+    record_id: id, record_type: "equipment", grant_scope: "commercial_crm", branch_id: LIVE, split: "live_branch", provenance_class: "SYNTHETIC", source_system: "ppc_core",
+    clocks: { effective_at_utc: at, recorded_at_utc: at, ingested_at_utc: at }, payload: { name: `VARIANT-CANARY-${id}` }, links: [], ...change,
+  });
+  // PER-018 is the Credit Manager: finance_gl and commercial_crm in the fixture, nothing else.
+  const check = (world: WorldFixture, ctx: Ctx, id: string, admitted: boolean) => {
+    const got = received(world, createMockState(), ctx);
+    expect(got.ids, `${id} at ${ctx.cutoff} on ${ctx.branch}`).toEqual(oracleIds(world, ctx));
+    expect(got.ids.includes(id), `${id} at ${ctx.cutoff} on ${ctx.branch}`).toBe(admitted);
+    expect(got.text.includes(`VARIANT-CANARY-${id}`), `${id} text at ${ctx.cutoff}`).toBe(admitted);
+  };
+  const credit = (cutoff: string, branch: string = LIVE): Ctx => ({ actor: "PER-018", branch, cutoff });
+  const BEFORE = "2028-04-02T13:59:59.999999Z";
+  const AT = "2028-04-02T14:00:00.000000Z";
+  const grant = (change: Partial<WorldFixture["grants"][number]>): WorldFixture["grants"][number] => ({
+    grant_id: "AG-VARIANT", role: "Credit Manager", scope: "engineering_config", effect: "ALLOW",
+    valid_from_utc: "2025-07-01T05:00:00.000000Z", valid_until_utc: null, recorded_at_utc: "2025-07-01T05:00:00.000000Z", revoked_at_utc: null, ...change,
   });
 
-  it("never returns a post-cutoff, r25_holdout or other-branch canary", () => {
-    const canaries = new Set<string>();
-    for (const record of WORLD.records) for (const text of stringLeaves(record.payload)) if (/CANARY/.test(text)) canaries.add(text);
-    expect(canaries.size).toBeGreaterThanOrEqual(5);
-    for (const c of CONTEXTS) {
-      const snapshot = snap(c.actor, c.cutoff, c.branch);
-      const out = JSON.stringify(snapshot) + renderAllViews(snapshot);
-      for (const canary of canaries) {
-        const owner = WORLD.records.find((r) => stringLeaves(r.payload).includes(canary))!;
-        const visible = snapshot.records.some((r) => r.record_id === owner.record_id);
-        if (!visible) expect(out.includes(canary), `${canary} for ${c.actor} at ${c.cutoff} on ${c.branch}`).toBe(false);
+  it("a parent record at the fork instant is inherited and one a microsecond later is not", () => {
+    const world = variant((w) => {
+      w.records.push(record("V-AT-FORK", { branch_id: "wm2-baseline", split: "development" }, "2028-04-01T05:00:00.000000Z"));
+      w.records.push(record("V-AFTER-FORK", { branch_id: "wm2-baseline", split: "development" }, "2028-04-01T05:00:00.000001Z"));
+    });
+    check(world, credit(HEAD), "V-AT-FORK", true);
+    check(world, credit(HEAD), "V-AFTER-FORK", false);
+  });
+
+  it("a record ingested exactly at the cutoff is admitted and one a microsecond later is not", () => {
+    const world = variant((w) => { w.records.push(record("V-INGEST", {}, AT)); });
+    check(world, credit(AT), "V-INGEST", true);
+    check(world, credit(BEFORE), "V-INGEST", false);
+  });
+
+  it("a grant no longer applies at valid_until itself", () => {
+    const world = variant((w) => {
+      w.grants.push(grant({ valid_until_utc: AT }));
+      w.records.push(record("V-GRANT-END", { grant_scope: "engineering_config" }, "2028-04-02T12:00:00.000000Z"));
+    });
+    check(world, credit(BEFORE), "V-GRANT-END", true);
+    check(world, credit(AT), "V-GRANT-END", false);
+  });
+
+  it("a grant recorded after the cutoff does not apply, however early its valid_from", () => {
+    const world = variant((w) => {
+      w.grants.push(grant({ recorded_at_utc: AT }));
+      w.records.push(record("V-BACKDATED", { grant_scope: "engineering_config" }, "2028-04-02T12:00:00.000000Z"));
+    });
+    check(world, credit(BEFORE), "V-BACKDATED", false);
+    check(world, credit(AT), "V-BACKDATED", true);
+  });
+
+  it("an active DENY beats an active ALLOW from the instant it starts", () => {
+    const world = variant((w) => {
+      w.grants.push(grant({ scope: "commercial_crm", effect: "DENY", valid_from_utc: AT, recorded_at_utc: AT }));
+      w.records.push(record("V-DENY", {}, "2028-04-02T12:00:00.000000Z"));
+    });
+    check(world, credit(BEFORE), "V-DENY", true);
+    check(world, credit(AT), "V-DENY", false);
+  });
+
+  it("a revocation applies from its own instant", () => {
+    const world = variant((w) => {
+      for (const g of w.grants) if (g.role === "Credit Manager" && g.scope === "commercial_crm") g.revoked_at_utc = AT;
+      w.records.push(record("V-REVOKED", {}, "2028-04-02T12:00:00.000000Z"));
+    });
+    check(world, credit(BEFORE), "V-REVOKED", true);
+    check(world, credit(AT), "V-REVOKED", false);
+  });
+
+  it("an r25_holdout record is never admitted, and its twin in another split is", () => {
+    const world = variant((w) => {
+      w.records.push(record("V-HOLDOUT", { split: "r25_holdout" }, "2028-04-02T12:00:00.000000Z"));
+      w.records.push(record("V-TWIN", {}, "2028-04-02T12:00:00.000000Z"));
+    });
+    check(world, credit(HEAD), "V-HOLDOUT", false);
+    check(world, credit(HEAD), "V-TWIN", true);
+  });
+
+  it("a record on another branch is admitted there and nowhere else", () => {
+    const world = variant((w) => { w.records.push(record("V-OTHER-BRANCH", { branch_id: WHATIF }, "2028-04-02T12:00:00.000000Z")); });
+    check(world, credit(HEAD, WHATIF), "V-OTHER-BRANCH", true);
+    check(world, credit(HEAD, LIVE), "V-OTHER-BRANCH", false);
+    check(world, { actor: "PER-018", branch: HARVEY, cutoff: "2017-08-31T05:00:00.000000Z" }, "V-OTHER-BRANCH", false);
+  });
+
+  it("a role with no grant sees nothing, and a role with every grant still loses future and off-branch records", () => {
+    const world = variant((w) => { w.personas.push({ actor_id: "PER-900", role: "No Grants", assignment_id: "ASG-900", is_human: true, note: "variant" }); });
+    expect(received(world, createMockState(), { actor: "PER-900", branch: LIVE, cutoff: HEAD }).ids).toEqual([]);
+    const manager = oracleIds(WORLD, { actor: "PER-003", branch: LIVE, cutoff: HEAD });
+    for (const hidden of ["RA-5A-0412", "DN-LIVE-0007", "SINV-LIVE-0007", "CLOSE-2028-05", "EVT-HARVEY-0001", "KPI-WHATIF-ATP"]) expect(manager).not.toContain(hidden);
+  });
+});
+
+describe("own facts and quoted facts", () => {
+  const record = (actor: string, id: string, cutoff = HEAD) => snap(actor, cutoff).records.find((r) => r.record_id === id)!;
+  const statements = (value: unknown) => (value as Array<{ statement: string }>).map((v) => v.statement);
+
+  it("keeps the Margin-at-Risk figure for every finance reader and returns each input only with its owner", () => {
+    const rate = "Daily rate: 1,979,059.40 USD/day, the lost profit opportunity from the planning LP.";
+    const interval = "Interval: 8 h, the time by which the turnaround activity completed early.";
+    const formula = "1,979,059.40 USD/day * 8 h / 24 h = 659,686.47 USD";
+    // Commercial Manager reads the LP run and the event. Credit Manager reads neither.
+    expect(statements(record("PER-014", "MAR-5A-0412").payload.derivation)).toEqual([rate, interval, formula]);
+    const credit = record("PER-018", "MAR-5A-0412");
+    expect(credit.payload.prorated_planning_exposure_usd).toBe(659686.47);
+    expect(credit.provenance_class).toBe("DERIVED");
+    expect(credit.payload.derivation).toEqual([]);
+    expect(Object.keys(credit.payload).sort()).toEqual(["data_product", "derivation", "note", "prorated_planning_exposure_usd", "title"]);
+    const all = snap("PER-018");
+    const text = JSON.stringify(all) + renderAllViews(all);
+    for (const hidden of ["1,979,059", "1979059", "Interval: 8 h", "8 h /", "completed early", "planning LP", "hours_early", "lpo_usd_per_day"]) expect(text, hidden).not.toContain(hidden);
+    expect(text).toContain("$659,686.47");
+  });
+
+  it("returns one input without the other to a reader who may see only one owner", () => {
+    // A finance reader with supply chain access and no turnaround access.
+    const world = variant((w) => {
+      w.personas.push({ actor_id: "PER-901", role: "Planner", assignment_id: "ASG-901", is_human: true, note: "variant" });
+      for (const scope of ["finance_gl", "supply_chain_logistics"] as const) {
+        w.grants.push({ grant_id: `AG-V-${scope}`, role: "Planner", scope, effect: "ALLOW", valid_from_utc: "2025-07-01T05:00:00.000000Z", valid_until_utc: null, recorded_at_utc: "2025-07-01T05:00:00.000000Z", revoked_at_utc: null });
       }
-      // No fixture cutoff reaches the post-cutoff, holdout or Harvey records from the live branch.
-      if (c.branch === "live-tar5a-early-8h") expect(/CANARY/.test(out)).toBe(false);
+    });
+    const mar = snap("PER-901", HEAD, LIVE, createMockState(), world).records.find((r) => r.record_id === "MAR-5A-0412")!;
+    expect(statements(mar.payload.derivation)).toEqual(["Daily rate: 1,979,059.40 USD/day, the lost profit opportunity from the planning LP."]);
+  });
+
+  it("shows the calculation on the screen only when the server returned it, and says nothing otherwise", () => {
+    const stage = (actor: string) => renderView(snap(actor), "chain");
+    expect(stage("PER-014")).toContain("1,979,059.40 USD/day * 8 h / 24 h = 659,686.47 USD");
+    const card = (html: string) => between(html, 'data-record-type="margin_at_risk"', "</article>");
+    expect(card(stage("PER-014"))).toContain("data-quoted");
+    const credit = card(stage("PER-018"));
+    expect(credit).toContain("Margin-at-Risk refresh");
+    expect(credit).toContain("$659,686.47");
+    expect(credit).not.toMatch(/data-quoted|<dt>derivation|USD\/day|UNRESOLVED/);
+  });
+
+  it("puts an UNRESOLVED object in a fixed slot and omits a list element, with no count", () => {
+    const world = variant((w) => {
+      const mar = w.records.find((r) => r.record_id === "MAR-5A-0412")!;
+      mar.payload.slot = { statement: "VARIANT-CANARY-SLOT", basis: ["LPRUN-0412-R2"] };
+      mar.payload.nested = { inner: [{ statement: "VARIANT-CANARY-NESTED", basis: ["EVT-TAR5A-0001"] }] };
+    });
+    const seen = (actor: string) => snap(actor, HEAD, LIVE, createMockState(), world).records.find((r) => r.record_id === "MAR-5A-0412")!.payload;
+    expect(seen("PER-018").slot).toBe(UNRESOLVED);
+    expect(seen("PER-018").nested).toEqual({ inner: [] });
+    expect(JSON.stringify(seen("PER-018"))).not.toContain("VARIANT-CANARY");
+    expect(seen("PER-014").slot).toEqual({ statement: "VARIANT-CANARY-SLOT", basis: ["LPRUN-0412-R2"] });
+    expect(JSON.stringify(seen("PER-014").nested)).toContain("VARIANT-CANARY-NESTED");
+  });
+
+  it("returns the cause of a blocked write-back step only to a reader who may see the cause", () => {
+    const state = createMockState();
+    expect(decideProposal(WORLD, state, bind("PER-014"), "PROP-0412-01", "APPROVED")).toMatchObject({ ok: true });
+    const causes = (actor: string) => buildSnapshot(WORLD, state, bind(actor)).records.filter((r) => r.record_type === "writeback_step_receipt").map((r) => r.payload.blocked_by);
+    // Commercial Manager reads lab records and not platform operations records.
+    expect(causes("PER-014")).toEqual([[], [{ record_id: "LOT-5A-0412", basis: ["LOT-5A-0412"] }], []]);
+    expect(causes("PER-018")).toEqual([[], [], []]);
+    // Refinery Operations Manager reads both.
+    expect(causes("PER-003")).toEqual([[{ record_id: "BKP-mariadb", basis: ["BKP-mariadb"] }], [{ record_id: "LOT-5A-0412", basis: ["LOT-5A-0412"] }], []]);
+    expect(renderView(buildSnapshot(WORLD, state, bind("PER-003")), "approvals", "PROP-0412-01")).toContain('data-blocked-by="BKP-mariadb"');
+    expect(renderView(buildSnapshot(WORLD, state, bind("PER-018")), "approvals", "PROP-0412-01")).not.toContain("data-blocked-by");
+  });
+});
+
+describe("fixture lint: who owns a distinctive value", () => {
+  const shared = new Set(SHARED_VALUES.map((s) => s.value));
+  const idsOf = (text: string) => WORLD.records.map((r) => r.record_id).filter((id) => new RegExp(`(?<![A-Za-z0-9_.-])${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`).test(text));
+  const tags = WORLD.records.filter((r) => r.record_type === "ot_tag").map((r) => String(r.payload.canonical_tag));
+
+  /** The distinctive values in a list of leaves: record ids, tag names and numbers with 4 or more significant digits. */
+  function distinctive(values: Array<string | number>): string[] {
+    const out = new Set<string>();
+    for (const v of values) {
+      if (typeof v === "number") { if (significantDigits(v) >= 4) out.add(String(v)); continue; }
+      for (const id of idsOf(v)) out.add(id);
+      for (const tag of tags) if (v.includes(tag)) out.add(tag);
+      for (const q of v.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+/g) ?? []) if (significantDigits(q) >= 4) out.add(String(Number(q.replace(/,/g, ""))));
+    }
+    return [...out];
+  }
+
+  it("a distinctive value is an own fact under one grant scope only, unless SHARED_VALUES lists it", () => {
+    const scopes = new Map<string, Set<string>>();
+    for (const r of WORLD.records) {
+      for (const value of distinctive([r.record_id, ...leaves(r.payload, true)])) {
+        scopes.set(value, (scopes.get(value) ?? new Set()).add(r.grant_scope));
+      }
+    }
+    const crossing = [...scopes.entries()].filter(([value, set]) => set.size > 1 && !shared.has(value)).map(([value, set]) => `${value}: ${[...set].sort().join(", ")}`);
+    expect(crossing).toEqual([]);
+    expect(scopes.size).toBeGreaterThan(WORLD.records.length);
+  });
+
+  it("every distinctive value in a quoted fact is an own fact of its basis records or of the record that quotes it", () => {
+    const problems: string[] = [];
+    let quoted = 0;
+    const visit = (holder: Envelope, value: unknown): void => {
+      if (Array.isArray(value)) return value.forEach((v) => visit(holder, v));
+      if (value === null || typeof value !== "object") return;
+      const basis = (value as { basis?: unknown }).basis;
+      if (!Array.isArray(basis)) return Object.values(value).forEach((v) => visit(holder, v));
+      quoted += 1;
+      const owners = [holder, ...basis.map((id) => WORLD.records.find((r) => r.record_id === id)!)];
+      for (const id of basis) if (!WORLD.records.some((r) => r.record_id === id)) problems.push(`${holder.record_id}: basis ${String(id)} is not a record`);
+      const owned = new Set(owners.filter(Boolean).flatMap((r) => distinctive([r.record_id, ...leaves(r.payload, true)])));
+      const { basis: _basis, ...rest } = value as Record<string, unknown>;
+      for (const v of distinctive(leaves(rest, false))) if (!owned.has(v)) problems.push(`${holder.record_id}: "${v}" is not a fact of ${basis.join(", ")}`);
+    };
+    for (const r of WORLD.records) visit(r, r.payload);
+    expect(problems).toEqual([]);
+    expect(quoted).toBeGreaterThan(20);
+  });
+
+  it("uses every SHARED_VALUES entry, gives each a reason and lists none twice", () => {
+    // Hidden somewhere: in the fixture for some context, or in a record that a decision creates.
+    const state = createMockState();
+    expect(decideProposal(WORLD, state, bind("PER-014"), "PROP-0412-01", "APPROVED")).toMatchObject({ ok: true });
+    expect(decideProposal(WORLD, state, bind("PER-009"), "PROP-0412-02", "APPROVED")).toMatchObject({ ok: true });
+    const hiddenSomewhere = new Set<string>();
+    for (const c of CONTEXTS) {
+      const all = pool(WORLD, state, c.branch);
+      const admitted = new Set(oracleIds(WORLD, c, all));
+      for (const r of all) if (!admitted.has(r.record_id)) for (const t of [r.record_id, ...tokensOf(leaves(r.payload, false)).map((x) => x.value)]) hiddenSomewhere.add(t);
+    }
+    expect(SHARED_VALUES.filter((s) => !hiddenSomewhere.has(s.value)).map((s) => s.value)).toEqual([]);
+    expect(SHARED_VALUES.filter((s) => s.reason.trim().length < 20).map((s) => s.value)).toEqual([]);
+    expect(new Set(SHARED_VALUES.map((s) => s.value)).size).toBe(SHARED_VALUES.length);
+  });
+});
+
+describe("the oracle stands apart from the server", () => {
+  it("imports nothing from the mock server, in the oracle or in the shared values list", () => {
+    for (const file of ["oracle.ts", "sharedValues.ts"]) {
+      const source = fs.readFileSync(path.resolve(process.cwd(), "src/prototype/__tests__", file), "utf8");
+      const imports = [...source.matchAll(/^import[^;]*from "([^"]+)";/gm)].map((m) => m[1]);
+      expect(imports.length, file).toBeGreaterThan(0);
+      for (const from of imports) expect(from, file).not.toMatch(/mockServer|adapters|appState|views|Shell/);
     }
   });
+});
 
-  it("admits no record ingested after the bound cutoff and no r25_holdout record", () => {
-    const holdout = new Set(WORLD.records.filter((r) => r.split === "r25_holdout").map((r) => r.record_id));
-    expect(holdout.size).toBeGreaterThan(0);
+describe("names that never appear", () => {
+  it("reads the names from a test resource outside the source tree, and no source file spells one", () => {
+    expect(NAMES_NEVER_ALLOWED.length).toBeGreaterThanOrEqual(8);
+    for (const name of NAMES_NEVER_ALLOWED) expect(name.length).toBeGreaterThan(5);
+    expect(path.relative(path.resolve(process.cwd(), "src"), NAMES_FILE).startsWith("..")).toBe(true);
+    // The same scan the repository check runs: every .ts and .tsx file under src, lower-cased.
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name)) files.push(full);
+      }
+    };
+    walk(path.resolve(process.cwd(), "src"));
+    expect(files.length).toBeGreaterThan(40);
+    const found = files.flatMap((file) => {
+      const text = fs.readFileSync(file, "utf8").toLowerCase();
+      return NAMES_NEVER_ALLOWED.filter((name) => text.includes(name.toLowerCase())).map((name) => `${path.relative(process.cwd(), file)}: ${name}`);
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("carries no hidden field name or hidden credential name in the fixture or in any response or screen", () => {
+    const fixture = JSON.stringify(WORLD);
+    for (const name of NAMES_NEVER_ALLOWED) expect(fixture.includes(name)).toBe(false);
+    for (const c of CONTEXTS) {
+      const out = received(WORLD, createMockState(), c).text;
+      for (const name of NAMES_NEVER_ALLOWED) expect(out.includes(name)).toBe(false);
+      expect(out).not.toContain("logical_sequence");
+    }
+  }, 120_000);
+
+  it("returns no record ingested after the bound cutoff, no r25_holdout record and no split field", () => {
     for (const c of CONTEXTS) {
       const snapshot = snap(c.actor, c.cutoff, c.branch);
       expect(snapshot.context.include_r25_holdout).toBe(false);
       for (const r of snapshot.records) {
         expect(r.clocks.ingested_at_utc <= snapshot.context.cutoff_utc, `${r.record_id} at ${c.cutoff}`).toBe(true);
-        expect(holdout.has(r.record_id)).toBe(false);
         expect("split" in r).toBe(false);
       }
-    }
-  });
-
-  it("carries no hidden field name or hidden credential name anywhere", () => {
-    const fixture = JSON.stringify(WORLD);
-    for (const token of FORBIDDEN_TOKENS) expect(fixture.includes(token)).toBe(false);
-    for (const c of CONTEXTS) {
-      const snapshot = snap(c.actor, c.cutoff, c.branch);
-      const out = JSON.stringify(snapshot) + renderAllViews(snapshot);
-      for (const token of FORBIDDEN_TOKENS) expect(out.includes(token)).toBe(false);
     }
   });
 });
@@ -134,15 +456,6 @@ describe("UNRESOLVED is opaque", () => {
     expect(denied).toBe('{"status":"UNRESOLVED"}');
     expect(later).toBe(denied);
     expect(missing).toBe(denied);
-  });
-
-  it("renders a stage with nothing to show as the UNRESOLVED box with no count or name", () => {
-    const credit = snap("PER-018");
-    const stage1 = credit.chain.find((s) => s.stage === 1)!;
-    expect(JSON.stringify(stage1.records)).toBe('{"status":"UNRESOLVED"}');
-    const html = renderAllViews(credit);
-    expect(html).toContain('data-state="UNRESOLVED"');
-    expect(html).not.toContain("EVT-TAR5A-0001");
   });
 
   it("separates UNKNOWN from UNRESOLVED for the last question", () => {

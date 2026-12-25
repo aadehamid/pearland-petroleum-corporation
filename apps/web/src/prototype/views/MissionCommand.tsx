@@ -1,10 +1,10 @@
 import { formatNumber, formatUsd } from "../clock";
-import type { AdmittedRecord } from "../contracts";
-import { byType, EvidenceList, Panel, ProvBadge, RecordCard, StatePill, UnknownBox, UnresolvedBox, type ViewProps } from "../ui";
+import { isQuotedFact, isUnresolved, type AdmittedRecord, type ProvenanceClass, type Snapshot } from "../contracts";
+import { byType, EvidenceList, Panel, PROVENANCE_CLASSES, ProvBadge, QuotedList, RecordCard, StatePill, UnknownBox, UnresolvedBox, type ViewProps } from "../ui";
 
 const STAGE_KEYS: Record<string, string[]> = {
   event: ["event_type", "hours_early", "nats_subject"],
-  cmms_confirmation: ["work_order", "status"],
+  cmms_confirmation: ["work_order", "status", "confirms"],
   ot_observation: ["value", "unit", "quality"],
   operational_permit: ["permit_kind", "state", "issued_by_role"],
   asset_availability: ["available_from_utc", "previous_available_from_utc", "exposure_label"],
@@ -13,19 +13,106 @@ const STAGE_KEYS: Record<string, string[]> = {
   movement: ["volume_bbl", "state"],
   lot: ["product", "volume_bbl", "disposition"],
   assay: ["sulfur_ppmw", "sulfur_p1", "limit_ppmw", "result", "conversion"],
-  atp_refresh: ["product", "atp_bbl", "previous_atp_bbl", "data_product"],
-  margin_at_risk: ["recovered_usd", "calculation", "data_product"],
+  atp_refresh: ["product", "atp_bbl", "previous_atp_bbl", "data_product", "stock"],
+  // The derivation lines are quoted facts. The card shows each one only when the server returned it.
+  margin_at_risk: ["prorated_planning_exposure_usd", "data_product", "derivation"],
   sales_order: ["native_id", "volume_bbl", "due_at_utc", "system_of_record"],
   instruction: [],
 };
 
-function OptionsTable({ options, proposals, go }: { options: AdmittedRecord[]; proposals: AdmittedRecord[]; go: ViewProps["go"] }) {
-  const ranked = [...options].sort((a, b) => Number(a.payload.rank) - Number(b.payload.rank));
+const TERM_LABELS: Array<[string, string]> = [
+  ["quantity_bbl", "quantity"],
+  ["location", "location"],
+  ["time_window", "time window"],
+  ["release_basis", "release basis"],
+  ["supply_basis", "supply basis"],
+  ["supply_beyond_atp", "supply beyond Available-to-Promise"],
+];
+
+/**
+ * What an Option commits to. A term is the Option's own, or it restates another record and the
+ * server returned it only with that record. A term the server withheld shows as UNRESOLVED, and a
+ * term the fixture cannot support shows as NOT_ESTABLISHED.
+ */
+function OptionTerms({ terms }: { terms: unknown }) {
+  if (terms === null || typeof terms !== "object") return null;
+  const values = terms as Record<string, unknown>;
   return (
+    <dl className="terms" data-terms>
+      {TERM_LABELS.filter(([key]) => key in values).map(([key, label]) => {
+        const value = values[key];
+        return (
+          <div key={key} data-term={key}>
+            <dt>{label}</dt>
+            <dd>
+              {isUnresolved(value) ? <StatePill state="UNRESOLVED" />
+                : isQuotedFact(value) ? <>{String(value.value)} {value.basis.map((id) => <code key={id}>{id}</code>)}</>
+                : typeof value === "number" ? `${formatNumber(value)} bbl`
+                : value === "NOT_ESTABLISHED" ? <StatePill state="NOT_ESTABLISHED" />
+                : String(value)}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+const byRank = (options: AdmittedRecord[]) => [...options].sort((a, b) => Number(a.payload.rank) - Number(b.payload.rank));
+
+/**
+ * Three figures that answer three different questions. The screen keeps them in three places
+ * and never adds them: a gross planning exposure, the estimated value of each Option taken alone,
+ * and the booked outcome, which no record in this fixture holds.
+ */
+function Figures({ snapshot }: { snapshot: Snapshot }) {
+  const exposure = byType(snapshot, "margin_at_risk")[0];
+  const options = byRank(byType(snapshot, "option"));
+  const outcomes = byType(snapshot, "outcome_review");
+  const learn = snapshot.questions.find((q) => q.key === "learn")?.state;
+  return (
+    <div className="figures" data-figures>
+      <div data-figure="gross_exposure">
+        <h3>Gross planning exposure</h3>
+        {exposure ? (
+          <>
+            <div className="figure-value">{formatUsd(Number(exposure.payload.prorated_planning_exposure_usd), 2)} <ProvBadge cls={exposure.provenance_class} /></div>
+            <p className="muted small-meta"><code>{exposure.record_id}</code>. {String(exposure.payload.note ?? "")}</p>
+          </>
+        ) : <UnresolvedBox />}
+      </div>
+      <div data-figure="option_estimates">
+        <h3>Estimated value of each Option, taken alone</h3>
+        {options.length === 0 ? <UnresolvedBox /> : (
+          <ul className="evidence">
+            {options.map((o) => <li key={o.record_id}><code>{o.record_id}</code> {formatUsd(Number(o.payload.estimated_margin_effect_usd), 0)} <ProvBadge cls={o.provenance_class} /></li>)}
+          </ul>
+        )}
+        <p className="muted small-meta">Options are alternatives. Their estimates are not added to each other or to the exposure.</p>
+      </div>
+      <div data-figure="booked_outcome">
+        <h3>Booked outcome</h3>
+        {outcomes.length > 0 ? outcomes.map((o) => <div key={o.record_id}><code>{o.record_id}</code></div>)
+          : learn === "UNKNOWN" ? <UnknownBox checked="booked outcome records on this branch at this cutoff" wouldAnswer="delivery, invoice and financial close records, reconciled in the Backcasting app" />
+          : <UnresolvedBox />}
+      </div>
+    </div>
+  );
+}
+
+function OptionsTable({ options, proposals, go }: { options: AdmittedRecord[]; proposals: AdmittedRecord[]; go: ViewProps["go"] }) {
+  const ranked = byRank(options);
+  // The ranking basis is the Options' own field. The screen states it and adds no reason of its own.
+  const basis = PROVENANCE_CLASSES.find((cls) => cls === ranked[0]?.payload.ranking_basis) as ProvenanceClass | undefined;
+  return (
+    <>
+    <p className="standing-note" data-ranking-basis={basis ?? "NOT_ESTABLISHED"}>
+      Ranking basis: {basis ? <ProvBadge cls={basis} /> : <StatePill state="NOT_ESTABLISHED" />} {typeof ranked[0]?.payload.ranking_note === "string" ? ranked[0].payload.ranking_note : ""}
+    </p>
     <table className="data-table">
       <thead>
         <tr>
-          <th>Rank</th><th>Option</th><th>Volume</th><th>Estimated margin effect</th><th>Authority</th><th>Evidence for</th><th>Evidence against</th><th></th>
+          <th>Rank</th><th>Option and its terms</th><th>Estimated value of this Option</th><th>Authority</th><th>Evidence for</th><th>Evidence against</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -38,11 +125,11 @@ function OptionsTable({ options, proposals, go }: { options: AdmittedRecord[]; p
               <td>
                 {String(p.title)}
                 <div className="muted small-meta"><code>{option.record_id}</code> · advisory only</div>
+                <OptionTerms terms={p.terms} />
               </td>
-              <td>{formatNumber(Number(p.volume_bbl))} bbl</td>
               <td>
                 {formatUsd(Number(p.estimated_margin_effect_usd), 0)} <ProvBadge cls={option.provenance_class} />
-                <div className="muted small-meta">{String(p.calculation)}</div>
+                <div className="muted small-meta"><QuotedList items={p.derivation} /></div>
               </td>
               <td>
                 {String(p.authority_class)}
@@ -56,7 +143,7 @@ function OptionsTable({ options, proposals, go }: { options: AdmittedRecord[]; p
                     Review proposal
                   </button>
                 ) : (
-                  <span className="muted">No proposal</span>
+                  <span className="muted">No proposal is visible to this role at this cutoff.</span>
                 )}
               </td>
             </tr>
@@ -64,6 +151,7 @@ function OptionsTable({ options, proposals, go }: { options: AdmittedRecord[]; p
         })}
       </tbody>
     </table>
+    </>
   );
 }
 
@@ -76,7 +164,7 @@ export function MissionCommand({ snapshot, go, handOff }: ViewProps) {
     <>
       <Panel
         title="The central question at this cutoff"
-        sub="An event occurred. What changed, what performance is at risk, why, what should PPC do, and what can PPC learn from the outcome?"
+        sub="Is an event visible, what changed, what performance is at risk, why, what should PPC do, and what can PPC learn from the outcome? Each line shows what this role may see at this cutoff."
       >
         <ol className="questions">
           {snapshot.questions.map((q, i) => (
@@ -113,11 +201,15 @@ export function MissionCommand({ snapshot, go, handOff }: ViewProps) {
                   .map((r) => <RecordCard key={r.record_id} record={r} ctx={ctx} handOff={handOff} go={go} keys={STAGE_KEYS[r.record_type]} />)
               )}
               {stage.stage === 5 && stage.records.status === "RESOLVED" && (
-                <p className="muted small-meta">{options.length} ranked Option(s) below. {instructions.length === 0 ? "No Instruction exists at this cutoff." : ""}</p>
+                <p className="muted small-meta">{options.length} ranked Option(s) below. {instructions.length === 0 ? "No Instruction is visible to this role at this cutoff." : ""}</p>
               )}
             </div>
           ))}
         </div>
+      </Panel>
+
+      <Panel title="Three figures that answer different questions" sub="A gross exposure, an estimate for one Option and a booked result are different things. This screen never adds them together.">
+        <Figures snapshot={snapshot} />
       </Panel>
 
       <Panel
@@ -129,7 +221,7 @@ export function MissionCommand({ snapshot, go, handOff }: ViewProps) {
 
       <Panel title="Instructions issued" sub="Shown apart from Options so the two are never confused.">
         {instructions.length === 0 ? (
-          <p className="muted">No Instruction is visible to your role on this branch at this cutoff.</p>
+          <p className="muted">No Instruction is visible to this role at this cutoff.</p>
         ) : (
           instructions.map((r) => <RecordCard key={r.record_id} record={r} ctx={ctx} handOff={handOff} go={go} />)
         )}

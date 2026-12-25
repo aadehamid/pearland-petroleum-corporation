@@ -9,6 +9,11 @@
 //   LiveBranchPort       WM2-10 (#273)  live Branch chain, write-back and approvals
 //
 // Do not bind a live endpoint to a port before its ticket lands.
+//
+// A port takes the ContextBinding the server handed out. The server reads only the actor id, the
+// branch id and the requested cutoff from it and binds again on every call, so a binding that a
+// caller changed gains nothing. bindContext rejects with ContextUnresolvedError for an actor,
+// branch or site the server does not know.
 
 import type {
   AdmittedRecord,

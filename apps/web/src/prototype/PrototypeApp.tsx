@@ -1,78 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createMockAdapters, type Adapters } from "./adapters";
-import type { BranchComparison, ContextRequest, DeepLink, Lookup, Snapshot } from "./contracts";
-import type { GraphProjection } from "./graph";
-import { Shell } from "./Shell";
-import { VIEWS, type ViewId } from "./ui";
-
-const DEFAULT_REQUEST: ContextRequest = {
-  site_id: "REFA",
-  branch_id: "live-tar5a-early-8h",
-  actor_id: "PER-014",
-  requested_cutoff_utc: "2028-04-02T15:30:00.000000Z",
-};
-
-interface Route {
-  view: ViewId;
-  focus: string | null;
-  request: ContextRequest;
-}
-
-function parseHash(hash: string): Route {
-  const [path, query = ""] = hash.replace(/^#\/?/, "").split("?");
-  const params = new URLSearchParams(query);
-  return {
-    view: VIEWS.find((v) => v.id === path)?.id ?? "chain",
-    focus: params.get("focus"),
-    request: {
-      site_id: params.get("site_id") ?? DEFAULT_REQUEST.site_id,
-      branch_id: params.get("branch_id") ?? DEFAULT_REQUEST.branch_id,
-      actor_id: params.get("actor_id") ?? DEFAULT_REQUEST.actor_id,
-      requested_cutoff_utc: params.get("cutoff_utc") ?? DEFAULT_REQUEST.requested_cutoff_utc,
-    },
-  };
-}
-
-function toHash(route: Route): string {
-  const params = new URLSearchParams({
-    site_id: route.request.site_id,
-    branch_id: route.request.branch_id,
-    actor_id: route.request.actor_id,
-    cutoff_utc: route.request.requested_cutoff_utc,
-  });
-  if (route.focus) params.set("focus", route.focus);
-  return `#/${route.view}?${params.toString()}`;
-}
+import { assertionDecided, decideAndReload, DEFAULT_REQUEST, latestOnly, loadView, noticeFor, parseHash, proposalDecided, toHash, type LoadedView, type Route } from "./appState";
+import type { BranchComparison, ContextRequest, DecisionOutcome, DeepLink, Lookup, Snapshot } from "./contracts";
+import { BindingShell, Shell } from "./Shell";
+import type { ViewId } from "./ui";
 
 export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
   const adapters = useMemo(() => injected ?? createMockAdapters(), [injected]);
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [projection, setProjection] = useState<GraphProjection | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The prototype sign-in. It stays in memory and never enters the address.
+  const [actorId, setActorId] = useState(DEFAULT_REQUEST.actor_id);
+  const [loaded, setLoaded] = useState<LoadedView | null>(null);
   const [handOff, setHandOff] = useState<DeepLink | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeOk, setNoticeOk] = useState(true);
+  const [decided, setDecided] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [compareWith, setCompareWith] = useState("");
   const [comparison, setComparison] = useState<Lookup<BranchComparison> | null>(null);
-  // A late response for an earlier branch, role or cutoff must never replace the current view.
-  const generation = useRef(0);
-
-  const load = useCallback(async (request: ContextRequest) => {
-    const gen = ++generation.current;
-    try {
-      const context = await adapters.world.bindContext(request);
-      const [snap, graph] = await Promise.all([adapters.bundle.snapshot(context), adapters.graph.graphProjection(context)]);
-      if (gen !== generation.current) return;
-      setSnapshot(snap);
-      setProjection(graph);
-      setError(null);
-    } catch (err) {
-      if (gen !== generation.current) return;
-      setSnapshot(null);
-      setProjection(null);
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }, [adapters]);
+  // Each slot has its own request number. A late response for an earlier branch, role, cutoff or
+  // comparison never replaces the current one, and clearing a slot cancels what was in flight.
+  const view = useRef(latestOnly<LoadedView>(setLoaded, () => setLoaded({ status: "UNRESOLVED" }))).current;
+  const compare = useRef(latestOnly<Lookup<BranchComparison>>(setComparison, () => setComparison({ status: "UNRESOLVED" }))).current;
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
@@ -80,45 +29,62 @@ export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const requestKey = JSON.stringify(route.request);
+  const request: ContextRequest = useMemo(
+    () => ({ site_id: route.site_id, branch_id: route.branch_id, actor_id: actorId, requested_cutoff_utc: route.requested_cutoff_utc }),
+    [route.site_id, route.branch_id, route.requested_cutoff_utc, actorId],
+  );
+
+  const current = useRef(request);
+  current.current = request;
+
   useEffect(() => {
-    // Remove the previous results in the same step that starts the new request.
-    setSnapshot(null);
-    setProjection(null);
-    setComparison(null);
+    // Starting the request removes the previous results in the same step, so the screen never
+    // shows one role's data under another role's context.
+    compare.start(null);
     setCompareWith("");
     setNotice(null);
+    setDecided(null);
+    setBusy(false);
     setHandOff(null);
-    void load(route.request);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey, load]);
+    view.start(() => loadView(adapters, request));
+  }, [request, adapters, view, compare]);
 
   function navigate(next: { view?: ViewId; focus?: string | null; request?: Partial<ContextRequest> }) {
-    const merged: Route = { view: next.view ?? route.view, focus: next.focus ?? null, request: { ...route.request, ...next.request } };
+    const { actor_id: nextActor, ...context } = next.request ?? {};
+    const merged: Route = { ...route, ...context, view: next.view ?? route.view, focus: next.focus ?? null };
+    if (nextActor !== undefined) setActorId(nextActor);
     window.location.hash = toHash(merged);
     setRoute(merged);
   }
 
-  async function act(run: () => Promise<{ ok: boolean; message?: string }>, done: string) {
-    const gen = generation.current;
-    const request = route.request;
-    const outcome = await run();
-    // The reader changed branch, role or cutoff while the decision was in flight. The new view
-    // loads its own data, so this answer must not replace it.
-    if (gen !== generation.current) return;
-    setNotice(outcome.ok ? done : outcome.message ?? "The server refused the decision.");
-    await load(request);
+  function decide(target: "proposal" | "assertion", recordId: string, send: () => Promise<DecisionOutcome>, isRecorded: (snapshot: Snapshot) => boolean) {
+    const asked = request;
+    setBusy(true);
+    setNotice(null);
+    view.refresh(async () => {
+      // A failed request is settled by reading the record again, before any retry is offered.
+      const { view: next, report } = await decideAndReload(adapters, asked, recordId, send, isRecorded);
+      // The reader changed branch, role or cutoff while the decision was in flight. The new view
+      // loads its own data, so this answer must not touch it.
+      if (asked === current.current) {
+        const shown = noticeFor(target, report);
+        setDecided(shown.decided);
+        setNotice(shown.notice);
+        setNoticeOk(shown.ok);
+        setBusy(false);
+        compare.start(null);
+        setCompareWith("");
+      }
+      return next;
+    });
   }
 
-  if (error) {
-    return (
-      <main className="proto-main">
-        <div className="alert-error" role="alert">{error}</div>
-        <button type="button" className="btn-secondary" onClick={() => navigate({ view: "chain", request: DEFAULT_REQUEST })}>Return to the default context</button>
-      </main>
-    );
+  const openDefault = () => { setActorId(DEFAULT_REQUEST.actor_id); navigate({ view: "chain", request: DEFAULT_REQUEST }); };
+  if (loaded === null) return <BindingShell state="BINDING" onRetry={() => undefined} onDefault={openDefault} />;
+  if (loaded.status === "UNRESOLVED") {
+    return <BindingShell state="UNRESOLVED" onRetry={() => view.start(() => loadView(adapters, request))} onDefault={openDefault} />;
   }
-  if (!snapshot || !projection) return <main className="proto-main"><p role="status">Binding the context…</p></main>;
+  const { snapshot, projection } = loaded;
   const ctx = snapshot.context;
 
   return (
@@ -129,21 +95,21 @@ export function PrototypeApp({ adapters: injected }: { adapters?: Adapters }) {
       focus={route.focus}
       handOffLink={handOff}
       notice={notice}
+      noticeOk={noticeOk}
+      decided={decided}
+      busy={busy}
       comparison={comparison}
       compareWith={compareWith}
-      onNavigate={(view, focus) => navigate({ view, focus: focus ?? null })}
-      onContext={(request) => navigate({ request })}
+      onNavigate={(nextView, focus) => navigate({ view: nextView, focus: focus ?? null })}
+      onContext={(partial) => navigate({ request: partial })}
       onHandOff={setHandOff}
-      onDecideProposal={(id, decision) => void act(() => adapters.live.decideProposal(ctx, id, decision), `Recorded ${decision} for ${id}. The decision trail is below the proposal.`)}
-      onDecideCrosswalk={(id, decision) => void act(() => adapters.live.decideCrosswalk(ctx, id, decision), `Recorded ${decision} for ${id}.`)}
+      onDecideProposal={(id, decision) => decide("proposal", id, () => adapters.live.decideProposal(ctx, id, decision), (s) => proposalDecided(s, id))}
+      onDecideCrosswalk={(id, decision) => decide("assertion", id, () => adapters.live.decideCrosswalk(ctx, id, decision), (s) => assertionDecided(s, id))}
       onCompare={(branchId) => {
         setCompareWith(branchId);
-        if (!branchId) return setComparison(null);
-        const gen = generation.current;
-        void adapters.live.compareBranches(ctx, branchId).then(
-          (result) => { if (gen === generation.current) setComparison(result); },
-          (err: unknown) => { if (gen === generation.current) setError(err instanceof Error ? err.message : String(err)); },
-        );
+        // The old table goes at once. Only the newest comparison may fill the panel, and choosing
+        // no branch cancels a comparison that is still in flight.
+        compare.start(branchId ? () => adapters.live.compareBranches(ctx, branchId) : null);
       }}
     />
   );

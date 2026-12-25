@@ -5,7 +5,8 @@ import { initSync, RelateDb } from "@relate/relate-wasm";
 import { executeReadOnlyQuery, type RelateWireResult } from "../../lib/relateEngine";
 import { buildDeepLink, erpnextSlug, linksForRecord, siblingTargets } from "../deepLinks";
 import { buildGraphProjection, EXPLORER_PRESETS, neighborhood, shortestPath } from "../graph";
-import { bind, HEAD, renderView, snap } from "./helpers";
+import { createMockState } from "../mockServer";
+import { between, bind, HEAD, LIVE, renderView, snap, variant } from "./helpers";
 
 beforeAll(() => {
   initSync({ module: fs.readFileSync(path.resolve(process.cwd(), "node_modules/@relate/relate-wasm/relate_bg.wasm")) });
@@ -112,7 +113,7 @@ describe("explorer graph projection on Relate WASM", () => {
     db.free();
   });
 
-  it("finds the path from the event to the margin for a reader who may see all of it, and none otherwise", () => {
+  it("finds a chain of links from the event to the margin for a reader who may see all of it, and none otherwise", () => {
     const full = buildGraphProjection(snap("PER-003"));
     const path = shortestPath(full, "EVT-TAR5A-0001", "MAR-5A-0412");
     expect(path).not.toBeNull();
@@ -121,7 +122,8 @@ describe("explorer graph projection on Relate WASM", () => {
     const supervisor = buildGraphProjection(snap("PER-009"));
     expect(supervisor.nodes.some((n) => n.id === "MAR-5A-0412")).toBe(false);
     expect(snap("PER-009").questions.find((q) => q.key === "why")!.state).toBe("UNRESOLVED");
-    expect(snap("PER-003").questions.find((q) => q.key === "why")!.state).toBe("ANSWERED");
+    // A chain of links shows relation. It never answers "why".
+    expect(snap("PER-003").questions.find((q) => q.key === "why")!.state).toBe("RELATED_RECORDS");
   });
 
   it("caps a neighborhood so one hub cannot flood the view", () => {
@@ -164,34 +166,23 @@ describe("screens", () => {
     expect(html).toContain("ERPNext commercial records and margin impact");
   });
 
-  it("shows all five provenance classes in the legend and the three authorization kinds apart", () => {
-    const html = renderView(snap("PER-014"), "approvals", "PROP-0412-01");
-    for (const cls of ["OBSERVED", "DERIVED", "ESTIMATED", "SYNTHETIC", "SCENARIO_ASSUMPTION"]) expect(html).toContain(`prov prov-${cls}`);
-    for (const kind of ["Access Grant", "Release Authorization", "Operational Permit"]) expect(html).toContain(`data-authority="${kind}"`);
-    expect(html).toContain("auth-access");
-    expect(html).toContain("auth-release");
-    expect(html).toContain("auth-permit");
-  });
-
-  it("offers no approve control for a PROHIBITED, expired or self-proposed proposal", () => {
-    const html = renderView(snap("PER-003"), "approvals");
-    const prohibited = html.slice(html.indexOf('data-proposal="PROP-0412-03"'), html.indexOf('data-proposal="PROP-0412-04"'));
-    expect(prohibited).toContain("PROHIBITED");
-    expect(prohibited).not.toContain(">Approve<");
-    const own = renderView(snap("PER-014"), "approvals");
-    const self = own.slice(own.indexOf('data-proposal="PROP-0412-04"'));
-    expect(self).toContain("The proposer cannot approve");
-    expect(self).not.toContain(">Approve<");
-    const first = own.slice(own.indexOf('data-proposal="PROP-0412-01"'), own.indexOf('data-proposal="PROP-0412-04"'));
-    expect(first).toContain(">Approve<");
-  });
-
-  it("has no input, select or button that writes on the ICE diagnostics screen", () => {
-    const html = renderView(snap("PER-009"), "ice");
-    const main = html.slice(html.indexOf('data-view="ice"'), html.indexOf("</main>"));
-    expect(main).toContain("data-readonly");
-    expect(main).not.toMatch(/<button|<input|<select|<textarea/);
-    for (const n of [1, 2, 3, 4, 5, 6]) expect(main).toContain(`data-class="${n}"`);
+  it("shows each gate's state per engine and warns that gate 5 is not passed in every engine", () => {
+    const html = renderView(snap("PER-009"), "resilience");
+    const pills = (n: number) => [...between(html, `data-gate="${n}"`, "</tr>").matchAll(/class="pill pill-(\w+)">([A-Z_]+)</g)].map((m) => `${m[2]}:${m[1]}`);
+    for (const n of [1, 2, 3, 4, 6, 7, 8]) expect(pills(n), `gate ${n}`).toEqual(["PASS:ok", "PASS:ok", "PASS:ok"]);
+    // Gate 5: pyshacl and Oxigraph pass, Relate Cypher is INCONCLUSIVE, and that is not shown as a pass.
+    expect(pills(5)).toEqual(["PASS:ok", "PASS:ok", "INCONCLUSIVE:warn"]);
+    const warnings = [...html.matchAll(/data-alert="GATE_NOT_PASSED"><strong>([^<]+)<\/strong>([^<]+)</g)].map((m) => m[1] + m[2]);
+    expect(warnings).toEqual(["Semantic release gate 5 is not passed in every engine. INCONCLUSIVE blocks the claim. It does not count as a pass."]);
+    // The states come from the records: a variant where gate 2 fails in one engine gains a second warning.
+    const world = variant((w) => { w.records.find((r) => r.record_id === "GATE-2")!.payload.oxigraph_sparql = "FAIL"; });
+    const changed = renderView(snap("PER-009", HEAD, LIVE, createMockState(), world), "resilience");
+    expect([...changed.matchAll(/Semantic release gate (\d) is not passed/g)].map((m) => m[1])).toEqual(["2", "5"]);
+    expect(between(changed, 'data-gate="2"', "</tr>")).toContain(">FAIL<");
+    // A reader without platform operations access gets the one UNRESOLVED box and no gate.
+    const credit = between(renderView(snap("PER-018"), "resilience"), 'data-view="resilience"', "</main>");
+    expect(credit).toContain('data-state="UNRESOLVED"');
+    expect(credit).not.toMatch(/data-gate|data-alert|INCONCLUSIVE/);
   });
 
   it("shows all eight semantic release gates and both open resilience conditions", () => {

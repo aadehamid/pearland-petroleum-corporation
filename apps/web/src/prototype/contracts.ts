@@ -32,7 +32,11 @@ export type GrantScope =
   | "lab_quality"
   | "platform_operations"
   | "identity_crosswalk"
-  | "branch_control";
+  | "branch_control"
+  // Action scopes. A role may approve an action only while it holds an active ALLOW grant for the scope.
+  | "approve_tier_1_physical"
+  | "approve_tier_2_physical"
+  | "approve_tier_2_commercial";
 
 export type SourceSystem =
   | "ot_historian"
@@ -112,6 +116,37 @@ export type Lookup<T> = Resolved<T> | Unresolved;
 
 export const UNRESOLVED: Unresolved = Object.freeze({ status: "UNRESOLVED" });
 
+/**
+ * A fact that one record restates from other records. The server returns it only when every
+ * basis record is admitted for the reader. In a list it is then omitted, with no count. In a
+ * fixed slot it becomes the UNRESOLVED object.
+ */
+export interface QuotedFact {
+  basis: string[];
+  statement?: string;
+  value?: string | number;
+  [key: string]: unknown;
+}
+
+export function isQuotedFact(value: unknown): value is QuotedFact {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const basis = (value as { basis?: unknown }).basis;
+  return Array.isArray(basis) && basis.every((b) => typeof b === "string");
+}
+
+export function isUnresolved(value: unknown): value is Unresolved {
+  return value !== null && typeof value === "object" && (value as { status?: unknown }).status === "UNRESOLVED" && Object.keys(value as object).length === 1;
+}
+
+/**
+ * True when two actor identifiers name one actor. Letter case and outer spaces do not count.
+ * Same rule as same_actor in integration/v2/contracts.py (schemas/v2/common.schema.json, actor_id).
+ */
+export function sameActor(first: unknown, second: unknown): boolean {
+  if (typeof first !== "string" || typeof second !== "string") return first === second;
+  return first.trim().toLowerCase() === second.trim().toLowerCase();
+}
+
 export interface Persona {
   actor_id: string;
   role: string;
@@ -132,7 +167,8 @@ export interface BranchInfo {
 
 export interface CutoffChoice {
   cutoff_utc: UtcZ;
-  label: string;
+  /** "World checkpoint", "Branch head" or null. A label never describes what a record holds. */
+  label: string | null;
 }
 
 export interface ContextRequest {
@@ -142,7 +178,10 @@ export interface ContextRequest {
   requested_cutoff_utc: UtcZ;
 }
 
-/** The context the server bound for this session. Views trust only this object. */
+/**
+ * The context the server bound for this session. It is frozen. The server never reads it back:
+ * every later call binds again from the actor id, the branch id and the cutoff.
+ */
 export interface ContextBinding {
   site_id: string;
   site_label: string;
@@ -164,7 +203,14 @@ export interface ContextBinding {
 
 export type QuestionKey = "event" | "what_changed" | "at_risk" | "why" | "what_to_do" | "learn";
 
-export type QuestionState = "ANSWERED" | "UNRESOLVED" | "UNKNOWN";
+/**
+ * ANSWERED: a record the reader may see answers the question. UNRESOLVED: nothing the reader may
+ * see bears on it. UNKNOWN: the reader may see the evidence and it cannot answer yet.
+ * RELATED_RECORDS: links connect the records, which shows relation and establishes no cause.
+ * OPTIONS_ONLY: ranked Options exist and no Instruction does. EXECUTION_BLOCKED: a person approved
+ * a proposal for an Option, the write-back is blocked, and no Instruction exists.
+ */
+export type QuestionState = "ANSWERED" | "UNRESOLVED" | "UNKNOWN" | "RELATED_RECORDS" | "OPTIONS_ONLY" | "EXECUTION_BLOCKED";
 
 export interface QuestionStatus {
   key: QuestionKey;
@@ -192,7 +238,10 @@ export interface BranchComparisonRow {
 export interface BranchComparison {
   left_branch_id: string;
   right_branch_id: string;
-  cutoff_utc: UtcZ;
+  /** Each side is read at its own bound cutoff. A side whose branch head is earlier is read at that head. */
+  left_cutoff_utc: UtcZ;
+  right_cutoff_utc: UtcZ;
+  /** Only rows with at least one side the reader may see. A row with both sides hidden is absent. */
   rows: BranchComparisonRow[];
 }
 
@@ -216,7 +265,10 @@ export type DecisionDenialCode =
   | "NOT_HUMAN"
   | "EXPIRED"
   | "ALREADY_DECIDED"
-  | "NOT_STEWARD";
+  | "NOT_STEWARD"
+  | "ESCALATION_REQUIRED"
+  | "ACTION_GRANT_MISSING"
+  | "CONFLICTING_ACCEPTED_ASSERTION";
 
 export interface SiblingTarget {
   key: string;
@@ -236,8 +288,10 @@ export interface DeepLink {
   carried: Array<{ name: string; value: string }>;
 }
 
-/** One evidence statement on an Option. The server drops an item when its basis record is not admitted. */
-export interface EvidenceItem {
-  statement: string;
-  basis: string;
+/** Thrown by the context binding when the actor or the branch is not one the server knows. */
+export class ContextUnresolvedError extends Error {
+  constructor() {
+    super("UNRESOLVED");
+    this.name = "ContextUnresolvedError";
+  }
 }

@@ -37,16 +37,16 @@ The owner selected "agree with the recommendation" for each of the nine decision
 The brief's section 9 gave a longer recommendation for two of these decisions. The form line did not contain the extra action, so this ADR does not decide it.
 
 - Decision 3: a move to an opaque handle issued by the server before real access control exists.
-- Decision 4: retiring the Evidence, Backcast and Telemetry tabs in favor of links once the new screens reach the same coverage.
+- Decision 4: retiring the Evidence tab, the Backcast panel and the Telemetry tab in favor of links once the new screens reach the same coverage. The review page called all three "tabs". Backcast is a panel inside the overview tab.
 
 The mapping of the task brief's wording to stages under decision 5 is the author's reading and the owner has not reviewed the exact strings. The task brief names no stage for asset availability and exposure, so stage 2 has no subtitle.
 
 ## Consequences
 
 - Decision 7 is one scoped exemption to the rule that an out-of-scope record renders as opaque `UNRESOLVED`: the steward sees the canonical identifier inside a `Crosswalk Assertion`. `ADR-0093` and `ADR-0097` are otherwise unchanged, and no other reader gets this exemption.
-- Decisions 8 and 9 apply the same rule to derived records: a derived record must not restate a fact from a record that the reader may not see. The prototype's mock server and its leak test enforce both.
+- Decisions 8 and 9 apply the same rule to derived records: a derived record must not restate a fact from a record that the reader may not see. The design brief says how the prototype applies the rule and which tests cover it.
 - Decision 2 closes the question the owner's assistant left open in [answers/2026-12-24-drop-separate-ice-app.md](answers/2026-12-24-drop-separate-ice-app.md), whether `downstream-backcasting` hosts `ECE` screens. `ADR-0097` keeps `ECE` company-agnostic.
 - Decision 6 needs a split name in the canonical schema. The schemas that `#264` (`WM2-01`) added under `schemas/v2/` name no data split, and this ADR does not name one.
-- The non-normative note in ADR-0099 says final API bindings wait for `#264` (`WM2-01`). `#264` closed at `2026-12-25T06:29:38Z`, when pull request `#281` merged, after the owner answered the review forms. The prototype still binds no live API, and its mock records are not yet validated against `schemas/v2/`.
+- The non-normative note in ADR-0099 says final API bindings wait for `#264` (`WM2-01`). Pull request `#281` merged at `2026-12-25T06:29:37Z` and closed `#264` one second later, after the owner answered the review forms. The prototype still binds no live API, and its mock records are not yet validated against `schemas/v2/`.
 - `ADR-0069`, frozen v1 artifacts and tickets `#264` through `#273` are unchanged.
 - The build of these screens still needs a Wayfinder map and tickets. This ADR approves the design phase and does not schedule the build.

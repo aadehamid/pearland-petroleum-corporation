@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { addSeconds, chicagoProjection, compareUtcZ, formatNumber, formatUsd, formatUtcZ, isAtOrBefore, isUtcZ, logicalRemaining, parseUtcZ, UtcGrammarError } from "../clock";
-import { renderView, snap } from "./helpers";
+import { VIEWS } from "../ui";
+import { between, HEAD, renderView, snap } from "./helpers";
 
 describe("canonical UTC Z grammar", () => {
   it("accepts only YYYY-MM-DDTHH:MM:SS.ffffffZ", () => {
@@ -113,10 +114,56 @@ describe("clocks on the page", () => {
     expect(html).toContain("site 2028-04-02 10:30:00 -05:00");
   });
 
-  it("gives every time element a canonical UTC Z datetime attribute", () => {
-    const html = (["chain", "approvals", "branches", "resilience", "ice", "crosswalk"] as const).map((v) => renderView(snap("PER-003"), v)).join("");
-    const stamps = [...html.matchAll(/<time dateTime="([^"]+)"|<time datetime="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
-    expect(stamps.length).toBeGreaterThan(20);
-    for (const stamp of stamps) expect(isUtcZ(stamp), stamp).toBe(true);
+  it("gives every time element on every screen a canonical UTC Z datetime attribute", () => {
+    for (const actor of ["PER-003", "PER-001", "PER-018"]) {
+      for (const view of VIEWS) {
+        const html = renderView(snap(actor), view.id, null, { handOffLink: null });
+        // Every opening time tag, with or without attributes.
+        const tags = [...html.matchAll(/<time\b([^>]*)>([^<]*)<\/time>/g)];
+        expect(tags.length, `${actor} ${view.id}`).toBeGreaterThan(0);
+        for (const [tag, attributes, text] of tags) {
+          const stamp = /\bdatetime="([^"]+)"/i.exec(attributes)?.[1];
+          expect(stamp, tag).toBeDefined();
+          expect(isUtcZ(stamp), tag).toBe(true);
+          // The visible text is the same instant, in UTC with Z.
+          expect(text, tag).toBe(formatUtcZ(stamp!));
+        }
+      }
+    }
+  });
+
+  it("the datetime scan fails for a time element that has no datetime attribute", () => {
+    const tags = [...'<p><time>2028-04-02 15:30:00Z</time></p>'.matchAll(/<time\b([^>]*)>([^<]*)<\/time>/g)];
+    expect(tags.length).toBe(1);
+    expect(/\bdatetime="([^"]+)"/i.exec(tags[0][1])).toBeNull();
+  });
+
+  it("shows the server-bound cutoff in the context bar of every screen, for a past and a lowered request", () => {
+    const cases: Array<[string, string, string, string]> = [
+      [HEAD, HEAD, "2028-04-02 15:30:00Z", "branch head"],
+      ["2028-04-02T14:00:00.000000Z", "2028-04-02T14:00:00.000000Z", "2028-04-02 14:00:00Z", "past view, read-only"],
+      ["2028-06-30T00:00:00.000000Z", HEAD, "2028-04-02 15:30:00Z", "lowered to the branch head"],
+    ];
+    for (const [requested, bound, text, note] of cases) {
+      for (const view of VIEWS) {
+        const bar = between(renderView(snap("PER-014", requested), view.id), '<header class="ctxbar"', "</header>");
+        expect(bar, `${view.id} ${requested}`).toContain(`data-bound-cutoff="${bound}"`);
+        expect(bar, `${view.id} ${requested}`).toContain(`<time dateTime="${bound}">${text}</time>`);
+        expect(bar, `${view.id} ${requested}`).toContain(note);
+      }
+    }
+  });
+
+  it("labels a cutoff choice World checkpoint, Branch head or with the time alone", () => {
+    const bar = between(renderView(snap("PER-014"), "chain"), 'aria-label="Requested cutoff"', "</select>");
+    const options = [...bar.matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map((m) => m[1]);
+    expect(options).toEqual([
+      "2028-04-01 05:00:00Z · World checkpoint",
+      "2028-04-02 13:04:00Z",
+      "2028-04-02 13:04:20Z",
+      "2028-04-02 14:00:00Z",
+      "2028-04-02 15:00:00Z",
+      "2028-04-02 15:30:00Z · Branch head",
+    ]);
   });
 });
