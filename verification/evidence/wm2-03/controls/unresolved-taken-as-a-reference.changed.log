@@ -1,0 +1,36 @@
+control: unresolved-taken-as-a-reference
+claim: The word UNRESOLVED is no canonical reference of a Crosswalk Assertion
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference) ... FAIL
+
+======================================================================
+FAIL: test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
+    setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
+                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
+    self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
+AssertionError: Lists differ: ['Gat[16 chars]WhenTheAssertionsLeaveDoubt'] != ['Gat[16 chars]WhenTheAssertionsLeaveDoubt', 'OneValueOneDatatypeOneSpelling']
+
+Second list contains 1 additional elements.
+First extra element 1:
+'OneValueOneDatatypeOneSpelling'
+
+- ['Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt']
+?                                                  ^
+
++ ['Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt',
+?                                                  ^
+
++  'OneValueOneDatatypeOneSpelling'] : pyshacl on: an accepted assertion names the word UNRESOLVED as its reference
+
+----------------------------------------------------------------------
+Ran 1 test in 2.520s
+
+FAILED (failures=1)

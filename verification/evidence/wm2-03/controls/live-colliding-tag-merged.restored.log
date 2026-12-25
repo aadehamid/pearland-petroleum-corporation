@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_2_relate_returns_the_recorded_rows_of_the_sound_graph (tests.test_wm2_03_relate_live.LiveRelateTests.test_2_relate_returns_the_recorded_rows_of_the_sound_graph) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.313s
+Ran 1 test in 0.323s
 
 OK

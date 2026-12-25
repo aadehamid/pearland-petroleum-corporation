@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_pyshacl__two_datasets_share_one_identifier (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__two_datasets_share_one_identifier) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.521s
+Ran 1 test in 2.517s
 
 OK

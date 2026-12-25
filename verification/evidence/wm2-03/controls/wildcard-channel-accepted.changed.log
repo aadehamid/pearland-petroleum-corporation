@@ -11,7 +11,7 @@ test_the_sampled_changes_are_refused_or_answered_alike (tests.test_wm2_03_semant
 FAIL: test_the_sampled_changes_are_refused_or_answered_alike (tests.test_wm2_03_semantic_release.SweepTests.test_the_sampled_changes_are_refused_or_answered_alike)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1767, in test_the_sampled_changes_are_refused_or_answered_alike
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1842, in test_the_sampled_changes_are_refused_or_answered_alike
     self.assertEqual(found, [], "the engines disagree about a graph that one statement was changed in")
 AssertionError: Lists differ: ['a wildcard: <https://ppc.local/id/access[408 chars]nts'] != []
 
@@ -30,6 +30,6 @@ First extra element 0:
 -  'Gate6StoredAnswerIsTheAnswerOfTheGrants'] : the engines disagree about a graph that one statement was changed in
 
 ----------------------------------------------------------------------
-Ran 1 test in 26.898s
+Ran 1 test in 27.866s
 
 FAILED (failures=1)

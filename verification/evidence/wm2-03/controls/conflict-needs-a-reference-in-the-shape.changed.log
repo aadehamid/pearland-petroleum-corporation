@@ -11,10 +11,10 @@ test_pyshacl__a_conflicting_assertion_names_no_reference (tests.test_wm2_03_sema
 FAIL: test_pyshacl__a_conflicting_assertion_names_no_reference (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_conflicting_assertion_names_no_reference)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1459, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: ['Gat[14 chars]ertionShape', 'Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt'] != ['Gat[14 chars]ertionShape']
 
@@ -31,6 +31,6 @@ First extra element 1:
 -  'Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt'] : pyshacl on: a conflicting assertion names no reference
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.562s
+Ran 1 test in 2.473s
 
 FAILED (failures=1)

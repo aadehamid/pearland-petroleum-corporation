@@ -1,6 +1,6 @@
 check: WM2-ONT-01/negative-controls
-revision: f28a65074691a95a013d20155178cdde5fb83c1c
-command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-mrrq2pyl/controls --live
+revision: cd296b43c62b4033ca8ba658d5cc5784625416d8
+command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 -m scripts.wm2_03_mutation_controls --evidence <tmp>/wm2-03-evidence-wg313c89/controls --live
 relate --version: Relate v1.4.0
 exit code: 0
 --- stdout ---
@@ -89,6 +89,10 @@ exit code: 0
   ok    revision-ingested-before-its-delivery · An Artifact Revision is ingested at or after its delivery
   ok    conflict-needs-a-reference-in-the-shape · A CONFLICT assertion counts in the shape of gate 5 whatever else it states
   ok    dataset-identifier-in-any-letter-case · A Dataset identifier is written in small letters
+  ok    identity-answer-of-any-class · The answer of a resolution probe is an Identity Resolution, so its shapes read it
+  ok    access-answer-of-any-class · The answer of an access probe is an Access Decision Record, so its shapes read it
+  ok    unresolved-taken-as-a-reference · The word UNRESOLVED is no canonical reference of a Crosswalk Assertion
+  ok    manifest-of-an-unsound-adapter · The release build reports an incomplete adapter record and does not copy pins from it
   ok    entry-shown-with-the-period-of-its-close · The rows of gate 8 show the period of each entry
   ok    dataset-class-not-read-by-oxigraph · Oxigraph and Relate read the same classes, so both leave out a probe whose Dataset is none
   ok    sweep-record-of-another-relate-version · The record of the whole sweep counts only for the pinned Relate version
@@ -105,7 +109,7 @@ exit code: 0
   ok    live-row-for-a-probe-without-an-identifier · Relate itself returns no resolution row for a probe that names no native identifier
   ok    live-same-as-list-not-unwound · Relate itself returns one row for each owl:sameAs statement of a record
   ok    live-answer-cut-at-a-line-separator · An answer of Relate is read one line at a time, and a line ends only at a line feed
-101 of 101 negative controls failed before the change was undone and passed after it.
+105 of 105 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

@@ -1,0 +1,27 @@
+control: access-answer-of-any-class
+claim: The answer of an access probe is an Access Decision Record, so its shapes read it
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: changed
+detector: tests.test_wm2_03_semantic_release.StoredAnswerTests.test_a_stored_answer_that_was_changed_is_refused
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_stored_answer_that_was_changed_is_refused (tests.test_wm2_03_semantic_release.StoredAnswerTests.test_a_stored_answer_that_was_changed_is_refused) ... FAIL
+
+======================================================================
+FAIL: test_a_stored_answer_that_was_changed_is_refused (tests.test_wm2_03_semantic_release.StoredAnswerTests.test_a_stored_answer_that_was_changed_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1511, in test_a_stored_answer_that_was_changed_is_refused
+    self.assertEqual(accepted, [], "pyshacl accepts a release graph whose stored answer was changed")
+AssertionError: Lists differ: ["https://ppc.local/id/access-decision/P6-[6709 chars])))"] != []
+
+First list contains 28 additional elements.
+First extra element 0:
+"https://ppc.local/id/access-decision/P6-01 with ((rdflib.term.URIRef('http://www.w3.org/1999/02/22-rdf-syntax-ns#type'), rdflib.term.URIRef('http://www.w3.org/2004/02/skos/core#Concept')),)"
+
+Diff is 7349 characters long. Set self.maxDiff to None to see it. : pyshacl accepts a release graph whose stored answer was changed
+
+----------------------------------------------------------------------
+Ran 1 test in 12.406s
+
+FAILED (failures=1)

@@ -11,11 +11,11 @@ test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.R
 FAIL: test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1678, in test_an_import_statement_stops_the_release
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1742, in test_an_import_statement_stops_the_release
     self.assertIn(f"owl:imports: ontology: {bridge} imports {upstream}", built["failures"],
 AssertionError: 'owl:imports: ontology: https://ppc.local/ontology/bridge imports https://w3id.org/ds-bp/ontology/' not found in ['manifest: blanket_owl_imports: False was expected'] : an import in the ontology does not stop the release
 
 ----------------------------------------------------------------------
-Ran 1 test in 5.166s
+Ran 1 test in 5.095s
 
 FAILED (failures=1)

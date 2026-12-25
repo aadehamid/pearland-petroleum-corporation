@@ -1,5 +1,5 @@
 check: WM2-ONT-01/release-build
-revision: f28a65074691a95a013d20155178cdde5fb83c1c
+revision: cd296b43c62b4033ca8ba658d5cc5784625416d8
 command: uv run --quiet --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with deltalake==1.7.0 --with pyarrow==27.0.0 python3 scripts/build_semantic_release.py --check
 relate --version: Relate v1.4.0
 exit code: 0

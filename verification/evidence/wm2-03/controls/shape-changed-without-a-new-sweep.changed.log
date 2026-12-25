@@ -11,7 +11,7 @@ test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_se
 FAIL: test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_semantic_release.SweepTests.test_the_record_of_the_whole_sweep_is_of_the_present_rules)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1775, in test_the_record_of_the_whole_sweep_is_of_the_present_rules
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1850, in test_the_record_of_the_whole_sweep_is_of_the_present_rules
     self.assertEqual(stale, [], "the whole sweep was recorded for another state of these inputs. "
 AssertionError: Lists differ: ['shapes_sha256'] != []
 
@@ -23,6 +23,6 @@ First extra element 0:
 + [] : the whole sweep was recorded for another state of these inputs. Run python3 -m tests.test_wm2_03_relate_live --sweep where Relate is installed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.061s
+Ran 1 test in 0.064s
 
 FAILED (failures=1)

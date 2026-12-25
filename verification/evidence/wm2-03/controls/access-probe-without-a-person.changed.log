@@ -11,10 +11,10 @@ test_pyshacl__an_access_probe_names_no_person (tests.test_wm2_03_semantic_releas
 FAIL: test_pyshacl__an_access_probe_names_no_person (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_access_probe_names_no_person)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1459, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: [] != ['Gate6ProbeHasOneAnswer']
 
@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate6ProbeHasOneAnswer'] : pyshacl on: an access probe names no person
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.548s
+Ran 1 test in 2.545s
 
 FAILED (failures=1)

@@ -11,11 +11,11 @@ test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.R
 FAIL: test_an_import_statement_stops_the_release (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_an_import_statement_stops_the_release)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1680, in test_an_import_statement_stops_the_release
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1744, in test_an_import_statement_stops_the_release
     self.assertIs(built["manifest"]["blanket_owl_imports"], True, "the manifest of a release with an import says it has none")
 AssertionError: False is not True : the manifest of a release with an import says it has none
 
 ----------------------------------------------------------------------
-Ran 1 test in 4.993s
+Ran 1 test in 5.115s
 
 FAILED (failures=1)

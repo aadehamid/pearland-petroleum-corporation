@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_owl_same_as_is_no_mapping_relation (tests.test_wm2_03_semantic_release.CrosswalkTests.test_owl_same_as_is_no_mapping_relation) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.028s
+Ran 1 test in 0.026s
 
 OK

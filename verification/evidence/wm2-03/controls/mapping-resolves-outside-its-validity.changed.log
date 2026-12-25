@@ -11,7 +11,7 @@ test_validity_is_half_open_and_the_identifier_is_compared_exactly (tests.test_wm
 FAIL: test_validity_is_half_open_and_the_identifier_is_compared_exactly (tests.test_wm2_03_semantic_release.CrosswalkTests.test_validity_is_half_open_and_the_identifier_is_compared_exactly)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1120, in test_validity_is_half_open_and_the_identifier_is_compared_exactly
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1139, in test_validity_is_half_open_and_the_identifier_is_compared_exactly
     self.assertEqual(self.resolve([one], at=start - 1), xw.UNRESOLVED, "a mapping resolves before it is valid")
 AssertionError: 'ppc:unit/5A' != 'UNRESOLVED'
 - ppc:unit/5A

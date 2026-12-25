@@ -11,10 +11,10 @@ test_pyshacl__a_dataset_identifier_is_written_in_capital_letters (tests.test_wm2
 FAIL: test_pyshacl__a_dataset_identifier_is_written_in_capital_letters (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__a_dataset_identifier_is_written_in_capital_letters)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1541, in <lambda>
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1605, in <lambda>
     setattr(BrokenGateTests, f"test_pyshacl__{slug(name)}", lambda self, name=name: self.shapes_report(name))
                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1459, in shapes_report
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1523, in shapes_report
     self.assertEqual(sorted(reported), sorted(broken.shapes), f"pyshacl on: {name}")
 AssertionError: Lists differ: [] != ['Gate6DatasetShape']
 
@@ -26,6 +26,6 @@ First extra element 0:
 + ['Gate6DatasetShape'] : pyshacl on: a Dataset identifier is written in capital letters
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.479s
+Ran 1 test in 2.489s
 
 FAILED (failures=1)

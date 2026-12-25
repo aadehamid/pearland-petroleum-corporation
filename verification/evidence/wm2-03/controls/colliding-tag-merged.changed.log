@@ -11,7 +11,7 @@ test_the_resolver_gives_the_hand_written_answers (tests.test_wm2_03_semantic_rel
 FAIL: test_the_resolver_gives_the_hand_written_answers (tests.test_wm2_03_semantic_release.CrosswalkTests.test_the_resolver_gives_the_hand_written_answers)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1069, in test_the_resolver_gives_the_hand_written_answers
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1088, in test_the_resolver_gives_the_hand_written_answers
     self.assertEqual(stored["P5-03"], xw.UNRESOLVED, "the colliding tag TI-101 is merged")
 AssertionError: 'ppc:tag/REFA.CDU.TI_1002.PV' != 'UNRESOLVED'
 - ppc:tag/REFA.CDU.TI_1002.PV
@@ -19,6 +19,6 @@ AssertionError: 'ppc:tag/REFA.CDU.TI_1002.PV' != 'UNRESOLVED'
  : the colliding tag TI-101 is merged
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.042s
+Ran 1 test in 0.038s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_every_module_pin_is_the_one_the_package_index_lists (tests.test_wm2_03_sema
 FAIL: test_every_module_pin_is_the_one_the_package_index_lists (tests.test_wm2_03_semantic_release.AdapterPinTests.test_every_module_pin_is_the_one_the_package_index_lists)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1003, in test_every_module_pin_is_the_one_the_package_index_lists
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1022, in test_every_module_pin_is_the_one_the_package_index_lists
     self.assertEqual(
 AssertionError: Tuples differ: ('1.0[33 chars]l', '18e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6[156 chars]838') != ('1.0[33 chars]l', '28e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6[156 chars]838')
 

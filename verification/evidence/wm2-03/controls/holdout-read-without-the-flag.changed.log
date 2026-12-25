@@ -11,7 +11,7 @@ test_the_stored_answers_are_the_hand_written_rows (tests.test_wm2_03_semantic_re
 FAIL: test_the_stored_answers_are_the_hand_written_rows (tests.test_wm2_03_semantic_release.GateTests.test_the_stored_answers_are_the_hand_written_rows)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1317, in test_the_stored_answers_are_the_hand_written_rows
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1336, in test_the_stored_answers_are_the_hand_written_rows
     self.assertEqual(stored, expected, "the Python rules do not give the hand-written access answers")
 AssertionError: {'P6-[140 chars]9': 'ALLOW', 'P6-10': 'ALLOW', 'P6-11': 'DENY'[49 chars]LOW'} != {'P6-[140 chars]9': 'DENY', 'P6-10': 'ALLOW', 'P6-11': 'DENY',[48 chars]LOW'}
   {'P6-01': 'ALLOW',
@@ -31,6 +31,6 @@ AssertionError: {'P6-[140 chars]9': 'ALLOW', 'P6-10': 'ALLOW', 'P6-11': 'DENY'[4
    'P6-14': 'ALLOW'} : the Python rules do not give the hand-written access answers
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.043s
+Ran 1 test in 0.038s
 
 FAILED (failures=1)

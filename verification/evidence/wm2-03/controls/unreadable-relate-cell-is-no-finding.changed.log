@@ -11,11 +11,11 @@ test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_
 FAIL: test_a_decimal_that_is_no_finite_number_is_no_value (tests.test_wm2_03_semantic_release.GateTests.test_a_decimal_that_is_no_finite_number_is_no_value)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1420, in test_a_decimal_that_is_no_finite_number_is_no_value
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1439, in test_a_decimal_that_is_no_finite_number_is_no_value
     self.assertEqual(len(found), 1, "a recorded cell that is no number is no finding")
 AssertionError: 0 != 1 : a recorded cell that is no number is no finding
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.044s
+Ran 1 test in 0.042s
 
 FAILED (failures=1)

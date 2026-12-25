@@ -11,13 +11,13 @@ test_a_stale_relate_record_answers_nothing (tests.test_wm2_03_semantic_release.R
 FAIL: test_a_stale_relate_record_answers_nothing (tests.test_wm2_03_semantic_release.ReleaseManifestTests.test_a_stale_relate_record_answers_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1652, in test_a_stale_relate_record_answers_nothing
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1716, in test_a_stale_relate_record_answers_nothing
     self.assertEqual(changed_queries(sr.relate_evidence_problems(other_query, self.lpg, EXPECTED)),
 AssertionError: {} != {'lot_states': ['the record was made from another text of this query']}
 - {}
 + {'lot_states': ['the record was made from another text of this query']}
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.827s
+Ran 1 test in 2.593s
 
 FAILED (failures=1)

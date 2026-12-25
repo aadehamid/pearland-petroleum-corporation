@@ -43,7 +43,7 @@ FAIL: test_3_relate_returns_the_recorded_rows_of_every_broken_gate (tests.test_w
 Traceback (most recent call last):
   File "<copy>/tests/test_wm2_03_relate_live.py", line 86, in test_3_relate_returns_the_recorded_rows_of_every_broken_gate
     self.assertEqual(live, recorded, "Relate does not return the recorded rows of the broken gates")
-AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[30850 chars]{}}}} != {'engine': 'Relate', 'fixtures': {'QUALITY_[30831 chars]35b'}
+AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[32034 chars]{}}}} != {'engine': 'Relate', 'fixtures': {'QUALITY_[32015 chars]35b'}
   {'engine': 'Relate',
    'fixtures': {'QUALITY_HOLD is cleared on a lot whose Release Authorization was revoked': {'changed_rows': {'lot_states': [['LOT-44',
                                                                                                                               'QUALITY_HOLD',
@@ -667,6 +667,10 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[30850 chars]{}}}} !=
                                                                                                                       1,
                                                                                                                       False]]},
                                                                                      'cypher_seed_sha256': '79e6e0932a8b89749a41b52dd163211372a5b47510ca7defe1d51c42575dad58'},
+                'a stored access answer has another class and opens the hold-out data': {'changed_rows': {},
+                                                                                         'cypher_seed_sha256': 'a48ea7c5470b60fc7b0f3767bdebd58032fefd00c04036971bb1135846c069cd'},
+                'a stored identity answer has another class and merges a colliding tag': {'changed_rows': {},
+                                                                                          'cypher_seed_sha256': '2a690f6fb9545e8311f2075a61b9d7098b42467150dd214c9bf27b688ae25b27'},
                 'a unit conversion has no factor': {'changed_rows': {'unit_conversions': []},
                                                     'cypher_seed_sha256': 'c5804a690a9a094831dcda920bdb1b7269ffc137176d0c0c66c8f9de009a1b33'},
                 'a unit has no code': {'changed_rows': {'unit_conversions': []},
@@ -778,6 +782,47 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[30850 chars]{}}}} !=
                                                                                              ['OPT-0002',
                                                                                               'Option']]},
                                                          'cypher_seed_sha256': '34e0c5563e4aafe38c44e2d1773b6e9e0d882dcb95a44aad4fd668b9e772030b'},
+                'an accepted assertion names the word UNRESOLVED as its reference': {'changed_rows': {'resolutions': [['P5-01',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-02',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-03',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-04',
+                                                                                                                       'ppc:tag/REFA.CDU.TI_1002.PV'],
+                                                                                                                      ['P5-05',
+                                                                                                                       'ppc:tag/REFA.FCC.TI_4002.PV'],
+                                                                                                                      ['P5-06',
+                                                                                                                       'ppc:tag/REFA.DHT.FI_5101.PV'],
+                                                                                                                      ['P5-07',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-08',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-09',
+                                                                                                                       'ppc:tag/REFA.DHT.FI_5101.PV'],
+                                                                                                                      ['P5-10',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-11',
+                                                                                                                       'ppc:tag/REFA.DHT.FI_5101.PV'],
+                                                                                                                      ['P5-12',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-13',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-14',
+                                                                                                                       'ppc:customer/CUST-07'],
+                                                                                                                      ['P5-15',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-16',
+                                                                                                                       'ppc:customer/CUST-07'],
+                                                                                                                      ['P5-17',
+                                                                                                                       'UNRESOLVED'],
+                                                                                                                      ['P5-18',
+                                                                                                                       'ppc:unit/5A'],
+                                                                                                                      ['P5-19',
+                                                                                                                       'ppc:sales_order/SO-704-1'],
+                                                                                                                      ['P5-20',
+                                                                                                                       'UNRESOLVED']]},
+                                                                                     'cypher_seed_sha256': 'e602125bf68622c9635e98bd90f106cf610cd15e59907695ace29b2dda34509f'},
                 'an access decision is neither ALLOW nor DENY': {'changed_rows': {},
                                                                  'cypher_seed_sha256': 'df959e8c691249d99cb6dd700d8f13d590591abcad6b6ff21d6eae6360f1b53f'},
                 'an access probe has two answers': {'changed_rows': {},
@@ -1321,6 +1366,6 @@ AssertionError: {'schema_version': '2.0.0', 'engine': 'Rela[30850 chars]{}}}} !=
    'sound_cypher_seed_sha256': '8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b'} : Relate does not return the recorded rows of the broken gates
 
 ----------------------------------------------------------------------
-Ran 1 test in 27.492s
+Ran 1 test in 27.809s
 
 FAILED (failures=2)

@@ -1,0 +1,13 @@
+control: unresolved-taken-as-a-reference
+claim: The word UNRESOLVED is no canonical reference of a Crosswalk Assertion
+file: semantic/shapes/v2/ppc_bridge.shacl.ttl
+stage: restored
+detector: tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference (tests.test_wm2_03_semantic_release.BrokenGateTests.test_pyshacl__an_accepted_assertion_names_the_word_unresolved_as_its_reference) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.519s
+
+OK

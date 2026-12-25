@@ -11,7 +11,7 @@ test_the_v1_adapter_is_byte_identical (tests.test_wm2_03_semantic_release.Adapte
 FAIL: test_the_v1_adapter_is_byte_identical (tests.test_wm2_03_semantic_release.AdapterPinTests.test_the_v1_adapter_is_byte_identical)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1011, in test_the_v1_adapter_is_byte_identical
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1030, in test_the_v1_adapter_is_byte_identical
     self.assertEqual(sha256(ROOT / v1["path"]), v1["sha256"], "the v1 adapter record changed")
 AssertionError: 'c62b087c128984dbfc218ac064f2dd25681dfc2bf9e07501e4de43a23f4c8dee' != '8e4230339dc8a49bd8f6543fd6cf20761a128828f581275dcb9b43eb33a3f03f'
 - c62b087c128984dbfc218ac064f2dd25681dfc2bf9e07501e4de43a23f4c8dee

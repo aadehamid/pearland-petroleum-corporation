@@ -11,7 +11,7 @@ test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_relea
 FAIL: test_the_release_graph_conforms_to_every_shape (tests.test_wm2_03_semantic_release.GateTests.test_the_release_graph_conforms_to_every_shape)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1278, in test_the_release_graph_conforms_to_every_shape
+  File "<copy>/tests/test_wm2_03_semantic_release.py", line 1297, in test_the_release_graph_conforms_to_every_shape
     self.assertEqual(sr.shacl_violations(release()), [], "pyshacl reports the release graph")
 AssertionError: Lists differ: [('https://ppc.local/shapes/bridge#Gate8Cl[181 chars]m.')] != []
 
@@ -26,6 +26,6 @@ First extra element 0:
 -   'one it descends from.')] : pyshacl reports the release graph
 
 ----------------------------------------------------------------------
-Ran 1 test in 2.657s
+Ran 1 test in 2.561s
 
 FAILED (failures=1)

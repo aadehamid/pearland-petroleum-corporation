@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_record_of_the_whole_sweep_is_of_the_present_rules (tests.test_wm2_03_semantic_release.SweepTests.test_the_record_of_the_whole_sweep_is_of_the_present_rules) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.060s
+Ran 1 test in 0.065s
 
 OK
