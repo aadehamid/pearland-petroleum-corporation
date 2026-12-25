@@ -151,7 +151,7 @@
   "problems": [],
   "provenance_class": "OBSERVED",
   "python_rules": {
-    "integration/v2/authority.py": "9dfb519d79cf248ab0fd9ce7360481d13a10a40b8ab1ad493a50ab4941ebdb9d",
+    "integration/v2/authority.py": "b7e4f5e1bc741611947675dd74eda13b100c2cd9de23c9144355629a7a50dd04",
     "integration/v2/clocks.py": "6465a7642886930868afae48d0cf0168221f0b8ca6bc06056f0a06bf0fd93c45",
     "integration/v2/crosswalks.py": "614040ad8d1134aa39fa524e16e9a5c9a9fbb6ffc3318b91bf1cc55c4fd0aa1e",
     "integration/v2/semantic_release.py": "eac49fff320989dd2beecb9b3e17f82509ea5c5ab6d29221b9f14392729eaefa"
