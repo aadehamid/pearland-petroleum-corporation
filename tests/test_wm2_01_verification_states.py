@@ -162,9 +162,12 @@ class QuintTimeout(unittest.TestCase):
 
 
     def test_a_replay_time_limit_is_recorded_as_timeout(self):
-        for raised, expected in ((subprocess.TimeoutExpired(["python3"], 240), "TIMEOUT"),
-                                 (subprocess.CalledProcessError(2, ["python3"]), "failed")):
-            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as work, \
+        cases = (("the outer time limit", subprocess.TimeoutExpired(["python3"], 240), "TIMEOUT"),
+                 ("the script's timeout exit status",
+                  subprocess.CalledProcessError(quint.evidence.TIMEOUT_EXIT, ["python3"]), "TIMEOUT"),
+                 ("another exit status", subprocess.CalledProcessError(2, ["python3"]), "failed"))
+        for label, raised, expected in cases:
+            with self.subTest(after=label), tempfile.TemporaryDirectory() as work, \
                     patch.object(quint.subprocess, "run", side_effect=raised), \
                     patch.object(quint.evidence, "input_hashes", return_value={}), \
                     patch.object(quint.evidence, "record") as record:
@@ -172,7 +175,7 @@ class QuintTimeout(unittest.TestCase):
                     quint.run_replay(Path(work) / "run.json", ["quint"], quint.QUINT_VERSION)
                 self.assertEqual(record.call_count, 1)
                 self.assertEqual((record.call_args.args[1], record.call_args.kwargs["status"]),
-                                 ("po09-traces", expected), "replay outcome")
+                                 ("po09-traces", expected), f"replay outcome after {label}")
                 self.assertTrue(record.call_args.kwargs["reason"])
 
 

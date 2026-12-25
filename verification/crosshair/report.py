@@ -215,7 +215,7 @@ def names_digest(names) -> str:
 
 
 _SKIPS = frozenset({"skip", "skipIf", "skipUnless", "expectedFailure", "skipTest", "SkipTest"})
-# The files that decide which tests the check script runs.
+# The files that name the tests the check script runs.
 TEST_RUNNERS = ("scripts/check.sh", "scripts/verify_tests.py")
 
 
@@ -232,11 +232,15 @@ def _called_names(node: ast.AST) -> set[str]:
 
 
 def _secondary_problem(root: Path, reference: str) -> str:
-    """Return why ``reference`` is not a test the check script runs, or an empty string.
+    """Return why ``reference`` cannot serve as the second test, or an empty string.
 
-    The test must be a method of a ``unittest.TestCase`` class, must not be skipped or expected
-    to fail, and its file must be named by the check script or its test runner. This is a
-    static check. It does not show that the test discharges the property, which review decides.
+    The rule reads these things and nothing else. The test is a method of a class that names
+    ``TestCase`` as a base. No decorator on the class or the method, and no call in the method
+    body, is named in ``_SKIPS``. The check script or its test runner names the test file.
+    The rule does not read ``setUp`` methods or renamed imports, and it does not tell an active
+    runner line from a comment. It refuses the plain ways to leave a test unexecuted. It does
+    not show that the test runs or that it discharges the property. Review decides both for
+    each new row.
     """
     match = _SECONDARY_RE.fullmatch(reference)
     if not match:
@@ -262,7 +266,7 @@ def _secondary_problem(root: Path, reference: str) -> str:
             named = re.compile(rf"(?<![\w./])(?:{re.escape(match[1])}|{re.escape(module)})(?![\w])")
             if not any((root / runner).is_file() and named.search((root / runner).read_text(encoding="utf-8"))
                        for runner in TEST_RUNNERS):
-                return f"is in a file that {' and '.join(TEST_RUNNERS)} do not run"
+                return f"is in a file that {' and '.join(TEST_RUNNERS)} do not name"
             return ""
     return "does not exist"
 
@@ -309,7 +313,11 @@ def local_import_closure(paths, root: Path = ROOT) -> list[str]:
             continue
         seen.add(current)
         package = current.parent
-        for node in ast.walk(ast.parse(current.read_text(encoding="utf-8"), filename=str(current))):
+        try:
+            tree = ast.parse(current.read_text(encoding="utf-8"), filename=str(current))
+        except (SyntaxError, ValueError):
+            continue  # The file is hashed, its imports cannot be read, and the inventory check reports the error.
+        for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):

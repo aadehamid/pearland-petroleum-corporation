@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from generators import equations as eq
+from scripts.verification_report import TIMEOUT_EXIT
 from verification.quint import po09_trace
 from generators.world_kernel import (
     EVENT_ORDER_PRIORITY,
@@ -44,6 +45,14 @@ def active():
 
 
 class TestCheckpointRecovery(unittest.TestCase):
+    def test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status(self):
+        # A real process and a real time limit: the stand-in for Quint sleeps past it.
+        sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
+        self.assertEqual(po09_trace.main(sleeper, timeout=0.5), TIMEOUT_EXIT, "time limit not reported")
+        # A simulation that ends without traces failed. It did not run out of time.
+        with self.assertRaisesRegex(ValueError, "Missing PO-09 traces"):
+            po09_trace.main([sys.executable, "-c", "pass"])
+
     def test_identity_precision_queue_and_envelope(self):
         initial = active().checkpoint()
         self.assertEqual(RefineryWorldKernel.from_checkpoint(initial).checkpoint(), initial)

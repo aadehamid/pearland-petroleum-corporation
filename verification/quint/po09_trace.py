@@ -13,6 +13,7 @@ import sys
 import numpy as np
 
 from generators.world_kernel import RefineryWorldKernel, WorldState, WorldEvent, paired_rng
+from scripts.verification_report import TIMEOUT_EXIT
 
 TRACES = 32
 STEPS = 10
@@ -101,7 +102,7 @@ def bigint(obj: dict) -> int | dict:
     return int(obj["#bigint"]) if set(obj) == {"#bigint"} else obj
 
 
-def run(command: list[str]) -> dict:
+def run(command: list[str], timeout: float = 90) -> dict:
     """Generate the traces afresh. A missing transition or a mismatch fails the run."""
     source = Path(__file__).with_name("po09_branch_isolation.qnt").resolve()
     hits = Counter()
@@ -109,7 +110,7 @@ def run(command: list[str]) -> dict:
             f"--max-samples={TRACES}", f"--n-traces={TRACES}", "--mbt", "--verbosity=0",
             "--invariant=safety_all", "--out-itf=path-{seq}.json", str(source)]
     with tempfile.TemporaryDirectory(prefix="ppc-po09-") as tmp:
-        subprocess.run(args, cwd=tmp, check=True, timeout=90, stdout=sys.stderr)
+        subprocess.run(args, cwd=tmp, check=True, timeout=timeout, stdout=sys.stderr)
         paths = sorted(Path(tmp).glob("path-*.json"))
         if len(paths) != TRACES:
             raise ValueError("Missing PO-09 traces")
@@ -121,7 +122,17 @@ def run(command: list[str]) -> dict:
             "seed": SEED, "packages": {"numpy": np.__version__}, "simulation_command": args}
 
 
-if __name__ == "__main__":
-    if not sys.argv[1:]:
+def main(argv: list[str], timeout: float = 90) -> int:
+    """Print the replay summary. A simulation that reaches its time limit gives the exit status TIMEOUT_EXIT."""
+    if not argv:
         raise SystemExit("Supply the Quint command as selected by scripts/check_quint.sh")
-    print(json.dumps(run(sys.argv[1:]), sort_keys=True))
+    try:
+        print(json.dumps(run(argv, timeout), sort_keys=True))
+    except subprocess.TimeoutExpired as exc:
+        print(f"The Quint simulation reached its time limit: {exc}", file=sys.stderr)
+        return TIMEOUT_EXIT
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

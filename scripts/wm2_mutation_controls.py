@@ -50,6 +50,8 @@ COPIED = (
     "scripts/verification_report.py", "scripts/quint_checks.py", "verification/quint",
     "verification/crosshair", "tests/test_wm2_01_contracts.py", "tests/test_wm2_01_verification_states.py",
     "tests/test_crosshair_report.py",
+    # The trace replay script and the code it imports. No control changes the generators or the lakehouse.
+    "generators", "lakehouse", "tests/test_checkpoint_recovery.py",
 )
 
 
@@ -140,6 +142,11 @@ CONTROLS = (
             '        found.append("authorization.decision: a denial approves nothing")\n', "",
             f"{CONTRACTS}.ClosedKeySchemas.test_only_an_approval_of_an_approvable_proposal_binds",
             "a denial approves nothing"),
+    Control("denial-reason-optional", "A denial cannot leave out its reason",
+            "schemas/v2/action_authorization.schema.json", '    "decision",\n    "denial_reason",\n',
+            '    "decision",\n',
+            f"{CONTRACTS}.ClosedKeySchemas.test_a_denial_states_its_reason_and_an_approval_has_none",
+            "accepted DENIED without the denial_reason key"),
     Control("prohibited-proposal-approvable", "A PROHIBITED proposal cannot be approved",
             "integration/v2/contracts.py", '    if proposal["authority_class"] in UNAPPROVABLE_AUTHORITY_CLASSES:',
             "    if False:",
@@ -164,10 +171,19 @@ CONTROLS = (
             f"{STATES}.QuintTimeout.test_a_solver_time_limit_is_recorded_as_timeout", "'failed' != 'TIMEOUT'"),
     Control("replay-timeout-recorded-as-failure", "A replay time limit is recorded as TIMEOUT",
             "scripts/quint_checks.py",
-            'evidence.TIMEOUT if isinstance(exc, subprocess.TimeoutExpired) else "failed"\n'
-            '        evidence.record(report, "po09-traces",',
-            '"failed"\n        evidence.record(report, "po09-traces",',
-            f"{STATES}.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout", "replay outcome"),
+            "timed_out = isinstance(exc, subprocess.TimeoutExpired) or (", "timed_out = False or (",
+            f"{STATES}.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout",
+            "replay outcome after the outer time limit"),
+    Control("replay-script-time-limit-recorded-as-failure",
+            "The time limit inside the replay script is recorded as TIMEOUT",
+            "scripts/quint_checks.py", "exc.returncode == evidence.TIMEOUT_EXIT)", "False)",
+            f"{STATES}.QuintTimeout.test_a_replay_time_limit_is_recorded_as_timeout",
+            "replay outcome after the script's timeout exit status"),
+    Control("replay-script-hides-its-time-limit", "The replay script reports its time limit by exit status",
+            "verification/quint/po09_trace.py", "        return TIMEOUT_EXIT\n", "        return 1\n",
+            "tests.test_checkpoint_recovery.TestCheckpointRecovery."
+            "test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status",
+            "time limit not reported"),
     Control("crosshair-timeout-recorded-as-pass", "A CrossHair time limit is recorded as TIMEOUT",
             "verification/crosshair/report.py",
             '    if isinstance(exc, subprocess.TimeoutExpired):\n        return "TIMEOUT"\n',
@@ -182,7 +198,7 @@ CONTROLS = (
     Control("skipped-second-test-accepted", "A skipped test discharges no exception",
             "verification/crosshair/report.py", "            if (decorators | _called_names(item)) & _SKIPS:",
             "            if False:",
-            f"{CROSSHAIR}.InconclusiveDischargeTests.test_the_second_test_must_be_one_the_check_script_runs",
+            f"{CROSSHAIR}.InconclusiveDischargeTests.test_a_second_test_that_is_plainly_not_run_is_refused",
             "(case='is skipped or expected to fail')"),
     Control("crosshair-cutoff-strict-comparison", "CrossHair finds the input where ingest equals the cutoff",
             "integration/v2/clocks.py", "return ingested_micros <= cutoff_micros", "return ingested_micros < cutoff_micros",
@@ -270,9 +286,11 @@ def run_control(control: Control, copy: Path, evidence: Path | None = None) -> s
             header = (f"control: {control.name}\nclaim: {control.claim}\nfile: {control.file}\nstage: {stage}\n"
                       f"detector: {'CrossHair ' + control.crosshair + ' ' if control.crosshair else ''}{control.test}\n"
                       f"outcome code: {code} (0 passed, 3 failed by assertion or counterexample, 4 did not run)\n\n")
-            # The copy lives in a temporary folder. Its path says nothing about the result.
+            # The copy lives in a temporary folder. Its path says nothing about the result, and neither
+            # do the paths of the interpreter and the home folder, which a test may print.
             for folder in sorted({str(copy.resolve()), str(copy)}, key=len, reverse=True):
                 log = log.replace(folder, "<copy>")
+            log = log.replace(sys.executable, "<python>").replace(str(Path.home()), "<home>")
             (evidence / f"{control.name}.{stage}.log").write_text(header + log, encoding="utf-8")
         return code
 

@@ -20,6 +20,8 @@ DREAL_ARCHIVE = "po18_dreal4_verification_evidence.json"
 # stay distinct in the report, and each one keeps the gate from passing.
 INCONCLUSIVE, TIMEOUT, UNSUPPORTED = "INCONCLUSIVE", "TIMEOUT", "UNSUPPORTED"
 BLOCKING = frozenset({INCONCLUSIVE, TIMEOUT, UNSUPPORTED})
+# Exit status of a helper script whose own tool reached its time limit. The caller records TIMEOUT.
+TIMEOUT_EXIT = 124
 # Only these cases can satisfy a requirement with an archived or omitted run.
 ARCHIVES = {
     "tests.test_po18_dreal4.TestPO18DReal4Verification.test_committed_po18_dreal4_evidence_digest_and_formula_pins":

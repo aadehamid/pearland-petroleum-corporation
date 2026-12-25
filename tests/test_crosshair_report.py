@@ -333,7 +333,7 @@ class InconclusiveDischargeTests(unittest.TestCase):
                 self._load(Path(tmp), allow=[],
                            discharge={"prop_alpha": ["prop_beta_boundary", SECONDARY, REASON]})
 
-    def test_the_second_test_must_be_one_the_check_script_runs(self):
+    def test_a_second_test_that_is_plainly_not_run_is_refused(self):
         row = {"prop_alpha": ["prop_beta_boundary", SECONDARY, REASON]}
         cases = {
             "not a method of a unittest.TestCase class": dict(
@@ -344,8 +344,8 @@ class InconclusiveDischargeTests(unittest.TestCase):
                 test_source=SAMPLE_TEST.replace("class SampleTests", "@unittest.expectedFailure\nclass SampleTests")),
             "is skipped or expected to fail  ": dict(
                 test_source=SAMPLE_TEST.replace("        self.assertTrue(True)", "        self.skipTest('later')")),
-            "do not run": dict(runner="python -m unittest tests.test_other\n"),
-            "do not run ": dict(runner="python -m unittest tests.test_sample_extra\n"),
+            "do not name": dict(runner="python -m unittest tests.test_other\n"),
+            "do not name ": dict(runner="python -m unittest tests.test_sample_extra\n"),
         }
         with tempfile.TemporaryDirectory() as tmp:
             for message, options in cases.items():
@@ -366,6 +366,14 @@ class InconclusiveDischargeTests(unittest.TestCase):
             sorted(p.relative_to(report.ROOT).as_posix() for p in report.CROSSHAIR_DIR.glob("check_*.py")))
         self.assertGreater(len(every), 40)
         self.assertTrue(all((report.ROOT / name).is_file() for name in every))
+
+    def test_a_file_that_does_not_parse_is_still_hashed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "first.py").write_text("import broken\nimport last\n", encoding="utf-8")
+            (root / "broken.py").write_text("def broken(:\n", encoding="utf-8")
+            (root / "last.py").write_text("VALUE = 1\n", encoding="utf-8")
+            self.assertEqual(report.local_import_closure(["first.py"], root), ["broken.py", "first.py", "last.py"])
 
     def test_exceptions_from_before_the_rule_are_pinned_and_cannot_grow(self):
         with tempfile.TemporaryDirectory() as tmp:

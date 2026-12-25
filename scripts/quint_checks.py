@@ -213,8 +213,11 @@ def run_replay(report: Path, command: list[str], version: str) -> None:
                 or not sample["packages"]["numpy"] or sample["simulation_command"][:len(command)+1] != [*command, "run"]):
             raise ValueError("Incomplete PO-09 simulation or branch coverage")
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
-        # A simulation that ran out of time compared nothing, so it is not a failed comparison.
-        outcome = evidence.TIMEOUT if isinstance(exc, subprocess.TimeoutExpired) else "failed"
+        # A simulation that ran out of time compared nothing, so it is not a failed comparison. The time
+        # limit is either the one set here or the shorter one inside the script, which reports it by exit status.
+        timed_out = isinstance(exc, subprocess.TimeoutExpired) or (
+            isinstance(exc, subprocess.CalledProcessError) and exc.returncode == evidence.TIMEOUT_EXIT)
+        outcome = evidence.TIMEOUT if timed_out else "failed"
         evidence.record(report, "po09-traces", status=outcome, reason=str(exc), **metadata)
         raise ValueError("PO-09 trace comparison did not finish" if outcome == evidence.TIMEOUT
                          else "PO-09 trace comparison failed") from exc

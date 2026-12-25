@@ -23,7 +23,8 @@ REQUIRED = {
     "source-revision-keys-open", "uncovered-instant-accepted", "self-approval-allowed",
     "self-approval-by-letter-case", "denied-authorization-binds", "prohibited-proposal-approvable",
     "saved-unfinished-row-reported-stale", "quint-timeout-recorded-as-failure",
-    "replay-timeout-recorded-as-failure", "skipped-second-test-accepted",
+    "replay-timeout-recorded-as-failure", "skipped-second-test-accepted", "denial-reason-optional",
+    "replay-script-time-limit-recorded-as-failure", "replay-script-hides-its-time-limit",
 }
 
 

@@ -84,7 +84,7 @@
       }
     },
     "WM2-SCH-01": {
-      "requirement": "The v2 schemas are additive and closed: a record with an unknown key, an unregistered map key, a timestamp that is naive or not UTC Z, an instant the Chicago rule does not cover, a clock named without the _utc suffix, padded text or an enum value outside the registered set is rejected. The frozen v1 schemas, ADR-0069 and the J29 module are byte-identical. Consumer key sets are derived from the superset schema. The approver is never the proposer, whatever the letter case, and only an APPROVED decision on an approvable proposal binds. All five v2 hidden prefixes sit under evaluation/hidden/v2/ with no v2 Hidden Truth tracked in Git (ADR-0093, ADR-0096, ADR-0097, ADR-0098).",
+      "requirement": "The v2 schemas are additive and closed: a record with an unknown key, an unregistered map key, a timestamp of record that is naive or not UTC Z, an instant the Chicago rule does not cover, a clock of record named without the _utc suffix, a denial without its reason, padded text or an enum value outside the registered set is rejected. The only timestamps that are not UTC are the derived America/Chicago values in the local field under site_projection, and each must match its UTC clock. The frozen v1 schemas, ADR-0069 and the J29 module are byte-identical. Consumer key sets are derived from the superset schema. The approver is never the proposer, whatever the letter case, and only an APPROVED decision on an approvable proposal binds. All five v2 hidden prefixes sit under evaluation/hidden/v2/ with no v2 Hidden Truth tracked in Git (ADR-0093, ADR-0096, ADR-0097, ADR-0098).",
       "criticality": "critical",
       "checks": {
         "schema-tests": {
@@ -94,7 +94,7 @@
           "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_wm2_01_contracts.FrozenArtifacts tests.test_wm2_01_contracts.ClosedKeySchemas tests.test_wm2_01_contracts.ConsumerViews tests.test_wm2_01_contracts.R2Prefixes, validating with Draft202012Validator and a referencing registry, Hypothesis max_examples=120 on the injected key",
-          "scope": "Six golden valid records, 51 golden invalid records, every object subschema of the six record schemas including the three maps, 120 sampled unknown keys in objects with named properties, five unregistered map keys, four padded spellings of every string in the golden valid records, the timestamp definition validated without the Python parser, three instants the Chicago rule does not cover, eight spellings of a self-approval, a denial, five proposals that cannot be approved, clock order in a proposal and an outbox entry, the four consumer views against the frozen J29 key sets and the Backcasting key sets written in the test, SHA-256 pins on 15 v1 schema files, ADR-0069 and the J29 module, the committed R2 prefix map, the Git index, and every tracked file of 13 pipeline folders.",
+          "scope": "Six golden valid records, 51 golden invalid records, every object subschema of the six record schemas including the three maps, 120 sampled unknown keys in objects with named properties, five unregistered map keys, four padded spellings of every string in the golden valid records, the timestamp definition validated without the Python parser, three instants the Chicago rule does not cover, eight spellings of a self-approval, a denial, a denial and an approval without the denial_reason key, five proposals that cannot be approved, clock order in a proposal and an outbox entry, the four consumer views against the frozen J29 key sets and the Backcasting key sets written in the test, SHA-256 pins on 15 v1 schema files, ADR-0069 and the J29 module, the committed R2 prefix map, the Git index, and every tracked file of 13 pipeline folders.",
           "assumptions": [
             "The golden vectors are invented examples and do not cover every invalid record.",
             "The Backcasting key sets in the test were copied by hand from the Backcasting repository and are not read from it.",
@@ -203,11 +203,11 @@
           "version": "standard library unittest of CPython 3.12.13",
           "runtime": "CPython 3.12.13",
           "configuration": "python -m unittest -v tests.test_wm2_01_verification_states tests.test_crosshair_report",
-          "scope": "The gate rule on 324 small inputs against a table written in the test, the three results in live and saved reports and in summaries, saved unfinished rows for dreal, j29-oracle-live and an ordinary check, the counts that finish passes to the gate rule, blank reasons, the Quint model runner and the trace replay on a simulated time limit, the CrossHair reporter on a simulated time limit, an unconfirmed search and a counterexample, the discharge rule on a sample module including a skipped, unexecuted and non-TestCase second test, the files the crosshair row hashes, and the digests of the 57 exceptions that predate the rule.",
+          "scope": "The gate rule on 324 small inputs against a table written in the test, the three results in live and saved reports and in summaries, saved unfinished rows for dreal, j29-oracle-live and an ordinary check, the counts that finish passes to the gate rule, blank reasons, the Quint model runner on a simulated time limit, the trace replay on a simulated outer time limit and on the timeout exit status of its script, the CrossHair reporter on a simulated time limit, an unconfirmed search and a counterexample, the discharge rule on a sample module including a skipped, unexecuted and non-TestCase second test, the files the crosshair row hashes, a file with a syntax error among them, and the digests of the 57 exceptions that predate the rule.",
           "assumptions": [
-            "Time limits are simulated by raising the exception the runner would see. No solver is made to run out of time.",
+            "Time limits are simulated here by raising the exception the runner would see. No solver is made to run out of time. The replay-time-limit-tests check covers the replay script itself.",
             "UNSUPPORTED is produced only for a CrossHair module that itself imports a listed C extension. A module that reaches one through another file is not marked.",
-            "The second-test rule is static. It does not show that the test discharges the property.",
+            "The second-test rule is static. It reads the class base, the decorators, the calls in the method body and the runner files. It does not read setUp methods or renamed imports, does not tell an active runner line from a comment, and does not show that the test runs or discharges the property.",
             "The repository inventory tests also read every verification/crosshair/check_*.py module and the files they import. Those files are not listed as inputs here."
           ],
           "control_required": true,
@@ -215,7 +215,8 @@
             "implementation": [
               "scripts/verification_report.py",
               "scripts/quint_checks.py",
-              "verification/crosshair/report.py"
+              "verification/crosshair/report.py",
+              "scripts/check.sh"
             ],
             "harness": [
               "tests/test_wm2_01_verification_states.py",
@@ -227,6 +228,45 @@
             ],
             "requirements": [
               "docs/adr/0090-crosshair-symbolic-checks-for-pure-contracts.md",
+              "docs/adr/0098-wm2-live-branch-writeback-and-verification-matrix.md"
+            ],
+            "domain": [
+              "verification/quint/po01_tank_bounds.qnt"
+            ]
+          }
+        },
+        "replay-time-limit-tests": {
+          "method": "test",
+          "required": true,
+          "scope": "The replay script verification/quint/po09_trace.py run in process against a stand-in for Quint: one that sleeps past a 0.5 second limit must give exit status 124, and one that ends at once without traces must raise the missing-traces error.",
+          "assumptions": [
+            "The stand-in is a Python process, not Quint. No Quint simulation runs in this check.",
+            "The limit is 0.5 seconds in the test and 90 seconds in use. The code path is the same.",
+            "The caller's side, which records exit status 124 as TIMEOUT, is covered by report-state-tests with a raised exception."
+          ],
+          "tool": "Python unittest",
+          "version": "numpy 2.5.5",
+          "runtime": "CPython 3.12.13",
+          "configuration": "python3 -m unittest -v tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status",
+          "control_required": true,
+          "inputs": {
+            "implementation": [
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/reader_as_of.py",
+              "scripts/verification_report.py",
+              "verification/quint/po09_trace.py"
+            ],
+            "harness": [
+              "tests/test_checkpoint_recovery.py",
+              "scripts/wm2_mutation_controls.py"
+            ],
+            "requirements": [
               "docs/adr/0098-wm2-live-branch-writeback-and-verification-matrix.md"
             ]
           }
@@ -268,31 +308,41 @@
           "method": "behavior",
           "required": true,
           "tool": "scripts/wm2_mutation_controls.py",
-          "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+          "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_mutation_controls --evidence <folder>",
-          "scope": "28 single changes applied one at a time to a disposable copy: 25 must make a named test fail by assertion and print the text that ties the failure to the claim, and 3 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. For the CrossHair controls the repository reporter must accept the restored module.",
+          "scope": "31 single changes applied one at a time to a disposable copy: 28 must make a named test fail by assertion and print the text that ties the failure to the claim, and 3 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. For the CrossHair controls the repository reporter must accept the restored module.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault.",
-            "The copy also holds verification/quint/ and the other 19 CrossHair modules, which no control changes. They are not listed as inputs."
+            "The copy also holds verification/quint/, the other 19 CrossHair modules and the generators and lakehouse folders. One control changes verification/quint/po09_trace.py and no control changes the rest. Of these, only the files the replay script imports are listed as inputs."
           ],
           "control_required": false,
           "inputs": {
             "implementation": [
+              "evaluations/v2_r2_prefix_map.py",
+              "generators/__init__.py",
+              "generators/crude_inlet_reconciliation.py",
+              "generators/equations.py",
+              "generators/world_checkpoint.py",
+              "generators/world_kernel.py",
               "integration/v2/clocks.py",
               "integration/v2/contracts.py",
-              "evaluations/v2_r2_prefix_map.py",
-              "scripts/verification_report.py",
+              "lakehouse/__init__.py",
+              "lakehouse/delta/__init__.py",
+              "lakehouse/delta/reader_as_of.py",
               "scripts/quint_checks.py",
-              "verification/crosshair/report.py"
+              "scripts/verification_report.py",
+              "verification/crosshair/report.py",
+              "verification/quint/po09_trace.py"
             ],
             "harness": [
               "scripts/wm2_mutation_controls.py",
-              "tests/test_wm2_01_mutation_controls.py",
-              "tests/test_wm2_01_contracts.py",
-              "tests/test_wm2_01_verification_states.py",
+              "tests/test_checkpoint_recovery.py",
               "tests/test_crosshair_report.py",
+              "tests/test_wm2_01_contracts.py",
+              "tests/test_wm2_01_mutation_controls.py",
+              "tests/test_wm2_01_verification_states.py",
               "verification/crosshair/check_wm2_contracts.py",
               "verification/crosshair/check_wm2_verification_outcomes.py"
             ],

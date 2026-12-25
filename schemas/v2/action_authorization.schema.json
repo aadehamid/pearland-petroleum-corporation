@@ -21,6 +21,7 @@
     "policy_version",
     "policy_check_id",
     "decision",
+    "denial_reason",
     "audit_evidence"
   ],
   "properties": {

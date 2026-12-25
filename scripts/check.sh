@@ -107,7 +107,7 @@ uv run --no-project --python 3.12 python -m unittest tests.test_crosshair_report
 
 echo
 echo "== World Model v2 clocks, closed-key schemas, hidden prefixes and negative controls (issue 264) =="
-uv run --no-project --python 3.12 --with jsonschema --with referencing --with pyyaml --with hypothesis --with tzdata \
+uv run --no-project --python 3.12 --with jsonschema --with referencing --with pyyaml --with hypothesis --with tzdata --with numpy \
   --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python3 -m scripts.verify_tests v2-contracts
 

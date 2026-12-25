@@ -107,7 +107,7 @@ SUITES = {
                           "prefixes, unfinished-check results and their negative controls",
                           ("tests/test_wm2_01_contracts.py", "tests/test_wm2_01_verification_states.py",
                            "tests/test_wm2_01_mutation_controls.py"),
-                          ("jsonschema", "referencing", "hypothesis", "pyyaml", "tzdata", "crosshair-tool", "z3-solver"),
+                          ("jsonschema", "referencing", "hypothesis", "pyyaml", "tzdata", "numpy", "crosshair-tool", "z3-solver"),
                           ("integration/v2/clocks.py", "integration/v2/contracts.py",
                            "evaluations/v2_r2_prefix_map.py", "infra/r2/r2_prefix_map.yaml",
                            "schemas/v2/common.schema.json", "schemas/v2/canonical_superset.schema.json",
@@ -118,6 +118,7 @@ SUITES = {
                            "fixtures/golden/wm2_chicago_dst_transitions.json",
                            "fixtures/golden/wm2_schema_vectors.json", "scripts/wm2_mutation_controls.py",
                            "scripts/verification_report.py", "scripts/quint_checks.py",
+                           "verification/quint/po09_trace.py", "tests/test_checkpoint_recovery.py",
                            "verification/crosshair/report.py", "tests/test_crosshair_report.py")),
 }
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.

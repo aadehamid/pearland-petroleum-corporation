@@ -458,6 +458,11 @@ class ClosedKeySchemas(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertTrue(contracts.problems("action_authorization", {**authorization, **changes}),
                                 f"accepted {changes}")
+        without = {key: value for key, value in authorization.items() if key != "denial_reason"}
+        for decision in ("DENIED", "APPROVED"):
+            with self.subTest(omitted=decision):
+                self.assertTrue(contracts.problems("action_authorization", {**without, "decision": decision}),
+                                f"accepted {decision} without the denial_reason key")
 
 
 class ConsumerViews(unittest.TestCase):
