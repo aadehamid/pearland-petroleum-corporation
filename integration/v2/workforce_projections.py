@@ -164,7 +164,9 @@ def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str,
     A login that no mapping covers at the instant is not listed, and neither is a login that
     two people claim at the instant. A consumer that looks one up and does not find it treats
     it as ``UNRESOLVED``, which is what :func:`integration.v2.authority.resolve_identity`
-    answers for both.
+    answers for both. The view asks that function for every login, so it lists a login only
+    for the person the resolver names, and it leaves out a login that a mapping under another
+    spelling of the system or a mapping without a clock keeps ``UNRESOLVED``.
     """
     at = utc_z_to_micros(at_utc)
     claims: dict[tuple[str, str], dict[str, str]] = {}
@@ -174,8 +176,11 @@ def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str,
             claims.setdefault(key, {})[row["person_id"]] = row["native_handle"]
     systems: dict[str, list[dict[str, str]]] = {system: [] for system in NATIVE_SYSTEMS}
     for (system, _handle), people in sorted(claims.items()):
-        if len(people) == 1:
-            for person_id, native_handle in people.items():
+        for person_id, native_handle in people.items():
+            resolved = authority.resolve_identity(
+                slice_data["source_user_identities"], source_system=system, native_handle=native_handle, at=at
+            )
+            if resolved == person_id:
                 systems[system].append({"native_handle": native_handle, "person_id": person_id})
     return {**_header("native_systems", at_utc, slice_data), "systems": systems}
 

@@ -1193,6 +1193,31 @@ class IdentityAndHistoryTests(unittest.TestCase):
             self.assertEqual(resolve("leadop_d", "2026-03-01T00:00:00.000000Z", data=[{**rows[0], "person_id": nobody}]),
                              "UNRESOLVED", f"a mapping to {nobody!r} names somebody")
 
+    def test_a_mapping_collides_more_easily_than_it_resolves(self):
+        at = clocks.utc_z_to_micros("2026-03-01T00:00:00.000000Z")
+        sound = {"person_id": "PER-101", "source_system": "cmms", "native_handle": "leadop_d",
+                 "recorded_at_utc": "2026-01-01T00:00:00.000000Z", "valid_from_utc": "2026-01-01T00:00:00.000000Z",
+                 "valid_until_utc": None, "revocation": None}
+        resolve = lambda rows: au.resolve_identity(rows, source_system="cmms", native_handle="leadop_d", at=at)  # noqa: E731
+        self.assertEqual(resolve([sound]), "PER-101")
+        for stored in (" CMMS ", "Cmms", "cmms\n"):
+            other = {**sound, "person_id": "PER-102", "source_system": stored}
+            for rows in ([sound, other], [other, sound]):
+                self.assertEqual(resolve(rows), "UNRESOLVED", f"a mapping stored under the system {stored!r} does not collide")
+            self.assertEqual(resolve([other]), "UNRESOLVED", f"a mapping stored under the system {stored!r} resolves by itself")
+            # The same person twice is no collision, and the respelled mapping still keeps the handle closed.
+            self.assertEqual(resolve([sound, {**sound, "source_system": stored}]), "UNRESOLVED")
+        # A mapping of another system or another handle changes nothing, and a system that is no text names none.
+        self.assertEqual(resolve([sound, {**sound, "person_id": "PER-102", "source_system": "erpnext"}]), "PER-101")
+        self.assertEqual(resolve([sound, {**sound, "person_id": "PER-102", "native_handle": "other"}]), "PER-101")
+        self.assertEqual(resolve([sound, {**sound, "person_id": "PER-102", "source_system": None}]), "PER-101")
+        for field in ("recorded_at_utc", "valid_from_utc", "valid_until_utc", "revocation"):
+            incomplete = {key: value for key, value in {**sound, "person_id": "PER-102"}.items() if key != field}
+            for rows in ([sound, incomplete], [incomplete, sound], [incomplete]):
+                self.assertEqual(resolve(rows), "UNRESOLVED", f"a mapping without its {field} does not collide")
+            # An incomplete mapping of another handle is not asked about.
+            self.assertEqual(resolve([sound, {**incomplete, "native_handle": "other"}]), "PER-101")
+
     def test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance(self):
         history = sound_history()
         for record in history:
@@ -1753,6 +1778,46 @@ class MessinessTests(unittest.TestCase):
             self.assertFalse(wf.absent_at(blank, assignment, inside), repr(nameless))
         self.assertFalse(wf.absent_at(SLICE, assignment, delegation["valid_until_utc"]))
 
+    def test_a_delegation_that_lacks_a_clock_takes_its_holder_off_the_route_and_gives_nothing(self):
+        delegation = SLICE["delegations"][0]
+        assignment = delegation["delegator_assignment_id"]
+        holder = next(row["person_id"] for row in SLICE["assignments"] if row["assignment_id"] == assignment)
+        rest = SLICE["delegations"][1:]
+        # One hour after the delegation ended, the holder is back and decides.
+        after = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_until_utc"]) + cal.HOUR_MICROS)
+        decides = lambda data: [  # noqa: E731
+            step["person_id"] for step in wf.approval_route(data, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", after, "PER-000")]
+        self.assertFalse(wf.absent_at(SLICE, assignment, after))
+        self.assertIn(holder, decides(SLICE))
+        for field in ("recorded_at_utc", "valid_from_utc", "valid_until_utc", "revocation"):
+            incomplete = {key: value for key, value in delegation.items() if key != field}
+            data = {**SLICE, "delegations": [incomplete, *rest]}
+            self.assertTrue(wf.absent_at(data, assignment, after), f"the holder is present under a delegation without its {field}")
+            route = decides(data)
+            self.assertNotIn(holder, route, f"the holder decides under a delegation without its {field}")
+            self.assertNotIn(delegation["delegate_person_id"], route, f"a delegation without its {field} gives its delegate the decision")
+            # An incomplete delegation of another assignment changes nothing here.
+            elsewhere = {**SLICE, "delegations": [{**incomplete, "delegator_assignment_id": "ASG-999"}, *rest]}
+            self.assertFalse(wf.absent_at(elsewhere, assignment, after))
+
+    def test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone(self):
+        at = "2026-03-01T00:00:00.000000Z"
+        first = next(row for row in wf.assignments_at(SLICE, at))
+        seat = first["position_id"]
+        self.assertEqual(wf.holder_at(SLICE, seat, at), first)
+        others = [row for row in SLICE["assignments"] if row is not first]
+        for stored in (f" {seat} ", seat.lower(), f"{seat}\n"):
+            self.assertNotEqual(stored, seat)
+            second = {**first, "assignment_id": "ASG-998", "person_id": "PER-998", "position_id": stored}
+            for rows in ([first, second, *others], [second, first, *others]):
+                with self.assertRaises(ValueError, msg=f"a second holder stored under the seat {stored!r} is not seen"):
+                    wf.holder_at({**SLICE, "assignments": rows}, seat, at)
+            alone = {**SLICE, "assignments": [{**first, "position_id": stored}, *others]}
+            self.assertIsNone(wf.holder_at(alone, seat, at), f"an assignment stored under the seat {stored!r} fills the seat by itself")
+        # A seat that is asked for under no name has no holder.
+        for nameless in ("", "   ", None, 7):
+            self.assertIsNone(wf.holder_at(SLICE, nameless, at), repr(nameless))
+
     def test_a_delegate_who_holds_no_assignment_any_more_does_not_decide(self):
         delegation = SLICE["delegations"][0]
         inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
@@ -2069,6 +2134,17 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(views.view_problems(claimed, view), [])
         before = [row["native_handle"].casefold() for row in views.native_systems_view(SLICE, NOW)["systems"]["cmms"]]
         self.assertEqual(sorted(listed + [base["native_handle"].casefold()]), sorted(before))
+        # A login the resolver keeps UNRESOLVED is listed for nobody: here through a mapping under
+        # another spelling of the system, and through a mapping that leaves out its end date.
+        respelled = {**base, "identity_id": "SUI-901", "person_id": other, "source_system": " CMMS "}
+        endless = {key: value for key, value in {**base, "identity_id": "SUI-902", "person_id": other}.items() if key != "valid_until_utc"}
+        for extra, why in ((respelled, "another spelling of the system"), (endless, "no end date")):
+            held = copy.deepcopy(SLICE)
+            held["source_user_identities"].append(extra)
+            self.assertEqual(wf.resolve_person(held, "cmms", base["native_handle"], NOW), "UNRESOLVED")
+            shown = [row["native_handle"].casefold() for row in views.native_systems_view(held, NOW)["systems"]["cmms"]]
+            self.assertNotIn(base["native_handle"].casefold(), shown, f"the view lists a login that a mapping with {why} keeps UNRESOLVED")
+            self.assertEqual(sorted(shown + [base["native_handle"].casefold()]), sorted(before))
 
     def test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps(self):
         from generators.unit5a_v2_domain_bundle import build_people_roles_slice

@@ -1,0 +1,13 @@
+control: eligible-named-after-the-decision-counts
+claim: A person named eligible after the decision was not eligible when it was made
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_nothing_recorded_after_the_decision_changes_what_it_relied_on
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_nothing_recorded_after_the_decision_changes_what_it_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_nothing_recorded_after_the_decision_changes_what_it_relied_on) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.047s
+
+OK

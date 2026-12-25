@@ -298,8 +298,12 @@ def _is_access_grant(record_kind: Any, *, exactly: bool) -> bool:
     return isinstance(record_kind, str) and _name_key(record_kind) == _name_key(ACCESS_GRANT)
 
 
-def _lacks_a_clock(record: Mapping[str, Any]) -> bool:
-    """True when a record leaves out one of its three clocks or its ``revocation`` field."""
+def lacks_a_clock(record: Mapping[str, Any]) -> bool:
+    """True when a record leaves out one of its three clocks or its ``revocation`` field.
+
+    Nobody can tell when such a record holds. It never gives anything, and where a record in
+    force would refuse something, it refuses too.
+    """
     return any(field not in record for field in (*_CLOCK_FIELDS, "revocation"))
 
 
@@ -349,7 +353,7 @@ def access_decision(
             continue
         if not grant_matches(grant, person_id, role_names, action, resource, channel):
             continue
-        if not record_in_force(grant, cutoff) and (allows or not _lacks_a_clock(grant)):
+        if not record_in_force(grant, cutoff) and (allows or not lacks_a_clock(grant)):
             continue
         if allows:
             any_allow = True
@@ -581,19 +585,31 @@ def resolve_identity(
     ``UNRESOLVED``. Handles compare without regard to letter case, as login names do. A
     request that names no source system or no handle, and a mapping that names nobody, give
     ``UNRESOLVED`` too.
+
+    A mapping counts toward a collision more easily than it resolves. A mapping stored under
+    another spelling of the source system, such as ``" CMMS "``, still collides with a mapping
+    of the same handle, and never resolves the handle by itself. A mapping of the handle that
+    lacks a clock or its ``revocation`` field makes the handle ``UNRESOLVED``, because nobody
+    can tell when that mapping holds.
     """
     if not _named(source_system) or not isinstance(native_handle, str) or not native_handle.strip():
         return UNRESOLVED
     wanted = native_handle.strip().casefold()
+    system = _name_key(source_system)
     found: set[str] = set()
+    cleanly_stored = True
     for identity in identities:
-        if identity["source_system"] != source_system:
+        stored = identity["source_system"]
+        if not isinstance(stored, str) or _name_key(stored) != system:
             continue
         if identity["native_handle"].strip().casefold() != wanted:
             continue
+        if lacks_a_clock(identity):
+            return UNRESOLVED
         if record_in_force(identity, at):
             found.add(identity["person_id"])
-    if len(found) != 1:
+            cleanly_stored = cleanly_stored and stored == source_system
+    if len(found) != 1 or not cleanly_stored:
         return UNRESOLVED
     person = next(iter(found))
     return person if person_key(person) is not None else UNRESOLVED

@@ -1,0 +1,13 @@
+control: revocable-read-by-truthiness
+claim: Only the two booleans say whether a record can be revoked
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

@@ -1,0 +1,13 @@
+control: incomplete-deny-binds-nothing
+claim: A DENY that lacks a clock still denies
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_incomplete_deny_still_denies_and_an_incomplete_allow_gives_nothing
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_incomplete_deny_still_denies_and_an_incomplete_allow_gives_nothing (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_incomplete_deny_still_denies_and_an_incomplete_allow_gives_nothing) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

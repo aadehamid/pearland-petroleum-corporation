@@ -260,15 +260,24 @@ def roles_at(slice_data: Mapping[str, Any], person_id: str, at_utc: str) -> froz
 
 
 def holder_at(slice_data: Mapping[str, Any], position_id: str, at_utc: str) -> Mapping[str, Any] | None:
-    """Return the assignment that fills a position at the instant, or ``None`` when it is vacant."""
-    held = [row for row in assignments_at(slice_data, at_utc) if row["position_id"] == position_id]
+    """Return the assignment that fills a position at the instant, or ``None`` when it is vacant.
+
+    Two assignments of one position at once are an error, and an assignment stored under
+    another spelling of the position, such as ``" pos-07 "``, still counts as the second one.
+    By itself such an assignment fills no seat, so nobody decides from it.
+    """
+    wanted = _assignment_key(position_id)
+    held = [
+        row for row in assignments_at(slice_data, at_utc)
+        if wanted is not None and _assignment_key(row["position_id"]) == wanted
+    ]
     if len(held) > 1:
         raise ValueError(f"{position_id}: two people hold the position at once")
-    return held[0] if held else None
+    return held[0] if held and held[0]["position_id"] == position_id else None
 
 
 def _assignment_key(value: Any) -> str | None:
-    """The form two assignment identifiers are compared in, or ``None`` for a value that names none."""
+    """The form two assignment or position identifiers are compared in, or ``None`` for a value that names none."""
     if not isinstance(value, str) or not value.strip():
         return None
     return value.strip().casefold()
@@ -279,12 +288,15 @@ def absent_at(slice_data: Mapping[str, Any], assignment_id: str, at_utc: str) ->
 
     The assignment is compared without regard to outer spaces or letter case. A delegation
     stored as ``" asg-07 "`` still takes its holder off the approval route. It gives the
-    delegate nothing, because :func:`_deciders` reads a delegation exactly.
+    delegate nothing, because :func:`_deciders` reads a delegation exactly. A delegation of
+    this assignment that lacks a clock or its ``revocation`` field takes the holder off the
+    route too, because nobody can tell when it holds, and it gives its delegate nothing.
     """
     at = clocks.utc_z_to_micros(at_utc)
     wanted = _assignment_key(assignment_id)
     return wanted is not None and any(
-        _assignment_key(row["delegator_assignment_id"]) == wanted and authority.record_in_force(row, at)
+        _assignment_key(row["delegator_assignment_id"]) == wanted
+        and (authority.record_in_force(row, at) or authority.lacks_a_clock(row))
         for row in slice_data["delegations"]
     )
 

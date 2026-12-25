@@ -1,0 +1,21 @@
+control: login-two-people-claim-is-listed
+claim: A login two people claim is listed for neither
+file: integration/v2/workforce_projections.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once) ... FAIL
+
+======================================================================
+FAIL: test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2133, in test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once
+    self.assertNotIn(base["native_handle"].casefold(), listed, "a login two people claim is listed for one of them")
+AssertionError: 'belloa35' unexpectedly found in ['belloa35', 'belloa35', 'chukwui33', 'colem19', 'haddadt81', 'hutchinsd22', 'jenkinsc47', 'kowalt25', 'leadop_d', 'lindh90', 'lindqvisth97', 'mendezc92', 'menonr96', 'moralesd84', 'nairp60', 'okaford28', 'ortegal44', 'pricey44', 'salinasj18', 'solisv56', 'tanakam30', 'vancee67'] : a login two people claim is listed for one of them
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+FAILED (failures=1)
