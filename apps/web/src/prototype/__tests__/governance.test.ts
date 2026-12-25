@@ -1,12 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ContextUnresolvedError, type ContextBinding } from "../contracts";
 import type { WorldFixture } from "../fixtures/buildWorldFixture";
 import { actionPolicy, bindContext, buildSnapshot, compareBranches, createMockState, decideCrosswalk, decideProposal, POLICY_TABLE, scopeAllowed } from "../mockServer";
 import { BASE, bind, HEAD, LIVE, snap, T0, variant, WHATIF, WORLD } from "./helpers";
 import { occurs, recordTokens } from "./oracle";
 import { SHARED_VALUES } from "./sharedValues";
+
+// Some tests in this file walk every case of a rule, such as every order of four writes. The
+// slowest takes about 3.5 s on a fast machine and has taken 6.8 s on a slower one, past
+// Vitest's default limit of 5 s. This file states its own limit so a slow machine does not fail it.
+vi.setConfig({ testTimeout: 30_000 });
 
 type Yaml = Record<string, unknown>;
 

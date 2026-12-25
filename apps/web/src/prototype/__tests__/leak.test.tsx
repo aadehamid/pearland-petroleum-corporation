@@ -1,7 +1,7 @@
 // Leak tests. The expected result comes from oracle.ts, which shares no code with the mock server.
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addSeconds, formatNumber, formatUtcZ, parseUtcZ } from "../clock";
 import { isQuotedFact, isUnresolved, UNRESOLVED, type Envelope, type QuotedFact } from "../contracts";
 import { linksForRecord } from "../deepLinks";
@@ -11,6 +11,11 @@ import { bindContext, buildSnapshot, compareBranches, createMockState, decideCro
 import { allContexts, between, bind, HEAD, LIVE, renderAllViews, renderView, snap, SCENARIO_C, variant, WHATIF, WORLD } from "./helpers";
 import { forbiddenTokens, leaksIn, leaves, numberForms, occurs, oracleAdmitted, oracleCutoff, oracleIds, ownText, significantDigits, tokensOf, type Ctx, type Token } from "./oracle";
 import { SHARED_VALUES } from "./sharedValues";
+
+// Some tests in this file compare the server with the oracle for every role, branch and cutoff.
+// The slowest takes about 2.3 s on a fast machine, close to Vitest's default limit of 5 s on a
+// slower one. This file states its own limit so a slow machine does not fail it.
+vi.setConfig({ testTimeout: 30_000 });
 
 const CONTEXTS = allContexts();
 // The names are test data kept outside apps/: two repository checks reject some of them there,

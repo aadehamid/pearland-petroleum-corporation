@@ -684,6 +684,13 @@ One more review read commit `6777e91`, after the redesign that the second round 
 
 The review also found that this brief and the builder's header comment said more than the tests and the fixture show. Sections 7 and 8 now state what each named test checks, and the comment agrees with the fixture.
 
+### Found by the pull request review and fixed
+
+The Cursor review of pull request 285 read commit `ff0824c` and ran `npm test` on its own machine.
+
+- The test "gives a child branch at most one ACCEPTED member of a conflict, whatever the order of writes on it and on its parent" walks 1,680 orders of writes. It took 5.9 and 6.8 seconds on the reviewer's machine and failed on Vitest's default limit of 5 seconds. It takes about 3.5 seconds on the machine the checks above ran on. With a limit of 30 seconds the reviewer saw it pass, so the rule under test held.
+- `governance.test.ts` and `leak.test.tsx` now state a limit of 30 seconds for their own tests, because both walk every case of a rule. The other test files keep the default. With a global limit of 1 second and these two lines, all 224 tests pass. Without the lines, the same run fails two tests.
+
 ### Follow-ups from the last review, not fixed
 
 The extra review reported nine more findings about behavior. This change fixes none of them, apart from one line for finding 11. Each was checked against the code. None can occur on the shipped fixture with the default mock adapter, which answers inside the page with no delay and no failure, because no screen edits a record or a grant. The numbers are the review's.
