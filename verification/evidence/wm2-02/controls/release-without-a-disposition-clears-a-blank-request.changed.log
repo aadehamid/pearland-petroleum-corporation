@@ -1,0 +1,21 @@
+control: release-without-a-disposition-clears-a-blank-request
+claim: A release that names no disposition clears nothing
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing) ... FAIL
+
+======================================================================
+FAIL: test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 978, in test_one_text_is_not_a_list_of_issuer_roles_and_a_blank_request_is_covered_by_nothing
+    self.assertFalse(cleared([no_disposition], disposition=blank), f"a release without a disposition clears {blank!r}")
+AssertionError: True is not false : a release without a disposition clears None
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: respelled-system-mapping-does-not-collide
+claim: A mapping under another spelling of the source system still collides
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_mapping_collides_more_easily_than_it_resolves
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_mapping_collides_more_easily_than_it_resolves (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_mapping_collides_more_easily_than_it_resolves) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

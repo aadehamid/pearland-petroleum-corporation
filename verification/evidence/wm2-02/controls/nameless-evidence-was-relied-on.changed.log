@@ -1,0 +1,38 @@
+control: nameless-evidence-was-relied-on
+claim: A record that names no evidence revision relies on nothing
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_that_names_no_revision_reads_and_relies_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_record_that_names_no_revision_reads_and_relies_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1445, in test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+    relied, problems = au.relied_evidence(history + [reliance]), au.r22_problems(history + [reliance])
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/authority.py", line 712, in relied_evidence
+    return frozenset(
+           ^^^^^^^^^^
+  File "<copy>/integration/v2/authority.py", line 717, in <genexpr>
+    and _read_before_relying(record, first_read)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/authority.py", line 663, in _read_before_relying
+    read_at = first_read.get((_who(record), record["evidence_revision_id"]))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: unhashable type: 'list'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1447, in test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+    self.fail(f"reliance on {nameless!r} stops the check: {error}")
+AssertionError: reliance on ['EV-7.r3'] stops the check: unhashable type: 'list'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

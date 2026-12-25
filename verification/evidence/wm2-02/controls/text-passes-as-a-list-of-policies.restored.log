@@ -1,0 +1,13 @@
+control: text-passes-as-a-list-of-policies
+claim: One text is not a list of delegated policies
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

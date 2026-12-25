@@ -1,0 +1,21 @@
+control: draft-permit-clears-work
+claim: Only an issued permit clears work
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_permit_counts_only_when_issued_for_this_work_and_time
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_permit_counts_only_when_issued_for_this_work_and_time (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_permit_counts_only_when_issued_for_this_work_and_time) ... FAIL
+
+======================================================================
+FAIL: test_a_permit_counts_only_when_issued_for_this_work_and_time (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_permit_counts_only_when_issued_for_this_work_and_time)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 919, in test_a_permit_counts_only_when_issued_for_this_work_and_time
+    self.assertFalse(check([{**PERMIT, "status": status}]), status)
+AssertionError: True is not false : DRAFT
+
+----------------------------------------------------------------------
+Ran 1 test in 0.043s
+
+FAILED (failures=1)

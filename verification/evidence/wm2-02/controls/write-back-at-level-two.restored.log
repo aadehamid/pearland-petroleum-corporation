@@ -1,0 +1,13 @@
+control: write-back-at-level-two
+claim: Control levels 0 to 2 take no write-back
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_no_write_back_reaches_control_levels_0_to_2
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_write_back_reaches_control_levels_0_to_2 (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_no_write_back_reaches_control_levels_0_to_2) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

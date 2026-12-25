@@ -1,0 +1,13 @@
+control: text-passes-as-the-eligible-people
+claim: One text is not a list of eligible people
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

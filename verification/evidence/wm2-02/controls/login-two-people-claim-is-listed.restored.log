@@ -1,0 +1,13 @@
+control: login-two-people-claim-is-listed
+claim: A login two people claim is listed for neither
+file: integration/v2/workforce_projections.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_native_view_leaves_out_a_login_that_two_people_claim_at_once) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK

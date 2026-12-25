@@ -1,0 +1,32 @@
+control: night-shift-always-twelve-hours
+claim: The night shift is 13 or 11 hours when the clock changes
+file: integration/v2/world_calendar.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_six_clock_changes_match_the_hand_built_table
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_six_clock_changes_match_the_hand_built_table (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_six_clock_changes_match_the_hand_built_table) ... FAIL
+
+======================================================================
+FAIL: test_the_six_clock_changes_match_the_hand_built_table (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_six_clock_changes_match_the_hand_built_table)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 184, in test_the_six_clock_changes_match_the_hand_built_table
+    self.assertEqual(cal.shift_bounds(night_day, "NIGHT"), (row["night_shift_start_utc"], row["night_shift_end_utc"]))
+AssertionError: Tuples differ: ('2025-11-01T23:00:00.000000Z', '2025-11-02T11:00:00.000000Z') != ('2025-11-01T23:00:00.000000Z', '2025-11-02T12:00:00.000000Z')
+
+First differing element 1:
+'2025-11-02T11:00:00.000000Z'
+'2025-11-02T12:00:00.000000Z'
+
+- ('2025-11-01T23:00:00.000000Z', '2025-11-02T11:00:00.000000Z')
+?                                              ^
+
++ ('2025-11-01T23:00:00.000000Z', '2025-11-02T12:00:00.000000Z')
+?                                              ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

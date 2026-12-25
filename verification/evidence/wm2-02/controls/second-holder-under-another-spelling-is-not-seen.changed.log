@@ -1,0 +1,22 @@
+control: second-holder-under-another-spelling-is-not-seen
+claim: An assignment under another spelling of the seat still counts as a second holder
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone) ... FAIL
+
+======================================================================
+FAIL: test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1813, in test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone
+    with self.assertRaises(ValueError, msg=f"a second holder stored under the seat {stored!r} is not seen"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : a second holder stored under the seat ' POS-VP ' is not seen
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

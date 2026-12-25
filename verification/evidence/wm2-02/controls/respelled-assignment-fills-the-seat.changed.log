@@ -1,0 +1,21 @@
+control: respelled-assignment-fills-the-seat
+claim: An assignment under another spelling of the seat fills no seat by itself
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone) ... FAIL
+
+======================================================================
+FAIL: test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1816, in test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone
+    self.assertIsNone(wf.holder_at(alone, seat, at), f"an assignment stored under the seat {stored!r} fills the seat by itself")
+AssertionError: {'assignment_id': 'ASG-001', 'person_id': 'PER-106', 'position_id': ' POS-VP ', 'valid_from_utc': '2025-07-01T05:00:00.000000Z', 'valid_until_utc': None, 'recorded_at_utc': '2025-06-24T14:00:00.000000Z', 'employment_status': 'ACTIVE', 'employment_type': 'EMPLOYEE', 'aligned_class_iri': 'http://www.w3.org/ns/org#Membership', 'provenance_class': 'SYNTHETIC'} is not None : an assignment stored under the seat ' POS-VP ' fills the seat by itself
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

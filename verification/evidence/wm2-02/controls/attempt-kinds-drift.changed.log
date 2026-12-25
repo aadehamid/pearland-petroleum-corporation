@@ -1,0 +1,21 @@
+control: attempt-kinds-drift
+claim: Case 4 holds two attempts of each of the three kinds
+file: fixtures/golden/workforce_v2.json
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_the_counts_are_the_calibrated_ones
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_counts_are_the_calibrated_ones (tests.test_wm2_02_calendar_workforce.MessinessTests.test_the_counts_are_the_calibrated_ones) ... FAIL
+
+======================================================================
+FAIL: test_the_counts_are_the_calibrated_ones (tests.test_wm2_02_calendar_workforce.MessinessTests.test_the_counts_are_the_calibrated_ones)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1710, in test_the_counts_are_the_calibrated_ones
+    self.assertEqual(counts[key], expected, key)
+AssertionError: 1 != 2 : wrong_role_approval_attempts
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

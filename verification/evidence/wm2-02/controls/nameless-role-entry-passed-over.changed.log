@@ -1,0 +1,24 @@
+control: nameless-role-entry-passed-over
+claim: A role entry that names nothing denies the request
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_role
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_role_deny_binds_every_spelling_of_the_role (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_role) ... FAIL
+
+======================================================================
+FAIL: test_a_role_deny_binds_every_spelling_of_the_role (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 759, in test_a_role_deny_binds_every_spelling_of_the_role
+    self.assertEqual(decide([mine], role_names=["Lead Operator", nameless]), "DENY",
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : the role entry ' Contractor Reviewer ' is passed over
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

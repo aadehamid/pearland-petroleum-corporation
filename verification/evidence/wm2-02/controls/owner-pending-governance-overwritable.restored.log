@@ -1,0 +1,13 @@
+control: owner-pending-governance-overwritable
+claim: Real-repository governance stays OWNER_PENDING
+file: schemas/v2/workforce_v2.schema.json
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.091s
+
+OK

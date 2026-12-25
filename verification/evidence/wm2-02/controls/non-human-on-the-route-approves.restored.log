@@ -1,0 +1,13 @@
+control: non-human-on-the-route-approves
+claim: An approver on the route is still a human
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_4_wrong_role_approvals_and_self_approvals_are_denied_for_their_own_reason
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_case_4_wrong_role_approvals_and_self_approvals_are_denied_for_their_own_reason (tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_4_wrong_role_approvals_and_self_approvals_are_denied_for_their_own_reason) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

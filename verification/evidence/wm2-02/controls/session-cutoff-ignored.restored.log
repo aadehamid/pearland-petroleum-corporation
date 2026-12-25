@@ -1,0 +1,13 @@
+control: session-cutoff-ignored
+claim: A request is never answered later than its session's cutoff
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_session_binds_the_cutoff
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_session_binds_the_cutoff (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_session_binds_the_cutoff) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK
