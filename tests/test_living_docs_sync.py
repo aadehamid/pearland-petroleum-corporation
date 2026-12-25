@@ -115,6 +115,86 @@ class TestLivingDocsSync(unittest.TestCase):
                 rows = build_program_build_log._parse_markdown_table(md, "## 3. Log")
                 self.assertEqual(rows, [["1", "2"]])
 
+    def test_other_markdown_table_parsers_reject_disconnected_and_deep_indent(self) -> None:
+        import importlib.util
+        from evaluations import po01_po12b_audit
+
+        spec = importlib.util.spec_from_file_location(
+            "check_package", PPC_ROOT / "docs/enterprise-architecture/check_package.py"
+        )
+        assert spec and spec.loader
+        check_package = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check_package)
+
+        bad_po = (
+            "## 2. Proof-obligation register\n"
+            "| PO | Status |\n|---|---|\n"
+            "| `PO-01` | accepted |\n\n"
+            "| `PO-02` | accepted |\n"
+        )
+        with self.assertRaisesRegex(ValueError, "Disconnected table row"):
+            po01_po12b_audit._register_statuses(bad_po)
+        indented_po = (
+            "## 2. Proof-obligation register\n"
+            "| PO | Status |\n|---|---|\n"
+            "   | `PO-01` | accepted |\n"
+            "    | `PO-02` | accepted |\n"
+            "\t| `PO-03` | accepted |\n"
+        )
+        self.assertEqual(po01_po12b_audit._register_statuses(indented_po), {"PO-01": "accepted"})
+        with self.assertRaisesRegex(ValueError, "Missing section heading"):
+            po01_po12b_audit._register_statuses("| `PO-01` | accepted |\n")
+
+        route_errors: list[str] = []
+        bad_routes = (
+            "### Section\n| Ex | St | Desc | Dest |\n|---|---|---|---|\n"
+            "| T1 | ok | d | `INFO-001` |\n\n"
+            "| T2 | ok | d | `INFO-001` |\n"
+        )
+        check_package.routes(route_errors, source=bad_routes)
+        self.assertTrue(any("disconnected table row" in e for e in route_errors), route_errors)
+
+        multi_route_errors: list[str] = []
+        multi_routes = (
+            "### Section\n| Ex | St | Desc | Dest |\n|---|---|---|---|\n"
+            "| T1 | ok | d | `INFO-001` |\n\n"
+            "| Ex | St | Desc | Dest |\n|---|---|---|---|\n"
+            "| T2 | ok | d | `INFO-001` |\n\n"
+            "```\n| T3 | ok | d | `INFO-001` |\n```\n"
+        )
+        multi_parsed = check_package.routes(multi_route_errors, source=multi_routes)
+        self.assertFalse(any("disconnected table row" in e for e in multi_route_errors), multi_route_errors)
+        self.assertEqual(multi_parsed["INFO-001"], {1, 2})
+
+        with self.assertRaisesRegex(ValueError, "disconnected table row"):
+            check_package.fixture_rows(
+                "| H | V |\n|---|---|\n| 1 | 2 |\n\n| 3 | 4 |\n", "| H"
+            )
+        rows = check_package.fixture_rows(
+            "   | H | V |\n   |---|---|\n   | 1 | 2 |\n    | 3 | 4 |\n\t| 5 | 6 |\n", "| H"
+        )
+        self.assertEqual(rows, [["1", "2"]])
+
+        # GFM fence rules in check_package.anchors and build_program_build_log._parse_markdown_table.
+        self.assertEqual(
+            check_package.anchors("# Real\n````\n```\n# Fake\n````\n```inline``` text\n## Also real\n"),
+            {"real", "also-real"},
+        )
+        fenced_log = (
+            "````\n"
+            "## 3. Log\n| X | Y |\n|---|---|\n| bad | row |\n"
+            "```\n"
+            "````\n"
+            "## 3. Log\n| A | B |\n|---|---|\n| 1 | 2 |\n"
+        )
+        self.assertEqual(build_program_build_log._parse_markdown_table(fenced_log, "## 3. Log"), [["1", "2"]])
+
+        from scripts import build_newcomer_deck
+        tricky = "````\r\n```\r\n| fake |\r\n~~~\r\n````\r\n```inline``` text\n| real |\r\n"
+        for fn in (build_newcomer_deck._outside_fences, po01_po12b_audit._outside_fences, check_package._outside_fences):
+            with self.subTest(fn=fn.__module__):
+                self.assertEqual([line for line in fn(tricky) if line], ["```inline``` text", "| real |"])
+
 
 if __name__ == "__main__":
     unittest.main()

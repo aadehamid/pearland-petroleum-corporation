@@ -52,14 +52,24 @@ def read(root, rel):
 
 
 def outside_fences(text):
-    """The text with every line inside fenced code blanked, so line numbers stay true."""
-    out, fenced = [], False
-    for line in text.split("\n"):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-            out.append("")
+    """The text with every line inside GFM fenced code blanked, so line numbers stay true."""
+    out = []
+    fence_char = None
+    fence_len = 0
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if fence_char is None:
+            m = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                out.append("")
+            else:
+                out.append(line)
         else:
-            out.append("" if fenced else line)
+            if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                fence_char = None
+                fence_len = 0
+            out.append("")
     return "\n".join(out)
 
 
@@ -78,25 +88,40 @@ def cells(line):
     return [c.strip() for c in line.split("|")]
 
 
-SEPARATOR = re.compile(r"\|(\s*:?-+:?\s*\|)+")
+SEPARATOR = re.compile(r"^ {0,3}\|(\s*:?-+:?\s*\|)+\s*$")
+PIPE_ROW = re.compile(r"^ {0,3}\|")
 
 
 def markdown_tables(text):
     """Every pipe table in a markdown text, outside fenced code, as (header, rows) with rows by header cell."""
     tables, lines = [], outside_fences(text).split("\n")
     i = 0
+    in_table = False
+    table_ended = False
     while i < len(lines):
-        if i + 1 < len(lines) and lines[i].strip().startswith("|") \
-                and SEPARATOR.fullmatch(lines[i + 1].strip()):
-            header = cells(lines[i])
+        line = lines[i]
+        if line.startswith("#"):
+            in_table = False
+            table_ended = False
+            i += 1
+            continue
+        if i + 1 < len(lines) and PIPE_ROW.match(line) \
+                and SEPARATOR.fullmatch(lines[i + 1]):
+            header = cells(line)
             rows, j = [], i + 2
-            while j < len(lines) and lines[j].strip().startswith("|"):
+            while j < len(lines) and PIPE_ROW.match(lines[j]):
                 row = cells(lines[j])
                 rows.append({"_line": j + 1, "_cells": len(row), **dict(zip(header, row))})
                 j += 1
             tables.append((header, rows))
+            in_table = True
+            table_ended = False
             i = j
+        elif PIPE_ROW.match(line) and table_ended:
+            raise ValueError(f"Disconnected table row after blank line at line {i + 1}: {line[:80]!r}")
         else:
+            if in_table:
+                table_ended = True
             i += 1
     return tables
 
@@ -382,7 +407,7 @@ def _word_or_int(token):
 
 def _parse_pandoc_simple_table(text, section_heading=None):
     """Parse Pandoc simple/multiline tables delimited by dashed horizontal rules."""
-    lines = text.split("\n")
+    lines = outside_fences(text).split("\n")
     start = 0
     if section_heading is not None:
         found = False
@@ -394,7 +419,7 @@ def _parse_pandoc_simple_table(text, section_heading=None):
         if not found:
             return []
 
-    rule_re = re.compile(r"^\s*-{5,}(\s+-{3,})*\s*$")
+    rule_re = re.compile(r"^ {0,3}-{5,}(\s+-{3,})*\s*$")
     sublines = lines[start:]
     if section_heading is not None:
         end = len(sublines)
@@ -405,7 +430,7 @@ def _parse_pandoc_simple_table(text, section_heading=None):
         sublines = sublines[:end]
 
     rule_idxs = [i for i, ln in enumerate(sublines) if rule_re.match(ln)]
-    if len(rule_idxs) < 3:
+    if len(rule_idxs) < 3 or rule_idxs[0] + 1 >= rule_idxs[1]:
         return []
 
     header_line = sublines[rule_idxs[0] + 1]
@@ -542,13 +567,21 @@ def _extract_flowsheet_endpoints(cell_text):
 def _parse_mermaid_flowsheet_nodes(raw_text):
     """Read declared flowsheet numbered/sink codes from PPC-REVIEW-002's mermaid flowchart without minting variable aliases."""
     declared = {}
+    fence_char = None
+    fence_len = 0
     in_mermaid = False
-    for line in raw_text.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("```mermaid"):
-            in_mermaid = True
+    for line in raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if fence_char is None:
+            m_open = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+            if m_open and not (m_open.group(1)[0] == "`" and "`" in m_open.group(2)):
+                fence_char = m_open.group(1)[0]
+                fence_len = len(m_open.group(1))
+                in_mermaid = m_open.group(2).strip().split()[:1] == ["mermaid"]
+                continue
             continue
-        if in_mermaid and stripped.startswith("```"):
+        if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+            fence_char = None
+            fence_len = 0
             in_mermaid = False
             continue
         if not in_mermaid:

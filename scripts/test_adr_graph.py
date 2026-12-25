@@ -149,6 +149,47 @@ class Parsing(Fixture):
         self.assertEqual(index["ADR-0046"]["links"], [("AMENDS", "ADR-001")])
         self.assertNotIn("ADR-007", index)
 
+    def test_index_and_register_reject_disconnected_rows_and_deep_indentation(self):
+        disconnected = INDEX + "\n| [ADR-0043](0043-d.md) | Fourth | Decided | 2026-11-27 | None |\n"
+        _, problems = adr_graph.parse_index(disconnected)
+        self.assertTrue(any("disconnected table row" in p for p in problems), problems)
+
+        indented = INDEX + "   | [ADR-0043](0043-d.md) | Fourth | Decided | 2026-11-27 | None |\n"
+        indented += "    | [ADR-0044](0044-e.md) | Code | Decided | 2026-11-27 | None |\n"
+        indented += "\t| [ADR-0045](0045-f.md) | Tab | Decided | 2026-11-27 | None |\n"
+        index, problems = adr_graph.parse_index(indented)
+        self.assertEqual(problems, [])
+        self.assertIn("ADR-0043", index)
+        self.assertNotIn("ADR-0044", index)
+        self.assertNotIn("ADR-0045", index)
+
+        bad_reg = REGISTER + "\n\n| ADR-030 | Orphan | Rationale |\n"
+        with self.assertRaisesRegex(ValueError, "disconnected table row"):
+            adr_graph.parse_register(bad_reg)
+
+        indented_reg = (
+            "## Extra\n| ADR | D | R |\n|---|---|---|\n"
+            "   | ADR-031 | Ok | Three spaces |\n"
+            "    | ADR-032 | Skip | Four spaces |\n"
+            "\t| ADR-033 | Skip | Tab |\n\n"
+            "| ADR | D | R |\n|---|---|---|\n"
+            "| ADR-034 | Second | Table in same section |\n"
+            "```\n| ADR-035 | Fenced | Ignored |\n```\n"
+        )
+        parsed = adr_graph.parse_register(indented_reg)
+        self.assertIn("ADR-031", parsed)
+        self.assertIn("ADR-034", parsed)
+        self.assertNotIn("ADR-032", parsed)
+        self.assertNotIn("ADR-033", parsed)
+        self.assertNotIn("ADR-035", parsed)
+        deep_pandoc = "    --- --- ---\n    001 A   B\n    ---\n"
+        self.assertEqual(adr_graph.parse_register(deep_pandoc), {})
+        tricky_fence = "````\r\n```\r\n| ADR-036 | Fake | Inner |\r\n```\r\n````\r\n| ADR-037 | Real | Outer |\r\n"
+        self.assertEqual(
+            [line for line in adr_graph._outside_fences(tricky_fence) if line],
+            ["| ADR-037 | Real | Outer |"],
+        )
+
     def test_ids_have_one_spelling(self):
         self.assertEqual([adr_graph.norm(x) for x in ("ADR-7", "ADR-007", "ADR-0007", "ADR-40", "ADR-0040", "PPC-001")],
                          ["ADR-007", "ADR-007", "ADR-007", "ADR-0040", "ADR-0040", "PPC-001"])

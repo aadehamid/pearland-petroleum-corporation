@@ -64,16 +64,41 @@ def norm(identifier):
     return identifier
 
 
+_MD_SEPARATOR = re.compile(r"^ {0,3}\|(\s*:?-+:?\s*\|)+\s*$")
+
+
+def _outside_fences(text):
+    """Blank GFM fenced code blocks while preserving line indices."""
+    out = []
+    fence_char = None
+    fence_len = 0
+    for line in text.splitlines():
+        if fence_char is None:
+            m = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                out.append("")
+            else:
+                out.append(line)
+        else:
+            if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                fence_char = None
+                fence_len = 0
+            out.append("")
+    return out
+
+
 def parse_register(text):
     """ADR-001 to ADR-039: a fixed-width table, then markdown tables."""
     decisions = {}
-    lines = text.splitlines()
+    lines = _outside_fences(text)
     for i, line in enumerate(lines):
-        if re.fullmatch(r"\s*-{3,}(\s+-{3,})+\s*", line):
+        if re.fullmatch(r" {0,3}-{3,}(\s+-{3,})+\s*", line):
             spans = [m.span() for m in re.finditer(r"-+", line)]
             current = None
             for row in lines[i + 1:]:
-                if re.fullmatch(r"\s*-{3,}\s*", row) or row.startswith("#"):
+                if re.fullmatch(r" {0,3}-{3,}\s*", row) or row.startswith("#"):
                     break
                 cells = [row[a:b if k < len(spans) - 1 else None].strip() for k, (a, b) in enumerate(spans)]
                 if not any(cells):
@@ -89,8 +114,25 @@ def parse_register(text):
     for d in decisions.values():
         d["title"] = " ".join(t for t in d["title"] if t)
         d["rationale"] = " ".join(t for t in d["rationale"] if t)
-    for m in re.finditer(r"^\| (ADR-\d{3}) \| (.*?) \| (.*?) \|$", text, re.MULTILINE):
-        decisions[norm(m.group(1))] = {"title": m.group(2), "rationale": m.group(3)}
+    in_table = False
+    table_ended = False
+    for i, line in enumerate(lines):
+        if line.startswith("#"):
+            in_table = False
+            table_ended = False
+            continue
+        if re.match(r"^ {0,3}\|", line):
+            if table_ended:
+                is_new_table = i + 1 < len(lines) and bool(_MD_SEPARATOR.fullmatch(lines[i + 1]))
+                if not is_new_table:
+                    raise ValueError(f"disconnected table row after blank line: {line[:80]!r}")
+                table_ended = False
+            in_table = True
+            m = re.fullmatch(r"^ {0,3}\| (ADR-\d{3}) \| (.*?) \| (.*?) \|$", line)
+            if m:
+                decisions[norm(m.group(1))] = {"title": m.group(2), "rationale": m.group(3)}
+        elif in_table:
+            table_ended = True
     return decisions
 
 
@@ -115,9 +157,19 @@ def parse_links(cell):
 def parse_index(text):
     """ADR-0040 onward from the index table: one row per decision."""
     rows, problems = {}, []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line.startswith("|") or re.fullmatch(r"\|[\s|:-]*\|", line) or line.startswith("| ADR | Title"):
+    in_table = False
+    table_ended = False
+    for raw in _outside_fences(text):
+        if not re.match(r"^ {0,3}\|", raw):
+            if in_table:
+                table_ended = True
+            continue
+        line = raw.strip()
+        if table_ended:
+            problems.append(f"disconnected table row after blank line: {line[:80]!r}")
+            continue
+        in_table = True
+        if re.fullmatch(r"\|[\s|:-]*\|", line) or line.startswith("| ADR | Title"):
             continue
         m = ROW.fullmatch(line)
         if not m:

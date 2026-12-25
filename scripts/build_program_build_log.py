@@ -101,8 +101,30 @@ def _split_md_table_row(line: str) -> list[str]:
     return cells
 
 
+def _outside_fences(md_text: str) -> list[str]:
+    """Blank GFM fenced code blocks while preserving line indices."""
+    out: list[str] = []
+    fence_char: str | None = None
+    fence_len = 0
+    for line in md_text.splitlines():
+        if fence_char is None:
+            m = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                out.append("")
+            else:
+                out.append(line)
+        else:
+            if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                fence_char = None
+                fence_len = 0
+            out.append("")
+    return out
+
+
 def _parse_markdown_table(md_text: str, heading_prefix: str) -> list[list[str]]:
-    lines = md_text.splitlines()
+    lines = _outside_fences(md_text)
     start_idx = None
     for idx, line in enumerate(lines):
         if line.startswith(heading_prefix):
