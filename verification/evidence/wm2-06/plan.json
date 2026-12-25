@@ -3,7 +3,7 @@
   "properties": {
     "WM2-KIMI-01": {
       "requirement": "Only kimi-code/k3.1-pro writes a World Model v2 document, and no other model is a fallback. No call starts unless its whole chunk allowance fits under the cap of the run, and a call that was cut off is charged that allowance. A document counts only when its numbers stand in its brief, its facts to cite are cited, and it holds no fact from after its cutoff, no hidden marker and no thinking text. A cached document counts only when its eight provenance fields match the run. A rate limit waits and never changes the prompt. A run that stops early keeps the documents it has checked and ends with its own exit code. The bulk run opens only when all six gates of the pilot pass on measured tokens (ADR-0095, ADR-0102).",
-      "criticality": "standard",
+      "criticality": "medium",
       "checks": {
         "author-tests": {
           "method": "test",
