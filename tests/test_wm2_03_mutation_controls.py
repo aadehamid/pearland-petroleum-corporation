@@ -67,6 +67,9 @@ REQUIRED = NAMED_BY_THE_ISSUE | {
 }
 
 
+REQUIRED_LIVE = {"live-deny-no-longer-wins", "live-holdout-read-without-the-flag", "live-self-issued-release-clears-a-lot"}
+
+
 class NegativeControls(unittest.TestCase):
     def test_every_control_fails_when_changed_and_passes_when_restored(self):
         names = [control.name for control in controls.CONTROLS]
@@ -89,6 +92,24 @@ class NegativeControls(unittest.TestCase):
             with self.subTest(control=name):
                 self.assertEqual(problem, "")
         self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=controls.ROOT), before)
+
+    def test_the_controls_that_need_relate_are_the_named_ones_and_still_apply(self):
+        # CI does not install Relate, so it cannot run these. It still checks that each names a
+        # Cypher rule that occurs exactly once, a live test that exists, and a change of that rule.
+        live = controls.LIVE_CONTROLS
+        self.assertEqual({control.name for control in live}, REQUIRED_LIVE)
+        self.assertFalse(REQUIRED_LIVE & REQUIRED)
+        source = (controls.ROOT / "tests/test_wm2_03_relate_live.py").read_text(encoding="utf-8")
+        for control in live:
+            with self.subTest(control=control.name):
+                self.assertTrue(control.file.startswith("semantic/gates/v2/cypher/"), control.file)
+                self.assertEqual((controls.ROOT / control.file).read_text(encoding="utf-8").count(control.old), 1)
+                self.assertNotEqual(control.old, control.new)
+                self.assertTrue(control.expect.strip())
+                module, case, test = control.test.rsplit(".", 2)
+                self.assertEqual((module, case), ("tests.test_wm2_03_relate_live", "LiveRelateTests"))
+                self.assertIn(f"    def {test}(self):", source)
+        self.assertIn("tests/test_wm2_03_relate_live.py", controls.COPIED)
 
     def test_the_v1_adapter_in_the_working_tree_is_never_changed(self):
         self.assertIn("semantic", controls.COPIED)

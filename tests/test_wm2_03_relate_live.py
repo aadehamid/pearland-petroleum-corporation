@@ -58,7 +58,10 @@ class LiveRelateTests(unittest.TestCase):
 
     def test_2_relate_returns_the_recorded_rows_of_the_sound_graph(self):
         live = sr.record_relate_evidence(RELATE, sr.project_lpg(suite.release()))
-        self.assertEqual(live, suite.json_file(sr.RELATE_EVIDENCE_PATH), "Relate does not return the recorded rows")
+        recorded = suite.json_file(sr.RELATE_EVIDENCE_PATH)
+        other = sorted(name for name, rows in live["rows"].items() if rows != recorded["rows"].get(name))
+        self.assertFalse(other, f"Relate returns other rows than the recorded ones for: {', '.join(other)}")
+        self.assertEqual(live, recorded, "Relate does not return the recorded rows")
 
     def test_3_relate_returns_the_recorded_rows_of_every_broken_gate(self):
         live = record_broken_gates(RELATE)
@@ -68,6 +71,14 @@ class LiveRelateTests(unittest.TestCase):
             with self.subTest(broken_gate=name):
                 self.assertEqual(live["fixtures"][name], recorded["fixtures"][name])
         self.assertEqual(live, recorded, "Relate does not return the recorded rows of the broken gates")
+
+    def test_4_a_changed_cypher_rule_fails_on_relate_and_passes_again_when_restored(self):
+        # Imported here, so that a disposable copy without the scripts folder can still load this file.
+        from scripts import wm2_03_mutation_controls as controls
+
+        results = controls.run_all(controls=controls.LIVE_CONTROLS)
+        self.assertEqual(sorted(results), sorted(control.name for control in controls.LIVE_CONTROLS))
+        self.assertEqual({name: problem for name, problem in results.items() if problem}, {})
 
 
 def main(argv: list[str]) -> int:

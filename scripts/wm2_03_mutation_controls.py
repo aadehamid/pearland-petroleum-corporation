@@ -11,9 +11,14 @@ cannot be applied exactly once, a test that errors instead of failing, a test th
 on the changed copy, or a test that fails without printing the text the control expects is
 reported as a failed control.
 
-Usage: python3 -m scripts.wm2_03_mutation_controls [--evidence DIR]
+The controls in ``LIVE_CONTROLS`` change a Cypher rule and need Relate itself to notice,
+through ``tests/test_wm2_03_relate_live.py``. They run only with ``--live``, on a machine
+where the pinned Relate version is installed. CI does not install Relate and runs the others.
+
+Usage: python3 -m scripts.wm2_03_mutation_controls [--evidence DIR] [--live]
   --evidence DIR  Also save the output of each changed and restored run in DIR, as
                   <control>.changed.log and <control>.restored.log.
+  --live          Also run the controls that need Relate.
 """
 from __future__ import annotations
 
@@ -29,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITE = "tests.test_wm2_03_semantic_release"
 COPIED = (
     "integration/__init__.py", "integration/v2", "schemas/v2", "fixtures/golden/workforce_v2.json", "semantic",
-    "tests/test_wm2_03_semantic_release.py",
+    "tests/test_wm2_03_semantic_release.py", "tests/test_wm2_03_relate_live.py",
 )
 
 SCENARIO = "semantic/gates/v2/scenario.ttl"
@@ -239,6 +244,26 @@ CONTROLS = (
 )
 
 
+LIVE = "tests.test_wm2_03_relate_live.LiveRelateTests"
+LIVE_SOUND = f"{LIVE}.test_2_relate_returns_the_recorded_rows_of_the_sound_graph"
+LIVE_BROKEN = f"{LIVE}.test_3_relate_returns_the_recorded_rows_of_every_broken_gate"
+ACCESS_CYPHER = "semantic/gates/v2/cypher/access_decisions.cypher"
+
+LIVE_CONTROLS = (
+    Control("live-deny-no-longer-wins", "Relate itself answers that a DENY wins over an ALLOW",
+            ACCESS_CYPHER, "    WHEN allowed AND NOT denied\n", "    WHEN allowed\n", LIVE_SOUND,
+            "Relate returns other rows than the recorded ones for: access_decisions"),
+    Control("live-holdout-read-without-the-flag", "Relate itself keeps r25_holdout data closed without the flag",
+            ACCESS_CYPHER,
+            '      AND (ds.dataSplit IN ["development", "validation"] OR (ds.dataSplit = "r25_holdout" AND p.includeHoldout = true))\n',
+            '      AND (ds.dataSplit IN ["development", "validation"] OR ds.dataSplit = "r25_holdout")\n', LIVE_SOUND,
+            "Relate returns other rows than the recorded ones for: access_decisions"),
+    Control("live-self-issued-release-clears-a-lot", "Relate itself answers that a requester cannot issue their own release",
+            "semantic/gates/v2/cypher/lot_states.cypher", "      AND g.issuedBy <> g.requestedBy\n", "", LIVE_BROKEN,
+            "broken_gate='the requester issues the Release Authorization'"),
+)
+
+
 def make_copy(target: Path, root: Path = ROOT) -> None:
     for name in COPIED:
         source, destination = root / name, target / name
@@ -263,14 +288,17 @@ def run_all(controls=CONTROLS, root: Path = ROOT, evidence: Path | None = None) 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     evidence = None
+    live = "--live" in args
+    args = [arg for arg in args if arg != "--live"]
     if args[:1] == ["--evidence"] and len(args) == 2:
         evidence = Path(args[1])
         evidence.mkdir(parents=True, exist_ok=True)
     elif args:
         print(__doc__, file=sys.stderr)
         return 2
-    results = run_all(evidence=evidence)
-    for control in CONTROLS:
+    chosen = (*CONTROLS, *LIVE_CONTROLS) if live else CONTROLS
+    results = run_all(controls=chosen, evidence=evidence)
+    for control in chosen:
         problem = results[control.name]
         print(f"  {'FAIL' if problem else 'ok  '}  {control.name} · {control.claim}" + (f" · {problem}" if problem else ""))
     failed = sum(bool(problem) for problem in results.values())

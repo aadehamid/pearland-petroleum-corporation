@@ -47,7 +47,7 @@ Relate is a program outside the Python packages, and CI does not install it. CI 
 
 Each record names the SHA-256 of the seed statements and of each Cypher query it was made from. If the scenario, a broken gate, the projection or a query changes, the record is stale and the tests fail until someone records a new run.
 
-Where Relate v1.4.0 is installed, `scripts/check.sh` also runs `tests/test_wm2_03_relate_live.py`, which asks Relate itself and compares its answers with both records.
+Where Relate v1.4.0 is installed, `scripts/check.sh` also runs `tests/test_wm2_03_relate_live.py`. That file asks Relate itself and compares its answers with both records. It also changes three Cypher rules, one at a time in a disposable copy, and requires Relate to give other answers each time.
 
 ## After a change
 
