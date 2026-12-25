@@ -1293,7 +1293,8 @@ def build_release(
     ``manifest``, ``loss_report`` and ``relate_evidence`` documents. Besides the gates, the
     build fails on an adapter record :func:`adapter_problems` reports and on an ``owl:imports``
     statement in the ontology, the shapes, the scenario or the release graph. ``ontology`` and
-    ``adapter`` replace the committed ones, which is how the tests show both failures.
+    ``adapter`` replace the committed ones, which is how the tests show both failures. The
+    manifest copies the upstream pins, so it is ``None`` when the adapter record is unsound.
     """
     ontology = load_ontology() if ontology is None else ontology
     scenario = load_scenario()
@@ -1303,7 +1304,8 @@ def build_release(
     if relate_evidence is None:
         relate_evidence = json.loads(RELATE_EVIDENCE_PATH.read_text(encoding="utf-8"))
     failures = engine_version_problems() + gate_failures(gate_results(graph, lpg, relate_evidence))
-    failures.extend(f"adapter: {problem}" for problem in adapter_problems(adapter))
+    unsound_adapter = [f"adapter: {problem}" for problem in adapter_problems(adapter)]
+    failures.extend(unsound_adapter)
     imports = import_statements(
         {"ontology": ontology, "shapes": _load_turtle(SHAPES_PATH), "scenario": scenario, "release graph": graph})
     failures.extend(f"owl:imports: {line}" for line in imports)
@@ -1312,8 +1314,10 @@ def build_release(
         failures.append("loss report: the property graph does not rebuild the release graph exactly")
     if lpg["not_projected"]:
         failures.append(f"loss report: {len(lpg['not_projected'])} statements are not projected")
-    manifest = release_manifest(graph, ontology, lpg, report, relate_evidence, imports=imports, adapter=adapter)
-    failures.extend(f"manifest: {problem}" for problem in manifest_problems(manifest))
+    manifest = None
+    if not unsound_adapter:
+        manifest = release_manifest(graph, ontology, lpg, report, relate_evidence, imports=imports, adapter=adapter)
+        failures.extend(f"manifest: {problem}" for problem in manifest_problems(manifest))
     return {
         "failures": failures,
         "manifest": manifest,

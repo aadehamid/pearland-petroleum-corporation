@@ -1221,6 +1221,14 @@
       },
       "cypher_seed_sha256": "79e6e0932a8b89749a41b52dd163211372a5b47510ca7defe1d51c42575dad58"
     },
+    "a stored access answer has another class and opens the hold-out data": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "a48ea7c5470b60fc7b0f3767bdebd58032fefd00c04036971bb1135846c069cd"
+    },
+    "a stored identity answer has another class and merges a colliding tag": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "2a690f6fb9545e8311f2075a61b9d7098b42467150dd214c9bf27b688ae25b27"
+    },
     "a unit conversion has no factor": {
       "changed_rows": {
         "unit_conversions": []
@@ -1461,6 +1469,93 @@
         ]
       },
       "cypher_seed_sha256": "34e0c5563e4aafe38c44e2d1773b6e9e0d882dcb95a44aad4fd668b9e772030b"
+    },
+    "an accepted assertion names the word UNRESOLVED as its reference": {
+      "changed_rows": {
+        "resolutions": [
+          [
+            "P5-01",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-02",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-03",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-04",
+            "ppc:tag/REFA.CDU.TI_1002.PV"
+          ],
+          [
+            "P5-05",
+            "ppc:tag/REFA.FCC.TI_4002.PV"
+          ],
+          [
+            "P5-06",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-07",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-08",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-09",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-10",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-11",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-12",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-13",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-14",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-15",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-16",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-17",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-18",
+            "ppc:unit/5A"
+          ],
+          [
+            "P5-19",
+            "ppc:sales_order/SO-704-1"
+          ],
+          [
+            "P5-20",
+            "UNRESOLVED"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "e602125bf68622c9635e98bd90f106cf610cd15e59907695ace29b2dda34509f"
     },
     "an access decision is neither ALLOW nor DENY": {
       "changed_rows": {},

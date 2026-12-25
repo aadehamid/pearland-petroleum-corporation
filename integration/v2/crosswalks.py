@@ -210,10 +210,11 @@ def resolve(
         if assertion["status"] == CONFLICT:
             return UNRESOLVED
         if assertion["status"] == ACCEPTED and assertion["mapping_relation"] in IDENTITY_RELATIONS:
-            found.add(assertion["canonical_ref"])
-    # An accepted assertion that names nothing, such as a blank text, leaves doubt like a second meaning does.
-    if not all(_named(reference) for reference in found):
-        return UNRESOLVED
+            reference = assertion["canonical_ref"]
+            # An accepted assertion that names nothing, such as a blank text, leaves doubt like a second meaning does.
+            if not _named(reference):
+                return UNRESOLVED
+            found.add(reference)
     return next(iter(found)) if len(found) == 1 else UNRESOLVED
 
 

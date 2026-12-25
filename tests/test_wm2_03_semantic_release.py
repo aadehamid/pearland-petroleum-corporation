@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, Sequence
 
 import rdflib
-from rdflib.namespace import OWL, RDF, RDFS, XSD
+from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
 
 from integration.v2 import clocks, crosswalks as xw, semantic_release as sr
 from integration.v2 import workforce as wf
@@ -187,6 +187,15 @@ def second_answer(graph: rdflib.Graph) -> None:
     graph.add((node, B.answersProbe, rec("access-probe/P6-01")))
     graph.add((node, B.decision, rdflib.Literal("ALLOW")))
     graph.add((node, B.provenanceClass, rdflib.Literal("DERIVED")))
+
+
+def answer_of_another_class(path: str, name: str, value: str) -> Callable[[rdflib.Graph], None]:
+    """A stored answer that is no longer typed as one, so the shapes of its class never read it, and that says something else."""
+    def change(graph: rdflib.Graph) -> None:
+        graph.remove((rec(path), RDF.type, None))
+        graph.add((rec(path), RDF.type, SKOS.Concept))
+        replace(graph, rec(path), B[name], rdflib.Literal(value))
+    return change
 
 
 def swap_produces_and_consumes(graph: rdflib.Graph) -> None:
@@ -509,6 +518,14 @@ BROKEN: tuple[Broken, ...] = (
            frozenset({"Gate6AccessGrantShape", "Gate6StoredAnswerIsTheAnswerOfTheGrants"}),
            {"revision_states": "unexpected row: (DEC-0001 [string], REV-D1 [string], ACCESSIBLE_NOT_RELIED_ON [string])",
             "access_decisions": "unexpected row: (P6-02 [string], ALLOW [string])"}),
+    Broken("a stored identity answer has another class and merges a colliding tag", "release",
+           answer_of_another_class("identity-resolution/P5-03", "resolvedRef", TI_101_CDU), frozenset({"Gate5ProbeHasOneAnswer"})),
+    Broken("a stored access answer has another class and opens the hold-out data", "release",
+           answer_of_another_class("access-decision/P6-09", "decision", "ALLOW"), frozenset({"Gate6ProbeHasOneAnswer"})),
+    Broken("an accepted assertion names the word UNRESOLVED as its reference", "stated",
+           set_text("crosswalk-assertion/XW-0001", "canonicalRef", "UNRESOLVED"),
+           frozenset({"Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt", "OneValueOneDatatypeOneSpelling"}),
+           {"resolutions": "unexpected row: (P5-01 [string], UNRESOLVED [string])"}),
     Broken("a conflicting assertion names no reference", "stated", conflict_without_a_reference,
            frozenset({"Gate5CrosswalkAssertionShape"}), {"resolutions": "unexpected row: (P5-01 [string], UNRESOLVED [string])"}),
     Broken("an entry of another period is in the close", "scenario", set_text("ledger-entry/LE-0002", "period", "2026-05"),
@@ -673,6 +690,7 @@ def other_spellings(value: Any) -> list[tuple[str, Any]]:
             ("a text with a language tag", rdflib.Literal(text, lang="en")),
             ("a wildcard", rdflib.Literal("*")),
             ("an empty text", rdflib.Literal("")),
+            ("the word UNRESOLVED", rdflib.Literal("UNRESOLVED")),
         ]
         if text:
             # A value of the same form that no other record states: a digit after a digit, a letter of the same case after a letter.
@@ -915,8 +933,9 @@ CHANGES_BY_KIND: dict[str, int] = {
     "the nearest other instant of the graph": 234,
     "the other boolean": 14,
     "the statement is taken away": 831,
+    "the word UNRESOLVED": 520,
 }
-SAMPLED_AND_ACCEPTED = (565, 107)
+SAMPLED_AND_ACCEPTED = (595, 116)
 
 
 def sweep_key() -> dict[str, Any]:
@@ -1092,7 +1111,7 @@ class CrosswalkTests(unittest.TestCase):
     def test_an_accepted_assertion_that_names_nothing_resolves_nothing(self):
         one = dict(self.SEED["assertions"][0])
         self.assertEqual(self.resolve([one]), "ppc:unit/5A")
-        for nameless in ("", "  ", None, 5):
+        for nameless in ("", "  ", None, 5, ["ppc:unit/5A"], {"ref": "ppc:unit/5A"}):
             self.assertEqual(self.resolve([{**one, "canonical_ref": nameless}]), xw.UNRESOLVED,
                              f"an accepted assertion that names {nameless!r} resolves to it")
             self.assertEqual(self.resolve([one, {**one, "assertion_id": "XW-9003", "canonical_ref": nameless}]), xw.UNRESOLVED,
@@ -1447,6 +1466,51 @@ class GateTests(unittest.TestCase):
         self.assertEqual(len({slug(broken.name) for broken in BROKEN}), len(BROKEN))
 
 
+def stored_answer_changes() -> list[tuple[Any, tuple[tuple[Any, Any], ...]]]:
+    """Return each stored answer with each change made to it: the properties that get another value, or none.
+
+    An answer gets another class, no class, another answer, no answer, another probe, no probe, and another class
+    together with another answer.
+    """
+    graph, found = release(), []
+    for answer_class, answer_property in (("IdentityResolution", B.resolvedRef), ("AccessDecisionRecord", B.decision)):
+        nodes = sorted(graph.subjects(RDF.type, B[answer_class]))
+        for at, node in enumerate(nodes):
+            answer = str(graph.value(node, answer_property))
+            swapped = {"ALLOW": "DENY", "DENY": "ALLOW", xw.UNRESOLVED: "ppc:unit/5B"}.get(answer, xw.UNRESOLVED)
+            other = (answer_property, rdflib.Literal(swapped))
+            retyped = (RDF.type, SKOS.Concept)
+            next_probe = graph.value(nodes[(at + 1) % len(nodes)], B.answersProbe)
+            for changes in ((retyped,), ((RDF.type, None),), (other,), ((answer_property, None),),
+                            ((B.answersProbe, next_probe),), ((B.answersProbe, None),), (retyped, other)):
+                found.append((node, changes))
+    return found
+
+
+def shapes_of_stored_answer_change(index: int) -> list[str]:
+    node, changes = stored_answer_changes()[index]
+    graph = copy_of(release())
+    for predicate, value in changes:
+        graph.remove((node, predicate, None))
+        if value is not None:
+            graph.add((node, predicate, value))
+    with parsed_queries_kept():
+        return sorted(violated_shapes(graph))
+
+
+class StoredAnswerTests(unittest.TestCase):
+    """The sweep changes what was stated. This test changes the answers that were computed from it."""
+
+    def test_a_stored_answer_that_was_changed_is_refused(self):
+        changes = stored_answer_changes()
+        self.assertEqual(len({node for node, _ in changes}), 34, "20 Identity Resolutions and 14 Access Decision Records")
+        self.assertEqual(len(changes), 7 * 34)
+        with ProcessPoolExecutor(max_workers=min(len(changes), os.cpu_count() or 1)) as pool:
+            verdicts = list(pool.map(shapes_of_stored_answer_change, range(len(changes)), chunksize=4))
+        accepted = [f"{node} with {changed}" for (node, changed), shapes in zip(changes, verdicts) if not shapes]
+        self.assertEqual(accepted, [], "pyshacl accepts a release graph whose stored answer was changed")
+
+
 class BrokenGateTests(unittest.TestCase):
     """One test for each broken gate and engine. The methods are added below the class."""
 
@@ -1717,6 +1781,17 @@ class ReleaseManifestTests(unittest.TestCase):
             self.assertTrue(found[0].startswith("the adapter record breaks its schema: "), found)
         built = sr.build_release(adapter=drifted(cases[0][0]))
         self.assertIn(f"adapter: {cases[0][1]}", built["failures"], "a drifted module pin does not stop the release")
+        self.assertIsNone(built["manifest"], "an unsound adapter record gives a manifest")
+        # A record that lacks what the manifest copies is a finding too, and nothing is raised.
+        incomplete = [drifted(lambda adapter: adapter.pop("approved_upstream_release")), drifted(set_in("approved_upstream_release", value=None)), {}]
+        incomplete += [drifted(lambda adapter, key=key: adapter["approved_upstream_release"].pop(key))
+                       for key in ("package_index", "modules", "release_tag", "commit", "namespace")]
+        for adapter in incomplete:
+            try:
+                built = sr.build_release(adapter=adapter)
+            except (KeyError, TypeError) as exc:
+                self.fail(f"an incomplete adapter record raises {type(exc).__name__}: {exc}")
+            self.assertTrue(any(line.startswith("adapter: the adapter record breaks its schema: ") for line in built["failures"]), built["failures"])
         self.assertEqual(self.built["failures"], [])
 
     def test_a_finding_of_any_engine_stops_the_release(self):

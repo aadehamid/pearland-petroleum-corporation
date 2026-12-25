@@ -36,11 +36,13 @@ The three engines and the Python rules of `WM2-02` read a value in different way
 
 > On a graph that conforms to the shapes, `pyshacl`, Oxigraph, Relate and the Python rules give the same answers, and the property graph carries the whole graph. `pyshacl` refuses every other graph.
 
-Three shapes carry the rule. Every subject is a record with a class and one identifier. An identifier names one record. And a closed shape lists every property a record may state, with one datatype and one spelling for each value.
+The stored answers have a rule of their own. They are computed from the statements, so the shapes compute them again. Each probe requires the class of its answer, because the shapes find an answer by its class. A test changes each of the 34 stored answers in seven ways, and `pyshacl` refuses all 238 graphs.
 
-A sweep tests the rule. It changes one statement of the stated graph at a time, in 9073 ways, and asks `pyshacl` about each changed graph. `pyshacl` refuses 6707 of them. On each of the other 2366 the Python rules, Oxigraph and Relate must agree, and they do. `semantic/gates/v2/sweep_record.json` is the record of that run. It names the SHA-256 of the ontology, of the shapes, of each query, of the Python rule modules and of the list of changes. The tests run a sample of 565 changes on every run and fail when the record is of another state of those files.
+Three shapes carry the rule for all engines. Every subject is a record with a class and one identifier. An identifier names one record. And a closed shape lists every property a record may state, with one datatype and one spelling for each value.
 
-The sweep changes one statement at a time and takes its values from the graph. It does not try two changes together.
+A sweep tests the rule. It changes one statement of the stated graph at a time, in 9593 ways, and asks `pyshacl` about each changed graph. `pyshacl` refuses 6954 of them. On each of the other 2639 the Python rules, Oxigraph and Relate must agree, and they do. `semantic/gates/v2/sweep_record.json` is the record of that run. It names the SHA-256 of the ontology, of the shapes, of each query, of the Python rule modules and of the list of changes. The tests run a sample of 595 changes on every run and fail when the record is of another state of those files.
+
+The sweep changes one statement at a time. It takes its values from the graph, from other spellings of them and from the word `UNRESOLVED`. It does not try two changes together.
 
 ## Check the release
 
@@ -54,10 +56,10 @@ uv run --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --
 
 ## Relate
 
-Relate is a program outside the Python packages, and CI does not install it. CI reads two recorded runs in its place:
+Relate is a program outside the Python packages, and CI does not install it. CI reads three recorded runs in its place:
 
 - `relate_evidence.json` for the sound release graph.
-- `semantic/gates/v2/relate_broken_gates.json` for each of the 84 broken gates that the property graph can show.
+- `semantic/gates/v2/relate_broken_gates.json` for each of the 87 broken gates that the property graph can show.
 - `semantic/gates/v2/sweep_record.json` for the whole sweep.
 
 Each of the first two names the SHA-256 of the seed statements and of each Cypher query it was made from. If the scenario, a broken gate, the projection or a query changes, the record is stale and the tests fail until someone records a new run. The sweep record is stale after a change to the ontology, the shapes, a query, the scenario, the Crosswalk Assertions or one of `integration/v2/semantic_release.py`, `crosswalks.py`, `authority.py` and `clocks.py`.
