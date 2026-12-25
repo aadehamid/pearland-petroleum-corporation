@@ -11,7 +11,7 @@ test_maker_checker_truth_table (tests.test_wm2_02_calendar_workforce.ApprovalRul
 FAIL: test_maker_checker_truth_table (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_maker_checker_truth_table)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1037, in test_maker_checker_truth_table
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1048, in test_maker_checker_truth_table
     self.assertEqual(problems == [], row["allowed"], row["rule"])
 AssertionError: True != False : self-approval
 

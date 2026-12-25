@@ -11,12 +11,12 @@ test_a_volume_is_a_finite_number (tests.test_wm2_02_calendar_workforce.DesignBas
 FAIL: test_a_volume_is_a_finite_number (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_a_volume_is_a_finite_number)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 434, in test_a_volume_is_a_finite_number
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 435, in test_a_volume_is_a_finite_number
     with self.assertRaisesRegex(ValueError, "A volume is a finite number", msg=f"{volume!r} is taken for a volume"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : nan is taken for a volume
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.059s
+Ran 1 test in 0.055s
 
 FAILED (failures=1)

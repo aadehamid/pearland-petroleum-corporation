@@ -11,7 +11,7 @@ test_the_world_has_1096_business_days_that_join_without_a_gap (tests.test_wm2_02
 FAIL: test_the_world_has_1096_business_days_that_join_without_a_gap (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_world_has_1096_business_days_that_join_without_a_gap)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 148, in test_the_world_has_1096_business_days_that_join_without_a_gap
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 149, in test_the_world_has_1096_business_days_that_join_without_a_gap
     self.assertEqual(start, expected_start, day)
 AssertionError: '2025-11-03T06:00:00.000000Z' != '2025-11-03T05:00:00.000000Z'
 - 2025-11-03T06:00:00.000000Z
@@ -21,6 +21,6 @@ AssertionError: '2025-11-03T06:00:00.000000Z' != '2025-11-03T05:00:00.000000Z'
  : 2025-11-03
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.013s
+Ran 1 test in 0.015s
 
 FAILED (failures=1)

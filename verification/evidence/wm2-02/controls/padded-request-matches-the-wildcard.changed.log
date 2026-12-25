@@ -11,7 +11,7 @@ test_a_request_with_outer_spaces_does_not_slip_past_a_deny_to_a_wildcard_allow (
 FAIL: test_a_request_with_outer_spaces_does_not_slip_past_a_deny_to_a_wildcard_allow (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_request_with_outer_spaces_does_not_slip_past_a_deny_to_a_wildcard_allow)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 647, in test_a_request_with_outer_spaces_does_not_slip_past_a_deny_to_a_wildcard_allow
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 648, in test_a_request_with_outer_spaces_does_not_slip_past_a_deny_to_a_wildcard_allow
     self.assertEqual(decide([everything, no_finance], **{field: padded}), "DENY",
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW

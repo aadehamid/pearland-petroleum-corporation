@@ -11,7 +11,7 @@ test_no_kind_of_authority_replaces_a_missing_one (tests.test_wm2_02_calendar_wor
 FAIL: test_no_kind_of_authority_replaces_a_missing_one (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_no_kind_of_authority_replaces_a_missing_one)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1021, in test_no_kind_of_authority_replaces_a_missing_one
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1032, in test_no_kind_of_authority_replaces_a_missing_one
     self.assertEqual(au.authority_decision(row["action_class"], *combo), expected, (row["action_class"], combo))
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW
@@ -19,6 +19,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : ('LOT_DISPATCH', (False, True, False))
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.000s
+Ran 1 test in 0.001s
 
 FAILED (failures=1)

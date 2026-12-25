@@ -11,7 +11,7 @@ test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workfor
 FAIL: test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1468, in test_the_eligible_people_are_given_as_a_list
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1479, in test_the_eligible_people_are_given_as_a_list
     self.assertEqual(au.relied_evidence(history), frozenset(),
 AssertionError: Items in the first set but not the second:
 'EV-7.r3' : 'P' passes as the list of eligible people

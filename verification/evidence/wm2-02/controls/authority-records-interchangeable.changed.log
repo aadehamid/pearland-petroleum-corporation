@@ -11,11 +11,11 @@ test_the_three_record_schemas_are_closed_and_do_not_overlap (tests.test_wm2_02_c
 FAIL: test_the_three_record_schemas_are_closed_and_do_not_overlap (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_three_record_schemas_are_closed_and_do_not_overlap)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 870, in test_the_three_record_schemas_are_closed_and_do_not_overlap
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 881, in test_the_three_record_schemas_are_closed_and_do_not_overlap
     self.assertNotEqual(wf.record_problems(name, renamed), [])
 AssertionError: [] == []
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.128s
+Ran 1 test in 0.132s
 
 FAILED (failures=1)

@@ -1,0 +1,22 @@
+control: key-changed-by-json-text
+claim: A slice that JSON text would change is refused
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses) ... FAIL
+
+======================================================================
+FAIL: test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1830, in test_every_question_refuses_every_slice_the_validation_refuses
+    with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: ", msg=f"{name} answers from a slice where {why}"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : assignments_at answers from a slice where a craft has True as its name
+
+----------------------------------------------------------------------
+Ran 1 test in 1.841s
+
+FAILED (failures=1)

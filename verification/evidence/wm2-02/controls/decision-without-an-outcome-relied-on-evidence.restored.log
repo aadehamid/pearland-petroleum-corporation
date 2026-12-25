@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_decision_two_people_recorded_at_once_or_with_no_outcome_relied_on_nothing) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.046s
+Ran 1 test in 0.043s
 
 OK

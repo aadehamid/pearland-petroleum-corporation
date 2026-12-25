@@ -11,7 +11,7 @@ test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly (tests
 FAIL: test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 727, in test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 728, in test_the_kind_of_a_deny_is_read_loosely_and_the_kind_of_an_allow_strictly
     self.assertEqual(decide([mine, deny(record_kind=stored)]), "DENY", f"a DENY of the record kind {stored!r} binds nothing")
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW

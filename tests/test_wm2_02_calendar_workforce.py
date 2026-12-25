@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import inspect
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import itertools
@@ -783,6 +784,16 @@ class AccessGrantTests(unittest.TestCase):
                              f"revocable={not_a_boolean!r} puts a revoked grant in force")
             self.assertFalse(au.record_in_force(without_the_field, at, revocable=not_a_boolean), repr(not_a_boolean))
             self.assertFalse(au.record_in_force(grant(), at, revocable=not_a_boolean), repr(not_a_boolean))
+            # The refusal reads the same flag. A value that is no boolean never makes a record complete.
+            self.assertTrue(au.lacks_a_clock(without_the_field, revocable=not_a_boolean),
+                            f"revocable={not_a_boolean!r} lets a record without its revocation field pass as complete")
+            self.assertTrue(au.lacks_a_clock(grant(), revocable=not_a_boolean),
+                            f"revocable={not_a_boolean!r} is read as a yes or a no")
+        # An assignment has no revocation field, so it is asked about with revocable=False.
+        self.assertFalse(au.lacks_a_clock(without_the_field, revocable=False), "a complete assignment counts as one without a clock")
+        self.assertEqual([au.lacks_a_clock(without_the_field), au.lacks_a_clock(without_the_field, revocable=True),
+                          au.lacks_a_clock(without_the_field, revocable=False), au.lacks_a_clock(grant())],
+                         [True, True, False, False])
 
     def test_an_instant_is_a_whole_number(self):
         self.assertTrue(au.in_half_open(0, None, 1))
@@ -1665,7 +1676,9 @@ class WorkforceSliceTests(unittest.TestCase):
         for day in list(cal.world_business_days())[::7] + [cal.WORLD_LAST_BUSINESS_DAY]:
             at_utc = cal.shift_bounds(day, "DAY")[0]
             for position in SLICE["positions"]:
-                wf.holder_at(SLICE, position["position_id"], at_utc)  # raises when two people hold one seat
+                held = [row for row in wf.assignments_at(SLICE, at_utc) if row["position_id"] == position["position_id"]]
+                self.assertEqual(held[:1], [wf.holder_at(SLICE, position["position_id"], at_utc)] if held else [])
+                self.assertLessEqual(len(held), 1)
         self.assertEqual(wf.record_problems("workforce_v2", SLICE), [])
 
     def test_a_slice_with_a_broken_reference_or_interval_is_refused(self):
@@ -1696,6 +1709,195 @@ class WorkforceSliceTests(unittest.TestCase):
         self.assertNotEqual(problems(lambda s: s["messiness"]["delegations"][0]["used_at_utc"].__setitem__(0, "2026-02-30T00:00:00.000000Z")), [])
         self.assertNotEqual(problems(lambda s: s["persons"][0].update(display_name="Victor Solis\n")), [])
         self.assertNotEqual(problems(lambda s: s.update(rating=5)), [])
+
+
+class SliceGateTests(unittest.TestCase):
+    """Every question about a slice refuses a slice that the validation refuses."""
+
+    def questions(self):
+        """Return every public function whose first argument is a slice, with the other arguments of one call."""
+        attempt = SLICE["messiness"]["unauthorized_attempts"][2]
+        request = {"action": "READ", "resource": "finance", "channel": "workspace", "at_utc": NOW}
+        arguments = {
+            "assignments_at": ((NOW,), {}), "seat_roles": ((), {}), "roles_at": (("PER-101", NOW), {}),
+            "holder_at": (("POS-VP", NOW), {}), "absent_at": (("ASG-002", NOW), {}), "reports_to": (("POS-ROM", NOW), {}),
+            "resolve_person": (("cmms", "nobody", NOW), {}),
+            "access_for_person": ((), {"person_id": "PER-101", **request}),
+            "access_for_login": ((), {"source_system": "cmms", "native_handle": "nobody", **request}),
+            "issuer_roles": (("ISSUE_RELEASE_AUTHORIZATION",), {}),
+            "approval_route": (("APPROVE_ACTION", "OPERATING_PLAN_CHANGE", NOW, "PER-000"), {}),
+            "approval_decision": ((), {
+                "authority_name": attempt["authority"], "action_class": attempt["action_class"], "proposer_person_id": "PER-101",
+                "approver_person_id": "PER-102", "approver_is_human": True, "at_utc": NOW}),
+            "crew_on_shift": ((date(2026, 3, 1), "DAY"), {}), "messiness_counts": ((), {}),
+            "unit5a_tar_view": ((NOW,), {}), "backcasting_view": ((NOW,), {}), "ece_view": ((NOW,), {}),
+            "native_systems_view": ((NOW,), {}), "ece_visibility": ((["Lead Operator"],), {}), "view_problems": (({},), {}),
+        }
+        found = {
+            name: function for module in (wf, views) for name, function in vars(module).items()
+            if inspect.isfunction(function) and function.__module__ == module.__name__ and not name.startswith("_")
+            and next(iter(inspect.signature(function).parameters), "") == "slice_data"
+        }
+        self.assertEqual(set(found), set(arguments), "a question about a slice has no call in this test")
+        return {name: (function, *arguments[name]) for name, function in found.items()}
+
+    def broken_slices(self):
+        """Yield what is wrong, the slice, and the text the validation gives for it."""
+        contractor = next(row["principal"]["id"] for row in SLICE["access_grants"]
+                          if row["principal"]["kind"] == "PERSON" and row["resource"] == "finance" and row["effect"] == "ALLOW")
+        seat = next(row["position_id"] for row in SLICE["assignments"] if row["person_id"] == contractor)
+        role_deny = next(row["grant_id"] for row in SLICE["access_grants"]
+                         if row["principal"] == {"kind": "ROLE", "id": "Contractor Reviewer"} and row["effect"] == "DENY")
+
+        def edit(table, key, value, **fields):
+            def change(data):
+                row, = [row for row in data[table] if row[key] == value]
+                row.update(fields)
+            return change
+
+        def without(table, key, value, field):
+            def change(data):
+                row, = [row for row in data[table] if row[key] == value]
+                del row[field]
+            return change
+
+        def again(table, key, value, **fields):
+            def change(data):
+                row, = [row for row in data[table] if row[key] == value]
+                data[table].append({**row, **fields})
+            return change
+
+        def second_holder(first_ends):
+            def change(data):
+                row, = [row for row in data["assignments"] if row["assignment_id"] == "ASG-003"]
+                row["valid_until_utc"] = first_ends
+                data["assignments"].append({**row, "assignment_id": "ASG-998", "person_id": "PER-101",
+                                            "valid_from_utc": "2027-01-01T06:00:00.000000Z", "valid_until_utc": None})
+            return change
+
+        cases = [
+            ("a holder delegates to themselves", edit("delegations", "delegation_id", "DEL-01", delegate_person_id="PER-120"), "the delegate is the delegator"),
+            ("an assignment names an unknown person", edit("assignments", "assignment_id", "ASG-003", person_id="PER-999"), "ASG-003: unknown person or position"),
+            ("an assignment names an unknown seat", edit("assignments", "assignment_id", "ASG-003", position_id="POS-999"), "ASG-003: unknown person or position"),
+            ("a login names an unknown person", edit("source_user_identities", "identity_id", "SUI-001", person_id="PER-999"), "SUI-001: unknown person"),
+            ("a grant names an unknown person", lambda d: next(r for r in d["access_grants"] if r["principal"]["kind"] == "PERSON")["principal"].update(id="PER-999"), "unknown principal"),
+            ("a DENY names an unknown role", edit("access_grants", "grant_id", role_deny, principal={"kind": "ROLE", "id": "Contractor"}), "unknown principal"),
+            ("a seat has the name of another role", edit("positions", "position_id", seat, role_name="Refinery Operations Manager"), f"{seat}: role_id and role_name disagree"),
+            ("a policy has the name of another role", edit("authority_policies", "policy_id", "AP-08", role_name="Contractor Reviewer"), "AP-08: role_id and role_name disagree"),
+            ("a delegation names an unknown assignment", edit("delegations", "delegation_id", "DEL-01", delegator_assignment_id="ASG-999"), "DEL-01: unknown assignment or person"),
+            ("a delegation names an unknown delegate", edit("delegations", "delegation_id", "DEL-01", delegate_person_id="PER-999"), "DEL-01: unknown assignment or person"),
+            ("a delegation names an unknown policy", edit("delegations", "delegation_id", "DEL-01", policy_ids=["AP-99"]), "DEL-01: unknown policy"),
+            ("a delegation gives the policy of another role", edit("delegations", "delegation_id", "DEL-05", policy_ids=["AP-05"]), "DEL-05: AP-05 is not a policy of the delegator's role"),
+            ("two people hold one seat at once", second_holder("2027-01-01T06:00:00.000001Z"), "two people hold the position at once"),
+            ("a second person takes a seat whose first assignment has no end", second_holder(None), "two people hold the position at once"),
+            ("two assignments share an identifier", edit("assignments", "assignment_id", "ASG-004", assignment_id="ASG-003"), "assignment_id: an identifier is used twice"),
+            ("the only craft has a number as its name", lambda d: d.update(craft_daily_caps={7: 5}), "7 is a key that is not text"),
+            ("a craft has True as its name", lambda d: d["craft_daily_caps"].update({True: 5}), "True is a key that is not text"),
+            ("a craft has None as its name", lambda d: d["craft_daily_caps"].update({None: 5}), "None is a key that is not text"),
+            ("a seat is listed twice with two roles", again("positions", "position_id", seat, role_id="ROLE-01", role_name="Refinery Operations Manager"), "position_id: an identifier is used twice"),
+        ]
+        cases += [(f"the {table} list one {key} twice", again(table, key, SLICE[table][0][key]), f"{key}: an identifier is used twice")
+                  for table, key in (("persons", "person_id"), ("roles", "role_id"), ("authority_policies", "policy_id"), ("delegations", "delegation_id"),
+                                     ("access_grants", "grant_id"), ("source_user_identities", "identity_id"), ("reporting_lines", "reporting_line_id"))]
+        for table, key, value, fields in (
+                ("assignments", "assignment_id", "ASG-003", ("recorded_at_utc", "valid_from_utc", "valid_until_utc")),
+                ("delegations", "delegation_id", "DEL-01", ("recorded_at_utc", "valid_from_utc", "valid_until_utc", "revocation")),
+                ("access_grants", "grant_id", role_deny, ("recorded_at_utc", "valid_from_utc", "valid_until_utc", "revocation")),
+                ("source_user_identities", "identity_id", "SUI-001", ("recorded_at_utc", "valid_from_utc", "valid_until_utc"))):
+            cases += [(f"{value} leaves out its {field}", without(table, key, value, field), f"'{field}' is a required property") for field in fields]
+        for table, key, value, field, spellings in (
+                ("assignments", "assignment_id", "ASG-003", "person_id", ("UNRESOLVED", " PER-103 ", "per-103", "", None)),
+                ("assignments", "assignment_id", "ASG-003", "position_id", (" POS-SS-A ", "pos-ss-a", "")),
+                ("delegations", "delegation_id", "DEL-01", "delegator_assignment_id", (" ASG-002 ", "asg-002", "ASG-002\n", "", None)),
+                ("delegations", "delegation_id", "DEL-01", "delegate_person_id", ("per-120", "UNRESOLVED")),
+                ("delegations", "delegation_id", "DEL-01", "policy_ids", ({"AP-08": False}, "AP-08", [])),
+                ("source_user_identities", "identity_id", "SUI-001", "person_id", ("UNRESOLVED", "", None)),
+                ("source_user_identities", "identity_id", "SUI-001", "source_system", (" CMMS ", "payroll"))):
+            cases += [(f"{value} has {spelling!r} as its {field}", edit(table, key, value, **{field: spelling}), field) for spelling in spellings]
+        for why, change, text in cases:
+            data = copy.deepcopy(SLICE)
+            change(data)
+            yield why, data, text
+
+    def test_every_question_refuses_every_slice_the_validation_refuses(self):
+        questions = self.questions()
+        for name, (ask, args, named) in questions.items():
+            ask(SLICE, *args, **named)  # the valid slice is answered
+        count = 0
+        for why, data, text in self.broken_slices():
+            self.assertTrue(any(text in problem for problem in wf.record_problems("workforce_v2", data)), f"the validation accepts a slice where {why}")
+            for name, (ask, args, named) in questions.items():
+                with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: ", msg=f"{name} answers from a slice where {why}"):
+                    ask(data, *args, **named)
+            count += 1
+        self.assertEqual(count, 63)
+        # One assignment that ends at the instant the next one starts is a change of holder, not an overlap.
+        handed_over = copy.deepcopy(SLICE)
+        row, = [row for row in handed_over["assignments"] if row["assignment_id"] == "ASG-003"]
+        handed_over["assignments"].append({**row, "assignment_id": "ASG-998", "person_id": "PER-101", "valid_from_utc": "2027-01-01T06:00:00.000000Z"})
+        row["valid_until_utc"] = "2027-01-01T06:00:00.000000Z"
+        self.assertEqual(wf.record_problems("workforce_v2", handed_over), [])
+        self.assertEqual(wf.holder_at(handed_over, "POS-SS-A", "2027-01-01T06:00:00.000000Z")["person_id"], "PER-101")
+
+    def test_a_value_that_is_no_slice_gives_no_answer(self):
+        for value in (None, [], {}, "slice", {**SLICE, "extra": float("nan")}, {**SLICE, "roles": {"a", "b"}}, {**SLICE, "extra": object()},
+                      {**SLICE, "roles": tuple(SLICE["roles"])}):
+            with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: ", msg=repr(value)[:40]):
+                wf.issuer_roles(value, "ISSUE_RELEASE_AUTHORIZATION")
+
+    def test_a_slice_edited_after_an_answer_is_checked_again(self):
+        data = copy.deepcopy(SLICE)
+        self.assertEqual(wf.roles_at(data, "PER-120", NOW), {"Refinery Operations Manager"})
+        data["assignments"][1]["person_id"] = "PER-999"
+        with self.assertRaises(ValueError, msg="an edited slice is answered from memory"):
+            wf.roles_at(data, "PER-120", NOW)
+        data["assignments"][1]["person_id"] = SLICE["assignments"][1]["person_id"]
+        self.assertEqual(wf.roles_at(data, "PER-120", NOW), {"Refinery Operations Manager"})
+
+    def test_a_caller_who_edits_an_answer_changes_no_later_answer(self):
+        def spoil(value):
+            """Edit every list, set and object of an answer in place."""
+            if isinstance(value, dict):
+                for item in value.values():
+                    spoil(item)
+                value.clear()
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    spoil(item)
+                if isinstance(value, list):
+                    value.clear()
+            elif isinstance(value, set):
+                value.clear()
+
+        data = copy.deepcopy(SLICE)
+        for name, (ask, args, named) in self.questions().items():
+            before = copy.deepcopy(ask(data, *args, **named))
+            spoil(ask(data, *args, **named))
+            self.assertEqual(data, SLICE, f"{name}: an edited answer changes the slice of the caller")
+            self.assertEqual(ask(data, *args, **named), before, f"{name}: an edited answer changes a later answer")
+
+    def test_no_question_is_asked_around_the_gate(self):
+        for name, (ask, _, _) in self.questions().items():
+            self.assertIs(inspect.unwrap(ask), ask, f"{name} can be unwrapped to the function without its gate")
+        kept = []
+        wf.reads_a_valid_slice(kept.append)(SLICE)
+        self.assertEqual(kept[0], SLICE)
+        kept[0]["assignments"][1]["person_id"] = "PER-999"
+        with self.assertRaises(ValueError, msg="a slice kept from an earlier question is not checked again"):
+            wf.roles_at(kept[0], "PER-120", NOW)
+        self.assertEqual(wf.roles_at(SLICE, "PER-120", NOW), {"Refinery Operations Manager"})
+
+        # The copy of a question that failed is checked again too.
+        def keep_and_fail(slice_data):
+            kept.append(slice_data)
+            raise RuntimeError("the question stopped")
+
+        with self.assertRaisesRegex(RuntimeError, "the question stopped"):
+            wf.reads_a_valid_slice(keep_and_fail)(SLICE)
+        self.assertEqual(kept[1], SLICE)
+        kept[1]["assignments"][1]["person_id"] = "PER-999"
+        with self.assertRaises(ValueError, msg="a slice kept from a question that failed is not checked again"):
+            wf.roles_at(kept[1], "PER-120", NOW)
 
 
 class MessinessTests(unittest.TestCase):
@@ -1750,73 +1952,11 @@ class MessinessTests(unittest.TestCase):
         self.assertEqual(route([second, delegation, *rest]), [(person("Marcus Cole"), "DELEGATE")])
         # With the proposer as the only delegate nobody may decide. The line manager, the VP
         # Supply and Operations, holds no role the policy names and does not stand in.
-        self.assertEqual(route([second, *rest]), [])
-        other_spelling = wf.approval_route({**SLICE, "delegations": [second, *rest]}, "APPROVE_ACTION",
+        only = {**delegation, "delegate_person_id": proposer}
+        self.assertEqual(route([only, *rest]), [])
+        other_spelling = wf.approval_route({**SLICE, "delegations": [only, *rest]}, "APPROVE_ACTION",
                                            "OPERATING_PLAN_CHANGE", inside, f" {proposer.lower()} ")
         self.assertEqual(other_spelling, [], "the proposer is on the route under another spelling")
-
-    def test_a_delegation_stored_in_another_spelling_still_takes_its_holder_off_the_route(self):
-        delegation = SLICE["delegations"][0]
-        inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
-        assignment = delegation["delegator_assignment_id"]
-        holder = next(row["person_id"] for row in SLICE["assignments"] if row["assignment_id"] == assignment)
-        self.assertEqual(holder, person("Victor Solis"))
-        self.assertTrue(wf.absent_at(SLICE, assignment, inside))
-        rest = SLICE["delegations"][1:]
-        for stored in (f" {assignment} ", assignment.lower(), f"{assignment}\n"):
-            self.assertNotEqual(stored, assignment)
-            respelled = {**SLICE, "delegations": [{**delegation, "delegator_assignment_id": stored}, *rest]}
-            self.assertTrue(wf.absent_at(respelled, assignment, inside), f"the holder is present under the delegation of {stored!r}")
-            route = [step["person_id"] for step in wf.approval_route(respelled, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", inside, "PER-000")]
-            self.assertNotIn(holder, route, f"the absent holder decides under the delegation of {stored!r}")
-            # The delegation is read exactly where it gives authority, so its delegate does not decide either.
-            self.assertEqual(route, [])
-        # A request that names no assignment asks about nobody, and a blank stored assignment is no absence.
-        for nameless in ("", "   ", None, 7):
-            self.assertFalse(wf.absent_at(SLICE, nameless, inside), repr(nameless))
-            blank = {**SLICE, "delegations": [{**delegation, "delegator_assignment_id": nameless}, *rest]}
-            self.assertFalse(wf.absent_at(blank, assignment, inside), repr(nameless))
-        self.assertFalse(wf.absent_at(SLICE, assignment, delegation["valid_until_utc"]))
-
-    def test_a_delegation_that_lacks_a_clock_takes_its_holder_off_the_route_and_gives_nothing(self):
-        delegation = SLICE["delegations"][0]
-        assignment = delegation["delegator_assignment_id"]
-        holder = next(row["person_id"] for row in SLICE["assignments"] if row["assignment_id"] == assignment)
-        rest = SLICE["delegations"][1:]
-        # One hour after the delegation ended, the holder is back and decides.
-        after = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_until_utc"]) + cal.HOUR_MICROS)
-        decides = lambda data: [  # noqa: E731
-            step["person_id"] for step in wf.approval_route(data, "APPROVE_ACTION", "OPERATING_PLAN_CHANGE", after, "PER-000")]
-        self.assertFalse(wf.absent_at(SLICE, assignment, after))
-        self.assertIn(holder, decides(SLICE))
-        for field in ("recorded_at_utc", "valid_from_utc", "valid_until_utc", "revocation"):
-            incomplete = {key: value for key, value in delegation.items() if key != field}
-            data = {**SLICE, "delegations": [incomplete, *rest]}
-            self.assertTrue(wf.absent_at(data, assignment, after), f"the holder is present under a delegation without its {field}")
-            route = decides(data)
-            self.assertNotIn(holder, route, f"the holder decides under a delegation without its {field}")
-            self.assertNotIn(delegation["delegate_person_id"], route, f"a delegation without its {field} gives its delegate the decision")
-            # An incomplete delegation of another assignment changes nothing here.
-            elsewhere = {**SLICE, "delegations": [{**incomplete, "delegator_assignment_id": "ASG-999"}, *rest]}
-            self.assertFalse(wf.absent_at(elsewhere, assignment, after))
-
-    def test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone(self):
-        at = "2026-03-01T00:00:00.000000Z"
-        first = next(row for row in wf.assignments_at(SLICE, at))
-        seat = first["position_id"]
-        self.assertEqual(wf.holder_at(SLICE, seat, at), first)
-        others = [row for row in SLICE["assignments"] if row is not first]
-        for stored in (f" {seat} ", seat.lower(), f"{seat}\n"):
-            self.assertNotEqual(stored, seat)
-            second = {**first, "assignment_id": "ASG-998", "person_id": "PER-998", "position_id": stored}
-            for rows in ([first, second, *others], [second, first, *others]):
-                with self.assertRaises(ValueError, msg=f"a second holder stored under the seat {stored!r} is not seen"):
-                    wf.holder_at({**SLICE, "assignments": rows}, seat, at)
-            alone = {**SLICE, "assignments": [{**first, "position_id": stored}, *others]}
-            self.assertIsNone(wf.holder_at(alone, seat, at), f"an assignment stored under the seat {stored!r} fills the seat by itself")
-        # A seat that is asked for under no name has no holder.
-        for nameless in ("", "   ", None, 7):
-            self.assertIsNone(wf.holder_at(SLICE, nameless, at), repr(nameless))
 
     def test_a_delegate_who_holds_no_assignment_any_more_does_not_decide(self):
         delegation = SLICE["delegations"][0]
@@ -1992,6 +2132,11 @@ class MessinessTests(unittest.TestCase):
         for unknown in ("POS-NOT-A-SEAT", "", None):
             with self.assertRaises(ValueError, msg=f"the unknown seat {unknown!r} is taken for the top seat"):
                 wf.reports_to(SLICE, unknown, NOW)
+            with self.assertRaises(ValueError, msg=f"the unknown seat {unknown!r} is taken for a vacant seat"):
+                wf.holder_at(SLICE, unknown, NOW)
+        for unknown in ("ASG-999", " asg-002 ", "", None):
+            with self.assertRaises(ValueError, msg=f"the holder of the unknown assignment {unknown!r} is taken for present"):
+                wf.absent_at(SLICE, unknown, NOW)
 
     def test_case_5_every_person_has_divergent_handles_and_recycled_and_orphan_logins_fail_closed(self):
         handles: dict[str, dict[str, str]] = {}
@@ -2134,17 +2279,6 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(views.view_problems(claimed, view), [])
         before = [row["native_handle"].casefold() for row in views.native_systems_view(SLICE, NOW)["systems"]["cmms"]]
         self.assertEqual(sorted(listed + [base["native_handle"].casefold()]), sorted(before))
-        # A login the resolver keeps UNRESOLVED is listed for nobody: here through a mapping under
-        # another spelling of the system, and through a mapping that leaves out its end date.
-        respelled = {**base, "identity_id": "SUI-901", "person_id": other, "source_system": " CMMS "}
-        endless = {key: value for key, value in {**base, "identity_id": "SUI-902", "person_id": other}.items() if key != "valid_until_utc"}
-        for extra, why in ((respelled, "another spelling of the system"), (endless, "no end date")):
-            held = copy.deepcopy(SLICE)
-            held["source_user_identities"].append(extra)
-            self.assertEqual(wf.resolve_person(held, "cmms", base["native_handle"], NOW), "UNRESOLVED")
-            shown = [row["native_handle"].casefold() for row in views.native_systems_view(held, NOW)["systems"]["cmms"]]
-            self.assertNotIn(base["native_handle"].casefold(), shown, f"the view lists a login that a mapping with {why} keeps UNRESOLVED")
-            self.assertEqual(sorted(shown + [base["native_handle"].casefold()]), sorted(before))
 
     def test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps(self):
         from generators.unit5a_v2_domain_bundle import build_people_roles_slice

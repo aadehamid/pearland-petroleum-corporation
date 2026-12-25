@@ -1,6 +1,6 @@
 check: WM2-AUTH-01/authority-tests
-revision: 89e49b9c4ea6c519038705103e5198f02f6b7ea8
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests
+revision: 098a1397b3ffc79509af911470b2d7620fbcd189
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.SliceGateTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests
 exit code: 0
 --- stdout ---
 ok  fixtures/golden/workforce_v2.json
@@ -76,10 +76,12 @@ test_it_has_the_eleven_entities_and_no_talent_data (tests.test_wm2_02_calendar_w
 test_standards_alignment_keeps_raci_design_time (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_standards_alignment_keeps_raci_design_time) ... ok
 test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes) ... ok
 test_the_names_of_frozen_artifacts_map_to_people_of_the_slice (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_names_of_frozen_artifacts_map_to_people_of_the_slice) ... ok
+test_a_caller_who_edits_an_answer_changes_no_later_answer (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_caller_who_edits_an_answer_changes_no_later_answer) ... ok
+test_a_slice_edited_after_an_answer_is_checked_again (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_slice_edited_after_an_answer_is_checked_again) ... ok
+test_a_value_that_is_no_slice_gives_no_answer (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_value_that_is_no_slice_gives_no_answer) ... ok
+test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses) ... ok
+test_no_question_is_asked_around_the_gate (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_no_question_is_asked_around_the_gate) ... ok
 test_a_delegate_who_holds_no_assignment_any_more_does_not_decide (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegate_who_holds_no_assignment_any_more_does_not_decide) ... ok
-test_a_delegation_stored_in_another_spelling_still_takes_its_holder_off_the_route (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_stored_in_another_spelling_still_takes_its_holder_off_the_route) ... ok
-test_a_delegation_that_lacks_a_clock_takes_its_holder_off_the_route_and_gives_nothing (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegation_that_lacks_a_clock_takes_its_holder_off_the_route_and_gives_nothing) ... ok
-test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_holder_under_another_spelling_of_the_seat_is_seen_and_fills_no_seat_alone) ... ok
 test_an_approver_on_the_route_is_one_person_in_any_spelling (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_approver_on_the_route_is_one_person_in_any_spelling) ... ok
 test_an_undecided_request_escalates_along_the_reporting_line_which_gives_no_authority (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_undecided_request_escalates_along_the_reporting_line_which_gives_no_authority) ... ok
 test_an_unknown_seat_is_not_taken_for_the_top_seat (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_unknown_seat_is_not_taken_for_the_top_seat) ... ok
@@ -105,7 +107,7 @@ test_the_native_view_lists_logins_in_force_and_leaves_out_orphans (tests.test_wm
 test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps) ... ok
 
 ----------------------------------------------------------------------
-Ran 97 tests in 2.340s
+Ran 99 tests in 23.207s
 
 OK
 
