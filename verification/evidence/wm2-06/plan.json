@@ -177,6 +177,9 @@
               "generators/v2/kimi_gate0.py",
               "generators/v2/kimi_pilot.py"
             ],
+            "harness": [
+              "tests/test_wm2_06_kimi_gate0.py"
+            ],
             "requirements": [
               "docs/adr/0095-wm2-structured-unstructured-generation-and-kimi-policy.md",
               "docs/adr/0102-wm2-unstructured-authoring-by-kimi-3-1-pro.md"
