@@ -1,0 +1,13 @@
+control: quint-timeout-recorded-as-failure
+claim: A solver time limit is recorded as TIMEOUT
+file: scripts/quint_checks.py
+stage: restored
+detector: tests.test_wm2_01_verification_states.QuintTimeout.test_a_solver_time_limit_is_recorded_as_timeout
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_solver_time_limit_is_recorded_as_timeout (tests.test_wm2_01_verification_states.QuintTimeout.test_a_solver_time_limit_is_recorded_as_timeout) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

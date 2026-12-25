@@ -1,0 +1,13 @@
+control: naive-timestamp-accepted
+claim: The schema alone rejects a timestamp without the Z suffix
+file: schemas/v2/common.schema.json
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_the_schema_alone_rejects_what_is_not_a_utc_z_timestamp
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_schema_alone_rejects_what_is_not_a_utc_z_timestamp (tests.test_wm2_01_contracts.ClosedKeySchemas.test_the_schema_alone_rejects_what_is_not_a_utc_z_timestamp) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.020s
+
+OK

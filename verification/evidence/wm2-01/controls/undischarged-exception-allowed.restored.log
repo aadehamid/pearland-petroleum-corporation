@@ -1,0 +1,13 @@
+control: undischarged-exception-allowed
+claim: A new CrossHair exception needs a discharge row
+file: verification/crosshair/report.py
+stage: restored
+detector: tests.test_crosshair_report.InconclusiveDischargeTests.test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason (tests.test_crosshair_report.InconclusiveDischargeTests.test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.003s
+
+OK

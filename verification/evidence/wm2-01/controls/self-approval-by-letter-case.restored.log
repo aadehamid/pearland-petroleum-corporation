@@ -1,0 +1,13 @@
+control: self-approval-by-letter-case
+claim: Letter case does not make the approver a different actor
+file: integration/v2/contracts.py
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.083s
+
+OK

@@ -1,0 +1,13 @@
+control: denial-reason-optional
+claim: A denial cannot leave out its reason
+file: schemas/v2/action_authorization.schema.json
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_denial_states_its_reason_and_an_approval_has_none
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_denial_states_its_reason_and_an_approval_has_none (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_denial_states_its_reason_and_an_approval_has_none) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.050s
+
+OK

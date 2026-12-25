@@ -1,0 +1,13 @@
+control: unknown-key-injected
+claim: A record with an unlisted key is not a valid record
+file: fixtures/golden/wm2_schema_vectors.json
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_valid_record_is_accepted
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_golden_valid_record_is_accepted (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_valid_record_is_accepted) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.192s
+
+OK

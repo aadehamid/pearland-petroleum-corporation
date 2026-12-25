@@ -1,0 +1,40 @@
+control: self-approval-by-letter-case
+claim: Letter case does not make the approver a different actor
+file: integration/v2/contracts.py
+stage: changed
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) ... 
+  test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) (spelled='actor-example-proposer') ... FAIL
+  test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) (spelled='actor-example-proposer') ... FAIL
+test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) ... FAIL
+
+======================================================================
+FAIL: test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) (spelled='actor-example-proposer')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 422, in test_an_approver_cannot_pass_as_someone_else_by_spelling
+    self.assertIn("approver_actor_id: the approver is the proposer",
+AssertionError: 'approver_actor_id: the approver is the proposer' not found in [] : self-approval as 'actor-example-proposer'
+
+======================================================================
+FAIL: test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) (spelled='actor-example-proposer')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 422, in test_an_approver_cannot_pass_as_someone_else_by_spelling
+    self.assertIn("approver_actor_id: the approver is the proposer",
+AssertionError: 'approver_actor_id: the approver is the proposer' not found in [] : self-approval as 'actor-example-proposer'
+
+======================================================================
+FAIL: test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 435, in test_an_approver_cannot_pass_as_someone_else_by_spelling
+    self.assertTrue(contracts.same_actor("PER-001", " per-001"))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 1 test in 0.083s
+
+FAILED (failures=3)

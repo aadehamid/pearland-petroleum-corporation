@@ -1,0 +1,14 @@
+control: replay-script-hides-its-time-limit
+claim: The replay script reports its time limit by exit status
+file: verification/quint/po09_trace.py
+stage: restored
+detector: tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status (tests.test_checkpoint_recovery.TestCheckpointRecovery.test_a_simulation_that_reaches_its_time_limit_exits_with_the_timeout_status) ... The Quint simulation reached its time limit: Command '['<python>', '-c', 'import time; time.sleep(30)', 'run', '--backend=typescript', '--seed=42', '--max-steps=10', '--max-samples=32', '--n-traces=32', '--mbt', '--verbosity=0', '--invariant=safety_all', '--out-itf=path-{seq}.json', '<copy>/verification/quint/po09_branch_isolation.qnt']' timed out after 0.49995062499510823 seconds
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.526s
+
+OK

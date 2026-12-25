@@ -1,0 +1,22 @@
+check: WM2-SCH-01/prefix-and-timestamp-symbolic
+revision: 19d5d2b57a97731b3b8c3d1b17943d50376cf820
+command: uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_contracts
+exit code: 0
+--- stdout ---
+Checking verification.crosshair.check_wm2_contracts (11 postconditions, timeout=30s)
+<repo>/verification/crosshair/check_wm2_contracts.py:82: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:90: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:91: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:92: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:100: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:107: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:115: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:125: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:135: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:143: info: Confirmed over all paths.
+<repo>/verification/crosshair/check_wm2_contracts.py:151: info: Confirmed over all paths.
+  ok  check_wm2_contracts: 11 confirmed, 0 allowed inconclusive
+CrossHair total: 11 confirmed, 0 allowed inconclusive across 1 modules.
+
+--- stderr ---
+

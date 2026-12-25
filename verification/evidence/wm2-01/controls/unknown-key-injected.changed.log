@@ -1,0 +1,30 @@
+control: unknown-key-injected
+claim: A record with an unlisted key is not a valid record
+file: fixtures/golden/wm2_schema_vectors.json
+stage: changed
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_valid_record_is_accepted
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_golden_valid_record_is_accepted (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_valid_record_is_accepted) ... 
+  test_every_golden_valid_record_is_accepted (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_valid_record_is_accepted) (schema='canonical_superset') ... FAIL
+
+======================================================================
+FAIL: test_every_golden_valid_record_is_accepted (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_valid_record_is_accepted) (schema='canonical_superset')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 245, in test_every_golden_valid_record_is_accepted
+    self.assertEqual(contracts.problems(name, record), [])
+AssertionError: Lists differ: ["<record>: Additional properties are not [38 chars]ed)"] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+"<record>: Additional properties are not allowed ('unreviewed_key' was unexpected)"
+
++ []
+- ["<record>: Additional properties are not allowed ('unreviewed_key' was "
+-  'unexpected)']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.195s
+
+FAILED (failures=1)

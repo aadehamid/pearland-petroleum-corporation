@@ -1,0 +1,13 @@
+control: self-approval-allowed
+claim: The approver is never the proposer
+file: integration/v2/contracts.py
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_golden_invalid_record_is_rejected_for_the_stated_reason (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.213s
+
+OK
