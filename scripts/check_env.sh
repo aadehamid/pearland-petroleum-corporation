@@ -5,6 +5,9 @@
 # fails when one of the three does not, and when another tracked shell script under
 # scripts/ runs uv. A uv command a person runs by hand does not get the setting.
 #
+# One override remains. A uv configuration file that sets `exclude-newer-package` for a
+# package replaces the cutoff for that package. This repository tracks no uv.toml.
+#
 # uv resolves each `--with` package that names no version to the newest release
 # published before this instant. The same commit then resolves the same packages on
 # every run, and an upstream release cannot break the checks until this date moves.
