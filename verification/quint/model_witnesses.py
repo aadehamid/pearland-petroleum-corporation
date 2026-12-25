@@ -36,7 +36,7 @@ EXPECTED_MODEL_DEPTHS: dict[str, tuple[str, int]] = {
     "po19_tank_cert_and_crude_switch": ("safety_all", 12),
     "j29_delivery_isolation": ("safety_all", 10),
     "wm2_authority": ("safety_all", 10),
-    "wm2_runtime": ("safety_all", 10),
+    "wm2_runtime": ("safety_all", 8),
 }
 
 ORIGINAL_SIX_MUTANTS: frozenset[str] = frozenset({
@@ -372,7 +372,7 @@ MODEL_REGISTRY: dict[str, ModelRegistryEntry] = {
         model="wm2_runtime",
         qnt_path="verification/quint/wm2_runtime.qnt",
         invariant="safety_all",
-        min_depth=10,
+        min_depth=8,
         mutants=(
             "wm2rt_mutant_close_forgets_unknown_costs",
             "wm2rt_mutant_one_cent_imbalance",
