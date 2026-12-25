@@ -1,0 +1,24 @@
+control: crosshair-retroactive-revocation
+claim: CrossHair finds the cutoff between the effective time and the recording
+file: integration/v2/authority.py
+stage: changed
+detector: CrossHair check_wm2_authority prop_revocation_is_never_retroactive
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_authority.py:59: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:66: error: false when calling prop_revocation_is_never_retroactive(1, 0) (which returns 0)
+<copy>/verification/crosshair/check_wm2_authority.py:67: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:75: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:83: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:91: error: false when calling prop_backdated_revocation_boundary(-1) (which returns False)
+<copy>/verification/crosshair/check_wm2_authority.py:98: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:105: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:106: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:113: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:121: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:129: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:137: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:147: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:148: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:149: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:156: info: Confirmed over all paths.

@@ -1,0 +1,21 @@
+control: release-clears-another-disposition
+claim: A release clears only the disposition it names
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_release_clears_only_the_disposition_it_names
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_release_clears_only_the_disposition_it_names (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_release_clears_only_the_disposition_it_names) ... FAIL
+
+======================================================================
+FAIL: test_a_release_clears_only_the_disposition_it_names (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_release_clears_only_the_disposition_it_names)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 695, in test_a_release_clears_only_the_disposition_it_names
+    self.assertEqual(got, held == wanted, f"a release for {held} clears {wanted}")
+AssertionError: True != False : a release for BLENDING clears COMMERCIAL_AVAILABILITY
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,0 +1,22 @@
+control: late-reliance-counts-as-relied-on
+claim: Reliance recorded after the decision is not what the decision relied on
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on) ... FAIL
+
+======================================================================
+FAIL: test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1037, in test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on
+    self.assertEqual(au.relied_evidence(history + late), relied_before,
+AssertionError: Items in the first set but not the second:
+'EV-LATE.r1' : evidence recorded after the decision counts as what the decision relied on
+
+----------------------------------------------------------------------
+Ran 1 test in 0.049s
+
+FAILED (failures=1)

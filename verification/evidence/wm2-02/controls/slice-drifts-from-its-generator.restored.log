@@ -1,0 +1,14 @@
+control: slice-drifts-from-its-generator
+claim: The committed slice is what the generator writes
+file: generators/workforce_v2.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_the_committed_slice_is_what_the_generator_writes) ... ok  fixtures/golden/workforce_v2.json
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.066s
+
+OK
