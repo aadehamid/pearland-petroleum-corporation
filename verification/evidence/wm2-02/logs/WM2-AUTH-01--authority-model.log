@@ -1,5 +1,5 @@
 check: WM2-AUTH-01/authority-model
-revision: 89e49b9c4ea6c519038705103e5198f02f6b7ea8
+revision: 098a1397b3ffc79509af911470b2d7620fbcd189
 command: python3 -B -m scripts.quint_checks
 node --version: v22.23.2
 java -version: openjdk version "24.0.2" 2025-07-15
@@ -85,52 +85,52 @@ exit code: 0
   counterexample  wm2_mutant_level_two_write (no_write_below_level_three, depth 1, Apalache 0.62.4)
 ### PPC quint · local · passed
 
-Revision `89e49b9c4ea6c519038705103e5198f02f6b7ea8`
+Revision `098a1397b3ffc79509af911470b2d7620fbcd189`
 
 | Check | Result | Tool and version | Depth | Time (ms) | Detail |
 |---|---|---|---:|---:|---|
-| quint-cli | passed | Quint 0.35.0 |  | 971 |  |
-| po01_tank_bounds | passed | Quint 0.35.0 / Apalache 0.62.4 | 8 | 5410 |  |
-| po03_idempotency | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 51644 |  |
+| quint-cli | passed | Quint 0.35.0 |  | 844 |  |
+| po01_tank_bounds | passed | Quint 0.35.0 / Apalache 0.62.4 | 8 | 5267 |  |
+| po03_idempotency | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 58189 |  |
 | po08_noninterference | passed | Quint 0.35.0 / Apalache 0.62.4 | 8 | 5746 |  |
-| po09_branch_isolation | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 36225 |  |
-| po10_policy_authorization | passed | Quint 0.35.0 / Apalache 0.62.4 | 8 | 7037 |  |
-| po14_sis_safety | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 6017 |  |
-| po15_sparkplug_lifecycle | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 7227 |  |
-| po19_tank_cert_and_crude_switch | passed | Quint 0.35.0 / Apalache 0.62.4 | 12 | 10816 |  |
-| j29_delivery_isolation | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 7009 |  |
-| wm2_authority | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 7367 |  |
-| po03_mutant_order | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5322 |  |
-| po03_mutant_bytes | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 4 | 5215 |  |
-| po09_mutant_parent | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 4968 |  |
-| po09_mutant_checkpoint | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5119 |  |
-| po09_mutant_stream | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5095 |  |
-| po09_mutant_origin | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5031 |  |
-| po10_mutant_expiry | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 5385 |  |
-| po10_mutant_replay | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5612 |  |
-| po10_mutant_duplicate | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5483 |  |
-| po14_mutant_1oo3 | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4784 |  |
-| po14_mutant_nolatch | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 4800 |  |
-| po15_mutant_nowrap | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 5412 |  |
-| po19_mutant_close_before_open | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5657 |  |
-| po19_mutant_uncertified_feed | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5559 |  |
-| po19_mutant_double_switch | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5503 |  |
-| j29_mutant_global_key | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 4 | 5034 |  |
-| j29_mutant_early_load2 | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 4999 |  |
-| j29_mutant_late_leak | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 4995 |  |
-| wm2_mutant_allow_over_deny | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5055 |  |
-| wm2_mutant_expired_grant | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 7 | 5351 |  |
-| wm2_mutant_backdated_grant | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4951 |  |
-| wm2_mutant_revoked_grant | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 6 | 5216 |  |
-| wm2_mutant_retroactive_revocation | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 6 | 5184 |  |
-| wm2_mutant_session_cutoff | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4908 |  |
-| wm2_mutant_permit_as_release | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 4 | 5046 |  |
-| wm2_mutant_access_as_permit | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5043 |  |
-| wm2_mutant_release_by_requester | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 5033 |  |
-| wm2_mutant_self_approval | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4964 |  |
-| wm2_mutant_level_two_write | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 5006 |  |
-| po09-traces | passed | Quint simulation 0.35.0 / numpy 2.5.5 | 10 | 1533 | 32 traces, 320 transitions, seven actions |
-Verification evidence saved in <git-dir>/ppc-verification/quint-99hutxgi/run.json
+| po09_branch_isolation | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 36937 |  |
+| po10_policy_authorization | passed | Quint 0.35.0 / Apalache 0.62.4 | 8 | 7116 |  |
+| po14_sis_safety | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 6016 |  |
+| po15_sparkplug_lifecycle | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 7243 |  |
+| po19_tank_cert_and_crude_switch | passed | Quint 0.35.0 / Apalache 0.62.4 | 12 | 10557 |  |
+| j29_delivery_isolation | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 6859 |  |
+| wm2_authority | passed | Quint 0.35.0 / Apalache 0.62.4 | 10 | 7206 |  |
+| po03_mutant_order | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5315 |  |
+| po03_mutant_bytes | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 4 | 5160 |  |
+| po09_mutant_parent | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5036 |  |
+| po09_mutant_checkpoint | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5047 |  |
+| po09_mutant_stream | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5040 |  |
+| po09_mutant_origin | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5018 |  |
+| po10_mutant_expiry | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 5377 |  |
+| po10_mutant_replay | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5514 |  |
+| po10_mutant_duplicate | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5515 |  |
+| po14_mutant_1oo3 | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4733 |  |
+| po14_mutant_nolatch | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 4773 |  |
+| po15_mutant_nowrap | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 5301 |  |
+| po19_mutant_close_before_open | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5568 |  |
+| po19_mutant_uncertified_feed | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5571 |  |
+| po19_mutant_double_switch | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 5 | 5577 |  |
+| j29_mutant_global_key | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 4 | 5087 |  |
+| j29_mutant_early_load2 | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 4994 |  |
+| j29_mutant_late_leak | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 2 | 4985 |  |
+| wm2_mutant_allow_over_deny | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5045 |  |
+| wm2_mutant_expired_grant | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 7 | 5235 |  |
+| wm2_mutant_backdated_grant | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4940 |  |
+| wm2_mutant_revoked_grant | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 6 | 5156 |  |
+| wm2_mutant_retroactive_revocation | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 6 | 5226 |  |
+| wm2_mutant_session_cutoff | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4957 |  |
+| wm2_mutant_permit_as_release | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 4 | 5145 |  |
+| wm2_mutant_access_as_permit | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 3 | 5056 |  |
+| wm2_mutant_release_by_requester | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4959 |  |
+| wm2_mutant_self_approval | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 4974 |  |
+| wm2_mutant_level_two_write | counterexample | Quint 0.35.0 / Apalache 0.62.4 | 1 | 5002 |  |
+| po09-traces | passed | Quint simulation 0.35.0 / numpy 2.5.5 | 10 | 1513 | 32 traces, 320 transitions, seven actions |
+Verification evidence saved in <git-dir>/ppc-verification/quint-f4qginnj/run.json
 All 10 Quint specifications and 29 counterexamples passed.
 
 --- stderr ---

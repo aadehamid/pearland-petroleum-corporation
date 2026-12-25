@@ -11,7 +11,7 @@ test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force (tests.test_wm2
 FAIL: test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1176, in test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1187, in test_a_handle_resolves_only_when_exactly_one_mapping_is_in_force
     self.assertEqual(resolve("leadop_d", in_the_gap), "UNRESOLVED",
 AssertionError: 'PER-101' != 'UNRESOLVED'
 - PER-101

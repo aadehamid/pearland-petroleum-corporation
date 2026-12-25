@@ -1,0 +1,23 @@
+{
+  "fixture_notice": "Sibling application registry for the prototype. An address is listed only when a repository records it. Every other address is NOT_ESTABLISHED.",
+  "targets": [
+    { "key": "tar_twin", "label": "TAR twin", "owns": "Turnaround digital twin and frozen worklist (tar-twin-frozen-worklist-demo)", "base_url": "https://tar-frozen-work-list.exe.xyz", "path_template": "/twin/", "carries_context": true, "status": "LIVE_ADDRESS_KNOWN" },
+    { "key": "backcasting", "label": "Backcasting", "owns": "Point-in-time decision reconstruction, variance and recoverable margin (downstream-backcasting)", "base_url": null, "path_template": "/decisions/{subject}", "carries_context": true, "status": "NOT_ESTABLISHED" },
+    { "key": "ece", "label": "Evidence (ECE)", "owns": "Unstructured evidence, locator citations, contradiction detection (enterprise-context-engineering)", "base_url": null, "path_template": "/evidence/{subject}", "carries_context": true, "status": "NOT_ESTABLISHED" },
+    { "key": "edi", "label": "P&ID (EDI)", "owns": "DEXPI and P&ID topology, line connectivity, engineering revisions (engineering-drawing-intelligence)", "base_url": null, "path_template": "/equipment/{subject}", "carries_context": true, "status": "NOT_ESTABLISHED" },
+    { "key": "erpnext", "label": "ERPNext", "owns": "Transactional commercial records and double-entry postings", "base_url": null, "path_template": "/app/{doctype}/{subject}", "carries_context": false, "status": "NOT_ESTABLISHED" },
+    { "key": "openmetadata", "label": "OpenMetadata", "owns": "Catalog, ownership, glossary, data-quality checks and dataset lineage", "base_url": null, "path_template": "/table/{subject}/lineage", "carries_context": false, "status": "NOT_ESTABLISHED" },
+    { "key": "epm", "label": "EPM release", "owns": "Semantic and ontology release, KPI and data-product definitions (enterprise-performance-model)", "base_url": null, "path_template": "/releases/{subject}", "carries_context": false, "status": "NOT_ESTABLISHED" },
+    { "key": "epg", "label": "People graph (EPG)", "owns": "HR and talent analytics outside the workforce_v2 slice (enterprise-people-graph)", "base_url": null, "path_template": "/people/{subject}", "carries_context": false, "status": "NOT_ESTABLISHED" }
+  ],
+  "catalog_fqn_by_record_type": {
+    "event": "ppc_delta.v2.live.events",
+    "asset_availability": "ppc_delta.v2.live.asset_availability",
+    "movement": "ppc_delta.v2.live.movements",
+    "lot": "ppc_delta.v2.live.lots",
+    "atp_refresh": "ppc_delta.v2.live.available_to_promise",
+    "margin_at_risk": "ppc_delta.v2.live.margin_at_risk",
+    "sales_order": "ppc_delta.v2.live.erp_sales_orders",
+    "option": "ppc_delta.v2.live.commercial_options"
+  }
+}

@@ -11,7 +11,7 @@ test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workfor
 FAIL: test_the_eligible_people_are_given_as_a_list (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_eligible_people_are_given_as_a_list)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1471, in test_the_eligible_people_are_given_as_a_list
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1482, in test_the_eligible_people_are_given_as_a_list
     self.assertIn("R22-1: principal_person_ids is not a list of people", problems, repr(not_a_list))
 AssertionError: 'R22-1: principal_person_ids is not a list of people' not found in ['R22-4: the person who relied on it is not an eligible principal', 'R22-5: the decider is not an eligible principal'] : 'P'
 

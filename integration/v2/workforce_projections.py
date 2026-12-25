@@ -4,7 +4,8 @@ Decision: ADR-0093. Each consumer kept its own role list before version 2: fourt
 ``PPC-018`` personas, seven Unit 5A roles and seven Unit 5A authorities, and three lowercase
 Backcasting roles. The views here are computed from the one slice, so no consumer needs a list
 of its own. The frozen files those consumers already hold are not changed. Each view is a new
-object, so a caller that edits one changes nothing in the slice.
+object, so a caller that edits one changes nothing in the slice. A slice that the validation
+refuses gives no view: see :func:`integration.v2.workforce.reads_a_valid_slice`.
 
 The crosswalks below say which canonical role a consumer's own role name means. They are part
 of the workforce slice's contract, not of any consumer.
@@ -64,7 +65,7 @@ NATIVE_SYSTEMS: tuple[str, ...] = ("erpnext", "cmms", "tar_p6")
 
 def _people_by_role(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, list[str]]:
     """Return role name -> the sorted identifiers of the people who hold it at the instant."""
-    positions = {row["position_id"]: row["role_name"] for row in slice_data["positions"]}
+    positions = workforce.seat_roles(slice_data)
     held: dict[str, set[str]] = {row["role_name"]: set() for row in slice_data["roles"]}
     for assignment in workforce.assignments_at(slice_data, at_utc):
         held[positions[assignment["position_id"]]].add(assignment["person_id"])
@@ -93,6 +94,7 @@ def _filled_by(
     ]
 
 
+@workforce.reads_a_valid_slice
 def unit5a_tar_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
     """The Unit 5A and turnaround view: review roles, named authorities, contractors and craft caps."""
     by_role = _people_by_role(slice_data, at_utc)
@@ -122,6 +124,7 @@ def unit5a_tar_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any
     }
 
 
+@workforce.reads_a_valid_slice
 def backcasting_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
     """The Backcasting view: its three lowercase roles and the people who fill them."""
     by_role = _people_by_role(slice_data, at_utc)
@@ -131,6 +134,7 @@ def backcasting_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, An
     }
 
 
+@workforce.reads_a_valid_slice
 def ece_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
     """The ECE view: every role, the people who may author under it and their PER identifiers.
 
@@ -153,11 +157,13 @@ def ece_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
     }
 
 
+@workforce.reads_a_valid_slice
 def ece_visibility(slice_data: Mapping[str, Any], visible_role_names: list[str]) -> list[dict[str, Any]]:
     """Return one visibility row per role of the catalog for a record that these roles may see."""
     return authority.visibility_rows(visible_role_names, [row["role_name"] for row in slice_data["roles"]])
 
 
+@workforce.reads_a_valid_slice
 def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str, Any]:
     """The ERP, CMMS and P6 view: the login each person has in each of those systems.
 
@@ -165,8 +171,7 @@ def native_systems_view(slice_data: Mapping[str, Any], at_utc: str) -> dict[str,
     two people claim at the instant. A consumer that looks one up and does not find it treats
     it as ``UNRESOLVED``, which is what :func:`integration.v2.authority.resolve_identity`
     answers for both. The view asks that function for every login, so it lists a login only
-    for the person the resolver names, and it leaves out a login that a mapping under another
-    spelling of the system or a mapping without a clock keeps ``UNRESOLVED``.
+    for the person the resolver names.
     """
     at = utc_z_to_micros(at_utc)
     claims: dict[tuple[str, str], dict[str, str]] = {}
@@ -193,6 +198,7 @@ VIEWS = {
 }
 
 
+@workforce.reads_a_valid_slice
 def view_problems(slice_data: Mapping[str, Any], view: Mapping[str, Any]) -> list[str]:
     """Check the people and roles a view names against the slice it came from.
 

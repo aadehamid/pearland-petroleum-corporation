@@ -11,7 +11,7 @@ test_a_permit_counts_only_when_issued_for_this_work_and_time (tests.test_wm2_02_
 FAIL: test_a_permit_counts_only_when_issued_for_this_work_and_time (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_permit_counts_only_when_issued_for_this_work_and_time)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 908, in test_a_permit_counts_only_when_issued_for_this_work_and_time
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 919, in test_a_permit_counts_only_when_issued_for_this_work_and_time
     self.assertFalse(check([PERMIT], work_order_id="WO-5A-0118"), "a permit for one work order covers another")
 AssertionError: True is not false : a permit for one work order covers another
 

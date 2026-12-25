@@ -1,6 +1,6 @@
 check: WM2-AUTH-01/negative-controls
-revision: 89e49b9c4ea6c519038705103e5198f02f6b7ea8
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-vgb2dva0/controls
+revision: 098a1397b3ffc79509af911470b2d7620fbcd189
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-vgnf8_bs/controls
 exit code: 0
 --- stdout ---
   ok    allow-wins-over-deny · A DENY wins over an ALLOW
@@ -29,6 +29,28 @@ exit code: 0
   ok    contractor-deny-removed · A contractor's unauthorized attempt on finance data is denied
   ok    slice-drifts-from-its-generator · The committed slice is what the generator writes
   ok    vacant-seat-filled-by-an-outsider · A manager outside the lab never issues a release
+  ok    question-reads-a-slice-the-validation-refuses · A question reads a valid slice only
+  ok    one-question-skips-the-gate · The gate stands before every question of the workforce module
+  ok    one-view-skips-the-gate · The gate stands before every consumer view
+  ok    answer-shares-the-slice-of-the-caller · A caller who edits an answer changes no later answer
+  ok    key-changed-by-json-text · A slice that JSON text would change is refused
+  ok    key-that-is-no-text-accepted · The validation refuses a key that is not text
+  ok    question-can-be-unwrapped · No question can be unwrapped to the function without its gate
+  ok    kept-slice-is-not-checked-again · A slice kept from an earlier question is checked again
+  ok    failed-question-leaves-its-slice-trusted · A slice kept from a question that failed is checked again
+  ok    slice-schema-is-not-checked · The validation checks the slice against its schema
+  ok    holder-delegates-to-themselves · The delegate is another person than the delegator
+  ok    assignment-of-an-unknown-person · An assignment names a person of the slice
+  ok    assignment-of-an-unknown-seat · An assignment names a position of the slice
+  ok    login-of-an-unknown-person · A native login names a person of the slice
+  ok    grant-for-an-unknown-principal · An Access Grant names a person or a role of the slice
+  ok    seat-under-the-name-of-another-role · The role identifier and the role name of a seat agree
+  ok    policy-under-the-name-of-another-role · The role identifier and the role name of a policy row agree
+  ok    identifier-listed-twice · No table lists an identifier twice
+  ok    two-holders-of-one-seat · A seat has one holder at a time
+  ok    second-holder-after-an-open-end-is-not-seen · An assignment without an end holds its seat from its start on
+  ok    unknown-seat-taken-for-a-vacant-seat · A seat the slice does not have is an error
+  ok    holder-of-an-unknown-assignment-is-present · An assignment the slice does not have is an error
   ok    self-issued-release-clears-a-lot · A release that its own requester issued clears nothing
   ok    self-issued-permit-covers-work · A permit that its own requester issued covers nothing
   ok    release-clears-another-disposition · A release clears only the disposition it names
@@ -45,7 +67,7 @@ exit code: 0
   ok    non-human-on-the-route-approves · An approver on the route is still a human
   ok    attempt-kinds-drift · Case 4 holds two attempts of each of the three kinds
   ok    login-two-people-claim-is-listed · A login two people claim is listed for neither
-  ok    view-lists-a-login-the-resolver-refuses · The native view lists a login only for the person the resolver names
+  ok    assignment-needs-a-revocation-field · An assignment is never revoked and is complete without a revocation field
   ok    one-identifier-two-names · A view never gives one identifier two names
   ok    day-without-bounds-returned · Every business day the calendar names has bounds
   ok    crosshair-allow-wins-over-deny · CrossHair finds the request where an ALLOW beats a DENY
@@ -81,6 +103,7 @@ exit code: 0
   ok    reliance-of-an-outsider-counts · Reliance counts only from an eligible principal
   ok    reliance-of-two-decisions-is-mixed · The records of two decisions have no single answer
   ok    revocable-read-by-truthiness · Only the two booleans say whether a record can be revoked
+  ok    lacks-a-clock-reads-revocable-by-truthiness · Only the two booleans say whether a record needs its revocation field
   ok    text-passes-as-the-eligible-people · One text is not a list of eligible people
   ok    principal-list-shape-not-reported · Eligible people that are not given as a list are reported
   ok    padded-request-matches-the-wildcard · A request with outer spaces names nothing
@@ -124,18 +147,14 @@ exit code: 0
   ok    respelled-system-mapping-does-not-collide · A mapping under another spelling of the source system still collides
   ok    respelled-system-mapping-resolves-by-itself · A mapping under another spelling of the source system never resolves by itself
   ok    mapping-without-a-clock-does-not-collide · A mapping that lacks a clock makes its handle UNRESOLVED
-  ok    delegation-without-a-clock-leaves-the-holder-on-the-route · A delegation that lacks a clock still takes its holder off the route
-  ok    second-holder-under-another-spelling-is-not-seen · An assignment under another spelling of the seat still counts as a second holder
-  ok    respelled-assignment-fills-the-seat · An assignment under another spelling of the seat fills no seat by itself
   ok    decision-under-another-spelling-is-passed-over · A record of an unknown type makes the answer empty
-  ok    respelled-delegation-leaves-the-holder-on-the-route · A delegation stored in another spelling still takes its holder off the route
   ok    boolean-passes-as-an-instant-of-a-bucket · A boolean or a fraction is no instant of an hourly bucket
   ok    boolean-is-added-up-in-an-hourly-rollup · An hourly rollup adds whole numbers only
   ok    boolean-is-added-up-in-a-business-day-rollup · A business-day rollup adds whole numbers only
   ok    fraction-is-added-up-in-a-rollup · A fraction is no amount of a rollup
   ok    boolean-passes-as-a-volume · A boolean is no volume of a line
   ok    nan-passes-as-a-volume · A volume that is not finite is refused
-132 of 132 negative controls failed before the change was undone and passed after it.
+151 of 151 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

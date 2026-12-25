@@ -11,7 +11,7 @@ test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles (t
 FAIL: test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 587, in test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 588, in test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles
     self.assertEqual(decide([by_role, denied], person_id=spelling, roles=("Lab Coordinator",)), "DENY",
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW

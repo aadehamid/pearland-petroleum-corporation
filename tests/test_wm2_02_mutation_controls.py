@@ -46,7 +46,8 @@ REQUIRED = {
     "review-lane-role-not-checked",
     # One control for each guard the third independent review of issue 265 asked for.
     "reliance-of-another-person-counts-for-the-decider", "unread-reliance-counts-as-relied-on", "reliance-of-an-outsider-counts",
-    "reliance-of-two-decisions-is-mixed", "revocable-read-by-truthiness", "text-passes-as-the-eligible-people",
+    "reliance-of-two-decisions-is-mixed", "revocable-read-by-truthiness",
+    "lacks-a-clock-reads-revocable-by-truthiness", "text-passes-as-the-eligible-people",
     "principal-list-shape-not-reported", "padded-request-matches-the-wildcard", "nameless-assignment-is-acted-for",
     "nameless-policy-is-acted-under", "non-whole-instant-lies-in-an-interval", "grant-with-a-non-whole-clock-counts",
     "session-with-a-non-whole-clock-works", "cutoff-that-is-no-instant-is-rounded-to-the-session", "approval-clock-takes-a-non-number",
@@ -68,12 +69,20 @@ REQUIRED = {
     "incomplete-deny-binds-nothing", "incomplete-allow-opens-access", "deny-without-its-revocation-field-binds-nothing",
     "decision-under-another-spelling-is-passed-over",
     "respelled-system-mapping-does-not-collide", "respelled-system-mapping-resolves-by-itself",
-    "mapping-without-a-clock-does-not-collide", "delegation-without-a-clock-leaves-the-holder-on-the-route",
-    "second-holder-under-another-spelling-is-not-seen", "respelled-assignment-fills-the-seat",
-    "view-lists-a-login-the-resolver-refuses", "respelled-delegation-leaves-the-holder-on-the-route",
+    "mapping-without-a-clock-does-not-collide",
+    "assignment-needs-a-revocation-field",
     "boolean-passes-as-an-instant-of-a-bucket", "boolean-is-added-up-in-an-hourly-rollup",
     "boolean-is-added-up-in-a-business-day-rollup", "fraction-is-added-up-in-a-rollup",
     "boolean-passes-as-a-volume", "nan-passes-as-a-volume",
+    # The gate the eighth independent review of issue 265 led to, and the validation rules behind it.
+    "question-reads-a-slice-the-validation-refuses", "one-question-skips-the-gate", "one-view-skips-the-gate",
+    "answer-shares-the-slice-of-the-caller", "key-changed-by-json-text", "key-that-is-no-text-accepted",
+    "question-can-be-unwrapped", "kept-slice-is-not-checked-again", "failed-question-leaves-its-slice-trusted",
+    "slice-schema-is-not-checked", "holder-delegates-to-themselves",
+    "assignment-of-an-unknown-person", "assignment-of-an-unknown-seat", "login-of-an-unknown-person",
+    "grant-for-an-unknown-principal", "seat-under-the-name-of-another-role", "policy-under-the-name-of-another-role",
+    "identifier-listed-twice", "two-holders-of-one-seat", "second-holder-after-an-open-end-is-not-seen",
+    "unknown-seat-taken-for-a-vacant-seat", "holder-of-an-unknown-assignment-is-present",
 }
 
 

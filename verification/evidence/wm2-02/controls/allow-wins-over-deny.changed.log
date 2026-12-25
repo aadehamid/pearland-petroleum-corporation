@@ -11,7 +11,7 @@ test_deny_wins_over_allow_in_any_order (tests.test_wm2_02_calendar_workforce.Acc
 FAIL: test_deny_wins_over_allow_in_any_order (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_deny_wins_over_allow_in_any_order)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 522, in test_deny_wins_over_allow_in_any_order
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 523, in test_deny_wins_over_allow_in_any_order
     self.assertEqual(decide(grants, roles=("Contractor Reviewer",)), "DENY")
 AssertionError: 'ALLOW' != 'DENY'
 - ALLOW

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_reliance_recorded_after_the_decision_is_reported_and_is_not_what_the_decision_relied_on) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.049s
+Ran 1 test in 0.046s
 
 OK

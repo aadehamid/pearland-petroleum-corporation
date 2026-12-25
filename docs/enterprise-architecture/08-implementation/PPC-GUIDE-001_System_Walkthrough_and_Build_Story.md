@@ -496,6 +496,8 @@ Several independent tracks can proceed either before or after `R6`. Opt-in local
 
 The archived `ECE` replay (`evaluations/ppc018_ece_live_replay.py`, evidence in `fixtures/golden/ppc018_ece_live_replay_evidence.json`) verified all 384 published `PPC-018` files across 12 formats and 8 locator kinds. The run used `ECE` at `097d87a` for 27 cutoffs, covering 26 decision dossiers and the close of the period. It rejected all four negative controls and recorded no leaks. The default checks skip this network replay.
 
+The next version of the `apps/web` workspace has a reviewed design and a prototype. It has no build yet. [ADR-0101](../../adr/0101-ppc-core-app-ux-design-decisions.md) records the owner's review of the [design brief](../../../apps/web/docs/ppc-core-app-design-brief.md) and nine design decisions. The prototype (`apps/web/prototype.html`, started with `npm run prototype`) runs on `SYNTHETIC` records that code generates. It binds no live API and leaves the production workspace unchanged. The build of the new screens needs a Wayfinder map and tickets first.
+
 Remaining independent work includes running a multi-reviewer human `E7` blind panel over a private historian archive when available, followed by post-`R6` higher-fidelity physics or `Refinery B` multi-refinery expansion.
 
 ## 8. Deck outline and standing update rule

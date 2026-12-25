@@ -11,11 +11,11 @@ test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic (tests
 FAIL: test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic (tests.test_wm2_02_calendar_workforce.WorkforceSliceTests.test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1636, in test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1647, in test_governance_stays_owner_pending_and_the_steward_is_labelled_synthetic
     self.assertNotEqual(wf.record_problems("workforce_v2", edited), [])
 AssertionError: [] == []
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.046s
+Ran 1 test in 0.049s
 
 FAILED (failures=1)

@@ -1,0 +1,13 @@
+{
+  "purpose": "Names that must never appear in the core app prototype's fixture, in any mock server response or on any screen. Test data for apps/web/src/prototype/__tests__/leak.test.tsx. It lives outside apps/ because two repository checks reject some of these names there: tests/test_wm_telemetry_api.py (under apps/web/src) and scripts/physical_graph.py (in every pipeline folder, apps/ included).",
+  "names": [
+    "hidden_truth",
+    "pearland-petroleum-hidden",
+    "hidden_credentials",
+    "hf_token",
+    "HF_TOKEN",
+    "realism_priors",
+    "evaluation/hidden",
+    "hidden_canary"
+  ]
+}

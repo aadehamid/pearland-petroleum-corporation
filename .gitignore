@@ -53,3 +53,6 @@ mlruns/
 # World Model v2 Hidden Truth stays in the pearland-petroleum-hidden bucket (ADR-0096).
 # A local mount of that bucket lives here and is never committed.
 evaluation/hidden/v2/
+
+# Build output of the core app prototype (npm run prototype:build in apps/web).
+apps/web/dist-prototype/

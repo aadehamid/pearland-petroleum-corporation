@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_approver_on_the_route_is_one_person_in_any_spelling (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_approver_on_the_route_is_one_person_in_any_spelling) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.008s
 
 OK

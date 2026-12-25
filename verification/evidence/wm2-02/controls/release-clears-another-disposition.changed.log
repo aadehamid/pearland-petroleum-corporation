@@ -11,7 +11,7 @@ test_a_release_clears_only_the_disposition_it_names (tests.test_wm2_02_calendar_
 FAIL: test_a_release_clears_only_the_disposition_it_names (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_a_release_clears_only_the_disposition_it_names)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 897, in test_a_release_clears_only_the_disposition_it_names
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 908, in test_a_release_clears_only_the_disposition_it_names
     self.assertEqual(got, held == wanted, f"a release for {held} clears {wanted}")
 AssertionError: True != False : a release for BLENDING clears COMMERCIAL_AVAILABILITY
 
