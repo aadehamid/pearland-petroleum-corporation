@@ -345,6 +345,63 @@ class Generic(Fixture):
         text = "```\n| X | Y |\n|---|---|\n| in | code |\n```\n| A |\n|---|\n| 1 |\n"
         self.assertEqual([h for h, _ in physical_graph.markdown_tables(text)], [["A"]])
 
+    def test_markdown_tables_follow_gfm_indentation_and_reject_disconnected_rows(self):
+        disconnected = "   | A | B |\n   |---|---|\n   | 1 | 2 |\n\n| 3 | 4 |\n"
+        with self.assertRaisesRegex(ValueError, "Disconnected table row"):
+            physical_graph.markdown_tables(disconnected)
+
+        multi = (
+            "   | A | B |\n   |---|---|\n   | 1 | 2 |\n\n"
+            "   | C | D |\n   |---|---|\n   | 3 | 4 |\n"
+            "    | 5 | 6 |\n\t| 7 | 8 |\n"
+            "```\n| X | Y |\n```\n"
+        )
+        tables = physical_graph.markdown_tables(multi)
+        self.assertEqual([h for h, _ in tables], [["A", "B"], ["C", "D"]])
+        self.assertEqual([(r["C"], r["D"]) for r in tables[1][1]], [("3", "4")])
+        self.assertEqual(physical_graph.markdown_tables("    | A |\n    |---|\n    | 1 |\n"), [])
+        self.assertEqual(physical_graph.markdown_tables("\t| A |\n\t|---|\n\t| 1 |\n"), [])
+
+    def test_pandoc_simple_table_rejects_deep_indent_fences_and_adjacent_rules(self):
+        deep = "    -----\n    A\n    -----\n    1\n    -----\n"
+        self.assertEqual(physical_graph._parse_pandoc_simple_table(deep), [])
+        adjacent = "-----\n-----\n1\n-----\n"
+        self.assertEqual(physical_graph._parse_pandoc_simple_table(adjacent), [])
+        fenced = "```\n-----\nA\n-----\n1\n-----\n```\n"
+        self.assertEqual(physical_graph._parse_pandoc_simple_table(fenced), [])
+
+    def test_gfm_fence_state_machine_handles_nested_cross_delim_inline_and_indent(self):
+        nested = (
+            "````markdown\n"
+            "```\n"
+            "| Fake | Row |\n"
+            "```\n"
+            "~~~\n"
+            "````\n"
+            "| Real | Col |\n"
+            "|---|---|\n"
+            "| 1 | 2 |\n"
+        )
+        self.assertEqual([h for h, _ in physical_graph.markdown_tables(nested)], [["Real", "Col"]])
+        cross = "```\n~~~\n| Fake |\n```info\n```\n| Real |\n|---|\n| 1 |\n"
+        self.assertEqual([h for h, _ in physical_graph.markdown_tables(cross)], [["Real"]])
+        inline_and_deep = (
+            "```code``` inline lead\n"
+            "    ```\n"
+            "| Real |\n"
+            "|---|\n"
+            "| 1 |\n"
+        )
+        self.assertEqual([h for h, _ in physical_graph.markdown_tables(inline_and_deep)], [["Real"]])
+        crlf = "```\r\n| Fake |\r\n```\r\n| Real |\r\n|---|\r\n| 1 |\r\n"
+        self.assertEqual([h for h, _ in physical_graph.markdown_tables(crlf)], [["Real"]])
+        mermaid = (
+            "````\n```mermaid\nFAKE[\"1. Fake\"]\n```\n````\n"
+            "    ```mermaid\n    DEEP[\"2. Deep\"]\n    ```\n"
+            "```mermaid\nREAL[\"3. Real\"]\n```\n"
+        )
+        self.assertEqual(physical_graph._parse_mermaid_flowsheet_nodes(mermaid), {"3": "3. Real"})
+
     def test_clashes_compare_type_as_well_as_value(self):
         g = physical_graph.Graph(self.root)
         g.node("Valve", "V-1", "a.md", size="3", open=True)

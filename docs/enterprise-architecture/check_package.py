@@ -28,13 +28,56 @@ def ranges(numbers):
                      for g in groups)
 
 
-def routes(errors):
+_MD_SEPARATOR = re.compile(r'^ {0,3}\|(\s*:?-+:?\s*\|)+\s*$')
+
+
+def _outside_fences(source):
+    """Blank GFM fenced code blocks while preserving line indices."""
+    out = []
+    fence_char = None
+    fence_len = 0
+    for line in source.splitlines():
+        if fence_char is None:
+            m = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
+            if m and not (m.group(1)[0] == '`' and '`' in m.group(2)):
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                out.append('')
+            else:
+                out.append(line)
+        else:
+            if re.match(r'^ {0,3}' + re.escape(fence_char) + r'{' + str(fence_len) + r',}[ \t]*$', line):
+                fence_char = None
+                fence_len = 0
+            out.append('')
+    return out
+
+
+def routes(errors, source=None):
     result = {}
     seen = set()
-    for line in REGISTER.read_text().splitlines():
-        if not re.match(r'^\| T\d', line):
+    in_table = False
+    table_ended = False
+    lines = _outside_fences(REGISTER.read_text() if source is None else source)
+    for i, line in enumerate(lines):
+        if line.startswith('#'):
+            in_table = False
+            table_ended = False
             continue
-        cells = [c.strip() for c in line.strip('|').split('|')]
+        if re.match(r'^ {0,3}\|', line):
+            if table_ended:
+                is_new_table = i + 1 < len(lines) and bool(_MD_SEPARATOR.fullmatch(lines[i + 1]))
+                if not is_new_table:
+                    errors.append('disconnected table row after blank line: ' + line[:80])
+                    continue
+                table_ended = False
+            in_table = True
+        elif in_table:
+            table_ended = True
+            continue
+        if not re.match(r'^ {0,3}\| T\d', line):
+            continue
+        cells = [c.strip() for c in line.strip().strip('|').split('|')]
         match = re.match(r'^T(\d+)(?:[–-]T?(\d+))?(?:\s*·.*)?$', cells[0])
         if not match:
             errors.append('invalid exchange range: ' + cells[0])
@@ -56,7 +99,7 @@ def anchors(source):
     """GitHub-style heading slugs for local architecture links."""
     found = set()
     counts = {}
-    for line in source.splitlines():
+    for line in _outside_fences(source):
         heading = re.match(r'^#{1,6}\s+(.+?)\s*#*\s*$', line)
         if not heading:
             continue
@@ -70,13 +113,31 @@ def anchors(source):
 
 
 def fixture_rows(source, header):
-    lines = source.splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith(header))
+    lines = _outside_fences(source)
+    start = next(i for i, line in enumerate(lines) if re.match(r'^ {0,3}' + re.escape(header), line))
     rows = []
-    for line in lines[start + 2:]:
-        if not line.startswith('|'):
+    idx = start + 2
+    while idx < len(lines):
+        line = lines[idx]
+        if not re.match(r'^ {0,3}\|', line):
             break
-        rows.append([cell.strip() for cell in line.strip('|').split('|')])
+        rows.append([cell.strip() for cell in line.strip().strip('|').split('|')])
+        idx += 1
+    for next_idx in range(idx, len(lines)):
+        nxt = lines[next_idx]
+        if nxt.startswith('#'):
+            break
+        if not nxt.strip():
+            continue
+        if re.match(r'^ {0,3}\|', nxt):
+            is_new_table = (
+                next_idx + 1 < len(lines)
+                and bool(_MD_SEPARATOR.fullmatch(lines[next_idx + 1]))
+            )
+            if is_new_table:
+                break
+            raise ValueError('disconnected table row after blank line: ' + nxt[:80])
+        break
     return rows
 
 
@@ -190,23 +251,50 @@ def main():
         path = matches[0]
         source = path.read_text()
         expected = 'The [exchange register](../registers/PPC-Discussion-Decision-Traceability.md) routes %s to this draft.' % ranges(route[docid])
-        actual = re.search(r'The \[exchange register\]\([^)]*\) routes .*? to this draft\.', source)
-        if args.write_routing and actual:
-            path.write_text(source.replace(actual.group(), expected))
-        elif not actual or actual.group() != expected:
+        routing_re = re.compile(r'The \[exchange register\]\([^)]*\) routes .*? to this draft\.')
+        spec_unfenced = _outside_fences(source)
+        spec_idx = None
+        actual = None
+        for idx, line in enumerate(spec_unfenced):
+            m = routing_re.search(line)
+            if m:
+                spec_idx = idx
+                actual = m
+                break
+        if args.write_routing and actual is not None and spec_idx is not None:
+            raw_spec_lines = source.splitlines(keepends=True)
+            raw_line = raw_spec_lines[spec_idx]
+            raw_m = routing_re.search(raw_line)
+            if raw_m:
+                raw_spec_lines[spec_idx] = raw_line[:raw_m.start()] + expected + raw_line[raw_m.end():]
+                path.write_text(''.join(raw_spec_lines))
+        elif actual is None or actual.group() != expected:
             errors.append('%s: routing differs from register; expected %s' % (docid, ranges(route[docid])))
     register_text = REGISTER.read_text()
+    raw_lines = register_text.splitlines(keepends=True)
+    unfenced_lines = _outside_fences(register_text)
     for docid in ROUTED_DRAFT_IDS:
         expected = ranges(route[docid])
-        row = re.search(r'(^\| \[' + docid + r'\]\([^)]*\) \| )([^|]*?)( → §§[^|]*? \|)', register_text, re.M)
-        if not row:
+        pattern = re.compile(r'(^ {0,3}\| \[' + docid + r'\]\([^)]*\) \| )([^|]*?)( → §§[^|]*? \|)')
+        match_idx = None
+        row = None
+        for idx, line in enumerate(unfenced_lines):
+            m = pattern.search(line)
+            if m:
+                match_idx = idx
+                row = m
+                break
+        if row is None or match_idx is None:
             errors.append('%s: missing crosswalk row' % docid)
         elif args.write_routing:
-            register_text = register_text[:row.start(2)] + expected + register_text[row.end(2):]
+            raw_line = raw_lines[match_idx]
+            raw_m = pattern.search(raw_line)
+            if raw_m:
+                raw_lines[match_idx] = raw_line[:raw_m.start(2)] + expected + raw_line[raw_m.end(2):]
         elif row.group(2).strip() != expected:
             errors.append('%s: crosswalk differs from register' % docid)
     if args.write_routing:
-        REGISTER.write_text(register_text)
+        REGISTER.write_text(''.join(raw_lines))
     with CSV.open(newline='') as handle:
         for row in csv.DictReader(handle):
             exchange = int(row['exchange'])
@@ -217,7 +305,7 @@ def main():
     for path in ROOT.rglob('*.md'):
         if 'archive' in path.parts:
             continue
-        for target in re.findall(r'(?<!!)\[[^]]+\]\(([^)]+)\)', path.read_text()):
+        for target in re.findall(r'(?<!!)\[[^]]+\]\(([^)]+)\)', '\n'.join(_outside_fences(path.read_text()))):
             if target.startswith(('https:', 'http:', 'mailto:')):
                 continue
             filename, _, fragment = target.partition('#')

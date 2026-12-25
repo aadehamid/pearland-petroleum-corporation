@@ -84,7 +84,7 @@ def offline_receipt(
 
 def archived_smoke_receipt(
     manifest: Mapping[str, Any], files: Mapping[str, bytes], expected: str, smoke_path: Path,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Check all original observable bytes and the recorded smoke result without reading current adapters."""
     smoke, digest = closure._verify_self_digest(smoke_path)
     verify_replay_inputs(manifest, smoke, expected)
@@ -101,8 +101,28 @@ def archived_smoke_receipt(
     dossier_id = json.loads(files[path])["dossier_id"]
     if dossier_id != smoke["sister_repos"]["ECE"]["smoke_check"]["scenario_a_dossier_id"]:
         raise ValueError("Mismatched archived dossier")
-    return {"mode": "OFFLINE_REPLAY", "recorded_smoke_sha256": digest,
-            "bundle_id": expected, "scenario_a_dossier_id": dossier_id}
+    return {
+        "mode": "OFFLINE_REPLAY",
+        "execution_mode": "OFFLINE_ARCHIVED_REPLAY",
+        "archived_replay": True,
+        "live_sister_repo_check": False,
+        "recorded_smoke_sha256": digest,
+        "bundle_id": expected,
+        "scenario_a_dossier_id": dossier_id,
+    }
+
+
+def require_live_smoke_report(report: Mapping[str, Any]) -> None:
+    """Reject offline archived replay receipts or malformed dicts on live smoke-gate paths."""
+    if (
+        not isinstance(report, Mapping)
+        or report.get("mode") == "OFFLINE_REPLAY"
+        or report.get("execution_mode") == "OFFLINE_ARCHIVED_REPLAY"
+        or report.get("archived_replay") is True
+        or report.get("live_sister_repo_check") is False
+        or not isinstance(report.get("all_sister_repo_smoke_checks_passed"), bool)
+    ):
+        raise RuntimeError("Offline archived replay receipt cannot satisfy a live sister-repo smoke gate")
 
 
 def verified_archive_reference() -> tuple[str, str, int] | None:

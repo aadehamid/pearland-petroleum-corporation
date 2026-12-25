@@ -103,6 +103,34 @@ class TestNewcomerDeck(unittest.TestCase):
         accepted_after, total_after = build_newcomer_deck._count_po_register_statuses("\n".join(mutated_lines))
         self.assertEqual((accepted_after, total_after), (19, 21))
 
+        with self.assertRaisesRegex(ValueError, "Disconnected table row"):
+            build_newcomer_deck._count_po_register_statuses(
+                "## 2. Proof-obligation register\n"
+                "| PO | A | B | C | D | E | F | Status |\n"
+                "|---|---|---|---|---|---|---|---|\n"
+                "| `PO-01` | a | b | c | d | e | f | accepted |\n\n"
+                "| `PO-02` | a | b | c | d | e | f | accepted |\n"
+            )
+        indented = (
+            "## 2. Proof-obligation register\n"
+            "| PO | A | B | C | D | E | F | Status |\n"
+            "|---|---|---|---|---|---|---|---|\n"
+            "   | `PO-01` | a | b | c | d | e | f | accepted |\n"
+            "    | `PO-02` | a | b | c | d | e | f | accepted |\n"
+            "\t| `PO-03` | a | b | c | d | e | f | accepted |\n"
+        )
+        self.assertEqual(build_newcomer_deck._count_po_register_statuses(indented), (1, 1))
+        with self.assertRaisesRegex(ValueError, "Missing section heading"):
+            build_newcomer_deck._count_po_register_statuses("| `PO-01` | a | b | c | d | e | f | accepted |\n")
+        fenced = (
+            "## 2. Proof-obligation register\n"
+            "| PO | A | B | C | D | E | F | Status |\n"
+            "|---|---|---|---|---|---|---|---|\n"
+            "| `PO-01` | a | b | c | d | e | f | accepted |\n\n"
+            "```\n| `PO-02` | a | b | c | d | e | f | accepted |\n```\n"
+        )
+        self.assertEqual(build_newcomer_deck._count_po_register_statuses(fenced), (1, 1))
+
     def test_pptx_byte_determinism_structure_and_speaker_notes(self) -> None:
         metrics = build_newcomer_deck.load_verified_metrics()
         slides = build_newcomer_deck.build_slides(metrics)

@@ -30,7 +30,8 @@ import yaml
 
 from lakehouse.delta.scenario_a_decision import DEFAULT_EVIDENCE, DecisionEvidence
 from evaluations.scenario_a_audit import (
-    SLICE_ARCHIVE, archived_manifest_matches, archived_smoke_receipt, offline_receipt, verify_replay_inputs,
+    SLICE_ARCHIVE, archived_manifest_matches, archived_smoke_receipt, offline_receipt,
+    require_live_smoke_report, verify_replay_inputs,
 )
 from evaluations.scenario_a_dossier import (
     DECISION_NAME, DRAFT_CREATED, SLICE_DRAFT, build_decision_dossier,
@@ -376,6 +377,8 @@ def run_sister_repo_readonly_smoke_checks(
     ppc_git_state: tuple[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Check drafts against local copies or verify the recorded files offline for a complete archive."""
+    if not isinstance(archived_replay, bool):
+        raise TypeError("archived_replay must be a bool")
     if archived_replay:
         return archived_smoke_receipt(
             bundle_manifest, observable_payloads, DEFAULT_BUNDLE_ID,
@@ -966,6 +969,7 @@ def main(argv: list[str] | None = None) -> int:
         report = run_sister_repo_readonly_smoke_checks(
             projects_root=args.projects_root.resolve(), bundle_manifest=bundle, observable_payloads=obs,
         )
+        require_live_smoke_report(report)
         if args.smoke_out:
             write_local_draft(args.smoke_out, _canonical_json_bytes(report))
         if not report["all_sister_repo_smoke_checks_passed"]:
