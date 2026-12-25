@@ -144,6 +144,16 @@ SUITES = {
                            "verification/crosshair/check_wm2_authority.py",
                            "verification/crosshair/check_wm2_calendar.py",
                            "verification/crosshair/contracts.toml")),
+    "v2-kimi": Suite("WM2-KIMI-01 · the Kimi author's model rule, caps, backoff, cache, hidden ledger, pilot gates and "
+                     "their negative controls (offline, no model call)",
+                     ("tests/test_wm2_06_kimi_author.py", "tests/test_wm2_06_kimi_gate0.py",
+                      "tests/test_wm2_06_mutation_controls.py"),
+                     ("numpy", "pyyaml", "crosshair-tool", "z3-solver"),
+                     ("generators/v2/kimi_guards.py", "generators/v2/kimi_author.py", "generators/v2/kimi_cache_sync.py",
+                      "generators/v2/kimi_gate0.py", "generators/ppc018_kimi_author.py",
+                      "generators/ppc018_corpus_catalog.py", "evaluations/v2_r2_prefix_map.py",
+                      "scripts/wm2_06_mutation_controls.py", "scripts/wm2_mutation_controls.py",
+                      "verification/crosshair/check_wm2_kimi.py", "verification/crosshair/contracts.toml")),
 }
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.
 EXPECTED = [*SUITES, "crosshair", *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]

@@ -1,0 +1,71 @@
+"""The negative controls of the Kimi author run, and each change that issue 269 names has one."""
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from scripts import wm2_06_mutation_controls as controls
+from scripts.wm2_mutation_controls import run_control
+
+NAMED_BY_THE_ISSUE = {
+    "future-token-accepted", "changed-digit-accepted", "thinking-text-accepted", "another-model-accepted",
+    "missing-provenance-accepted", "rate-limit-changes-the-prompt",
+}
+REQUIRED = NAMED_BY_THE_ISSUE | {
+    "future-number-accepted", "fallback-accepted", "other-effort-in-the-header", "other-effort-not-refused",
+    "cap-checked-after-the-call", "calls-in-flight-not-counted", "full-cap-raised", "chunk-allowance-ignored",
+    "late-call-allowed", "thinking-tokens-not-estimated", "resumed-run-forgets-its-cost", "cut-off-call-is-free",
+    "timeout-is-free", "artifact-cap-ignored", "more-workers-without-the-flag", "fifth-retry-allowed", "retry-after-ignored",
+    "exhausted-window-is-retried", "fourth-content-attempt", "partial-entry-left-behind", "guards-shown-to-the-model",
+    "two-cutoffs-in-one-prompt", "uncited-fact-accepted", "called-under-ci", "called-without-the-switch", "tools-left-on",
+    "cli-retries-by-itself", "cached-tokens-counted-twice", "half-read-tokens-taken-as-measured", "session-left-behind",
+    "changed-facts-reuse-the-entry", "hand-edited-entry-accepted", "cache-in-a-tracked-folder",
+    "hidden-marker-in-the-open-cache", "hidden-ledger-in-the-open-cache", "ledger-names-an-unknown-artifact",
+    "cache-sent-to-the-other-bucket", "upload-not-read-back", "estimated-tokens-open-the-bulk-run",
+    "unknown-gate-taken-as-passed", "projection-over-the-cap-accepted", "projection-rounded-down",
+    "retries-of-half-the-chunks-accepted",
+}
+
+
+class NegativeControls(unittest.TestCase):
+    def test_every_control_fails_when_changed_and_passes_when_restored(self):
+        names = [control.name for control in controls.CONTROLS]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(REQUIRED, set(names))
+        self.assertTrue(all(control.expect.strip() for control in controls.CONTROLS))
+        before = subprocess.check_output(["git", "status", "--porcelain"], cwd=controls.ROOT)
+        with tempfile.TemporaryDirectory() as logs:
+            results = controls.run_all(evidence=Path(logs))
+            saved = sorted(path.name for path in Path(logs).iterdir())
+            for control in controls.CONTROLS:
+                changed = (Path(logs) / f"{control.name}.changed.log").read_text(encoding="utf-8")
+                restored = (Path(logs) / f"{control.name}.restored.log").read_text(encoding="utf-8")
+                self.assertIn("outcome code: 3 ", changed, control.name)
+                self.assertIn("outcome code: 0 ", restored, control.name)
+                self.assertIn(control.expect, changed, control.name)
+                if not control.crosshair:
+                    self.assertNotIn(control.expect, restored.split("\n\n", 1)[1], control.name)
+        self.assertEqual(saved, sorted(f"{name}.{stage}.log" for name in names for stage in ("changed", "restored")))
+        for name, problem in results.items():
+            with self.subTest(control=name):
+                self.assertEqual(problem, "")
+        self.assertEqual(subprocess.check_output(["git", "status", "--porcelain"], cwd=controls.ROOT), before)
+
+    def test_a_control_that_proves_nothing_is_reported_on_this_copy_too(self):
+        first = controls.CONTROLS[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp)
+            controls.make_copy(copy)
+            self.assertRegex(run_control(replace(first, old="this text is not in the file"), copy), "found 0")
+            same = replace(first, new=first.old + "  # same rule")
+            self.assertRegex(run_control(same, copy), r"did not fail by assertion on the changed copy \(exit 0\)")
+            other = replace(first, expect="text the failing run never prints")
+            self.assertRegex(run_control(other, copy), "does not print 'text the failing run never prints'")
+            self.assertEqual(run_control(first, copy), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -120,6 +120,11 @@ uv run --no-project --python 3.12 --with jsonschema --with referencing --with py
   --with scipy --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python3 -m scripts.verify_tests v2-authority
 
+echo
+echo "== World Model v2 Kimi author, budget guards, cache, pilot gates and negative controls (issue 269, offline) =="
+uv run --no-project --python 3.12 --with pyyaml --with numpy --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python3 -m scripts.verify_tests v2-kimi
+
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
 uv run --no-project --with pyyaml python3 -m scripts.verify_tests policy
 
