@@ -1,0 +1,13 @@
+control: position-listed-twice-changes-a-role
+claim: A position that the slice lists twice is an error
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_position_listed_twice_is_an_error_and_never_changes_a_role
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_position_listed_twice_is_an_error_and_never_changes_a_role (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_position_listed_twice_is_an_error_and_never_changes_a_role) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

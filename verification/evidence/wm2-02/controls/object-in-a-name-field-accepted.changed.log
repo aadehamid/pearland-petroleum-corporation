@@ -1,0 +1,21 @@
+control: object-in-a-name-field-accepted
+claim: A name field holds a text that names a person or role of the slice
+file: integration/v2/workforce_projections.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_with_the_wrong_shape_in_a_name_field_is_reported
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_view_with_the_wrong_shape_in_a_name_field_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_with_the_wrong_shape_in_a_name_field_is_reported) ... FAIL
+
+======================================================================
+FAIL: test_a_view_with_the_wrong_shape_in_a_name_field_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_with_the_wrong_shape_in_a_name_field_is_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2229, in test_a_view_with_the_wrong_shape_in_a_name_field_is_reported
+    self.assertNotEqual(views.view_problems(SLICE, view), [], f"the view {view} is accepted")
+AssertionError: [] == [] : the view {'authors': [{'person_id': {}, 'display_name': 'Wrong Name'}]} is accepted
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

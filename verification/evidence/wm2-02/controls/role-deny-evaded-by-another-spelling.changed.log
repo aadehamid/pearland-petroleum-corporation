@@ -1,0 +1,24 @@
+control: role-deny-evaded-by-another-spelling
+claim: A role DENY binds every spelling of the person
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_person
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_role_deny_binds_every_spelling_of_the_person (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_person) ... FAIL
+
+======================================================================
+FAIL: test_a_role_deny_binds_every_spelling_of_the_person (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_person)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 621, in test_a_role_deny_binds_every_spelling_of_the_person
+    self.assertEqual(ask(spelling), "DENY", f"a role DENY does not bind {spelling!r}")
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : a role DENY does not bind 'per-127'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

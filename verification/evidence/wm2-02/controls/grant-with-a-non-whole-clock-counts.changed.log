@@ -1,0 +1,21 @@
+control: grant-with-a-non-whole-clock-counts
+claim: A grant with a clock that is no whole number does not count
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number) ... FAIL
+
+======================================================================
+FAIL: test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 794, in test_an_instant_is_a_whole_number
+    self.assertFalse(au.grant_in_force(not_whole, 0, None, None, 5), f"a grant recorded at {not_whole!r} counts")
+AssertionError: True is not false : a grant recorded at True counts
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

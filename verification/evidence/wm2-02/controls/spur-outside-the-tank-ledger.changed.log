@@ -1,0 +1,21 @@
+control: spur-outside-the-tank-ledger
+claim: Both ULSD lines draw on the one TK-301 ledger
+file: integration/v2/design_basis.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_both_lines_draw_on_one_tank_ledger
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_both_lines_draw_on_one_tank_ledger (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_both_lines_draw_on_one_tank_ledger) ... FAIL
+
+======================================================================
+FAIL: test_both_lines_draw_on_one_tank_ledger (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_both_lines_draw_on_one_tank_ledger)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 420, in test_both_lines_draw_on_one_tank_ledger
+    self.assertEqual(outflow(self.v2, "TK-301", {"LINE-ULSD-DISP": 40000.0, "LINE-ULSD-DISP-T3": 12000.0}), 52000.0)
+AssertionError: 40000.0 != 52000.0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.055s
+
+FAILED (failures=1)

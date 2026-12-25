@@ -1,0 +1,24 @@
+control: deny-evaded-by-another-spelling
+claim: A DENY for a person binds every spelling of the identifier
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles) ... FAIL
+
+======================================================================
+FAIL: test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 587, in test_a_person_is_one_person_in_any_spelling_and_a_text_is_not_a_list_of_roles
+    self.assertEqual(decide([by_role, denied], person_id=spelling, roles=("Lab Coordinator",)), "DENY",
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : a DENY for PER-101 does not bind 'per-101'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

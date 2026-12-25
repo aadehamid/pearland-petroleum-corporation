@@ -1,0 +1,13 @@
+control: respelled-second-assignment-without-a-clock-is-not-seen
+claim: An assignment without a clock counts under any spelling of the seat
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_assignment_that_lacks_a_clock_makes_the_seat_contested_and_fills_no_seat_alone
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_second_assignment_that_lacks_a_clock_makes_the_seat_contested_and_fills_no_seat_alone (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_second_assignment_that_lacks_a_clock_makes_the_seat_contested_and_fills_no_seat_alone) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK

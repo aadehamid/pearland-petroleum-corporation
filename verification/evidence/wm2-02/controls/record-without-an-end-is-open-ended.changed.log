@@ -1,0 +1,21 @@
+control: record-without-an-end-is-open-ended
+claim: A record that leaves out valid_until_utc is not in force
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force) ... FAIL
+
+======================================================================
+FAIL: test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 816, in test_a_record_that_leaves_out_a_clock_or_its_revocation_is_not_in_force
+    self.assertFalse(au.record_in_force(partial, at), f"a record without {field} is in force")
+AssertionError: True is not false : a record without valid_until_utc is in force
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

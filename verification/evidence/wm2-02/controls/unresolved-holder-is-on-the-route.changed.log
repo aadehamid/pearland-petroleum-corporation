@@ -1,0 +1,21 @@
+control: unresolved-holder-is-on-the-route
+claim: A seat whose assignment names nobody gives no decider
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_seat_whose_assignment_names_nobody_gives_no_decider
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_seat_whose_assignment_names_nobody_gives_no_decider (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_seat_whose_assignment_names_nobody_gives_no_decider) ... FAIL
+
+======================================================================
+FAIL: test_a_seat_whose_assignment_names_nobody_gives_no_decider (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_seat_whose_assignment_names_nobody_gives_no_decider)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1918, in test_a_seat_whose_assignment_names_nobody_gives_no_decider
+    self.assertNotIn(nobody, people, f"the unresolved holder {nobody!r} is on the approval route")
+AssertionError: 'UNRESOLVED' unexpectedly found in ['UNRESOLVED'] : the unresolved holder 'UNRESOLVED' is on the approval route
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

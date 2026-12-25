@@ -1,0 +1,13 @@
+control: unhashable-entry-stops-the-scope-check
+claim: An entry that is no text is reported and does not stop the check
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_an_entry_that_is_no_text_is_reported_and_does_not_stop_the_check) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

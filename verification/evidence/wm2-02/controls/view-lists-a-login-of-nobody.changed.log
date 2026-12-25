@@ -1,0 +1,21 @@
+control: view-lists-a-login-of-nobody
+claim: A login mapped to nobody, such as to the text UNRESOLVED, is listed for nobody
+file: integration/v2/workforce_projections.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_lists_nobody_for_a_record_that_names_nobody
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_view_lists_nobody_for_a_record_that_names_nobody (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_lists_nobody_for_a_record_that_names_nobody) ... FAIL
+
+======================================================================
+FAIL: test_a_view_lists_nobody_for_a_record_that_names_nobody (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_lists_nobody_for_a_record_that_names_nobody)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2292, in test_a_view_lists_nobody_for_a_record_that_names_nobody
+    self.assertNotIn((base["native_handle"].casefold(), nobody), listed,
+AssertionError: ('belloa35', 'UNRESOLVED') unexpectedly found in [('belloa35', 'UNRESOLVED'), ('chukwui33', 'PER-117'), ('colem19', 'PER-101'), ('haddadt81', 'PER-104'), ('hutchinsd22', 'PER-127'), ('jenkinsc47', 'PER-134'), ('kowalt25', 'PER-123'), ('leadop_d', 'PER-117'), ('lindh90', 'PER-126'), ('lindqvisth97', 'PER-135'), ('mendezc92', 'PER-121'), ('menonr96', 'PER-103'), ('moralesd84', 'PER-128'), ('nairp60', 'PER-132'), ('okaford28', 'PER-118'), ('ortegal44', 'PER-130'), ('pricey44', 'PER-124'), ('salinasj18', 'PER-105'), ('solisv56', 'PER-120'), ('tanakam30', 'PER-109'), ('vancee67', 'PER-102')] : the view lists a login for the person 'UNRESOLVED', alone
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)
