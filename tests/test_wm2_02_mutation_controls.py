@@ -46,7 +46,8 @@ REQUIRED = {
     "review-lane-role-not-checked",
     # One control for each guard the third independent review of issue 265 asked for.
     "reliance-of-another-person-counts-for-the-decider", "unread-reliance-counts-as-relied-on", "reliance-of-an-outsider-counts",
-    "reliance-of-two-decisions-is-mixed", "revocable-read-by-truthiness", "text-passes-as-the-eligible-people",
+    "reliance-of-two-decisions-is-mixed", "revocable-read-by-truthiness",
+    "lacks-a-clock-reads-revocable-by-truthiness", "text-passes-as-the-eligible-people",
     "principal-list-shape-not-reported", "padded-request-matches-the-wildcard", "nameless-assignment-is-acted-for",
     "nameless-policy-is-acted-under", "non-whole-instant-lies-in-an-interval", "grant-with-a-non-whole-clock-counts",
     "session-with-a-non-whole-clock-works", "cutoff-that-is-no-instant-is-rounded-to-the-session", "approval-clock-takes-a-non-number",
@@ -73,6 +74,8 @@ REQUIRED = {
     "view-lists-a-login-the-resolver-refuses", "respelled-delegation-leaves-the-holder-on-the-route",
     "view-lists-a-login-of-nobody", "view-names-an-unresolved-holder",
     "unresolved-holder-is-on-the-route", "mapping-passes-as-the-policies-of-a-delegation",
+    "delegation-borrows-the-policy-of-another-role", "delegation-of-a-shared-assignment-identifier-gives-the-seat",
+    "respelled-shared-assignment-identifier-is-not-seen",
     "incomplete-assignment-frees-its-person-from-a-role-deny", "incomplete-assignment-binds-one-spelling-of-its-person",
     "assignment-needs-a-revocation-field", "second-assignment-without-a-clock-is-not-seen",
     "respelled-second-assignment-without-a-clock-is-not-seen", "position-listed-twice-changes-a-role",

@@ -783,6 +783,14 @@ class AccessGrantTests(unittest.TestCase):
                              f"revocable={not_a_boolean!r} puts a revoked grant in force")
             self.assertFalse(au.record_in_force(without_the_field, at, revocable=not_a_boolean), repr(not_a_boolean))
             self.assertFalse(au.record_in_force(grant(), at, revocable=not_a_boolean), repr(not_a_boolean))
+            # The refusal reads the same flag. A value that is no boolean never makes a record complete.
+            self.assertTrue(au.lacks_a_clock(without_the_field, revocable=not_a_boolean),
+                            f"revocable={not_a_boolean!r} lets a record without its revocation field pass as complete")
+            self.assertTrue(au.lacks_a_clock(grant(), revocable=not_a_boolean),
+                            f"revocable={not_a_boolean!r} is read as a yes or a no")
+        self.assertEqual([au.lacks_a_clock(without_the_field), au.lacks_a_clock(without_the_field, revocable=True),
+                          au.lacks_a_clock(without_the_field, revocable=False), au.lacks_a_clock(grant())],
+                         [True, True, False, False])
 
     def test_an_instant_is_a_whole_number(self):
         self.assertTrue(au.in_half_open(0, None, 1))
@@ -1943,6 +1951,69 @@ class MessinessTests(unittest.TestCase):
         # A tuple or a set of the same policy is a list of names.
         for stored in ((policy,), {policy}, frozenset({policy})):
             self.assertIn(delegate, route({**SLICE, "delegations": [{**delegation, "policy_ids": stored}, *rest]}))
+
+    def test_a_delegation_of_another_role_s_policy_gives_its_delegate_nothing_on_the_route(self):
+        delegation = next(row for row in SLICE["delegations"] if row["delegation_id"] == "DEL-05")
+        rest = [row for row in SLICE["delegations"] if row is not delegation]
+        inside = clocks.micros_to_utc_z(clocks.utc_z_to_micros(delegation["valid_from_utc"]) + cal.HOUR_MICROS)
+        delegate = delegation["delegate_person_id"]
+        own = delegation["policy_ids"][0]
+        row = next(row for row in SLICE["authority_policies"] if row["policy_id"] == own)
+        # Three roles issue an Operational Permit, each under its own policy row.
+        others = [other["policy_id"] for other in SLICE["authority_policies"]
+                  if (other["authority"], other["action_class"]) == (row["authority"], row["action_class"]) and other is not row]
+        self.assertEqual((own, others), ("AP-04", ["AP-05", "AP-06"]))
+        route = lambda data: [  # noqa: E731
+            step["person_id"] for step in wf.approval_route(data, row["authority"], row["action_class"], inside, "PER-000")]
+        decision = lambda data: wf.approval_decision(  # noqa: E731
+            data, authority_name=row["authority"], action_class=row["action_class"], proposer_person_id="PER-000",
+            approver_person_id=delegate, approver_is_human=True, at_utc=inside)
+        self.assertIn(delegate, route(SLICE))
+        self.assertEqual(decision(SLICE), "ALLOW")
+        for other in others:
+            data = {**SLICE, "delegations": [{**delegation, "policy_ids": [other]}, *rest]}
+            self.assertTrue(any(f"{other} is not a policy of the delegator's role" in problem for problem in wf.record_problems("workforce_v2", data)))
+            self.assertNotIn(delegate, route(data), f"a delegation of {other}, the policy of another role, puts its delegate on the route")
+            self.assertEqual(decision(data), "DENY", other)
+        # Beside the delegator's own policy, the policy of another role adds nothing and takes nothing away.
+        both = {**SLICE, "delegations": [{**delegation, "policy_ids": [others[0], own]}, *rest]}
+        self.assertIn(delegate, route(both))
+
+    def test_a_delegation_of_an_assignment_identifier_that_two_assignments_share_gives_nothing(self):
+        template = SLICE["delegations"][0]
+        at_utc = clocks.micros_to_utc_z(clocks.utc_z_to_micros(template["valid_from_utc"]) + cal.HOUR_MICROS)
+        first = next(row for row in SLICE["assignments"] if row["assignment_id"] == "ASG-003")
+        second = next(row for row in SLICE["assignments"] if row["assignment_id"] == "ASG-004")
+        self.assertEqual((first["position_id"], second["position_id"]), ("POS-SS-A", "POS-SS-B"))
+        delegate = "PER-101"
+        stand_in = {**template, "delegation_id": "DEL-X", "delegator_assignment_id": "ASG-003",
+                    "delegate_person_id": delegate, "policy_ids": ["AP-07"]}
+
+        def data(first_row, second_row):
+            rows = [first_row if row is first else second_row if row is second else row for row in SLICE["assignments"]]
+            return {**SLICE, "assignments": rows, "delegations": [*SLICE["delegations"], stand_in]}
+
+        route = lambda slice_data: [  # noqa: E731
+            step["person_id"] for step in wf.approval_route(slice_data, "APPROVE_ACTION", "STAGED_L3_L4_WRITE", at_utc, "PER-000")]
+        decision = lambda slice_data: wf.approval_decision(  # noqa: E731
+            slice_data, authority_name="APPROVE_ACTION", action_class="STAGED_L3_L4_WRITE", proposer_person_id="PER-000",
+            approver_person_id=delegate, approver_is_human=True, at_utc=at_utc)
+        self.assertNotIn(delegate, route(SLICE))
+        # The delegation of an assignment that holds, under an identifier of its own, gives its delegate the seat.
+        self.assertIn(delegate, route(data(first, second)))
+        self.assertEqual(decision(data(first, second)), "ALLOW")
+        ended = {**first, "valid_until_utc": "2025-12-01T06:00:00.000000Z"}
+        self.assertNotIn(delegate, route(data(ended, second)), "the delegation of an ended assignment gives its delegate the seat")
+        for spelling in ("ASG-003", " asg-003 ", "Asg-003"):
+            for label, first_row, second_row in (
+                    ("the ended assignment keeps the identifier", {**ended, "assignment_id": spelling}, {**second, "assignment_id": "ASG-003"}),
+                    ("both assignments hold", {**first, "assignment_id": spelling}, {**second, "assignment_id": "ASG-003"})):
+                shared = data(first_row, second_row)
+                self.assertNotIn(delegate, route(shared),
+                                 "a delegation of an assignment identifier that two assignments share puts its delegate "
+                                 f"on the route ({spelling!r}, {label})")
+                self.assertEqual(decision(shared), "DENY", (spelling, label))
+                self.assertNotIn(second["person_id"], route(shared), "the holder whose identifier is delegated is off the route")
 
     def test_a_delegate_who_holds_no_assignment_any_more_does_not_decide(self):
         delegation = SLICE["delegations"][0]

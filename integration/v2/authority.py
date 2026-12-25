@@ -309,7 +309,11 @@ def lacks_a_clock(record: Mapping[str, Any], *, revocable: bool = True) -> bool:
     Nobody can tell when such a record holds. It never gives anything, and where a record in
     force would refuse something, it refuses too. A record of a kind that is never revoked,
     such as an assignment, has no ``revocation`` field: pass ``revocable=False`` for it.
+    Only the two booleans say whether a record can be revoked. With any other value the
+    record counts as lacking a clock, so it gives nothing and refuses what it would refuse.
     """
+    if type(revocable) is not bool:
+        return True
     fields = (*_CLOCK_FIELDS, "revocation") if revocable else _CLOCK_FIELDS
     return any(field not in record for field in fields)
 

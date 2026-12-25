@@ -319,6 +319,14 @@ def _assignment_key(value: Any) -> str | None:
     return value.strip().casefold()
 
 
+def _assignment_listed_once(slice_data: Mapping[str, Any], assignment_id: Any) -> bool:
+    """True when exactly one assignment of the slice has this identifier, compared in any spelling."""
+    wanted = _assignment_key(assignment_id)
+    return wanted is not None and sum(
+        _assignment_key(row.get("assignment_id")) == wanted for row in slice_data["assignments"]
+    ) == 1
+
+
 def absent_at(slice_data: Mapping[str, Any], assignment_id: str, at_utc: str) -> bool:
     """True when the holder is out of office: a delegation of this assignment is in force.
 
@@ -438,13 +446,20 @@ def _deciders(
     force and covers one of the policy rows decides, as long as the delegate still holds an
     assignment of their own. A vacant seat gives nobody, and so does a seat whose assignment
     names nobody, such as ``UNRESOLVED``. A delegation whose ``policy_ids`` is one text or a
-    mapping covers no policy row.
+    mapping covers no policy row. ``policy_ids`` holds the policy rows of the role of this
+    seat only, so a delegation that lists a policy of another role covers nothing here.
+
+    A delegation names its delegator by the assignment identifier. When two assignments
+    share that identifier, in any spelling, nobody can tell whose delegation it is, and it
+    gives its delegate nothing.
     """
     holder = holder_at(slice_data, position_id, at_utc)
     if holder is None or authority.person_key(holder["person_id"]) is None:
         return []
     if not absent_at(slice_data, holder["assignment_id"], at_utc):
         return [(holder["person_id"], "HOLDER")]
+    if not _assignment_listed_once(slice_data, holder["assignment_id"]):
+        return []
     at = clocks.utc_z_to_micros(at_utc)
     return [
         (delegation["delegate_person_id"], "DELEGATE")
@@ -470,8 +485,11 @@ def approval_route(
 
     ``authority_name`` and ``action_class`` select the AuthorityPolicy rows that apply. Only a
     seat whose role one of those rows names decides. A holder who is present decides. For a
-    holder who is out of office, each delegate with a delegation in force decides. A vacant
-    seat and an absent holder without a delegate give nobody. The proposer never decides.
+    holder who is out of office, each delegate with a delegation in force decides. A
+    delegation covers a seat only through a policy row of that seat's role: a delegation
+    gives what its delegator holds, and never the policy of another role that has the same
+    authority. A vacant seat and an absent holder without a delegate give nobody. The
+    proposer never decides.
 
     A reporting line gives nobody the authority to decide. The write-back contract binds an
     authorization to the approver role its proposal names, so a line manager in another role
@@ -482,14 +500,17 @@ def approval_route(
         row for row in slice_data["authority_policies"]
         if (row["authority"], row["action_class"]) == (authority_name, action_class)
     ]
-    same_authority = {row["role_name"] for row in rows}
-    policy_ids = {row["policy_id"] for row in rows}
+    policies_of_role: dict[str, set[str]] = {}
+    for row in rows:
+        policies_of_role.setdefault(row["role_name"], set()).add(row["policy_id"])
     route: list[dict[str, str]] = []
     # Compared as the rules compare people, so the proposer is left out in any spelling.
     seen_people = {authority.person_key(proposer_person_id)}
-    for position_id in sorted(
-        position_id for position_id, role_name in seat_roles(slice_data).items() if role_name in same_authority
-    ):
+    seats = seat_roles(slice_data)
+    for position_id in sorted(seats):
+        policy_ids = policies_of_role.get(seats[position_id])
+        if policy_ids is None:
+            continue  # no policy row gives the role of this seat this authority
         for person_id, via in _deciders(slice_data, position_id, policy_ids, at_utc):
             if authority.person_key(person_id) not in seen_people:
                 seen_people.add(authority.person_key(person_id))
