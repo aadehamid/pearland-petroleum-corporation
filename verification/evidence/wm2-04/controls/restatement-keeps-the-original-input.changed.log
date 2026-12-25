@@ -11,11 +11,21 @@ test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.tes
 FAIL: test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1249, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
-    self.assertNotIn("feed-1", restated.kernel.state.applied_events, "the original input was applied beside its correction")
-AssertionError: 'feed-1' unexpectedly found in {'feed-1': 'd293d3d8349ecfc2a37e5d2e6b534f1e3eb94e3a3dfe7ad7ba375fa3f370bcd2', 'feed-1r': 'eed46c37a71a3568c9e919a89572cf031d55dc1cc5181b0ba03e606c3f77c668'} : the original input was applied beside its correction
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1506, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
+    restated = br.BranchRuntime.restate(earlier, "release-2", **arguments)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/branch_runtime.py", line 863, in restate
+    raise ValueError("; ".join(problems))
+ValueError: feed-1 was superseded and is queued again
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1508, in test_a_restatement_replaces_one_queued_physical_input_on_a_new_branch
+    self.fail(f"a sound restatement was refused: {exc}")
+AssertionError: a sound restatement was refused: feed-1 was superseded and is queued again
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.012s
+Ran 1 test in 0.011s
 
 FAILED (failures=1)

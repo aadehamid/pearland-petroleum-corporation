@@ -1,0 +1,13 @@
+control: movement-takes-the-name-of-an-entry
+claim: A movement whose entry identifier is taken is refused before it is recorded
+file: integration/v2/subledger.py
+stage: restored
+detector: tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace (tests.test_wm2_04_subledger.AmountTests.test_no_direct_entry_takes_the_name_of_a_movement_and_a_refused_call_leaves_no_trace) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

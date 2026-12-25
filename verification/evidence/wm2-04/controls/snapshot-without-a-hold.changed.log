@@ -11,12 +11,12 @@ test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest (tests.test_wm2
 FAIL: test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest (tests.test_wm2_04_subledger.SnapshotTests.test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_subledger.py", line 554, in test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest
+  File "<copy>/tests/test_wm2_04_subledger.py", line 586, in test_bytes_that_were_edited_are_refused_even_with_a_fresh_digest
     with self.assertRaises(sl.SubledgerError, msg=f"{why} was restored"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: SubledgerError not raised : a hold that was dropped was restored
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.005s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

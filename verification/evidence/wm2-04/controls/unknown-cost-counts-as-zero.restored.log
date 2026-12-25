@@ -1,5 +1,5 @@
 control: unknown-cost-counts-as-zero
-claim: An unknown cost blocks the close and is never a cost of zero
+claim: A receipt without a cost is not valued, and an unknown cost is never 0
 file: integration/v2/subledger.py
 stage: restored
 detector: tests.test_wm2_04_subledger.HandLedgerTests.test_an_unknown_cost_posts_nothing_holds_what_follows_and_blocks_the_close

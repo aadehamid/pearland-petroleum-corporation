@@ -1,0 +1,32 @@
+control: wait-charged-twice
+claim: Each start charges only the wait no earlier start charged
+file: integration/v2/resource_queue.py
+stage: changed
+detector: tests.test_wm2_04_runtime.ResourceQueueTests.test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice) ... FAIL
+
+======================================================================
+FAIL: test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice (tests.test_wm2_04_runtime.ResourceQueueTests.test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 470, in test_the_time_a_request_is_served_is_no_wait_and_no_wait_is_charged_twice
+    self.assertEqual([(row["waited_micros"] // rq.HOUR, row["chargeable_wait_micros"] // rq.HOUR) for row in started],
+AssertionError: Lists differ: [(0, 0), (1, 0), (9, 3), (10, 4)] != [(0, 0), (1, 0), (9, 3), (10, 1)]
+
+First differing element 3:
+(10, 4)
+(10, 1)
+
+- [(0, 0), (1, 0), (9, 3), (10, 4)]
+?                               ^
+
++ [(0, 0), (1, 0), (9, 3), (10, 1)]
+?                               ^
+ : a wait that an earlier start charged was charged again
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

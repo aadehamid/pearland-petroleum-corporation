@@ -11,7 +11,7 @@ test_an_edited_or_missing_row_breaks_the_chain (tests.test_wm2_04_runtime.Financ
 FAIL: test_an_edited_or_missing_row_breaks_the_chain (tests.test_wm2_04_runtime.FinanceOutboxTests.test_an_edited_or_missing_row_breaks_the_chain)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 683, in test_an_edited_or_missing_row_breaks_the_chain
+  File "<copy>/tests/test_wm2_04_runtime.py", line 787, in test_an_edited_or_missing_row_breaks_the_chain
     with self.assertRaisesRegex(fo.OutboxError, "row 2: the payload is not canonical JSON with its SHA-256",
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: OutboxError not raised : an edited payload kept the chain

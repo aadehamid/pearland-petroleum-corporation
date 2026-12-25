@@ -10,17 +10,17 @@ test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm
 ======================================================================
 FAIL: test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone)
 ----------------------------------------------------------------------
-integration.v2.branch_runtime.CheckpointError: The new Branch already has outbox rows
+ValueError: A fork needs a distinct branch
 
 During handling of the above exception, another exception occurred:
 
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1211, in test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
-    with self.assertRaisesRegex(br.CheckpointError, "distinct Branch"):
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-AssertionError: "distinct Branch" does not match "The new Branch already has outbox rows"
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1476, in test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone
+    with self.assertRaisesRegex(ValueError, "distinct Branch name", msg=f"the runtime did not refuse the name of the parent on {name}") as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "distinct Branch name" does not match "A fork needs a distinct branch" : the runtime did not refuse the name of the parent on a database without the Branch
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.019s
+Ran 1 test in 0.021s
 
 FAILED (failures=1)

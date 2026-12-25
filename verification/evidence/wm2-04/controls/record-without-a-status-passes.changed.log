@@ -11,12 +11,12 @@ test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolera
 FAIL: test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance (tests.test_wm2_04_runtime.FidelityTierTests.test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 825, in test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance
+  File "<copy>/tests/test_wm2_04_runtime.py", line 932, in test_a_tier_d_window_holds_only_when_every_closure_residual_is_inside_its_tolerance
     with self.assertRaises(ft.TierHandoffViolation, msg="a record without a status passed"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: TierHandoffViolation not raised : a record without a status passed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

@@ -11,7 +11,7 @@ test_only_safety_trip_breakdown_and_quality_hold_interrupt_work (tests.test_wm2_
 FAIL: test_only_safety_trip_breakdown_and_quality_hold_interrupt_work (tests.test_wm2_04_runtime.ResourceQueueTests.test_only_safety_trip_breakdown_and_quality_hold_interrupt_work)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 382, in test_only_safety_trip_breakdown_and_quality_hold_interrupt_work
+  File "<copy>/tests/test_wm2_04_runtime.py", line 413, in test_only_safety_trip_breakdown_and_quality_hold_interrupt_work
     self.assertEqual(q.requests["S2"]["remaining_micros"], 3 * rq.HOUR + 30 * rq.MINUTE,
 AssertionError: 14400000000 != 12600000000 : interrupted work lost the time it had been served
 

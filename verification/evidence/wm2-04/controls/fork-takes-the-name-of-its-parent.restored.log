@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_fork_clones_every_part_at_once_and_leaves_its_parent_alone) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.019s
+Ran 1 test in 0.017s
 
 OK

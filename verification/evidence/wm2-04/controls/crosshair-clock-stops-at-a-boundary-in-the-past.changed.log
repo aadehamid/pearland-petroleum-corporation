@@ -26,7 +26,7 @@ outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 <copy>/verification/crosshair/check_wm2_runtime.py:274: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:281: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:288: info: Confirmed over all paths.
-<copy>/verification/crosshair/check_wm2_runtime.py:299: error: false when calling prop_the_clock_stops_at_the_earliest_boundary_after_now(-1, 0, False, 0, True, -1) (which returns -1)
+<copy>/verification/crosshair/check_wm2_runtime.py:299: error: false when calling prop_the_clock_stops_at_the_earliest_boundary_after_now(0, 1, False, 0, True, 0) (which returns 0)
 <copy>/verification/crosshair/check_wm2_runtime.py:300: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:301: info: Confirmed over all paths.
 <copy>/verification/crosshair/check_wm2_runtime.py:302: info: Confirmed over all paths.

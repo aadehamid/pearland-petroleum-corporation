@@ -1,0 +1,22 @@
+control: failed-rollback-goes-on
+claim: A Branch whose rollback failed stops
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_rollback_that_fails_stops_the_branch
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_rollback_that_fails_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_rollback_that_fails_stops_the_branch) ... FAIL
+
+======================================================================
+FAIL: test_a_rollback_that_fails_stops_the_branch (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_rollback_that_fails_stops_the_branch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1267, in test_a_rollback_that_fails_stops_the_branch
+    with self.assertRaisesRegex(br.BranchHalted, "RollbackFailure", msg="the Branch went on with half of its state restored"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: BranchHalted not raised : the Branch went on with half of its state restored
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+FAILED (failures=1)

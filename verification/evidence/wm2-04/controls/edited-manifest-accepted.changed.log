@@ -11,9 +11,9 @@ test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_
 FAIL: test_a_checkpoint_whose_parts_do_not_belong_together_is_refused (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_checkpoint_whose_parts_do_not_belong_together_is_refused)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1154, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1382, in test_a_checkpoint_whose_parts_do_not_belong_together_is_refused
     refused("the instant of the manifest changed", manifest={**checkpoint.manifest, "at_utc": at(9)})
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1147, in refused
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1375, in refused
     with self.assertRaises(br.CheckpointError, msg=label):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: CheckpointError not raised : the instant of the manifest changed

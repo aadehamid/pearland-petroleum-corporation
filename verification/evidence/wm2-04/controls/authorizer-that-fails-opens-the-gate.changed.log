@@ -11,7 +11,7 @@ test_a_gated_command_applies_only_when_its_authorizer_says_true (tests.test_wm2_
 FAIL: test_a_gated_command_applies_only_when_its_authorizer_says_true (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_applies_only_when_its_authorizer_says_true)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 260, in test_a_gated_command_applies_only_when_its_authorizer_says_true
+  File "<copy>/tests/test_wm2_04_runtime.py", line 261, in test_a_gated_command_applies_only_when_its_authorizer_says_true
     self.assertEqual(refused["status"], sa.REJECTED, "an authorizer that failed opened the gate")
 AssertionError: 'APPLIED' != 'REJECTED'
 - APPLIED

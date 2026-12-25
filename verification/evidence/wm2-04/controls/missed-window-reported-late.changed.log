@@ -11,7 +11,7 @@ test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_
 FAIL: test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait (tests.test_wm2_04_runtime.ResourceQueueTests.test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 433, in test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait
+  File "<copy>/tests/test_wm2_04_runtime.py", line 518, in test_a_missed_window_is_an_event_and_a_requeued_request_keeps_its_place_and_its_wait
     self.assertEqual(names(q.events_of("T4")), [("ENQUEUED", "T4", "16:00"), ("MISSED_WINDOW", "T4", "16:30"),
 AssertionError: Lists differ: [('EN[48 chars] '16:45'), ('REQUEUED', 'T4', '16:45'), ('STAR[46 chars]30')] != [('EN[48 chars] '16:30'), ('REQUEUED', 'T4', '16:30'), ('STAR[46 chars]30')]
 

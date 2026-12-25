@@ -1,0 +1,28 @@
+control: row-of-another-entry-accepted
+claim: An outbox row holds the entry of its key
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows) ... FAIL
+
+======================================================================
+FAIL: test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1237, in test_finance_posts_its_own_entries_with_their_outbox_rows
+    self.assertEqual(br.BranchRuntime._outbox_problems(entries, other), ["the outbox row of JE-M1 holds another entry"],
+AssertionError: Lists differ: [] != ['the outbox row of JE-M1 holds another entry']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'the outbox row of JE-M1 holds another entry'
+
+- []
++ ['the outbox row of JE-M1 holds another entry'] : a row that holds another entry was not reported
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+FAILED (failures=1)

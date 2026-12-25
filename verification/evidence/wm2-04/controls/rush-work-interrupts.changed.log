@@ -11,9 +11,9 @@ test_only_safety_trip_breakdown_and_quality_hold_interrupt_work (tests.test_wm2_
 FAIL: test_only_safety_trip_breakdown_and_quality_hold_interrupt_work (tests.test_wm2_04_runtime.ResourceQueueTests.test_only_safety_trip_breakdown_and_quality_hold_interrupt_work)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 369, in test_only_safety_trip_breakdown_and_quality_hold_interrupt_work
-    self.assertEqual(rq.interrupts(arriving, working),
-AssertionError: True != False : SAFETY arrives while TRIP is worked on
+  File "<copy>/tests/test_wm2_04_runtime.py", line 397, in test_only_safety_trip_breakdown_and_quality_hold_interrupt_work
+    self.assertFalse(rq.interrupts("RUSH", "STANDARD"), "rush work interrupted standard work")
+AssertionError: True is not false : rush work interrupted standard work
 
 ----------------------------------------------------------------------
 Ran 1 test in 0.000s

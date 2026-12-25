@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.079s
+Ran 1 test in 0.088s
 
 OK

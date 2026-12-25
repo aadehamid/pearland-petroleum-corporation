@@ -1,0 +1,36 @@
+control: input-due-now-hides-the-next-one
+claim: The clock stops at the first input after now, also when others are due now
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one) ... FAIL
+
+======================================================================
+FAIL: test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1057, in test_an_input_due_now_does_not_hide_a_later_one
+    taken = runtime.advance_to(at(1))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/branch_runtime.py", line 657, in advance_to
+    return self._advance(target, control)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/branch_runtime.py", line 685, in _advance
+    self._step_kernel(boundary)
+  File "<copy>/integration/v2/branch_runtime.py", line 646, in _step_kernel
+    raise tiers.TierHandoffViolation(
+integration.v2.fidelity_tiers.TierHandoffViolation: Tank TK-301 closed the step to 2026-05-06T17:00:00.000000Z at a mass its flows do not give
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1059, in test_an_input_due_now_does_not_hide_a_later_one
+    self.fail(f"a sound run was stopped, because an input due now hid the next one: {exc}")
+AssertionError: a sound run was stopped, because an input due now hid the next one: Tank TK-301 closed the step to 2026-05-06T17:00:00.000000Z at a mass its flows do not give
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

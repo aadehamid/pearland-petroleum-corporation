@@ -1,0 +1,22 @@
+control: correction-changes-the-order
+claim: A correction keeps the place of its original among the inputs of that instant
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier) ... FAIL
+
+======================================================================
+FAIL: test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1551, in test_a_correction_keeps_the_place_of_its_original_and_retires_its_identifier
+    with self.assertRaisesRegex(ValueError, "would change the order", msg="a correction moved past an input of the same instant"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : a correction moved past an input of the same instant
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+FAILED (failures=1)

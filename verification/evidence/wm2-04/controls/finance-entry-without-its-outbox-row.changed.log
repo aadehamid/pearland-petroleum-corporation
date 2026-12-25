@@ -1,0 +1,31 @@
+control: finance-entry-without-its-outbox-row
+claim: An entry Finance posts itself gets its outbox row
+file: integration/v2/branch_runtime.py
+stage: changed
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows) ... FAIL
+
+======================================================================
+FAIL: test_finance_posts_its_own_entries_with_their_outbox_rows (tests.test_wm2_04_runtime.BranchRuntimeTests.test_finance_posts_its_own_entries_with_their_outbox_rows)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1209, in test_finance_posts_its_own_entries_with_their_outbox_rows
+    same()
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1202, in <lambda>
+    same = lambda: self.assertEqual([entry["idempotency_key"] for entry in runtime.subledger.entries],
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['movement:M1', 'movement:M2'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'movement:M1'
+
+- ['movement:M1', 'movement:M2']
++ [] : an entry has no outbox row
+
+----------------------------------------------------------------------
+Ran 1 test in 0.006s
+
+FAILED (failures=1)

@@ -11,7 +11,7 @@ test_a_command_that_changes_state_of_another_domain_is_rolled_back (tests.test_w
 FAIL: test_a_command_that_changes_state_of_another_domain_is_rolled_back (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_command_that_changes_state_of_another_domain_is_rolled_back)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 227, in test_a_command_that_changes_state_of_another_domain_is_rolled_back
+  File "<copy>/tests/test_wm2_04_runtime.py", line 228, in test_a_command_that_changes_state_of_another_domain_is_rolled_back
     self.assertEqual(record["status"], sa.ROLLED_BACK, "a command changed state of another domain and was applied")
 AssertionError: 'APPLIED' != 'ROLLED_BACK'
 - APPLIED

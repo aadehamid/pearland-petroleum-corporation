@@ -11,7 +11,7 @@ test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid (tests.test
 FAIL: test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid (tests.test_wm2_04_runtime.FidelityTierTests.test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 737, in test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid
+  File "<copy>/tests/test_wm2_04_runtime.py", line 844, in test_tier_r_steps_one_hour_and_tier_c_one_minute_on_an_absolute_grid
     self.assertEqual(clocks.micros_to_utc_z(ft.next_grid(now, ft.STEP_MICROS["R"])), "2026-05-06T17:00:00.000000Z")
 AssertionError: '2026-05-06T17:20:30.000000Z' != '2026-05-06T17:00:00.000000Z'
 - 2026-05-06T17:20:30.000000Z

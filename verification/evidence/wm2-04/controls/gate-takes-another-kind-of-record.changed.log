@@ -11,7 +11,7 @@ test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carrie
 FAIL: test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none (tests.test_wm2_04_runtime.StateAuthorityTests.test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 174, in test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none
+  File "<copy>/tests/test_wm2_04_runtime.py", line 175, in test_a_gated_command_needs_a_reference_of_its_own_kind_and_an_ungated_one_carries_none
     self.assertTrue(sa.command_problems({**gated, "authorization_ref": reference}), reference)
 AssertionError: [] is not true : {'kind': 'ACCESS_GRANT', 'id': 'REL-1'}
 

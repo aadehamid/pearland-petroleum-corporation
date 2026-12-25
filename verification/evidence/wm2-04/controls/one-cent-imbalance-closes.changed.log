@@ -11,7 +11,7 @@ test_a_journal_one_cent_out_of_balance_does_not_close (tests.test_wm2_04_subledg
 FAIL: test_a_journal_one_cent_out_of_balance_does_not_close (tests.test_wm2_04_subledger.CloseTests.test_a_journal_one_cent_out_of_balance_does_not_close)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_subledger.py", line 356, in test_a_journal_one_cent_out_of_balance_does_not_close
+  File "<copy>/tests/test_wm2_04_subledger.py", line 388, in test_a_journal_one_cent_out_of_balance_does_not_close
     self.assertEqual(decision["status"], "BLOCKED", "a journal one cent out of balance took its final close")
 AssertionError: 'CLOSED' != 'BLOCKED'
 - CLOSED

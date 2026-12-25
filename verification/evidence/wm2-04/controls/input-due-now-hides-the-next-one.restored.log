@@ -1,0 +1,13 @@
+control: input-due-now-hides-the-next-one
+claim: The clock stops at the first input after now, also when others are due now
+file: integration/v2/branch_runtime.py
+stage: restored
+detector: tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_input_due_now_does_not_hide_a_later_one (tests.test_wm2_04_runtime.BranchRuntimeTests.test_an_input_due_now_does_not_hide_a_later_one) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.005s
+
+OK

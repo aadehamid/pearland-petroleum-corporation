@@ -11,12 +11,12 @@ test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy (t
 FAIL: test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1022, in test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1159, in test_a_domain_writes_only_its_own_parts_and_commercial_reads_credit_as_a_copy
     with self.assertRaisesRegex(br.SingleWriterViolation, "sends a command", msg=f"{domain} was handed {name}"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: SingleWriterViolation not raised : COMMERCIAL_CRM was handed subledger
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.014s
+Ran 1 test in 0.004s
 
 FAILED (failures=1)

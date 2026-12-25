@@ -1,13 +1,17 @@
 check: WM2-RUN-01/negative-controls
-revision: c8b4c0ef011293192ec0f568897732190f199703
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-ynid_bps/controls
+revision: 456aa4a77f8637771afb69c07c50497ebaeb9f2b
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_04_mutation_controls --evidence <tmp>/wm2-04-evidence-bl_hmrsw/controls
 exit code: 0
 --- stdout ---
   ok    one-cent-imbalance-closes · A journal one cent out of balance does not close
-  ok    unknown-cost-counts-as-zero · An unknown cost blocks the close and is never a cost of zero
+  ok    unknown-cost-counts-as-zero · A receipt without a cost is not valued, and an unknown cost is never 0
   ok    tier-jump-over-tolerance-accepted · A total that moves by more than its tolerance at a change of tier is a violation
   ok    dropped-restore-tail-accepted · A restored database without the recorded outbox tail raises RECOVERY_GAP
   ok    non-writer-mutation-kept · A command that changes state of another domain is rolled back
+  ok    close-gate-forgets-the-unknown-costs · An open UNKNOWN_COST hold blocks the close
+  ok    movement-takes-the-name-of-an-entry · A movement whose entry identifier is taken is refused before it is recorded
+  ok    direct-entry-takes-the-name-of-a-movement · A direct entry does not take the identifier or the key of a movement's entry
+  ok    planned-entry-not-checked · Every entry a cost gives is checked before the first one posts
   ok    half-rounds-up · A half goes to the even cent
   ok    hold-of-an-earlier-period-forgotten · An unknown cost of an earlier period blocks every later close
   ok    period-closes-out-of-order · A period closes only after the period before it
@@ -25,6 +29,8 @@ exit code: 0
   ok    truthy-answer-opens-a-gate · Only the answer True of the authorizer opens a gate
   ok    gate-without-an-authorizer-is-open · A gate that no authorizer checks stays shut
   ok    authorizer-that-fails-opens-the-gate · An authorizer that cannot check the record refuses the command
+  ok    authorizer-changes-state · An authorizer that changes state is undone and its command is refused
+  ok    authorizer-edits-the-command · An authorizer gets its own copy of the command
   ok    command-log-of-another-branch-restored · A command log is restored only on its own Branch
   ok    standard-work-in-the-rush-lane · The rush lane serves rush work and more urgent work only
   ok    rush-work-interrupts · Only SAFETY, TRIP, BREAKDOWN and QUALITY_HOLD interrupt work
@@ -33,6 +39,12 @@ exit code: 0
   ok    patience-ends-one-instant-late · Patience ends at its last instant
   ok    missed-window-reported-late · A window that closes is reported at the instant it closes
   ok    whole-wait-is-chargeable · Only the wait past the free time is chargeable
+  ok    interrupted-work-runs-out-of-patience · Patience ends with the first start
+  ok    interrupted-work-misses-its-window · The window ends with the first start
+  ok    served-time-counts-as-a-wait · The time a request was served is no wait
+  ok    wait-charged-twice · Each start charges only the wait no earlier start charged
+  ok    wait-not-compared-with-the-events · The wait of a request is the time its events say it spent in the queue
+  ok    started-work-that-left-not-reported · The record says when work that had started left as if it never had
   ok    escalation-repeats · A waiting request escalates once
   ok    permit-lead-ignored · Maintenance waits for its permit lead
   ok    daily-cap-ignored · Maintenance waits for the daily cap of its craft
@@ -44,8 +56,12 @@ exit code: 0
   ok    key-reused-for-another-payload · An idempotency key carries one payload
   ok    edited-payload-keeps-the-chain · A row whose payload was edited breaks the chain
   ok    missing-row-keeps-the-chain · A missing row breaks the chain
+  ok    refused-group-keeps-its-first-rows · Several rows are added together or not at all
   ok    tank-moves-while-the-total-holds · Each tank is held to the mass tolerance at a change of tier
   ok    handoff-record-not-enforced · A handoff that did not hold stops the run
+  ok    failed-handoff-keeps-the-new-tier · A handoff that did not hold leaves the Branch in the tier it had
+  ok    stopped-branch-goes-on · A Branch that stopped at a check takes no further step
+  ok    input-due-now-hides-the-next-one · The clock stops at the first input after now, also when others are due now
   ok    missing-side-is-not-evaluated · A total with one side missing is a violation
   ok    unmodeled-quantity-passes · A quantity no tier models is NOT_EVALUATED and never a pass
   ok    ledger-moves-by-a-cent-at-a-handoff · The ledger moves by zero cents at a change of tier
@@ -61,6 +77,7 @@ exit code: 0
   ok    release-outside-its-schema-clears-a-lot · Only a Release Authorization that passes its schema clears a lot
   ok    release-under-another-identifier-clears-a-lot · A release is the record its reference names
   ok    issuer-without-the-role-clears-a-lot · The issuer of a release held the role the release names
+  ok    absent-holder-issues-a-release · While the holder is out of office the delegate issues the release
   ok    hold-cleared-without-a-second-check · The quality hold checks the release again when it clears
   ok    unknown-lot-is-released · A lot that is not on record is not released
   ok    swapped-part-passes-the-manifest · A checkpoint part that is not the sealed bytes is refused
@@ -71,6 +88,18 @@ exit code: 0
   ok    host-randomness-imported · No runtime module imports another source of chance
   ok    start-allowed-at-the-end-of-its-window · A request may start only inside its half-open window
   ok    entry-without-its-outbox-row · A movement posts its entry and its outbox row together
+  ok    finance-entry-without-its-outbox-row · An entry Finance posts itself gets its outbox row
+  ok    row-that-cannot-be-written-is-forgotten · A Branch whose outbox row cannot be written stops
+  ok    failed-rollback-goes-on · A Branch whose rollback failed stops
+  ok    entry-without-a-row-is-sealed · A checkpoint needs one outbox row for each entry
+  ok    row-of-another-entry-accepted · An outbox row holds the entry of its key
+  ok    sealed-outbox-not-compared-with-the-journal · A Branch is restored only when its journal and its sealed outbox agree
+  ok    sealed-outbox-of-another-branch · The sealed outbox ends at the head its manifest records
+  ok    interval-state-of-another-instant-taken · The interval-control state stands at the instant of the kernel
+  ok    parts-of-two-instants-sealed · A checkpoint holds the parts of one instant
+  ok    fork-shares-the-workforce-slice · A fork has its own copy of the workforce slice
+  ok    correction-changes-the-order · A correction keeps the place of its original among the inputs of that instant
+  ok    superseded-input-comes-back · A superseded input is never applied again
   ok    fork-writes-its-outbox-before-its-parts · A fork that cannot clone one part clones none
   ok    fork-takes-the-name-of-its-parent · A fork needs a Branch name of its own
   ok    checkpoint-restored-at-another-instant · The parts of a checkpoint stand at the instant of its manifest
@@ -85,7 +114,7 @@ exit code: 0
   ok    sealed-record-is-not-canonical · A sealed record is the canonical record with the digest of its content
   ok    smt-one-cent-imbalance-closes · The shipped close gate is the gate of the solver model
   ok    crosshair-half-rounds-up · A half goes to the even cent
-  ok    crosshair-unknown-cost-counts-as-zero · An unknown cost blocks the close
+  ok    crosshair-close-gate-forgets-the-unknown-costs · An unknown cost blocks the close
   ok    crosshair-one-cent-imbalance-closes · A journal one cent out of balance does not close
   ok    crosshair-non-writer-may-write · Each kind of state has one writer
   ok    crosshair-any-domain-sends-any-command · A command comes only from the domains its type names
@@ -93,7 +122,7 @@ exit code: 0
   ok    crosshair-ledger-moves-by-a-cent-at-a-handoff · The ledger moves by zero cents at a change of tier
   ok    crosshair-clock-stops-at-a-boundary-in-the-past · The master clock stops only at a boundary after now
   ok    crosshair-rush-work-interrupts · Only the four urgent classes interrupt work
-90 of 90 negative controls failed before the change was undone and passed after it.
+119 of 119 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

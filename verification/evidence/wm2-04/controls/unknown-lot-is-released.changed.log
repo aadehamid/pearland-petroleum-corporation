@@ -11,7 +11,7 @@ test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.t
 FAIL: test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force (tests.test_wm2_04_runtime.BranchRuntimeTests.test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_runtime.py", line 1102, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
+  File "<copy>/tests/test_wm2_04_runtime.py", line 1330, in test_a_lot_leaves_quality_hold_only_by_a_release_authorization_in_force
     self.assertEqual(runtime.quality.state_of("LOT-9", "DISPATCH"), br.QUALITY_HOLD, "an unknown lot is not released")
 AssertionError: 'RELEASED' != 'QUALITY_HOLD'
 - RELEASED
@@ -19,6 +19,6 @@ AssertionError: 'RELEASED' != 'QUALITY_HOLD'
  : an unknown lot is not released
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.083s
+Ran 1 test in 0.086s
 
 FAILED (failures=1)

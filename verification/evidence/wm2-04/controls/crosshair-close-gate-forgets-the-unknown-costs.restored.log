@@ -1,4 +1,4 @@
-control: crosshair-unknown-cost-counts-as-zero
+control: crosshair-close-gate-forgets-the-unknown-costs
 claim: An unknown cost blocks the close
 file: integration/v2/subledger.py
 stage: restored

@@ -11,7 +11,7 @@ test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.Cre
 FAIL: test_an_order_over_the_limit_is_denied_and_held (tests.test_wm2_04_subledger.CreditTests.test_an_order_over_the_limit_is_denied_and_held)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_subledger.py", line 384, in test_an_order_over_the_limit_is_denied_and_held
+  File "<copy>/tests/test_wm2_04_subledger.py", line 416, in test_an_order_over_the_limit_is_denied_and_held
     self.assertEqual((over["decision"], over["reason"], over["exposure_cents"]), ("DENY", "OVER_CREDIT_LIMIT", 1_500_001),
 AssertionError: Tuples differ: ('ALLOW', 'WITHIN_LIMIT', 475001) != ('DENY', 'OVER_CREDIT_LIMIT', 1500001)
 
@@ -23,6 +23,6 @@ First differing element 0:
 + ('DENY', 'OVER_CREDIT_LIMIT', 1500001) : an order one cent over the credit limit was allowed
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

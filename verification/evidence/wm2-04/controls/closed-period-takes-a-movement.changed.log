@@ -11,9 +11,10 @@ test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_sub
 FAIL: test_a_period_closes_once_in_order_and_then_takes_nothing (tests.test_wm2_04_subledger.CloseTests.test_a_period_closes_once_in_order_and_then_takes_nothing)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_04_subledger.py", line 347, in test_a_period_closes_once_in_order_and_then_takes_nothing
-    self.assertNotIn("M1", [movement["movement_id"] for movement in ledger.movements.get("ULSD", [])],
-AssertionError: 'M1' unexpectedly found in ['M1'] : a movement that a closed period refused was recorded
+  File "<copy>/tests/test_wm2_04_subledger.py", line 377, in test_a_period_closes_once_in_order_and_then_takes_nothing
+    with self.assertRaises(sl.SubledgerError, msg=f"a closed period took a receipt of {name} cost"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: SubledgerError not raised : a closed period took a receipt of unknown cost
 
 ----------------------------------------------------------------------
 Ran 1 test in 0.001s
