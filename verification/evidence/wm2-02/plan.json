@@ -112,7 +112,7 @@
           "required": true,
           "tool": "Quint with Apalache",
           "version": "Quint 0.35.0 through npx @informalsystems/quint@0.35.0, Apalache 0.62.4",
-          "runtime": "Node.js and the Java runtime Apalache starts, as reported in the log",
+          "runtime": "Node.js 22.23.2 and OpenJDK 24.0.2, as printed at the top of the log",
           "configuration": "python3 -B -m scripts.quint_checks, the repository gate, which verifies every registered model and mutant. For this check it runs quint verify --main=wm2_authority --invariant=safety_all --max-steps=10 and the eleven wm2_mutant_* cases",
           "scope": "The model verification/quint/wm2_authority.qnt to depth 10: one backdated grant, one revocation recorded after its effective time, a DENY on the contractor role, a release that only the laboratory issues, a permit, the dispatch and work guards, maker-checker and writes by control level. The invariant safety_all joins ten invariants. Each of the eleven mutants removes one guard and must give a counterexample on its named invariant.",
           "assumptions": [
@@ -145,7 +145,7 @@
           "method": "test",
           "required": true,
           "tool": "Python unittest",
-          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, deltalake, duckdb and pyarrow as resolved in the log",
+          "version": "pyyaml 6.0.5, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m unittest -v tests.test_j34_model_conformance",
           "scope": "10 tests over the ten registered Quint models. For wm2_authority the harness replays eleven steps of the model through integration/v2/authority.py and compares each state, and its mutation probe replaces combine_effects and must diverge at step 5 on deny_wins. The tests also pin the lists of models and of 29 mutants against scripts/quint_checks.py.",
