@@ -44,6 +44,19 @@ def parse_utc_timestamp(ts: str) -> datetime:
         raise ValueError("Timestamp outside UTC range") from exc
 
 
+def require_utc(instant: datetime) -> datetime:
+    """Return an aware datetime as UTC. Reject a naive, nonexistent or ambiguous local time."""
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise ValueError("datetime must be timezone-aware")
+    if instant.astimezone(timezone.utc).astimezone(instant.tzinfo).replace(tzinfo=None) != instant.replace(tzinfo=None):
+        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
+    if instant.fold != 0:
+        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
+    if instant.replace(fold=0).utcoffset() != instant.replace(fold=1).utcoffset():
+        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
+    return instant.astimezone(timezone.utc)
+
+
 @dataclass(frozen=True)
 class AccessGrant:
     role: str
