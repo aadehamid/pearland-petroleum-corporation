@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (c275e6e6ad7b)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (e756c0979d51)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -1120,7 +1120,7 @@ a:hover { text-decoration: underline; }
           <td class="mono">2026-12-25</td>
           <td><span class="badge muted-badge">Governance / World Model v2 operating defaults</span></td>
           <td class="mono"><a href="../../adr/0103-wm2-operating-defaults-bays-approvals-and-meter-proving.md">ADR-0103</a>, <code>docs/adr-0103-wm2-operating-defaults</code></td>
-          <td>Recorded <code>ADR-0103</code>, which holds three owner decisions. It amends <code>ADR-0095</code>, clarifies <code>ADR-0098</code> and extends <code>ADR-0093</code>. <code>TERM-03</code> has 6 truck bays in place of 2, because two bays load 64 trucks a day and the contracts need about 134. A line manager does not approve in place of a named approver who is away: the manager is notified, a delegate may decide, and otherwise the request expires. The notice and the expiry are not built yet. The daily custody meters of the plant are proved every 14 days in place of 180, because the agent estimates (<code>ESTIMATED</code>, a simulation that is not in the repository) that at 180 days a run of 1,096 days stays in the E1 band about 0.1% of the time. The v2 priors hold the new interval, and the frozen v1 priors do not change. This record changes no code. <code>WM2-04</code> (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/267">#267</a>) and <code>WM2-05</code> (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/268">#268</a>) apply the values. Saved verbatim owner words in <code>docs/adr/answers/2026-12-25-wm2-operating-defaults.md</code>.</td>
+          <td>Recorded <code>ADR-0103</code>, which holds three owner decisions. It amends <code>ADR-0095</code>, clarifies <code>ADR-0098</code> and extends <code>ADR-0093</code>. <code>TERM-03</code> has 6 truck bays in place of 2, because two bays load 64 trucks a day and the contracts need about 134 (<code>ESTIMATED</code> by the agent from draft orders that are not in the repository yet). A line manager does not approve in place of a named approver who is away: the manager is notified, a delegate may decide, and otherwise the request expires. The notice, the expiry and the new decision ID for an escalation are not built yet, and the code still counts an approver who is away without a delegation as present. The daily custody meters of the plant are proved every 14 days in place of 180, because the agent estimates (<code>ESTIMATED</code>, a simulation that is not in the repository) that at 180 days a run of 1,096 days stays in the E1 band about 0.1% of the time. The World Model v2 priors, which stay in the private bucket, hold the new interval. The frozen World Model v1 priors in <code>evaluation/hidden/refinery_a_realism_priors_v2.yaml</code> do not change. This record changes no code. <code>WM2-04</code> (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/267">#267</a>) and <code>WM2-05</code> (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/268">#268</a>) apply the values. Saved verbatim owner words in <code>docs/adr/answers/2026-12-25-wm2-operating-defaults.md</code>.</td>
           <td>Verified <code>scripts/adr_graph.py check</code> and <code>scripts/build_program_build_log.py --check</code>; <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
         </tr></tbody>
       </table>
@@ -1134,7 +1134,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">c275e6e6ad7b</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">e756c0979d51</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">f89b703ae3f5</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
