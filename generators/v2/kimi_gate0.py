@@ -44,7 +44,7 @@ def bulk_seconds(slowest_chunk: int, ledger: int, artifacts: int, workers: int) 
 def evaluate(docs: Sequence[Mapping[str, Any]], run: RunReport, ledger: ChunkReport, efforts: Sequence[str | None],
              spent: guards.Usage, seconds: float, *, workers: int = guards.MAX_WORKERS) -> dict[str, Any]:
     """Return the receipt of the pilot. ``spent`` and ``seconds`` are the totals of the run ledger."""
-    gates = [_coverage(docs), _live_model(run), _effort(efforts, run, ledger), _reasoning(docs, run), _validation(docs, run, ledger)]
+    gates = [coverage(docs), _live_model(run), _effort(efforts, run, ledger), _reasoning(docs, run), _validation(docs, run, ledger)]
     projected = _projection(run, ledger, spent, workers)
     gates.append(_extrapolation(run, spent, seconds, projected))
     return {
@@ -64,7 +64,7 @@ def _gate(name: str, failed: list[str], unknown: Sequence[str] = ()) -> Gate:
     return Gate(name, FAIL if failed else NOT_ESTABLISHED if unknown else PASS, tuple([*failed, *unknown]))
 
 
-def _coverage(docs: Sequence[Mapping[str, Any]]) -> Gate:
+def coverage(docs: Sequence[Mapping[str, Any]]) -> Gate:
     formats = [str(doc.get("file_format")) for doc in docs]
     failed = []
     if len(docs) != PILOT_ARTIFACTS:

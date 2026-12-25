@@ -1,16 +1,22 @@
 """Tests of the pass gates of the Kimi pilot (WM2-06). They use made-up results and make no call."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from generators.ppc018_corpus_catalog import FORMAT_DEFAULT_LOCATOR
 from generators.v2 import kimi_author as ka
 from generators.v2 import kimi_gate0 as gate0
 from generators.v2 import kimi_guards as g
-from tests.test_wm2_06_kimi_author import VERSION, brief, narrative
+from generators.v2 import kimi_pilot as pilot_module
+from tests.test_wm2_06_kimi_author import VERSION, brief, ids_in, narrative
 
 FORMATS = sorted(FORMAT_DEFAULT_LOCATOR)
 
@@ -151,6 +157,67 @@ class Gate0Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate0.bulk_seconds(*wrong)
 
+
+class PilotTests(unittest.TestCase):
+    """The whole pilot with a stand-in for the CLI."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.hidden = {"decision_ids": ["DEC-0001"], "timeline": {"outcome": "the private outcome"}}
+
+    @staticmethod
+    def answer(prompt: str, timeout: int) -> ka.CallResult:
+        if "DOCUMENTS:" in prompt:
+            text = {name: narrative(dialogue_or_thread=TURNS) for name in ids_in(prompt)}
+        else:
+            text = {"decisions_hidden": [{"decision_id": "DEC-0001", "canonical_rationale": "the private outcome", "actual_outcome_summary": "o"}],
+                    "contradictions_hidden": [{"contradiction_id": "C1", "classification": "c", "summary": "s", "artifact_ids": ["ART-01"],
+                                               "true_resolution": "t"}],
+                    "golden_evaluation_questions": [{"question_id": "Q1", "as_of_utc": "t", "question": "q", "expected_answer_summary": "a",
+                                                     "expected_evidence_artifacts": ["ART-01"]}]}
+        return ka.CallResult(json.dumps(text), usage=g.Usage(2_000, 0, 5_000), resolved_model_id="k3.1-pro", effort="high")
+
+    def run_it(self, transport, docs=None) -> dict:
+        return pilot_module.run_pilot(docs or pilot_docs(), self.hidden, self.root / "run", transport, VERSION, sleep=lambda seconds: None,
+                                      jitter=lambda: 0.0, clock=lambda: 0.0)
+
+    def test_a_sound_pilot_passes_and_its_receipt_holds_no_text(self) -> None:
+        receipt = self.run_it(self.answer)
+        self.assertEqual((receipt["bulk_run_allowed"], receipt["exit_code"], receipt["pilot"]["calls"]), (True, 0, 5))
+        saved = (self.root / "run/receipt.json").read_text()
+        self.assertEqual(json.loads(saved), json.loads(json.dumps(receipt)))
+        for text in ("private outcome", "stays on hold", "LOT-44"):
+            self.assertNotIn(text, saved)
+        self.assertIn("private outcome", next((self.root / "run/hidden").rglob("*.json")).read_text())
+        self.assertFalse([path for path in (self.root / "run/observable").rglob("*.json") if "private outcome" in path.read_text()])
+
+    def test_a_resumed_pilot_cannot_pass(self) -> None:
+        self.run_it(self.answer)
+        receipt = self.run_it(self.answer)
+        self.assertEqual((receipt["bulk_run_allowed"], receipt["gates"]["extrapolation"]["result"]), (False, "NOT_ESTABLISHED"))
+
+    def test_a_dear_model_does_not_pass(self) -> None:
+        dear = lambda prompt, timeout: dataclasses.replace(self.answer(prompt, timeout), usage=g.Usage(2_000, 0, 12_000))  # noqa: E731
+        receipt = self.run_it(dear)
+        self.assertEqual((receipt["status"], receipt["gates"]["extrapolation"]["result"], receipt["bulk_run_allowed"]), ("COMPLETE", "FAIL", False))
+
+    def test_a_stopped_pilot_asks_for_no_ledger(self) -> None:
+        receipt = self.run_it(lambda prompt, timeout: ka.CallResult(failure=g.WINDOW_EXHAUSTED, message="quota"))
+        self.assertEqual((receipt["status"], receipt["exit_code"], receipt["bulk_run_allowed"]), ("RESUME_LATER", 75, False))
+        self.assertFalse((self.root / "run/hidden").exists())
+
+    def test_the_command_calls_nothing_without_live(self) -> None:
+        briefs, context = self.root / "briefs.json", self.root / "context.json"
+        context.write_text(json.dumps(self.hidden))
+        arguments = ["--briefs", str(briefs), "--hidden-context", str(context), "--run-dir", str(self.root / "run")]
+        with mock.patch.object(ka, "live_transport", side_effect=AssertionError("called")), contextlib.redirect_stdout(io.StringIO()):
+            briefs.write_text(json.dumps(pilot_docs()))
+            self.assertEqual(pilot_module.main(arguments), 0)
+            briefs.write_text(json.dumps(pilot_docs()[:11]))
+            self.assertEqual(pilot_module.main([*arguments, "--live"]), 5)
+        self.assertFalse((self.root / "run").exists())
 
 if __name__ == "__main__":
     unittest.main()
