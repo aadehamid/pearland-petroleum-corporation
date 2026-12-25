@@ -289,16 +289,10 @@ def _sha256_hex(data: bytes) -> str:
 
 
 def _dt_to_us(dt: datetime) -> int:
-    if dt.tzinfo is None or dt.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware")
-    if dt.astimezone(timezone.utc).astimezone(dt.tzinfo).replace(tzinfo=None) != dt.replace(tzinfo=None):
-        raise ValueError("nonexistent DST datetime (spring-forward gap) is rejected")
-    if dt.fold != 0:
-        raise ValueError("ambiguous DST datetime (fold != 0) is rejected")
-    if dt.replace(fold=0).utcoffset() != dt.replace(fold=1).utcoffset():
-        raise ValueError("ambiguous DST datetime (fall-back overlap) is rejected")
+    from lakehouse.delta.reader_as_of import require_utc
+
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    delta = dt.astimezone(timezone.utc) - epoch
+    delta = require_utc(dt) - epoch
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
 
 
