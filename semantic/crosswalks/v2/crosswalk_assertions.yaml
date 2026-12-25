@@ -1,0 +1,283 @@
+# World Model v2 Crosswalk Assertion seeds (ADR-0097, ADR-0056, WM2-03).
+# The Identity Steward of the simulation reviews this file in Git. Each row is one dated statement that a native
+# identifier of a source system stands for a canonical PPC reference. Nothing here merges two things:
+# integration/v2/crosswalks.py resolves a native identifier only when exactly one ACCEPTED identity assertion in
+# force names one canonical reference, and answers UNRESOLVED otherwise. owl:sameAs is not a mapping relation.
+# Every row is SYNTHETIC. The decision references name decisions of the simulated steward, not of the owner.
+schema_version: 2.0.0
+crosswalk_release_id: xw-2026-12-25.1
+steward_ref: IDENTITY_STEWARD
+assertions:
+- assertion_id: XW-0001
+  source_system: edi_engineering
+  source_namespace: dexpi-plant-section
+  native_id: '510'
+  canonical_ref: ppc:unit/5A
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0001
+  provenance_class: SYNTHETIC
+  evidence_ref: 'unit5a-v1 P&ID sheets 510-PID-001 to 510-PID-005'
+- assertion_id: XW-0002
+  source_system: tar_p6
+  source_namespace: p6-wbs
+  native_id: '5A'
+  canonical_ref: ppc:unit/5A
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0001
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_design_basis.yaml units 5A'
+- assertion_id: XW-0003
+  source_system: cmms
+  source_namespace: floc-prefix
+  native_id: 'REFA-U5A'
+  canonical_ref: ppc:unit/5A
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0001
+  provenance_class: SYNTHETIC
+  evidence_ref: 'unit5a-v2 item codes REFA-U5A-MAT-001 to REFA-U5A-MAT-004'
+- assertion_id: XW-0004
+  source_system: ot_historian
+  source_namespace: legacy-area-code
+  native_id: '510'
+  canonical_ref: ppc:unit/5A
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: CONFLICT
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0002
+  provenance_class: SYNTHETIC
+  evidence_ref: 'legacy historian area table, row 510, first reading'
+- assertion_id: XW-0005
+  source_system: ot_historian
+  source_namespace: legacy-area-code
+  native_id: '510'
+  canonical_ref: ppc:unit/5D
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: CONFLICT
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0002
+  provenance_class: SYNTHETIC
+  evidence_ref: 'legacy historian area table, row 510, second reading'
+- assertion_id: XW-0006
+  source_system: ot_historian
+  source_namespace: historian-short-name
+  native_id: 'TI-101'
+  canonical_ref: ppc:tag/REFA.CDU.TI_1002.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0003
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_ot_tags_v2.yaml tag REFA.CDU.TI_1002.PV'
+- assertion_id: XW-0007
+  source_system: ot_historian
+  source_namespace: historian-short-name
+  native_id: 'TI-101'
+  canonical_ref: ppc:tag/REFA.FCC.TI_4002.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0003
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_ot_tags_v2.yaml tag REFA.FCC.TI_4002.PV'
+- assertion_id: XW-0008
+  source_system: ot_historian
+  source_namespace: dcs-cdu
+  native_id: 'TI-101'
+  canonical_ref: ppc:tag/REFA.CDU.TI_1002.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0003
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_ot_tags_v2.yaml tag REFA.CDU.TI_1002.PV'
+- assertion_id: XW-0009
+  source_system: ot_historian
+  source_namespace: dcs-fcc
+  native_id: 'TI-101'
+  canonical_ref: ppc:tag/REFA.FCC.TI_4002.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0003
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_ot_tags_v2.yaml tag REFA.FCC.TI_4002.PV'
+- assertion_id: XW-0010
+  source_system: ot_historian
+  source_namespace: dcs-dht
+  native_id: 'FI5101_OLD'
+  canonical_ref: ppc:tag/REFA.DHT.FI_5101.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: '2026-09-01T05:00:00.000000Z'
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0004
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_ot_tags_v2.yaml tag REFA.DHT.FI_5101.PV'
+- assertion_id: XW-0011
+  source_system: ot_historian
+  source_namespace: dcs-dht
+  native_id: 'FI-5101'
+  canonical_ref: ppc:tag/REFA.DHT.FI_5101.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2026-09-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0004
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_ot_tags_v2.yaml tag REFA.DHT.FI_5101.PV'
+- assertion_id: XW-0012
+  source_system: ot_historian
+  source_namespace: dcs-dht
+  native_id: 'FI5101_OLD'
+  canonical_ref: ppc:tag/REFA.DHT.FI_5101.PV
+  mapping_relation: ppcb:formerlyIdentified
+  valid_from_utc: '2026-09-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0004
+  provenance_class: SYNTHETIC
+  evidence_ref: 'tag rename record of 2026-09-01'
+- assertion_id: XW-0013
+  source_system: ot_historian
+  source_namespace: vendor-skid
+  native_id: 'PKG_H2_FT01'
+  canonical_ref: ppc:tag/REFA.SMR.FI_6001.PV
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: PROPOSED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0005
+  provenance_class: SYNTHETIC
+  evidence_ref: 'vendor package tag list, not yet reviewed'
+- assertion_id: XW-0014
+  source_system: erpnext
+  source_namespace: customer-code
+  native_id: 'BRAZOS-DIST'
+  canonical_ref: ppc:customer/CUST-08
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: REJECTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0006
+  provenance_class: SYNTHETIC
+  evidence_ref: 'customer master review: the name matched the wrong account'
+- assertion_id: XW-0015
+  source_system: erpnext
+  source_namespace: customer-code
+  native_id: 'BRAZOS-DIST'
+  canonical_ref: ppc:customer/CUST-07
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0006
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_design_basis.yaml customers CUST-07'
+- assertion_id: XW-0016
+  source_system: twenty_crm
+  source_namespace: account-id
+  native_id: 'ACC-00417'
+  canonical_ref: ppc:customer/CUST-07
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: '2026-03-01T06:00:00.000000Z'
+  status: SUPERSEDED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0007
+  provenance_class: SYNTHETIC
+  evidence_ref: 'CRM account export before the account merge'
+- assertion_id: XW-0017
+  source_system: twenty_crm
+  source_namespace: account-id
+  native_id: 'ACC-00417'
+  canonical_ref: ppc:customer/CUST-07
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2026-03-01T06:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0007
+  provenance_class: SYNTHETIC
+  evidence_ref: 'CRM account export after the account merge'
+- assertion_id: XW-0018
+  source_system: erpnext
+  source_namespace: sales-order
+  native_id: 'SO-704-1'
+  canonical_ref: ppc:sales_order/SO-704-1
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0008
+  provenance_class: SYNTHETIC
+  evidence_ref: 'ADR-0092 CUST-07 split diesel delivery'
+- assertion_id: XW-0019
+  source_system: commercial_ctrm
+  source_namespace: order-id
+  native_id: 'ORD-2026-06-ULSD-2901'
+  canonical_ref: ppc:order/ORD-2026-06-ULSD-2901
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0008
+  provenance_class: SYNTHETIC
+  evidence_ref: 'evaluations/j29_customer_delivery.py ORDER_ID'
+- assertion_id: XW-0020
+  source_system: logistics_mysql
+  source_namespace: line-code
+  native_id: 'ULSD-T3'
+  canonical_ref: ppc:line/LINE-ULSD-DISP-T3
+  mapping_relation: ppcb:identifies
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0009
+  provenance_class: SYNTHETIC
+  evidence_ref: 'fixtures/golden/refinery_a_design_basis_v2_additions.yaml LINE-ULSD-DISP-T3'
+- assertion_id: XW-0021
+  source_system: refinery_lims
+  source_namespace: sample-point
+  native_id: 'SP-TK301-TOP'
+  canonical_ref: ppc:tank/TK-301
+  mapping_relation: skos:relatedMatch
+  valid_from_utc: '2025-07-01T05:00:00.000000Z'
+  valid_to_utc: null
+  status: ACCEPTED
+  steward_ref: IDENTITY_STEWARD
+  decision_ref: IDS-DEC-0010
+  provenance_class: SYNTHETIC
+  evidence_ref: 'LIMS sample point list: a sample point on the tank, not the tank'

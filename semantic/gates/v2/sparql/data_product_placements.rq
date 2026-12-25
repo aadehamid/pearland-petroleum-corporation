@@ -1,0 +1,12 @@
+# Gate 7, consumes is not produces: each process of ds-business-process/1.0 placed on a PPC data product.
+# dsbp:produces places the owning process and dsbp:consumes places a process that reads the product as context.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+PREFIX dsbp: <https://w3id.org/ds-bp/ontology/>
+SELECT ?data_product ?process ?placement WHERE {
+  { ?proc dsbp:produces ?dp . BIND("owning-process" AS ?placement) }
+  UNION
+  { ?proc dsbp:consumes ?dp . BIND("context" AS ?placement) }
+  ?dp ppcb:recordId ?data_product .
+  ?proc ppcb:recordId ?process .
+}
+ORDER BY ?data_product ?process ?placement

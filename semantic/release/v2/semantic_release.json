@@ -1,0 +1,227 @@
+{
+  "blanket_owl_imports": false,
+  "crosswalk": {
+    "assertions": 21,
+    "by_status": {
+      "ACCEPTED": 16,
+      "CONFLICT": 2,
+      "PROPOSED": 1,
+      "REJECTED": 1,
+      "SUPERSEDED": 1
+    },
+    "crosswalk_release_id": "xw-2026-12-25.1",
+    "rows_sha256": "859488c91df81e48e13854cfc0d6497186f8b34a9a8df0d0beb22cfd9884160f"
+  },
+  "decision_refs": [
+    "ADR-0097"
+  ],
+  "engines": {
+    "oxigraph_sparql": {
+      "packages": {
+        "pyoxigraph": "0.5.14"
+      }
+    },
+    "pyshacl": {
+      "inference": "none",
+      "packages": {
+        "pyshacl": "0.40.2",
+        "rdflib": "7.6.0"
+      }
+    },
+    "relate_cypher": {
+      "decimal_significant_digits": 12,
+      "relate_version": "1.4.0",
+      "run": "RECORDED"
+    }
+  },
+  "gates": [
+    {
+      "expected_rows": 8,
+      "gate": "gate_1_point_in_time",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "revision_states",
+        "valid_instructions"
+      ],
+      "relate_cypher": "PASS",
+      "title": "Point-in-time decision reconstruction"
+    },
+    {
+      "expected_rows": 1,
+      "gate": "gate_2_access_is_not_reliance",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "used_revisions"
+      ],
+      "relate_cypher": "PASS",
+      "title": "An Access Grant alone does not entail prov:used"
+    },
+    {
+      "expected_rows": 4,
+      "gate": "gate_3_assay_is_not_release",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "lot_states"
+      ],
+      "relate_cypher": "PASS",
+      "title": "A passing AssayResult does not entail a Release Authorization or clear QUALITY_HOLD"
+    },
+    {
+      "expected_rows": 7,
+      "gate": "gate_4_option_is_not_instruction",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "record_classes"
+      ],
+      "relate_cypher": "PASS",
+      "title": "An Option never counts as an issued Instruction or an authorized Decision"
+    },
+    {
+      "expected_rows": 20,
+      "gate": "gate_5_fail_closed_identity",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "resolutions",
+        "same_as_links"
+      ],
+      "relate_cypher": "PASS",
+      "title": "Unmapped, ambiguous, retired and conflicting identifiers resolve to UNRESOLVED"
+    },
+    {
+      "expected_rows": 14,
+      "gate": "gate_6_deny_and_holdout",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "access_decisions"
+      ],
+      "relate_cypher": "PASS",
+      "title": "DENY overrides ALLOW, a revoked, expired or backdated grant denies, and r25_holdout is excluded unless flagged"
+    },
+    {
+      "expected_rows": 5,
+      "gate": "gate_7_placement_and_exposure",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "data_product_placements",
+        "exposure_and_impact"
+      ],
+      "relate_cypher": "PASS",
+      "title": "dsbp:consumes stays distinct from dsbp:produces, and POTENTIAL_EXPOSURE from quantified impact"
+    },
+    {
+      "expected_rows": 5,
+      "gate": "gate_8_branch_isolation",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "close_entries"
+      ],
+      "relate_cypher": "PASS",
+      "title": "A fork or a scenario Branch never leaks into its parent's close"
+    },
+    {
+      "expected_rows": 1,
+      "gate": "bridge_unit_conversion",
+      "oxigraph_sparql": "PASS",
+      "pyshacl": "PASS",
+      "queries": [
+        "unit_conversions"
+      ],
+      "relate_cypher": "PASS",
+      "title": "A unit conversion is an explicit edge and the source value is kept"
+    }
+  ],
+  "inputs": {
+    "crosswalk_seed": {
+      "path": "semantic/crosswalks/v2/crosswalk_assertions.yaml",
+      "sha256": "f5cc367bc1a47c4d03de24df6f46ee96de3b5729e7eeace38e27747ef7b70f3a"
+    },
+    "cypher_queries": {
+      "access_decisions": "9fdb2763f15e91d159d4dd8ca6485890741f11de82287926f5bc23ca9e0640c9",
+      "close_entries": "608230e7ec57642d04cc1e26e52db1e437e6807ebbe14bdf104473ea32772266",
+      "data_product_placements": "f2b383b123e7e2df826b45216a16d2b3d8e03abb7deb1ccb3d16d395b21b4044",
+      "exposure_and_impact": "610f78f84b5d71f32c325ebe645bbb1aeda3dcdc74c6fc7696c8a1a4f3ee5181",
+      "lot_states": "0f01ba012dc63c8560030528fb31c0dbcd9a1501c48a312a796e01e9a4e912a5",
+      "record_classes": "2ff3e76920beac075f13d1edea77ee997cd054e19d607f4cc90a4cb6c04c8df6",
+      "resolutions": "71973a6156b3904324e16204eb1f25183a72988adf10ee1d7614a455cf392774",
+      "revision_states": "c3a48a19d916575bf484b01ee3a3590c952aa4a5a0e89c9ed9d4da0133710868",
+      "same_as_links": "0102073bb711ef0e56131c00ac754a216a4f43aacfe6b5f675842cbdd726fdc6",
+      "unit_conversions": "44fe33f809560936b2441f4331ee6d33cd8a1d294bf9cbe8005ac22ff0d60371",
+      "used_revisions": "15f4f872f229046d012ea28d8d00da6dc8bed415f90452095ba44043dcaf4024",
+      "valid_instructions": "bf746262da3e1b4aceb93652d497678a9d98dc84dd271278f39022b31cd8e665"
+    },
+    "expected_rows": {
+      "path": "semantic/gates/v2/expected_rows.json",
+      "sha256": "e4f08de083bd6782c9af17e86ce504c87c59aa9b5b2e90d6ca574479c7bac279"
+    },
+    "ontology": {
+      "path": "semantic/ontology/v2/ppc_bridge.ttl",
+      "sha256": "1c7803c204aec4a7c7f3b4a387312034ea38f36bdbd48d4a44b95e6374c017e9",
+      "triples": 293
+    },
+    "scenario": {
+      "path": "semantic/gates/v2/scenario.ttl",
+      "sha256": "692c3279d50aefe318eb257cf47c9381c6e44226050373eddc99646021e14268"
+    },
+    "shapes": {
+      "path": "semantic/shapes/v2/ppc_bridge.shacl.ttl",
+      "sha256": "e3a42c12e9fefc48f67ef07d2555db2db06c393fc606faaf4703d8449acff9e1"
+    },
+    "sparql_queries": {
+      "access_decisions": "1282ba262c851a00e3c02084ab9fb0288db2dae8a6d14357e7c2e8a7e0abafe4",
+      "close_entries": "ada591148a9424de8dfcb080f86f58c9b42672778b9ed15092012d0f47752ddd",
+      "data_product_placements": "60c83a2a096f53055ff115bd8296189f90b3d5858f7f1478e183171822dbcbc3",
+      "exposure_and_impact": "b2fbba75308e351e7542b27c082302f1db0c222f3ddf0fd8bcfeabddc3996496",
+      "lot_states": "875294b5507a86c7f048e662891cf04a0b9dddcdaf4e636b09080e9e68f819ab",
+      "record_classes": "948c905315c5011c37f550d687ca77b29c6de3e9bbadd28ef4ba2ed818afed5c",
+      "resolutions": "638092fca828276d646f252666e7443ce09d9f7b7a2ab7cd174a27a8d972e464",
+      "revision_states": "a90c403ef8a350bb34760393891395f2e41c0c2f2d79acbdcb345ab105aed667",
+      "same_as_links": "65a78bdc80437d88a9c207eabcc91f37715c4c87a0f4d5ba9c5a6e0a30176f36",
+      "unit_conversions": "fd3e090d298f57df39c4614e176e7dda430e43e1a50a042d97c2b317b57fb2a5",
+      "used_revisions": "faf2a21a17a50bbb8cd392ca9fc12f6b10567ce4fa73f554c11ecea9b8c4880f",
+      "valid_instructions": "e9bfccee2d2fbbafa23f2723c76e75db8fc095048670f09389f0a95e8b221d21"
+    }
+  },
+  "outputs": {
+    "cypher_seed_sha256": "8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b",
+    "loss_report": {
+      "path": "semantic/release/v2/loss_report.json",
+      "sha256": "93c262302cd5c19eb206f63ea1c6ffd9f0332b226ad6d8a079be34d9d62e234e"
+    },
+    "property_graph": {
+      "nodes": 150,
+      "relationships": 94,
+      "sha256": "467b77a75e4f9b8a09f7bec9f1710dd85e6f1b07cb040727f2901b2dccdf8869"
+    },
+    "relate_evidence": {
+      "path": "semantic/release/v2/relate_evidence.json",
+      "sha256": "27a9608dc3ea6c1a7bb8b612cc42dd70e78c56aa3f678fb4b7783c0468c70a38"
+    },
+    "release_graph": {
+      "sha256": "753d2805b5d576152439a6ece095d731514a5965748edb87f17ac4485546aff6",
+      "triples": 1030
+    }
+  },
+  "property_id": "WM2-ONT-01",
+  "provenance_class": "DERIVED",
+  "reasoning_profile": "rdfs:subClassOf closure of rdf:type over the bridge ontology, and nothing else",
+  "schema_version": "2.0.0",
+  "semantic_release_id": "ppc-semantic-release-2.0.0",
+  "semantic_release_version": "2.0.0",
+  "upstream": {
+    "adapter_path": "semantic/adapters/v2/epm.adapter.json",
+    "adapter_sha256": "7d20cb749d84ca0f155a9362d0111b3003efa69000d46d34e06da780c2be2d6c",
+    "commit": "0ed2dc7b2204f56034dc66ad92565c3f0936aa66",
+    "modules": 13,
+    "namespace": "https://w3id.org/ds-bp/ontology/",
+    "package_index_sha256": "7fd608ebc79105e12b4e9852d666a88cdc61bf7693f73130c153431f3cfff72e",
+    "release_tag": "downstream-ontology-1.0.1"
+  }
+}

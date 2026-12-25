@@ -1,0 +1,347 @@
+{
+  "cypher_seed_sha256": "8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b",
+  "engine": "Relate",
+  "provenance_class": "OBSERVED",
+  "query_sha256": {
+    "access_decisions": "af28dc31ec02d4c365e1d171d2381414e4af188c41c5925b322a9de0701ecc5b",
+    "close_entries": "4721d9c4ddc015c2addf775716a9a95551a5eb19f4387024d17e746d070a3065",
+    "data_product_placements": "9bc4b8c8453fa3212d57189248b8a2523553e16888de4a05151d8b7adfc1c39a",
+    "exposure_and_impact": "fb742f1d2e660ca35e3b16f5508ebeb0ae6633879d5ee10bda75d1103c1579d4",
+    "lot_states": "323082dd60e3ef47d619a34ed1f3936cc17defac274beb523e1cbba3b86243e2",
+    "record_classes": "f69f83828a59ac5a42b02caa530a564893175ea09b56bd630d9174324dc73cda",
+    "resolutions": "7cc74592e7e48b88eef35b01f4a10342690413f6a616fe15da8887e78274a719",
+    "revision_states": "86290089002e260b267b3631bd1fa983b2fc2d4a38831f4000a3286e2a9b2aca",
+    "same_as_links": "d9880dc999d92b74738857bb88c969236e5f8ee19322a4335b5c1fe95d39d7e5",
+    "unit_conversions": "ee5341d5d7f97c48eb7ddda486103e94f2997a28a22533ac975afcc2b2f32e55",
+    "used_revisions": "0b94d8659bdabebc1d619ff981b2a70abaea0e1be993166ae988785b53d86d7e",
+    "valid_instructions": "71d8dfec1a5f7f49bd924c32528559f3ae13ef9f43a3e02c34825aba5b137935"
+  },
+  "relate_version": "1.4.0",
+  "rows": {
+    "access_decisions": [
+      [
+        "P6-01",
+        "ALLOW"
+      ],
+      [
+        "P6-02",
+        "DENY"
+      ],
+      [
+        "P6-03",
+        "DENY"
+      ],
+      [
+        "P6-04",
+        "ALLOW"
+      ],
+      [
+        "P6-05",
+        "DENY"
+      ],
+      [
+        "P6-06",
+        "DENY"
+      ],
+      [
+        "P6-07",
+        "ALLOW"
+      ],
+      [
+        "P6-08",
+        "DENY"
+      ],
+      [
+        "P6-09",
+        "DENY"
+      ],
+      [
+        "P6-10",
+        "ALLOW"
+      ],
+      [
+        "P6-11",
+        "DENY"
+      ],
+      [
+        "P6-12",
+        "ALLOW"
+      ],
+      [
+        "P6-13",
+        "DENY"
+      ],
+      [
+        "P6-14",
+        "ALLOW"
+      ]
+    ],
+    "close_entries": [
+      [
+        "PC-2026-06-CANONICAL",
+        "LE-0001",
+        "canonical",
+        "OWN"
+      ],
+      [
+        "PC-2026-06-CANONICAL",
+        "LE-0002",
+        "canonical",
+        "OWN"
+      ],
+      [
+        "PC-2026-06-FORK",
+        "LE-0001",
+        "canonical",
+        "ANCESTOR"
+      ],
+      [
+        "PC-2026-06-FORK",
+        "LE-0002",
+        "canonical",
+        "ANCESTOR"
+      ],
+      [
+        "PC-2026-06-FORK",
+        "LE-0004",
+        "fork-ulsd-split-01",
+        "OWN"
+      ]
+    ],
+    "data_product_placements": [
+      [
+        "DP-PHYSICAL-MOVEMENT",
+        "DSBP-P-000890",
+        "owning-process"
+      ],
+      [
+        "DP-PHYSICAL-MOVEMENT",
+        "DSBP-P-000633",
+        "context"
+      ]
+    ],
+    "exposure_and_impact": [
+      [
+        "EXP-0001",
+        "POTENTIAL_EXPOSURE",
+        null,
+        null,
+        "SYNTHETIC"
+      ],
+      [
+        "IMP-0001",
+        "QUANTIFIED_IMPACT",
+        "1979059.40",
+        "USD/day",
+        "DERIVED"
+      ],
+      [
+        "IMP-0002",
+        "QUANTIFIED_IMPACT",
+        "2000000.00",
+        "USD/day",
+        "SCENARIO_ASSUMPTION"
+      ]
+    ],
+    "lot_states": [
+      [
+        "LOT-44",
+        "QUALITY_HOLD",
+        1,
+        false
+      ],
+      [
+        "LOT-51",
+        "RELEASED",
+        1,
+        true
+      ],
+      [
+        "LOT-52",
+        "QUALITY_HOLD",
+        0,
+        false
+      ],
+      [
+        "LOT-53",
+        "QUALITY_HOLD",
+        1,
+        false
+      ]
+    ],
+    "record_classes": [
+      [
+        "DEC-0001",
+        "Decision"
+      ],
+      [
+        "INS-0001",
+        "Instruction"
+      ],
+      [
+        "INS-0002",
+        "Instruction"
+      ],
+      [
+        "INS-0003",
+        "Instruction"
+      ],
+      [
+        "INS-0004",
+        "Instruction"
+      ],
+      [
+        "OPT-0001",
+        "Option"
+      ],
+      [
+        "OPT-0002",
+        "Option"
+      ]
+    ],
+    "resolutions": [
+      [
+        "P5-01",
+        "ppc:unit/5A"
+      ],
+      [
+        "P5-02",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-03",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-04",
+        "ppc:tag/REFA.CDU.TI_1002.PV"
+      ],
+      [
+        "P5-05",
+        "ppc:tag/REFA.FCC.TI_4002.PV"
+      ],
+      [
+        "P5-06",
+        "ppc:tag/REFA.DHT.FI_5101.PV"
+      ],
+      [
+        "P5-07",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-08",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-09",
+        "ppc:tag/REFA.DHT.FI_5101.PV"
+      ],
+      [
+        "P5-10",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-11",
+        "ppc:tag/REFA.DHT.FI_5101.PV"
+      ],
+      [
+        "P5-12",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-13",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-14",
+        "ppc:customer/CUST-07"
+      ],
+      [
+        "P5-15",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-16",
+        "ppc:customer/CUST-07"
+      ],
+      [
+        "P5-17",
+        "UNRESOLVED"
+      ],
+      [
+        "P5-18",
+        "ppc:unit/5A"
+      ],
+      [
+        "P5-19",
+        "ppc:sales_order/SO-704-1"
+      ],
+      [
+        "P5-20",
+        "UNRESOLVED"
+      ]
+    ],
+    "revision_states": [
+      [
+        "DEC-0001",
+        "REV-A1",
+        "RELIED_ON"
+      ],
+      [
+        "DEC-0001",
+        "REV-A2",
+        "EXCLUDED_INGESTED_AFTER_CUTOFF"
+      ],
+      [
+        "DEC-0001",
+        "REV-A3",
+        "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+      ],
+      [
+        "DEC-0001",
+        "REV-A4",
+        "ACCESSIBLE_NOT_RELIED_ON"
+      ],
+      [
+        "DEC-0001",
+        "REV-B1",
+        "ACCESSIBLE_NOT_RELIED_ON"
+      ],
+      [
+        "DEC-0001",
+        "REV-C1",
+        "EXCLUDED_NO_ACCESS"
+      ],
+      [
+        "DEC-0001",
+        "REV-D1",
+        "EXCLUDED_NO_ACCESS"
+      ]
+    ],
+    "same_as_links": [],
+    "unit_conversions": [
+      [
+        "OBS-0001",
+        "8.5",
+        "ppmw",
+        "0.0001",
+        "P1",
+        0.0008500000000000001
+      ]
+    ],
+    "used_revisions": [
+      [
+        "DEC-0001",
+        "REV-A1",
+        "RL-0001"
+      ]
+    ],
+    "valid_instructions": [
+      [
+        "DEC-0001",
+        "INS-0001"
+      ]
+    ]
+  },
+  "schema_version": "2.0.0"
+}

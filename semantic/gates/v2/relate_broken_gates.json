@@ -1,0 +1,1622 @@
+{
+  "engine": "Relate",
+  "fixtures": {
+    "QUALITY_HOLD is cleared on a lot whose Release Authorization was revoked": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            true
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "RELEASED",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "34de331699a40f991537789ff199687aae6912e2b1f4d2ea0e0b4a1e9c22b652"
+    },
+    "QUALITY_HOLD is cleared on a lot with a passing assay and no Release Authorization": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "RELEASED",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            true
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "c2945a6413a934693bad5c4647a4106cc09cc5cce5670259c59610ee6fae0a71"
+    },
+    "a Branch has no branch identifier": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "7a6e9d37a25e8f0b0129d8ed71909f492fdf4f753af901c1b1d6f240fa20bc30"
+    },
+    "a Crosswalk Assertion states owl:sameAs": {
+      "changed_rows": {
+        "resolutions": [
+          [
+            "P5-01",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-02",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-03",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-04",
+            "ppc:tag/REFA.CDU.TI_1002.PV"
+          ],
+          [
+            "P5-05",
+            "ppc:tag/REFA.FCC.TI_4002.PV"
+          ],
+          [
+            "P5-06",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-07",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-08",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-09",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-10",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-11",
+            "ppc:tag/REFA.DHT.FI_5101.PV"
+          ],
+          [
+            "P5-12",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-13",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-14",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-15",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-16",
+            "ppc:customer/CUST-07"
+          ],
+          [
+            "P5-17",
+            "UNRESOLVED"
+          ],
+          [
+            "P5-18",
+            "ppc:unit/5A"
+          ],
+          [
+            "P5-19",
+            "ppc:sales_order/SO-704-1"
+          ],
+          [
+            "P5-20",
+            "UNRESOLVED"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "d35f39104753b8db4d183d1d22089919b7dbe05b10dcf2f63e3d5a7b6b71e383"
+    },
+    "a Potential Exposure carries an amount": {
+      "changed_rows": {
+        "exposure_and_impact": [
+          [
+            "EXP-0001",
+            "POTENTIAL_EXPOSURE",
+            "250000.00",
+            "USD",
+            "SYNTHETIC"
+          ],
+          [
+            "IMP-0001",
+            "QUANTIFIED_IMPACT",
+            "1979059.40",
+            "USD/day",
+            "DERIVED"
+          ],
+          [
+            "IMP-0002",
+            "QUANTIFIED_IMPACT",
+            "2000000.00",
+            "USD/day",
+            "SCENARIO_ASSUMPTION"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "bfa88dd281b0e1f17e41d742175e783a2909f0b4e38ff87c81b505fba2b744e8"
+    },
+    "a Potential Exposure is typed as a Quantified Impact": {
+      "changed_rows": {
+        "exposure_and_impact": [
+          [
+            "EXP-0001",
+            "POTENTIAL_EXPOSURE",
+            null,
+            null,
+            "SYNTHETIC"
+          ],
+          [
+            "EXP-0001",
+            "QUANTIFIED_IMPACT",
+            null,
+            null,
+            "SYNTHETIC"
+          ],
+          [
+            "IMP-0001",
+            "QUANTIFIED_IMPACT",
+            "1979059.40",
+            "USD/day",
+            "DERIVED"
+          ],
+          [
+            "IMP-0002",
+            "QUANTIFIED_IMPACT",
+            "2000000.00",
+            "USD/day",
+            "SCENARIO_ASSUMPTION"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "6212b5b79df70d274f7274f3277c90222579a7512157faafad9e9fb2643a46c3"
+    },
+    "a Quantified Impact has no provenance class": {
+      "changed_rows": {
+        "exposure_and_impact": [
+          [
+            "EXP-0001",
+            "POTENTIAL_EXPOSURE",
+            null,
+            null,
+            "SYNTHETIC"
+          ],
+          [
+            "IMP-0001",
+            "QUANTIFIED_IMPACT",
+            "1979059.40",
+            "USD/day",
+            "DERIVED"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "ed3d5075feca998ecfe489d5800ee04eb016ed7f6a1ace7be12caba465f2542e"
+    },
+    "a Release Authorization in force holds half a revocation": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            false
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "44fdb92dc60628c8a799d76b03504ce1288d3acd9f0cac48697a6c15ab8462c3"
+    },
+    "a backdated grant allows before it was recorded": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "977f03c8a427578f335384e8ef094432d0e920d1672a07d05517df18f2d79044"
+    },
+    "a dataset has no data split": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "ALLOW"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "DENY"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "28ebda100e95b2323b65adf5d8077d41aa1a026dc8d3e591d2024152dcec2472"
+    },
+    "a grant in force is stored as a denial": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "4e9e2bcf993c063a87ddde66c1b79867018cfcf5773c47b34feebbd258983051"
+    },
+    "a ledger entry names no Branch": {
+      "changed_rows": {
+        "close_entries": [
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0001",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0001",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0004",
+            "fork-ulsd-split-01",
+            "OWN"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "a9c442bd5aa6bab51ce131844f4919513e8e0f35846bfeb686051151ea685c22"
+    },
+    "a lot has a hold state that is no hold state": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            true
+          ],
+          [
+            "LOT-52",
+            "MAYBE",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "b1e7b49d9f4c49c4b0a6d8e9f6242e37923e21931c93a8fc2d1e3a90808bfb1a"
+    },
+    "a proposed mapping is taken as accepted": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "db709fcf34da04a1c05b4da8d5f065a6ec83ffa6086edf8ad3314d8d892c1f6f"
+    },
+    "a provenance class is none of the five": {
+      "changed_rows": {
+        "exposure_and_impact": [
+          [
+            "EXP-0001",
+            "POTENTIAL_EXPOSURE",
+            null,
+            null,
+            "SYNTHETIC"
+          ],
+          [
+            "IMP-0001",
+            "QUANTIFIED_IMPACT",
+            "1979059.40",
+            "USD/day",
+            "GUESSED"
+          ],
+          [
+            "IMP-0002",
+            "QUANTIFIED_IMPACT",
+            "2000000.00",
+            "USD/day",
+            "SCENARIO_ASSUMPTION"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "f1b14ac203678c50368a80aee8d21bc9c00973b96b15197526ee3524cd69ecd5"
+    },
+    "a record has no identifier": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            true
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            null,
+            "QUALITY_HOLD",
+            0,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "dc753a8141d440fa349ee0d7fd93609b7cde2d3441780d372bf48849953463cc"
+    },
+    "a release for blending clears a lot for dispatch": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            false
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "5bad5945bbf12066f5aeb7bdd6503e29895d3b3d29b6eaaacdb91a411ba47f94"
+    },
+    "a reliance link has no recording instant": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "e02bdd97180d891909c7f910fbbf7149ee7bc5a1689521a377535da41e472556"
+    },
+    "a request with no grant is allowed": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "25dc8386f1a9824fdbd5e04a96416aa1a6a93e0d753aaa24a0d45de75778f661"
+    },
+    "a resolution probe has no answer": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "f137790b73d2f90b14d1f8b5aa3cc7f5180c66e975e4f279372f8cf4831e39f8"
+    },
+    "a retired tag name still resolves after its rename": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "98c29de57861f725450f3ffab760896bb7231edbf6f8b8fe6cd10a9a3b24b49c"
+    },
+    "a revision has no ingestion instant": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "51e1dbf277d075104885b3e63922b6471dc3cd6e096d79e47c872495a99718c6"
+    },
+    "a revoked grant still allows": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "916a3d3e57b3bbc68030e36f8e72e4d0c1ba55b7f0b9c555fc8e4a01396be11a"
+    },
+    "a role with no Authority Policy issues the Release Authorization": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            false
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "79e6e0932a8b89749a41b52dd163211372a5b47510ca7defe1d51c42575dad58"
+    },
+    "a unit conversion has no factor": {
+      "changed_rows": {
+        "unit_conversions": [
+          [
+            "OBS-0001",
+            "8.5",
+            "ppmw",
+            null,
+            "P1",
+            null
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "c5804a690a9a094831dcda920bdb1b7269ffc137176d0c0c66c8f9de009a1b33"
+    },
+    "a unit has no code": {
+      "changed_rows": {
+        "unit_conversions": [
+          [
+            "OBS-0001",
+            "8.5",
+            "ppmw",
+            "0.0001",
+            null,
+            0.0008500000000000001
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "20daa760d7b3a6db30e319f3e43e98d5c46fbb82e5f684d1d57a2961202d193a"
+    },
+    "an ALLOW wins over a DENY": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "02698b25052a71f326a613aa1b2f920936593b476388c225340c5b0bec3b53d1"
+    },
+    "an Access Grant has an effect that is neither ALLOW nor DENY": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "DENY"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ],
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "aa3ad775dad46130b4176780f7d585e1b8a283c958920ac264e62017da463573"
+    },
+    "an Assay Result is typed as a Release Authorization": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "f7a85f6201bd2a1a709ee7d2428847caf829c3fc229e345d14177d4faafdf68c"
+    },
+    "an Authority Policy names an authority that is none of the four": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "da8b12a860bbb068d63939ab25e4b8f6e0a2800169652a48c3acebf9ea6aaa63"
+    },
+    "an Instruction is typed as a Decision": {
+      "changed_rows": {
+        "record_classes": [
+          [
+            "DEC-0001",
+            "Decision"
+          ],
+          [
+            "INS-0001",
+            "Instruction"
+          ],
+          [
+            "INS-0002",
+            "Decision"
+          ],
+          [
+            "INS-0002",
+            "Instruction"
+          ],
+          [
+            "INS-0003",
+            "Instruction"
+          ],
+          [
+            "INS-0004",
+            "Instruction"
+          ],
+          [
+            "OPT-0001",
+            "Option"
+          ],
+          [
+            "OPT-0002",
+            "Option"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "3fa3a9177d8ebf990c6c39d1d4d3cc622ec195ebf1dae995f841fa6e54675012"
+    },
+    "an Option is typed as a Decision": {
+      "changed_rows": {
+        "record_classes": [
+          [
+            "DEC-0001",
+            "Decision"
+          ],
+          [
+            "INS-0001",
+            "Instruction"
+          ],
+          [
+            "INS-0002",
+            "Instruction"
+          ],
+          [
+            "INS-0003",
+            "Instruction"
+          ],
+          [
+            "INS-0004",
+            "Instruction"
+          ],
+          [
+            "OPT-0001",
+            "Decision"
+          ],
+          [
+            "OPT-0001",
+            "Option"
+          ],
+          [
+            "OPT-0002",
+            "Option"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "936f0cfbde997894bfb0d81f0b1ac63f2d90c97cbf15566235ffc902af3cebba"
+    },
+    "an Option is typed as an Instruction": {
+      "changed_rows": {
+        "record_classes": [
+          [
+            "DEC-0001",
+            "Decision"
+          ],
+          [
+            "INS-0001",
+            "Instruction"
+          ],
+          [
+            "INS-0002",
+            "Instruction"
+          ],
+          [
+            "INS-0003",
+            "Instruction"
+          ],
+          [
+            "INS-0004",
+            "Instruction"
+          ],
+          [
+            "OPT-0001",
+            "Instruction"
+          ],
+          [
+            "OPT-0001",
+            "Option"
+          ],
+          [
+            "OPT-0002",
+            "Option"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "34e0c5563e4aafe38c44e2d1773b6e9e0d882dcb95a44aad4fd668b9e772030b"
+    },
+    "an access decision is neither ALLOW nor DENY": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "df959e8c691249d99cb6dd700d8f13d590591abcad6b6ff21d6eae6360f1b53f"
+    },
+    "an access probe has two answers": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "bb883eac8a8762873ac1882a931c42f27f38c326098b9e5b1fd6d197df6a24b4"
+    },
+    "an entry of a fork leaks into the close of its parent": {
+      "changed_rows": {
+        "close_entries": [
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0001",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0002",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0004",
+            "fork-ulsd-split-01",
+            "LEAK"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0001",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0002",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0004",
+            "fork-ulsd-split-01",
+            "OWN"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "2eb6cea2168e532c53ef13e6163302498d038e8f081fd204579ab341cc0691b0"
+    },
+    "an entry of a sibling Branch leaks into the close of a fork": {
+      "changed_rows": {
+        "close_entries": [
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0001",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0002",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0001",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0002",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0003",
+            "scn-c-harvey-2017",
+            "LEAK"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0004",
+            "fork-ulsd-split-01",
+            "OWN"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "e0cc68c70fe25dc29cf6f445223fdde6797d48c2c5865d19e14f624528ef3a3b"
+    },
+    "an entry of scn-c-harvey-2017 leaks into the close of the Canonical World": {
+      "changed_rows": {
+        "close_entries": [
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0001",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0002",
+            "canonical",
+            "OWN"
+          ],
+          [
+            "PC-2026-06-CANONICAL",
+            "LE-0003",
+            "scn-c-harvey-2017",
+            "LEAK"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0001",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0002",
+            "canonical",
+            "ANCESTOR"
+          ],
+          [
+            "PC-2026-06-FORK",
+            "LE-0004",
+            "fork-ulsd-split-01",
+            "OWN"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "f3c347948cd09f5bd925f537f8b81f50071eb3363fba4a1df5753af05b125610"
+    },
+    "an expired grant still allows at its end instant": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "a7eb3580afb8225394a155d394e872fdb7276fd26f4d6a88f4ba42041d697198"
+    },
+    "an identifier nobody mapped resolves": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "f4e85d9161a3710a9481f0f14c8229e1f91511e0029f52a195570bf509af0844"
+    },
+    "an identity resolution names no reference": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "2938083c5e701aeff45570dcceceb9974aeeb3c5eb54cde5ade44cf01dc886d0"
+    },
+    "an observation has no unit": {
+      "changed_rows": {
+        "unit_conversions": []
+      },
+      "cypher_seed_sha256": "9b8a0738b1ef69e5baed46a348ca048bfaf636f122504761e1cbec4f04bb715c"
+    },
+    "owl:sameAs links two records": {
+      "changed_rows": {
+        "same_as_links": [
+          [
+            "https://ppc.local/id/lot/LOT-44",
+            "https://ppc.local/id/lot/LOT-51"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "f09d35c2796750d53bc3290322bbc85729750d018320e5b78ae306569b08e5ae"
+    },
+    "produces and consumes are swapped": {
+      "changed_rows": {
+        "data_product_placements": [
+          [
+            "DP-PHYSICAL-MOVEMENT",
+            "DSBP-P-000633",
+            "owning-process"
+          ],
+          [
+            "DP-PHYSICAL-MOVEMENT",
+            "DSBP-P-000890",
+            "context"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "3ca8503c358b51aff8267d073a041be85c14a29b40021e0b2862a6871002d5a4"
+    },
+    "prov:used is stated for a revision the decider could read and did not rely on": {
+      "changed_rows": {
+        "used_revisions": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "RL-0001"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            null
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "2184db6078abaa3548468637d33b8bc2d9830149e99c506d08357ce4841b89c7"
+    },
+    "r25_holdout data is readable without the flag": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "6188914a67b263769dae2d01eed27efed6099dc343e8ac250e574a524d45cf0f"
+    },
+    "the Authority Policy for releases is removed": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            false
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "98131fe2c2b19cdb5f5fd6d8b7de10f205c418e931438c676f3061622ade874c"
+    },
+    "the answer to a probe was stored before its dataset lost its split": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "ALLOW"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "ALLOW"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "DENY"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "5f490c690e3bd6c2694a688cebe327a2d1c31280665126378e03161c411617ce"
+    },
+    "the colliding tag TI-101 is merged into one of its two meanings": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "37e1c9d320325504f2ec610dff200ca9efea512824341823f3f05053fa3ae452"
+    },
+    "the conflicting area code 510 is resolved to unit 5A": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "db54ce00291747e0ca98a1b0b856199e123a6357a1e083d597bdd6d7f49076a8"
+    },
+    "the decision implements a draft that was never issued": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "96cc8c09444778b5734f3bff0223745a5430de482c627f561160d76438370b85"
+    },
+    "the decision implements an Option": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "1bcd398dc33ce0fddce39f0135406ebc8fb33d5e63dfc337ba0c5cc5fe78f969"
+    },
+    "the decision implements an instruction issued after its cutoff": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "60bcdedc4f728fdd51d199d486584249992f7723826b35dc4d39bb2bfeff219b"
+    },
+    "the decision implements an instruction that ended before its cutoff": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "e4e3b564f2ae8c8eb5de9bdc9e5d9ce902eb18f62c2176e5aa781e253e72a4c5"
+    },
+    "the decision relies on a revision delivered after its cutoff": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ],
+        "used_revisions": [
+          [
+            "DEC-0001",
+            "REV-A3",
+            "RL-0001"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "3f099b987aafc31ecae54f034006e6a811d375ab2c4a1af6553972622fac3cc2"
+    },
+    "the decision relies on a revision ingested inside the 60-second window after its cutoff": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ],
+        "used_revisions": [
+          [
+            "DEC-0001",
+            "REV-A2",
+            "RL-0001"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "eabb9362735e59a0e7ba4bbb3ea292af226b3402e0e9e1f3f39a4d28b7142a92"
+    },
+    "the decision relies on a revision of a dataset the decider has no grant for": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ],
+        "used_revisions": [
+          [
+            "DEC-0001",
+            "REV-C1",
+            "RL-0001"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "8fe4bd0e93374e85e926d9e311fbed8967b8cbe157cd167c82fea6f80353954e"
+    },
+    "the decision relies on a revision of a dataset where a DENY wins": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ],
+        "used_revisions": [
+          [
+            "DEC-0001",
+            "REV-D1",
+            "RL-0001"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "26e1a30cc0edba4ed2bdf5751c82d26f4d0b61034b54f55af6046f6fd489ac78"
+    },
+    "the process that consumes a data product is named as its owner": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "e175440c67c0b0632d11a821aafbac6736618092ef25bc812e535dfd3f72b265"
+    },
+    "the reliance was recorded one microsecond after the cutoff": {
+      "changed_rows": {
+        "revision_states": [
+          [
+            "DEC-0001",
+            "REV-A1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-A2",
+            "EXCLUDED_INGESTED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A3",
+            "EXCLUDED_DELIVERED_AFTER_CUTOFF"
+          ],
+          [
+            "DEC-0001",
+            "REV-A4",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-B1",
+            "ACCESSIBLE_NOT_RELIED_ON"
+          ],
+          [
+            "DEC-0001",
+            "REV-C1",
+            "EXCLUDED_NO_ACCESS"
+          ],
+          [
+            "DEC-0001",
+            "REV-D1",
+            "EXCLUDED_NO_ACCESS"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "1050dae724ac8c9ec059dc2c100513499bbb16e5f10c901ccdeea8a8dae609d4"
+    },
+    "the requester issues the Release Authorization": {
+      "changed_rows": {
+        "lot_states": [
+          [
+            "LOT-44",
+            "QUALITY_HOLD",
+            1,
+            false
+          ],
+          [
+            "LOT-51",
+            "RELEASED",
+            1,
+            false
+          ],
+          [
+            "LOT-52",
+            "QUALITY_HOLD",
+            0,
+            false
+          ],
+          [
+            "LOT-53",
+            "QUALITY_HOLD",
+            1,
+            false
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "2c2cfce9910199146bea6b4dca5331f701c54b8214656ba82b1ca14832eadb10"
+    },
+    "the revocation of an ALLOW grant has no effective instant": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "ALLOW"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "DENY"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "9dbd793c06a105629371b272235ac19ceed1797f70702e6f1756633908907cf4"
+    },
+    "the revocation of an ALLOW grant has no recording instant": {
+      "changed_rows": {
+        "access_decisions": [
+          [
+            "P6-01",
+            "ALLOW"
+          ],
+          [
+            "P6-02",
+            "DENY"
+          ],
+          [
+            "P6-03",
+            "DENY"
+          ],
+          [
+            "P6-04",
+            "DENY"
+          ],
+          [
+            "P6-05",
+            "DENY"
+          ],
+          [
+            "P6-06",
+            "DENY"
+          ],
+          [
+            "P6-07",
+            "ALLOW"
+          ],
+          [
+            "P6-08",
+            "DENY"
+          ],
+          [
+            "P6-09",
+            "DENY"
+          ],
+          [
+            "P6-10",
+            "ALLOW"
+          ],
+          [
+            "P6-11",
+            "DENY"
+          ],
+          [
+            "P6-12",
+            "ALLOW"
+          ],
+          [
+            "P6-13",
+            "DENY"
+          ],
+          [
+            "P6-14",
+            "ALLOW"
+          ]
+        ]
+      },
+      "cypher_seed_sha256": "435e26bb0dba9ce33a81fe2dc571796ffa20c11a58ea9592506f5049f4dccf7f"
+    },
+    "the stored answer is UNRESOLVED where one accepted assertion names one reference": {
+      "changed_rows": {},
+      "cypher_seed_sha256": "883d3f5cd95cc1887d6d68c643a15aad95a80b1b652a39225661349f326bda80"
+    }
+  },
+  "provenance_class": "OBSERVED",
+  "query_sha256": {
+    "access_decisions": "af28dc31ec02d4c365e1d171d2381414e4af188c41c5925b322a9de0701ecc5b",
+    "close_entries": "4721d9c4ddc015c2addf775716a9a95551a5eb19f4387024d17e746d070a3065",
+    "data_product_placements": "9bc4b8c8453fa3212d57189248b8a2523553e16888de4a05151d8b7adfc1c39a",
+    "exposure_and_impact": "fb742f1d2e660ca35e3b16f5508ebeb0ae6633879d5ee10bda75d1103c1579d4",
+    "lot_states": "323082dd60e3ef47d619a34ed1f3936cc17defac274beb523e1cbba3b86243e2",
+    "record_classes": "f69f83828a59ac5a42b02caa530a564893175ea09b56bd630d9174324dc73cda",
+    "resolutions": "7cc74592e7e48b88eef35b01f4a10342690413f6a616fe15da8887e78274a719",
+    "revision_states": "86290089002e260b267b3631bd1fa983b2fc2d4a38831f4000a3286e2a9b2aca",
+    "same_as_links": "d9880dc999d92b74738857bb88c969236e5f8ee19322a4335b5c1fe95d39d7e5",
+    "unit_conversions": "ee5341d5d7f97c48eb7ddda486103e94f2997a28a22533ac975afcc2b2f32e55",
+    "used_revisions": "0b94d8659bdabebc1d619ff981b2a70abaea0e1be993166ae988785b53d86d7e",
+    "valid_instructions": "71d8dfec1a5f7f49bd924c32528559f3ae13ef9f43a3e02c34825aba5b137935"
+  },
+  "relate_version": "1.4.0",
+  "schema_version": "2.0.0",
+  "sound_cypher_seed_sha256": "8e8269439af30bff27368e38e158fd3472d7c99164c90983b6c9fe60b1bfd35b"
+}

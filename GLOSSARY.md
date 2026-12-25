@@ -100,6 +100,22 @@ _Avoid_: `owl:sameAs`, confidence merge, auto-alias
 An explicit dated record stating that a decision relied on a specific evidence revision; an Access Grant or delivery receipt alone never entails reliance (`ADR-0097`).
 _Avoid_: Read receipt, access grant, assumed use
 
+**Option**:
+A choice or counterfactual that a decision considered and did not issue; it is never an Instruction and never a decision, and it gives no authority to act (`ADR-0097`).
+_Avoid_: Instruction, plan, recommendation taken as issued
+
+**Instruction**:
+An issued direction with its own validity interval that a decision implements; a draft, a superseded revision or an Option is not one (`ADR-0097`).
+_Avoid_: Option, proposal, draft
+
+**Authority Policy**:
+A record that names the role allowed to issue one kind of authority, such as a Release Authorization, or to approve one class of action; a reporting line gives no such authority (`ADR-0093`).
+_Avoid_: Reporting line, job title, access grant
+
+**Semantic Release**:
+A versioned cut of the PPC bridge ontology, its shapes, the Crosswalk Assertions and the gate scenario, published with the SHA-256 of each and only after its eight release gates pass in `pyshacl`, Oxigraph SPARQL and Relate Cypher (`ADR-0097`).
+_Avoid_: Ontology version, latest ontology, schema release
+
 ### Process interface units and blending terms
 
 **Steam Methane Reformer (SMR)**:

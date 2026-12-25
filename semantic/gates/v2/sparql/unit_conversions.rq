@@ -1,0 +1,11 @@
+# Bridge rule, a unit conversion is an explicit edge: each Observation with the value its source reported, the
+# conversion edge that leaves its unit, and the converted value. The source value is returned unchanged.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?observation ?source_value ?source_unit ?factor ?target_unit ?converted_value WHERE {
+  ?o a ppcb:Observation ; ppcb:recordId ?observation ; ppcb:sourceValue ?source_value ; ppcb:inUnit ?u .
+  ?u ppcb:unitCode ?source_unit .
+  ?k a ppcb:UnitConversion ; ppcb:fromUnit ?u ; ppcb:toUnit ?t ; ppcb:factor ?factor .
+  ?t ppcb:unitCode ?target_unit .
+  BIND(?source_value * ?factor AS ?converted_value)
+}
+ORDER BY ?observation ?target_unit

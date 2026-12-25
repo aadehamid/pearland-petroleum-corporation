@@ -1,0 +1,294 @@
+@base <https://ppc.local/id/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dsbp: <https://w3id.org/ds-bp/ontology/> .
+@prefix ppcb: <https://ppc.local/ontology/bridge#> .
+
+# The gate scenario of the World Model v2 semantic release (WM2-03, ADR-0097).
+#
+# This file is written by hand. It is the small world the eight release gates are asked about, and the rows each
+# gate must return are written by hand beside it in expected_rows.json. Neither file is generator output. Every
+# record is SYNTHETIC. People are PER- identifiers of fixtures/golden/workforce_v2.json, and lots, tanks, tags and
+# customers are identifiers of the existing Refinery A fixtures.
+#
+# Code adds two things to this graph before the gates run: the Crosswalk Assertions of
+# semantic/crosswalks/v2/crosswalk_assertions.yaml, and one answer record for each probe below, which
+# integration/v2/crosswalks.py and integration/v2/authority.py compute.
+
+# ----------------------------------------------------------------------------------------------------------------
+# Datasets and Access Grants (gates 1 and 6)
+# ----------------------------------------------------------------------------------------------------------------
+
+<dataset/commercial_orders> a ppcb:Dataset ; ppcb:recordId "commercial_orders" ; ppcb:dataSplit "development" .
+<dataset/finance_close>     a ppcb:Dataset ; ppcb:recordId "finance_close" ;     ppcb:dataSplit "development" .
+<dataset/lims_results>      a ppcb:Dataset ; ppcb:recordId "lims_results" ;      ppcb:dataSplit "development" .
+<dataset/tar_schedule>      a ppcb:Dataset ; ppcb:recordId "tar_schedule" ;      ppcb:dataSplit "development" .
+<dataset/pricing_curves>    a ppcb:Dataset ; ppcb:recordId "pricing_curves" ;    ppcb:dataSplit "development" .
+<dataset/ot_history>        a ppcb:Dataset ; ppcb:recordId "ot_history" ;        ppcb:dataSplit "development" .
+<dataset/r25_scores>        a ppcb:Dataset ; ppcb:recordId "r25_scores" ;        ppcb:dataSplit "r25_holdout" .
+
+# In force with no end.
+<access-grant/AG-G01> a ppcb:AccessGrant ; ppcb:recordId "AG-G01" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/commercial_orders> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime .
+
+# An ALLOW and a DENY for the same dataset, both in force. The DENY wins.
+<access-grant/AG-G02> a ppcb:AccessGrant ; ppcb:recordId "AG-G02" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/finance_close> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime .
+<access-grant/AG-G03> a ppcb:AccessGrant ; ppcb:recordId "AG-G03" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/finance_close> ; ppcb:effect "DENY" ;
+    ppcb:recordedAtUtc "2026-03-01T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-03-01T15:00:00.000000Z"^^xsd:dateTime .
+
+# Revoked. The revocation was recorded on 1 June with an effective time of 20 May, so it starts on 1 June.
+<access-grant/AG-G04> a ppcb:AccessGrant ; ppcb:recordId "AG-G04" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/lims_results> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:revocationRecordedAtUtc "2026-06-01T12:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:revocationEffectiveAtUtc "2026-05-20T05:00:00.000000Z"^^xsd:dateTime .
+
+# Expired on 1 June at 05:00.
+<access-grant/AG-G05> a ppcb:AccessGrant ; ppcb:recordId "AG-G05" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/tar_schedule> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:validUntilUtc "2026-06-01T05:00:00.000000Z"^^xsd:dateTime .
+
+# Backdated: recorded on 20 June with a start of 1 June.
+<access-grant/AG-G06> a ppcb:AccessGrant ; ppcb:recordId "AG-G06" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/pricing_curves> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2026-06-20T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-06-01T05:00:00.000000Z"^^xsd:dateTime .
+
+# In force, on a hold-out dataset.
+<access-grant/AG-G07> a ppcb:AccessGrant ; ppcb:recordId "AG-G07" ; ppcb:principalPersonId "PER-114" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/r25_scores> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2028-04-01T05:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2028-04-01T05:00:00.000000Z"^^xsd:dateTime .
+
+# Another person's grant.
+<access-grant/AG-G08> a ppcb:AccessGrant ; ppcb:recordId "AG-G08" ; ppcb:principalPersonId "PER-120" ;
+    ppcb:action "READ" ; ppcb:channel "workspace" ; ppcb:ofDataset <dataset/commercial_orders> ; ppcb:effect "ALLOW" ;
+    ppcb:recordedAtUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-01-05T15:00:00.000000Z"^^xsd:dateTime .
+
+<access-probe/P6-01> a ppcb:AccessProbe ; ppcb:recordId "P6-01" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/commercial_orders> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-02> a ppcb:AccessProbe ; ppcb:recordId "P6-02" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/finance_close> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-03> a ppcb:AccessProbe ; ppcb:recordId "P6-03" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/lims_results> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-04> a ppcb:AccessProbe ; ppcb:recordId "P6-04" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/lims_results> ; ppcb:atUtc "2026-05-25T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-05> a ppcb:AccessProbe ; ppcb:recordId "P6-05" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/tar_schedule> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-06> a ppcb:AccessProbe ; ppcb:recordId "P6-06" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/tar_schedule> ; ppcb:atUtc "2026-06-01T05:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-07> a ppcb:AccessProbe ; ppcb:recordId "P6-07" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/tar_schedule> ; ppcb:atUtc "2026-06-01T04:59:59.999999Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-08> a ppcb:AccessProbe ; ppcb:recordId "P6-08" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/pricing_curves> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-09> a ppcb:AccessProbe ; ppcb:recordId "P6-09" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/r25_scores> ; ppcb:atUtc "2028-04-15T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-10> a ppcb:AccessProbe ; ppcb:recordId "P6-10" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/r25_scores> ; ppcb:atUtc "2028-04-15T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout true .
+<access-probe/P6-11> a ppcb:AccessProbe ; ppcb:recordId "P6-11" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/ot_history> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-12> a ppcb:AccessProbe ; ppcb:recordId "P6-12" ; ppcb:principalPersonId "PER-120" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/commercial_orders> ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-13> a ppcb:AccessProbe ; ppcb:recordId "P6-13" ; ppcb:principalPersonId "PER-120" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/lims_results> ; ppcb:atUtc "2026-05-25T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+<access-probe/P6-14> a ppcb:AccessProbe ; ppcb:recordId "P6-14" ; ppcb:principalPersonId "PER-114" ; ppcb:action "READ" ; ppcb:channel "workspace" ;
+    ppcb:ofDataset <dataset/finance_close> ; ppcb:atUtc "2026-02-01T15:00:00.000000Z"^^xsd:dateTime ; ppcb:includeHoldout false .
+
+# ----------------------------------------------------------------------------------------------------------------
+# One decision at a cutoff (gates 1, 2 and 4)
+# ----------------------------------------------------------------------------------------------------------------
+
+<instruction/INS-0001> a ppcb:Instruction ; ppcb:recordId "INS-0001" ; ppcb:status "ISSUED" ;
+    rdfs:label "Split the CUST-07 diesel delivery across LINE-ULSD-DISP and LINE-ULSD-DISP-T3" ;
+    ppcb:issuedAtUtc "2026-06-14T13:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-06-14T13:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:validUntilUtc "2026-06-15T05:00:00.000000Z"^^xsd:dateTime .
+# Issued after the cutoff.
+<instruction/INS-0002> a ppcb:Instruction ; ppcb:recordId "INS-0002" ; ppcb:status "ISSUED" ;
+    ppcb:issuedAtUtc "2026-06-14T15:30:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-06-14T15:30:00.000000Z"^^xsd:dateTime ;
+    ppcb:validUntilUtc "2026-06-15T05:00:00.000000Z"^^xsd:dateTime .
+# Ended before the cutoff.
+<instruction/INS-0003> a ppcb:Instruction ; ppcb:recordId "INS-0003" ; ppcb:status "ISSUED" ;
+    ppcb:issuedAtUtc "2026-06-13T13:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-06-13T13:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:validUntilUtc "2026-06-14T14:00:00.000000Z"^^xsd:dateTime .
+# A draft that was never issued.
+<instruction/INS-0004> a ppcb:Instruction ; ppcb:recordId "INS-0004" ; ppcb:status "DRAFT" ;
+    ppcb:validFromUtc "2026-06-14T12:00:00.000000Z"^^xsd:dateTime ; ppcb:validUntilUtc "2026-06-15T05:00:00.000000Z"^^xsd:dateTime .
+
+<option/OPT-0001> a ppcb:Option ; ppcb:recordId "OPT-0001" ; rdfs:label "Deliver the whole volume a day late" .
+<option/OPT-0002> a ppcb:Option ; ppcb:recordId "OPT-0002" ; rdfs:label "Buy the shortfall at the rack" .
+
+# Delivered and ingested before the cutoff, and relied on.
+<revision/REV-A1> a ppcb:ArtifactRevision ; ppcb:recordId "REV-A1" ; ppcb:ofDataset <dataset/commercial_orders> ;
+    ppcb:deliveredAtUtc "2026-06-14T14:00:00.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T14:01:00.000000Z"^^xsd:dateTime .
+# Delivered 30 seconds before the cutoff and ingested 30 seconds after it: the 60-second window.
+<revision/REV-A2> a ppcb:ArtifactRevision ; ppcb:recordId "REV-A2" ; ppcb:ofDataset <dataset/commercial_orders> ;
+    ppcb:deliveredAtUtc "2026-06-14T14:59:30.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T15:00:30.000000Z"^^xsd:dateTime .
+# Delivered after the cutoff.
+<revision/REV-A3> a ppcb:ArtifactRevision ; ppcb:recordId "REV-A3" ; ppcb:ofDataset <dataset/commercial_orders> ;
+    ppcb:deliveredAtUtc "2026-06-14T15:10:00.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T15:11:00.000000Z"^^xsd:dateTime .
+# Ingested exactly at the cutoff: accessible.
+<revision/REV-A4> a ppcb:ArtifactRevision ; ppcb:recordId "REV-A4" ; ppcb:ofDataset <dataset/commercial_orders> ;
+    ppcb:deliveredAtUtc "2026-06-14T14:59:00.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+# Accessible and not relied on.
+<revision/REV-B1> a ppcb:ArtifactRevision ; ppcb:recordId "REV-B1" ; ppcb:ofDataset <dataset/commercial_orders> ;
+    ppcb:deliveredAtUtc "2026-06-14T12:00:00.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T12:01:00.000000Z"^^xsd:dateTime .
+# In time, in a dataset the decider has no grant for.
+<revision/REV-C1> a ppcb:ArtifactRevision ; ppcb:recordId "REV-C1" ; ppcb:ofDataset <dataset/ot_history> ;
+    ppcb:deliveredAtUtc "2026-06-14T12:00:00.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T12:01:00.000000Z"^^xsd:dateTime .
+# In time, in a dataset where a DENY wins.
+<revision/REV-D1> a ppcb:ArtifactRevision ; ppcb:recordId "REV-D1" ; ppcb:ofDataset <dataset/finance_close> ;
+    ppcb:deliveredAtUtc "2026-06-14T12:00:00.000000Z"^^xsd:dateTime ; ppcb:ingestedAtUtc "2026-06-14T12:01:00.000000Z"^^xsd:dateTime .
+
+<decision/DEC-0001> a ppcb:Decision ; ppcb:recordId "DEC-0001" ; ppcb:decidedBy "PER-114" ;
+    ppcb:cutoffUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:implementsInstruction <instruction/INS-0001> ;
+    ppcb:consideredOption <option/OPT-0001>, <option/OPT-0002> ;
+    prov:used <revision/REV-A1> .
+
+<reliance-link/RL-0001> a ppcb:RelianceLink ; ppcb:recordId "RL-0001" ;
+    ppcb:relianceOfDecision <decision/DEC-0001> ; ppcb:reliedOnRevision <revision/REV-A1> ;
+    ppcb:recordedAtUtc "2026-06-14T14:30:00.000000Z"^^xsd:dateTime .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Lots, assay results and Release Authorizations (gate 3)
+# ----------------------------------------------------------------------------------------------------------------
+
+# Each lot is asked about for dispatch at one instant. A Release Authorization names the disposition it clears, the
+# Lab and Quality role and person that issued it and the person who asked, who is never the issuer.
+
+# The two roles that may issue a Release Authorization, as the WM2-02 workforce slice records them (AP-02, AP-03).
+<authority-policy/AP-02> a ppcb:AuthorityPolicy ; ppcb:recordId "AP-02" ; ppcb:authority "ISSUE_RELEASE_AUTHORIZATION" ;
+    ppcb:roleName "Laboratory Supervisor" .
+<authority-policy/AP-03> a ppcb:AuthorityPolicy ; ppcb:recordId "AP-03" ; ppcb:authority "ISSUE_RELEASE_AUTHORIZATION" ;
+    ppcb:roleName "Lab Coordinator" .
+
+# A passing assay and no release: the lot stays on hold.
+<lot/LOT-44> a ppcb:Lot ; ppcb:recordId "LOT-44" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "QUALITY_HOLD" ; ppcb:atUtc "2026-06-17T05:00:00.000000Z"^^xsd:dateTime .
+<assay-result/AR-LOT-44-2> a ppcb:AssayResult ; ppcb:recordId "AR-LOT-44-2" ; ppcb:forLot <lot/LOT-44> ; ppcb:assayOutcome "PASS" ;
+    ppcb:recordedAtUtc "2026-06-16T14:00:00.000000Z"^^xsd:dateTime .
+
+# A passing assay and a release in force: released.
+<lot/LOT-51> a ppcb:Lot ; ppcb:recordId "LOT-51" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "RELEASED" ; ppcb:atUtc "2026-06-17T05:00:00.000000Z"^^xsd:dateTime .
+<assay-result/AR-LOT-51-1> a ppcb:AssayResult ; ppcb:recordId "AR-LOT-51-1" ; ppcb:forLot <lot/LOT-51> ; ppcb:assayOutcome "PASS" ;
+    ppcb:recordedAtUtc "2026-06-16T14:00:00.000000Z"^^xsd:dateTime .
+<release-authorization/RA-LOT-51-1> a ppcb:ReleaseAuthorization ; ppcb:recordId "RA-LOT-51-1" ; ppcb:forLot <lot/LOT-51> ;
+    ppcb:disposition "DISPATCH" ; ppcb:issuerRole "Laboratory Supervisor" ; ppcb:issuedBy "PER-108" ; ppcb:requestedBy "PER-114" ;
+    ppcb:recordedAtUtc "2026-06-16T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-06-16T15:00:00.000000Z"^^xsd:dateTime .
+
+# A failing assay: on hold.
+<lot/LOT-52> a ppcb:Lot ; ppcb:recordId "LOT-52" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "QUALITY_HOLD" ; ppcb:atUtc "2026-06-17T05:00:00.000000Z"^^xsd:dateTime .
+<assay-result/AR-LOT-52-1> a ppcb:AssayResult ; ppcb:recordId "AR-LOT-52-1" ; ppcb:forLot <lot/LOT-52> ; ppcb:assayOutcome "FAIL" ;
+    ppcb:recordedAtUtc "2026-06-16T14:00:00.000000Z"^^xsd:dateTime .
+
+# A passing assay and a release that was revoked before the instant: on hold again.
+<lot/LOT-53> a ppcb:Lot ; ppcb:recordId "LOT-53" ; ppcb:disposition "DISPATCH" ; ppcb:holdState "QUALITY_HOLD" ; ppcb:atUtc "2026-06-17T05:00:00.000000Z"^^xsd:dateTime .
+<assay-result/AR-LOT-53-1> a ppcb:AssayResult ; ppcb:recordId "AR-LOT-53-1" ; ppcb:forLot <lot/LOT-53> ; ppcb:assayOutcome "PASS" ;
+    ppcb:recordedAtUtc "2026-06-16T14:00:00.000000Z"^^xsd:dateTime .
+<release-authorization/RA-LOT-53-1> a ppcb:ReleaseAuthorization ; ppcb:recordId "RA-LOT-53-1" ; ppcb:forLot <lot/LOT-53> ;
+    ppcb:disposition "DISPATCH" ; ppcb:issuerRole "Laboratory Supervisor" ; ppcb:issuedBy "PER-108" ; ppcb:requestedBy "PER-114" ;
+    ppcb:recordedAtUtc "2026-06-16T15:00:00.000000Z"^^xsd:dateTime ; ppcb:validFromUtc "2026-06-16T15:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:revocationRecordedAtUtc "2026-06-16T20:00:00.000000Z"^^xsd:dateTime ;
+    ppcb:revocationEffectiveAtUtc "2026-06-16T20:00:00.000000Z"^^xsd:dateTime .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Native identifiers to resolve (gate 5)
+# ----------------------------------------------------------------------------------------------------------------
+
+<resolution-probe/P5-01> a ppcb:ResolutionProbe ; ppcb:recordId "P5-01" ; ppcb:sourceSystem "edi_engineering" ; ppcb:sourceNamespace "dexpi-plant-section" ;
+    ppcb:nativeId "510" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-02> a ppcb:ResolutionProbe ; ppcb:recordId "P5-02" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "legacy-area-code" ;
+    ppcb:nativeId "510" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-03> a ppcb:ResolutionProbe ; ppcb:recordId "P5-03" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "historian-short-name" ;
+    ppcb:nativeId "TI-101" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-04> a ppcb:ResolutionProbe ; ppcb:recordId "P5-04" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-cdu" ;
+    ppcb:nativeId "TI-101" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-05> a ppcb:ResolutionProbe ; ppcb:recordId "P5-05" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-fcc" ;
+    ppcb:nativeId "TI-101" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-06> a ppcb:ResolutionProbe ; ppcb:recordId "P5-06" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-dht" ;
+    ppcb:nativeId "FI5101_OLD" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-07> a ppcb:ResolutionProbe ; ppcb:recordId "P5-07" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-dht" ;
+    ppcb:nativeId "FI5101_OLD" ; ppcb:atUtc "2026-10-01T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-08> a ppcb:ResolutionProbe ; ppcb:recordId "P5-08" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-dht" ;
+    ppcb:nativeId "FI-5101" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-09> a ppcb:ResolutionProbe ; ppcb:recordId "P5-09" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-dht" ;
+    ppcb:nativeId "FI-5101" ; ppcb:atUtc "2026-10-01T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-10> a ppcb:ResolutionProbe ; ppcb:recordId "P5-10" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-dht" ;
+    ppcb:nativeId "FI5101_OLD" ; ppcb:atUtc "2026-09-01T05:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-11> a ppcb:ResolutionProbe ; ppcb:recordId "P5-11" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-dht" ;
+    ppcb:nativeId "FI-5101" ; ppcb:atUtc "2026-09-01T05:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-12> a ppcb:ResolutionProbe ; ppcb:recordId "P5-12" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "vendor-skid" ;
+    ppcb:nativeId "PKG_H2_FT01" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-13> a ppcb:ResolutionProbe ; ppcb:recordId "P5-13" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "vendor-skid" ;
+    ppcb:nativeId "PKG_H2_TT01" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-14> a ppcb:ResolutionProbe ; ppcb:recordId "P5-14" ; ppcb:sourceSystem "erpnext" ; ppcb:sourceNamespace "customer-code" ;
+    ppcb:nativeId "BRAZOS-DIST" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-15> a ppcb:ResolutionProbe ; ppcb:recordId "P5-15" ; ppcb:sourceSystem "twenty_crm" ; ppcb:sourceNamespace "account-id" ;
+    ppcb:nativeId "ACC-00417" ; ppcb:atUtc "2026-02-01T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-16> a ppcb:ResolutionProbe ; ppcb:recordId "P5-16" ; ppcb:sourceSystem "twenty_crm" ; ppcb:sourceNamespace "account-id" ;
+    ppcb:nativeId "ACC-00417" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-17> a ppcb:ResolutionProbe ; ppcb:recordId "P5-17" ; ppcb:sourceSystem "refinery_lims" ; ppcb:sourceNamespace "sample-point" ;
+    ppcb:nativeId "SP-TK301-TOP" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-18> a ppcb:ResolutionProbe ; ppcb:recordId "P5-18" ; ppcb:sourceSystem "cmms" ; ppcb:sourceNamespace "floc-prefix" ;
+    ppcb:nativeId "REFA-U5A" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-19> a ppcb:ResolutionProbe ; ppcb:recordId "P5-19" ; ppcb:sourceSystem "erpnext" ; ppcb:sourceNamespace "sales-order" ;
+    ppcb:nativeId "SO-704-1" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+<resolution-probe/P5-20> a ppcb:ResolutionProbe ; ppcb:recordId "P5-20" ; ppcb:sourceSystem "ot_historian" ; ppcb:sourceNamespace "dcs-cdu" ;
+    ppcb:nativeId "ti-101" ; ppcb:atUtc "2026-06-14T15:00:00.000000Z"^^xsd:dateTime .
+
+# ----------------------------------------------------------------------------------------------------------------
+# A data product, its processes, and exposure against impact (gate 7)
+# ----------------------------------------------------------------------------------------------------------------
+
+# The two processes are terms of ds-business-process/1.0 and are named by IRI. That the first produces this PPC
+# data product and the second consumes it is a binding of this scenario.
+<https://w3id.org/ds-bp/ontology/process/DSBP-P-000890> a skos:Concept ; ppcb:recordId "DSBP-P-000890" ;
+    dsbp:produces <data-product/DP-PHYSICAL-MOVEMENT> .
+<https://w3id.org/ds-bp/ontology/process/DSBP-P-000633> a skos:Concept ; ppcb:recordId "DSBP-P-000633" ;
+    dsbp:consumes <data-product/DP-PHYSICAL-MOVEMENT> .
+<data-product/DP-PHYSICAL-MOVEMENT> a ppcb:DataProductBinding ; ppcb:recordId "DP-PHYSICAL-MOVEMENT" ;
+    rdfs:label "Physical Movement & Logistics" ; ppcb:provenanceClass "SCENARIO_ASSUMPTION" ;
+    ppcb:owningProcess <https://w3id.org/ds-bp/ontology/process/DSBP-P-000890> .
+
+<exposure/EXP-0001> a ppcb:PotentialExposure ; ppcb:recordId "EXP-0001" ; ppcb:provenanceClass "SYNTHETIC" ;
+    rdfs:label "CUST-07 may claim a shortfall penalty on the split diesel delivery" .
+# The lost profit opportunity the planning optimizer calculates, and the round figure a scenario assumes. Two records.
+<impact/IMP-0001> a ppcb:QuantifiedImpact ; ppcb:recordId "IMP-0001" ; ppcb:provenanceClass "DERIVED" ;
+    ppcb:amount "1979059.40"^^xsd:decimal ; ppcb:amountUnit "USD/day" .
+<impact/IMP-0002> a ppcb:QuantifiedImpact ; ppcb:recordId "IMP-0002" ; ppcb:provenanceClass "SCENARIO_ASSUMPTION" ;
+    ppcb:amount "2000000.00"^^xsd:decimal ; ppcb:amountUnit "USD/day" .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Branches, ledger entries and period closes (gate 8)
+# ----------------------------------------------------------------------------------------------------------------
+
+<branch/canonical> a ppcb:Branch ; ppcb:recordId "canonical" ; ppcb:branchId "canonical" .
+<branch/scn-c-harvey-2017> a ppcb:Branch ; ppcb:recordId "scn-c-harvey-2017" ; ppcb:branchId "scn-c-harvey-2017" ; ppcb:parentBranch <branch/canonical> .
+<branch/fork-ulsd-split-01> a ppcb:Branch ; ppcb:recordId "fork-ulsd-split-01" ; ppcb:branchId "fork-ulsd-split-01" ; ppcb:parentBranch <branch/canonical> .
+
+<ledger-entry/LE-0001> a ppcb:LedgerEntry ; ppcb:recordId "LE-0001" ; ppcb:onBranch <branch/canonical> ; ppcb:period "2026-06" .
+<ledger-entry/LE-0002> a ppcb:LedgerEntry ; ppcb:recordId "LE-0002" ; ppcb:onBranch <branch/canonical> ; ppcb:period "2026-06" .
+<ledger-entry/LE-0003> a ppcb:LedgerEntry ; ppcb:recordId "LE-0003" ; ppcb:onBranch <branch/scn-c-harvey-2017> ; ppcb:period "2017-08" .
+<ledger-entry/LE-0004> a ppcb:LedgerEntry ; ppcb:recordId "LE-0004" ; ppcb:onBranch <branch/fork-ulsd-split-01> ; ppcb:period "2026-06" .
+
+# The parent's close holds only the parent's entries.
+<period-close/PC-2026-06-CANONICAL> a ppcb:PeriodClose ; ppcb:recordId "PC-2026-06-CANONICAL" ; ppcb:onBranch <branch/canonical> ; ppcb:period "2026-06" ;
+    ppcb:includesEntry <ledger-entry/LE-0001>, <ledger-entry/LE-0002> .
+# A fork's close sees its parent's entries and its own.
+<period-close/PC-2026-06-FORK> a ppcb:PeriodClose ; ppcb:recordId "PC-2026-06-FORK" ; ppcb:onBranch <branch/fork-ulsd-split-01> ; ppcb:period "2026-06" ;
+    ppcb:includesEntry <ledger-entry/LE-0001>, <ledger-entry/LE-0002>, <ledger-entry/LE-0004> .
+
+# ----------------------------------------------------------------------------------------------------------------
+# A unit conversion kept as an edge (the bridge's unit rule)
+# ----------------------------------------------------------------------------------------------------------------
+
+<unit/ppmw> a ppcb:Unit ; ppcb:recordId "ppmw" ; ppcb:unitCode "ppmw" .
+<unit/P1> a ppcb:Unit ; ppcb:recordId "P1" ; ppcb:unitCode "P1" ; rdfs:label "percent (UNECE Recommendation 20 code P1)" .
+<unit-conversion/ppmw-to-P1> a ppcb:UnitConversion ; ppcb:recordId "ppmw-to-P1" ;
+    ppcb:fromUnit <unit/ppmw> ; ppcb:toUnit <unit/P1> ; ppcb:factor "0.0001"^^xsd:decimal .
+<observation/OBS-0001> a ppcb:Observation ; ppcb:recordId "OBS-0001" ; rdfs:label "ULSD product sulfur, REFA.DHT.AI_5102.PV" ;
+    ppcb:sourceValue "8.5"^^xsd:decimal ; ppcb:inUnit <unit/ppmw> .

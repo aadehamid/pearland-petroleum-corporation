@@ -1,0 +1,11 @@
+# Gate 2, access is not reliance: every prov:used statement of a Decision, with the Reliance Link that records it.
+# Nothing derives prov:used from an Access Grant, so a revision the decider could read and did not rely on is absent.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+SELECT ?decision ?revision ?reliance_link WHERE {
+  ?d prov:used ?r .
+  ?d ppcb:recordId ?decision .
+  ?r ppcb:recordId ?revision .
+  OPTIONAL { ?l a ppcb:RelianceLink ; ppcb:relianceOfDecision ?d ; ppcb:reliedOnRevision ?r ; ppcb:recordId ?reliance_link }
+}
+ORDER BY ?decision ?revision ?reliance_link

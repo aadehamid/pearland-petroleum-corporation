@@ -1,0 +1,272 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix ppc:  <https://ppc.local/ontology/core#> .
+@prefix ppcb: <https://ppc.local/ontology/bridge#> .
+
+# PPC bridge ontology for World Model v2 (ADR-0097, WM2-03).
+#
+# This file is layer 4 of the four namespace layers the owner's answer on issue 225 locks:
+#   1. ds-business-process/1.0 under https://w3id.org/ds-bp/ontology/, read by IRI and never forked.
+#   2. The Downstream Operations and Plant ontology, owned outside ppc.local. Its namespace is NOT_ESTABLISHED.
+#   3. The Context, Evidence and Backcasting ontology, owned outside ppc.local. Its namespace is NOT_ESTABLISHED.
+#   4. The thin PPC specialization and bridge under https://ppc.local/ontology/.
+# Layers 2 and 3 do not exist yet. Until they do, each class this bridge needs from them is declared here as a
+# stand-in and says so in ppcb:ontologyLayer. A stand-in moves to its owner's namespace when that ontology is issued.
+#
+# Rules this file keeps (tests/test_wm2_03_semantic_release.py reads them from the file):
+#   - No owl:imports. External terms are named by IRI and mapped with SKOS (BC-REUSE-01, map before import).
+#   - No owl:sameAs. A native identifier is linked to a canonical reference by a ppcb:CrosswalkAssertion.
+#   - ppcb:Option is disjoint from ppcb:Instruction and from ppcb:Decision, and is a subclass of neither.
+#   - ppcb:correspondsToStep is not functional: one plan step may correspond to several schedule steps.
+
+<https://ppc.local/ontology/bridge>
+    a owl:Ontology ;
+    rdfs:label "Pearland Petroleum Corporation bridge ontology"@en ;
+    owl:versionInfo "2.0.0" ;
+    rdfs:comment "Thin PPC specialization and bridge for World Model v2. It names upstream terms by IRI and imports none."@en .
+
+ppcb:ontologyLayer a owl:AnnotationProperty ;
+    rdfs:label "ontology layer"@en ;
+    rdfs:comment "LAYER_4 for a PPC bridge term. LAYER_2_STAND_IN or LAYER_3_STAND_IN for a term this file declares until the Operations and Plant ontology or the Context, Evidence and Backcasting ontology is issued."@en .
+
+# ---------------------------------------------------------------------------------------------------------------
+# Layer 3 stand-ins: context, evidence and Backcasting
+# ---------------------------------------------------------------------------------------------------------------
+
+ppcb:Decision a owl:Class ;
+    rdfs:label "Decision"@en ;
+    rdfs:subClassOf prov:Activity ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "An authorized decision taken at a cutoff instant. What it relied on is said only by a Reliance Link."@en .
+
+ppcb:Instruction a owl:Class ;
+    rdfs:label "Instruction"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    owl:disjointWith ppcb:Decision ;
+    rdfs:comment "An issued instruction with a validity interval. A Decision implements an Instruction and is never one."@en .
+
+ppcb:Option a owl:Class ;
+    rdfs:label "Option"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    owl:disjointWith ppcb:Instruction, ppcb:Decision ;
+    rdfs:comment "A counterfactual or a choice that was considered. It is never an issued Instruction and never an authorized Decision."@en .
+
+ppcb:ArtifactRevision a owl:Class ;
+    rdfs:label "Artifact Revision"@en ;
+    rdfs:subClassOf prov:Entity ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "One revision of a document or record, with the instant it was delivered and the instant it was ingested."@en .
+
+ppcb:AccessGrant a owl:Class ;
+    rdfs:label "Access Grant"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    skos:closeMatch <http://www.w3.org/ns/odrl/2/Policy> ;
+    rdfs:comment "A descriptive record that a principal may or may not read a dataset. It is no statement that anything was used."@en .
+
+ppcb:RelianceLink a owl:Class ;
+    rdfs:label "Reliance Link"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "The recorded statement that a Decision relied on an Artifact Revision. Only this record justifies prov:used."@en .
+
+ppcb:Dataset a owl:Class ;
+    rdfs:label "Dataset"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    skos:closeMatch <http://www.w3.org/ns/dcat#Dataset> ;
+    rdfs:comment "A named set of records with one data split of the Canonical World."@en .
+
+ppcb:Branch a owl:Class ;
+    rdfs:label "Branch"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "A line of world history. A fork names its parent."@en .
+
+ppcb:LedgerEntry a owl:Class ;
+    rdfs:label "Ledger Entry"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "One posted entry of one Branch."@en .
+
+ppcb:PeriodClose a owl:Class ;
+    rdfs:label "Period Close"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "The close of one accounting period on one Branch. It includes entries of that Branch and of its ancestors, and never an entry of a fork or of another scenario Branch."@en .
+
+ppcb:PotentialExposure a owl:Class ;
+    rdfs:label "Potential Exposure"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    owl:disjointWith ppcb:QuantifiedImpact ;
+    rdfs:comment "A stated possibility of loss. It carries no amount."@en .
+
+ppcb:QuantifiedImpact a owl:Class ;
+    rdfs:label "Quantified Impact"@en ;
+    ppcb:ontologyLayer "LAYER_3_STAND_IN" ;
+    rdfs:comment "A calculated amount with its unit and provenance class."@en .
+
+# ---------------------------------------------------------------------------------------------------------------
+# Layer 2 stand-ins: downstream operations and plant
+# ---------------------------------------------------------------------------------------------------------------
+
+ppcb:Lot a owl:Class ;
+    rdfs:label "Lot"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    rdfs:comment "A quantity of product that is on QUALITY_HOLD until a Release Authorization clears it."@en .
+
+ppcb:AssayResult a owl:Class ;
+    rdfs:label "Assay Result"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    owl:disjointWith ppcb:ReleaseAuthorization ;
+    rdfs:comment "A laboratory result for a lot. A passing result releases nothing."@en .
+
+ppcb:ReleaseAuthorization a owl:Class ;
+    rdfs:label "Release Authorization"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    rdfs:comment "The Lab and Quality record that clears one lot from QUALITY_HOLD."@en .
+
+ppcb:AuthorityPolicy a owl:Class ;
+    rdfs:label "Authority Policy"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    rdfs:comment "The run-time rule that lets one role issue one kind of authority. The workforce slice of WM2-02 holds these records. A Release Authorization counts only when a role with such a policy issued it."@en .
+
+ppcb:Observation a owl:Class ;
+    rdfs:label "Observation"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    skos:closeMatch <http://www.w3.org/ns/sosa/Observation> ;
+    rdfs:comment "A measured value in the unit its source reported. The source value is never overwritten."@en .
+
+ppcb:Unit a owl:Class ;
+    rdfs:label "Unit of measure"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    skos:closeMatch <http://qudt.org/schema/qudt/Unit> ;
+    rdfs:comment "A unit of measure, named by its UNECE Recommendation 20 code where it has one."@en .
+
+ppcb:UnitConversion a owl:Class ;
+    rdfs:label "Unit Conversion"@en ;
+    ppcb:ontologyLayer "LAYER_2_STAND_IN" ;
+    rdfs:comment "An explicit edge from one unit to another with its multiplication factor."@en .
+
+# ---------------------------------------------------------------------------------------------------------------
+# Layer 4: the PPC bridge
+# ---------------------------------------------------------------------------------------------------------------
+
+ppcb:CrosswalkAssertion a owl:Class ;
+    rdfs:label "Crosswalk Assertion"@en ;
+    rdfs:subClassOf prov:Entity ;
+    ppcb:ontologyLayer "LAYER_4" ;
+    rdfs:comment "A dated statement by the Identity Steward that a native identifier stands for a canonical PPC reference. It merges nothing."@en .
+
+ppcb:ResolutionProbe a owl:Class ;
+    rdfs:label "Resolution Probe"@en ;
+    ppcb:ontologyLayer "LAYER_4" ;
+    rdfs:comment "A question to the crosswalk: what does this native identifier stand for at this instant?"@en .
+
+ppcb:IdentityResolution a owl:Class ;
+    rdfs:label "Identity Resolution"@en ;
+    ppcb:ontologyLayer "LAYER_4" ;
+    rdfs:comment "The answer integration/v2/crosswalks.py gave to a Resolution Probe: one canonical reference or UNRESOLVED."@en .
+
+ppcb:AccessProbe a owl:Class ;
+    rdfs:label "Access Probe"@en ;
+    ppcb:ontologyLayer "LAYER_4" ;
+    rdfs:comment "A question to the Access Grants: may this principal read this dataset at this instant?"@en .
+
+ppcb:AccessDecisionRecord a owl:Class ;
+    rdfs:label "Access Decision Record"@en ;
+    ppcb:ontologyLayer "LAYER_4" ;
+    rdfs:comment "The answer integration/v2/authority.py gave to an Access Probe, with the hold-out rule applied."@en .
+
+ppcb:DataProductBinding a owl:Class ;
+    rdfs:label "Data Product Binding"@en ;
+    ppcb:ontologyLayer "LAYER_4" ;
+    rdfs:comment "A PPC data product, bound to the upstream process that produces it and to the processes that consume it."@en .
+
+# ---------------------------------------------------------------------------------------------------------------
+# Properties
+# ---------------------------------------------------------------------------------------------------------------
+
+ppcb:recordId a owl:DatatypeProperty ; rdfs:label "record identifier"@en .
+ppcb:cutoffUtc a owl:DatatypeProperty ; rdfs:label "cutoff instant"@en ; rdfs:range xsd:dateTime .
+ppcb:atUtc a owl:DatatypeProperty ; rdfs:label "probe instant"@en ; rdfs:range xsd:dateTime .
+ppcb:issuedAtUtc a owl:DatatypeProperty ; rdfs:label "issued at"@en ; rdfs:range xsd:dateTime .
+ppcb:deliveredAtUtc a owl:DatatypeProperty ; rdfs:label "delivered at"@en ; rdfs:range xsd:dateTime .
+ppcb:ingestedAtUtc a owl:DatatypeProperty ; rdfs:label "ingested at"@en ; rdfs:range xsd:dateTime .
+ppcb:recordedAtUtc a owl:DatatypeProperty ; rdfs:label "recorded at"@en ; rdfs:range xsd:dateTime .
+ppcb:validFromUtc a owl:DatatypeProperty ; rdfs:label "valid from"@en ; rdfs:range xsd:dateTime .
+ppcb:validUntilUtc a owl:DatatypeProperty ; rdfs:label "valid until"@en ; rdfs:range xsd:dateTime ;
+    rdfs:comment "The first instant the record no longer holds. A record without this property has no end."@en .
+ppcb:revocationRecordedAtUtc a owl:DatatypeProperty ; rdfs:label "revocation recorded at"@en ; rdfs:range xsd:dateTime .
+ppcb:revocationEffectiveAtUtc a owl:DatatypeProperty ; rdfs:label "revocation effective at"@en ; rdfs:range xsd:dateTime .
+ppcb:status a owl:DatatypeProperty ; rdfs:label "status"@en .
+ppcb:effect a owl:DatatypeProperty ; rdfs:label "effect"@en ; rdfs:comment "ALLOW or DENY."@en .
+ppcb:action a owl:DatatypeProperty ; rdfs:label "action"@en .
+ppcb:channel a owl:DatatypeProperty ; rdfs:label "channel"@en .
+ppcb:principalPersonId a owl:DatatypeProperty ; rdfs:label "principal person"@en ;
+    rdfs:comment "The canonical PER- identifier of a person of the workforce_v2 slice."@en .
+ppcb:dataSplit a owl:DatatypeProperty ; rdfs:label "data split"@en ;
+    rdfs:comment "development, validation or r25_holdout (ADR-0092)."@en .
+ppcb:includeHoldout a owl:DatatypeProperty ; rdfs:label "include hold-out"@en ; rdfs:range xsd:boolean .
+ppcb:decision a owl:DatatypeProperty ; rdfs:label "decision"@en ; rdfs:comment "ALLOW or DENY."@en .
+ppcb:holdState a owl:DatatypeProperty ; rdfs:label "hold state"@en ; rdfs:comment "QUALITY_HOLD or RELEASED."@en .
+ppcb:assayOutcome a owl:DatatypeProperty ; rdfs:label "assay outcome"@en ; rdfs:comment "PASS or FAIL."@en .
+ppcb:disposition a owl:DatatypeProperty ; rdfs:label "disposition"@en ;
+    rdfs:comment "What a lot is to be released for, such as DISPATCH or BLENDING. A Release Authorization clears only the disposition it names."@en .
+ppcb:issuerRole a owl:DatatypeProperty ; rdfs:label "issuer role"@en .
+ppcb:authority a owl:DatatypeProperty ; rdfs:label "authority"@en ; rdfs:comment "The kind of authority an Authority Policy lets a role issue."@en .
+ppcb:roleName a owl:DatatypeProperty ; rdfs:label "role name"@en .
+ppcb:issuedBy a owl:DatatypeProperty ; rdfs:label "issued by"@en ; rdfs:comment "The canonical PER- identifier of the issuer."@en .
+ppcb:requestedBy a owl:DatatypeProperty ; rdfs:label "requested by"@en ; rdfs:comment "The canonical PER- identifier of the requester. Never the issuer."@en .
+ppcb:sourceSystem a owl:DatatypeProperty ; rdfs:label "source system"@en .
+ppcb:sourceNamespace a owl:DatatypeProperty ; rdfs:label "source namespace"@en .
+ppcb:nativeId a owl:DatatypeProperty ; rdfs:label "native identifier"@en .
+ppcb:canonicalRef a owl:DatatypeProperty ; rdfs:label "canonical reference"@en ;
+    rdfs:comment "A PPC reference such as ppc:unit/5A, kept as text. It is not an IRI that a reasoner could merge."@en .
+ppcb:mappingRelation a owl:DatatypeProperty ; rdfs:label "mapping relation"@en .
+ppcb:resolvedRef a owl:DatatypeProperty ; rdfs:label "resolved reference"@en ;
+    rdfs:comment "One canonical reference, or the text UNRESOLVED."@en .
+ppcb:stewardRef a owl:DatatypeProperty ; rdfs:label "steward"@en .
+ppcb:decisionRef a owl:DatatypeProperty ; rdfs:label "steward decision"@en .
+ppcb:evidenceRef a owl:DatatypeProperty ; rdfs:label "evidence"@en .
+ppcb:provenanceClass a owl:DatatypeProperty ; rdfs:label "provenance class"@en ;
+    rdfs:comment "OBSERVED, DERIVED, ESTIMATED, SYNTHETIC or SCENARIO_ASSUMPTION."@en .
+ppcb:amount a owl:DatatypeProperty ; rdfs:label "amount"@en ; rdfs:range xsd:decimal .
+ppcb:amountUnit a owl:DatatypeProperty ; rdfs:label "amount unit"@en .
+ppcb:sourceValue a owl:DatatypeProperty ; rdfs:label "source value"@en ; rdfs:range xsd:decimal .
+ppcb:factor a owl:DatatypeProperty ; rdfs:label "conversion factor"@en ; rdfs:range xsd:decimal .
+ppcb:unitCode a owl:DatatypeProperty ; rdfs:label "unit code"@en .
+ppcb:period a owl:DatatypeProperty ; rdfs:label "accounting period"@en .
+ppcb:branchId a owl:DatatypeProperty ; rdfs:label "branch identifier"@en .
+ppcb:placementKind a owl:DatatypeProperty ; rdfs:label "placement kind"@en ;
+    rdfs:comment "owning-process for the process that produces a data product, context for one that consumes it."@en .
+
+ppcb:decidedBy a owl:DatatypeProperty ; rdfs:label "decided by"@en .
+ppcb:implementsInstruction a owl:ObjectProperty ; rdfs:label "implements instruction"@en ; rdfs:range ppcb:Instruction .
+ppcb:consideredOption a owl:ObjectProperty ; rdfs:label "considered option"@en ; rdfs:range ppcb:Option .
+ppcb:ofDataset a owl:ObjectProperty ; rdfs:label "of dataset"@en ; rdfs:range ppcb:Dataset .
+ppcb:relianceOfDecision a owl:ObjectProperty ; rdfs:label "reliance of decision"@en ; rdfs:range ppcb:Decision .
+ppcb:reliedOnRevision a owl:ObjectProperty ; rdfs:label "relied on revision"@en ; rdfs:range ppcb:ArtifactRevision .
+ppcb:forLot a owl:ObjectProperty ; rdfs:label "for lot"@en ; rdfs:range ppcb:Lot .
+ppcb:answersProbe a owl:ObjectProperty ; rdfs:label "answers probe"@en .
+ppcb:onBranch a owl:ObjectProperty ; rdfs:label "on branch"@en ; rdfs:range ppcb:Branch .
+ppcb:parentBranch a owl:ObjectProperty ; rdfs:label "parent branch"@en ; rdfs:range ppcb:Branch .
+ppcb:includesEntry a owl:ObjectProperty ; rdfs:label "includes entry"@en ; rdfs:range ppcb:LedgerEntry .
+ppcb:inUnit a owl:ObjectProperty ; rdfs:label "in unit"@en ; rdfs:range ppcb:Unit .
+ppcb:fromUnit a owl:ObjectProperty ; rdfs:label "from unit"@en ; rdfs:range ppcb:Unit .
+ppcb:toUnit a owl:ObjectProperty ; rdfs:label "to unit"@en ; rdfs:range ppcb:Unit .
+ppcb:owningProcess a owl:ObjectProperty ; rdfs:label "owning process"@en ;
+    rdfs:comment "The upstream process that the bridge names as the owner of a data product. It must produce the product."@en .
+ppcb:aboutDataProduct a owl:ObjectProperty ; rdfs:label "about data product"@en .
+
+ppcb:correspondsToStep a owl:ObjectProperty ;
+    rdfs:label "corresponds to step"@en ;
+    skos:relatedMatch <http://purl.org/net/p-plan#correspondsToStep> ;
+    rdfs:comment "Links an executed step to a planned step. Not functional: a split or merged schedule gives one step several counterparts."@en .
+
+# The two typed bridge verbs a Crosswalk Assertion may use besides the SKOS mapping properties.
+ppcb:identifies a owl:AnnotationProperty ;
+    rdfs:label "identifies"@en ;
+    rdfs:comment "The native identifier names the canonical reference while the assertion is in force. Not symmetric and not transitive."@en .
+
+ppcb:formerlyIdentified a owl:AnnotationProperty ;
+    rdfs:label "formerly identified"@en ;
+    rdfs:comment "The native identifier named the canonical reference before a rename or retirement. It resolves nothing now."@en .

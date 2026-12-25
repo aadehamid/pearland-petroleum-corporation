@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/semantic_adapter_v2.schema.json",
+  "title": "PPC Semantic Adapter 2.0.0",
+  "description": "The World Model v2 record of one approved upstream ontology release (ADR-0097). It pins the issued bundle, its package index and every module by SHA-256, and lists the upstream items that stay open. The v1 adapter record under semantic/adapters/ is a different file with its own schema and is not edited.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "adapter_id", "adapter_version", "upstream_short_name", "maturity_status", "qualification_cap", "applies_to", "v1_adapter", "approved_upstream_release", "known_open_items", "import_policy", "decision_refs", "ppc_owner_boundary", "provenance_class"],
+  "properties": {
+    "schema_version": {"const": "2.0.0"},
+    "adapter_id": {"$ref": "common.schema.json#/$defs/text"},
+    "adapter_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"},
+    "upstream_short_name": {"enum": ["EPM"]},
+    "maturity_status": {"const": "APPROVED_UPSTREAM_RELEASE"},
+    "qualification_cap": {"const": "QUALIFIED_RELEASE"},
+    "applies_to": {"const": "WORLD_MODEL_V2"},
+    "v1_adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "maturity_status", "note"],
+      "properties": {
+        "path": {"const": "semantic/adapters/epm.adapter.json"},
+        "sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "maturity_status": {"$ref": "common.schema.json#/$defs/text"},
+        "note": {"$ref": "common.schema.json#/$defs/text"}
+      }
+    },
+    "approved_upstream_release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["release_tag", "release_title", "branch", "repo_slug", "repo_url", "commit", "issued", "namespace", "bundle", "package_index", "modules"],
+      "properties": {
+        "release_tag": {"$ref": "common.schema.json#/$defs/text"},
+        "release_title": {"$ref": "common.schema.json#/$defs/text"},
+        "branch": {"$ref": "common.schema.json#/$defs/text"},
+        "repo_slug": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$(?![\\s\\S])"},
+        "repo_url": {"type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$(?![\\s\\S])"},
+        "commit": {"$ref": "common.schema.json#/$defs/git_commit"},
+        "issued": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$(?![\\s\\S])"},
+        "namespace": {"const": "https://w3id.org/ds-bp/ontology/"},
+        "bundle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file", "sha256"],
+          "properties": {
+            "file": {"$ref": "common.schema.json#/$defs/text"},
+            "sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+          }
+        },
+        "package_index": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "sha256", "mirror_path"],
+          "properties": {
+            "path": {"$ref": "common.schema.json#/$defs/text"},
+            "sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+            "mirror_path": {"$ref": "common.schema.json#/$defs/text"}
+          }
+        },
+        "modules": {
+          "type": "array",
+          "minItems": 13,
+          "maxItems": 13,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["module", "version", "path", "sha256", "shapes_sha256", "manifest_sha256"],
+            "properties": {
+              "module": {"enum": ["core", "value-stream", "kpi", "data-product", "market-data", "lane", "transport-mode", "party", "organization", "system", "integration", "logical-model", "technical-graph"]},
+              "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"},
+              "path": {"$ref": "common.schema.json#/$defs/text"},
+              "sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+              "shapes_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+              "manifest_sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+            }
+          }
+        }
+      }
+    },
+    "known_open_items": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item_id", "module", "summary", "upstream_record", "ppc_rule"],
+        "properties": {
+          "item_id": {"type": "string", "pattern": "^EPM-OPEN-[0-9]{2}$(?![\\s\\S])"},
+          "module": {"$ref": "common.schema.json#/$defs/text"},
+          "summary": {"$ref": "common.schema.json#/$defs/text"},
+          "upstream_record": {"$ref": "common.schema.json#/$defs/text"},
+          "ppc_rule": {"$ref": "common.schema.json#/$defs/text"}
+        }
+      }
+    },
+    "import_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blanket_owl_imports", "rule"],
+      "properties": {
+        "blanket_owl_imports": {"const": false},
+        "rule": {"$ref": "common.schema.json#/$defs/text"}
+      }
+    },
+    "decision_refs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^ADR-[0-9]{4}$(?![\\s\\S])"}},
+    "ppc_owner_boundary": {"$ref": "common.schema.json#/$defs/text"},
+    "provenance_class": {"const": "OBSERVED"}
+  }
+}

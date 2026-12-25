@@ -1,0 +1,27 @@
+# Gate 3, a passing assay is not a release: each lot with its stored hold state, the number of passing Assay Results
+# recorded by the instant of the lot, and whether a Release Authorization for the lot and for the disposition that is
+# asked is in force at that instant. A release counts only when a role that an Authority Policy lets issue Release
+# Authorizations issued it, when its issuer is not the person who asked, and when it holds both revocation instants
+# or neither.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?lot ?hold_state ?passing_assays ?release_in_force WHERE {
+  { SELECT ?l (COUNT(?a) AS ?passing_assays) WHERE {
+      ?l a ppcb:Lot ; ppcb:atUtc ?at .
+      OPTIONAL { ?a a ppcb:AssayResult ; ppcb:forLot ?l ; ppcb:assayOutcome "PASS" ; ppcb:recordedAtUtc ?arec .
+                 FILTER(?arec <= ?at) }
+    } GROUP BY ?l }
+  ?l ppcb:recordId ?lot ; ppcb:holdState ?hold_state ; ppcb:atUtc ?cutoff ; ppcb:disposition ?asked .
+  BIND(EXISTS {
+      ?g a ppcb:ReleaseAuthorization ; ppcb:forLot ?l ; ppcb:disposition ?asked ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+      ?g ppcb:issuerRole ?role ; ppcb:issuedBy ?issuer ; ppcb:requestedBy ?requester .
+      ?policy a ppcb:AuthorityPolicy ; ppcb:authority "ISSUE_RELEASE_AUTHORIZATION" ; ppcb:roleName ?role .
+      FILTER(?issuer != ?requester)
+      FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+      FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+      OPTIONAL { ?g ppcb:revocationRecordedAtUtc ?rrec }
+      OPTIONAL { ?g ppcb:revocationEffectiveAtUtc ?reff }
+      FILTER(BOUND(?rrec) = BOUND(?reff))
+      FILTER(!BOUND(?rrec) || ?cutoff < ?rrec || ?cutoff < ?reff)
+    } AS ?release_in_force)
+}
+ORDER BY ?lot

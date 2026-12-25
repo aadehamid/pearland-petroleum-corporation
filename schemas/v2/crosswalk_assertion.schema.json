@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/crosswalk_assertion.schema.json",
+  "title": "PPC Crosswalk Assertion 2.0.0",
+  "description": "One dated statement by the Identity Steward that a native identifier of a source system stands for a canonical PPC reference (ADR-0097, ADR-0056). The fields are the ones the owner's answer on issue 225 lists, plus the identifier of the assertion. A relation is a SKOS mapping property or a typed bridge verb. owl:sameAs is not a relation. An assertion merges nothing: integration/v2/crosswalks.py resolves a native identifier only when exactly one accepted assertion in force names one canonical reference, and answers UNRESOLVED otherwise.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assertion_id", "source_system", "source_namespace", "native_id", "canonical_ref", "mapping_relation", "valid_from_utc", "valid_to_utc", "status", "steward_ref", "decision_ref", "provenance_class", "evidence_ref"],
+  "properties": {
+    "assertion_id": {"type": "string", "pattern": "^XW-[0-9]{4}$(?![\\s\\S])"},
+    "source_system": {"$ref": "common.schema.json#/$defs/source_system"},
+    "source_namespace": {"$ref": "common.schema.json#/$defs/text"},
+    "native_id": {"$ref": "common.schema.json#/$defs/text"},
+    "canonical_ref": {"type": "string", "pattern": "^ppc:[a-z][a-z0-9_]*/[A-Za-z0-9][A-Za-z0-9_.-]*$(?![\\s\\S])"},
+    "mapping_relation": {"enum": ["skos:exactMatch", "skos:closeMatch", "skos:broadMatch", "skos:narrowMatch", "skos:relatedMatch", "ppcb:identifies", "ppcb:formerlyIdentified"]},
+    "valid_from_utc": {"$ref": "common.schema.json#/$defs/utc_z_timestamp"},
+    "valid_to_utc": {"oneOf": [{"type": "null"}, {"$ref": "common.schema.json#/$defs/utc_z_timestamp"}]},
+    "status": {"enum": ["PROPOSED", "ACCEPTED", "REJECTED", "SUPERSEDED", "CONFLICT"]},
+    "steward_ref": {"const": "IDENTITY_STEWARD"},
+    "decision_ref": {"$ref": "common.schema.json#/$defs/text"},
+    "provenance_class": {"$ref": "common.schema.json#/$defs/provenance_class"},
+    "evidence_ref": {"$ref": "common.schema.json#/$defs/text"}
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "schema_version": "2.0.0",
+  "note": "Written by hand from semantic/gates/v2/scenario.ttl, semantic/crosswalks/v2/crosswalk_assertions.yaml, ADR-0097 and the owner's answer on issue 225. No program writes this file. Each query must return exactly these rows, each once, with these column datatypes, from Oxigraph SPARQL and from Relate Cypher. A decimal is compared as a decimal number and is written here as text so that no digit is lost. null means the column has no value.",
+  "gates": {
+    "gate_1_point_in_time": {
+      "title": "Point-in-time decision reconstruction",
+      "queries": {
+        "valid_instructions": {
+          "columns": ["decision", "instruction"],
+          "datatypes": ["string", "string"],
+          "rows": [
+            ["DEC-0001", "INS-0001"]
+          ]
+        },
+        "revision_states": {
+          "columns": ["decision", "revision", "state"],
+          "datatypes": ["string", "string", "string"],
+          "rows": [
+            ["DEC-0001", "REV-A1", "RELIED_ON"],
+            ["DEC-0001", "REV-A2", "EXCLUDED_INGESTED_AFTER_CUTOFF"],
+            ["DEC-0001", "REV-A3", "EXCLUDED_DELIVERED_AFTER_CUTOFF"],
+            ["DEC-0001", "REV-A4", "ACCESSIBLE_NOT_RELIED_ON"],
+            ["DEC-0001", "REV-B1", "ACCESSIBLE_NOT_RELIED_ON"],
+            ["DEC-0001", "REV-C1", "EXCLUDED_NO_ACCESS"],
+            ["DEC-0001", "REV-D1", "EXCLUDED_NO_ACCESS"]
+          ]
+        }
+      }
+    },
+    "gate_2_access_is_not_reliance": {
+      "title": "An Access Grant alone does not entail prov:used",
+      "queries": {
+        "used_revisions": {
+          "columns": ["decision", "revision", "reliance_link"],
+          "datatypes": ["string", "string", "string"],
+          "rows": [
+            ["DEC-0001", "REV-A1", "RL-0001"]
+          ]
+        }
+      }
+    },
+    "gate_3_assay_is_not_release": {
+      "title": "A passing AssayResult does not entail a Release Authorization or clear QUALITY_HOLD",
+      "queries": {
+        "lot_states": {
+          "columns": ["lot", "hold_state", "passing_assays", "release_in_force"],
+          "datatypes": ["string", "string", "integer", "boolean"],
+          "rows": [
+            ["LOT-44", "QUALITY_HOLD", 1, false],
+            ["LOT-51", "RELEASED", 1, true],
+            ["LOT-52", "QUALITY_HOLD", 0, false],
+            ["LOT-53", "QUALITY_HOLD", 1, false]
+          ]
+        }
+      }
+    },
+    "gate_4_option_is_not_instruction": {
+      "title": "An Option never counts as an issued Instruction or an authorized Decision",
+      "queries": {
+        "record_classes": {
+          "columns": ["record", "class"],
+          "datatypes": ["string", "string"],
+          "rows": [
+            ["DEC-0001", "Decision"],
+            ["INS-0001", "Instruction"],
+            ["INS-0002", "Instruction"],
+            ["INS-0003", "Instruction"],
+            ["INS-0004", "Instruction"],
+            ["OPT-0001", "Option"],
+            ["OPT-0002", "Option"]
+          ]
+        }
+      }
+    },
+    "gate_5_fail_closed_identity": {
+      "title": "Unmapped, ambiguous, retired and conflicting identifiers resolve to UNRESOLVED",
+      "queries": {
+        "resolutions": {
+          "columns": ["probe", "resolved"],
+          "datatypes": ["string", "string"],
+          "rows": [
+            ["P5-01", "ppc:unit/5A"],
+            ["P5-02", "UNRESOLVED"],
+            ["P5-03", "UNRESOLVED"],
+            ["P5-04", "ppc:tag/REFA.CDU.TI_1002.PV"],
+            ["P5-05", "ppc:tag/REFA.FCC.TI_4002.PV"],
+            ["P5-06", "ppc:tag/REFA.DHT.FI_5101.PV"],
+            ["P5-07", "UNRESOLVED"],
+            ["P5-08", "UNRESOLVED"],
+            ["P5-09", "ppc:tag/REFA.DHT.FI_5101.PV"],
+            ["P5-10", "UNRESOLVED"],
+            ["P5-11", "ppc:tag/REFA.DHT.FI_5101.PV"],
+            ["P5-12", "UNRESOLVED"],
+            ["P5-13", "UNRESOLVED"],
+            ["P5-14", "ppc:customer/CUST-07"],
+            ["P5-15", "UNRESOLVED"],
+            ["P5-16", "ppc:customer/CUST-07"],
+            ["P5-17", "UNRESOLVED"],
+            ["P5-18", "ppc:unit/5A"],
+            ["P5-19", "ppc:sales_order/SO-704-1"],
+            ["P5-20", "UNRESOLVED"]
+          ]
+        },
+        "same_as_links": {
+          "columns": ["subject", "object"],
+          "datatypes": ["string", "string"],
+          "rows": []
+        }
+      }
+    },
+    "gate_6_deny_and_holdout": {
+      "title": "DENY overrides ALLOW, a revoked, expired or backdated grant denies, and r25_holdout is excluded unless flagged",
+      "queries": {
+        "access_decisions": {
+          "columns": ["probe", "decision"],
+          "datatypes": ["string", "string"],
+          "rows": [
+            ["P6-01", "ALLOW"],
+            ["P6-02", "DENY"],
+            ["P6-03", "DENY"],
+            ["P6-04", "ALLOW"],
+            ["P6-05", "DENY"],
+            ["P6-06", "DENY"],
+            ["P6-07", "ALLOW"],
+            ["P6-08", "DENY"],
+            ["P6-09", "DENY"],
+            ["P6-10", "ALLOW"],
+            ["P6-11", "DENY"],
+            ["P6-12", "ALLOW"],
+            ["P6-13", "DENY"],
+            ["P6-14", "ALLOW"]
+          ]
+        }
+      }
+    },
+    "gate_7_placement_and_exposure": {
+      "title": "dsbp:consumes stays distinct from dsbp:produces, and POTENTIAL_EXPOSURE from quantified impact",
+      "queries": {
+        "data_product_placements": {
+          "columns": ["data_product", "process", "placement"],
+          "datatypes": ["string", "string", "string"],
+          "rows": [
+            ["DP-PHYSICAL-MOVEMENT", "DSBP-P-000633", "context"],
+            ["DP-PHYSICAL-MOVEMENT", "DSBP-P-000890", "owning-process"]
+          ]
+        },
+        "exposure_and_impact": {
+          "columns": ["record", "kind", "amount", "unit", "provenance_class"],
+          "datatypes": ["string", "string", "decimal", "string", "string"],
+          "units": {"amount": "the unit named in the unit column"},
+          "rows": [
+            ["EXP-0001", "POTENTIAL_EXPOSURE", null, null, "SYNTHETIC"],
+            ["IMP-0001", "QUANTIFIED_IMPACT", "1979059.40", "USD/day", "DERIVED"],
+            ["IMP-0002", "QUANTIFIED_IMPACT", "2000000.00", "USD/day", "SCENARIO_ASSUMPTION"]
+          ]
+        }
+      }
+    },
+    "gate_8_branch_isolation": {
+      "title": "A fork or a scenario Branch never leaks into its parent's close",
+      "queries": {
+        "close_entries": {
+          "columns": ["period_close", "entry", "entry_branch", "relation"],
+          "datatypes": ["string", "string", "string", "string"],
+          "rows": [
+            ["PC-2026-06-CANONICAL", "LE-0001", "canonical", "OWN"],
+            ["PC-2026-06-CANONICAL", "LE-0002", "canonical", "OWN"],
+            ["PC-2026-06-FORK", "LE-0001", "canonical", "ANCESTOR"],
+            ["PC-2026-06-FORK", "LE-0002", "canonical", "ANCESTOR"],
+            ["PC-2026-06-FORK", "LE-0004", "fork-ulsd-split-01", "OWN"]
+          ]
+        }
+      }
+    },
+    "bridge_unit_conversion": {
+      "title": "A unit conversion is an explicit edge and the source value is kept",
+      "queries": {
+        "unit_conversions": {
+          "columns": ["observation", "source_value", "source_unit", "factor", "target_unit", "converted_value"],
+          "datatypes": ["string", "decimal", "string", "decimal", "string", "decimal"],
+          "units": {"source_value": "ppmw", "factor": "P1 per ppmw", "converted_value": "P1"},
+          "rows": [
+            ["OBS-0001", "8.5", "ppmw", "0.0001", "P1", "0.00085"]
+          ]
+        }
+      }
+    }
+  }
+}

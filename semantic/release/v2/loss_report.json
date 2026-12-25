@@ -1,0 +1,117 @@
+{
+  "engine_limits": [
+    {
+      "detail": "Kept as UTC text of the fixed form YYYY-MM-DDTHH:MM:SS.ffffffZ. Cypher compares the texts, which orders instants correctly only because every value has this one form.",
+      "what": "xsd:dateTime"
+    },
+    {
+      "detail": "Kept as decimal text, so the source value is exact. Relate has no decimal type, and a Cypher product of two such values is a binary floating-point number. It is compared with the expected decimal to 12 significant digits.",
+      "what": "xsd:decimal"
+    },
+    {
+      "detail": "Would be projected as a relationship of type owl_sameAs between two nodes or as a property owl_sameAs. The Cypher query of gate 5 looks for both.",
+      "what": "owl:sameAs"
+    }
+  ],
+  "kept_only_in_catalog": [
+    {
+      "count": 91,
+      "detail": "The property graph holds short names. The catalog maps each back to its IRI.",
+      "what": "The IRI of each label, relationship type and property name"
+    },
+    {
+      "count": 757,
+      "detail": "By datatype: boolean 14, dateTime 117, decimal 4, string 622",
+      "what": "The datatype of each property value"
+    }
+  ],
+  "not_carried": [
+    {
+      "count": 0,
+      "detail": "Each is listed with its reason in the projection under not_projected.",
+      "examples": [],
+      "what": "Statements the projection left out"
+    },
+    {
+      "count": 0,
+      "detail": "A language-tagged text would be rebuilt with its tag from the catalog datatype.",
+      "what": "Language tags"
+    },
+    {
+      "count": 293,
+      "detail": "The property graph holds records only. The class closure was applied before the projection, so labels carry every superclass, but owl:disjointWith, domains, ranges and comments are absent. No engine enforces disjointness there: gate 4 lists the labels of each record instead.",
+      "what": "Ontology statements"
+    }
+  ],
+  "property_graph": {
+    "labels": [
+      "AccessDecisionRecord",
+      "AccessGrant",
+      "AccessProbe",
+      "ArtifactRevision",
+      "AssayResult",
+      "AuthorityPolicy",
+      "Branch",
+      "CrosswalkAssertion",
+      "DataProductBinding",
+      "Dataset",
+      "Decision",
+      "IdentityResolution",
+      "Instruction",
+      "LedgerEntry",
+      "Lot",
+      "Observation",
+      "Option",
+      "PeriodClose",
+      "PotentialExposure",
+      "QuantifiedImpact",
+      "ReleaseAuthorization",
+      "RelianceLink",
+      "ResolutionProbe",
+      "Unit",
+      "UnitConversion",
+      "prov_Activity",
+      "prov_Entity",
+      "skos_Concept"
+    ],
+    "nodes": 150,
+    "property_values": 757,
+    "relationship_types": [
+      "answersProbe",
+      "consideredOption",
+      "dsbp_consumes",
+      "dsbp_produces",
+      "forLot",
+      "fromUnit",
+      "implementsInstruction",
+      "inUnit",
+      "includesEntry",
+      "ofDataset",
+      "onBranch",
+      "owningProcess",
+      "parentBranch",
+      "prov_used",
+      "relianceOfDecision",
+      "reliedOnRevision",
+      "toUnit"
+    ],
+    "relationships": 94
+  },
+  "reasoning_profile": "rdfs:subClassOf closure of rdf:type over the bridge ontology, and nothing else",
+  "round_trip": {
+    "added_examples": [],
+    "missing_examples": [],
+    "needs_the_catalog": true,
+    "triples_added_by_rebuild": 0,
+    "triples_missing_after_rebuild": 0,
+    "triples_rebuilt": 1030
+  },
+  "schema_version": "2.0.0",
+  "source": {
+    "class_statements": 179,
+    "literal_statements": 757,
+    "statements_between_records": 94,
+    "subjects": 150,
+    "triples": 1030
+  }
+}

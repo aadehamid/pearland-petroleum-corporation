@@ -1,0 +1,686 @@
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dsbp: <https://w3id.org/ds-bp/ontology/> .
+@prefix ppcb: <https://ppc.local/ontology/bridge#> .
+@prefix ppcs: <https://ppc.local/shapes/bridge#> .
+
+# SHACL shapes of the World Model v2 semantic release (WM2-03, ADR-0097).
+#
+# The shapes ask the eight release gates a third way. Oxigraph and Relate answer each gate with rows. pyshacl
+# validates the release graph against these shapes, and the graph conforms only when every claim it stores is one
+# the records justify: a decision implements an Instruction that was valid at its cutoff, a statement that a
+# decision used a revision has a Reliance Link, a released lot has a Release Authorization in force, and so on.
+# A shape that names a gate repeats the rule of that gate's SPARQL query in semantic/gates/v2/sparql/.
+#
+# No inference runs. The release graph already holds its rdfs:subClassOf closure, and the ontology is not mixed in.
+# An instant compares as xsd:dateTime. A grant, a release or an assertion is in force when it was recorded by the
+# instant, the instant lies in [valid from, valid until) and no revocation has started. A revocation starts at the
+# later of its recording and its effective time.
+
+ppcs: a owl:Ontology ;
+    rdfs:label "PPC bridge shapes"@en ;
+    owl:versionInfo "2.0.0" ;
+    sh:declare [ sh:prefix "ppcb" ; sh:namespace "https://ppc.local/ontology/bridge#"^^xsd:anyURI ] ,
+               [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
+               [ sh:prefix "dsbp" ; sh:namespace "https://w3id.org/ds-bp/ontology/"^^xsd:anyURI ] ,
+               [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Every record
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:RecordHasOneIdentifier a sh:NodeShape ;
+    rdfs:label "A record has exactly one record identifier"@en ;
+    sh:targetClass ppcb:Decision, ppcb:Instruction, ppcb:Option, ppcb:ArtifactRevision, ppcb:AccessGrant, ppcb:RelianceLink,
+        ppcb:Dataset, ppcb:Branch, ppcb:LedgerEntry, ppcb:PeriodClose, ppcb:PotentialExposure, ppcb:QuantifiedImpact,
+        ppcb:Lot, ppcb:AssayResult, ppcb:ReleaseAuthorization, ppcb:Observation, ppcb:Unit, ppcb:UnitConversion,
+        ppcb:CrosswalkAssertion, ppcb:ResolutionProbe, ppcb:IdentityResolution, ppcb:AccessProbe,
+        ppcb:AccessDecisionRecord, ppcb:DataProductBinding, ppcb:AuthorityPolicy ;
+    sh:property [ sh:path ppcb:recordId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A record has exactly one record identifier, and it is a text." ] .
+
+ppcs:ProvenanceClassIsOneOfFive a sh:NodeShape ;
+    rdfs:label "A provenance class is one of the five classes"@en ;
+    sh:targetSubjectsOf ppcb:provenanceClass ;
+    sh:property [ sh:path ppcb:provenanceClass ; sh:maxCount 1 ; sh:in ( "OBSERVED" "DERIVED" "ESTIMATED" "SYNTHETIC" "SCENARIO_ASSUMPTION" ) ;
+                  sh:message "A record has one provenance class, and it is one of the five classes." ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 1: point-in-time decision reconstruction
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate1DecisionHasCutoffAndDecider a sh:NodeShape ;
+    rdfs:label "Gate 1: a Decision has one cutoff and one decider"@en ;
+    sh:targetClass ppcb:Decision ;
+    sh:property [ sh:path ppcb:cutoffUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Decision has exactly one cutoff instant." ] ;
+    sh:property [ sh:path ppcb:decidedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Decision names exactly one person who decided." ] ;
+    sh:property [ sh:path ppcb:implementsInstruction ; sh:class ppcb:Instruction ;
+                  sh:message "A Decision implements an Instruction and nothing else." ] ;
+    sh:property [ sh:path ppcb:consideredOption ; sh:class ppcb:Option ;
+                  sh:message "A Decision considers Options and nothing else." ] .
+
+ppcs:Gate1ImplementedInstructionValidAtCutoff a sh:NodeShape ;
+    rdfs:label "Gate 1: an implemented Instruction was issued and valid at the cutoff"@en ;
+    sh:targetClass ppcb:Decision ;
+    sh:sparql [
+        sh:message "The Decision implements an Instruction that was not issued and valid at its cutoff." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:implementsInstruction ?value ; ppcb:cutoffUtc ?cutoff .
+          OPTIONAL { ?value ppcb:status ?status }
+          OPTIONAL { ?value ppcb:issuedAtUtc ?issued }
+          OPTIONAL { ?value ppcb:validFromUtc ?from }
+          OPTIONAL { ?value ppcb:validUntilUtc ?until }
+          FILTER(!BOUND(?status) || ?status != "ISSUED" || !BOUND(?issued) || ?issued > ?cutoff
+                 || !BOUND(?from) || ?from > ?cutoff || (BOUND(?until) && ?until <= ?cutoff))
+        }
+""" ;
+    ] .
+
+ppcs:Gate1RelianceLinkShape a sh:NodeShape ;
+    rdfs:label "Gate 1: a Reliance Link names one Decision, one revision and one recording instant"@en ;
+    sh:targetClass ppcb:RelianceLink ;
+    sh:property [ sh:path ppcb:relianceOfDecision ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Decision ;
+                  sh:message "A Reliance Link names exactly one Decision." ] ;
+    sh:property [ sh:path ppcb:reliedOnRevision ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:ArtifactRevision ;
+                  sh:message "A Reliance Link names exactly one Artifact Revision." ] ;
+    sh:property [ sh:path ppcb:recordedAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Reliance Link has exactly one recording instant." ] .
+
+ppcs:Gate1RevisionShape a sh:NodeShape ;
+    rdfs:label "Gate 1: an Artifact Revision has its dataset and its two instants"@en ;
+    sh:targetClass ppcb:ArtifactRevision ;
+    sh:property [ sh:path ppcb:ofDataset ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Dataset ;
+                  sh:message "An Artifact Revision belongs to exactly one Dataset." ] ;
+    sh:property [ sh:path ppcb:deliveredAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Artifact Revision has exactly one delivery instant." ] ;
+    sh:property [ sh:path ppcb:ingestedAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Artifact Revision has exactly one ingestion instant." ] .
+
+ppcs:Gate1RelianceOnRevisionAvailableAtCutoff a sh:NodeShape ;
+    rdfs:label "Gate 1: a relied-on revision was delivered, ingested and readable by the decider at the cutoff"@en ;
+    sh:targetClass ppcb:RelianceLink ;
+    sh:sparql [
+        sh:message "The Reliance Link names a revision the decider could not have relied on at the cutoff." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:relianceOfDecision ?d ; ppcb:reliedOnRevision ?value .
+          ?d ppcb:cutoffUtc ?cutoff ; ppcb:decidedBy ?person .
+          OPTIONAL { $this ppcb:recordedAtUtc ?lrec }
+          OPTIONAL { ?value ppcb:deliveredAtUtc ?delivered }
+          OPTIONAL { ?value ppcb:ingestedAtUtc ?ingested }
+          OPTIONAL { ?value ppcb:ofDataset ?ds }
+          BIND(EXISTS {
+              ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action "READ" ; ppcb:ofDataset ?ds ;
+                 ppcb:effect "ALLOW" ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+        FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+        FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+        OPTIONAL { ?g ppcb:revocationRecordedAtUtc ?rrec }
+        OPTIONAL { ?g ppcb:revocationEffectiveAtUtc ?reff }
+        FILTER(BOUND(?rrec) = BOUND(?reff))
+        FILTER(!BOUND(?rrec) || ?cutoff < ?rrec || ?cutoff < ?reff)
+            } AS ?allowed)
+          BIND(EXISTS {
+              ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action "READ" ; ppcb:ofDataset ?ds ;
+                 ppcb:effect ?effect ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+        FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+        FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+        FILTER NOT EXISTS { ?g ppcb:revocationRecordedAtUtc ?rrec ; ppcb:revocationEffectiveAtUtc ?reff .
+                            FILTER(?rrec <= ?cutoff && ?reff <= ?cutoff) }
+              FILTER(?effect != "ALLOW")
+            } AS ?denied)
+          BIND(EXISTS { ?ds ppcb:dataSplit ?split . FILTER(?split IN ("development", "validation")) } AS ?open)
+          FILTER(!BOUND(?ds) || !BOUND(?lrec) || ?lrec > ?cutoff || !BOUND(?delivered) || ?delivered > ?cutoff
+                 || !BOUND(?ingested) || ?ingested > ?cutoff || !?allowed || ?denied || !?open)
+        }
+""" ;
+    ] .
+
+ppcs:Gate1InstructionShape a sh:NodeShape ;
+    rdfs:label "Gate 1: an Instruction has a status and a start, and an issued one has its issue instant"@en ;
+    sh:targetClass ppcb:Instruction ;
+    sh:property [ sh:path ppcb:status ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "DRAFT" "ISSUED" "WITHDRAWN" ) ;
+                  sh:message "An Instruction has exactly one status: DRAFT, ISSUED or WITHDRAWN." ] ;
+    sh:property [ sh:path ppcb:validFromUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Instruction has exactly one start of validity." ] ;
+    sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Instruction has at most one end of validity." ] ;
+    sh:property [ sh:path ppcb:issuedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Instruction has at most one issue instant." ] ;
+    sh:sparql [
+        sh:message "The Instruction is ISSUED and has no issue instant." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this WHERE {
+          $this ppcb:status "ISSUED" .
+          FILTER NOT EXISTS { $this ppcb:issuedAtUtc ?issued }
+        }
+""" ;
+    ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 2: access is not reliance
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate2UsedNeedsRelianceLink a sh:NodeShape ;
+    rdfs:label "Gate 2: prov:used is stated only where a Reliance Link records the reliance"@en ;
+    sh:targetSubjectsOf prov:used ;
+    sh:sparql [
+        sh:message "The Decision is said to have used a revision that no Reliance Link of the Decision names." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this prov:used ?value .
+          FILTER NOT EXISTS { ?l a ppcb:RelianceLink ; ppcb:relianceOfDecision $this ; ppcb:reliedOnRevision ?value }
+        }
+""" ;
+    ] ;
+    sh:sparql [
+        sh:message "Only a Decision uses an Artifact Revision." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this prov:used ?value .
+          FILTER(NOT EXISTS { $this a ppcb:Decision } || NOT EXISTS { ?value a ppcb:ArtifactRevision })
+        }
+""" ;
+    ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 3: a passing assay is not a release
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate3LotShape a sh:NodeShape ;
+    rdfs:label "Gate 3: a Lot has one hold state, one disposition asked for and one instant"@en ;
+    sh:targetClass ppcb:Lot ;
+    sh:property [ sh:path ppcb:holdState ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "QUALITY_HOLD" "RELEASED" ) ;
+                  sh:message "A Lot has exactly one hold state: QUALITY_HOLD or RELEASED." ] ;
+    sh:property [ sh:path ppcb:disposition ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Lot names exactly one disposition it is asked about." ] ;
+    sh:property [ sh:path ppcb:atUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Lot is asked about at exactly one instant." ] .
+
+ppcs:Gate3ReleasedLotNeedsReleaseInForce a sh:NodeShape ;
+    rdfs:label "Gate 3: a released Lot has a Release Authorization in force for the disposition asked"@en ;
+    sh:targetClass ppcb:Lot ;
+    sh:sparql [
+        sh:message "The Lot is RELEASED and no Release Authorization for its disposition is in force. An Assay Result releases nothing, and neither does a release that its requester issued or that a role without an Authority Policy issued." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this WHERE {
+          $this ppcb:holdState "RELEASED" ; ppcb:atUtc ?cutoff ; ppcb:disposition ?asked .
+          FILTER NOT EXISTS {
+              ?g a ppcb:ReleaseAuthorization ; ppcb:forLot $this ; ppcb:disposition ?asked ;
+                 ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+              ?g ppcb:issuerRole ?role ; ppcb:issuedBy ?issuer ; ppcb:requestedBy ?requester .
+              ?policy a ppcb:AuthorityPolicy ; ppcb:authority "ISSUE_RELEASE_AUTHORIZATION" ; ppcb:roleName ?role .
+              FILTER(?issuer != ?requester)
+              FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+              FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+              OPTIONAL { ?g ppcb:revocationRecordedAtUtc ?rrec }
+              OPTIONAL { ?g ppcb:revocationEffectiveAtUtc ?reff }
+              FILTER(BOUND(?rrec) = BOUND(?reff))
+              FILTER(!BOUND(?rrec) || ?cutoff < ?rrec || ?cutoff < ?reff)
+          }
+        }
+""" ;
+    ] .
+
+ppcs:Gate3ReleaseAuthorizationShape a sh:NodeShape ;
+    rdfs:label "Gate 3: a Release Authorization names its lot, disposition, issuer role, issuer and requester"@en ;
+    sh:targetClass ppcb:ReleaseAuthorization ;
+    sh:property [ sh:path ppcb:forLot ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Lot ;
+                  sh:message "A Release Authorization clears exactly one Lot." ] ;
+    sh:property [ sh:path ppcb:disposition ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Release Authorization names exactly one disposition." ] ;
+    sh:property [ sh:path ppcb:issuerRole ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Release Authorization names exactly one issuer role." ] ;
+    sh:property [ sh:path ppcb:issuedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ; sh:disjoint ppcb:requestedBy ;
+                  sh:message "A Release Authorization names exactly one issuer, who is not the person who asked." ] ;
+    sh:property [ sh:path ppcb:requestedBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Release Authorization names exactly one requester." ] ;
+    sh:property [ sh:path ppcb:recordedAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Release Authorization has exactly one recording instant." ] ;
+    sh:property [ sh:path ppcb:validFromUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Release Authorization has exactly one start of validity." ] ;
+    sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Release Authorization has at most one end of validity." ] .
+
+ppcs:Gate3AuthorityPolicyShape a sh:NodeShape ;
+    rdfs:label "Gate 3: an Authority Policy names one kind of authority and one role that may issue it"@en ;
+    sh:targetClass ppcb:AuthorityPolicy ;
+    sh:property [ sh:path ppcb:authority ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "APPROVE_ACTION" "ISSUE_ACCESS_GRANT" "ISSUE_OPERATIONAL_PERMIT" "ISSUE_RELEASE_AUTHORIZATION" ) ;
+                  sh:message "An Authority Policy names exactly one of the four kinds of authority." ] ;
+    sh:property [ sh:path ppcb:roleName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An Authority Policy names exactly one role." ] .
+
+ppcs:Gate3AssayResultShape a sh:NodeShape ;
+    rdfs:label "Gate 3: an Assay Result names its lot, its outcome and its recording instant"@en ;
+    sh:targetClass ppcb:AssayResult ;
+    sh:property [ sh:path ppcb:forLot ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Lot ;
+                  sh:message "An Assay Result is for exactly one Lot." ] ;
+    sh:property [ sh:path ppcb:assayOutcome ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "PASS" "FAIL" ) ;
+                  sh:message "An Assay Result has exactly one outcome: PASS or FAIL." ] ;
+    sh:property [ sh:path ppcb:recordedAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Assay Result has exactly one recording instant." ] ;
+    sh:not [ sh:class ppcb:ReleaseAuthorization ] ;
+    sh:message "An Assay Result is never a Release Authorization." .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 4: Option, Instruction and Decision are three things
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate4OptionIsNoInstruction a sh:NodeShape ;
+    rdfs:label "Gate 4: an Option is not an Instruction"@en ;
+    sh:targetClass ppcb:Option ;
+    sh:not [ sh:class ppcb:Instruction ] ;
+    sh:message "An Option is never an Instruction." .
+
+ppcs:Gate4OptionIsNoDecision a sh:NodeShape ;
+    rdfs:label "Gate 4: an Option is not a Decision"@en ;
+    sh:targetClass ppcb:Option ;
+    sh:not [ sh:class ppcb:Decision ] ;
+    sh:message "An Option is never a Decision." .
+
+ppcs:Gate4InstructionIsNoDecision a sh:NodeShape ;
+    rdfs:label "Gate 4: an Instruction is not a Decision"@en ;
+    sh:targetClass ppcb:Instruction ;
+    sh:not [ sh:class ppcb:Decision ] ;
+    sh:message "An Instruction is never a Decision." .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 5: identity is resolved from Crosswalk Assertions and never merged
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate5NoSameAs a sh:NodeShape ;
+    rdfs:label "Gate 5: no owl:sameAs statement"@en ;
+    sh:targetSubjectsOf owl:sameAs ;
+    sh:property [ sh:path owl:sameAs ; sh:maxCount 0 ;
+                  sh:message "owl:sameAs is not used for identity. A Crosswalk Assertion states what an identifier stands for." ] .
+
+ppcs:Gate5CrosswalkAssertionShape a sh:NodeShape ;
+    rdfs:label "Gate 5: a Crosswalk Assertion has every field, and its relation is never owl:sameAs"@en ;
+    sh:targetClass ppcb:CrosswalkAssertion ;
+    sh:property [ sh:path ppcb:sourceSystem ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Crosswalk Assertion names exactly one source system." ] ;
+    sh:property [ sh:path ppcb:sourceNamespace ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Crosswalk Assertion names exactly one source namespace." ] ;
+    sh:property [ sh:path ppcb:nativeId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Crosswalk Assertion names exactly one native identifier." ] ;
+    sh:property [ sh:path ppcb:canonicalRef ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Crosswalk Assertion names exactly one canonical reference, as a text." ] ;
+    sh:property [ sh:path ppcb:mappingRelation ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "skos:exactMatch" "skos:closeMatch" "skos:broadMatch" "skos:narrowMatch" "skos:relatedMatch"
+                          "ppcb:identifies" "ppcb:formerlyIdentified" ) ;
+                  sh:message "A Crosswalk Assertion has exactly one mapping relation of the allowed list, which does not hold owl:sameAs." ] ;
+    sh:property [ sh:path ppcb:status ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( "PROPOSED" "ACCEPTED" "REJECTED" "SUPERSEDED" "CONFLICT" ) ;
+                  sh:message "A Crosswalk Assertion has exactly one status of the allowed list." ] ;
+    sh:property [ sh:path ppcb:stewardRef ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue "IDENTITY_STEWARD" ;
+                  sh:message "The Identity Steward decides a Crosswalk Assertion." ] ;
+    sh:property [ sh:path ppcb:decisionRef ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Crosswalk Assertion names exactly one steward decision." ] ;
+    sh:property [ sh:path ppcb:evidenceRef ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Crosswalk Assertion names its evidence." ] ;
+    sh:property [ sh:path ppcb:provenanceClass ; sh:minCount 1 ;
+                  sh:message "A Crosswalk Assertion has a provenance class." ] ;
+    sh:property [ sh:path ppcb:validFromUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Crosswalk Assertion has exactly one start of validity." ] ;
+    sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "A Crosswalk Assertion has at most one end of validity." ] .
+
+ppcs:Gate5ProbeHasOneAnswer a sh:NodeShape ;
+    rdfs:label "Gate 5: each resolution probe has exactly one answer"@en ;
+    sh:targetClass ppcb:ResolutionProbe ;
+    sh:property [ sh:path [ sh:inversePath ppcb:answersProbe ] ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A resolution probe has exactly one Identity Resolution." ] .
+
+ppcs:Gate5IdentityResolutionShape a sh:NodeShape ;
+    rdfs:label "Gate 5: an Identity Resolution answers one probe with one reference"@en ;
+    sh:targetClass ppcb:IdentityResolution ;
+    sh:property [ sh:path ppcb:answersProbe ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:ResolutionProbe ;
+                  sh:message "An Identity Resolution answers exactly one resolution probe." ] ;
+    sh:property [ sh:path ppcb:resolvedRef ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An Identity Resolution gives exactly one answer, as a text." ] .
+
+ppcs:Gate5ResolutionRestsOnOneAcceptedAssertion a sh:NodeShape ;
+    rdfs:label "Gate 5: a resolved reference rests on an accepted identity assertion in force"@en ;
+    sh:targetClass ppcb:IdentityResolution ;
+    sh:sparql [
+        sh:message "The answer names a canonical reference that no accepted identity assertion in force gives for this identifier." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:answersProbe ?p ; ppcb:resolvedRef ?value .
+          ?p ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ; ppcb:atUtc ?at .
+          FILTER(?value != "UNRESOLVED")
+          FILTER NOT EXISTS {
+              ?a a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ;
+                 ppcb:canonicalRef ?value ; ppcb:status "ACCEPTED" ; ppcb:mappingRelation ?rel ; ppcb:validFromUtc ?from .
+              FILTER(?from <= ?at)
+              FILTER NOT EXISTS { ?a ppcb:validUntilUtc ?until . FILTER(?until <= ?at) }
+              FILTER(?rel IN ("ppcb:identifies", "skos:exactMatch"))
+          }
+        }
+""" ;
+    ] .
+
+ppcs:Gate5CollidingIdentifierStaysUnresolved a sh:NodeShape ;
+    rdfs:label "Gate 5: an identifier with two accepted meanings or an open conflict stays UNRESOLVED"@en ;
+    sh:targetClass ppcb:IdentityResolution ;
+    sh:sparql [
+        sh:message "The answer picks one reference for an identifier that has another accepted meaning or a conflict in force." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:answersProbe ?p ; ppcb:resolvedRef ?value .
+          ?p ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ; ppcb:atUtc ?at .
+          FILTER(?value != "UNRESOLVED")
+          FILTER EXISTS {
+              ?a a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ;
+                 ppcb:canonicalRef ?other ; ppcb:status ?status ; ppcb:mappingRelation ?rel ; ppcb:validFromUtc ?from .
+              FILTER(?from <= ?at)
+              FILTER NOT EXISTS { ?a ppcb:validUntilUtc ?until . FILTER(?until <= ?at) }
+              FILTER(?status = "CONFLICT" || (?status = "ACCEPTED" && ?rel IN ("ppcb:identifies", "skos:exactMatch") && ?other != ?value))
+          }
+        }
+""" ;
+    ] .
+
+ppcs:Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt a sh:NodeShape ;
+    rdfs:label "Gate 5: the stored answer is the answer the assertions give"@en ;
+    sh:targetClass ppcb:IdentityResolution ;
+    sh:sparql [
+        sh:message "The answer is UNRESOLVED although exactly one accepted identity assertion in force names one reference." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:answersProbe ?p ; ppcb:resolvedRef ?value .
+          ?p ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ; ppcb:atUtc ?at .
+          FILTER(?value = "UNRESOLVED")
+          ?a a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ;
+             ppcb:canonicalRef ?ref ; ppcb:status "ACCEPTED" ; ppcb:mappingRelation ?rel ; ppcb:validFromUtc ?from .
+              FILTER(?from <= ?at)
+              FILTER NOT EXISTS { ?a ppcb:validUntilUtc ?until . FILTER(?until <= ?at) }
+          FILTER(?rel IN ("ppcb:identifies", "skos:exactMatch"))
+          FILTER NOT EXISTS {
+              ?b a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?sys ; ppcb:sourceNamespace ?ns ; ppcb:nativeId ?nid ;
+                 ppcb:canonicalRef ?other ; ppcb:status ?bstatus ; ppcb:mappingRelation ?brel ; ppcb:validFromUtc ?bfrom .
+              FILTER(?bfrom <= ?at)
+              FILTER NOT EXISTS { ?b ppcb:validUntilUtc ?buntil . FILTER(?buntil <= ?at) }
+              FILTER(?bstatus = "CONFLICT" || (?bstatus = "ACCEPTED" && ?brel IN ("ppcb:identifies", "skos:exactMatch") && ?other != ?ref))
+          }
+        }
+""" ;
+    ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 6: DENY over ALLOW, and hold-out data
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate6DatasetShape a sh:NodeShape ;
+    rdfs:label "Gate 6: a Dataset belongs to exactly one data split"@en ;
+    sh:targetClass ppcb:Dataset ;
+    sh:property [ sh:path ppcb:dataSplit ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "development" "validation" "r25_holdout" ) ;
+                  sh:message "A Dataset has exactly one data split: development, validation or r25_holdout." ] .
+
+ppcs:Gate6AccessGrantShape a sh:NodeShape ;
+    rdfs:label "Gate 6: an Access Grant has every field, and its revocation fields come as a pair"@en ;
+    sh:targetClass ppcb:AccessGrant ;
+    sh:property [ sh:path ppcb:principalPersonId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An Access Grant names exactly one person." ] ;
+    sh:property [ sh:path ppcb:action ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An Access Grant names exactly one action." ] ;
+    sh:property [ sh:path ppcb:channel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "An Access Grant names exactly one channel." ] ;
+    sh:property [ sh:path ppcb:ofDataset ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Dataset ;
+                  sh:message "An Access Grant is for exactly one Dataset." ] ;
+    sh:property [ sh:path ppcb:effect ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "ALLOW" "DENY" ) ;
+                  sh:message "An Access Grant has exactly one effect: ALLOW or DENY." ] ;
+    sh:property [ sh:path ppcb:recordedAtUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Access Grant has exactly one recording instant." ] ;
+    sh:property [ sh:path ppcb:validFromUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Access Grant has exactly one start of validity." ] ;
+    sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Access Grant has at most one end of validity." ] ;
+    sh:property [ sh:path ppcb:revocationRecordedAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Access Grant has at most one revocation recording instant." ] ;
+    sh:property [ sh:path ppcb:revocationEffectiveAtUtc ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An Access Grant has at most one revocation effective instant." ] .
+
+ppcs:Gate6RevocationFieldsComeAsAPair a sh:NodeShape ;
+    rdfs:label "Gate 6: a revocation has its recording instant and its effective instant"@en ;
+    sh:targetClass ppcb:AccessGrant, ppcb:ReleaseAuthorization ;
+    sh:sparql [
+        sh:message "The record has one of the two revocation instants and not the other, so no engine can tell when the revocation starts." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this WHERE {
+          { $this ppcb:revocationRecordedAtUtc ?recorded . FILTER NOT EXISTS { $this ppcb:revocationEffectiveAtUtc ?effective } }
+          UNION
+          { $this ppcb:revocationEffectiveAtUtc ?effective . FILTER NOT EXISTS { $this ppcb:revocationRecordedAtUtc ?recorded } }
+        }
+""" ;
+    ] .
+
+ppcs:Gate6ProbeHasOneAnswer a sh:NodeShape ;
+    rdfs:label "Gate 6: each access probe has exactly one answer"@en ;
+    sh:targetClass ppcb:AccessProbe ;
+    sh:property [ sh:path [ sh:inversePath ppcb:answersProbe ] ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An access probe has exactly one Access Decision Record." ] ;
+    sh:property [ sh:path ppcb:ofDataset ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Dataset ;
+                  sh:message "An access probe asks about exactly one Dataset." ] ;
+    sh:property [ sh:path ppcb:atUtc ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+                  sh:message "An access probe asks at exactly one instant." ] ;
+    sh:property [ sh:path ppcb:includeHoldout ; sh:maxCount 1 ; sh:datatype xsd:boolean ;
+                  sh:message "The hold-out flag of an access probe is one boolean." ] .
+
+ppcs:Gate6AccessDecisionRecordShape a sh:NodeShape ;
+    rdfs:label "Gate 6: an Access Decision Record answers one probe with ALLOW or DENY"@en ;
+    sh:targetClass ppcb:AccessDecisionRecord ;
+    sh:property [ sh:path ppcb:answersProbe ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:AccessProbe ;
+                  sh:message "An Access Decision Record answers exactly one access probe." ] ;
+    sh:property [ sh:path ppcb:decision ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "ALLOW" "DENY" ) ;
+                  sh:message "An Access Decision Record gives exactly one answer: ALLOW or DENY." ] .
+
+ppcs:Gate6StoredAnswerIsTheAnswerOfTheGrants a sh:NodeShape ;
+    rdfs:label "Gate 6: the stored answer is the answer the grants and the data split give"@en ;
+    sh:targetClass ppcb:AccessDecisionRecord ;
+    sh:sparql [
+        sh:message "The stored answer is not the answer the grants give. ALLOW needs an ALLOW grant in force, no other grant in force, and data that is not held out unless the request sets the flag." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:answersProbe ?p ; ppcb:decision ?value .
+          ?p ppcb:principalPersonId ?person ; ppcb:action ?action ; ppcb:channel ?channel ; ppcb:ofDataset ?ds ;
+             ppcb:atUtc ?cutoff .
+          OPTIONAL { ?p ppcb:includeHoldout ?asked }
+          BIND(COALESCE(?asked, false) AS ?flag)
+          BIND(EXISTS {
+              ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action ?action ; ppcb:channel ?channel ;
+                 ppcb:ofDataset ?ds ; ppcb:effect "ALLOW" ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+        FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+        FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+        OPTIONAL { ?g ppcb:revocationRecordedAtUtc ?rrec }
+        OPTIONAL { ?g ppcb:revocationEffectiveAtUtc ?reff }
+        FILTER(BOUND(?rrec) = BOUND(?reff))
+        FILTER(!BOUND(?rrec) || ?cutoff < ?rrec || ?cutoff < ?reff)
+            } AS ?allowed)
+          BIND(EXISTS {
+              ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action ?action ; ppcb:channel ?channel ;
+                 ppcb:ofDataset ?ds ; ppcb:effect ?effect ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+        FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+        FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+        FILTER NOT EXISTS { ?g ppcb:revocationRecordedAtUtc ?rrec ; ppcb:revocationEffectiveAtUtc ?reff .
+                            FILTER(?rrec <= ?cutoff && ?reff <= ?cutoff) }
+              FILTER(?effect != "ALLOW")
+            } AS ?denied)
+          BIND(EXISTS { ?ds ppcb:dataSplit ?split . FILTER(?split IN ("development", "validation")) } AS ?open)
+          BIND(EXISTS { ?ds ppcb:dataSplit "r25_holdout" } AS ?holdout)
+          BIND(IF(?allowed && !?denied && (?open || (?holdout && ?flag = true)), "ALLOW", "DENY") AS ?expected)
+          FILTER(?value != ?expected)
+        }
+""" ;
+    ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 7: consumes is not produces, and exposure is not impact
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate7OwningProcessProducesTheProduct a sh:NodeShape ;
+    rdfs:label "Gate 7: the owning process of a data product is a process that produces it"@en ;
+    sh:targetClass ppcb:DataProductBinding ;
+    sh:property [ sh:path ppcb:owningProcess ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+                  sh:message "A data product has exactly one owning process." ] ;
+    sh:sparql [
+        sh:message "The owning process does not produce the data product. A process that consumes a product is context and does not own it." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:owningProcess ?value .
+          FILTER NOT EXISTS { ?value dsbp:produces $this }
+        }
+""" ;
+    ] ;
+    sh:sparql [
+        sh:message "A process both produces and consumes the data product, so its placement is not one thing." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          ?value dsbp:produces $this ; dsbp:consumes $this .
+        }
+""" ;
+    ] .
+
+ppcs:Gate7PotentialExposureHasNoAmount a sh:NodeShape ;
+    rdfs:label "Gate 7: a Potential Exposure carries no amount and is no Quantified Impact"@en ;
+    sh:targetClass ppcb:PotentialExposure ;
+    sh:property [ sh:path ppcb:amount ; sh:maxCount 0 ;
+                  sh:message "A Potential Exposure carries no amount. A calculated or assumed figure is a Quantified Impact." ] ;
+    sh:property [ sh:path ppcb:amountUnit ; sh:maxCount 0 ;
+                  sh:message "A Potential Exposure carries no amount unit." ] ;
+    sh:property [ sh:path ppcb:provenanceClass ; sh:minCount 1 ;
+                  sh:message "A Potential Exposure has a provenance class." ] ;
+    sh:not [ sh:class ppcb:QuantifiedImpact ] ;
+    sh:message "A Potential Exposure is never a Quantified Impact." .
+
+ppcs:Gate7QuantifiedImpactHasAmountUnitAndProvenance a sh:NodeShape ;
+    rdfs:label "Gate 7: a Quantified Impact has one amount, one unit and one provenance class"@en ;
+    sh:targetClass ppcb:QuantifiedImpact ;
+    sh:property [ sh:path ppcb:amount ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ;
+                  sh:message "A Quantified Impact has exactly one amount, and it is a decimal." ] ;
+    sh:property [ sh:path ppcb:amountUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Quantified Impact has exactly one amount unit." ] ;
+    sh:property [ sh:path ppcb:provenanceClass ; sh:minCount 1 ;
+                  sh:message "A Quantified Impact has a provenance class." ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# Gate 8: Branch isolation
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:Gate8BranchShape a sh:NodeShape ;
+    rdfs:label "Gate 8: a Branch has one identifier and at most one parent"@en ;
+    sh:targetClass ppcb:Branch ;
+    sh:property [ sh:path ppcb:branchId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Branch has exactly one branch identifier." ] ;
+    sh:property [ sh:path ppcb:parentBranch ; sh:maxCount 1 ; sh:class ppcb:Branch ;
+                  sh:message "A Branch has at most one parent Branch." ] ;
+    sh:sparql [
+        sh:message "The Branch descends from itself." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this WHERE { $this ppcb:parentBranch+ $this }
+""" ;
+    ] .
+
+ppcs:Gate8LedgerEntryShape a sh:NodeShape ;
+    rdfs:label "Gate 8: a Ledger Entry is on one Branch in one period"@en ;
+    sh:targetClass ppcb:LedgerEntry ;
+    sh:property [ sh:path ppcb:onBranch ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Branch ;
+                  sh:message "A Ledger Entry is on exactly one Branch." ] ;
+    sh:property [ sh:path ppcb:period ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-(0[1-9]|1[0-2])$" ;
+                  sh:message "A Ledger Entry has exactly one accounting period, written YYYY-MM." ] .
+
+ppcs:Gate8CloseIncludesOnlyItsOwnLine a sh:NodeShape ;
+    rdfs:label "Gate 8: a Period Close includes only entries of its own Branch or of a Branch it descends from"@en ;
+    sh:targetClass ppcb:PeriodClose ;
+    sh:property [ sh:path ppcb:onBranch ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Branch ;
+                  sh:message "A Period Close is on exactly one Branch." ] ;
+    sh:property [ sh:path ppcb:period ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9]{4}-(0[1-9]|1[0-2])$" ;
+                  sh:message "A Period Close has exactly one accounting period, written YYYY-MM." ] ;
+    sh:property [ sh:path ppcb:includesEntry ; sh:class ppcb:LedgerEntry ;
+                  sh:message "A Period Close includes Ledger Entries and nothing else." ] ;
+    sh:sparql [
+        sh:message "The Period Close includes an entry of a Branch that is neither its own nor one it descends from." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:onBranch ?cb ; ppcb:includesEntry ?value .
+          OPTIONAL { ?value ppcb:onBranch ?eb }
+          FILTER(!BOUND(?eb) || (?eb != ?cb && NOT EXISTS { ?cb ppcb:parentBranch+ ?eb }))
+        }
+""" ;
+    ] ;
+    sh:sparql [
+        sh:message "The Period Close includes an entry of another accounting period." ;
+        sh:prefixes ppcs: ;
+        sh:select """
+
+        SELECT $this ?value WHERE {
+          $this ppcb:period ?period ; ppcb:includesEntry ?value .
+          ?value ppcb:period ?entry_period .
+          FILTER(?entry_period != ?period)
+        }
+""" ;
+    ] .
+
+# ----------------------------------------------------------------------------------------------------------------
+# The unit rule of the bridge: a conversion is an edge with a factor, and a source value keeps its unit
+# ----------------------------------------------------------------------------------------------------------------
+
+ppcs:UnitShape a sh:NodeShape ;
+    rdfs:label "A Unit has one unit code"@en ;
+    sh:targetClass ppcb:Unit ;
+    sh:property [ sh:path ppcb:unitCode ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+                  sh:message "A Unit has exactly one unit code." ] .
+
+ppcs:UnitConversionShape a sh:NodeShape ;
+    rdfs:label "A Unit Conversion goes from one Unit to another with one decimal factor"@en ;
+    sh:targetClass ppcb:UnitConversion ;
+    sh:property [ sh:path ppcb:fromUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Unit ; sh:disjoint ppcb:toUnit ;
+                  sh:message "A Unit Conversion starts from exactly one Unit, which is not the Unit it goes to." ] ;
+    sh:property [ sh:path ppcb:toUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Unit ;
+                  sh:message "A Unit Conversion goes to exactly one Unit." ] ;
+    sh:property [ sh:path ppcb:factor ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minExclusive 0 ;
+                  sh:message "A Unit Conversion has exactly one factor, a decimal greater than zero." ] .
+
+ppcs:ObservationShape a sh:NodeShape ;
+    rdfs:label "An Observation keeps its source value and the Unit it was measured in"@en ;
+    sh:targetClass ppcb:Observation ;
+    sh:property [ sh:path ppcb:sourceValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ;
+                  sh:message "An Observation has exactly one source value, and it is a decimal." ] ;
+    sh:property [ sh:path ppcb:inUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ppcb:Unit ;
+                  sh:message "An Observation is in exactly one Unit." ] .

@@ -1,0 +1,13 @@
+# Gate 7, exposure is not impact: every Potential Exposure and every Quantified Impact.
+# A Potential Exposure carries no amount. A Quantified Impact carries its amount, its unit and its provenance class,
+# so a calculated figure and a scenario assumption stay two records.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?record ?kind ?amount ?unit ?provenance_class WHERE {
+  { ?x a ppcb:PotentialExposure . BIND("POTENTIAL_EXPOSURE" AS ?kind) }
+  UNION
+  { ?x a ppcb:QuantifiedImpact . BIND("QUANTIFIED_IMPACT" AS ?kind) }
+  ?x ppcb:recordId ?record ; ppcb:provenanceClass ?provenance_class .
+  OPTIONAL { ?x ppcb:amount ?amount }
+  OPTIONAL { ?x ppcb:amountUnit ?unit }
+}
+ORDER BY ?record ?kind

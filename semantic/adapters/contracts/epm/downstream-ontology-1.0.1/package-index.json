@@ -1,0 +1,293 @@
+{
+  "release": "Downstream Oil and Gas Business Process Ontology 1.0",
+  "commit": "0ed2dc7b2204f56034dc66ad92565c3f0936aa66",
+  "modules": [
+    "core",
+    "data-product",
+    "integration",
+    "kpi",
+    "lane",
+    "logical-model",
+    "market-data",
+    "organization",
+    "party",
+    "system",
+    "technical-graph",
+    "transport-mode",
+    "value-stream"
+  ],
+  "inputs": [
+    {
+      "module": "core",
+      "version": "1.0.1",
+      "path": "releases/core/1.0.1/core.ttl",
+      "sha256": "28e6d5cea1df6d1192d1ebf56f85288c65b0aaaf6ef91e782d162bc005dfe1dc"
+    },
+    {
+      "module": "data-product",
+      "version": "1.0.1",
+      "path": "releases/data-product/1.0.1/data-product.ttl",
+      "sha256": "04f6e516a7c6644a66cfdcc69a7c749ad7de70bff25e077f1a6ce52f7dbc6b38"
+    },
+    {
+      "module": "integration",
+      "version": "1.0.1",
+      "path": "releases/integration/1.0.1/integration.ttl",
+      "sha256": "a38c6d90a1adc3506ee4521a6c05639e0f83501c4923ab0c51fa03af611f6386"
+    },
+    {
+      "module": "kpi",
+      "version": "1.0.1",
+      "path": "releases/kpi/1.0.1/kpi.ttl",
+      "sha256": "a1876589bdef317e930d6127bcfbaf8e0b5bfdf7bb56dd4887ed7c47639e9651"
+    },
+    {
+      "module": "lane",
+      "version": "1.0.1",
+      "path": "releases/lane/1.0.1/lane.ttl",
+      "sha256": "2a803a75ef0eedd2fb0f12367817127321ed9940c200282a4bd91f222e1749dc"
+    },
+    {
+      "module": "logical-model",
+      "version": "1.0.1",
+      "path": "releases/logical-model/1.0.1/logical-model.ttl",
+      "sha256": "934b567bfa41e83d41aa6105feb57f93eb726ac35a4afb42998969bc42375c97"
+    },
+    {
+      "module": "market-data",
+      "version": "1.0.1",
+      "path": "releases/market-data/1.0.1/market-data.ttl",
+      "sha256": "7d062241d429742a89375e3977bb37b65891d0ae66b30cbbb4034f54ab1a00d2"
+    },
+    {
+      "module": "organization",
+      "version": "1.0.1",
+      "path": "releases/organization/1.0.1/organization.ttl",
+      "sha256": "158329cb92b165db7c635d51a6887bdc0c30349496f4a82d6f534def84792820"
+    },
+    {
+      "module": "party",
+      "version": "1.0.1",
+      "path": "releases/party/1.0.1/party.ttl",
+      "sha256": "02eb4e11688e4a650d4775bd666256d8502e08cddfe8967a615f28772ead0e77"
+    },
+    {
+      "module": "system",
+      "version": "1.0.1",
+      "path": "releases/system/1.0.1/system.ttl",
+      "sha256": "1489208e093bb2bf8f8fd18d30e983a7188203349abfd442df9b29049d4a88a0"
+    },
+    {
+      "module": "technical-graph",
+      "version": "1.0.1",
+      "path": "releases/technical-graph/1.0.1/technical-graph.ttl",
+      "sha256": "9828166632476d5d58e7b51d2deb02b11116210391cb8c48afdcc14c192a7991"
+    },
+    {
+      "module": "transport-mode",
+      "version": "1.0.1",
+      "path": "releases/transport-mode/1.0.1/transport-mode.ttl",
+      "sha256": "0f0491d778a7136897412f0f58697aadf2c42c20b4116aaf462a6a10707461ee"
+    },
+    {
+      "module": "value-stream",
+      "version": "1.0.1",
+      "path": "releases/value-stream/1.0.1/value-stream.ttl",
+      "sha256": "f77e7aab42f4d8ada3e28cc1a2b569ee218bc187b303740cd26c6f40e95302ce"
+    }
+  ],
+  "packageRecords": {
+    "core": {
+      "manifest": {
+        "path": "releases/core/1.0.1/manifest.json",
+        "sha256": "89083e3f7e8e9bdffdaba4f7269860ba80163fde643309c81e4f79a896610838"
+      },
+      "shapes": {
+        "path": "releases/core/1.0.1/shapes.ttl",
+        "sha256": "d570e130588aa74c55f7ac53a38537b40c876f48da5cd184190f7b3324227669"
+      },
+      "catalog": {
+        "path": "releases/core/1.0.1/catalog.ttl",
+        "sha256": "9a0ef06cc585c125d14f081398e66103f601ad245cdcdae6a68881ee071eb688"
+      }
+    },
+    "data-product": {
+      "manifest": {
+        "path": "releases/data-product/1.0.1/manifest.json",
+        "sha256": "caf2a3ef6fdfb388cbcb6e9683d17f2139ee72ccd582e082a448b86f2c7823b1"
+      },
+      "shapes": {
+        "path": "releases/data-product/1.0.1/shapes.ttl",
+        "sha256": "0a51050b79a784b6368833f12cd61c2359b572fab5b7be01041c7553e84615f9"
+      },
+      "catalog": {
+        "path": "releases/data-product/1.0.1/catalog.ttl",
+        "sha256": "b9dd168c929b064667e45193d3734a477cdb58bcef7cfbf1119bb56c70f25492"
+      }
+    },
+    "integration": {
+      "manifest": {
+        "path": "releases/integration/1.0.1/manifest.json",
+        "sha256": "8837f21d66d634fca6f946283cb681197227fe2070b2db612309e06dff2c940a"
+      },
+      "shapes": {
+        "path": "releases/integration/1.0.1/shapes.ttl",
+        "sha256": "36335efae0e38bc5e8dfc04cf93c4041f5aabd47551949ae0f38b84cc3fde498"
+      },
+      "catalog": {
+        "path": "releases/integration/1.0.1/catalog.ttl",
+        "sha256": "c2084ce1c7b8a1430cc087e99a225d6ea5e2640bd31bcf795870c0482afc9696"
+      }
+    },
+    "kpi": {
+      "manifest": {
+        "path": "releases/kpi/1.0.1/manifest.json",
+        "sha256": "b0301aa892ad9dff1f1f5e464acd60a23afd60fd6fc09d279e6d0f62d3bb5f96"
+      },
+      "shapes": {
+        "path": "releases/kpi/1.0.1/shapes.ttl",
+        "sha256": "498d12daacb6cb68ecafb1a569bec7332461eb075804ac10708612143e3c4a1a"
+      },
+      "catalog": {
+        "path": "releases/kpi/1.0.1/catalog.ttl",
+        "sha256": "b29de0780eb4aec10b1ac9d1aad78bc020d5ad45238ab04f46a84a30d22a5c5d"
+      }
+    },
+    "lane": {
+      "manifest": {
+        "path": "releases/lane/1.0.1/manifest.json",
+        "sha256": "caa547cb71178a2b7e5bd5fb8cd6a55a2e49f3105c7c78dc9bd22edad0eb77c0"
+      },
+      "shapes": {
+        "path": "releases/lane/1.0.1/shapes.ttl",
+        "sha256": "58804b662441cbb593c2ea58e3c19cd16bbceae9c2539e5ebb2f7efd3a4f127c"
+      },
+      "catalog": {
+        "path": "releases/lane/1.0.1/catalog.ttl",
+        "sha256": "bd7587796b2ace3a20b354ecb021ba14f735f7676e9b8cf56d61d56dff538275"
+      }
+    },
+    "logical-model": {
+      "manifest": {
+        "path": "releases/logical-model/1.0.1/manifest.json",
+        "sha256": "203b8d4208a0a5795568b66b1cf5bd8ce002f94c999c82f5b957f2eac8d3e70b"
+      },
+      "shapes": {
+        "path": "releases/logical-model/1.0.1/shapes.ttl",
+        "sha256": "cb6080177a1d15885a0a46ee0e0ddd602c8a0e60a2c65930a9e2d1080dc09342"
+      },
+      "catalog": {
+        "path": "releases/logical-model/1.0.1/catalog.ttl",
+        "sha256": "df0a4b55cc50f70e6fe37d869504897469591f8836db95f83b5eb1625e264dae"
+      }
+    },
+    "market-data": {
+      "manifest": {
+        "path": "releases/market-data/1.0.1/manifest.json",
+        "sha256": "c65dcf5a338ac9b8c9b3180482d210368740f257e754017e3b154ed9540ada67"
+      },
+      "shapes": {
+        "path": "releases/market-data/1.0.1/shapes.ttl",
+        "sha256": "08a9687d0aa7a3cb51bc9d73b2b0a914cc739cfd6485b8c99adaf1c0983e7c93"
+      },
+      "catalog": {
+        "path": "releases/market-data/1.0.1/catalog.ttl",
+        "sha256": "94985cac62d4156b8e8ef628e935d2165c0be9ace2536690889f6215cdeb47e1"
+      }
+    },
+    "organization": {
+      "manifest": {
+        "path": "releases/organization/1.0.1/manifest.json",
+        "sha256": "6dc40df6a8eba17dc9b67f70f736ade115729d2e54f6773f3c758291ad24a1a1"
+      },
+      "shapes": {
+        "path": "releases/organization/1.0.1/shapes.ttl",
+        "sha256": "de2c5c50fa68b9f88e9c611fad4b748fe21ce0acf8423412d3d1a3a676d0c218"
+      },
+      "catalog": {
+        "path": "releases/organization/1.0.1/catalog.ttl",
+        "sha256": "72f12319c80aa322ed1e62898f6f813182f82a7eb026108edc77fee48217617a"
+      }
+    },
+    "party": {
+      "manifest": {
+        "path": "releases/party/1.0.1/manifest.json",
+        "sha256": "67b54add9884afed54eb3427c676096a4995895474cda5cf1f77de4dbe5bbab2"
+      },
+      "shapes": {
+        "path": "releases/party/1.0.1/shapes.ttl",
+        "sha256": "ab25aa50e63ed36f8f503cea043739afb1c0d63bab360072f9c7165329df0c2f"
+      },
+      "catalog": {
+        "path": "releases/party/1.0.1/catalog.ttl",
+        "sha256": "b89211d5c61e37b8e2874f5e6461c6b040e8ae976ff700ddc51bddc10d9043bd"
+      }
+    },
+    "system": {
+      "manifest": {
+        "path": "releases/system/1.0.1/manifest.json",
+        "sha256": "3b97b2d58832d1a88ca1ffcd77bb0ec0e2192fd838e0ba553e3138662d467fdb"
+      },
+      "shapes": {
+        "path": "releases/system/1.0.1/shapes.ttl",
+        "sha256": "14efafd423e781972f5c6f6b73c325ac50dc9485dc0670d1e2c6f8ba750b5dc3"
+      },
+      "catalog": {
+        "path": "releases/system/1.0.1/catalog.ttl",
+        "sha256": "ed0182a089c03d71e4589457b10af38a043de32a9bf2f5b5361ae189a287ca3f"
+      }
+    },
+    "technical-graph": {
+      "manifest": {
+        "path": "releases/technical-graph/1.0.1/manifest.json",
+        "sha256": "a421ca5f3c1bfe06e8122887bee3727a84eefb07200a0152bb1f2f585044ad02"
+      },
+      "shapes": {
+        "path": "releases/technical-graph/1.0.1/shapes.ttl",
+        "sha256": "5c20433817a5d56e5056c8c05e71a74d57410a255209efb7829e7323cb9ce9ce"
+      },
+      "catalog": {
+        "path": "releases/technical-graph/1.0.1/catalog.ttl",
+        "sha256": "a4e84998c623e6e4ffa079369b083049de17532e18912b3ef4dd43a5ca4aa85a"
+      }
+    },
+    "transport-mode": {
+      "manifest": {
+        "path": "releases/transport-mode/1.0.1/manifest.json",
+        "sha256": "95ae91ad95ea123ddf91a508e2449745d4daaf82c7c9b805066e6e901a480cd0"
+      },
+      "shapes": {
+        "path": "releases/transport-mode/1.0.1/shapes.ttl",
+        "sha256": "0c634fb3e5d1c81e908106ced91ad5c844d527228b37c772b5539aa8a47a7b12"
+      },
+      "catalog": {
+        "path": "releases/transport-mode/1.0.1/catalog.ttl",
+        "sha256": "a7c1049fdfd998bb224df092e022e88f94e0af331b6b9dca89a4a18ba98ed01b"
+      }
+    },
+    "value-stream": {
+      "manifest": {
+        "path": "releases/value-stream/1.0.1/manifest.json",
+        "sha256": "834d0c6cc22d39edf319e5065f4e8f1e7feedae096e40c7e8e6c5759a18dc188"
+      },
+      "shapes": {
+        "path": "releases/value-stream/1.0.1/shapes.ttl",
+        "sha256": "2ac564d088b58ecf90ed285ae20058f9eadcf32b3c088fb238ce19b3eca883cb"
+      },
+      "catalog": {
+        "path": "releases/value-stream/1.0.1/catalog.ttl",
+        "sha256": "a668916cac091c5bb5d0566792a2ba7f18466bcc8017a16d4ba92595a918a27f"
+      }
+    }
+  },
+  "bundleFiles": {
+    "releases/catalog.ttl": "b59cef6296aa5a631dd0f48fd1c72efc90beca722fc030bb40b4a7c91460672c",
+    "APQC-NOTICE.txt": "2d4a0a2aa4b7893c35cacf2872caa117bd9f16e9c94a52c4e38715a23c09430a",
+    "release-approval.json": "0c07935496b64f4a6e2d7377adb848aa3c2c9b7ccfe1111a00f210bc5de02d4f",
+    "process-authority/downstream_process_map.json": "4f6a13950a65349fd0ff7491cdba13b54b6a542a0a1cf66b9b33f9c991e1dbda",
+    "process-authority/office_lanes.json": "99aae878ca0517ec121245f7bee46a5fd637331d01a66299178997a9b4962ed4",
+    "process-authority/schema/value_stream.schema.json": "b82616927e3190385c13885250e7cf8c9537b9e8ee4151c91f9b7cb75368faa6",
+    "process-authority/value_stream_commercial_lifecycle.json": "7fe499f287993e73c52571e2e89e2a4b16f646b9cf1de7998ca11dc435e8452d",
+    "process-authority/value_stream_order_to_cash.json": "a623e557e97c21e76c0a81813f80153cf3a610a16ac76764b2a579d72d882c4f"
+  }
+}

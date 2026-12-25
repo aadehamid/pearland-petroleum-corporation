@@ -1,0 +1,8 @@
+# Gate 5, no owl:sameAs: every owl:sameAs statement in the release graph. The expected answer has no rows.
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+SELECT ?subject ?object WHERE {
+  ?s owl:sameAs ?o .
+  BIND(STR(?s) AS ?subject)
+  BIND(STR(?o) AS ?object)
+}
+ORDER BY ?subject ?object

@@ -144,6 +144,32 @@ SUITES = {
                            "verification/crosshair/check_wm2_authority.py",
                            "verification/crosshair/check_wm2_calendar.py",
                            "verification/crosshair/contracts.toml")),
+    "v2-semantic": Suite("WM2-ONT-01 · v2 semantic release: the EPM adapter pins, Crosswalk Assertions, the eight "
+                         "release gates in pyshacl, Oxigraph SPARQL and the recorded Relate Cypher runs, the "
+                         "RDF-to-LPG loss report and their negative controls",
+                         ("tests/test_wm2_03_semantic_release.py", "tests/test_wm2_03_mutation_controls.py"),
+                         ("rdflib", "pyshacl", "pyoxigraph", "jsonschema", "referencing", "pyyaml", "deltalake", "pyarrow"),
+                         ("integration/v2/semantic_release.py", "integration/v2/crosswalks.py",
+                          "integration/v2/authority.py", "integration/v2/workforce.py", "integration/v2/clocks.py",
+                          "scripts/build_semantic_release.py", "scripts/wm2_03_mutation_controls.py",
+                          "scripts/wm2_mutation_controls.py", "tests/test_wm2_03_relate_live.py",
+                          "semantic/ontology/v2/ppc_bridge.ttl", "semantic/shapes/v2/ppc_bridge.shacl.ttl",
+                          "semantic/gates/v2/scenario.ttl", "semantic/gates/v2/expected_rows.json",
+                          "semantic/gates/v2/relate_broken_gates.json",
+                          *(f"semantic/gates/v2/{folder}/{name}.{ending}"
+                            for folder, ending in (("sparql", "rq"), ("cypher", "cypher"))
+                            for name in ("access_decisions", "close_entries", "data_product_placements",
+                                         "exposure_and_impact", "lot_states", "record_classes", "resolutions",
+                                         "revision_states", "same_as_links", "unit_conversions", "used_revisions",
+                                         "valid_instructions")),
+                          "semantic/crosswalks/v2/crosswalk_assertions.yaml",
+                          "semantic/adapters/v2/epm.adapter.json", "semantic/adapters/epm.adapter.json",
+                          "semantic/adapters/contracts/epm/downstream-ontology-1.0.1/package-index.json",
+                          "semantic/release/v2/semantic_release.json", "semantic/release/v2/loss_report.json",
+                          "semantic/release/v2/relate_evidence.json",
+                          "schemas/v2/common.schema.json", "schemas/v2/crosswalk_assertion.schema.json",
+                          "schemas/v2/semantic_adapter_v2.schema.json", "schemas/v2/semantic_release.schema.json",
+                          "fixtures/golden/workforce_v2.json")),
 }
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.
 EXPECTED = [*SUITES, "crosshair", *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]

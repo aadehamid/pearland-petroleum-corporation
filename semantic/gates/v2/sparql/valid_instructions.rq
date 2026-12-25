@@ -1,0 +1,11 @@
+# Gate 1, point-in-time decision reconstruction: the Instructions that were valid at the cutoff of a Decision.
+# An Instruction counts when it was issued at or before the cutoff and the cutoff lies in its validity interval.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?decision ?instruction WHERE {
+  ?d a ppcb:Decision ; ppcb:recordId ?decision ; ppcb:cutoffUtc ?cutoff .
+  ?i a ppcb:Instruction ; ppcb:recordId ?instruction ; ppcb:status "ISSUED" ;
+     ppcb:issuedAtUtc ?issued ; ppcb:validFromUtc ?from .
+  FILTER(?issued <= ?cutoff && ?from <= ?cutoff)
+  FILTER NOT EXISTS { ?i ppcb:validUntilUtc ?until . FILTER(?until <= ?cutoff) }
+}
+ORDER BY ?decision ?instruction

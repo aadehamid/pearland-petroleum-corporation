@@ -1,0 +1,30 @@
+# Gate 5, identity fails closed: what each probed native identifier stands for at the instant of its probe.
+# An assertion counts when it has the source system, the namespace and the exact native identifier of the probe, its
+# status is ACCEPTED, its relation is ppcb:identifies or skos:exactMatch and the instant lies in its validity interval.
+# The answer is the canonical reference when all assertions that count name one reference and no CONFLICT assertion
+# is in force for the identifier. In every other case it is UNRESOLVED.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?probe ?resolved WHERE {
+  { SELECT ?p (COUNT(DISTINCT ?ref) AS ?candidates) (SAMPLE(?ref) AS ?one) WHERE {
+      ?p a ppcb:ResolutionProbe ; ppcb:sourceSystem ?system ; ppcb:sourceNamespace ?namespace ;
+         ppcb:nativeId ?native ; ppcb:atUtc ?at .
+      OPTIONAL {
+        ?a a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?system ; ppcb:sourceNamespace ?namespace ;
+           ppcb:nativeId ?native ; ppcb:status "ACCEPTED" ; ppcb:mappingRelation ?relation ;
+           ppcb:canonicalRef ?ref ; ppcb:validFromUtc ?from .
+        FILTER(?relation IN ("ppcb:identifies", "skos:exactMatch"))
+        FILTER(?from <= ?at)
+        FILTER NOT EXISTS { ?a ppcb:validUntilUtc ?until . FILTER(?until <= ?at) }
+      }
+    } GROUP BY ?p }
+  ?p ppcb:recordId ?probe ; ppcb:sourceSystem ?psystem ; ppcb:sourceNamespace ?pnamespace ;
+     ppcb:nativeId ?pnative ; ppcb:atUtc ?pat .
+  BIND(EXISTS {
+      ?c a ppcb:CrosswalkAssertion ; ppcb:sourceSystem ?psystem ; ppcb:sourceNamespace ?pnamespace ;
+         ppcb:nativeId ?pnative ; ppcb:status "CONFLICT" ; ppcb:validFromUtc ?cfrom .
+      FILTER(?cfrom <= ?pat)
+      FILTER NOT EXISTS { ?c ppcb:validUntilUtc ?cuntil . FILTER(?cuntil <= ?pat) }
+    } AS ?conflict)
+  BIND(IF(?candidates = 1 && !?conflict, ?one, "UNRESOLVED") AS ?resolved)
+}
+ORDER BY ?probe

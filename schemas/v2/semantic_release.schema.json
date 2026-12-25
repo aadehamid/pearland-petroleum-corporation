@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/semantic_release.schema.json",
+  "title": "PPC semantic release 2.0.0",
+  "description": "The manifest of one semantic release of World Model v2 (ADR-0097, issue 266, property WM2-ONT-01). It pins by SHA-256 the upstream adapter record, the bridge ontology, its shapes, the Crosswalk Assertions, the gate scenario, the expected rows and each gate query, and it records the digests of the release graph and of its property graph projection. scripts/build_semantic_release.py writes it only after every release gate passed in pyshacl, Oxigraph SPARQL and Relate Cypher, so a gate entry can only say PASS.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "blanket_owl_imports",
+    "crosswalk",
+    "decision_refs",
+    "engines",
+    "gates",
+    "inputs",
+    "outputs",
+    "property_id",
+    "provenance_class",
+    "reasoning_profile",
+    "schema_version",
+    "semantic_release_id",
+    "semantic_release_version",
+    "upstream"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "semantic_release_id": {
+      "type": "string",
+      "pattern": "^ppc-semantic-release-[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+    },
+    "semantic_release_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+    },
+    "property_id": {
+      "const": "WM2-ONT-01"
+    },
+    "decision_refs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^ADR-[0-9]{4}$(?![\\s\\S])"
+      }
+    },
+    "provenance_class": {
+      "$ref": "common.schema.json#/$defs/provenance_class"
+    },
+    "reasoning_profile": {
+      "$ref": "common.schema.json#/$defs/text"
+    },
+    "blanket_owl_imports": {
+      "const": false
+    },
+    "upstream": {
+      "description": "The approved upstream release the bridge names terms of, as the v2 adapter record pins it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter_path",
+        "adapter_sha256",
+        "commit",
+        "modules",
+        "namespace",
+        "package_index_sha256",
+        "release_tag"
+      ],
+      "properties": {
+        "adapter_path": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+        },
+        "adapter_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "release_tag": {
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "commit": {
+          "$ref": "common.schema.json#/$defs/git_commit"
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+/$(?![\\s\\S])"
+        },
+        "package_index_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "modules": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "crosswalk_seed",
+        "cypher_queries",
+        "expected_rows",
+        "ontology",
+        "scenario",
+        "shapes",
+        "sparql_queries"
+      ],
+      "properties": {
+        "ontology": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256",
+            "triples"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            },
+            "triples": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "shapes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "scenario": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "expected_rows": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "crosswalk_seed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "sparql_queries": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          }
+        },
+        "cypher_queries": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "crosswalk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assertions",
+        "by_status",
+        "crosswalk_release_id",
+        "rows_sha256"
+      ],
+      "properties": {
+        "crosswalk_release_id": {
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "assertions": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "by_status": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "PROPOSED",
+              "ACCEPTED",
+              "REJECTED",
+              "SUPERSEDED",
+              "CONFLICT"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "rows_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cypher_seed_sha256",
+        "loss_report",
+        "property_graph",
+        "relate_evidence",
+        "release_graph"
+      ],
+      "properties": {
+        "release_graph": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256",
+            "triples"
+          ],
+          "properties": {
+            "triples": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "property_graph": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nodes",
+            "relationships",
+            "sha256"
+          ],
+          "properties": {
+            "nodes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "relationships": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "cypher_seed_sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "loss_report": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        },
+        "relate_evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_./-]*$(?![\\s\\S])"
+            },
+            "sha256": {
+              "$ref": "common.schema.json#/$defs/sha256"
+            }
+          }
+        }
+      }
+    },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "oxigraph_sparql",
+        "pyshacl",
+        "relate_cypher"
+      ],
+      "properties": {
+        "pyshacl": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inference",
+            "packages"
+          ],
+          "properties": {
+            "packages": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+              }
+            },
+            "inference": {
+              "const": "none"
+            }
+          }
+        },
+        "oxigraph_sparql": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "packages"
+          ],
+          "properties": {
+            "packages": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9-]*$(?![\\s\\S])"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+              }
+            }
+          }
+        },
+        "relate_cypher": {
+          "description": "Relate is a program outside the Python packages. The manifest rests on the recorded answers of a run of this version, which are tied to the seed statements and query texts by SHA-256.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "decimal_significant_digits",
+            "relate_version",
+            "run"
+          ],
+          "properties": {
+            "relate_version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
+            },
+            "decimal_significant_digits": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 15
+            },
+            "run": {
+              "const": "RECORDED"
+            }
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "minItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_rows",
+          "gate",
+          "oxigraph_sparql",
+          "pyshacl",
+          "queries",
+          "relate_cypher",
+          "title"
+        ],
+        "properties": {
+          "gate": {
+            "type": "string",
+            "pattern": "^(gate_[1-8]_[a-z0-9_]+|bridge_[a-z0-9_]+)$(?![\\s\\S])"
+          },
+          "title": {
+            "$ref": "common.schema.json#/$defs/text"
+          },
+          "queries": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$(?![\\s\\S])"
+            }
+          },
+          "expected_rows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pyshacl": {
+            "const": "PASS"
+          },
+          "oxigraph_sparql": {
+            "const": "PASS"
+          },
+          "relate_cypher": {
+            "const": "PASS"
+          }
+        }
+      }
+    }
+  }
+}

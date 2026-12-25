@@ -1,0 +1,35 @@
+# Gate 6, DENY over ALLOW and hold-out data: the answer to each access probe at its instant.
+# ALLOW needs an ALLOW grant in force for the person, action, channel and dataset, no grant in force with another
+# effect, and a dataset of the development or validation split. A dataset of the r25_holdout split is readable only
+# when the probe sets the hold-out flag. A revoked, an expired and a backdated grant are not in force.
+# An ALLOW grant that holds only one of the two revocation instants gives nothing. Such a DENY grant still denies.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?probe ?decision WHERE {
+  ?p a ppcb:AccessProbe ; ppcb:recordId ?probe ; ppcb:principalPersonId ?person ; ppcb:action ?action ;
+     ppcb:channel ?channel ; ppcb:ofDataset ?ds ; ppcb:atUtc ?cutoff .
+  OPTIONAL { ?p ppcb:includeHoldout ?asked }
+  BIND(COALESCE(?asked, false) AS ?flag)
+  BIND(EXISTS {
+      ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action ?action ; ppcb:channel ?channel ;
+         ppcb:ofDataset ?ds ; ppcb:effect "ALLOW" ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+      FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+      FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+      OPTIONAL { ?g ppcb:revocationRecordedAtUtc ?rrec }
+      OPTIONAL { ?g ppcb:revocationEffectiveAtUtc ?reff }
+      FILTER(BOUND(?rrec) = BOUND(?reff))
+      FILTER(!BOUND(?rrec) || ?cutoff < ?rrec || ?cutoff < ?reff)
+    } AS ?allowed)
+  BIND(EXISTS {
+      ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action ?action ; ppcb:channel ?channel ;
+         ppcb:ofDataset ?ds ; ppcb:effect ?effect ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+      FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+      FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+      FILTER NOT EXISTS { ?g ppcb:revocationRecordedAtUtc ?rrec ; ppcb:revocationEffectiveAtUtc ?reff .
+                          FILTER(?rrec <= ?cutoff && ?reff <= ?cutoff) }
+      FILTER(?effect != "ALLOW")
+    } AS ?denied)
+  BIND(EXISTS { ?ds ppcb:dataSplit ?split . FILTER(?split IN ("development", "validation")) } AS ?open)
+  BIND(EXISTS { ?ds ppcb:dataSplit "r25_holdout" } AS ?holdout)
+  BIND(IF(?allowed && !?denied && (?open || (?holdout && ?flag = true)), "ALLOW", "DENY") AS ?decision)
+}
+ORDER BY ?probe

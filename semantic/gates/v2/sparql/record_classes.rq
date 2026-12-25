@@ -1,0 +1,8 @@
+# Gate 4, an Option is not an Instruction or a Decision: every record of the three classes with each class it has.
+# A record that is an Option and also an Instruction or a Decision would appear on two rows.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?record ?class WHERE {
+  VALUES (?c ?class) { (ppcb:Decision "Decision") (ppcb:Instruction "Instruction") (ppcb:Option "Option") }
+  ?x a ?c ; ppcb:recordId ?record .
+}
+ORDER BY ?record ?class

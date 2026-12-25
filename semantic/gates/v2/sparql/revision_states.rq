@@ -1,0 +1,43 @@
+# Gate 1, point-in-time decision reconstruction: the state of every Artifact Revision at the cutoff of a Decision.
+# A revision delivered after the cutoff is excluded. So is one delivered in time and ingested after the cutoff, which
+# is the window delivered_at <= cutoff < ingested_at. A revision ingested in time is accessible only when an ALLOW
+# Access Grant for READ on its dataset was in force for the decider at the cutoff, no other grant denied it and the
+# dataset is not hold-out data. It is relied on only when a Reliance Link recorded by the cutoff says so.
+# A grant is in force when it was recorded by the cutoff, the cutoff lies in its validity interval and no revocation
+# has started. A revocation starts at the later of its recording and its effective time.
+# An ALLOW grant that holds only one of the two revocation instants gives nothing. Such a DENY grant still denies.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?decision ?revision ?state WHERE {
+  ?d a ppcb:Decision ; ppcb:recordId ?decision ; ppcb:cutoffUtc ?cutoff ; ppcb:decidedBy ?person .
+  ?r a ppcb:ArtifactRevision ; ppcb:recordId ?revision ; ppcb:deliveredAtUtc ?delivered ;
+     ppcb:ingestedAtUtc ?ingested ; ppcb:ofDataset ?ds .
+  BIND(EXISTS {
+      ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action "READ" ; ppcb:ofDataset ?ds ;
+         ppcb:effect "ALLOW" ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+      FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+      FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+      OPTIONAL { ?g ppcb:revocationRecordedAtUtc ?rrec }
+      OPTIONAL { ?g ppcb:revocationEffectiveAtUtc ?reff }
+      FILTER(BOUND(?rrec) = BOUND(?reff))
+      FILTER(!BOUND(?rrec) || ?cutoff < ?rrec || ?cutoff < ?reff)
+    } AS ?allowed)
+  BIND(EXISTS {
+      ?g a ppcb:AccessGrant ; ppcb:principalPersonId ?person ; ppcb:action "READ" ; ppcb:ofDataset ?ds ;
+         ppcb:effect ?effect ; ppcb:recordedAtUtc ?grec ; ppcb:validFromUtc ?gfrom .
+      FILTER(?grec <= ?cutoff && ?gfrom <= ?cutoff)
+      FILTER NOT EXISTS { ?g ppcb:validUntilUtc ?guntil . FILTER(?guntil <= ?cutoff) }
+      FILTER NOT EXISTS { ?g ppcb:revocationRecordedAtUtc ?rrec ; ppcb:revocationEffectiveAtUtc ?reff .
+                          FILTER(?rrec <= ?cutoff && ?reff <= ?cutoff) }
+      FILTER(?effect != "ALLOW")
+    } AS ?denied)
+  BIND(EXISTS { ?ds ppcb:dataSplit ?split . FILTER(?split IN ("development", "validation")) } AS ?open)
+  BIND(EXISTS {
+      ?l a ppcb:RelianceLink ; ppcb:relianceOfDecision ?d ; ppcb:reliedOnRevision ?r ; ppcb:recordedAtUtc ?lrec .
+      FILTER(?lrec <= ?cutoff)
+    } AS ?relied)
+  BIND(IF(?delivered > ?cutoff, "EXCLUDED_DELIVERED_AFTER_CUTOFF",
+       IF(?ingested > ?cutoff, "EXCLUDED_INGESTED_AFTER_CUTOFF",
+       IF(!?allowed || ?denied || !?open, "EXCLUDED_NO_ACCESS",
+       IF(?relied, "RELIED_ON", "ACCESSIBLE_NOT_RELIED_ON")))) AS ?state)
+}
+ORDER BY ?decision ?revision

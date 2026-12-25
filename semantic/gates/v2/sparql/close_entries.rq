@@ -1,0 +1,11 @@
+# Gate 8, Branch isolation: every Ledger Entry a Period Close includes, with the Branch of the entry.
+# OWN is an entry of the Branch that closes. ANCESTOR is an entry of a Branch the closing Branch descends from.
+# LEAK is any other entry, such as an entry of a fork or of a scenario Branch in the close of its parent.
+PREFIX ppcb: <https://ppc.local/ontology/bridge#>
+SELECT ?period_close ?entry ?entry_branch ?relation WHERE {
+  ?c a ppcb:PeriodClose ; ppcb:recordId ?period_close ; ppcb:onBranch ?cb ; ppcb:includesEntry ?e .
+  ?e ppcb:recordId ?entry ; ppcb:onBranch ?eb .
+  ?eb ppcb:branchId ?entry_branch .
+  BIND(IF(?eb = ?cb, "OWN", IF(EXISTS { ?cb ppcb:parentBranch+ ?eb }, "ANCESTOR", "LEAK")) AS ?relation)
+}
+ORDER BY ?period_close ?entry

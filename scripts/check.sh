@@ -45,7 +45,7 @@ python3 -m unittest tests/test_j36_empirical_readiness.py
 uv run --no-project --with jsonschema --with pyyaml python3 -m unittest tests/test_j36_empirical_readiness.py
 
 echo
-command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip."
+command -v relate >/dev/null 2>&1 || python3 scripts/verification_report.py omit "$PPC_CHECK_REPORT" relate "Relate is unavailable. ADR graph, physical graph and memory tests that require it skip. The live Cypher run of the v2 semantic release gates is left out, and its recorded runs are checked."
 echo "== ADR graph =="
 (cd scripts && python3 -m unittest -q test_adr_graph)
 python3 scripts/adr_graph.py check
@@ -119,6 +119,17 @@ uv run --no-project --python 3.12 --with pyyaml python3 generators/workforce_v2.
 uv run --no-project --python 3.12 --with jsonschema --with referencing --with pyyaml --with hypothesis --with tzdata --with numpy \
   --with scipy --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
   python3 -m scripts.verify_tests v2-authority
+
+echo
+echo "== World Model v2 semantic release: adapter pins, Crosswalk Assertions, the eight release gates and negative controls (issue 266) =="
+# The three engines are pinned to the versions the release manifest records. A run with another version fails.
+WM2_SEMANTIC=(uv run --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --with pyoxigraph==0.5.14
+  --with jsonschema --with referencing --with pyyaml --with deltalake --with pyarrow)
+"${WM2_SEMANTIC[@]}" python3 scripts/build_semantic_release.py --check
+"${WM2_SEMANTIC[@]}" python3 -m scripts.verify_tests v2-semantic
+if command -v relate >/dev/null 2>&1; then
+  "${WM2_SEMANTIC[@]}" python3 -m unittest tests/test_wm2_03_relate_live.py
+fi
 
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
 uv run --no-project --with pyyaml python3 -m scripts.verify_tests policy
