@@ -1,0 +1,37 @@
+check: WM2-VER-01/negative-controls
+revision: b1895c4df293046c3222b1ac7780a7978b20b4b9
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_mutation_controls --evidence verification/evidence/wm2-01/controls
+exit code: 0
+--- stdout ---
+  ok    cutoff-strict-comparison · A record ingested exactly at the cutoff is visible
+  ok    cutoff-window-opens-late · The excluded window starts at delivery
+  ok    fold-dropped · The repeated hour carries fold 1
+  ok    offset-check-dropped · A Chicago value must carry the offset in force
+  ok    parser-accepts-naive-timestamp · The parser rejects a timestamp without the Z suffix
+  ok    hidden-prefix-moved · Every v2 hidden prefix is under evaluation/hidden/v2/
+  ok    hidden-prefix-rule-widened · The prefix rule rejects a path outside evaluation/hidden/v2/
+  ok    unknown-key-injected · A record with an unlisted key is not a valid record
+  ok    additional-properties-leak · The scope accepts no unlisted key
+  ok    source-revision-keys-open · A map of source revisions accepts only registered source systems
+  ok    naive-timestamp-accepted · The schema alone rejects a timestamp without the Z suffix
+  ok    pattern-accepts-trailing-newline · No text field accepts a trailing newline
+  ok    uncovered-instant-accepted · An instant the Chicago rule does not cover is rejected
+  ok    self-approval-allowed · The approver is never the proposer
+  ok    self-approval-by-letter-case · Letter case does not make the approver a different actor
+  ok    denied-authorization-binds · A denial approves nothing
+  ok    prohibited-proposal-approvable · A PROHIBITED proposal cannot be approved
+  ok    unfinished-check-passes-gate · A gate with an unfinished check never passes
+  ok    timeout-accepted-as-pass · A TIMEOUT row is never accepted
+  ok    saved-unfinished-row-reported-stale · A saved unfinished row is not reported as stale
+  ok    quint-timeout-recorded-as-failure · A solver time limit is recorded as TIMEOUT
+  ok    replay-timeout-recorded-as-failure · A replay time limit is recorded as TIMEOUT
+  ok    crosshair-timeout-recorded-as-pass · A CrossHair time limit is recorded as TIMEOUT
+  ok    undischarged-exception-allowed · A new CrossHair exception needs a discharge row
+  ok    skipped-second-test-accepted · A skipped test discharges no exception
+  ok    crosshair-cutoff-strict-comparison · CrossHair finds the input where ingest equals the cutoff
+  ok    crosshair-hidden-prefix-rule-widened · CrossHair finds the prefix outside evaluation/hidden/v2/
+  ok    crosshair-unfinished-check-passes-gate · CrossHair finds the gate that passes with an unfinished check
+28 of 28 negative controls failed before the change was undone and passed after it.
+
+--- stderr ---
+

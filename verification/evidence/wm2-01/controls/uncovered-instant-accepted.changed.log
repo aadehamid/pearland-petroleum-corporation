@@ -1,0 +1,47 @@
+control: uncovered-instant-accepted
+claim: An instant the Chicago rule does not cover is rejected
+file: integration/v2/contracts.py
+stage: changed
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected)
+Such an instant cannot be shown in site time, so no derived value could be checked. ... 
+  test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected) (stamp='2006-06-15T12:00:00.000000Z')
+Such an instant cannot be shown in site time, so no derived value could be checked. ... FAIL
+  test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected) (stamp='9999-06-15T12:00:00.000000Z')
+Such an instant cannot be shown in site time, so no derived value could be checked. ... FAIL
+  test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected) (stamp='0001-01-01T00:00:00.000000Z')
+Such an instant cannot be shown in site time, so no derived value could be checked. ... FAIL
+
+======================================================================
+FAIL: test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected) (stamp='2006-06-15T12:00:00.000000Z')
+Such an instant cannot be shown in site time, so no derived value could be checked.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 340, in test_an_instant_the_chicago_rule_does_not_cover_is_rejected
+    self.assertTrue(any(text.startswith("event.effective_at_utc: ") for text in found),
+AssertionError: False is not true : uncovered instant 2006-06-15T12:00:00.000000Z accepted: ['site_projection.clocks.event.effective_at_chicago: event.effective_at_utc cannot be shown in site time: America/Chicago rule is supported for 2007 to 9998']
+
+======================================================================
+FAIL: test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected) (stamp='9999-06-15T12:00:00.000000Z')
+Such an instant cannot be shown in site time, so no derived value could be checked.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 340, in test_an_instant_the_chicago_rule_does_not_cover_is_rejected
+    self.assertTrue(any(text.startswith("event.effective_at_utc: ") for text in found),
+AssertionError: False is not true : uncovered instant 9999-06-15T12:00:00.000000Z accepted: ['site_projection.clocks.event.effective_at_chicago: event.effective_at_utc cannot be shown in site time: America/Chicago rule is supported for 2007 to 9998']
+
+======================================================================
+FAIL: test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected) (stamp='0001-01-01T00:00:00.000000Z')
+Such an instant cannot be shown in site time, so no derived value could be checked.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 340, in test_an_instant_the_chicago_rule_does_not_cover_is_rejected
+    self.assertTrue(any(text.startswith("event.effective_at_utc: ") for text in found),
+AssertionError: False is not true : uncovered instant 0001-01-01T00:00:00.000000Z accepted: ['site_projection.clocks.event.effective_at_chicago: event.effective_at_utc cannot be shown in site time: America/Chicago rule is supported for 2007 to 9998']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.057s
+
+FAILED (failures=3)

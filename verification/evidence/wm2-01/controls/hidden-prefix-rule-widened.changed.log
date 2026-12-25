@@ -1,0 +1,40 @@
+control: hidden-prefix-rule-widened
+claim: The prefix rule rejects a path outside evaluation/hidden/v2/
+file: evaluations/v2_r2_prefix_map.py
+stage: changed
+detector: tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) ... 
+  test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) (prefix='evaluation/hidden/priors/') ... FAIL
+  test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) (prefix='evaluation/hidden/v2') ... FAIL
+  test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) (prefix='evaluation/hidden/v2x/priors/') ... FAIL
+
+======================================================================
+FAIL: test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) (prefix='evaluation/hidden/priors/')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 535, in test_a_hidden_v2_prefix_outside_its_root_is_reported
+    self.assertEqual(prefixes.hidden_v2_prefix_ok(prefix), expected)
+AssertionError: True != False
+
+======================================================================
+FAIL: test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) (prefix='evaluation/hidden/v2')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 535, in test_a_hidden_v2_prefix_outside_its_root_is_reported
+    self.assertEqual(prefixes.hidden_v2_prefix_ok(prefix), expected)
+AssertionError: True != False
+
+======================================================================
+FAIL: test_a_hidden_v2_prefix_outside_its_root_is_reported (tests.test_wm2_01_contracts.R2Prefixes.test_a_hidden_v2_prefix_outside_its_root_is_reported) (prefix='evaluation/hidden/v2x/priors/')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 535, in test_a_hidden_v2_prefix_outside_its_root_is_reported
+    self.assertEqual(prefixes.hidden_v2_prefix_ok(prefix), expected)
+AssertionError: True != False
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=3)

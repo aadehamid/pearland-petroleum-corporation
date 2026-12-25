@@ -1,0 +1,29 @@
+control: hidden-prefix-moved
+claim: Every v2 hidden prefix is under evaluation/hidden/v2/
+file: infra/r2/r2_prefix_map.yaml
+stage: changed
+detector: tests.test_wm2_01_contracts.R2Prefixes.test_the_committed_map_matches_adr_0096_and_keeps_v1
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_committed_map_matches_adr_0096_and_keeps_v1 (tests.test_wm2_01_contracts.R2Prefixes.test_the_committed_map_matches_adr_0096_and_keeps_v1) ... FAIL
+
+======================================================================
+FAIL: test_the_committed_map_matches_adr_0096_and_keeps_v1 (tests.test_wm2_01_contracts.R2Prefixes.test_the_committed_map_matches_adr_0096_and_keeps_v1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 519, in test_the_committed_map_matches_adr_0096_and_keeps_v1
+    self.assertEqual(prefixes.prefix_map_problems(self.MAP), [])
+AssertionError: Lists differ: ['hidden_truth.v2_priors: differs from ADR[78 chars]v2/'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'hidden_truth.v2_priors: differs from ADR-0096'
+
++ []
+- ['hidden_truth.v2_priors: differs from ADR-0096',
+-  'hidden_truth.v2_priors: a v2 hidden prefix outside evaluation/hidden/v2/']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,0 +1,31 @@
+control: source-revision-keys-open
+claim: A map of source revisions accepts only registered source systems
+file: schemas/v2/action_proposal.schema.json
+stage: changed
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) ... 
+  test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) (schema='action_proposal', key='sap') ... FAIL
+  test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) (schema='action_proposal', key='executed_at') ... FAIL
+
+======================================================================
+FAIL: test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) (schema='action_proposal', key='sap')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 307, in test_a_map_accepts_only_registered_keys
+    self.assertTrue(contracts.problems(name, record), f"unregistered map key {key!r} accepted")
+AssertionError: [] is not true : unregistered map key 'sap' accepted
+
+======================================================================
+FAIL: test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) (schema='action_proposal', key='executed_at')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 307, in test_a_map_accepts_only_registered_keys
+    self.assertTrue(contracts.problems(name, record), f"unregistered map key {key!r} accepted")
+AssertionError: [] is not true : unregistered map key 'executed_at' accepted
+
+----------------------------------------------------------------------
+Ran 1 test in 0.110s
+
+FAILED (failures=2)

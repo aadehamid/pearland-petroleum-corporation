@@ -1,0 +1,447 @@
+{
+  "format": "verification-results/1",
+  "runs": {
+    "WM2-CAL-01/calendar-tests": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "ad2870b0621233bed6c4cfe3081f760011d6637040d1d67897efae672e1d9aa6",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 13 tests ran and 13 passed: the hand table of six transitions and 18 instants, the six local values whose offset is not in force, the strings that are not UTC Z timestamps, the hourly comparison with the zone database, 300 sampled instants, the cutoff classes and the two impossible stage orders. The result covers the examples listed in the plan scope and no others.",
+      "execution": {
+        "tool": "Python unittest with Hypothesis",
+        "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_wm2_01_contracts.ChicagoCalendar tests.test_wm2_01_contracts.CutoffRule, with Hypothesis defaults except max_examples=300 on the zone comparison",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 python3 -m unittest -v tests.test_wm2_01_contracts.ChicagoCalendar tests.test_wm2_01_contracts.CutoffRule",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-CAL-01--calendar-tests.log",
+            "sha256": "643572ccfb75d5ecb2759634afb6bb4ae5d9bddbe5d0295480ab2b4983adc72a"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control fold-dropped, applied to a disposable copy of integration/v2/clocks.py: the text 'fold = 1 if end <= instant < end + _HOUR else 0' was replaced by 'fold = 0'. Claim under test: The repeated hour carries fold 1. Detector: tests.test_wm2_01_contracts.ChicagoCalendar.test_repeated_hour_carries_fold_one_and_the_standard_offset. The failing run had to print 'AssertionError: 0 != 1'. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/fold-dropped.changed.log",
+          "sha256": "460b4489e5d49e3078f5fabd4fadcea04ea6de945eaa79e84247a8ff1369b28d"
+        },
+        "rerun": {
+          "path": "controls/fold-dropped.restored.log",
+          "sha256": "944df75e35ea9666bc56ed299f21a5717943b8ef695c65afdd25f81910d8c617"
+        }
+      }
+    },
+    "WM2-CAL-01/cutoff-and-calendar-symbolic": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "a018743f6232d9f79de0e4b2d82a87ee34fc182ec3f449b86762dee2b8021738",
+      "outcome": "VERIFIED_WITHIN_BOUNDS",
+      "detail": "Exit 0. CrossHair reported 11 of 11 expected conditions of check_wm2_contracts as confirmed over all paths, each exactly once, with 0 allowed exceptions. The cutoff properties hold for every pair and triple of integers. The calendar and fold properties hold within the integer bounds their preconditions state.",
+      "execution": {
+        "tool": "CrossHair",
+        "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python -m verification.crosshair.report check_wm2_contracts, which runs crosshair check --report_all --per_condition_timeout=30 and requires one result for each expected condition, exit 0 and empty stderr",
+        "command": "uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_contracts",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-CAL-01--cutoff-and-calendar-symbolic.log",
+            "sha256": "38eaecf26f62dcfdc45b7b9ba64b6a01fa6f9c8c5599a6732f8124764b6400ae"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control crosshair-cutoff-strict-comparison, applied to a disposable copy of integration/v2/clocks.py: the text 'return ingested_micros <= cutoff_micros' was replaced by 'return ingested_micros < cutoff_micros'. Claim under test: CrossHair finds the input where ingest equals the cutoff. Detector: CrossHair on check_wm2_contracts, property prop_visible_exactly_when_ingested_by_cutoff. The failing run had to print 'prop_visible_exactly_when_ingested_by_cutoff('. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/crosshair-cutoff-strict-comparison.changed.log",
+          "sha256": "06acf9ca81a7047408113c09d4f5bd43f3f84bc09b610aa62de278a58ab59303"
+        },
+        "rerun": {
+          "path": "controls/crosshair-cutoff-strict-comparison.restored.log",
+          "sha256": "5d5a43a58f8bae835c2b98da572f0e0a09a8fb2a19fd28d89582a949b0921c96"
+        }
+      }
+    },
+    "WM2-SCH-01/schema-tests": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "0ba23890c2ec917cc9ad2ea6ceeb86094662687b895d626ce7e4be87957a61a8",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 26 tests ran and 26 passed: six golden valid records, 51 golden invalid records, closed objects and the three maps, unregistered map keys, padded text, the timestamp definition without the Python parser, instants the Chicago rule does not cover, self-approval by spelling, denials, proposals that cannot be approved, clock order, the consumer key sets, the SHA-256 pins, the committed prefix map and the scan of tracked files. The result covers the examples listed in the plan scope and no others.",
+      "execution": {
+        "tool": "Python unittest with Hypothesis",
+        "version": "hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m unittest -v tests.test_wm2_01_contracts.FrozenArtifacts tests.test_wm2_01_contracts.ClosedKeySchemas tests.test_wm2_01_contracts.ConsumerViews tests.test_wm2_01_contracts.R2Prefixes, validating with Draft202012Validator and a referencing registry, Hypothesis max_examples=120 on the injected key",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 python3 -m unittest -v tests.test_wm2_01_contracts.FrozenArtifacts tests.test_wm2_01_contracts.ClosedKeySchemas tests.test_wm2_01_contracts.ConsumerViews tests.test_wm2_01_contracts.R2Prefixes",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-SCH-01--schema-tests.log",
+            "sha256": "a1919095562bf8c70e9460114a067f42e3e5fb92fbd9971897954029a649940e"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control additional-properties-leak, applied to a disposable copy of schemas/v2/canonical_superset.schema.json: the text '\"scope\": {\\n      \"type\": \"object\",\\n      \"additionalProperties\": false,' was replaced by '\"scope\": {\\n      \"type\": \"object\",\\n      \"additionalProperties\": true,'. Claim under test: The scope accepts no unlisted key. Detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason. The failing run had to print \"(case='unknown-scope-key')\". The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/additional-properties-leak.changed.log",
+          "sha256": "ec0508c2f44dc90677fa27130a413f97c574ecd39c44d64877eb638b56156235"
+        },
+        "rerun": {
+          "path": "controls/additional-properties-leak.restored.log",
+          "sha256": "7bfc8598d091e1a3ac63b44277deb351de5e89c8e861b94fda438093fb7cd137"
+        }
+      }
+    },
+    "WM2-SCH-01/prefix-and-timestamp-symbolic": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "bf209be502dc463ae295c5c36740e358fd30339f7007b4c58ebe05c2ba2c6e74",
+      "outcome": "VERIFIED_WITHIN_BOUNDS",
+      "detail": "Exit 0. CrossHair reported 11 of 11 expected conditions of check_wm2_contracts as confirmed over all paths, each exactly once, with 0 allowed exceptions. The hidden-prefix and timestamp properties hold within the bounds their preconditions state.",
+      "execution": {
+        "tool": "CrossHair",
+        "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python -m verification.crosshair.report check_wm2_contracts, which runs crosshair check --report_all --per_condition_timeout=30 and requires one result for each expected condition, exit 0 and empty stderr",
+        "command": "uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_contracts",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-SCH-01--prefix-and-timestamp-symbolic.log",
+            "sha256": "e76464849084766c7a4c0dfddd28cfb23bcbe07ebd3b148f5b16d093b8be1db9"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control crosshair-hidden-prefix-rule-widened, applied to a disposable copy of evaluations/v2_r2_prefix_map.py: the text 'not prefix.startswith(HIDDEN_V2_ROOT)' was replaced by 'not prefix.startswith(HIDDEN_ROOT)'. Claim under test: CrossHair finds the prefix outside evaluation/hidden/v2/. Detector: CrossHair on check_wm2_contracts, property prop_hidden_v2_prefix_boundary. The failing run had to print 'prop_hidden_v2_prefix_boundary('. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/crosshair-hidden-prefix-rule-widened.changed.log",
+          "sha256": "c7decff86bd9457d5ed2fbd89aa4a8e566d70462e085544c275f7a72e5128e11"
+        },
+        "rerun": {
+          "path": "controls/crosshair-hidden-prefix-rule-widened.restored.log",
+          "sha256": "7a4d3d5004dd29aabdc8c14fc52634e3b40927889886a7dda3e5e4d8494a4846"
+        }
+      }
+    },
+    "WM2-VER-01/report-state-tests": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "da9909ee151e31294b7f1e9f6c9a8fc8477ec112acebdfd3bbd9c006cc34fee6",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 37 tests ran and 37 passed: 11 on the report states, the gate rule, saved unfinished rows and the Quint time limits, and 26 on the CrossHair reporter, its discharge rule, the second-test rule, the files the crosshair row hashes and the pinned digests. Time limits were simulated. No solver ran out of time.",
+      "execution": {
+        "tool": "Python unittest",
+        "version": "standard library unittest of CPython 3.12.13",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python -m unittest -v tests.test_wm2_01_verification_states tests.test_crosshair_report",
+        "command": "uv run --quiet --no-project --python 3.12 python -m unittest -v tests.test_wm2_01_verification_states tests.test_crosshair_report",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-VER-01--report-state-tests.log",
+            "sha256": "6ed79da50500e01c3ae960c44a6728ad3668b893bfe8d5c6fa7ddd5506e81f19"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control timeout-accepted-as-pass, applied to a disposable copy of scripts/verification_report.py: the text '    if status in BLOCKING:\\n        return False\\n' was replaced by '    if status in BLOCKING:\\n        return status == TIMEOUT\\n'. Claim under test: A TIMEOUT row is never accepted. Detector: tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted. The failing run had to print 'TIMEOUT accepted'. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/timeout-accepted-as-pass.changed.log",
+          "sha256": "4e287648546f6024ae5953777fd138697ab42cb5b426373bab7208bfd6c3a0e3"
+        },
+        "rerun": {
+          "path": "controls/timeout-accepted-as-pass.restored.log",
+          "sha256": "7348bf9bc87aa1759672cb13b767872f7fc98d019fa6416109d22bbf1cc9b88d"
+        }
+      }
+    },
+    "WM2-VER-01/gate-rule-symbolic": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "b6adfff84b89038444e4fb730c316b11492016b5bbf5fcd6f17fa9a602adc99b",
+      "outcome": "VERIFIED_WITHIN_BOUNDS",
+      "detail": "Exit 0. CrossHair reported 4 of 4 expected conditions of check_wm2_verification_outcomes as confirmed over all paths, each exactly once, with 0 allowed exceptions. The gate rule was checked for every combination of its integer counts and two flags.",
+      "execution": {
+        "tool": "CrossHair",
+        "version": "crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python -m verification.crosshair.report check_wm2_verification_outcomes, which runs crosshair check --report_all --per_condition_timeout=30 and requires one result for each expected condition, exit 0 and empty stderr",
+        "command": "uv run --quiet --no-project --python 3.12 python -m verification.crosshair.report check_wm2_verification_outcomes",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-VER-01--gate-rule-symbolic.log",
+            "sha256": "724167dd03caa04a9b84c381bc1161c8cd1d00f690579a5bd5a43b3474ce2c96"
+          }
+        ]
+      },
+      "control": {
+        "fault": "Control crosshair-unfinished-check-passes-gate, applied to a disposable copy of scripts/verification_report.py: the text '    if blocked:\\n        return INCONCLUSIVE\\n' was removed. Claim under test: CrossHair finds the gate that passes with an unfinished check. Detector: CrossHair on check_wm2_verification_outcomes, property prop_blocked_gate_never_passes. The failing run had to print 'prop_blocked_gate_never_passes('. The detector failed on the changed copy and passed after the original text was restored.",
+        "detected": true,
+        "restored": true,
+        "failure": {
+          "path": "controls/crosshair-unfinished-check-passes-gate.changed.log",
+          "sha256": "f3c218e4b545f1dfbb6777c9ab704f79ff41b99dcd967a0ac74da7d41944abd8"
+        },
+        "rerun": {
+          "path": "controls/crosshair-unfinished-check-passes-gate.restored.log",
+          "sha256": "3bf74e32a64c16cf16ce1ce0ab51a1b8ec16df84c78cd88f8124a4b8acece827"
+        }
+      }
+    },
+    "WM2-VER-01/negative-controls": {
+      "revision": "b1895c4df293046c3222b1ac7780a7978b20b4b9",
+      "fingerprint": "3df781d4ee72c1f4fa3b382d68f99d8b157bc0ca45ef2a0fee5c917a6f76c45e",
+      "outcome": "TESTED",
+      "detail": "Exit 0. 28 of 28 single changes were detected and each detector passed after the change was undone. 25 made a named test fail by assertion and print the expected text. 3 made CrossHair report a counterexample for the named property, and the repository reporter accepted the restored module.",
+      "execution": {
+        "tool": "scripts/wm2_mutation_controls.py",
+        "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
+        "runtime": "CPython 3.12.13",
+        "configuration": "python3 -m scripts.wm2_mutation_controls --evidence <folder>",
+        "command": "uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_mutation_controls --evidence verification/evidence/wm2-01/controls",
+        "fresh": true,
+        "artifacts": [
+          {
+            "path": "logs/WM2-VER-01--negative-controls.log",
+            "sha256": "7bf190522c52fe3265bd4ec25b32d01cb1edefef86a8e593fd4925b01680c56f"
+          },
+          {
+            "path": "controls/additional-properties-leak.changed.log",
+            "sha256": "ec0508c2f44dc90677fa27130a413f97c574ecd39c44d64877eb638b56156235"
+          },
+          {
+            "path": "controls/additional-properties-leak.restored.log",
+            "sha256": "7bfc8598d091e1a3ac63b44277deb351de5e89c8e861b94fda438093fb7cd137"
+          },
+          {
+            "path": "controls/crosshair-cutoff-strict-comparison.changed.log",
+            "sha256": "06acf9ca81a7047408113c09d4f5bd43f3f84bc09b610aa62de278a58ab59303"
+          },
+          {
+            "path": "controls/crosshair-cutoff-strict-comparison.restored.log",
+            "sha256": "5d5a43a58f8bae835c2b98da572f0e0a09a8fb2a19fd28d89582a949b0921c96"
+          },
+          {
+            "path": "controls/crosshair-hidden-prefix-rule-widened.changed.log",
+            "sha256": "c7decff86bd9457d5ed2fbd89aa4a8e566d70462e085544c275f7a72e5128e11"
+          },
+          {
+            "path": "controls/crosshair-hidden-prefix-rule-widened.restored.log",
+            "sha256": "7a4d3d5004dd29aabdc8c14fc52634e3b40927889886a7dda3e5e4d8494a4846"
+          },
+          {
+            "path": "controls/crosshair-timeout-recorded-as-pass.changed.log",
+            "sha256": "7214340cbe910ba31001968ee2fac64f47d90bc791fecb0ce7864690a81f0b1a"
+          },
+          {
+            "path": "controls/crosshair-timeout-recorded-as-pass.restored.log",
+            "sha256": "4e99a8689d8057e9e7122e4abcf9eea50ceb817680b6fa29f42b7d32efaf177a"
+          },
+          {
+            "path": "controls/crosshair-unfinished-check-passes-gate.changed.log",
+            "sha256": "f3c218e4b545f1dfbb6777c9ab704f79ff41b99dcd967a0ac74da7d41944abd8"
+          },
+          {
+            "path": "controls/crosshair-unfinished-check-passes-gate.restored.log",
+            "sha256": "3bf74e32a64c16cf16ce1ce0ab51a1b8ec16df84c78cd88f8124a4b8acece827"
+          },
+          {
+            "path": "controls/cutoff-strict-comparison.changed.log",
+            "sha256": "01698b0e227a64111d85959895c024e47d2983e41d5ee0bea0eb4f898f75a298"
+          },
+          {
+            "path": "controls/cutoff-strict-comparison.restored.log",
+            "sha256": "4225d220f0cb1bd988a19b957672519b4d22ab3ca31134d25a5a3cc3ffe670b9"
+          },
+          {
+            "path": "controls/cutoff-window-opens-late.changed.log",
+            "sha256": "3cbc90fecf9d7de629f5d69180905b89da33527b56d75b1bacf37f34b5874baa"
+          },
+          {
+            "path": "controls/cutoff-window-opens-late.restored.log",
+            "sha256": "fb296956ef6793b363caa3a9d435f747f8a723973224bb8b4adf166597d27898"
+          },
+          {
+            "path": "controls/denied-authorization-binds.changed.log",
+            "sha256": "21b46e1da9aa001bc0b6c4bde5a9fda918798b035ed634d98b08da4a2404b827"
+          },
+          {
+            "path": "controls/denied-authorization-binds.restored.log",
+            "sha256": "b6601d822abb488794bd84d3e2ed3befc60ad84a7f9ba5682bc0dda66c28be9d"
+          },
+          {
+            "path": "controls/fold-dropped.changed.log",
+            "sha256": "460b4489e5d49e3078f5fabd4fadcea04ea6de945eaa79e84247a8ff1369b28d"
+          },
+          {
+            "path": "controls/fold-dropped.restored.log",
+            "sha256": "944df75e35ea9666bc56ed299f21a5717943b8ef695c65afdd25f81910d8c617"
+          },
+          {
+            "path": "controls/hidden-prefix-moved.changed.log",
+            "sha256": "4cadbad1e045754cde993402e1ee594c654e6d68efea845b33e4edacbc281364"
+          },
+          {
+            "path": "controls/hidden-prefix-moved.restored.log",
+            "sha256": "fc1b95cba94fcee66f9e96255c50e273a4b24f3a590b5bce4698f6afab59f2da"
+          },
+          {
+            "path": "controls/hidden-prefix-rule-widened.changed.log",
+            "sha256": "f69cc351de57958396263811e9184042c3854f020b7077db8e11fe7055c89209"
+          },
+          {
+            "path": "controls/hidden-prefix-rule-widened.restored.log",
+            "sha256": "1403fd81be62578f730802bc7a353b56736fbcf73ced749c9919131d919352bf"
+          },
+          {
+            "path": "controls/naive-timestamp-accepted.changed.log",
+            "sha256": "d6efea5516fa4d4d22de94a83641c0dcdd2e6985f933607725c0327e6e81cb70"
+          },
+          {
+            "path": "controls/naive-timestamp-accepted.restored.log",
+            "sha256": "3ce06a182fb17cdab4b762f1cf38012604fb0703bb1fa5a6c391fb98ebe7ac1d"
+          },
+          {
+            "path": "controls/offset-check-dropped.changed.log",
+            "sha256": "4148ec27a07995059c18294cdc46ffa35b9b6f7501a68dfc5053018169bd7cfb"
+          },
+          {
+            "path": "controls/offset-check-dropped.restored.log",
+            "sha256": "b421de1c2cb5baaa6f43e05dd11ddd3bbc6c67f0c4c9cf425c6e509a9f1c5d85"
+          },
+          {
+            "path": "controls/parser-accepts-naive-timestamp.changed.log",
+            "sha256": "c9b7fea6934b67c405e15158b4cb6ffeb7d3debdf4c587fefde210e73ec1fc04"
+          },
+          {
+            "path": "controls/parser-accepts-naive-timestamp.restored.log",
+            "sha256": "763c5b58f8c2344bf9aa1ad16afe1e2ebe0b634dc12612c39fdf3254593f6efa"
+          },
+          {
+            "path": "controls/pattern-accepts-trailing-newline.changed.log",
+            "sha256": "aa95d59952e8cd53c29c3f07001452d1a19276b8d3c5aa2f2fe97bf729ba01da"
+          },
+          {
+            "path": "controls/pattern-accepts-trailing-newline.restored.log",
+            "sha256": "8295b8eadfeb608e2a26996331a84ac3852ac1748046f61a689feb46175acd84"
+          },
+          {
+            "path": "controls/prohibited-proposal-approvable.changed.log",
+            "sha256": "052f69b3966997cea1450cad3bf16f0c52d22da31922636aea12505b8376d05c"
+          },
+          {
+            "path": "controls/prohibited-proposal-approvable.restored.log",
+            "sha256": "d6ba0eb238ce4a8278e33fb79fed2ee22f4b3c5622a46bba17faefa4abb9bd77"
+          },
+          {
+            "path": "controls/quint-timeout-recorded-as-failure.changed.log",
+            "sha256": "6c2721f0578004baee4a3f7a6fa24deb6524b1a0f4f1a5cdd5d45b2f99fabdd3"
+          },
+          {
+            "path": "controls/quint-timeout-recorded-as-failure.restored.log",
+            "sha256": "89cdf9634d7cb10ac7244ef2b3cad0f51f4e856c3bb62a9e5db78eed13c685ea"
+          },
+          {
+            "path": "controls/replay-timeout-recorded-as-failure.changed.log",
+            "sha256": "1af979e2834c052e90371145f7ac40778816fbd03ec2a8a59b725a7c3810fe7a"
+          },
+          {
+            "path": "controls/replay-timeout-recorded-as-failure.restored.log",
+            "sha256": "c2a920d159c56d571cdb9942f13c1e712fb644b41aa8e40f6cf63d8c46659e53"
+          },
+          {
+            "path": "controls/saved-unfinished-row-reported-stale.changed.log",
+            "sha256": "b140e559f01eaced04ac466d2a38dd886b93bee58529d1dc01e9ff1e8f1d97f7"
+          },
+          {
+            "path": "controls/saved-unfinished-row-reported-stale.restored.log",
+            "sha256": "733d0a7ec2fc79c3dd41547972e272c1a5000268b54f3fe454bbc3f5cc85cde1"
+          },
+          {
+            "path": "controls/self-approval-allowed.changed.log",
+            "sha256": "e9b47e554383cdc94701ba00ac33d710841a7aff75fa4b0bd0c03fd6803a99f4"
+          },
+          {
+            "path": "controls/self-approval-allowed.restored.log",
+            "sha256": "a5ff986da51371d8c4700baf4a8a049fa1b2ef979d31b3605307268294498581"
+          },
+          {
+            "path": "controls/self-approval-by-letter-case.changed.log",
+            "sha256": "b86f43a040c5edb02363114768300f38232b13318087fef11604d7355fbfbc24"
+          },
+          {
+            "path": "controls/self-approval-by-letter-case.restored.log",
+            "sha256": "92de06fb12c2ae8925eee2cd978aa3d9fe8bdf1e64c4566567fd81cba4382ad2"
+          },
+          {
+            "path": "controls/skipped-second-test-accepted.changed.log",
+            "sha256": "7f2ffffb49120dd4ecb0bd01018251ba1a6e309ab959cf27e53440566b98546e"
+          },
+          {
+            "path": "controls/skipped-second-test-accepted.restored.log",
+            "sha256": "f9d0843b9298a1059cec311965058bc65f9d17a58721c8756b619a019294f157"
+          },
+          {
+            "path": "controls/source-revision-keys-open.changed.log",
+            "sha256": "aa2495283220e3ab2f467d0977dc40d653b7e289f1b712af4f523a5a07bdeca0"
+          },
+          {
+            "path": "controls/source-revision-keys-open.restored.log",
+            "sha256": "5cc7a019fe0bed84ff59294f13b925ff8ad8dfea0842b35eba383c196a232e86"
+          },
+          {
+            "path": "controls/timeout-accepted-as-pass.changed.log",
+            "sha256": "4e287648546f6024ae5953777fd138697ab42cb5b426373bab7208bfd6c3a0e3"
+          },
+          {
+            "path": "controls/timeout-accepted-as-pass.restored.log",
+            "sha256": "7348bf9bc87aa1759672cb13b767872f7fc98d019fa6416109d22bbf1cc9b88d"
+          },
+          {
+            "path": "controls/uncovered-instant-accepted.changed.log",
+            "sha256": "df62a9f7e25cdb672adbeb56cf25de105fcfec2c20b95cb5874af56a52358bcb"
+          },
+          {
+            "path": "controls/uncovered-instant-accepted.restored.log",
+            "sha256": "8d62f444c2c712eabadc53b048c269ed3d74d24186d4999d6f17741d1bac8160"
+          },
+          {
+            "path": "controls/undischarged-exception-allowed.changed.log",
+            "sha256": "72bfbbbf831687184d73018629486ce20900cc798523d2db383b1fa9b32b7d66"
+          },
+          {
+            "path": "controls/undischarged-exception-allowed.restored.log",
+            "sha256": "b41638a7304a327ed2e069bf507569d8c986c2dd85189f361ebd4649041fce5c"
+          },
+          {
+            "path": "controls/unfinished-check-passes-gate.changed.log",
+            "sha256": "155beb406bc013e4f055e9d5430058713a5bee9e2216539a903c3705d517ccb1"
+          },
+          {
+            "path": "controls/unfinished-check-passes-gate.restored.log",
+            "sha256": "3f1fa839b0421be395a55329e023c57a4b3ba53f9c2f9062310290ec9cb12625"
+          },
+          {
+            "path": "controls/unknown-key-injected.changed.log",
+            "sha256": "b8c6b9dcff6e6bc7bced35524277fc5e90f7350d7eb43436c251bdf08587dd1b"
+          },
+          {
+            "path": "controls/unknown-key-injected.restored.log",
+            "sha256": "0db62b6d4b0b2afe0023d39946ef33f47946847f656239f3406ab0abe1c74b38"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+control: source-revision-keys-open
+claim: A map of source revisions accepts only registered source systems
+file: schemas/v2/action_proposal.schema.json
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.112s
+
+OK

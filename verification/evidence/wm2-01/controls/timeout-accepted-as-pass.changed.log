@@ -1,0 +1,121 @@
+control: timeout-accepted-as-pass
+claim: A TIMEOUT row is never accepted
+file: scripts/verification_report.py
+stage: changed
+detector: tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) ... 
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='kernel', gate='checks') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='kernel', gate='quint') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='crosshair', gate='checks') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='crosshair', gate='quint') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='dreal', gate='checks') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='dreal', gate='quint') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='unit5a-edi-live', gate='checks') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='unit5a-edi-live', gate='quint') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po-audit-archive', gate='checks') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po-audit-archive', gate='quint') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po03_mutant_order', gate='checks') ... FAIL
+  test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po03_mutant_order', gate='quint') ... FAIL
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='kernel', gate='checks')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='kernel', gate='quint')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='crosshair', gate='checks')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='crosshair', gate='quint')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='dreal', gate='checks')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='dreal', gate='quint')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='unit5a-edi-live', gate='checks')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='unit5a-edi-live', gate='quint')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po-audit-archive', gate='checks')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po-audit-archive', gate='quint')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po03_mutant_order', gate='checks')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+======================================================================
+FAIL: test_a_blocking_row_is_never_accepted (tests.test_wm2_01_verification_states.GateOutcome.test_a_blocking_row_is_never_accepted) (status='TIMEOUT', key='po03_mutant_order', gate='quint')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_verification_states.py", line 55, in test_a_blocking_row_is_never_accepted
+    self.assertFalse(report.accepted(gate, key, row), f"{status} accepted")
+AssertionError: True is not false : TIMEOUT accepted
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=12)

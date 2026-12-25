@@ -1,0 +1,22 @@
+control: additional-properties-leak
+claim: The scope accepts no unlisted key
+file: schemas/v2/canonical_superset.schema.json
+stage: changed
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_every_golden_invalid_record_is_rejected_for_the_stated_reason (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason) ... 
+  test_every_golden_invalid_record_is_rejected_for_the_stated_reason (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason) (case='unknown-scope-key') ... FAIL
+
+======================================================================
+FAIL: test_every_golden_invalid_record_is_rejected_for_the_stated_reason (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason) (case='unknown-scope-key')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_01_contracts.py", line 262, in test_every_golden_invalid_record_is_rejected_for_the_stated_reason
+    self.assertTrue(any(case["expect"] in text for text in found), found)
+AssertionError: False is not true : []
+
+----------------------------------------------------------------------
+Ran 1 test in 0.220s
+
+FAILED (failures=1)

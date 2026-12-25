@@ -1,0 +1,24 @@
+control: crosshair-timeout-recorded-as-pass
+claim: A CrossHair time limit is recorded as TIMEOUT
+file: verification/crosshair/report.py
+stage: changed
+detector: tests.test_crosshair_report.UnfinishedOutcomeTests.test_each_unfinished_check_has_its_own_result
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_each_unfinished_check_has_its_own_result (tests.test_crosshair_report.UnfinishedOutcomeTests.test_each_unfinished_check_has_its_own_result) ... FAIL
+
+======================================================================
+FAIL: test_each_unfinished_check_has_its_own_result (tests.test_crosshair_report.UnfinishedOutcomeTests.test_each_unfinished_check_has_its_own_result)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_crosshair_report.py", line 392, in test_each_unfinished_check_has_its_own_result
+    self.assertEqual(report.classify(subprocess.TimeoutExpired(["crosshair"], 600)), "TIMEOUT")
+AssertionError: 'passed' != 'TIMEOUT'
+- passed
++ TIMEOUT
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

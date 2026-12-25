@@ -1,0 +1,18 @@
+control: crosshair-cutoff-strict-comparison
+claim: CrossHair finds the input where ingest equals the cutoff
+file: integration/v2/clocks.py
+stage: changed
+detector: CrossHair check_wm2_contracts prop_visible_exactly_when_ingested_by_cutoff
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_contracts.py:82: error: false when calling prop_visible_exactly_when_ingested_by_cutoff(0, 0) (which returns False)
+<copy>/verification/crosshair/check_wm2_contracts.py:90: error: false when calling prop_visibility_classes_follow_the_rule(0, 0, 0) (which returns 'DELIVERED_NOT_INGESTED')
+<copy>/verification/crosshair/check_wm2_contracts.py:91: error: false when calling prop_visibility_classes_follow_the_rule(0, 0, 0) (which returns 'DELIVERED_NOT_INGESTED')
+<copy>/verification/crosshair/check_wm2_contracts.py:92: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_contracts.py:100: error: false when calling prop_sixty_second_cutoff_boundary(0) (which returns 'DELIVERED_NOT_INGESTED')
+<copy>/verification/crosshair/check_wm2_contracts.py:107: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_contracts.py:115: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_contracts.py:125: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_contracts.py:135: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_contracts.py:143: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_contracts.py:151: info: Confirmed over all paths.

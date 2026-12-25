@@ -1,0 +1,14 @@
+control: uncovered-instant-accepted
+claim: An instant the Chicago rule does not cover is rejected
+file: integration/v2/contracts.py
+stage: restored
+detector: tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_instant_the_chicago_rule_does_not_cover_is_rejected)
+Such an instant cannot be shown in site time, so no derived value could be checked. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.086s
+
+OK
