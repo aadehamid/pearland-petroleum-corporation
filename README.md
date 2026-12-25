@@ -794,14 +794,19 @@ pearland-petroleum-corporation/
 │   ├── probabilistic/
 │   └── optimization/
 ├── automation/
+├── api/                   # FastAPI workspace API, authentication, and evidence services
 ├── apps/
 │   ├── superset/
 │   ├── dash/
 │   └── grafana/
+├── ot/                    # OPC UA and Sparkplug B, SDT historian, alarm manager, and SIS
+├── policy/                # Policy gate engine
 ├── evaluation/            # Hidden canonical-truth & realism-prior boundary (never exported to observable/)
 ├── evaluations/           # Evaluation harness code, bundle assemblers, and leak/parity verifiers
+├── verification/          # CrossHair, Quint, Z3, and dReal4 proof inputs
 ├── fixtures/
 ├── tests/
+├── scripts/               # Check script, pre-push hook, project memory, graph checks, and document generators
 └── infra/
 ```
 
@@ -821,7 +826,7 @@ If you are new to PPC:
 4. Read `docs/PPC-REF-001_Technology_Roles_Interactions_and_Data_Flows.md`.
 5. Review the EPM ontology release used by the current PPC release.
 6. Review the Context Engineering contracts used by the current PPC release.
-7. Read `docs/PPC-014_Implementation_Roadmap_and_Build_Runbook.md` before changing implementation code.
+7. Read `docs/enterprise-architecture/08-implementation/PPC-PLAN-001_Implementation_Work_Packages_and_Readiness.md` before changing implementation code. It supersedes the tool order in the historical `docs/PPC-014_Implementation_Roadmap_and_Build_Runbook.md`.
 
 ---
 

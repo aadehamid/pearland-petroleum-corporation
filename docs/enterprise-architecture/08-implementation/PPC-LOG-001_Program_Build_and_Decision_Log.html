@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (8ed7b64a39d1)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (7a6281b710cf)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -341,9 +341,9 @@ a:hover { text-decoration: underline; }
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (105 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (106 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (105)</button>
+      <button class="filter-btn active" data-filter="all">All (106)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1087,6 +1087,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/280">#280</a></td>
           <td>Moved the datetime guard that <code>policy/engine.py::_require_utc</code> and <code>evaluations/j17_scenario_a_trace.py::_dt_to_us</code> each held a copy of into <code>lakehouse/delta/reader_as_of.py::require_utc</code>. Both callers now use it. The four checks, their order, and their error strings are unchanged. Added <code>lakehouse/delta/reader_as_of.py</code> to the inputs of the <code>policy</code> and <code>workspace</code> suites in <code>scripts/verify_tests.py</code>, so the <code>PO-10</code> evidence hashes the file that now holds the guard.</td>
           <td>Added <code>test_require_utc_returns_the_exact_utc_instant_or_rejects</code>. <code>tests/test_authorized_effects.py</code> with <code>tests/test_wp3b_policy_auth_agent.py</code> passed <code>17/17</code> and <code>tests/test_j17_scenario_a_trace.py</code> passed <code>4/4</code>. With the fall-back overlap check removed from <code>require_utc</code>, <code>tests/test_authorized_effects.py</code> failed 4 cases and <code>tests/test_j17_scenario_a_trace.py</code> failed 1 test.</td>
+        </tr>
+<tr data-track="governance">
+          <td class="mono">2026-12-24</td>
+          <td><span class="badge muted-badge">Governance / README structure and plan pointer</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/pull/280">#280</a></td>
+          <td>Added the tracked top-level folders <code>api/</code>, <code>ot/</code>, <code>policy/</code>, <code>verification/</code>, and <code>scripts/</code> to the &quot;Repository structure&quot; section of <code>README.md</code>. Changed &quot;Start here&quot; step 7 to point to <code>PPC-PLAN-001</code>, which supersedes the tool order in the historical <code>PPC-014</code>.</td>
+          <td>The five folders and both documents exist on <code>main</code> at <code>73af08b</code>. With the change applied, <code>git ls-files</code> shows that the section lists every tracked top-level folder except the four dot-folders <code>.agents/</code>, <code>.claude/</code>, <code>.gemini/</code>, and <code>.github/</code>.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1099,7 +1106,7 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">8ed7b64a39d1</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">7a6281b710cf</td></tr>
           <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">052162bae8c8</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
