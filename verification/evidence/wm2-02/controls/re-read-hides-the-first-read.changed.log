@@ -23,6 +23,6 @@ First extra element 0:
 + [] : a re-read after the reliance hides the first read
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: True is not false : a release that 'PER-102' asked for and 'PER-102' issued clears the lot
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.089s
+Ran 1 test in 0.087s
 
 FAILED (failures=1)

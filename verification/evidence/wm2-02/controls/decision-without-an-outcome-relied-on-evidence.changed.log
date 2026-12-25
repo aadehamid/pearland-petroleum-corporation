@@ -17,6 +17,6 @@ AssertionError: Items in the first set but not the second:
 'EV-7.r3' : a decision with the outcome 'PENDING' relied on evidence
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.049s
+Ran 1 test in 0.043s
 
 FAILED (failures=1)

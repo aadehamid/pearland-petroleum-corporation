@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_world_has_1096_business_days_that_join_without_a_gap (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_world_has_1096_business_days_that_join_without_a_gap) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.129s
+Ran 1 test in 0.113s
 
 OK

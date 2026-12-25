@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 40000.0 != 52000.0
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.058s
+Ran 1 test in 0.056s
 
 FAILED (failures=1)

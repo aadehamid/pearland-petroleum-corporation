@@ -1,0 +1,21 @@
+control: question-can-be-unwrapped
+claim: No question can be unwrapped to the function without its gate
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SliceGateTests.test_no_question_is_asked_around_the_gate
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_no_question_is_asked_around_the_gate (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_no_question_is_asked_around_the_gate) ... FAIL
+
+======================================================================
+FAIL: test_no_question_is_asked_around_the_gate (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_no_question_is_asked_around_the_gate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1881, in test_no_question_is_asked_around_the_gate
+    self.assertIs(inspect.unwrap(ask), ask, f"{name} can be unwrapped to the function without its gate")
+AssertionError: <function assignments_at at 0x10b1ee3e0> is not <function assignments_at at 0x10b1ee480> : assignments_at can be unwrapped to the function without its gate
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

@@ -1,6 +1,6 @@
 check: WM2-AUTH-01/negative-controls
-revision: 9561c1ee40e61a6069a6da878c144eb7f53cf871
-command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-y31kx4gu/controls
+revision: 60fd8877d5f2144bcc78096b164b6491d039f2f0
+command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 python3 -m scripts.wm2_02_mutation_controls --evidence <tmp>/wm2-02-evidence-mzr27nkq/controls
 exit code: 0
 --- stdout ---
   ok    allow-wins-over-deny · A DENY wins over an ALLOW
@@ -32,7 +32,11 @@ exit code: 0
   ok    question-reads-a-slice-the-validation-refuses · A question reads a valid slice only
   ok    one-question-skips-the-gate · The gate stands before every question of the workforce module
   ok    one-view-skips-the-gate · The gate stands before every consumer view
-  ok    answer-shares-the-remembered-slice · A caller who edits an answer changes no later answer
+  ok    answer-shares-the-slice-of-the-caller · A caller who edits an answer changes no later answer
+  ok    key-changed-by-json-text · A slice that JSON text would change is refused
+  ok    key-that-is-no-text-accepted · The validation refuses a key that is not text
+  ok    question-can-be-unwrapped · No question can be unwrapped to the function without its gate
+  ok    kept-slice-is-not-checked-again · A slice kept from an earlier question is checked again
   ok    slice-schema-is-not-checked · The validation checks the slice against its schema
   ok    holder-delegates-to-themselves · The delegate is another person than the delegator
   ok    assignment-of-an-unknown-person · An assignment names a person of the slice
@@ -149,7 +153,7 @@ exit code: 0
   ok    fraction-is-added-up-in-a-rollup · A fraction is no amount of a rollup
   ok    boolean-passes-as-a-volume · A boolean is no volume of a line
   ok    nan-passes-as-a-volume · A volume that is not finite is refused
-146 of 146 negative controls failed before the change was undone and passed after it.
+150 of 150 negative controls failed before the change was undone and passed after it.
 
 --- stderr ---
 

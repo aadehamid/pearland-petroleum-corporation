@@ -18,6 +18,6 @@ AssertionError: Items in the first set but not the second:
 'EV-7.r3' : two people decided at one instant and the reliance of both counts
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.048s
+Ran 1 test in 0.046s
 
 FAILED (failures=1)

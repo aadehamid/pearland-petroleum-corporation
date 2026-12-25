@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_volume_is_a_finite_number (tests.test_wm2_02_calendar_workforce.DesignBasisTests.test_a_volume_is_a_finite_number) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.057s
+Ran 1 test in 0.054s
 
 OK

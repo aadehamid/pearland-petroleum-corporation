@@ -9,6 +9,6 @@ test_the_committed_slice_is_what_the_generator_writes (tests.test_wm2_02_calenda
 ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.066s
+Ran 1 test in 0.065s
 
 OK

@@ -11,7 +11,7 @@ test_a_delegate_who_holds_no_assignment_any_more_does_not_decide (tests.test_wm2
 FAIL: test_a_delegate_who_holds_no_assignment_any_more_does_not_decide (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegate_who_holds_no_assignment_any_more_does_not_decide)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1932, in test_a_delegate_who_holds_no_assignment_any_more_does_not_decide
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1967, in test_a_delegate_who_holds_no_assignment_any_more_does_not_decide
     self.assertEqual(route(left), [], "a delegate who left still decides")
 AssertionError: Lists differ: ['PER-101'] != []
 
@@ -23,6 +23,6 @@ First extra element 0:
 + [] : a delegate who left still decides
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.102s
+Ran 1 test in 0.099s
 
 FAILED (failures=1)

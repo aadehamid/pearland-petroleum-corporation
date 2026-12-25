@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: 'EV-UNREAD.r1' unexpectedly found in frozenset({'EV-7.r3', 'EV-UNREAD.r1'}) : evidence nobody had read counts as relied on
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.048s
+Ran 1 test in 0.045s
 
 FAILED (failures=1)

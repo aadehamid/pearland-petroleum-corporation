@@ -11,7 +11,7 @@ test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_repor
 FAIL: test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2219, in test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2254, in test_a_view_that_gives_one_identifier_two_names_or_one_login_two_people_is_reported
     self.assertEqual(views.view_problems(SLICE, ece),
 AssertionError: Lists differ: [] != ['display_name: Elena Vance is not the name of PER-101']
 
@@ -23,6 +23,6 @@ First extra element 0:
 + ['display_name: Elena Vance is not the name of PER-101']
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.002s
+Ran 1 test in 0.003s
 
 FAILED (failures=1)

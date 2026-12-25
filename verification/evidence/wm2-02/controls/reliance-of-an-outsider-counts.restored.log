@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_what_the_decision_relied_on_is_what_its_decider_had_read_and_relied_on) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.048s
+Ran 1 test in 0.045s
 
 OK

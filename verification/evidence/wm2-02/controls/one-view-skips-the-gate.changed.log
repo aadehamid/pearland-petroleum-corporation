@@ -11,12 +11,12 @@ test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_0
 FAIL: test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1827, in test_every_question_refuses_every_slice_the_validation_refuses
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1830, in test_every_question_refuses_every_slice_the_validation_refuses
     with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: ", msg=f"{name} answers from a slice where {why}"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : ece_visibility answers from a slice where a holder delegates to themselves
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.116s
+Ran 1 test in 0.134s
 
 FAILED (failures=1)

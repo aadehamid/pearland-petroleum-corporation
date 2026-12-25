@@ -1,5 +1,5 @@
 check: WM2-AUTH-01/authority-tests
-revision: 9561c1ee40e61a6069a6da878c144eb7f53cf871
+revision: 60fd8877d5f2144bcc78096b164b6491d039f2f0
 command: uv run --quiet --no-project --python 3.12 --with jsonschema==4.26.0 --with referencing==0.37.0 --with pyyaml==6.0.5 --with hypothesis==6.178.0 --with tzdata==2026.6 --with numpy==2.5.5 --with scipy==1.18.1 python3 -m unittest -v tests.test_wm2_02_calendar_workforce.AccessGrantTests tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests tests.test_wm2_02_calendar_workforce.ApprovalRuleTests tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests tests.test_wm2_02_calendar_workforce.WorkforceSliceTests tests.test_wm2_02_calendar_workforce.SliceGateTests tests.test_wm2_02_calendar_workforce.MessinessTests tests.test_wm2_02_calendar_workforce.ProjectionTests
 exit code: 0
 --- stdout ---
@@ -80,6 +80,7 @@ test_a_caller_who_edits_an_answer_changes_no_later_answer (tests.test_wm2_02_cal
 test_a_slice_edited_after_an_answer_is_checked_again (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_slice_edited_after_an_answer_is_checked_again) ... ok
 test_a_value_that_is_no_slice_gives_no_answer (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_value_that_is_no_slice_gives_no_answer) ... ok
 test_every_question_refuses_every_slice_the_validation_refuses (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_every_question_refuses_every_slice_the_validation_refuses) ... ok
+test_no_question_is_asked_around_the_gate (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_no_question_is_asked_around_the_gate) ... ok
 test_a_delegate_who_holds_no_assignment_any_more_does_not_decide (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegate_who_holds_no_assignment_any_more_does_not_decide) ... ok
 test_an_approver_on_the_route_is_one_person_in_any_spelling (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_approver_on_the_route_is_one_person_in_any_spelling) ... ok
 test_an_undecided_request_escalates_along_the_reporting_line_which_gives_no_authority (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_undecided_request_escalates_along_the_reporting_line_which_gives_no_authority) ... ok
@@ -106,7 +107,7 @@ test_the_native_view_lists_logins_in_force_and_leaves_out_orphans (tests.test_wm
 test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps (tests.test_wm2_02_calendar_workforce.ProjectionTests.test_the_unit_5a_view_keeps_the_frozen_roles_authorities_and_caps) ... ok
 
 ----------------------------------------------------------------------
-Ran 98 tests in 17.057s
+Ran 99 tests in 23.850s
 
 OK
 

@@ -19,6 +19,6 @@ AssertionError: 'PER-101' != 'UNRESOLVED'
  : the handle '' names somebody
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.001s
+Ran 1 test in 0.000s
 
 FAILED (failures=1)

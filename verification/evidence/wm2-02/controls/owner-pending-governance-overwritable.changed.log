@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: [] == []
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.052s
+Ran 1 test in 0.049s
 
 FAILED (failures=1)

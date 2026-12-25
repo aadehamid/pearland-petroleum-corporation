@@ -16,6 +16,6 @@ Traceback (most recent call last):
 AssertionError: True is not false : a permit that 'PER-102' asked for and 'PER-102' issued covers the work
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.095s
+Ran 1 test in 0.086s
 
 FAILED (failures=1)

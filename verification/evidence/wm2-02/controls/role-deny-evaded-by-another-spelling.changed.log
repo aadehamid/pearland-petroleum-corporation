@@ -19,6 +19,6 @@ AssertionError: 'ALLOW' != 'DENY'
  : a role DENY does not bind 'per-127'
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.004s
+Ran 1 test in 0.006s
 
 FAILED (failures=1)

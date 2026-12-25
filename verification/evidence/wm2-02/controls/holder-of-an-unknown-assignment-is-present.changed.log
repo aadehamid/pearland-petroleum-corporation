@@ -11,12 +11,12 @@ test_an_unknown_seat_is_not_taken_for_the_top_seat (tests.test_wm2_02_calendar_w
 FAIL: test_an_unknown_seat_is_not_taken_for_the_top_seat (tests.test_wm2_02_calendar_workforce.MessinessTests.test_an_unknown_seat_is_not_taken_for_the_top_seat)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2096, in test_an_unknown_seat_is_not_taken_for_the_top_seat
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 2131, in test_an_unknown_seat_is_not_taken_for_the_top_seat
     with self.assertRaises(ValueError, msg=f"the holder of the unknown assignment {unknown!r} is taken for present"):
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: ValueError not raised : the holder of the unknown assignment 'ASG-999' is taken for present
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.021s
+Ran 1 test in 0.040s
 
 FAILED (failures=1)

@@ -23,6 +23,6 @@ First extra element 0:
 + ["DEL-01: AP-02 is not a policy of the delegator's role"]
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.404s
+Ran 1 test in 0.379s
 
 FAILED (failures=1)

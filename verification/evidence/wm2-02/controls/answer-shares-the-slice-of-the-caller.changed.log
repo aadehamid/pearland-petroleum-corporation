@@ -1,0 +1,22 @@
+control: answer-shares-the-slice-of-the-caller
+claim: A caller who edits an answer changes no later answer
+file: integration/v2/workforce.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_caller_who_edits_an_answer_changes_no_later_answer
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_caller_who_edits_an_answer_changes_no_later_answer (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_caller_who_edits_an_answer_changes_no_later_answer) ... FAIL
+
+======================================================================
+FAIL: test_a_caller_who_edits_an_answer_changes_no_later_answer (tests.test_wm2_02_calendar_workforce.SliceGateTests.test_a_caller_who_edits_an_answer_changes_no_later_answer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1876, in test_a_caller_who_edits_an_answer_changes_no_later_answer
+    self.assertEqual(data, SLICE, f"{name}: an edited answer changes the slice of the caller")
+AssertionError: {'sch[25880 chars]': [{}, {}, {}, {}, {}, {}, {}, {}, {}, {'assi[120709 chars]]}]}} != {'sch[25880 chars]': [{'assignment_id': 'ASG-001', 'person_id': [133152 chars]]}]}}
+Diff is 277384 characters long. Set self.maxDiff to None to see it. : assignments_at: an edited answer changes the slice of the caller
+
+----------------------------------------------------------------------
+Ran 1 test in 0.051s
+
+FAILED (failures=1)
