@@ -8,13 +8,23 @@ on:
     branches: [main]
   pull_request:
 
+# A new push to a pull request cancels the run for the push it replaces. Every other run
+# gets a group of its own, named by its run ID. Runs on main therefore never wait for each
+# other and never cancel each other, so every merged commit keeps its own result. A group
+# shared by the runs on main would cancel a waiting run when a third one arrived.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   PPC_QUINT_VERSION: "0.35.0"
 
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # About twice the longest recent run (41 minutes on 2026-12-24), so a slow run finishes
+    # and reports a result. A job cancelled at its limit reports no failure.
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
