@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_an_approver_cannot_pass_as_someone_else_by_spelling (tests.test_wm2_01_contracts.ClosedKeySchemas.test_an_approver_cannot_pass_as_someone_else_by_spelling) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.083s
+Ran 1 test in 0.088s
 
 OK

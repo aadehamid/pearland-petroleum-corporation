@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_every_golden_invalid_record_is_rejected_for_the_stated_reason (tests.test_wm2_01_contracts.ClosedKeySchemas.test_every_golden_invalid_record_is_rejected_for_the_stated_reason) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.213s
+Ran 1 test in 0.202s
 
 OK

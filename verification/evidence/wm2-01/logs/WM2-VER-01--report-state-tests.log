@@ -1,5 +1,5 @@
 check: WM2-VER-01/report-state-tests
-revision: 19d5d2b57a97731b3b8c3d1b17943d50376cf820
+revision: 7b792d86a72bed1abef9ab614aea30ebafe5d64a
 command: uv run --quiet --no-project --python 3.12 python -m unittest -v tests.test_wm2_01_verification_states tests.test_crosshair_report
 exit code: 0
 --- stdout ---
@@ -56,7 +56,7 @@ test_each_unfinished_check_has_its_own_result (tests.test_crosshair_report.Unfin
 test_the_gate_report_receives_the_crosshair_result (tests.test_crosshair_report.UnfinishedOutcomeTests.test_the_gate_report_receives_the_crosshair_result) ... ok
 
 ----------------------------------------------------------------------
-Ran 38 tests in 2.557s
+Ran 38 tests in 2.431s
 
 OK
 

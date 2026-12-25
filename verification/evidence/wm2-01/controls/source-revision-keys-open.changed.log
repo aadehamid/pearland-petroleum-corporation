@@ -26,6 +26,6 @@ Traceback (most recent call last):
 AssertionError: [] is not true : unregistered map key 'executed_at' accepted
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.109s
+Ran 1 test in 0.106s
 
 FAILED (failures=2)

@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_the_schema_alone_rejects_what_is_not_a_utc_z_timestamp (tests.test_wm2_01_contracts.ClosedKeySchemas.test_the_schema_alone_rejects_what_is_not_a_utc_z_timestamp) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.020s
+Ran 1 test in 0.018s
 
 OK

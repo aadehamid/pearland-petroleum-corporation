@@ -9,6 +9,6 @@ test_no_text_field_accepts_a_newline_or_an_outer_space (tests.test_wm2_01_contra
 In Python ``$`` also matches before a final newline, so each pattern ends with a lookahead. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.382s
+Ran 1 test in 0.374s
 
 OK

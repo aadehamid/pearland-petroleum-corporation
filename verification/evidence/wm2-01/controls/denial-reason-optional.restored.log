@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_denial_states_its_reason_and_an_approval_has_none (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_denial_states_its_reason_and_an_approval_has_none) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.050s
+Ran 1 test in 0.155s
 
 OK

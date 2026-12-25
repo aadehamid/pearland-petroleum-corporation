@@ -9,6 +9,6 @@ test_an_instant_the_chicago_rule_does_not_cover_is_rejected (tests.test_wm2_01_c
 Such an instant cannot be shown in site time, so no derived value could be checked. ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.083s
+Ran 1 test in 0.077s
 
 OK

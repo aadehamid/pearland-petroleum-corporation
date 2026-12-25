@@ -8,6 +8,6 @@ outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not ru
 test_a_map_accepts_only_registered_keys (tests.test_wm2_01_contracts.ClosedKeySchemas.test_a_map_accepts_only_registered_keys) ... ok
 
 ----------------------------------------------------------------------
-Ran 1 test in 0.109s
+Ran 1 test in 0.103s
 
 OK
