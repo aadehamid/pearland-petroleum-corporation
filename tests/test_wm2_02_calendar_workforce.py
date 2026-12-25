@@ -1886,11 +1886,18 @@ class SliceGateTests(unittest.TestCase):
         with self.assertRaises(ValueError, msg="a slice kept from an earlier question is not checked again"):
             wf.roles_at(kept[0], "PER-120", NOW)
         self.assertEqual(wf.roles_at(SLICE, "PER-120", NOW), {"Refinery Operations Manager"})
-        # A question that fails leaves the gate as it was.
-        with self.assertRaisesRegex(ValueError, "^(?!the workforce slice is not valid)"):
-            wf.holder_at(SLICE, "POS-999", NOW)
-        with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: "):
-            wf.roles_at(kept[0], "PER-120", NOW)
+
+        # The copy of a question that failed is checked again too.
+        def keep_and_fail(slice_data):
+            kept.append(slice_data)
+            raise RuntimeError("the question stopped")
+
+        with self.assertRaisesRegex(RuntimeError, "the question stopped"):
+            wf.reads_a_valid_slice(keep_and_fail)(SLICE)
+        self.assertEqual(kept[1], SLICE)
+        kept[1]["assignments"][1]["person_id"] = "PER-999"
+        with self.assertRaises(ValueError, msg="a slice kept from a question that failed is not checked again"):
+            wf.roles_at(kept[1], "PER-120", NOW)
 
 
 class MessinessTests(unittest.TestCase):
