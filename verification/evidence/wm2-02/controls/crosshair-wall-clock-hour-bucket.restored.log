@@ -1,0 +1,28 @@
+control: crosshair-wall-clock-hour-bucket
+claim: CrossHair finds the instant whose bucket does not hold it
+file: integration/v2/world_calendar.py
+stage: restored
+detector: CrossHair check_wm2_calendar prop_hour_bucket_holds_its_instant
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_calendar.py:72: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:80: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:81: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:89: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:100: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:109: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:119: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:128: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:136: info: Confirmed over all paths.
+
+--- verification.crosshair.report --stdin ---
+<copy>/verification/crosshair/check_wm2_calendar.py:72: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:80: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:81: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:89: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:100: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:109: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:119: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:128: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_calendar.py:136: info: Confirmed over all paths.
+CrossHair: 9 confirmed, 0 inconclusive

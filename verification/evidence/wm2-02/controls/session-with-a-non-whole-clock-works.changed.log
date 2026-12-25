@@ -1,0 +1,21 @@
+control: session-with-a-non-whole-clock-works
+claim: A session with a clock that is no whole number does not work
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number) ... FAIL
+
+======================================================================
+FAIL: test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 686, in test_an_instant_is_a_whole_number
+    self.assertFalse(au.session_usable(0, 10, not_whole), f"a session works at the server time {not_whole!r}")
+AssertionError: True is not false : a session works at the server time True
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

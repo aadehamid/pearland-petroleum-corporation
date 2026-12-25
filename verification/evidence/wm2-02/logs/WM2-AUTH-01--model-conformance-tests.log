@@ -1,0 +1,23 @@
+check: WM2-AUTH-01/model-conformance-tests
+revision: 4dc826ba18c90627c5b0cccb9e837d06339ca20d
+command: uv run --quiet --no-project --python 3.12 --with pyyaml==6.0.5 --with numpy==2.5.5 --with scipy==1.18.1 --with deltalake==1.7.0 --with duckdb==2.0.1 --with pyarrow==27.0.0 python3 -m unittest -v tests.test_j34_model_conformance
+exit code: 0
+--- stdout ---
+
+--- stderr ---
+test_all_eight_models_replay_cleanly (tests.test_j34_model_conformance.TestJ34ModelConformance.test_all_eight_models_replay_cleanly) ... ok
+test_all_eight_single_guard_python_mutations_fail_first_divergent_step (tests.test_j34_model_conformance.TestJ34ModelConformance.test_all_eight_single_guard_python_mutations_fail_first_divergent_step) ... ok
+test_helper_numeric_and_type_edge_cases (tests.test_j34_model_conformance.TestJ34ModelConformance.test_helper_numeric_and_type_edge_cases) ... ok
+test_registry_reports_uncovered_labels_and_prerequisite_status (tests.test_j34_model_conformance.TestJ34ModelConformance.test_registry_reports_uncovered_labels_and_prerequisite_status) ... ok
+test_sparkplug_raw_checker_rejects_malformed_frames_without_raising (tests.test_j34_model_conformance.TestJ34ModelConformance.test_sparkplug_raw_checker_rejects_malformed_frames_without_raising) ... ok
+test_v07_gate_integrity_real_report_schema_and_fail_closed (tests.test_j34_model_conformance.TestJ34ModelConformance.test_v07_gate_integrity_real_report_schema_and_fail_closed) ... ok
+test_v16_po19_exhaustive_bfs_and_structural_mutants (tests.test_j34_model_conformance.TestJ34ModelConformance.test_v16_po19_exhaustive_bfs_and_structural_mutants) ... ok
+test_v18_po15_call_boundary_mutations_caught (tests.test_j34_model_conformance.TestJ34ModelConformance.test_v18_po15_call_boundary_mutations_caught) ... ok
+test_v18_po15_sparkplug_mod256_raw_check_and_condition_15_1 (tests.test_j34_model_conformance.TestJ34ModelConformance.test_v18_po15_sparkplug_mod256_raw_check_and_condition_15_1) ... ok
+test_v24_po14_all_64_votes_16_ce_cases_and_condition_14_2_isolation (tests.test_j34_model_conformance.TestJ34ModelConformance.test_v24_po14_all_64_votes_16_ce_cases_and_condition_14_2_isolation) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.787s
+
+OK
+

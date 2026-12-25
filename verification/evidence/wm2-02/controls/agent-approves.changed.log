@@ -1,0 +1,21 @@
+control: agent-approves
+claim: The approver is a human
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_maker_checker_truth_table
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_maker_checker_truth_table (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_maker_checker_truth_table) ... FAIL
+
+======================================================================
+FAIL: test_maker_checker_truth_table (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_maker_checker_truth_table)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 927, in test_maker_checker_truth_table
+    self.assertEqual(problems == [], row["allowed"], row["rule"])
+AssertionError: True != False : the approver is an agent
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

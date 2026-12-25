@@ -1,0 +1,13 @@
+control: delegate-who-left-decides
+claim: A delegate decides only while holding an assignment
+file: integration/v2/workforce.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegate_who_holds_no_assignment_any_more_does_not_decide
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_delegate_who_holds_no_assignment_any_more_does_not_decide (tests.test_wm2_02_calendar_workforce.MessinessTests.test_a_delegate_who_holds_no_assignment_any_more_does_not_decide) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.048s
+
+OK

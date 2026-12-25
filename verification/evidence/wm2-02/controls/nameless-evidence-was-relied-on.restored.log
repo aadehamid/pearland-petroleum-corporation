@@ -1,0 +1,13 @@
+control: nameless-evidence-was-relied-on
+claim: A record that names no evidence revision relies on nothing
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_history_names_its_decision_and_its_evidence
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_history_names_its_decision_and_its_evidence (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_history_names_its_decision_and_its_evidence) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

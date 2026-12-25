@@ -1,0 +1,24 @@
+control: another-letter-case-misses-the-deny
+claim: Letter case does not make another action, resource or channel
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny) ... FAIL
+
+======================================================================
+FAIL: test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 622, in test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny
+    self.assertEqual(decide([everything, deny], **{field: spelled}), "DENY",
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : the resource 'FINANCE' misses the DENY for 'finance' and matches the wildcard ALLOW
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

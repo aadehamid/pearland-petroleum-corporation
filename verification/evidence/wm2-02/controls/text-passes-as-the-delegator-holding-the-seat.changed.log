@@ -1,0 +1,21 @@
+control: text-passes-as-the-delegator-holding-the-seat
+claim: Only the boolean True says the delegator holds the assignment
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat) ... FAIL
+
+======================================================================
+FAIL: test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 995, in test_only_the_boolean_true_says_decided_or_that_the_delegator_holds_the_seat
+    self.assertIs(au.delegation_in_force(delegation, at=inside, delegator_holds_assignment=not_true), False,
+AssertionError: True is not False : 'false' passes as 'the delegator holds the seat'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

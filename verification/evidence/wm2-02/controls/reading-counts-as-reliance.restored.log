@@ -1,0 +1,13 @@
+control: reading-counts-as-reliance
+claim: A read receipt is not reliance on the evidence
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_sound_decision_history_has_no_problem_and_reading_is_not_reliance) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.046s
+
+OK

@@ -1,0 +1,28 @@
+control: text-passes-as-a-role-catalog
+claim: One text is not a role catalog
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_one_text_is_not_a_role_catalog
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_one_text_is_not_a_role_catalog (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_one_text_is_not_a_role_catalog) ... FAIL
+
+======================================================================
+FAIL: test_one_text_is_not_a_role_catalog (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_one_text_is_not_a_role_catalog)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1325, in test_one_text_is_not_a_role_catalog
+    self.assertEqual(au.role_scope_problems(["Supervisor"], text),
+AssertionError: Lists differ: [] != ['role_catalog: expected a collection with one role name per entry']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'role_catalog: expected a collection with one role name per entry'
+
+- []
++ ['role_catalog: expected a collection with one role name per entry'] : the text 'Shift Supervisor' passes as a role catalog
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

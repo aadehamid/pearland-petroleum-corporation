@@ -1,0 +1,28 @@
+control: nameless-policy-is-acted-under
+claim: A request that names no policy acts under no delegation
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation) ... FAIL
+
+======================================================================
+FAIL: test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1036, in test_a_request_that_names_no_assignment_or_no_policy_acts_under_no_delegation
+    self.assertEqual(
+AssertionError: Lists differ: [] != ['policy_id: names no policy']
+
+Second list contains 1 additional elements.
+First extra element 0:
+'policy_id: names no policy'
+
+- []
++ ['policy_id: names no policy'] : the policy '' is acted under
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

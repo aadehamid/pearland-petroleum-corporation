@@ -1,0 +1,44 @@
+control: crosshair-write-back-at-level-two
+claim: CrossHair finds the write-back at level 2
+file: integration/v2/authority.py
+stage: restored
+detector: CrossHair check_wm2_authority prop_no_write_below_level_three_boundary
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+<copy>/verification/crosshair/check_wm2_authority.py:59: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:66: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:67: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:75: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:83: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:91: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:98: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:105: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:106: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:113: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:121: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:129: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:137: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:147: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:148: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:149: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:156: info: Confirmed over all paths.
+
+--- verification.crosshair.report --stdin ---
+<copy>/verification/crosshair/check_wm2_authority.py:59: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:66: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:67: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:75: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:83: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:91: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:98: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:105: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:106: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:113: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:121: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:129: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:137: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:147: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:148: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:149: info: Confirmed over all paths.
+<copy>/verification/crosshair/check_wm2_authority.py:156: info: Confirmed over all paths.
+CrossHair: 17 confirmed, 0 inconclusive
