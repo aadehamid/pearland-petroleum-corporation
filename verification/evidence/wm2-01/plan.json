@@ -59,7 +59,7 @@
             "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
             "The string wrappers that parse timestamps are covered by the finite tables and by calendar-tests, not by an unbounded search.",
             "The module check_wm2_contracts has no allow_inconclusive entry.",
-            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 19 modules are not listed as inputs."
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 20 modules are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
@@ -168,7 +168,7 @@
           "assumptions": [
             "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
             "The tables are finite. Other prefixes and strings are covered by schema-tests.",
-            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 19 modules are not listed as inputs."
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 20 modules are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
@@ -283,7 +283,7 @@
             "A confirmed condition is a bounded symbolic check, not a proof (ADR-0090).",
             "finish computes the counts that gate_outcome receives. That step is covered by report-state-tests, not by this check.",
             "The module check_wm2_verification_outcomes has no allow_inconclusive entry.",
-            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 19 modules are not listed as inputs."
+            "The reporter reads every verification/crosshair/check_*.py module to validate the inventory before it runs this one. The other 20 modules are not listed as inputs."
           ],
           "control_required": true,
           "inputs": {
