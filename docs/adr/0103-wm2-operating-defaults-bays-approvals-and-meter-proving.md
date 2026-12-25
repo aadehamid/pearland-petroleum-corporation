@@ -1,0 +1,36 @@
+---
+status: Decided
+date: 2026-12-25
+amends: ADR-0094, ADR-0095
+extends: ADR-0093
+authority: Owner (Hamid Adesokan)
+source_answers: docs/adr/answers/2026-12-25-wm2-operating-defaults.md
+---
+
+# ADR-0103. World Model v2 operating defaults: truck bays at TERM-03, approvals when the approver is away, and custody meter proving
+
+## Context
+
+Building the World Model v2 runtime and the 36-month structured baseline showed two locked defaults that cannot work together with the rest of the locked data, and one rule that could be read two ways.
+
+- **Truck bays at `TERM-03`.** Two bays with a 45-minute slot load 64 trucks a day. The contracts need about 134 a day. The queue would grow for 36 months.
+- **Approvals.** The accepted defaults escalate an expired approval "via `Delegation` / `ReportingLine`". They do not say whether a line manager may then decide.
+- **Custody meters.** The locked priors drift the daily plant meters by 0.35% a day (`sigma`) and reset them every 180 days. The locked E1 band asks for a median daily imbalance of 1.0% to 3.0% and a 95th percentile of 5.0% or less. Over 1,096 days a run stays in that band about 0.1% of the time.
+
+## Decision
+
+The questions and the owner's words are saved in [answers/2026-12-25-wm2-operating-defaults.md](answers/2026-12-25-wm2-operating-defaults.md). The owner answered the three recommendations together:
+
+> i aprove your recommendations . lets do it
+
+- **`TERM-03` has 6 truck bays.** They load 192 trucks a day. `TERM-01` keeps 4 bays and `TERM-02` keeps 2. The 45-minute slot, the 2-hour grace window and the other queue defaults do not change.
+- **A line manager does not approve in place of a named approver who is away.** The manager is notified. Someone with a delegation in force may decide, as `ADR-0093` allows. If nobody may decide, the request expires. An escalation to the VP Supply and Operations needs a new decision ID, as `ADR-0056` says.
+- **The daily custody meters of the plant are proved every 14 days.** Proving resets their drift. This holds for the World Model v2 baseline.
+
+## Consequences
+
+- `ADR-0094` and `ADR-0095` are amended in the bay count of `TERM-03`, and `ADR-0095` in the proving interval of the daily custody meters.
+- The interval of 180 days still holds for the other plant transmitters. The drift, the bias, the noise and the E1 band do not change.
+- The committed World Model v1 realism priors are frozen and do not change. The v2 priors hold the new interval as a value of its own.
+- At 14 days one simulated run of 1,096 days stays in the E1 band about 98% of the time, and five independent runs all do so about 91% of the time. A generated world is measured, and its result is reported as measured.
+- `WM2-04` ([#267](https://github.com/aadehamid/pearland-petroleum-corporation/issues/267)) sets the bay count in the resource queue. `WM2-05` ([#268](https://github.com/aadehamid/pearland-petroleum-corporation/issues/268)) sets the bay count and the interval in the baseline priors. The approval rule is already in the code of `WM2-02`, so nothing changes there.
