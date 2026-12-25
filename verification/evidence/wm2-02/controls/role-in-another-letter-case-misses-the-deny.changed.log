@@ -1,0 +1,24 @@
+control: role-in-another-letter-case-misses-the-deny
+claim: A role DENY binds every spelling of the role
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_role
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_role_deny_binds_every_spelling_of_the_role (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_role) ... FAIL
+
+======================================================================
+FAIL: test_a_role_deny_binds_every_spelling_of_the_role (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_role_deny_binds_every_spelling_of_the_role)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 685, in test_a_role_deny_binds_every_spelling_of_the_role
+    self.assertEqual(decide([mine, no_contractors], roles=(spelled,)), "DENY",
+AssertionError: 'ALLOW' != 'DENY'
+- ALLOW
++ DENY
+ : the role 'contractor reviewer' misses the DENY for its own role
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

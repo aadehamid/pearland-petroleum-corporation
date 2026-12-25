@@ -1,0 +1,21 @@
+control: self-issued-release-clears-a-lot
+claim: A release that its own requester issued clears nothing
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked) ... FAIL
+
+======================================================================
+FAIL: test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked (tests.test_wm2_02_calendar_workforce.SeparateAuthorityTests.test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 868, in test_the_issuer_of_a_release_or_permit_is_not_the_person_who_asked
+    self.assertFalse(
+AssertionError: True is not false : a release that 'PER-102' asked for and 'PER-102' issued clears the lot
+
+----------------------------------------------------------------------
+Ran 1 test in 0.091s
+
+FAILED (failures=1)

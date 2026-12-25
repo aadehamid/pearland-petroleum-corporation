@@ -1,0 +1,21 @@
+control: revocable-read-by-truthiness
+claim: Only the two booleans say whether a record can be revoked
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans) ... FAIL
+
+======================================================================
+FAIL: test_revocable_is_one_of_the_two_booleans (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_revocable_is_one_of_the_two_booleans)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 712, in test_revocable_is_one_of_the_two_booleans
+    self.assertFalse(au.record_in_force(revoked, at, revocable=not_a_boolean),
+AssertionError: True is not false : revocable=None puts a revoked grant in force
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

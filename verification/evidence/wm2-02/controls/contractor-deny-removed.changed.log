@@ -1,0 +1,28 @@
+control: contractor-deny-removed
+claim: A contractor's unauthorized attempt on finance data is denied
+file: fixtures/golden/workforce_v2.json
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_4_every_unauthorized_attempt_is_denied
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_case_4_every_unauthorized_attempt_is_denied (tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_4_every_unauthorized_attempt_is_denied) ... FAIL
+
+======================================================================
+FAIL: test_case_4_every_unauthorized_attempt_is_denied (tests.test_wm2_02_calendar_workforce.MessinessTests.test_case_4_every_unauthorized_attempt_is_denied)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1737, in test_case_4_every_unauthorized_attempt_is_denied
+    self.assertEqual((got, attempt["expected_decision"]), ("DENY", "DENY"), attempt["attempt_id"])
+AssertionError: Tuples differ: ('ALLOW', 'DENY') != ('DENY', 'DENY')
+
+First differing element 0:
+'ALLOW'
+'DENY'
+
+- ('ALLOW', 'DENY')
++ ('DENY', 'DENY') : UA-01
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

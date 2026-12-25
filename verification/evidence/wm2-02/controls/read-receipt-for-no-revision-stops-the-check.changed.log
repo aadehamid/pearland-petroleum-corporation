@@ -1,0 +1,35 @@
+control: read-receipt-for-no-revision-stops-the-check
+claim: A read receipt that names no revision is a read of nothing
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_record_that_names_no_revision_reads_and_relies_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing) ... FAIL
+
+======================================================================
+FAIL: test_a_record_that_names_no_revision_reads_and_relies_on_nothing (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_a_record_that_names_no_revision_reads_and_relies_on_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1325, in test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+    relied, problems = au.relied_evidence(history), au.r22_problems(history)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/authority.py", line 666, in relied_evidence
+    first_read = _first_reads(rows)
+                 ^^^^^^^^^^^^^^^^^^
+  File "<copy>/integration/v2/authority.py", line 611, in _first_reads
+    first_read[key] = min(_recorded_at(record), first_read.get(key, _recorded_at(record)))
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: unhashable type: 'list'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1327, in test_a_record_that_names_no_revision_reads_and_relies_on_nothing
+    self.fail(f"a read receipt for {nameless!r} stops the check: {error}")
+AssertionError: a read receipt for ['EV-7.r3'] stops the check: unhashable type: 'list'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)

@@ -1,0 +1,13 @@
+control: wildcard-matches-a-blank-request
+claim: A request that names no action, resource or channel matches no grant
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_request_that_names_no_action_resource_or_channel_matches_no_grant
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_request_that_names_no_action_resource_or_channel_matches_no_grant (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_request_that_names_no_action_resource_or_channel_matches_no_grant) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

@@ -1,0 +1,13 @@
+control: request-for-everything-is-allowed
+claim: A request names one thing and never the wildcard
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_another_letter_case_or_a_request_for_everything_does_not_slip_past_a_deny) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

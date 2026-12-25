@@ -1,0 +1,30 @@
+control: another-spelling-is-another-person-in-a-history
+claim: The people of a decision history are compared as people
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_people_of_a_decision_history_are_compared_as_people
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_people_of_a_decision_history_are_compared_as_people (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_people_of_a_decision_history_are_compared_as_people) ... FAIL
+
+======================================================================
+FAIL: test_the_people_of_a_decision_history_are_compared_as_people (tests.test_wm2_02_calendar_workforce.IdentityAndHistoryTests.test_the_people_of_a_decision_history_are_compared_as_people)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1369, in test_the_people_of_a_decision_history_are_compared_as_people
+    self.assertEqual(au.r22_problems(respelt), [], "another spelling of a person is taken for another person")
+AssertionError: Lists differ: ['R22-4: relies on evidence the person had[124 chars]pal'] != []
+
+First list contains 3 additional elements.
+First extra element 0:
+'R22-4: relies on evidence the person had not read'
+
++ []
+- ['R22-4: relies on evidence the person had not read',
+-  'R22-4: the person who relied on it is not an eligible principal',
+-  'R22-5: the decider is not an eligible principal'] : another spelling of a person is taken for another person
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

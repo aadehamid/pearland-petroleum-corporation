@@ -1,0 +1,22 @@
+control: cutoff-that-is-no-number-is-replaced
+claim: A cutoff that is no whole number is refused
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced) ... FAIL
+
+======================================================================
+FAIL: test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 702, in test_a_clock_that_is_no_whole_number_is_refused_and_never_replaced
+    with self.assertRaises(ValueError, msg=f"bound_cutoff{arguments!r} gives a cutoff"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : bound_cutoff(nan, 5) gives a cutoff
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

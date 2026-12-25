@@ -1,0 +1,13 @@
+control: cutoff-that-is-no-instant-is-rounded-to-the-session
+claim: A requested cutoff that is no whole number is denied
+file: integration/v2/authority.py
+stage: restored
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number
+outcome code: 0 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK

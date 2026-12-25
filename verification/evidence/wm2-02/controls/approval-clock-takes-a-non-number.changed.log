@@ -1,0 +1,22 @@
+control: approval-clock-takes-a-non-number
+claim: An approval clock takes whole numbers only
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_an_approval_clock_takes_whole_numbers_only
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_approval_clock_takes_whole_numbers_only (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_an_approval_clock_takes_whole_numbers_only) ... FAIL
+
+======================================================================
+FAIL: test_an_approval_clock_takes_whole_numbers_only (tests.test_wm2_02_calendar_workforce.ApprovalRuleTests.test_an_approval_clock_takes_whole_numbers_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 1087, in test_an_approval_clock_takes_whole_numbers_only
+    with self.assertRaises(ValueError, msg=f"{name}={not_whole!r} is taken for a time"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValueError not raised : requested_at=nan is taken for a time
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

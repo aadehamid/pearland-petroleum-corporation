@@ -1,0 +1,21 @@
+control: non-whole-instant-lies-in-an-interval
+claim: An instant is a whole number
+file: integration/v2/authority.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number) ... FAIL
+
+======================================================================
+FAIL: test_an_instant_is_a_whole_number (tests.test_wm2_02_calendar_workforce.AccessGrantTests.test_an_instant_is_a_whole_number)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 722, in test_an_instant_is_a_whole_number
+    self.assertFalse(au.in_half_open(0, None, not_whole), f"the instant {not_whole!r} lies in an interval")
+AssertionError: True is not false : the instant True lies in an interval
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)

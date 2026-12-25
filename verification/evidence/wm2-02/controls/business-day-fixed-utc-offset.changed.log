@@ -1,0 +1,26 @@
+control: business-day-fixed-utc-offset
+claim: A business day starts at Chicago midnight in winter too
+file: integration/v2/world_calendar.py
+stage: changed
+detector: tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_world_has_1096_business_days_that_join_without_a_gap
+outcome code: 3 (0 passed, 3 failed by assertion or counterexample, 4 did not run)
+
+test_the_world_has_1096_business_days_that_join_without_a_gap (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_world_has_1096_business_days_that_join_without_a_gap) ... FAIL
+
+======================================================================
+FAIL: test_the_world_has_1096_business_days_that_join_without_a_gap (tests.test_wm2_02_calendar_workforce.CalendarTests.test_the_world_has_1096_business_days_that_join_without_a_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/tests/test_wm2_02_calendar_workforce.py", line 148, in test_the_world_has_1096_business_days_that_join_without_a_gap
+    self.assertEqual(start, expected_start, day)
+AssertionError: '2025-11-03T06:00:00.000000Z' != '2025-11-03T05:00:00.000000Z'
+- 2025-11-03T06:00:00.000000Z
+?             ^
++ 2025-11-03T05:00:00.000000Z
+?             ^
+ : 2025-11-03
+
+----------------------------------------------------------------------
+Ran 1 test in 0.014s
+
+FAILED (failures=1)
