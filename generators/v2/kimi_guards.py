@@ -100,6 +100,8 @@ INCREMENTAL_RUN = Caps("incremental", 100, 1_000_000, 3 * NANOS_PER_DOLLAR, 30 *
 PILOT_RUN = Caps("pilot", 12, 300_000, 1 * NANOS_PER_DOLLAR, 15 * 60)
 CHUNK_TOKENS, CHUNK_NANOS = 35_000, 150_000_000
 CHUNK_WARN_TOKENS, CHUNK_WARN_NANOS = 20_000, 80_000_000
+# What a call is charged when the program ended before it knew the tokens: at least one whole chunk allowance.
+CUT_OFF_CALL = Usage(0, 20_000, 15_000, False)
 
 
 def tokens_of(characters: int) -> int:

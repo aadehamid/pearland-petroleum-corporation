@@ -1,7 +1,7 @@
 """Offline tests of the World Model v2 Kimi author (WM2-06). No test starts the Kimi CLI."""
 from __future__ import annotations
 
-import copy
+import io
 import json
 import os
 import subprocess
@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from generators.v2 import kimi_author as ka
+from generators.v2 import kimi_cache_sync as sync
 from generators.v2 import kimi_guards as g
 
 VERSION = "2.11.0"
@@ -170,7 +171,8 @@ class CapTests(Case):
         self.assertEqual((report.status, script.prompts, len(report.missing)), (ka.CAP_REACHED, [], 13))
 
     def test_a_run_ledger_that_cannot_be_read_stops_the_run(self) -> None:
-        for body in ("{", "{}", json.dumps({"caps": "full", "spent": {"input_tokens": 1}, "calls": 1})):
+        for body in ("{", "{}", json.dumps({"caps": "full", "spent": {"input_tokens": 1}, "calls": 1}),
+                     json.dumps({"caps": "full", "spent": {}, "calls": 1, "seconds": 1})):
             (self.root / "run.json").write_text(body)
             with self.assertRaises(ka.AuthoringError):
                 self.author(good)
@@ -178,6 +180,15 @@ class CapTests(Case):
         self.author(good).ledger.save()
         with self.assertRaisesRegex(ka.AuthoringError, "belongs to a full run"):
             self.author(good, caps=g.PILOT_RUN)
+
+    def test_a_call_that_was_cut_off_is_charged_its_whole_allowance(self) -> None:
+        self.assertGreaterEqual(g.CUT_OFF_CALL.tokens, g.CHUNK_TOKENS)
+        self.assertGreaterEqual(g.CUT_OFF_CALL.nanos, g.CHUNK_NANOS)
+        ledger = ka.RunLedger(self.root / "run.json", g.PILOT_RUN, clock=lambda: self.clock)
+        self.assertTrue(ledger.open_call() and ledger.open_call())
+        ledger.close_call(g.Usage(10, 0, 20))
+        resumed = ka.RunLedger(self.root / "run.json", g.PILOT_RUN, clock=lambda: self.clock)
+        self.assertEqual((resumed.spent, resumed.in_flight), (g.Usage(10, 0, 20).plus(g.CUT_OFF_CALL), 0))
 
     def test_the_time_cap_shortens_the_last_call(self) -> None:
         self.clock = 0.0
@@ -526,6 +537,73 @@ class CacheTests(Case):
             ka.CacheStore(self.root).write("ART-01", header, narrative(summary="the ground_truth"), "2026-12-25T00:00:00Z")
         with self.assertRaises(ka.AuthoringError):
             ka.KimiAuthor(ka.CacheStore(self.root, ka.HIDDEN), self.author(good).caller, version=VERSION)
+
+
+class Bucket:
+    """A stand-in for the R2 client."""
+
+    def __init__(self, spoil: bool = False) -> None:
+        self.objects: dict[tuple[str, str], bytes] = {}
+        self.spoil = spoil
+
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, ContentType: str) -> None:
+        self.objects[Bucket, Key] = Body[:-1] if self.spoil else Body
+
+    def get_object(self, *, Bucket: str, Key: str) -> dict:
+        return {"Body": io.BytesIO(self.objects[Bucket, Key])}
+
+    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> dict:
+        return {"Contents": [{"Key": key} for bucket, key in self.objects if bucket == Bucket and key.startswith(Prefix)]}
+
+
+class CacheSyncTests(Case):
+    CORP, HIDDEN = "pearland-petroleum-corp", "pearland-petroleum-hidden"
+
+    def filled(self) -> ka.KimiAuthor:
+        author = self.author(Script(good))
+        author.run([brief("ART-01"), brief("ART-02")])
+        return author
+
+    def test_entries_go_to_their_prefix_and_come_back(self) -> None:
+        author, bucket = self.filled(), Bucket()
+        keys = sync.publish(author.store, bucket, self.CORP)
+        self.assertEqual((len(keys), all(key.startswith("cache/kimi_v2/by_doc/ART-0") for key in keys)), (2, True))
+        other = ka.CacheStore(self.root / "other")
+        sha = author.header(brief())["facts_sha256"]
+        self.assertTrue(sync.fetch(other, bucket, self.CORP, "ART-01", sha))
+        self.assertEqual(other.read("ART-01", sha), author.store.read("ART-01", sha))
+        self.assertFalse(sync.fetch(other, bucket, self.CORP, "ART-03", sha))
+
+    def test_no_cache_goes_to_the_other_bucket(self) -> None:
+        hidden = ka.CacheStore(self.root / "hidden", ka.HIDDEN)
+        for store, bucket in ((self.filled().store, self.HIDDEN), (hidden, self.CORP), (hidden, "elsewhere")):
+            with self.assertRaises(ka.AuthoringError):
+                sync.publish(store, Bucket(), bucket)
+            with self.assertRaises(ka.AuthoringError):
+                sync.fetch(store, Bucket(), bucket, "ART-01", "0" * 64)
+
+    def test_a_copy_that_differs_is_reported(self) -> None:
+        with self.assertRaisesRegex(ka.AuthoringError, "differs from the local entry"):
+            sync.publish(self.filled().store, Bucket(spoil=True), self.CORP)
+
+    def test_one_unsound_file_stops_the_upload(self) -> None:
+        author = self.filled()
+        path = sorted((author.store.root / "by_doc").iterdir())[0]
+        sound = json.loads(path.read_text())
+        for body in ("{", "[]", json.dumps({**sound, "artifact_id": "ART-09"}), json.dumps({**sound, "provenance": {}}),
+                     json.dumps({**sound, "note": "scoring_key"})):
+            path.write_text(body)
+            bucket = Bucket()
+            with self.assertRaisesRegex(ka.AuthoringError, "Nothing was uploaded"):
+                sync.publish(author.store, bucket, self.CORP)
+            self.assertEqual(bucket.objects, {})
+
+    def test_an_unsound_remote_entry_is_not_taken(self) -> None:
+        author, bucket = self.filled(), Bucket()
+        sha = author.header(brief())["facts_sha256"]
+        key = author.store.remote_key(author.store.name_of("ART-01", sha))
+        bucket.objects[self.CORP, key] = b"{}"
+        self.assertFalse(sync.fetch(ka.CacheStore(self.root / "other"), bucket, self.CORP, "ART-01", sha))
 
 
 class LiveCallTests(Case):

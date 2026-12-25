@@ -431,6 +431,10 @@ class CacheStore:
         prefixes = V2_HIDDEN_PREFIXES if self.kind == HIDDEN else V2_OPERATIONAL_PREFIXES
         return prefixes["v2_kimi_cache"] + name
 
+    @staticmethod
+    def has_hidden_marker(text: str) -> bool:
+        return any(marker in text.lower() for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS)
+
     def read(self, artifact_id: str, facts_sha: str) -> Any:
         try:
             return json.loads((self.root / self.name_of(artifact_id, facts_sha)).read_text(encoding="utf-8"))
@@ -444,7 +448,7 @@ class CacheStore:
         entry = {"artifact_id": artifact_id, "provenance": dict(provenance), "authored_at_run_utc": authored_at,
                  "narrative": narrative}
         body = json.dumps(entry, indent=2, sort_keys=True) + "\n"
-        if self.kind == OBSERVABLE and any(marker in body.lower() for marker in v1.HIDDEN_TRUTH_FORBIDDEN_MARKERS):
+        if self.kind == OBSERVABLE and self.has_hidden_marker(body):
             raise AuthoringError("The observable cache takes no text with a hidden marker")
         target = self.root / self.name_of(artifact_id, provenance["facts_sha256"])
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -472,6 +476,8 @@ class RunLedger:
                 kept = json.loads(self.path.read_text(encoding="utf-8"))
                 self.spent = Usage(**kept["spent"])
                 self.calls, self._earlier = int(kept["calls"]), float(kept["seconds"])
+                for _ in range(kept["in_flight"]):  # calls that were cut off are charged their whole allowance
+                    self.spent = self.spent.plus(guards.CUT_OFF_CALL)
                 same = kept["caps"] == caps.name
             except (ValueError, KeyError, TypeError) as exc:
                 raise AuthoringError(f"The run ledger cannot be read, so the spending is unknown: {exc}") from exc
@@ -490,6 +496,7 @@ class RunLedger:
             if not guards.may_start_call(self.spent, self.in_flight, self.seconds(), self.caps):
                 return False
             self.in_flight += 1
+            self._save()
             return True
 
     def close_call(self, usage: Usage) -> None:
@@ -507,7 +514,7 @@ class RunLedger:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         spent = {"input_tokens": self.spent.input_tokens, "cached_tokens": self.spent.cached_tokens,
                  "output_tokens": self.spent.output_tokens, "measured": self.spent.measured}
-        body = json.dumps({"caps": self.caps.name, "spent": spent, "calls": self.calls, "seconds": round(self.seconds(), 3)},
+        body = json.dumps({"caps": self.caps.name, "spent": spent, "calls": self.calls, "in_flight": self.in_flight, "seconds": round(self.seconds(), 3)},
                           indent=2, sort_keys=True)
         partial = self.path.with_suffix(".partial")
         partial.write_text(body + "\n", encoding="utf-8")
