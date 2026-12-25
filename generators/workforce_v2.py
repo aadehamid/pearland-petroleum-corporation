@@ -40,8 +40,10 @@ ANY_ACTION = "*"
 ROSTER_CYCLE_DAYS = 8
 
 ORG_IRI = "http://www.w3.org/ns/org#"
-PARTY_IRI = "https://w3id.org/mpc/ontology/modules/party/"
-ORGM_IRI = "https://w3id.org/mpc/ontology/modules/organization/"
+# The one namespace of the issued release downstream-ontology-1.0.1 (ds-business-process/1.0). Its party and
+# organization modules declare their classes directly under it.
+PARTY_IRI = "https://w3id.org/ds-bp/ontology/"
+ORGM_IRI = PARTY_IRI
 
 # (role name, role group). The groups are the ones the owner's answer on issue 218 lists.
 ROLES: tuple[tuple[str, str], ...] = (

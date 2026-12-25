@@ -13,8 +13,8 @@
  },
  "standards": {
   "org": "http://www.w3.org/ns/org#",
-  "party": "https://w3id.org/mpc/ontology/modules/party/",
-  "design_time_raci": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment"
+  "party": "https://w3id.org/ds-bp/ontology/",
+  "design_time_raci": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment"
  },
  "governance": {
   "real_repository_identity_steward": "OWNER_PENDING",
@@ -32,7 +32,7 @@
    "name": "Pearland Petroleum Corporation (Synthetic)",
    "kind": "EMPLOYER",
    "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
-   "party_class_iri": "https://w3id.org/mpc/ontology/modules/party/Organization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -40,7 +40,7 @@
    "name": "Gulf Coast Mechanical Services (Synthetic)",
    "kind": "CONTRACTOR",
    "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
-   "party_class_iri": "https://w3id.org/mpc/ontology/modules/party/Organization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -48,7 +48,7 @@
    "name": "Bayou Specialty Catalysts (Synthetic)",
    "kind": "CONTRACTOR",
    "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
-   "party_class_iri": "https://w3id.org/mpc/ontology/modules/party/Organization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -56,7 +56,7 @@
    "name": "PADD-3 NDE & Rotating Services (Synthetic)",
    "kind": "CONTRACTOR",
    "aligned_class_iri": "http://www.w3.org/ns/org#FormalOrganization",
-   "party_class_iri": "https://w3id.org/mpc/ontology/modules/party/Organization",
+   "party_class_iri": "https://w3id.org/ds-bp/ontology/Organization",
    "provenance_class": "SYNTHETIC"
   }
  ],
@@ -152,7 +152,7 @@
    "role_name": "Refinery Operations Manager",
    "role_group": "Operations",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -160,7 +160,7 @@
    "role_name": "Shift Supervisor",
    "role_group": "Operations",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -168,7 +168,7 @@
    "role_name": "Lead Operator",
    "role_group": "Operations",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -176,7 +176,7 @@
    "role_name": "Area Operations Authority",
    "role_group": "Operations",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -184,7 +184,7 @@
    "role_name": "TAR Manager",
    "role_group": "Maintenance and TAR",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -192,7 +192,7 @@
    "role_name": "Maintenance Engineer",
    "role_group": "Maintenance and TAR",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -200,7 +200,7 @@
    "role_name": "Reliability Engineer",
    "role_group": "Maintenance and TAR",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -208,7 +208,7 @@
    "role_name": "Lead Scheduler",
    "role_group": "Maintenance and TAR",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -216,7 +216,7 @@
    "role_name": "Materials and Logistics Lead",
    "role_group": "Maintenance and TAR",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -224,7 +224,7 @@
    "role_name": "Process Safety Lead",
    "role_group": "Safety and Inspection",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -232,7 +232,7 @@
    "role_name": "Lead Inspection Engineer",
    "role_group": "Safety and Inspection",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -240,7 +240,7 @@
    "role_name": "Laboratory Supervisor",
    "role_group": "Lab and LIMS",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -248,7 +248,7 @@
    "role_name": "Lab Coordinator",
    "role_group": "Lab and LIMS",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -256,7 +256,7 @@
    "role_name": "VP Supply and Operations",
    "role_group": "Supply, Planning and Scheduling",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -264,7 +264,7 @@
    "role_name": "Supply Planner",
    "role_group": "Supply, Planning and Scheduling",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -272,7 +272,7 @@
    "role_name": "Product Scheduler",
    "role_group": "Supply, Planning and Scheduling",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -280,7 +280,7 @@
    "role_name": "Commercial Manager",
    "role_group": "Commercial and Trading",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -288,7 +288,7 @@
    "role_name": "Physical Trader",
    "role_group": "Commercial and Trading",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -296,7 +296,7 @@
    "role_name": "Finance Controller",
    "role_group": "Finance, Credit and Control",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -304,7 +304,7 @@
    "role_name": "Credit Manager",
    "role_group": "Finance, Credit and Control",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -312,7 +312,7 @@
    "role_name": "Credit Analyst",
    "role_group": "Finance, Credit and Control",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -320,7 +320,7 @@
    "role_name": "Risk Analyst",
    "role_group": "Assurance, Risk and Audit",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -328,7 +328,7 @@
    "role_name": "Internal Auditor",
    "role_group": "Assurance, Risk and Audit",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -336,7 +336,7 @@
    "role_name": "VCO CI Manager",
    "role_group": "Assurance, Risk and Audit",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -344,7 +344,7 @@
    "role_name": "Data Engineer",
    "role_group": "Data and IT",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -352,7 +352,7 @@
    "role_name": "IDENTITY_STEWARD",
    "role_group": "Identity stewardship",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -360,7 +360,7 @@
    "role_name": "Contractor Reviewer",
    "role_group": "Contractor review",
    "aligned_class_iri": "http://www.w3.org/ns/org#Role",
-   "party_role_class_iri": "https://w3id.org/mpc/ontology/modules/party/PartyRole",
+   "party_role_class_iri": "https://w3id.org/ds-bp/ontology/PartyRole",
    "provenance_class": "SYNTHETIC"
   }
  ],
@@ -721,245 +721,245 @@
    "person_id": "PER-101",
    "display_name": "Marcus Cole",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-102",
    "display_name": "Elena Vance",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-103",
    "display_name": "Ravi Menon",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-104",
    "display_name": "Tariq Haddad",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-105",
    "display_name": "Jorge Salinas",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-106",
    "display_name": "Helen Marsh",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-107",
    "display_name": "Rachel Cho",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-108",
    "display_name": "Walter Brandt",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-109",
    "display_name": "Mei Tanaka",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-110",
    "display_name": "Grant Whitaker",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-111",
    "display_name": "Marcus Vance",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-112",
    "display_name": "Nadia Okafor",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-113",
    "display_name": "Elena Rostova",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-114",
    "display_name": "Priya Nair",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-115",
    "display_name": "Aisha Bello",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-116",
    "display_name": "Brent Lawson",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-117",
    "display_name": "Ifeoma Chukwu",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-118",
    "display_name": "David Okafor",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-119",
    "display_name": "Pieter Vos",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-120",
    "display_name": "Victor Solis",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-121",
    "display_name": "Carlos Mendez",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-122",
    "display_name": "Samira Patel",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-123",
    "display_name": "Tomasz Kowal",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-124",
    "display_name": "Yolanda Price",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-125",
    "display_name": "Kenji Sato",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-126",
    "display_name": "Hannah Lind",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-127",
    "display_name": "Dale Hutchins",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-128",
    "display_name": "Devon Morales",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-129",
    "display_name": "Rachel Alvarez",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-130",
    "display_name": "Luis Ortega",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-131",
    "display_name": "Owen Gallagher",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-132",
    "display_name": "Priya Nair",
    "name_source": "unit5a-v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-133",
    "display_name": "Anjali Deshmukh",
    "name_source": "workforce_v2",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-134",
    "display_name": "Carla Jenkins",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   },
   {
    "person_id": "PER-135",
    "display_name": "Hannah Lindqvist",
    "name_source": "PPC-018",
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/Person",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/Person",
    "provenance_class": "SYNTHETIC"
   }
  ],
@@ -2034,7 +2034,7 @@
    "owner_domain": "Access and Grants",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2046,7 +2046,7 @@
    "owner_domain": "Lab and Quality",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2058,7 +2058,7 @@
    "owner_domain": "Lab and Quality",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2070,7 +2070,7 @@
    "owner_domain": "Maintenance and TAR",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2082,7 +2082,7 @@
    "owner_domain": "Maintenance and TAR",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2094,7 +2094,7 @@
    "owner_domain": "Maintenance and TAR",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2106,7 +2106,7 @@
    "owner_domain": "Plant and Physics",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2118,7 +2118,7 @@
    "owner_domain": "Plant and Physics",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2130,7 +2130,7 @@
    "owner_domain": "Commercial and CRM",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2142,7 +2142,7 @@
    "owner_domain": "Supply Chain and Logistics",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2154,7 +2154,7 @@
    "owner_domain": "Finance and GL",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2166,7 +2166,7 @@
    "owner_domain": "Maintenance and TAR",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2178,7 +2178,7 @@
    "owner_domain": "Supply Chain and Logistics",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   },
   {
@@ -2190,7 +2190,7 @@
    "owner_domain": "Workforce and Authority",
    "requires_other_approver": true,
    "approver_must_be_human": true,
-   "design_time_raci_class_iri": "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment",
+   "design_time_raci_class_iri": "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment",
    "provenance_class": "SYNTHETIC"
   }
  ],
@@ -2203,7 +2203,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-001"
   },
@@ -2215,7 +2215,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-002"
   },
@@ -2227,7 +2227,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-003"
   },
@@ -2239,7 +2239,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-004"
   },
@@ -2251,7 +2251,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-005"
   },
@@ -2263,7 +2263,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-006"
   },
@@ -2275,7 +2275,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-007"
   },
@@ -2287,7 +2287,7 @@
    "valid_until_utc": "2026-08-16T05:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-008"
   },
@@ -2299,7 +2299,7 @@
    "valid_until_utc": "2026-08-16T05:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-009"
   },
@@ -2311,7 +2311,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-010"
   },
@@ -2323,7 +2323,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-011"
   },
@@ -2335,7 +2335,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-012"
   },
@@ -2347,7 +2347,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-013"
   },
@@ -2359,7 +2359,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-014"
   },
@@ -2371,7 +2371,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-015"
   },
@@ -2383,7 +2383,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-016"
   },
@@ -2395,7 +2395,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-017"
   },
@@ -2407,7 +2407,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-018"
   },
@@ -2419,7 +2419,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-019"
   },
@@ -2431,7 +2431,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-020"
   },
@@ -2443,7 +2443,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-021"
   },
@@ -2455,7 +2455,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-022"
   },
@@ -2467,7 +2467,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-023"
   },
@@ -2479,7 +2479,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-024"
   },
@@ -2491,7 +2491,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-025"
   },
@@ -2503,7 +2503,7 @@
    "valid_until_utc": "2026-08-16T05:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-026"
   },
@@ -2515,7 +2515,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-027"
   },
@@ -2527,7 +2527,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-028"
   },
@@ -2539,7 +2539,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-029"
   },
@@ -2551,7 +2551,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-030"
   },
@@ -2563,7 +2563,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-031"
   },
@@ -2575,7 +2575,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-032"
   },
@@ -2587,7 +2587,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-033"
   },
@@ -2599,7 +2599,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-034"
   },
@@ -2611,7 +2611,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-035"
   },
@@ -2623,7 +2623,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-036"
   },
@@ -2635,7 +2635,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-037"
   },
@@ -2647,7 +2647,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-038"
   },
@@ -2659,7 +2659,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-039"
   },
@@ -2671,7 +2671,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-040"
   },
@@ -2683,7 +2683,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-041"
   },
@@ -2695,7 +2695,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-042"
   },
@@ -2707,7 +2707,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-043"
   },
@@ -2719,7 +2719,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-044"
   },
@@ -2731,7 +2731,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-045"
   },
@@ -2743,7 +2743,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-046"
   },
@@ -2755,7 +2755,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-047"
   },
@@ -2767,7 +2767,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-048"
   },
@@ -2779,7 +2779,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-049"
   },
@@ -2791,7 +2791,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-050"
   },
@@ -2803,7 +2803,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-051"
   },
@@ -2815,7 +2815,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-052"
   },
@@ -2827,7 +2827,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-053"
   },
@@ -2839,7 +2839,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-054"
   },
@@ -2851,7 +2851,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-055"
   },
@@ -2863,7 +2863,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-056"
   },
@@ -2875,7 +2875,7 @@
    "valid_until_utc": "2027-01-11T06:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-057"
   },
@@ -2887,7 +2887,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-058"
   },
@@ -2899,7 +2899,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-059"
   },
@@ -2911,7 +2911,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-060"
   },
@@ -2923,7 +2923,7 @@
    "valid_until_utc": "2026-08-16T05:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-061"
   },
@@ -2935,7 +2935,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-062"
   },
@@ -2947,7 +2947,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-063"
   },
@@ -2959,7 +2959,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-064"
   },
@@ -2971,7 +2971,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-065"
   },
@@ -2983,7 +2983,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-066"
   },
@@ -2995,7 +2995,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-067"
   },
@@ -3007,7 +3007,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-068"
   },
@@ -3019,7 +3019,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-069"
   },
@@ -3031,7 +3031,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-070"
   },
@@ -3043,7 +3043,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-071"
   },
@@ -3055,7 +3055,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-072"
   },
@@ -3067,7 +3067,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-073"
   },
@@ -3079,7 +3079,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-074"
   },
@@ -3091,7 +3091,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-075"
   },
@@ -3103,7 +3103,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-076"
   },
@@ -3115,7 +3115,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-077"
   },
@@ -3127,7 +3127,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-078"
   },
@@ -3139,7 +3139,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-079"
   },
@@ -3151,7 +3151,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-080"
   },
@@ -3163,7 +3163,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-081"
   },
@@ -3175,7 +3175,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-082"
   },
@@ -3187,7 +3187,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-083"
   },
@@ -3199,7 +3199,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-084"
   },
@@ -3211,7 +3211,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-085"
   },
@@ -3223,7 +3223,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-086"
   },
@@ -3235,7 +3235,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-087"
   },
@@ -3247,7 +3247,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-088"
   },
@@ -3259,7 +3259,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-089"
   },
@@ -3271,7 +3271,7 @@
    "valid_until_utc": "2027-01-11T06:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-090"
   },
@@ -3283,7 +3283,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-091"
   },
@@ -3295,7 +3295,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-092"
   },
@@ -3307,7 +3307,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-093"
   },
@@ -3319,7 +3319,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-094"
   },
@@ -3331,7 +3331,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-095"
   },
@@ -3343,7 +3343,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-096"
   },
@@ -3355,7 +3355,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-097"
   },
@@ -3367,7 +3367,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-098"
   },
@@ -3379,7 +3379,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-099"
   },
@@ -3391,7 +3391,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-100"
   },
@@ -3403,7 +3403,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-101"
   },
@@ -3415,7 +3415,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-102"
   },
@@ -3427,7 +3427,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-103"
   },
@@ -3439,7 +3439,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-104"
   },
@@ -3451,7 +3451,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-105"
   },
@@ -3463,7 +3463,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-106"
   },
@@ -3475,7 +3475,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-107"
   },
@@ -3487,7 +3487,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-108"
   },
@@ -3499,7 +3499,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-109"
   },
@@ -3511,7 +3511,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-110"
   },
@@ -3523,7 +3523,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-111"
   },
@@ -3535,7 +3535,7 @@
    "valid_until_utc": "2026-08-16T05:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-112"
   },
@@ -3547,7 +3547,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-113"
   },
@@ -3559,7 +3559,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-114"
   },
@@ -3571,7 +3571,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-115"
   },
@@ -3583,7 +3583,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-116"
   },
@@ -3595,7 +3595,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-117"
   },
@@ -3607,7 +3607,7 @@
    "valid_until_utc": "2027-01-11T06:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-118"
   },
@@ -3619,7 +3619,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-119"
   },
@@ -3631,7 +3631,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-120"
   },
@@ -3643,7 +3643,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-121"
   },
@@ -3655,7 +3655,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-122"
   },
@@ -3667,7 +3667,7 @@
    "valid_until_utc": "2027-01-11T06:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-123"
   },
@@ -3679,7 +3679,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-124"
   },
@@ -3691,7 +3691,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2027-01-30T06:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-125"
   },
@@ -3703,7 +3703,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-126"
   },
@@ -3715,7 +3715,7 @@
    "valid_until_utc": "2027-01-11T06:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-127"
   },
@@ -3727,7 +3727,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-128"
   },
@@ -3739,7 +3739,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-129"
   },
@@ -3751,7 +3751,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-130"
   },
@@ -3763,7 +3763,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-131"
   },
@@ -3775,7 +3775,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-132"
   },
@@ -3787,7 +3787,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-133"
   },
@@ -3799,7 +3799,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-134"
   },
@@ -3811,7 +3811,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-135"
   },
@@ -3823,7 +3823,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-136"
   },
@@ -3835,7 +3835,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-137"
   },
@@ -3847,7 +3847,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-138"
   },
@@ -3859,7 +3859,7 @@
    "valid_until_utc": "2026-08-16T05:00:00.000000Z",
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-139"
   },
@@ -3871,7 +3871,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-140"
   },
@@ -3883,7 +3883,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-141"
   },
@@ -3895,7 +3895,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2026-08-30T05:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-142"
   },
@@ -3907,7 +3907,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-143"
   },
@@ -3919,7 +3919,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-144"
   },
@@ -3931,7 +3931,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-145"
   },
@@ -3943,7 +3943,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-146"
   },
@@ -3955,7 +3955,7 @@
    "valid_until_utc": null,
    "recorded_at_utc": "2025-06-24T14:00:00.000000Z",
    "revocation": null,
-   "aligned_class_iri": "https://w3id.org/mpc/ontology/modules/party/ExternalIdentifier",
+   "aligned_class_iri": "https://w3id.org/ds-bp/ontology/ExternalIdentifier",
    "provenance_class": "SYNTHETIC",
    "identity_id": "SUI-147"
   }

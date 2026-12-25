@@ -1012,11 +1012,17 @@ class WorkforceSliceTests(unittest.TestCase):
 
     def test_standards_alignment_keeps_raci_design_time(self):
         self.assertEqual(SLICE["standards"]["org"], "http://www.w3.org/ns/org#")
-        # The IRIs of the issued ontology release downstream-ontology-1.0.1 (commit 0ed2dc7b):
-        # party module 2.1.0 and the organization module, as their vocabulary files declare them.
-        self.assertEqual(SLICE["standards"]["party"], "https://w3id.org/mpc/ontology/modules/party/")
+        # The namespace of the issued ontology release downstream-ontology-1.0.1 (commit 0ed2dc7b), which the owner's
+        # answer on issue 225 names for all 13 modules. Its party module declares Person, Organization, PartyRole and
+        # ExternalIdentifier under it, and its organization module declares ResponsibilityAssignment.
+        self.assertEqual(SLICE["standards"]["party"], "https://w3id.org/ds-bp/ontology/")
         self.assertEqual(SLICE["standards"]["design_time_raci"],
-                         "https://w3id.org/mpc/ontology/modules/organization/ResponsibilityAssignment")
+                         "https://w3id.org/ds-bp/ontology/ResponsibilityAssignment")
+        iris = {value for row in (*SLICE["persons"], *SLICE["source_user_identities"]) for key, value in row.items()
+                if key == "aligned_class_iri"}
+        self.assertEqual(iris, {"https://w3id.org/ds-bp/ontology/Person",
+                                "https://w3id.org/ds-bp/ontology/ExternalIdentifier"})
+        self.assertNotIn("w3id.org/mpc/", wf.SLICE_PATH.read_text(encoding="utf-8"))
         for row in SLICE["roles"]:
             self.assertEqual(row["party_role_class_iri"], SLICE["standards"]["party"] + "PartyRole")
         for row in SLICE["organizations"]:
