@@ -124,6 +124,120 @@ SUITES = {
 # "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.
 EXPECTED = [*SUITES, "crosshair", *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
 
+# Repo-local target files exercised by each optional live check (in addition to its test module).
+OPTIONAL_INPUTS: dict[str, tuple[str, ...]] = {
+    "dreal": (
+        "verification/dreal4/verify_po18_dreal4.py",
+        "generators/fcc_dynamic_dae.py",
+        f"fixtures/golden/{evidence.DREAL_ARCHIVE}",
+    ),
+    "ece-live": (
+        "evaluations/ppc018_ece_live_replay.py",
+        "evaluations/v2_boundary_audit.py",
+        "evaluations/world_export_bundle_v1.py",
+        "evaluations/world_export_bundle_v2.py",
+        "evaluations/wp7a_sibling_runtime_interop.py",
+        "generators/ppc018_kimi_author.py",
+        "generators/ppc018_native_renderers.py",
+        "generators/public_ingest.py",
+        "lakehouse/delta/reader_as_of.py",
+        "evaluation/hidden/refinery_a_realism_priors_v2.yaml",
+        "schemas/v2/realism_priors_v2.schema.json",
+        "fixtures/golden/ppc018_unstructured_corpus_evidence.json",
+    ),
+    "sibling-live": (
+        "evaluations/wp7a_sibling_runtime_interop.py",
+        "evaluations/wp7a_upstream_v1_contracts.py",
+        "evaluations/wp8b_and_r5_qualification.py",
+        "evaluations/world_export_bundle_v1.py",
+        "evaluations/world_export_bundle_v2.py",
+        "evaluations/v2_boundary_audit.py",
+        "evaluations/scenario_b_slice.py",
+        "evaluations/scenario_b_movement.py",
+        "generators/equations.py",
+        "lakehouse/delta/reader_as_of.py",
+        "semantic/adapters/epm.adapter.json",
+        "evaluation/hidden/refinery_a_realism_priors_v2.yaml",
+        "schemas/v2/realism_priors_v2.schema.json",
+        "fixtures/golden/wp7a_sibling_runtime_interop_evidence.json",
+        "fixtures/golden/r6_provisional_qualification_evidence.json",
+        "fixtures/golden/refinery_a_design_basis.yaml",
+        "fixtures/golden/refinery_a_ot_tags.yaml",
+        "fixtures/golden/cfg0_dexpi_topology.json",
+        "fixtures/golden/wp7b_scenario_c_evidence.json",
+        "fixtures/golden/harvey_2017_noaa_eia_vintage.json",
+    ),
+    "unit5a-edi-live": (
+        "evaluations/unit5a_edi_proof.py",
+        "evaluations/wp7a_sibling_runtime_interop.py",
+        "evaluations/v2_boundary_audit.py",
+        "evaluations/world_export_bundle_v1.py",
+        "generators/unit5a_dexpi_builder.py",
+        "generators/unit5a_plant_spec.py",
+        "generators/wm3_plantwide_aging.py",
+        "generators/equations.py",
+        "semantic/adapters/contracts/edi/canonical-world.schema.json",
+        "evaluation/hidden/refinery_a_realism_priors_v2.yaml",
+        "schemas/v2/realism_priors_v2.schema.json",
+        "fixtures/golden/refinery_a_design_basis.yaml",
+        "fixtures/golden/refinery_a_ot_tags_v2.yaml",
+        "fixtures/golden/cfg0_dexpi_topology.json",
+        "fixtures/golden/unit5a_plant_edi_proof_evidence.json",
+    ),
+    "unit5a-context-live": (
+        "evaluations/unit5a_bundle_proof.py",
+        "evaluations/wp7a_sibling_runtime_interop.py",
+        "evaluations/v2_boundary_audit.py",
+        "evaluations/world_export_bundle_v1.py",
+        "generators/unit5a_dexpi_builder.py",
+        "generators/unit5a_plant_spec.py",
+        "generators/unit5a_ot_context_bundle.py",
+        "generators/wm3_plantwide_aging.py",
+        "generators/public_ingest.py",
+        "generators/equations.py",
+        "semantic/adapters/contracts/ece/artifact-manifest.schema.json",
+        "semantic/adapters/contracts/ece/evidence-item.schema.json",
+        "evaluation/hidden/refinery_a_realism_priors_v2.yaml",
+        "schemas/v2/realism_priors_v2.schema.json",
+        "fixtures/golden/refinery_a_design_basis.yaml",
+        "fixtures/golden/refinery_a_ot_tags_v2.yaml",
+        "fixtures/golden/ppc018_observable_catalog_index.json.gz",
+        "fixtures/golden/ppc018_unstructured_corpus_evidence.json",
+        "fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json",
+    ),
+    "unit5a-r2-live": (
+        "evaluations/unit5a_r2_publish.py",
+        "evaluations/unit5a_bundle_proof.py",
+        "evaluations/wp7a_sibling_runtime_interop.py",
+        "evaluations/v2_boundary_audit.py",
+        "evaluations/world_export_bundle_v1.py",
+        "generators/unit5a_dexpi_builder.py",
+        "generators/unit5a_plant_spec.py",
+        "generators/unit5a_ot_context_bundle.py",
+        "generators/wm3_plantwide_aging.py",
+        "generators/public_ingest.py",
+        "generators/equations.py",
+        "fixtures/golden/refinery_a_design_basis.yaml",
+        "fixtures/golden/refinery_a_ot_tags_v2.yaml",
+        "fixtures/golden/ppc018_observable_catalog_index.json.gz",
+        "fixtures/golden/ppc018_unstructured_corpus_evidence.json",
+        "fixtures/golden/unit5a_bundle_ice_ece_proof_evidence.json",
+        "fixtures/golden/unit5a_r2_upload_receipt.json",
+    ),
+    "compose-overlay": (
+        "evaluations/wp7c_observability_bi_verify.py",
+        "infra/docker-compose.yml",
+        "infra/docker-compose.wp7c.yml",
+    ),
+    "compose-enterprise": (
+        "evaluations/wp7c_enterprise_apps_verify.py",
+        "infra/docker-compose.yml",
+        "infra/docker-compose.wp7c.yml",
+        "infra/docker-compose.wp7c-enterprise.yml",
+    ),
+    "j29-oracle-live": ("evaluations/j29_customer_delivery.py",),
+}
+
 
 def module_path(name: str) -> str:
     return str(Path(sys.modules[name].__file__).resolve().relative_to(evidence.ROOT))
@@ -167,21 +281,19 @@ class Results(unittest.TextTestResult):
             key = evidence.OPTIONAL[name]
             if reason:
                 status = "unavailable" if key == "dreal" else "skipped"
+            paths.extend(OPTIONAL_INPUTS.get(key, ()))
             if key == "dreal":
                 tool, release = "dReal", None
                 checks = getattr(test, "live_probes", [])
                 details.update(version_checks=checks, invocations=getattr(test, "live_commands", []))
                 if checks:
                     release = checks[-1].get("version")
-                paths.extend(["verification/dreal4/verify_po18_dreal4.py",
-                              f"fixtures/golden/{evidence.DREAL_ARCHIVE}"])
                 if hasattr(test, "live_evidence"):
                     run = test.live_evidence
                     release = run["solver_version"]
                     details.update(image=run["solver_image_digest"], delta=run["precision_delta"],
                                    queries=run["checks"])
             elif key == "j29-oracle-live":
-                paths.append("evaluations/j29_customer_delivery.py")
                 if hasattr(test, "live_evidence"):
                     run = test.live_evidence
                     details.update(

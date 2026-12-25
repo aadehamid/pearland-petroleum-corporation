@@ -126,6 +126,41 @@ class TestSolverEvidence(unittest.TestCase):
             self.assertIn(f"<code>{fn}</code>", html)
         self.assertNotIn("Zero-loss mass aggregation", html)
 
+    def test_optional_live_checks_record_external_input_digests(self):
+        self.assertEqual(set(verify_tests.OPTIONAL_INPUTS), set(report.OPTIONAL.values()))
+        for key, paths in verify_tests.OPTIONAL_INPUTS.items():
+            with self.subTest(key=key):
+                self.assertTrue(paths)
+                digests = report.input_hashes(paths)
+                self.assertEqual(set(digests), set(paths))
+
+        # Verify Results.stopTest records target file digests for a non-dreal optional live check.
+        case_id = next(cid for cid, key in report.OPTIONAL.items() if key == "compose-overlay")
+
+        class FakeCase(unittest.TestCase):
+            def id(self):
+                return case_id
+
+            def runTest(self):
+                pass
+
+        case = FakeCase()
+        path = report.start("checks", ["compose-overlay"])
+        with patch.dict(os.environ, {"PPC_CHECK_REPORT": str(path)}), \
+                patch.object(verify_tests, "module_path", return_value="tests/test_wp7c_compose_profiles.py"):
+            res = verify_tests.Results(io.StringIO(), descriptions=False, verbosity=0)
+            res.startTest(case)
+            res.addSuccess(case)
+            res.stopTest(case)
+        try:
+            row = json.loads(path.read_text())["results"]["compose-overlay"]
+            self.assertEqual(row["status"], "passed")
+            for rel in verify_tests.OPTIONAL_INPUTS["compose-overlay"]:
+                self.assertIn(rel, row["input_sha256"])
+        finally:
+            path.unlink(missing_ok=True)
+            path.parent.rmdir()
+
     def test_eq06_uses_the_slice_one_rate_law_and_default_integrator(self):
         from scripts import build_world_model_compendium as compendium
         text = compendium.build_compendium().split(">EQ-06</span>", 1)[1].split('class="eq-box"', 1)[0]

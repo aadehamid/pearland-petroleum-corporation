@@ -167,7 +167,11 @@ class TestDraftExports(unittest.TestCase):
                                  ppc_git_state=("a" * 40, False), **mode)
 
                 manifest, files, *_ = self.drafts[draft]
-                fresh = read(manifest, files)["sister_repos"]["ECE"]["smoke_check"]
+                fresh_report = read(manifest, files)
+                self.assertNotEqual(fresh_report.get("mode"), "OFFLINE_REPLAY")
+                self.assertIsNot(fresh_report.get("archived_replay"), True)
+                self.assertIn("all_sister_repo_smoke_checks_passed", fresh_report)
+                fresh = fresh_report["sister_repos"]["ECE"]["smoke_check"]
                 self.assertEqual(fresh["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER-DECISION-0816")
                 if draft == SLICE_DRAFT:
                     archive = json.loads((module.REPO_ROOT / "fixtures/golden/wp8b_world_export_bundle_v1_manifest.json").read_bytes())
@@ -193,10 +197,33 @@ class TestDraftExports(unittest.TestCase):
                         replay = read(archive, payloads, archived_replay=True)
                     original = json.loads((module.REPO_ROOT / "fixtures/golden/wp8b_sister_repo_smoke_evidence.json").read_bytes())
                     self.assertEqual(replay["mode"], "OFFLINE_REPLAY")
+                    self.assertEqual(replay["execution_mode"], "OFFLINE_ARCHIVED_REPLAY")
+                    self.assertIs(replay["archived_replay"], True)
+                    self.assertIs(replay["live_sister_repo_check"], False)
                     self.assertEqual(replay["recorded_smoke_sha256"], original["evidence_sha256"])
                     self.assertEqual(replay["scenario_a_dossier_id"], "DOSSIER-SCN-A-T125-PLANNER")
                     self.assertNotIn("bundle_qualification_verdict", replay)
                     self.assertNotIn("all_sister_repo_smoke_checks_passed", replay)
+                    self.assertNotIn("sister_repos", replay)
+                    # Non-bool archived_replay must fail closed.
+                    with self.assertRaises(TypeError):
+                        read(archive, payloads, archived_replay="false")
+                    # Live CLI path must reject full and partial offline receipts before writing --smoke-out.
+                    smoke_out = root / "should_not_exist.json"
+                    for bad_receipt in (
+                        replay,
+                        {"execution_mode": "OFFLINE_ARCHIVED_REPLAY", "all_sister_repo_smoke_checks_passed": True},
+                        {"live_sister_repo_check": False, "all_sister_repo_smoke_checks_passed": True},
+                        {"execution_mode": "LOCAL_READONLY_SISTER_REPO_CONTRACT_SMOKE"},
+                    ):
+                        with self.subTest(bad_receipt=bad_receipt), \
+                                patch.object(module, "assemble_slice1_world_export_bundle", return_value=(manifest, files, None, None)), \
+                                patch.object(module, "select_scenario_a_decision"), \
+                                patch.object(module, "run_sister_repo_readonly_smoke_checks", return_value=bad_receipt), \
+                                patch("sys.argv", [module.__name__, "--projects-root", str(root), "--smoke-out", str(smoke_out)]):
+                            with self.assertRaisesRegex(RuntimeError, "Offline archived replay receipt"):
+                                module.main()
+                        self.assertFalse(smoke_out.exists())
                     bad = dict(payloads)
                     key = archive["observable"]["ece_evidence_dossiers"][0]["path"]
                     bad[key] = b" " + self.completed[1:]
@@ -206,6 +233,23 @@ class TestDraftExports(unittest.TestCase):
                     # Remote historical Delta files are unavailable here. Partial bundles must fail.
                     with self.assertRaises(ValueError):
                         read(archive, payloads, archived_replay=True)
+                    with self.assertRaises(TypeError):
+                        read(archive, payloads, archived_replay="false")
+                    smoke_out = root / "should_not_exist_p2.json"
+                    for bad_receipt in (
+                        {"mode": "OFFLINE_REPLAY", "archived_replay": True, "live_sister_repo_check": False},
+                        {"execution_mode": "OFFLINE_ARCHIVED_REPLAY", "all_sister_repo_smoke_checks_passed": True},
+                        {"live_sister_repo_check": False, "all_sister_repo_smoke_checks_passed": True},
+                        {"execution_mode": "LOCAL_READONLY_PINNED_COMMIT_SISTER_REPO_CONTRACT_SMOKE"},
+                    ):
+                        with self.subTest(bad_receipt=bad_receipt), \
+                                patch.object(module, "assemble_phase2_world_export_bundle", return_value=(manifest, files, None, None, None)), \
+                                patch.object(module, "select_scenario_a_decision"), \
+                                patch.object(module, "run_pinned_sister_repo_smoke_checks", return_value=bad_receipt), \
+                                patch("sys.argv", [module.__name__, "--projects-root", str(root), "--smoke-out", str(smoke_out)]):
+                            with self.assertRaisesRegex(RuntimeError, "Offline archived replay receipt"):
+                                module.main()
+                        self.assertFalse(smoke_out.exists())
 
     def test_reused_evidence_records_an_offline_replay_command(self):
         for mod in (wp8b_and_r5_qualification, wp8b_phase2_certification):
