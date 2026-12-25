@@ -12,9 +12,10 @@ import { forbiddenTokens, leaksIn, leaves, oracleAdmitted, oracleCutoff, oracleI
 import { SHARED_VALUES } from "./sharedValues";
 
 const CONTEXTS = allContexts();
-// The names are test data kept outside src: a repository check rejects some of them anywhere in
-// the web source tree, tests included. `npm test` runs from apps/web.
-const NAMES_FILE = path.resolve(process.cwd(), "test-resources/forbidden-names.json");
+// The names are test data kept outside apps/: two repository checks reject some of them there,
+// tests included (tests/test_wm_telemetry_api.py and scripts/physical_graph.py). `npm test` runs
+// from apps/web.
+const NAMES_FILE = path.resolve(process.cwd(), "../../tests/resources/web_prototype_forbidden_names.json");
 const NAMES_NEVER_ALLOWED: string[] = (JSON.parse(fs.readFileSync(NAMES_FILE, "utf8")) as { names: string[] }).names;
 
 /**
@@ -397,20 +398,22 @@ describe("the oracle stands apart from the server", () => {
 });
 
 describe("names that never appear", () => {
-  it("reads the names from a test resource outside the source tree, and no source file spells one", () => {
+  it("reads the names from a test resource outside apps/web, and no scanned file under apps/web spells one", () => {
     expect(NAMES_NEVER_ALLOWED.length).toBeGreaterThanOrEqual(8);
     for (const name of NAMES_NEVER_ALLOWED) expect(name.length).toBeGreaterThan(5);
-    expect(path.relative(path.resolve(process.cwd(), "src"), NAMES_FILE).startsWith("..")).toBe(true);
-    // The same scan the repository check runs: every .ts and .tsx file under src, lower-cased.
+    expect(path.relative(process.cwd(), NAMES_FILE).startsWith("..")).toBe(true);
+    // The files the two repository checks read under apps/web, lower-cased: source, configuration
+    // and data files, without installed packages, build output or the lock file.
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (/\.tsx?$/.test(entry.name)) files.push(full);
+        if (entry.isDirectory()) {
+          if (!["node_modules", "dist", "dist-prototype", ".vite", "test-results", "playwright-report"].includes(entry.name)) walk(full);
+        } else if (/\.(tsx?|jsx?|mjs|ya?ml|json|sql)$/.test(entry.name) && entry.name !== "package-lock.json") files.push(full);
       }
     };
-    walk(path.resolve(process.cwd(), "src"));
+    walk(process.cwd());
     expect(files.length).toBeGreaterThan(40);
     const found = files.flatMap((file) => {
       const text = fs.readFileSync(file, "utf8").toLowerCase();
