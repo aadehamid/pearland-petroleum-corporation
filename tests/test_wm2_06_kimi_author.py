@@ -85,8 +85,9 @@ class Case(unittest.TestCase):
 
     def author(self, transport, *, caps: g.Caps = g.FULL_RUN, version: str = VERSION, **options) -> ka.KimiAuthor:
         ledger = ka.RunLedger(self.root / "run.json", caps, clock=lambda: self.clock)
-        return ka.KimiAuthor(ka.CacheStore(self.root / "cache"), ledger, version=version, transport=transport,
-                             sleep=self.sleep, jitter=lambda: 0.0, now=lambda: datetime(2026, 12, 25, tzinfo=timezone.utc), **options)
+        caller = ka.Caller(ledger, transport, sleep=self.sleep, jitter=lambda: 0.0)
+        return ka.KimiAuthor(ka.CacheStore(self.root / "cache"), caller, version=version,
+                             now=lambda: datetime(2026, 12, 25, tzinfo=timezone.utc), **options)
 
 
 class ModelRuleTests(Case):
@@ -370,6 +371,89 @@ class StreamTests(Case):
         self.assertEqual(ka.parse_stream(json.dumps({"role": "assistant", "reasoning_content": "only thought"})).failure, g.TRANSIENT)
 
 
+class SessionTests(Case):
+    NAME = "ppc-kimi-" + "a" * 32
+
+    def session(self, *events, name: str = NAME) -> Path:
+        folder = self.root / "home" / "sessions" / f"wd_{name}_0123" / "session_1" / "agents" / "main"
+        folder.mkdir(parents=True)
+        (folder / "wire.jsonl").write_text("not json\n" + "\n".join(json.dumps(event) for event in events))
+        return folder
+
+    @staticmethod
+    def record(**usage) -> dict:
+        return {"type": "usage.record", "usage": {"inputOther": 100, "output": 7, "inputCacheRead": 40, "inputCacheCreation": 0, **usage}}
+
+    def test_the_tokens_the_effort_and_the_model_are_read_once_and_the_session_is_deleted(self) -> None:
+        loop = {"type": "context.append_loop_event", "event": {"model": "k3.1-pro", "usage": {"inputOther": 100, "output": 7},
+                                                               "parts": [{"think": "a private thought"}]}}
+        self.session({"type": "profile.bind", "thinkingEffort": "high"}, self.record(), loop, self.record(inputCacheCreation=5))
+        other = self.session(self.record(), name="somebody-else")
+        got = ka.take_session(self.root / "home", self.NAME)
+        self.assertEqual(got, {"usage": g.Usage(205, 80, 14), "effort": "high", "resolved_model_id": "k3.1-pro",
+                               "reasoning": "a private thought"})
+        self.assertEqual([path.name for path in (self.root / "home/sessions").iterdir()], ["wd_somebody-else_0123"])
+        self.assertTrue((other / "wire.jsonl").is_file(), "another session was touched")
+
+    def test_one_unreadable_record_makes_the_tokens_unknown(self) -> None:
+        self.session(self.record(), self.record(output="7"))
+        self.assertIsNone(ka.take_session(self.root / "home", self.NAME)["usage"])
+        self.assertIsNone(ka.take_session(self.root / "home", self.NAME)["usage"], "no session gives no tokens")
+
+    def test_only_a_call_of_this_module_may_be_deleted(self) -> None:
+        for name in ("", "*", "ppc-kimi-*", "../x", "ppc-kimi-" + "A" * 32):
+            with self.assertRaises(ka.AuthoringError):
+                ka.take_session(self.root, name)
+
+    def test_a_call_at_another_effort_is_refused_and_still_counted(self) -> None:
+        def run(command, **options):
+            self.session({"type": "profile.bind", "thinkingEffort": "max"}, self.record(), name=Path(options["cwd"]).name)
+            return subprocess.CompletedProcess(command, 0, stream("ANSWER"), "")
+        environ = {"KIMI_CODE_HOME": str(self.root / "home")}
+        with mock.patch.object(ka, "_find_cli", return_value="kimi"), mock.patch.object(subprocess, "run", run):
+            report = self.author(ka.live_transport(allow_live=True, environ=environ)).run([brief()])
+        self.assertEqual((report.status, report.spent, report.narratives), (ka.REFUSED, g.Usage(100, 40, 7), {}))
+        self.assertEqual(list((self.root / "home/sessions").iterdir()), [])
+
+
+class HiddenLedgerTests(Case):
+    CONTEXT = {"outcome": "the private outcome"}
+
+    def answer(self, **changes) -> dict:
+        return {"decisions_hidden": [{"decision_id": "DEC-0001", "canonical_rationale": "r", "actual_outcome_summary": "o"}],
+                "contradictions_hidden": [{"contradiction_id": "C1", "classification": "c", "summary": "s", "artifact_ids": ["ART-01"],
+                                           "true_resolution": "t"}],
+                "golden_evaluation_questions": [{"question_id": "Q1", "as_of_utc": "2028-04-01T05:00:00Z", "question": "q",
+                                                 "expected_answer_summary": "a", "expected_evidence_artifacts": ["ART-01"]}], **changes}
+
+    def ask(self, *answers, kind: str = ka.HIDDEN) -> tuple[ka.ChunkReport, Script, Path]:
+        script = Script(*(ka.CallResult(json.dumps(item), usage=g.Usage(1, 0, 1)) for item in answers))
+        root = self.root / "ledger"
+        report = ka.author_hidden_ledger(self.author(script).caller, ka.CacheStore(root, kind), version=VERSION, context=self.CONTEXT,
+                                         decision_ids=["DEC-0001"], artifact_ids=["ART-01"], run_id="PILOT-1")
+        return report, script, root
+
+    def test_the_ledger_goes_to_the_hidden_cache_and_the_report_stays_silent(self) -> None:
+        report, script, root = self.ask(self.answer())
+        self.assertEqual((report.problems, len(script.prompts), len(list(root.rglob("*.json")))), ({}, 1, 1))
+        self.assertNotIn("private outcome", repr(report))
+        with self.assertRaisesRegex(ka.AuthoringError, "hidden cache only"):
+            self.ask(self.answer(), kind=ka.OBSERVABLE)
+
+    def test_a_wrong_ledger_is_never_written(self) -> None:
+        wrong = [self.answer(decisions_hidden=[]), self.answer(extra=[]), {},
+                 self.answer(decisions_hidden=self.answer()["decisions_hidden"] * 2)]
+        for name, key in (("contradictions_hidden", "artifact_ids"), ("golden_evaluation_questions", "expected_evidence_artifacts")):
+            for value in (["ART-99"], [], "ART-01", [["ART-01"]]):
+                wrong.append(self.answer(**{name: [{**self.answer()[name][0], key: value}]}))
+        for item in wrong:
+            report, script, root = self.ask(item)
+            self.assertEqual((len(script.prompts), list(root.rglob("*.json"))), (3, []), item)
+            self.assertTrue(report.problems)
+        report, script, _ = self.ask({}, self.answer())
+        self.assertEqual((report.problems, len(script.prompts)), ({}, 2))
+
+
 class CacheTests(Case):
     def test_the_header_decides_whether_an_entry_counts(self) -> None:
         wanted = self.author(good).header(brief())
@@ -441,14 +525,14 @@ class CacheTests(Case):
         with self.assertRaisesRegex(ka.AuthoringError, "hidden marker"):
             ka.CacheStore(self.root).write("ART-01", header, narrative(summary="the ground_truth"), "2026-12-25T00:00:00Z")
         with self.assertRaises(ka.AuthoringError):
-            ka.KimiAuthor(ka.CacheStore(self.root, ka.HIDDEN), self.author(good).ledger, version=VERSION)
+            ka.KimiAuthor(ka.CacheStore(self.root, ka.HIDDEN), self.author(good).caller, version=VERSION)
 
 
 class LiveCallTests(Case):
     def test_nothing_is_called_by_default_or_under_ci(self) -> None:
         with mock.patch.object(subprocess, "run", side_effect=AssertionError("a program was started")):
             with self.assertRaisesRegex(ka.AuthoringError, "No transport"):
-                ka.KimiAuthor(ka.CacheStore(self.root / "c"), ka.RunLedger(self.root / "l.json", g.PILOT_RUN), version=VERSION).run([brief()])
+                ka.KimiAuthor(ka.CacheStore(self.root / "c"), ka.Caller(ka.RunLedger(self.root / "l.json", g.PILOT_RUN)), version=VERSION).run([brief()])
             for options, reason in (({}, "allow_live"), ({"allow_live": 1}, "allow_live"),
                                     ({"allow_live": True, "environ": {"CI": "true"}}, "CI never"),
                                     ({"allow_live": True, "environ": {"GITHUB_ACTIONS": "true"}}, "CI never")):

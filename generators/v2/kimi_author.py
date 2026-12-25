@@ -22,8 +22,9 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -71,6 +72,7 @@ class CallResult:
     reasoning: str = ""
     usage: Usage | None = None
     resolved_model_id: str | None = None
+    effort: str | None = None
     failure: str = ""
     message: str = ""
 
@@ -201,8 +203,8 @@ def build_prompt(batch_key: str, docs: Sequence[Mapping[str, Any]], corrective_n
 # --- the call -------------------------------------------------------------------------------------
 
 _USAGE_NAMES = {
-    "input": ("input_other", "prompt_tokens", "input_tokens"),
-    "cached": ("input_cache_read", "cached_tokens", "cache_read_input_tokens"),
+    "input": ("inputOther", "prompt_tokens", "input_tokens"),
+    "cached": ("inputCacheRead", "cached_tokens", "cache_read_input_tokens"),
     "output": ("output", "completion_tokens", "output_tokens"),
 }
 
@@ -211,6 +213,9 @@ def _usage_of(event: Mapping[str, Any]) -> Usage | None:
     """Read the tokens of one event. A shape that is not known gives None, and the caller estimates."""
     usage = event.get("usage")
     if not isinstance(usage, Mapping):
+        return None
+    created = usage.get("inputCacheCreation", 0)
+    if type(created) is not int or created < 0:
         return None
     picked = {}
     for kind, names in _USAGE_NAMES.items():
@@ -225,7 +230,17 @@ def _usage_of(event: Mapping[str, Any]) -> Usage | None:
         given = max(0, given - cached)
     if given + cached <= 0 or picked["output"][1] <= 0:
         return None
-    return Usage(given, cached, picked["output"][1])
+    return Usage(given + created, cached, picked["output"][1])
+
+
+def _total(usages: Sequence[Usage | None]) -> Usage | None:
+    """Add up the tokens of several events. One event that cannot be read makes the total unknown."""
+    if not usages or None in usages:
+        return None
+    total = Usage()
+    for usage in usages:
+        total = total.plus(usage)
+    return total
 
 
 def parse_stream(stdout: str) -> CallResult:
@@ -254,14 +269,53 @@ def parse_stream(stdout: str) -> CallResult:
         for part in parts:
             if isinstance(part, dict) and isinstance(part.get("text") or part.get("think"), str):
                 (texts if part.get("type") == "text" else thoughts).append(part.get("text") or part.get("think"))
-    total = None
-    if usages and None not in usages:
-        total = Usage()
-        for usage in usages:
-            total = total.plus(usage)
     text = "\n".join(texts)
-    failure = "" if text.strip() else guards.TRANSIENT
-    return CallResult(text, "\n".join(thoughts), total, model, failure, "" if text.strip() else "the CLI returned no answer")
+    empty = not text.strip()
+    return CallResult(text, "\n".join(thoughts), _total(usages), model, failure=guards.TRANSIENT if empty else "",
+                      message="the CLI returned no answer" if empty else "")
+
+
+def take_session(home: Path, work_name: str) -> dict[str, Any]:
+    """Read the tokens, the effort and the model from the session files of one call, then delete that session.
+
+    The CLI keeps each prompt in its session folder. ``work_name`` is the unique name of the call's working
+    folder, so no other session matches.
+    """
+    if not re.fullmatch(r"ppc-kimi-[0-9a-f]{32}", work_name):
+        raise AuthoringError("Only the session of a call of this module may be read and deleted")
+    usages: list[Usage | None] = []
+    thoughts: list[str] = []
+    effort = model = None
+    for folder in sorted((home / "sessions").glob(f"wd_{work_name}_*")):
+        for path in sorted(folder.rglob("wire.jsonl")):
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get("type") == "usage.record":
+                    usages.append(_usage_of(event))
+                elif event.get("type") == "profile.bind" and type(event.get("thinkingEffort")) is str:
+                    effort = event["thinkingEffort"]
+                elif event.get("type") == "context.append_loop_event" and isinstance(event.get("event"), dict):
+                    inner = event["event"]
+                    model = inner["model"] if type(inner.get("model")) is str and inner["model"].strip() else model
+                    thoughts += [part["think"] for part in _parts(inner) if isinstance(part.get("think"), str)]
+        shutil.rmtree(folder)
+    return {"usage": _total(usages), "effort": effort, "resolved_model_id": model, "reasoning": "\n".join(thoughts)}
+
+
+def _parts(value: Any) -> Iterable[Mapping[str, Any]]:
+    """Return every mapping inside a value."""
+    if isinstance(value, Mapping):
+        yield value
+        for item in value.values():
+            yield from _parts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _parts(item)
 
 
 def _no_live_call(prompt: str, timeout_seconds: int) -> CallResult:
@@ -299,11 +353,26 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
     if environ.get("CI") or environ.get("GITHUB_ACTIONS"):
         raise AuthoringError("CI never calls Kimi")
     program = _find_cli()
+    home = Path(environ.get("KIMI_CODE_HOME") or Path.home() / ".kimi-code")
 
     def call(prompt: str, timeout_seconds: int) -> CallResult:
+        work_name = f"ppc-kimi-{uuid.uuid4().hex}"
+        try:
+            result = start(prompt, timeout_seconds, work_name)
+        finally:
+            session = take_session(home, work_name)
+        found = {name: value for name, value in session.items() if value}
+        if result.reasoning and "reasoning" in found:
+            found["reasoning"] = result.reasoning + "\n" + found["reasoning"]
+        result = replace(result, **found)
+        if result.effort not in (None, guards.AUTHOR_EFFORT):
+            return replace(result, failure=guards.FATAL, message=f"the call ran at the effort {result.effort}")
+        return result
+
+    def start(prompt: str, timeout_seconds: int, work_name: str) -> CallResult:
         with tempfile.TemporaryDirectory(prefix="ppc-kimi-") as folder:
             root = Path(folder)
-            for name in ("skills", "work"):
+            for name in ("skills", work_name):
                 (root / name).mkdir()
             # The prompt goes through a file, so no process list shows it.
             (root / "prompt.txt").write_text(prompt, encoding="utf-8")
@@ -311,7 +380,7 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
             command = [program, "-p", "--file", str(root / "prompt.txt"), "-m", model, "--output-format", "stream-json",
                        "--skills-dir", str(root / "skills"), "--agent-file", str(root / "author.md")]
             try:
-                done = subprocess.run(command, cwd=root / "work", env=cli_environment(environ), stdin=subprocess.DEVNULL,
+                done = subprocess.run(command, cwd=root / work_name, env=cli_environment(environ), stdin=subprocess.DEVNULL,
                                       capture_output=True, text=True, encoding="utf-8", errors="replace",
                                       timeout=timeout_seconds, check=False)
             except subprocess.TimeoutExpired:
@@ -322,6 +391,13 @@ def live_transport(*, allow_live: bool = False, model: str = guards.AUTHOR_ALIAS
         return parse_stream(done.stdout)
 
     return call
+
+
+def provenance_header(version: str, template: str, facts_sha: str, resolved: str | None) -> dict[str, Any]:
+    """Return the eight provenance fields of an answer of the author."""
+    return {"requested_model_alias": guards.AUTHOR_ALIAS, "resolved_model_id": resolved, "fallback_used": False,
+            "fallback_reason": None, "cli_version": version, "effective_effort": guards.AUTHOR_EFFORT,
+            "prompt_template_version": template, "facts_sha256": facts_sha}
 
 
 # --- the cache ------------------------------------------------------------------------------------
@@ -473,31 +549,90 @@ class RunReport:
         return EXIT_CODES[self.status]
 
 
+class Caller:
+    """Makes the calls of one run. Every call goes through the run ledger, and one stop ends them all."""
+
+    def __init__(self, ledger: RunLedger, transport: Transport = _no_live_call, *, sleep: Callable[[float], None] = time.sleep,
+                 jitter: Callable[[], float] = random.random) -> None:
+        self.ledger, self.transport, self._sleep, self._jitter = ledger, transport, sleep, jitter
+        self.stopped = ""
+        self.efforts: list[str | None] = []
+        self._lock = threading.Lock()
+
+    def halt(self, status: str) -> None:
+        with self._lock:
+            self.stopped = self.stopped or status
+
+    def call(self, prompt: str, report: ChunkReport) -> CallResult | None:
+        """Make one call and wait out transient failures. They never change the prompt."""
+        failures = 0
+        while True:
+            if self.stopped:
+                report.stopped = f"the run stopped ({self.stopped})"
+                return None
+            if not self.ledger.open_call():
+                self.halt(CAP_REACHED)
+                continue
+            usage = Usage()
+            try:
+                timeout = max(1, min(guards.CALL_TIMEOUT_SECONDS, int(self.ledger.seconds_left())))
+                usage = guards.estimated_usage(len(prompt), 0)  # what the call costs if the transport raises
+                result = self.transport(prompt, timeout)
+                if result.usage is not None:
+                    usage = result.usage
+                elif result.failure in (guards.RATE_LIMITED, guards.WINDOW_EXHAUSTED, guards.FATAL):
+                    usage = Usage()  # the service refused the call before the model ran
+                elif not result.failure:
+                    usage = guards.estimated_usage(len(prompt), len(result.text))
+            finally:
+                self.ledger.close_call(usage)
+                report.spent = report.spent.plus(usage)
+                report.calls += 1
+            report.warned = report.warned or guards.chunk_state(report.spent) != "OK"
+            if not result.failure:
+                with self._lock:
+                    self.efforts.append(result.effort)
+                return result
+            if result.failure == guards.FATAL:
+                self.halt(REFUSED)
+                continue
+            if result.failure == guards.WINDOW_EXHAUSTED:
+                self.halt(RESUME_LATER)
+                continue
+            failures += 1
+            report.transient_failures += 1
+            wait = guards.backoff_seconds(failures, guards.retry_after_seconds(result.message), self._jitter())
+            if wait is None or guards.chunk_state(report.spent) == "STOP":
+                if result.failure == guards.RATE_LIMITED:
+                    self.halt(RESUME_LATER)
+                    continue
+                report.stopped = "transient failures used up the retries"
+                return None
+            if wait >= self.ledger.seconds_left():
+                self.halt(RESUME_LATER if result.failure == guards.RATE_LIMITED else CAP_REACHED)
+                continue
+            self._sleep(wait)
+
+
 class KimiAuthor:
     """Writes the narratives of a list of briefs in waves of chunks and keeps each checked answer in the cache."""
 
-    def __init__(self, store: CacheStore, ledger: RunLedger, *, version: str, transport: Transport = _no_live_call,
-                 model: str = guards.AUTHOR_ALIAS, workers: int = guards.MAX_WORKERS, more_workers: bool = False,
-                 invalidate_cli_drift: bool = False, sleep: Callable[[float], None] = time.sleep,
-                 jitter: Callable[[], float] = random.random,
+    def __init__(self, store: CacheStore, caller: Caller, *, version: str, model: str = guards.AUTHOR_ALIAS,
+                 workers: int = guards.MAX_WORKERS, more_workers: bool = False, invalidate_cli_drift: bool = False,
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         guards.require_author(model)
         if not guards.workers_allowed(workers, more_workers):
             raise AuthoringError(f"{workers!r} workers are not allowed")
         if store.kind != OBSERVABLE:
             raise AuthoringError("Narratives go to the observable cache")
-        self.store, self.ledger, self.version, self.transport, self.model = store, ledger, version, transport, model
-        self.workers, self.invalidate_cli_drift = workers, invalidate_cli_drift
-        self._sleep, self._jitter, self._now = sleep, jitter, now
-        self._stop = ""
+        self.store, self.caller, self.ledger, self.version, self.model = store, caller, caller.ledger, version, model
+        self.workers, self.invalidate_cli_drift, self._now = workers, invalidate_cli_drift, now
         self._leaks = 0
         self._lock = threading.Lock()
 
     def header(self, doc: Mapping[str, Any], resolved: str | None = None) -> dict[str, Any]:
         """Return the eight provenance fields of a document written now."""
-        return {"requested_model_alias": self.model, "resolved_model_id": resolved, "fallback_used": False,
-                "fallback_reason": None, "cli_version": self.version, "effective_effort": guards.AUTHOR_EFFORT,
-                "prompt_template_version": PROMPT_TEMPLATE_VERSION, "facts_sha256": facts_sha256(doc)}
+        return provenance_header(self.version, PROMPT_TEMPLATE_VERSION, facts_sha256(doc), resolved)
 
     def cached(self, doc: Mapping[str, Any]) -> tuple[str, dict[str, Any] | None]:
         """Return the cache verdict and the entry. An entry that fails today's checks is a miss."""
@@ -532,11 +667,11 @@ class KimiAuthor:
             narratives[doc["artifact_id"]], provenance[doc["artifact_id"]] = entry["narrative"], dict(entry["provenance"])
         chunks: list[ChunkReport] = []
         if len(todo) > self.ledger.caps.artifacts:
-            self._stop = CAP_REACHED
+            self.caller.halt(CAP_REACHED)
         else:
             parts = self._chunks(todo)
             for start in range(0, len(parts), guards.WAVE_CHUNKS):
-                if self._stop:
+                if self.caller.stopped:
                     break
                 with ThreadPoolExecutor(max_workers=self.workers) as pool:
                     for report, done in pool.map(lambda part: self._chunk(*part), parts[start:start + guards.WAVE_CHUNKS]):
@@ -546,7 +681,7 @@ class KimiAuthor:
                 self.ledger.save()
         said = {name: problems for report in chunks for name, problems in report.problems.items()}
         missing = {name: said.get(name, ["no call was made"]) for name in ids if name not in narratives}
-        status = COMPLETE if not missing else self._stop or INCOMPLETE
+        status = COMPLETE if not missing else self.caller.stopped or INCOMPLETE
         return RunReport(status, narratives, provenance, hits, chunks, missing, self._leaks, self.ledger.spent,
                          self.ledger.seconds())
 
@@ -558,10 +693,6 @@ class KimiAuthor:
             batches.setdefault(f"{doc['batch_key']} at {doc['timestamps']['authored_at']}", []).append(doc)
         return [(f"{key} #{start // guards.CHUNK_SIZE + 1}", key, batches[key][start:start + guards.CHUNK_SIZE])
                 for key in sorted(batches) for start in range(0, len(batches[key]), guards.CHUNK_SIZE)]
-
-    def _halt(self, status: str) -> None:
-        with self._lock:
-            self._stop = self._stop or status
 
     def _chunk(self, key: str, batch: str, docs: list[Mapping[str, Any]]) -> tuple[ChunkReport, dict[str, Any]]:
         report, done = ChunkReport(key), {}
@@ -575,7 +706,7 @@ class KimiAuthor:
                     report.stopped = report.stopped or "the chunk used its allowance"
                     left += group
                     continue
-                result = self._call(build_prompt(batch, group, note), report)
+                result = self.caller.call(build_prompt(batch, group, note), report)
                 if result is None:
                     left += group
                     continue
@@ -630,48 +761,77 @@ class KimiAuthor:
             done[name] = (narrative, header)
         return failed
 
-    def _call(self, prompt: str, report: ChunkReport) -> CallResult | None:
-        """Make one call and wait out transient failures. They never change the prompt."""
-        failures = 0
-        while True:
-            if self._stop:
-                report.stopped = f"the run stopped ({self._stop})"
-                return None
-            if not self.ledger.open_call():
-                self._halt(CAP_REACHED)
-                continue
-            usage = Usage()
-            try:
-                timeout = max(1, min(guards.CALL_TIMEOUT_SECONDS, int(self.ledger.seconds_left())))
-                usage = guards.estimated_usage(len(prompt), 0)  # what the call costs if the transport raises
-                result = self.transport(prompt, timeout)
-                if result.failure in (guards.RATE_LIMITED, guards.WINDOW_EXHAUSTED, guards.FATAL):
-                    usage = Usage()  # the service refused the call before the model ran
-                elif not result.failure:
-                    usage = result.usage or guards.estimated_usage(len(prompt), len(result.text))
-            finally:
-                self.ledger.close_call(usage)
-                report.spent = report.spent.plus(usage)
-                report.calls += 1
-            report.warned = report.warned or guards.chunk_state(report.spent) != "OK"
-            if not result.failure:
-                return result
-            if result.failure == guards.FATAL:
-                self._halt(REFUSED)
-                continue
-            if result.failure == guards.WINDOW_EXHAUSTED:
-                self._halt(RESUME_LATER)
-                continue
-            failures += 1
-            report.transient_failures += 1
-            wait = guards.backoff_seconds(failures, guards.retry_after_seconds(result.message), self._jitter())
-            if wait is None or guards.chunk_state(report.spent) == "STOP":
-                if result.failure == guards.RATE_LIMITED:
-                    self._halt(RESUME_LATER)
-                    continue
-                report.stopped = "transient failures used up the retries"
-                return None
-            if wait >= self.ledger.seconds_left():
-                self._halt(RESUME_LATER if result.failure == guards.RATE_LIMITED else CAP_REACHED)
-                continue
-            self._sleep(wait)
+
+# --- the hidden evaluation ledger -----------------------------------------------------------------
+
+LEDGER_TEMPLATE_VERSION = "wm2-kimi-ledger-v1.0"
+_LEDGER_KEYS = {
+    "decisions_hidden": ("decision_id", "canonical_rationale", "actual_outcome_summary"),
+    "contradictions_hidden": ("contradiction_id", "classification", "summary", "artifact_ids", "true_resolution"),
+    "golden_evaluation_questions": ("question_id", "as_of_utc", "question", "expected_answer_summary", "expected_evidence_artifacts"),
+}
+
+
+def ledger_problems(answer: Any, decision_ids: Sequence[str], artifact_ids: Sequence[str]) -> list[str]:
+    """Check the shape and the references of a hidden ledger. No message repeats what the ledger says."""
+    if not isinstance(answer, Mapping) or set(answer) != set(_LEDGER_KEYS):
+        return ["the ledger does not have its three lists"]
+    found = []
+    for name, keys in _LEDGER_KEYS.items():
+        rows = answer[name]
+        if not isinstance(rows, list) or not rows or not all(isinstance(row, Mapping) and set(row) == set(keys) for row in rows):
+            found.append(f"{name} has rows of another shape")
+            continue
+        for key in ("artifact_ids", "expected_evidence_artifacts"):
+            if key in keys and not all(isinstance(row[key], list) and row[key] and all(type(item) is str for item in row[key])
+                                       and set(row[key]) <= set(artifact_ids) for row in rows):
+                found.append(f"{name} names an artifact that is not in the run")
+    if not found and sorted(str(row["decision_id"]) for row in answer["decisions_hidden"]) != sorted(decision_ids):
+        found.append("decisions_hidden does not hold each decision once")
+    return found
+
+
+def author_hidden_ledger(caller: Caller, store: CacheStore, *, version: str, context: Mapping[str, Any],
+                         decision_ids: Sequence[str], artifact_ids: Sequence[str], run_id: str) -> ChunkReport:
+    """Ask for the hidden ledger of one run and write it to the hidden cache only.
+
+    ``context`` may hold Hidden Truth. The report holds counts and named problems and none of the text.
+    """
+    if store.kind != HIDDEN:
+        raise AuthoringError("The hidden ledger goes to the hidden cache only")
+    facts = canonical_json_sha256({"prompt_template_version": LEDGER_TEMPLATE_VERSION, "context": context,
+                                   "decision_ids": list(decision_ids), "artifact_ids": list(artifact_ids)})
+    shape = {name: [dict.fromkeys(keys, "...")] for name, keys in _LEDGER_KEYS.items()}
+    prompt = "\n\n".join([
+        "Write a restricted evaluation ledger for a synthetic refinery company from the timeline below.",
+        f"Return one JSON object of this form and nothing else: {json.dumps(shape)}",
+        "`decisions_hidden` holds each id of `decision_ids` once. `artifact_ids` and `expected_evidence_artifacts` are lists that "
+        "name only ids of `artifact_ids`. Give two contradictions and two questions. Use plain ASCII punctuation.",
+        json.dumps({"decision_ids": list(decision_ids), "artifact_ids": list(artifact_ids), "timeline": context}, indent=1, sort_keys=True),
+    ])
+    report, began = ChunkReport(run_id), caller.ledger.seconds()
+    for attempt in range(1, guards.MAX_CONTENT_ATTEMPTS + 1):
+        if guards.chunk_state(report.spent) == "STOP":
+            report.stopped = "the chunk used its allowance"
+            break
+        report.content_attempts = attempt
+        result = caller.call(prompt, report)
+        if result is None:
+            break
+        try:
+            answer = v1._extract_json_object(result.text)
+        except ValueError:
+            answer = None
+        problems = ledger_problems(answer, decision_ids, artifact_ids)
+        if reasoning_leaks(result.text, result.reasoning):
+            problems.append("the answer holds thinking text")
+        if not problems:
+            store.write(run_id, provenance_header(version, LEDGER_TEMPLATE_VERSION, facts, result.resolved_model_id), answer,
+                        datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+            report.problems = {}
+            break
+        report.problems = {run_id: problems}
+    if report.stopped:
+        report.problems = {run_id: [report.stopped]}
+    report.seconds = caller.ledger.seconds() - began
+    return report
