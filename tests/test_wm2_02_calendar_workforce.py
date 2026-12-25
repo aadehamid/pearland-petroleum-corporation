@@ -1791,6 +1791,9 @@ class SliceGateTests(unittest.TestCase):
             ("two people hold one seat at once", second_holder("2027-01-01T06:00:00.000001Z"), "two people hold the position at once"),
             ("a second person takes a seat whose first assignment has no end", second_holder(None), "two people hold the position at once"),
             ("two assignments share an identifier", edit("assignments", "assignment_id", "ASG-004", assignment_id="ASG-003"), "assignment_id: an identifier is used twice"),
+            ("the only craft has a number as its name", lambda d: d.update(craft_daily_caps={7: 5}), "7 is a key that is not text"),
+            ("a craft has True as its name", lambda d: d["craft_daily_caps"].update({True: 5}), "True is a key that is not text"),
+            ("a craft has None as its name", lambda d: d["craft_daily_caps"].update({None: 5}), "None is a key that is not text"),
             ("a seat is listed twice with two roles", again("positions", "position_id", seat, role_id="ROLE-01", role_name="Refinery Operations Manager"), "position_id: an identifier is used twice"),
         ]
         cases += [(f"the {table} list one {key} twice", again(table, key, SLICE[table][0][key]), f"{key}: an identifier is used twice")
@@ -1827,7 +1830,7 @@ class SliceGateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: ", msg=f"{name} answers from a slice where {why}"):
                     ask(data, *args, **named)
             count += 1
-        self.assertEqual(count, 60)
+        self.assertEqual(count, 63)
         # One assignment that ends at the instant the next one starts is a change of holder, not an overlap.
         handed_over = copy.deepcopy(SLICE)
         row, = [row for row in handed_over["assignments"] if row["assignment_id"] == "ASG-003"]
@@ -1837,7 +1840,8 @@ class SliceGateTests(unittest.TestCase):
         self.assertEqual(wf.holder_at(handed_over, "POS-SS-A", "2027-01-01T06:00:00.000000Z")["person_id"], "PER-101")
 
     def test_a_value_that_is_no_slice_gives_no_answer(self):
-        for value in (None, [], {}, "slice", {**SLICE, "extra": float("nan")}, {**SLICE, "roles": {"a", "b"}}, {**SLICE, "extra": object()}):
+        for value in (None, [], {}, "slice", {**SLICE, "extra": float("nan")}, {**SLICE, "roles": {"a", "b"}}, {**SLICE, "extra": object()},
+                      {**SLICE, "roles": tuple(SLICE["roles"])}):
             with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: ", msg=repr(value)[:40]):
                 wf.issuer_roles(value, "ISSUE_RELEASE_AUTHORIZATION")
 
@@ -1851,11 +1855,42 @@ class SliceGateTests(unittest.TestCase):
         self.assertEqual(wf.roles_at(data, "PER-120", NOW), {"Refinery Operations Manager"})
 
     def test_a_caller_who_edits_an_answer_changes_no_later_answer(self):
-        before = copy.deepcopy(wf.holder_at(SLICE, "POS-VP", NOW))
-        for row in (wf.holder_at(SLICE, "POS-VP", NOW), *wf.assignments_at(SLICE, NOW)):
-            row["person_id"] = "PER-999"
-        self.assertEqual(wf.holder_at(SLICE, "POS-VP", NOW), before, "an edited answer changes a later answer")
-        self.assertEqual(wf.load_slice(), SLICE)
+        def spoil(value):
+            """Edit every list, set and object of an answer in place."""
+            if isinstance(value, dict):
+                for item in value.values():
+                    spoil(item)
+                value.clear()
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    spoil(item)
+                if isinstance(value, list):
+                    value.clear()
+            elif isinstance(value, set):
+                value.clear()
+
+        data = copy.deepcopy(SLICE)
+        for name, (ask, args, named) in self.questions().items():
+            before = copy.deepcopy(ask(data, *args, **named))
+            spoil(ask(data, *args, **named))
+            self.assertEqual(data, SLICE, f"{name}: an edited answer changes the slice of the caller")
+            self.assertEqual(ask(data, *args, **named), before, f"{name}: an edited answer changes a later answer")
+
+    def test_no_question_is_asked_around_the_gate(self):
+        for name, (ask, _, _) in self.questions().items():
+            self.assertIs(inspect.unwrap(ask), ask, f"{name} can be unwrapped to the function without its gate")
+        kept = []
+        wf.reads_a_valid_slice(kept.append)(SLICE)
+        self.assertEqual(kept[0], SLICE)
+        kept[0]["assignments"][1]["person_id"] = "PER-999"
+        with self.assertRaises(ValueError, msg="a slice kept from an earlier question is not checked again"):
+            wf.roles_at(kept[0], "PER-120", NOW)
+        self.assertEqual(wf.roles_at(SLICE, "PER-120", NOW), {"Refinery Operations Manager"})
+        # A question that fails leaves the gate as it was.
+        with self.assertRaisesRegex(ValueError, "^(?!the workforce slice is not valid)"):
+            wf.holder_at(SLICE, "POS-999", NOW)
+        with self.assertRaisesRegex(ValueError, "^the workforce slice is not valid: "):
+            wf.roles_at(kept[0], "PER-120", NOW)
 
 
 class MessinessTests(unittest.TestCase):

@@ -12,10 +12,11 @@ below it rely on the rules of the schema and of ``_reference_problems`` and repe
 """
 from __future__ import annotations
 
-import copy
 import json
+from contextvars import ContextVar
 from datetime import date
 from functools import lru_cache, wraps
+from inspect import signature
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -115,10 +116,27 @@ def _interval_problems(value: Any, path: str) -> list[str]:
     return found
 
 
+def _key_problems(value: Any, path: str) -> list[str]:
+    """Report every key that is not text. JSON has no other kind, and a schema pattern passes over one."""
+    found: list[str] = []
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                found.append(f"{path or '<record>'}: {key!r} is a key that is not text")
+            found.extend(_key_problems(item, f"{path}.{key}" if path else str(key)))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            found.extend(_key_problems(item, f"{path}.{index}"))
+    return found
+
+
 def record_problems(name: str, record: Any) -> list[str]:
     """Return every reason the record fails schema ``name``. An empty list means it is valid."""
     if name not in RECORD_SCHEMAS:
         raise ValueError(f"Unknown workforce schema {name!r}")
+    not_text = _key_problems(record, "")
+    if not_text:
+        return not_text
     found = sorted(
         f"{'.'.join(str(part) for part in error.absolute_path) or '<record>'}: {error.message}"
         for error in _validator(name).iter_errors(record)
@@ -248,44 +266,59 @@ def _reference_problems(slice_data: Mapping[str, Any]) -> list[str]:
 # The gate before every question
 # ---------------------------------------------------------------------------------------
 
-class _CheckedSlice(dict):
-    """A private copy of a slice that :func:`record_problems` accepted. No caller is given one."""
+# The copy of the slice that the question now being answered reads. Outside a question it is no slice at all.
+_ANSWERING: ContextVar[Any] = ContextVar("workforce_slice_being_read", default=object())
 
 
 @lru_cache(maxsize=8)
-def _check_text(text: str) -> tuple[_CheckedSlice, tuple[str, ...]]:
-    """Return the slice this JSON text holds and every reason it is not valid."""
-    slice_data = json.loads(text)
-    problems = tuple(record_problems("workforce_v2", slice_data))
-    return _CheckedSlice({} if problems else slice_data), problems
+def _text_problems(text: str) -> tuple[str, ...]:
+    """Return every reason the slice this JSON text holds is not valid. Only the reasons are remembered."""
+    return tuple(record_problems("workforce_v2", json.loads(text)))
 
 
-def _checked(slice_data: Any) -> _CheckedSlice:
-    """Return the checked copy of the slice, or raise ``ValueError`` when it is not valid.
+def _checked(slice_data: Any) -> dict[str, Any]:
+    """Return a new copy of the slice, or raise ``ValueError`` when the slice is not valid.
 
-    The result is remembered by content, so a slice that is edited is checked again.
+    The verdict is remembered by content, so a slice that is edited is checked again. JSON text
+    turns a key such as ``True`` into ``"true"`` and a tuple into a list. A slice that the text
+    changes is refused, so the slice that was checked is the one the caller gave.
     """
     try:
         text = json.dumps(slice_data, allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"the workforce slice is not valid: {exc}") from exc
-    checked, problems = _check_text(text)
+    own_copy = json.loads(text)
+    if own_copy != slice_data:
+        raise ValueError("the workforce slice is not valid: it holds a key or a value that JSON text cannot carry unchanged")
+    problems = _text_problems(text)
     if problems:
         raise ValueError("the workforce slice is not valid: " + "; ".join(problems[:10]))
-    return checked
+    return own_copy
 
 
 def reads_a_valid_slice(question: Callable[..., Any]) -> Callable[..., Any]:
     """Let a question about a slice, its first argument, answer from a valid slice only.
 
-    The answer is a copy, so a caller that edits one changes no later answer. A question that
-    another question asks passes the checked slice on, and it is not checked twice.
+    Each call reads its own copy, so a caller that edits an answer changes no later answer. A
+    question that another question asks gets the copy that question reads, and it is not checked
+    twice. A copy kept after the question ended is checked again like any other slice.
+
+    The gate stops a slice nobody checked. It does not stop code of the same process that is
+    written to get round it, such as a call of a private name or a question that edits its slice.
     """
     @wraps(question)
     def ask(slice_data: Any, *args: Any, **kwargs: Any) -> Any:
-        if type(slice_data) is _CheckedSlice:
+        if slice_data is _ANSWERING.get():
             return question(slice_data, *args, **kwargs)
-        return copy.deepcopy(question(_checked(slice_data), *args, **kwargs))
+        checked = _checked(slice_data)
+        token = _ANSWERING.set(checked)
+        try:
+            return question(checked, *args, **kwargs)
+        finally:
+            _ANSWERING.reset(token)
+    # wraps leaves the function without its gate on __wrapped__. Only its signature is kept.
+    ask.__signature__ = signature(question)  # type: ignore[attr-defined]
+    del ask.__wrapped__
     return ask
 
 

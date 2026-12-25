@@ -76,7 +76,8 @@ REQUIRED = {
     "boolean-passes-as-a-volume", "nan-passes-as-a-volume",
     # The gate the eighth independent review of issue 265 led to, and the validation rules behind it.
     "question-reads-a-slice-the-validation-refuses", "one-question-skips-the-gate", "one-view-skips-the-gate",
-    "answer-shares-the-remembered-slice", "slice-schema-is-not-checked", "holder-delegates-to-themselves",
+    "answer-shares-the-slice-of-the-caller", "key-changed-by-json-text", "key-that-is-no-text-accepted",
+    "question-can-be-unwrapped", "kept-slice-is-not-checked-again", "slice-schema-is-not-checked", "holder-delegates-to-themselves",
     "assignment-of-an-unknown-person", "assignment-of-an-unknown-seat", "login-of-an-unknown-person",
     "grant-for-an-unknown-principal", "seat-under-the-name-of-another-role", "policy-under-the-name-of-another-role",
     "identifier-listed-twice", "two-holders-of-one-seat", "second-holder-after-an-open-end-is-not-seen",
