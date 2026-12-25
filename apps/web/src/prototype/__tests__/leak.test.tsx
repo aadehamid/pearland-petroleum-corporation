@@ -12,9 +12,9 @@ import { allContexts, between, bind, HEAD, LIVE, renderAllViews, renderView, sna
 import { forbiddenTokens, leaksIn, leaves, numberForms, occurs, oracleAdmitted, oracleCutoff, oracleIds, ownText, significantDigits, tokensOf, type Ctx, type Token } from "./oracle";
 import { SHARED_VALUES } from "./sharedValues";
 
-// Some tests in this file compare the server with the oracle for every role, branch and cutoff.
-// The slowest takes about 2.3 s on a fast machine, close to Vitest's default limit of 5 s on a
-// slower one. This file states its own limit so a slow machine does not fail it.
+// Some tests in this file compare the server with the oracle for every role, branch and cutoff,
+// which can come close to Vitest's default limit of 5 s on a slow machine. This sets the default
+// limit for this file. A test that states its own limit keeps it.
 vi.setConfig({ testTimeout: 30_000 });
 
 const CONTEXTS = allContexts();

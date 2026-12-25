@@ -686,10 +686,10 @@ The review also found that this brief and the builder's header comment said more
 
 ### Found by the pull request review and fixed
 
-The Cursor review of pull request 285 read commit `ff0824c` and ran `npm test` on its own machine.
+The Cursor review of pull request 285 read commit `ff0824c` and ran `npm test` on its own machine. CI ran the same commit. Both failed on one test.
 
-- The test "gives a child branch at most one ACCEPTED member of a conflict, whatever the order of writes on it and on its parent" walks 1,680 orders of writes. It took 5.9 and 6.8 seconds on the reviewer's machine and failed on Vitest's default limit of 5 seconds. It takes about 3.5 seconds on the machine the checks above ran on. With a limit of 30 seconds the reviewer saw it pass, so the rule under test held.
-- `governance.test.ts` and `leak.test.tsx` now state a limit of 30 seconds for their own tests, because both walk every case of a rule. The other test files keep the default. With a global limit of 1 second and these two lines, all 224 tests pass. Without the lines, the same run fails two tests.
+- The test "gives a child branch at most one ACCEPTED member of a conflict, whatever the order of writes on it and on its parent" walks 1,680 orders of writes. It took 5.9 and 6.8 seconds on the reviewer's machine, which is over Vitest's default limit of 5 seconds. With a limit of 30 seconds the reviewer saw it pass, so the rule under test held.
+- `governance.test.ts` and `leak.test.tsx` now set a default limit of 30 seconds for their own tests, because both walk every case of a rule. Four tests in `leak.test.tsx` state 120 seconds and keep it. The other test files keep Vitest's default. No assertion changed. Test times depend on the machine and its load.
 
 ### Follow-ups from the last review, not fixed
 
