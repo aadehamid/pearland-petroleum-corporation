@@ -18,6 +18,10 @@ Verbatim owner words are saved in [answers/2026-12-24-wm2-authoring-model.md](an
 
 > i swithced model. can you update the record to use Kimi 3.1 to create the ubstructured data as originally planned
 
+That sentence names version 3.1 and also says "as originally planned", while the plan in `ADR-0095` named Kimi K 2.8 preview. The agent asked which model the owner meant. The owner answered:
+
+> yes use kimi 3.1 pro
+
 On structured data and coherence:
 
 > to keep this ckear unstructured data can come from model like Fable since we cannot create then in code . structured data should be created in code and must be obey any governing equatiins. the data landscape must be a coherent strucyured and unstrucutkred data that represents a realisyic enterprise . this is what i captured in all of the tickets you are abiut to impement
@@ -28,7 +32,6 @@ On structured data and coherence:
 
 ## Not decided here
 
-- **Which model "as originally planned" means.** The owner's sentence names version 3.1 and also says "as originally planned", and the plan in `ADR-0095` named Kimi K 2.8 preview. This record follows the version the owner named. The agent told the owner about the difference on 2026-12-25 and asked for a correction if K 2.8 preview was meant. The owner has not confirmed the choice in words. The owner confirms it before the full run.
 - **The cost caps for this model.** `ADR-0095` sized its caps for Kimi K 2.8 preview: `$22.00` API-equivalent and `8.5M` tokens for a full run, `$0.15` for a chunk of three artifacts, and `$3.00` for an incremental Branch run. The answer it rests on gives up to `$46.00` as an example cap for a full run on `kimi-code/k3.1-pro`. Every cap of `ADR-0095` stands until the owner raises it, so a chunk or a full run may stop at its cap. The Gate 0 pilot (`<= 300K` tokens, `$1.00`, `15 min`) measures the real cost first.
 - **A fallback model.** `ADR-0095` names `kimi-code/k3.1-pro` as the fallback, and it is now the author. No fallback is named, so a run that cannot use it stops.
 
@@ -41,4 +44,4 @@ On structured data and coherence:
   - The live check of the Gate 0 pilot calls `kimi-code/k3.1-pro`, the author. The accepted option for that check, and #269, name `kimi-code/kimi-for-coding`. The other five Gate 0 checks do not change.
 - The rest of `ADR-0095` stands. Its artifact counts, formats, clocks, messiness, provenance fields, caps, retry limits, Gate 0 requirement, blocked retiring and highspeed aliases, cache prefixes and offline CI rule do not change.
 - Every cache entry and manifest row records the model that wrote it.
-- The Gate 0 pilot belongs to [#269](https://github.com/aadehamid/pearland-petroleum-corporation/issues/269) and may run within its caps once the tickets before it are done. The full run ([#270](https://github.com/aadehamid/pearland-petroleum-corporation/issues/270)) waits for the pilot's measured cost, the owner's caps and the owner's confirmation of the model.
+- The Gate 0 pilot belongs to [#269](https://github.com/aadehamid/pearland-petroleum-corporation/issues/269) and may run within its caps once the tickets before it are done. The full run ([#270](https://github.com/aadehamid/pearland-petroleum-corporation/issues/270)) waits for the pilot's measured cost and the owner's caps.
