@@ -269,7 +269,7 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 "PPC is the root Refinery A world model (ADR-0082), supplying Unit 5A observable bundles (ADR-0081) and scoped ERPNext/OT modes to tar-twin-frozen-worklist-demo while keeping active blind keys in restricted R2.",
             ),
             cards=(
-                ("EPM", "Process ontology and KPI definitions (pending ds-business-process/1.0)"),
+                ("EPM", "Process ontology and KPIs: World Model v2 pins release 1.0.1, v1 still waits for ds-business-process/1.0"),
                 ("ICE v1.2.0", "22 of 22 OT tags mapped across 13 UNECE units"),
                 ("EDI v1.0.0", "Structured DEXPI CFG-0 graph and M2 ledger"),
                 ("ECE v1.0.0", "Cutoff decision dossiers and blind provenance rubric"),
@@ -567,9 +567,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
             ),
             cards=(
                 (m["r6_verdict"], f"{m['r6_families_passed']} / {m['r6_families_total']} PPC-VERIFY-001 families in the recorded run"),
-                (f"{m['approved_adapters']} / {m['total_adapters']} upstream", "EDI, ECE, and ICE approved; only EPM pending"),
+                (f"{m['approved_adapters']} / {m['total_adapters']} upstream", "World Model v1: EDI, ECE and ICE approved, EPM pending. v2 pins EPM 1.0.1"),
                 (f"{m['po_accepted_total']} / {m['po_register_total']} in register", f"Historical approvals. {m['po_owner_adr']} covers the archived audit."),
-                ("Next decisions", "EPM adoption and independent R6 review (PPC-REVIEW-009)"),
+                ("Next decisions", "EPM adoption for v1 and independent R6 review (PPC-REVIEW-009)"),
             ),
             svg_key="roadmap_r6",
             speaker_notes=(
@@ -577,7 +577,9 @@ def build_slides(m: dict[str, Any]) -> list[SlideSpec]:
                 f"The historical register records {m['po_accepted_total']} of {m['po_register_total']} obligations as accepted. "
                 "Changed inputs await review. "
                 f"Of the upstream contracts, {m['approved_adapters']} of {m['total_adapters']} sibling "
-                "releases have recorded runtime checks. The unfinished ontology stays outside PPC. "
+                "releases have recorded runtime checks. World Model v1 and the archived R6 run use no EPM release. "
+                "World Model v2 pins the issued EPM release downstream-ontology-1.0.1 in its own adapter record (ADR-0097), "
+                "and that does not change the R6 verdict. "
                 "Opt-in Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080). "
                 f"{replay} The archived run rejected {m['ece_replay_negatives']} of "
                 f"{m['ece_replay_controls']} negative controls."
@@ -618,7 +620,7 @@ def _render_svg(svg_key: str, m: dict[str, Any]) -> str:
     if svg_key == "five_repos":
         return """<svg viewBox="0 0 640 250" class="diagram-svg" role="img" aria-label="Five repository ecosystem">
   <rect x="16" y="18" width="180" height="44" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
-  <text x="106" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">EPM (Pending 1.0)</text>
+  <text x="106" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">EPM (v1 pending, v2 1.0.1)</text>
   <text x="106" y="54" text-anchor="middle" font-size="11" fill="#475569">Processes, KPIs, ontology</text>
   <rect x="16" y="76" width="180" height="44" rx="8" fill="#e6f4f1" stroke="#0f766e" stroke-width="2"/>
   <text x="106" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">ICE (v1.2.0 Approved)</text>

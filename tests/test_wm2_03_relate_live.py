@@ -124,7 +124,7 @@ class LiveRelateTests(unittest.TestCase):
 
 def run_sweep(binary: str) -> int:
     results = suite.judge_changes(range(len(suite.all_changes())), relate=binary)
-    record = suite.sweep_record(results, sr.relate_version(binary))
+    record = suite.sweep_record(results, suite.retyped_verdicts(suite.retyped_pairs()), sr.relate_version(binary))
     if record["problems"]:
         for problem in record["problems"]:
             print(f"  FAIL  {problem}")

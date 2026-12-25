@@ -4,6 +4,7 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix dsbp: <https://w3id.org/ds-bp/ontology/> .
 @prefix ppcb: <https://ppc.local/ontology/bridge#> .
 @prefix ppcs: <https://ppc.local/shapes/bridge#> .
@@ -27,8 +28,9 @@
 # list that no comparison matches, and Oxigraph tries each value. Relate compares an instant as text, and Oxigraph
 # refuses to compare a text with an instant. Relate does not hold a statement about a thing that has no class. The
 # Python rules trim a name and fold its letter case before they compare it, and the two graph engines compare it as
-# written. So the first three shapes allow every subject only as a record with a class and one identifier, every
-# value the gates read only once and with one datatype, and every name the Python rules fold only in one spelling.
+# written. So the first four shapes allow every subject only as a record with a class and one identifier, every
+# value the gates read only once and with one datatype, every name the Python rules fold only in one spelling, and
+# every property only on a record of the class whose rules read it.
 # A grant for every action or every channel, written "*", is refused with them: no query here reads a wildcard.
 #
 # These shapes are written for pyshacl, the engine semantic_release.py pins. A pattern is read as pyshacl reads it,
@@ -45,7 +47,7 @@ ppcs: a owl:Ontology ;
                [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] .
 
 # ----------------------------------------------------------------------------------------------------------------
-# Every record: the three shapes that let the engines be compared
+# Every record: the four shapes that let the engines be compared
 # ----------------------------------------------------------------------------------------------------------------
 
 ppcs:RecordHasOneIdentifier a sh:NodeShape ;
@@ -213,6 +215,108 @@ ppcs:OneValueOneDatatypeOneSpelling a sh:NodeShape ;
                   sh:message "dsbp:produces points at a record, which is named by an IRI." ] ;
     sh:property [ sh:path dsbp:consumes ; sh:nodeKind sh:IRI ;
                   sh:message "dsbp:consumes points at a record, which is named by an IRI." ] .
+
+# The rules of a gate read the records of one class. A record under another class would state the same properties and
+# meet none of those rules. So each property belongs to the classes that state it, and each link points at the class
+# it is about. The table has a line for every property. Three properties are free: a record of any class has its
+# identifier, a label and a provenance class.
+ppcs:PropertyBelongsToItsClass a sh:NodeShape ;
+    rdfs:label "A record states only the properties of its class, and a link points at a record of the class it is about"@en ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes ppcs: ; sh:select """
+        SELECT ?this WHERE { ?this ?p ?o }
+""" ] ;
+    sh:message "The record states a property that belongs to another class. The rules of a gate find a record by its class, so they would not read it." ;
+    sh:or ( [ sh:class ppcb:AccessDecisionRecord ]
+            [ sh:property [ sh:path ppcb:decision ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessDecisionRecord ] [ sh:class ppcb:IdentityResolution ]
+            [ sh:property [ sh:path ppcb:answersProbe ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessGrant ]
+            [ sh:property [ sh:path ppcb:effect ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessGrant ] [ sh:class ppcb:AccessProbe ]
+            [ sh:property [ sh:path ppcb:action ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:channel ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:principalPersonId ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessGrant ] [ sh:class ppcb:AccessProbe ] [ sh:class ppcb:ArtifactRevision ]
+            [ sh:property [ sh:path ppcb:ofDataset ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessGrant ] [ sh:class ppcb:AssayResult ] [ sh:class ppcb:ReleaseAuthorization ] [ sh:class ppcb:RelianceLink ]
+            [ sh:property [ sh:path ppcb:recordedAtUtc ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessGrant ] [ sh:class ppcb:CrosswalkAssertion ] [ sh:class ppcb:Instruction ] [ sh:class ppcb:ReleaseAuthorization ]
+            [ sh:property [ sh:path ppcb:validFromUtc ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:validUntilUtc ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessGrant ] [ sh:class ppcb:ReleaseAuthorization ]
+            [ sh:property [ sh:path ppcb:revocationRecordedAtUtc ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:revocationEffectiveAtUtc ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessProbe ]
+            [ sh:property [ sh:path ppcb:includeHoldout ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AccessProbe ] [ sh:class ppcb:Lot ] [ sh:class ppcb:ResolutionProbe ]
+            [ sh:property [ sh:path ppcb:atUtc ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:ArtifactRevision ]
+            [ sh:property [ sh:path ppcb:deliveredAtUtc ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:ingestedAtUtc ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AssayResult ]
+            [ sh:property [ sh:path ppcb:assayOutcome ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AssayResult ] [ sh:class ppcb:ReleaseAuthorization ]
+            [ sh:property [ sh:path ppcb:forLot ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:AuthorityPolicy ]
+            [ sh:property [ sh:path ppcb:authority ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:roleName ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Branch ]
+            [ sh:property [ sh:path ppcb:branchId ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:parentBranch ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:CrosswalkAssertion ]
+            [ sh:property [ sh:path ppcb:canonicalRef ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:mappingRelation ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:stewardRef ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:decisionRef ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:evidenceRef ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:CrosswalkAssertion ] [ sh:class ppcb:Instruction ]
+            [ sh:property [ sh:path ppcb:status ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:CrosswalkAssertion ] [ sh:class ppcb:ResolutionProbe ]
+            [ sh:property [ sh:path ppcb:sourceSystem ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:sourceNamespace ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:nativeId ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:DataProductBinding ]
+            [ sh:property [ sh:path ppcb:owningProcess ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Dataset ]
+            [ sh:property [ sh:path ppcb:dataSplit ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Decision ]
+            [ sh:property [ sh:path ppcb:cutoffUtc ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:decidedBy ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:implementsInstruction ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:consideredOption ; sh:maxCount 0 ] ; sh:property [ sh:path prov:used ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:IdentityResolution ]
+            [ sh:property [ sh:path ppcb:resolvedRef ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Instruction ]
+            [ sh:property [ sh:path ppcb:issuedAtUtc ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:LedgerEntry ] [ sh:class ppcb:PeriodClose ]
+            [ sh:property [ sh:path ppcb:onBranch ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:period ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Lot ]
+            [ sh:property [ sh:path ppcb:holdState ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Lot ] [ sh:class ppcb:ReleaseAuthorization ]
+            [ sh:property [ sh:path ppcb:disposition ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Observation ]
+            [ sh:property [ sh:path ppcb:sourceValue ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:inUnit ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:PeriodClose ]
+            [ sh:property [ sh:path ppcb:includesEntry ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:PotentialExposure ] [ sh:class ppcb:QuantifiedImpact ]
+            [ sh:property [ sh:path ppcb:aboutDataProduct ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:QuantifiedImpact ]
+            [ sh:property [ sh:path ppcb:amount ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:amountUnit ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:ReleaseAuthorization ]
+            [ sh:property [ sh:path ppcb:issuerRole ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:issuedBy ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:requestedBy ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:RelianceLink ]
+            [ sh:property [ sh:path ppcb:relianceOfDecision ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:reliedOnRevision ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:Unit ]
+            [ sh:property [ sh:path ppcb:unitCode ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class ppcb:UnitConversion ]
+            [ sh:property [ sh:path ppcb:fromUnit ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:toUnit ; sh:maxCount 0 ] ; sh:property [ sh:path ppcb:factor ; sh:maxCount 0 ] ] ) ;
+    sh:or ( [ sh:class skos:Concept ]
+            [ sh:property [ sh:path dsbp:produces ; sh:maxCount 0 ] ; sh:property [ sh:path dsbp:consumes ; sh:maxCount 0 ] ] ) ;
+    sh:property [ sh:path ppcb:implementsInstruction ; sh:class ppcb:Instruction ; sh:message "ppcb:implementsInstruction points at a record of the class ppcb:Instruction." ] ;
+    sh:property [ sh:path ppcb:consideredOption ; sh:class ppcb:Option ; sh:message "ppcb:consideredOption points at a record of the class ppcb:Option." ] ;
+    sh:property [ sh:path ppcb:ofDataset ; sh:class ppcb:Dataset ; sh:message "ppcb:ofDataset points at a record of the class ppcb:Dataset." ] ;
+    sh:property [ sh:path ppcb:relianceOfDecision ; sh:class ppcb:Decision ; sh:message "ppcb:relianceOfDecision points at a record of the class ppcb:Decision." ] ;
+    sh:property [ sh:path ppcb:reliedOnRevision ; sh:class ppcb:ArtifactRevision ; sh:message "ppcb:reliedOnRevision points at a record of the class ppcb:ArtifactRevision." ] ;
+    sh:property [ sh:path ppcb:forLot ; sh:class ppcb:Lot ; sh:message "ppcb:forLot points at a record of the class ppcb:Lot." ] ;
+    sh:property [ sh:path ppcb:onBranch ; sh:class ppcb:Branch ; sh:message "ppcb:onBranch points at a record of the class ppcb:Branch." ] ;
+    sh:property [ sh:path ppcb:parentBranch ; sh:class ppcb:Branch ; sh:message "ppcb:parentBranch points at a record of the class ppcb:Branch." ] ;
+    sh:property [ sh:path ppcb:includesEntry ; sh:class ppcb:LedgerEntry ; sh:message "ppcb:includesEntry points at a record of the class ppcb:LedgerEntry." ] ;
+    sh:property [ sh:path ppcb:inUnit ; sh:class ppcb:Unit ; sh:message "ppcb:inUnit points at a record of the class ppcb:Unit." ] ;
+    sh:property [ sh:path ppcb:fromUnit ; sh:class ppcb:Unit ; sh:message "ppcb:fromUnit points at a record of the class ppcb:Unit." ] ;
+    sh:property [ sh:path ppcb:toUnit ; sh:class ppcb:Unit ; sh:message "ppcb:toUnit points at a record of the class ppcb:Unit." ] ;
+    sh:property [ sh:path ppcb:owningProcess ; sh:class skos:Concept ; sh:message "ppcb:owningProcess points at a record of the class skos:Concept." ] ;
+    sh:property [ sh:path ppcb:aboutDataProduct ; sh:class ppcb:DataProductBinding ; sh:message "ppcb:aboutDataProduct points at a record of the class ppcb:DataProductBinding." ] ;
+    sh:property [ sh:path prov:used ; sh:class ppcb:ArtifactRevision ; sh:message "prov:used points at a record of the class ppcb:ArtifactRevision." ] ;
+    sh:property [ sh:path dsbp:produces ; sh:class ppcb:DataProductBinding ; sh:message "dsbp:produces points at a record of the class ppcb:DataProductBinding." ] ;
+    sh:property [ sh:path dsbp:consumes ; sh:class ppcb:DataProductBinding ; sh:message "dsbp:consumes points at a record of the class ppcb:DataProductBinding." ] ;
+    sh:property [ sh:path ppcb:answersProbe ; sh:or ( [ sh:class ppcb:ResolutionProbe ] [ sh:class ppcb:AccessProbe ] ) ;
+                  sh:message "ppcb:answersProbe points at a Resolution Probe or an Access Probe." ] ;
+    sh:property [ sh:path ppcb:placementKind ; sh:maxCount 0 ; sh:message "No class of this release states ppcb:placementKind, and no gate reads it." ] ;
+    sh:property [ sh:path ppcb:correspondsToStep ; sh:maxCount 0 ; sh:message "No class of this release states ppcb:correspondsToStep, and no gate reads it." ] .
 
 ppcs:ProvenanceClassIsOneOfFive a sh:NodeShape ;
     rdfs:label "A provenance class is one of the five classes"@en ;

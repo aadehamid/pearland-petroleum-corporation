@@ -38,11 +38,13 @@ The three engines and the Python rules of `WM2-02` read a value in different way
 
 The stored answers have a rule of their own. They are computed from the statements, so the shapes compute them again. Each probe requires the class of its answer, because the shapes find an answer by its class. A test changes each of the 34 stored answers in seven ways, and `pyshacl` refuses all 238 graphs.
 
-Three shapes carry the rule for all engines. Every subject is a record with a class and one identifier. An identifier names one record. And a closed shape lists every property a record may state, with one datatype and one spelling for each value.
+Four shapes carry the rule for all engines. Every subject is a record with a class and one identifier. An identifier names one record. A closed shape lists every property a record may state, with one datatype and one spelling for each value. And a class table says which classes may state each property and which class each link points at. The rules of a gate find a record by its class, so without that table a record of another class could state the same properties and meet none of the rules. A test fails when a property has no line in the table.
 
-A sweep tests the rule. It changes one statement of the stated graph at a time, in 9593 ways, and asks `pyshacl` about each changed graph. `pyshacl` refuses 6954 of them. On each of the other 2639 the Python rules, Oxigraph and Relate must agree, and they do. `semantic/gates/v2/sweep_record.json` is the record of that run. It names the SHA-256 of the ontology, of the shapes, of each query, of the Python rule modules and of the list of changes. The tests run a sample of 595 changes on every run and fail when the record is of another state of those files.
+The record of the sweep also gives a record of each class every other class, which is 650 changed graphs. `pyshacl` refuses 648. The other two turn the Potential Exposure of the scenario into a concept or an Option. That record states nothing that belongs to its class alone, so the shapes accept it, and the build stops because its row is missing from the answers of gate 7.
 
-The sweep changes one statement at a time. It takes its values from the graph, from other spellings of them and from the word `UNRESOLVED`. It does not try two changes together.
+A sweep tests the rule. It changes one statement of the stated graph at a time, in 9593 ways, and asks `pyshacl` about each changed graph. `pyshacl` refuses 6965 of them. On each of the other 2628 the Python rules, Oxigraph and Relate must agree, and they do. `semantic/gates/v2/sweep_record.json` is the record of that run. It names the SHA-256 of the ontology, of the shapes, of each query, of the Python rule modules and of the list of changes. The tests run a sample of 595 changes on every run and fail when the record is of another state of those files.
+
+The sweep changes one statement at a time. It takes its values from the graph, from other spellings of them and from the word `UNRESOLVED`. It does not try two changes together, except for the changes of class above and the deliberate breaks in the tests.
 
 ## Check the release
 
@@ -59,7 +61,7 @@ uv run --no-project --python 3.12 --with rdflib==7.6.0 --with pyshacl==0.40.2 --
 Relate is a program outside the Python packages, and CI does not install it. CI reads three recorded runs in its place:
 
 - `relate_evidence.json` for the sound release graph.
-- `semantic/gates/v2/relate_broken_gates.json` for each of the 87 broken gates that the property graph can show.
+- `semantic/gates/v2/relate_broken_gates.json` for each of the 90 broken gates that the property graph can show.
 - `semantic/gates/v2/sweep_record.json` for the whole sweep.
 
 Each of the first two names the SHA-256 of the seed statements and of each Cypher query it was made from. If the scenario, a broken gate, the projection or a query changes, the record is stale and the tests fail until someone records a new run. The sweep record is stale after a change to the ontology, the shapes, a query, the scenario, the Crosswalk Assertions or one of `integration/v2/semantic_release.py`, `crosswalks.py`, `authority.py` and `clocks.py`.

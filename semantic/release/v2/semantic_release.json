@@ -146,7 +146,7 @@
     "cypher_queries": {
       "access_decisions": "8172117f4a207a4488552a10f9f73c926cfca347be2c75b22ac60470e2102650",
       "close_entries": "15e34c7803406b83e4b47b1479e052c392865c9dc892d36ae6a7e4ca44e92395",
-      "data_product_placements": "2cd8e6849bef1ce170c0a538a790e2f537b39d53d8eae47b141d6de77b6a5b9c",
+      "data_product_placements": "37beda066d67c0e6f7f7d6a72183bdb3139c71569fd597408f1bb0a6af4cf7e0",
       "exposure_and_impact": "67437bffae713df702723794a80215c82add983600d680fe3c09745e0a74f627",
       "lot_states": "1d4a17b94b941c0b459a8748ca2a9cb6c90ac54da6bd53b23e1997f9dde626c2",
       "record_classes": "6b772e0cf2bc806829b0e4a519754e2728bbcc374ad2d5eda9598635e7e4bc57",
@@ -172,12 +172,12 @@
     },
     "shapes": {
       "path": "semantic/shapes/v2/ppc_bridge.shacl.ttl",
-      "sha256": "5579a1f9d9252eb20561a63c3b88f6a815eaff9b4590824af6d28e9286e5e46c"
+      "sha256": "7462125705700bf4a2e8a08b7a7034117ae44fab2502920f26a853d5d84a320a"
     },
     "sparql_queries": {
       "access_decisions": "7b5c08d56ef66c81c3e5dad920b23fc968e03864709635afd25190fdc645f9ac",
       "close_entries": "ed66ad754c9096c47d525f19567c4b91b8dbde4636818a45e4b7cc0c40c0a514",
-      "data_product_placements": "60c83a2a096f53055ff115bd8296189f90b3d5858f7f1478e183171822dbcbc3",
+      "data_product_placements": "ff001cacf48f106c1d74371ba973693dc3d176b26162b5bc5e523cd144e2c060",
       "exposure_and_impact": "b2fbba75308e351e7542b27c082302f1db0c222f3ddf0fd8bcfeabddc3996496",
       "lot_states": "875294b5507a86c7f048e662891cf04a0b9dddcdaf4e636b09080e9e68f819ab",
       "record_classes": "948c905315c5011c37f550d687ca77b29c6de3e9bbadd28ef4ba2ed818afed5c",
@@ -202,7 +202,7 @@
     },
     "relate_evidence": {
       "path": "semantic/release/v2/relate_evidence.json",
-      "sha256": "ce4327510cd3c58f33d89cc6da34208601d89489a9deb28d6ad173e23b4460e9"
+      "sha256": "3e82e4ad143a508d8c2b64c7ed742a0263003e1d21a559cf8754dcbf416adbb6"
     },
     "release_graph": {
       "sha256": "753d2805b5d576152439a6ece095d731514a5965748edb87f17ac4485546aff6",

@@ -6,7 +6,7 @@ SELECT ?data_product ?process ?placement WHERE {
   { ?proc dsbp:produces ?dp . BIND("owning-process" AS ?placement) }
   UNION
   { ?proc dsbp:consumes ?dp . BIND("context" AS ?placement) }
-  ?dp ppcb:recordId ?data_product .
+  ?dp a ppcb:DataProductBinding ; ppcb:recordId ?data_product .
   ?proc ppcb:recordId ?process .
 }
 ORDER BY ?data_product ?process ?placement

@@ -198,6 +198,20 @@ def answer_of_another_class(path: str, name: str, value: str) -> Callable[[rdfli
     return change
 
 
+def retyped(path: str, name: str, *changes: Callable[[rdflib.Graph], None]) -> Callable[[rdflib.Graph], None]:
+    """The record gets another class of the release, so no rule of its own class reads it, and then it is changed."""
+    def change(graph: rdflib.Graph) -> None:
+        graph.remove((rec(path), RDF.type, None))
+        graph.add((rec(path), RDF.type, SKOS.Concept if name == "Concept" else B[name]))
+        for further in changes:
+            further(graph)
+    return change
+
+
+def implements_from(path: str) -> Callable[[rdflib.Graph], None]:
+    return lambda graph: graph.add((rec(path), B.implementsInstruction, rec("option/OPT-0001")))
+
+
 def swap_produces_and_consumes(graph: rdflib.Graph) -> None:
     product = rec("data-product/DP-PHYSICAL-MOVEMENT")
     owner, reader = DSBP["process/DSBP-P-000890"], DSBP["process/DSBP-P-000633"]
@@ -343,7 +357,7 @@ BROKEN: tuple[Broken, ...] = (
            frozenset({"Gate4OptionIsNoDecision", "Gate1DecisionHasCutoffAndDecider"}),
            {"record_classes": "unexpected row: (OPT-0001 [string], Decision [string])"}),
     Broken("the decision implements an Option", "scenario", implement("option/OPT-0001"),
-           frozenset({"Gate1DecisionHasCutoffAndDecider", "Gate1ImplementedInstructionValidAtCutoff"})),
+           frozenset({"Gate1DecisionHasCutoffAndDecider", "Gate1ImplementedInstructionValidAtCutoff", "PropertyBelongsToItsClass"})),
     # Gate 5
     Broken("owl:sameAs links a native tag to a canonical tag", "release", same_as,
            frozenset({"Gate5NoSameAs", "OneValueOneDatatypeOneSpelling", "RecordHasOneIdentifier"}),
@@ -398,8 +412,16 @@ BROKEN: tuple[Broken, ...] = (
     Broken("produces and consumes are swapped", "scenario", swap_produces_and_consumes,
            frozenset({"Gate7OwningProcessProducesTheProduct"}),
            {"data_product_placements": "unexpected row: (DP-PHYSICAL-MOVEMENT [string], DSBP-P-000890 [string], context [string])"}),
+    # The rules of a gate find a record by its class. A record of another class may not state what they read.
+    Broken("the reader owns a data product that is typed as a concept", "scenario",
+           retyped("data-product/DP-PHYSICAL-MOVEMENT", "Concept", own_by_the_reader), frozenset({"PropertyBelongsToItsClass"}),
+           {"data_product_placements": "expected row is missing: (DP-PHYSICAL-MOVEMENT [string], DSBP-P-000890 [string], owning-process [string])"}),
+    Broken("a data product typed as an Option is produced and consumed", "scenario",
+           retyped("data-product/DP-PHYSICAL-MOVEMENT", "Option", swap_produces_and_consumes), frozenset({"PropertyBelongsToItsClass"}),
+           {"data_product_placements": "expected row is missing: (DP-PHYSICAL-MOVEMENT [string], DSBP-P-000890 [string], owning-process [string])"}),
+    Broken("a Lot implements an Option", "scenario", implements_from("lot/LOT-52"), frozenset({"PropertyBelongsToItsClass"})),
     Broken("a Potential Exposure carries an amount", "scenario", amount_on_the_exposure,
-           frozenset({"Gate7PotentialExposureHasNoAmount"}),
+           frozenset({"Gate7PotentialExposureHasNoAmount", "PropertyBelongsToItsClass"}),
            {"exposure_and_impact": "expected row is missing: (EXP-0001 [string], POTENTIAL_EXPOSURE [string], null, null, SYNTHETIC [string])"}),
     Broken("a Potential Exposure is typed as a Quantified Impact", "scenario", add_type("exposure/EXP-0001", "QuantifiedImpact"),
            frozenset({"Gate7PotentialExposureHasNoAmount", "Gate7QuantifiedImpactHasAmountUnitAndProvenance"}),
@@ -491,18 +513,18 @@ BROKEN: tuple[Broken, ...] = (
            put("unit-conversion/ppmw-to-P1", "factor", rdflib.Literal("NaN", datatype=XSD.decimal)),
            frozenset({"OneValueOneDatatypeOneSpelling"}), {"unit_conversions": "which is no finite number"}),
     Broken("a grant points at a Dataset that is no record", "scenario", grant_for_a_dataset_that_is_no_record,
-           frozenset({"Gate1RelianceOnRevisionAvailableAtCutoff", "Gate6AccessGrantShape", "RecordHasOneIdentifier"}),
+           frozenset({"Gate1RelianceOnRevisionAvailableAtCutoff", "Gate6AccessGrantShape", "PropertyBelongsToItsClass", "RecordHasOneIdentifier"}),
            {"revision_states": "unexpected row: (DEC-0001 [string], REV-A1 [string], EXCLUDED_NO_ACCESS [string])",
             "access_decisions": "unexpected row: (P6-01 [string], DENY [string])"}),
     Broken("a record has a class of another namespace", "scenario", class_of_another_namespace, frozenset({"RecordHasOneIdentifier"})),
     Broken("a decision considered a blank node", "scenario", option_that_is_a_blank_node,
-           frozenset({"Gate1DecisionHasCutoffAndDecider", "OneValueOneDatatypeOneSpelling", "RecordHasOneIdentifier"})),
+           frozenset({"Gate1DecisionHasCutoffAndDecider", "OneValueOneDatatypeOneSpelling", "PropertyBelongsToItsClass", "RecordHasOneIdentifier"})),
     Broken("two Datasets share one identifier", "scenario", set_text("dataset/finance_close", "recordId", "commercial_orders"),
            frozenset({"Gate6StoredAnswerIsTheAnswerOfTheGrants", "RecordIdentifierNamesOneRecord"})),
     Broken("a Dataset identifier is written in capital letters", "scenario", set_text("dataset/r25_scores", "recordId", "R25_SCORES"),
            frozenset({"Gate6DatasetShape"})),
     Broken("the Dataset of a grant is typed as a Unit", "scenario", dataset_typed_as_a_unit,
-           frozenset({"Gate1RevisionShape", "Gate6AccessGrantShape", "Gate6ProbeHasOneAnswer", "UnitShape"}),
+           frozenset({"Gate1RevisionShape", "Gate6AccessGrantShape", "Gate6ProbeHasOneAnswer", "PropertyBelongsToItsClass", "UnitShape"}),
            {"revision_states": "expected row is missing: (DEC-0001 [string], REV-A1 [string], RELIED_ON [string])",
             "access_decisions": "expected row is missing: (P6-01 [string], ALLOW [string])"}),
     # What a probe asks, and the clocks of a record.
@@ -519,9 +541,11 @@ BROKEN: tuple[Broken, ...] = (
            {"revision_states": "unexpected row: (DEC-0001 [string], REV-D1 [string], ACCESSIBLE_NOT_RELIED_ON [string])",
             "access_decisions": "unexpected row: (P6-02 [string], ALLOW [string])"}),
     Broken("a stored identity answer has another class and merges a colliding tag", "release",
-           answer_of_another_class("identity-resolution/P5-03", "resolvedRef", TI_101_CDU), frozenset({"Gate5ProbeHasOneAnswer"})),
+           answer_of_another_class("identity-resolution/P5-03", "resolvedRef", TI_101_CDU),
+           frozenset({"Gate5ProbeHasOneAnswer", "PropertyBelongsToItsClass"})),
     Broken("a stored access answer has another class and opens the hold-out data", "release",
-           answer_of_another_class("access-decision/P6-09", "decision", "ALLOW"), frozenset({"Gate6ProbeHasOneAnswer"})),
+           answer_of_another_class("access-decision/P6-09", "decision", "ALLOW"),
+           frozenset({"Gate6ProbeHasOneAnswer", "PropertyBelongsToItsClass"})),
     Broken("an accepted assertion names the word UNRESOLVED as its reference", "stated",
            set_text("crosswalk-assertion/XW-0001", "canonicalRef", "UNRESOLVED"),
            frozenset({"Gate5UnresolvedOnlyWhenTheAssertionsLeaveDoubt", "OneValueOneDatatypeOneSpelling"}),
@@ -534,6 +558,12 @@ BROKEN: tuple[Broken, ...] = (
                              "canonical [string], OWN [string])"}),
 )
 
+
+# The class table allows these and the hand-written scenario has no record that shows them.
+CLASSES_THE_SCENARIO_DOES_NOT_SHOW = frozenset({
+    ("aboutDataProduct", "PotentialExposure"), ("aboutDataProduct", "QuantifiedImpact"), ("aboutDataProduct", "DataProductBinding"),
+    ("validUntilUtc", "ReleaseAuthorization"),
+})
 
 BROKEN_BY_NAME = {broken.name: broken for broken in BROKEN}
 
@@ -955,8 +985,11 @@ def sweep_key() -> dict[str, Any]:
     }
 
 
-def sweep_record(results: Sequence[dict[str, Any]], relate_version: str) -> dict[str, Any]:
-    """Return the record of a whole sweep: how many changed graphs each kind of change gave and how many pyshacl accepted."""
+def sweep_record(results: Sequence[dict[str, Any]], retyped: Sequence[tuple[str, str, list[str]]], relate_version: str) -> dict[str, Any]:
+    """Return the record of a whole sweep: how many changed graphs each kind of change gave and how many pyshacl accepted.
+
+    ``retyped`` holds the verdict of pyshacl on a record of every class that was given every other class.
+    """
     changes = all_changes()
     by_kind: dict[str, dict[str, int]] = {}
     for result in results:
@@ -974,6 +1007,7 @@ def sweep_record(results: Sequence[dict[str, Any]], relate_version: str) -> dict
         "refused": len(results) - accepted,
         "by_kind": dict(sorted(by_kind.items())),
         "problems": sweep_problems(results),
+        "retyped_records": {"changes": len(retyped), "accepted": sorted([own, other] for own, other, shapes in retyped if not shapes)},
     }
 
 
@@ -1245,6 +1279,49 @@ class OntologyRuleTests(unittest.TestCase):
         self.assertEqual({str(item) for item in Collection(shapes, shapes.value(shape, sh.ignoredProperties))},
                          {str(RDF.type), str(B.recordId)})
 
+    def test_the_class_table_has_a_line_for_every_property_and_is_the_one_of_the_sound_graph(self):
+        """A property without a line could be stated under a class whose rules no engine applies."""
+        from rdflib.collection import Collection
+
+        sh = rdflib.Namespace("http://www.w3.org/ns/shacl#")
+        shapes = rdflib.Graph().parse(sr.SHAPES_PATH, format="turtle")
+        value_shape, table = rdflib.URIRef(sr.VALUE_SHAPE), rdflib.URIRef(SHAPES + "PropertyBelongsToItsClass")
+        properties = {shapes.value(constraint, sh.path) for constraint in shapes.objects(value_shape, sh.property)}
+        free = {RDFS.label, B.provenanceClass}
+        subjects: dict[Any, set[Any]] = {}
+        for line in shapes.objects(table, sh["or"]):
+            branches = list(Collection(shapes, line))
+            classes = {shapes.value(branch, sh["class"]) for branch in branches} - {None}
+            stated = {shapes.value(none, sh.path) for branch in branches for none in shapes.objects(branch, sh.property)
+                      if shapes.value(none, sh.maxCount) == rdflib.Literal(0)}
+            self.assertTrue(classes and stated, "a line of the table names no class or no property")
+            for name in stated:
+                self.assertNotIn(name, subjects, "a property has two lines")
+                subjects[name] = classes
+        never = {shapes.value(c, sh.path) for c in shapes.objects(table, sh.property) if shapes.value(c, sh.maxCount) == rdflib.Literal(0)}
+        self.assertEqual(sorted(properties - free - never - set(subjects)), [], "a property has no line in the class table")
+        self.assertEqual(sorted((set(subjects) | never) - properties), [], "the class table names a property no record may state")
+        objects: dict[Any, set[Any]] = {}
+        for constraint in shapes.objects(table, sh.property):
+            either = shapes.value(constraint, sh["or"])
+            nodes = [constraint] if either is None else list(Collection(shapes, either))
+            if classes := {shapes.value(node, sh["class"]) for node in nodes} - {None}:
+                objects[shapes.value(constraint, sh.path)] = classes
+        links = {shapes.value(c, sh.path) for c in shapes.objects(value_shape, sh.property) if shapes.value(c, sh.nodeKind) == sh.IRI}
+        self.assertEqual(sorted(links - never), sorted(objects), "a link has no class of the record it points at")
+        # The sound graph states each property under every class of its line and under no other.
+        graph = release()
+        seen_subjects: dict[Any, set[Any]] = {}
+        seen_objects: dict[Any, set[Any]] = {}
+        for subject, name, value in graph:
+            if name in subjects:
+                seen_subjects.setdefault(name, set()).update(subjects[name] & set(graph.objects(subject, RDF.type)))
+            if name in objects:
+                seen_objects.setdefault(name, set()).update(objects[name] & set(graph.objects(value, RDF.type)))
+        unused = {(str(name).split("#")[-1], str(kind).split("#")[-1]) for table_, seen in ((subjects, seen_subjects), (objects, seen_objects))
+                  for name, kinds in table_.items() for kind in kinds - seen.get(name, set())}
+        self.assertEqual(unused, CLASSES_THE_SCENARIO_DOES_NOT_SHOW, "a class of the table that the sound graph does not show")
+
     def test_a_process_step_correspondence_is_not_functional(self):
         self.assertIn((B.correspondsToStep, RDF.type, OWL.ObjectProperty), self.ONTOLOGY)
         for kind in (OWL.FunctionalProperty, OWL.InverseFunctionalProperty):
@@ -1509,6 +1586,63 @@ class StoredAnswerTests(unittest.TestCase):
             verdicts = list(pool.map(shapes_of_stored_answer_change, range(len(changes)), chunksize=4))
         accepted = [f"{node} with {changed}" for (node, changed), shapes in zip(changes, verdicts) if not shapes]
         self.assertEqual(accepted, [], "pyshacl accepts a release graph whose stored answer was changed")
+
+
+def class_sets() -> list[tuple[tuple[Any, ...], Any]]:
+    """Return each set of classes a record of the sound graph has, with the record that states the most under it."""
+    graph = release()
+    best: dict[tuple[Any, ...], Any] = {}
+    for record in sorted(set(graph.subjects(B.recordId, None))):
+        classes = tuple(sorted(graph.objects(record, RDF.type)))
+        if classes not in best or len(list(graph.predicate_objects(record))) > len(list(graph.predicate_objects(best[classes]))):
+            best[classes] = record
+    return sorted(best.items())
+
+
+def shapes_of_retyped_record(pair: tuple[int, int]) -> tuple[str, str, list[str]]:
+    """The record of one set of classes gets the classes of another set and is not changed otherwise."""
+    (own, record), (other, _) = (class_sets()[index] for index in pair)
+    graph = copy_of(release())
+    graph.remove((record, RDF.type, None))
+    for name in other:
+        graph.add((record, RDF.type, name))
+    names = ["+".join(str(name).split("#")[-1] for name in classes) for classes in (own, other)]
+    with parsed_queries_kept():
+        return names[0], names[1], sorted(violated_shapes(graph))
+
+
+def retyped_pairs() -> list[tuple[int, int]]:
+    """Every set of classes of the sound graph against every other set."""
+    count = len(class_sets())
+    return [(own, other) for own in range(count) for other in range(count) if own != other]
+
+
+def retyped_verdicts(pairs: Sequence[tuple[int, int]]) -> list[tuple[str, str, list[str]]]:
+    with ProcessPoolExecutor(max_workers=min(len(pairs), os.cpu_count() or 1)) as pool:
+        return list(pool.map(shapes_of_retyped_record, pairs, chunksize=4))
+
+
+# The exposure of the scenario states nothing but its identifier, a label and a provenance class, which a record of any
+# class may state. The rows of gate 7 then miss it, so the release still stops.
+RETYPED_AND_ACCEPTED = [["PotentialExposure", "Concept"], ["PotentialExposure", "Option"]]
+
+
+class RetypedRecordTests(unittest.TestCase):
+    """The rules of a gate read the records of one class, so a record must not leave them by taking another class."""
+
+    def test_a_record_cannot_leave_the_rules_of_its_class_by_taking_another_class(self):
+        """The two classes that ask least of a record. The record of the whole sweep holds all pairs of classes."""
+        names = ["+".join(str(name).split("#")[-1] for name in classes) for classes, _ in class_sets()]
+        self.assertEqual(len(names), 26)
+        verdicts = retyped_verdicts([(own, other) for own, other in retyped_pairs() if names[other] in ("Concept", "Option")])
+        self.assertEqual(len(verdicts), 2 * 25)
+        self.assertEqual(sorted([own, other] for own, other, shapes in verdicts if not shapes), RETYPED_AND_ACCEPTED,
+                         "a record that took another class")
+        for other in ("Concept", "Option"):
+            graph = copy_of(release())
+            retyped("exposure/EXP-0001", other)(graph)
+            self.assertTrue(any("expected row is missing: (EXP-0001" in problem for problem in
+                                sr.sparql_gate_problems(graph, EXPECTED)["exposure_and_impact"]), other)
 
 
 class BrokenGateTests(unittest.TestCase):
@@ -1856,6 +1990,7 @@ class SweepTests(unittest.TestCase):
         self.assertEqual({kind: row["changes"] for kind, row in record["by_kind"].items()}, CHANGES_BY_KIND)
         self.assertEqual(sum(row["accepted"] for row in record["by_kind"].values()), record["accepted"])
         self.assertGreater(record["accepted"], 0, "no changed graph was compared across the engines")
+        self.assertEqual(record["retyped_records"], {"changes": len(retyped_pairs()), "accepted": RETYPED_AND_ACCEPTED})
         self.assertEqual(SWEEP_RECORD_PATH.read_text(encoding="utf-8"), sr.json_text(record))
 
     def test_keeping_parsed_queries_changes_no_verdict(self):

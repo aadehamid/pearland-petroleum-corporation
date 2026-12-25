@@ -263,7 +263,7 @@
 <li>PPC is the root Refinery A world model (ADR-0082), supplying Unit 5A observable bundles (ADR-0081) and scoped ERPNext/OT modes to tar-twin-frozen-worklist-demo while keeping active blind keys in restricted R2.</li>
       </ul>
       <div class="card-grid">
-        <div class="stat-card"><div class="stat-val">EPM</div><div class="stat-desc">Process ontology and KPI definitions (pending ds-business-process/1.0)</div></div>
+        <div class="stat-card"><div class="stat-val">EPM</div><div class="stat-desc">Process ontology and KPIs: World Model v2 pins release 1.0.1, v1 still waits for ds-business-process/1.0</div></div>
 <div class="stat-card"><div class="stat-val">ICE v1.2.0</div><div class="stat-desc">22 of 22 OT tags mapped across 13 UNECE units</div></div>
 <div class="stat-card"><div class="stat-val">EDI v1.0.0</div><div class="stat-desc">Structured DEXPI CFG-0 graph and M2 ledger</div></div>
 <div class="stat-card"><div class="stat-val">ECE v1.0.0</div><div class="stat-desc">Cutoff decision dossiers and blind provenance rubric</div></div>
@@ -273,7 +273,7 @@
       <div class="visual-frame">
         <svg viewBox="0 0 640 250" class="diagram-svg" role="img" aria-label="Five repository ecosystem">
   <rect x="16" y="18" width="180" height="44" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
-  <text x="106" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">EPM (Pending 1.0)</text>
+  <text x="106" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">EPM (v1 pending, v2 1.0.1)</text>
   <text x="106" y="54" text-anchor="middle" font-size="11" fill="#475569">Processes, KPIs, ontology</text>
   <rect x="16" y="76" width="180" height="44" rx="8" fill="#e6f4f1" stroke="#0f766e" stroke-width="2"/>
   <text x="106" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">ICE (v1.2.0 Approved)</text>
@@ -775,9 +775,9 @@
       </ul>
       <div class="card-grid">
         <div class="stat-card"><div class="stat-val">QUALIFIED_PROVISIONAL</div><div class="stat-desc">6 / 6 PPC-VERIFY-001 families in the recorded run</div></div>
-<div class="stat-card"><div class="stat-val">3 / 4 upstream</div><div class="stat-desc">EDI, ECE, and ICE approved; only EPM pending</div></div>
+<div class="stat-card"><div class="stat-val">3 / 4 upstream</div><div class="stat-desc">World Model v1: EDI, ECE and ICE approved, EPM pending. v2 pins EPM 1.0.1</div></div>
 <div class="stat-card"><div class="stat-val">20 / 21 in register</div><div class="stat-desc">Historical approvals. ADR-0078 covers the archived audit.</div></div>
-<div class="stat-card"><div class="stat-val">Next decisions</div><div class="stat-desc">EPM adoption and independent R6 review (PPC-REVIEW-009)</div></div>
+<div class="stat-card"><div class="stat-val">Next decisions</div><div class="stat-desc">EPM adoption for v1 and independent R6 review (PPC-REVIEW-009)</div></div>
       </div>
     </div>
     <div class="col-right">
@@ -804,12 +804,12 @@
   </div>
   <aside class="speaker-notes" aria-label="Speaker notes for slide 12">
     <div class="notes-label">Speaker notes</div>
-    <p>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review. The historical register records 20 of 21 obligations as accepted. Changed inputs await review. Of the upstream contracts, 3 of 4 sibling releases have recorded runtime checks. The unfinished ontology stays outside PPC. Opt-in Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080). The archived ECE replay on 2026-12-02 covered 384 R2 files across 27 cutoffs. scripts/check.sh skips this network replay by default. The archived run rejected 4 of 4 negative controls.</p>
+    <p>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review. The historical register records 20 of 21 obligations as accepted. Changed inputs await review. Of the upstream contracts, 3 of 4 sibling releases have recorded runtime checks. World Model v1 and the archived R6 run use no EPM release. World Model v2 pins the issued EPM release downstream-ontology-1.0.1 in its own adapter record (ADR-0097), and that does not change the R6 verdict. Opt-in Compose overlays cover all six staged WP-7C apps (ADR-0077, ADR-0080). The archived ECE replay on 2026-12-02 covered 384 R2 files across 27 cutoffs. scripts/check.sh skips this network replay by default. The archived run rejected 4 of 4 negative controls.</p>
   </aside>
 </section>
 </main>
 <footer class="footer-meta">
-  <span>Source: PPC-GUIDE-001 (7982b53f122f) | Status: QUALIFIED_PROVISIONAL</span>
+  <span>Source: PPC-GUIDE-001 (31cc6f940ef9) | Status: QUALIFIED_PROVISIONAL</span>
   <span>Keyboard: Left/Right arrows to navigate, S for notes, G for all-slides view</span>
 </footer>
 <script>
