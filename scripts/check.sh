@@ -102,8 +102,14 @@ uv run --no-project --with pyyaml --with numpy \
 
 echo
 echo "== CrossHair symbolic contract checks (ADR-0090) =="
-uv run --no-project --python 3.12 python -m unittest tests.test_crosshair_report
 uv run --no-project --python 3.12 python -m verification.crosshair.report --all
+uv run --no-project --python 3.12 python -m unittest tests.test_crosshair_report
+
+echo
+echo "== World Model v2 clocks, closed-key schemas, hidden prefixes and negative controls (issue 264) =="
+uv run --no-project --python 3.12 --with jsonschema --with referencing --with pyyaml --with hypothesis --with tzdata \
+  --with crosshair-tool==0.0.118 --with z3-solver==5.5.0.0 \
+  python3 -m scripts.verify_tests v2-contracts
 
 echo "== WP-3B policy gate (ADR-0056), signed RBAC auth, and offline recorded-response agent (PO-10) =="
 uv run --no-project --with pyyaml python3 -m scripts.verify_tests policy

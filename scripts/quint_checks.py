@@ -183,7 +183,9 @@ def run_case(report: Path, work: Path, command: list[str], version: str, label: 
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         if isinstance(exc, subprocess.CalledProcessError):
             metadata["exit_code"] = exc.returncode
-        evidence.record(report, label, status="failed", command=attempted, reason=str(exc), **metadata)
+        # A solver that ran out of time found neither a proof nor a counterexample.
+        outcome = evidence.TIMEOUT if isinstance(exc, subprocess.TimeoutExpired) else "failed"
+        evidence.record(report, label, status=outcome, command=attempted, reason=str(exc), **metadata)
         raise
     evidence.record(report, label, status=status, depth=depth, command=args, apalache=apalache, **metadata)
     print(f"  {status}  {label} ({invariant}, depth {depth}, Apalache {apalache})", flush=True)

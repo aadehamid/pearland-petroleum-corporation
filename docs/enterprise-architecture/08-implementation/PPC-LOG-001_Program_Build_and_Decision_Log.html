@@ -192,7 +192,7 @@ a:hover { text-decoration: underline; }
     <div class="brand-tag">PPC-LOG-001</div>
     <div>
       <h1>Program Build and Decision Log</h1>
-      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (ac6d20da87d7)</div>
+      <div class="topbar-sub">Pearland Petroleum Corporation (fictional synthetic enterprise) &middot; Synced from PPC-LOG-001 Markdown (008bf7011d05)</div>
     </div>
   </div>
   <div class="pill-row">
@@ -328,15 +328,22 @@ a:hover { text-decoration: underline; }
           <td><span class="badge muted-badge"><code>QUALIFIED_PROVISIONAL</code></span></td>
           <td class="mono"><code>ADR-0077</code>, <code>ADR-0078</code>, <code>ADR-0087</code></td>
           <td>The recorded run passed all six families. The owner must authorize EPM adoption separately. PPC must verify conformance and obtain an independent qualification review.</td>
+        </tr>
+<tr>
+          <td><strong>World Model v2 (<code>WM2-01</code>..<code>WM2-09</code>)</strong></td>
+          <td>Shared synthetic data and headless integration: v2 clocks and schemas, workforce, generation, runtime, storage, observable projections and write-back (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/257">#257</a>)</td>
+          <td><span class="badge warn"><code>IN PROGRESS (WM2-01 OF 10 PPC TICKETS)</code></span></td>
+          <td class="mono"><code>ADR-0092</code>..<code>ADR-0098</code></td>
+          <td><code>WM2-01</code> (<a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/264">#264</a>) supplies the contracts only. No v2 data is generated, no v2 runtime starts and no sibling repository changes until tickets <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/265">#265</a> through <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/273">#273</a> land.</td>
         </tr></tbody>
       </table>
     </div>
   </section>
 
   <section class="card">
-    <h2>3. Chronological build and decision ledger (98 milestones)</h2>
+    <h2>3. Chronological build and decision ledger (99 milestones)</h2>
     <div class="filter-bar">
-      <button class="filter-btn active" data-filter="all">All (98)</button>
+      <button class="filter-btn active" data-filter="all">All (99)</button>
       <button class="filter-btn" data-filter="slice1">Slice 1</button>
       <button class="filter-btn" data-filter="world-model">World Model</button>
       <button class="filter-btn" data-filter="wp7bc">WP-7B / 7C</button>
@@ -1031,6 +1038,13 @@ a:hover { text-decoration: underline; }
           <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/194">#194</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/198">#198</a>, <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/199">#199</a>, <code>fix/prev2-bugs-194-198-199</code></td>
           <td>Copied <code>scn_c_harvey_manifest.json</code>, <code>harvey_2017_noaa_eia_vintage.json</code>, and <code>wp7b_scenario_c_evidence.json</code> into <code>infra/Dockerfile.workspace</code> <code>runtime</code> stage. Clarified <code>generators/paired_transfer.py</code> line 1874 comment to describe the <code>1e-9 * max(1.0, actual_out_kg)</code> rounding overshoot guard (covering zero-loss and <code>1/(1 - loss_fraction)</code> rounding). Added <code>_require_utc</code> in <code>policy/engine.py</code> across <code>_decision_time</code>, <code>_event_time</code>, <code>_auto_execute_count_last_hour</code>, and <code>classify_proposal</code> so naive, spring-forward, <code>fold != 0</code>, and overlap datetimes fail closed and <code>timedelta</code> arithmetic runs in UTC. Added regression tests in <code>tests/test_wp7b_scenario_c.py</code> (exact <code>runtime</code> stage lines) and <code>tests/test_authorized_effects.py</code> (leaving <code>PO-10</code>-pinned <code>tests/test_wp3b_policy_auth_agent.py</code> unchanged).</td>
           <td>Verified targeted suites (<code>test_authorized_effects</code>, <code>test_wp3b_policy_auth_agent</code>, <code>test_wp7b_scenario_c</code>, <code>test_j13_paired_transfers</code>, <code>test_living_docs_sync</code>), <code>po01_po12b_audit.verify_current_inputs</code>, <code>build_world_model_compendium.py --check</code>, and <code>scripts/build_program_build_log.py --check</code>; full <code>scripts/check.sh</code> and independent review results recorded in the pull request.</td>
+        </tr>
+<tr data-track="world-model">
+          <td class="mono">2026-12-24</td>
+          <td><span class="badge muted-badge">World Model v2 schemas, clocks, hidden prefixes and unfinished-check results (<code>WM2-01</code>)</span></td>
+          <td class="mono"><a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/264">#264</a>, <code>feat/wm2-01-schemas</code>, <a href="../../adr/0092-wm2-canonical-calendar-and-scenario-colocation.md">ADR-0092</a>, <code>ADR-0096</code>, <code>ADR-0097</code>, <a href="../../adr/0098-wm2-live-branch-writeback-and-verification-matrix.md">ADR-0098</a></td>
+          <td>Added eight additive Draft 2020-12 schemas under <code>schemas/v2/</code> (<code>canonical_superset</code>, <code>outbox_entry</code>, <code>action_proposal</code>, <code>action_authorization</code>, <code>action_receipt</code>, <code>writeback_step_receipt</code>, <code>common</code>, <code>workforce_v2_role</code>), each object closed with <code>additionalProperties: false</code> and each timestamp a UTC <code>Z</code> value with six fractional digits in a property named <code>*_utc</code>. <code>integration/v2/clocks.py</code> holds the seven artifact and seven event clocks, the America/Chicago projection with <code>fold</code>, and the cutoff rule <code>ingested_at_utc &lt;= cutoff_utc</code>. <code>integration/v2/contracts.py</code> validates records, refuses an approver who is the proposer, and derives the read-only Backcasting and <code>J29</code> key sets from the superset schema. <code>infra/r2/r2_prefix_map.yaml</code> (<code>1.1.0</code>) gains six operational and five hidden v2 prefixes, all hidden ones under <code>evaluation/hidden/v2/</code>, checked by <code>evaluations/v2_r2_prefix_map.py</code> against the prefixes copied from <code>ADR-0096</code>. <code>ppc-verification/1</code> now records <code>INCONCLUSIVE</code>, <code>TIMEOUT</code> and <code>UNSUPPORTED</code> as three distinct results that no gate accepts, lists them under <code>blocked_claims</code>, and gives the gate the result <code>INCONCLUSIVE</code> with a non-zero exit when no failure was seen. The CrossHair run writes a <code>crosshair</code> row into the <code>checks</code> report, and a new exception in <code>contracts.toml</code> needs an <code>inconclusive_discharge</code> row naming a <code>*_boundary</code> property, a second test and a reason. The 57 exceptions that predate this rule are pinned by digest so they cannot grow; their review stays parked in <a href="https://github.com/aadehamid/pearland-petroleum-corporation/issues/251">#251</a>. The frozen v1 schemas, <code>ADR-0069</code> and the legacy inventory entries are unchanged.</td>
+          <td><code>tests/test_wm2_01_contracts.py</code> (<code>29</code> tests: a hand-worked table of the six transitions from <code>2025-11-02</code> to <code>2028-03-12</code>, an hourly comparison with the zone database, <code>51</code> golden invalid records, and SHA-256 pins on <code>15</code> v1 schema files and <code>ADR-0069</code>), <code>tests/test_wm2_01_verification_states.py</code> (<code>8</code>), <code>tests/test_crosshair_report.py</code> (<code>24</code>), and two new CrossHair modules with <code>15</code> confirmed conditions and <code>0</code> exceptions (inventory now <code>21</code> modules, <code>237</code> properties, <code>239</code> conditions). <code>scripts/wm2_mutation_controls.py</code> applies <code>18</code> negative controls to a disposable copy, including the flipped cutoff comparison, the dropped <code>fold</code>, the dropped offset check, a hidden prefix outside <code>evaluation/hidden/v2/</code>, an injected unknown key, an <code>additionalProperties</code> leak and a timeout accepted as a pass. <code>15</code> must make a named test fail and <code>3</code> must make CrossHair report a counterexample. Each did, and each detector passed after the change was undone. The structured plan and results records and their logs are in <code>verification/evidence/wm2-01/</code>.</td>
         </tr></tbody>
       </table>
     </div>
@@ -1043,8 +1057,8 @@ a:hover { text-decoration: underline; }
       <table>
         <thead><tr><th>Artifact</th><th>Digest / SHA-256</th></tr></thead>
         <tbody>
-          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">ac6d20da87d7</td></tr>
-          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">d204af710762</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/08-implementation/PPC-LOG-001_Program_Build_and_Decision_Log.md</td><td class="mono">008bf7011d05</td></tr>
+          <tr><td class="mono">docs/enterprise-architecture/independent-review/PPC-REVIEW-008_Refinery_A_World_Model_Compendium.html</td><td class="mono">7e495efff046</td></tr>
           <tr><td class="mono">fixtures/golden/r6_provisional_qualification_evidence.json</td><td class="mono">7f1176030a9dfd5bc975a173cf08fb29bc35915bb9f10edce1ecad0ca5836b4b</td></tr>
           <tr><td class="mono">fixtures/golden/wm3_plantwide_validation_evidence.json</td><td class="mono">c328eac2a8ee8954708c98843188859c34d87be0cab9909eda43eeb3405f2a47</td></tr>
           <tr><td class="mono">fixtures/golden/po01_po12b_verification_audit.json</td><td class="mono">b637ef35519bc8b8d4b2f5c2b932d7277a34ba8efbe99c0461717e2051141c7f</td></tr>

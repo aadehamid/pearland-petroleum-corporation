@@ -1,0 +1,1020 @@
+{
+  "provenance_class": "SYNTHETIC",
+  "property_id": "WM2-SCH-01",
+  "description": "Golden valid and invalid records for the PPC v2 schemas. Every identifier and value is invented for the test and describes no real order, customer or person. Each invalid case starts from the valid record of its schema, applies the listed edits and must be rejected with a message that contains the expect text.",
+  "valid": {
+    "canonical_superset": {
+      "schema_version": "2.0.0",
+      "canonical_event_id": "evt:example:0001",
+      "provenance_class": "SYNTHETIC",
+      "scope": {
+        "contract": "ppc-world-model-v2",
+        "classification": "SYNTHETIC",
+        "world": "ppc-v2-example",
+        "site": "refinery-a",
+        "branch": "main",
+        "period": "2026-06",
+        "purpose": "schema-vector",
+        "order": "ORDER-EXAMPLE-1",
+        "commodity": "ULSD",
+        "terminal": "TERMINAL-EXAMPLE",
+        "customer": "CUSTOMER-EXAMPLE",
+        "basis": "bbl",
+        "currency": "USD",
+        "producer_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "evidence_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "contract": {
+        "id": "CONTRACT-EXAMPLE-1",
+        "effective_at_utc": "2026-06-01T14:00:00.000000Z",
+        "recorded_at_utc": "2026-06-01T14:00:00.000000Z",
+        "delivered_at_utc": "2026-06-01T14:00:20.000000Z",
+        "due_at_utc": "2026-06-20T22:00:00.000000Z",
+        "bbl": 1000,
+        "agreed_cents_bbl": 9000,
+        "cost_cents_bbl": 8000,
+        "planned_freight_cents": 50000,
+        "shortfall_penalty_cents_bbl": 150,
+        "title": "Example split delivery",
+        "seller": "PPC"
+      },
+      "event": {
+        "id": "EVENT-EXAMPLE-1",
+        "event_type": "example.delivery.recorded",
+        "source_system": "erpnext",
+        "effective_at_utc": "2026-06-15T12:00:00.000000Z",
+        "observed_at_utc": "2026-06-15T12:00:05.000000Z",
+        "recorded_at_utc": "2026-06-15T12:00:10.000000Z",
+        "published_at_utc": "2026-06-15T12:00:20.000000Z",
+        "delivered_at_utc": "2026-06-15T12:00:30.000000Z",
+        "ingested_at_utc": "2026-06-15T12:01:30.000000Z",
+        "cutoff_utc": "2026-06-15T12:01:30.000000Z"
+      },
+      "artifact": {
+        "id": "ARTIFACT-EXAMPLE-1",
+        "revision": 2,
+        "revision_status": "SUPERSEDED",
+        "authored_at_utc": "2026-06-10T15:00:00.000000Z",
+        "effective_from_utc": "2026-06-11T05:00:00.000000Z",
+        "effective_to_utc": "2026-06-18T05:00:00.000000Z",
+        "recorded_at_utc": "2026-06-10T15:05:00.000000Z",
+        "published_at_utc": "2026-06-10T15:05:10.000000Z",
+        "delivered_at_utc": "2026-06-10T15:05:20.000000Z",
+        "ingested_at_utc": "2026-06-10T15:06:00.000000Z"
+      },
+      "authority": {
+        "access_grant_ids": [
+          "GRANT-EXAMPLE-1"
+        ],
+        "release_authorization_ids": [
+          "RELEASE-EXAMPLE-1"
+        ],
+        "operational_permit_ids": []
+      },
+      "site_projection": {
+        "time_zone": "America/Chicago",
+        "clocks": {
+          "event.effective_at_chicago": {
+            "local": "2026-06-15T07:00:00.000000-05:00",
+            "fold": 0
+          }
+        }
+      }
+    },
+    "outbox_entry": {
+      "schema_version": "2.0.0",
+      "outbox_id": "OUTBOX-EXAMPLE-1",
+      "source_system": "twenty_crm",
+      "source_transaction_id": "TXN-EXAMPLE-1",
+      "event_id": "EVENT-EXAMPLE-1",
+      "delivery_key": "DELIVERY-EXAMPLE-1",
+      "branch_id": "main",
+      "source_sequence": 7,
+      "payload_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "publish_status": "PUBLISHED",
+      "created_at_utc": "2026-06-15T12:00:10.000000Z",
+      "published_at_utc": "2026-06-15T12:00:20.000000Z",
+      "attempt_count": 1
+    },
+    "action_proposal": {
+      "schema_version": "2.0.0",
+      "proposal_id": "PROPOSAL-EXAMPLE-1",
+      "decision_id": "DECISION-EXAMPLE-1",
+      "payload_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "status": "RECOMMENDED",
+      "authority_class": "REQUIRE_APPROVAL",
+      "approval_tier": 1,
+      "proposer_actor_id": "ACTOR-EXAMPLE-PROPOSER",
+      "acting_for_assignment_id": "ASSIGNMENT-EXAMPLE-1",
+      "knowledge_cutoff_utc": "2026-06-15T12:01:30.000000Z",
+      "measurement_basis": "bbl",
+      "action_type": "example.credit_hold_release",
+      "target_id": "ORDER-EXAMPLE-1",
+      "quantity": 1000,
+      "unit": "bbl",
+      "estimated_margin_effect_usd": null,
+      "estimated_notional_usd": 90000,
+      "model_run_id": null,
+      "branch_id": "main",
+      "expected_source_revisions": {
+        "erpnext": "rev-41"
+      },
+      "policy_version": "2.0.0",
+      "approver_role": "Credit Manager",
+      "evidence_release_id": "RELEASE-EXAMPLE-1",
+      "expires_at_utc": "2026-06-15T18:00:00.000000Z",
+      "idempotency_key": "IDEM-EXAMPLE-1",
+      "provenance_class": "SYNTHETIC"
+    },
+    "action_authorization": {
+      "schema_version": "2.0.0",
+      "authorization_id": "AUTH-EXAMPLE-1",
+      "authorized_at_utc": "2026-06-15T13:00:00.000000Z",
+      "proposal_id": "PROPOSAL-EXAMPLE-1",
+      "proposal_payload_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "branch_id": "main",
+      "authorization_expiry_utc": "2026-06-15T17:00:00.000000Z",
+      "proposer_actor_id": "ACTOR-EXAMPLE-PROPOSER",
+      "approver_actor_id": "ACTOR-EXAMPLE-APPROVER",
+      "approver_role": "Credit Manager",
+      "approver_is_human": true,
+      "acting_for_assignment_id": "ASSIGNMENT-EXAMPLE-1",
+      "scope": "ORDER-EXAMPLE-1",
+      "policy_version": "2.0.0",
+      "policy_check_id": "CHECK-EXAMPLE-1",
+      "decision": "APPROVED",
+      "denial_reason": null,
+      "audit_evidence": {
+        "signature_kind": "ED25519",
+        "signature_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "session_id": "SESSION-EXAMPLE-1"
+      }
+    },
+    "action_receipt": {
+      "schema_version": "2.0.0",
+      "receipt_id": "RECEIPT-EXAMPLE-1",
+      "proposal_id": "PROPOSAL-EXAMPLE-1",
+      "authorization_basis_kind": "HUMAN_AUTHORIZATION",
+      "authorization_basis_id": "AUTH-EXAMPLE-1",
+      "idempotency_key": "IDEM-EXAMPLE-1",
+      "source_revisions": {
+        "erpnext": "rev-41"
+      },
+      "execution_status": "CONFLICT_STALE_REVISION",
+      "executed_at_utc": "2026-06-15T13:05:00.000000Z",
+      "business_effect_id": null,
+      "blocked_reason": "erpnext moved from rev-41 to rev-42",
+      "branch_id": "main"
+    },
+    "writeback_step_receipt": {
+      "schema_version": "2.0.0",
+      "step_receipt_id": "STEP-EXAMPLE-2",
+      "receipt_id": "RECEIPT-EXAMPLE-1",
+      "proposal_id": "PROPOSAL-EXAMPLE-1",
+      "branch_id": "main",
+      "step_index": 1,
+      "target_system": "finance_gl",
+      "idempotency_key": "IDEM-EXAMPLE-1:1",
+      "payload_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "expected_source_revision": "rev-9",
+      "observed_source_revision": "rev-9",
+      "step_status": "COMPENSATED",
+      "attempt_count": 1,
+      "recorded_at_utc": "2026-06-15T13:05:30.000000Z",
+      "business_effect_id": null,
+      "blocked_reason": "Step 0 was reversed after the stale revision",
+      "compensates_step_receipt_id": "STEP-EXAMPLE-1"
+    }
+  },
+  "invalid": [
+    {
+      "id": "unknown-top-level-key",
+      "schema": "canonical_superset",
+      "why": "A key the schema does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "note"
+          ],
+          "x"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "unknown-scope-key",
+      "schema": "canonical_superset",
+      "why": "A key the scope does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "scope",
+            "region"
+          ],
+          "gulf"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "unknown-event-key",
+      "schema": "canonical_superset",
+      "why": "A key the event does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "trace"
+          ],
+          "x"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "unknown-contract-key",
+      "schema": "canonical_superset",
+      "why": "A key the contract does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "contract",
+            "discount"
+          ],
+          1
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "unknown-artifact-key",
+      "schema": "canonical_superset",
+      "why": "A key the artifact does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "artifact",
+            "owner"
+          ],
+          "x"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "unknown-authority-key",
+      "schema": "canonical_superset",
+      "why": "A fourth authority list",
+      "edits": [
+        [
+          "set",
+          [
+            "authority",
+            "role_ids"
+          ],
+          []
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "clock-without-utc-suffix",
+      "schema": "canonical_superset",
+      "why": "A clock named without the _utc suffix",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "ingested_at"
+          ],
+          "2026-06-15T12:01:30.000000Z"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "required-clock-missing-suffix",
+      "schema": "canonical_superset",
+      "why": "The required clock renamed without the suffix",
+      "edits": [
+        [
+          "remove",
+          [
+            "event",
+            "recorded_at_utc"
+          ]
+        ],
+        [
+          "set",
+          [
+            "event",
+            "recorded_at"
+          ],
+          "2026-06-15T12:00:10.000000Z"
+        ]
+      ],
+      "expect": "recorded_at_utc"
+    },
+    {
+      "id": "naive-timestamp",
+      "schema": "canonical_superset",
+      "why": "A timestamp with no zone",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "effective_at_utc"
+          ],
+          "2026-06-15T12:00:00.000000"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "offset-timestamp",
+      "schema": "canonical_superset",
+      "why": "A Chicago offset where UTC Z is required",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "effective_at_utc"
+          ],
+          "2026-06-15T07:00:00.000000-05:00"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "plus-zero-offset",
+      "schema": "canonical_superset",
+      "why": "UTC written as +00:00",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "effective_at_utc"
+          ],
+          "2026-06-15T12:00:00.000000+00:00"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "seconds-precision",
+      "schema": "canonical_superset",
+      "why": "No microseconds",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "effective_at_utc"
+          ],
+          "2026-06-15T12:00:00Z"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "hour-24",
+      "schema": "canonical_superset",
+      "why": "Hour 24",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "effective_at_utc"
+          ],
+          "2026-06-15T24:00:00.000000Z"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "impossible-date",
+      "schema": "canonical_superset",
+      "why": "30 February passes the pattern and is not a date",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "effective_at_utc"
+          ],
+          "2026-02-30T12:00:00.000000Z"
+        ]
+      ],
+      "expect": "event.effective_at_utc"
+    },
+    {
+      "id": "provenance-enum",
+      "schema": "canonical_superset",
+      "why": "A provenance class outside the five",
+      "edits": [
+        [
+          "set",
+          [
+            "provenance_class"
+          ],
+          "ASSUMED"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "scope-classification-enum",
+      "schema": "canonical_superset",
+      "why": "A scope classification outside the five",
+      "edits": [
+        [
+          "set",
+          [
+            "scope",
+            "classification"
+          ],
+          "REAL"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "source-system-enum",
+      "schema": "canonical_superset",
+      "why": "A source system that is not registered",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "source_system"
+          ],
+          "sap"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "schema-version",
+      "schema": "canonical_superset",
+      "why": "A v1 version number",
+      "edits": [
+        [
+          "set",
+          [
+            "schema_version"
+          ],
+          "1.0.0"
+        ]
+      ],
+      "expect": "2.0.0"
+    },
+    {
+      "id": "commit-not-40-hex",
+      "schema": "canonical_superset",
+      "why": "A short commit",
+      "edits": [
+        [
+          "set",
+          [
+            "scope",
+            "producer_commit"
+          ],
+          "abc123"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "float-quantity",
+      "schema": "canonical_superset",
+      "why": "A fractional barrel count",
+      "edits": [
+        [
+          "set",
+          [
+            "contract",
+            "bbl"
+          ],
+          1000.5
+        ]
+      ],
+      "expect": "is not of type"
+    },
+    {
+      "id": "ingest-before-delivery",
+      "schema": "canonical_superset",
+      "why": "Ingested before it was delivered",
+      "edits": [
+        [
+          "set",
+          [
+            "event",
+            "ingested_at_utc"
+          ],
+          "2026-06-15T12:00:29.000000Z"
+        ],
+        [
+          "set",
+          [
+            "event",
+            "cutoff_utc"
+          ],
+          "2026-06-15T12:00:29.000000Z"
+        ]
+      ],
+      "expect": "ingested_at_utc"
+    },
+    {
+      "id": "superseded-without-end",
+      "schema": "canonical_superset",
+      "why": "A superseded revision with no end of validity",
+      "edits": [
+        [
+          "set",
+          [
+            "artifact",
+            "effective_to_utc"
+          ],
+          null
+        ]
+      ],
+      "expect": "effective_to_utc"
+    },
+    {
+      "id": "validity-ends-before-start",
+      "schema": "canonical_superset",
+      "why": "A validity window that ends before it starts",
+      "edits": [
+        [
+          "set",
+          [
+            "artifact",
+            "effective_to_utc"
+          ],
+          "2026-06-11T05:00:00.000000Z"
+        ]
+      ],
+      "expect": "effective_to_utc"
+    },
+    {
+      "id": "authority-id-in-two-lists",
+      "schema": "canonical_superset",
+      "why": "One identifier used as a grant and as a permit",
+      "edits": [
+        [
+          "set",
+          [
+            "authority",
+            "operational_permit_ids"
+          ],
+          [
+            "GRANT-EXAMPLE-1"
+          ]
+        ]
+      ],
+      "expect": "also listed"
+    },
+    {
+      "id": "chicago-projection-wrong-offset",
+      "schema": "canonical_superset",
+      "why": "A derived Chicago value that does not match its UTC clock",
+      "edits": [
+        [
+          "set",
+          [
+            "site_projection",
+            "clocks",
+            "event.effective_at_chicago",
+            "local"
+          ],
+          "2026-06-15T06:00:00.000000-06:00"
+        ]
+      ],
+      "expect": "expected 2026-06-15T07:00:00.000000-05:00"
+    },
+    {
+      "id": "chicago-projection-without-source",
+      "schema": "canonical_superset",
+      "why": "A derived Chicago value with no UTC clock behind it",
+      "edits": [
+        [
+          "set",
+          [
+            "site_projection",
+            "clocks",
+            "event.closed_at_chicago"
+          ],
+          {
+            "local": "2026-06-15T07:00:00.000000-05:00",
+            "fold": 0
+          }
+        ]
+      ],
+      "expect": "no event.closed_at_utc"
+    },
+    {
+      "id": "outbox-unknown-key",
+      "schema": "outbox_entry",
+      "why": "A key the schema does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "retries"
+          ],
+          2
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "outbox-v1-timestamp-name",
+      "schema": "outbox_entry",
+      "why": "The v1 name created_at",
+      "edits": [
+        [
+          "remove",
+          [
+            "created_at_utc"
+          ]
+        ],
+        [
+          "set",
+          [
+            "created_at"
+          ],
+          "2026-06-15T12:00:10.000000Z"
+        ]
+      ],
+      "expect": "created_at"
+    },
+    {
+      "id": "outbox-source-system-enum",
+      "schema": "outbox_entry",
+      "why": "A source system that is not registered",
+      "edits": [
+        [
+          "set",
+          [
+            "source_system"
+          ],
+          "salesforce"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "outbox-published-without-time",
+      "schema": "outbox_entry",
+      "why": "PUBLISHED with no publish time",
+      "edits": [
+        [
+          "set",
+          [
+            "published_at_utc"
+          ],
+          null
+        ]
+      ],
+      "expect": "published_at_utc"
+    },
+    {
+      "id": "outbox-pending-with-time",
+      "schema": "outbox_entry",
+      "why": "PENDING with a publish time",
+      "edits": [
+        [
+          "set",
+          [
+            "publish_status"
+          ],
+          "PENDING"
+        ]
+      ],
+      "expect": "published_at_utc"
+    },
+    {
+      "id": "proposal-unknown-key",
+      "schema": "action_proposal",
+      "why": "A key the schema does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "priority"
+          ],
+          "high"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "proposal-v1-proposer-name",
+      "schema": "action_proposal",
+      "why": "The v1 name proposing_actor_id",
+      "edits": [
+        [
+          "remove",
+          [
+            "proposer_actor_id"
+          ]
+        ],
+        [
+          "set",
+          [
+            "proposing_actor_id"
+          ],
+          "ACTOR-EXAMPLE-PROPOSER"
+        ]
+      ],
+      "expect": "proposer_actor_id"
+    },
+    {
+      "id": "proposal-role-not-registered",
+      "schema": "action_proposal",
+      "why": "A role outside the workforce_v2 names",
+      "edits": [
+        [
+          "set",
+          [
+            "approver_role"
+          ],
+          "Night Janitor"
+        ]
+      ],
+      "expect": "approver_role"
+    },
+    {
+      "id": "proposal-naive-cutoff",
+      "schema": "action_proposal",
+      "why": "A knowledge cutoff with no zone",
+      "edits": [
+        [
+          "set",
+          [
+            "knowledge_cutoff_utc"
+          ],
+          "2026-06-15T12:01:30"
+        ]
+      ],
+      "expect": "does not match"
+    },
+    {
+      "id": "proposal-prohibited-recommended",
+      "schema": "action_proposal",
+      "why": "A prohibited action offered as a recommendation",
+      "edits": [
+        [
+          "set",
+          [
+            "authority_class"
+          ],
+          "PROHIBITED"
+        ]
+      ],
+      "expect": "status"
+    },
+    {
+      "id": "authorization-unknown-key",
+      "schema": "action_authorization",
+      "why": "A key the schema does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "comment"
+          ],
+          "ok"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "authorization-not-human",
+      "schema": "action_authorization",
+      "why": "An approver that is not a person",
+      "edits": [
+        [
+          "set",
+          [
+            "approver_is_human"
+          ],
+          false
+        ]
+      ],
+      "expect": "approver_is_human"
+    },
+    {
+      "id": "authorization-self-approval",
+      "schema": "action_authorization",
+      "why": "The proposer approves the proposal",
+      "edits": [
+        [
+          "set",
+          [
+            "approver_actor_id"
+          ],
+          "ACTOR-EXAMPLE-PROPOSER"
+        ]
+      ],
+      "expect": "the approver is the proposer"
+    },
+    {
+      "id": "authorization-expires-before-signing",
+      "schema": "action_authorization",
+      "why": "Expiry at the signing time",
+      "edits": [
+        [
+          "set",
+          [
+            "authorization_expiry_utc"
+          ],
+          "2026-06-15T13:00:00.000000Z"
+        ]
+      ],
+      "expect": "authorization_expiry_utc"
+    },
+    {
+      "id": "authorization-decision-enum",
+      "schema": "action_authorization",
+      "why": "A decision outside APPROVED and DENIED",
+      "edits": [
+        [
+          "set",
+          [
+            "decision"
+          ],
+          "MAYBE"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "receipt-unknown-key",
+      "schema": "action_receipt",
+      "why": "A key the schema does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "note"
+          ],
+          "x"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "receipt-status-enum",
+      "schema": "action_receipt",
+      "why": "A status outside the nine",
+      "edits": [
+        [
+          "set",
+          [
+            "execution_status"
+          ],
+          "ROLLED_BACK"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "receipt-conflict-with-effect",
+      "schema": "action_receipt",
+      "why": "A stale-revision conflict that claims a business effect",
+      "edits": [
+        [
+          "set",
+          [
+            "business_effect_id"
+          ],
+          "EFFECT-EXAMPLE-1"
+        ]
+      ],
+      "expect": "business_effect_id"
+    },
+    {
+      "id": "receipt-executed-without-effect",
+      "schema": "action_receipt",
+      "why": "EXECUTED with no business effect",
+      "edits": [
+        [
+          "set",
+          [
+            "execution_status"
+          ],
+          "EXECUTED"
+        ]
+      ],
+      "expect": "business_effect_id"
+    },
+    {
+      "id": "receipt-v1-timestamp-name",
+      "schema": "action_receipt",
+      "why": "The v1 name executed_at",
+      "edits": [
+        [
+          "remove",
+          [
+            "executed_at_utc"
+          ]
+        ],
+        [
+          "set",
+          [
+            "executed_at"
+          ],
+          "2026-06-15T13:05:00.000000Z"
+        ]
+      ],
+      "expect": "executed_at"
+    },
+    {
+      "id": "step-unknown-key",
+      "schema": "writeback_step_receipt",
+      "why": "A key the schema does not list",
+      "edits": [
+        [
+          "set",
+          [
+            "note"
+          ],
+          "x"
+        ]
+      ],
+      "expect": "Additional properties"
+    },
+    {
+      "id": "step-compensated-without-target",
+      "schema": "writeback_step_receipt",
+      "why": "A compensation that names no step",
+      "edits": [
+        [
+          "set",
+          [
+            "compensates_step_receipt_id"
+          ],
+          null
+        ]
+      ],
+      "expect": "compensates_step_receipt_id"
+    },
+    {
+      "id": "step-retry-names-compensated-step",
+      "schema": "writeback_step_receipt",
+      "why": "A retry that claims to compensate a step",
+      "edits": [
+        [
+          "set",
+          [
+            "step_status"
+          ],
+          "RETRYING"
+        ]
+      ],
+      "expect": "compensates_step_receipt_id"
+    },
+    {
+      "id": "step-target-system-enum",
+      "schema": "writeback_step_receipt",
+      "why": "A target system that is not registered",
+      "edits": [
+        [
+          "set",
+          [
+            "target_system"
+          ],
+          "oracle"
+        ]
+      ],
+      "expect": "is not one of"
+    },
+    {
+      "id": "step-zero-attempts",
+      "schema": "writeback_step_receipt",
+      "why": "A step with no attempt",
+      "edits": [
+        [
+          "set",
+          [
+            "attempt_count"
+          ],
+          0
+        ]
+      ],
+      "expect": "attempt_count"
+    }
+  ]
+}

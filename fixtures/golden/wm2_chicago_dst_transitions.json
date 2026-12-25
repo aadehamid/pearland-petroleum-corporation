@@ -1,0 +1,163 @@
+{
+  "provenance_class": "OBSERVED",
+  "property_id": "WM2-CAL-01",
+  "description": "America/Chicago daylight saving transitions for the PPC v2 calendar, 2025-11-02 to 2028-03-12, worked out by hand from the United States rule in force since 2007: daylight time starts at 02:00 local standard time on the second Sunday of March and ends at 02:00 local daylight time on the first Sunday of November. This table is the reference that integration/v2/clocks.py is compared with. It was not produced by that module.",
+  "source": "Energy Policy Act of 2005, section 110, and a hand count of Sundays on the calendar for each year listed.",
+  "time_zone": "America/Chicago",
+  "transitions": [
+    {
+      "local_date": "2025-11-02",
+      "kind": "fall_back",
+      "transition_utc": "2025-11-02T07:00:00.000000Z",
+      "day_length_hours": 25
+    },
+    {
+      "local_date": "2026-03-08",
+      "kind": "spring_forward",
+      "transition_utc": "2026-03-08T08:00:00.000000Z",
+      "day_length_hours": 23
+    },
+    {
+      "local_date": "2026-11-01",
+      "kind": "fall_back",
+      "transition_utc": "2026-11-01T07:00:00.000000Z",
+      "day_length_hours": 25
+    },
+    {
+      "local_date": "2027-03-14",
+      "kind": "spring_forward",
+      "transition_utc": "2027-03-14T08:00:00.000000Z",
+      "day_length_hours": 23
+    },
+    {
+      "local_date": "2027-11-07",
+      "kind": "fall_back",
+      "transition_utc": "2027-11-07T07:00:00.000000Z",
+      "day_length_hours": 25
+    },
+    {
+      "local_date": "2028-03-12",
+      "kind": "spring_forward",
+      "transition_utc": "2028-03-12T08:00:00.000000Z",
+      "day_length_hours": 23
+    }
+  ],
+  "instants": [
+    {
+      "utc": "2025-11-02T05:59:59.999999Z",
+      "local": "2025-11-02T00:59:59.999999-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2025-11-02T06:00:00.000000Z",
+      "local": "2025-11-02T01:00:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2025-11-02T06:59:59.999999Z",
+      "local": "2025-11-02T01:59:59.999999-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2025-11-02T07:00:00.000000Z",
+      "local": "2025-11-02T01:00:00.000000-06:00",
+      "fold": 1
+    },
+    {
+      "utc": "2025-11-02T07:59:59.999999Z",
+      "local": "2025-11-02T01:59:59.999999-06:00",
+      "fold": 1
+    },
+    {
+      "utc": "2025-11-02T08:00:00.000000Z",
+      "local": "2025-11-02T02:00:00.000000-06:00",
+      "fold": 0
+    },
+    {
+      "utc": "2026-03-08T07:59:59.999999Z",
+      "local": "2026-03-08T01:59:59.999999-06:00",
+      "fold": 0
+    },
+    {
+      "utc": "2026-03-08T08:00:00.000000Z",
+      "local": "2026-03-08T03:00:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2026-11-01T06:30:00.000000Z",
+      "local": "2026-11-01T01:30:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2026-11-01T07:30:00.000000Z",
+      "local": "2026-11-01T01:30:00.000000-06:00",
+      "fold": 1
+    },
+    {
+      "utc": "2027-03-14T07:59:59.999999Z",
+      "local": "2027-03-14T01:59:59.999999-06:00",
+      "fold": 0
+    },
+    {
+      "utc": "2027-03-14T08:00:00.000000Z",
+      "local": "2027-03-14T03:00:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2027-11-07T06:30:00.000000Z",
+      "local": "2027-11-07T01:30:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2027-11-07T07:30:00.000000Z",
+      "local": "2027-11-07T01:30:00.000000-06:00",
+      "fold": 1
+    },
+    {
+      "utc": "2028-03-12T07:59:59.999999Z",
+      "local": "2028-03-12T01:59:59.999999-06:00",
+      "fold": 0
+    },
+    {
+      "utc": "2028-03-12T08:00:00.000000Z",
+      "local": "2028-03-12T03:00:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2026-07-01T17:00:00.000000Z",
+      "local": "2026-07-01T12:00:00.000000-05:00",
+      "fold": 0
+    },
+    {
+      "utc": "2026-01-15T18:00:00.000000Z",
+      "local": "2026-01-15T12:00:00.000000-06:00",
+      "fold": 0
+    }
+  ],
+  "local_values_not_in_force": [
+    {
+      "local": "2026-03-08T02:30:00.000000-06:00",
+      "why": "02:00 to 03:00 does not exist on the spring-forward day"
+    },
+    {
+      "local": "2026-03-08T02:30:00.000000-05:00",
+      "why": "02:00 to 03:00 does not exist on the spring-forward day"
+    },
+    {
+      "local": "2025-11-02T02:30:00.000000-05:00",
+      "why": "daylight time ended at 02:00 daylight time"
+    },
+    {
+      "local": "2026-07-01T12:00:00.000000-06:00",
+      "why": "standard offset in July"
+    },
+    {
+      "local": "2026-01-15T12:00:00.000000-05:00",
+      "why": "daylight offset in January"
+    },
+    {
+      "local": "2028-03-12T02:00:00.000000-06:00",
+      "why": "02:00 standard time is the instant the clock moves to 03:00"
+    }
+  ]
+}

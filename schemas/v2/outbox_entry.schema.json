@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/outbox_entry.schema.json",
+  "title": "PPC OutboxEntry 2.0.0",
+  "description": "Additive 2.0.0 transactional outbox record (ADR-0098). It adds six source systems to the five in the frozen v1 schema and stores both timestamps as UTC Z microseconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "outbox_id",
+    "source_system",
+    "source_transaction_id",
+    "event_id",
+    "delivery_key",
+    "branch_id",
+    "source_sequence",
+    "payload_digest",
+    "publish_status",
+    "created_at_utc",
+    "published_at_utc"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "outbox_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_system": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/source_system"
+    },
+    "source_transaction_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "delivery_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload_digest": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
+    },
+    "publish_status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "PUBLISHED",
+        "FAILED"
+      ]
+    },
+    "created_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "published_at_utc": {
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "attempt_count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "publish_status": {
+            "const": "PUBLISHED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "published_at_utc": {
+            "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "publish_status": {
+            "enum": [
+              "PENDING",
+              "FAILED"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "published_at_utc": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

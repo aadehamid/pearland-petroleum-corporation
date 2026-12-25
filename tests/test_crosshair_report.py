@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import ast
+import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from verification.crosshair import report
 
@@ -37,6 +41,7 @@ def _sample_manifest(
     include_beta: bool = True,
     alpha_sig: str = "(x: int) -> bool",
     alpha_clauses: list[str] | None = None,
+    discharge: dict[str, list[str]] | None = None,
 ) -> str:
     tree = ast.parse(source_for_hashes or _sample_source())
     hashes = {
@@ -64,6 +69,8 @@ def _sample_manifest(
         f"[check_sample.body_hashes]\n"
         f'prop_alpha = "{hashes["prop_alpha"]}"\n'
         f"{beta_hash}"
+        + ("\n[check_sample.inconclusive_discharge]\n" + "".join(
+            f"{name} = {json.dumps(row)}\n" for name, row in discharge.items()) if discharge is not None else "")
     )
 
 
@@ -246,9 +253,12 @@ class CrossHairInventoryTests(unittest.TestCase):
 
     def test_repository_inventory_matches_all_modules(self):
         specs = report.load_inventory()
-        self.assertEqual(len(specs), 19)
-        self.assertEqual(sum(len(s.functions) for s in specs), 224)
-        self.assertEqual(sum(len(s.expected_posts) for s in specs), 224)
+        self.assertEqual(len(specs), 21)
+        self.assertEqual(sum(len(s.functions) for s in specs), 237)
+        self.assertEqual(sum(len(s.expected_posts) for s in specs), 239)
+        for stem in ("check_wm2_contracts", "check_wm2_verification_outcomes"):
+            spec = next(s for s in specs if s.stem == stem)
+            self.assertEqual((spec.allow_inconclusive, spec.discharge), (frozenset(), ()))
         j24 = next(s for s in specs if s.stem == "check_j24_equipment_history")
         self.assertEqual(j24.allow_inconclusive, frozenset())
         self.assertEqual(j24.timeout, 60)
@@ -269,3 +279,140 @@ class CrossHairInventoryTests(unittest.TestCase):
         with patch("sys.stdin", io.StringIO(wrong)):
             with self.assertRaisesRegex(ValueError, "Unexpected or partial"):
                 report.main(["--stdin", "check_j29_delivery"])
+
+
+SECONDARY = "tests/test_sample.py::SampleTests.test_alpha"
+REASON = "The search over every integer does not finish."
+
+
+class InconclusiveDischargeTests(unittest.TestCase):
+    """A search that ends without a conclusion is never a proof (ADR-0098)."""
+
+    def _load(self, root: Path, *, allow, discharge=None, legacy=None, test_source=None):
+        (root / "check_sample.py").write_text(_sample_source(), encoding="utf-8")
+        manifest = root / "contracts.toml"
+        manifest.write_text(_sample_manifest(allow=allow, discharge=discharge), encoding="utf-8")
+        (root / "tests").mkdir(exist_ok=True)
+        (root / "tests" / "test_sample.py").write_text(
+            test_source or "class SampleTests:\n    def test_alpha(self):\n        pass\n", encoding="utf-8")
+        return report.load_inventory(manifest, root, legacy=legacy or {}, root=root)
+
+    def test_a_new_exception_needs_a_boundary_a_second_test_and_a_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "without a discharge row"):
+                self._load(root, allow=["prop_alpha"])
+            specs = self._load(root, allow=["prop_alpha"],
+                               discharge={"prop_alpha": ["prop_beta_boundary", SECONDARY, REASON]})
+            self.assertEqual(specs[0].discharge, (("prop_alpha", "prop_beta_boundary", SECONDARY, REASON),))
+            self.assertEqual(specs[0].discharged, frozenset({"prop_alpha"}))
+
+    def test_an_incomplete_or_false_discharge_row_is_rejected(self):
+        rows = {
+            "is not a \\*_boundary property": ["prop_alpha", SECONDARY, REASON],
+            "is not a \\*_boundary property of": ["prop_missing_boundary", SECONDARY, REASON],
+            "does not exist": ["prop_beta_boundary", "tests/test_sample.py::SampleTests.test_other", REASON],
+            "secondary test .* does not exist": ["prop_beta_boundary", "tests/test_absent.py::A.test_alpha", REASON],
+            "secondary test": ["prop_beta_boundary", "see the unit tests", REASON],
+            "expected \\[boundary, secondary test, reason\\]": ["prop_beta_boundary", SECONDARY, "  "],
+            "expected \\[boundary, secondary test": ["prop_beta_boundary", SECONDARY],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for message, row in rows.items():
+                with self.subTest(row=row), self.assertRaisesRegex(ValueError, message):
+                    self._load(Path(tmp), allow=["prop_alpha"], discharge={"prop_alpha": row})
+            with self.assertRaisesRegex(ValueError, "not in allow_inconclusive"):
+                self._load(Path(tmp), allow=[],
+                           discharge={"prop_alpha": ["prop_beta_boundary", SECONDARY, REASON]})
+
+    def test_exceptions_from_before_the_rule_are_pinned_and_cannot_grow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pin = {"check_sample": report.names_digest(["prop_alpha"])}
+            self.assertEqual(self._load(root, allow=["prop_alpha"], legacy=pin)[0].discharge, ())
+            with self.assertRaisesRegex(ValueError, "without a discharge row"):
+                self._load(root, allow=["prop_alpha"], legacy={"check_sample": report.names_digest(["prop_other"])})
+            with self.assertRaisesRegex(ValueError, "without a discharge row"):
+                self._load(root, allow=["prop_alpha"], legacy={"check_other": pin["check_sample"]})
+
+    def test_the_repository_pins_match_the_exceptions_that_predate_the_rule(self):
+        specs = {spec.stem: spec for spec in report.load_inventory()}
+        legacy = {stem: spec.allow_inconclusive - spec.discharged for stem, spec in specs.items()
+                  if spec.allow_inconclusive - spec.discharged}
+        self.assertEqual(set(legacy), set(report.LEGACY_UNDISCHARGED_SHA256))
+        self.assertEqual(sum(len(names) for names in legacy.values()), 57)
+        for stem, names in legacy.items():
+            self.assertEqual(report.names_digest(names), report.LEGACY_UNDISCHARGED_SHA256[stem])
+
+
+class UnfinishedOutcomeTests(unittest.TestCase):
+    def test_each_unfinished_check_has_its_own_result(self):
+        self.assertEqual(report.classify(subprocess.TimeoutExpired(["crosshair"], 600)), "TIMEOUT")
+        self.assertEqual(report.classify(report.Unsupported("numpy")), "UNSUPPORTED")
+        self.assertEqual(report.classify(report.Inconclusive("prop_alpha")), "INCONCLUSIVE")
+        self.assertEqual(report.classify(ValueError("counterexample")), "failed")
+        self.assertEqual(report.classify(OSError("no uv")), "failed")
+
+    def test_an_unconfirmed_search_is_inconclusive_and_a_counterexample_is_a_failure(self):
+        source = Path("check_sample.py")
+        expected = {4: "prop_alpha", 10: "prop_beta_boundary"}
+        confirmed = f"{source.resolve()}:10: info: Confirmed over all paths.\n"
+        unknown = f"{source.resolve()}:4: info: Not confirmed.\n"
+        with self.assertRaises(report.Inconclusive):
+            report.summarize(unknown + confirmed, expected, "check_sample.py", expected_source=source.resolve())
+        refuted = f"{source.resolve()}:4: error: false when calling prop_alpha(0)\n"
+        try:
+            report.summarize(refuted + confirmed, expected, "check_sample.py", expected_source=source.resolve(),
+                             exit_code=1)
+        except report.Inconclusive:
+            self.fail("A counterexample was reported as inconclusive")
+        except ValueError:
+            pass
+        else:
+            self.fail("A counterexample was accepted")
+
+    def test_a_module_that_imports_a_c_extension_is_unsupported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for line in ("import numpy as np", "from pyarrow import compute", "import scipy.optimize"):
+                source = _sample_source(directive=line)
+                (root / "check_sample.py").write_text(source, encoding="utf-8")
+                (root / "contracts.toml").write_text(_sample_manifest(source), encoding="utf-8")
+                with self.subTest(line=line), self.assertRaises(report.Unsupported):
+                    report.load_inventory(root / "contracts.toml", root)
+
+    def test_the_gate_report_receives_the_crosshair_result(self):
+        cases = (
+            (subprocess.TimeoutExpired(["crosshair"], 600), "TIMEOUT"),
+            (report.Inconclusive("Unallowed inconclusive CrossHair check: prop_alpha"), "INCONCLUSIVE"),
+            (ValueError("CrossHair reported a counterexample"), "failed"),
+        )
+        for raised, expected in cases:
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                run = Path(tmp) / "run.json"
+                run.write_text(json.dumps({"schema": "ppc-verification/1", "gate": "checks", "status": "incomplete",
+                                           "expected": ["crosshair"], "results": {}, "omissions": {}}),
+                               encoding="utf-8")
+                with patch.dict(os.environ, {"PPC_CHECK_REPORT": str(run)}), \
+                        patch.object(report, "run_crosshair", side_effect=raised), \
+                        self.assertRaises((ValueError, subprocess.TimeoutExpired)):
+                    report.main(["--all"])
+                row = json.loads(run.read_text(encoding="utf-8"))["results"]["crosshair"]
+                self.assertEqual(row["status"], expected)
+                self.assertTrue(row["reason"])
+                self.assertEqual(row["tool"], "CrossHair")
+                self.assertIn("verification/crosshair/contracts.toml", row["input_sha256"])
+
+    def test_a_single_module_run_or_another_manifest_writes_no_gate_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run.json"
+            run.write_text("{}", encoding="utf-8")
+            with patch.dict(os.environ, {"PPC_CHECK_REPORT": str(run)}), \
+                    patch.object(report, "run_crosshair", side_effect=subprocess.TimeoutExpired(["x"], 1)), \
+                    self.assertRaises(subprocess.TimeoutExpired):
+                report.main(["check_wm2_contracts"])
+            self.assertEqual(run.read_text(encoding="utf-8"), "{}")
+
+
+if __name__ == "__main__":
+    unittest.main()

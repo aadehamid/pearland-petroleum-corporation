@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ppc.local/schemas/v2/action_proposal.schema.json",
+  "title": "PPC ActionProposal 2.0.0",
+  "description": "Additive 2.0.0 proposed action (ADR-0098). It takes the approver role from the workforce_v2 role names, names the proposer as proposer_actor_id, and can record the assignment that the proposer acts for.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "proposal_id",
+    "decision_id",
+    "payload_digest",
+    "status",
+    "authority_class",
+    "proposer_actor_id",
+    "knowledge_cutoff_utc",
+    "measurement_basis",
+    "action_type",
+    "target_id",
+    "quantity",
+    "unit",
+    "branch_id",
+    "expected_source_revisions",
+    "policy_version",
+    "approver_role",
+    "evidence_release_id",
+    "expires_at_utc",
+    "idempotency_key",
+    "provenance_class"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "proposal_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload_digest": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/sha256"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "POLICY_CHECKED",
+        "RECOMMENDED",
+        "RECOMMENDED_ONLY",
+        "APPROVED",
+        "DENIED",
+        "DEFERRED",
+        "ESCALATED",
+        "EXPIRED",
+        "EXECUTED",
+        "AUTO_EXECUTED",
+        "FAILED"
+      ]
+    },
+    "authority_class": {
+      "type": "string",
+      "enum": [
+        "AUTO_EXECUTE",
+        "REQUIRE_APPROVAL",
+        "ESCALATE",
+        "PROHIBITED"
+      ]
+    },
+    "approval_tier": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "enum": [
+        1,
+        2,
+        null
+      ]
+    },
+    "proposer_actor_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "acting_for_assignment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "knowledge_cutoff_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "measurement_basis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action_type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quantity": {
+      "type": "number",
+      "minimum": 0
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "estimated_margin_effect_usd": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "estimated_notional_usd": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "model_run_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expected_source_revisions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "approver_role": {
+      "oneOf": [
+        {
+          "$ref": "https://ppc.local/schemas/v2/workforce_v2_role.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_release_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expires_at_utc": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/utc_z_timestamp"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provenance_class": {
+      "$ref": "https://ppc.local/schemas/v2/common.schema.json#/$defs/provenance_class"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "authority_class": {
+            "const": "PROHIBITED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "POLICY_CHECKED",
+              "DENIED"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

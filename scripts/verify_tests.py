@@ -103,8 +103,25 @@ SUITES = {
                   "evaluations/j26_june_ledger.py", "integration/outbox_inbox_service.py",
                   "lakehouse/delta/publisher.py", "lakehouse/delta/transactions.py",
                   "verification/crosshair/check_j29_delivery.py")),
+    "v2-contracts": Suite("WM2-CAL-01, WM2-SCH-01 and WM2-VER-01 · v2 clocks, closed-key schemas, hidden "
+                          "prefixes, unfinished-check results and their negative controls",
+                          ("tests/test_wm2_01_contracts.py", "tests/test_wm2_01_verification_states.py",
+                           "tests/test_wm2_01_mutation_controls.py"),
+                          ("jsonschema", "referencing", "hypothesis", "pyyaml", "crosshair-tool", "z3-solver"),
+                          ("integration/v2/clocks.py", "integration/v2/contracts.py",
+                           "evaluations/v2_r2_prefix_map.py", "infra/r2/r2_prefix_map.yaml",
+                           "schemas/v2/common.schema.json", "schemas/v2/canonical_superset.schema.json",
+                           "schemas/v2/outbox_entry.schema.json", "schemas/v2/action_proposal.schema.json",
+                           "schemas/v2/action_authorization.schema.json", "schemas/v2/action_receipt.schema.json",
+                           "schemas/v2/writeback_step_receipt.schema.json",
+                           "schemas/v2/workforce_v2_role.schema.json",
+                           "fixtures/golden/wm2_chicago_dst_transitions.json",
+                           "fixtures/golden/wm2_schema_vectors.json", "scripts/wm2_mutation_controls.py",
+                           "scripts/verification_report.py", "scripts/quint_checks.py",
+                           "verification/crosshair/report.py", "tests/test_crosshair_report.py")),
 }
-EXPECTED = [*SUITES, *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
+# "crosshair" is recorded by verification/crosshair/report.py when check.sh runs every module.
+EXPECTED = [*SUITES, "crosshair", *(k for k, _ in evidence.ARCHIVES.values()), *evidence.OPTIONAL.values()]
 
 
 def module_path(name: str) -> str:

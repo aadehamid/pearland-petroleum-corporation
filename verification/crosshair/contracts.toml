@@ -688,3 +688,47 @@ prop_v25_formal_e7_gate = "df78c28eb6856fd38146bb25cc54aadbb2cc6d304f3e96473c6e8
 prop_v25_gas_exception_boundary = "65c54a8f53dd7fa4f0df6fc5858371d2d7eed1b9d3fdedb7535953ebd0b1281c"
 prop_v25_gas_exception_requires_exact_severity = "c1af8753c4c0acf1444dc21197380edde09c2785d839f136b9e91a88ec480132"
 prop_v25_gas_exception_scope = "7a2e4e16ce4707a43208ec68a263177aeab79e4f213f11d7e4b9f6e75a83e08d"
+
+[check_wm2_contracts]
+timeout = 30
+helpers_sha256 = "f2072283028ea9136c2f7e34b134e2b374d319c563b9cbfefd038df5eb1cc736"
+allow_inconclusive = []
+
+[check_wm2_contracts.functions]
+prop_fall_back_fold_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_hidden_v2_prefix_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 7", "post: __return__"]
+prop_ingest_lag_audit_boundary = ["(lag: int) -> bool", "post: _ == (0 <= lag <= 60000000)"]
+prop_non_utc_z_rejected_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 9", "post: __return__"]
+prop_offset_not_in_force_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_sixty_second_cutoff_boundary = ["(offset: int) -> str", "pre: -3 <= offset <= 3", "post: _ == (\"VISIBLE\" if offset >= 0 else \"DELIVERED_NOT_INGESTED\")"]
+prop_spring_forward_boundary = ["(row: int) -> bool", "pre: 0 <= row <= 5", "post: __return__"]
+prop_visibility_classes_follow_the_rule = ["(delivered: int, ingested: int, cutoff: int) -> str", "pre: delivered <= ingested", "post: (_ == \"VISIBLE\") == (ingested <= cutoff)", "post: (_ == \"DELIVERED_NOT_INGESTED\") == (delivered <= cutoff < ingested)", "post: (_ == \"NOT_DELIVERED\") == (cutoff < delivered)"]
+prop_visible_exactly_when_ingested_by_cutoff = ["(ingested: int, cutoff: int) -> bool", "post: _ == (ingested <= cutoff)"]
+
+[check_wm2_contracts.body_hashes]
+prop_fall_back_fold_boundary = "5f769af263e696e12ece3588d669ad2383aed77986fc49bded8e0b9783bbe55d"
+prop_hidden_v2_prefix_boundary = "309ab7d1c56f3c4edef9af249e51e54862ae8342bd33b4c8aec5ffe93ee07114"
+prop_ingest_lag_audit_boundary = "82a3e7829cdb48a568c762bd41b026f96116f9815ec7287b7fa955a11d5d5511"
+prop_non_utc_z_rejected_boundary = "416f238975a9f78f7f9e586e482dcbf7991c2a83ed96626996275032bdfd2086"
+prop_offset_not_in_force_boundary = "3e7859a054791d1d3f4053ab40f72d46264a864537c6fcbab9aaee952b2f5f50"
+prop_sixty_second_cutoff_boundary = "5e9715c656fdf7d656e5819eb284cfff0884815d7c1e19ab6fa8aaaec94716ba"
+prop_spring_forward_boundary = "f1bdbd1227c5f8cc811409d4277408ee3698904b99b503d03f63307e44b12624"
+prop_visibility_classes_follow_the_rule = "6dc3f9365f5bcd8953615e3049f9367590c7d7387b650f0fbb698886e93d2a73"
+prop_visible_exactly_when_ingested_by_cutoff = "b2291cac8befa005bea6ba396f2d5f2d321aa04d56a4dea5e4a8dea597c588b6"
+
+[check_wm2_verification_outcomes]
+timeout = 30
+helpers_sha256 = "064bea23aa4440fc956a73ef50d01e107ad82093f024aa868b8f07630e162e9e"
+allow_inconclusive = []
+
+[check_wm2_verification_outcomes.functions]
+prop_blocked_gate_never_passes = ["(rejected: int, blocked: int, missing: int, exit_code: int, is_stale: bool, omitted: bool) -> str", "pre: rejected >= 0 and blocked >= 1 and missing >= 0", "post: _ in (\"stale\", \"failed\", \"INCONCLUSIVE\")"]
+prop_blocking_result_never_accepted_boundary = ["(result: int, key: int, quint: bool) -> bool", "pre: 0 <= result <= 2 and 0 <= key <= 3", "post: __return__"]
+prop_gate_passes_only_when_clean = ["(rejected: int, blocked: int, missing: int, exit_code: int, is_stale: bool, omitted: bool) -> str", "pre: rejected >= 0 and blocked >= 0 and missing >= 0", "post: (_ in (\"passed\", \"passed with omissions\")) == (rejected == 0 and blocked == 0 and missing == 0 and exit_code == 0 and not is_stale)"]
+prop_unfinished_check_without_failure_is_inconclusive = ["(blocked: int, missing: int, exit_code: int, omitted: bool) -> str", "pre: blocked >= 1 and missing >= 0", "post: _ == \"INCONCLUSIVE\""]
+
+[check_wm2_verification_outcomes.body_hashes]
+prop_blocked_gate_never_passes = "6a8b300f1cdf05c9146a7a3f0bbee583fe6079821c1d3bc0e0c44507a8a8a5d9"
+prop_blocking_result_never_accepted_boundary = "2e9919054d614f5eb07012e158313c74cd374f4e61c6c0691ab85d792fe5b21d"
+prop_gate_passes_only_when_clean = "6a8b300f1cdf05c9146a7a3f0bbee583fe6079821c1d3bc0e0c44507a8a8a5d9"
+prop_unfinished_check_without_failure_is_inconclusive = "078a6dc76f2b22e41b6ea28e69ca43ac651e48ae92be860292736d300cb9d284"
