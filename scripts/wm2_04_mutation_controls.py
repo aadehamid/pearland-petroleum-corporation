@@ -30,7 +30,7 @@ RUNTIME = "tests.test_wm2_04_runtime"
 COPIED = (
     "integration/__init__.py", "integration/outbox_inbox_service.py", "integration/v2", "evaluations", "generators", "lakehouse",
     "schemas",
-    "fixtures/golden", "scripts/check.sh", "verification/crosshair",
+    "fixtures/golden", "scripts/check.sh", "verification/crosshair", "verification/z3/test_wm2_close_gate.py",
     "tests/test_wm2_04_subledger.py", "tests/test_wm2_04_runtime.py",
 )
 
@@ -342,6 +342,10 @@ CONTROLS = (
             f"{RUNTIME}.RuntimeRecordsTests.test_a_sealed_record_is_the_canonical_record_with_the_digest_of_its_content",
             "{'schema': 's/1', 'tier': 'R', 'steps': {'R': 2}}"),
     # -- changes CrossHair detects -----------------------------------------------------------------
+    Control("smt-one-cent-imbalance-closes", "The shipped close gate is the gate of the solver model",
+            SUBLEDGER, "    if type(imbalance) is not int or imbalance != 0:", "    if type(imbalance) is not int or abs(imbalance) > 1:",
+            "verification.z3.test_wm2_close_gate.ModelMatchesTheCode.test_close_decision_is_the_gate_of_the_model",
+            "(0, True, False, -1)"),
     Control("crosshair-half-rounds-up", "A half goes to the even cent",
             SUBLEDGER, "    if twice > amount.denominator or (twice == amount.denominator and whole % 2 == 1):",
             "    if twice >= amount.denominator:",

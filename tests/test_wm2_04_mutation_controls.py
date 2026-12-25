@@ -47,7 +47,7 @@ REQUIRED = {
     "closed-period-takes-a-movement", "snapshot-closed-over-an-unknown-cost", "snapshot-without-a-hold",
     "request-missing-from-the-requests-a-step-reads", "request-no-step-reads-is-not-reported",
     "request-that-left-is-read-at-every-step", "posted-row-sent-again", "sealed-record-is-not-canonical",
-    "crosshair-half-rounds-up", "crosshair-unknown-cost-counts-as-zero", "crosshair-one-cent-imbalance-closes",
+    "smt-one-cent-imbalance-closes", "crosshair-half-rounds-up", "crosshair-unknown-cost-counts-as-zero", "crosshair-one-cent-imbalance-closes",
     "crosshair-non-writer-may-write", "crosshair-any-domain-sends-any-command",
     "crosshair-tier-jump-over-tolerance-accepted", "crosshair-ledger-moves-by-a-cent-at-a-handoff",
     "crosshair-clock-stops-at-a-boundary-in-the-past", "crosshair-rush-work-interrupts",

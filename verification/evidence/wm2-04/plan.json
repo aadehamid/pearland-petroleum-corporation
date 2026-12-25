@@ -340,7 +340,7 @@
           "version": "the committed revision of the script, with hypothesis 6.178.0, jsonschema 4.26.0, referencing 0.37.0, pyyaml 6.0.5, tzdata 2026.6, numpy 2.5.5, scipy 1.18.1, deltalake 1.7.0, duckdb 2.0.1, pyarrow 27.0.0, crosshair-tool 0.0.118, z3-solver 5.5.0.0",
           "runtime": "CPython 3.12.13",
           "configuration": "python3 -m scripts.wm2_04_mutation_controls --evidence <folder>",
-          "scope": "89 single changes applied one at a time to a disposable copy: 80 must make a named test fail by assertion and print the text that ties the failure to the claim, and 9 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The five controls the ticket requires are the first five: a journal one cent out of balance that closes, an UNKNOWN_COST counted as 0, a tier jump over tolerance, a dropped restore tail and a write by a domain that is not the writer.",
+          "scope": "90 single changes applied one at a time to a disposable copy: 81 must make a named test fail by assertion and print the text that ties the failure to the claim, and 9 must make CrossHair report a counterexample for a named property. Each detector must pass again after the change is undone. The five controls the ticket requires are the first five: a journal one cent out of balance that closes, an UNKNOWN_COST counted as 0, a tier jump over tolerance, a dropped restore tail and a write by a domain that is not the writer.",
           "assumptions": [
             "Each control is one change. Combinations of changes are not tried.",
             "A control shows that its detector notices that change. It does not show the detector notices every fault.",
