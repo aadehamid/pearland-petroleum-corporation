@@ -789,6 +789,8 @@ class AccessGrantTests(unittest.TestCase):
                             f"revocable={not_a_boolean!r} lets a record without its revocation field pass as complete")
             self.assertTrue(au.lacks_a_clock(grant(), revocable=not_a_boolean),
                             f"revocable={not_a_boolean!r} is read as a yes or a no")
+        # An assignment has no revocation field, so it is asked about with revocable=False.
+        self.assertFalse(au.lacks_a_clock(without_the_field, revocable=False), "a complete assignment counts as one without a clock")
         self.assertEqual([au.lacks_a_clock(without_the_field), au.lacks_a_clock(without_the_field, revocable=True),
                           au.lacks_a_clock(without_the_field, revocable=False), au.lacks_a_clock(grant())],
                          [True, True, False, False])

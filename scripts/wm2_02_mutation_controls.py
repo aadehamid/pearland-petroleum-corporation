@@ -274,7 +274,7 @@ CONTROLS = (
             "integration/v2/authority.py",
             '    fields = (*_CLOCK_FIELDS, "revocation") if revocable else _CLOCK_FIELDS\n',
             '    fields = (*_CLOCK_FIELDS, "revocation")\n',
-            f"{SUITE}.MessinessTests.test_an_assignment_that_lacks_a_clock_gives_no_role_and_still_denies_its_person",
+            f"{SUITE}.AccessGrantTests.test_revocable_is_one_of_the_two_booleans",
             "a complete assignment counts as one without a clock"),
     Control("one-identifier-two-names", "A view never gives one identifier two names",
             "integration/v2/workforce_projections.py", 'and person in names and value["display_name"] != names[person]:', "and False:",
